@@ -95,7 +95,7 @@ Describe 'Send-QuietPullRequestUpdate' {
         $script:view=('{"headRefOid":"'+$script:head+'","commits":[{"oid":"'+$script:head+'","messageHeadline":"Synthetic Unicode é漢 change"}]}')
         $null=Invoke-QuietProperty -Name 'pr-update-eligible-branches' -Seed (Get-QuietTestSeed) -Count 32 -Generator {
             param($random)
-            @('fix/','feature/','release/','companion/')[$random.Next(4)]+'fixture-'+$random.Next()
+            @('fix/','feature/','chore/','release/','companion/')[$random.Next(5)]+'fixture-'+$random.Next()
         } -Property {
             param($branch)
             $script:list=ConvertTo-Json -Compress -InputObject @(@{number=7;headRefName=$branch})
@@ -159,7 +159,7 @@ Describe 'Send-QuietPullRequestUpdate' {
     }
 
     It 'skips <Label>' -ForEach @(
-        @{Label='an ineligible branch';Branch='chore/box';Url='git@github.com:Owner/Repo.git';List='[]';Calls=0;Message=$null}
+        @{Label='an ineligible branch';Branch='doc/box';Url='git@github.com:Owner/Repo.git';List='[]';Calls=0;Message=$null}
         @{Label='a branch without a supported prefix';Branch='features/box';Url='git@github.com:Owner/Repo.git';List='[]';Calls=0;Message=$null}
         @{Label='the delivery branch';Branch='develop';Url='git@github.com:Owner/Repo.git';List='[]';Calls=0;Message=$null}
         @{Label='a plural companion prefix';Branch='companions/box';Url='git@github.com:Owner/Repo.git';List='[]';Calls=0;Message=$null}

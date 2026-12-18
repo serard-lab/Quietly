@@ -52,7 +52,7 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 
 ## Push and comment (RAC-PR-001)
 
-- After an explicitly authorized push of a `feature/*`, `fix/*`, `companion/*` or `release/*` branch, add one PR comment summarizing the pushed checkpoint, the changes and the actual validation.
+- After an explicitly authorized push of a `feature/*`, `fix/*`, `chore/*`, `companion/*` or `release/*` branch, add one PR comment summarizing the pushed checkpoint, the changes and the actual validation.
 - Read the existing PR context first. Use GitHub CLI and a UTF-8 Markdown body file.
 - `Push-Workspace.ps1` automates this for the selected GitHub remote and one existing open PR. Without `-PrCommentBodyFile` it lists the current PR commits without claiming qualification.
 - Never create a PR implicitly, duplicate a checkpoint comment, edit another comment, or run the full companion suite merely to push.

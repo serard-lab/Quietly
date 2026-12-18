@@ -8,9 +8,9 @@ Acceptance evidence is executable in the Core companion: the solution-build cata
 
 Shared workers import companion modules with `-DisableNameChecking`; the isolated helper-import regression rejects warning output from that import. Other PowerShell warnings remain visible.
 
-## RAC-PR-001: feature/fix push reporting
+## RAC-PR-001: work branch push reporting
 
-After authorized feature/fix pushes to GitHub, the [push script](scripts/Push-Workspace.md) uses the
+After authorized pushes of `feature/*`, `fix/*`, `chore/*`, `companion/*` and `release/*` branches to GitHub, the [push script](scripts/Push-Workspace.md) uses the
 [shared reporting helper](scripts/lib/PullRequestUpdates.md) to read the PR, verify its checkpoint and
 comment via GitHub CLI. Pass a reviewed Markdown body to document implementation details and actual
 validation; the default lists current PR commits without claiming qualification. WhatIf performs

@@ -1,7 +1,7 @@
 #requires -Version 7.6
 <#
 .SYNOPSIS
-Pushes one monorepo branch and summarizes feature, fix, release and companion updates on its existing GitHub PR.
+Pushes one monorepo branch and summarizes feature, fix, chore, release and companion updates on its existing GitHub PR.
 .PARAMETER WorkspaceRoot
 QuietCli2 monorepo root.
 .PARAMETER Remote
@@ -37,7 +37,7 @@ if($ExpectedHead){
 }else{
     Invoke-WorkspaceNative git @('-C',$WorkspaceRoot,'push','--set-upstream',$Remote,$Branch) $WorkspaceRoot
 }
-if($Branch -cmatch '^(feature|fix|release|companion)/'){
+if($Branch -cmatch '^(feature|fix|chore|release|companion)/'){
     try{
         $update=@{WorkspaceRoot=$WorkspaceRoot;Remote=$Remote;Branch=$Branch;Body=$documents.Comment;Confirm=$false}
         if($PrDescriptionBodyFile){$update.Description=$documents.Description}

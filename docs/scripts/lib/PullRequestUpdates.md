@@ -22,7 +22,7 @@ An explicit `-Description <markdown>` replaces the existing PR body through `gh 
 `Send-QuietPullRequestUpdate -WorkspaceRoot $root -Remote origin -Branch fix/example [-Body $markdown]`
 implements RAC-PR-001 for `Push-Workspace.ps1`. It resolves the selected GitHub remote, reads the one
 existing open PR, verifies its head matches the local branch, and adds a checkpoint-marked comment
-with GitHub CLI `pr comment --body-file` for `feature/*`, `fix/*`, `release/*` and
+with GitHub CLI `pr comment --body-file` for `feature/*`, `fix/*`, `chore/*`, `release/*` and
 `companion/*` branches. Non-GitHub remotes, other branch families, missing PRs and already-commented
 checkpoints are explicit skips. Ambiguous PRs and changed heads are errors.
 

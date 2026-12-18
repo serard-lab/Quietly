@@ -8,7 +8,7 @@ Source file: [`Push-Workspace.ps1`](../../scripts/Push-Workspace.ps1)
 
 `-PrDescriptionBodyFile <utf8.md>` explicitly replaces the verified existing PR description with `gh pr edit --body-file` after pushing. Both Markdown files are validated before the push. Description editing and commenting use the same selected remote, branch and exact head verification; WhatIf performs neither. Omitting the new option preserves comment-only behavior. Failures are reported separately from the successful push.
 
-After a successful `feature/*`, `fix/*`, `companion/*` or `release/*` push, RAC-PR-001 adds an update to the existing open PR
+After a successful `feature/*`, `fix/*`, `chore/*`, `companion/*` or `release/*` push, RAC-PR-001 adds an update to the existing open PR
 on the selected GitHub remote. `-PrCommentBodyFile <utf8.md>` supplies a reviewed summary of changes
 and actual validation; without it, the comment lists the PR's current commits and leaves qualification
 to GitHub checks. The shared [PR update helper](lib/PullRequestUpdates.md) verifies the checkpoint and
@@ -67,7 +67,7 @@ The push now has a standard whole-operation preview/confirmation guard. The sepa
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Pushes one monorepo branch and summarizes feature, fix, release and companion updates on its existing GitHub PR.
+Purpose: Pushes one monorepo branch and summarizes feature, fix, chore, release and companion updates on its existing GitHub PR.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
