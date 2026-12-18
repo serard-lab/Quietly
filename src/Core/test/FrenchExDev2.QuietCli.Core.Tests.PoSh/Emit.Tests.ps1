@@ -1,3 +1,71 @@
+function Test-QuietHandlerArguments {
+    <#
+    .SYNOPSIS
+    Checks that callbacks share a caller-supplied value without adding it to the native arguments.
+    .PARAMETER Fixture
+    Built argument-reporting fixture.
+    .PARAMETER Dotnet
+    Host executable for the fixture.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Fixture,[Parameter(Mandatory)][string]$Dotnet)
+
+    $dictionary=[Collections.Generic.Dictionary[string,int]]::new()
+    $dictionary.Add('limit',3)
+    foreach($value in @($dictionary,@{limit=3},'literal',@('first','argument'),@(),$null)){
+        $seen=[Collections.Generic.List[object]]::new()
+        $result=quiet -AsObject -HandlerArguments $value -RecordDelimiter "`n" -Listeners {
+            param($event,$runtime)
+            $seen.Add($runtime.HandlerArguments)
+        } -Output {
+            param($event,$runtime)
+            $seen.Add($runtime.HandlerArguments)
+            $runtime.Data=$event.Text
+            $runtime.Emit('Record',$null)
+        } -StdOut {
+            param($event,$runtime)
+            $seen.Add($runtime.HandlerArguments)
+        } -Complete {
+            param($runtime)
+            $seen.Add($runtime.HandlerArguments)
+            $runtime.Data
+        } $Dotnet $Fixture args 'native only'
+        if($result.Outcome -cne 'Success' -or $result.Error.Count -or $result.Data -cne '["native only"]' -or $seen.Count -ne 4){throw 'HandlerArgumentsDispatchFailed'}
+        foreach($actual in $seen){
+            if(![object]::ReferenceEquals($value,$actual)){throw 'HandlerArgumentsIdentityLost'}
+        }
+        if($result.Internal.Request.ContainsKey('HandlerArguments')){throw 'HandlerArgumentsRetained'}
+    }
+
+    $definition=@{
+        Binary=[IO.Path]::GetFileNameWithoutExtension($Dotnet)
+        VersionRange='*'
+        Probe={param($runtime) if($null -ne $runtime.HandlerArguments){throw 'HandlerArgumentsReachedProbe'}; '1.0'}
+        TestVersion={param($version) $true}
+        Match={param($request,$version) !$request.ContainsKey('HandlerArguments')}
+        CallbackFactory={param($runtime)
+            if($runtime.HandlerArguments['limit'] -ne 3){throw 'HandlerArgumentsMissingInFactory'}
+            @{Arguments=$runtime.Request.ArgumentList;Options=@{
+                Output={param($event,$runtime) $runtime.Data=$runtime.HandlerArguments}
+                Complete={param($runtime) [object]::ReferenceEquals($runtime.Data,$runtime.HandlerArguments) -and $runtime.HandlerArguments['limit'] -eq 3}
+            }}
+        }
+    }
+    $id='test-handler-arguments'
+    Register-QuietHandler -Id $id -Definition $definition
+    try {
+        $result=quiet -AsObject -HandlerId $id -HandlerArguments $dictionary -FilePath $Dotnet -ArgumentList @($Fixture,'args')
+        if($result.Outcome -cne 'Success' -or $result.Data -ne $true){throw 'HandlerArgumentsMissingInPlan'}
+    } finally {Unregister-QuietHandler -Id $id}
+    $definition.Remove('CallbackFactory')
+    $definition.Execute={param($runtime) $runtime.HandlerArguments}
+    Register-QuietHandler -Id $id -Definition $definition
+    try {
+        $result=quiet -AsObject -HandlerId $id -HandlerArguments $dictionary $Dotnet
+        if($result.Outcome -cne 'Success' -or ![object]::ReferenceEquals($dictionary,$result.Data)){throw 'HandlerArgumentsMissingInExecute'}
+    } finally {Unregister-QuietHandler -Id $id}
+}
+
 function Test-QuietEmitListeners {
     <#
     .SYNOPSIS

@@ -96,6 +96,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases=[ordered]@{}
 
     $cases['native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries']={Test-QuietEmitListeners -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory}
+    $cases['HandlerArguments preserve caller values across handlers, callbacks and listeners']={Test-QuietHandlerArguments -Fixture $fixture -Dotnet $dotnet}
     $cases['Watch streams independent native results with bounded delivery and cancellation']={Test-QuietWatch -Fixture $fixture -Dotnet $dotnet}
 
     $cases['configuration and unique tokenized deliveries preserve their contracts']={
@@ -603,6 +604,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
 
     $caseMetadata=@{
         'native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess')}
+        'HandlerArguments preserve caller values across handlers, callbacks and listeners'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Watch streams independent native results with bounded delivery and cancellation'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'configuration and unique tokenized deliveries preserve their contracts'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'reusable scripts, factories and literal property regressions'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

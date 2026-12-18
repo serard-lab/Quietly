@@ -20,9 +20,9 @@ Get-QuietHandler -Binary git |
 1. Resolve the executable path. Candidate registrations use its filename; Windows drops the `.exe` extension. `-HandlerId` restricts candidates to one ID and retains the executable, version and form checks.
 2. Reuse a cached probe value or run the candidate's `Probe`. It returns one version value. The cache key includes the handler ID, resolved path, file size, last-write time and explicit child environment overrides. Registrations with different IDs have different cache entries. Use a fresh session when testing a changed probe with the same ID and executable.
 3. Evaluate `TestVersion` and then `Match` for each candidate. Each callback returns exactly one Boolean. A candidate without `Match` accepts every argument form once its version check passes. When a binary has separate handlers, make their accepted forms disjoint.
-4. Call the single match's `Execute` with the runtime. Return the business value from this callback. A handler can run native work through a nested call with explicit analysis callbacks and preserve relevant request options there.
+4. Call the single match's `CallbackFactory` or `Execute` with the runtime. Both can read `$runtime.HandlerArguments`. The main plan's stream and completion callbacks receive the same value. Probes and match predicates do not receive it. See [handler arguments and callbacks](README-streaming.md#pass-a-value-to-handlers-and-callbacks).
 
-An explicit analysis callback (`-Output`, `-StdOut`, `-StdErr` or `-Complete`) selects direct execution, even with a companion loaded or `-HandlerId` present. A valid `-SaveRecall -AsObject` request may run directly if no handler matches, so capture can proceed without a parser. See [the Recall contract](README-recall.md#capture-once-resume-later).
+An explicit analysis callback (`-Output`, `-StdOut`, `-StdErr` or `-Complete`) selects direct execution, even with a companion loaded or `-HandlerId` present. A valid `-SaveRecall -AsObject` request may run directly if no handler matches and `-HandlerArguments` is absent. See [the Recall contract](README-recall.md#capture-once-resume-later).
 
 ## Diagnose a rejected call
 

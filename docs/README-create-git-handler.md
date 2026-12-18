@@ -84,6 +84,8 @@ try {
 
 `AsSuccessWhen` returns the same result for chaining and registers a Boolean predicate. The predicate here spells out the default rules. When it returns true, `OnSuccess` reads `git --version` with a separate callback and compares its literal record to the projected version. When it returns false, `OnFailure` throws before the independent check runs. See [fluent result handling](README-streaming.md#handle-success-and-failure), the [runtime registry](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Cmdlets/HandlerCommands.cs) and the [Git version projection](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/src/Queries.ps1).
 
+To pass a setting to this handler, add `-HandlerArguments @{ Label = 'Git' }` before `-FilePath` and read `$runtime.HandlerArguments.Label` in `Execute`. A nested `quiet` call receives its own value only when you supply one. See [handler arguments](README-streaming.md#pass-a-value-to-handlers-and-callbacks).
+
 ## Load the handler from a standalone module
 
 Use this path for a companion owned by your project. Open PowerShell in that project with Core and Git installed. Generate the two modules in a new destination.

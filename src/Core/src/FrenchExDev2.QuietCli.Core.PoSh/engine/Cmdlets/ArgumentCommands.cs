@@ -20,7 +20,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         "StdoutMode", "StderrMode", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
-        "DataFactory", "StateFactory", "MaxLines", "Watch",
+        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Watch",
     ];
 
     /// <summary>Options a saved-capture replay may combine with its identifier.</summary>
@@ -137,7 +137,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         if (request.ContainsKey("Script"))
         {
             foreach (string key in request.Keys)
-                if (key.Contains("Recall", StringComparison.OrdinalIgnoreCase) || Canonical(["Zip", "Compress", "AllowPartial", "CancellationToken", "Watch", "WatchOnKeypress"], key) is not null)
+                if (key.Contains("Recall", StringComparison.OrdinalIgnoreCase) || Canonical(["Zip", "Compress", "AllowPartial", "CancellationToken", "HandlerArguments", "Watch", "WatchOnKeypress"], key) is not null)
                     throw new InvalidOperationException("QuietScriptUnsupportedOption: " + key);
             exportRequest = (Hashtable)request.Clone();
         }

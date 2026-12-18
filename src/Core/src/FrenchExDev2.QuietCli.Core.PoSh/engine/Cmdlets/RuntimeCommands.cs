@@ -39,6 +39,8 @@ public sealed class QuietRuntime
     public string Mode { get; internal init; } = "Script";
     /// <summary>Display form of the original native command, when known.</summary>
     public string? ArgvString { get; internal init; }
+    /// <summary>Caller-supplied value shared by this invocation's handler, callbacks and listeners.</summary>
+    public object? HandlerArguments { get; internal set; }
     /// <summary>Caller-owned business value.</summary>
     public object? Data { get; set; }
     /// <summary>Caller-owned auxiliary state.</summary>

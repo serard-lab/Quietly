@@ -199,6 +199,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         bool measurePhases = original.ContainsKey("MeasurePhases") && LanguagePrimitives.IsTrue(original["MeasurePhases"]);
         if (QuietCallState.RecallDepth > 0) throw new InvalidOperationException("NativeExecutionUnavailableDuringRecall");
         Hashtable request = ApplyFactories(original);
+        // Keep the caller's value out of resolution and the request retained by the result.
+        request.Remove("HandlerArguments");
         var allocation = new AllocationMeter();
         // A new root request may establish a fresh engine; no outstanding invocation is retried.
         if (QuietCallState.Depth == 0 && QuietSession.Engine is { Broken: true }) EngineLifecycle.Stop(IpcTimeout);
@@ -214,8 +216,12 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             {
                 runtime.Transition("Running");
                 request["FilePath"] = ApplicationResolver.Resolve(Text(request["FilePath"]), CurrentDirectory);
-                if (QuietRuntime.HasAnalysisCallback(request)) runtime.RunNative();
-                else outcome = RunCompanion(runtime);
+                if (QuietRuntime.HasAnalysisCallback(request))
+                {
+                    runtime.HandlerArguments = original["HandlerArguments"];
+                    runtime.RunNative();
+                }
+                else outcome = RunCompanion(runtime, original);
             }
             catch (Exception error) when (error is not PipelineStoppedException)
             {
@@ -339,7 +345,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
 
     /// <summary>Resolves and runs a handler with access to Core for version probes and complementary commands.</summary>
     /// <param name="runtime">Active parent invocation.</param>
-    private string RunCompanion(QuietRuntime runtime)
+    /// <param name="original">Caller options before extracting handler arguments.</param>
+    private string RunCompanion(QuietRuntime runtime, Hashtable original)
     {
         runtime.CompanionCommandRunner = command => RunCompanionCommand(command, runtime);
         try
@@ -348,10 +355,11 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             if (handler is not null)
             {
                 runtime.Handler = handler;
+                runtime.HandlerArguments = original["HandlerArguments"];
                 (bool has, object? value) = RunHandler(handler, runtime);
                 if (has) runtime.Data = value;
             }
-            else if (runtime.Request.ContainsKey("SaveRecall") && LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"])) runtime.RunNative();
+            else if (!original.ContainsKey("HandlerArguments") && LanguagePrimitives.IsTrue(runtime.Request["SaveRecall"])) runtime.RunNative();
             else
             {
                 runtime.Errors.Add(new Hashtable { ["Code"] = "HandlerNotFound", ["Phase"] = "Resolve", ["Message"] = "No compatible handler is registered. Supply -Output, -StdOut, -StdErr or -Complete for direct execution." });
@@ -391,7 +399,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             foreach (string field in new[] { "Finish", "Cleanup" })
                 if (plan.ContainsKey(field) && QuietRuntime.Unwrap(plan[field]) is not ScriptBlock)
                     throw new InvalidOperationException("CallbackMustBeScriptBlock: " + field);
-            object result = RunCompanionCommand(plan, runtime);
+            object result = RunCompanionCommand(plan, runtime, runtime.HandlerArguments);
             return plan.ContainsKey("Finish") ? QuietRuntime.Callback(plan["Finish"], [result], false) : (true, Members.Get(result, "Data"));
         }
         finally
@@ -403,7 +411,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
     /// <summary>Executes a validated native request with its own result and source metadata.</summary>
     /// <param name="command">Exact native arguments and caller-local callback options.</param>
     /// <param name="runtime">Active parent that supplies the resolved executable and default working directory and environment.</param>
-    private object RunCompanionCommand(Hashtable command, QuietRuntime runtime)
+    /// <param name="handlerArguments">Caller value for the main plan only. Probes and auxiliary calls receive null.</param>
+    private object RunCompanionCommand(Hashtable command, QuietRuntime runtime, object? handlerArguments = null)
     {
         if (!command.ContainsKey("Arguments") || QuietRuntime.Unwrap(command["Options"]) is not IDictionary options)
             throw new InvalidOperationException("QuietHandlerPlanRequiresArgumentsAndOptions");
@@ -418,6 +427,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         tokens.AddRange(["-FilePath", runtime.Request["FilePath"], "-ArgumentList", command["Arguments"]]);
         Hashtable child = ReadQuietArgumentsCommand.Parse(tokens.ToArray(), CurrentDirectory, Text(runtime.Request["WorkingDirectory"]));
         if (!QuietRuntime.HasAnalysisCallback(child)) throw new InvalidOperationException("QuietHandlerPlanRequiresCallbacks");
+        if (handlerArguments is not null) child["HandlerArguments"] = handlerArguments;
         return RunInvocation(child);
     }
 

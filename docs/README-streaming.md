@@ -12,7 +12,32 @@ Without an explicit capture option, stdout/stderr are read once, counted, dispat
 
 `$runtime.IsRecall` is a read-only Boolean. It is true during offline replay and false during a live invocation, including one that records with `-Recall` or `-SaveRecall`.
 
-Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser.
+Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser when `-HandlerArguments` is absent.
+
+## Pass a value to handlers and callbacks
+
+Put `-HandlerArguments` before the executable. It accepts a single PowerShell value, including a string, array, hashtable, dictionary or custom object. For example, with a registered handler for `my-bin`, `quiet -HandlerArguments @("first", "argument") my-bin` passes the array to the handler and supplies zero native arguments.
+
+Use the same option with direct callbacks. Here the listener and `-Complete` read the hashtable supplied to `-Output`. Only `--version` goes to `dotnet`.
+
+```powershell
+$settings = @{ Label = 'SDK'; Versions = [Collections.Generic.List[string]]::new() }
+$result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter "`n" -Output {
+    param($event, $runtime)
+    if ($event.Stream -eq 'stdout') {
+        $runtime.Emit($runtime.HandlerArguments.Label, $event.Text.Trim())
+    }
+} -Listeners {
+    param($event, $runtime)
+    $runtime.HandlerArguments.Versions.Add($event.Data)
+} -Complete {
+    param($runtime)
+    $runtime.HandlerArguments.Versions -join ', '
+} dotnet --version
+$result.Data
+```
+
+`$runtime.HandlerArguments` defaults to `$null`. The value stays local. Mutable objects are shared by reference across the callbacks and Watch cycles of the call. Nested `quiet` calls take their own value. Core excludes it from native arguments, the retained request and Recall evidence. A callback can still choose to return or emit it. Script export and offline replay reject this option.
 
 ## Callback factories for companions
 

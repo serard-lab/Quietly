@@ -9,6 +9,8 @@ Executes a streaming command or registered handler; options precede the binary.
     -UI and -UI:$false override dashboard defaults.
     -Output receives every stream event. -StdOut and -StdErr run afterward for their stream.
     -Complete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
+    -HandlerArguments supplies one value to handlers, callbacks and listeners as
+    $runtime.HandlerArguments. It stays local and defaults to $null.
     AsObject never serializes Data. Nested calls inherit their parent's context.
     Native arguments follow the executable verbatim; put QuietCli options first.
     -Script path.ps1 writes a reusable definition without executing the command.

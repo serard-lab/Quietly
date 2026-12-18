@@ -12,6 +12,7 @@
 
 - **Native execution:** process startup, streamed stdout/stderr, stdin, cancellation, timeouts and terminal transports.
 - **Business callbacks:** `-Output`, `-StdOut` and `-StdErr` accumulate caller-local data. `-Complete` can use the command line and exit code when it builds the business result. [Execution metadata in `-Complete`](../../../../docs/README-streaming.md#read-execution-metadata-in--complete)
+- **Handler arguments** — Pass any PowerShell value with `-HandlerArguments`. Handlers, stream callbacks, listeners and `-Complete` read the same value through `$runtime.HandlerArguments`. [Example with a hashtable](../../../../docs/README-streaming.md#pass-a-value-to-handlers-and-callbacks)
 - **Business events:** `$runtime.Emit($kind, $data)` creates a `QuietCli2.Event` with `Type = $kind` and customizable `Data`, then notifies per-call `-Listeners`. Explicit `-CollectEvents` retains ordered events and adds an `Events` snapshot to the result. Default invocations retain none. `-UI` exposes explicit live presentation lanes.
 - **Explicit results:** `Outcome`, `ExitCode`, `Execution`, `Completeness` and errors describe the process and analysis.
 - **Controlled delivery:** local objects with `-AsObject`, or bounded JSON/YAML views with measured delivery sizes.
