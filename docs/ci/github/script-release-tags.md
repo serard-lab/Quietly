@@ -1,6 +1,6 @@
 # release-tags.yml
 
-<!-- workflow-source-sha256: 4F3E45C7B05483B728D2975AE01A5B3FFB6A9135B4B7FEDE39030FD50A60F298 -->
+<!-- workflow-source-sha256: 29E87A3A1DB4B86C746C5A6CAB3F7A8D6F5550617E5FF2F515391EADCD10617E -->
 
 ## Purpose
 
@@ -47,6 +47,8 @@ flowchart TD
 ## Scripts and effects
 
 Get-QuietReleasePlan derives module/component/version from existing workspace manifests and the script-module identity reader. Invalid, mismatching, disabled and test targets fail before qualification. The release job passes the exact module and version to publish-psgallery, which runs full All qualification with profiling, verifies the packaging build and publishes one selected immutable package after tag/package validation.
+
+The release job hands `PSGALLERY_API_KEY` to the called workflow by name and passes no other secret. A reusable workflow resolves a secret of its job's environment only when the caller passes that name: left out, the key is an empty string in the publish job, with no error, and `Publish-QuietGallery.ps1` then stops on `PSGALLERY_API_KEY is required in the environment`. The value itself comes from the `psgallery` environment of the called publish job, not from this workflow.
 
 Operator-created annotations declare one batch and exact commit. Every tag run verifies all remote members and their manifest versions, but only its dependency-ordered leader starts qualification and packaging. The leader publishes Core before selected companions through Invoke-QuietGalleryRelease. Followers stop after planning; standalone/manual tags without batch annotations retain independent runs. Collision checks and the no-force policy remain. Git still requires a publicly visible compatible Core dependency; indexing delay can reject Git.
 

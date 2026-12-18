@@ -29,6 +29,15 @@ Describe 'release-tags.yml' {
         $release['with']['release_tags']|Should -BeExactly '${{ needs.plan.outputs.release_tags }}'
     }
 
+    It 'hands the Gallery key to the called workflow by name, and no other secret' {
+        # Without this the psgallery environment secret is an empty string in the called publish job, with no error.
+        $secrets=$tags['jobs']['release']['secrets']
+        $secrets|Should -BeOfType ([Collections.IDictionary]) -Because 'secrets: inherit would hand over every secret'
+        @($secrets.Keys) -join ','|Should -BeExactly 'PSGALLERY_API_KEY'
+        $secrets['PSGALLERY_API_KEY']|Should -BeExactly '${{ secrets.PSGALLERY_API_KEY }}'
+        $github.ContainsKey('secrets')|Should -BeFalse
+    }
+
     It 'grants write access only to the GitHub release job' {
         $github['permissions']['contents']|Should -BeExactly 'write'
         $tags['jobs']['release']['permissions']['contents']|Should -BeExactly 'read'
@@ -76,6 +85,25 @@ Describe 'publish-psgallery.yml' {
     It 'publishes only a requested, non-preview tag push of the canonical repository at the checkpointed revision' {
         $gallery['jobs']['publish']['if']|Should -BeExactly ('${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == ''FrenchExDev2/QuietCli.PoSh'' && github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/FrenchExDev2.QuietCli.'') && needs.checkpoint.result == ''success'' && needs.checkpoint.outputs.qualified_sha == github.sha }}')
     }
+
+    It 'accepts the Gallery key without requiring it, and reads it only in the publish step of the psgallery environment' {
+        $declared=$gallery['on']['workflow_call']['secrets']
+        @($declared.Keys) -join ','|Should -BeExactly 'PSGALLERY_API_KEY'
+        [string]$declared['PSGALLERY_API_KEY']['required']|Should -BeExactly 'false' -Because 'a preview caller passes no key'
+        $gallery['on']['workflow_dispatch'].ContainsKey('secrets')|Should -BeFalse
+        # Only a job that names the environment receives the value; every other job would read an empty string.
+        $environments=@($gallery['jobs'].Keys|Where-Object {$gallery['jobs'][$_].ContainsKey('environment')})
+        $environments -join ','|Should -BeExactly 'publish'
+        $gallery['jobs']['publish']['environment']|Should -BeExactly 'psgallery'
+        $readers=@(foreach($name in @($gallery['jobs'].Keys)){
+            foreach($step in @($gallery['jobs'][$name]['steps'])){
+                if($step -and $step.ContainsKey('env') -and $step['env'].ContainsKey('PSGALLERY_API_KEY')){$name+'/'+$step['name']+'='+$step['env']['PSGALLERY_API_KEY']}
+            }
+        })
+        $readers -join ','|Should -BeExactly 'publish/Publish the selected verified business package=${{ secrets.PSGALLERY_API_KEY }}'
+        $text=[IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows','publish-psgallery.yml'),[Text.Encoding]::UTF8)
+        [regex]::Matches($text,'\bsecrets\.\w+').Count|Should -Be 1
+    }
 }
 
 Describe 'preview-psgallery.yml' {
@@ -87,5 +115,9 @@ Describe 'preview-psgallery.yml' {
     It 'builds preview packages without publishing them' {
         [string]$preview['jobs']['preview']['with']['publish']|Should -BeExactly 'false'
         [string]$preview['jobs']['preview']['with']['preview_build']|Should -BeExactly 'true'
+    }
+
+    It 'passes no secret, so a preview never holds the Gallery key' {
+        $preview['jobs']['preview'].ContainsKey('secrets')|Should -BeFalse
     }
 }

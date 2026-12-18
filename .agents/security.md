@@ -16,6 +16,7 @@ facets: security
 - Never commit the workspace `.env`, print its token, pass it as a native command argument or copy it into a report.
 - Never stage or publish a private `.env` wholesale. Never evaluate dotenv contents; never print unrelated values: see [environment](environment.md).
 - Never use PSGallery credentials for GHCR.
+- Never add `PSGALLERY_API_KEY` as a repository or organization secret: `release-tags.yml` passes that name to `publish-psgallery.yml`, whose every job could then read the value. Passing rule: [workflows](workflows.md).
 - GHCR login reads the token from stdin and uses a private temporary auth file deleted on exit.
 - Artifact preparation has no Gallery secret. Publication downloads and verifies the exact prepared files.
 - Publication fixtures use aliases and a non-secret placeholder. Never substitute a real Gallery key, and never send a real publication as a test.

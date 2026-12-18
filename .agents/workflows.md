@@ -68,4 +68,12 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 
 - Only the upstream develop workflow publishes images to GHCR. Never publish from a pull request.
 - Module publication is explicit-tag-only. PRs, branches, forks and manual dispatch never publish a module.
+- A reusable workflow declares each secret it reads under `on.workflow_call.secrets`, and its caller passes it by name, never with `secrets: inherit`. A secret of the called job's environment is no exception: left out, it is an empty string there, with no error. `WorkflowHygiene.Tests.ps1` checks both sides.
+
+```yaml
+# release-tags.yml, job release: the value comes from the psgallery environment of the called publish job
+secrets:
+  PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+```
+
 - Credentials: see [security](security.md).

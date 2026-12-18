@@ -1,6 +1,6 @@
 # publish-psgallery.yml
 
-<!-- workflow-source-sha256: 43932259D53A87C5094FD30A45CDBC502E9267B2273D80B706B992D77D26A851 -->
+<!-- workflow-source-sha256: 8470CCCB80ED607FBBA5B14A32543B23C39365B57E1DDD3207CFBA2D2195BEAA -->
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Prepare one selected package or annotated batch after exact-revision qualificati
 
 ## Triggers
 
-workflow_call accepts module (alias/full name), version, publication intent, qualified_sha and the legacy Core-only generated-preview artifact mode. workflow_dispatch accepts module/version for artifacts only. Independent tag refs have independent concurrency groups, so different module/version requests do not replace one another's pending runs.
+workflow_call accepts module (alias/full name), version, publication intent, qualified_sha and the legacy Core-only generated-preview artifact mode, and one optional secret, `PSGALLERY_API_KEY`. workflow_dispatch accepts module/version for artifacts only. Independent tag refs have independent concurrency groups, so different module/version requests do not replace one another's pending runs.
 
 ## Qualification, preparation and publication
 
@@ -68,7 +68,7 @@ Both Windows jobs prepare the stable PowerShell host themselves and ask `cache-r
 
 The Windows packaging job follows global.json, builds verified Release ReadyToRun distributions, tests the exact packaging build and calls New-QuietGalleryPackage with the selected module. Package artifacts include module/version/SHA/attempt in their identity. Git includes its parser outputs and Core dependency; Core includes its RID/CLR payloads. Generated run/attempt preview artifacts remain Core-only and cannot publish. A generated preview is then installed outside the checkout with `audit/Probe-GalleryInstall.ps1`, which must load the packaged Core at the planned version, without Git, and run its engine.
 
-The publish job requires original-repository push/tag context, explicit publication intent, no generated-preview mode and successful exact-revision qualification. It downloads the exact artifact, validates module/version/GUID/dependencies/binaries, re-resolves the tag against its owning source manifest and requires tag module/version to match the prepared plan. Only then does Publish-QuietGallery publish through the psgallery environment. Pull requests, branches, forks and manual dispatch cannot publish. No current develop HEAD lookup or automatic retry occurs.
+The publish job requires original-repository push/tag context, explicit publication intent, no generated-preview mode and successful exact-revision qualification. It downloads the exact artifact, validates module/version/GUID/dependencies/binaries, re-resolves the tag against its owning source manifest and requires tag module/version to match the prepared plan. Only then does Publish-QuietGallery publish through the psgallery environment. Its key is the `PSGALLERY_API_KEY` secret of that environment. The workflow declares it as an optional `workflow_call` secret and the tag caller passes it by name; only the publish job, which names the environment, receives a value. Every other job, the preview caller and a manual dispatch read an empty string, as long as the key exists nowhere but in the environment. Pull requests, branches, forks and manual dispatch cannot publish. No current develop HEAD lookup or automatic retry occurs.
 
 The reusable workflow exports the exact package artifact name and the publication receipt artifact name from the job/attempt that actually published Gallery packages. The tag-only caller uses these outputs for its separate github-release job; retrying that job alone does not substitute a newer attempt number for an existing artifact. This reusable workflow keeps contents read-only, including for manual artifact callers. The tag caller's GitHub job alone requests contents:write. No build or Gallery publication is repeated.
 

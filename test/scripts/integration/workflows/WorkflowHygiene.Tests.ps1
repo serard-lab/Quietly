@@ -177,6 +177,47 @@ Describe 'PowerShell host archive cache' {
     }
 }
 
+Describe 'Secrets of a reusable workflow' {
+    BeforeAll {
+        # The secrets each reusable workflow declares under on.workflow_call, by file name.
+        $declared=@{}
+        foreach($workflow in $workflows){
+            $on=& $triggers $workflow.Document
+            if($on -isnot [Collections.IDictionary] -or !$on.ContainsKey('workflow_call')){continue}
+            $call=$on['workflow_call']
+            $declared[$workflow.Name]=@(if($call -is [Collections.IDictionary] -and $call.ContainsKey('secrets')){$call['secrets'].Keys})
+        }
+    }
+
+    It 'declares every secret it reads' {
+        # A called workflow sees only the secrets its caller passes: an undeclared one, even a secret of the job's
+        # own environment, is an empty string and raises no error.
+        $declared.Count|Should -BeGreaterThan 3
+        $reading=@()
+        foreach($workflow in @($workflows|Where-Object {$declared.ContainsKey($_.Name)})){
+            $read=@([regex]::Matches($workflow.Text,'\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)')|ForEach-Object {$_.Groups[1].Value}|Where-Object {$_ -cne 'GITHUB_TOKEN'}|Sort-Object -Unique -CaseSensitive)
+            foreach($name in $read){$declared[$workflow.Name]|Should -Contain $name -Because "$($workflow.Name) reads secrets.$name"}
+            if($read.Count){$reading+=$workflow.Name}
+        }
+        $reading -join ','|Should -BeExactly 'publish-psgallery.yml'
+    }
+
+    It 'receives its secrets by name, never through secrets: inherit' {
+        $passing=@()
+        foreach($workflow in $workflows){foreach($name in @($workflow.Document['jobs'].Keys)){
+            $job=$workflow.Document['jobs'][$name]
+            if(!$job.ContainsKey('secrets')){continue}
+            $owner=$workflow.Name+'/'+$name
+            $job['secrets']|Should -BeOfType ([Collections.IDictionary]) -Because "$owner must name each secret it hands over"
+            $called=([string]$job['uses']) -creplace '\A\./\.github/workflows/',''
+            $declared.ContainsKey($called)|Should -BeTrue -Because "$owner passes secrets to '$($job['uses'])'"
+            foreach($secret in @($job['secrets'].Keys)){$declared[$called]|Should -Contain $secret -Because "$owner passes $secret to $called"}
+            $passing+=$owner
+        }}
+        $passing -join ','|Should -BeExactly 'release-tags.yml/release'
+    }
+}
+
 Describe 'pr-cache-cleanup.yml' {
     BeforeAll {
         $cleanup=(@($workflows|Where-Object Name -CEQ 'pr-cache-cleanup.yml')[0]).Document

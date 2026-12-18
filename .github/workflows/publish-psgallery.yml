@@ -26,6 +26,10 @@ on:
         description: Publish only for a matching module release tag push after qualification
         type: boolean
         default: false
+    secrets:
+      PSGALLERY_API_KEY:
+        description: Gallery key of the psgallery environment; only the publish job, which names that environment, receives its value
+        required: false
     outputs:
       version:
         description: Exact prepared package identity

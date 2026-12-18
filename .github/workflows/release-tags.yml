@@ -40,6 +40,10 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       publish: true
       release_tags: ${{ needs.plan.outputs.release_tags }}
+    # Named, never inherited: the called publish job reads the value from its psgallery environment, and a reusable
+    # workflow sees an environment secret only when its caller passes that name.
+    secrets:
+      PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
   github-release:
     needs: [plan, release]
     if: needs.release.result == 'success' && needs.plan.outputs.is_leader == 'true'
