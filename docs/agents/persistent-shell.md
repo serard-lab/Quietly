@@ -50,7 +50,7 @@ try {
         [Console]::Out.WriteLine('@@CODEX_DONE@@' + (ConvertTo-Json $codexCompletion -Compress))
     }
 } finally {
-if (Get-Module FrenchExDev2.QuietCli.Core.PoSh) { Stop-QuietEngine }
+if (Get-Module Quietly) { Stop-QuietEngine }
 }
 ```
 

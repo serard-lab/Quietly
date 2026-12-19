@@ -1,6 +1,6 @@
 # ReadyToRun cold-start profiling
 
-How to measure whether a ReadyToRun (R2R) build of `FrenchExDev2.QuietCli.Core.PoSh` actually reduces cold-start
+How to measure whether a ReadyToRun (R2R) build of `Quietly` actually reduces cold-start
 cost, and how to read the resulting `artifacts/coldstart/*.json` file. The [benchmark protocol](README-ab_testing.md)
 explains paired comparisons, verdicts and the optional A/A control.
 
@@ -21,8 +21,8 @@ of effect, instead of assuming it.
 A PR can request strictly complete reports by checking ReadyToRun in its [CI checklist](README-pull-request-ci.md). For a manual informational run of the [ReadyToRun workflow](../.github/workflows/quietcli2-readytorun.yml), choose the pushed PR branch through **Actions → QuietCli2 ReadyToRun profiling → Run workflow**, or use the existing automation entry point from the workspace root:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow quietcli2-readytorun.yml -Ref fix/develop-pr-gh-wf
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow quietcli2-readytorun.yml -Status
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Ref fix/develop-pr-gh-wf
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Status
 ```
 
 Replace the ref with the branch/tag being evaluated. The workflow must already exist on the default branch for dispatch to be available; `-Ref` selects which revision runs. Local unpushed commits are not tested. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
@@ -41,7 +41,7 @@ It publishes the chosen RID with `-p:PublishReadyToRun=true` to `lib/inprocess/<
 `lib/engine/<rid>` for .NET 11. Each host selects the engine for its actual CLR. Both publications record
 source hashes, the target architecture and the verified ReadyToRun format. Measurement children use the executable
 from the current PowerShell installation, which keeps the CLR and RID consistent with the benchmark driver. From
-`PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh`, with the baseline already built normally
+the workspace root, with the baseline already built normally
 (`./scripts/Build-Workspace.ps1`, left in place and untouched):
 
 ```powershell

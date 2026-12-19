@@ -1,6 +1,6 @@
 # Security Policy
 
-Thank you for helping keep **FrenchExDev2.QuietCli.PoSh** (QuietCli v2) and its provider modules secure. This document explains which versions are supported, how to report a vulnerability privately, and what you can expect from us.
+Thank you for helping keep **Quietly** (QuietCli v2) and its provider modules secure. This document explains which versions are supported, how to report a vulnerability privately, and what you can expect from us.
 
 ## Supported Versions
 
@@ -17,8 +17,8 @@ If you are running an older version, please upgrade before reporting an issue, a
 
 This policy covers:
 
-- The core `FrenchExDev2.QuietCli.PoSh` PowerShell module.
-- Official provider modules of the QuietCli ecosystem (for example `QuietCli.Git.PoSh`) maintained in this repository.
+- The core `Quietly` PowerShell module.
+- Official provider modules of the QuietCli ecosystem (for example `Quietly.Git`) maintained in this repository.
 - Native components (C# and C) shipped with these modules.
 - The PowerShell installer that downloads and installs QuietCli modules.
 
@@ -51,7 +51,7 @@ Instead, report them privately through **GitHub Private Vulnerability Reporting*
 
 Please include as much of the following as possible:
 
-- The affected module(s) and version(s) (`Get-Module FrenchExDev2.QuietCli.PoSh -ListAvailable`).
+- The affected module(s) and version(s) (`Get-Module Quietly -ListAvailable`).
 - Your environment: OS, PowerShell version (`$PSVersionTable`), and .NET version if relevant.
 - The type of issue (e.g. command injection, secret leak, installer integrity).
 - Step-by-step instructions to reproduce the issue.

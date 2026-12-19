@@ -15,8 +15,8 @@ Implements [Get-QuietReleasePlan.ps1](../Get-QuietReleasePlan.md). Exports only 
 Resolve an explicit release tag against its owning manifest before starting release qualification or publishing prepared bytes.
 
 ```powershell
-./scripts/Get-QuietReleasePlan.ps1 -Tag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview
-./scripts/Get-QuietReleasePlan.ps1 -Tag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview -OutputPath ./outputs.txt -WhatIf
+./scripts/Get-QuietReleasePlan.ps1 -Tag Quietly/v0.2.0-preview
+./scripts/Get-QuietReleasePlan.ps1 -Tag Quietly/v0.2.0-preview -OutputPath ./outputs.txt -WhatIf
 ```
 
 `-WorkspaceRoot` selects the source checkout. `-OutputPath` appends UTF-8/LF module, component and version outputs after dynamic business-target/version validation. Core and Git are enabled by metadata; Vagrant is disabled. WhatIf validates without writing. This script never tags, pushes, builds or publishes.

@@ -45,12 +45,12 @@ companions:
     image: overlay
 suites:
   Core:
-    test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh
+    test_project: Quietly.Tests
     command: Invoke-QuietCoreTests
     requires: [Core]
     core_evidence: true
   Git:
-    test_project: FrenchExDev2.QuietCli.Git.Tests.PoSh
+    test_project: Quietly.Git.Tests
     command: Invoke-QuietGitTests
     requires: [Git]
     core_evidence: false
@@ -72,7 +72,7 @@ suites:
         $roots=[object[]](Get-QuietRandomSubset $Random @($nodes.Name) 0.5);if(!$roots.Count){$roots=@($nodes[-1].Name)}
         $text=[Text.StringBuilder]::new("schema: 1`ncompanions:`n")
         foreach($node in (Get-QuietShuffle $Random $nodes)){[void]$text.Append("  $($node.Name):`n    requires: [$($node.Requires -join ', ')]`n    image: $($images[$node.Name])`n")}
-        [void]$text.Append("suites:`n  Core:`n    test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh`n    command: Invoke-QuietCoreTests`n    requires: [$($roots -join ', ')]`n    core_evidence: true`n")
+        [void]$text.Append("suites:`n  Core:`n    test_project: Quietly.Tests`n    command: Invoke-QuietCoreTests`n    requires: [$($roots -join ', ')]`n    core_evidence: true`n")
         [pscustomobject]@{Text=$text.ToString();Nodes=$nodes;Images=$images;Roots=[string[]]$roots}
     }
     $errorText={param($ErrorRecord)
@@ -140,7 +140,7 @@ Describe 'Read-QuietCiCompanions' {
     }
 
     It 'resolves Core when another companion source is absent from the checkout' {
-        $missing='src/Git/src/Absent.Git.PoSh'
+        $missing='src/Git/src/Absent.Git'
         [IO.Directory]::Exists([IO.Path]::Combine($workspace,$missing))|Should -BeFalse
         $configuration=& $read ($valid.Replace('    image: overlay',"    image: overlay`n    src: $missing"))
         $configuration.Companions['Git'].SourcePath|Should -BeExactly $missing
@@ -149,8 +149,8 @@ Describe 'Read-QuietCiCompanions' {
 
     It 'rejects malformed paths even when the checkout can omit a companion' -ForEach @(
         @{Path='src/Git/src/..'},
-        @{Path='src/Git/test/FrenchExDev2.QuietCli.Git.PoSh'},
-        @{Path='../Git/src/FrenchExDev2.QuietCli.Git.PoSh'}
+        @{Path='src/Git/test/Quietly.Git'},
+        @{Path='../Git/src/Quietly.Git'}
     ) {
         {& $read ($valid.Replace('    image: overlay',"    image: overlay`n    src: $Path"))}|
             Should -Throw -ExpectedMessage 'CiCompanionPathInvalid: Git/src'
@@ -186,7 +186,7 @@ Describe 'Read-QuietCiCompanions' {
         @{Name='a dependency with wrong case';From='requires: [Core]';To='requires: [core]';Error='CiCompanionUnknown: core'}
         @{Name='an uppercase suite dependency';From='requires: [Git]';To='requires: [GIT]';Error='CiSuiteDependencyInvalid: Git'}
         @{Name='a mis-cased suite field';From='qualification:';To='Qualification:';Error='CiSuiteFieldUnknown: Qualification'}
-        @{Name='a mis-cased project';From='FrenchExDev2.QuietCli.Core';To='frenchexdev2.QuietCli.Core';Error='CiSuiteDeclarationInvalid'}
+        @{Name='a mis-cased project';From='test_project: Quietly.Tests';To='test_project: quietly.Tests';Error='CiSuiteDeclarationInvalid'}
         @{Name='a mis-cased command prefix';From='Invoke-QuietCoreTests';To='invoke-QuietCoreTests';Error='CiSuiteDeclarationInvalid'}
         @{Name='a mis-cased exported command';From='Invoke-QuietCoreTests';To='Invoke-QuietcoreTests';Error='CiSuiteCommandNotExported: Core'}
         @{Name='a mis-cased qualification runtime';From='rid: win-x64';To='rid: WIN-X64';Error='CiCompanionQualificationInvalid'}
@@ -211,11 +211,11 @@ Describe 'Read-QuietCiCompanions' {
         @{Name='an unknown dependency';From="  Git:`n    requires: [Core]";To="  Git:`n    requires: [Core, Nope]";Error='CiCompanionUnknown: Nope'}
         @{Name='a lower-case suite';From="  Git:`n    test_project";To="  gitSuite:`n    test_project";Error='CiSuiteNameInvalid'}
         @{Name='an unknown suite field';From='    core_evidence: true';To="    core_evidence: true`n    extra: 1";Error='CiSuiteFieldUnknown: extra'}
-        @{Name='a foreign test project';From='test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh';To='test_project: Other.Core.Tests.PoSh';Error='CiSuiteDeclarationInvalid'}
+        @{Name='a foreign test project';From='test_project: Quietly.Tests';To='test_project: Other.Tests';Error='CiSuiteDeclarationInvalid'}
         @{Name='a foreign command';From='command: Invoke-QuietCoreTests';To='command: Invoke-CoreTests';Error='CiSuiteDeclarationInvalid'}
         @{Name='empty suite requirements';From="    requires: [Core]`n    core_evidence: true";To="    requires: []`n    core_evidence: true";Error='CiSuiteDeclarationInvalid'}
         @{Name='a textual core evidence';From='core_evidence: true';To="core_evidence: 'true'";Error='CiSuiteDeclarationInvalid'}
-        @{Name='a missing test project';From='test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh';To='test_project: FrenchExDev2.QuietCli.Nope.Tests.PoSh';Error='CiSuiteTestProjectMissing: Core'}
+        @{Name='a missing test project';From='test_project: Quietly.Tests';To='test_project: Quietly.Nope.Tests';Error='CiSuiteTestProjectMissing: Core'}
         @{Name='an unexported command';From='command: Invoke-QuietCoreTests';To='command: Invoke-QuietNopeTests';Error='CiSuiteCommandNotExported: Core'}
         @{Name='an unknown suite dependency';From="    requires: [Core]`n    core_evidence: true";To="    requires: [Nope]`n    core_evidence: true";Error='CiSuiteDependencyInvalid: Core'}
         @{Name='a duplicate suite dependency';From="    requires: [Core]`n    core_evidence: true";To="    requires: [Core, Core]`n    core_evidence: true";Error='CiSuiteDependencyInvalid: Core'}
@@ -278,8 +278,8 @@ Describe 'Read-QuietCiCompanions' {
     It 'returns each suite with its group, test project, command, requirements, evidence and manifest' {
         $configuration=& $read $valid
         @($configuration.Suites.Values|ForEach-Object {'{0}|{1}|{2}|{3}|{4}|{5}' -f $_.Name,$_.Group,$_.TestsModule,$_.Command,($_.Requires -join ','),$_.CoreEvidence}) -join "`n"|
-            Should -BeExactly "Core|Core|FrenchExDev2.QuietCli.Core.Tests.PoSh|Invoke-QuietCoreTests|Core|True`nGit|Git|FrenchExDev2.QuietCli.Git.Tests.PoSh|Invoke-QuietGitTests|Git|False"
-        [IO.Path]::GetFileName($configuration.Suites['Git'].TestsManifest)|Should -BeExactly 'FrenchExDev2.QuietCli.Git.Tests.PoSh.psd1'
+            Should -BeExactly "Core|Core|Quietly.Tests|Invoke-QuietCoreTests|Core|True`nGit|Git|Quietly.Git.Tests|Invoke-QuietGitTests|Git|False"
+        [IO.Path]::GetFileName($configuration.Suites['Git'].TestsManifest)|Should -BeExactly 'Quietly.Git.Tests.psd1'
     }
 
     It 'fails only with typed Ci errors or YAML reader errors on fuzzed documents' {
@@ -309,8 +309,8 @@ Describe 'Read-QuietCiCompanions' {
 Describe 'Read-QuietCiCompanions suite groups' {
     BeforeAll {
         # A fixture checkout: the pinned YAML reader copied from the real Core module, and a hand-written test manifest.
-        $resourcesOf={param([string]$Root)[IO.Path]::Combine($Root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','resources')}
-        $manifestPathOf={param([string]$Root)[IO.Path]::Combine($Root,'src','Box','test','FrenchExDev2.QuietCli.Box.Tests.PoSh','FrenchExDev2.QuietCli.Box.Tests.PoSh.psd1')}
+        $resourcesOf={param([string]$Root)[IO.Path]::Combine($Root,'src','Core','src','Quietly','resources')}
+        $manifestPathOf={param([string]$Root)[IO.Path]::Combine($Root,'src','Box','test','Quietly.Box.Tests','Quietly.Box.Tests.psd1')}
         $newWorkspace={param([byte[]]$Manifest)
             $root=[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
             $resources=& $resourcesOf $root
@@ -318,7 +318,7 @@ Describe 'Read-QuietCiCompanions suite groups' {
             foreach($relative in 'dependencies.lock.json','yaml/YamlDotNet.dll'){[IO.File]::Copy([IO.Path]::Combine((& $resourcesOf $workspace),$relative),[IO.Path]::Combine($resources,$relative))}
             $path=& $manifestPathOf $root
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path));[IO.File]::WriteAllBytes($path,$Manifest)
-            $null=New-QuietTestFile ([IO.Path]::Combine($root,'build','companions.yml')) "schema: 1`ncompanions:`n  Core:`n    requires: []`n    image: base`n  Box:`n    requires: [Core]`n    image: none`nsuites:`n  BoxSuite:`n    test_project: FrenchExDev2.QuietCli.Box.Tests.PoSh`n    command: Invoke-QuietBoxTests`n    requires: [Box]`n    core_evidence: false`n"
+            $null=New-QuietTestFile ([IO.Path]::Combine($root,'build','companions.yml')) "schema: 1`ncompanions:`n  Core:`n    requires: []`n    image: base`n  Box:`n    requires: [Core]`n    image: none`nsuites:`n  BoxSuite:`n    test_project: Quietly.Box.Tests`n    command: Invoke-QuietBoxTests`n    requires: [Box]`n    core_evidence: false`n"
             $root
         }
         $manifestOf={param([string]$QuietCli)[Text.Encoding]::UTF8.GetBytes("@{ModuleVersion='1.0.0';FunctionsToExport=@('Invoke-QuietBoxTests');PrivateData=@{QuietCli=@{$QuietCli}}}`n")}
@@ -360,7 +360,7 @@ Describe 'Resolve-QuietCiCompanions' {
     BeforeAll {
         $configuration=& $read ($valid.Replace("  Git:`n    requires: [Core]`n    image: overlay","  Git:`n    requires: [Core]`n    image: overlay`n  Vagrant:`n    requires: [Core]`n    image: none")+@'
   Vagrant:
-    test_project: FrenchExDev2.QuietCli.Vagrant.Tests.PoSh
+    test_project: Quietly.Vagrant.Tests
     command: Invoke-QuietVagrantTests
     requires: [Vagrant]
     core_evidence: false
@@ -706,7 +706,7 @@ Describe 'Invoke-QuietCiSuiteImages' {
 
 Describe 'Assert-QuietCiCompanionImages' {
     BeforeAll {
-        $product='src/Box/src/FrenchExDev2.QuietCli.Box.PoSh'
+        $product='src/Box/src/Quietly.Box'
         $newCase={param([string]$Image,[bool]$WithContract,[string[]]$Files=@())
             $root=[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
             [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,$product))
@@ -730,9 +730,9 @@ Describe 'Assert-QuietCiCompanionImages' {
     It '<Image> with contract=<Contract> and <Label> gives <Expected>' -ForEach @(
         foreach($image in 'overlay','none'){foreach($contract in $true,$false){foreach($file in @(
             @{Label='no container file';Path=''}
-            @{Label='a product Containerfile';Path='src/Box/src/FrenchExDev2.QuietCli.Box.PoSh/.github/containers/box.Containerfile'}
-            @{Label='a product Dockerfile';Path='src/Box/src/FrenchExDev2.QuietCli.Box.PoSh/Dockerfile'}
-            @{Label='a test fixture Dockerfile';Path='src/Box/test/FrenchExDev2.QuietCli.Box.Tests.PoSh/fixture/Dockerfile.box'}
+            @{Label='a product Containerfile';Path='src/Box/src/Quietly.Box/.github/containers/box.Containerfile'}
+            @{Label='a product Dockerfile';Path='src/Box/src/Quietly.Box/Dockerfile'}
+            @{Label='a test fixture Dockerfile';Path='src/Box/test/Quietly.Box.Tests/fixture/Dockerfile.box'}
         )){
             $productFile=$file.Path.StartsWith('src/Box/src/',[StringComparison]::Ordinal)
             $expected=if($image -ceq 'overlay' -and !$contract){'CiCompanionOverlayContractMissing: Box'}elseif($image -ceq 'none' -and ($contract -or $productFile)){'CiCompanionImageMustBeOverlay: Box'}else{'pass'}
@@ -767,11 +767,11 @@ Describe 'Assert-QuietCiCompanionImages' {
 
     It 'never rejects the base, whatever it ships' {
         $case=& $newCase none $false
-        $null=New-QuietTestFile ([IO.Path]::Combine($case.Root,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1')) "param()`n"
-        $null=New-QuietTestFile ([IO.Path]::Combine($case.Root,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Dockerfile')) "FROM scratch`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($case.Root,'src/Core/src/Quietly/ci/Get-CiImageArguments.ps1')) "param()`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($case.Root,'src/Core/src/Quietly/Dockerfile')) "FROM scratch`n"
         $core=@(Assert-QuietCiCompanionImages -WorkspaceRoot $case.Root -Configuration $case.Configuration)[0]
         $core.Contract|Should -BeTrue
-        ($core.ContainerFiles -join ',')|Should -BeExactly 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Dockerfile'
+        ($core.ContainerFiles -join ',')|Should -BeExactly 'src/Core/src/Quietly/Dockerfile'
     }
 
     It 'treats a companion without a product module as image-less' {

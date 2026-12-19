@@ -44,7 +44,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Builds a ReadyToRun copy of FrenchExDev2.QuietCli.Core.PoSh for cold-start A/B profiling.
+Purpose: Builds a ReadyToRun copy of Quietly for cold-start A/B profiling.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

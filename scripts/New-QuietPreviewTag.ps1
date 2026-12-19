@@ -42,7 +42,7 @@ Optional release commit message.
 .EXAMPLE
 $tag = ./scripts/New-QuietPreviewTag.ps1
 .EXAMPLE
-./scripts/New-QuietPreviewTag.ps1 -PushTag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1 -WhatIf
+./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.2.0-preview1 -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium',DefaultParameterSetName='Local')]
 param(

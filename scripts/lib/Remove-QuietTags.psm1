@@ -20,7 +20,7 @@ New UTF-8 JSON receipt containing the original reference identities and deletion
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),
-    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='FrenchExDev2/QuietCli.PoSh',
+    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='FrenchExDev2/Quietly',
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Remote='origin',
     [switch]$PlanOnly,
     [string]$ReportPath
@@ -31,12 +31,13 @@ $ErrorActionPreference='Stop'
 $WorkspaceRoot=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path))
 $sourceRoot=Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
 foreach($name in @('Core','Git')){
-    $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "FrenchExDev2.QuietCli.$name.PoSh/FrenchExDev2.QuietCli.$name.PoSh.psd1")
+    $moduleName=Get-QuietModuleName $name
+    $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$moduleName/$moduleName.psd1")
     $expected=[IO.Path]::GetFullPath([IO.Path]::ChangeExtension($manifest,'.psm1'))
-    $loaded=Get-Module "FrenchExDev2.QuietCli.$name.PoSh"
+    $loaded=Get-Module $moduleName
     $scope=if($name -eq 'Core'){'Global'}else{'Local'}
     if(!$loaded -or $loaded.Path -cne $expected){Import-Module $manifest -Scope $scope -ErrorAction Stop -DisableNameChecking}
-    if((Get-Module "FrenchExDev2.QuietCli.$name.PoSh").Path -cne $expected){throw 'TagRemovalModulePathMismatch'}
+    if((Get-Module $moduleName).Path -cne $expected){throw 'TagRemovalModulePathMismatch'}
 }
 function Invoke-QuietTagCommand {
     <#

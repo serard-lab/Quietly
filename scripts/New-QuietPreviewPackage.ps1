@@ -38,7 +38,7 @@ foreach($name in (Get-QuietWorkspaceProjects $WorkspaceRoot).Name){
     $moduleRoot=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $name))+[IO.Path]::DirectorySeparatorChar
     if($OutputDirectory.StartsWith($moduleRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'GalleryPreviewOutputInsideModule'}
 }
-$manifest=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
+$manifest=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')
 $base=[string](Import-PowerShellDataFile -LiteralPath $manifest).ModuleVersion
 $version=New-QuietGalleryPreviewVersion -BaseVersion $base -BuildNumber $BuildNumber -Attempt $Attempt
 $info=Get-QuietGalleryVersion $version

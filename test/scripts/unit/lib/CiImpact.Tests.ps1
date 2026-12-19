@@ -305,7 +305,7 @@ Describe 'Get-QuietCiImpact' {
     It 'never removes a selected or smoked suite when a path is added (monotonicity)' {
         $null=Invoke-QuietProperty -Name 'impact-monotonic' -Seed $seed -Count 50 -Generator {param($random)
             $catalogue=& $newCatalogue $random
-            $pool=@(foreach($name in $catalogue.Configuration.Companions.Keys){& $ownedPath $random $catalogue $name})+@('docs/x.md','src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh/a.ps1','build/unknown.txt')
+            $pool=@(foreach($name in $catalogue.Configuration.Companions.Keys){& $ownedPath $random $catalogue $name})+@('docs/x.md','src/Tooling/test/Quietly.Tooling.Tests/a.ps1','build/unknown.txt')
             $paths=[string[]](Get-QuietRandomSubset $random $pool 0.4)
             [pscustomobject]@{Catalogue=$catalogue;Paths=$paths;Extra=[string](Get-QuietRandomItem $random $pool)}
         } -Property {param($case)
@@ -345,7 +345,7 @@ Describe 'Get-QuietCiImpact' {
     }
 
     It 'selects no suite for an owner whose <Field> matches a suite only without case' -ForEach @(
-        @{Field='solution group';Module=[pscustomobject]@{Name='FrenchExDev2.QuietCli.git.PoSh';Path='src/git/src/FrenchExDev2.QuietCli.git.PoSh';SolutionGroup='git';IsTest=$false}}
+        @{Field='solution group';Module=[pscustomobject]@{Name='Quietly.git';Path='src/git/src/Quietly.git';SolutionGroup='git';IsTest=$false}}
         @{Field='test module name';Module=[pscustomobject]@{Name='T.GIT';Path='src/Other/test/T.GIT';SolutionGroup='Other';IsTest=$true}}
     ) {
         $catalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
@@ -358,9 +358,9 @@ Describe 'Get-QuietCiImpact' {
     }
 
     It 'maps <Path> to its scope' -ForEach @(
-        @{Path='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
-        @{Path='src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Distribution/test/FrenchExDev2.QuietCli.Distribution.Tests.PoSh/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Git/src/Quietly.Git/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='src/Tooling/test/Quietly.Tooling.Tests/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Distribution/test/Quietly.Distribution.Tests/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.github/workflows/distribution-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.github/workflows/tooling-component-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.github/workflows/tooling-ci.yml';Tooling=$true;Full='';Conservative=$false}
@@ -373,9 +373,9 @@ Describe 'Get-QuietCiImpact' {
         @{Path='scripts/New-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/Invoke-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/lib/RunProfileStore.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
-        @{Path='FrenchExDev2.QuietCli.Git.PoSh/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
-        @{Path='FrenchExDev2.QuietCli.Tooling.Tests.PoShX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoShX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='Quietly.Git/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='Quietly.Tooling.TestsX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Tooling/test/Quietly.Tooling.TestsX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='scripts/RunProfiles/my-profile.profile.psd1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/RunProfiles/My-Profile.profile.psd1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/lib/RunToolCache.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
@@ -420,7 +420,7 @@ Describe 'Get-QuietCiImpact' {
         @{Path='test/scripts/README.md';Tooling=$false;Full='';Conservative=$false}
         @{Path='Test/scripts/unit/x.Tests.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='test/scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Git/FrenchExDev2.QuietCli.Git.slnx';Tooling=$false;Full='';Conservative=$false}
+        @{Path='src/Git/Quietly.Git.slnx';Tooling=$false;Full='';Conservative=$false}
         @{Path='Quietly.slnx';Tooling=$false;Full='';Conservative=$false}
         @{Path='README.MD';Tooling=$false;Full='';Conservative=$false}
         @{Path='build/x.txt';Tooling=$true;Full='Core,Git';Conservative=$true}
@@ -578,8 +578,8 @@ Describe 'Get-QuietCiDispatchImpact' {
 
 Describe 'Get-QuietCiImpact over the .NET project graph' {
     BeforeAll {
-        $core='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh';$git='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh'
-        $tool='src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh'
+        $core='src/Core/src/Quietly';$git='src/Git/src/Quietly.Git'
+        $tool='src/Tooling/test/Quietly.Tooling.Tests'
         $package={param([string]$Name,[string]$Version='',[string]$Override='')[pscustomobject]@{Name=$Name;Condition='';Version=$Version;VersionOverride=$Override}}
         $node={param([string]$Path,[string]$Module,[string]$Group,[string[]]$Imports=@(),[object[]]$Packages=@(),[string[]]$References=@(),[string]$Failure)
             [pscustomobject]@{Path=$Path;Module=$Module;Group=$Group;IsTest=$false;Packages=$Packages;References=$References;Imports=$Imports;Frameworks=@('net10.0');RequiresEvaluation=$false;EvaluationFailure=$(if($Failure){$Failure}else{$null})}
@@ -590,18 +590,18 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         }
         # Consumers precede their dependencies so a single directional scan cannot find the full closure.
         $graph=@(
-            (& $node $p.Tool 'FrenchExDev2.QuietCli.Tooling.Tests.PoSh' 'Tooling' @('Directory.Build.props') @() @($p.Git))
-            (& $node $p.Git 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' @('Directory.Packages.props') @((& $package 'Other.Pkg')) @($p.Native))
-            (& $node $p.Native 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' @('Directory.Build.props','Directory.Packages.props') @((& $package 'Foo.Bar')) @($p.Base))
-            (& $node $p.Base 'FrenchExDev2.QuietCli.Core.PoSh' 'Core')
-            (& $node $p.Nat 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '1.0.0')))
-            (& $node $p.Over 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '' '2.0.0')))
+            (& $node $p.Tool 'Quietly.Tooling.Tests' 'Tooling' @('Directory.Build.props') @() @($p.Git))
+            (& $node $p.Git 'Quietly.Git' 'Git' @('Directory.Packages.props') @((& $package 'Other.Pkg')) @($p.Native))
+            (& $node $p.Native 'Quietly' 'Core' @('Directory.Build.props','Directory.Packages.props') @((& $package 'Foo.Bar')) @($p.Base))
+            (& $node $p.Base 'Quietly' 'Core')
+            (& $node $p.Nat 'Quietly' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '1.0.0')))
+            (& $node $p.Over 'Quietly' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '' '2.0.0')))
             # Same directory as Core.Native but owned by Git, and a central package user that does not import the file.
-            (& $node $p.Shadow 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' @() @((& $package 'Foo.Bar')))
+            (& $node $p.Shadow 'Quietly.Git' 'Git' @() @((& $package 'Foo.Bar')))
         )
         $configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core'
             Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
-            Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='FrenchExDev2.QuietCli.Core.Tests.PoSh'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='FrenchExDev2.QuietCli.Git.Tests.PoSh'}}}
+            Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='Quietly.Tests'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='Quietly.Git.Tests'}}}
         $modules=@((New-QuietCiProject Core),(New-QuietCiProject Core -Test),(New-QuietCiProject Git),(New-QuietCiProject Git -Test))
         $central={param([string]$Items,[string]$Properties='')
             '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>'+$Properties+'</PropertyGroup><ItemGroup>'+$Items+'</ItemGroup></Project>'
@@ -629,7 +629,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'runs every companion conservatively when a project cannot be evaluated' {
-        $script:graph=@((& $node $p.Native 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -Failure 'MSB4025'))
+        $script:graph=@((& $node $p.Native 'Quietly' 'Core' -Failure 'MSB4025'))
         $result=& $run @('docs/a.md')
         (& $text $result.Reasons)|Should -Be @("MSBuildEvaluation|<null>|$($p.Native)|*|full|EvaluationUnavailable: MSB4025")
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
@@ -674,7 +674,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'does not schedule dependent smokes for a Core test-only change' {
-        $path='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/ReadyToRun.Tests.ps1'
+        $path='src/Core/test/Quietly.Tests/ReadyToRun.Tests.ps1'
         $result=& $run @($path)
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
         @($result.SmokeSuites).Count|Should -Be 0
@@ -683,18 +683,18 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'builds a changed Core test project without scheduling dependent runtime smokes' {
-        $testProject='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.csproj'
-        $script:graph=@((& $node $testProject 'FrenchExDev2.QuietCli.Core.Tests.PoSh' 'Core'))
+        $testProject='src/Core/test/Quietly.Tests/Quietly.Tests.csproj'
+        $script:graph=@((& $node $testProject 'Quietly.Tests' 'Core'))
         $script:graph[0].IsTest=$true
-        $result=& $run @('src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/AutomationContracts.cs')
+        $result=& $run @('src/Core/test/Quietly.Tests/AutomationContracts.cs')
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
         @($result.BuildProjects)|Should -BeExactly $testProject
         @($result.SmokeSuites).Count|Should -Be 0
     }
 
     It 'does not smoke dependents when an inherited input only affects a Core test project' {
-        $testProject='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.csproj'
-        $script:graph=@((& $node $testProject 'FrenchExDev2.QuietCli.Core.Tests.PoSh' 'Core' @('Directory.Build.props')))
+        $testProject='src/Core/test/Quietly.Tests/Quietly.Tests.csproj'
+        $script:graph=@((& $node $testProject 'Quietly.Tests' 'Core' @('Directory.Build.props')))
         $script:graph[0].IsTest=$true
         $result=& $run @('Directory.Build.props')
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
@@ -722,11 +722,11 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
 
     It 'visits cyclic prerequisites once without selecting their unrelated consumers' {
         $script:graph=@(
-            (& $node $p.Shadow 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' -References @($p.Base))
-            (& $node $p.Git 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' -References @($p.Native))
-            (& $node $p.Native 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -References @($p.Base))
-            (& $node $p.Base 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -References @($p.Nat))
-            (& $node $p.Nat 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -References @($p.Base))
+            (& $node $p.Shadow 'Quietly.Git' 'Git' -References @($p.Base))
+            (& $node $p.Git 'Quietly.Git' 'Git' -References @($p.Native))
+            (& $node $p.Native 'Quietly' 'Core' -References @($p.Base))
+            (& $node $p.Base 'Quietly' 'Core' -References @($p.Nat))
+            (& $node $p.Nat 'Quietly' 'Core' -References @($p.Base))
         )
 
         $result=& $run @("$core/Net/Core.Native/Interop.cs")
@@ -736,9 +736,9 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'owns <Path> by module name only up to a separator' -ForEach @(
-        @{Path='FrenchExDev2.QuietCli.Core.PoSh/a.ps1';Full='Core';Conservative=$false}
-        @{Path='FrenchExDev2.QuietCli.Core.PoShX/a.ps1';Full='Core,Git';Conservative=$true}
-        @{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoShX/a.ps1';Full='Core,Git';Conservative=$true}
+        @{Path='Quietly/a.ps1';Full='Core';Conservative=$false}
+        @{Path='QuietlyX/a.ps1';Full='Core,Git';Conservative=$true}
+        @{Path='src/Core/src/QuietlyX/a.ps1';Full='Core,Git';Conservative=$true}
     ) {
         $result=& $run @($Path)
         (@($result.FullSuites) -join ',')|Should -BeExactly $Full
@@ -770,7 +770,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         BeforeEach {
             # A project that names every input with another case, in the directory of Core.Base.
             $script:caseProject="$core/Net/Core.Base/Case.csproj"
-            $script:graph=@($graph)+@(& $node $script:caseProject 'frenchexdev2.quietcli.core.posh' 'Core' @('directory.packages.props','directory.build.props','global.JSON') @((& $package 'Foo.Bar')))
+            $script:graph=@($graph)+@(& $node $script:caseProject 'quietly' 'Core' @('directory.packages.props','directory.build.props','global.JSON') @((& $package 'Foo.Bar')))
         }
 
         It 'never builds the project for <Case>' -ForEach @(
@@ -780,7 +780,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
             @{Case='a central file without baseline';Paths=@('Directory.Packages.props');After='<PackageVersion Include="Foo.Bar" Version="1.0.0" />';Properties='';Before=$false}
             @{Case='an inherited props file';Paths=@('Directory.Build.props');After=$null;Properties='';Before=$false}
             @{Case='a global.json spelled with another case';Paths=@('Global.json');After=$null;Properties='';Before=$false}
-            @{Case='a C# change in its directory';Paths=@('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Net/Core.Base/a.cs');After=$null;Properties='';Before=$false}
+            @{Case='a C# change in its directory';Paths=@('src/Core/src/Quietly/Net/Core.Base/a.cs');After=$null;Properties='';Before=$false}
         ) {
             # Changed is a property only the new file declares: the restore policy differs from the baseline.
             if($null -ne $After){[IO.File]::WriteAllText([IO.Path]::Combine($TestDrive,'Directory.Packages.props'),(& $central $After ($Properties+$Changed)),[Text.UTF8Encoding]::new($false))}

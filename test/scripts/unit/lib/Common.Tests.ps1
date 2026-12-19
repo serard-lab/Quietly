@@ -332,7 +332,7 @@ Describe 'Wait-WorkspaceWorker' {
         $state.State | Should -BeExactly 'Crash'
         $state.Passed | Should -Be 0
         $state.Failed | Should -Be 1
-        $state.Project | Should -BeExactly 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        $state.Project | Should -BeExactly 'Quietly.Tests'
         $state.Task | Should -BeExactly 'Tests compagnons'
         $state.Workspace | Should -BeExactly $run
         $state.ProjectDirectory | Should -BeExactly $run
@@ -345,7 +345,7 @@ Describe 'Wait-WorkspaceWorker' {
         $state.PSObject.Properties.Name | Should -Not -Contain 'Cleanup'
         (& $read $run 'status.json').State | Should -BeExactly 'Crash'
         $outcome.Summary.State.State | Should -BeExactly 'Crash'
-        $outcome.Hosted | Should -Be @('Summary: {"Project":"FrenchExDev2.QuietCli.Core.Tests.PoSh","Task":"Tests compagnons","State":"Crash","Passed":0,"Failed":1,"Error":"See worker.stderr.log; owned native processes may need explicit cleanup."}')
+        $outcome.Hosted | Should -Be @('Summary: {"Project":"Quietly.Tests","Task":"Tests compagnons","State":"Crash","Passed":0,"Failed":1,"Error":"See worker.stderr.log; owned native processes may need explicit cleanup."}')
         $outcome.Polls | Should -Be 0 -Because 'a worker that already exited is not polled'
     }
 

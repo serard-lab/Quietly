@@ -155,7 +155,7 @@ Describe 'Unavailable GHCR cache during image preparation' {
         [Threading.Tasks.Task]::FromException($timeout).GetAwaiter().GetResult()
       }
     }
-    $variables=@{GITHUB_REPOSITORY='FrenchExDev2/QuietCli.PoSh';GITHUB_REF='refs/heads/develop';GITHUB_EVENT_NAME='push'}
+    $variables=@{GITHUB_REPOSITORY='FrenchExDev2/Quietly';GITHUB_REF='refs/heads/develop';GITHUB_EVENT_NAME='push'}
     $previous=@{}
     try {
       foreach($name in $variables.Keys) {
@@ -529,7 +529,7 @@ Describe 'Get-QuietCiBuildCommand' {
 Describe 'Get-QuietCiImagePlan' {
   It 'reads the declared Core recipe before resolving a consumer image' {
     $checkout=[IO.Path]::Combine($TestDrive,'core-fixture')
-    $contract=[IO.Path]::Combine($checkout,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1')
+    $contract=[IO.Path]::Combine($checkout,'src/Core/src/Quietly/ci/Get-CiImageArguments.ps1')
     $null=New-QuietTestFile $contract @'
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot,[string]$RuntimeIdentifier)
@@ -1062,7 +1062,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
     BeforeEach {
       $script:savedEnvironment=@{}
       foreach($variable in 'GITHUB_REPOSITORY','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_ACTOR','QUIETCLI_REGISTRY_TOKEN','DOCKER_CONFIG'){$script:savedEnvironment[$variable]=[Environment]::GetEnvironmentVariable($variable)}
-      $env:GITHUB_REPOSITORY='FrenchExDev2/QuietCli.PoSh';$env:GITHUB_REF='refs/heads/develop';$env:GITHUB_EVENT_NAME='push';$env:GITHUB_ACTOR='fixture-actor'
+      $env:GITHUB_REPOSITORY='FrenchExDev2/Quietly';$env:GITHUB_REF='refs/heads/develop';$env:GITHUB_EVENT_NAME='push';$env:GITHUB_ACTOR='fixture-actor'
       $env:QUIETCLI_REGISTRY_TOKEN='fixture-credential';$env:DOCKER_CONFIG='previous-docker-config'
       $script:root=[IO.Path]::Combine($TestDrive,'images-'+[guid]::NewGuid().ToString('N'))
       $null=New-QuietTestFile ([IO.Path]::Combine($script:root,'build','Containerfile')) 'FROM scratch'
@@ -1275,7 +1275,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
     ) {
       $options=@{RegistryCache=$true;PublishCache=$true;ContainerRuntime='docker'}
       switch($Case){
-        'repository'{$env:GITHUB_REPOSITORY='frenchexdev2/QuietCli.PoSh'}
+        'repository'{$env:GITHUB_REPOSITORY='frenchexdev2/Quietly'}
         'ref'{$env:GITHUB_REF='refs/heads/Develop'}
         'event-case'{$env:GITHUB_EVENT_NAME='Push'}
         'disabled'{$options.RegistryCache=$false}

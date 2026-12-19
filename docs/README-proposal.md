@@ -1,10 +1,10 @@
 # QuietCli Core (historical proposal)
 
 > Historical proposal retained for context. It is not current product documentation; use the
-> maintained [Core README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) and the
+> maintained [Core README](../src/Core/src/Quietly/README.md) and the
 > [documentation index](README.md) for current instructions.
 
-> **Archived README proposal.** The [maintained Core README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) provides current installation and usage instructions.
+> **Archived README proposal.** The [maintained Core README](../src/Core/src/Quietly/README.md) provides current installation and usage instructions.
 
 **Run native tools from PowerShell and turn their output into structured results, without collecting a terminal transcript first.**
 Start an executable with an argument vector, observe stdout and stderr through callbacks, and keep the business state your script needs.
@@ -22,7 +22,7 @@ Useful for developer scripts, inventories, build automation, diagnostics and age
 | QuietCli Core | You want caller-local analysis, execution metadata, explicit completeness and bounded delivery together. | The meaning and correctness of your callbacks or provider, plus their tests. |
 
 Core does not make a small native JSON response better automatically. It adds execution and analysis controls when your script needs them.
-See the [historical RTK comparison and measurements](https://github.com/FrenchExDev2/QuietCli.PoSh/blob/c4341fa11075dd9215d6dff8539528c8e0ede3b2/QUIET_VS_RTK_MEASURES.md). Token and cost savings require separate measurements.
+See the [historical RTK comparison and measurements](https://github.com/FrenchExDev2/Quietly/blob/c4341fa11075dd9215d6dff8539528c8e0ede3b2/QUIET_VS_RTK_MEASURES.md). Token and cost savings require separate measurements.
 
 ## Requirements and installation
 
@@ -62,7 +62,7 @@ From a built checkout, these nine lines count stdout bytes from `pwsh -v`; no bu
 For a Gallery installation, replace the first line with `Import-Module QuietCli`.
 
 ```powershell
-Import-Module ./Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1
+Import-Module ./Core/src/Quietly/Quietly.psd1
 $countStdout = { param($event, $runtime) if ($event.Stream -eq 'stdout') { $runtime.Data.Bytes += $event.ByteCount } }
 $r = quiet -AsObject -C version -StdoutMode Bytes -Data @{ Bytes = 0L } `
     -Output $countStdout -Complete { param($runtime) [pscustomobject]@{ Bytes = $runtime.Data.Bytes } } pwsh -v
@@ -218,7 +218,7 @@ New-QuietModule -Name Example.Tool.PoSh -Binary tool -OutputPath ./modules
 
 This command writes a module and companion test skeleton; existing destinations are rejected. Configure `Probe`, `TestVersion`, `Match` and `Execute`.
 The generated handler starts unimplemented, and the initial tests fail until independent business assertions are written; generation is not qualification.
-The [Git companion](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) is an optional, in-development example, not a Core dependency at runtime.
+The [Git companion](../src/Git/src/Quietly.Git/README.md) is an optional, in-development example, not a Core dependency at runtime.
 See [companion modules](README-modules.md) and [qualification](README-qualification.md).
 
 ## Use with AI agents

@@ -23,7 +23,7 @@ script.
 
 ## Usage
 
-- `WorkspaceRoot` (string, optional) — monorepo root containing the `FrenchExDev2.QuietCli.*.PoSh`
+- `WorkspaceRoot` (string, optional) — monorepo root containing the `Quietly` and `Quietly.*`
   project directories. Defaults to the checkout that contains `scripts/`.
 - `OutputPath` (string, optional, alias `CreditsPath`) — destination for the generated file.
   Defaults to `CREDITS.md` at that checkout root.

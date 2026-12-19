@@ -6,7 +6,7 @@ BeforeAll {
     # Writes one inert manifest under src/<Group>/<src|test>/<Name>; Quiet is the PrivateData.QuietCli body.
     function New-TestProjectManifest {
         param([string]$Root,[string]$Group,[string]$Name,[string[]]$Required=@(),[string[]]$Functions=@(),[string]$Quiet='')
-        $category=if($Name.EndsWith('.Tests.PoSh')){'test'}else{'src'}
+        $category=if($Name.EndsWith('.Tests')){'test'}else{'src'}
         $directory=[IO.Path]::Combine($Root,'src',$Group,$category,$Name)
         [void][IO.Directory]::CreateDirectory($directory)
         $requiredText=($Required|ForEach-Object {"'$_'"}) -join ','
@@ -28,10 +28,10 @@ BeforeAll {
     # Standard workspace: Core (publishable) and Git (not publishable), each with its test companion.
     function New-TestWorkspaceProjects {
         param([string]$Root)
-        New-TestProjectManifest $Root 'Core' 'FrenchExDev2.QuietCli.Core.PoSh' -Quiet "Publishable = `$true; PackageName = 'FrenchExDev2.QuietCli.Core.PoSh'; TestsModule = 'FrenchExDev2.QuietCli.Core.Tests.PoSh'"
-        New-TestProjectManifest $Root 'Core' 'FrenchExDev2.QuietCli.Core.Tests.PoSh' -Required @('FrenchExDev2.QuietCli.Core.PoSh') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = @{ 'net10.0' = 'out' } })"
-        New-TestProjectManifest $Root 'Git' 'FrenchExDev2.QuietCli.Git.PoSh' -Required @('FrenchExDev2.QuietCli.Core.PoSh') -Quiet "Publishable = `$false; TestsModule = 'FrenchExDev2.QuietCli.Git.Tests.PoSh'"
-        New-TestProjectManifest $Root 'Git' 'FrenchExDev2.QuietCli.Git.Tests.PoSh' -Required @('FrenchExDev2.QuietCli.Git.PoSh') -Functions @('Invoke-QuietGitTests')
+        New-TestProjectManifest $Root 'Core' 'Quietly' -Quiet "Publishable = `$true; PackageName = 'Quietly'; TestsModule = 'Quietly.Tests'"
+        New-TestProjectManifest $Root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = @{ 'net10.0' = 'out' } })"
+        New-TestProjectManifest $Root 'Git' 'Quietly.Git' -Required @('Quietly') -Quiet "Publishable = `$false; TestsModule = 'Quietly.Git.Tests'"
+        New-TestProjectManifest $Root 'Git' 'Quietly.Git.Tests' -Required @('Quietly.Git') -Functions @('Invoke-QuietGitTests')
     }
 
     function New-TestRoot {
@@ -49,26 +49,26 @@ Describe 'Get-QuietWorkspaceBuildSelection' {
 
     It 'selects every project for the All suite' {
         $names = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildSelection $r -Suite All } $script:root)
-        $names | Should -Contain 'FrenchExDev2.QuietCli.Core.PoSh'
-        $names | Should -Contain 'FrenchExDev2.QuietCli.Git.Tests.PoSh'
+        $names | Should -Contain 'Quietly'
+        $names | Should -Contain 'Quietly.Git.Tests'
     }
 
     It 'selects a suite test project with its transitive manifest dependencies only' {
         $names = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildSelection $r -Suite Git } $script:root)
-        $names | Should -Contain 'FrenchExDev2.QuietCli.Git.Tests.PoSh'
-        $names | Should -Contain 'FrenchExDev2.QuietCli.Git.PoSh'
-        $names | Should -Contain 'FrenchExDev2.QuietCli.Core.PoSh'
-        $names | Should -Not -Contain 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        $names | Should -Contain 'Quietly.Git.Tests'
+        $names | Should -Contain 'Quietly.Git'
+        $names | Should -Contain 'Quietly'
+        $names | Should -Not -Contain 'Quietly.Tests'
     }
 
     It 'selects explicit modules and their dependencies' {
-        $names = @(& $projectsModule { param($r,$m) Get-QuietWorkspaceBuildSelection $r -Module $m } $script:root @('FrenchExDev2.QuietCli.Git.Tests.PoSh'))
-        $names | Should -Contain 'FrenchExDev2.QuietCli.Core.PoSh'
-        $names | Should -Not -Contain 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        $names = @(& $projectsModule { param($r,$m) Get-QuietWorkspaceBuildSelection $r -Module $m } $script:root @('Quietly.Git.Tests'))
+        $names | Should -Contain 'Quietly'
+        $names | Should -Not -Contain 'Quietly.Tests'
     }
 
     It 'fails when a selected module has no manifest' {
-        { & $projectsModule { param($r,$m) Get-QuietWorkspaceBuildSelection $r -Module $m } $script:root @('FrenchExDev2.QuietCli.Missing.Tests.PoSh') } |
+        { & $projectsModule { param($r,$m) Get-QuietWorkspaceBuildSelection $r -Module $m } $script:root @('Quietly.Missing.Tests') } |
             Should -Throw '*WorkspaceBuildModuleMissing*'
     }
 }
@@ -129,18 +129,18 @@ Describe 'Get-QuietWorkspaceTestSuites' {
     It 'maps each product to its declared test companion and runner' {
         $suites = @(& $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root)
         ($suites | Where-Object Name -EQ 'Git').Command | Should -BeExactly 'Invoke-QuietGitTests'
-        ($suites | Where-Object Name -EQ 'Git').TestsModule | Should -BeExactly 'FrenchExDev2.QuietCli.Git.Tests.PoSh'
+        ($suites | Where-Object Name -EQ 'Git').TestsModule | Should -BeExactly 'Quietly.Git.Tests'
         ($suites | Where-Object Name -EQ 'Core').Command | Should -BeExactly 'Invoke-QuietCoreTests'
     }
 
     It 'rejects a product without a declared test companion' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh'
-        { & $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root } | Should -Throw '*WorkspaceTestModuleUndeclared: FrenchExDev2.QuietCli.Vagrant.PoSh*'
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant'
+        { & $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root } | Should -Throw '*WorkspaceTestModuleUndeclared: Quietly.Vagrant*'
     }
 
     It 'rejects a runner that the test companion does not export' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Quiet "TestsModule = 'FrenchExDev2.QuietCli.Vagrant.Tests.PoSh'"
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.Tests.PoSh' -Required @('FrenchExDev2.QuietCli.Vagrant.PoSh') -Functions @('Something-Else')
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant' -Quiet "TestsModule = 'Quietly.Vagrant.Tests'"
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant.Tests' -Required @('Quietly.Vagrant') -Functions @('Something-Else')
         { & $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root } | Should -Throw '*WorkspaceTestRunnerNotExported: Invoke-QuietVagrantTests*'
     }
 }
@@ -153,25 +153,25 @@ Describe 'Get-QuietWorkspacePackages' {
 
     It 'classifies each project with an explicit publication reason' {
         $packages = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root)
-        ($packages | Where-Object Name -EQ 'FrenchExDev2.QuietCli.Core.PoSh').Reason | Should -BeExactly 'ExplicitlyPublishable'
-        ($packages | Where-Object Name -EQ 'FrenchExDev2.QuietCli.Git.PoSh').Reason | Should -BeExactly 'PublicationDisabled'
-        ($packages | Where-Object Name -EQ 'FrenchExDev2.QuietCli.Git.Tests.PoSh').Reason | Should -BeExactly 'TestProject'
+        ($packages | Where-Object Name -EQ 'Quietly').Reason | Should -BeExactly 'ExplicitlyPublishable'
+        ($packages | Where-Object Name -EQ 'Quietly.Git').Reason | Should -BeExactly 'PublicationDisabled'
+        ($packages | Where-Object Name -EQ 'Quietly.Git.Tests').Reason | Should -BeExactly 'TestProject'
     }
 
     It 'denies publication of a business module without a declaration' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh'
-        $package = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root) | Where-Object Name -EQ 'FrenchExDev2.QuietCli.Vagrant.PoSh'
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant'
+        $package = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root) | Where-Object Name -EQ 'Quietly.Vagrant'
         $package.Publishable | Should -BeFalse
         $package.Reason | Should -BeExactly 'PublicationNotDeclared'
     }
 
     It 'filters to publishable or non-publishable packages' {
         $publishable = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r -Publishable } $script:root)
-        $publishable.Name | Should -Be @('FrenchExDev2.QuietCli.Core.PoSh')
+        $publishable.Name | Should -Be @('Quietly')
 
         $excluded = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r -NonPublishable } $script:root)
-        $excluded.Name | Should -Not -Contain 'FrenchExDev2.QuietCli.Core.PoSh'
-        $excluded.Name | Should -Contain 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        $excluded.Name | Should -Not -Contain 'Quietly'
+        $excluded.Name | Should -Contain 'Quietly.Tests'
     }
 
     It 'rejects the two filters together' {
@@ -179,12 +179,12 @@ Describe 'Get-QuietWorkspacePackages' {
     }
 
     It 'rejects a non-boolean publication flag' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Quiet "Publishable = 'yes'"
-        { & $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root } | Should -Throw '*WorkspacePublishableMustBeBoolean: FrenchExDev2.QuietCli.Vagrant.PoSh*'
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant' -Quiet "Publishable = 'yes'"
+        { & $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root } | Should -Throw '*WorkspacePublishableMustBeBoolean: Quietly.Vagrant*'
     }
 
     It 'rejects a package name that is not a publishable identifier' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Quiet "Publishable = `$false; PackageName = 'bad name'"
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant' -Quiet "Publishable = `$false; PackageName = 'bad name'"
         { & $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root } | Should -Throw '*WorkspacePackageNameInvalid*'
     }
 }
@@ -210,8 +210,8 @@ Describe 'Get-QuietWorkspaceSuiteNames and New-QuietWorkspaceSuiteParameter' {
     }
 
     It 'rejects a product whose suite name collides with an orchestration mode' {
-        New-TestProjectManifest $script:root 'All' 'FrenchExDev2.QuietCli.All.PoSh' -Quiet "TestsModule = 'FrenchExDev2.QuietCli.All.Tests.PoSh'"
-        New-TestProjectManifest $script:root 'All' 'FrenchExDev2.QuietCli.All.Tests.PoSh' -Required @('FrenchExDev2.QuietCli.All.PoSh') -Functions @('Invoke-QuietAllTests')
+        New-TestProjectManifest $script:root 'All' 'Quietly.All' -Quiet "TestsModule = 'Quietly.All.Tests'"
+        New-TestProjectManifest $script:root 'All' 'Quietly.All.Tests' -Required @('Quietly.All') -Functions @('Invoke-QuietAllTests')
         { & $projectsModule { param($r) Get-QuietWorkspaceSuiteNames $r } $script:root } | Should -Throw '*WorkspaceSuiteNameConflict: All*'
     }
 
@@ -240,7 +240,7 @@ Describe 'Get-QuietWorkspaceSuiteSelection' {
         $selected = @(& $projectsModule { param($r) Get-QuietWorkspaceSuiteSelection $r -Suite Git } $script:root)
         $selected.Count | Should -Be 1
         $selected[0].Command | Should -BeExactly 'Invoke-QuietGitTests'
-        $selected[0].TestsModule | Should -BeExactly 'FrenchExDev2.QuietCli.Git.Tests.PoSh'
+        $selected[0].TestsModule | Should -BeExactly 'Quietly.Git.Tests'
     }
 
     It 'rejects an unknown suite' {
@@ -280,21 +280,21 @@ Describe 'Get-QuietWorkspaceProjects refusals' {
         New-TestWorkspaceProjects $script:root
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'src','Git','src','notes'))
         @(& $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root).Count | Should -Be 4
-        New-TestDirectoryLink ([IO.Path]::Combine($script:root,'src','Git','src','FrenchExDev2.QuietCli.Linked.PoSh')) ([IO.Path]::Combine($TestDrive,'linked-'+[guid]::NewGuid().ToString('N')))
+        New-TestDirectoryLink ([IO.Path]::Combine($script:root,'src','Git','src','Quietly.Linked')) ([IO.Path]::Combine($TestDrive,'linked-'+[guid]::NewGuid().ToString('N')))
         { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*WorkspaceProjectLinkRejected*'
     }
 
     It 'rejects two projects with the same name' {
         New-TestWorkspaceProjects $script:root
-        $duplicate = [IO.Path]::Combine($script:root,'FrenchExDev2.QuietCli.Core.PoSh')
+        $duplicate = [IO.Path]::Combine($script:root,'Quietly')
         [void][IO.Directory]::CreateDirectory($duplicate)
-        [IO.File]::WriteAllText([IO.Path]::Combine($duplicate,'FrenchExDev2.QuietCli.Core.PoSh.psd1'),"@{ ModuleVersion = '1.0.0' }")
+        [IO.File]::WriteAllText([IO.Path]::Combine($duplicate,'Quietly.psd1'),"@{ ModuleVersion = '1.0.0' }")
         { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*WorkspaceProjectNameCollision*'
     }
 
     It 'rejects a project directory without its manifest' {
-        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh'))
-        { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*ProjectManifestMissing: FrenchExDev2.QuietCli.Core.PoSh*'
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'src','Core','src','Quietly'))
+        { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*ProjectManifestMissing: Quietly*'
     }
 
     It 'rejects a linked manifest' {
@@ -308,23 +308,23 @@ Describe 'Get-QuietWorkspaceProjects refusals' {
     }
 
     It 'rejects an invalid declared solution group' {
-        New-TestProjectManifest $script:root 'Core' 'FrenchExDev2.QuietCli.Core.PoSh' -Quiet "SolutionGroup = 'bad-group'"
+        New-TestProjectManifest $script:root 'Core' 'Quietly' -Quiet "SolutionGroup = 'bad-group'"
         { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*WorkspaceSolutionGroupInvalid*'
     }
 
     It 'rejects a project whose declared group differs from its directory' {
-        New-TestProjectManifest $script:root 'Core' 'FrenchExDev2.QuietCli.Core.PoSh' -Quiet "SolutionGroup = 'Other'"
-        { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*WorkspaceProjectCategoryMismatch: src/Core/src/FrenchExDev2.QuietCli.Core.PoSh*'
+        New-TestProjectManifest $script:root 'Core' 'Quietly' -Quiet "SolutionGroup = 'Other'"
+        { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*WorkspaceProjectCategoryMismatch: src/Core/src/Quietly*'
     }
 
     It 'reads manifests without importing their modules and skips directories outside a group' {
         New-TestWorkspaceProjects $script:root
         foreach($module in @(Get-ChildItem -LiteralPath $script:root -Recurse -Filter '*.psm1' -File)){[IO.File]::WriteAllText($module.FullName,"throw 'DiscoveryMustNotImportModules'",[Text.UTF8Encoding]::new($false))}
-        $hidden=[IO.Path]::Combine($script:root,'artifacts','FrenchExDev2.QuietCli.Hidden.PoSh')
+        $hidden=[IO.Path]::Combine($script:root,'artifacts','Quietly.Hidden')
         [void][IO.Directory]::CreateDirectory($hidden)
-        [IO.File]::WriteAllText([IO.Path]::Combine($hidden,'FrenchExDev2.QuietCli.Hidden.PoSh.psd1'),"@{ ModuleVersion = '1.0.0' }",[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($hidden,'Quietly.Hidden.psd1'),"@{ ModuleVersion = '1.0.0' }",[Text.UTF8Encoding]::new($false))
         $names=@(& $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root).Name
-        $names | Should -Be @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh','FrenchExDev2.QuietCli.Git.PoSh','FrenchExDev2.QuietCli.Git.Tests.PoSh')
+        $names | Should -Be @('Quietly','Quietly.Tests','Quietly.Git','Quietly.Git.Tests')
     }
 
     It 'rejects a manifest that <Label>' -ForEach @(
@@ -334,19 +334,19 @@ Describe 'Get-QuietWorkspaceProjects refusals' {
         @{ Label='would call a method'; Text="@{ PrivateData = [IO.File]::ReadAllText('absent') }" }
     ) {
         New-TestWorkspaceProjects $script:root
-        [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'src','Git','src','FrenchExDev2.QuietCli.Git.PoSh','FrenchExDev2.QuietCli.Git.PoSh.psd1'),$Text,[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'src','Git','src','Quietly.Git','Quietly.Git.psd1'),$Text,[Text.UTF8Encoding]::new($false))
         { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw
     }
 
     It 'rejects a manifest that is not valid UTF-8' {
         New-TestWorkspaceProjects $script:root
-        [IO.File]::WriteAllBytes([IO.Path]::Combine($script:root,'src','Git','src','FrenchExDev2.QuietCli.Git.PoSh','FrenchExDev2.QuietCli.Git.PoSh.psd1'),[byte[]]@(255))
+        [IO.File]::WriteAllBytes([IO.Path]::Combine($script:root,'src','Git','src','Quietly.Git','Quietly.Git.psd1'),[byte[]]@(255))
         { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw
     }
 
     It 'rejects a dependency cycle' {
-        New-TestProjectManifest $script:root 'Core' 'FrenchExDev2.QuietCli.Core.PoSh' -Required @('FrenchExDev2.QuietCli.Git.PoSh')
-        New-TestProjectManifest $script:root 'Git' 'FrenchExDev2.QuietCli.Git.PoSh' -Required @('FrenchExDev2.QuietCli.Core.PoSh')
+        New-TestProjectManifest $script:root 'Core' 'Quietly' -Required @('Quietly.Git')
+        New-TestProjectManifest $script:root 'Git' 'Quietly.Git' -Required @('Quietly')
         { & $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $script:root } | Should -Throw '*WorkspaceProjectDependencyCycle*'
     }
 }
@@ -357,8 +357,8 @@ Describe 'Get-QuietWorkspaceBuildProjects' {
         function New-TestBuildWorkspace {
             param([string]$Declarations,[hashtable]$Projects=@{})
             $root = New-TestRoot
-            New-TestProjectManifest $root 'Tool' 'FrenchExDev2.QuietCli.Tool.PoSh' -Quiet "BuildProjects = @($Declarations)"
-            $directory = [IO.Path]::Combine($root,'src','Tool','src','FrenchExDev2.QuietCli.Tool.PoSh')
+            New-TestProjectManifest $root 'Tool' 'Quietly.Tool' -Quiet "BuildProjects = @($Declarations)"
+            $directory = [IO.Path]::Combine($root,'src','Tool','src','Quietly.Tool')
             foreach ($name in $Projects.Keys) {
                 $path = [IO.Path]::Combine($directory,$name)
                 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
@@ -371,13 +371,13 @@ Describe 'Get-QuietWorkspaceBuildProjects' {
 
     It 'returns each declared output and skips a manifest without private data' {
         $root = New-TestBuildWorkspace "@{ Project = 'a/A.csproj'; Outputs = @{ 'net10.0' = 'lib/net10.0'; 'net8.0' = 'lib/net8.0' } }" @{ 'a/A.csproj' = $script:csproj }
-        $bare = [IO.Path]::Combine($root,'src','Bare','src','FrenchExDev2.QuietCli.Bare.PoSh')
+        $bare = [IO.Path]::Combine($root,'src','Bare','src','Quietly.Bare')
         [void][IO.Directory]::CreateDirectory($bare)
-        [IO.File]::WriteAllText([IO.Path]::Combine($bare,'FrenchExDev2.QuietCli.Bare.PoSh.psd1'),"@{ ModuleVersion = '1.0.0' }")
+        [IO.File]::WriteAllText([IO.Path]::Combine($bare,'Quietly.Bare.psd1'),"@{ ModuleVersion = '1.0.0' }")
         $outputs = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildProjects $r } $root)
         $outputs.TargetFramework | Should -Be @('net10.0','net8.0')
-        $outputs[0].Output | Should -BeExactly 'src/Tool/src/FrenchExDev2.QuietCli.Tool.PoSh/lib/net10.0'
-        $outputs[0].Project | Should -BeExactly 'src/Tool/src/FrenchExDev2.QuietCli.Tool.PoSh/a/A.csproj'
+        $outputs[0].Output | Should -BeExactly 'src/Tool/src/Quietly.Tool/lib/net10.0'
+        $outputs[0].Project | Should -BeExactly 'src/Tool/src/Quietly.Tool/a/A.csproj'
     }
 
     It 'refuses <Name>' -ForEach @(
@@ -452,7 +452,7 @@ Describe 'Get-QuietWorkspaceDotNetHost fixture declarations' {
         @{ Name='two output frameworks'; Outputs="@{ 'net10.0' = 'lib/a'; 'net8.0' = 'lib/b' }"; Expected='WorkspaceFixtureFrameworkAmbiguous' }
         @{ Name='a framework that is not netN.N'; Outputs="@{ 'netstandard2.0' = 'lib/a' }"; Expected='WorkspaceFixtureFrameworkInvalid' }
     ) {
-        New-TestProjectManifest $script:root 'Core' 'FrenchExDev2.QuietCli.Core.Tests.PoSh' -Required @('FrenchExDev2.QuietCli.Core.PoSh') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = $Outputs })"
+        New-TestProjectManifest $script:root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = $Outputs })"
         { & $projectsModule { param($r) Get-QuietWorkspaceDotNetHost $r } $script:root } | Should -Throw ('*'+$Expected+'*')
     }
 }
@@ -463,11 +463,11 @@ Describe 'Workspace selections with a companion catalogue' {
         function New-TestCatalogue {
             param([string[]]$Companions=@('Core','Git'),[string[]]$Suites=@('Core','Git','Smoke','Extra'))
             $entries = @{
-                Core = [pscustomobject]@{ Name='Core'; Group='Core'; TestsModule='FrenchExDev2.QuietCli.Core.Tests.PoSh'; Command='Invoke-QuietCoreTests'; TestsManifest='core.psd1' }
-                Git = [pscustomobject]@{ Name='Git'; Group='Git'; TestsModule='FrenchExDev2.QuietCli.Git.Tests.PoSh'; Command='Invoke-QuietGitTests'; TestsManifest='git.psd1' }
-                Smoke = [pscustomobject]@{ Name='Smoke'; Group='Core'; TestsModule='FrenchExDev2.QuietCli.Core.Tests.PoSh'; Command='Invoke-QuietSmokeTests'; TestsManifest='core.psd1' }
-                Extra = [pscustomobject]@{ Name='Extra'; Group='Git'; TestsModule='FrenchExDev2.QuietCli.Extra.Tests.PoSh'; Command='Invoke-QuietExtraTests'; TestsManifest='extra.psd1' }
-                Lost = [pscustomobject]@{ Name='Lost'; Group='Nope'; TestsModule='FrenchExDev2.QuietCli.Lost.Tests.PoSh'; Command='Invoke-QuietLostTests'; TestsManifest='lost.psd1' }
+                Core = [pscustomobject]@{ Name='Core'; Group='Core'; TestsModule='Quietly.Tests'; Command='Invoke-QuietCoreTests'; TestsManifest='core.psd1' }
+                Git = [pscustomobject]@{ Name='Git'; Group='Git'; TestsModule='Quietly.Git.Tests'; Command='Invoke-QuietGitTests'; TestsManifest='git.psd1' }
+                Smoke = [pscustomobject]@{ Name='Smoke'; Group='Core'; TestsModule='Quietly.Tests'; Command='Invoke-QuietSmokeTests'; TestsManifest='core.psd1' }
+                Extra = [pscustomobject]@{ Name='Extra'; Group='Git'; TestsModule='Quietly.Extra.Tests'; Command='Invoke-QuietExtraTests'; TestsManifest='extra.psd1' }
+                Lost = [pscustomobject]@{ Name='Lost'; Group='Nope'; TestsModule='Quietly.Lost.Tests'; Command='Invoke-QuietLostTests'; TestsManifest='lost.psd1' }
             }
             $ordered = [ordered]@{}
             foreach ($name in $Suites) { $ordered[$name] = $entries[$name] }
@@ -493,11 +493,11 @@ Describe 'Workspace selections with a companion catalogue' {
         $script:selected = @('Git')
         Use-QuietTestFunctionDouble -Module $projectsModule -Doubles $script:doubles -Action {
             $names = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildSelection $r -Suite Git } $script:root)
-            $names | Should -Contain 'FrenchExDev2.QuietCli.Git.Tests.PoSh'
-            $names | Should -Not -Contain 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+            $names | Should -Contain 'Quietly.Git.Tests'
+            $names | Should -Not -Contain 'Quietly.Tests'
             $script:catalogue = New-TestCatalogue -Companions @('Git') -Suites @('Git')
             $core = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildSelection $r -Suite Core } $script:root)
-            $core | Should -Contain 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+            $core | Should -Contain 'Quietly.Tests'
         }
     }
 
@@ -514,8 +514,8 @@ Describe 'Workspace selections with a companion catalogue' {
         Use-QuietTestFunctionDouble -Module $projectsModule -Doubles $script:doubles -Action {
             $selection = @(& $projectsModule { param($r) Get-QuietWorkspaceSuiteSelection $r } $script:root)
             @($selection.Name) | Should -Be @('Core','Git','Smoke','Extra')
-            $selection[1].Project | Should -BeExactly 'FrenchExDev2.QuietCli.Git.PoSh'
-            $selection[2].Project | Should -BeExactly 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+            $selection[1].Project | Should -BeExactly 'Quietly.Git'
+            $selection[2].Project | Should -BeExactly 'Quietly.Tests'
             $selection[3].ProjectDirectory | Should -BeExactly $selection[1].ProjectDirectory
             $selection[3].Command | Should -BeExactly 'Invoke-QuietExtraTests'
         }
@@ -525,7 +525,7 @@ Describe 'Workspace selections with a companion catalogue' {
         $script:catalogue = New-TestCatalogue -Suites @('Core','Git','Lost')
         $script:selected = @('Lost')
         Use-QuietTestFunctionDouble -Module $projectsModule -Doubles $script:doubles -Action {
-            { & $projectsModule { param($r) Get-QuietWorkspaceSuiteSelection $r -Suite Lost } $script:root } | Should -Throw '*WorkspaceSuiteProjectMissing: FrenchExDev2.QuietCli.Lost.Tests.PoSh*'
+            { & $projectsModule { param($r) Get-QuietWorkspaceSuiteSelection $r -Suite Lost } $script:root } | Should -Throw '*WorkspaceSuiteProjectMissing: Quietly.Lost.Tests*'
         }
     }
 
@@ -545,29 +545,29 @@ Describe 'Workspace selections without a catalogue' {
 
     It 'builds focused Core modes from the Core tests' {
         $names = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildSelection $r -Suite Import } $script:root)
-        $names | Should -Be @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh')
+        $names | Should -Be @('Quietly','Quietly.Tests')
     }
 
     It 'visits a shared dependency once' {
-        $names = @(& $projectsModule { param($r,$m) Get-QuietWorkspaceBuildSelection $r -Module $m } $script:root @('FrenchExDev2.QuietCli.Git.Tests.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh'))
+        $names = @(& $projectsModule { param($r,$m) Get-QuietWorkspaceBuildSelection $r -Module $m } $script:root @('Quietly.Git.Tests','Quietly.Tests'))
         $names.Count | Should -Be 4
     }
 
     It 'rejects a test companion that does not depend on its product' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Quiet "TestsModule = 'FrenchExDev2.QuietCli.Vagrant.Tests.PoSh'"
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.Tests.PoSh' -Functions @('Invoke-QuietVagrantTests')
-        { & $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root } | Should -Throw '*WorkspaceTestModuleInvalid: FrenchExDev2.QuietCli.Vagrant.PoSh*'
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant' -Quiet "TestsModule = 'Quietly.Vagrant.Tests'"
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant.Tests' -Functions @('Invoke-QuietVagrantTests')
+        { & $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root } | Should -Throw '*WorkspaceTestModuleInvalid: Quietly.Vagrant*'
     }
 
     It 'uses a declared catalogue runner and accepts a companion without private data' {
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Quiet "TestsModule = 'FrenchExDev2.QuietCli.Vagrant.Tests.PoSh'"
-        New-TestProjectManifest $script:root 'Vagrant' 'FrenchExDev2.QuietCli.Vagrant.Tests.PoSh' -Required @('FrenchExDev2.QuietCli.Vagrant.PoSh') -Functions @('Invoke-VagrantCatalogue') -Quiet "TestCatalogue = @{ Runner = 'Invoke-VagrantCatalogue' }"
-        $gitTests = [IO.Path]::Combine($script:root,'src','Git','test','FrenchExDev2.QuietCli.Git.Tests.PoSh','FrenchExDev2.QuietCli.Git.Tests.PoSh.psd1')
-        [IO.File]::WriteAllText($gitTests,"@{ ModuleVersion = '1.0.0'; RequiredModules = @('FrenchExDev2.QuietCli.Git.PoSh'); FunctionsToExport = @('Invoke-QuietGitTests') }")
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant' -Quiet "TestsModule = 'Quietly.Vagrant.Tests'"
+        New-TestProjectManifest $script:root 'Vagrant' 'Quietly.Vagrant.Tests' -Required @('Quietly.Vagrant') -Functions @('Invoke-VagrantCatalogue') -Quiet "TestCatalogue = @{ Runner = 'Invoke-VagrantCatalogue' }"
+        $gitTests = [IO.Path]::Combine($script:root,'src','Git','test','Quietly.Git.Tests','Quietly.Git.Tests.psd1')
+        [IO.File]::WriteAllText($gitTests,"@{ ModuleVersion = '1.0.0'; RequiredModules = @('Quietly.Git'); FunctionsToExport = @('Invoke-QuietGitTests') }")
         $suites = @(& $projectsModule { param($r) Get-QuietWorkspaceTestSuites $r } $script:root)
         ($suites | Where-Object Name -EQ 'Vagrant').Command | Should -BeExactly 'Invoke-VagrantCatalogue'
         ($suites | Where-Object Name -EQ 'Git').Command | Should -BeExactly 'Invoke-QuietGitTests'
-        $package = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root) | Where-Object Name -EQ 'FrenchExDev2.QuietCli.Git.Tests.PoSh'
+        $package = @(& $projectsModule { param($r) Get-QuietWorkspacePackages -WorkspaceRoot $r } $script:root) | Where-Object Name -EQ 'Quietly.Git.Tests'
         $package.Reason | Should -BeExactly 'TestProject'
     }
 }
@@ -576,8 +576,8 @@ Describe 'Get-QuietWorkspaceProjects order' {
     It 'lists a project after its dependencies even when its directory comes first' {
         $root = New-TestRoot
         New-TestWorkspaceProjects $root
-        New-TestProjectManifest $root 'Alpha' 'FrenchExDev2.QuietCli.Alpha.PoSh' -Required @('FrenchExDev2.QuietCli.Git.PoSh')
+        New-TestProjectManifest $root 'Alpha' 'Quietly.Alpha' -Required @('Quietly.Git')
         $names = @(& $projectsModule { param($r) Get-QuietWorkspaceProjects $r } $root).Name
-        $names | Should -Be @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh','FrenchExDev2.QuietCli.Git.PoSh','FrenchExDev2.QuietCli.Git.Tests.PoSh','FrenchExDev2.QuietCli.Alpha.PoSh')
+        $names | Should -Be @('Quietly','Quietly.Tests','Quietly.Git','Quietly.Git.Tests','Quietly.Alpha')
     }
 }

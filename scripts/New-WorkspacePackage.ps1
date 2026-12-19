@@ -27,13 +27,13 @@ $selected=@(Get-QuietWorkspaceBuildSelection -WorkspaceRoot $WorkspaceRoot -Modu
 foreach($distribution in @(Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $selected)){
     $null=Test-QuietBuildManifest $WorkspaceRoot $distribution.Output
 }
-foreach($rid in @(if($selected -ccontains 'FrenchExDev2.QuietCli.Core.PoSh'){(Get-QuietRuntimeTargets $WorkspaceRoot).Rid})){
-    $build=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$rid)
+foreach($rid in @(if($selected -ccontains 'Quietly'){(Get-QuietRuntimeTargets $WorkspaceRoot).Rid})){
+    $build=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/engine/'+$rid)
     if($build.RuntimeIdentifier -cne $rid){throw ('EngineDistributionMissing: '+$rid)}
     if($RequireReadyToRun){
         foreach($slot in @('engine','inprocess')){
-            $portable=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/'+$slot)
-            $compiled=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/'+$slot+'/'+$rid)
+            $portable=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/'+$slot)
+            $compiled=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/'+$slot+'/'+$rid)
             if($rid -cnotin @($portable.ReadyToRunTargets) -or !$compiled.ReadyToRun -or $compiled.RuntimeIdentifier -cne $rid -or $compiled.Configuration -cne 'Release'){throw ('ReadyToRunDistributionMissing: '+$slot+'/'+$rid)}
         }
     }
@@ -48,7 +48,7 @@ foreach($repository in $identity.Projects | Where-Object {!$Module.Count -or $_.
         Copy-Item -LiteralPath $item.FullName -Destination $stage -Recurse
     }
     if(!(Test-Path -LiteralPath ([IO.Path]::Combine($stage,($repository.Name+'.psd1'))))){throw 'PackageManifestMissing'}
-    if($repository.Name -eq 'FrenchExDev2.QuietCli.Core.PoSh'){Copy-QuietProductionAgentDocuments -WorkspaceRoot $WorkspaceRoot -ModuleDirectory $stage}
+    if($repository.Name -eq 'Quietly'){Copy-QuietProductionAgentDocuments -WorkspaceRoot $WorkspaceRoot -ModuleDirectory $stage}
     $files=foreach($file in Get-ChildItem -LiteralPath $stage -Recurse -File|Sort-Object FullName){@{Path=[IO.Path]::GetRelativePath($stage,$file.FullName).Replace('\','/');SHA256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash;Bytes=$file.Length}}
     Write-WorkspaceJson ([IO.Path]::Combine($OutputDirectory,($repository.Name+'.manifest.json'))) @{Module=$repository.Name;Revision=$identity.Repository.Revision;Tree=$identity.Repository.Tree;Dirty=$identity.Repository.Dirty;SourceSHA256=$repository.SourceSHA256;Files=@($files)}
     $archive=[IO.Path]::Combine($OutputDirectory,($repository.Name+'.zip'))

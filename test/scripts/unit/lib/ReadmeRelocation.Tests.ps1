@@ -62,7 +62,7 @@ Describe 'Credits for documentation files' {
 Describe 'Resource inventory links' {
     It 'links to the relocated guide and root credits when the workspace declares Core resources' {
         $root = [IO.Path]::Combine($TestDrive, 'inventory')
-        $module = [IO.Path]::Combine($root, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh')
+        $module = [IO.Path]::Combine($root, 'src/Core/src/Quietly')
         $null = New-QuietTestFile ([IO.Path]::Combine($module, 'resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'
 
         $body = Get-QuietResourceDocumentation -WorkspaceRoot $root
@@ -77,7 +77,7 @@ Describe 'Resource inventory links' {
 
     It 'lists locked files with their origin and the sources that reference resources' {
         $root = [IO.Path]::Combine($TestDrive, 'inventory-' + [guid]::NewGuid().ToString('N'))
-        $module = [IO.Path]::Combine($root, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh')
+        $module = [IO.Path]::Combine($root, 'src/Core/src/Quietly')
         $lock = @{
             Files = @(
                 @{ Path = 'resources/b.dll'; Package = 'Receipt.Only'; Version = '2.0.0'; Bytes = 4; SHA256 = 'BB' }
@@ -103,12 +103,12 @@ Describe 'Resource inventory links' {
 
     It 'writes the source references, the scope and the footer after the payloads, cutting a reference past 180 characters' {
         $root = [IO.Path]::Combine($TestDrive, 'inventory-' + [guid]::NewGuid().ToString('N'))
-        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/Quietly/resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'
         $exact = ('a' * 170) + 'resources/'
         $over = ('b' * 171) + 'resources/'
         $source = New-QuietTestFile ([IO.Path]::Combine($root, 'scripts/Exact.ps1')) "$over`n$exact`n"
         # Only PowerShell and C# sources are searched, without the test projects and the generator itself.
-        foreach ($relative in 'scripts/notes.md', 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Use.ps1', 'scripts/ResourceDocumentation.ps1') {
+        foreach ($relative in 'scripts/notes.md', 'src/Core/test/Quietly.Tests/Use.ps1', 'scripts/ResourceDocumentation.ps1') {
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $relative)) "resources/a.dll`n"
         }
         $body = Get-QuietResourceDocumentation -WorkspaceRoot $root
@@ -135,7 +135,7 @@ Describe 'Resource inventory links' {
 
     It 'reads the sources of the directories it is given only' {
         $root = [IO.Path]::Combine($TestDrive, 'inventory-' + [guid]::NewGuid().ToString('N'))
-        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/Quietly/resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'
         foreach ($relative in 'tools/Use.ps1', 'scripts/Use.ps1', 'test/Use.ps1') { $null = New-QuietTestFile ([IO.Path]::Combine($root, $relative)) "Ensure-QuietResource -RelativePath resources/a.dll`n" }
         $listed = { param($Body) @($Body.Split("`n") | Where-Object { $_ -like '| *Use.ps1 |*' } | ForEach-Object { $_.Split(' | ')[0].TrimStart('| ') }) }
         & $listed (Get-QuietResourceDocumentation -WorkspaceRoot $root) | Should -BeExactly @('scripts/Use.ps1', 'test/Use.ps1') -Because 'scripts, src and test are read by default'

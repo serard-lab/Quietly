@@ -25,52 +25,52 @@ Describe 'Gallery release targets' {
             $null=New-QuietTestFile ([IO.Path]::Combine($directory,$Name+'.psd1')) "@{ RootModule = '$Name.psm1'; ModuleVersion = '$($parts[0])'; GUID = '$([guid]::NewGuid())'; $prerelease }"
             $script:projects.Add([pscustomobject]@{Name=$Name;Directory=$directory;IsTest=[bool]$Test;Suite=$Suite;Manifest=@{Name=$Name}})
         }
-        & $script:addProject Core 'FrenchExDev2.QuietCli.Core.PoSh' '1.4.0' '$true'
-        & $script:addProject Core 'FrenchExDev2.QuietCli.Core.Tests.PoSh' '1.0.0' '$true' -Test
-        & $script:addProject Git 'FrenchExDev2.QuietCli.Git.PoSh' '2.0.0-preview3' '$true'
-        & $script:addProject Vagrant 'FrenchExDev2.QuietCli.Vagrant.PoSh' '0.9.0' '$false'
+        & $script:addProject Core 'Quietly' '1.4.0' '$true'
+        & $script:addProject Core 'Quietly.Tests' '1.0.0' '$true' -Test
+        & $script:addProject Git 'Quietly.Git' '2.0.0-preview3' '$true'
+        & $script:addProject Vagrant 'Quietly.Vagrant' '0.9.0' '$false'
         Mock Get-QuietWorkspaceProjects -ModuleName GalleryRelease {$script:projects}
     }
 
     Context 'Get-QuietGalleryReleaseTargets' {
         It 'lists publishable business modules in discovery order, never test companions' {
             $targets=@(Get-QuietGalleryReleaseTargets -WorkspaceRoot $root)
-            $targets.Module|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Git.PoSh')
+            $targets.Module|Should -Be @('Quietly','Quietly.Git')
             $targets[1].Component|Should -BeExactly 'Git'
             $targets[1].Version|Should -BeExactly '2.0.0-preview3'
             $targets[0].Publishable|Should -BeTrue
-            $targets[0].Manifest.Name|Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+            $targets[0].Manifest.Name|Should -BeExactly 'Quietly'
         }
 
         It 'includes disabled modules only on request' {
             $targets=@(Get-QuietGalleryReleaseTargets -WorkspaceRoot $root -IncludeDisabled)
-            $targets.Module|Should -Contain 'FrenchExDev2.QuietCli.Vagrant.PoSh'
+            $targets.Module|Should -Contain 'Quietly.Vagrant'
             ($targets|Where-Object Component -EQ 'Vagrant').Publishable|Should -BeFalse
-            $targets.Module|Should -Not -Contain 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+            $targets.Module|Should -Not -Contain 'Quietly.Tests'
         }
 
         It 'treats an undeclared policy as not publishable and rejects a non-boolean one' {
-            & $script:addProject Other 'FrenchExDev2.QuietCli.Other.PoSh' '1.0.0' ''
-            @(Get-QuietGalleryReleaseTargets -WorkspaceRoot $root).Module|Should -Not -Contain 'FrenchExDev2.QuietCli.Other.PoSh'
-            & $script:addProject Bad 'FrenchExDev2.QuietCli.Bad.PoSh' '1.0.0' "'yes'"
+            & $script:addProject Other 'Quietly.Other' '1.0.0' ''
+            @(Get-QuietGalleryReleaseTargets -WorkspaceRoot $root).Module|Should -Not -Contain 'Quietly.Other'
+            & $script:addProject Bad 'Quietly.Bad' '1.0.0' "'yes'"
             {Get-QuietGalleryReleaseTargets -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'GalleryPublicationPolicyMustBeBoolean'
         }
     }
 
     Context 'Select-QuietGalleryReleaseTargets' {
         It 'selects by component alias or package name in any case, once, in discovery order' {
-            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'git','FrenchExDev2.QuietCli.Core.PoSh','GIT').Module|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Git.PoSh')
-            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root).Module|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh') -Because 'Core is the default selection'
+            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'git','Quietly','GIT').Module|Should -Be @('Quietly','Quietly.Git')
+            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root).Module|Should -Be @('Quietly') -Because 'Core is the default selection'
         }
 
         It 'expands All to every publishable module' {
-            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'All').Module|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Git.PoSh')
+            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'All').Module|Should -Be @('Quietly','Quietly.Git')
         }
 
         It 'rejects <Case>' -ForEach @(
             @{Case='an unknown module';Module=@('Docker');Error='GalleryReleaseModuleUnknown: Docker'}
-            @{Case='a disabled module';Module=@('Vagrant');Error='GalleryReleaseModuleNotPublishable: FrenchExDev2.QuietCli.Vagrant.PoSh'}
-            @{Case='a test companion';Module=@('FrenchExDev2.QuietCli.Core.Tests.PoSh');Error='GalleryReleaseModuleUnknown: FrenchExDev2.QuietCli.Core.Tests.PoSh'}
+            @{Case='a disabled module';Module=@('Vagrant');Error='GalleryReleaseModuleNotPublishable: Quietly.Vagrant'}
+            @{Case='a test companion';Module=@('Quietly.Tests');Error='GalleryReleaseModuleUnknown: Quietly.Tests'}
             @{Case='an empty selection';Module=@();Error='GalleryModuleSelectionRequired'}
         ) {
             {Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module $Module}|Should -Throw -ExpectedMessage $Error
@@ -79,26 +79,26 @@ Describe 'Gallery release targets' {
 
     Context 'Resolve-QuietGalleryReleaseTag' {
         It 'resolves a tag whose version matches its manifest' {
-            $plan=Resolve-QuietGalleryReleaseTag -WorkspaceRoot $root -Tag 'FrenchExDev2.QuietCli.Git.PoSh/v2.0.0-preview3'
-            $plan.Module|Should -BeExactly 'FrenchExDev2.QuietCli.Git.PoSh'
+            $plan=Resolve-QuietGalleryReleaseTag -WorkspaceRoot $root -Tag 'Quietly.Git/v2.0.0-preview3'
+            $plan.Module|Should -BeExactly 'Quietly.Git'
             $plan.Component|Should -BeExactly 'Git'
             $plan.Version|Should -BeExactly '2.0.0-preview3'
             $plan.Published|Should -BeFalse
         }
 
         It 'rejects the malformed tag <Tag>' -ForEach @(
-            @{Tag='FrenchExDev2.QuietCli.Core.PoSh/1.4.0'},@{Tag='FrenchExDev2.QuietCli.Core.PoSh/v01.4.0'},@{Tag='FrenchExDev2.QuietCli.Core.PoSh/v1.4'}
-            @{Tag='FrenchExDev2.QuietCli.Core.PoSh/v1.4.0-rc.1'},@{Tag='FrenchExDev2.QuietCli.Core.PoSh/v1.4.0+build'},@{Tag='v1.4.0'},@{Tag='Core/v1.4.0/extra'}
-            @{Tag='FrenchExDev2.QuietCli.Core.PoSh/v1.4.0-1rc'},@{Tag='FrenchExDev2.QuietCli.Core.PoSh/v99999999999.0.0'}
+            @{Tag='Quietly/1.4.0'},@{Tag='Quietly/v01.4.0'},@{Tag='Quietly/v1.4'}
+            @{Tag='Quietly/v1.4.0-rc.1'},@{Tag='Quietly/v1.4.0+build'},@{Tag='v1.4.0'},@{Tag='Core/v1.4.0/extra'}
+            @{Tag='Quietly/v1.4.0-1rc'},@{Tag='Quietly/v99999999999.0.0'}
         ) {
             {Resolve-QuietGalleryReleaseTag -WorkspaceRoot $root -Tag $Tag}|Should -Throw -ExpectedMessage 'GalleryReleaseTagInvalid'
         }
 
         It 'rejects <Case>' -ForEach @(
             @{Case='a component alias instead of the package name';Tag='Core/v1.4.0';Error='GalleryReleaseModuleUnknown'}
-            @{Case='a disabled module';Tag='FrenchExDev2.QuietCli.Vagrant.PoSh/v0.9.0';Error='GalleryReleaseModuleNotPublishable: FrenchExDev2.QuietCli.Vagrant.PoSh'}
-            @{Case='another version than the manifest';Tag='FrenchExDev2.QuietCli.Core.PoSh/v1.4.1';Error='GalleryReleaseTagManifestMismatch'}
-            @{Case='a missing prerelease label';Tag='FrenchExDev2.QuietCli.Git.PoSh/v2.0.0';Error='GalleryReleaseTagManifestMismatch'}
+            @{Case='a disabled module';Tag='Quietly.Vagrant/v0.9.0';Error='GalleryReleaseModuleNotPublishable: Quietly.Vagrant'}
+            @{Case='another version than the manifest';Tag='Quietly/v1.4.1';Error='GalleryReleaseTagManifestMismatch'}
+            @{Case='a missing prerelease label';Tag='Quietly.Git/v2.0.0';Error='GalleryReleaseTagManifestMismatch'}
         ) {
             {Resolve-QuietGalleryReleaseTag -WorkspaceRoot $root -Tag $Tag}|Should -Throw -ExpectedMessage $Error
         }
@@ -106,8 +106,8 @@ Describe 'Gallery release targets' {
 
     Context 'Resolve-QuietGalleryReleaseBatch' {
         BeforeEach {
-            $script:core='FrenchExDev2.QuietCli.Core.PoSh/v1.4.0'
-            $script:git='FrenchExDev2.QuietCli.Git.PoSh/v2.0.0-preview3'
+            $script:core='Quietly/v1.4.0'
+            $script:git='Quietly.Git/v2.0.0-preview3'
             $script:annotation={param([string]$Json) "Release batch`n`nQuietCli-Release-Batch: $Json`n"}
         }
 

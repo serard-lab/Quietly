@@ -62,8 +62,8 @@ $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 try{
-    Import-Module ([IO.Path]::Combine($PackageRoot,'FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1'))
-    Import-Module ([IO.Path]::Combine($PackageRoot,'FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')) -DisableNameChecking
+    Import-Module ([IO.Path]::Combine($PackageRoot,'Quietly/Quietly.psd1'))
+    Import-Module ([IO.Path]::Combine($PackageRoot,'Quietly.Tests/Quietly.Tests.psd1')) -DisableNameChecking
     $r=quiet -AsObject -Recall -Output {} -FilePath ([Environment]::ProcessPath) -ArgumentList @('-NoProfile','-Command',"'fixture'")
     if($r.Outcome -ne 'Success'){throw 'PackagedCaptureFailed'}
     $comparison=Compare-QuietRecallAnalysis $r -First @{Complete={1}} -Second @{Complete={1}}
@@ -77,7 +77,7 @@ try{
 '@
         $script:newPackageRoot={
             $root=[IO.Path]::Combine($script:shadow,'artifacts','component','recall-'+[guid]::NewGuid().ToString('N'))
-            foreach($name in @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh')){
+            foreach($name in @('Quietly','Quietly.Tests')){
                 $null=Copy-QuietTestDirectory -Source ([IO.Path]::Combine($script:packages,$name)) -Destination ([IO.Path]::Combine($root,$name))
             }
             $root
@@ -91,7 +91,7 @@ try{
     }
 
     It 'leaves the Recall tool sources out of the package' {
-        Test-Path -LiteralPath ([IO.Path]::Combine($script:packages,'FrenchExDev2.QuietCli.Core.Tests.PoSh','recall-tools'))|Should -BeFalse
+        Test-Path -LiteralPath ([IO.Path]::Combine($script:packages,'Quietly.Tests','recall-tools'))|Should -BeFalse
     }
 
     It 'runs its Recall tools from the package, without source helpers, in UTF-8' {
@@ -105,7 +105,7 @@ try{
 
     It 'refuses a damaged Recall tools binary with its exact error' {
         $root=& $script:newPackageRoot
-        $binary=[IO.Path]::Combine($root,'FrenchExDev2.QuietCli.Core.Tests.PoSh','lib','recall-tools',$script:framework,'QuietCli.Recall.Tools.dll')
+        $binary=[IO.Path]::Combine($root,'Quietly.Tests','lib','recall-tools',$script:framework,'QuietCli.Recall.Tools.dll')
         $bytes=[IO.File]::ReadAllBytes($binary);$bytes[-1]=$bytes[-1] -bxor 1
         [IO.File]::WriteAllBytes($binary,$bytes)
         $result=& $script:runWorker $root

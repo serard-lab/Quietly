@@ -227,8 +227,8 @@ Describe 'New-QuietCompanion.ps1' {
         $newCompanionFixture = {
             param([string]$Label)
             $fixture = & $newFixture $Label
-            $core = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
-            $coreTests = 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh'
+            $core = 'src/Core/src/Quietly'
+            $coreTests = 'src/Core/test/Quietly.Tests'
             foreach ($relative in @(
                 'LICENSE',
                 '.github/pull_request_template.md',
@@ -246,25 +246,25 @@ Describe 'New-QuietCompanion.ps1' {
                 $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
                 [IO.File]::Copy([IO.Path]::Combine($source, $relative), $destination)
             }
-            & $write $fixture.Work "$core/FrenchExDev2.QuietCli.Core.PoSh.psd1" @'
+            & $write $fixture.Work "$core/Quietly.psd1" @'
 @{
-    RootModule='FrenchExDev2.QuietCli.Core.PoSh.psm1'
+    RootModule='Quietly.psm1'
     ModuleVersion='0.2.0'
     PrivateData=@{QuietCli=@{
         SolutionGroup='Core'
         Binary='dotnet'
-        TestsModule='FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        TestsModule='Quietly.Tests'
         Publishable=$false
     }}
 }
 '@
-            & $write $fixture.Work "$core/FrenchExDev2.QuietCli.Core.PoSh.psm1" '# local Core import fixture'
+            & $write $fixture.Work "$core/Quietly.psm1" '# local Core import fixture'
             & $write $fixture.Work "$core/LICENSE_CREDITS.md" '## Core fixture'
-            & $write $fixture.Work "$coreTests/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1" @'
+            & $write $fixture.Work "$coreTests/Quietly.Tests.psd1" @'
 @{
-    RootModule='FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1'
+    RootModule='Quietly.Tests.psm1'
     ModuleVersion='0.1.0'
-    RequiredModules=@('FrenchExDev2.QuietCli.Core.PoSh')
+    RequiredModules=@('Quietly')
     FunctionsToExport=@('Invoke-QuietCoreTests')
     PrivateData=@{QuietCli=@{SolutionGroup='Core'}}
 }
@@ -279,7 +279,7 @@ companions:
     image: base
 suites:
   Core:
-    test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh
+    test_project: Quietly.Tests
     command: Invoke-QuietCoreTests
     requires: [Core]
     core_evidence: true
@@ -322,17 +322,17 @@ suites:
         $result.ExitCode | Should -Be 0 -Because $result.Error
         $result.Output | Should -Not -Match 'VoidTaskResult'
         & $git $fixture.Work @('branch','--show-current') | Should -BeExactly $Branch
-        $product = 'src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh'
-        $tests = 'src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh'
-        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $product, 'FrenchExDev2.QuietCli.Packer.PoSh.psd1'))
-        $testManifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $tests, 'FrenchExDev2.QuietCli.Packer.Tests.PoSh.psd1'))
+        $product = 'src/Packer/src/Quietly.Packer'
+        $tests = 'src/Packer/test/Quietly.Packer.Tests'
+        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $product, 'Quietly.Packer.psd1'))
+        $testManifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $tests, 'Quietly.Packer.Tests.psd1'))
         $testManifest.GUID | Should -Not -Be $manifest.GUID
         $manifest.PrivateData.QuietCli.Binary | Should -BeExactly 'packer'
         $manifest.PrivateData.QuietCli.Publishable | Should -BeFalse
         $manifest.PrivateData.QuietCli.ContainsKey('BuildProjects') | Should -Be $Compiled
         [IO.File]::Exists([IO.Path]::Combine($fixture.Work, $product, 'engine/QuietCli.Packer.Parser.csproj')) | Should -Be $Compiled
         & $read $fixture.Work 'Quietly.slnx' | Should -Match 'src/Packer/'
-        & $read $fixture.Work 'src/Packer/Packer.slnx' | Should -Match 'Invoke|Tests.PoSh'
+        & $read $fixture.Work 'src/Packer/Packer.slnx' | Should -Match 'Invoke|Packer\.Tests'
         & $read $fixture.Work 'CREDITS.md' | Should -Match 'Packer fixture'
         $catalogue = Read-QuietCiCompanions -WorkspaceRoot $fixture.Work
         @(Get-QuietCompanions -Configuration $catalogue) | Should -BeExactly @('Core','Packer')
@@ -347,7 +347,7 @@ param([string]$Root, [string]$SmokeModule)
 $ErrorActionPreference = 'Stop'
 & ([IO.Path]::Combine($Root, 'scripts/Invoke-Quiet.ps1')) -Companion Packer -Runtime $Root -Code {
     param($checkout)
-    $manifest = [IO.Path]::Combine($checkout, 'src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh/FrenchExDev2.QuietCli.Packer.Tests.PoSh.psd1')
+    $manifest = [IO.Path]::Combine($checkout, 'src/Packer/test/Quietly.Packer.Tests/Quietly.Packer.Tests.psd1')
     Import-Module $manifest -ErrorAction Stop
     $result = Invoke-QuietPackerTests -WorkspaceRoot $checkout
     if ($result.Passed -ne 1 -or $result.Failed -ne 0) { throw ($result.Cases.Error -join ', ') }
@@ -358,7 +358,7 @@ if ($smoke.Passed -ne 1 -or $smoke.Failed -ne 0 -or $smoke.Cases[0].Name -cne 'P
     throw ($smoke.Cases.Error -join ', ')
 }
 '@
-        $smokeModule = [IO.Path]::Combine($source, 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/CompanionSmoke.Tests.psm1')
+        $smokeModule = [IO.Path]::Combine($source, 'src/Core/test/Quietly.Tests/CompanionSmoke.Tests.psm1')
         $importResult = Invoke-QuietTestScript -ScriptPath $check -ArgumentList @($fixture.Work, $smokeModule)
         $importResult.ExitCode | Should -Be 0 -Because $importResult.Error
 

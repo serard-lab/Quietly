@@ -38,15 +38,15 @@ Describe 'Add-QuietCompanionRegistration' {
                 '    requires: []'
                 '    image: base'
                 '  Packer:'
-                '    src: src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh'
-                '    test: src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh'
+                '    src: src/Packer/src/Quietly.Packer'
+                '    test: src/Packer/test/Quietly.Packer.Tests'
                 '    requires: [Core]'
                 '    image: none'
                 'suites: # keep'
                 '  Core:'
                 '    core_evidence: true  '
                 '  Packer:'
-                '    test_project: FrenchExDev2.QuietCli.Packer.Tests.PoSh'
+                '    test_project: Quietly.Packer.Tests'
                 '    command: Invoke-QuietPackerTests'
                 '    requires: [Packer]'
                 '    core_evidence: false'
@@ -98,7 +98,7 @@ Describe 'Get-QuietCompanionScaffoldPlan and Invoke-QuietScriptNewQuietCompanion
         Mock -ModuleName New-QuietCompanion Get-QuietWorkspaceProjects {}
         $plan = Get-QuietCompanionScaffoldPlan -Name Packer -WorkspaceRoot $root -LicenseCreditsPath $credits -WithCSharp
         $plan.Branch | Should -BeExactly 'companion/packer'
-        $plan.Paths | Should -Contain 'src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh/engine/QuietCli.Packer.Parser.csproj'
+        $plan.Paths | Should -Contain 'src/Packer/src/Quietly.Packer/engine/QuietCli.Packer.Parser.csproj'
         $plan.Paths | Should -Not -Contain '.github/workflows/packer-ci.yml'
         $plan.SharedPaths | Should -Be @('build/companions.yaml', 'Quietly.slnx', 'CREDITS.md', '.github/pull_request_template.md')
         $null = Invoke-QuietScriptNewQuietCompanion -Name Packer -WorkspaceRoot $root -LicenseCreditsPath $credits -WhatIf
@@ -122,8 +122,8 @@ Describe 'Companion generation in process' {
         # A checkout with Core, its YAML resource, the catalogue and the shared files the generator updates.
         function New-CompanionWorkspace {
             $root = [IO.Path]::Combine($TestDrive, 'companion-' + [guid]::NewGuid().ToString('N'))
-            $core = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
-            $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'FrenchExDev2.QuietCli.Core.PoSh.psd1')) "@{ ModuleVersion = '2.1.0'; PrivateData = @{ QuietCli = @{ TestsModule = 'FrenchExDev2.QuietCli.Core.Tests.PoSh' } } }"
+            $core = 'src/Core/src/Quietly'
+            $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'Quietly.psd1')) "@{ ModuleVersion = '2.1.0'; PrivateData = @{ QuietCli = @{ TestsModule = 'Quietly.Tests' } } }"
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'README.md')) '# Core'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'resources', 'dependencies.lock.json')) '{}'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'resources', 'yaml', 'YamlDotNet.dll')) 'fixture yaml'
@@ -164,14 +164,14 @@ Describe 'Companion generation in process' {
     It 'renders the product, its tests and the compiled parser with the Core version and license' {
         $stage = [IO.Path]::Combine($TestDrive, 'render-' + [guid]::NewGuid().ToString('N'))
         & $script:companion { param($Root, $Stage, $License) New-QuietCompanionFiles $Root $Stage 'Packer' 'packer' $License -WithCSharp } $workspace.Root $stage "## Packer`nhttps://example.test"
-        $product = [IO.Path]::Combine($stage, 'src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh')
-        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($product, 'FrenchExDev2.QuietCli.Packer.PoSh.psd1'))
+        $product = [IO.Path]::Combine($stage, 'src/Packer/src/Quietly.Packer')
+        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($product, 'Quietly.Packer.psd1'))
         $manifest.RequiredModules[0].ModuleVersion | Should -BeExactly '2.1.0'
         $manifest.PrivateData.QuietCli.BuildProjects[0].Project | Should -BeExactly 'engine/QuietCli.Packer.Parser.csproj'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'engine', 'Parser.cs')) | Should -Match 'namespace QuietCli\.Packer;'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'LICENSE')) | Should -BeExactly 'MIT fixture'
-        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'FrenchExDev2.QuietCli.Packer.PoSh.psm1')) | Should -BeExactly "#requires -Version 7.6`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()`n"
-        $runner = [IO.File]::ReadAllText([IO.Path]::Combine($stage, 'src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh/FrenchExDev2.QuietCli.Packer.Tests.PoSh.psm1'))
+        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'Quietly.Packer.psm1')) | Should -BeExactly "#requires -Version 7.6`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()`n"
+        $runner = [IO.File]::ReadAllText([IO.Path]::Combine($stage, 'src/Packer/test/Quietly.Packer.Tests/Quietly.Packer.Tests.psm1'))
         $runner | Should -Match 'function Invoke-QuietPackerTests'
         $runner | Should -Not -Match '__[A-Z_]+__'
         $runner.EndsWith("'Invoke-QuietPackerTests'`n") | Should -BeTrue
@@ -180,9 +180,9 @@ Describe 'Companion generation in process' {
     It 'renders no parser without -WithCSharp and requires the Core manifest' {
         $stage = [IO.Path]::Combine($TestDrive, 'render-' + [guid]::NewGuid().ToString('N'))
         & $script:companion { param($Root, $Stage) New-QuietCompanionFiles $Root $Stage 'Packer' 'packer' 'credits' } $workspace.Root $stage
-        [IO.Directory]::Exists([IO.Path]::Combine($stage, 'src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh/engine')) | Should -BeFalse
+        [IO.Directory]::Exists([IO.Path]::Combine($stage, 'src/Packer/src/Quietly.Packer/engine')) | Should -BeFalse
         $other = [IO.Path]::Combine($TestDrive, 'no-core-' + [guid]::NewGuid().ToString('N'))
-        $null = New-QuietTestFile ([IO.Path]::Combine($other, 'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psd1')) "@{ ModuleVersion = '1.0.0' }"
+        $null = New-QuietTestFile ([IO.Path]::Combine($other, 'src/Git/src/Quietly.Git/Quietly.Git.psd1')) "@{ ModuleVersion = '1.0.0' }"
         { & $script:companion { param($Root, $Stage) New-QuietCompanionFiles $Root $Stage 'Packer' 'packer' 'credits' } $other $stage } | Should -Throw '*CompanionCoreManifestMissing*'
     }
 
@@ -191,7 +191,7 @@ Describe 'Companion generation in process' {
         Use-QuietTestFunctionDouble -Module $script:companion -Doubles $script:stageDoubles -Action {
             & $script:companion { param($Root, $Stage, $Scripts, $License) New-QuietCompanionStage $Root $Stage $Scripts 'Packer' 'packer' $License } $workspace.Root $stage $fixtureScripts "## Packer`nhttps://example.test"
         }
-        $core = [IO.Path]::Combine($stage, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh')
+        $core = [IO.Path]::Combine($stage, 'src/Core/src/Quietly')
         [IO.File]::Exists([IO.Path]::Combine($core, 'README.md')) | Should -BeTrue
         [IO.File]::Exists([IO.Path]::Combine($core, 'resources', 'dependencies.lock.json')) | Should -BeTrue
         [IO.File]::Exists([IO.Path]::Combine($core, 'resources', 'yaml', 'YamlDotNet.dll')) | Should -BeTrue
@@ -255,7 +255,7 @@ Describe 'Companion generation in process' {
         switch ($Case) {
             'link' { [IO.Directory]::Delete([IO.Path]::Combine($root, 'src'), $true); New-TestDirectoryLink ([IO.Path]::Combine($root, 'src')) ([IO.Path]::Combine($TestDrive, 'linked-' + [guid]::NewGuid().ToString('N'))) }
             'directory' { [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root, 'src', 'packer')) }
-            'project' { $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Tools/src/FrenchExDev2.QuietCli.Packer.PoSh/FrenchExDev2.QuietCli.Packer.PoSh.psd1')) "@{ ModuleVersion = '1.0.0' }" }
+            'project' { $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Tools/src/Quietly.Packer/Quietly.Packer.psd1')) "@{ ModuleVersion = '1.0.0' }" }
         }
         { & $script:companion { param($Root) Assert-NewCompanionAvailable $Root 'Packer' } $root } | Should -Throw $Expected
     }
@@ -279,10 +279,10 @@ Describe 'Companion generation in process' {
         $plan.Branch | Should -BeNullOrEmpty
         $plan.Action | Should -BeExactly 'Generate the companion on the active companion branch'
         $plan.SharedPaths | Should -Be @('build/companions.yaml', 'Quietly.slnx', 'CREDITS.md', '.github/pull_request_template.md')
-        $product = 'src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh'
-        $tests = 'src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh'
-        $plan.Paths | Should -Be (@("$product/FrenchExDev2.QuietCli.Packer.PoSh.psd1", "$product/FrenchExDev2.QuietCli.Packer.PoSh.psm1", "$product/README.md", "$product/LICENSE", "$product/LICENSE_CREDITS.md",
-            "$tests/FrenchExDev2.QuietCli.Packer.Tests.PoSh.psd1", "$tests/FrenchExDev2.QuietCli.Packer.Tests.PoSh.psm1", "$tests/README.md", "$tests/LICENSE", 'src/Packer/Packer.slnx') + $plan.SharedPaths)
+        $product = 'src/Packer/src/Quietly.Packer'
+        $tests = 'src/Packer/test/Quietly.Packer.Tests'
+        $plan.Paths | Should -Be (@("$product/Quietly.Packer.psd1", "$product/Quietly.Packer.psm1", "$product/README.md", "$product/LICENSE", "$product/LICENSE_CREDITS.md",
+            "$tests/Quietly.Packer.Tests.psd1", "$tests/Quietly.Packer.Tests.psm1", "$tests/README.md", "$tests/LICENSE", 'src/Packer/Packer.slnx') + $plan.SharedPaths)
     }
 
     It 'plans a branch creation, and a legacy catalogue without the template' {

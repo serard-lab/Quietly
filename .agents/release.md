@@ -46,7 +46,7 @@ pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf
 
 | Rule | Example |
 | --- | --- |
-| a publication tag matches the source numeric version and prerelease suffix exactly | `FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview` |
+| a publication tag matches the source numeric version and prerelease suffix exactly | `Quietly/v0.2.0-preview` |
 | module versions are independent | Core and Git release separately |
 | no minor bump for a new build | keep the numeric version, increment the preview counter |
 | no dot-separated prerelease label | `preview2`, not `preview.2` |

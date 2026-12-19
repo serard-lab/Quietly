@@ -195,7 +195,7 @@ Describe 'Get-QuietNativeExportString' {
 
     It 'reads the SQLite version of the restored asset and releases the library' {
         $name = if ($IsWindows) { 'e_sqlite3.dll' } elseif ($IsMacOS) { 'libe_sqlite3.dylib' } else { 'libe_sqlite3.so' }
-        $asset = [IO.Path]::Combine((Get-QuietTestWorkspaceRoot), 'src', 'Core', 'src', 'FrenchExDev2.QuietCli.Core.PoSh', 'resources', 'runtime', 'runtimes', $script:rid, 'native', $name)
+        $asset = [IO.Path]::Combine((Get-QuietTestWorkspaceRoot), 'src', 'Core', 'src', 'Quietly', 'resources', 'runtime', 'runtimes', $script:rid, 'native', $name)
         if (![IO.File]::Exists($asset)) { Set-ItResult -Skipped -Because 'the Core runtime resources are not restored in this checkout'; return }
         $copy = [IO.Path]::Combine($TestDrive, 'sqlite-' + [guid]::NewGuid().ToString('N'), $name)
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($copy))

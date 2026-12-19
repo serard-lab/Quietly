@@ -80,7 +80,7 @@ function Format-RunMatrixVerdictCell {
 $files = @(Get-ColdStartMatrixReportFiles -ArtifactsDirectory $ArtifactsDirectory -ContainersDirectory $ContainersDirectory -Pattern $Pattern)
 
 ''
-"Project: QuietCli.Core.PoSh | Task: cold-start matrix report (every run on disk)"
+"Project: Quietly | Task: cold-start matrix report (every run on disk)"
 "Local reports: $ArtifactsDirectory"
 "Container reports: $ContainersDirectory"
 ''

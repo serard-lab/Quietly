@@ -235,7 +235,7 @@ function Wait-WorkspaceWorker {
         $state=if(Test-Path -LiteralPath $statusPath){Get-Content -LiteralPath $statusPath -Encoding utf8 -Raw|ConvertFrom-Json -AsHashtable}else{@{Passed=0;Failed=0}}
         $state.State=if($timedOut){'Timeout'}else{'Crash'};$state.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');$state.Failed=[int]$state.Failed+1
         # Preserve valid monitor identity even if a faulty worker replaced its status with a progress DTO.
-        foreach($field in @{Project='FrenchExDev2.QuietCli.Core.Tests.PoSh';Task='Tests compagnons';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;StartedUtc=$started.ToString('o');ProcessId=$Worker.Id}.GetEnumerator()){if(!$state[$field.Key]){$state[$field.Key]=$field.Value}}
+        foreach($field in @{Project='Quietly.Tests';Task='Tests compagnons';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;StartedUtc=$started.ToString('o');ProcessId=$Worker.Id}.GetEnumerator()){if(!$state[$field.Key]){$state[$field.Key]=$field.Value}}
         $state.Case='Worker terminated without a complete report';$state.Error='See worker.stderr.log; owned native processes may need explicit cleanup.'
         if($monitorFailure){$state.Case='Visible monitor failed after three bounded restarts';$state.Error='See monitor*.stderr.log. The owned worker was stopped to prevent repeated windows.'}
         if($state.ContainsKey('ContainerId')){$state.Cleanup='Unconfirmed: worker terminated before cleanup receipt'}

@@ -1,8 +1,8 @@
 # QuietCli: agent instructions
 
 `quiet` runs a native command and turns its output into a caller-local business object: typed data
-plus the evidence that it is complete. Source and issues: <https://github.com/FrenchExDev2/QuietCli.PoSh>.
-Use `Get-Help <command> -Full` for command help and `Get-Command -Module FrenchExDev2.QuietCli.Core.PoSh` to list the Core commands.
+plus the evidence that it is complete. Source and issues: <https://github.com/FrenchExDev2/Quietly>.
+Use `Get-Help <command> -Full` for command help and `Get-Command -Module Quietly` to list the Core commands.
 
 This file is the whole production contract. It is not the QuietCli repository's maintenance rules.
 
@@ -128,10 +128,10 @@ $compactJson = ConvertTo-QuietJson $recent -MaxItems 5 -MaxOutputBytes 4096
 | `Outcome` `Failed`, `Execution.Native.ExitCode` non-zero | The native command failed | Read its documented exit codes; declare `-SuccessExitCodes` only for documented successes |
 | `Completeness.Source` or `.Analysis` false | Output not fully drained, or the analyzer did not finish | Treat `Data` as unusable; fix the parser, then observe again |
 | Exception `RecallRequiresExplicitAsObject` | `-Recall` or `-SaveRecall` without `-AsObject` | Add `-AsObject` |
-| Wrong module path, or binaries missing | A stale release is loaded, or the C# engine is not built | Check `(Get-Module FrenchExDev2.QuietCli.Core.PoSh).Path`. For a source checkout, rebuild and start a fresh process |
+| Wrong module path, or binaries missing | A stale release is loaded, or the C# engine is not built | Check `(Get-Module Quietly).Path`. For a source checkout, rebuild and start a fresh process |
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](https://github.com/FrenchExDev2/Quietly/blob/HEAD/CREDITS.md), which records the licenses of all softwares which have QuietCli companions
 <!-- credits:end -->

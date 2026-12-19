@@ -512,22 +512,22 @@
       "src/*/src/*/ci/**",
       "src/*/src/*/metadata/locks/**",
       "src/*/test/*/*.psd1",
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json"
+      "src/Core/src/Quietly/resources/dependencies.lock.json"
     ],
     "scripts/lib/CompanionWorkflows.psm1": [
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json"
+      "src/Core/src/Quietly/resources/dependencies.lock.json"
     ],
     "scripts/lib/ContainerConfiguration.psm1": [
       ".container.yaml",
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json"
+      "src/Core/src/Quietly/resources/dependencies.lock.json"
     ],
     "scripts/lib/ContainerScriptsTests.psm1": [
       ".github/workflows/tooling-ci.yml",
       "global.json"
     ],
     "scripts/lib/GitHubWorkflowMap.psm1": [
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json",
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll"
+      "src/Core/src/Quietly/resources/dependencies.lock.json",
+      "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
     ],
     "scripts/lib/Podman.psm1": [
       ".wsl/podman-machine-default.wsl.conf"
@@ -545,8 +545,8 @@
       "scripts/lib/RunToolCache.psm1"
     ],
     "scripts/lib/WorkflowDocumentation.psm1": [
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json",
-      "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll"
+      "src/Core/src/Quietly/resources/dependencies.lock.json",
+      "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
     ]
   },
   "equivalents": {

@@ -1,6 +1,6 @@
 # Installing QuietCli from PSGallery
 
-QuietCli is the product. Install its Core module as `FrenchExDev2.QuietCli.Core.PoSh`. Add `FrenchExDev2.QuietCli.Git.PoSh` to use the Git handlers.
+QuietCli is the product. Install its Core module as `Quietly`. Add `Quietly.Git` to use the Git handlers.
 
 ## Runtime requirements and supported platforms
 
@@ -19,9 +19,9 @@ Core selects the runtime identifier of the PowerShell process.
 In PowerShell, find the latest published stable Core package, install it for your account, then load it.
 
 ```powershell
-Find-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh -Repository PSGallery
-Install-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh -Repository PSGallery -Scope CurrentUser
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Find-PSResource -Name Quietly -Repository PSGallery
+Install-PSResource -Name Quietly -Repository PSGallery -Scope CurrentUser
+Import-Module Quietly -ErrorAction Stop
 ```
 
 Continue with the [quick start](../README.md#quick-start) or [configure QuietCli](README-configuration.md).
@@ -31,8 +31,8 @@ Continue with the [quick start](../README.md#quick-start) or [configure QuietCli
 Use `-Prerelease` to include available previews in the search and installation.
 
 ```powershell
-Find-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh -Repository PSGallery -Prerelease
-Install-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh -Repository PSGallery -Scope CurrentUser -Prerelease
+Find-PSResource -Name Quietly -Repository PSGallery -Prerelease
+Install-PSResource -Name Quietly -Repository PSGallery -Scope CurrentUser -Prerelease
 ```
 
 Use `-Version` to select a specific published package. For a preview, pass the complete package version including its suffix. The package prerelease choice is independent of the PowerShell host channel. See [Install-PSResource](https://learn.microsoft.com/powershell/module/microsoft.powershell.psresourceget/install-psresource).
@@ -42,11 +42,11 @@ Use `-Version` to select a specific published package. For a preview, pass the c
 The Git companion declares a compatible Core dependency. Install the native Git executable separately.
 
 ```powershell
-Install-PSResource -Name FrenchExDev2.QuietCli.Git.PoSh -Repository PSGallery -Scope CurrentUser
-Import-Module FrenchExDev2.QuietCli.Git.PoSh -ErrorAction Stop
+Install-PSResource -Name Quietly.Git -Repository PSGallery -Scope CurrentUser
+Import-Module Quietly.Git -ErrorAction Stop
 ```
 
-Use `-Prerelease` to include Git previews. See the [Git companion guide](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) for supported commands. The [Vagrant source companion](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md) is available from the repository.
+Use `-Prerelease` to include Git previews. See the [Git companion guide](../src/Git/src/Quietly.Git/README.md) for supported commands. The [Vagrant source companion](../src/Vagrant/src/Quietly.Vagrant/README.md) is available from the repository.
 
 Maintainers can follow the [release and publication guide](README-preview-releases.md).
 

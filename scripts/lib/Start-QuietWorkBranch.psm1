@@ -51,13 +51,14 @@ function Invoke-QuietScriptStartQuietWorkBranch {
     try{
         $WhatIfPreference=$false;$ConfirmPreference='None'
         foreach($module in @('Core','Git')){
-            $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "FrenchExDev2.QuietCli.$module.PoSh/FrenchExDev2.QuietCli.$module.PoSh.psd1")
+            $moduleName=Get-QuietModuleName $module
+            $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$moduleName/$moduleName.psd1")
             $expected=[IO.Path]::GetFullPath([IO.Path]::ChangeExtension($manifest,'.psm1'))
-            $loaded=Get-Module "FrenchExDev2.QuietCli.$module.PoSh"
+            $loaded=Get-Module $moduleName
             if($loaded -and $loaded.Path -cne $expected){throw ('WorkBranchModulePathMismatch: '+$module+'; start a fresh session.')}
             $scope=if($module -eq 'Core'){'Global'}else{'Local'}
             if(!$loaded -or $module -eq 'Core'){Import-Module $manifest -Scope $scope -ErrorAction Stop -DisableNameChecking}
-            if((Get-Module "FrenchExDev2.QuietCli.$module.PoSh").Path -cne $expected){throw ('WorkBranchModulePathMismatch: '+$module)}
+            if((Get-Module $moduleName).Path -cne $expected){throw ('WorkBranchModulePathMismatch: '+$module)}
         }
     }finally{$WhatIfPreference=$savedWhatIf;$ConfirmPreference=$savedConfirm}
 

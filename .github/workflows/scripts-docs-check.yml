@@ -8,14 +8,14 @@ on:
   pull_request:
     paths: &scripts_docs_paths
       - 'scripts/**'
-      - 'FrenchExDev2.QuietCli.*.Tests.PoSh/**'
+      - 'src/*/test/**'
       - 'docs/scripts/**'
       - 'docs/ci/github/**'
       - 'docs/resources/**'
       - 'docs/README-github-workflows-diagrams.md'
       - 'docs/README-github-workflows.md'
       - 'docs/README-resources.md'
-      - 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/**'
+      - 'src/Core/src/Quietly/resources/**'
       - '.github/actions/**'
       - 'build/script-shouldprocess.json'
       - 'test/scripts/**'

@@ -5,7 +5,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot
     # The pinned YAML parser shipped with Core.
-    $null=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','resources','yaml','YamlDotNet.dll'))
+    $null=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src','Core','src','Quietly','resources','yaml','YamlDotNet.dll'))
     $parser=[YamlDotNet.Serialization.DeserializerBuilder]::new().Build()
     $read={param([string]$Path)[IO.File]::ReadAllText($Path,[Text.Encoding]::UTF8)}
     $workflows=@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($root,'.github','workflows')) -Filter '*.yml' -File|Sort-Object Name|ForEach-Object {

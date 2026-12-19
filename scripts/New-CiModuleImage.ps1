@@ -12,7 +12,7 @@ this exact same relative path for every Core-consumer module, no module-name-der
 Core itself renders the actual Containerfile text from that fragment (Get-QuietModuleContainerfile) --
 the module never authors one by hand.
 .PARAMETER Module
-Core-consumer module name (for example 'Git'), matching the FrenchExDev2.QuietCli.<Module>.PoSh directory.
+Core-consumer module name (for example 'Git'), matching the Quietly.<Module> directory.
 .PARAMETER RuntimeIdentifier
 Native Linux RID selected by the GitHub runner matrix.
 .PARAMETER WorkspaceRoot
@@ -35,7 +35,7 @@ Already prepared image matching ParentPlan; required with ParentPlan for a real 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop
-$moduleRoot=[IO.Path]::GetRelativePath($WorkspaceRoot,(Resolve-QuietWorkspacePath $WorkspaceRoot "FrenchExDev2.QuietCli.$Module.PoSh")).Replace('\','/')
+$moduleRoot=[IO.Path]::GetRelativePath($WorkspaceRoot,(Resolve-QuietWorkspacePath $WorkspaceRoot (Get-QuietModuleName $Module))).Replace('\','/')
 $moduleContractPath="$moduleRoot/ci/Get-CiImageArguments.ps1"
 $moduleScript=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleContractPath)
 if(!(Test-Path -LiteralPath $moduleScript)){throw "CiModuleContractMissing: $moduleContractPath"}

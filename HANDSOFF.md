@@ -5,7 +5,7 @@ This file is untracked scratch: do not stage or commit it.
 
 ## Goal
 
-Pull request #7 of the fork `serard-lab/QuietCli.PoSh` (`chore/optimize-container-image-creation` into `develop`)
+Pull request #7 of the fork `serard-lab/Quietly` (`chore/optimize-container-image-creation` into `develop`)
 fails on one thing only: the jobs `Development & Infrastructural scripts / Script mutation (batch-NN)` of
 `tooling-ci.yml`. Every other check of hosted run 50339902607 was green.
 
@@ -42,7 +42,7 @@ The work is to bring every module to zero survivors.
 - Scratch files go under `.claude_tmp/` (gitignored), never under the system temp folder. Every `.ps1` you write
   declares `[CmdletBinding(SupportsShouldProcess)]` and guards its effects with `$PSCmdlet.ShouldProcess`.
 - Text is UTF-8 without BOM, LF line endings. Secrets and `.env` values stay out of every output.
-- `gh` defaults to the upstream repository: pass `-R serard-lab/QuietCli.PoSh` for the fork's runs.
+- `gh` defaults to the upstream repository: pass `-R serard-lab/Quietly` for the fork's runs.
 - Never add `-NoDefenderExclusion` to a test or mutation campaign; launch with `-Headless -Offline`.
 - Ask the user before a full local mutation campaign. Targeted per-module runs are fine.
 - The user works in French; repository content stays in English.
@@ -106,7 +106,7 @@ Patterns that worked:
   modules can exceed its default deadline of 3 000 seconds (`-TimeoutSeconds`), so start it in the background. The table at the top of `report.md` gives the real
   per-module counts; its "## Survivors" list also includes declared equivalents.
 - Batches 01 and 02 of the hosted run:
-  `gh run download 50339902607 -R serard-lab/QuietCli.PoSh -n serard-lab-quietcli-script-mutation-f2b8314ae28c701211eb9c68fdfbf9a107edee8a-batch-0N-attempt1 -D .claude_tmp/pr7-mutation/batch-0N`
+  `gh run download 50339902607 -R serard-lab/Quietly -n serard-lab-quietcli-script-mutation-f2b8314ae28c701211eb9c68fdfbf9a107edee8a-batch-0N-attempt1 -D .claude_tmp/pr7-mutation/batch-0N`
 
 ## The last Linux run timed out: it proves nothing
 

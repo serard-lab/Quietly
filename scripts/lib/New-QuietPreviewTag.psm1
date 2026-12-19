@@ -61,7 +61,7 @@ Optional release commit message.
 .EXAMPLE
 $tag = ./scripts/New-QuietPreviewTag.ps1
 .EXAMPLE
-./scripts/New-QuietPreviewTag.ps1 -PushTag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1 -WhatIf
+./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.2.0-preview1 -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium',DefaultParameterSetName='Local')]
 param(
@@ -91,7 +91,7 @@ $savedWhatIf = $WhatIfPreference; $savedConfirm = $ConfirmPreference
 try {
     $WhatIfPreference = $false; $ConfirmPreference = 'None'
     foreach ($component in @('Core', 'Git')) {
-        $name = "FrenchExDev2.QuietCli.$component.PoSh"
+        $name = Get-QuietModuleName $component
         $path = [IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath $name),($name+'.psm1'))
         $loaded = Get-Module -Name $name -All
         if ($loaded -and @($loaded | Where-Object { ![StringComparer]::OrdinalIgnoreCase.Equals($_.Path, $path) }).Count) {
@@ -149,7 +149,7 @@ if($PSCmdlet.ParameterSetName -ceq 'Publish'){
     return
 }
 if(!$Release -and $Module -cnotcontains 'Core'){throw 'CompanionTagRequiresReleaseMode'}
-$project="FrenchExDev2.QuietCli.$Module.PoSh"
+$project=Get-QuietModuleName ([string]$Module)
 $manifestPath = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath "$project/$project.psd1"
 $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath
 $version = [string]$manifest.ModuleVersion

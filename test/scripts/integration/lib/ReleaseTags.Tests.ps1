@@ -33,7 +33,7 @@ BeforeAll {
         $null=& $script:run @('remote','add','origin',$script:remote)
         [IO.File]::WriteAllText([IO.Path]::Combine($script:fixture,'.gitignore'),"artifacts/`n",[Text.UTF8Encoding]::new($false))
         foreach($component in @('Core','Git','Vagrant','DataOnly')){
-            $name="FrenchExDev2.QuietCli.$component.PoSh";$directory=[IO.Path]::Combine($script:fixture,$name)
+            $name=if($component -ceq 'Core'){'Quietly'}else{"Quietly.$component"};$directory=[IO.Path]::Combine($script:fixture,$name)
             [void][IO.Directory]::CreateDirectory($directory)
             [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psm1"),"throw 'ReleaseExecutedBusinessModule'`n",[Text.UTF8Encoding]::new($false))
             $flag=if($component -ceq 'Vagrant'){'false'}else{'true'}
@@ -53,7 +53,7 @@ BeforeAll {
     # Steps a case replays before its own: earlier previews on the remote only, the delivery branch at the fixture
     # commit, the next previews committed, their batch tagged locally, then the work branch merged into develop.
     $script:seedRemoteTags={
-        foreach($tag in @('FrenchExDev2.QuietCli.Core.PoSh/v2.3.4-preview2','FrenchExDev2.QuietCli.Git.PoSh/v2.3.4-preview5')){
+        foreach($tag in @('Quietly/v2.3.4-preview2','Quietly.Git/v2.3.4-preview5')){
             $null=& $script:run @('tag',$tag)
             $null=& $script:run @('push','--quiet','origin',('refs/tags/'+$tag))
             $null=& $script:run @('tag','--delete',$tag)
@@ -191,7 +191,7 @@ Describe 'Module releases against a real repository' {
         @{Label='a tag missing locally';Index=-1;Expected='ReleaseTagMissingLocally:*'}
     ) {
         & $script:tagBatch
-        $tags=if($Index -ge 0){$script:next.Created[$Index]}else{'FrenchExDev2.QuietCli.Vagrant.PoSh/v9.9.9'}
+        $tags=if($Index -ge 0){$script:next.Created[$Index]}else{'Quietly.Vagrant/v9.9.9'}
         (& $script:operate @{PushTag=$tags;WhatIf=$true}).Error|Should -BeLike $Expected
     }
 

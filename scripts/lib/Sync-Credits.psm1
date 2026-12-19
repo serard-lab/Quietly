@@ -15,7 +15,7 @@ recomputes it from the modules and compares. Default (no
 -Apply writes the regenerated CREDITS.md, honoring -WhatIf/-Confirm through SupportsShouldProcess.
 -Apply -WhatIf previews exactly what -Apply would write.
 .PARAMETER WorkspaceRoot
-Monorepo containing the immediate FrenchExDev2.QuietCli.*.PoSh project directories. Defaults to
+Monorepo containing the Quietly and Quietly.* project directories. Defaults to
 this script's workspace root.
 .PARAMETER OutputPath
 Path to the generated CREDITS.md file. Defaults to CREDITS.md at the workspace root.

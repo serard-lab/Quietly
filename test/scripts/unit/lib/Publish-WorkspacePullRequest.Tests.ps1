@@ -12,7 +12,7 @@ Describe 'Invoke-QuietPublishPullRequest' {
 <!-- quietcli-ci:begin -->
 - [ ] Mutation <!-- ci:mutation -->
 - [ ] ReadyToRun <!-- ci:readytorun -->
-- [ ] Preview [Details](https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md#powershell-preview) <!-- ci:preview -->
+- [ ] Preview [Details](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#powershell-preview) <!-- ci:preview -->
 <!-- quietcli-ci:end -->
 '@
         $script:trace=[Collections.Generic.List[string]]::new()

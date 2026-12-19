@@ -25,10 +25,10 @@ Start with the [product README](../README.md) for installation, requirements and
 
 ### Products and test suites
 
-- [Core](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) and [Core tests](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/README.md), including [security audit regression tests](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/audit/README.md).
-- [Git](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) and [Git tests](../src/Git/test/FrenchExDev2.QuietCli.Git.Tests.PoSh/README.md).
+- [Core](../src/Core/src/Quietly/README.md) and [Core tests](../src/Core/test/Quietly.Tests/README.md), including [security audit regression tests](../src/Core/test/Quietly.Tests/audit/README.md).
+- [Git](../src/Git/src/Quietly.Git/README.md) and [Git tests](../src/Git/test/Quietly.Git.Tests/README.md).
 - [Git command reference](README-git-command-reference.md): command forms grouped by their returned data, shared results and implementation links.
-- [Vagrant](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md), [Vagrant tests](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/README.md) and the [shared Vagrant fixture](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/fixture/README.md).
+- [Vagrant](../src/Vagrant/src/Quietly.Vagrant/README.md), [Vagrant tests](../src/Vagrant/test/Quietly.Vagrant.Tests/README.md) and the [shared Vagrant fixture](../src/Vagrant/test/Quietly.Vagrant.Tests/fixture/README.md).
 - [Repository script tests](../test/scripts/README.md) cover the automation, the release gates and six-RID packaging outside the native matrix.
 
 ## Agent instructions and examples
@@ -53,7 +53,7 @@ The [agent documentation index](agents/README.md) identifies distributed instruc
 - [Allocation costs and actual delivery gains](README-allocation-and-delivery-metrics.md): allocation intervals, serialization measurements and unknown values.
 - [Privacy and integrity internals](README-privacy-and-integrity-internals.md): what timeouts, closed-DTO projection, the explicit scrub and resource verification concretely do, and how a companion module could plug into them.
 - [Native PTY bridge and LLVM fuzzing findings](README-native-pty-and-llvm-fuzzing.md): resize protocol, qualification layers and recorded sanitizer findings.
-- [Static Unix transport bridge notices](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/third_party/quietcli-pty/README.md) cover the statically linked Linux bridge.
+- [Static Unix transport bridge notices](../src/Core/src/Quietly/third_party/quietcli-pty/README.md) cover the statically linked Linux bridge.
 - [Why `quiet` stays a PowerShell module, not a native binary](README-why-not-native.md): ScriptBlock callbacks, native tab-completion glue and the `InProcess` zero-serialization contract.
 
 ## Development, CI and distribution
@@ -100,7 +100,7 @@ Repository development follows the root [AGENTS.md](../AGENTS.md), which routes 
 
 ## Performance and profiling
 
-- [Core performance evidence](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/PERFORMANCES.md): measurement definitions, controlled workloads and reproduction.
+- [Core performance evidence](../src/Core/src/Quietly/PERFORMANCES.md): measurement definitions, controlled workloads and reproduction.
 - [Run profiles](README-run-profiles.md): named measurement campaigns, profiling tools and tooling qualification.
 - [Cold-start A/B testing](README-ab_testing.md): paired measurements, A/A controls and interpretation of statistical verdicts.
 - [ReadyToRun cold-start profiling](README-readytorun_profiling.md): prepare a separate candidate and compare it with the baseline.
@@ -120,7 +120,7 @@ These reports describe their recorded revisions, environments and executed scope
 - 9 November 2026: [Alpine recipe correction, rebuilt image and default-host/SDK smoke](audits/2026-11-09-alpine-image-recipe.md) and its [evidence JSON](audits/2026-11-09-alpine-image-recipe.json).
 - 14 November 2026: [Git status repository states, classified errors, profiles and hot-path view](audits/2026-11-14-git-status-states-profiles.md).
 
-- [Archived Core README proposal](README-proposal.md): historical draft. Use the [maintained Core README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) for current instructions.
+- [Archived Core README proposal](README-proposal.md): historical draft. Use the [maintained Core README](../src/Core/src/Quietly/README.md) for current instructions.
 
 ## Automation contracts
 

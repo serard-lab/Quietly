@@ -9,8 +9,8 @@ BeforeAll {
         Import-Module ([IO.Path]::Combine($library, 'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
     }
     $script:revision = 'c' * 40
-    $script:tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3'
-    $script:gitTag = 'FrenchExDev2.QuietCli.Git.PoSh/v1.2.3'
+    $script:tag = 'Quietly/v1.2.3'
+    $script:gitTag = 'Quietly.Git/v1.2.3'
 }
 
 Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
@@ -36,7 +36,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
 
     It 'returns the validated tag plan without Git access' {
         $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace
-        $plan.Module | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $plan.Module | Should -BeExactly 'Quietly'
         $plan.Version | Should -BeExactly '1.2.3'
         $gitCalls.Count | Should -Be 0
         Should -Invoke Resolve-QuietGalleryReleaseTag -ModuleName 'Get-QuietReleasePlan' -Times 1 -Exactly -ParameterFilter { $WorkspaceRoot -ceq $script:workspace -and $Tag -ceq $script:tag }
@@ -48,7 +48,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $null = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -OutputPath $output -Confirm:$false
         $bytes = [IO.File]::ReadAllBytes($output)
         $bytes[0] | Should -Be ([byte][char]'p')
-        [Text.Encoding]::UTF8.GetString($bytes) | Should -BeExactly "previous=1`nmodule=FrenchExDev2.QuietCli.Core.PoSh`ncomponent=Core`nversion=1.2.3`n"
+        [Text.Encoding]::UTF8.GetString($bytes) | Should -BeExactly "previous=1`nmodule=Quietly`ncomponent=Core`nversion=1.2.3`n"
     }
 
     It 'resolves a relative output path from the current directory' {
@@ -63,7 +63,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
     It 'previews without writing outputs or reading Git' {
         $output = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
         $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -OutputPath $output -WhatIf
-        $plan.Module | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $plan.Module | Should -BeExactly 'Quietly'
         [IO.File]::Exists($output) | Should -Be $false
         $result = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -OutputPath $output -WhatIf
         $result | Should -BeNullOrEmpty
@@ -98,7 +98,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $gitCalls[1].Arguments | Should -Be @('ls-remote', 'origin', "refs/tags/$tag", "refs/tags/$tag^{}", "refs/tags/$gitTag", "refs/tags/$gitTag^{}")
         $batchRequest.Annotation | Should -BeExactly "Core 1.2.3 release$([Environment]::NewLine)$([Environment]::NewLine)QuietCli-Release-Batch: {}$([Environment]::NewLine)"
         $batchRequest.Revision | Should -BeExactly $revision
-        [IO.File]::ReadAllText($output) | Should -BeExactly "module=FrenchExDev2.QuietCli.Core.PoSh`ncomponent=Core`nversion=1.2.3`nis_leader=true`nrelease_tags=[`"$tag`",`"$gitTag`"]`n"
+        [IO.File]::ReadAllText($output) | Should -BeExactly "module=Quietly`ncomponent=Core`nversion=1.2.3`nis_leader=true`nrelease_tags=[`"$tag`",`"$gitTag`"]`n"
     }
 
     It 'rejects a batch member that origin does not point at the revision (<Case>)' -ForEach @(

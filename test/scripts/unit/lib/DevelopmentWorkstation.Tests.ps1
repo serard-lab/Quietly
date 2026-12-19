@@ -174,8 +174,8 @@ Describe 'Get-DevelopmentSpecification' {
             }
             'build/ci-images.lock.json'=@{SDK='10.0.100';Platforms=@(@{Rid='linux-x64';SDK_SHA512=$script:hash128})}
             'build/zig.lock.json'=@{Version='0.14.0';Hosts=@(@{Host='x86_64-windows';Url='https://ziglang.org/download/0.14.0/zig-windows-x86_64-0.14.0.zip';SHA256=$script:hash64})}
-            'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/metadata/locks/ci-image.lock.json'=@{GitVersion='2.50.1'}
-            'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/metadata/locks/UpstreamSources.json'=@{Sources=@(@{Version='2.50.1';URL='https://codeload.github.com/git/git/tar.gz/refs/tags/v2.50.1';SHA256=$script:hash64})}
+            'src/Git/src/Quietly.Git/metadata/locks/ci-image.lock.json'=@{GitVersion='2.50.1'}
+            'src/Git/src/Quietly.Git/metadata/locks/UpstreamSources.json'=@{Sources=@(@{Version='2.50.1';URL='https://codeload.github.com/git/git/tar.gz/refs/tags/v2.50.1';SHA256=$script:hash64})}
         }
         $script:write={foreach($entry in $script:files.GetEnumerator()){$null=New-QuietTestFile ([IO.Path]::Combine($root,$entry.Key)) ($entry.Value|ConvertTo-Json -Depth 8)}}
     }
@@ -219,10 +219,10 @@ Describe 'Get-DevelopmentSpecification' {
         @{Case='the CI image SDK differs from global.json';Error='WorkstationSdkLockMismatch';Edit={$script:files['build/ci-images.lock.json'].SDK='10.0.101'}}
         @{Case='global.json is not a version';Error='WorkstationSdkLockMismatch';Edit={$script:files['global.json'].sdk.version='latest';$script:files['build/development-workstation.lock.json'].SdkVersion='latest';$script:files['build/ci-images.lock.json'].SDK='latest'}}
         @{Case='the Zig lock differs';Error='WorkstationToolLockMismatch';Edit={$script:files['build/zig.lock.json'].Version='0.15.0'}}
-        @{Case='the Git lock differs';Error='WorkstationToolLockMismatch';Edit={$script:files['src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/metadata/locks/ci-image.lock.json'].GitVersion='2.51.0'}}
+        @{Case='the Git lock differs';Error='WorkstationToolLockMismatch';Edit={$script:files['src/Git/src/Quietly.Git/metadata/locks/ci-image.lock.json'].GitVersion='2.51.0'}}
         @{Case='two SDK artifacts match the RID';Error='WorkstationSdkArtifactNotUnique';Edit={$script:files['build/development-workstation.lock.json'].WindowsSdks+=@{Rid='win-x64';SHA512=$script:hash128}}}
         @{Case='the SDK digest is not SHA-512';Error='WorkstationSdkDigestInvalid';Edit={$script:files['build/development-workstation.lock.json'].WindowsSdks[0].SHA512=$script:hash64}}
-        @{Case='the Git source is missing';Error='WorkstationToolArtifactNotUnique';Edit={$script:files['src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/metadata/locks/UpstreamSources.json'].Sources[0].Version='2.49.0'}}
+        @{Case='the Git source is missing';Error='WorkstationToolArtifactNotUnique';Edit={$script:files['src/Git/src/Quietly.Git/metadata/locks/UpstreamSources.json'].Sources[0].Version='2.49.0'}}
         @{Case='the wrkflw source is not its release tag';Error='WorkstationWrkflwLockInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw.Source='https://example.com/wrkflw'}}
         @{Case='the wrkflw version is not stable';Error='WorkstationWrkflwLockInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw=& $script:wrkflw '0.7.0-rc1'}}
         @{Case='a wrkflw artifact is duplicated';Error='WorkstationWrkflwArtifactNotUniqueOrUnsupported';Edit={$w=$script:files['build/development-workstation.lock.json'].Wrkflw;$w.Artifacts=@($w.Artifacts)+@($w.Artifacts[0])}}

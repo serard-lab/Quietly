@@ -11,8 +11,8 @@ BeforeAll {
     $null=Import-QuietTestLibrary -Name 'GalleryRelease'
     $script:root=Get-QuietTestWorkspaceRoot
     $script:scripts=Get-QuietTestScriptsRoot
-    $script:probe=[IO.Path]::Combine($script:root,'src','Core','test','FrenchExDev2.QuietCli.Core.Tests.PoSh','audit','Probe-GalleryInstall.ps1')
-    $script:sourceManifests=@(foreach($name in @('Core','Git')){[IO.Path]::Combine($script:root,'src',$name,'src',"FrenchExDev2.QuietCli.$name.PoSh","FrenchExDev2.QuietCli.$name.PoSh.psd1")})
+    $script:probe=[IO.Path]::Combine($script:root,'src','Core','test','Quietly.Tests','audit','Probe-GalleryInstall.ps1')
+    $script:sourceManifests=@(foreach($name in @('Core','Git')){$module=if($name -ceq 'Core'){'Quietly'}else{"Quietly.$name"};[IO.Path]::Combine($script:root,'src',$name,'src',$module,"$module.psd1")})
     $script:sourceHashes=@($script:sourceManifests|ForEach-Object {(Get-FileHash -LiteralPath $_).Hash})
     $core=Import-PowerShellDataFile -LiteralPath $script:sourceManifests[0]
     $script:baseVersion=[string]$core.ModuleVersion
@@ -56,7 +56,7 @@ Describe 'New-QuietPreviewPackage.ps1' {
         @{Case='an output inside a source module';Output=$null;Options=@{BuildNumber='1'}}
         @{Case='a revision that is not HEAD';Output=@('invalid-revision');Options=@{BuildNumber='1';QualifiedRevision=('0'*40)}}
     ) {
-        $output=if($Output){[IO.Path]::Combine($TestDrive,$Output[0]+'-'+[guid]::NewGuid().ToString('N'))}else{[IO.Path]::Combine($script:root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','unexpected-preview-'+[guid]::NewGuid().ToString('N'))}
+        $output=if($Output){[IO.Path]::Combine($TestDrive,$Output[0]+'-'+[guid]::NewGuid().ToString('N'))}else{[IO.Path]::Combine($script:root,'src','Core','src','Quietly','unexpected-preview-'+[guid]::NewGuid().ToString('N'))}
         {& ([IO.Path]::Combine($script:scripts,'New-QuietPreviewPackage.ps1')) -WorkspaceRoot $script:root -OutputDirectory $output @Options -Confirm:$false}|Should -Throw
         Test-Path -LiteralPath $output|Should -BeFalse
     }
@@ -67,7 +67,7 @@ Describe 'New-QuietPreviewPackage.ps1' {
         @($script:sourceManifests|ForEach-Object {(Get-FileHash -LiteralPath $_).Hash})|Should -Be $script:sourceHashes
         $plan=Test-QuietGalleryPackageSet $script:previewTemplate -Version $script:prepared.Version
         $plan.SourceVersion|Should -BeExactly $script:sourceVersion
-        @($plan.Packages.Module)|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh')
+        @($plan.Packages.Module)|Should -Be @('Quietly')
         $preview=Get-Content -LiteralPath ([IO.Path]::Combine($script:previewTemplate,'preview.json')) -Raw -Encoding utf8|ConvertFrom-Json
         $preview.Published|Should -BeFalse
         $preview.SourceRevision|Should -MatchExactly '^[a-f0-9]{40}\z'
@@ -85,10 +85,10 @@ Describe 'New-QuietPreviewPackage.ps1' {
         $installed=& $script:install $script:previewTemplate
         $installed.Run.ExitCode|Should -Be 0 -Because ($installed.Run.Output+$installed.Run.Error)
         $installed.Report.Installed|Should -BeTrue
-        $installed.Report.ModuleName|Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $installed.Report.ModuleName|Should -BeExactly 'Quietly'
         $installed.Report.PackageVersion|Should -BeExactly $script:prepared.Version
         $installed.Report.GeneratedScript|Should -BeTrue
-        $installed.Report.ScaffoldDependency|Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $installed.Report.ScaffoldDependency|Should -BeExactly 'Quietly'
         $installed.Report.GitModuleLoaded|Should -BeFalse
         $installed.Report.NativeExecution|Should -BeExactly 'Success'
     }
@@ -97,7 +97,7 @@ Describe 'New-QuietPreviewPackage.ps1' {
 Describe 'New-QuietGalleryPackage.ps1 -Module Git' {
     It 'packages Git alone, and installs it beside its Core dependency with working handlers' {
         @($script:gitPrepared.Packages).Count|Should -Be 1
-        $script:gitPrepared.Packages[0].Module|Should -BeExactly 'FrenchExDev2.QuietCli.Git.PoSh'
+        $script:gitPrepared.Packages[0].Module|Should -BeExactly 'Quietly.Git'
         $installed=& $script:install $script:previewTemplate $script:gitTemplate
         $installed.Run.ExitCode|Should -Be 0 -Because ($installed.Run.Output+$installed.Run.Error)
         $installed.Report.GitModuleLoaded|Should -BeTrue
@@ -107,7 +107,7 @@ Describe 'New-QuietGalleryPackage.ps1 -Module Git' {
 
 Describe 'New-QuietGalleryPackage.ps1 -Module Core' {
     BeforeAll {
-        $script:releaseVersion=& ([IO.Path]::Combine($script:scripts,'Get-ModulePackageName.ps1')) -Path ([IO.Path]::Combine($script:root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Core.PoSh.psm1')) -AsObject -RequireManifest|ForEach-Object Version
+        $script:releaseVersion=& ([IO.Path]::Combine($script:scripts,'Get-ModulePackageName.ps1')) -Path ([IO.Path]::Combine($script:root,'src','Core','src','Quietly','Quietly.psm1')) -AsObject -RequireManifest|ForEach-Object Version
         $script:releaseTemplate=[IO.Path]::Combine($TestDrive,'release-template')
         $script:released=& ([IO.Path]::Combine($script:scripts,'New-QuietGalleryPackage.ps1')) -WorkspaceRoot $script:root -OutputDirectory $script:releaseTemplate -Version $script:releaseVersion -Confirm:$false
     }
@@ -115,7 +115,7 @@ Describe 'New-QuietGalleryPackage.ps1 -Module Core' {
     It 'packages Core alone at its source version and refuses any other version' {
         $script:released.Version|Should -BeExactly $script:releaseVersion
         $plan=Test-QuietGalleryPackageSet $script:releaseTemplate -Version $script:releaseVersion
-        @($plan.Packages.Module)|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh')
+        @($plan.Packages.Module)|Should -Be @('Quietly')
         foreach($wrong in @('0.0.0-invalid','999.999.999-invalid','0.0.0')|Where-Object {$_ -cne $script:releaseVersion}){
             {Test-QuietGalleryPackageSet $script:releaseTemplate -Version $wrong}|Should -Throw -ExpectedMessage 'GalleryReleaseVersionMismatch'
         }
@@ -160,7 +160,7 @@ Describe 'Publish-QuietGallery.ps1' {
         $publication.State|Should -BeExactly 'Published'
         $publications=@(& $script:readPublications)
         $publications|Should -HaveCount 1
-        $publications[0]|Should -BeLike 'FrenchExDev2.QuietCli.Core.PoSh.*.nupkg'
+        $publications[0]|Should -BeLike 'Quietly.*.nupkg'
     }
 
     It 'refuses <Variant> during validation, before any credential or request' -ForEach @(
@@ -173,10 +173,10 @@ Describe 'Publish-QuietGallery.ps1' {
         $path=[IO.Path]::Combine($directory,'package-set.json')
         $plan=Get-Content -LiteralPath $path -Raw -Encoding utf8|ConvertFrom-Json
         switch($Variant){
-            'an extra archive'{$null=New-QuietTestFile ([IO.Path]::Combine($directory,'FrenchExDev2.QuietCli.Git.PoSh.fixture.nupkg')) 'x'}
-            'a Git identity'{$plan.Packages[0].Module='FrenchExDev2.QuietCli.Git.PoSh'}
+            'an extra archive'{$null=New-QuietTestFile ([IO.Path]::Combine($directory,'Quietly.Git.fixture.nupkg')) 'x'}
+            'a Git identity'{$plan.Packages[0].Module='Quietly.Git'}
             'a source identity'{$plan.Packages[0].Module='QuietCli'}
-            'an extra plan entry'{$plan.Packages+=@{Module='FrenchExDev2.QuietCli.Git.PoSh';File='forbidden.nupkg'}}
+            'an extra plan entry'{$plan.Packages+=@{Module='Quietly.Git';File='forbidden.nupkg'}}
         }
         Write-WorkspaceJson $path $plan
         $message=$null

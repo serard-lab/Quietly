@@ -9,10 +9,10 @@ Use the commands from the monorepo root to verify the workstation installer with
 From a Windows host with working Podman, run the companion smoke launcher:
 
 ```powershell
-./src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-DevelopmentWorkstationSmoke.ps1
+./src/Core/test/Quietly.Tests/Invoke-DevelopmentWorkstationSmoke.ps1
 
 # Windows controls and wrkflw archive/list/validation smoke only; no Podman required.
-./src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-DevelopmentWorkstationSmoke.ps1 -Targets Windows
+./src/Core/test/Quietly.Tests/Invoke-DevelopmentWorkstationSmoke.ps1 -Targets Windows
 ```
 
 It opens the shared visible monitor. Windows exercises read-only control modes, installs only the

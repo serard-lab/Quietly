@@ -623,7 +623,7 @@ Describe 'Commit workspace paths in process' {
             $script:statusOutcome = 'Success'
             $script:loaded = @()
             $script:repositoryRoot = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($commitModule.Path)))
-            $script:gitModulePath = [IO.Path]::Combine($repositoryRoot, 'src', 'Git', 'src', 'FrenchExDev2.QuietCli.Git.PoSh', 'FrenchExDev2.QuietCli.Git.PoSh.psm1')
+            $script:gitModulePath = [IO.Path]::Combine($repositoryRoot, 'src', 'Git', 'src', 'Quietly.Git', 'Quietly.Git.psm1')
             $script:sniffDoubles = @{
                 'Import-Module' = { param($Name, $Scope, [switch]$DisableNameChecking) $script:sniffImports += @($Name) }
                 'Get-Module' = { param($Name, [switch]$All) $script:loaded | Where-Object Name -CEQ $Name }
@@ -666,14 +666,14 @@ Describe 'Commit workspace paths in process' {
                 'CommitFileSniffer: large.txt (size 64 bytes exceeds 32 bytes). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
             )
             ($script:sniffImports -join "`n") | Should -BeExactly (@(
-                [IO.Path]::Combine($repositoryRoot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
-                [IO.Path]::Combine($repositoryRoot, 'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psd1')
+                [IO.Path]::Combine($repositoryRoot, 'src/Core/src/Quietly/Quietly.psd1')
+                [IO.Path]::Combine($repositoryRoot, 'src/Git/src/Quietly.Git/Quietly.Git.psd1')
             ) -join "`n")
         }
 
         It 'accepts the Git module already loaded from this checkout and does not import it again' {
             $script:sniffImports = @()
-            $script:loaded = @([pscustomobject]@{ Name = 'FrenchExDev2.QuietCli.Git.PoSh'; Path = $gitModulePath })
+            $script:loaded = @([pscustomobject]@{ Name = 'Quietly.Git'; Path = $gitModulePath })
             $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
                 & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot 3>&1
             }
@@ -682,9 +682,9 @@ Describe 'Commit workspace paths in process' {
         }
 
         It 'refuses a QuietCli module whose loaded path is this checkout''s in another case only' {
-            $script:loaded = @([pscustomobject]@{ Name = 'FrenchExDev2.QuietCli.Git.PoSh'; Path = $gitModulePath.ToUpperInvariant() })
+            $script:loaded = @([pscustomobject]@{ Name = 'Quietly.Git'; Path = $gitModulePath.ToUpperInvariant() })
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
-                { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: FrenchExDev2.QuietCli.Git.PoSh; start a fresh session.'
+                { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: Quietly.Git; start a fresh session.'
             }
         }
 
@@ -714,9 +714,9 @@ Describe 'Commit workspace paths in process' {
         }
 
         It 'refuses a QuietCli module loaded from another checkout' {
-            $script:loaded = @([pscustomobject]@{ Name = 'FrenchExDev2.QuietCli.Git.PoSh'; Path = [IO.Path]::Combine($TestDrive, 'other', 'Git.psm1') })
+            $script:loaded = @([pscustomobject]@{ Name = 'Quietly.Git'; Path = [IO.Path]::Combine($TestDrive, 'other', 'Git.psm1') })
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
-                { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: FrenchExDev2.QuietCli.Git.PoSh; start a fresh session.'
+                { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: Quietly.Git; start a fresh session.'
             }
         }
     }
@@ -724,7 +724,7 @@ Describe 'Commit workspace paths in process' {
     Context 'CI plan' {
         BeforeEach {
             $script:planRoot = [IO.Path]::Combine($TestDrive, 'plan-' + [guid]::NewGuid().ToString('N'))
-            $null = New-QuietTestFile ([IO.Path]::Combine($planRoot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll')) 'parser'
+            $null = New-QuietTestFile ([IO.Path]::Combine($planRoot, 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll')) 'parser'
             $script:planFile = [IO.Path]::Combine($planRoot, 'artifacts', 'plan.md')
             $script:plannerOutcome = 'Success'
             $script:plannerWrites = $true
@@ -740,14 +740,14 @@ Describe 'Commit workspace paths in process' {
                     $script:archiveCall = $FilePath + ' ' + ($Arguments -join ' ') + ' in ' + $Root
                     $output = ($Arguments | Where-Object { $_ -like '--output=*' }).Substring(9)
                     $source = [IO.Path]::Combine($TestDrive, 'tree-' + [guid]::NewGuid().ToString('N'))
-                    $null = New-QuietTestFile ([IO.Path]::Combine($source, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md')) 'core'
-                    if ($script:archivedParser) { $null = New-QuietTestFile ([IO.Path]::Combine($source, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll')) 'archived' }
+                    $null = New-QuietTestFile ([IO.Path]::Combine($source, 'src/Core/src/Quietly/README.md')) 'core'
+                    if ($script:archivedParser) { $null = New-QuietTestFile ([IO.Path]::Combine($source, 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll')) 'archived' }
                     [Formats.Tar.TarFile]::CreateFromDirectory($source, $output, $false) }
                 'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory, $State, $OnOutput)
                     $script:plannerArguments = @($ArgumentList)
                     $snapshot = $ArgumentList[[array]::IndexOf($ArgumentList, '-SourceRoot') + 1]
                     $script:plannerSnapshot = $snapshot
-                    $parser = [IO.Path]::Combine($snapshot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll')
+                    $parser = [IO.Path]::Combine($snapshot, 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll')
                     $script:parserCopied = [IO.File]::Exists($parser)
                     $script:parserText = if ($script:parserCopied) { [IO.File]::ReadAllText($parser) }
                     foreach ($index in 1..9) { & $OnOutput @{ Stream = 'stderr'; Text = "diagnostic $index" } $State }
@@ -786,7 +786,7 @@ Describe 'Commit workspace paths in process' {
         }
 
         It 'plans without a parser when the workspace holds none' {
-            [IO.File]::Delete([IO.Path]::Combine($planRoot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'))
+            [IO.File]::Delete([IO.Path]::Combine($planRoot, 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'))
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $planDoubles -Action {
                 & $commitModule { param($Root, $Plan) $WorkspaceRoot = $Root; $planPath = $Plan; Write-QuietCommitCiPlan -Revision ('a' * 40) } $planRoot $planFile
             }

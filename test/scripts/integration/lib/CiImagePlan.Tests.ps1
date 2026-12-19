@@ -7,7 +7,7 @@ BeforeAll {
     $script:root=Get-QuietTestWorkspaceRoot
     function Copy-ImageInputs{
         $copy=[IO.Path]::Combine($TestDrive,'ci-image-'+[guid]::NewGuid().ToString('N'))
-        $files=@('global.json','build/ci-images.lock.json','build/core-ci-packages.linux-x64.lock','build/core-ci-packages.linux-arm64.lock','build/core-ci-packages.linux-musl-x64.lock','build/core-ci-packages.linux-musl-arm64.lock','scripts/lib/CiImages.psm1','scripts/New-CiImage.ps1','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1')
+        $files=@('global.json','build/ci-images.lock.json','build/core-ci-packages.linux-x64.lock','build/core-ci-packages.linux-arm64.lock','build/core-ci-packages.linux-musl-x64.lock','build/core-ci-packages.linux-musl-arm64.lock','scripts/lib/CiImages.psm1','scripts/New-CiImage.ps1','src/Core/src/Quietly/ci/Get-CiImageArguments.ps1')
         $files+=@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:root,'.github','containers')) -File -Force|ForEach-Object {'.github/containers/'+$_.Name})
         foreach($file in $files){
             $destination=[IO.Path]::Combine($copy,$file)
@@ -57,7 +57,7 @@ Describe 'Suite image plans of this checkout' {
 param([string]$WorkspaceRoot,[string]$ScriptsRoot,[string]$OutputPath)
 $ErrorActionPreference='Stop'
 $result=foreach($rid in 'linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64'){
-    $declaration=& ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1')) -WorkspaceRoot $WorkspaceRoot -RuntimeIdentifier $rid
+    $declaration=& ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/ci/Get-CiImageArguments.ps1')) -WorkspaceRoot $WorkspaceRoot -RuntimeIdentifier $rid
     $packages=@(@($declaration.Containerfile.Stages|Where-Object Name -CEQ ci)[0].Packages.Split(' '))
     foreach($suite in 'Core','Git','All'){
         $plan=& ([IO.Path]::Combine($ScriptsRoot,'New-CiSuiteImage.ps1')) -WorkspaceRoot $WorkspaceRoot -Suite $suite -RuntimeIdentifier $rid -PlanOnly

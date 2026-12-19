@@ -54,7 +54,7 @@ An overlay's ParentReference is a local tag bound to platform, architecture and 
 
 Requires Common's engine-independent native/JSON helpers, .NET HTTP APIs, module-owned image contracts and the selected container application/daemon for preparation. Container resolution follows explicit selection, checkout `.env`, then Podman-first discovery. PlanOnly entry points remain offline.
 
-Preparation can pull/build/tag/push images and create recipe/image/cache/login receipts. PublishCache requires upstream `FrenchExDev2/QuietCli.PoSh`, `refs/heads/develop`, and push/workflow_dispatch; PRs cannot publish. Registry configuration/digest checks precede reuse. Trusted cache publication rejects non-native architecture. Local nonpublication preparation can use a backend's emulation capability; that does not establish native CI qualification.
+Preparation can pull/build/tag/push images and create recipe/image/cache/login receipts. PublishCache requires upstream `FrenchExDev2/Quietly`, `refs/heads/develop`, and push/workflow_dispatch; PRs cannot publish. Registry configuration/digest checks precede reuse. Trusted cache publication rejects non-native architecture. Local nonpublication preparation can use a backend's emulation capability; that does not establish native CI qualification.
 
 Credentials are removed from child environments, held only as needed in the owner, supplied through BOM-free UTF-8 stdin and private temporary Docker configuration/Podman authfiles, then cleaned up. Login diagnostics record exit/duration/encoding and bounded redacted records; tokens, Basic credentials and authfile contents are excluded. PSGallery credentials are unrelated.
 

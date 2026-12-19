@@ -28,7 +28,7 @@ BeforeAll {
 
     function Add-CreditsProject {
         param([string]$Suite, [AllowNull()][object]$Notice, [switch]$IsTest)
-        $name = "FrenchExDev2.QuietCli.$Suite.PoSh"
+        $name = if ($Suite -ceq 'Core') { 'Quietly' } else { "Quietly.$Suite" }
         $directory = [IO.Path]::Combine($workspace, $name)
         $null = New-Item -ItemType Directory -Path $directory -Force
         if ($null -ne $Notice) { [IO.File]::WriteAllText([IO.Path]::Combine($directory, 'LICENSE_CREDITS.md'), $Notice) }
@@ -174,7 +174,7 @@ Describe 'Invoke-QuietScriptSyncCredits' {
         It 'lists every business module missing its credits and ignores test companions' {
             Add-CreditsProject -Suite 'Vagrant' -Notice $null
             Add-CreditsProject -Suite 'Alpha' -Notice $null
-            { Invoke-SyncCredits } | Should -Throw -ExpectedMessage 'ModuleLicenseCreditsMissing: FrenchExDev2.QuietCli.Alpha.PoSh, FrenchExDev2.QuietCli.Vagrant.PoSh'
+            { Invoke-SyncCredits } | Should -Throw -ExpectedMessage 'ModuleLicenseCreditsMissing: Quietly.Alpha, Quietly.Vagrant'
             [IO.File]::Exists($output) | Should -BeFalse
         }
 
@@ -193,7 +193,7 @@ Describe 'Invoke-QuietScriptSyncCredits' {
         ) {
             $projects.Clear()
             Add-CreditsProject -Suite 'Core' -Notice $Credits
-            { Invoke-SyncCredits } | Should -Throw -ExpectedMessage 'ModuleLicenseCreditsHeadingMissing: FrenchExDev2.QuietCli.Core.PoSh'
+            { Invoke-SyncCredits } | Should -Throw -ExpectedMessage 'ModuleLicenseCreditsHeadingMissing: Quietly'
         }
 
         It 'links the first second-level heading with the GitHub anchor <Anchor>' -ForEach @(

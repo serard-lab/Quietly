@@ -2,9 +2,9 @@
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:module=Import-QuietTestLibrary -Name 'GitHubRelease'
-    $script:tag='FrenchExDev2.QuietCli.Box.PoSh/v1.2.3-preview1'
+    $script:tag='Quietly.Box/v1.2.3-preview1'
     $script:revision='c'*40
-    $script:api='https://api.github.com/repos/FrenchExDev2/QuietCli.PoSh'
+    $script:api='https://api.github.com/repos/FrenchExDev2/Quietly'
     $script:notFound={[Microsoft.PowerShell.Commands.HttpResponseException]::new('Not Found',[Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::NotFound))}
 }
 
@@ -21,7 +21,7 @@ Describe 'Publish-QuietGitHubRelease' {
         $script:existing=$null
         $script:draft=[pscustomobject]@{id=[long]42;draft=$true;tag_name=$script:tag}
         $script:assetOverride=@{}
-        $script:published=[pscustomobject]@{draft=$false;tag_name=$script:tag;prerelease=$true;html_url='https://github.com/FrenchExDev2/QuietCli.PoSh/releases/tag/x'}
+        $script:published=[pscustomobject]@{draft=$false;tag_name=$script:tag;prerelease=$true;html_url='https://github.com/FrenchExDev2/Quietly/releases/tag/x'}
         Mock Send-QuietGitHubReleaseRequest -ModuleName GitHubRelease {
             $script:requests.Add([pscustomobject]@{Method=$Method;Uri=$Uri;Body=$Body;InFile=$InFile})
             if($Method -ceq 'GET' -and $Uri -like '*/git/ref/tags/*'){return $script:tagObject}
@@ -49,8 +49,8 @@ Describe 'Publish-QuietGitHubRelease' {
             "GET $($script:api)/git/tags/$('d'*40)"
             "GET $($script:api)/releases/tags/$escaped"
             "POST $($script:api)/releases"
-            'POST https://uploads.github.com/repos/FrenchExDev2/QuietCli.PoSh/releases/42/assets?name=Box.1.2.3-preview1.nupkg'
-            'POST https://uploads.github.com/repos/FrenchExDev2/QuietCli.PoSh/releases/42/assets?name=package-set.json'
+            'POST https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/42/assets?name=Box.1.2.3-preview1.nupkg'
+            'POST https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/42/assets?name=package-set.json'
             "PATCH $($script:api)/releases/42")
         $create=$script:requests[3].Body
         $create.draft|Should -BeTrue
@@ -64,12 +64,12 @@ Describe 'Publish-QuietGitHubRelease' {
     It 'accepts the smallest positive draft id' {
         $script:draft.id=[long]1
         $null=Publish-QuietGitHubRelease -Tag $script:tag -Revision $script:revision -Assets @($package) -Version '1.2.3-preview1' -Confirm:$false
-        @($script:requests|ForEach-Object Uri)|Should -Contain 'https://uploads.github.com/repos/FrenchExDev2/QuietCli.PoSh/releases/1/assets?name=Box.1.2.3-preview1.nupkg'
+        @($script:requests|ForEach-Object Uri)|Should -Contain 'https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/1/assets?name=Box.1.2.3-preview1.nupkg'
         $script:requests[-1].Uri|Should -BeExactly "$($script:api)/releases/1"
     }
 
     It 'publishes a stable version as a full release' {
-        $tag='FrenchExDev2.QuietCli.Box.PoSh/v2.0.0'
+        $tag='Quietly.Box/v2.0.0'
         $script:draft.tag_name=$tag;$script:published.tag_name=$tag;$script:published.prerelease=$false
         $script:tagObject=$script:commitObject
         $null=Publish-QuietGitHubRelease -Tag $tag -Revision $script:revision -Assets @($package) -Version '2.0.0' -Confirm:$false
@@ -78,11 +78,11 @@ Describe 'Publish-QuietGitHubRelease' {
     }
 
     It 'rejects <Label> before any request' -ForEach @(
-        @{Label='a tag of another version';Tag='FrenchExDev2.QuietCli.Box.PoSh/v1.2.4';Version='1.2.3';Error='GitHubReleaseTagVersionMismatch'}
+        @{Label='a tag of another version';Tag='Quietly.Box/v1.2.4';Version='1.2.3';Error='GitHubReleaseTagVersionMismatch'}
         @{Label='a tag outside the module namespace';Tag='v1.2.3';Version='1.2.3';Error='GitHubReleaseTagVersionMismatch'}
-        @{Label='an invalid semantic version';Tag='FrenchExDev2.QuietCli.Box.PoSh/vone';Version='one';Error='*'}
-        @{Label='a namespace in another case';Tag='frenchexdev2.quietcli.Box.PoSh/v1.2.3';Version='1.2.3';Error='GitHubReleaseTagVersionMismatch'}
-        @{Label='a tag version in another case';Tag='FrenchExDev2.QuietCli.Box.PoSh/v1.2.3-PREVIEW1';Version='1.2.3-preview1';Error='GitHubReleaseTagVersionMismatch'}
+        @{Label='an invalid semantic version';Tag='Quietly.Box/vone';Version='one';Error='*'}
+        @{Label='a namespace in another case';Tag='quietly.Box/v1.2.3';Version='1.2.3';Error='GitHubReleaseTagVersionMismatch'}
+        @{Label='a tag version in another case';Tag='Quietly.Box/v1.2.3-PREVIEW1';Version='1.2.3-preview1';Error='GitHubReleaseTagVersionMismatch'}
     ) {
         {Publish-QuietGitHubRelease -Tag $Tag -Revision $script:revision -Assets @($package) -Version $Version -Confirm:$false}|Should -Throw -ExpectedMessage $Error
         $script:requests.Count|Should -Be 0
@@ -163,8 +163,8 @@ Describe 'Publish-QuietGitHubRelease' {
         @{Label='a textual id';Field='id';Value='42'}
         @{Label='a zero id';Field='id';Value=0}
         @{Label='a published release';Field='draft';Value=$false}
-        @{Label='another tag';Field='tag_name';Value='FrenchExDev2.QuietCli.Box.PoSh/v9.9.9'}
-        @{Label='the tag in another case';Field='tag_name';Value='FRENCHEXDEV2.QUIETCLI.BOX.POSH/V1.2.3-PREVIEW1'}
+        @{Label='another tag';Field='tag_name';Value='Quietly.Box/v9.9.9'}
+        @{Label='the tag in another case';Field='tag_name';Value='QUIETLY.BOX/V1.2.3-PREVIEW1'}
     ) {
         $script:draft.$Field=$Value
         {Publish-QuietGitHubRelease -Tag $script:tag -Revision $script:revision -Assets @($package) -Version '1.2.3-preview1' -Confirm:$false}|Should -Throw -ExpectedMessage 'GitHubReleaseDraftInvalid'
@@ -191,8 +191,8 @@ Describe 'Publish-QuietGitHubRelease' {
 
     It 'verifies the published release: <Label>' -ForEach @(
         @{Label='still a draft';Field='draft';Value=$true}
-        @{Label='another tag';Field='tag_name';Value='FrenchExDev2.QuietCli.Box.PoSh/v9.9.9'}
-        @{Label='the tag in another case';Field='tag_name';Value='FRENCHEXDEV2.QUIETCLI.BOX.POSH/V1.2.3-PREVIEW1'}
+        @{Label='another tag';Field='tag_name';Value='Quietly.Box/v9.9.9'}
+        @{Label='the tag in another case';Field='tag_name';Value='QUIETLY.BOX/V1.2.3-PREVIEW1'}
         @{Label='a stable release for a preview';Field='prerelease';Value=$false}
     ) {
         $script:published.$Field=$Value
@@ -255,7 +255,7 @@ Describe 'GitHub release requests' {
 
 Describe 'Assert-QuietGitHubReleaseContext' {
     BeforeEach {
-        $script:context=@{GITHUB_REPOSITORY='FrenchExDev2/QuietCli.PoSh';GITHUB_EVENT_NAME='push';GITHUB_REF='refs/tags/'+$script:tag;GITHUB_SHA=$script:revision}
+        $script:context=@{GITHUB_REPOSITORY='FrenchExDev2/Quietly';GITHUB_EVENT_NAME='push';GITHUB_REF='refs/tags/'+$script:tag;GITHUB_SHA=$script:revision}
     }
 
     It 'accepts the tag push of the canonical repository at the qualified revision' {
@@ -263,7 +263,7 @@ Describe 'Assert-QuietGitHubReleaseContext' {
     }
 
     It 'refuses a run whose <Name> differs' -ForEach @(
-        @{Name='GITHUB_REPOSITORY';Value='fork/QuietCli.PoSh'}
+        @{Name='GITHUB_REPOSITORY';Value='fork/Quietly'}
         @{Name='GITHUB_EVENT_NAME';Value='workflow_dispatch'}
         @{Name='GITHUB_REF';Value='refs/heads/develop'}
         @{Name='GITHUB_SHA';Value=('d'*40)}
@@ -280,7 +280,7 @@ Describe 'Assert-QuietGitHubReleaseContext' {
     It 'reads the process environment by default' {
         $saved=$env:GITHUB_REPOSITORY
         try{
-            $env:GITHUB_REPOSITORY='fork/QuietCli.PoSh'
+            $env:GITHUB_REPOSITORY='fork/Quietly'
             {Assert-QuietGitHubReleaseContext -TriggerTag $script:tag -Revision $script:revision}|Should -Throw -ExpectedMessage 'GitHubReleaseWorkflowContextRequired'
         }finally{$env:GITHUB_REPOSITORY=$saved}
     }
@@ -290,11 +290,11 @@ Describe 'Assert-QuietGalleryPublicationReceipt' {
     BeforeAll {
         $script:receiptHash='D'*64
         $script:writeReceipt={param([hashtable]$Change=@{},[string]$Name='publication.json')
-            $receipt=[ordered]@{SchemaVersion=1;Repository='PSGallery';State='Published';Version='1.2.3-preview1';Modules=@([ordered]@{Module='FrenchExDev2.QuietCli.Box.PoSh';State='Published';SHA256=$script:receiptHash})}
+            $receipt=[ordered]@{SchemaVersion=1;Repository='PSGallery';State='Published';Version='1.2.3-preview1';Modules=@([ordered]@{Module='Quietly.Box';State='Published';SHA256=$script:receiptHash})}
             foreach($key in $Change.Keys){if($key -clike 'Module.*'){$receipt.Modules[0][$key.Substring(7)]=$Change[$key]}else{$receipt[$key]=$Change[$key]}}
             New-QuietTestFile ([IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N'),$Name)) ($receipt|ConvertTo-Json -Depth 4)
         }
-        $script:assertReceipt={param([string]$Path)Assert-QuietGalleryPublicationReceipt -Path $Path -Module 'FrenchExDev2.QuietCli.Box.PoSh' -Version '1.2.3-preview1' -SHA256 $script:receiptHash}
+        $script:assertReceipt={param([string]$Path)Assert-QuietGalleryPublicationReceipt -Path $Path -Module 'Quietly.Box' -Version '1.2.3-preview1' -SHA256 $script:receiptHash}
     }
 
     It 'accepts the receipt of the published package' {
@@ -306,16 +306,16 @@ Describe 'Assert-QuietGalleryPublicationReceipt' {
         @{Label='repository is another feed';Change=@{Repository='Internal'}}
         @{Label='batch failed';Change=@{State='Failed'}}
         @{Label='version differs';Change=@{Version='1.2.3'}}
-        @{Label='module differs';Change=@{'Module.Module'='FrenchExDev2.QuietCli.Other.PoSh'}}
+        @{Label='module differs';Change=@{'Module.Module'='Quietly.Other'}}
         @{Label='module failed';Change=@{'Module.State'='Failed'}}
         @{Label='package hash differs';Change=@{'Module.SHA256'=('E'*64)}}
         @{Label='hash differs only in case';Change=@{'Module.SHA256'=('d'*64)}}
         @{Label='repository differs only in case';Change=@{Repository='psgallery'}}
         @{Label='batch state differs only in case';Change=@{State='published'}}
         @{Label='version differs only in case';Change=@{Version='1.2.3-PREVIEW1'}}
-        @{Label='module differs only in case';Change=@{'Module.Module'='frenchexdev2.quietcli.box.posh'}}
+        @{Label='module differs only in case';Change=@{'Module.Module'='quietly.box'}}
         @{Label='module state differs only in case';Change=@{'Module.State'='published'}}
-        @{Label='lists two modules';Change=@{Modules=@(@{Module='FrenchExDev2.QuietCli.Box.PoSh';State='Published';SHA256=('D'*64)},@{Module='FrenchExDev2.QuietCli.Box.PoSh';State='Published';SHA256=('D'*64)})}}
+        @{Label='lists two modules';Change=@{Modules=@(@{Module='Quietly.Box';State='Published';SHA256=('D'*64)},@{Module='Quietly.Box';State='Published';SHA256=('D'*64)})}}
         @{Label='lists no module';Change=@{Modules=@()}}
     ) {
         {& $script:assertReceipt (& $script:writeReceipt $Change)}|Should -Throw -ExpectedMessage 'GitHubReleasePublicationReceiptInvalid'

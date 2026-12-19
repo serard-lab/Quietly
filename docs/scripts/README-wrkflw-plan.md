@@ -90,7 +90,7 @@ Windows/macOS runner fidelity, reusable workflows, permissions, secrets, service
 repository-specific CI images must each be qualified before any local result is used as evidence.
 The existing GitHub release matrix and `Assert-QualificationGate.ps1` remain authoritative.
 
-Acceptance tests belong in `FrenchExDev2.QuietCli.Core.Tests.PoSh`: generated argument/path/Unicode
+Acceptance tests belong in `Quietly.Tests`: generated argument/path/Unicode
 properties; malformed trigger contexts and workflow corpus; deterministic reproduction seeds;
 targeted mutations of selection, ShouldProcess, exit/completeness handling and cancellation.
 Add an owned minimal Linux workflow for a Podman smoke, then independently exercise Windows-specific

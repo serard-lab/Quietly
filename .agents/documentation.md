@@ -25,8 +25,8 @@ Update the affected READMEs, guides, contracts and examples. Maintain the docume
 - Consumer guides link to the distributed production instructions and use the public installation and instruction-generation commands. These agent files govern repository development only.
 
 ```powershell
-Install-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh
-Import-Module FrenchExDev2.QuietCli.Core.PoSh
+Install-PSResource -Name Quietly
+Import-Module Quietly
 ```
 
 ## History

@@ -14,7 +14,7 @@ Observe an existing GitHub Actions run by ID. The watcher reads run and job stat
 | Parameter | Use |
 | --- | --- |
 | `-RunId` | Required GitHub Actions run ID. |
-| `-Repository` | GitHub owner and repository. Defaults to `FrenchExDev2/QuietCli.PoSh`. |
+| `-Repository` | GitHub owner and repository. Defaults to `FrenchExDev2/Quietly`. |
 | `-WorkspaceRoot` | Workspace used for diagnostic files. Defaults to the repository root. |
 | `-InTerminal` | Display progress in the current terminal, including on Windows. |
 | `-WhatIf` | Preview without starting the worker or creating files. |

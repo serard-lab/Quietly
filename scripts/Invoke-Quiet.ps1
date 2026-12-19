@@ -50,7 +50,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -Di
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = Split-Path $PSScriptRoot -Parent
 $moduleNames = [Collections.Generic.List[string]]::new()
-$moduleNames.Add('FrenchExDev2.QuietCli.Core.PoSh')
+$moduleNames.Add('Quietly')
 $consoleDefaults = !$PSBoundParameters.ContainsKey('Companion') -and $Host.Name -eq 'ConsoleHost' -and
     ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected
 if($Companion.Count -or $consoleDefaults){
@@ -106,7 +106,7 @@ try{
         }
         # Companion RequiredModules resolve exported Core cmdlets from the process-global scope.
         # Core-only use preserves the original local-scope behavior.
-        $scope=if($Companion.Count -and $moduleName -eq 'FrenchExDev2.QuietCli.Core.PoSh'){'Global'}else{'Local'}
+        $scope=if($Companion.Count -and $moduleName -eq 'Quietly'){'Global'}else{'Local'}
         $imported=@(Import-Module ([IO.Path]::Combine($moduleDirectory,($moduleName + '.psd1'))) -Scope $scope -Force:$ForceReload -PassThru -DisableNameChecking -ErrorAction Stop)
         $localModule=@($imported|Where-Object Name -CEQ $moduleName)
         if ($localModule.Count -ne 1 -or $localModule[0].Path -ne $expectedPath) { throw ('QuietLocalModulePathMismatch: '+$moduleName) }

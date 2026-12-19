@@ -50,7 +50,7 @@ Describe 'Invoke-QuietScriptShowColdStartReport' {
         $output = @(Invoke-QuietScriptShowColdStartReport -Path $path)
         $output[0..4] | Should -BeExactly @(
             ''
-            'Project: QuietCli.Core.PoSh | Task: cold-start report (jit vs. readytorun)'
+            'Project: Quietly | Task: cold-start report (jit vs. readytorun)'
             "Report: $path"
             'Machine: bench-01 | PowerShell 7.6.9 | CLR 10.0.5 | RID win-x64'
             ''

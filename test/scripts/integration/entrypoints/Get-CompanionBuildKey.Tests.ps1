@@ -2,15 +2,15 @@
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Get-CompanionBuildKey.ps1')
-    $module='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
+    $module='src/Core/src/Quietly'
     $files=[ordered]@{
         'global.json'='{"sdk":{"version":"11.0.100"}}'
         'Directory.Packages.props'='<Project><ItemGroup><PackageVersion Include="Used" Version="1.0.0" /><PackageVersion Include="Unused" Version="1.0.0" /></ItemGroup></Project>'
         'docs/README.md'='# Fixture'
         'scripts/Build-Workspace.ps1'='# build recipe'
         'scripts/Other.ps1'='# unrelated automation'
-        "$module/FrenchExDev2.QuietCli.Core.PoSh.psd1"="@{PrivateData=@{QuietCli=@{BuildProjects=@(@{Project='engine/Fixture.csproj';Outputs=@{'net11.0'='lib/engine'}})}}}"
-        "$module/FrenchExDev2.QuietCli.Core.PoSh.psm1"='# module code, not compiled'
+        "$module/Quietly.psd1"="@{PrivateData=@{QuietCli=@{BuildProjects=@(@{Project='engine/Fixture.csproj';Outputs=@{'net11.0'='lib/engine'}})}}}"
+        "$module/Quietly.psm1"='# module code, not compiled'
         "$module/protocol.json"='{}'
         "$module/engine/Fixture.csproj"='<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Used" /></ItemGroup></Project>'
         "$module/engine/Engine.cs"='class Engine{}'
@@ -42,7 +42,7 @@ Describe 'Get-CompanionBuildKey outputs' {
     It 'keeps the digest when <Path> changes outside the compile closure' -ForEach @(
         @{Path='docs/README.md';Text='# Rewritten'}
         @{Path='scripts/Other.ps1';Text='# rewritten automation'}
-        @{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psm1';Text='# rewritten module code'}
+        @{Path='src/Core/src/Quietly/Quietly.psm1';Text='# rewritten module code'}
         @{Path='Directory.Packages.props';Text='<Project><ItemGroup><PackageVersion Include="Used" Version="1.0.0" /><PackageVersion Include="Unused" Version="2.0.0" /></ItemGroup></Project>'}
         @{Path='test/New.Tests.ps1';Text='# new test'}
     ) {
@@ -55,9 +55,9 @@ Describe 'Get-CompanionBuildKey outputs' {
     }
 
     It 'changes the digest when <Path> changes inside the compile closure' -ForEach @(
-        @{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Engine.cs';Text='class Engine{int Changed;}'}
-        @{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Added.cs';Text='class Added{}'}
-        @{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Fixture.csproj';Text='<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup><ItemGroup><PackageReference Include="Used" /></ItemGroup></Project>'}
+        @{Path='src/Core/src/Quietly/engine/Engine.cs';Text='class Engine{int Changed;}'}
+        @{Path='src/Core/src/Quietly/engine/Added.cs';Text='class Added{}'}
+        @{Path='src/Core/src/Quietly/engine/Fixture.csproj';Text='<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup><ItemGroup><PackageReference Include="Used" /></ItemGroup></Project>'}
         @{Path='global.json';Text='{"sdk":{"version":"11.0.101"}}'}
         @{Path='Directory.Packages.props';Text='<Project><ItemGroup><PackageVersion Include="Used" Version="1.0.1" /><PackageVersion Include="Unused" Version="1.0.0" /></ItemGroup></Project>'}
         @{Path='scripts/Build-Workspace.ps1';Text='# changed build recipe'}

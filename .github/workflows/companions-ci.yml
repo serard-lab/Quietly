@@ -120,7 +120,7 @@ jobs:
       matrix_json: ${{ needs.plan.outputs.linux_matrix }}
       artifact_scope: workspace
       renew_cache: ${{ needs.plan.outputs.renew_image_caches == 'true' }}
-      publish_cache: ${{ github.repository == 'FrenchExDev2/QuietCli.PoSh' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      publish_cache: ${{ github.repository == 'FrenchExDev2/Quietly' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
   products:
     name: Qualify ${{ matrix.suite }}
     needs: [plan, source-checks, images, build]

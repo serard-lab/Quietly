@@ -57,7 +57,7 @@ $savedWhatIf=$WhatIfPreference;$savedConfirm=$ConfirmPreference
 try{
     $WhatIfPreference=$false;$ConfirmPreference='None'
     foreach($component in @('Core','Git')){
-        $name="FrenchExDev2.QuietCli.$component.PoSh"
+        $name=Get-QuietModuleName $component
         $path=[IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath $name),($name+'.psm1'))
         $loaded=Get-Module -Name $name -All
         if($loaded -and @($loaded|Where-Object {![StringComparer]::OrdinalIgnoreCase.Equals($_.Path,$path)}).Count){throw "ReleaseFlowUnexpectedModulePath: $name; start a fresh PowerShell session."}

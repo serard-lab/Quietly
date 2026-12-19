@@ -776,7 +776,7 @@ Jobs · [preview](#workflow-preview-psgallery-yml-15-job-j0)
 
 ### preview
 
-Condition · <code>&#36;{{ github.repository == 'FrenchExDev2/QuietCli.PoSh' &#38;&#38; github.ref == 'refs/heads/develop' }}</code>
+Condition · <code>&#36;{{ github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code>
 
 Calls [./.github/workflows/publish-psgallery.yml](#workflow-publish-psgallery-yml-16).
 
@@ -902,7 +902,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.checkpoint.result == 's
 
 ### publish
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&#38; inputs.preview&#95;build != true &#38;&#38; github.repository == 'FrenchExDev2/QuietCli.PoSh' &#38;&#38; github.event&#95;name == 'push' &#38;&#38; startsWith(github.ref, 'refs/tags/FrenchExDev2.QuietCli.') &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&#38; inputs.preview&#95;build != true &#38;&#38; github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.event&#95;name == 'push' &#38;&#38; startsWith(github.ref, 'refs/tags/Quietly') &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1077,7 +1077,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 
 | Trigger | Declared filters |
 | --- | --- |
-| push | <code>{"tags"&#58;&#91;"FrenchExDev2.QuietCli.&#42;.PoSh/v&#42;"&#93;}</code> |
+| push | <code>{"tags"&#58;&#91;"Quietly/v&#42;","Quietly.&#42;/v&#42;"&#93;}</code> |
 
 ~~~mermaid
 flowchart TD
@@ -1108,7 +1108,7 @@ Jobs · [plan](#workflow-release-tags-yml-19-job-j0) · [release](#workflow-rele
 
 ### plan
 
-Condition · <code>github.repository == 'FrenchExDev2/QuietCli.PoSh'</code>
+Condition · <code>github.repository == 'FrenchExDev2/Quietly'</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1177,8 +1177,8 @@ Jobs · [apply](#workflow-scripts-docs-apply-yml-20-job-j0)
 
 | Trigger | Declared filters |
 | --- | --- |
-| pull_request | <code>{"paths"&#58;&#91;"scripts/&#42;&#42;","FrenchExDev2.QuietCli.&#42;.Tests.PoSh/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
-| push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;"scripts/&#42;&#42;","FrenchExDev2.QuietCli.&#42;.Tests.PoSh/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
+| pull_request | <code>{"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
+| push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
 | workflow_dispatch |  |
 
 ~~~mermaid

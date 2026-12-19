@@ -38,7 +38,7 @@ business module, and which are allowed to be published" purely by reading each p
 `.psd1` manifest as inert data — explicitly *never* importing any module code during discovery (the
 fixture comment in its own test, "Creates an inert manifest and a module that would fail if discovery
 imported it," underscores how deliberate this is). This is the business problem of a multi-package
-monorepo needing a safe, side-effect-free way to enumerate "FrenchExDev2.QuietCli.*.PoSh" project
+monorepo needing a safe, side-effect-free way to enumerate the `Quietly` and `Quietly.*` project
 directories, build their dependency DAG, and classify publishability — without ever executing
 untrusted or not-yet-built module code just to find out what exists. It is imported, directly or
 transitively via `Common.ps1`, by nearly every script in this folder that needs the project catalogue:
@@ -59,7 +59,7 @@ Exported functions:
 
 - `Get-QuietWorkspaceBuildProjects -WorkspaceRoot <string>` — returns declared portable `Package`, `Project`, `TargetFramework` and `Output` rows from `PrivateData.QuietCli.BuildProjects`. The shared solution build and binary identity consume this same function. Missing declarations mean a pure PowerShell package with no compiled outputs. Invalid paths, frameworks absent from the project XML, duplicate/overlapping outputs, links and DTDs fail. See [compiled distributions](../../README-workspace-projects.md#compiled-distributions) for a new-consumer example and the RAC-BUILD-001 contract.
 - `Get-QuietWorkspaceProjects -WorkspaceRoot <string> (mandatory)` — discovers, order-validates
-  (topological sort by `RequiredModules`), and returns every `FrenchExDev2.QuietCli.*.PoSh` project
+  (topological sort by `RequiredModules`), and returns every `Quietly` or `Quietly.*` project
   directory under `WorkspaceRoot` as a `[pscustomobject]` with `Name`, `IsTest`, `Suite`,
   `TestsModule`, `TestCommand`, `RequiredModules`, `Dependencies`, `Manifest`.
 - `Get-QuietWorkspaceTestSuites -WorkspaceRoot <string> (mandatory)` — resolves each business module
@@ -78,7 +78,7 @@ Example:
 
 ```powershell
 Import-Module (Join-Path $PSScriptRoot 'WorkspaceProjects.psm1') -DisableNameChecking -ErrorAction Stop
-$projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\FrenchExDev2.QuietCli.PoSh'
+$projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\Quietly'
 ```
 
 ## Dependencies
@@ -102,19 +102,18 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\FrenchExDev2.
   detects and throws `WorkspaceProjectDependencyCycle` when no progress can be made in a full pass,
   rather than looping forever or silently returning a partial/incorrectly-ordered list.
 - DESIGN: `Get-QuietWorkspaceProjects` infers whether a project is a test companion purely from a
-  naming convention — `$directory.Name.EndsWith('.Tests.PoSh', ...)` (line 26) — rather than from any
+  naming convention, the `.Tests` suffix read by `ConvertFrom-QuietModuleName`, rather than from any
   explicit manifest declaration. This is a reasonable, simple convention, but it means renaming a
-  project in a way that happens to end in `.Tests.PoSh` (or not) silently changes its classification
+  project in a way that happens to end in `.Tests` (or not) silently changes its classification
   with no manifest-level override available; a module that is a test companion but doesn't follow the
   naming convention (or vice versa) would be misclassified with no way to correct it short of
   renaming the directory.
-- DESIGN: `Suite` is derived by string-slicing the directory name
-  (`$directory.Name.Substring('FrenchExDev2.QuietCli.'.Length, ...)`, line 27) — this assumes every
-  non-test project name begins with the exact literal prefix `FrenchExDev2.QuietCli.` and ends with
-  the exact literal suffix `.PoSh`, both hardcoded as string literals (also repeated, separately, in
-  the companion `-notlike 'FrenchExDev2.QuietCli.*.PoSh'` filter at line 15). The prefix/suffix
-  convention is duplicated as two independent literals rather than defined once — a minor DRY
-  violation; if the project naming convention ever changed, both spots would need updating in lockstep.
+- Fixed finding: the project name used to be sliced in place, with the prefix and the suffix of the
+  former `FrenchExDev2.QuietCli.<Group>.PoSh` convention repeated as independent literals. The
+  convention now lives in one place, [WorkspaceLayout](WorkspaceLayout.md): `Get-QuietModuleName`
+  builds a name (`Quietly` for Core, `Quietly.<Group>` for a companion, `.Tests` for a test
+  companion) and `ConvertFrom-QuietModuleName` reads one back. Discovery, `Suite` and the
+  dependency walk all go through them, in the exact case of the name.
 - No issue found with `Get-QuietWorkspacePackages`'s publishability classification (lines 86-100): the
   explicit `Publishable` boolean-type check (line 92: throws `WorkspacePublishableMustBeBoolean` if
   present but not a bool) and the mutually-exclusive filter switches are both correctly guarded, and
@@ -134,9 +133,8 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\FrenchExDev2.
 
 This is the best-designed and best-tested script in the entire review batch — no bug, no missing test
 coverage, and it is the one file that actually gets the property/fuzz/mutation testing strategy
-AGENTS.md mandates. The only improvement worth making is low-priority: centralize the
-`FrenchExDev2.QuietCli.` / `.PoSh` naming-convention literals (currently duplicated at lines 15 and 27)
-into one constant so the convention only needs updating in one place if it ever changes.
+AGENTS.md mandates. The improvement it called for is done: the naming convention is defined once,
+in [WorkspaceLayout](WorkspaceLayout.md).
 
 ## .NET tooling review
 

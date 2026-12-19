@@ -7,7 +7,7 @@ helper, so SDK checks and installation do not require a compiled QuietCli engine
 ## Check the current situation
 
 ```powershell
-Set-Location C:/code/FrenchExDev/FrenchExDev_i2/PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh
+Set-Location C:/code/Quietly
 
 # Preview without HTTP/native probes or report writes.
 ./scripts/Test-DotNetReadiness.ps1 -WhatIf

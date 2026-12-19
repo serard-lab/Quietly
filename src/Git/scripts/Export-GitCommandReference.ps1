@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 if ([IO.Path]::GetExtension($target) -ine '.md') { throw 'GitReferenceOutputMustBeMarkdown' }
 Import-Module ([IO.Path]::Combine($PSScriptRoot, 'lib/GitCommandReference.psm1')) -DisableNameChecking -ErrorAction Stop
-$moduleDirectory = [IO.Path]::GetFullPath('../src/FrenchExDev2.QuietCli.Git.PoSh', $PSScriptRoot)
+$moduleDirectory = [IO.Path]::GetFullPath('../src/Quietly.Git', $PSScriptRoot)
 $guidance = [IO.Path]::Combine($PSScriptRoot, 'GitCommandReference.json')
 $markdown = Get-QuietGitCommandReference -ModuleDirectory $moduleDirectory -GuidancePath $guidance
 $utf8 = [Text.UTF8Encoding]::new($false, $true)

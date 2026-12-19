@@ -17,8 +17,8 @@ Use PowerShell Core 7.6+ on Windows or Linux (x64 or ARM64). Install the native 
 ### From PowerShell Gallery
 
 ```powershell
-Install-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh -Prerelease -Repository PSGallery -Scope CurrentUser
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Install-PSResource -Name Quietly -Prerelease -Repository PSGallery -Scope CurrentUser
+Import-Module Quietly -ErrorAction Stop
 ```
 
 `-Prerelease` includes available preview packages.
@@ -35,7 +35,7 @@ From the repository root, use Git and the [.NET SDK pinned in `global.json`](glo
 Open a fresh PowerShell session at the repository root and import the built module.
 
 ```powershell
-Import-Module ./src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1 -ErrorAction Stop
+Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 ```
 
 ## Quick start
@@ -63,8 +63,8 @@ $result.OnFailure({
 
 ## Companion modules
 
-- [Git](src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) supplies command handlers. With the companion imported, `quiet -Watch 200ms git status` opens a live working-tree monitor. [Watch options](src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md#watch-a-command)
-- [Vagrant](src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md) provides structured events and a live dashboard for `vagrant up` and `vagrant provision`.
+- [Git](src/Git/src/Quietly.Git/README.md) supplies command handlers. With the companion imported, `quiet -Watch 200ms git status` opens a live working-tree monitor. [Watch options](src/Core/src/Quietly/README.md#watch-a-command)
+- [Vagrant](src/Vagrant/src/Quietly.Vagrant/README.md) provides structured events and a live dashboard for `vagrant up` and `vagrant provision`.
 
 ## Documentation
 
@@ -74,7 +74,7 @@ $result.OnFailure({
 
 ## License
 
-[MIT](src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/LICENSE)
+[MIT](src/Core/src/Quietly/LICENSE)
 
 <!-- credits:begin -->
 ## Credits

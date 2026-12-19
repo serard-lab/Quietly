@@ -487,7 +487,7 @@ jobs:
       suites_json: ${{ format('["{0}"]', inputs.suite || 'All') }}
       matrix_json: ${{ needs.linux-matrix.outputs.matrix }}
       artifact_scope: standalone
-      publish_cache: ${{ github.repository == 'FrenchExDev2/QuietCli.PoSh' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      publish_cache: ${{ github.repository == 'FrenchExDev2/Quietly' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       images_only: ${{ inputs.images_only == true }}
   linux-result:
     name: Linux test driver (${{ matrix.rid }})

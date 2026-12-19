@@ -83,12 +83,12 @@ Minimum level written to the console log.
 Optional log file.
 
 .EXAMPLE
-./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1' }
+./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\Quietly.psd1' }
 #>
 using module ./lib/RunLog.psm1
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')),
+    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'src/Core/src/Quietly/Quietly.psd1')),
     [Parameter(Mandatory)][string]$CandidateModule,
     [ValidateNotNullOrEmpty()][string]$BaselineLabel = 'baseline',
     [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'candidate',

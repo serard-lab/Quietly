@@ -404,9 +404,9 @@ function Resolve-QuietScriptsTestEngine {
     Repository root.
     #>
     param([Parameter(Mandatory)][string]$WorkspaceRoot)
-    $relative='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
+    $relative='src/Core/src/Quietly'
     # Full path: the separators of the relative path become the platform's, for the printed runner line.
-    $manifest=[IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot,$relative,'FrenchExDev2.QuietCli.Core.PoSh.psd1'))
+    $manifest=[IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot,$relative,'Quietly.psd1'))
     try{
         if(![IO.File]::Exists($manifest)){throw 'CoreManifestMissing'}
         $data=Import-PowerShellDataFile -LiteralPath $manifest

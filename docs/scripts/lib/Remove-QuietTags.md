@@ -19,7 +19,7 @@ remote must identify the selected GitHub repository, and the checkout root must 
 ./scripts/Remove-QuietTags.ps1 -Confirm
 ```
 
-`WorkspaceRoot` defaults to this checkout, `Repository` to `FrenchExDev2/QuietCli.PoSh`,
+`WorkspaceRoot` defaults to this checkout, `Repository` to `FrenchExDev2/Quietly`,
 and `Remote` to `origin`. `ReportPath` selects a new JSON file in an existing directory;
 omitting it generates a unique receipt in the system temporary directory.
 

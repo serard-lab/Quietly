@@ -9,7 +9,7 @@ Source file: [`Invoke-QuietGalleryRelease.ps1`](../../scripts/Invoke-QuietGaller
 Prepare, validate or publish a validated annotated release batch after one shared All qualification. Each module keeps its independent package/version/tag, while one leader owns the matrix and packaging build.
 
 ```powershell
-./scripts/Invoke-QuietGalleryRelease.ps1 -Operation Prepare -PackageDirectory ./artifacts/gallery -ReleaseTagsJson '["FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1","FrenchExDev2.QuietCli.Git.PoSh/v0.2.0-preview1"]' -TriggerTag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1 -Revision <qualified-sha> -RequireReadyToRun -WhatIf
+./scripts/Invoke-QuietGalleryRelease.ps1 -Operation Prepare -PackageDirectory ./artifacts/gallery -ReleaseTagsJson '["Quietly/v0.2.0-preview1","Quietly.Git/v0.2.0-preview1"]' -TriggerTag Quietly/v0.2.0-preview1 -Revision <qualified-sha> -RequireReadyToRun -WhatIf
 ```
 
 `Operation` accepts Prepare, Validate or Publish. `WorkspaceRoot` selects the source manifests. Preparation creates one subdirectory per discovered module plus `release-set.json`; existing output is refused. Validation checks the exact revision, leader, ordered tag set and every unchanged package before the first publication. Publish invokes the existing single-package publisher in dependency order, preserving repository/key/duplicate/dependency checks and individual publication receipts.

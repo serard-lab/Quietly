@@ -21,9 +21,9 @@ Parameters:
 From the workspace root, after pushing the intended revision:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow ci.yml -Ref fix/develop-pr-gh-wf
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow quietcli2-readytorun.yml -Ref fix/develop-pr-gh-wf
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow quietcli2-readytorun.yml -Status
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow ci.yml -Ref fix/develop-pr-gh-wf
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Ref fix/develop-pr-gh-wf
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Status
 ```
 
 Replace the example ref with the pushed branch or tag to test. No `develop` fallback is applied: dispatch requires an explicit `-Ref`. The workflow must declare `workflow_dispatch` and exist on the repository's default branch; `-Ref` selects the revision to execute. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).

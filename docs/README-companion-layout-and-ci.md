@@ -12,16 +12,16 @@ global.json
 src/
   Core/
     Core.slnx
-    src/FrenchExDev2.QuietCli.Core.PoSh/
-    test/FrenchExDev2.QuietCli.Core.Tests.PoSh/
+    src/Quietly/
+    test/Quietly.Tests/
   Git/
     Git.slnx
-    src/FrenchExDev2.QuietCli.Git.PoSh/
-    test/FrenchExDev2.QuietCli.Git.Tests.PoSh/
+    src/Quietly.Git/
+    test/Quietly.Git.Tests/
   Vagrant/
     Vagrant.slnx
-    src/FrenchExDev2.QuietCli.Vagrant.PoSh/
-    test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/
+    src/Quietly.Vagrant/
+    test/Quietly.Vagrant.Tests/
 test/scripts/
 ~~~
 

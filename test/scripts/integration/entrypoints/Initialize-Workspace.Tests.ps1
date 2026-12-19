@@ -58,8 +58,8 @@ Describe 'Initialize-Workspace.ps1' {
 
     It 'refuses a project that is a nested repository' {
         $fixture=& $script:newCase
-        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($fixture,'FrenchExDev2.QuietCli.Core.PoSh','.git'))
-        (& $script:initialize @{WorkspaceRoot=$fixture}).Error|Should -BeExactly 'NestedRepositoryUnsupported: FrenchExDev2.QuietCli.Core.PoSh'
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($fixture,'Quietly','.git'))
+        (& $script:initialize @{WorkspaceRoot=$fixture}).Error|Should -BeExactly 'NestedRepositoryUnsupported: Quietly'
     }
 
     It 'returns nothing and checks nothing under WhatIf' {

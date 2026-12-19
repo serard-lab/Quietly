@@ -52,7 +52,7 @@ if(!$Worker){
     if($summary.State.State -ne 'Success'){throw "Local workflow failed. See $RunDirectory"}
     return
 }
-$state=@{Project='FrenchExDev2.QuietCli.Core.PoSh';Task="Local workflow $Mode ($Workflow / $Job)";Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh'));Platform='local-'+$Runtime;State='Running';ProcessId=$PID;Passed=$null;Failed=$null;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Error=$null;Case='Verify pinned wrkflw version'}
+$state=@{Project='Quietly';Task="Local workflow $Mode ($Workflow / $Job)";Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform='local-'+$Runtime;State='Running';ProcessId=$PID;Passed=$null;Failed=$null;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Error=$null;Case='Verify pinned wrkflw version'}
 $exitCode=$null
 try{
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state

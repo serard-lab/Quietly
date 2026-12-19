@@ -49,7 +49,7 @@ Minimum level written to the console log.
 Optional log file.
 
 .EXAMPLE
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' -CandidateLabel readytorun
+./scripts/Invoke-ColdStartGate.ps1 -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' -CandidateLabel readytorun
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -68,7 +68,7 @@ param(
 )
 # The checkout defaults are computed in the body, where coverage measures them.
 $repository = Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
-if (!$PSBoundParameters.ContainsKey('BaselineModule')) { $BaselineModule = [IO.Path]::Combine($repository,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1') }
+if (!$PSBoundParameters.ContainsKey('BaselineModule')) { $BaselineModule = [IO.Path]::Combine($repository,'src/Core/src/Quietly/Quietly.psd1') }
 if (!$PSBoundParameters.ContainsKey('ArtifactsDirectory')) { $ArtifactsDirectory = [IO.Path]::Combine($repository,'artifacts/coldstart') }
 if(!$PSCmdlet.ShouldProcess(([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../Invoke-ColdStartGate.ps1'))),'Execute automation: Invoke-ColdStartGate')){return}
 $ErrorActionPreference = 'Stop'

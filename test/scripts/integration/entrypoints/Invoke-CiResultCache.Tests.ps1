@@ -5,7 +5,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-CiResultCache.ps1')
     $repository=Get-QuietTestWorkspaceRoot
-    $yaml='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'
+    $yaml='src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'
     $git={param([string[]]$Arguments)
         $output=& git -C $workspace @Arguments 2>&1
         if($LASTEXITCODE){throw ('git '+($Arguments -join ' ')+': '+($output -join "`n"))}

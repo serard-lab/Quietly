@@ -26,7 +26,7 @@ The check also executes under inherited WhatIf in commit previews. Its ReadOnly 
 
 All divides its shared worker budget across concurrent Git/Vagrant suite slots. With four slots and two admitted suites, each receives two; individual isolated case workers still receive one. A smaller caller budget wins over every manifest cap. Exclusive/Ordered stages constrain the owning companion; suite-level scheduling remains a separate boundary. Core's measurements and profiling complete outside sibling-suite fan-out.
 
-The Core test companion declares its policy in [its PSD1 manifest](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1), which is also exposed as the module's PrivateData. The declaration is inert data:
+The Core test companion declares its policy in [its PSD1 manifest](../src/Core/test/Quietly.Tests/Quietly.Tests.psd1), which is also exposed as the module's PrivateData. The declaration is inert data:
 
 ```powershell
 PrivateData = @{ QuietCli = @{ TestExecution = @{
@@ -59,7 +59,7 @@ An observed failure with stop-on-first enabled stops new admissions and drains a
 
 ## Concurrency assessment
 
-Assessment of [run 42953228867, job 130302253543](https://github.com/FrenchExDev2/QuietCli.PoSh/actions/runs/42953228867/job/130302253543?pr=2), 11 November 2026: the difference between Running and Passed log timestamps was approximately 275 seconds for the commit-workspace case, 64 seconds for the security audit, 57 seconds for paired import measurements, 38 seconds for reusable scripts and 36 seconds for Recall. These are one job's elapsed intervals, including logging overhead; they are neither CPU billing nor a parallel speedup measurement.
+Assessment of [run 42953228867, job 130302253543](https://github.com/FrenchExDev2/Quietly/actions/runs/42953228867/job/130302253543?pr=2), 11 November 2026: the difference between Running and Passed log timestamps was approximately 275 seconds for the commit-workspace case, 64 seconds for the security audit, 57 seconds for paired import measurements, 38 seconds for reusable scripts and 36 seconds for Recall. These are one job's elapsed intervals, including logging overhead; they are neither CPU billing nor a parallel speedup measurement.
 
 | Cases / family | Observed constraints | Scheduling assessment |
 | --- | --- | --- |

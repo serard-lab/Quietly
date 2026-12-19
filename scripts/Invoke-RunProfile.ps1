@@ -39,7 +39,7 @@ Pinned Profiler manifest; found automatically in the QuietCli2 cache when omitte
 Directory receiving the profile JSON; defaults to a timestamped folder under the temp directory.
 
 .EXAMPLE
-./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1' }
+./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\Quietly.psd1' }
 #>
 using module ./lib/RunLog.psm1
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Run')]

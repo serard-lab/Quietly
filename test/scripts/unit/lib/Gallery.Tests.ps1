@@ -293,34 +293,34 @@ Describe 'Set-QuietGalleryStagedPrerelease' {
 
 Describe 'Get-QuietGalleryRemoteIdentity' {
     BeforeEach {
-        Mock Get-QuietGalleryReleaseTargets -ModuleName Gallery {@([pscustomobject]@{Module='FrenchExDev2.QuietCli.Core.PoSh'})}
+        Mock Get-QuietGalleryReleaseTargets -ModuleName Gallery {@([pscustomobject]@{Module='Quietly'})}
     }
 
     It 'refuses a module that is not a publication target before any request' {
         Mock Invoke-QuietGalleryHttpStatus -ModuleName Gallery {throw 'UnexpectedRequest'}
-        {Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.core.PoSh' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
-        {Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
-        {Get-QuietGalleryRemoteIdentity -Module "FrenchExDev2.QuietCli.Core.PoSh',Version='1" -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
+        {Get-QuietGalleryRemoteIdentity -Module 'Quietly.core' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
+        {Get-QuietGalleryRemoteIdentity -Module 'Quietly.Vagrant' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
+        {Get-QuietGalleryRemoteIdentity -Module "Quietly',Version='1" -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
     }
 
     It 'refuses an invalid version before any request' {
-        {Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.Core.PoSh' -Version "1.0.0')"}|Should -Throw -ExpectedMessage 'GalleryReleaseVersionMismatch'
+        {Get-QuietGalleryRemoteIdentity -Module 'Quietly' -Version "1.0.0')"}|Should -Throw -ExpectedMessage 'GalleryReleaseVersionMismatch'
     }
 
     It 'reports the HTTP status <Status> as <Expected>' -ForEach @(@{Status=404;Expected=$false},@{Status=200;Expected=$true},@{Status=299;Expected=$true}) {
         $script:httpStatus=$Status
         Mock Invoke-QuietGalleryHttpStatus -ModuleName Gallery {$script:httpStatus}
-        $result=Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.Core.PoSh' -Version '1.0.0-rc'
+        $result=Get-QuietGalleryRemoteIdentity -Module 'Quietly' -Version '1.0.0-rc'
         $result -is [bool]|Should -BeTrue
         $result|Should -Be $Expected
-        Should -Invoke Invoke-QuietGalleryHttpStatus -ModuleName Gallery -Exactly 1 -ParameterFilter {$Uri -ceq "https://www.powershellgallery.com/api/v2/Packages(Id='FrenchExDev2.QuietCli.Core.PoSh',Version='1.0.0-rc')"}
+        Should -Invoke Invoke-QuietGalleryHttpStatus -ModuleName Gallery -Exactly 1 -ParameterFilter {$Uri -ceq "https://www.powershellgallery.com/api/v2/Packages(Id='Quietly',Version='1.0.0-rc')"}
         Should -Invoke Get-QuietGalleryReleaseTargets -ModuleName Gallery -Exactly 1 -ParameterFilter {$WorkspaceRoot -ceq $script:repoRoot}
     }
 
     It 'reports the service failure <Status>' -ForEach @(@{Status=199},@{Status=300},@{Status=500}) {
         $script:httpStatus=$Status
         Mock Invoke-QuietGalleryHttpStatus -ModuleName Gallery {$script:httpStatus}
-        $failure=try{Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.Core.PoSh' -Version '1.0.0';$null}catch{$_.Exception.Message}
+        $failure=try{Get-QuietGalleryRemoteIdentity -Module 'Quietly' -Version '1.0.0';$null}catch{$_.Exception.Message}
         $failure|Should -BeExactly "GalleryPreflightHttpFailure: $Status"
     }
 }
@@ -440,16 +440,16 @@ Describe 'Test-QuietGalleryPackageSet' {
 
     Context 'a business module package' {
         BeforeEach {
-            $script:module='FrenchExDev2.QuietCli.Git.PoSh'
+            $script:module='Quietly.Git'
             $script:binary=[Text.Encoding]::UTF8.GetBytes('git engine')
-            $script:receipt=[ordered]@{Project='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/engine/Git.Engine.csproj';Binaries=@([ordered]@{Path='Git.Engine.dll';Bytes=$script:binary.Length;SHA256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:binary))})}
+            $script:receipt=[ordered]@{Project='src/Git/src/Quietly.Git/engine/Git.Engine.csproj';Binaries=@([ordered]@{Path='Git.Engine.dll';Bytes=$script:binary.Length;SHA256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:binary))})}
             $script:entries=[ordered]@{
-                "$($script:module).nuspec"=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="FrenchExDev2.QuietCli.Core.PoSh" version="[1.4.0, )" />'
-                "$($script:module).psd1"="@{ RootModule = '$($script:module).psm1'; ModuleVersion = '2.0.0'; GUID = '$($script:gitGuid)'; RequiredModules = @(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh';ModuleVersion='1.4.0'}); PrivateData = @{ PSData = @{ Prerelease = 'preview3' } } }"
+                "$($script:module).nuspec"=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="Quietly" version="[1.4.0, )" />'
+                "$($script:module).psd1"="@{ RootModule = '$($script:module).psm1'; ModuleVersion = '2.0.0'; GUID = '$($script:gitGuid)'; RequiredModules = @(@{ModuleName='Quietly';ModuleVersion='1.4.0'}); PrivateData = @{ PSData = @{ Prerelease = 'preview3' } } }"
                 "$($script:module).psm1"='function Get-Git {}'
                 'lib/Git.Engine.dll'=$script:binary
             }
-            $script:target=[pscustomobject]@{Component='Git';Module=$script:module;Project=$script:module;Dependencies=@(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh';ModuleVersion='1.4.0'});Manifest=@{GUID=$script:gitGuid;PrivateData=@{QuietCli=@{BuildProjects=@()}}}}
+            $script:target=[pscustomobject]@{Component='Git';Module=$script:module;Project=$script:module;Dependencies=@(@{ModuleName='Quietly';ModuleVersion='1.4.0'});Manifest=@{GUID=$script:gitGuid;PrivateData=@{QuietCli=@{BuildProjects=@()}}}}
             Mock Select-QuietGalleryReleaseTargets -ModuleName Gallery {@($script:target)}
             Mock Get-QuietRuntimeTargets -ModuleName Gallery {throw 'not a Core package'}
         }
@@ -458,7 +458,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             $directory=& $script:newPackage $script:module '2.0.0-preview3' $script:entries
             $plan=Test-QuietGalleryPackageSet -PackageDirectory $directory -Version '2.0.0-preview3'
             $plan.Packages[0].Module|Should -BeExactly $script:module
-            Should -Invoke Select-QuietGalleryReleaseTargets -ModuleName Gallery -Exactly 1 -ParameterFilter {$Module -ceq 'FrenchExDev2.QuietCli.Git.PoSh' -and $WorkspaceRoot -ceq $script:repoRoot}
+            Should -Invoke Select-QuietGalleryReleaseTargets -ModuleName Gallery -Exactly 1 -ParameterFilter {$Module -ceq 'Quietly.Git' -and $WorkspaceRoot -ceq $script:repoRoot}
             Should -Invoke Get-QuietRuntimeTargets -ModuleName Gallery -Exactly 0
         }
 
@@ -506,11 +506,11 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='another module';Error='GalleryPackageIdentityInvalid';Plan={param($d) $d.Packages[0].Module='Other'};Edit={}}
             @{Case='another module with a matching file name';Error='GalleryPackageIdentityInvalid';Plan={param($d) $d.Packages[0].Module='Other';$d.Packages[0].File='Other.2.0.0-preview3.nupkg'};Edit={}}
             @{Case='a short QuietCli alias module';Error='GalleryModuleIdentityMismatch';Edit={$script:entries['QuietCli.psm1']=''}}
-            @{Case='a missing embedded dependency';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("RequiredModules = @(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh';ModuleVersion='1.4.0'}); ",'')}}
-            @{Case='an extra nuspec dependency';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="FrenchExDev2.QuietCli.Core.PoSh" version="[1.4.0, )" /><dependency id="Other" version="1.0.0" />'}}
+            @{Case='a missing embedded dependency';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("RequiredModules = @(@{ModuleName='Quietly';ModuleVersion='1.4.0'}); ",'')}}
+            @{Case='an extra nuspec dependency';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="Quietly" version="[1.4.0, )" /><dependency id="Other" version="1.0.0" />'}}
             @{Case='an extra embedded dependency';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("ModuleVersion='1.4.0'})","ModuleVersion='1.4.0'},'Other')")}}
             @{Case='a nuspec dependency on another module';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="Other" version="[1.4.0, )" />'}}
-            @{Case='an embedded dependency on another module';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("ModuleName='FrenchExDev2.QuietCli.Core.PoSh'","ModuleName='Other'")}}
+            @{Case='an embedded dependency on another module';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("ModuleName='Quietly'","ModuleName='Other'")}}
             @{Case='two packages';Error='GalleryPackageSetInvalid';Plan={param($d) $d.Packages=@($d.Packages[0],$d.Packages[0])};Edit={}}
             @{Case='a missing nuspec';Error='GalleryNuspecMissing';Edit={$script:entries.Remove("$($script:module).nuspec")}}
             @{Case='a nuspec of another version';Error='GalleryNuspecIdentityMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0' ''}}
@@ -520,7 +520,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='a missing root module';Error='GalleryModuleIdentityMismatch';Edit={$script:entries.Remove("$($script:module).psm1")}}
             @{Case='a short QuietCli alias manifest';Error='GalleryModuleIdentityMismatch';Edit={$script:entries['QuietCli.psd1']='@{}'}}
             @{Case='a missing dependency';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' ''}}
-            @{Case='a dependency of another minimum';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="FrenchExDev2.QuietCli.Core.PoSh" version="[1.3.0, )" />'}}
+            @{Case='a dependency of another minimum';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="Quietly" version="[1.3.0, )" />'}}
             @{Case='an embedded dependency of another minimum';Error='GalleryDependencyMismatch';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("ModuleVersion='1.4.0'","ModuleVersion='1.3.0'")}}
             @{Case='a development directory';Error='GalleryPackageContainsDevelopmentFiles';Edit={$script:entries['src/engine/Program.cs']=''}}
             @{Case='a parent path entry';Error='GalleryPackageUnsafeEntry';Edit={$script:entries['../escape.txt']=''}}
@@ -532,10 +532,10 @@ Describe 'Test-QuietGalleryPackageSet' {
         }
 
         It 'rejects a case change in <Field>' -ForEach @(
-            @{Field='nuspec ID';Extension='nuspec';Value='QuietCli.Git';Error='GalleryNuspecIdentityMismatch'}
+            @{Field='nuspec ID';Extension='nuspec';Value='Quietly.Git';Error='GalleryNuspecIdentityMismatch'}
             @{Field='nuspec version';Extension='nuspec';Value='preview3';Error='GalleryNuspecIdentityMismatch'}
-            @{Field='nuspec dependency ID';Extension='nuspec';Value='QuietCli.Core';Error='GalleryDependencyMismatch'}
-            @{Field='manifest root module';Extension='psd1';Value='QuietCli.Git';Error='GalleryModuleIdentityMismatch'}
+            @{Field='nuspec dependency ID';Extension='nuspec';Value='id="Quietly"';Error='GalleryDependencyMismatch'}
+            @{Field='manifest root module';Extension='psd1';Value='Quietly.Git';Error='GalleryModuleIdentityMismatch'}
             @{Field='manifest prerelease';Extension='psd1';Value='preview3';Error='GalleryModuleIdentityMismatch'}
             @{Field='manifest GUID';Extension='psd1';Value='aaaaaaaa';Error='GalleryModuleIdentityMismatch'}
         ) {
@@ -560,14 +560,14 @@ Describe 'Test-QuietGalleryPackageSet' {
         }
 
         It 'accepts the exact minimum as a dependency range' {
-            $script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="FrenchExDev2.QuietCli.Core.PoSh" version="1.4.0" />'
+            $script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="Quietly" version="1.4.0" />'
             Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)|Should -Not -BeNullOrEmpty
         }
 
         It 'accepts a dependency declared by name only, whatever its nuspec range' {
-            $script:target.Dependencies=@('FrenchExDev2.QuietCli.Core.PoSh')
-            $script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("@(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh';ModuleVersion='1.4.0'})","@('FrenchExDev2.QuietCli.Core.PoSh')")
-            $script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="FrenchExDev2.QuietCli.Core.PoSh" version="1.0.0" />'
+            $script:target.Dependencies=@('Quietly')
+            $script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace("@(@{ModuleName='Quietly';ModuleVersion='1.4.0'})","@('Quietly')")
+            $script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '2.0.0-preview3' '<dependency id="Quietly" version="1.0.0" />'
             Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)|Should -Not -BeNullOrEmpty
         }
 
@@ -577,7 +577,7 @@ Describe 'Test-QuietGalleryPackageSet' {
         }
 
         It 'rejects a pinned or bounded declared dependency' {
-            $script:target.Dependencies=@(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh';ModuleVersion='1.4.0';MaximumVersion='2.0.0'})
+            $script:target.Dependencies=@(@{ModuleName='Quietly';ModuleVersion='1.4.0';MaximumVersion='2.0.0'})
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)}|Should -Throw -ExpectedMessage 'GalleryDependencyFormatUnsupported'
         }
 
@@ -593,7 +593,7 @@ Describe 'Test-QuietGalleryPackageSet' {
 
     Context 'the Core package' {
         BeforeEach {
-            $script:module='FrenchExDev2.QuietCli.Core.PoSh'
+            $script:module='Quietly'
             $script:targets=@([pscustomobject]@{Rid='win-x64';Apphost='quietcli-engine.exe';Pty=$false},[pscustomobject]@{Rid='linux-x64';Apphost='quietcli-engine';Pty=$true})
             $script:entries=[ordered]@{
                 "$($script:module).nuspec"=& $script:nuspec $script:module '1.4.0'

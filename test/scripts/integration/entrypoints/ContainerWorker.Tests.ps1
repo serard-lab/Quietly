@@ -3,8 +3,8 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $scripts = Get-QuietTestScriptsRoot
     $workspace = [IO.Path]::Combine($TestDrive,'workspace')
-    $moduleName = 'FrenchExDev2.QuietCli.Core.PoSh'
-    $testsName = 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+    $moduleName = 'Quietly'
+    $testsName = 'Quietly.Tests'
     $manifest = [IO.Path]::Combine($workspace,'src','Core','src',$moduleName,"$moduleName.psd1")
     $testsManifest = [IO.Path]::Combine($workspace,'src','Core','test',$testsName,"$testsName.psd1")
     $null = New-QuietTestFile $manifest "@{ ModuleVersion='1.0.0'; PrivateData=@{ QuietCli=@{ TestsModule='$testsName' } } }"

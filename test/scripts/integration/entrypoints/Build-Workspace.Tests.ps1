@@ -5,17 +5,17 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $source=Get-QuietTestScriptsRoot
     $allRids=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')
-    $engine='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/QuietCli.Engine.csproj'
-    $gitProject='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/engine/Git.csproj'
+    $engine='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
+    $gitProject='src/Git/src/Quietly.Git/engine/Git.csproj'
     $common=@'
 function Write-QuietFixtureCall { param([string]$Kind,$Value) [IO.File]::AppendAllText($env:FIXTURE_LOG,(@{Kind=$Kind;Value=$Value}|ConvertTo-Json -Compress -Depth 6)+"`n") }
-function Get-QuietWorkspaceBuildSelection { param($WorkspaceRoot,$Suite) @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Git.PoSh') }
+function Get-QuietWorkspaceBuildSelection { param($WorkspaceRoot,$Suite) @('Quietly','Quietly.Git') }
 function Get-QuietWorkspaceBuildProjects {
     param($WorkspaceRoot)
-    [pscustomobject]@{Package='FrenchExDev2.QuietCli.Core.PoSh';Project='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/QuietCli.Engine.csproj';Output='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess';TargetFramework='net10.0'}
-    [pscustomobject]@{Package='FrenchExDev2.QuietCli.Git.PoSh';Project='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/engine/Git.csproj';Output='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/lib';TargetFramework='net10.0'}
+    [pscustomobject]@{Package='Quietly';Project='src/Core/src/Quietly/engine/QuietCli.Engine.csproj';Output='src/Core/src/Quietly/lib/inprocess';TargetFramework='net10.0'}
+    [pscustomobject]@{Package='Quietly.Git';Project='src/Git/src/Quietly.Git/engine/Git.csproj';Output='src/Git/src/Quietly.Git/lib';TargetFramework='net10.0'}
 }
-function Get-QuietWorkspaceProjects { param($WorkspaceRoot) foreach($group in 'Core','Git'){[pscustomobject]@{Name="FrenchExDev2.QuietCli.$group.PoSh";Path="src/$group/src/FrenchExDev2.QuietCli.$group.PoSh"}} }
+function Get-QuietWorkspaceProjects { param($WorkspaceRoot) foreach($group in 'Core','Git'){$name=if($group -ceq 'Core'){'Quietly'}else{"Quietly.$group"};[pscustomobject]@{Name=$name;Path="src/$group/src/$name"}} }
 function Assert-QuietPtyPublications { param($WorkspaceRoot) Write-QuietFixtureCall 'pty' $null }
 function Get-QuietBinaryInputs { param($WorkspaceRoot,$Project) ,@(@{Path='fixture';SHA256='fixture'}) }
 function Get-QuietRuntimeTargets { param($WorkspaceRoot) foreach($rid in 'win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64'){[pscustomobject]@{Rid=$rid;PlatformTarget=$(if($rid.EndsWith('arm64')){'ARM64'}else{'x64'})}} }
@@ -99,7 +99,7 @@ Describe 'Build-Workspace.ps1' {
         $engines=@($published|Where-Object {(& $optionOf $_ '-f') -ceq 'net11.0'})
         @($engines|ForEach-Object {& $optionOf $_ '-r'})|Should -Be $allRids
         @($log|Where-Object Kind -CEQ 'runtime'|ForEach-Object Value)|Should -Be $allRids
-        $coreManifest=@($log|Where-Object {$_.Kind -ceq 'manifest' -and $_.Value.Output -ceq 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess'})
+        $coreManifest=@($log|Where-Object {$_.Kind -ceq 'manifest' -and $_.Value.Output -ceq 'src/Core/src/Quietly/lib/inprocess'})
         $coreManifest.Count|Should -Be 1
         @($coreManifest[0].Value.Targets)|Should -Be $Selected
     }

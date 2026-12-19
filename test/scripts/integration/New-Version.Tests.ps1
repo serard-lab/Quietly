@@ -3,9 +3,9 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $entryPoint = [IO.Path]::Combine((Get-QuietTestScriptsRoot),'New-Version.ps1')
     $root = [IO.Path]::Combine($TestDrive,'workspace')
-    $core = [IO.Path]::Combine($root,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
-    $vagrant = [IO.Path]::Combine($root,'src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/FrenchExDev2.QuietCli.Vagrant.PoSh.psd1')
-    $test = [IO.Path]::Combine($root,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')
+    $core = [IO.Path]::Combine($root,'src/Core/src/Quietly/Quietly.psd1')
+    $vagrant = [IO.Path]::Combine($root,'src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psd1')
+    $test = [IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/Quietly.Tests.psd1')
     $moduleCode = [IO.Path]::ChangeExtension($core,'.psm1')
     $coreText = @'
 @{
@@ -14,7 +14,7 @@ BeforeAll {
     PrivateData = @{ PSData = @{ Prerelease = 'preview1'; Tags = @('QuietCli') } }
 }
 '@
-    $vagrantText = "@{ModuleVersion='0.1.0'; PrivateData=@{QuietCli=@{Publishable=`$false}}; RequiredModules=@(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh'; ModuleVersion='1.2.0'})}"
+    $vagrantText = "@{ModuleVersion='0.1.0'; PrivateData=@{QuietCli=@{Publishable=`$false}}; RequiredModules=@(@{ModuleName='Quietly'; ModuleVersion='1.2.0'})}"
 }
 
 Describe 'New-Version.ps1' {

@@ -56,7 +56,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TestConfiguration.psm1')) -
 $testHosting=if($env:QUIETCLI_EXPECT_ENGINE_MODE){$env:QUIETCLI_EXPECT_ENGINE_MODE}else{'Auto'}
 Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'measurements.sqlite')) -Hosting $testHosting
 $env:QUIETCLI_RECALL_TEST_ROOT=[IO.Path]::Combine($RunDirectory,'recall-csharp')
-$state=@{Project='FrenchExDev2.QuietCli.Core.PoSh';Task='Tests compagnons';Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh'));Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;TtyExcluded=[bool]$SkipTty;Case='Starting';FinishedUtc=$null;Error=$null}
+$state=@{Project='Quietly';Task='Tests compagnons';Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;TtyExcluded=[bool]$SkipTty;Case='Starting';FinishedUtc=$null;Error=$null}
 $statusPath=[IO.Path]::Combine($RunDirectory,'status.json')
 Write-WorkspaceJson $statusPath $state
 $summaries=[Collections.Generic.List[object]]::new()
@@ -71,15 +71,15 @@ try{
     $sourceIdentity=Get-QuietWorkspaceIdentity $WorkspaceRoot -Suite $Suite -IncludeBinaries:($Suite -notin @('AgentInstructions','CompanionSmoke'))
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'source-identity.json')) $sourceIdentity
     if($Suite -ne 'CompanionSmoke'){
-    Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')) -Force -DisableNameChecking -ErrorAction Stop
-    $expectedCorePath=[IO.Path]::GetFullPath(([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psm1')))
-    $actualCorePath=(Get-Command FrenchExDev2.QuietCli.Core.PoSh\Invoke-QuietCli -ErrorAction Stop).Module.Path
+    Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')) -Force -DisableNameChecking -ErrorAction Stop
+    $expectedCorePath=[IO.Path]::GetFullPath(([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psm1')))
+    $actualCorePath=(Get-Command Quietly\Invoke-QuietCli -ErrorAction Stop).Module.Path
     if(![StringComparer]::OrdinalIgnoreCase.Equals($actualCorePath,$expectedCorePath)){throw 'UnexpectedCoreModulePath'}
     $localAlias=Get-Alias quiet -ErrorAction Stop
     if(!$localAlias.ResolvedCommand -or ![StringComparer]::OrdinalIgnoreCase.Equals($localAlias.ResolvedCommand.Module.Path,$expectedCorePath)){throw 'UnexpectedQuietAliasTarget'}
     }
     if($Suite -eq 'CompanionSmoke'){
-        Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/CompanionSmoke.Tests.psm1')) -DisableNameChecking -ErrorAction Stop
+        Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/CompanionSmoke.Tests.psm1')) -DisableNameChecking -ErrorAction Stop
         $state.Project='Selected companions';$state.Task='Companion integration smoke'
         $summary=Invoke-QuietCompanionSmokeTests -WorkspaceRoot $WorkspaceRoot -Suites @(ConvertFrom-Json $SmokeSuitesJson) -RunDirectory $RunDirectory -OnProgress {
             param($name,$caseState,$passed,$failed)
@@ -88,28 +88,28 @@ try{
         }
         $state.Passed=$summary.Passed;$state.Failed=$summary.Failed;$summaries.Add($summary)
     }elseif($Suite -eq 'Script'){
-        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Script.Tests.ps1'))
+        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Script.Tests.ps1'))
         $state.Task='Reusable scripts, factories, property corpus and mutations'
         $summary=Invoke-QuietScriptTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
         $summaries.Add($summary)
     }elseif($Suite -eq 'AgentInstructions'){
-        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/AgentInstructions.Tests.ps1'))
+        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/AgentInstructions.Tests.ps1'))
         $state.Task='Production agent instructions and installed resource qualification'
         $summary=Invoke-QuietAgentInstructionTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
         $summaries.Add($summary)
     }elseif($Suite -eq 'ConfigurationDelivery'){
-        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/ConfigurationDelivery.Tests.ps1'))
+        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/ConfigurationDelivery.Tests.ps1'))
         $state.Task='Configuration, tokenization and unique delivery qualification'
         $summary=Invoke-QuietConfigurationDeliveryTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Mutation -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
         $state.Passed=$summary.Passed;$state.Failed=$summary.Failed;$summaries.Add($summary)
     }elseif($Suite -in @('Recall','RecallMutation','RecallLarge')){
-        Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')) -DisableNameChecking -ErrorAction Stop
+        Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Quietly.Tests.psd1')) -DisableNameChecking -ErrorAction Stop
         $state.Task=$Suite+' capture and analyzer qualification'
         if($Suite -eq 'Recall'){
             $summary=Invoke-QuietRecallTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -OnProgress {param($name,$caseState,$passed,$failed)
@@ -120,7 +120,7 @@ try{
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
         }else{
-            . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Recall.Mutation.ps1'))
+            . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Recall.Mutation.ps1'))
             $summary=Invoke-QuietRecallMutation -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
@@ -128,21 +128,21 @@ try{
         $summaries.Add($summary)
     }elseif($Suite -eq 'Integration'){
         $state.Task='Core integration: import and controlled Git states'
-        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Integration.Tests.ps1'))
+        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Integration.Tests.ps1'))
         $summary=Invoke-QuietCoreIntegrationTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
         $summaries.Add($summary)
     }elseif($Suite -eq 'RealStatus'){
         $state.Task='Real repository git status with Core callbacks only'
-        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Status.Real.Tests.ps1'))
+        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Status.Real.Tests.ps1'))
         $summary=Invoke-QuietRealStatusIntegration -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -RepositoryConfig $RepositoryConfig -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
         $summaries.Add($summary)
     }elseif($Suite -eq 'Import'){
         $state.Task='Core import cost in fresh pwsh sessions'
-        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Import.Tests.ps1'))
+        . ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Import.Tests.ps1'))
         $summary=Invoke-QuietImportIntegration -WorkspaceRoot $WorkspaceRoot -OnProgress {param($name,$caseState,$passed,$failed)
     $null = $caseState
     $state.Case=$name;$state.Passed=$passed;$state.Failed=$failed;Write-WorkspaceJson $statusPath $state}
@@ -158,7 +158,7 @@ try{
         if($ExpectedRuntimeIdentifier -and $engineIdentity.Engine.RuntimeIdentifier -cne $ExpectedRuntimeIdentifier){throw "EngineRuntimeMismatch: expected $ExpectedRuntimeIdentifier, observed $($engineIdentity.Engine.RuntimeIdentifier)"}
         if($ExpectedRuntimeIdentifier -and $engineIdentity.Mode -ne 'InProcess' -and $engineIdentity.Engine.BuildRuntimeIdentifier -cne $ExpectedRuntimeIdentifier){throw 'EnginePublicationRuntimeMismatch'}
         # RequiredModules imports do not inherit DisableNameChecking from the importing companion.
-        Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')) -DisableNameChecking -ErrorAction Stop
+        Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Quietly.Tests.psd1')) -DisableNameChecking -ErrorAction Stop
         # Parser/handler qualification uses the owned process fixture; it never installs Vagrant or a provider.
         $selections=@(Get-QuietWorkspaceSuiteSelection -WorkspaceRoot $WorkspaceRoot -Suite $Suite)
         $parallelCompanions=$Suite -eq 'All' -and @($selections|Where-Object Name -CEQ Core).Count -eq 1
@@ -209,7 +209,7 @@ try{
     if(@($summaries|Where-Object {$_.PSObject.Properties['Partial'] -and $_.Partial}).Count -and $state.Task -notlike '*PARTIAL*'){$state.Task+=' [PARTIAL: case filter]'}
     if($Profiler){
         if($Suite -notin @('Core','All','Integration')){throw 'ProfilerRequiresCoreIntegration'}
-        $state.Project='FrenchExDev2.QuietCli.Core.PoSh';$state.ProjectDirectory=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $state.Project);$state.Task='Core PowerShell and CLR profiling';$state.Case='Attaching profilers to owned targets';Write-WorkspaceJson $statusPath $state
+        $state.Project='Quietly';$state.ProjectDirectory=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $state.Project);$state.Task='Core PowerShell and CLR profiling';$state.Case='Attaching profilers to owned targets';Write-WorkspaceJson $statusPath $state
         $profiling=& ([IO.Path]::Combine($PSScriptRoot,'Invoke-CoreProfiling.ps1')) -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -ProfilerModulePath $ProfilerModulePath -ClrProfilerPath $ClrProfilerPath
     }
     $state.State=if($state.Failed){'Failed'}else{'Success'}

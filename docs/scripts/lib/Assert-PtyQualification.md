@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'Assert-PtyQualification'
 
 ## Purpose
 
-Fails closed a native PTY-bridge qualification run that lacks a complete unit/process-property pass, a full decoder-fuzzing run (at least 20,000 executed iterations), and a 100%-killed mutation campaign. It rejects any native validation phase that is missing or incomplete, per the file's own objective comment (line 1). It is invoked by `scripts/Invoke-ContainerWorker.ps1` (imported and called at lines 126-127) and by `FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/Probe-Independent.ps1` (lines 39-40), which is itself packaged and re-run from several `artifacts/pty-independent/*/workspace/...` snapshot copies.
+Fails closed a native PTY-bridge qualification run that lacks a complete unit/process-property pass, a full decoder-fuzzing run (at least 20,000 executed iterations), and a 100%-killed mutation campaign. It rejects any native validation phase that is missing or incomplete, per the file's own objective comment (line 1). It is invoked by `scripts/Invoke-ContainerWorker.ps1` (imported and called at lines 126-127) and by `Quietly.Tests/native-tests/Probe-Independent.ps1` (lines 39-40), which is itself packaged and re-run from several `artifacts/pty-independent/*/workspace/...` snapshot copies.
 
 ## Usage
 

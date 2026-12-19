@@ -313,7 +313,7 @@ function Invoke-QuietScriptsMutationWorker {
     $statusPath=[IO.Path]::Combine($request.RunDirectory,'status.json');$summaryPath=[IO.Path]::Combine($request.RunDirectory,'summary.json')
     $journalPath=[IO.Path]::Combine($request.RunDirectory,'mutants.jsonl')
     $status=[ordered]@{
-        Project='FrenchExDev2.QuietCli.Scripts.Mutation';Task=('Mutation scripts ('+(@($request.Modules) -join ', ')+')')
+        Project='Quietly.Scripts.Mutation';Task=('Mutation scripts ('+(@($request.Modules) -join ', ')+')')
         Workspace=$request.WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($request.WorkspaceRoot,'scripts');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
         StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;Expected=$null;ExpectedPartial=$true;Counters=[ordered]@{Killed=0;Survived=0;Errors=0};State='Running';Case='PSMutant';Error=$null;FinishedUtc=$null
     }

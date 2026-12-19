@@ -101,15 +101,15 @@ Business manifests declare eligibility separately from test selection:
 ```powershell
 PrivateData = @{
     QuietCli = @{
-        TestsModule = 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        TestsModule = 'Quietly.Tests'
         Publishable = $true
-        PackageName = 'FrenchExDev2.QuietCli.Core.PoSh'
+        PackageName = 'Quietly'
     }
 }
 ```
 
 `Publishable` must be a boolean. Missing declarations deny publication. Test companions, identified
-by the `.Tests.PoSh` suffix without case sensitivity, always return `Publishable = $false`, even if
+by the `.Tests` suffix of their name, always return `Publishable = $false`, even if
 their metadata asks for publication. The reasons are:
 
 | Reason | Meaning |

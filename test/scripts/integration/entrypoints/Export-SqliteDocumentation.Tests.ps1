@@ -45,7 +45,7 @@ Describe 'Export-SqliteDocumentation.ps1' {
 
     It 'inspects the declared constraints of a historical database read-only' {
         $workspace = Get-QuietTestWorkspaceRoot
-        $source = [IO.Path]::Combine($workspace, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/SqliteNative.cs')
+        $source = [IO.Path]::Combine($workspace, 'src/Core/src/Quietly/engine/SqliteNative.cs')
         $adapterNamespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
         $adapter = & $script:documentationModule {
             param($adapterSource, $namespace)

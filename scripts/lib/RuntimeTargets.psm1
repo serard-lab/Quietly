@@ -9,7 +9,7 @@ function Get-QuietRuntimeTargets {
     QuietCli2 workspace.
     #>
     param([string]$WorkspaceRoot)
-    $catalogue=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/runtime-targets.json')) -Encoding utf8 -Raw -ErrorAction Stop|ConvertFrom-Json
+    $catalogue=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/runtime-targets.json')) -Encoding utf8 -Raw -ErrorAction Stop|ConvertFrom-Json
     return $catalogue.Targets
 }
 function Test-QuietReadyToRunImage {
@@ -55,7 +55,7 @@ function Assert-QuietPtyPublications {
     QuietCli2 workspace.
     #>
     param([string]$WorkspaceRoot)
-    $module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh')
+    $module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly')
     $source=(Get-FileHash ([IO.Path]::Combine($module,'native/quietcli-pty.c')) -Algorithm SHA256).Hash
     foreach($target in Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Pty){
         $directory=[IO.Path]::Combine($module,('resources/transport/'+$target.Rid));$path=[IO.Path]::Combine($directory,'quietcli-pty')

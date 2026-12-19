@@ -16,7 +16,7 @@ Function-only library shared by the read-only classification gate and the Core t
 
 ```powershell
 Import-Module ./scripts/lib/TestCaseMetadata.psm1
-$inventory = Get-QuietTestCaseInventory -Path ./FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1
+$inventory = Get-QuietTestCaseInventory -Path ./Quietly.Tests/Quietly.Tests.psm1
 Assert-QuietTestCaseMetadata -CaseNames $inventory.CaseNames -Metadata $inventory.Metadata
 ```
 

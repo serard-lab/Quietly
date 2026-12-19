@@ -21,7 +21,7 @@ src/<Group>/test/<Tests module>/           every fixture and assertion
 ## Registering a handler
 
 ```powershell
-Register-QuietHandler -Id 'FrenchExDev2.QuietCli.Vagrant.PoSh.Up' -Definition @{
+Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
     Binary = 'vagrant'; ModuleVersion = $script:VagrantModuleVersion
     VersionRange = 'stable >=2.3.0 <2.5.0'; Qualification = 'Partial'
     SupportedForms = @('up'); Documentation = @('https://developer.hashicorp.com/vagrant/docs/cli/up')

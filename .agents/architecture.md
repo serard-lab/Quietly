@@ -49,7 +49,7 @@ business modules (Git, Vagrant) -> Core          tests -> their module          
 
 ```powershell
 # Plug-in: the business module registers; Core resolves, without knowing Git
-Register-QuietHandler -Id 'FrenchExDev2.QuietCli.Git.PoSh' -Definition $definition
+Register-QuietHandler -Id 'Quietly.Git' -Definition $definition
 
 # Registry: one line adds a check everywhere it must run
 @{Name='AgentInstructions';Script='Test-AgentInstructions.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}}

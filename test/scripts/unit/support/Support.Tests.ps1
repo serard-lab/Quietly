@@ -221,7 +221,7 @@ Describe 'CiFixtures' {
         $random=New-QuietRandom 7;$catalogue=New-QuietCiCatalogue $random
         foreach($index in 1..30){
             $path=Get-QuietCiOwnedPath $random $catalogue 'Core'
-            $path|Should -Match '\Asrc/Core/(src/FrenchExDev2\.QuietCli\.Core\.PoSh|test/FrenchExDev2\.QuietCli\.Core\.Tests\.PoSh)/[^/]'
+            $path|Should -Match '\Asrc/Core/(src/Quietly|test/Quietly\.Tests)/[^/]'
         }
     }
     It 'replays the same catalogue for the same seed' {

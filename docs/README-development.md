@@ -25,7 +25,7 @@ The commands start in a parent directory of your choice and clone the whole mono
 ```powershell
 $checkout = Join-Path $HOME 'src/QuietCli'
 New-Item -ItemType Directory -Path (Split-Path $checkout -Parent) -Force | Out-Null
-git clone --branch develop https://github.com/FrenchExDev2/QuietCli.PoSh.git $checkout
+git clone --branch develop https://github.com/FrenchExDev2/Quietly.git $checkout
 if ($LASTEXITCODE -ne 0) { throw 'CheckoutFailed' }
 Set-Location $checkout
 ./scripts/Initialize-Workspace.ps1 -Restore
@@ -41,7 +41,7 @@ All paths are relative to the monorepo root. `Initialize-Workspace.ps1` validate
 ```powershell
 $checkout = Join-Path $HOME 'src/QuietCli'
 Set-Location $checkout
-Import-Module ./Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1 -ErrorAction Stop
+Import-Module ./Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
@@ -72,11 +72,11 @@ Data: {SdkVersion: "11.0.100"}
 Completeness: {Source: true, Analysis: true}
 ```
 
-The source manifest above loads the local Core project. The [Gallery installation guide](README-PSGallery.md) uses `FrenchExDev2.QuietCli.Core.PoSh` for both `Install-PSResource` and `Import-Module`.
+The source manifest above loads the local Core project. The [Gallery installation guide](README-PSGallery.md) uses `Quietly` for both `Install-PSResource` and `Import-Module`.
 
 ## Run the Git companion
 
-After the shared build, open a fresh session and follow the [Git quick start](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md#quick-start). It imports both local manifests, defines the repository explicitly and shows the handler's YAML projection.
+After the shared build, open a fresh session and follow the [Git quick start](../src/Git/src/Quietly.Git/README.md#quick-start). It imports both local manifests, defines the repository explicitly and shows the handler's YAML projection.
 
 ## Rebuild and validate
 

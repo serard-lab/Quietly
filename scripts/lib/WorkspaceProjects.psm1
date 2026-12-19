@@ -1,5 +1,6 @@
 #requires -Version 7.6
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietWorkspaceProjects {
     <#
     .SYNOPSIS
@@ -17,7 +18,7 @@ function Get-QuietWorkspaceProjects {
         $homes+=([IO.Path]::Combine($root,'src'))
     }
     $directories=@(foreach($group in $homes | ForEach-Object {Get-ChildItem -LiteralPath $_ -Directory}){
-        if($group.Name -like 'FrenchExDev2.QuietCli.*.PoSh'){$group;continue}
+        if(ConvertFrom-QuietModuleName $group.Name){$group;continue}
         if($group.Name -cnotmatch '\A[A-Z][A-Za-z0-9]*\z'){continue}
         foreach($category in @('src','test')){
             $container=[IO.Path]::Combine($group.FullName,$category)
@@ -27,7 +28,8 @@ function Get-QuietWorkspaceProjects {
         }
     })
     foreach($directory in $directories | Sort-Object FullName){
-        if($directory.Name -notlike 'FrenchExDev2.QuietCli.*.PoSh'){continue}
+        $identity=ConvertFrom-QuietModuleName $directory.Name
+        if(!$identity){continue}
         if($directory.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'WorkspaceProjectLinkRejected'}
         if(!$names.Add($directory.Name)){throw 'WorkspaceProjectNameCollision'}
         $manifestPath=[IO.Path]::Combine($directory.FullName,($directory.Name+'.psd1'))
@@ -38,14 +40,14 @@ function Get-QuietWorkspaceProjects {
         $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath -ErrorAction Stop
         $required=@(foreach($entry in $manifest['RequiredModules']){if($entry -is [string]){$entry}else{[string]$entry['ModuleName']}})
         $metadata=if($manifest['PrivateData'] -and $manifest['PrivateData']['QuietCli']){$manifest['PrivateData']['QuietCli']}else{@{}}
-        $isTest=$directory.Name.EndsWith('.Tests.PoSh',[StringComparison]::OrdinalIgnoreCase)
+        $isTest=$identity.IsTest
         $relative=[IO.Path]::GetRelativePath($root,$directory.FullName).Replace('\','/')
         $segments=$relative.Split('/')
         $offset=if($segments[0] -ceq 'src'){1}else{0}
-        $group=if($metadata['SolutionGroup']){[string]$metadata['SolutionGroup']}elseif($segments.Count -ge 3){$segments[$offset]}else{($directory.Name -replace '^FrenchExDev2\.QuietCli\.','' -replace '(\.Tests)?\.PoSh$','')}
+        $group=if($metadata['SolutionGroup']){[string]$metadata['SolutionGroup']}elseif($segments.Count -ge 3){$segments[$offset]}else{$identity.Group}
         if($group -cnotmatch '\A[A-Z][A-Za-z0-9]*\z'){throw 'WorkspaceSolutionGroupInvalid'}
         if($segments.Count -ge 3 -and ($segments[$offset] -cne $group -or $segments[$offset+1] -cne $(if($isTest){'test'}else{'src'}))){throw ('WorkspaceProjectCategoryMismatch: '+$relative)}
-        $suite=if(!$isTest){$directory.Name.Substring('FrenchExDev2.QuietCli.'.Length,$directory.Name.Length-'FrenchExDev2.QuietCli.'.Length-'.PoSh'.Length)}else{$null}
+        $suite=if(!$isTest){$identity.Group}else{$null}
         $tests=if($metadata['TestsModule']){[string]$metadata['TestsModule']}else{$null}
         $projects.Add([pscustomobject]@{
             Name=$directory.Name;Path=$relative;Directory=$directory.FullName;ManifestPath=$manifestPath;SolutionGroup=$group
@@ -128,7 +130,7 @@ function Get-QuietWorkspaceDotNetHost {
     $receipt=Get-Content -LiteralPath $receiptPath -Raw -Encoding utf8|ConvertFrom-Json
     if($receipt.SdkVersion -cne $sdk -or $receipt.Rid -cne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier){return}
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
-    $manifestPath=Resolve-QuietWorkspacePath $WorkspaceRoot 'FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1'
+    $manifestPath=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly.Tests/Quietly.Tests.psd1'
     $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath
     $fixture=@($manifest.PrivateData.QuietCli.BuildProjects|Where-Object Project -CEQ 'fixture/QuietCli.Fixture.csproj')
     if($fixture.Count -ne 1 -or $fixture[0].Outputs.Count -ne 1){throw 'WorkspaceFixtureFrameworkAmbiguous'}
@@ -158,7 +160,7 @@ function Get-QuietWorkspaceBuildSelection {
         [Parameter(Mandatory,ParameterSetName='Module',Position=1)][ValidateNotNullOrEmpty()][string[]]$Module)
     $projects=@(Get-QuietWorkspaceProjects $WorkspaceRoot)
     if($PSCmdlet.ParameterSetName -ceq 'Suite' -and $Suite -eq 'All'){return $projects.Name}
-    $roots=if($PSCmdlet.ParameterSetName -ceq 'Module'){@($Module)}elseif($Suite -in @('Import','Integration','RealStatus','Recall','RecallMutation','RecallLarge','ConfigurationDelivery','AgentInstructions','Script','Mutation')){@('FrenchExDev2.QuietCli.Core.Tests.PoSh')}else{@('FrenchExDev2.QuietCli.'+$Suite+'.Tests.PoSh')}
+    $roots=if($PSCmdlet.ParameterSetName -ceq 'Module'){@($Module)}elseif($Suite -in @('Import','Integration','RealStatus','Recall','RecallMutation','RecallLarge','ConfigurationDelivery','AgentInstructions','Script','Mutation')){@('Quietly.Tests')}else{@(Get-QuietModuleName $Suite -Test)}
     if($PSCmdlet.ParameterSetName -ceq 'Suite' -and (Get-QuietCiCompanionCataloguePath $WorkspaceRoot)){
         $configuration=Read-QuietCiCompanions $WorkspaceRoot
         if($configuration.Companions.Contains($Suite) -or $configuration.Suites.Contains($Suite)){
@@ -175,7 +177,7 @@ function Get-QuietWorkspaceBuildSelection {
         $project=@($projects|Where-Object Name -CEQ $name)
         if($project.Count -ne 1){throw ('WorkspaceBuildModuleMissing: '+$name)}
         foreach($dependency in $project[0].RequiredModules){
-            if($dependency -clike 'FrenchExDev2.QuietCli.*.PoSh'){$pending.Enqueue($dependency)}
+            if(ConvertFrom-QuietModuleName $dependency){$pending.Enqueue($dependency)}
         }
     }
     @($projects|Where-Object {$selected.Contains($_.Name)}|ForEach-Object {$_.Name})
@@ -300,7 +302,7 @@ function Get-QuietWorkspaceSuiteSelection {
         $selection=Resolve-QuietCiCompanions $configuration -Suite $Suite
         foreach($name in $selection.Selected){
             $entry=$configuration.Suites[$name]
-            $project=if($configuration.Companions.Contains($name)){'FrenchExDev2.QuietCli.'+$name+'.PoSh'}else{$entry.TestsModule}
+            $project=if($configuration.Companions.Contains($name)){Get-QuietModuleName $name}else{$entry.TestsModule}
             $owner=@(Get-QuietWorkspaceProjects $WorkspaceRoot | Where-Object Name -CEQ $project)
             if(!$owner.Count){
                 $owner=@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object {$_.SolutionGroup -ceq $entry.Group -and !$_.IsTest}|Select-Object -First 1)

@@ -677,7 +677,7 @@ Describe 'Scripts test status transitions' {
     It 'fills the monitor fields exactly' {
         $started=[DateTimeOffset]::new(2026,1,2,3,4,5,[TimeSpan]::Zero)
         $status=New-QuietScriptsTestStatus -WorkspaceRoot 'W' -Plan $plan -ProcessId 42 -StartedUtc $started
-        $status.Project|Should -BeExactly 'FrenchExDev2.QuietCli.Scripts.Tests'
+        $status.Project|Should -BeExactly 'Quietly.Scripts.Tests'
         $status.Task|Should -BeExactly 'Tests scripts (All)'
         $status.Workspace|Should -BeExactly 'W'
         $status.ProjectDirectory|Should -BeExactly $root

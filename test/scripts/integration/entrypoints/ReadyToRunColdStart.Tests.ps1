@@ -12,7 +12,7 @@ BeforeAll {
     foreach ($name in 'TextLines','WorkspaceLayout') { Copy-Item -LiteralPath ([IO.Path]::Combine($scriptsRoot,'lib',$name+'.psm1')) -Destination $fixtureLib }
     $candidateScript = [IO.Path]::Combine($fixtureScripts,'New-ReadyToRunCandidate.ps1')
     $workerScript = [IO.Path]::Combine($fixtureScripts,'Invoke-ContainerColdStartWorker.ps1')
-    $moduleName = 'FrenchExDev2.QuietCli.Core.PoSh'
+    $moduleName = 'Quietly'
     $moduleRelative = "src/Core/src/$moduleName"
     $baselineRoot = [IO.Path]::Combine($workspace,$moduleRelative)
     $baselineManifest = [IO.Path]::Combine($baselineRoot,$moduleName+'.psd1')

@@ -24,7 +24,7 @@ param([string]$Entry,[string]$Repository)
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 try{$null=& $Entry -WorkspaceRoot $Repository -Module Core -Version 0.3.0 -NextPreview -WhatIf}catch{'BootstrapPlanRefused: '+$_.Exception.Message}
-if(@(Get-QuietHandler|Where-Object Id -ceq 'FrenchExDev2.QuietCli.Git.PoSh').Count){'FreshGitHandlerRegistered'}
+if(@(Get-QuietHandler|Where-Object Id -ceq 'Quietly.Git').Count){'FreshGitHandlerRegistered'}
 
 '@
 }

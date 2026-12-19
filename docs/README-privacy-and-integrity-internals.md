@@ -2,7 +2,7 @@
 
 [Back to the documentation index](README.md) · [QuietCli overview](../README.md)
 
-The [Core README's "Limits, integrity and privacy" section](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md#limits-integrity-and-privacy) states the contract in one paragraph per mechanism. This guide traces each mechanism to the code that implements it, then proposes how a companion module could plug into it without forking Core. Related: [Measurements and privacy](README-measurements.md), [PowerShell and C# boundaries](README-powershell-csharp-boundaries.md), [Companion modules](README-modules.md).
+The [Core README's "Limits, integrity and privacy" section](../src/Core/src/Quietly/README.md#limits-integrity-and-privacy) states the contract in one paragraph per mechanism. This guide traces each mechanism to the code that implements it, then proposes how a companion module could plug into it without forking Core. Related: [Measurements and privacy](README-measurements.md), [PowerShell and C# boundaries](README-powershell-csharp-boundaries.md), [Companion modules](README-modules.md).
 
 ## 1. Timeouts that turn an unfinished exchange into a known outcome
 
@@ -71,7 +71,7 @@ Two pieces are **hardcoded**, not configurable, and that is a real gap against t
 - `MeasurementProjection` is `internal static` and always projects through `typeof(MeasurementRecord)`. A companion module (Git, or a future one) cannot register its own closed DTO, and cannot add a field to the allowlist without editing Core.
 - `ResourceVerifier` always loads `resources/dependencies.lock.json` under `QuietSession.Root`. A companion module that ships its own native resources (Git already does, for its platform-specific apphosts) has no registered inventory of its own — it either reuses Core's manifest (if its files happen to be listed there) or is unverified.
 
-Neither gap is a bug today — Core's own contract never promised extensibility here — but both block the stated goal of giving a developer "a way to plug their own script in" for privacy or integrity without forking `FrenchExDev2.QuietCli.Core.PoSh`.
+Neither gap is a bug today — Core's own contract never promised extensibility here — but both block the stated goal of giving a developer "a way to plug their own script in" for privacy or integrity without forking `Quietly`.
 
 ## A proposed extension design, consistent with the existing companion-module pattern
 

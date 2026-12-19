@@ -14,7 +14,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TextLines.psm1')) -DisableN
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Update-QuietDependencies')){return}
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $source=Get-Content ([IO.Path]::Combine($ReferenceRoot,'resources/dependencies.json')) -Encoding utf8 -Raw|ConvertFrom-Json -AsHashtable
-$moduleRoot=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh')
+$moduleRoot=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly')
 $files=[Collections.Generic.List[object]]::new();$packages=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
 foreach($file in Get-ChildItem ([IO.Path]::Combine($moduleRoot,'resources')) -Recurse -File|Where-Object Name -NE 'dependencies.lock.json'){
     $relative=[IO.Path]::GetRelativePath($moduleRoot,$file.FullName).Replace('\','/')

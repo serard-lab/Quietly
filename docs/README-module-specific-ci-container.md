@@ -10,7 +10,7 @@ native CI tooling beyond Core's base image (for example, a compiled `git`) build
 layered over a verified parent starting with Core, through a small, generic, reusable contract. `Git` is the
 first module to use it; the same shape is intended for any future Core-consumer module.
 
-Core declares its own image the exact same way: `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1`
+Core declares its own image the exact same way: `src/Core/src/Quietly/ci/Get-CiImageArguments.ps1`
 is Core's own contract script, in the same shape as every module's, returning its own `Stages` (including
 the explicit, visible decision to install a plain distro `git` -- needed only because Core's own
 `Status.ControlledProbe.ps1` resolves `git` from PATH independent of the Git module). Core has no parent
@@ -30,7 +30,7 @@ never sets it, so that toolchain is excluded from the image by default.
 
 ## The contract a module provides
 
-A Core-consumer module `FrenchExDev2.QuietCli.<Module>.PoSh` owns, under its own directory:
+A Core-consumer module `Quietly.<Module>` owns, under its own directory:
 
 - `.github/containers/fetch-<module>-tools.sh` (or equivalent): the fetch/build script for whatever the
   module compiles or downloads, run inside the generated image's `tools` stage.
@@ -39,7 +39,7 @@ A Core-consumer module `FrenchExDev2.QuietCli.<Module>.PoSh` owns, under its own
   this exact relative path, for every module. It is invoked directly:
 
   ```powershell
-  & "FrenchExDev2.QuietCli.<Module>.PoSh/ci/Get-CiImageArguments.ps1" -WorkspaceRoot $root -Platform $platform
+  & "Quietly.<Module>/ci/Get-CiImageArguments.ps1" -WorkspaceRoot $root -Platform $platform
   ```
 
   `-Platform` is `'debian'` or `'alpine'`, already resolved from Core's own plan for the requested RID.

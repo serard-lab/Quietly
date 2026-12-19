@@ -3,7 +3,7 @@
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:entry = [IO.Path]::Combine((Get-QuietTestScriptsRoot), 'Measure-ColdStart.ps1')
-    $script:manifest = [IO.Path]::Combine((Get-QuietTestWorkspaceRoot), 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
+    $script:manifest = [IO.Path]::Combine((Get-QuietTestWorkspaceRoot), 'src/Core/src/Quietly/Quietly.psd1')
 }
 
 Describe 'Measure-ColdStart.ps1 on the built Core module' {

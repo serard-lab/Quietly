@@ -97,17 +97,17 @@ A/A control first:
 5. Only once the noise floor is confirmed clean does it run the real A/B through `Invoke-RunProfile.ps1`, writing
    the result to a timestamped `artifacts/coldstart/ab-<profile>-<label>-<UTC-stamp>.json`.
 
-Run from `PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh`:
+Run from the workspace root:
 
 ```powershell
 # First run on this machine, or after a stale/invalidated cache: measures the A/A control, then the A/B.
 ./scripts/Invoke-ColdStartGate.ps1 `
-    -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' `
+    -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' `
     -CandidateLabel readytorun
 
 # Force a fresh A/A control even if a clean cache entry already exists for this machine.
 ./scripts/Invoke-ColdStartGate.ps1 `
-    -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' `
+    -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' `
     -CandidateLabel readytorun -Force
 ```
 

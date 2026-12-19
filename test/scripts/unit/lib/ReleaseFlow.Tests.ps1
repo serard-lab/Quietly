@@ -3,7 +3,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:releaseFlowModule=Import-QuietTestLibrary -Name 'ReleaseFlow'
     $script:check='QuietCli required CI'
-    $script:tag='FrenchExDev2.QuietCli.Core.PoSh/v1.2.3'
+    $script:tag='Quietly/v1.2.3'
     $script:sha={param([string]$Digit) $Digit*40}
     $script:result={param([string]$Value,[string[]]$Lines=@()) [pscustomobject]@{Value=$Value;HasOutput=[bool]($Value -or $Lines.Count);Lines=$Lines}}
     $script:run={param([string]$Name,[string]$Status='COMPLETED',[string]$Conclusion='SUCCESS') [pscustomobject]@{__typename='CheckRun';name=$Name;status=$Status;conclusion=$Conclusion}}
@@ -221,8 +221,8 @@ Describe 'Invoke-QuietReleaseFlow' {
             Fail=@{};Calls=[Collections.Generic.List[string]]::new();Switches=[Collections.Generic.List[string]]::new()
             Snapshots=[Collections.Generic.List[string]]::new();Messages=[Collections.Generic.List[string]]::new()
         }
-        $script:selection=@([pscustomobject]@{Module='FrenchExDev2.QuietCli.Core.PoSh';Component='Core';Version='1.2.3';Tag=$script:tag;VersionChanged=$true})
-        $script:targets=@([pscustomobject]@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3'})
+        $script:selection=@([pscustomobject]@{Module='Quietly';Component='Core';Version='1.2.3';Tag=$script:tag;VersionChanged=$true})
+        $script:targets=@([pscustomobject]@{Module='Quietly';Version='1.2.3'})
         # One-shot fault: Before skips the effect, After applies it; both then throw the named error.
         $script:fault={
             param([string]$Key,[string]$When)
@@ -368,7 +368,7 @@ Describe 'Invoke-QuietReleaseFlow' {
         $result.Request.Merge|Should -BeTrue
         $result.Request.PreviewSpecified|Should -BeFalse
         $result.Request.NextPreview|Should -BeFalse
-        $result.Releases[0].Module|Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $result.Releases[0].Module|Should -BeExactly 'Quietly'
         $result.Releases[0].Component|Should -BeExactly 'Core'
         $result.Releases[0].Version|Should -BeExactly '1.2.3'
         $result.Releases[0].Tag|Should -BeExactly $script:tag
@@ -389,7 +389,7 @@ Describe 'Invoke-QuietReleaseFlow' {
         )
         @($script:world.Snapshots)|Should -Be @(':NNNNNNN','Prepare:PNNNNNN','Prepare:CNNNNNN','Commit:CPNNNNN','Commit:CCNNNNN','Push:CCPNNNN','Push:CCCNNNN','PullRequest:CCCPNNN','PullRequest:CCCCNNN','Merge:CCCCPNN','Merge:CCCCCNN','Tag:CCCCCPN','Tag:CCCCCCN',':CCCCCCC')
         @($script:world.Messages)|Should -Be @("Release pull request: $url","Summary: released $($script:tag) on $merge")
-        $expectedBody=@('Release pull request opened by `scripts/Invoke-QuietRelease.ps1`.','','| Package | Version | Tag after merge |','|---|---|---|',"| FrenchExDev2.QuietCli.Core.PoSh | 1.2.3 | ``$($script:tag)`` |",'',
+        $expectedBody=@('Release pull request opened by `scripts/Invoke-QuietRelease.ps1`.','','| Package | Version | Tag after merge |','|---|---|---|',"| Quietly | 1.2.3 | ``$($script:tag)`` |",'',
             "- Base: ``develop`` at ``$base``; release commit ``$commit``.",
             "- Merge requested from the facade: yes, with a merge commit once ``$($script:check)`` succeeds.",
             '- Tags are created on the merge commit only, then pushed atomically; no branch other than this one is pushed.') -join "`n"
@@ -457,21 +457,21 @@ Describe 'Invoke-QuietReleaseFlow' {
         @($script:world.Calls|Where-Object {$_ -match '\A(git (switch|fetch|status)|push|gh )'})|Should -HaveCount 0
         $script:world.Snapshots|Should -HaveCount 0
         $text=([IO.File]::ReadAllText($transcript)) -replace '\s+',' '
-        $text|Should -BeLike ('*Release FrenchExDev2.QuietCli.Core.PoSh 1.2.3 (provisional) through '+$result.Branch+' and a pull request into origin/develop on fixture/repo; merge=True; tags follow the merge*')
+        $text|Should -BeLike ('*Release Quietly 1.2.3 (provisional) through '+$result.Branch+' and a pull request into origin/develop on fixture/repo; merge=True; tags follow the merge*')
         $text|Should -BeLike ('*'+$root+' @ '+$original+'*')
     }
 
     It 'names a multi-module release after every component in the WhatIf preview' {
         $script:selection=@(
-            [pscustomobject]@{Module='FrenchExDev2.QuietCli.Core.PoSh';Component='Core';Version='1.2.3';Tag='FrenchExDev2.QuietCli.Core.PoSh/v1.2.3';VersionChanged=$true}
-            [pscustomobject]@{Module='FrenchExDev2.QuietCli.Git.PoSh';Component='Git';Version='1.2.3';Tag='FrenchExDev2.QuietCli.Git.PoSh/v1.2.3';VersionChanged=$true}
+            [pscustomobject]@{Module='Quietly';Component='Core';Version='1.2.3';Tag='Quietly/v1.2.3';VersionChanged=$true}
+            [pscustomobject]@{Module='Quietly.Git';Component='Git';Version='1.2.3';Tag='Quietly.Git/v1.2.3';VersionChanged=$true}
         )
         $transcript=[IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N')+'.txt')
         $null=Start-Transcript -LiteralPath $transcript
         try{$preview=Invoke-QuietReleaseFlow @start @callbacks -Module 'Core','Git' -WhatIf}finally{$null=Stop-Transcript}
         $preview.Branch|Should -Match '\Arelease/core-git-1\.2\.3-\d{8}-\d{6}-[0-9a-f]{6}\z'
-        @($preview.Releases|ForEach-Object {$_.Module+'|'+$_.Component+'|'+$_.Version+'|'+$_.Tag})|Should -Be @('FrenchExDev2.QuietCli.Core.PoSh|Core|1.2.3|FrenchExDev2.QuietCli.Core.PoSh/v1.2.3','FrenchExDev2.QuietCli.Git.PoSh|Git|1.2.3|FrenchExDev2.QuietCli.Git.PoSh/v1.2.3')
-        (([IO.File]::ReadAllText($transcript)) -replace '\s+',' ')|Should -BeLike '*Release FrenchExDev2.QuietCli.Core.PoSh 1.2.3, FrenchExDev2.QuietCli.Git.PoSh 1.2.3 (provisional) through *'
+        @($preview.Releases|ForEach-Object {$_.Module+'|'+$_.Component+'|'+$_.Version+'|'+$_.Tag})|Should -Be @('Quietly|Core|1.2.3|Quietly/v1.2.3','Quietly.Git|Git|1.2.3|Quietly.Git/v1.2.3')
+        (([IO.File]::ReadAllText($transcript)) -replace '\s+',' ')|Should -BeLike '*Release Quietly 1.2.3, Quietly.Git 1.2.3 (provisional) through *'
     }
 
     It 'resumes the tagging of versions the delivery branch already carries without the pull request template' {
@@ -620,8 +620,8 @@ Describe 'Invoke-QuietReleaseFlow' {
     }
 
     It 'titles and summarizes a two-module release in the planned order' {
-        $second='FrenchExDev2.QuietCli.Git.PoSh/v1.2.3'
-        $script:selection=@($script:selection)+@([pscustomobject]@{Module='FrenchExDev2.QuietCli.Git.PoSh';Component='Git';Version='1.2.3';Tag=$second;VersionChanged=$true})
+        $second='Quietly.Git/v1.2.3'
+        $script:selection=@($script:selection)+@([pscustomobject]@{Module='Quietly.Git';Component='Git';Version='1.2.3';Tag=$second;VersionChanged=$true})
         $tags=@($script:tag,$second)
         Mock Invoke-QuietModuleRelease -ModuleName ReleaseFlow {
             $w=$script:world
@@ -854,7 +854,7 @@ Describe 'Invoke-QuietReleaseFlow' {
     }
 
     It 'refuses created tags that <Label>' -ForEach @(
-        @{Label='were not pushed';Result=@{Pushed=$false;Created=@('FrenchExDev2.QuietCli.Core.PoSh/v1.2.3')}}
+        @{Label='were not pushed';Result=@{Pushed=$false;Created=@('Quietly/v1.2.3')}}
         @{Label='differ';Result=@{Pushed=$true;Created=@('other/v1')}}
     ) {
         $shape=$Result
@@ -1133,17 +1133,17 @@ Describe 'Invoke-QuietReleaseFlow' {
         }
 
         It 'refuses a made Commit whose versions <Label>' -ForEach @(
-            @{Label='differ';Targets=@(@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='9.9.9'})}
+            @{Label='differ';Targets=@(@{Module='Quietly';Version='9.9.9'})}
             @{Label='are absent';Targets=@()}
-            @{Label='are duplicated';Targets=@(@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3'},@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3'})}
-            @{Label='belong to the module named in another case';Targets=@(@{Module='FRENCHEXDEV2.QUIETCLI.CORE.POSH';Version='1.2.3'})}
-            @{Label='differ by case only';Selected='1.2.3-preview.1';Targets=@(@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3-PREVIEW.1'})}
+            @{Label='are duplicated';Targets=@(@{Module='Quietly';Version='1.2.3'},@{Module='Quietly';Version='1.2.3'})}
+            @{Label='belong to the module named in another case';Targets=@(@{Module='QUIETLY';Version='1.2.3'})}
+            @{Label='differ by case only';Selected='1.2.3-preview.1';Targets=@(@{Module='Quietly';Version='1.2.3-PREVIEW.1'})}
         ) {
             if($Selected){$script:selection[0].Version=$Selected}
             $script:world.Fail['commit']=@{When='After';Error='commit interrupted'}
             $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
             $script:targets=@($Targets|ForEach-Object {[pscustomobject]$_})
-            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Commit FrenchExDev2.QuietCli.Core.PoSh'
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Commit Quietly'
         }
 
         It 'refuses a Commit branch that moved elsewhere' {
@@ -1245,7 +1245,7 @@ Describe 'Invoke-QuietReleaseFlow' {
         It 'refuses only some of the planned remote tags' {
             $script:world.Fail['tags']=@{When='After';Error='tag push reset'}
             $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
-            & $edit $receipt {param($s) $s.Releases=@($s.Releases)+@(@{Module='FrenchExDev2.QuietCli.Git.PoSh';Component='Git';Version='1.2.3';Tag='FrenchExDev2.QuietCli.Git.PoSh/v1.2.3'})}
+            & $edit $receipt {param($s) $s.Releases=@($s.Releases)+@(@{Module='Quietly.Git';Component='Git';Version='1.2.3';Tag='Quietly.Git/v1.2.3'})}
             {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Tag'
         }
 

@@ -13,7 +13,7 @@ BeforeAll {
             Workspace = Split-Path ([IO.Path]::GetDirectoryName($library)) -Parent
         }
     }
-    $script:core = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
+    $script:core = 'src/Core/src/Quietly'
     $script:realWriteJson = & $diagnosisModule { Get-Command Write-WorkspaceJson -CommandType Function }
 
     # Reports are plain data: a script block in a report value is a defect, refused before serialization would walk it.
@@ -342,10 +342,10 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             $summary.State.Error | Should -BeNullOrEmpty
             $summary.State.ContainerId | Should -BeExactly $name
             $summary.State.Platform | Should -BeExactly 'linux-x64'
-            $summary.State.Project | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+            $summary.State.Project | Should -BeExactly 'Quietly'
             $summary.State.Task | Should -BeExactly 'Container runtime and RID diagnosis'
             $summary.State.Workspace | Should -BeExactly $workspace
-            $summary.State.ProjectDirectory | Should -BeExactly ([IO.Path]::Combine($workspace, 'src', 'Core', 'src', 'FrenchExDev2.QuietCli.Core.PoSh'))
+            $summary.State.ProjectDirectory | Should -BeExactly ([IO.Path]::Combine($workspace, 'src', 'Core', 'src', 'Quietly'))
             $summary.State.ProcessId | Should -Be $PID
             [DateTimeOffset]::ParseExact($summary.State.FinishedUtc, 'o', [Globalization.CultureInfo]::InvariantCulture) | Should -BeGreaterOrEqual ([DateTimeOffset]::ParseExact($summary.State.StartedUtc, 'o', [Globalization.CultureInfo]::InvariantCulture))
             @($summary.State.Runs.Identity) | Should -BeExactly @("$name/Default", "$name/Root0", "$name/Root1")

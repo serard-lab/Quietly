@@ -72,7 +72,7 @@ try{
             $title="Projet : $($state.Project) | Tâche : $($state.Task)"
             if($interactive){[Console]::Title=$title}
             $lines=[Collections.Generic.List[string]]::new()
-            $heading=if($width -lt 75){'P:'+($state.Project -replace 'FrenchExDev2.QuietCli.','' -replace '\.PoSh','')+' | T:Tests'}else{$title}
+            $heading=if($width -lt 75){'P:'+$state.Project+' | T:Tests'}else{$title}
             $lines.Add((Format-Cell $heading $width));$lines.Add((Format-Cell $state.Workspace $width));$lines.Add((Format-Cell $state.ProjectDirectory $width))
             # The expected total, with a + while some work items have not announced their count yet.
             $total=if(!$state.PSObject.Properties['Expected'] -or $null -eq $state.Expected){'-'}else{[string]$state.Expected+$(if($state.ExpectedPartial){'+'})}

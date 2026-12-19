@@ -10,17 +10,17 @@ Describe 'Assert-GitHubCiImagePreparationContext' {
     It 'accepts the documented Event parameter for upstream develop dispatches' {
         {
             Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event 'workflow_dispatch' `
-                -Ref 'refs/heads/develop' -Repository 'FrenchExDev2/QuietCli.PoSh'
+                -Ref 'refs/heads/develop' -Repository 'FrenchExDev2/Quietly'
         } | Should -Not -Throw
     }
 
     It 'rejects image-only preparation for <Label>' -ForEach @(
-        @{ Label = 'another event'; Trigger = 'push'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
-        @{ Label = 'another branch'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/feature/example'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
-        @{ Label = 'another repository'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/QuietCli.PoSh' }
-        @{ Label = 'an event in another case'; Trigger = 'Workflow_Dispatch'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
-        @{ Label = 'a branch in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/Develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
-        @{ Label = 'a repository in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'frenchexdev2/quietcli.posh' }
+        @{ Label = 'another event'; Trigger = 'push'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/Quietly' }
+        @{ Label = 'another branch'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/feature/example'; Repository = 'FrenchExDev2/Quietly' }
+        @{ Label = 'another repository'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/Quietly' }
+        @{ Label = 'an event in another case'; Trigger = 'Workflow_Dispatch'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/Quietly' }
+        @{ Label = 'a branch in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/Develop'; Repository = 'FrenchExDev2/Quietly' }
+        @{ Label = 'a repository in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'frenchexdev2/quietly' }
     ) {
         { Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event $Trigger -Ref $Ref -Repository $Repository } |
             Should -Throw -ExpectedMessage 'CiImagesOnlyRequiresUpstreamDevelopDispatch'

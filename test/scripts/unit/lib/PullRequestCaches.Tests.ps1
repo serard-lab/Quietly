@@ -183,7 +183,7 @@ Describe 'Get-QuietPullRequestCaches' {
         $script:calls.Count|Should -Be 0
     }
 
-    It 'accepts the repository <Repository>' -ForEach @(@{Repository='serard-lab/QuietCli.PoSh'},@{Repository='o_1/r-2.x'}) {
+    It 'accepts the repository <Repository>' -ForEach @(@{Repository='serard-lab/Quietly'},@{Repository='o_1/r-2.x'}) {
         $script:pages=@((& $script:page @()))
         $null=Get-QuietPullRequestCaches -Repository $Repository -Number 7 -GitHubCommand $script:command
         $script:calls[0]|Should -BeExactly "api --method GET repos/$Repository/actions/caches -f ref=refs/pull/7/merge -f per_page=100 -f page=1"

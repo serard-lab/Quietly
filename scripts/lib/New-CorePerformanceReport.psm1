@@ -310,7 +310,7 @@ function Add-QuietPerformanceSummary {
     param([Parameter(Mandatory)]$Evidence,[string]$SummaryPath,[string]$EntryPath,[string]$Suite)
     try{$summary=Get-Content $SummaryPath -Raw -Encoding utf8|ConvertFrom-Json}catch{$Evidence.Gaps.Add('Unreadable result JSON: '+$EntryPath);return}
     if(!$summary.PSObject.Properties['Suites'] -or $summary.State -is [string]){return}
-    $core=@($summary.Suites|Where-Object Project -EQ 'FrenchExDev2.QuietCli.Core.PoSh')|Select-Object -First 1
+    $core=@($summary.Suites|Where-Object Project -EQ 'Quietly')|Select-Object -First 1
     $import=$null;$controlled=$null
     # A Git-only result has no Core suite: its records must not be filtered at all.
     if($core){

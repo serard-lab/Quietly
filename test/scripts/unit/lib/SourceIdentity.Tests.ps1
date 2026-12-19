@@ -7,13 +7,13 @@ BeforeAll {
 
     function New-TestWorkspace {
         $root = [IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
-        $project = [IO.Path]::Combine($root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh')
+        $project = [IO.Path]::Combine($root,'src','Core','src','Quietly')
         [void][IO.Directory]::CreateDirectory($project)
         [IO.File]::WriteAllText([IO.Path]::Combine($root,'global.json'),'{"sdk":{"version":"10.0.100"}}',[Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText([IO.Path]::Combine($root,'Directory.Packages.props'),'<Project><ItemGroup><PackageVersion Include="Newtonsoft.Json" Version="13.0.3" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText([IO.Path]::Combine($project,'Program.cs'),'class Program {}',[Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText([IO.Path]::Combine($project,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="Program.cs" /><PackageReference Include="Newtonsoft.Json" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
-        [pscustomobject]@{ Root=$root; Project='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Proj.csproj'; Directory=$project }
+        [pscustomobject]@{ Root=$root; Project='src/Core/src/Quietly/Proj.csproj'; Directory=$project }
     }
 }
 
@@ -134,7 +134,7 @@ Describe 'Get-QuietBinaryInputs' {
     It 'lists the project sources, global.json and the effective package declarations' {
         $inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
         $paths = @($inputs.Path)
-        $paths | Should -Contain 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Program.cs'
+        $paths | Should -Contain 'src/Core/src/Quietly/Program.cs'
         $paths | Should -Contain 'global.json'
         $packages = $inputs | Where-Object Path -EQ 'Directory.Packages.props'
         $packages.HashKind | Should -BeExactly 'EffectivePackageDeclarations'
@@ -160,8 +160,8 @@ Describe 'Get-QuietBinaryInputs' {
 Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
     BeforeEach {
         $script:ws = New-TestWorkspace
-        $script:output = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess'
-        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','lib','inprocess')
+        $script:output = 'src/Core/src/Quietly/lib/inprocess'
+        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','inprocess')
         [void][IO.Directory]::CreateDirectory($script:outputDirectory)
         Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'))
         $script:inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
@@ -282,12 +282,12 @@ Describe 'Get-QuietBinaryInputs project forms' {
 Describe 'Test-QuietBuildManifest declared outputs' {
     BeforeEach {
         $script:ws = New-TestWorkspace
-        $script:output = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess'
-        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','lib','inprocess')
+        $script:output = 'src/Core/src/Quietly/lib/inprocess'
+        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','inprocess')
         [void][IO.Directory]::CreateDirectory($script:outputDirectory)
         Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'))
         # The catalogue lies in the project directory, so it is a source input: write it before the manifest.
-        $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','runtime-targets.json')) '{"Targets":[{"Rid":"linux-x64","PlatformTarget":"x64"}]}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','runtime-targets.json')) '{"Targets":[{"Rid":"linux-x64","PlatformTarget":"x64"}]}'
         $inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
         & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i } $script:ws.Root $script:ws.Project $script:output $inputs
         $script:editManifest = { param([scriptblock]$Change)
@@ -378,7 +378,7 @@ Describe 'Get-QuietWorkspaceIdentity of a checkout' {
 
     It 'verifies the selected builds, the engine of each existing runtime and the ReadyToRun images' {
         $root = [IO.Path]::Combine($TestDrive,'plain-'+[guid]::NewGuid().ToString('N'))
-        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','lib','engine','linux-x64'))
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'src','Core','src','Quietly','lib','engine','linux-x64'))
         $script:verified = [Collections.Generic.List[string]]::new()
         $doubles = @{
             'Get-QuietWorkspaceBuildSelection' = { @('Box') }
@@ -387,7 +387,7 @@ Describe 'Get-QuietWorkspaceIdentity of a checkout' {
             'Test-QuietBuildManifest' = { param($WorkspaceRoot,$Output) $script:verified.Add($Output); [pscustomobject]@{ Output = $Output; ReadyToRunTargets = @(if ($Output -like '*/inprocess') { 'linux-x64' }) } }
         }
         $identity = & $script:identityOf $root $doubles @{ IncludeBinaries = $true; Suite = 'Box' }
-        @($script:verified) | Should -Be @('out/box','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/linux-x64','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/linux-x64')
+        @($script:verified) | Should -Be @('out/box','src/Core/src/Quietly/lib/engine/linux-x64','src/Core/src/Quietly/lib/inprocess','src/Core/src/Quietly/lib/inprocess/linux-x64')
         @($identity.Builds) | Should -HaveCount 3
         $identity.Repository.Revision | Should -BeNullOrEmpty -Because 'the fixture is not a Git checkout'
     }

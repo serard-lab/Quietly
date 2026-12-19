@@ -27,8 +27,8 @@ Choose the supported commands, argument forms and tool versions. Describe the bu
 returned to callers and how native failures, incomplete streams and unsupported forms are reported.
 A command inventory is separate from semantic support.
 
-Use [Vagrant](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md) as the pure PowerShell example and
-[Git](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) for compiled parsers and a broader command catalogue.
+Use [Vagrant](../src/Vagrant/src/Quietly.Vagrant/README.md) as the pure PowerShell example and
+[Git](../src/Git/src/Quietly.Git/README.md) for compiled parsers and a broader command catalogue.
 See [companion modules](README-modules.md), [streaming](README-streaming.md) and
 [PowerShell/C# boundaries](README-powershell-csharp-boundaries.md).
 
@@ -39,8 +39,8 @@ Use a group with separate source and test directories:
 ~~~text
 src/<Name>/
   <Name>.slnx
-  src/FrenchExDev2.QuietCli.<Name>.PoSh/
-  test/FrenchExDev2.QuietCli.<Name>.Tests.PoSh/
+  src/Quietly.<Name>/
+  test/Quietly.<Name>.Tests/
 ~~~
 
 Keep product dependencies in the manifests' `RequiredModules`. Product modules contain no tests.
@@ -150,7 +150,7 @@ A suite names an existing test project and an exported runner. Vagrant's current
 ```yaml
 suites:
   Vagrant:
-    test_project: FrenchExDev2.QuietCli.Vagrant.Tests.PoSh
+    test_project: Quietly.Vagrant.Tests
     command: Invoke-QuietVagrantTests
     requires: [Vagrant]
     core_evidence: false
@@ -170,7 +170,7 @@ actually exercises their interaction. Once its manifest and runner exist, a decl
 ```yaml
 suites:
   CoreVagrantIntegration:
-    test_project: FrenchExDev2.QuietCli.CoreVagrant.Integration.Tests.PoSh
+    test_project: Quietly.CoreVagrant.Integration.Tests
     command: Invoke-QuietCoreVagrantIntegrationTests
     requires: [Core, Vagrant]
     core_evidence: false

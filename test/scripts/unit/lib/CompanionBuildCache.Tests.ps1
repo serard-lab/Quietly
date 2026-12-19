@@ -63,8 +63,8 @@ Describe 'Test-QuietReusableBuild' {
             if($value -is [string]){throw $value}
             $value
         }
-        $script:engine='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'
-        $script:inprocess='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/'
+        $script:engine='src/Core/src/Quietly/lib/engine/'
+        $script:inprocess='src/Core/src/Quietly/lib/inprocess/'
         $script:arguments=@{WorkspaceRoot='C:\ws';Modules=@('Core','Git');Configuration='Release';RuntimeIdentifier=@('win-x64');ReadyToRunRuntimeIdentifier=@()}
     }
 

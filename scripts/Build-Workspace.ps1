@@ -124,13 +124,13 @@ if(!$ReuseVerifiedBuild -or $distributions.Count -or $unpublishedRequests.Count)
 foreach($distribution in $distributions){
     # Publish only copies the solution's portable outputs and dependencies; compilation is disabled.
     Invoke-WorkspacePublication @('publish',((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $distribution.Project)),'-f',$distribution.TargetFramework,'-c',$Configuration,'--no-build','-o',((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $distribution.Output)),'--nologo') $WorkspaceRoot
-    $slots=if($distribution.Package -ceq 'FrenchExDev2.QuietCli.Core.PoSh'){$ReadyToRunRuntimeIdentifier}else{@()}
+    $slots=if($distribution.Package -ceq 'Quietly'){$ReadyToRunRuntimeIdentifier}else{@()}
     Write-QuietBuildManifest $WorkspaceRoot $distribution.Project $distribution.Output -Inputs $snapshots[$distribution.Output] -Configuration $Configuration -ReadyToRunTargets @($slots)
 }
 # Architecture-specific publications require their own compiler/Crossgen2 settings.
-$buildProject='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/QuietCli.Engine.csproj'
+$buildProject='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
 foreach($rid in $ReadyToRunRuntimeIdentifier){
-    $output='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/'+$rid
+    $output='src/Core/src/Quietly/lib/inprocess/'+$rid
     if($ReuseVerifiedBuild){try{$existing=Test-QuietBuildManifest $WorkspaceRoot $output;if($existing.Configuration -ceq $Configuration -and $existing.ReadyToRun){continue}}catch{$null = $_.Exception.Message; Write-Verbose ('Ignored cleanup or optional metadata error: ' + $_.Exception.Message)}}
     $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $rid
     $inputs=@(Get-QuietBinaryInputs $WorkspaceRoot $buildProject)
@@ -138,8 +138,8 @@ foreach($rid in $ReadyToRunRuntimeIdentifier){
     Write-QuietBuildManifest $WorkspaceRoot $buildProject $output -Inputs $inputs -Configuration $Configuration -RuntimeIdentifier $rid -PlatformTarget $target.PlatformTarget -ReadyToRun
 }
 foreach($rid in $RuntimeIdentifier){
-    $buildProject='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/QuietCli.Engine.csproj'
-    $output='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$rid
+    $buildProject='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
+    $output='src/Core/src/Quietly/lib/engine/'+$rid
     if($ReuseVerifiedBuild){try{$existing=Test-QuietBuildManifest $WorkspaceRoot $output;if($existing.Configuration -ceq $Configuration -and ($rid -cnotin $ReadyToRunRuntimeIdentifier -or $existing.ReadyToRun)){continue}}catch{$null = $_.Exception.Message; Write-Verbose ('Ignored cleanup or optional metadata error: ' + $_.Exception.Message)}}
     $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $rid
     $architecture=$target.PlatformTarget

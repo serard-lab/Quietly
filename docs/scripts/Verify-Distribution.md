@@ -16,7 +16,7 @@ session state, loaded modules, or variables with the build/test process that pro
 this script as a brand-new `pwsh -File` child process and parse its single JSON line of stdout. This
 is the shape used by `audit/Probe-Package.ps1`-style callers elsewhere in the repo (that pattern — a
 probe script launched via `quiet -FilePath pwsh -ArgumentList @('-File', 'Probe-X.ps1', ...)` whose
-JSON stdout is parsed back — recurs throughout `src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/audit`).
+JSON stdout is parsed back — recurs throughout `src/Core/test/Quietly.Tests/audit`).
 `test/scripts/integration/entrypoints/WorkspacePackage.Tests.ps1` runs it that way on the packages of the built
 checkout, with `-TestImport`, and reads its JSON line back.
 

@@ -70,7 +70,7 @@ function Get-QuietCiImagePlan {
     Resolves one native Linux test image without running a tool or accessing a registry.
     .DESCRIPTION
     Core declares its own needs the same way a Core-consumer module declares its own: through a fixed-path
-    script, src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1, returning its own Arguments,
+    script, src/Core/src/Quietly/ci/Get-CiImageArguments.ps1, returning its own Arguments,
     InputPaths and Containerfile fragment (Stages), plus Base/Architecture/Platform for the requested RID.
     This function only renders that fragment's Containerfile text (Get-QuietModuleContainerfile) and
     composes the fingerprint (Get-QuietCiFingerprint) -- it never hand-authors Containerfile text itself.
@@ -80,14 +80,14 @@ function Get-QuietCiImagePlan {
     Exact guest architecture and libc to test.
     #>
   param([string]$WorkspaceRoot,[ValidateSet('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string]$RuntimeIdentifier)
-  $coreContractPath='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1'
+  $coreContractPath='src/Core/src/Quietly/ci/Get-CiImageArguments.ps1'
   $coreScript=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $coreContractPath)
   if(!(Test-Path -LiteralPath $coreScript)) {throw "CiCoreContractMissing: $coreContractPath"}
   $declaration=& $coreScript -WorkspaceRoot $WorkspaceRoot -RuntimeIdentifier $RuntimeIdentifier
   $containerfileText=Get-QuietModuleContainerfile -Platform $declaration.Containerfile.Platform -Objective $declaration.Containerfile.Objective -Stages $declaration.Containerfile.Stages
   $inputPaths=@($declaration.InputPaths)+@($coreContractPath)
   $fingerprint=Get-QuietCiFingerprint -WorkspaceRoot $WorkspaceRoot -InputPaths $inputPaths -ContainerfileText $containerfileText
-  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$declaration.Architecture;Platform=$declaration.Platform;Base=$declaration.Base;ContainerfileText=$containerfileText;Arguments=$declaration.Arguments;Fingerprint=$fingerprint;RegistryPath="frenchexdev2/quietcli2-ci-$($declaration.Platform)-$($declaration.Architecture)";Source='https://github.com/FrenchExDev2/QuietCli.PoSh'}
+  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$declaration.Architecture;Platform=$declaration.Platform;Base=$declaration.Base;ContainerfileText=$containerfileText;Arguments=$declaration.Arguments;Fingerprint=$fingerprint;RegistryPath="frenchexdev2/quietcli2-ci-$($declaration.Platform)-$($declaration.Architecture)";Source='https://github.com/FrenchExDev2/Quietly'}
 }
 function Get-QuietModuleContainerfile {
     <#
@@ -252,7 +252,7 @@ function Get-QuietCiModuleImagePlan {
   $parentReference="localhost/quietcli2-ci-core-$($core.Platform)-$($core.Architecture):$($core.Fingerprint)"
   $containerfileText=Get-QuietModuleContainerfile -Platform $ContainerfileFragment.Platform -Objective $ContainerfileFragment.Objective -Stages $ContainerfileFragment.Stages -DefaultCoreImage $parentReference
   $fingerprint=Get-QuietCiFingerprint -WorkspaceRoot $WorkspaceRoot -InputPaths $ModuleInputPaths -ContainerfileText $containerfileText -ParentFingerprint $core.Fingerprint -BuildArguments $ModuleArguments
-  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$core.Architecture;Platform=$core.Platform;Core=$core;ParentReference=$parentReference;ContainerfileText=$containerfileText;Arguments=$ModuleArguments;Fingerprint=$fingerprint;RegistryPath="frenchexdev2/quietcli2-ci-$($core.Platform)-$($core.Architecture)-$($Module.ToLowerInvariant())";Source='https://github.com/FrenchExDev2/QuietCli.PoSh'}
+  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$core.Architecture;Platform=$core.Platform;Core=$core;ParentReference=$parentReference;ContainerfileText=$containerfileText;Arguments=$ModuleArguments;Fingerprint=$fingerprint;RegistryPath="frenchexdev2/quietcli2-ci-$($core.Platform)-$($core.Architecture)-$($Module.ToLowerInvariant())";Source='https://github.com/FrenchExDev2/Quietly'}
 }
 function Get-QuietCiVerifiedImage {
     <# .SYNOPSIS
@@ -590,7 +590,7 @@ function Invoke-QuietCiImageBuild {
   # A non-native target architecture only runs through Podman's own qemu emulation, never on the CI publication
   # path: that one stays pinned to each architecture's native runner, enforced below regardless of this check.
   if(!$podmanNativeArch -and $PublishCache) {throw 'NativeLinuxImageBuildRequired'}
-  if($PublishCache -and (!$RegistryCache -or $env:GITHUB_REPOSITORY -cne 'FrenchExDev2/QuietCli.PoSh' -or $env:GITHUB_REF -cne 'refs/heads/develop' -or $env:GITHUB_EVENT_NAME -cnotin @('push','workflow_dispatch'))) {throw 'CiImagePublicationNotAuthorizedForThisEvent'}
+  if($PublishCache -and (!$RegistryCache -or $env:GITHUB_REPOSITORY -cne 'FrenchExDev2/Quietly' -or $env:GITHUB_REF -cne 'refs/heads/develop' -or $env:GITHUB_EVENT_NAME -cnotin @('push','workflow_dispatch'))) {throw 'CiImagePublicationNotAuthorizedForThisEvent'}
   $directory=[IO.Path]::Combine($WorkspaceRoot,('artifacts/ci-images/'+$ArtifactPrefix+'-'+[guid]::NewGuid().ToString('N')))
   [void][IO.Directory]::CreateDirectory($directory)
   # One file per build, independent of console interleaving under -MaxConcurrency, so a failed

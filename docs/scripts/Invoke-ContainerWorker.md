@@ -78,7 +78,7 @@ pwsh -NoProfile -File ./scripts/Invoke-ContainerWorker.ps1 -WorkspaceRoot C:\rep
 - Calls `Get-QuietWorkspaceTestSuites $WorkspaceRoot` (line 39) to resolve suite-to-project mapping for status reporting.
 - Native tool: the resolved Docker/Podman application (`image inspect`, `create`, `cp`, `start`, `inspect`, `rm`) via `Invoke-WorkspaceNative`/`Invoke-CiProcess`.
 - For the `Mutation` suite, dot-sources `Assert-PtyQualification.ps1` (line 126) and calls `Assert-PtyQualification $summary`.
-- Filesystem: stages a large set of directories depending on `-Suite` (lines 47, 58–63) — either `scripts`, `build`, `.github/containers`, `.github/workflows`, plus every project in `(Get-QuietWorkspaceProjects $WorkspaceRoot).Path`, or (for `Mutation`) just `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native`, `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/transport`, `src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests`.
+- Filesystem: stages a large set of directories depending on `-Suite` (lines 47, 58–63) — either `scripts`, `build`, `.github/containers`, `.github/workflows`, plus every project in `(Get-QuietWorkspaceProjects $WorkspaceRoot).Path`, or (for `Mutation`) just `src/Core/src/Quietly/native`, `src/Core/src/Quietly/resources/transport`, `src/Core/test/Quietly.Tests/native-tests`.
 
 ## Side effects
 

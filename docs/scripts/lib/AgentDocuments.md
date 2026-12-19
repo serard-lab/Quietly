@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'Copy-QuietProductionAgentDocuments','New-QuietSki
 
 ## Purpose
 
-Supplies two helper functions used to produce the agent-facing documentation bundle (`AGENTS.md`, `SKILL.md`, `openai.yaml`) that ships inside the public Core package and that backs the Claude Code skill document. It solves the problem of keeping that bundle byte-identical, UTF-8/LF-only, and non-empty whenever it is copied into a staging or distribution directory. It is invoked by `scripts/New-WorkspacePackage.ps1` (line 35, when packaging `FrenchExDev2.QuietCli.Core.PoSh`) and by `scripts/Sync-SkillDocument.ps1` (line 17, when regenerating `docs/agents/SKILL.md` from `docs/agents/AGENTS.md`).
+Supplies two helper functions used to produce the agent-facing documentation bundle (`AGENTS.md`, `SKILL.md`, `openai.yaml`) that ships inside the public Core package and that backs the Claude Code skill document. It solves the problem of keeping that bundle byte-identical, UTF-8/LF-only, and non-empty whenever it is copied into a staging or distribution directory. It is invoked by `scripts/New-WorkspacePackage.ps1` (line 35, when packaging `Quietly`) and by `scripts/Sync-SkillDocument.ps1` (line 17, when regenerating `docs/agents/SKILL.md` from `docs/agents/AGENTS.md`).
 
 ## Usage
 
@@ -52,7 +52,7 @@ Copy-QuietProductionAgentDocuments -WorkspaceRoot (Split-Path $PSScriptRoot -Par
 - The validation throw at line 16 (`throw 'AgentDocumentMustBeNonemptyUtf8Lf'`) does not say *which* of the three documents (`AGENTS.md`, `SKILL.md`, `openai.yaml`) failed the empty/CR check, which makes triage harder than necessary when one of the three is accidentally edited with CRLF line endings.
 - Good: both functions correctly use `.GetAwaiter().GetResult()` over async file APIs (lines 14, 20) rather than their synchronous equivalents, in line with the repository's async-preference convention.
 - The list of expected filenames (`'AGENTS.md','SKILL.md','openai.yaml'`, line 13) is a hardcoded literal array rather than a shared constant; reasonable for a narrow, stable contract, but it means adding a fourth agent document requires editing this file directly with no compiler-checked single source of truth.
-- Testability: exercised by `FrenchExDev2.QuietCli.Core.Tests.PoSh/AgentInstructions.Tests.ps1` (imported this file at line 89 and calls `Copy-QuietProductionAgentDocuments` at line 154), so the happy path has real coverage. No test was found specifically targeting the CRLF/empty-content rejection path (line 16) in isolation.
+- Testability: exercised by `Quietly.Tests/AgentInstructions.Tests.ps1` (imported this file at line 89 and calls `Copy-QuietProductionAgentDocuments` at line 154), so the happy path has real coverage. No test was found specifically targeting the CRLF/empty-content rejection path (line 16) in isolation.
 
 ## Verdict
 

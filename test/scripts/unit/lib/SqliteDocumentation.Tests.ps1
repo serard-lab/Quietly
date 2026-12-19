@@ -8,7 +8,7 @@ BeforeAll {
 Describe 'New-QuietSqliteDocumentationAdapter' {
     It 'compiles and loads the adapter type from source without Add-Type reference discovery' {
         $namespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
-        $source = 'namespace FrenchExDev2.QuietCli.Storage { public sealed class Database {} }'
+        $source = 'namespace Quietly.Storage { public sealed class Database {} }'
         $adapter = & $script:sqliteDocumentationModule {
             param($adapterSource, $adapterNamespace)
             New-QuietSqliteDocumentationAdapter -Source $adapterSource -AdapterNamespace $adapterNamespace
@@ -19,7 +19,7 @@ Describe 'New-QuietSqliteDocumentationAdapter' {
 
     It 'reports every compiler error on its own line' {
         $namespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
-        $source = 'namespace FrenchExDev2.QuietCli.Storage { public sealed class Database { int first = "a"; int second = "b"; } }'
+        $source = 'namespace Quietly.Storage { public sealed class Database { int first = "a"; int second = "b"; } }'
         {
             & $script:sqliteDocumentationModule {
                 param($adapterSource, $adapterNamespace)
@@ -30,7 +30,7 @@ Describe 'New-QuietSqliteDocumentationAdapter' {
 
     It 'reports compiler diagnostics when the C# source is invalid' {
         $namespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
-        $source = 'namespace FrenchExDev2.QuietCli.Storage { public sealed class Database { }'
+        $source = 'namespace Quietly.Storage { public sealed class Database { }'
         {
             & $script:sqliteDocumentationModule {
                 param($adapterSource, $adapterNamespace)
@@ -41,7 +41,7 @@ Describe 'New-QuietSqliteDocumentationAdapter' {
 
     It 'reports when the compiled source does not define the adapter type' {
         $namespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
-        $source = 'namespace FrenchExDev2.QuietCli.Storage { public sealed class Other {} }'
+        $source = 'namespace Quietly.Storage { public sealed class Other {} }'
         {
             & $script:sqliteDocumentationModule {
                 param($adapterSource, $adapterNamespace)
@@ -388,7 +388,7 @@ Describe 'Export-QuietSqliteDocumentation' {
     It 'documents an existing database opened read-only' {
         $directory = [IO.Path]::Combine($TestDrive, 'database-' + [guid]::NewGuid().ToString('N'))
         $null = [IO.Directory]::CreateDirectory($directory)
-        $source = [IO.Path]::Combine((Get-QuietTestWorkspaceRoot), 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/SqliteNative.cs')
+        $source = [IO.Path]::Combine((Get-QuietTestWorkspaceRoot), 'src/Core/src/Quietly/engine/SqliteNative.cs')
         $adapter = & $script:sqliteDocumentationModule { param($Text, $Namespace) New-QuietSqliteDocumentationAdapter -Source $Text -AdapterNamespace $Namespace } ([IO.File]::ReadAllText($source, [Text.Encoding]::UTF8)) ('QuietCliDocumentation.Tests_' + [guid]::NewGuid().ToString('N'))
         $databasePath = [IO.Path]::Combine($directory, 'existing.sqlite')
         $database = $adapter::new($databasePath, $true)

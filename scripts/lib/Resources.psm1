@@ -38,7 +38,7 @@ function Assert-QuietResource {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[Parameter(Mandatory)][string]$RelativePath,[string]$AssemblyType)
-    $module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh')
+    $module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly')
     $manifest=Get-Content -LiteralPath ([IO.Path]::Combine($module,'resources/dependencies.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
     $entries=@($manifest.Files|Where-Object Path -CEQ $RelativePath)
     if($entries.Count -ne 1 -or $RelativePath -notmatch '^resources/[A-Za-z0-9_./-]+$' -or $RelativePath -match '(^|/)\.\.(/|$)'){throw ('ResourceNotDeclared: '+$RelativePath)}

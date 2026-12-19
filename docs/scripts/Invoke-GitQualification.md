@@ -23,7 +23,7 @@ Because the script always throws (see Findings), every invocation currently term
 ## Dependencies
 
 - Dot-sources `Common.ps1` (line 12), which in turn loads `ReportPaths.ps1`, `Ci.Process.ps1`, `SourceIdentity.ps1`, `RuntimeTargets.ps1`.
-- Imports `src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psd1` (line 16) — the actual source of `Get-QuietGitCoverage`.
+- Imports `src/Git/src/Quietly.Git/Quietly.Git.psd1` (line 16) — the actual source of `Get-QuietGitCoverage`.
 - Uses `Get-QuietReportRoot` (from `ReportPaths.ps1`) and `Write-WorkspaceJson` (from `Common.ps1`) for report placement/writing.
 - Filesystem: creates a timestamped directory under the workspace's report root (`qualification/<timestamp>`).
 - No external native process is shelled out to directly in this script.
@@ -40,7 +40,7 @@ Because the script always throws (see Findings), every invocation currently term
 - DESIGN: The hardcoded `RequiredPlatforms` (`'windows-dockur','debian-glibc','alpine-musl'`) and `Versions` (`40..56|ForEach-Object{"2.$_.0"}`, line 20) bake specific product/version expectations directly into a generic-sounding "gate" script instead of sourcing them from a shared configuration/manifest. If the supported version range changes, this file must be hand-edited and is easy to miss since it isn't named as a version-authority file.
 - CONVENTION: No explicit UTF-8 handling for `Write-WorkspaceJson`'s caller — this is delegated correctly to `Common.ps1`'s own UTF-8-without-BOM writer, so this particular file is compliant by inheritance, not by its own code.
 - CONVENTION: Uses `.ToString('yyyyMMdd-HHmmss')` with no explicit `[Globalization.CultureInfo]::InvariantCulture`, unlike some peer scripts (e.g. `RunLog.psm1` explicitly passes `InvariantCulture` for its timestamp format). Low risk since the format string contains no culture-variant tokens, but it's an inconsistency worth normalizing.
-- Testability: No Pester test file was found anywhere under `FrenchExDev2.QuietCli.Core.Tests.PoSh` or `FrenchExDev2.QuietCli.Git.Tests.PoSh` referencing `Invoke-GitQualification`. Given the script's entire job is to enforce a specific failure/success decision tree, this is a clear coverage gap: a regression that accidentally let the script return 0 on incomplete coverage would go undetected.
+- Testability: No Pester test file was found anywhere under `Quietly.Tests` or `Quietly.Git.Tests` referencing `Invoke-GitQualification`. Given the script's entire job is to enforce a specific failure/success decision tree, this is a clear coverage gap: a regression that accidentally let the script return 0 on incomplete coverage would go undetected.
 - No property-based testing, fuzzing, or mutation testing evidence exists for this script's decision logic (missing-count threshold, configuration-availability branch), despite AGENTS.md's requirement for all three on behavior with meaningful invariants (a gate whose entire purpose is a pass/fail invariant is a prime candidate).
 
 ## Verdict

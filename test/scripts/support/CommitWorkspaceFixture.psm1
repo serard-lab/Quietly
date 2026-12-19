@@ -40,11 +40,11 @@ function New-QuietCommitWorkspaceTemplate {
         if($LASTEXITCODE){throw ('CommitWorkspaceFixtureGitFailed: '+($arguments -join ' '))}
     }
     # The shared registry also validates an inert Core catalogue among the exported indexes.
-    $catalogue=[IO.Path]::Combine($path,'FrenchExDev2.QuietCli.Core.Tests.PoSh')
+    $catalogue=[IO.Path]::Combine($path,'Quietly.Tests')
     [void][IO.Directory]::CreateDirectory($catalogue)
-    [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1'),"@{ ModuleVersion='1.0.0';RootModule='FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1';PrivateData=@{QuietCli=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}} }`n",$utf8)
+    [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'Quietly.Tests.psd1'),"@{ ModuleVersion='1.0.0';RootModule='Quietly.Tests.psm1';PrivateData=@{QuietCli=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}} }`n",$utf8)
     [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'LICENSE_CREDITS.md'),"## Fixture`n`nInert classification fixture ships no dependency.`n",$utf8)
-    [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1'),@'
+    [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'Quietly.Tests.psm1'),@'
 function Invoke-QuietCoreTests {
     <#
     .SYNOPSIS
@@ -57,10 +57,10 @@ function Invoke-QuietCoreTests {
 
 '@,$utf8)
     [IO.File]::Copy([IO.Path]::Combine($workspace,'global.json'),[IO.Path]::Combine($path,'global.json'))
-    $module=[IO.Path]::Combine($path,'FrenchExDev2.QuietCli.Core.PoSh')
+    $module=[IO.Path]::Combine($path,'Quietly')
     foreach($directory in @('engine','resources')){[void][IO.Directory]::CreateDirectory([IO.Path]::Combine($module,$directory))}
-    [IO.File]::WriteAllText([IO.Path]::Combine($module,'FrenchExDev2.QuietCli.Core.PoSh.psd1'),"@{ ModuleVersion = '1.0.0' }`n",$utf8)
-    [IO.File]::Copy([IO.Path]::Combine($workspace,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','engine','QuietCli.Engine.csproj'),[IO.Path]::Combine($module,'engine','QuietCli.Engine.csproj'))
+    [IO.File]::WriteAllText([IO.Path]::Combine($module,'Quietly.psd1'),"@{ ModuleVersion = '1.0.0' }`n",$utf8)
+    [IO.File]::Copy([IO.Path]::Combine($workspace,'src','Core','src','Quietly','engine','QuietCli.Engine.csproj'),[IO.Path]::Combine($module,'engine','QuietCli.Engine.csproj'))
     [IO.File]::WriteAllText([IO.Path]::Combine($module,'resources','dependencies.lock.json'),"{`"Files`":[],`"Packages`":[]}`n",$utf8)
     [IO.File]::WriteAllText([IO.Path]::Combine($module,'LICENSE_CREDITS.md'),"## Fixture`n`nFixture module ships no third-party native dependency.`n",$utf8)
     $fixtureScripts=[IO.Path]::Combine($path,'scripts')

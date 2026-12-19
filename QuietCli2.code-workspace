@@ -14,27 +14,27 @@
     },
     {
       "name": "Core",
-      "path": "src/Core/src/FrenchExDev2.QuietCli.Core.PoSh"
+      "path": "src/Core/src/Quietly"
     },
     {
       "name": "Core.Tests",
-      "path": "src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh"
+      "path": "src/Core/test/Quietly.Tests"
     },
     {
       "name": "Git",
-      "path": "src/Git/src/FrenchExDev2.QuietCli.Git.PoSh"
+      "path": "src/Git/src/Quietly.Git"
     },
     {
       "name": "Git.Tests",
-      "path": "src/Git/test/FrenchExDev2.QuietCli.Git.Tests.PoSh"
+      "path": "src/Git/test/Quietly.Git.Tests"
     },
     {
       "name": "Vagrant",
-      "path": "src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh"
+      "path": "src/Vagrant/src/Quietly.Vagrant"
     },
     {
       "name": "Vagrant.Tests",
-      "path": "src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh"
+      "path": "src/Vagrant/test/Quietly.Vagrant.Tests"
     },
     {
       "name": "Workspace",

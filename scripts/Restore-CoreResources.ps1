@@ -17,7 +17,7 @@ Optional package IDs from the pinned manifest; omitted restores all resource pac
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop'
-$moduleRoot=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh')
+$moduleRoot=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly')
 $lockPath=[IO.Path]::Combine($moduleRoot,'resources/dependencies.lock.json')
 if(!(Test-Path -LiteralPath $lockPath)){throw 'DependencyManifestMissing'}
 $lock=Get-Content -LiteralPath $lockPath -Encoding utf8 -Raw|ConvertFrom-Json -AsHashtable

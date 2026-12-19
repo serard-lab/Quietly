@@ -3,7 +3,8 @@ run-name: Release ${{ github.ref_name }}
 on:
   push:
     tags:
-      - 'FrenchExDev2.QuietCli.*.PoSh/v*'
+      - 'Quietly/v*'
+      - 'Quietly.*/v*'
 permissions:
   contents: read
 concurrency:
@@ -11,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.repository == 'FrenchExDev2/QuietCli.PoSh'
+    if: github.repository == 'FrenchExDev2/Quietly'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:

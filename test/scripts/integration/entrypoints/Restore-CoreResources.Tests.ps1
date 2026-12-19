@@ -11,7 +11,7 @@ BeforeAll {
     $script:restore=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Restore-CoreResources.ps1')
     $script:payload=[byte[]]@(11,23,47)
     $script:digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:payload))
-    $script:module='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
+    $script:module='src/Core/src/Quietly'
     # Returns the root of a workspace whose lock pins yamldotnet (cached) and an unselected package (never restored).
     $script:newCase={
         $root=[IO.Path]::Combine($TestDrive,'case-'+[guid]::NewGuid().ToString('N').Substring(0,8))

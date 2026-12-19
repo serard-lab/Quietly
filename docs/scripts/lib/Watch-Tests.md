@@ -21,7 +21,7 @@ launch this one script in a new `pwsh -WindowStyle Normal` window pointed at the
 It is launched by: `Common.ps1`'s `Wait-WorkspaceWorker` (restart path, line 89/98),
 `Invoke-ContainerColdStart.ps1`, `Invoke-ContainerCi.ps1`, `Invoke-ContainerRuntimeDiagnosis.ps1`,
 `Invoke-PublishedGallery.ps1`, `Invoke-WorkspaceCi.ps1`, `Watch-GitHubRun.ps1`,
-`FrenchExDev2.QuietCli.Core.Tests.PoSh\audit\Invoke-Audit.ps1`,
+`Quietly.Tests\audit\Invoke-Audit.ps1`,
 `Invoke-DevelopmentWorkstationSmoke.ps1`, `Invoke-AlpineImageSmoke.ps1`,
 `Invoke-PersistentShellBenchmark.ps1`, `native-tests\Invoke-PtyMutation.ps1`,
 `native-tests\Invoke-PtyTests.ps1`, and `tools\Invoke-TelemetryQualification.ps1` (all confirmed by

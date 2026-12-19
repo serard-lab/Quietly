@@ -15,7 +15,7 @@ BeforeAll {
         $sourceRoot = Split-Path (Split-Path $library -Parent) -Parent
         $modules = @{}
         foreach ($component in @('Core', 'Git')) {
-            $name = "FrenchExDev2.QuietCli.$component.PoSh"
+            $name = if ($component -ceq 'Core') { 'Quietly' } else { "Quietly.$component" }
             $modules[$name] = [pscustomobject]@{
                 Module = [IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath $name), ($name + '.psm1'))
                 Manifest = Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$name/$name.psd1"
@@ -23,8 +23,8 @@ BeforeAll {
         }
         [pscustomobject]@{ SourceRoot = $sourceRoot; Modules = $modules; Library = $library }
     }
-    $script:core = 'FrenchExDev2.QuietCli.Core.PoSh'
-    $script:git = 'FrenchExDev2.QuietCli.Git.PoSh'
+    $script:core = 'Quietly'
+    $script:git = 'Quietly.Git'
     $script:revision = 'a' * 40
     $script:instant = [DateTimeOffset]::new(2026, 12, 12, 10, 20, 30, [TimeSpan]::FromHours(2)).AddTicks(1234567)
 
@@ -143,12 +143,12 @@ Describe 'Invoke-QuietScriptNewQuietPreviewTag' {
             $imports.Count | Should -Be 1
         }
 
-        It 'refuses a <Identity> loaded from another checkout' -ForEach @(@{ Identity = 'FrenchExDev2.QuietCli.Core.PoSh' }, @{ Identity = 'FrenchExDev2.QuietCli.Git.PoSh' }) {
+        It 'refuses a <Identity> loaded from another checkout' -ForEach @(@{ Identity = 'Quietly' }, @{ Identity = 'Quietly.Git' }) {
             $loaded[$Identity] = @($loaded[$Identity][0], [pscustomobject]@{ Path = [IO.Path]::Combine($TestDrive, 'other', "$Identity.psm1") })
             { Invoke-PreviewTag } | Should -Throw -ExpectedMessage "PreviewTagUnexpectedModulePath: $Identity; start a fresh PowerShell session."
         }
 
-        It 'refuses an import of <Identity> that resolves elsewhere' -ForEach @(@{ Identity = 'FrenchExDev2.QuietCli.Core.PoSh' }, @{ Identity = 'FrenchExDev2.QuietCli.Git.PoSh' }) {
+        It 'refuses an import of <Identity> that resolves elsewhere' -ForEach @(@{ Identity = 'Quietly' }, @{ Identity = 'Quietly.Git' }) {
             $loaded.Remove($Identity)
             $importedPath[$Identity] = [IO.Path]::Combine($TestDrive, 'other', "$Identity.psm1")
             { Invoke-PreviewTag } | Should -Throw -ExpectedMessage "PreviewTagUnexpectedModulePath: $Identity"

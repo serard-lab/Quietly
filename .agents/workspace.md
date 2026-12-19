@@ -9,7 +9,7 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 
 ## One repository
 
-- One public repository: `FrenchExDev2/QuietCli.PoSh`. Keep discovered module directories as projects.
+- One public repository: `FrenchExDev2/Quietly`. Keep discovered module directories as projects.
 - Never create a child repository or an independent module history.
 - The migration preserved the four former local Git directories under the ignored `artifacts/monorepo-migration`. Never delete that archive or restore nested Git metadata during routine builds.
 

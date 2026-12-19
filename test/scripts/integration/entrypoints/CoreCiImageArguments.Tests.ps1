@@ -1,11 +1,11 @@
 #requires -Version 7.6
-# The Core image recipe, src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1, on a copy of the
+# The Core image recipe, src/Core/src/Quietly/ci/Get-CiImageArguments.ps1, on a copy of the
 # committed locks: the final stage of each RID, the Alpine PowerShell package taken from the locks, and every refusal.
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:images=Import-QuietTestLibrary -Name 'CiImages'
     $root=Get-QuietTestWorkspaceRoot
-    $recipe=[IO.Path]::Combine($root,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1')
+    $recipe=[IO.Path]::Combine($root,'src/Core/src/Quietly/ci/Get-CiImageArguments.ps1')
     $rids=@('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')
     $committed=[IO.File]::ReadAllText([IO.Path]::Combine($root,'build/ci-images.lock.json'))|ConvertFrom-Json
     $newCase={

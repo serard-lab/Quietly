@@ -5,7 +5,7 @@ facets: performance, qualification
 ---
 # Performance evidence
 
-Definitions and measured scope: [PERFORMANCES.md](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/PERFORMANCES.md). Tooling: [run profiles](../docs/README-run-profiles.md).
+Definitions and measured scope: [PERFORMANCES.md](../src/Core/src/Quietly/PERFORMANCES.md). Tooling: [run profiles](../docs/README-run-profiles.md).
 
 ## Mandatory Core evidence
 

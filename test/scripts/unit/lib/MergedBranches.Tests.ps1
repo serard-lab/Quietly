@@ -19,8 +19,8 @@ BeforeAll {
 
 Describe 'Get-QuietMergedBranchRepository' {
     It 'reads <Repository> from <Url>' -ForEach @(
-        @{Url='https://github.com/FrenchExDev2/QuietCli.PoSh.git';Repository='FrenchExDev2/QuietCli.PoSh'}
-        @{Url='https://github.com/FrenchExDev2/QuietCli.PoSh';Repository='FrenchExDev2/QuietCli.PoSh'}
+        @{Url='https://github.com/FrenchExDev2/Quietly.git';Repository='FrenchExDev2/Quietly'}
+        @{Url='https://github.com/FrenchExDev2/Quietly';Repository='FrenchExDev2/Quietly'}
         @{Url='https://github.com/owner/repo/';Repository='owner/repo'}
         @{Url='git@github.com:owner/repo.git';Repository='owner/repo'}
         @{Url='ssh://git@github.com/owner/re_po-1.git';Repository='owner/re_po-1'}

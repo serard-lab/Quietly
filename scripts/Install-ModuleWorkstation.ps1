@@ -27,5 +27,5 @@ $root = Split-Path $PSScriptRoot -Parent
 $canonical = @(Get-QuietCompanions -WorkspaceRoot $root -Name $Modules -Capability Workstation)
 foreach ($requested in $Modules) {
     $module = $canonical -eq $requested
-    & ((Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "FrenchExDev2.QuietCli.$module.PoSh/scripts/Install-Workstation.ps1")) -CheckOnly:$CheckOnly -Download:$Download -WhatIf:$WhatIfPreference
+    & ((Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath ((Get-QuietModuleName ([string]$module))+'/scripts/Install-Workstation.ps1'))) -CheckOnly:$CheckOnly -Download:$Download -WhatIf:$WhatIfPreference
 }

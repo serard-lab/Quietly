@@ -206,7 +206,7 @@ Describe 'ConvertTo-QuietWslLocalTemplateText' {
         function Get-Header([string]$Name, [string]$Source) {
             @(
                 "# /etc/wsl.conf of the $Name distribution."
-                "# Source: .wsl/local/$Name.wsl.conf in the QuietCli.PoSh checkout, not tracked by Git, created from"
+                "# Source: .wsl/local/$Name.wsl.conf in the Quietly checkout, not tracked by Git, created from"
                 "# $Source by scripts/New-WslTemplate.ps1 and copied whole by scripts/Set-WslConfiguration.ps1."
                 '# Edit the source, not this file: the next run replaces it.'
                 "# A key not set here takes the WSL default. Changes take effect after: wsl --terminate $Name"

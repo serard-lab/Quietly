@@ -45,7 +45,7 @@ $result = ./scripts/Invoke-Quiet.ps1 -Code {
 if ($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or
     !$result.Completeness.Analysis -or $result.Error.Count) { throw 'IncompleteSdkVersion' }
 # The runner imports Core into its own scope. Import it in the caller for delivery commands.
-Import-Module ./src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1
+Import-Module ./src/Core/src/Quietly/Quietly.psd1
 Out-QuietResult $result -AsYaml -MaxItems 5 -MaxOutputBytes 4096
 ```
 

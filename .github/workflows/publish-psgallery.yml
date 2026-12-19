@@ -166,7 +166,7 @@ jobs:
             ./scripts/Invoke-QuietGalleryRelease.ps1 -Operation Prepare -PackageDirectory ./artifacts/gallery -ReleaseTagsJson $env:RELEASE_TAGS -TriggerTag $env:GITHUB_REF_NAME -Revision $env:QUALIFIED_REVISION -RequireReadyToRun
             $plan=[pscustomobject]@{Module='batch';Version=$env:RELEASE_VERSION}
           }elseif($env:PREVIEW_BUILD -eq 'true'){
-            if($env:RELEASE_MODULE -cnotin @('Core','FrenchExDev2.QuietCli.Core.PoSh')){throw 'GeneratedPreviewArtifactRequiresCore'}
+            if($env:RELEASE_MODULE -cnotin @('Core','Quietly')){throw 'GeneratedPreviewArtifactRequiresCore'}
             ./scripts/New-QuietPreviewPackage.ps1 -OutputDirectory ./artifacts/gallery -BuildNumber $env:GITHUB_RUN_NUMBER -Attempt $env:GITHUB_RUN_ATTEMPT -QualifiedRevision $env:QUALIFIED_REVISION -RequireReadyToRun
           }else{
             if([string]::IsNullOrWhiteSpace($env:RELEASE_VERSION)){throw 'ExactReleaseVersionRequired'}
@@ -193,7 +193,7 @@ jobs:
         if: inputs.preview_build == true
         shell: pwsh
         run: |
-          $report=@(pwsh -NoProfile -File ./src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/audit/Probe-GalleryInstall.ps1 -PackageDirectory ./artifacts/gallery -InstallationDirectory ./artifacts/preview-installation)
+          $report=@(pwsh -NoProfile -File ./src/Core/test/Quietly.Tests/audit/Probe-GalleryInstall.ps1 -PackageDirectory ./artifacts/gallery -InstallationDirectory ./artifacts/preview-installation)
           if($LASTEXITCODE){throw 'PreviewInstallationFailed'}
           $plan=Get-Content ./artifacts/gallery/package-set.json -Raw -Encoding utf8|ConvertFrom-Json
           $result=$report[-1]|ConvertFrom-Json
@@ -213,7 +213,7 @@ jobs:
           retention-days: 14
   publish:
     needs: [checkpoint, package]
-    if: ${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == 'FrenchExDev2/QuietCli.PoSh' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/FrenchExDev2.QuietCli.') && needs.checkpoint.result == 'success' && needs.checkpoint.outputs.qualified_sha == github.sha }}
+    if: ${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == 'FrenchExDev2/Quietly' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/Quietly') && needs.checkpoint.result == 'success' && needs.checkpoint.outputs.qualified_sha == github.sha }}
     runs-on: windows-2025
     timeout-minutes: 10
     environment: psgallery

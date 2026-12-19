@@ -24,7 +24,7 @@ default. The business problem: test/profiling/mutation workers must never share 
 a configuration directory with each other or with a developer's real QuietCli configuration — doing so
 would make concurrent test runs corrupt each other's telemetry or make test runs non-reproducible. It
 is imported (not run standalone) by essentially every test-support/worker script under
-`FrenchExDev2.QuietCli.Core.Tests.PoSh` — `ConfigurationDelivery.Tests.ps1`,
+`Quietly.Tests` — `ConfigurationDelivery.Tests.ps1`,
 `Status.RealProbe.ps1`, `Status.ControlledProbe.ps1`, `Profiler.Target.ps1`,
 `tools/Invoke-TelemetryQualification.ps1`, `tools/Telemetry.MutationWorker.ps1`,
 `audit/Probe-GalleryInstall.ps1`, `audit/Probe-PublishedGallery.ps1`, `audit/Invoke-AuditWorker.ps1`
@@ -39,7 +39,7 @@ function Initialize-QuietTestConfiguration {
     param([Parameter(Mandatory)][string]$DatabasePath,[string]$Hosting='Auto',[bool]$Enabled=$true)
     ...
 }
-. (Join-Path $PSScriptRoot '../FrenchExDev2.QuietCli.Core.Tests.PoSh/Configuration.TestSupport.ps1')
+. (Join-Path $PSScriptRoot '../Quietly.Tests/Configuration.TestSupport.ps1')
 ```
 
 This file is itself imported, not invoked with arguments; it defines one function and immediately
@@ -60,9 +60,9 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
 
 ## Dependencies
 
-- imported `../FrenchExDev2.QuietCli.Core.Tests.PoSh/Configuration.TestSupport.ps1` (line 21)
+- imported `../Quietly.Tests/Configuration.TestSupport.ps1` (line 21)
   unconditionally as part of being loaded, which defines `global:Get-QuietTestConfiguration` — a
-  function that reaches into the already-imported `FrenchExDev2.QuietCli.Core.PoSh` module's private
+  function that reaches into the already-imported `Quietly` module's private
   scope (`& $core {Get-QuietConfigurationSnapshot}`) to expose its internal configuration snapshot to
   test assertions. This means imported `TestConfiguration.psm1` has a hard, path-relative dependency
   on a sibling test-support project directory existing one level up from `scripts/` — it is not

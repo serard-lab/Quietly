@@ -27,8 +27,8 @@ pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCredit
 
 ```text
 src/Packer/Packer.slnx
-src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh/
-src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh/
+src/Packer/src/Quietly.Packer/
+src/Packer/test/Quietly.Packer.Tests/
 ```
 
 3. Declare the product in its manifest: `RequiredModules`, and `PrivateData.QuietCli` with the binary, the test module and the publication eligibility. Publication starts disabled.

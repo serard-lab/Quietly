@@ -984,13 +984,13 @@ Describe 'Resolve-QuietScriptsTestEngine' {
     BeforeAll {
         function New-EngineWorkspace([string]$Name, [switch]$NoManifest) {
             $root = [IO.Path]::Combine($TestDrive, $Name)
-            $module = [IO.Path]::Combine($root, 'src', 'Core', 'src', 'FrenchExDev2.QuietCli.Core.PoSh')
+            $module = [IO.Path]::Combine($root, 'src', 'Core', 'src', 'Quietly')
             [void][IO.Directory]::CreateDirectory($module)
             if (!$NoManifest) {
-                [IO.File]::WriteAllText([IO.Path]::Combine($module, 'FrenchExDev2.QuietCli.Core.PoSh.psd1'), "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/E.csproj'; Outputs = @{ 'net10.0' = 'lib/inprocess'; 'net11.0' = 'lib/engine' } }, @{ Project = 'other/O.csproj'; Outputs = @{ 'net11.0' = 'lib/other' } }) } } }`n")
+                [IO.File]::WriteAllText([IO.Path]::Combine($module, 'Quietly.psd1'), "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/E.csproj'; Outputs = @{ 'net10.0' = 'lib/inprocess'; 'net11.0' = 'lib/engine' } }, @{ Project = 'other/O.csproj'; Outputs = @{ 'net11.0' = 'lib/other' } }) } } }`n")
             }
             # The resolver returns the full path, with the platform's separators.
-            [pscustomobject]@{ Root = $root; Manifest = [IO.Path]::Combine($module, 'FrenchExDev2.QuietCli.Core.PoSh.psd1') }
+            [pscustomobject]@{ Root = $root; Manifest = [IO.Path]::Combine($module, 'Quietly.psd1') }
         }
     }
 
@@ -1002,9 +1002,9 @@ Describe 'Resolve-QuietScriptsTestEngine' {
         $engine.Manifest | Should -BeExactly $workspace.Manifest
         $engine.Reason | Should -BeNullOrEmpty
         @($script:checked | Sort-Object -CaseSensitive) | Should -Be @(
-            ($workspace.Root + '|src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine'),
-            ($workspace.Root + '|src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess'),
-            ($workspace.Root + '|src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/other'))
+            ($workspace.Root + '|src/Core/src/Quietly/lib/engine'),
+            ($workspace.Root + '|src/Core/src/Quietly/lib/inprocess'),
+            ($workspace.Root + '|src/Core/src/Quietly/lib/other'))
     }
 
     It 'runs without the engine, and says why, when one build output is stale' {

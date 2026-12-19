@@ -36,11 +36,11 @@ Describe 'Copy-QuietContainerInputs' {
                 'Directory.Build.props', 'Quietly.slnx', '.gitattributes', '.editorconfig', '.gitignore', 'CHANGES.MD',
                 'src/Core/Core.slnx', 'src/Core/Directory.Build.targets', 'src/Core/nuget.config', 'src/Core/other.json',
                 'src/Core/Directory.Build.props', 'src/Core/Legacy.PROPS',
-                'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native/pty.c',
-                'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native/obj/pty.o',
-                'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/transport/frame.bin',
-                'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/test.c',
-                'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Core.psm1')) {
+                'src/Core/src/Quietly/native/pty.c',
+                'src/Core/src/Quietly/native/obj/pty.o',
+                'src/Core/src/Quietly/resources/transport/frame.bin',
+                'src/Core/test/Quietly.Tests/native-tests/test.c',
+                'src/Core/src/Quietly/Core.psm1')) {
                 $null = New-QuietTestFile ([IO.Path]::Combine($root, $file)) ('content of ' + $file)
             }
             $root
@@ -74,9 +74,9 @@ Describe 'Copy-QuietContainerInputs' {
     It 'stages only the native campaign sources with NativeOnly, without build outputs or dotenv' {
         Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -NativeOnly -ContainerRuntime podman -Confirm:$false
         & $script:files $destination | Should -Be @(
-            'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native/pty.c',
-            'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/transport/frame.bin',
-            'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/test.c')
+            'src/Core/src/Quietly/native/pty.c',
+            'src/Core/src/Quietly/resources/transport/frame.bin',
+            'src/Core/test/Quietly.Tests/native-tests/test.c')
         Should -Invoke Get-QuietWorkspaceProjects -ModuleName ContainerInputs -Exactly 0
     }
 

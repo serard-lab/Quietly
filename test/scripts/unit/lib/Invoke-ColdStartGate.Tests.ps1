@@ -115,7 +115,7 @@ Describe 'Cold-start control cache' {
         Mock Split-Path -ModuleName 'Invoke-ColdStartGate' { $script:checkout }
         Invoke-QuietScriptInvokeColdStartGate -CandidateModule $options.CandidateModule -LogLevel Off -SkipAaControl
         $report = Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:checkout,'artifacts','coldstart')) -Filter 'ab-*.json' -File
-        $manifest = [IO.Path]::GetFullPath([IO.Path]::Combine($script:checkout,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1'))
+        $manifest = [IO.Path]::GetFullPath([IO.Path]::Combine($script:checkout,'src/Core/src/Quietly/Quietly.psd1'))
         (Get-Content -LiteralPath $report.FullName -Raw | ConvertFrom-Json).Parameters.BaselineModule | Should -BeExactly $manifest
     }
 

@@ -1,7 +1,7 @@
 #requires -Version 7.6
 <#
 .SYNOPSIS
-Builds a ReadyToRun copy of FrenchExDev2.QuietCli.Core.PoSh for cold-start A/B profiling.
+Builds a ReadyToRun copy of Quietly for cold-start A/B profiling.
 
 .DESCRIPTION
 Copies the compiler policy and the Core module into a separate workspace using the same grouped layout.
@@ -49,7 +49,7 @@ $CandidateRoot=[IO.Path]::GetFullPath($CandidateRoot,$PWD.Path)
 $sourceRoot=[IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path)
 if($CandidateRoot -eq [IO.Path]::GetPathRoot($CandidateRoot) -or $sourceRoot.StartsWith($CandidateRoot.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or $CandidateRoot.StartsWith($sourceRoot.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or $CandidateRoot -eq $sourceRoot){throw 'ReadyToRunCandidateUnsafeDestination'}
 if(Test-Path -LiteralPath $CandidateRoot){throw 'ReadyToRunCandidateDestinationExists: choose a new owned directory.'}
-$moduleName = 'FrenchExDev2.QuietCli.Core.PoSh'
+$moduleName = 'Quietly'
 $sourceModule = Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath $moduleName
 $relativeModule = [IO.Path]::GetRelativePath($sourceRoot,$sourceModule).Replace('\','/')
 $candidateModule = [IO.Path]::Combine($CandidateRoot,$relativeModule)

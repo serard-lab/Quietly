@@ -11,12 +11,13 @@ Guides: [PSGallery](../docs/README-PSGallery.md), [distribution](../docs/README-
 
 | Module | Gallery identity | Published |
 | --- | --- | --- |
-| Core | `FrenchExDev2.QuietCli.Core.PoSh` | yes |
-| Git | `FrenchExDev2.QuietCli.Git.PoSh` | yes |
-| Vagrant | `FrenchExDev2.QuietCli.Vagrant.PoSh` | disabled |
+| Core | `Quietly` | yes |
+| Git | `Quietly.Git` | yes |
+| Vagrant | `Quietly.Vagrant` | disabled |
 | any `.Tests` companion | | never a public target |
 
-- Preserve these identities. Never rename a module to a short QuietCli alias during staging, and never change the identity of an existing Gallery entry.
+- These identities replaced `FrenchExDev2.QuietCli.Core.PoSh` and `FrenchExDev2.QuietCli.Git.PoSh` on 2026-12-19. The former Gallery entries stay published and receive no new version: a published identity is never overwritten or reused.
+- Preserve the current identities. Never rename a module to another alias during staging.
 - Module names come from their `.psm1` and manifests, not from a second catalogue.
 
 ```powershell
@@ -48,7 +49,7 @@ The shared ModulePackage helper checks the literal sibling manifest, its `RootMo
 ## Credentials
 
 - `PSGALLERY_API_KEY` belongs only to the `psgallery` environment secret: see [security](security.md).
-- That environment must allow the `FrenchExDev2.QuietCli.Core.PoSh/v*` and `FrenchExDev2.QuietCli.Git.PoSh/v*` tag namespaces. A configured approval protection still applies.
+- That environment must allow the `Quietly/v*` and `Quietly.Git/v*` tag namespaces. A configured approval protection still applies.
 
 ## Qualifying the packaging
 
@@ -64,6 +65,6 @@ pwsh -NoProfile -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Headless -Path 'i
 ## What a consumer installs
 
 ```powershell
-Install-PSResource -Name FrenchExDev2.QuietCli.Core.PoSh
-Import-Module FrenchExDev2.QuietCli.Core.PoSh
+Install-PSResource -Name Quietly
+Import-Module Quietly
 ```

@@ -74,7 +74,7 @@ function Assert-GitHubCiImagePreparationContext {
     GitHub repository identity.
     #>
     param([bool]$ImagesOnly,[Alias('Event')][string]$processEvent,[string]$Ref,[string]$Repository)
-    if($ImagesOnly -and ($processEvent -cne 'workflow_dispatch' -or $Ref -cne 'refs/heads/develop' -or $Repository -cne 'FrenchExDev2/QuietCli.PoSh')){throw 'CiImagesOnlyRequiresUpstreamDevelopDispatch'}
+    if($ImagesOnly -and ($processEvent -cne 'workflow_dispatch' -or $Ref -cne 'refs/heads/develop' -or $Repository -cne 'FrenchExDev2/Quietly')){throw 'CiImagesOnlyRequiresUpstreamDevelopDispatch'}
 }
 
 function Get-GitHubCiWindowsMatrix {

@@ -117,11 +117,11 @@ Minimum level written to the console log.
 Optional log file.
 
 .EXAMPLE
-./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1' }
+./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\Quietly.psd1' }
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')),
+    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),'src/Core/src/Quietly/Quietly.psd1')),
     [Parameter(Mandatory)][string]$CandidateModule,
     [ValidateNotNullOrEmpty()][string]$BaselineLabel = 'baseline',
     [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'candidate',
@@ -362,7 +362,7 @@ $footprintRows = @(
 )
 
 ''
-"Project: QuietCli.Core.PoSh | Task: cold-start A/B ($($pairs.Count) measured pairs, $Warmup warm-up, seed $Seed)"
+"Project: Quietly | Task: cold-start A/B ($($pairs.Count) measured pairs, $Warmup warm-up, seed $Seed)"
 "Workspace: $((Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent))"
 ''
 "Module footprint: 'On disk' is every file under the module root (every bundled RID, used or not); 'Hosted path' is only the CLR/RID slot this process actually loads, including a selected ReadyToRun child (Auto hosting); 'Package' is the .nupkg size Compress-PSResource would$(if (-not $MeasurePackageSize) { ' (run with -MeasurePackageSize to fill it, shown as - otherwise)' }) publish. Static, not a timing measurement."

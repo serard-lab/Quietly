@@ -80,7 +80,7 @@ Describe 'Commit-Workspace.ps1 on a real repository' {
         & $script:write $fixture $Name "selected content`n"
         $null=Get-QuietFixtureGit $fixture @('add','--',$Name)
         $before=& $script:head $fixture
-        $lock=[IO.Path]::Combine($fixture,'FrenchExDev2.QuietCli.Core.PoSh','resources','dependencies.lock.json')
+        $lock=[IO.Path]::Combine($fixture,'Quietly','resources','dependencies.lock.json')
         $lockHash=(Get-FileHash -LiteralPath $lock).Hash
         & $script:write $fixture $Name "unstaged content`n"
         & $script:write $fixture 'scripts/Unselected.ps1' "# Unfinished, not selected or documented.`n"
@@ -113,11 +113,11 @@ Describe 'Commit-Workspace.ps1 on a real repository' {
         @{Damage='dependency cycle';Expected='WorkspaceProjectDependencyCycle'}
     ) {
         $fixture=& $script:newCase
-        $relative='FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1'
+        $relative='Quietly/Quietly.psd1'
         $manifest=[IO.Path]::Combine($fixture,$relative)
         $good=[IO.File]::ReadAllText($manifest)
         if($Damage -ceq 'missing manifest'){[IO.File]::Delete($manifest)}
-        else{& $script:write $fixture $relative "@{ ModuleVersion='1.0.0';RequiredModules=@('FrenchExDev2.QuietCli.Core.PoSh') }`n"}
+        else{& $script:write $fixture $relative "@{ ModuleVersion='1.0.0';RequiredModules=@('Quietly') }`n"}
         $null=Get-QuietFixtureGit $fixture @('add','--',$relative)
         [IO.File]::WriteAllText($manifest,$good,$script:utf8)
         $before=& $script:head $fixture
@@ -143,7 +143,7 @@ Describe 'Commit-Workspace.ps1 on a real repository' {
 
     It 'refuses a staged function without help under WhatIf even when the working tree documented it, and keeps the index' {
         $fixture=& $script:newCase
-        $relative='FrenchExDev2.QuietCli.Core.PoSh/Undocumented.ps1'
+        $relative='Quietly/Undocumented.ps1'
         $documented="function Get-Fixture {`n    <#`n    .SYNOPSIS`n    Reads an inert fixture.`n    #>`n    param()`n}`n"
         & $script:write $fixture $relative "function Get-Fixture {`n    param()`n}`n"
         $null=Get-QuietFixtureGit $fixture @('add','--all','--')

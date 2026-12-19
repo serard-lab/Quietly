@@ -432,20 +432,20 @@ function Test-QuietCommitFileSniffer {
     # or fixture) $WorkspaceRoot being committed - matches the Measure-ColdStart.ps1 guard idiom.
     $moduleRoot = Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
     foreach($name in @('Core','Git')){
-        $moduleName='FrenchExDev2.QuietCli.'+$name+'.PoSh'
+        $moduleName=Get-QuietModuleName $name
         $expected=[IO.Path]::GetFullPath([IO.Path]::Combine((Resolve-QuietWorkspacePath $moduleRoot $moduleName),($moduleName+'.psm1')))
         foreach($loaded in @(Get-Module $moduleName -All)){
             if($loaded.Path -cne $expected){throw ('CommitLocalModulePathMismatch: '+$moduleName+'; start a fresh session.')}
         }
     }
-    $coreManifest=[IO.Path]::Combine($moduleRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
+    $coreManifest=[IO.Path]::Combine($moduleRoot,'src/Core/src/Quietly/Quietly.psd1')
     # Git's RequiredModules registration resolves Core commands from the process-global scope.
     $savedWhatIf=$WhatIfPreference;$savedConfirm=$ConfirmPreference
     try{
         # In-memory command registration is required even for a read-only preview.
         $WhatIfPreference=$false;$ConfirmPreference='None'
         Import-Module $coreManifest -Scope Global -DisableNameChecking -ErrorAction Stop
-        if (-not (Get-Module FrenchExDev2.QuietCli.Git.PoSh)) { Import-Module ([IO.Path]::Combine($moduleRoot,'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psd1')) -DisableNameChecking -ErrorAction Stop }
+        if (-not (Get-Module Quietly.Git)) { Import-Module ([IO.Path]::Combine($moduleRoot,'src/Git/src/Quietly.Git/Quietly.Git.psd1')) -DisableNameChecking -ErrorAction Stop }
     }finally{$WhatIfPreference=$savedWhatIf;$ConfirmPreference=$savedConfirm}
     $status = quiet -AsObject -WorkingDirectory $WorkspaceRoot git status
     if ($status.Outcome -ne 'Success') {
@@ -511,7 +511,7 @@ function Write-QuietCommitCiPlan {
         $null = Invoke-WorkspaceNative git @('archive','--format=tar',('--output='+$archive),$Revision) $WorkspaceRoot
         # PSMutant-Equivalent: $false -> $true: the snapshot directory is created empty above and a Git archive lists each path once, so no file is there to overwrite.
         [System.Formats.Tar.TarFile]::ExtractToDirectory($archive,$snapshot,$false)
-        $coreName = 'FrenchExDev2.QuietCli.Core.PoSh'
+        $coreName = 'Quietly'
         $sourceCore = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $coreName
         $snapshotCore = Resolve-QuietWorkspacePath -WorkspaceRoot $snapshot -RelativePath $coreName
         $parser = [IO.Path]::Combine($sourceCore,'resources/yaml/YamlDotNet.dll')

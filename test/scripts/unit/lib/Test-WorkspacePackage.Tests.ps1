@@ -9,8 +9,8 @@ BeforeAll {
         Import-Module ([IO.Path]::Combine($library, 'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
     }
     $script:checkout = & $packageModule { Split-Path (Split-Path (Split-Path $ExecutionContext.SessionState.Module.Path -Parent) -Parent) -Parent }
-    $script:core = 'Fake.Core.PoSh'
-    $script:tests = 'Fake.Core.Tests.PoSh'
+    $script:core = 'Fake.Core'
+    $script:tests = 'Fake.Core.Tests'
 
     function Get-Sha([byte[]]$Bytes) { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)) }
     function New-PackageFile([string]$Path, [string]$Text) { [pscustomobject]@{ Path = $Path; Content = [Text.Encoding]::UTF8.GetBytes($Text) } }
@@ -254,9 +254,9 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
         }
 
         It 'refuses a manifest whose module <Case>' -ForEach @(
-            @{ Case = 'is not catalogued'; Module = 'Other.PoSh' }
-            @{ Case = 'differs by case'; Module = 'fake.core.posh' }
-            @{ Case = 'does not match its file name'; Module = 'Fake.Core.Tests.PoSh' }
+            @{ Case = 'is not catalogued'; Module = 'Other' }
+            @{ Case = 'differs by case'; Module = 'fake.core' }
+            @{ Case = 'does not match its file name'; Module = 'Fake.Core.Tests' }
         ) {
             Write-Package $core -EditManifest { param($m) $m.Module = $Module }
             Write-Package $tests
@@ -264,10 +264,10 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
         }
 
         It 'refuses a package named in another case whose manifest declares <Case>' -ForEach @(
-            @{ Case = 'the same lower-case module'; Module = 'fake.core.posh' }
-            @{ Case = 'the catalogued module'; Module = 'Fake.Core.PoSh' }
+            @{ Case = 'the same lower-case module'; Module = 'fake.core' }
+            @{ Case = 'the catalogued module'; Module = 'Fake.Core' }
         ) {
-            Write-Package 'fake.core.posh' -Files (Get-DefaultFiles $core) -EditManifest { param($m) $m.Module = $Module }
+            Write-Package 'fake.core' -Files (Get-DefaultFiles $core) -EditManifest { param($m) $m.Module = $Module }
             Write-Package $tests
             { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'UnexpectedPackageModule'
         }
@@ -451,7 +451,7 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
 
         It 'refuses an entry outside its module folder <Case>' -ForEach @(
             @{ Case = 'in another module'; Name = "$tests/$core.psd1" }
-            @{ Case = 'differing by case'; Name = "fake.core.posh/$core.psd1" }
+            @{ Case = 'differing by case'; Name = "fake.core/$core.psd1" }
             @{ Case = 'without separator'; Name = "$core$core.psd1" }
         ) {
             Write-Package $core -EditEntries { param($entries) $entries[0].Name = $Name; $entries }
@@ -548,9 +548,9 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
         }
 
         It 'writes no file of a replaced entry that is <Case>' -ForEach @(
-            @{ Case = 'outside the module folder'; Index = 0; Name = 'Fake.Core.PoSh_Fake.Core.PoSh.psd1'; Content = $null; Unwritten = 'Fake.Core.PoSh_Fake.Core.PoSh.psd1' }
-            @{ Case = 'undeclared'; Index = 2; Name = 'Fake.Core.PoSh/lib/other.dll'; Content = $null; Unwritten = 'Fake.Core.PoSh/lib/other.dll' }
-            @{ Case = 'resized'; Index = 2; Name = $null; Content = 301; Unwritten = 'Fake.Core.PoSh/lib/engine.dll' }
+            @{ Case = 'outside the module folder'; Index = 0; Name = 'Fake.Core_Fake.Core.psd1'; Content = $null; Unwritten = 'Fake.Core_Fake.Core.psd1' }
+            @{ Case = 'undeclared'; Index = 2; Name = 'Fake.Core/lib/other.dll'; Content = $null; Unwritten = 'Fake.Core/lib/other.dll' }
+            @{ Case = 'resized'; Index = 2; Name = $null; Content = 301; Unwritten = 'Fake.Core/lib/engine.dll' }
         ) {
             $script:swapCase = @{ Index = $Index; Name = $Name; Content = $Content }
             $script:swap = {

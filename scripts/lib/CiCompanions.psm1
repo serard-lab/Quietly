@@ -111,7 +111,7 @@ function Read-QuietCiCompanions {
         $entry=$document['suites'][$name]
         if($entry -isnot [Collections.IDictionary]){throw 'CiSuiteDeclarationInvalid'}
         foreach($key in $entry.Keys){if($key -cnotin @('test_project','command','requires','core_evidence','qualification')){throw ('CiSuiteFieldUnknown: '+$key)}}
-        if($entry['test_project'] -cnotmatch '\AFrenchExDev2\.QuietCli\.[A-Za-z0-9.]+\.Tests\.PoSh\z' -or $entry['command'] -cnotmatch '\AInvoke-Quiet[A-Za-z0-9]+Tests\z' -or $entry['requires'] -isnot [Collections.IList] -or !$entry['requires'].Count -or $entry['core_evidence'] -isnot [bool]){throw 'CiSuiteDeclarationInvalid'}
+        if($entry['test_project'] -cnotmatch '\AQuietly(?:\.[A-Za-z0-9.]+)?\.Tests\z' -or $entry['command'] -cnotmatch '\AInvoke-Quiet[A-Za-z0-9]+Tests\z' -or $entry['requires'] -isnot [Collections.IList] -or !$entry['requires'].Count -or $entry['core_evidence'] -isnot [bool]){throw 'CiSuiteDeclarationInvalid'}
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
         $manifestPath=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath ($entry['test_project']+'/'+$entry['test_project']+'.psd1')
         if(!(Test-Path -LiteralPath $manifestPath -PathType Leaf) -or (Get-Item -LiteralPath $manifestPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw ('CiSuiteTestProjectMissing: '+$name)}
@@ -353,7 +353,7 @@ function Assert-QuietCiCompanionImages {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)]$Configuration)
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
     foreach($companion in $Configuration.Companions.Values){
-        $moduleRoot=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath ('FrenchExDev2.QuietCli.'+$companion.Name+'.PoSh')
+        $moduleRoot=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath (Get-QuietModuleName $companion.Name)
         $contract=[IO.File]::Exists([IO.Path]::Combine($moduleRoot,'ci','Get-CiImageArguments.ps1'))
         $containerFiles=[string[]]@(if([IO.Directory]::Exists($moduleRoot)){
             # PSMutant-Equivalent: '*' -> '': Directory.EnumerateFiles normalizes the empty search pattern to * and returns all files in both cases.

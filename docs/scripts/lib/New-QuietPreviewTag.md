@@ -30,7 +30,7 @@ With PushTag, atomically push existing local annotated release tags, for example
 ./scripts/New-QuietPreviewTag.ps1 -Module Git -Version 0.3.0 -Preview 4 -NoPush
 ./scripts/New-QuietPreviewTag.ps1 -Module Git -Version 0.3.0-preview4 -NoCommit
 ./scripts/New-QuietPreviewTag.ps1 -Module Git -Version 0.3.0 -NextPreview -NoCommit
-./scripts/New-QuietPreviewTag.ps1 -PushTag FrenchExDev2.QuietCli.Core.PoSh/v0.3.0-preview1,FrenchExDev2.QuietCli.Git.PoSh/v0.3.0-preview1 -WhatIf
+./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.3.0-preview1,Quietly.Git/v0.3.0-preview1 -WhatIf
 ```
 
 ## Parameters and discovery

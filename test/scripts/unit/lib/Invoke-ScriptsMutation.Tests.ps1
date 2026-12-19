@@ -707,7 +707,7 @@ function Invoke-PSMutation {
         $call[0].Pester | Should -BeTrue
         [IO.Directory]::Exists($script:request.TempDirectory) | Should -BeTrue
         $state = & $script:readState
-        $state.Status.Project | Should -BeExactly 'FrenchExDev2.QuietCli.Scripts.Mutation'
+        $state.Status.Project | Should -BeExactly 'Quietly.Scripts.Mutation'
         $state.Status.Task | Should -BeExactly 'Mutation scripts (Sign, Twin)'
         $state.Status.Workspace | Should -BeExactly $script:request.WorkspaceRoot
         $state.Status.ProjectDirectory | Should -BeExactly ([IO.Path]::Combine($script:request.WorkspaceRoot, 'scripts'))

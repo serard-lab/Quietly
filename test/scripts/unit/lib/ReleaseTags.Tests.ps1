@@ -11,8 +11,8 @@ BeforeAll {
     $manifestPath = [IO.Path]::Combine($TestDrive,'module.psd1')
     $script:commitA = 'a' * 40
     $script:commitB = 'b' * 40
-    $script:core = 'FrenchExDev2.QuietCli.Core.PoSh'
-    $script:gitModule = 'FrenchExDev2.QuietCli.Git.PoSh'
+    $script:core = 'Quietly'
+    $script:gitModule = 'Quietly.Git'
     # Strict Git double: it accepts only the exact argument vectors the library is expected to send.
     $script:git = {
         param([string[]]$Arguments)
@@ -203,7 +203,7 @@ Describe 'Get-QuietReleaseManifestText' {
 }
 
 Describe 'Get-QuietNextPreviewNumber' {
-    BeforeAll { $module = 'FrenchExDev2.QuietCli.Core.PoSh' }
+    BeforeAll { $module = 'Quietly.Git' }
 
     It 'starts at one without matching tags' {
         Get-QuietNextPreviewNumber -Module $module -Version 1.2.3 | Should -Be 1
@@ -218,16 +218,16 @@ Describe 'Get-QuietNextPreviewNumber' {
     }
 
     It 'ignores <Case>' -ForEach @(
-        @{ Case = 'another package sharing the prefix'; Tag = 'FrenchExDev2.QuietCli.Core.PoShX/v1.2.3-preview7' }
-        @{ Case = 'another package ending with the name'; Tag = 'Other.FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview7' }
-        @{ Case = 'an unescaped dot match'; Tag = 'FrenchExDev2xQuietCli.Core.PoSh/v1.2.3-preview7' }
-        @{ Case = 'another base version'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.30-preview7' }
-        @{ Case = 'a zero preview'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview0' }
-        @{ Case = 'a leading zero'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview07' }
-        @{ Case = 'a dotted label'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview.7' }
-        @{ Case = 'another case'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-Preview7' }
-        @{ Case = 'trailing content'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview7^{}' }
-        @{ Case = 'a ref prefix in another case'; Tag = 'Refs/Tags/FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview7' }
+        @{ Case = 'another package sharing the prefix'; Tag = 'Quietly.GitX/v1.2.3-preview7' }
+        @{ Case = 'another package ending with the name'; Tag = 'Other.Quietly.Git/v1.2.3-preview7' }
+        @{ Case = 'an unescaped dot match'; Tag = 'QuietlyxGit/v1.2.3-preview7' }
+        @{ Case = 'another base version'; Tag = 'Quietly.Git/v1.2.30-preview7' }
+        @{ Case = 'a zero preview'; Tag = 'Quietly.Git/v1.2.3-preview0' }
+        @{ Case = 'a leading zero'; Tag = 'Quietly.Git/v1.2.3-preview07' }
+        @{ Case = 'a dotted label'; Tag = 'Quietly.Git/v1.2.3-preview.7' }
+        @{ Case = 'another case'; Tag = 'Quietly.Git/v1.2.3-Preview7' }
+        @{ Case = 'trailing content'; Tag = 'Quietly.Git/v1.2.3-preview7^{}' }
+        @{ Case = 'a ref prefix in another case'; Tag = 'Refs/Tags/Quietly.Git/v1.2.3-preview7' }
     ) {
         Get-QuietNextPreviewNumber -Module $module -Version 1.2.3 -Tags @($Tag) | Should -Be 1
     }
@@ -365,8 +365,8 @@ Describe 'Release tag Git operations' {
         }
 
         It 'accepts a tag that the remote holds <Case> only' -ForEach @(
-            @{ Case = 'in another case'; Name = 'FrenchExDev2.QuietCli.Core.PoSh/V1.2.3'; Prefix = 'refs/tags/' }
-            @{ Case = 'under a prefix of another case'; Name = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3'; Prefix = 'Refs/Tags/' }
+            @{ Case = 'in another case'; Name = 'Quietly/V1.2.3'; Prefix = 'refs/tags/' }
+            @{ Case = 'under a prefix of another case'; Name = 'Quietly/v1.2.3'; Prefix = 'Refs/Tags/' }
         ) {
             $world.Remote.Add($Name)
             $world.RemotePrefix = $Prefix
@@ -451,8 +451,8 @@ Describe 'Release tag Git operations' {
 
 Describe 'Release selection and orchestration' {
     BeforeAll {
-        $script:core = 'FrenchExDev2.QuietCli.Core.PoSh'
-        $script:gitModule = 'FrenchExDev2.QuietCli.Git.PoSh'
+        $script:core = 'Quietly'
+        $script:gitModule = 'Quietly.Git'
         function New-ReleaseTagsWorkspace([string]$CoreVersion = '1.2.3', [string]$GitVersion = '1.2.3') {
             $root = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
             $script:targets = foreach ($entry in @(@($core, 'Core', $CoreVersion), @($gitModule, 'Git', $GitVersion))) {
@@ -533,7 +533,7 @@ Describe 'Release selection and orchestration' {
             @{ Case = 'an explicit preview with a full version'; Arguments = @{ Version = '1.3.0-beta1'; PreviewSpecified = $true; Preview = 2 }; Expected = 'ReleasePreviewVersionConflict' }
             @{ Case = 'a zero preview'; Arguments = @{ Version = '1.3.0'; PreviewSpecified = $true; Preview = 0 }; Expected = 'ReleasePreviewNumberInvalid' }
             @{ Case = 'an explicit and an automatic preview'; Arguments = @{ Version = '1.3.0'; NextPreview = $true; PreviewSpecified = $true; Preview = 3 }; Expected = 'ReleasePreviewSelectionConflict' }
-            @{ Case = 'an existing tag'; Arguments = @{ Version = '1.3.0'; KnownTags = @(('0' * 40) + "`trefs/tags/FrenchExDev2.QuietCli.Core.PoSh/v1.3.0") }; Expected = 'ReleaseTagAlreadyExists: FrenchExDev2.QuietCli.Core.PoSh/v1.3.0' }
+            @{ Case = 'an existing tag'; Arguments = @{ Version = '1.3.0'; KnownTags = @(('0' * 40) + "`trefs/tags/Quietly/v1.3.0") }; Expected = 'ReleaseTagAlreadyExists: Quietly/v1.3.0' }
             @{ Case = 'NoCommit with an uncommitted version'; Arguments = @{ Version = '1.3.0'; NoCommit = $true }; Expected = 'ReleaseNoCommitRequiresCommittedVersions' }
         ) {
             $root = New-ReleaseTagsWorkspace
@@ -669,9 +669,9 @@ Describe 'Release selection and orchestration' {
         }
 
         It 'describes the <Mode> action in the preview' -ForEach @(
-            @{ Mode = 'commit'; CoreVersion = '1.2.2'; Switches = @{} ; Action = 'Commit version edits for FrenchExDev2.QuietCli.Core.PoSh/v1.2.3, FrenchExDev2.QuietCli.Git.PoSh/v1.2.3 on feature/release; tags follow the merge into develop' }
-            @{ Mode = 'tag and push'; CoreVersion = '1.2.3'; Switches = @{}; Action = 'Tag FrenchExDev2.QuietCli.Core.PoSh/v1.2.3, FrenchExDev2.QuietCli.Git.PoSh/v1.2.3; push=True' }
-            @{ Mode = 'local tag'; CoreVersion = '1.2.3'; Switches = @{ NoPush = $true }; Action = 'Tag FrenchExDev2.QuietCli.Core.PoSh/v1.2.3, FrenchExDev2.QuietCli.Git.PoSh/v1.2.3; push=False' }
+            @{ Mode = 'commit'; CoreVersion = '1.2.2'; Switches = @{} ; Action = 'Commit version edits for Quietly/v1.2.3, Quietly.Git/v1.2.3 on feature/release; tags follow the merge into develop' }
+            @{ Mode = 'tag and push'; CoreVersion = '1.2.3'; Switches = @{}; Action = 'Tag Quietly/v1.2.3, Quietly.Git/v1.2.3; push=True' }
+            @{ Mode = 'local tag'; CoreVersion = '1.2.3'; Switches = @{ NoPush = $true }; Action = 'Tag Quietly/v1.2.3, Quietly.Git/v1.2.3; push=False' }
         ) {
             $root = New-ReleaseTagsWorkspace -CoreVersion $CoreVersion -GitVersion $CoreVersion
             $switches = $Switches

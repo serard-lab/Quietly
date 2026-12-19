@@ -6,7 +6,7 @@ BeforeAll {
     Import-QuietTestLibrary -Name GitHubCi
     $root=Get-QuietTestWorkspaceRoot
     # The pinned YAML parser shipped with Core.
-    $null=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','resources','yaml','YamlDotNet.dll'))
+    $null=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src','Core','src','Quietly','resources','yaml','YamlDotNet.dll'))
     $text=[IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows','ci.yml'),[Text.Encoding]::UTF8)
     $workflow=[YamlDotNet.Serialization.DeserializerBuilder]::new().Build().Deserialize($text)
     $lock=Get-Content -LiteralPath ([IO.Path]::Combine($root,'build','powershell-hosts.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json

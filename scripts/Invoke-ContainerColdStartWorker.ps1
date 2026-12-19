@@ -53,7 +53,7 @@ $ErrorActionPreference = 'Stop'; Import-Module ([IO.Path]::Combine($PSScriptRoot
 $WorkspaceRoot = [IO.Path]::GetFullPath($WorkspaceRoot, $PWD.Path)
 $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot
 $owner = [guid]::NewGuid().ToString('N'); $name = 'quietcli2-coldstart-' + $owner.Substring(0, 12)
-$moduleName = 'FrenchExDev2.QuietCli.Core.PoSh'
+$moduleName = 'Quietly'
 $baselineRoot = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleName
 $baselineRelative = [IO.Path]::GetRelativePath($WorkspaceRoot, $baselineRoot).Replace('\', '/')
 $state = @{ Project = $moduleName; Task = 'ReadyToRun cold-start report'; Workspace = $WorkspaceRoot; ProjectDirectory = $baselineRoot; Platform = $Platform; State = 'Preparing'; StartedUtc = [DateTimeOffset]::UtcNow.ToString('o'); ProcessId = $PID; ContainerId = $name; Passed = $null; Failed = $null; Case = 'Staging baseline and candidate modules'; FinishedUtc = $null; Error = $null; Image = $Image; Owner = $owner }

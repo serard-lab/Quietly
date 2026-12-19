@@ -25,10 +25,62 @@ BeforeAll {
     }
 }
 
+Describe 'Get-QuietModuleName' {
+    It 'names the <Label> <Expected>' -ForEach @(
+        @{Label='Core module';Group='Core';Test=$false;Expected='Quietly'}
+        @{Label='Core test companion';Group='Core';Test=$true;Expected='Quietly.Tests'}
+        @{Label='Git module';Group='Git';Test=$false;Expected='Quietly.Git'}
+        @{Label='Git test companion';Group='Git';Test=$true;Expected='Quietly.Git.Tests'}
+        @{Label='group that differs from Core by case';Group='core';Test=$false;Expected='Quietly.core'}
+    ) {
+        Get-QuietModuleName -Group $Group -Test:$Test|Should -BeExactly $Expected
+    }
+}
+
+Describe 'ConvertFrom-QuietModuleName' {
+    It 'reads <Name> as the group <Group>' -ForEach @(
+        @{Name='Quietly';Group='Core';IsTest=$false}
+        @{Name='Quietly.Tests';Group='Core';IsTest=$true}
+        @{Name='Quietly.Git';Group='Git';IsTest=$false}
+        @{Name='Quietly.Git.Tests';Group='Git';IsTest=$true}
+        @{Name='Quietly.Tests.Tests';Group='Tests';IsTest=$true}
+        @{Name='Quietly.Alpha.Beta';Group='Alpha.Beta';IsTest=$false}
+        @{Name='Quietly.Git.tests';Group='Git.tests';IsTest=$false}
+    ) {
+        $identity=ConvertFrom-QuietModuleName -Name $Name
+        $identity.Group|Should -BeExactly $Group
+        $identity.IsTest|Should -BeExactly $IsTest
+    }
+
+    It 'returns nothing for <Label>' -ForEach @(
+        @{Label='an empty name';Name=''}
+        @{Label='a lower-case name';Name='quietly'}
+        @{Label='an upper-case name';Name='QUIETLY.Git'}
+        @{Label='a name with a prefix';Name='My.Quietly'}
+        @{Label='a longer first word';Name='Quietlyx'}
+        @{Label='a trailing dot';Name='Quietly.'}
+        @{Label='a lower-case group';Name='Quietly.git'}
+        @{Label='the root solution file';Name='Quietly.slnx'}
+        @{Label='another separator';Name='Quietly-Git'}
+        @{Label='a trailing line feed';Name="Quietly.Git`n"}
+        @{Label='a foreign test companion';Name='Other.Tests'}
+    ) {
+        ConvertFrom-QuietModuleName -Name $Name|Should -BeNullOrEmpty
+    }
+
+    It 'reads back the name of <Group>' -ForEach @(@{Group='Core'},@{Group='Git'},@{Group='Vagrant'}) {
+        foreach($test in $false,$true){
+            $identity=ConvertFrom-QuietModuleName -Name (Get-QuietModuleName -Group $Group -Test:$test)
+            $identity.Group|Should -BeExactly $Group
+            $identity.IsTest|Should -BeExactly $test
+        }
+    }
+}
+
 Describe 'Resolve-QuietWorkspacePath' {
     BeforeEach {
         $root=& $script:newRoot
-        $core='FrenchExDev2.QuietCli.Core.PoSh'
+        $core='Quietly'
     }
 
     It 'rejects <Label>' -ForEach @(
@@ -46,10 +98,10 @@ Describe 'Resolve-QuietWorkspacePath' {
 
     It 'resolves a module in its conventional group' {
         & $script:mkdir $root "src/Core/src/$core"
-        & $script:mkdir $root 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        & $script:mkdir $root 'src/Core/test/Quietly.Tests'
         Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $core|Should -BeExactly ([IO.Path]::Combine($root,'src','Core','src',$core))
         Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "$core/lib/engine"|Should -BeExactly ([IO.Path]::Combine($root,'src','Core','src',$core,'lib/engine'))
-        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath 'FrenchExDev2.QuietCli.Core.Tests.PoSh\run.ps1'|Should -BeExactly ([IO.Path]::Combine($root,'src','Core','test','FrenchExDev2.QuietCli.Core.Tests.PoSh','run.ps1'))
+        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath 'Quietly.Tests\run.ps1'|Should -BeExactly ([IO.Path]::Combine($root,'src','Core','test','Quietly.Tests','run.ps1'))
     }
 
     It 'finds a module declared in another solution group' {
@@ -92,18 +144,21 @@ Describe 'Resolve-QuietWorkspacePath' {
     }
 
     It 'maps only a grouped path written in the exact case of the layout (<Relative>)' -ForEach @(
-        @{Relative='SRC/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
-        @{Relative='src/core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
-        @{Relative='src/Core/SRC/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
-        @{Relative='src/Core/Test/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
+        @{Relative='SRC/Core/src/Quietly/README.md'}
+        @{Relative='src/core/src/Quietly/README.md'}
+        @{Relative='src/Core/SRC/Quietly/README.md'}
+        @{Relative='src/Core/Test/Quietly/README.md'}
     ) {
         & $script:mkdir $root $core
         Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $Relative|Should -BeExactly ([IO.Path]::Combine($root,$Relative))
     }
 
     It 'takes only an identity written in its exact case for a module (<Relative>)' -ForEach @(
-        @{Relative='frenchexdev2.quietcli.core.posh/x'}
-        @{Relative='FrenchExDev2.QuietCli.Core.posh/x'}
+        @{Relative='quietly/x'}
+        @{Relative='QUIETLY/x'}
+        @{Relative='quietly.Git/x'}
+        @{Relative='QUIETLY.Git.Tests/x'}
+        @{Relative='Quietly.git/x'}
     ) {
         Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $Relative|Should -BeExactly ([IO.Path]::Combine($root,$Relative))
     }
@@ -136,14 +191,14 @@ Describe 'Resolve-QuietWorkspacePath' {
     }
 
     It 'returns the conventional location of a module that does not exist yet' {
-        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath 'FrenchExDev2.QuietCli.New.Tests.PoSh/x'|Should -BeExactly ([IO.Path]::Combine($root,'src','New','test','FrenchExDev2.QuietCli.New.Tests.PoSh','x'))
+        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath 'Quietly.New.Tests/x'|Should -BeExactly ([IO.Path]::Combine($root,'src','New','test','Quietly.New.Tests','x'))
     }
 }
 
 Describe 'Move-QuietWorkspaceProjects' {
     BeforeEach {
         $root=& $script:newRoot
-        $name='FrenchExDev2.QuietCli.Box.PoSh'
+        $name='Quietly.Box'
         $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ Tests = 'x' } } }"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,'README.md')) "[guide](../docs/guide.md#top) see ./$name/x"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'docs','guide.md')) "[box](../$name/README.md) and tag $name/v1.0.0`n"
@@ -211,7 +266,7 @@ Describe 'Move-QuietWorkspaceProjects' {
     }
 
     It 'routes a test companion into the test directory of its group' {
-        $tests='FrenchExDev2.QuietCli.Box.Tests.PoSh'
+        $tests='Quietly.Box.Tests'
         $null=New-QuietTestFile ([IO.Path]::Combine($root,$tests,"$tests.psd1")) "@{ PrivateData = @{ QuietCli = @{ } } }"
         $script:projects+=[pscustomobject]@{Name=$tests;Path=$tests;Directory=[IO.Path]::Combine($root,$tests);SolutionGroup='Box';IsTest=$true}
         $result=@(Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false)
@@ -301,8 +356,8 @@ Describe 'Move-QuietWorkspaceProjects' {
 Describe 'Repair-QuietWorkspaceReferences' {
     BeforeEach {
         $root=& $script:newRoot
-        $name='FrenchExDev2.QuietCli.Box.PoSh'
-        $tests='FrenchExDev2.QuietCli.Box.Tests.PoSh'
+        $name='Quietly.Box'
+        $tests='Quietly.Box.Tests'
         $script:projects=@(
             [pscustomobject]@{Name=$name;Path="src/Box/src/$name";Directory=[IO.Path]::Combine($root,'src','Box','src',$name);SolutionGroup='Box';IsTest=$false}
             [pscustomobject]@{Name=$tests;Path="src/Box/test/$tests";Directory=[IO.Path]::Combine($root,'src','Box','test',$tests);SolutionGroup='Box';IsTest=$true}
@@ -318,7 +373,7 @@ Describe 'Repair-QuietWorkspaceReferences' {
             "`$a=[IO.Path]::Combine(`$WorkspaceRoot,'$name')"
             '$b=[IO.Path]::Combine($root,$moduleName)'
             '$c=[IO.Path]::Combine($root,$moduleName,"x")'
-            '$d=[IO.Path]::Combine($root,"FrenchExDev2.QuietCli.Other.PoSh/x")'
+            '$d=[IO.Path]::Combine($root,"Quietly.Other/x")'
         ) -join "`n")
         Repair-QuietWorkspaceReferences -WorkspaceRoot $root -Confirm:$false
         & $script:read $path|Should -BeExactly (@(
@@ -328,7 +383,7 @@ Describe 'Repair-QuietWorkspaceReferences' {
             "`$a=[IO.Path]::Combine(`$WorkspaceRoot,'src/Box/src/$name')"
             '$b=(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $moduleName)'
             '$c=[IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $moduleName),"x")'
-            '$d=(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "FrenchExDev2.QuietCli.Other.PoSh/x")'
+            '$d=(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "Quietly.Other/x")'
         ) -join "`n")
     }
 

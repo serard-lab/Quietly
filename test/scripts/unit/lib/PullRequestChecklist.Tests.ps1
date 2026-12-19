@@ -44,7 +44,7 @@ Describe 'Expandable companion task list' {
     It 'reserves the exact target names and renders each shared effect with its link' {
         $config=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};scripts=@{Name='scripts';Mutation=$false}}}
         $lines=(Expand-QuietPullRequestTemplate -Template $template -Configuration $config).Split("`n")
-        $url='https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md'
+        $url='https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md'
         ($lines -cmatch 'ci:script-mutation-no-input-cache ')|Should -BeExactly "- [ ] **Scripts** — [Refresh mutation cache]($url#refresh-the-script-mutation-cache) <!-- ci:script-mutation-no-input-cache -->"
         ($lines -cmatch 'ci:readytorun ')|Should -BeExactly "- [ ] **Core** — [ReadyToRun comparison]($url#readytorun-performance) <!-- ci:readytorun -->"
         ($lines -cmatch 'ci:preview ')|Should -BeExactly "- [ ] **Core** — [PowerShell Preview]($url#powershell-preview) <!-- ci:preview -->"
@@ -99,7 +99,7 @@ Describe 'Expandable companion task list' {
         $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
         $rows=@($expanded -split "`n"|Where-Object {$_ -cmatch 'ci:script-tests-workers-'})
         $rows.Count|Should -Be 5
-        $rows[0]|Should -BeExactly '- [ ] **Scripts** — [Tests, 1 worker](https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md#script-test-workers) <!-- ci:script-tests-workers-1 -->'
+        $rows[0]|Should -BeExactly '- [ ] **Scripts** — [Tests, 1 worker](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#script-test-workers) <!-- ci:script-tests-workers-1 -->'
         $rows[1]|Should -Match '\*\*Scripts\*\* — \[Tests, 3 workers\]'
         $body=New-QuietPullRequestBody -Body 'Description' -Template $expanded -CiOption @('script-tests-workers-11','script-tests-workers-1')
         (Read-QuietPullRequestChecklist $body).Selected|Should -BeExactly @('script-tests-workers-1','script-tests-workers-11')
@@ -165,7 +165,7 @@ Describe 'Expandable companion task list' {
 
     It 'pins only the managed guide links and sends script mutation to its own section' {
         $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true}}}
-        $canonical='https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md'
+        $canonical='https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md'
         $guide='https://github.com/example/quiet/blob/'+('a'*40)+'/docs/README-pull-request-ci.md'
         $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
         $text="See [current guide]($canonical#companion-mutation).`r`nChoose a check.`rReview the results."

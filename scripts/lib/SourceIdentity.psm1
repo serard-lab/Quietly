@@ -116,11 +116,11 @@ function Get-QuietBinaryInputs {
     }
     $files=foreach($root in $roots){foreach($file in Get-QuietSourceFiles $root){$file.Path=[IO.Path]::GetRelativePath($WorkspaceRoot,((Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $file.Path))).Replace('\','/');$file}}
     $sdk=[IO.Path]::Combine($WorkspaceRoot,'global.json')
-    $spec=Resolve-QuietWorkspacePath $WorkspaceRoot 'FrenchExDev2.QuietCli.Core.PoSh/protocol.json'
+    $spec=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly/protocol.json'
     $packages=[IO.Path]::Combine($WorkspaceRoot,'Directory.Packages.props')
     @($files)+@([pscustomobject]@{Path='global.json';Bytes=(Get-Item $sdk).Length;SHA256=(Get-FileHash $sdk -Algorithm SHA256).Hash})
     if(@($visited|Where-Object {[IO.Path]::GetFileName($_) -ceq 'QuietCli.Engine.csproj'}).Count){
-        [pscustomobject]@{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/protocol.json';Bytes=(Get-Item $spec).Length;SHA256=(Get-FileHash $spec -Algorithm SHA256).Hash}
+        [pscustomobject]@{Path='src/Core/src/Quietly/protocol.json';Bytes=(Get-Item $spec).Length;SHA256=(Get-FileHash $spec -Algorithm SHA256).Hash}
     }
     $packageText=[IO.File]::ReadAllText($packages,[Text.Encoding]::UTF8)
     if($packageText -match '<!DOCTYPE'){throw 'BinaryInputDtdRejected'}
@@ -246,21 +246,21 @@ function Get-QuietWorkspaceIdentity {
     }
     $projects=@(foreach($child in $children){$files=@(Get-QuietSourceFiles $child.Directory|Where-Object {$null -eq $allowedFiles -or $allowedFiles.Contains($child.Path+'/'+$_.Path)});@{Name=$child.Name;Path=$child.Path;SourceSHA256=(Get-QuietManifestDigest $files);Files=$files}})
     $rootFiles=@(Get-QuietSourceFiles $WorkspaceRoot|Where-Object {$null -eq $allowedFiles -or $allowedFiles.Contains($_.Path)})
-    $repository=@{Name='FrenchExDev2.QuietCli.PoSh';Revision=$revision;Tree=$tree;Remote=$remote;Dirty=$dirty;SourceSHA256=(Get-QuietManifestDigest $rootFiles);Files=$rootFiles}
+    $repository=@{Name='Quietly';Revision=$revision;Tree=$tree;Remote=$remote;Dirty=$dirty;SourceSHA256=(Get-QuietManifestDigest $rootFiles);Files=$rootFiles}
     $binaries=@()
     if($IncludeBinaries){
         $selectedModules=@(Get-QuietWorkspaceBuildSelection $WorkspaceRoot -Suite $Suite)
         foreach($distribution in Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $selectedModules){$binaries+=Test-QuietBuildManifest $WorkspaceRoot $distribution.Output}
     }
     if($IncludeBinaries){foreach($rid in (Get-QuietRuntimeTargets $WorkspaceRoot).Rid){
-        $output='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$rid
+        $output='src/Core/src/Quietly/lib/engine/'+$rid
         if(Test-Path -LiteralPath ((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $output))){$binaries+=Test-QuietBuildManifest $WorkspaceRoot $output}
     }}
     if($IncludeBinaries){
-        $portable=Test-QuietBuildManifest $WorkspaceRoot 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess'
+        $portable=Test-QuietBuildManifest $WorkspaceRoot 'src/Core/src/Quietly/lib/inprocess'
         foreach($rid in @($(if($portable.PSObject.Properties['ReadyToRunTargets']){$portable.ReadyToRunTargets}))) {
             if($rid -notin (Get-QuietRuntimeTargets $WorkspaceRoot).Rid){throw 'ReadyToRunTargetInvalid'}
-            $binaries+=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/'+$rid)
+            $binaries+=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/inprocess/'+$rid)
         }
     }
     $originPath=[IO.Path]::Combine($WorkspaceRoot,'transport-origin.json')

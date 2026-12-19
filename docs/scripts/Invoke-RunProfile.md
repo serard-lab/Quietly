@@ -26,7 +26,7 @@ Also supports `-WhatIf`/`-Confirm` via `SupportsShouldProcess` (line 45) — run
 
 Example (from its own `.EXAMPLE`, line 42):
 ```powershell
-./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1' }
+./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\Quietly.psd1' }
 ```
 
 ## Dependencies

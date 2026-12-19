@@ -8,7 +8,7 @@ BeforeAll {
     $null=Import-QuietTestLibrary -Name 'Common'
     $script:root=Get-QuietTestWorkspaceRoot
     $script:targets=@(Get-QuietRuntimeTargets $script:root)
-    [xml]$project=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','engine','QuietCli.Engine.csproj'))
+    [xml]$project=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','src','Quietly','engine','QuietCli.Engine.csproj'))
     $script:runtimePins=@($project.SelectNodes('//RuntimeFrameworkVersion')|Where-Object {$_.GetAttribute('Condition') -match 'net11\.0'}|ForEach-Object InnerText)
 }
 
@@ -21,7 +21,7 @@ Describe 'Embedded engine distributions' {
         @{Rid='win-x64'},@{Rid='win-arm64'},@{Rid='linux-x64'},@{Rid='linux-arm64'},@{Rid='linux-musl-x64'},@{Rid='linux-musl-arm64'}
     ) {
         $target=$script:targets|Where-Object Rid -CEQ $Rid
-        $output='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$Rid
+        $output='src/Core/src/Quietly/lib/engine/'+$Rid
         $manifest=Test-QuietBuildManifest $script:root $output
         $manifest.RuntimeIdentifier|Should -BeExactly $Rid
         $manifest.PlatformTarget|Should -BeExactly $target.PlatformTarget

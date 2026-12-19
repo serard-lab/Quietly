@@ -49,7 +49,7 @@ already invoke it; it does not need to be run separately in those paths.
 
 ## Dependencies
 
-- Reads `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json` directly (no dot-sourced
+- Reads `src/Core/src/Quietly/resources/dependencies.lock.json` directly (no dot-sourced
   helper) — `SchemaVersion`/`Packages`/`Files` are consumed with the same shape `ResourceVerifier.cs`
   expects, but this script does not call into `Update-QuietDependencies.ps1` or share code with it; the
   two scripts independently agree on the lock's shape.
@@ -68,7 +68,7 @@ already invoke it; it does not need to be run separately in those paths.
   against the exact `Source` URL recorded in `dependencies.lock.json` (official `api.nuget.org` flat
   container URLs for every package in today's lock).
 - Filesystem: writes the cached `.nupkg` under `.cache/nuget-resources/`, and writes each restored file to
-  its exact `Path` under `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/`, creating parent directories as needed.
+  its exact `Path` under `src/Core/src/Quietly/`, creating parent directories as needed.
   Existing files whose hash already matches are left untouched (not even re-read after the initial hash
   check) unless `-Force` is passed.
 - No Git operation of any kind — it does not stage, commit or otherwise touch the working tree's VCS

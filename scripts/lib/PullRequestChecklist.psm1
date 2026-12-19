@@ -123,7 +123,7 @@ function New-QuietPullRequestBody {
     }
     $checklist = ($Template -split '\r\n|\n|\r')[$standard.StartLine..$standard.EndLine]
     if ($GuideUrl) {
-        $checklist = $checklist.Replace('https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md', $GuideUrl)
+        $checklist = $checklist.Replace('https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md', $GuideUrl)
     }
     foreach ($id in $selection) {
         # PSMutant-Equivalent: -creplace -> -replace: both the checked identifier and the anchored row suffix passed the lowercase checklist grammar.
@@ -161,7 +161,7 @@ function Expand-QuietPullRequestTemplate {
     $body=Read-QuietPullRequestChecklist $Template
     # PSMutant-Equivalent: -cnotin -> -notin: Available only contains lowercase canonical option names from the parser.
     if('script-mutation' -cnotin $body.Available){throw 'PullRequestCiChecklistTemplateInvalid'}
-    $helpUrl='https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md'
+    $helpUrl='https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md'
     $targets = @($Configuration.Companions.Values | ForEach-Object { $_.Name }) + @('Scripts')
     $effects = Get-QuietPullRequestEffectMap
     $expanded = @(

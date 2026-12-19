@@ -76,7 +76,7 @@ regardless of how deep the document lives under `docs/`.
 
 ## How: running it locally
 
-From the workspace root (`PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh`):
+From the workspace root:
 
 ```powershell
 # Report only - what the check workflow runs, safe to run anytime.

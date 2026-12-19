@@ -58,7 +58,7 @@ $baselineLabel = $report.Parameters.BaselineLabel
 $candidateLabel = $report.Parameters.CandidateLabel
 
 ''
-"Project: QuietCli.Core.PoSh | Task: cold-start report ($baselineLabel vs. $candidateLabel)"
+"Project: Quietly | Task: cold-start report ($baselineLabel vs. $candidateLabel)"
 "Report: $reportPath"
 "Machine: $($report.Environment.MachineName) | PowerShell $($report.Environment.PowerShell) | CLR $($report.Environment.Clr) | RID $($report.Environment.RuntimeIdentifier)"
 ''

@@ -36,7 +36,7 @@ if(!$CompilerPath){
 $version=@{Text=''}
 $r=Invoke-CiProcess -FilePath $CompilerPath -ArgumentList @('version') -State $version -OnOutput {param($e,$s)if($e.Stream -eq 'stdout'){$s.Text=$e.Text.Trim()}}
 if($r.Outcome -ne 'Success' -or $version.Text -cne $lock.Version){throw 'CompilerVersionMismatch'}
-$module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh')
+$module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly')
 $source=[IO.Path]::Combine($module,'native/quietcli-pty.c');$sourceHash=(Get-FileHash $source -Algorithm SHA256).Hash
 $toolRoot=Split-Path $CompilerPath -Parent;$licenses=[IO.Path]::Combine($module,'third_party/quietcli-pty')
 foreach($item in @(@{Source='LICENSE';Name='ZIG-LICENSE'},@{Source='lib/libc/musl/COPYRIGHT';Name='MUSL-COPYRIGHT'})){

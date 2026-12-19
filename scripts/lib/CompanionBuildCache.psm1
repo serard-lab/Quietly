@@ -45,11 +45,11 @@ function Test-QuietReusableBuild {
             if($manifest.Configuration -cne $Configuration){return $false}
         }
         foreach($rid in $RuntimeIdentifier){
-            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$rid)
+            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/engine/'+$rid)
             if($manifest.Configuration -cne $Configuration -or ($rid -cin $ReadyToRunRuntimeIdentifier -and !$manifest.ReadyToRun)){return $false}
         }
         foreach($rid in $ReadyToRunRuntimeIdentifier){
-            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/'+$rid)
+            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/inprocess/'+$rid)
             if($manifest.Configuration -cne $Configuration -or !$manifest.ReadyToRun){return $false}
         }
         return $true

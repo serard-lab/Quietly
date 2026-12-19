@@ -95,7 +95,7 @@ foreach($manifestFile in $manifests){
         Assert-PackageRelativePath $file.Path
         if(!$portable.Add($file.Path) -or $declared.ContainsKey($file.Path)){throw 'DuplicatePackagePath'}
         if($file.SHA256 -cnotmatch '\A[A-F0-9]{64}\z' -or $file.Bytes -isnot [long] -and $file.Bytes -isnot [int] -or $file.Bytes -lt 0 -or $file.Bytes -gt $MaxFileBytes){throw 'InvalidPackageFileMetadata'}
-        if($name -notmatch '\.Tests\.PoSh$' -and [IO.Path]::GetFileName($file.Path) -match '\.Tests\.|Fixture|\.sqlite$'){throw 'TestOrCaptureInBusinessPackage'}
+        if($name -notmatch '\.Tests$' -and [IO.Path]::GetFileName($file.Path) -match '\.Tests\.|Fixture|\.sqlite$'){throw 'TestOrCaptureInBusinessPackage'}
         $declared.Add($file.Path,$file)
     }
     if(!$declared.ContainsKey($name+'.psd1')){throw 'PackageModuleManifestMissing'}

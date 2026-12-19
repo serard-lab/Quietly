@@ -12,18 +12,18 @@ if($Mode -ceq 'Unknown'){
     try{& $Launcher -Companion Unknown -Code {};'UnknownAccepted'}catch{'Refused: '+$_.Exception.Message}
     return
 }
-$before=@(Get-Module FrenchExDev2.QuietCli.*.PoSh -All).Count
+$before=@(Get-Module Quietly,Quietly.* -All).Count
 $observed=& $Launcher -Companion Git,Vagrant -Code {
     param($runtime)
     $handlers=@(Get-QuietHandler)
     [pscustomobject]@{
-        Git=@($handlers|Where-Object Id -CEQ 'FrenchExDev2.QuietCli.Git.PoSh').Count
-        Vagrant=@($handlers|Where-Object Id -Like 'FrenchExDev2.QuietCli.Vagrant.PoSh.*').Count
-        Paths=@('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Git.PoSh','FrenchExDev2.QuietCli.Vagrant.PoSh'|ForEach-Object {(Get-Module $_ -ErrorAction Stop).Path})
+        Git=@($handlers|Where-Object Id -CEQ 'Quietly.Git').Count
+        Vagrant=@($handlers|Where-Object Id -Like 'Quietly.Vagrant.*').Count
+        Paths=@('Quietly','Quietly.Git','Quietly.Vagrant'|ForEach-Object {(Get-Module $_ -ErrorAction Stop).Path})
     }
 }
 $observed|Add-Member NoteProperty Before $before
-$observed|Add-Member NoteProperty After @(Get-Module FrenchExDev2.QuietCli.*.PoSh -All).Count
+$observed|Add-Member NoteProperty After @(Get-Module Quietly,Quietly.* -All).Count
 $observed|ConvertTo-Json -Compress
 '@
     $script:run={

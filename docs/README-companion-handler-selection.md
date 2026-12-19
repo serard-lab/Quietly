@@ -7,7 +7,7 @@ A companion registers handlers on import. [Write a handler](README-create-git-ha
 Import the companion before checking the registry. For Git, inspect the session with:
 
 ```powershell
-Get-Module FrenchExDev2.QuietCli.Core.PoSh, FrenchExDev2.QuietCli.Git.PoSh |
+Get-Module Quietly, Quietly.Git |
     Select-Object Name, Version, Path
 Get-QuietHandler -Binary git |
     Select-Object Id, VersionRange, SupportedForms, Qualification
@@ -36,7 +36,7 @@ Read `Outcome`, `Error`, `Execution` and both `Completeness` flags before using 
 | `HandlerAlreadyRegistered` when registering | Import once and use stable, distinct IDs. Remove the owning module or use `Unregister-QuietHandler` for a registration you created directly in the session. |
 | Call succeeds with your custom callbacks and produces a different result | Direct execution used the callback projection. Omit analysis callbacks to use the registered handler for a supported form. |
 
-See the [registry implementation](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Cmdlets/HandlerCommands.cs), [probe identity](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/ProbeIdentity.cs) and [invocation routing](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Cmdlets/InvocationCommands.cs) for the exact checks. The [troubleshooting guide](agents/troubleshooting.md) covers execution, analysis and loading failures.
+See the [registry implementation](../src/Core/src/Quietly/engine/Cmdlets/HandlerCommands.cs), [probe identity](../src/Core/src/Quietly/engine/ProbeIdentity.cs) and [invocation routing](../src/Core/src/Quietly/engine/Cmdlets/InvocationCommands.cs) for the exact checks. The [troubleshooting guide](agents/troubleshooting.md) covers execution, analysis and loading failures.
 
 <!-- credits:begin -->
 ## Credits

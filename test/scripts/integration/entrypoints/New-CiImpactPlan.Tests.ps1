@@ -11,7 +11,7 @@ BeforeAll {
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'New-CiImpactPlan.ps1')
     $commitEntry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Commit-Workspace.ps1')
     $repository=Get-QuietTestWorkspaceRoot
-    $yaml='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'
+    $yaml='src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'
     $git={param([string[]]$Arguments)
         $output=& git -C $workspace @Arguments 2>&1
         if($LASTEXITCODE){throw ('git '+($Arguments -join ' ')+': '+($output -join "`n"))}
@@ -39,7 +39,7 @@ BeforeAll {
     $null=& $git @('config','--local','core.longpaths','true')
     $null=& $git @('add','-A')
     # The production repository tracks this lock inside the ignored resources directory.
-    $null=& $git @('add','-f','--','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json')
+    $null=& $git @('add','-f','--','src/Core/src/Quietly/resources/dependencies.lock.json')
     $null=& $git @('commit','-q','-m','base')
     $baseRevision=& $git @('rev-parse','HEAD')
     # The pinned YAML parser is a restored, ignored resource; copy it so the child never restores from the network.
@@ -293,7 +293,7 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
 
     It 'returns YAML with typed fields and leaves explicit job outputs in GitHub format' {
         # A companion source change: script changes add a script-test selection this test does not read.
-        $path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Private/YamlPreviewFixture.ps1'
+        $path='src/Core/src/Quietly/Private/YamlPreviewFixture.ps1'
         $revision=& $commit $path
         $summary=[IO.Path]::Combine($TestDrive,'yaml-step-summary.md')
         $outputPath=[IO.Path]::Combine($TestDrive,'yaml-job-outputs.txt')
@@ -355,7 +355,7 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
     }
 
     It 'selects exactly <Companion> when only its sources change, and smokes its dependents' -ForEach $companionCases {
-        $source="src/$Companion/src/FrenchExDev2.QuietCli.$Companion.PoSh/Private/ImpactFixture.ps1"
+        $source="src/$Companion/src/$(if($Companion -ceq 'Core'){'Quietly'}else{"Quietly.$Companion"})/Private/ImpactFixture.ps1"
         $observed=& $plan (& $commit $source)
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         (& $suites $observed.Values) -join ','|Should -BeExactly $Companion
@@ -387,7 +387,7 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
     }
 
     It 'keeps the same CI job selection when a companion commit also changes .gitignore' {
-        $sourceRevision=& $commit 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Private/IgnoreFixture.ps1'
+        $sourceRevision=& $commit 'src/Core/src/Quietly/Private/IgnoreFixture.ps1'
         $withoutIgnore=& $plan $sourceRevision
         $withoutIgnore.Run.ExitCode|Should -Be 0 -Because ($withoutIgnore.Run.Output+$withoutIgnore.Run.Error)
         $withoutIgnore.Values['suite']|Should -BeExactly 'Core'
@@ -549,7 +549,7 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
         $checkbox=[regex]::new('(?m)^- \[ \](?= [^\r\n]* <!-- ci:performance-git -->\r?$)')
         $checkbox.Matches($body).Count|Should -Be 1
         $body=$checkbox.Replace($body,'- [x]')
-        $revision=& $commit 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Private/ValidationFixture.ps1'
+        $revision=& $commit 'src/Core/src/Quietly/Private/ValidationFixture.ps1'
         $run={param([string]$Reject)
             $calls=[IO.Path]::Combine($TestDrive,'calls-'+[guid]::NewGuid().ToString('N')+'.txt')
             $outputPath=[IO.Path]::Combine($TestDrive,'validated-'+[guid]::NewGuid().ToString('N')+'.txt')
@@ -593,7 +593,7 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
     }
 
     It 'starts no campaign for a draft pull request and keeps the selection it explains' {
-        $revision=& $commit 'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/Private/DraftFixture.ps1'
+        $revision=& $commit 'src/Git/src/Quietly.Git/Private/DraftFixture.ps1'
         $ready=& $plan $revision @() 'pull_request'
         $ready.Run.ExitCode|Should -Be 0 -Because ($ready.Run.Output+$ready.Run.Error)
         $ready.Values['draft']|Should -BeExactly 'false'

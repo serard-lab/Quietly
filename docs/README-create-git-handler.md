@@ -1,6 +1,6 @@
 # Create a QuietCli Git handler
 
-This example takes one form from the [Git companion](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psm1), `git version`. The production handler also handles build information. The example returns only the version and registers under its own identity, so it can coexist with the installed companion.
+This example takes one form from the [Git companion](../src/Git/src/Quietly.Git/Quietly.Git.psm1), `git version`. The production handler also handles build information. The example returns only the version and registers under its own identity, so it can coexist with the installed companion.
 
 ## Register one form and verify its result
 
@@ -8,7 +8,7 @@ In PowerShell with QuietCli Core and Git installed, run the block below in one s
 
 <!-- git-example:version -->
 ```powershell
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Import-Module Quietly -ErrorAction Stop
 
 $readVersion = {
     param($parent, $role, $form)
@@ -82,7 +82,7 @@ try {
 
 `Probe` returns one version value and the registry caches it for this handler and executable context. `TestVersion` and `Match` each return one Boolean. `Execute` makes one business call and returns one object. The explicit stdout callback tells the nested call how to read the output, so the nested call uses direct analysis. `-HandlerId` selects the example explicitly when the Git companion is already loaded.
 
-`AsSuccessWhen` returns the same result for chaining and registers a Boolean predicate. The predicate here spells out the default rules. When it returns true, `OnSuccess` reads `git --version` with a separate callback and compares its literal record to the projected version. When it returns false, `OnFailure` throws before the independent check runs. See [fluent result handling](README-streaming.md#handle-success-and-failure), the [runtime registry](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/Cmdlets/HandlerCommands.cs) and the [Git version projection](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/src/Queries.ps1).
+`AsSuccessWhen` returns the same result for chaining and registers a Boolean predicate. The predicate here spells out the default rules. When it returns true, `OnSuccess` reads `git --version` with a separate callback and compares its literal record to the projected version. When it returns false, `OnFailure` throws before the independent check runs. See [fluent result handling](README-streaming.md#handle-success-and-failure), the [runtime registry](../src/Core/src/Quietly/engine/Cmdlets/HandlerCommands.cs) and the [Git version projection](../src/Git/src/Quietly.Git/src/Queries.ps1).
 
 To pass a setting to this handler, add `-HandlerArguments @{ Label = 'Git' }` before `-FilePath` and read `$runtime.HandlerArguments.Label` in `Execute`. A nested `quiet` call receives its own value only when you supply one. See [handler arguments](README-streaming.md#pass-a-value-to-handlers-and-callbacks).
 
@@ -91,7 +91,7 @@ To pass a setting to this handler, add `-HandlerArguments @{ Label = 'Git' }` be
 Use this path for a companion owned by your project. Open PowerShell in that project with Core and Git installed. Generate the two modules in a new destination.
 
 ```powershell
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Import-Module Quietly -ErrorAction Stop
 
 $name = 'Example.GitVersion.PoSh'
 $destination = [IO.Path]::Combine($PWD.Path, 'modules')
@@ -136,7 +136,7 @@ See [handler selection and diagnostics](README-companion-handler-selection.md) i
 
 ## Show live updates using the Vagrant pattern
 
-The [Vagrant handler](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/src/Commands.ps1#L89) parses each machine-readable stdout line in a nested call. It sends events and renders UI through the **parent** runtime, which owns the caller's listeners and dashboard. This is the event and UI portion of its output callback.
+The [Vagrant handler](../src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1#L89) parses each machine-readable stdout line in a nested call. It sends events and renders UI through the **parent** runtime, which owns the caller's listeners and dashboard. This is the event and UI portion of its output callback.
 
 ```powershell
 param($event, $childRuntime)
@@ -150,7 +150,7 @@ if ($Runtime.Ui -and $parsed.Machine) {
 }
 ```
 
-Set a static header once with `$Runtime.Ui.SetHeader([string[]]$header)` when the dashboard exists. Use a stable lane key such as `Machine` to keep simultaneous updates separate. `Emit` supplies structured listener data. `Ui.Write` selects what the dashboard displays. Callers can use either independently and opt into event retention with `-CollectEvents`. [Try the Vagrant UI and listener examples](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md#event-contract).
+Set a static header once with `$Runtime.Ui.SetHeader([string[]]$header)` when the dashboard exists. Use a stable lane key such as `Machine` to keep simultaneous updates separate. `Emit` supplies structured listener data. `Ui.Write` selects what the dashboard displays. Callers can use either independently and opt into event retention with `-CollectEvents`. [Try the Vagrant UI and listener examples](../src/Vagrant/src/Quietly.Vagrant/README.md#event-contract).
 
 <!-- credits:begin -->
 ## Credits

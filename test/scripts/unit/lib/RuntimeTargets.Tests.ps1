@@ -58,7 +58,7 @@ Describe 'RuntimeTargets exports' {
 Describe 'Get-QuietRuntimeTargets' {
     It 'returns the Targets of the Core runtime catalogue' {
         $root = [IO.Path]::Combine($TestDrive,'catalogue-'+[guid]::NewGuid().ToString('N'))
-        $dir = [IO.Path]::Combine($root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh')
+        $dir = [IO.Path]::Combine($root,'src','Core','src','Quietly')
         [void][IO.Directory]::CreateDirectory($dir)
         Set-Content -LiteralPath ([IO.Path]::Combine($dir,'runtime-targets.json')) -Encoding utf8 -Value '{"SchemaVersion":1,"Targets":[{"Rid":"win-x64","NativeFormat":"PE"},{"Rid":"linux-x64","NativeFormat":"ELF"}]}'
 
@@ -183,7 +183,7 @@ Describe 'Assert-QuietRuntimePublication' {
 Describe 'Assert-QuietPtyPublications' {
     BeforeEach {
         $script:workspace = [IO.Path]::Combine($TestDrive,'pty-'+[guid]::NewGuid().ToString('N'))
-        $script:core = [IO.Path]::Combine($script:workspace,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh')
+        $script:core = [IO.Path]::Combine($script:workspace,'src','Core','src','Quietly')
         $script:transport = [IO.Path]::Combine($script:core,'resources','transport','linux-x64')
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:core,'native'))
         [void][IO.Directory]::CreateDirectory($script:transport)

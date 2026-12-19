@@ -5,7 +5,7 @@ BeforeAll {
     function New-ResourceFixture {
         param([string]$RelativePath='resources/fixture.bin',[string]$Package='fixture-package',[byte[]]$Bytes=@(1,2,3))
         $root=[IO.Path]::Combine($TestDrive,('resource-'+[guid]::NewGuid().ToString('N')))
-        $module=[IO.Path]::Combine($root,'FrenchExDev2.QuietCli.Core.PoSh')
+        $module=[IO.Path]::Combine($root,'Quietly')
         $resource=[IO.Path]::Combine($module,$RelativePath)
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($resource))
         [IO.File]::WriteAllBytes($resource,$Bytes)
@@ -22,7 +22,7 @@ BeforeAll {
         $body=@'
 param([string]$WorkspaceRoot,[string]$IncludePackage,[switch]$Confirm)
 if($Confirm){throw 'Restore unexpectedly requested confirmation.'}
-$module=[IO.Path]::Combine($WorkspaceRoot,'FrenchExDev2.QuietCli.Core.PoSh')
+$module=[IO.Path]::Combine($WorkspaceRoot,'Quietly')
 $bytes=[Convert]::FromBase64String('__RESOURCE_BYTES__')
 [IO.File]::WriteAllBytes([IO.Path]::Combine($module,'__RESOURCE_RELATIVE__'),$bytes)
 'restored'
@@ -31,7 +31,7 @@ $bytes=[Convert]::FromBase64String('__RESOURCE_BYTES__')
     }
     function Set-ResourcePackageCache {
         param($Fixture)
-        $module=[IO.Path]::Combine($Fixture.Root,'FrenchExDev2.QuietCli.Core.PoSh')
+        $module=[IO.Path]::Combine($Fixture.Root,'Quietly')
         $lockPath=[IO.Path]::Combine($module,'resources','dependencies.lock.json')
         $lock=[IO.File]::ReadAllText($lockPath)|ConvertFrom-Json
         $lock.Packages=@(@{Id=$Fixture.Package;Version='1.0.0';Source='https://example.invalid/not-called'})
@@ -156,7 +156,7 @@ Describe 'Assert-QuietResource' {
 
     It 'refuses a pinned digest that matches the file in another case only, even after a restore' {
         $fixture=New-ResourceFixture
-        $lockPath=[IO.Path]::Combine($fixture.Root,'FrenchExDev2.QuietCli.Core.PoSh','resources','dependencies.lock.json')
+        $lockPath=[IO.Path]::Combine($fixture.Root,'Quietly','resources','dependencies.lock.json')
         $lock=[IO.File]::ReadAllText($lockPath)|ConvertFrom-Json
         $lock.Files[0].SHA256=$fixture.Hash.ToLowerInvariant()
         $lock.Files[0].SHA256|Should -Not -BeExactly $fixture.Hash

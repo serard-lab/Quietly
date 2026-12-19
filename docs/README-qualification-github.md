@@ -32,7 +32,7 @@ To obtain profiling plus A/B evidence for a PR:
 From the workspace root, the second step is:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow quietcli2-readytorun.yml -Ref '<pushed-pr-branch>'
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Ref '<pushed-pr-branch>'
 ```
 
 Replace the ref with the pushed PR branch. To rerun qualification manually as a separate run, use the same command with `-Workflow ci.yml`; that workflow defaults to `All` and `collect_performance=true`. To avoid duplicate qualification costs, the automatic PR run is normally sufficient.

@@ -152,7 +152,7 @@ BeforeAll {
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($world.Fixture,'.github'))
         Copy-Item -LiteralPath ([IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'.github','pull_request_template.md')) -Destination ([IO.Path]::Combine($world.Fixture,'.github'))
         foreach($component in @('Core','Git')){
-            $name="FrenchExDev2.QuietCli.$component.PoSh";$directory=[IO.Path]::Combine($world.Fixture,$name)
+            $name=if($component -ceq 'Core'){'Quietly'}else{"Quietly.$component"};$directory=[IO.Path]::Combine($world.Fixture,$name)
             [void][IO.Directory]::CreateDirectory($directory)
             [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psm1"),"throw 'ReleaseFlowExecutedBusinessModule'`n",[Text.UTF8Encoding]::new($false))
             [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psd1"),"@{RootModule='$name.psm1';ModuleVersion='2.3.4';GUID='fb86bdbe-f964-461c-b144-a655e42df279';PrivateData=@{PSData=@{Prerelease='preview1'};QuietCli=@{Publishable=`$true}}}`n",[Text.UTF8Encoding]::new($false))
@@ -161,7 +161,7 @@ BeforeAll {
         $null=& $script:fixtureGit @('commit','--quiet','--no-verify','-m','Owned release flow fixture')
         $script:original=(& $script:fixtureGit @('rev-parse','HEAD')).Value
         $null=& $script:fixtureGit @('push','--quiet','origin',($script:original+':refs/heads/develop'))
-        foreach($tag in @('Core.PoSh/v2.3.4-preview1','Core.PoSh/v2.3.4-preview2','Git.PoSh/v2.3.4-preview1','Git.PoSh/v2.3.4-preview5')){$null=& $script:fixtureGit @('tag',('FrenchExDev2.QuietCli.'+$tag),$script:original) $world.Remote}
+        foreach($tag in @('Quietly/v2.3.4-preview1','Quietly/v2.3.4-preview2','Quietly.Git/v2.3.4-preview1','Quietly.Git/v2.3.4-preview5')){$null=& $script:fixtureGit @('tag',$tag,$script:original) $world.Remote}
     
     }
     $script:callbacks=@{
@@ -200,7 +200,7 @@ BeforeAll {
         }
         & $script:assertRestored
     }
-    $script:tags={param([int]$Core,[int]$GitPreview) @(('FrenchExDev2.QuietCli.Core.PoSh/v2.3.4-preview'+$Core),('FrenchExDev2.QuietCli.Git.PoSh/v2.3.4-preview'+$GitPreview))}
+    $script:tags={param([int]$Core,[int]$GitPreview) @(('Quietly/v2.3.4-preview'+$Core),('Quietly.Git/v2.3.4-preview'+$GitPreview))}
 
     # A stop (the Ctrl+C path) in a dedicated runspace: PipelineStoppedException skips catch, finally records the receipt.
     $script:stopChild={

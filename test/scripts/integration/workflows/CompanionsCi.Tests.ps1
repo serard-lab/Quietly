@@ -43,7 +43,7 @@ Describe 'Core performance evidence on PR and develop' {
 
     It 'keeps startup WhatIf inert without a manifest, executable or configuration directory' {
         $directory=[IO.Path]::Combine($TestDrive,'startup-preview')
-        $probe=[IO.Path]::Combine($root,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Startup.Probe.ps1')
+        $probe=[IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/Startup.Probe.ps1')
         $result=Invoke-QuietTestScript -ScriptPath $probe -ArgumentList @('-Manifest','missing.psd1','-Executable','missing.exe','-ConfigurationDirectory',$directory,'-MeasurePhases','-WhatIf') -TimeoutSeconds 60
         $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
         Test-Path -LiteralPath $directory|Should -BeFalse
@@ -602,7 +602,7 @@ Describe 'Shared build artifact' {
         $key|Should -Not -Match 'steps\.'
         @($steps|Where-Object {$_['run'] -match 'Get-CompanionBuildKey'}).Count|Should -Be 0
         $hashed=@([regex]::Matches($key,"'([^']+)'")|ForEach-Object{$_.Groups[1].Value})
-        $hashed|Should -BeExactly @('src/**/*.cs','src/**/*.csproj','Directory.Build.props','Directory.Packages.props','global.json','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/protocol.json','scripts/Build-Workspace.ps1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1','.github/workflows/shared-build.yml','scripts/Sync-CiBuildArtifact.ps1','scripts/lib/RuntimeTargets.psm1','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/runtime-targets.json')
+        $hashed|Should -BeExactly @('src/**/*.cs','src/**/*.csproj','Directory.Build.props','Directory.Packages.props','global.json','src/Core/src/Quietly/protocol.json','scripts/Build-Workspace.ps1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1','.github/workflows/shared-build.yml','scripts/Sync-CiBuildArtifact.ps1','scripts/lib/RuntimeTargets.psm1','src/Core/src/Quietly/runtime-targets.json')
         foreach($path in $hashed|Where-Object {$_ -cnotmatch '\*'}){[IO.File]::Exists([IO.Path]::Combine($root,$path))|Should -BeTrue -Because "$path is hashed into the build key"}
         (& $stepIndex $job {param($step)$step['uses'] -ceq './.github/actions/setup-powershell'})|Should -BeLessThan (& $stepIndex $job {param($step)$step['id'] -ceq 'build_cache'})
         $key|Should -Match '-products-\$\{\{ inputs\.products \}\}-baseline-\$\{\{ inputs\.baseline \}\}$'

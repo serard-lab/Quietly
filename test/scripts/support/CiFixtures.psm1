@@ -12,7 +12,7 @@ function New-QuietCiProject {
     Returns the test project of the group instead of its product project.
     #>
     param([Parameter(Mandatory)][string]$Group,[switch]$Test)
-    $name=if($Test){"FrenchExDev2.QuietCli.$Group.Tests.PoSh"}else{"FrenchExDev2.QuietCli.$Group.PoSh"}
+    $name='Quietly'+$(if($Group -cne 'Core'){".$Group"})+$(if($Test){'.Tests'})
     [pscustomobject]@{Name=$name;Path="src/$Group/$(if($Test){'test'}else{'src'})/$name";SolutionGroup=$Group;IsTest=[bool]$Test}
 }
 

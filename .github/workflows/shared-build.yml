@@ -45,7 +45,7 @@ jobs:
           # manifests verify (CompanionsCi.Tests.ps1 checks that against the real closure); the last four are what
           # the archive adds: this workflow, the archive format and the RID catalogue. The variants select its
           # content. A pull request reads its own scope and the scope of develop, where pushes save their builds.
-          key: serard-lab-quietcli-shared-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/**/*.cs', 'src/**/*.csproj', 'Directory.Build.props', 'Directory.Packages.props', 'global.json', 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/protocol.json', 'scripts/Build-Workspace.ps1', 'scripts/lib/SourceIdentity.psm1', 'scripts/lib/WorkspaceProjects.psm1', 'scripts/lib/WorkspacePublication.psm1', '.github/workflows/shared-build.yml', 'scripts/Sync-CiBuildArtifact.ps1', 'scripts/lib/RuntimeTargets.psm1', 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/runtime-targets.json') }}-products-${{ inputs.products }}-baseline-${{ inputs.baseline }}
+          key: serard-lab-quietcli-shared-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/**/*.cs', 'src/**/*.csproj', 'Directory.Build.props', 'Directory.Packages.props', 'global.json', 'src/Core/src/Quietly/protocol.json', 'scripts/Build-Workspace.ps1', 'scripts/lib/SourceIdentity.psm1', 'scripts/lib/WorkspaceProjects.psm1', 'scripts/lib/WorkspacePublication.psm1', '.github/workflows/shared-build.yml', 'scripts/Sync-CiBuildArtifact.ps1', 'scripts/lib/RuntimeTargets.psm1', 'src/Core/src/Quietly/runtime-targets.json') }}-products-${{ inputs.products }}-baseline-${{ inputs.baseline }}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: steps.build_cache.outputs.cache-hit != 'true'
         with:

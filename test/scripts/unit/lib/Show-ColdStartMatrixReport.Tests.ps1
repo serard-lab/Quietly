@@ -56,7 +56,7 @@ Describe 'Invoke-QuietScriptShowColdStartMatrixReport' {
         $output = @(Invoke-QuietScriptShowColdStartMatrixReport -ArtifactsDirectory $local -ContainersDirectory $containers)
         $output | Should -BeExactly @(
             ''
-            'Project: QuietCli.Core.PoSh | Task: cold-start matrix report (every run on disk)'
+            'Project: Quietly | Task: cold-start matrix report (every run on disk)'
             "Local reports: $local"
             "Container reports: $containers"
             ''

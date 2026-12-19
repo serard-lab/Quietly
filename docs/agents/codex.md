@@ -17,7 +17,7 @@ Open PowerShell in the project that Codex will work on:
 
 ```powershell
 # Objective: Install QuietCli's production instructions in the selected project.
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Import-Module Quietly -ErrorAction Stop
 $repository = (Get-Location).Path
 $installation = Add-QuietAgentInstruction -Path $repository -Agents
 $installation.Files | Select-Object Path, ReferencePath, Status
@@ -56,8 +56,8 @@ Run this inside the PowerShell process that Codex will reuse:
 
 ```powershell
 # Objective: Load the installed Core and retain its identity for subsequent work.
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
-$core = Get-Module FrenchExDev2.QuietCli.Core.PoSh
+Import-Module Quietly -ErrorAction Stop
+$core = Get-Module Quietly
 $core.Path
 $PID
 $repository = (Get-Location).Path
@@ -124,7 +124,7 @@ Facade options precede the executable; native arguments follow it verbatim.
 For documented Git business semantics, import the installed Git companion once:
 
 ```powershell
-Import-Module FrenchExDev2.QuietCli.Git.PoSh -ErrorAction Stop
+Import-Module Quietly.Git -ErrorAction Stop
 $repository = (Get-Location).Path
 $result = quiet -AsObject -C codex-status -WorkingDirectory $repository git status
 ```
@@ -198,8 +198,8 @@ loading in the total duration; a stopwatch around `quiet` alone misses part of t
 Retain raw paired observations, host identities, sample counts and configuration. Local pipe
 measurements do not include Codex tool transport or model time.
 
-The [reproducible benchmark](../../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-PersistentShellBenchmark.ps1)
-and its [measurement definitions](../../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/README.md#persistent-powershell-benchmark)
+The [reproducible benchmark](../../src/Core/test/Quietly.Tests/Invoke-PersistentShellBenchmark.ps1)
+and its [measurement definitions](../../src/Core/test/Quietly.Tests/README.md#persistent-powershell-benchmark)
 provide a separate validation tool with a disposable Git fixture, private default configurations,
 Core callbacks and a visible monitor. It is a source-distributed benchmark, not an installed
 Core cmdlet. A local run does not establish a universal acceleration factor.

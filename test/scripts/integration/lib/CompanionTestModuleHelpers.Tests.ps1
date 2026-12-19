@@ -17,9 +17,10 @@ try{
     # The order of the test worker: each product, then its test module; companions require Core.Tests.
     $module=$null
     foreach($product in @('Core',$Companion)|Select-Object -Unique){
-        Import-Module ([IO.Path]::Combine($Root,"src/$product/src/FrenchExDev2.QuietCli.$product.PoSh/FrenchExDev2.QuietCli.$product.PoSh.psd1")) -ErrorAction Stop
+        $name=if($product -ceq 'Core'){'Quietly'}else{"Quietly.$product"}
+        Import-Module ([IO.Path]::Combine($Root,"src/$product/src/$name/$name.psd1")) -ErrorAction Stop
         $warnings=@()
-        $imported=Import-Module ([IO.Path]::Combine($Root,"src/$product/test/FrenchExDev2.QuietCli.$product.Tests.PoSh/FrenchExDev2.QuietCli.$product.Tests.PoSh.psd1")) -PassThru -DisableNameChecking -WarningVariable warnings -ErrorAction Stop 3>$null
+        $imported=Import-Module ([IO.Path]::Combine($Root,"src/$product/test/$name.Tests/$name.Tests.psd1")) -PassThru -DisableNameChecking -WarningVariable warnings -ErrorAction Stop 3>$null
         $result.Warnings+=@($warnings|ForEach-Object {$product+': '+[string]$_})
         if($product -ceq 'Core'){$module=$imported}
     }

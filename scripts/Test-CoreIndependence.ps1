@@ -26,7 +26,7 @@ $evidenceDirectory=if($env:GITHUB_ACTIONS -ceq 'true'){[IO.Path]::Combine($Works
 $directory=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('qc-core-'+$owner.Substring(0,12)))
 [void][IO.Directory]::CreateDirectory($directory)
 [void][IO.Directory]::CreateDirectory($evidenceDirectory)
-$allowed=@('scripts/','build/','docs/','.github/')+@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object Name -CNE 'FrenchExDev2.QuietCli.Git.PoSh'|ForEach-Object {$_.Path+'/'})
+$allowed=@('scripts/','build/','docs/','.github/')+@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object Name -CNE 'Quietly.Git'|ForEach-Object {$_.Path+'/'})
 foreach($file in Get-QuietSourceFiles $WorkspaceRoot){
     $segments=$file.Path.Split('/')
     if($segments -contains '.env'){continue}
@@ -36,7 +36,7 @@ foreach($file in Get-QuietSourceFiles $WorkspaceRoot){
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
     Copy-Item -LiteralPath ((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $file.Path)) -Destination $target
 }
-if(Test-Path -LiteralPath (Resolve-QuietWorkspacePath $directory 'FrenchExDev2.QuietCli.Git.PoSh')){throw 'CoreIndependenceGitSourcePresent'}
+if(Test-Path -LiteralPath (Resolve-QuietWorkspacePath $directory 'Quietly.Git')){throw 'CoreIndependenceGitSourcePresent'}
 
 if($env:GITHUB_ACTIONS -ceq 'true'){& ([IO.Path]::Combine($directory,'scripts/Initialize-CiEnvironment.ps1')) -Target GitHub -ContainerRuntime docker -Confirm:$false|Out-Null}
 $previousPath=$env:PATH;$previousDotnetRoot=$env:DOTNET_ROOT

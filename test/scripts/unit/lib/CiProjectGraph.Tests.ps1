@@ -159,10 +159,10 @@ Describe 'Get-QuietCiProjectGraph' {
         # Core owns Native, which inherits group build files; the test companion owns a plain Fixture project.
         function New-GraphWorkspace {
             $root = [IO.Path]::Combine($TestDrive,'graph-' + [guid]::NewGuid().ToString('N'))
-            $core = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
-            $tests = 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh'
-            Write-GraphFile $root "$core/FrenchExDev2.QuietCli.Core.PoSh.psd1" "@{ ModuleVersion = '1.0.0' }"
-            Write-GraphFile $root "$tests/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1" "@{ ModuleVersion = '1.0.0'; RequiredModules = @('FrenchExDev2.QuietCli.Core.PoSh') }"
+            $core = 'src/Core/src/Quietly'
+            $tests = 'src/Core/test/Quietly.Tests'
+            Write-GraphFile $root "$core/Quietly.psd1" "@{ ModuleVersion = '1.0.0' }"
+            Write-GraphFile $root "$tests/Quietly.Tests.psd1" "@{ ModuleVersion = '1.0.0'; RequiredModules = @('Quietly') }"
             Write-GraphFile $root "$core/Native/Native.csproj" @'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFrameworks>net10.0;net8.0</TargetFrameworks></PropertyGroup>
@@ -188,7 +188,7 @@ Describe 'Get-QuietCiProjectGraph' {
             Write-GraphFile $root 'build/common.props' @'
 <Project>
   <ItemGroup>
-    <ProjectReference Include="../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Helper/Helper.csproj" />
+    <ProjectReference Include="../src/Core/src/Quietly/Helper/Helper.csproj" />
     <ProjectReference Include="$(Shared)/Any.csproj" />
   </ItemGroup>
   <Import Project="deeper.targets" />
@@ -210,15 +210,15 @@ Describe 'Get-QuietCiProjectGraph' {
         $records = @(& $graphModule { param($r) Get-QuietCiProjectGraph -WorkspaceRoot $r } $script:graphRoot)
         $records.Count | Should -Be 3
         $native = $records | Where-Object Path -Like '*Native.csproj'
-        $native.Module | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $native.Module | Should -BeExactly 'Quietly'
         $native.Group | Should -BeExactly 'Core'
         $native.IsTest | Should -BeFalse
         @($native.Packages.Name) | Should -Be @('Direct.Package','Direct.Updated','Shared.Analyzer','Deep.Package')
         $native.Packages[0].Condition | Should -BeExactly "'`$(X)' == '1'"
         $native.Packages[1].VersionOverride | Should -BeExactly '3.0'
-        $native.References | Should -Be @('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Helper/Helper.csproj')
+        $native.References | Should -Be @('src/Core/src/Quietly/Helper/Helper.csproj')
         # A case-insensitive file system also finds NuGet.Config under the name nuget.config.
-        @($native.Imports | Where-Object { $_ -cne 'NuGet.Config' }) | Should -Be @('build/common.props','build/deeper.targets','build/missing.props','nuget.config','src/Core/src/Directory.Build.props','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Native/local.props')
+        @($native.Imports | Where-Object { $_ -cne 'NuGet.Config' }) | Should -Be @('build/common.props','build/deeper.targets','build/missing.props','nuget.config','src/Core/src/Directory.Build.props','src/Core/src/Quietly/Native/local.props')
         $native.Frameworks | Should -Be @('net10.0','net8.0')
         $native.RequiresEvaluation | Should -BeTrue
         $native.EvaluationFailure | Should -BeNullOrEmpty
@@ -243,7 +243,7 @@ Describe 'Get-QuietCiProjectGraph' {
         $native = $script:records | Where-Object Path -Like '*Native.csproj'
         $native.EvaluationFailure | Should -BeNullOrEmpty
         ($native.Packages | Where-Object Condition -EQ 'Evaluated').Name | Should -BeExactly 'Evaluated.Package'
-        $native.References | Should -Contain 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Evaluated/Evaluated.csproj'
+        $native.References | Should -Contain 'src/Core/src/Quietly/Evaluated/Evaluated.csproj'
         $native.Imports | Should -Contain 'build/evaluated.props'
         $native.Imports | Should -Not -Contain ($script:graphOutside.Replace('\','/'))
     }
@@ -264,12 +264,12 @@ Describe 'Get-QuietCiProjectGraph' {
     }
 
     It 'rejects an import outside the workspace from <Name>' -ForEach @(
-        @{ Name = 'the project'; File = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Native/local.props'; Project = $true }
+        @{ Name = 'the project'; File = 'src/Core/src/Quietly/Native/local.props'; Project = $true }
         @{ Name = 'an inherited file'; File = 'build/deeper.targets'; Project = $false }
     ) {
         $outside = [IO.Path]::Combine($TestDrive,'outside.props')
         if ($Project) {
-            $native = [IO.Path]::Combine($script:graphRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/Native/Native.csproj')
+            $native = [IO.Path]::Combine($script:graphRoot,'src/Core/src/Quietly/Native/Native.csproj')
             [IO.File]::WriteAllText($native,"<Project><Import Project=`"$outside`" /></Project>")
         } else {
             [IO.File]::WriteAllText([IO.Path]::Combine($script:graphRoot,$File),"<Project><Import Project=`"$outside`" /></Project>")

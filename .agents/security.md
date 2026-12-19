@@ -57,7 +57,7 @@ $token | docker login ghcr.io -u $actor --password-stdin
 | publish a module to the Gallery | a matching module tag pushed to the original repository |
 | anything from a pull request, a branch, a fork or a manual dispatch | never publishes |
 
-- The `psgallery` environment allows the `FrenchExDev2.QuietCli.Core.PoSh/v*` and `FrenchExDev2.QuietCli.Git.PoSh/v*` tag namespaces. A configured approval protection still applies and is never disabled implicitly.
+- The `psgallery` environment allows the `Quietly/v*` and `Quietly.Git/v*` tag namespaces. A configured approval protection still applies and is never disabled implicitly.
 - Never bypass a check, use a CI-skip commit directive, or merge with `--admin`.
 - Remote `develop` protection requires pull requests and the successful `QuietCli required CI` check, including for administrators.
 

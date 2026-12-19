@@ -46,7 +46,7 @@ BeforeAll {
                 @(foreach($implementation in 'PowerShell','CSharp'){foreach($width in 64,8192){1..3|ForEach-Object {@{Kind='RecordFraming';Implementation=$implementation;RecordWidth=$width;ElapsedMs=(& $n $(if($implementation -eq 'CSharp'){3}else{40}) 5)}}}})
                 @(foreach($listeners in 0,1,4){foreach($collect in $false,$true){1..3|ForEach-Object {@{Kind='EventEmission';Listeners=$listeners;CollectEvents=$collect;Events=512;EmitMs=(& $n (2+$listeners*1.5+[int]$collect) 1)}}}})
             )
-            $summary=@{SyntheticIntegrityFixture=$true;State=@{State='Success';Platform=$target[0];Passed=5;Failed=0};Suites=@(@{Project='FrenchExDev2.QuietCli.Core.PoSh';Performance=$performance;Integration=@(@{Kind='ControlledGitStatus';Scenarios=$scenarios})});Profiling=$profiling;EngineIdentity=@{Mode=$target[2]};PowerShellVersion=$target[1];HostRuntime=$target[3]}
+            $summary=@{SyntheticIntegrityFixture=$true;State=@{State='Success';Platform=$target[0];Passed=5;Failed=0};Suites=@(@{Project='Quietly';Performance=$performance;Integration=@(@{Kind='ControlledGitStatus';Scenarios=$scenarios})});Profiling=$profiling;EngineIdentity=@{Mode=$target[2]};PowerShellVersion=$target[1];HostRuntime=$target[3]}
             & $Edit $index $summary $lines
             Write-WorkspaceJson ([IO.Path]::Combine($profiles,'powershell-lines.json')) $lines
             Write-WorkspaceJson ([IO.Path]::Combine($inputRoot,'job-'+$index,'summary.json')) $summary
@@ -421,7 +421,7 @@ Describe 'Performance evidence reading' {
     It 'reads only the first Core suite, fresh import and controlled Git record of a result' {
         $import={param($Median)[ordered]@{Kind='FreshSessionImport';Statistics=[ordered]@{ElapsedMs=[ordered]@{Import=[ordered]@{Count=7;Median=$Median;P95=9}};AllocatedBytes=[ordered]@{PairedDelta=[ordered]@{Median=1MB}}}}}
         $scenario=[ordered]@{Name='S';Human=[ordered]@{Samples=@([ordered]@{Kind='FirstCallWithColdEngine';InvocationMs=1;ReferenceMs=1;CallbackMs=1})};Samples=@(1)}
-        $core={param($Performance,$Integration)[ordered]@{Project='FrenchExDev2.QuietCli.Core.PoSh';Performance=@($Performance);Integration=@($Integration)}}
+        $core={param($Performance,$Integration)[ordered]@{Project='Quietly';Performance=@($Performance);Integration=@($Integration)}}
         $twoSuites=& $script:gitSummary 'two-suites';$twoSuites.Suites=@((& $core @() @()),(& $core @((& $import 4)) @()))
         $twoImports=& $script:gitSummary 'two-imports';$twoImports.Suites=@((& $core @((& $import 4),(& $import 99)) @()))
         $twoControlled=& $script:gitSummary 'two-controlled';$twoControlled.Suites=@((& $core @() @([ordered]@{Kind='ControlledGitStatus';Scenarios=@()},[ordered]@{Kind='ControlledGitStatus';Scenarios=@($scenario)})))
@@ -515,7 +515,7 @@ Describe 'Performance evidence reading' {
     It 'requires each of the fresh import, the controlled Git states and a successful profile' {
         $coreSummary={param([string]$Platform,[bool]$Import=$true,[bool]$Controlled=$true,[string]$Profiling='Success')
             $summary=& $script:gitSummary $Platform
-            $summary.Suites=@([ordered]@{Project='FrenchExDev2.QuietCli.Core.PoSh'
+            $summary.Suites=@([ordered]@{Project='Quietly'
                 Performance=@(if($Import){[ordered]@{Kind='FreshSessionImport';Statistics=[ordered]@{ElapsedMs=[ordered]@{Import=[ordered]@{Count=7;Median=4;P95=9}};AllocatedBytes=[ordered]@{PairedDelta=[ordered]@{Median=1MB}}}}})
                 Integration=@(if($Controlled){[ordered]@{Kind='ControlledGitStatus';Scenarios=@()}})})
             $summary.Profiling=[ordered]@{State=$Profiling;Collectors=@()}

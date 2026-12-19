@@ -6,10 +6,10 @@ BeforeAll {
   $versionLibrary = Import-QuietTestLibrary -Name ModuleVersion
   $seed = Get-QuietTestSeed
   $root = [IO.Path]::Combine($TestDrive,'workspace')
-  $core = [IO.Path]::Combine($root,'FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Core.PoSh.psd1')
-  $git = [IO.Path]::Combine($root,'FrenchExDev2.QuietCli.Git.PoSh','FrenchExDev2.QuietCli.Git.PoSh.psd1')
+  $core = [IO.Path]::Combine($root,'Quietly','Quietly.psd1')
+  $git = [IO.Path]::Combine($root,'Quietly.Git','Quietly.Git.psd1')
   $coreText = "@{ModuleVersion='1.2.3'; PrivateData=@{PSData=@{Prerelease='preview3'}}}"
-  $gitText = "@{ModuleVersion='4.5.6'; RequiredModules=@('FrenchExDev2.QuietCli.Core.PoSh')}"
+  $gitText = "@{ModuleVersion='4.5.6'; RequiredModules=@('Quietly')}"
 }
 Describe 'Invoke-QuietScriptNewVersion' {
   BeforeEach {
@@ -27,9 +27,9 @@ Describe 'Invoke-QuietScriptNewVersion' {
     @(Get-ChildItem -LiteralPath $root -Recurse -File).Count | Should -Be 2
   }
   It 'deduplicates aliases and full names and applies only the selected version' {
-    $plan = @(Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Version 2.0.0-preview3 -Module core,FrenchExDev2.QuietCli.Core.PoSh)
+    $plan = @(Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Version 2.0.0-preview3 -Module core,Quietly)
     $plan.Count | Should -Be 1
-    $plan[0].Module | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+    $plan[0].Module | Should -BeExactly 'Quietly'
     $plan[0].ManifestPath | Should -BeExactly $core
     $plan[0].Changed | Should -BeTrue
     $plan[0].Updated | Should -BeTrue
@@ -49,8 +49,8 @@ Describe 'Invoke-QuietScriptNewVersion' {
   }
   It 'accepts patch zero and selects a case-insensitive full name by itself' {
     $null = New-QuietTestFile -Path $git -Text ($gitText.Replace('4.5.6','4.5.0'))
-    $result = Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Bump PATCH -Module 'frenchexdev2.quietcli.git.posh'
-    $result.Module | Should -BeExactly 'FrenchExDev2.QuietCli.Git.PoSh'
+    $result = Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Bump PATCH -Module 'quietly.git'
+    $result.Module | Should -BeExactly 'Quietly.Git'
     $result.Version | Should -BeExactly '4.5.1'
     [IO.File]::ReadAllText($core,[Text.Encoding]::UTF8) | Should -BeExactly $coreText
     [Convert]::ToHexString([IO.File]::ReadAllBytes($git)) |
@@ -58,7 +58,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
   }
   It 'selects all modules or one alias regardless of case' {
     @(Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module ALL -Bump patch -WhatIf).Count | Should -Be 2
-    (Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module CORE -Bump patch -WhatIf).Module | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+    (Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module CORE -Bump patch -WhatIf).Module | Should -BeExactly 'Quietly'
   }
 
   It 'counts a prerelease case change as a manifest change' {
@@ -108,7 +108,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
   }
   It 'rejects a workspace containing only test modules' {
     $testRoot = [IO.Path]::Combine($TestDrive,'test-only')
-    $null = New-QuietTestFile -Path ([IO.Path]::Combine($testRoot,'FrenchExDev2.QuietCli.Core.Tests.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')) -Text $coreText
+    $null = New-QuietTestFile -Path ([IO.Path]::Combine($testRoot,'Quietly.Tests','Quietly.Tests.psd1')) -Text $coreText
     { Invoke-QuietScriptNewVersion -WorkspaceRoot $testRoot -Version 2.0.0 } |
       Should -Throw -ExpectedMessage 'ModuleVersionNoBusinessModules'
   }
@@ -163,11 +163,11 @@ Describe 'Invoke-QuietScriptNewVersion' {
       [pscustomobject]@{
         IsTest = $false
         Suite = 'Git'
-        Name = 'FrenchExDev2.QuietCli.Git.PoSh'
+        Name = 'Quietly.Git'
         ManifestPath = [IO.Path]::Combine(
           $WorkspaceRoot,
-          'FrenchExDev2.QuietCli.Git.PoSh',
-          'FrenchExDev2.QuietCli.Git.PoSh.psd1'
+          'Quietly.Git',
+          'Quietly.Git.psd1'
         )
       }
     }
@@ -175,7 +175,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
     Mock -ModuleName ModuleVersion -CommandName Import-PowerShellDataFile -MockWith {
       @{
         ModuleVersion = '4.5.6'
-        RequiredModules = @('FrenchExDev2.QuietCli.Core.PoSh')
+        RequiredModules = @('Quietly')
       }
     }
 
@@ -249,7 +249,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
     $oldWorkspaceRoot = $env:QUIETCLI_WORKSPACE_ROOT
     try {
       $env:QUIETCLI_WORKSPACE_ROOT = $root
-      (@(Invoke-QuietScriptNewVersion -Module Core -Bump patch -WhatIf)).Module | Should -BeExactly @('FrenchExDev2.QuietCli.Core.PoSh')
+      (@(Invoke-QuietScriptNewVersion -Module Core -Bump patch -WhatIf)).Module | Should -BeExactly @('Quietly')
     } finally {
       if ($null -eq $oldWorkspaceRoot) { Remove-Item Env:QUIETCLI_WORKSPACE_ROOT -ErrorAction SilentlyContinue } else { $env:QUIETCLI_WORKSPACE_ROOT = $oldWorkspaceRoot }
     }
@@ -257,7 +257,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
 
   It 'returns the exact planned module names and versions in WhatIf mode' {
     $plan = @(Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Bump patch -WhatIf)
-    $plan.Module | Should -BeExactly @('FrenchExDev2.QuietCli.Core.PoSh','FrenchExDev2.QuietCli.Git.PoSh')
+    $plan.Module | Should -BeExactly @('Quietly','Quietly.Git')
     $plan.PreviousVersion | Should -BeExactly @('1.2.3-preview3','4.5.6')
     $plan.Version | Should -BeExactly @('1.2.4','4.5.7')
     $plan.Changed | Should -Be @($true,$true)
@@ -271,7 +271,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
     $command = "Import-Module '" + $versionLibrary.Path.Replace("'","''") + "' -DisableNameChecking -ErrorAction Stop; `$null = Invoke-QuietScriptNewVersion -WorkspaceRoot '" + $root.Replace("'","''") + "' -Bump patch -WhatIf"
     $output = @(& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command $command)
     $LASTEXITCODE | Should -Be 0
-    ($output -join "`n") | Should -BeExactly ('What if: Performing the operation "Update module versions (FrenchExDev2.QuietCli.Core.PoSh 1.2.3-preview3 -> 1.2.4, FrenchExDev2.QuietCli.Git.PoSh 4.5.6 -> 4.5.7)" on target "' + $root + '".')
+    ($output -join "`n") | Should -BeExactly ('What if: Performing the operation "Update module versions (Quietly 1.2.3-preview3 -> 1.2.4, Quietly.Git 4.5.6 -> 4.5.7)" on target "' + $root + '".')
   }
 
   It 'stops at the manifest that cannot be parsed, which Import-PowerShellDataFile reports without throwing' {
@@ -280,7 +280,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
     # changed after it was read, so the function's own read is the one that meets it.
     $null = New-QuietTestFile -Path $git -Text "@{ModuleVersion='4.5.6'"
     Mock -ModuleName ModuleVersion -CommandName Get-QuietWorkspaceProjects -MockWith {
-      [pscustomobject]@{IsTest=$false;Suite='Git';Name='FrenchExDev2.QuietCli.Git.PoSh';ManifestPath=$git}
+      [pscustomobject]@{IsTest=$false;Suite='Git';Name='Quietly.Git';ManifestPath=$git}
     }
     $thrown = $null
     try { $null = Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module Git -Bump patch -WhatIf } catch { $thrown = $_ }
@@ -294,7 +294,7 @@ Describe 'Invoke-QuietScriptNewVersion' {
       [pscustomobject]@{
         IsTest = $false
         Suite = 'Git'
-        Name = 'FrenchExDev2.QuietCli.Git.PoSh'
+        Name = 'Quietly.Git'
         ManifestPath = $git
       }
     }

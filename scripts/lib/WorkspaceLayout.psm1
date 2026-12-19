@@ -14,7 +14,7 @@ function Resolve-QuietWorkspacePath {
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     if([IO.Path]::IsPathRooted($RelativePath) -or $RelativePath.Replace('\','/').Split('/') -contains '..'){throw 'WorkspaceRelativePathInvalid'}
     $portable=$RelativePath.Replace('\','/')
-    if($portable -cmatch '\A(?<grouped>src/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>FrenchExDev2\.QuietCli\.[A-Za-z0-9.]+\.PoSh))(?:/(?<tail>.*))?\z'){
+    if($portable -cmatch '\A(?<grouped>src/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>Quietly(?:\.[A-Za-z0-9.]+)?))(?:/(?<tail>.*))?\z'){
         $module=$Matches.module;$tail=$Matches.tail;$grouped=$Matches.grouped
         $legacy=[IO.Path]::Combine($root,$module)
         if(!(Test-Path -LiteralPath ([IO.Path]::Combine($root,$grouped)) -PathType Container) -and (Test-Path -LiteralPath $legacy -PathType Container)){
@@ -23,8 +23,9 @@ function Resolve-QuietWorkspacePath {
         }
     }
     $parts=$RelativePath.Replace('\','/').Split('/',2)
-    if($parts[0] -cnotmatch '\AFrenchExDev2\.QuietCli\.(?<group>[A-Za-z0-9.]+?)(?<test>\.Tests)?\.PoSh\z'){return [IO.Path]::Combine($root,$RelativePath)}
-    $module=$parts[0];$group=$Matches.group;$category=if($Matches.test){'test'}else{'src'}
+    $identity=ConvertFrom-QuietModuleName $parts[0]
+    if(!$identity){return [IO.Path]::Combine($root,$RelativePath)}
+    $module=$parts[0];$group=$identity.Group;$category=if($identity.IsTest){'test'}else{'src'}
     $conventional=[IO.Path]::Combine($root,'src',$group,$category,$module)
     if(Test-Path -LiteralPath $conventional -PathType Container){return [IO.Path]::Combine($conventional,[string]$parts[1])}
     $homes=@($root);if(Test-Path -LiteralPath ([IO.Path]::Combine($root,'src')) -PathType Container){$homes+=([IO.Path]::Combine($root,'src'))}
@@ -36,6 +37,34 @@ function Resolve-QuietWorkspacePath {
     # PSMutant-Equivalent: 0 -> (-1): the line above throws for more than one candidate, so the first candidate is also the last one.
     $directory=if($candidates.Count){$candidates[0]}elseif(Test-Path -LiteralPath ([IO.Path]::Combine($root,$module)) -PathType Container){[IO.Path]::Combine($root,$module)}else{[IO.Path]::Combine($root,'src',$group,$category,$module)}
     [IO.Path]::Combine($directory,[string]$parts[1])
+}
+
+function Get-QuietModuleName {
+    <#
+    .SYNOPSIS
+    Returns the module name of a solution group: Quietly for Core, Quietly.<Group> for a companion, with .Tests for its test companion.
+    .PARAMETER Group
+    Solution group, such as Core or Git.
+    .PARAMETER Test
+    Returns the test companion of the group.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Group,[switch]$Test)
+    'Quietly'+$(if($Group -cne 'Core'){'.'+$Group})+$(if($Test){'.Tests'})
+}
+
+function ConvertFrom-QuietModuleName {
+    <#
+    .SYNOPSIS
+    Reads the solution group and the test flag of a module name; returns nothing for any other name.
+    .PARAMETER Name
+    Candidate module name, such as Quietly, Quietly.Git or Quietly.Git.Tests.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Name)
+    # Quietly.Tests is the test companion of Core, never a group named Tests. A group starts with a capital, so Quietly.slnx is a file, not a module.
+    if($Name -cnotmatch '\AQuietly(?:\.(?<group>(?!Tests\z)[A-Z][A-Za-z0-9.]*?))?(?<test>\.Tests)?\z'){return}
+    [pscustomobject]@{Group=$(if($Matches.group){$Matches.group}else{'Core'});IsTest=[bool]$Matches.test}
 }
 
 function Move-QuietWorkspaceProjects {
@@ -149,7 +178,7 @@ function Repair-QuietWorkspaceReferences {
             # PSMutant-Equivalent: -ceq -> -eq: a comma holds no letter, so ignoring case cannot change the comparison.
             if($m.Groups['end'].Value -ceq ','){'[IO.Path]::Combine('+$resolved+','}else{$resolved}
         },[Text.RegularExpressions.RegexOptions]::IgnoreCase)
-        $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<q>[''"])(?<path>(?:FrenchExDev2\.QuietCli\.|\$(?:name|moduleName|sourceName)/)[^''"]+)\k<q>\)',{
+        $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<q>[''"])(?<path>Quietly(?:[./][^''"]+)?|\$(?:name|moduleName|sourceName)/[^''"]+)\k<q>\)',{
             param($m)
             '(Resolve-QuietWorkspacePath -WorkspaceRoot '+$m.Groups['root'].Value+' -RelativePath '+$m.Groups['q'].Value+$m.Groups['path'].Value+$m.Groups['q'].Value+')'
         },[Text.RegularExpressions.RegexOptions]::IgnoreCase)
@@ -169,4 +198,4 @@ function Repair-QuietWorkspaceReferences {
         }
     }
 }
-Export-ModuleMember -Function Resolve-QuietWorkspacePath,Move-QuietWorkspaceProjects,Repair-QuietWorkspaceReferences
+Export-ModuleMember -Function Resolve-QuietWorkspacePath,Get-QuietModuleName,ConvertFrom-QuietModuleName,Move-QuietWorkspaceProjects,Repair-QuietWorkspaceReferences

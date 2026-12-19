@@ -16,7 +16,7 @@ $cases['an escaped comma in Vagrant data is correctly un-escaped'] = {
 }
 ```
 
-The case and oracle live in [VagrantLine.Tests.ps1](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/VagrantLine.Tests.ps1#L150). The runner collects the cases from this helper. For a new companion, write the expected value from the documented format or use an independent observation of the native effect. For a mutating handler, assert the resulting state in a disposable fixture independently of the returned object.
+The case and oracle live in [VagrantLine.Tests.ps1](../src/Vagrant/test/Quietly.Vagrant.Tests/VagrantLine.Tests.ps1#L150). The runner collects the cases from this helper. For a new companion, write the expected value from the documented format or use an independent observation of the native effect. For a mutating handler, assert the resulting state in a disposable fixture independently of the returned object.
 
 ## Register the case and declare its dependencies
 
@@ -31,7 +31,7 @@ $caseMetadata = @{
 }
 ```
 
-The [test manifest](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh.psd1) declares the exported runner and helper sources under `PrivateData.QuietCli.TestCatalogue`. When adding a case to an existing helper, keep that helper in `Sources`. For a new helper, add its path relative to the test module's directory and load and collect its cases from the runner. Vagrant declares the following catalogue:
+The [test manifest](../src/Vagrant/test/Quietly.Vagrant.Tests/Quietly.Vagrant.Tests.psd1) declares the exported runner and helper sources under `PrivateData.QuietCli.TestCatalogue`. When adding a case to an existing helper, keep that helper in `Sources`. For a new helper, add its path relative to the test module's directory and load and collect its cases from the runner. Vagrant declares the following catalogue:
 
 ```powershell
 @{
@@ -40,7 +40,7 @@ The [test manifest](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh
 }
 ```
 
-Keep the runner's progress and terminal report contract when adding a case. `TestExecution` is separate from the inventory. Vagrant opts this pure case into `IsolatedProcess` with a stated reason. Keep new cases ordered unless their isolation has been reviewed. See [classification and concurrency](README-test-classification-and-concurrency.md) for the policy and [the Vagrant runner](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh.psm1) for catalogue and report assembly.
+Keep the runner's progress and terminal report contract when adding a case. `TestExecution` is separate from the inventory. Vagrant opts this pure case into `IsolatedProcess` with a stated reason. Keep new cases ordered unless their isolation has been reviewed. See [classification and concurrency](README-test-classification-and-concurrency.md) for the policy and [the Vagrant runner](../src/Vagrant/test/Quietly.Vagrant.Tests/Quietly.Vagrant.Tests.psm1) for catalogue and report assembly.
 
 ## Check the catalogue and run the case
 

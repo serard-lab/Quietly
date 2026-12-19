@@ -84,8 +84,8 @@ Describe 'Invoke-QuietScriptSyncDocsCredits' {
         $skill = New-QuietTestFile ([IO.Path]::Combine($docs, 'agents', 'SKILL.md')) '# Skill'
         $other = New-QuietTestFile ([IO.Path]::Combine($docs, 'agents', 'other.md')) '# Other'
         $null = Invoke-QuietScriptSyncDocsCredits @arguments -Apply
-        [IO.File]::ReadAllText($agents) | Should -BeLike '*https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md*'
-        [IO.File]::ReadAllText($skill) | Should -BeLike '*https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md*'
+        [IO.File]::ReadAllText($agents) | Should -BeLike '*https://github.com/FrenchExDev2/Quietly/blob/HEAD/CREDITS.md*'
+        [IO.File]::ReadAllText($skill) | Should -BeLike '*https://github.com/FrenchExDev2/Quietly/blob/HEAD/CREDITS.md*'
         [IO.File]::ReadAllText($other) | Should -BeLike '*(../../CREDITS.md)*'
         [IO.File]::ReadAllText($document) | Should -BeLike '*../CREDITS.md*'
     }
@@ -150,7 +150,7 @@ Describe 'Invoke-QuietScriptSyncDocsCredits' {
 
 Describe 'Format-QuietDocsCreditsBlock' {
     It 'uses the requested wording and embeds each credit link as a valid Markdown destination' {
-        foreach ($link in @('../CREDITS.md','https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md')) {
+        foreach ($link in @('../CREDITS.md','https://github.com/FrenchExDev2/Quietly/blob/HEAD/CREDITS.md')) {
             $expected = @(
                 '<!-- credits:begin -->'
                 '## Credits'

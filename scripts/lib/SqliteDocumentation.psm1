@@ -59,7 +59,7 @@ function New-QuietSqliteDocumentationAdapter {
     )
 
     $sourceWithNamespace = $Source.Replace(
-        'namespace FrenchExDev2.QuietCli.Storage {',
+        'namespace Quietly.Storage {',
         "namespace $AdapterNamespace {"
     )
     $syntaxTree = [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($sourceWithNamespace)
@@ -400,7 +400,7 @@ function Export-QuietSqliteDocumentation {
     if ($DatabasePath -and ![IO.File]::Exists($DatabasePath)) { throw "SqliteDocumentationDatabaseMissing: $DatabasePath" }
     if (![IO.Directory]::Exists([IO.Path]::GetDirectoryName($OutputPath))) { throw "SqliteDocumentationOutputDirectoryMissing: $OutputPath" }
 
-    $core = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh'
+    $core = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'
     $engine = [IO.Path]::Combine($core, 'engine')
     $adapterPath = [IO.Path]::Combine($engine, 'SqliteNative.cs')
     $utf8 = [Text.UTF8Encoding]::new($false, $true)

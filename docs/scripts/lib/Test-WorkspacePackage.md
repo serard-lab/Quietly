@@ -18,8 +18,8 @@ extract and optionally execute" in the publish/distribution flow — its own `.S
 "Verifies a complete package set without executing it" and `TestImport` must be explicitly requested
 to run anything at all. It is called directly by `Verify-Distribution.ps1` (a thin JSON-emitting
 wrapper around it) and is the subject under test of the fuzz/mutation-style
-`FrenchExDev2.QuietCli.Core.Tests.PoSh\audit\Package.Tests.ps1` (via
-`FrenchExDev2.QuietCli.Core.Tests.PoSh\audit\Probe-Package.ps1`, confirmed at line 20:
+`Quietly.Tests\audit\Package.Tests.ps1` (via
+`Quietly.Tests\audit\Probe-Package.ps1`, confirmed at line 20:
 `& (Join-Path $WorkspaceRoot 'scripts/Test-WorkspacePackage.ps1') -PackageDirectory ... -ExtractionDirectory ...`).
 
 ## Usage
@@ -109,7 +109,7 @@ Example:
 - CONVENTION: uses `.ReadAsync(...).GetAwaiter().GetResult()` and `.WriteAsync(...).GetAwaiter().GetResult()`
   consistently throughout (lines 59, 85, 89, 90) — this script actually follows the async-even-in-sync
   convention well, unlike several of its siblings in this review batch.
-- Testability: well covered — `FrenchExDev2.QuietCli.Core.Tests.PoSh\audit\Package.Tests.ps1` /
+- Testability: well covered — `Quietly.Tests\audit\Package.Tests.ps1` /
   `Probe-Package.ps1` drive this exact script through synthetic fixtures covering `foreign` (module
   boundary violation), `case` (duplicate path on case-insensitive collision), `traversal` (unsafe
   path), `file-quota`, and `byte-quota` attacks, plus a `normal`/non-executing positive case — this is

@@ -1,6 +1,6 @@
 ---
 kind: scope
-scopes: src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/**, src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native/**
+scopes: src/Core/test/Quietly.Tests/native-tests/**, src/Core/src/Quietly/native/**
 facets: testing, qualification
 ---
 # Native PTY bridge: properties, fuzzing and mutation
@@ -23,9 +23,9 @@ Background: [native PTY and LLVM fuzzing](../docs/README-native-pty-and-llvm-fuz
 
 ```powershell
 # local: visible monitor
-pwsh -File src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/Invoke-PtyMutation.ps1
+pwsh -File src/Core/test/Quietly.Tests/native-tests/Invoke-PtyMutation.ps1
 # CI: existing compiler, headless
-pwsh -NoProfile -File src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/Invoke-PtyMutation.ps1 -CompilerPath gcc -Headless
+pwsh -NoProfile -File src/Core/test/Quietly.Tests/native-tests/Invoke-PtyMutation.ps1 -CompilerPath gcc -Headless
 # Linux matrix target
 pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRuntimeIdentifier <rid>
 ```

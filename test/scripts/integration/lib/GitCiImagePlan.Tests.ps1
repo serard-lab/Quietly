@@ -5,13 +5,13 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name CiImages
     $script:root=Get-QuietTestWorkspaceRoot
-    $script:contract='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/ci/Get-CiImageArguments.ps1'
-    $script:recipe='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/.github/containers/fetch-git-tools.sh'
+    $script:contract='src/Git/src/Quietly.Git/ci/Get-CiImageArguments.ps1'
+    $script:recipe='src/Git/src/Quietly.Git/.github/containers/fetch-git-tools.sh'
     $script:newCopy={
         $copy=[IO.Path]::Combine($TestDrive,'git-ci-image-'+[guid]::NewGuid().ToString('N'))
         $files=@('global.json','build/ci-images.lock.json','build/core-ci-packages.linux-x64.lock','build-deps-powershell/tools-versions.debian.lock',
-            'scripts/lib/CiImages.psm1','scripts/New-CiImage.ps1','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1',
-            'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/metadata/locks/ci-image.lock.json','src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/metadata/locks/UpstreamSources.json',
+            'scripts/lib/CiImages.psm1','scripts/New-CiImage.ps1','src/Core/src/Quietly/ci/Get-CiImageArguments.ps1',
+            'src/Git/src/Quietly.Git/metadata/locks/ci-image.lock.json','src/Git/src/Quietly.Git/metadata/locks/UpstreamSources.json',
             $script:contract,$script:recipe)
         $files+=@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:root,'.github','containers')) -File -Force|ForEach-Object {'.github/containers/'+$_.Name})
         # The contract script imports its libraries from its own checkout.
@@ -47,8 +47,8 @@ Describe 'Git module CI image plan' {
     }
 
     It 'renews the module cache, and only it, when the module <Name> changes' -ForEach @(
-        @{Name='recipe';Path='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/.github/containers/fetch-git-tools.sh'}
-        @{Name='contract script';Path='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/ci/Get-CiImageArguments.ps1'}
+        @{Name='recipe';Path='src/Git/src/Quietly.Git/.github/containers/fetch-git-tools.sh'}
+        @{Name='contract script';Path='src/Git/src/Quietly.Git/ci/Get-CiImageArguments.ps1'}
     ) {
         $copy=& $script:newCopy
         $before=& $script:planGit $copy

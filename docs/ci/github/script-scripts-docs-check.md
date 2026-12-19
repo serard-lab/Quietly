@@ -1,6 +1,6 @@
 # scripts-docs-check.yml
 
-<!-- workflow-source-sha256: 977C59192B5432E677E917622C0867DE37DB250ED4FCE681C8A2338FB5685CBC -->
+<!-- workflow-source-sha256: C7B04D1EE5951DD66FA014BE1E3E992F32CD2717401CAA69A7F7FE985D677D62 -->
 
 ## Purpose
 
@@ -62,7 +62,7 @@ The `diagrams` job restores the resource cache and runs the exporter against the
 
 ## Validation and limits
 
-Path filters include every FrenchExDev2.QuietCli.*.Tests.PoSh project. The shared metadata gate discovers each owning companion's manifest and local .psm1/helper declarations, including independent optional registration guards and active-case completeness. No product module or SDK is needed for these checks.
+Path filters include every test companion project, under src/*/test. The shared metadata gate discovers each owning companion's manifest and local .psm1/helper declarations, including independent optional registration guards and active-case completeness. No product module or SDK is needed for these checks.
 
 The first shared gate also parses Core.Tests manifest scheduling policy: missing declarations remain sequential, while malformed modes/caps/timeouts, orphan overrides or missing reasons fail. This read-only check loads no product engine. Core/All launchers repeat validation before their build/test effects, and runtime saves the selected plan and enforces barriers and bounded isolation.
 

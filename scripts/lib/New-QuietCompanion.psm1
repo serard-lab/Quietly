@@ -75,8 +75,8 @@ function Assert-NewCompanionAvailable {
             throw "CompanionDestinationExists: $relative"
         }
     }
-    $product = "FrenchExDev2.QuietCli.$Name.PoSh"
-    $tests = "FrenchExDev2.QuietCli.$Name.Tests.PoSh"
+    $product = "Quietly.$Name"
+    $tests = "Quietly.$Name.Tests"
     if (Get-QuietWorkspaceProjects $Root | Where-Object { $_.SolutionGroup -ieq $Name -or $_.Name -in @($product, $tests) }) {
         throw "CompanionNameAlreadyUsed: $Name"
     }
@@ -111,10 +111,10 @@ function New-QuietCompanionFiles {
     #>
     param([string]$Root, [string]$Stage, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp)
     $manifest = [ordered]@{
-        Product = "FrenchExDev2.QuietCli.$Name.PoSh"
-        Tests = "FrenchExDev2.QuietCli.$Name.Tests.PoSh"
+        Product = "Quietly.$Name"
+        Tests = "Quietly.$Name.Tests"
         Runner = "Invoke-Quiet$($Name)Tests"
-        Core = 'FrenchExDev2.QuietCli.Core.PoSh'
+        Core = 'Quietly'
     }
     $core = Get-QuietWorkspaceProjects $Root | Where-Object Name -CEQ $manifest.Core
     if (!$core) { throw 'CompanionCoreManifestMissing' }
@@ -161,7 +161,7 @@ internal static class Parser
     CmdletsToExport = @()
     VariablesToExport = @()
     PrivateData = @{
-        PSData = @{Prerelease='preview'; Tags=@('QuietCli','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/FrenchExDev2/QuietCli.PoSh'}
+        PSData = @{Prerelease='preview'; Tags=@('QuietCli','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/FrenchExDev2/Quietly'}
         QuietCli = @{
             SolutionGroup = '$Name'
             Binary = '$Executable'
@@ -216,7 +216,7 @@ function __RUNNER__ {
     $cases['loads the companion and Core from the selected checkout'] = {
         foreach ($entry in @{
             '__PRODUCT__' = '__PRODUCT_PATH__'
-            'FrenchExDev2.QuietCli.Core.PoSh' = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
+            'Quietly' = 'src/Core/src/Quietly'
         }.GetEnumerator()) {
             $expected = [IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot, $entry.Value, $entry.Key + '.psm1'))
             # Inspect all modules so a separately installed module cannot satisfy the assertion.
@@ -284,8 +284,8 @@ function Add-QuietCompanionRegistration {
     $text = ConvertTo-QuietLfText $Text
     $section = [regex]::Match($text, '(?m)^suites:[ \t]*(?:#[^\n]*)?$')
     if (!$section.Success -or $section.NextMatch().Success) { throw 'CompanionCatalogueSuitesSectionInvalid' }
-    $companion = "  $($Name):`n    src: src/$Name/src/FrenchExDev2.QuietCli.$Name.PoSh`n    test: src/$Name/test/FrenchExDev2.QuietCli.$Name.Tests.PoSh`n    requires: [Core]`n    image: none`n"
-    $suite = "  $($Name):`n    test_project: FrenchExDev2.QuietCli.$Name.Tests.PoSh`n    command: Invoke-Quiet$($Name)Tests`n    requires: [$Name]`n    core_evidence: false`n"
+    $companion = "  $($Name):`n    src: src/$Name/src/Quietly.$Name`n    test: src/$Name/test/Quietly.$Name.Tests`n    requires: [Core]`n    image: none`n"
+    $suite = "  $($Name):`n    test_project: Quietly.$Name.Tests`n    command: Invoke-Quiet$($Name)Tests`n    requires: [$Name]`n    core_evidence: false`n"
     $text.Insert($section.Index, $companion).TrimEnd("`n") + "`n" + $suite
 }
 
@@ -296,7 +296,7 @@ function New-QuietCompanionStage {
     #>
     param([string]$Root, [string]$Stage, [string]$ScriptRoot, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp)
     $cataloguePath = Get-NewCompanionCataloguePath $Root
-    $resource = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'
+    $resource = 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'
     foreach ($file in Get-QuietSourceFiles ([IO.Path]::Combine($Root, 'src'))) {
         # The solution generator observes these sources, and the catalogue reads the Core resource lock.
         if ($file.Path -match '\.(csproj|ps1|psm1|psd1|md)$' -or $file.Path.EndsWith('/resources/dependencies.lock.json')) {
@@ -427,8 +427,8 @@ function Get-QuietCompanionScaffoldPlan {
     $groupPath = "src/$Name"
     Assert-NewCompanionAvailable $root $Name
 
-    $product = "FrenchExDev2.QuietCli.$Name.PoSh"
-    $tests = "FrenchExDev2.QuietCli.$Name.Tests.PoSh"
+    $product = "Quietly.$Name"
+    $tests = "Quietly.$Name.Tests"
     $productPath = "$groupPath/src/$product"
     $testsPath = "$groupPath/test/$tests"
     $paths = @(

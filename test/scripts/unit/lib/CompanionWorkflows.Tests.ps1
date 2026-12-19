@@ -68,7 +68,7 @@ Describe 'CompanionWorkflows' {
             $bare=[IO.Path]::Combine($TestDrive,'bare');[void][IO.Directory]::CreateDirectory($bare)
             & $use (New-QuietCiCatalogue ([Random]::new(4)))
             {Get-QuietCompanionProfiles -WorkspaceRoot $bare}|Should -Throw -ExpectedMessage 'CompanionCiCatalogueRequired'
-            $script:catalogue.Modules=@([pscustomobject]@{Name='FrenchExDev2.QuietCli.Legacy.PoSh';Path='FrenchExDev2.QuietCli.Legacy.PoSh';SolutionGroup='Legacy';IsTest=$false})
+            $script:catalogue.Modules=@([pscustomobject]@{Name='Quietly.Legacy';Path='Quietly.Legacy';SolutionGroup='Legacy';IsTest=$false})
             @(Get-QuietCompanionProfiles -WorkspaceRoot $bare).Count|Should -Be 0
             Should -Invoke -ModuleName CompanionWorkflows Read-QuietCiCompanions -Times 0 -Exactly
         }
@@ -88,8 +88,8 @@ Describe 'CompanionWorkflows' {
         }
 
         It 'requires declared <Property> to exist before checking the images' -ForEach @(
-            @{Property='SourcePath';Relative='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'},
-            @{Property='TestPath';Relative='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh'}
+            @{Property='SourcePath';Relative='src/Core/src/Quietly'},
+            @{Property='TestPath';Relative='src/Core/test/Quietly.Tests'}
         ) {
             $script:catalogue.Configuration.Companions['Core']|Add-Member -NotePropertyName $Property -NotePropertyValue $Relative -Force
             {Sync-QuietCompanionWorkflows -WorkspaceRoot $root -Apply -Confirm:$false}|
@@ -101,7 +101,7 @@ Describe 'CompanionWorkflows' {
 
         It 'skips the image rule without a catalogue, then still requires one for grouped projects' {
             $bare=[IO.Path]::Combine($TestDrive,'sync-bare');[void][IO.Directory]::CreateDirectory($bare)
-            $script:catalogue.Modules=@([pscustomobject]@{Name='FrenchExDev2.QuietCli.Legacy.PoSh';Path='FrenchExDev2.QuietCli.Legacy.PoSh';SolutionGroup='Legacy';IsTest=$false})
+            $script:catalogue.Modules=@([pscustomobject]@{Name='Quietly.Legacy';Path='Quietly.Legacy';SolutionGroup='Legacy';IsTest=$false})
             @(Sync-QuietCompanionWorkflows -WorkspaceRoot $bare).Count|Should -Be 0
             & $use (New-QuietCiCatalogue ([Random]::new(5)))
             {Sync-QuietCompanionWorkflows -WorkspaceRoot $bare}|Should -Throw -ExpectedMessage 'CompanionCiCatalogueRequired'

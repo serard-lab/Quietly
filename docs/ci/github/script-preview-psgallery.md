@@ -1,6 +1,6 @@
 # preview-psgallery.yml
 
-<!-- workflow-source-sha256: F94491A0663031F6807150A1BDD23006972566F193220EEE9BD3B57D2DADFE61 -->
+<!-- workflow-source-sha256: 23D0135CC56DD15A5A948DB2115CB043166237AF7DCD353EDBE3C8945420A66F -->
 
 ## Purpose
 
@@ -31,7 +31,7 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| preview | reuses ./.github/workflows/publish-psgallery.yml |  | <code>&#36;{{ github.repository == 'FrenchExDev2/QuietCli.PoSh' &#38;&#38; github.ref == 'refs/heads/develop' }}</code> |  |
+| preview | reuses ./.github/workflows/publish-psgallery.yml |  | <code>&#36;{{ github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code> |  |
 
 <!-- workflow-generated:end -->
 

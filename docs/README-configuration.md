@@ -8,7 +8,7 @@ In PowerShell with the installed Core module, create a template at the configure
 the file does not exist:
 
 ```powershell
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Import-Module Quietly -ErrorAction Stop
 $configDirectory = $env:QUIETCLI_CONFIG_DIRECTORY
 if ([string]::IsNullOrEmpty($configDirectory)) {
     $configDirectory = [IO.Path]::Combine($HOME, '.quietcli')

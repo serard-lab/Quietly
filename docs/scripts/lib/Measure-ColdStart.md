@@ -24,7 +24,7 @@ Runs the actual A/B performance comparison between two QuietCli Core module buil
 ## Usage
 
 Parameters (all optional except `-CandidateModule`):
-- `-BaselineModule [string]` — default: `FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1` next to `scripts/`.
+- `-BaselineModule [string]` — default: `Quietly/Quietly.psd1` next to `scripts/`.
 - `-CandidateModule [string]` (Mandatory) — e.g. a temp ReadyToRun build's manifest.
 - `-BaselineLabel [string]` (default `'baseline'`), `-CandidateLabel [string]` (default `'candidate'`) — display names, `ValidateNotNullOrEmpty`.
 - `-Runs [int]` (default `30`, range 3-100000) — measured pairs.
@@ -42,11 +42,11 @@ Parameters (all optional except `-CandidateModule`):
 
 Example (from the file's own `.EXAMPLE`):
 ```powershell
-./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1' }
+./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\Quietly.psd1' }
 ```
 Direct invocation:
 ```powershell
-./scripts/Measure-ColdStart.ps1 -CandidateModule C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1 -Runs 50 -ProfileImport
+./scripts/Measure-ColdStart.ps1 -CandidateModule C:\tmp\r2r\Quietly.psd1 -Runs 50 -ProfileImport
 ```
 
 ## Dependencies

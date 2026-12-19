@@ -14,13 +14,13 @@ BeforeAll {
     }
     $script:manifest={
         param([string]$Name)
-        "@{RootModule='$Name.psm1';ModuleVersion='1.2.3';PrivateData=@{PSData=@{Prerelease='preview'};QuietCli=@{PackageName='$Name';Publishable=`$false}};RequiredModules=@(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh';ModuleVersion='0.2.0'})}`n"
+        "@{RootModule='$Name.psm1';ModuleVersion='1.2.3';PrivateData=@{PSData=@{Prerelease='preview'};QuietCli=@{PackageName='$Name';Publishable=`$false}};RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='0.2.0'})}`n"
     }
 }
 
 Describe 'Get-ModulePackageName.ps1' {
     It 'names <Name> after its script module, and requires a manifest only on request' -ForEach @(
-        @{Name='FrenchExDev2.QuietCli.Core.PoSh'}
+        @{Name='Quietly'}
         @{Name='Other.Business.Module'}
     ) {
         $case=& $script:newCase $Name
@@ -34,12 +34,12 @@ Describe 'Get-ModulePackageName.ps1' {
     }
 
     It 'returns the complete version and dependencies of a literal manifest' {
-        $case=& $script:newCase 'FrenchExDev2.QuietCli.Git.PoSh' (& $script:manifest 'FrenchExDev2.QuietCli.Git.PoSh')
+        $case=& $script:newCase 'Quietly.Git' (& $script:manifest 'Quietly.Git')
         $identity=& $script:entry -Path $case.Path -RequireManifest -AsObject
-        $identity.Name|Should -BeExactly 'FrenchExDev2.QuietCli.Git.PoSh'
+        $identity.Name|Should -BeExactly 'Quietly.Git'
         $identity.Version|Should -BeExactly '1.2.3-preview'
         $identity.HasManifest|Should -BeTrue
-        $identity.Dependencies[0].ModuleName|Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+        $identity.Dependencies[0].ModuleName|Should -BeExactly 'Quietly'
     }
 
     It 'refuses <Case> without running the module' -ForEach @(

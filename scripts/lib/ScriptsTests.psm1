@@ -427,7 +427,7 @@ function New-QuietScriptsTestStatus {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)]$Plan,[int]$ProcessId,[DateTimeOffset]$StartedUtc=[DateTimeOffset]::UtcNow)
     $files=@(Get-QuietScriptsTestValue $Plan 'Files')
     [ordered]@{
-        Project='FrenchExDev2.QuietCli.Scripts.Tests';Task=('Tests scripts ('+[string](Get-QuietScriptsTestValue $Plan 'Kind')+')')
+        Project='Quietly.Scripts.Tests';Task=('Tests scripts ('+[string](Get-QuietScriptsTestValue $Plan 'Kind')+')')
         Workspace=$WorkspaceRoot;ProjectDirectory=[string](Get-QuietScriptsTestValue $Plan 'TestsRoot')
         Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;StartedUtc=$StartedUtc.ToString('o');ProcessId=$ProcessId
         Passed=0;Failed=0;Expected=$null;ExpectedPartial=$false;State='Running';Case=('Running '+$files.Count+' test file(s)');Error=$null;FinishedUtc=$null

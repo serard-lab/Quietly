@@ -18,7 +18,7 @@ Exported functions:
 Example:
 ```powershell
 Import-Module ./scripts/lib/RunProfiler.psm1
-Invoke-RunProfiled -ScriptBlock { Import-Module ./FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1 -Force } `
+Invoke-RunProfiled -ScriptBlock { Import-Module ./Quietly/Quietly.psd1 -Force } `
     -OutputDirectory ./artifacts/profiles -Label 'import-core'
 ```
 

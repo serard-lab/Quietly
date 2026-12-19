@@ -14,13 +14,14 @@ BeforeAll {
         $sourceRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($library, '..', '..'))
         $paths = @{}
         foreach ($component in @('Core', 'Git')) {
-            $manifest = Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "FrenchExDev2.QuietCli.$component.PoSh/FrenchExDev2.QuietCli.$component.PoSh.psd1"
-            $paths["FrenchExDev2.QuietCli.$component.PoSh"] = [pscustomobject]@{ Manifest = $manifest; Module = [IO.Path]::GetFullPath([IO.Path]::ChangeExtension($manifest, '.psm1')) }
+            $name = if ($component -ceq 'Core') { 'Quietly' } else { "Quietly.$component" }
+            $manifest = Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$name/$name.psd1"
+            $paths[$name] =[pscustomobject]@{ Manifest = $manifest; Module = [IO.Path]::GetFullPath([IO.Path]::ChangeExtension($manifest, '.psm1')) }
         }
         [pscustomobject]@{ SourceRoot = $sourceRoot; Paths = $paths }
     }
-    $script:core = 'FrenchExDev2.QuietCli.Core.PoSh'
-    $script:git = 'FrenchExDev2.QuietCli.Git.PoSh'
+    $script:core = 'Quietly'
+    $script:git = 'Quietly.Git'
     $script:baseCommit = 'b' * 40
     $script:stashCommit = 'c' * 40
 
@@ -199,13 +200,13 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
             $imports[0].Identity | Should -BeExactly $core
         }
 
-        It 'refuses a loaded <Identity> from another path' -ForEach @(@{ Identity = 'FrenchExDev2.QuietCli.Core.PoSh'; Component = 'Core' }, @{ Identity = 'FrenchExDev2.QuietCli.Git.PoSh'; Component = 'Git' }) {
+        It 'refuses a loaded <Identity> from another path' -ForEach @(@{ Identity = 'Quietly'; Component = 'Core' }, @{ Identity = 'Quietly.Git'; Component = 'Git' }) {
             $loaded[$Identity] = @([pscustomobject]@{ Path = $expectedModules.Paths[$Identity].Module.ToUpperInvariant() })
             Get-BranchFailure { Invoke-WorkBranch } | Should -BeExactly "WorkBranchModulePathMismatch: $Component; start a fresh session."
             $gitCalls.Count | Should -Be 0
         }
 
-        It 'refuses an import of <Identity> that resolves elsewhere' -ForEach @(@{ Identity = 'FrenchExDev2.QuietCli.Core.PoSh'; Component = 'Core' }, @{ Identity = 'FrenchExDev2.QuietCli.Git.PoSh'; Component = 'Git' }) {
+        It 'refuses an import of <Identity> that resolves elsewhere' -ForEach @(@{ Identity = 'Quietly'; Component = 'Core' }, @{ Identity = 'Quietly.Git'; Component = 'Git' }) {
             $loaded.Remove($Identity)
             $importedPath[$Identity] = $expectedModules.Paths[$Identity].Module.ToUpperInvariant()
             Get-BranchFailure { Invoke-WorkBranch } | Should -BeExactly "WorkBranchModulePathMismatch: $Component"

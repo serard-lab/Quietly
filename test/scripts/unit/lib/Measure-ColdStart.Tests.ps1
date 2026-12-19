@@ -108,7 +108,7 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
 
         It 'defaults the baseline to the checkout Core manifest' {
             Get-ColdFailure { Invoke-ColdStart @{ BaselineModule = $null; CandidateModule = [IO.Path]::Combine($root, 'none.psd1') } } | Out-Null
-            $expected = [IO.Path]::GetFullPath([IO.Path]::Combine($paths.Workspace, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1'))
+            $expected = [IO.Path]::GetFullPath([IO.Path]::Combine($paths.Workspace, 'src/Core/src/Quietly/Quietly.psd1'))
             $arguments = @{ CandidateModule = $candidate; Runs = 3; Warmup = 0; BootstrapResamples = 100; LogLevel = 'Off'; Confirm = $false }
             if (Test-Path -LiteralPath $expected) {
                 $null = Invoke-QuietScriptMeasureColdStart @arguments
@@ -207,7 +207,7 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             [IO.File]::ReadAllText($outputPath) | Should -Match '\n\z'
 
             $output[0] | Should -BeExactly ''
-            $output[1] | Should -BeExactly 'Project: QuietCli.Core.PoSh | Task: cold-start A/B (20 measured pairs, 1 warm-up, seed 7)'
+            $output[1] | Should -BeExactly 'Project: Quietly | Task: cold-start A/B (20 measured pairs, 1 warm-up, seed 7)'
             $output[2] | Should -BeExactly "Workspace: $($paths.Workspace)"
             $output[4] | Should -BeLike "Module footprint: 'On disk' is every file under the module root*(run with -MeasurePackageSize to fill it, shown as - otherwise) publish. Static, not a timing measurement."
             $text = $output -join "`n"
@@ -408,7 +408,7 @@ function quiet { param([switch]$AsObject, [scriptblock]$Output, [scriptblock]$Co
             $lines[-1] | Should -Match '\ATotal Duration: [0-9.]+[a-z]+\z'
             ($lines[0..($lines.Count - 2)] -join "`n") | Should -BeExactly ((@(
                 ''
-                'Project: QuietCli.Core.PoSh | Task: cold-start A/B (3 measured pairs, 1 warm-up, seed 7)'
+                'Project: Quietly | Task: cold-start A/B (3 measured pairs, 1 warm-up, seed 7)'
                 "Workspace: $($paths.Workspace)"
                 ''
                 "Module footprint: 'On disk' is every file under the module root (every bundled RID, used or not); 'Hosted path' is only the CLR/RID slot this process actually loads, including a selected ReadyToRun child (Auto hosting); 'Package' is the .nupkg size Compress-PSResource would publish. Static, not a timing measurement."

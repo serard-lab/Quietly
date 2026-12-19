@@ -571,7 +571,7 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         $seen = $outcome.Statuses
         $seen[0].Case | Should -BeExactly 'Container step: Image'
         $seen[0].State | Should -BeExactly 'Running'
-        $seen[0].Project | Should -BeExactly 'FrenchExDev2.QuietCli.Scripts.Tests'
+        $seen[0].Project | Should -BeExactly 'Quietly.Scripts.Tests'
         $seen[0].Task | Should -BeExactly 'Tests scripts (All) in a container'
         $seen[0].Workspace | Should -BeExactly ([IO.Path]::Combine($TestDrive, 'workspace'))
         $seen[0].ProjectDirectory | Should -BeExactly '/workspace/artifacts/container-scripts-tests'

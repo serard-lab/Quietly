@@ -38,16 +38,16 @@ function Invoke-QuietCoreTests {
     $script:fixture={
         param([string]$Source)
         $workspace=[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
-        $project=[IO.Path]::Combine($workspace,'FrenchExDev2.QuietCli.Core.Tests.PoSh')
-        $null=New-QuietTestFile ([IO.Path]::Combine($project,'FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')) "@{RootModule='FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1';ModuleVersion='1.0.0';PrivateData=@{QuietCli=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}}}`n"
-        $null=New-QuietTestFile ([IO.Path]::Combine($project,'FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1')) $Source
+        $project=[IO.Path]::Combine($workspace,'Quietly.Tests')
+        $null=New-QuietTestFile ([IO.Path]::Combine($project,'Quietly.Tests.psd1')) "@{RootModule='Quietly.Tests.psm1';ModuleVersion='1.0.0';PrivateData=@{QuietCli=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}}}`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($project,'Quietly.Tests.psm1')) $Source
         $workspace
     }
 }
 
 Describe 'Test-TestCaseMetadata.ps1 on this checkout' {
     It 'reports every test companion with complete classifications and leaves its runner unchanged' {
-        $manifests=@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:root,'src')) -Recurse -Filter 'FrenchExDev2.QuietCli.*.Tests.PoSh.psd1' -File)
+        $manifests=@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:root,'src')) -Recurse -Filter 'Quietly*.Tests.psd1' -File)
         $runners=@($manifests|ForEach-Object {[IO.Path]::ChangeExtension($_.FullName,'.psm1')})
         $before=@($runners|ForEach-Object {(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash})
         $reports=@((& $script:check @{WorkspaceRoot=$script:root}).Result)
@@ -84,7 +84,7 @@ Describe 'Test-TestCaseMetadata.ps1 on this checkout' {
     }
 
     It 'checks the Core classifications before its runner filters the cases' {
-        $body=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','test','FrenchExDev2.QuietCli.Core.Tests.PoSh','FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1'),[Text.Encoding]::UTF8)
+        $body=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','test','Quietly.Tests','Quietly.Tests.psm1'),[Text.Encoding]::UTF8)
         $assert=$body.IndexOf('Assert-QuietTestCaseMetadata -CaseNames @($cases.Keys)',[StringComparison]::Ordinal)
         $assert|Should -BeGreaterOrEqual 0
         $assert|Should -BeLessThan $body.IndexOf('$casePattern=$env:QUIETCLI_TEST_CASE',[StringComparison]::Ordinal)
@@ -92,7 +92,7 @@ Describe 'Test-TestCaseMetadata.ps1 on this checkout' {
 
     It 'runs in the workspace checks of every change to a test companion' {
         $workflow=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'.github','workflows','scripts-docs-check.yml'),[Text.Encoding]::UTF8)
-        $workflow|Should -BeLike "*'FrenchExDev2.QuietCli.*.Tests.PoSh/**'*"
+        $workflow|Should -BeLike "*'src/*/test/**'*"
         $workflow|Should -BeLike '*run: ./scripts/Invoke-WorkspaceChecks.ps1*'
     }
 }

@@ -6,7 +6,7 @@ Source file: [`Update-QuietDependencies.ps1`](../../scripts/Update-QuietDependen
 
 ## Purpose
 
-Establishes (or refreshes) `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json` — a
+Establishes (or refreshes) `src/Core/src/Quietly/resources/dependencies.lock.json` — a
 content-addressed record binding every shipped native/managed resource file (sqlite native library,
 ML tokenizer DLLs, the PTY transport binary) to the exact third-party NuGet package/version it came
 from, plus a copy of that package's license text. The business problem is supply-chain provenance:
@@ -18,7 +18,7 @@ is a manually-invoked maintenance operation: "Updates and advisory review are ex
 operations" is written directly into the lock file's own `Policy` field (line 50). No other script in
 `scripts/` calls it, and no CI workflow or test file was found referencing it — it is presumably run
 by a maintainer by hand whenever a new reference module (passed via `-ReferenceRoot`) needs its
-resources re-attributed into this repository's `FrenchExDev2.QuietCli.Core.PoSh` module.
+resources re-attributed into this repository's `Quietly` module.
 
 ## Usage
 
@@ -30,7 +30,7 @@ resources re-attributed into this repository's `FrenchExDev2.QuietCli.Core.PoSh`
   `resources/dependencies.json` (the trusted source manifest) and a `third_party/` directory with
   license files.
 - `WorkspaceRoot` (string, optional) — this QuietCli2 workspace; defaults to the script's parent
-  directory. The target module is hardcoded as `FrenchExDev2.QuietCli.Core.PoSh` under it (line 14).
+  directory. The target module is hardcoded as `Quietly` under it (line 14).
 
 Example:
 
@@ -45,7 +45,7 @@ Example:
   otherwise uses directly.
 - No external process is shelled out to.
 - Filesystem assumptions: `ReferenceRoot/resources/dependencies.json` must exist and be valid JSON
-  with `Files` and `Packages` properties (line 13); `WorkspaceRoot/FrenchExDev2.QuietCli.Core.PoSh/resources`
+  with `Files` and `Packages` properties (line 13); `WorkspaceRoot/Quietly/resources`
   must exist and contain the resource files to be attributed (line 16); for each resource file
   encountered, `ReferenceRoot/third_party/<package-or-'transport'>/` must exist and contain its
   license file(s) (line 40, 41) — an `ItemNotFoundException` is thrown uncaught if any of these are
@@ -53,10 +53,10 @@ Example:
 
 ## Side effects
 
-- Creates/overwrites `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/third_party/<package>/` directories, copying and
+- Creates/overwrites `src/Core/src/Quietly/third_party/<package>/` directories, copying and
   LF-normalizing (`\r\n`→`\n`, `\r`→`\n`, line 41) each discovered license file into them, using UTF-8
   without BOM (line 42).
-- Overwrites `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json` entirely (line 50),
+- Overwrites `src/Core/src/Quietly/resources/dependencies.lock.json` entirely (line 50),
   via `Write-WorkspaceJson` (atomic rename).
 - Returns a `[pscustomobject]` summary (`Resources`, `Packages`, `Downloaded=$false`) to the pipeline.
 - No network calls, no package downloads — purely a local file-copy/hash/attribution pass, as
@@ -92,7 +92,7 @@ Example:
   calls (`Get-FileHash`, lines 19, 44) remain synchronous, as they do throughout this entire scripts
   folder (no script in this batch uses an async hashing API) — a minor, repository-wide inconsistency
   rather than one specific to this file.
-- Testability gap: no Pester test anywhere in the two `*.Tests.PoSh` projects references
+- Testability gap: no Pester test anywhere in the two `*.Tests` projects references
   `Update-QuietDependencies.ps1` (confirmed by grep — zero hits across the whole repository outside
   this script's own content). Given this script directly produces a provenance/license record that
   downstream consumers may treat as authoritative (the lock file's own `Provenance` field says

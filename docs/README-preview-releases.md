@@ -31,16 +31,16 @@ Merge into `develop` runs qualification and profiling without Gallery publicatio
 
 | Tag example | Package | Current capability |
 | --- | --- | --- |
-| `FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview` | Existing `FrenchExDev2.QuietCli.Core.PoSh` | Available after full tagged-revision qualification |
-| `FrenchExDev2.QuietCli.Git.PoSh/v0.2.0-preview1` | Existing `FrenchExDev2.QuietCli.Git.PoSh` | Enabled; parser payload/dependency validation and isolated installation required |
-| `FrenchExDev2.QuietCli.Vagrant.PoSh/v0.1.0-preview` | `FrenchExDev2.QuietCli.Vagrant.PoSh` | CI release rejected while the manifest is nonpublishable and companion packaging is unavailable |
+| `Quietly/v0.2.0-preview` | Existing `Quietly` | Available after full tagged-revision qualification |
+| `Quietly.Git/v0.2.0-preview1` | Existing `Quietly.Git` | Enabled; parser payload/dependency validation and isolated installation required |
+| `Quietly.Vagrant/v0.1.0-preview` | `Quietly.Vagrant` | CI release rejected while the manifest is nonpublishable and companion packaging is unavailable |
 
 The tag must exactly match the owning source manifest's numeric version and optional prerelease suffix. Stable publication requires a manifest without `PSData.Prerelease`. No CI version override or automatic numeric bump occurs. Test modules remain internal and are not Gallery releases.
 
 From a committed, clean checkout, preview or create a local release tag:
 
 ```powershell
-./scripts/Get-QuietReleasePlan.ps1 -Tag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview
+./scripts/Get-QuietReleasePlan.ps1 -Tag Quietly/v0.2.0-preview
 ./scripts/New-QuietPreviewTag.ps1 -Release -WhatIf
 $release = ./scripts/New-QuietPreviewTag.ps1 -Release
 $release.Tag
@@ -138,8 +138,8 @@ version. Neither manual dispatch publishes. PRs, forks and branch pushes do not 
 
 - Keep `PSGALLERY_API_KEY` only in the existing `psgallery` GitHub environment. Never add it to source, command arguments,
   artifact contents or logs. GHCR continues to use its separate ephemeral `GITHUB_TOKEN`.
-- That environment must allow **tags** matching `FrenchExDev2.QuietCli.Core.PoSh/v*` and
-  `FrenchExDev2.QuietCli.Git.PoSh/v*` for their releases. Existing approval protection applies. See
+- That environment must allow **tags** matching `Quietly/v*` and
+  `Quietly.Git/v*` for their releases. Existing approval protection applies. See
   [GitHub's environment rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 - The workflow files must be committed and pushed before GitHub can run them. A local test does not activate remote CI
   or prove that an environment secret, branch policy or public package is available.

@@ -6,7 +6,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot
     # The pinned YAML parser shipped with Core.
-    $null=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src','Core','src','FrenchExDev2.QuietCli.Core.PoSh','resources','yaml','YamlDotNet.dll'))
+    $null=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src','Core','src','Quietly','resources','yaml','YamlDotNet.dll'))
     $parser=[YamlDotNet.Serialization.DeserializerBuilder]::new().Build()
     $load={param([string]$Name)$parser.Deserialize([IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows',$Name),[Text.Encoding]::UTF8))}
     $tags=& $load 'release-tags.yml'
@@ -18,7 +18,7 @@ BeforeAll {
 Describe 'release-tags.yml' {
     It 'starts only from a pushed module tag, never by hand' {
         @($tags['on'].Keys) -join ','|Should -BeExactly 'push'
-        @($tags['on']['push']['tags']) -join ','|Should -BeExactly 'FrenchExDev2.QuietCli.*.PoSh/v*'
+        @($tags['on']['push']['tags']) -join ','|Should -BeExactly 'Quietly/v*,Quietly.*/v*'
     }
 
     It 'lets only the leader of a tag batch start the Gallery release, for the whole batch' {
@@ -83,7 +83,7 @@ Describe 'publish-psgallery.yml' {
     }
 
     It 'publishes only a requested, non-preview tag push of the canonical repository at the checkpointed revision' {
-        $gallery['jobs']['publish']['if']|Should -BeExactly ('${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == ''FrenchExDev2/QuietCli.PoSh'' && github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/FrenchExDev2.QuietCli.'') && needs.checkpoint.result == ''success'' && needs.checkpoint.outputs.qualified_sha == github.sha }}')
+        $gallery['jobs']['publish']['if']|Should -BeExactly ('${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == ''FrenchExDev2/Quietly'' && github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/Quietly'') && needs.checkpoint.result == ''success'' && needs.checkpoint.outputs.qualified_sha == github.sha }}')
     }
 
     It 'accepts the Gallery key without requiring it, and reads it only in the publish step of the psgallery environment' {
@@ -109,7 +109,7 @@ Describe 'publish-psgallery.yml' {
 Describe 'preview-psgallery.yml' {
     It 'starts only by hand, from develop on the canonical repository' {
         @($preview['on'].Keys) -join ','|Should -BeExactly 'workflow_dispatch'
-        $preview['jobs']['preview']['if']|Should -BeExactly '${{ github.repository == ''FrenchExDev2/QuietCli.PoSh'' && github.ref == ''refs/heads/develop'' }}'
+        $preview['jobs']['preview']['if']|Should -BeExactly '${{ github.repository == ''FrenchExDev2/Quietly'' && github.ref == ''refs/heads/develop'' }}'
     }
 
     It 'builds preview packages without publishing them' {
