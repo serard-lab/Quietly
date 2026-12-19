@@ -35,7 +35,7 @@ Some library code can only run on Windows: Defender exclusions, process metadata
 - `# coverage: windows-only` at the end of a line marks that line;
 - `# coverage: windows-only begin` and `# coverage: windows-only end`, each on its own line, mark every line from one to the other.
 
-Outside Windows, the commands that start on a marked line count neither as executed nor as missed. On Windows the markers change nothing: the Windows run still measures every marked line, so the 100 % threshold still covers the Windows code. The script mutation campaign reads the same markers: outside Windows, a mutant that survives on a marked line becomes `Equivalent` with a platform reason (see [Invoke-ScriptsMutation.psm1](Invoke-ScriptsMutation.md)). A marker never hides code that a Linux test could reach: such code gets a test that runs on Linux.
+Outside Windows, the commands that start on a marked line count neither as executed nor as missed. On Windows the markers change nothing: the Windows run still measures every marked line, so the 100 % threshold still covers the Windows code. The script mutation campaign does not read these markers. It runs PSMutant with `coveredLinesOnly`, so a mutant on a line that its module's tests never run counts as not covered, and the 100 % gate ignores it (see [Invoke-ScriptsMutation.ps1](../Invoke-ScriptsMutation.md#configuration)). Outside Windows the tests never run a marked line, so only a campaign run on Windows judges its mutants. The CI mutation jobs run on Ubuntu: no CI verdict covers the marked lines. A marker never hides code that a Linux test could reach: such code gets a test that runs on Linux.
 
 Rules applied by `ConvertTo-QuietScriptsTestReport`:
 - `Failed` counts failed tests, failed blocks and failed containers.
