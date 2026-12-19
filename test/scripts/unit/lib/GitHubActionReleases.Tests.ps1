@@ -28,7 +28,7 @@ Describe 'Invoke-QuietGitHubActionApi' {
         $result.Status|Should -Be 200
         $result.Body.tag_name|Should -BeExactly 'v1'
         Should -Invoke -ModuleName GitHubActionReleases Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
-            $Uri -eq 'https://api.github.com/repos/actions/checkout/releases/latest' -and $Method -eq 'Get' -and $SkipHttpErrorCheck -and $TimeoutSec -eq 30 -and !$Headers.ContainsKey('Authorization') -and $Headers['X-GitHub-Api-Version'] -eq '2022-11-28' -and $Headers.Accept -ceq 'application/vnd.github+json' -and $Headers['User-Agent'] -ceq 'QuietCli-GitHub-Action-Updates'
+            $Uri -eq 'https://api.github.com/repos/actions/checkout/releases/latest' -and $Method -eq 'Get' -and $SkipHttpErrorCheck -and $TimeoutSec -eq 30 -and $MaximumRetryCount -eq 2 -and $RetryIntervalSec -eq 2 -and !$Headers.ContainsKey('Authorization') -and $Headers['X-GitHub-Api-Version'] -eq '2022-11-28' -and $Headers.Accept -ceq 'application/vnd.github+json' -and $Headers['User-Agent'] -ceq 'QuietCli-GitHub-Action-Updates'
         }
     }
 
@@ -76,8 +76,15 @@ Describe 'Invoke-QuietGitHubActionApi' {
         {Invoke-QuietGitHubActionApi -Path '/repos/a/b/releases/latest'}|Should -Throw -ExpectedMessage 'GitHubActionApiResponseInvalid*'
     }
 
+    It 'parses a body nested <Levels> levels deep: <Outcome>' -ForEach @(@{Levels=16;Outcome='parsed'},@{Levels=17;Outcome='refused'}) {
+        $content=('{"a":'*$Levels)+'1'+('}'*$Levels)
+        Mock -ModuleName GitHubActionReleases Invoke-WebRequest {[pscustomobject]@{StatusCode=200;Content=$content}}
+        if($Outcome -ceq 'parsed'){(Invoke-QuietGitHubActionApi -Path '/repos/a/b/releases/latest').Body.a|Should -Not -BeNullOrEmpty}
+        else{{Invoke-QuietGitHubActionApi -Path '/repos/a/b/releases/latest'}|Should -Throw -ExpectedMessage 'GitHubActionApiResponseInvalid: /repos/a/b/releases/latest'}
+    }
+
     It 'refuses the path <Path> without sending anything' -ForEach @(
-        @{Path='/user'},@{Path='repos/a/b'},@{Path='/repos/a/../../user'},@{Path='https://evil.example/repos/a'},@{Path='/repos/a/b?x=1'},@{Path='/repos/a b'}
+        @{Path='/user'},@{Path='repos/a/b'},@{Path='/repos/a/../../user'},@{Path='https://evil.example/repos/a'},@{Path='/repos/a/b?x=1'},@{Path='/repos/a b'},@{Path='/Repos/a/b'}
     ) {
         {Invoke-QuietGitHubActionApi -Path $Path}|Should -Throw -ExpectedMessage 'GitHubActionApiPathInvalid*'
         Should -Invoke -ModuleName GitHubActionReleases Invoke-WebRequest -Times 0 -Exactly
@@ -158,6 +165,12 @@ Describe 'Get-QuietGitHubActionLatestRelease' {
         {Get-QuietGitHubActionLatestRelease -Action 'a/b'}|Should -Throw -ExpectedMessage 'GitHubActionReleaseUnknown: a/b tag object id invalid'
     }
 
+    It 'refuses an uppercase tag object id before requesting it' {
+        & $respond '/repos/a/b/releases/latest' 200 @{tag_name='v2'}
+        & $respond '/repos/a/b/git/ref/tags/v2' 200 @{object=@{type='tag';sha=('A'*40)}}
+        {Get-QuietGitHubActionLatestRelease -Action 'a/b'}|Should -Throw -ExpectedMessage 'GitHubActionReleaseUnknown: a/b tag object id invalid'
+    }
+
     It 'never reads HTTP <Status> on the latest release as no release' -ForEach @(@{Status=401},@{Status=403},@{Status=429},@{Status=500},@{Status=502}) {
         & $respond '/repos/a/b/releases/latest' $Status @{message='x'}
         {Get-QuietGitHubActionLatestRelease -Action 'a/b'}|Should -Throw -ExpectedMessage ('GitHubActionReleaseUnknown: a/b latest release HTTP '+$Status)
@@ -179,6 +192,7 @@ Describe 'Get-QuietGitHubActionLatestRelease' {
         @{Name='short id';Object=@{type='commit';sha='3d3c42e'}}
         @{Name='uppercase id';Object=@{type='commit';sha='3D3C42E5AAC5BA805825DA76410C181273BA90B1'}}
         @{Name='tag with invalid id';Object=@{type='tag';sha='zz'}}
+        @{Name='commit type in another case';Object=@{type='Commit';sha='3d3c42e5aac5ba805825da76410c181273ba90b1'}}
     ) {
         & $respond '/repos/a/b/releases/latest' 200 @{tag_name='v2'}
         & $respond '/repos/a/b/git/ref/tags/v2' 200 @{object=$Object}
@@ -219,6 +233,9 @@ Describe 'Read-QuietGitHubActionReleaseCatalog' {
         @{Name='a short Sha';Json='{"a/b":{"Tag":"v1","Sha":"3d3c42e"}}';Message='a/b sha 3d3c42e'}
         @{Name='a bad Tag';Json='{"a/b":{"Tag":"v1 x","Sha":"3d3c42e5aac5ba805825da76410c181273ba90b1"}}';Message='a/b tag v1 x'}
         @{Name='a scalar entry';Json='{"a/b":"v1"}';Message='a/b needs Tag and Sha'}
+        @{Name='an uppercase Sha';Json='{"a/b":{"Tag":"v1","Sha":"3D3C42E5AAC5BA805825DA76410C181273BA90B1"}}';Message='a/b sha 3D3C42E5AAC5BA805825DA76410C181273BA90B1'}
+        @{Name='an id nested four levels deep';Json='{"a/b":{"Tag":"v1","Sha":{"x":{"y":1}}}}';Message='a/b sha *'}
+        @{Name='a document nested five levels deep';Json='{"a/b":{"Tag":"v1","Sha":{"x":{"y":{"z":1}}}}}';Message='<path> is not JSON'}
     ) {
         $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'bad.json')) $Json
         {Read-QuietGitHubActionReleaseCatalog -Path $path}|Should -Throw -ExpectedMessage ('GitHubActionCatalogInvalid: '+$Message.Replace('<path>',$path))

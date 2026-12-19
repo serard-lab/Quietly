@@ -36,8 +36,9 @@ function Assert-PackageRelativePath {
     Portable slash-separated relative file name.
     #>
     param([string]$Path)
-    if([string]::IsNullOrEmpty($Path) -or $Path.Length -gt 512 -or $Path.Contains('\') -or $Path.Contains(':') -or $Path.Contains([char]0)){throw 'ArchiveUnsafePath'}
-    # A rooted path yields an empty first segment, and '.' or '..' end with a dot, so the segment rules reject them.
+    if([string]::IsNullOrEmpty($Path) -or $Path.Length -gt 512 -or $Path.Contains('\') -or $Path.Contains(':')){throw 'ArchiveUnsafePath'}
+    # A rooted path yields an empty first segment, and '.' or '..' end with a dot, so the segment rules reject them,
+    # as they reject a NUL with the other control characters.
     foreach($part in $Path.Split('/')){
         if(!$part -or $part.Length -gt 255 -or $part.EndsWith('.') -or $part.EndsWith(' ') -or $part -match '[\x00-\x1f<>"|?*]' -or $part -match '^(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)'){throw 'ArchiveUnsafePath'}
     }
@@ -57,6 +58,8 @@ function Assert-PackageDirectoryBounds {
     $stream=[IO.File]::OpenRead($Path)
     try{
         if($stream.Length -gt $ByteLimit+16777216 -or $stream.Length -lt 22){throw 'ArchiveContainerSizeLimit'}
+        # The longest end-of-directory record: 22 bytes and a comment of 65535.
+        # PSMutant-Equivalent: 65557 -> 65558: a record starting one byte earlier would carry a comment of 65536 bytes, more than its 16-bit length field holds.
         $length=[int][Math]::Min(65557,$stream.Length);$tail=[byte[]]::new($length);$stream.Position=$stream.Length-$length
         [void]$stream.ReadExactlyAsync([Memory[byte]]::new($tail)).AsTask().GetAwaiter().GetResult()
         for($index=$length-22;$index -ge 0;$index--){
@@ -114,6 +117,7 @@ foreach($manifestFile in $manifests){
             if($entry.Length -ne $file.Bytes -or $entry.Length -gt $MaxFileBytes -or $total -gt $MaxTotalBytes -or $fileCount -gt $MaxFiles){throw 'ArchiveSizeLimit'}
             $entryStream=$entry.Open()
             try{$hash=Copy-PackageEntryBounded $entryStream $entry.Length}finally{$entryStream.Dispose()}
+            # PSMutant-Equivalent: -cne -> -ne: both hashes are upper-case hexadecimal, the computed one by construction and the declared one by its validation above.
             if($hash -cne $file.SHA256){throw 'ArchiveHashMismatch'}
         }
     }finally{$zip.Dispose()}
@@ -121,6 +125,9 @@ foreach($manifestFile in $manifests){
 }
 # Phase two copies only validated entries and rechecks hashes against replacement races.
 $ExtractionDirectory=[IO.Path]::GetFullPath($ExtractionDirectory)
+# The staging directory is renamed to the destination or deleted before this function ends: nothing reads its name.
+# PSMutant-Equivalent: '.verify-' -> '': the staging name only has to be a new sibling of the destination, which the GUID alone makes it.
+# PSMutant-Equivalent: 'N' -> '': the default GUID format is as unique as the compact one, and nothing reads the staging name.
 $ownedDirectory=$ExtractionDirectory+'.verify-'+[guid]::NewGuid().ToString('N')
 if($IsWindows){[void][IO.Directory]::CreateDirectory($ownedDirectory)}else{[void][IO.Directory]::CreateDirectory($ownedDirectory,([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute))} # coverage: windows-only
 try{[IO.Directory]::Move($ownedDirectory,$ExtractionDirectory)}catch{[IO.Directory]::Delete($ownedDirectory);throw}
@@ -136,6 +143,7 @@ foreach($plan in $plans){
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
             $inputStream=$entry.Open();$outputStream=[IO.FileStream]::new($destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
             try{$hash=Copy-PackageEntryBounded $inputStream $entry.Length $outputStream}finally{$outputStream.Dispose();$inputStream.Dispose()}
+            # PSMutant-Equivalent: -cne -> -ne: both hashes are upper-case hexadecimal, the computed one by construction and the declared one by its validation in phase one.
             if($hash -cne $plan.Files[$relative].SHA256){throw 'ArchiveChangedAfterValidation'}
         }
         if($zip.Entries.Count -ne $plan.Files.Count){throw 'ArchiveChangedAfterValidation'}

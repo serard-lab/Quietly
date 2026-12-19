@@ -18,6 +18,14 @@ function Write-WorkstationOwnership {
     [IO.File]::Move($temporary,$path,$true)
 }
 
+function Get-WorkstationHostName {
+    <#
+    .SYNOPSIS
+    Returns the name of this machine, which an ownership receipt records and compares exactly.
+    #>
+    [Environment]::MachineName
+}
+
 function Register-WorkstationRun {
     <#
     .SYNOPSIS
@@ -30,7 +38,7 @@ function Register-WorkstationRun {
     Explicit hostname/store identity of the engine creating disposable resources.
     #>
     param([string]$RunDirectory,[string]$WorkspaceRoot,$PodmanIdentity)
-    $receipt=@{SchemaVersion=1;Kind='QuietCli.DevelopmentWorkstation';RunId=[IO.Path]::GetFileName($RunDirectory);Workspace=[IO.Path]::GetFullPath($WorkspaceRoot);Directory=[IO.Path]::GetFullPath($RunDirectory);Owner=@{Host=[Environment]::MachineName;User=[Environment]::UserName;ProcessId=$PID;ProcessStartedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')};State='Running';CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Resources=@()}
+    $receipt=@{SchemaVersion=1;Kind='QuietCli.DevelopmentWorkstation';RunId=[IO.Path]::GetFileName($RunDirectory);Workspace=[IO.Path]::GetFullPath($WorkspaceRoot);Directory=[IO.Path]::GetFullPath($RunDirectory);Owner=@{Host=(Get-WorkstationHostName);User=[Environment]::UserName;ProcessId=$PID;ProcessStartedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')};State='Running';CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Resources=@()}
     $receipt.PodmanIdentity=$PodmanIdentity
     Write-WorkstationOwnership $RunDirectory $receipt
     $receipt
@@ -62,12 +70,13 @@ function Test-WorkstationOwnerActive {
     Persisted worker identity.
     #>
     param($Owner)
-    if(!$Owner -or $Owner.Host -cne [Environment]::MachineName){return $true}
+    if(!$Owner -or $Owner.Host -cne (Get-WorkstationHostName)){return $true}
     if(!$Owner.ProcessId -or !$Owner.ProcessStartedUtc){return $true}
     $process=Get-Process -Id $Owner.ProcessId -ErrorAction SilentlyContinue
     if(!$process){return $false}
     try{
-        $recorded=if($Owner.ProcessStartedUtc -is [DateTimeOffset]){$Owner.ProcessStartedUtc}elseif($Owner.ProcessStartedUtc -is [DateTime]){[DateTimeOffset]::new($Owner.ProcessStartedUtc)}else{[DateTimeOffset]::Parse($Owner.ProcessStartedUtc,[Globalization.CultureInfo]::InvariantCulture)}
+        # The cast takes a DateTimeOffset, a DateTime or an invariant date text; anything else fails and stays protected.
+        $recorded=[DateTimeOffset]$Owner.ProcessStartedUtc
         return $process.StartTime.ToUniversalTime().Ticks -eq $recorded.UtcTicks
     }catch{return $true}
 }
@@ -166,15 +175,17 @@ function Remove-WorkstationOwnedResource {
     param($Resource,[switch]$Preview)
     if($Resource.Kind -cnotin @('Container','Image') -or $Resource.Name -cnotmatch '\A(localhost/)?quietcli-workstation-[a-z0-9-]+\z' -or !$Resource.Label){return 'Unverified'}
     $kind=$Resource.Kind.ToLowerInvariant()
+    # PSMutant-Equivalent: -ceq -> -eq: the kind is one of the exact literals Container and Image checked above, which do not differ from Image by case only.
+    $image=$Resource.Kind -ceq 'Image'
     $exists=Invoke-WorkstationResourceCommand @($kind,'exists',$Resource.Name)
     if($exists.ExitCode -eq 1){return 'Absent'}
     if($exists.Outcome -ne 'Success'){return 'Unverified'}
     $inspection=Invoke-WorkstationResourceCommand @($kind,'inspect',$Resource.Name)
     if($inspection.Outcome -ne 'Success'){return 'Unverified'}
-    try{$record=@($inspection.Text|ConvertFrom-Json)[0];$labels=if($kind -ceq 'image'){$record.Labels}else{$record.Config.Labels}}catch{return 'Unverified'}
+    try{$record=@($inspection.Text|ConvertFrom-Json)[0];$labels=if($image){$record.Labels}else{$record.Config.Labels}}catch{return 'Unverified'}
     if($labels.'io.frenchexdev.quietcli.workstation.run' -cne $Resource.Label){return 'Foreign'}
-    if($kind -ceq 'container' -and $record.State.Running){return 'InUse'}
-    if($kind -ceq 'image'){
+    if(!$image -and $record.State.Running){return 'InUse'}
+    if($image){
         $references=Invoke-WorkstationResourceCommand @('ps','--all','--filter',('ancestor='+$Resource.Name),'--format','{{.ID}}')
         if($references.Outcome -ne 'Success'){return 'Unverified'}
         $Resource.Consumers=@()

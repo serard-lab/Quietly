@@ -88,6 +88,11 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             { Invoke-QuietScriptTestSdkReadiness -WorkspaceRoot $workspace -RuntimeIdentifier $Rid -Confirm:$false } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptTestSdkReadiness'
         }
 
+        It 'accepts every distributed RID given by name' {
+            $report = Invoke-Readiness -Parameters @{ RuntimeIdentifier = $allRids; Offline = $true }
+            @($report.ReadyToRun.Rid) | Should -BeExactly (@('win-x64') + $allRids)
+        }
+
         It 'defaults to every distributed RID, the local Windows architecture and this checkout' {
             # The default root is the library's own checkout; a mutation slot copy has no global.json,
             # so the pin is answered for whatever root the function resolves.
@@ -187,6 +192,25 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         It 'keeps the last line of the resolved SDK version' {
             $world.Version = @('first', '11.0.100')
             (Invoke-Readiness).Sdk.EffectiveVersion | Should -BeExactly '11.0.100'
+        }
+
+        It 'tells the pinned version from one that differs by case only' {
+            $script:workspace = New-ReadinessWorkspace '{"sdk":{"version":"11.0.100-rc.1"}}'
+            $world.Sdks = @('11.0.100-RC.1 [C:\dotnet\sdk]')
+            $world.Version = @('11.0.100-RC.1')
+            $world.Index['releases-index'][1]['latest-sdk'] = '11.0.100-RC.1'
+            $report = Invoke-Readiness
+            @($report.Gaps) | Should -BeExactly @(
+                'PinnedSdkNotInstalled: 11.0.100-rc.1'
+                'EffectiveSdkMismatch: resolved 11.0.100-RC.1 vs pinned 11.0.100-rc.1'
+                'ChannelAheadOfPin: latest 11.0.100-RC.1 vs pinned 11.0.100-rc.1'
+            )
+            $report.Sdk.EffectiveMatchesPinned | Should -BeExactly $false
+            $report.Sdk.IsPinnedLatestInChannel | Should -BeExactly $false
+        }
+
+        It 'stops at the first failed step' {
+            { Use-QuietTestNonTerminatingError -Module $readinessModule -Command 'Get-QuietPinnedSdk' -Action { Invoke-Readiness } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
         }
 
         It 'reads a global.json without optional settings' {

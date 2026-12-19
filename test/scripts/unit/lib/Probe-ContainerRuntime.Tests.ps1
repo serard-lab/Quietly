@@ -69,6 +69,7 @@ Describe 'Get-QuietRuntimeLibc' {
         @{ Case = 'a pathname with spaces'; Libc = 'Gnu'; Paths = @('/opt/my libs/libc.so.6'); Lines = @('a-b r-xp 0 08:01 1 /opt/my libs/libc.so.6') }
         @{ Case = 'glibc under a musl directory'; Libc = 'Gnu'; Paths = @('/opt/musl/libc.so.6'); Lines = @('a-b r-xp 0 08:01 1 /opt/musl/libc.so.6') }
         @{ Case = 'look-alike libraries'; Libc = 'Unknown'; Paths = @(); Lines = @('a-b r-xp 0 08:01 1 /usr/lib/libc.so.6.1', 'a-b r-xp 0 08:01 1 /usr/lib/xlibc.so.6', 'a-b r-xp 0 08:01 1 /usr/lib/LIBC.SO.6', 'a-b r-xp 0 08:01 1 libc.so.6', 'a-b r-xp 0 08:01 /usr/lib/libc.so.6', 'a-b r-xp 0 08:01 1 /usr/lib/libc.so.6 (gone)', 'a-b r-xp 0 08:01 1 /lib/ld-musl-x86_64.so.1/x') }
+        @{ Case = 'a deletion mark in another case'; Libc = 'Unknown'; Paths = @(); Lines = @('a-b r-xp 0 08:01 1 /usr/lib/libc.so.6 (DELETED)') }
         @{ Case = 'no mapping'; Libc = 'Unknown'; Paths = @(); Lines = @() }
     ) {
         $maps = if ($null -eq $Lines) { $script:glibcMaps } else { $Lines }
@@ -157,6 +158,19 @@ Describe 'Save-QuietRuntimeProbe' {
         $report.Phase | Should -BeExactly 'Identity'
         $report.Deep.Level.Level.Level.Level.Level.Level.Level.Level.Level.Level | Should -BeExactly 'leaf'
     }
+
+    It 'keeps <Levels> levels under the report: <Innermost>' -ForEach @(
+        @{ Levels = 12; Innermost = 'leaf' }
+        @{ Levels = 13; Innermost = 'System.Collections.Hashtable' }
+    ) {
+        $path = [IO.Path]::Combine($TestDrive, 'depth-' + [guid]::NewGuid().ToString('N') + '.json')
+        $deep = 'leaf'
+        foreach ($level in 1..$Levels) { $deep = @{ Level = $deep } }
+        $null = & $script:call 'Save-QuietRuntimeProbe' @{ Path = $path; Report = [ordered]@{ Deep = $deep }; WarningAction = 'SilentlyContinue' }
+        $value = ([IO.File]::ReadAllText($path) | ConvertFrom-Json -Depth 32).Deep
+        while ($value -isnot [string]) { $value = $value.Level }
+        $value | Should -BeExactly $Innermost
+    }
 }
 
 Describe 'Get-QuietNativeExportString' {
@@ -244,6 +258,7 @@ Describe 'Invoke-QuietRuntimeNativeProbe' {
         @{ Case = 'a musl asset on a glibc host'; Rid = 'linux-musl-x64'; Asset = 62; Machine = 62; Libc = 'Gnu' }
         @{ Case = 'a glibc asset on a musl host'; Rid = 'linux-x64'; Asset = 62; Machine = 62; Libc = 'Musl' }
         @{ Case = 'an asset on an unknown C library'; Rid = 'linux-x64'; Asset = 62; Machine = 62; Libc = 'Unknown' }
+        @{ Case = 'a glibc asset on a family named in another case'; Rid = 'linux-x64'; Asset = 62; Machine = 62; Libc = 'gnu' }
     ) {
         $root = New-ProbeAssets @{ $Rid = $Asset }
         $result = & $script:call 'Invoke-QuietRuntimeNativeProbe' (& $script:probeArgs $Rid $root $Machine $Libc)

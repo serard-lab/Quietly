@@ -29,6 +29,8 @@ Runs the script tests (`test/scripts`) on Linux from a Windows or Linux workstat
 
 ## Dependencies and side effects
 
+The private `Test-QuietContainerScriptsTestsStatusDue` allows the first guest status read immediately and waits at least two seconds between subsequent reads.
+
 - **Snapshot.** A private copy of the checkout's index, under the staging directory, receives `git add -A`, and `git write-tree` records it as a tree. The checkout's own index, stash list and history stay untouched. The snapshot holds every tracked file, an ignore rule notwithstanding, and every new file Git does not ignore; `.env` and caches stay out. `git archive` writes it with `core.autocrlf=false`, so the guest receives LF text as on a Linux checkout. `Snapshot` is the tree ID and `Dirty` says whether it differs from the `HEAD` tree. The guest commits every file of the snapshot by name with force, so a file tracked despite an ignore rule, such as the Core `dependencies.lock.json`, stays tracked in the guest checkout as on the host.
 - **Test tools.** The host's pinned archives under `.cache/test-tools` are copied; the guest verifies their checksums with `Initialize-TestTools.ps1 -Offline`. Without them the run stops with `ContainerScriptsTestToolsMissing`: run `Initialize-TestTools.ps1` on the host first.
 - **Image.** It is never pulled implicitly: a missing image fails with `ContainerScriptsTestsImageMissing` unless `-Pull` is given. The container is created with `--pull=never` from the resolved ID.

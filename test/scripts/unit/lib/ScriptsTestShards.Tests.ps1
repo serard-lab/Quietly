@@ -75,6 +75,10 @@ Describe 'Read-QuietScriptsTestDurations' {
         $invalid = [IO.Path]::Combine($reports, '20260102-000000-b', 'durations.json')
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($invalid))
         [IO.File]::WriteAllBytes($invalid, [byte[]]@([Text.Encoding]::ASCII.GetBytes('{"Files":[{"Path":"bad') + [byte]0xFF + [Text.Encoding]::ASCII.GetBytes('","Seconds":1}]}')))
+        $over = [IO.Path]::Combine($reports, '20260103-000000-c', 'durations.json')
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($over))
+        [IO.File]::WriteAllBytes($over, [Text.Encoding]::ASCII.GetBytes($text.Replace('"big"', '"over"')))
+        [IO.FileInfo]::new($over).Length | Should -Be (1MB + 1)
         @((Read-QuietScriptsTestDurations -ReportRoot $reports).Keys) | Should -Be @('big')
     }
 
@@ -207,6 +211,19 @@ Describe 'Get-QuietScriptsTestShardPlan' {
         & $describe (& $planOf @{ 'unit/A.Tests.ps1' = 1000; 'unit/B.Tests.ps1' = 1000 } -Lines @{ $a = [int[]](1, 2); $b = [int[]](4) } -Workers 8 -MinimumSeconds 1) | Should -Be @('C.Tests.ps1:1/1', 'D.Tests.ps1:1/1', 'B.Tests.ps1:1/1', 'A.Tests.ps1:1/2', 'A.Tests.ps1:2/2')
         & $describe (& $planOf @{} -Lines @{ $a = [int[]](1, 2, 3) } -MinimumSeconds 1) | Should -Be @('A.Tests.ps1:1/1', 'B.Tests.ps1:1/1', 'C.Tests.ps1:1/1', 'D.Tests.ps1:1/1')
         & $describe (& $planOf @{ 'unit/A.Tests.ps1' = 1000 } -Lines @{ $a = [int[]](1, 2, 3) } -NoSplit -MinimumSeconds 1) | Should -Contain 'A.Tests.ps1:1/1'
+    }
+
+    It 'splits in two a file just longer than the target, and lists the tests of each part' {
+        # Total 21 s over 2 x 1 worker: a 10.5 s target, which the 11 s file exceeds.
+        $items = & $planOf @{ 'unit/A.Tests.ps1' = 11; 'unit/B.Tests.ps1' = 10 } -Lines @{ $a = [int[]](1, 2, 3) } -Workers 1 -MinimumSeconds 1
+        & $describe $items | Should -Be @('C.Tests.ps1:1/1', 'D.Tests.ps1:1/1', 'B.Tests.ps1:1/1', 'A.Tests.ps1:1/2', 'A.Tests.ps1:2/2')
+        $items[3].Lines | Should -Be @("${a}:1", "${a}:3")
+        $items[4].Lines | Should -Be @("${a}:2")
+        @($items[3..4].Weight) | Should -Be @(5.5, 5.5)
+    }
+
+    It 'keeps whole a file whose tests could not be listed' {
+        & $describe (& $planOf @{ 'unit/A.Tests.ps1' = 1000 } -Lines @{ $a = [int[]]@() } -MinimumSeconds 1) | Should -Contain 'A.Tests.ps1:1/1'
     }
 
     It 'keeps a file whole up to the minimum part duration' {
@@ -350,6 +367,7 @@ Describe 'Merge-QuietScriptsTestShardReports' {
         $partialPlan = & $plan @('f1'); $partialPlan.Partial = $true
         $merged = Merge-QuietScriptsTestShardReports -Plan $partialPlan -Shards @(& $shard (& $item 'f1') (& $report 1 1 0 0 @($null, @{ Name = 'a'; Result = 'Passed' }) @($null, @{ Name = 'x'; Message = 'boom' })))
         $merged.Partial | Should -BeTrue
+        $merged.Incomplete | Should -BeFalse -Because 'as many failed as passed tests are still executed tests'
         @($merged.Cases).Count | Should -Be 1
         @($merged.Failures).Count | Should -Be 1
     }
@@ -377,6 +395,18 @@ Describe 'Merge-QuietScriptsTestShardReports' {
         $merged.Failures[0].Message | Should -BeExactly 'ScriptsTestShardFailed: 1 of 1 part(s) never run'
     }
 
+    It 'counts the passed, failed and skipped tests as the executed total' {
+        $merged = Merge-QuietScriptsTestShardReports -Plan (& $plan @('f1')) -Shards @(& $shard (& $item 'f1') (& $report 3 1 2 0))
+        $merged.Passed, $merged.Failed, $merged.Skipped, $merged.Total | Should -Be @(3, 1, 2, 6)
+        $merged.Incomplete | Should -BeFalse
+    }
+
+    It 'succeeds with as many skipped as passed tests' {
+        $merged = Merge-QuietScriptsTestShardReports -Plan (& $plan @('f1')) -Shards @(& $shard (& $item 'f1') (& $report 1 0 1 0))
+        $merged.Incomplete | Should -BeFalse
+        $merged.State | Should -BeExactly 'Success'
+    }
+
     It 'calls a run without any executed test incomplete' {
         $merged = Merge-QuietScriptsTestShardReports -Plan (& $plan @('f1')) -Shards @(& $shard (& $item 'f1') (& $report 0 0 0 3))
         $merged.Incomplete | Should -BeTrue
@@ -390,6 +420,13 @@ Describe 'Merge-QuietScriptsTestShardReports' {
         $merged.State | Should -BeExactly 'Success'
         $merged.Passed, $merged.Skipped, $merged.NotRun, $merged.Total | Should -Be @(3, 1, 0, 4)
         @($merged.Cases.Name) | Should -Be @('a', 'c', 'b', 'd')
+    }
+
+    It 'drops from a part only the cases whose result is exactly NotRun' {
+        $first = & $report 1 0 0 1 @(@{ Name = 'a'; Result = 'Passed' }, @{ Name = 'b'; Result = 'NotRun' })
+        $second = & $report 1 0 0 1 @(@{ Name = 'a'; Result = 'notrun' }, @{ Name = 'b'; Result = 'Passed' })
+        $merged = Merge-QuietScriptsTestShardReports -Plan (& $plan @('f1')) -Shards @((& $shard (& $item 'f1' 1 2) $first), (& $shard (& $item 'f1' 2 2) $second))
+        @($merged.Cases | ForEach-Object { $_.Name + '=' + $_.Result }) | Should -BeExactly @('a=Passed', 'a=notrun', 'b=Passed')
     }
 
     It 'fails a split file whose parts do not run each test once: <Case>' -ForEach @(
@@ -464,6 +501,12 @@ Describe 'Get-QuietScriptsCoverageGroups' {
         $groups.Weight | Should -Be $Expected
     }
 
+    It 'takes a rate from recorded files of less than one second and of one byte' {
+        $groups = & $groupsOf @('a', 'b') @{ a = 0.5 } @{ a = 1; b = 4 }
+        (& $names $groups) | Should -BeExactly 'b | a'
+        $groups.Weight | Should -Be @(2, 0.5)
+    }
+
     It 'deals files without weight in turn, so that no group stays empty' {
         $groups = & $groupsOf @('a', 'b', 'c', 'd') @{ a = 0; b = 0; c = 0; d = 0 } $even
         (& $names $groups) | Should -BeExactly 'a+c | b+d'
@@ -523,6 +566,13 @@ Describe 'Merge-QuietScriptsCoverageGroupReports' {
         $merged.State | Should -BeExactly 'Success'
     }
 
+    It 'measures a run that analyzed a single command' {
+        $merged = & $mergeGroups @{ Executed = @('x:1'); Missed = @() } @{ Executed = @(); Missed = @('x:1') } 100
+        $merged.Coverage.Percent, $merged.Coverage.Analyzed, $merged.Coverage.Executed, $merged.Coverage.Met | Should -Be @(100, 1, 1, $true)
+        $merged.Incomplete | Should -BeFalse
+        $merged.State | Should -BeExactly 'Success'
+    }
+
     It 'leaves the coverage unknown and the run incomplete when <Case>' -ForEach @(
         @{ Case = 'a group saved no commands'; One = @{ Executed = @('x:1'); Missed = @() }; Two = $null }
         @{ Case = 'the groups analyzed other commands'; One = @{ Executed = @('x:1'); Missed = @() }; Two = @{ Executed = @('x:1'); Missed = @('x:2') } }
@@ -550,6 +600,7 @@ Describe 'Format-QuietScriptsCoverageSummary' {
     It 'says <Expected>' -ForEach @(
         @{ Coverage = @{ Percent = 99.5; Target = 100; Analyzed = 200; Missed = @('a', 'b', 'c', 'd', 'e') }; Expected = 'Coverage: 99.5 % of 200 command(s), target 100 %; missed a, b, c and 2 more (report.json)' }
         @{ Coverage = @{ Percent = 98.25; Target = 99.5; Analyzed = 200; Missed = @('a', 'b', 'c') }; Expected = 'Coverage: 98.25 % of 200 command(s), target 99.5 %; missed a, b, c' }
+        @{ Coverage = @{ Percent = 98; Target = 99.5; Analyzed = 200; Missed = @('a', 'b', 'c', 'd') }; Expected = 'Coverage: 98 % of 200 command(s), target 99.5 %; missed a, b, c and 1 more (report.json)' }
         @{ Coverage = @{ Percent = 100; Target = 100; Analyzed = 200; Missed = @() }; Expected = 'Coverage: 100 % of 200 command(s), target 100 %' }
         @{ Coverage = @{ Percent = $null; Target = 85; Analyzed = 0; Missed = @() }; Expected = 'Coverage: unknown of 0 command(s), target 85 %' }
     ) {
@@ -587,6 +638,7 @@ Describe 'Merge-QuietScriptsJUnitDocuments' {
         @{ Case = 'crash'; Document = $null; Problem = "lost `e[31mred`e[0m`a"; Message = 'ScriptsTestShardFailed: lost redU+0007' }
         @{ Case = 'unreadable JUnit'; Document = $null; Problem = $null; Message = 'ScriptsTestShardFailed: results.junit.xml is unreadable' }
         @{ Case = 'foreign root'; Document = [xml]'<other/>'; Problem = $null; Message = 'ScriptsTestShardFailed: results.junit.xml is unreadable' }
+        @{ Case = 'root named in another case'; Document = [xml]'<TestSuites/>'; Problem = $null; Message = 'ScriptsTestShardFailed: results.junit.xml is unreadable' }
         @{ Case = 'an object that only looks like a document'; Document = [pscustomobject]@{ DocumentElement = [pscustomobject]@{ LocalName = 'testsuites' } }; Problem = $null; Message = 'ScriptsTestShardFailed: results.junit.xml is unreadable' }
     ) {
         $merged = Merge-QuietScriptsJUnitDocuments -Shards @(& $shard (& $item ([IO.Path]::Combine('dir', 'F.Tests.ps1'))) $null $Document $Problem)
@@ -795,6 +847,20 @@ Describe 'Invoke-QuietScriptsTestShards' {
     }
 }
 
+Describe 'Wait-QuietScriptsTestShardExit' {
+    It 'waits for a running worker instead of returning at once' {
+        $running = [Diagnostics.Process]::GetCurrentProcess()
+        try {
+            $wait = { param($Process) Wait-QuietScriptsTestShardExit -Process $Process }
+            # The first call pays for the compilation; the second one is measured.
+            & $shards $wait $running
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            & $shards $wait $running
+            $clock.ElapsedMilliseconds | Should -BeGreaterThan 50
+        } finally { $running.Dispose() }
+    }
+}
+
 Describe 'Add-QuietScriptsTestLiveLine' {
     BeforeEach { $script:state = New-QuietScriptsTestLiveShard -Path 'unused.log' -Label 'G2' }
 
@@ -845,7 +911,20 @@ Describe 'Add-QuietScriptsTestLiveLine' {
         $null = Add-QuietScriptsTestLiveLine -State $state -Line 'Describing Alpha'
         $null = Add-QuietScriptsTestLiveLine -State $state -Line '  [+] first 1.5s'
         $null = Add-QuietScriptsTestLiveLine -State $state -Line '  [+] second'
-        @($state.Tests.Milliseconds) | Should -Be @(1500, 0)
+        $null = Add-QuietScriptsTestLiveLine -State $state -Line '  [+] third 2m'
+        @($state.Tests.Milliseconds) | Should -Be @(1500, 0, 120000)
+    }
+
+    It 'takes a block keyword written in another case for an ordinary line' {
+        $null = Add-QuietScriptsTestLiveLine -State $state -Line 'Describing Alpha'
+        Add-QuietScriptsTestLiveLine -State $state -Line ' context inner' | Should -BeNullOrEmpty
+        Add-QuietScriptsTestLiveLine -State $state -Line '   [+] it 3ms' | Should -BeExactly "[$($symbols.Passed)][G2][Alpha > it] 3ms"
+        @($state.Blocks) | Should -BeExactly @('Alpha')
+    }
+
+    It 'keeps in the name of a test a figure followed by a unit letter in upper case' {
+        $null = Add-QuietScriptsTestLiveLine -State $state -Line 'Describing Alpha'
+        Add-QuietScriptsTestLiveLine -State $state -Line '  [+] copies 2M 12ms' | Should -BeExactly "[$($symbols.Passed)][G2][Alpha > copies 2M] 12ms"
     }
 
     It 'labels and counts each result a QuietCli launcher relayed, with its blocks kept as they came' {
@@ -866,6 +945,7 @@ Describe 'Add-QuietScriptsTestLiveLine' {
         @{ Case = 'a result mark without indentation'; Line = '[+] loose 1ms' }
         @{ Case = 'an odd announcement'; Line = 'Tests expected: many' }
         @{ Case = 'an indented announcement'; Line = ' Tests expected: 3' }
+        @{ Case = 'an announcement in another case'; Line = 'tests expected: 3' }
     ) {
         Add-QuietScriptsTestLiveLine -State $state -Line $Line | Should -BeNullOrEmpty
         $state.Passed + $state.Failed + $state.Skipped | Should -Be 0
@@ -931,6 +1011,23 @@ Describe 'Read-QuietScriptsTestLiveShard' {
         & $append ($euro[1..2] + [Text.Encoding]::UTF8.GetBytes(" 2ms`n"))
         @(Read-QuietScriptsTestLiveShard -State $state) | Should -BeExactly @("[$($symbols.Passed)][G1][Café > two €] 2ms")
         $state.Passed | Should -Be 2
+    }
+
+    It 'reads the log while its writer holds it open' {
+        $writer = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes("Describing Open`n  [+] one 1ms`n")
+            $writer.Write($bytes, 0, $bytes.Length); $writer.Flush()
+            @(Read-QuietScriptsTestLiveShard -State $state) | Should -BeExactly @("[$($symbols.Passed)][G1][Open > one] 1ms")
+        } finally { $writer.Dispose() }
+    }
+
+    It 'keeps a character of four bytes split after its third byte, which gives two chars at once' {
+        $face = [Text.Encoding]::UTF8.GetBytes([char]::ConvertFromUtf32(0x1F600))
+        & $append ([Text.Encoding]::UTF8.GetBytes("Describing Wide`n  [+] smile ") + $face[0..2])
+        @(Read-QuietScriptsTestLiveShard -State $state).Count | Should -Be 0
+        & $append ([byte[]]@($face[3]) + [Text.Encoding]::UTF8.GetBytes(" 1ms`n"))
+        @(Read-QuietScriptsTestLiveShard -State $state) | Should -BeExactly @("[$($symbols.Passed)][G1][Wide > smile $([char]::ConvertFromUtf32(0x1F600))] 1ms")
     }
 
     It 'closes the log after each read, so that the writer could take it exclusively' {

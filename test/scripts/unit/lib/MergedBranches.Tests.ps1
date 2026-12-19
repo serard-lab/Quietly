@@ -94,6 +94,7 @@ Describe 'ConvertFrom-QuietMergedBranchPullRequests' {
             & $pr 3 'feature/main' ('3'*40) -Base 'main'
             & $pr 4 'feature/fork' ('4'*40) -Fork $true
             & $pr 5 'feature/empty-date' ('5'*40) -MergedAt ''
+            & $pr 6 'feature/wrong-case' ('6'*40) -Base 'Develop'
         )
         $map=ConvertFrom-QuietMergedBranchPullRequests -Json $json
         @($map.Keys)|Should -BeExactly @('feature/merged')

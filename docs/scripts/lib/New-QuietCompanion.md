@@ -8,6 +8,8 @@ Source file: [`lib/New-QuietCompanion.psm1`](../../../scripts/lib/New-QuietCompa
 
 Get-QuietCompanionScaffoldPlan validates the inputs and lists the branch and exact destination paths without writing.
 
+The private `Get-NewCompanionEncoding` creates a strict UTF-8 encoding on demand. Invalid catalogue or license bytes stop generation. Scaffold files use LF and have no byte order mark.
+
 The generator validates the requested group and credits, delegates branch creation to the workspace branch script and stages the package, test package, catalogue, solutions and credits. It uses the existing project, catalogue, solution and workflow readers to validate the staged result. The checksum-pinned YAML parser must already be prepared by the checkout's resource tooling.
 
 The new `companions` entry in `build/companions.yaml` includes its source and test directories. The generator also refreshes the GitHub PR checklist with the options declared for that companion.
@@ -21,7 +23,7 @@ Fixed finding: line endings were normalized by replacing CRLF only, so a lone CR
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Resolves a branch override or derives the companion branch from the module group.
+Purpose: Creates strict UTF-8 for reading source files and writing scaffold files without a byte order mark.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 

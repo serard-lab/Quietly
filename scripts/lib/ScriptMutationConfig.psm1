@@ -21,6 +21,8 @@ function Test-QuietScriptMutationInputPattern {
     #>
     [OutputType([bool])]
     param([AllowNull()][object]$Pattern)
+    # PSMutant-Equivalent: -cmatch -> -match: the classes list both cases of every letter, so ignoring case accepts the same patterns.
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds dots and slashes only, which have no case.
     $Pattern -is [string] -and $Pattern -cmatch '^[A-Za-z0-9._*-]+(/[A-Za-z0-9._*-]+)*$' -and $Pattern -cnotmatch '(^|/)\.\.?(/|$)'
 }
 
@@ -170,6 +172,7 @@ function ConvertTo-QuietScriptMutationInputRegex {
     $builder=[Text.StringBuilder]::new('^')
     for($index=0;$index -lt $segments.Count;$index++){
         $last=$index -eq $segments.Count-1
+        # PSMutant-Equivalent: -ceq -> -eq: two asterisks have no case.
         if($segments[$index] -ceq '**'){[void]$builder.Append($(if($last){'.*'}else{'(?:[^/]+/)*'}))}
         else{[void]$builder.Append([regex]::Escape($segments[$index]).Replace('\*','[^/]*'));if(!$last){[void]$builder.Append('/')}}
     }

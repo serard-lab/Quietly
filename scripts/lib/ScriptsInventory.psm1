@@ -18,7 +18,7 @@ function Get-QuietScriptsLibraryExports {
         if($errors.Count){throw ('ScriptsInventoryExportsInvalid: '+$library+' does not parse')}
         $exports=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Export-ModuleMember'},$true))
         if($exports.Count -ne 1){throw ('ScriptsInventoryExportsInvalid: '+$library+' has '+$exports.Count+' Export-ModuleMember')}
-        $elements=$exports[0].CommandElements
+        $elements=$exports.CommandElements
         # The last -Function parameter wins, as in the binder; its list is the next element (absent when it ends the command).
         $index=0
         foreach($element in $elements){if($element -is [Management.Automation.Language.CommandParameterAst] -and $element.ParameterName -ieq 'Function'){$index=$elements.IndexOf($element)+1}}

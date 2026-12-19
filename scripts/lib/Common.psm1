@@ -34,6 +34,7 @@ function Resolve-QuietVirtEngine {
         if(!$engine){throw 'QuietVirtEngineUnavailable: install Docker or Podman, or select an available engine explicitly.'}
     }
     # Podman runs on the configured machine: every podman child of this process inherits its connection.
+    # PSMutant-Equivalent: -ceq -> -eq: Explicit engines are lowercased above, and discovery yields the literal podman or docker.
     if($engine -ceq 'podman'){
         # Imported on first use: ContainerConfiguration imports this module. A copy of this function outside the module
         # has no $PSScriptRoot and relies on the caller having loaded it.
@@ -167,6 +168,16 @@ function Wait-QuietWorkspacePoll {
     #>
     [void][Threading.Tasks.Task]::Delay(500).GetAwaiter().GetResult()
 }
+function Get-QuietWorkspacePollTime {
+    <#
+    .SYNOPSIS
+    Reads the UTC clock shared by the worker deadline and the remote job refresh schedule.
+    #>
+    [CmdletBinding()]
+    [OutputType([DateTimeOffset])]
+    param()
+    [DateTimeOffset]::UtcNow
+}
 function Wait-WorkspaceWorker {
     <#
     .SYNOPSIS
@@ -188,7 +199,7 @@ function Wait-WorkspaceWorker {
     #>
     param([Diagnostics.Process]$Worker,[string]$RunDirectory,[string]$WorkspaceRoot,[string]$Runner,[Diagnostics.Process]$Monitor,[int]$TimeoutSeconds,[switch]$ShowRemoteJobs)
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReportStreaming.psm1')) -DisableNameChecking -ErrorAction Stop
-    $started=[DateTimeOffset]::UtcNow;$deadline=$started.AddSeconds($TimeoutSeconds);$timedOut=$false;$monitorRestarts=0;$monitorFailure=$false
+    $started=Get-QuietWorkspacePollTime;$deadline=$started.AddSeconds($TimeoutSeconds);$timedOut=$false;$monitorRestarts=0;$monitorFailure=$false
     $monitorPath=[IO.Path]::Combine(([IO.Path]::GetDirectoryName($PSScriptRoot)),'Watch-Tests.ps1')
     $streams=@(New-QuietReportStream ([IO.Path]::Combine($RunDirectory,'worker.stdout.log'));New-QuietReportStream ([IO.Path]::Combine($RunDirectory,'worker.stderr.log')))
     $statusPath=[IO.Path]::Combine($RunDirectory,'status.json');$summaryPath=[IO.Path]::Combine($RunDirectory,'summary.json')
@@ -197,24 +208,24 @@ function Wait-WorkspaceWorker {
     $colored=Test-QuietWorkspaceColorOutput
     while(!$Worker.HasExited){
         foreach($stream in $streams){foreach($line in (Read-QuietReportStream $stream -MaxLines 4)){if($line){Write-Host $(if($colored){Format-QuietReportMarks $line}else{$line})}}}
-        if($ShowRemoteJobs -and $nextJobs -le [DateTimeOffset]::UtcNow){
+        if($ShowRemoteJobs -and $nextJobs -le (Get-QuietWorkspacePollTime)){
             # A status that is missing, or that the worker is rewriting, reads as nothing and prints nothing.
             $progress=Get-Content -LiteralPath $statusPath -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
             if($progress.Case){Write-Host $progress.Case}
             $progress.Runs | Group-Object State | Sort-Object Name | ForEach-Object {Write-Host ('[jobs] '+$_.Name+': '+$_.Count)}
-            $nextJobs=[DateTimeOffset]::UtcNow.AddSeconds(10)
+            $nextJobs=(Get-QuietWorkspacePollTime).AddSeconds(10)
         }
         if($Monitor -and $Monitor.HasExited){
             # A monitor that closed after the terminal report is not reopened.
             $terminal=$false
-            if(Test-Path -LiteralPath $statusPath){try{$current=Get-Content -LiteralPath $statusPath -Raw -Encoding utf8|ConvertFrom-Json;$terminal=$current.State -in @('Success','Failed','Crash','Timeout','Cancelled') -and (Test-Path -LiteralPath $summaryPath)}catch{Write-Verbose ('Unreadable status while checking the monitor: '+$_.Exception.Message)}}
+            if(Test-Path -LiteralPath $statusPath){try{$current=Get-Content -LiteralPath $statusPath -Raw -Encoding utf8 -ErrorAction Stop|ConvertFrom-Json;$terminal=$current.State -in @('Success','Failed','Crash','Timeout','Cancelled') -and (Test-Path -LiteralPath $summaryPath)}catch{Write-Verbose ('Unreadable status while checking the monitor: '+$_.Exception.Message)}}
             if(!$terminal){
                 if($monitorRestarts -ge 3){$monitorFailure=$true;break}
                 $monitorRestarts++
                 $Monitor=Start-Process -FilePath $Runner -WindowStyle Normal -ArgumentList @('-NoProfile','-File',(ConvertTo-CiArgument ($monitorPath)),'-RunDirectory',(ConvertTo-CiArgument ($RunDirectory))) -RedirectStandardError ([IO.Path]::Combine($RunDirectory,"monitor-restart-$monitorRestarts.stderr.log")) -PassThru
             }
         }
-        if([DateTimeOffset]::UtcNow -gt $deadline){$timedOut=$true;break}
+        if((Get-QuietWorkspacePollTime) -gt $deadline){$timedOut=$true;break}
         Wait-QuietWorkspacePoll
     }
     # Both early exits stop the whole owned worker tree and wait for it before saving the report; Kill does nothing

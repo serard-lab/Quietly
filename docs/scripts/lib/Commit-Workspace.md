@@ -32,6 +32,8 @@ Each successful commit generates a standalone Markdown plan at `artifacts/plan.m
 
 ## Shared checks
 
+When the caller requests delivery with `-Watch`, the private `Send-QuietCommitToPullRequest` asks for separate approval to push and follow the new revision. A preview sends nothing.
+
 Prepared-index checks run the trusted registry in a separate PowerShell process with its normal
 profile. The process exits before snapshot cleanup, releasing checksum-pinned YAML parser DLLs
 on Windows. Explicit skips and the original check failure message are preserved; working-tree
@@ -106,7 +108,7 @@ partial evidence; they do not qualify the hosted matrix.
 
 Purpose: Commits the monorepo once and optionally pushes and follows its existing pull request.
 
-Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
+Boundary: **Library**. Preview API: **Library**. Guarded functions: 2.
 
 See [the complete review](../preview-support.md) for orchestration guards, delegated effects and static-analysis limits.
 <!-- script-contract:end -->

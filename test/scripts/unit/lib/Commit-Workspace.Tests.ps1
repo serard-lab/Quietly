@@ -12,10 +12,11 @@ Describe 'Remove-QuietCommitSnapshot' {
         [IO.File]::WriteAllText($script:held,'x')
         [IO.File]::WriteAllText([IO.Path]::Combine($script:snapshot,'free.txt'),'y')
         $script:waits = 0
+        $script:pauses = [Collections.Generic.List[int]]::new()
     }
 
     It 'deletes the whole snapshot and ignores a missing one' {
-        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++ }
+        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; $script:pauses.Add($Milliseconds) }
         & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot
         [IO.Directory]::Exists($script:snapshot) | Should -BeFalse
         & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot
@@ -24,14 +25,14 @@ Describe 'Remove-QuietCommitSnapshot' {
 
     It 'retries a file another process holds until it is released' -Skip:(!$IsWindows) {
         $script:hold = [IO.File]::Open($script:held,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; if ($script:waits -eq 2) { $script:hold.Dispose() } }
+        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; $script:pauses.Add($Milliseconds); if ($script:waits -eq 2) { $script:hold.Dispose() } }
         try { & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot } finally { $script:hold.Dispose() }
         $script:waits | Should -Be 2
         [IO.Directory]::Exists($script:snapshot) | Should -BeFalse
     }
 
     It 'raises the last failure after nine waits on a file that stays held' -Skip:(!$IsWindows) {
-        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++ }
+        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; $script:pauses.Add($Milliseconds) }
         $hold = [IO.File]::Open($script:held,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
         try { { & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot } | Should -Throw } finally { $hold.Dispose() }
         $script:waits | Should -Be 9
@@ -42,17 +43,25 @@ Describe 'Remove-QuietCommitSnapshot' {
         @{ Platform = 'Linux'; Waits = 0; Attempts = 1 }
         @{ Platform = 'Windows'; Waits = 9; Attempts = 10 }
     ) {
-        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++ }
+        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; $script:pauses.Add($Milliseconds) }
         Mock Remove-Item -ModuleName 'Commit-Workspace' { throw [IO.IOException]::new('held') }
         { Invoke-QuietTestAsPlatform -Module $commitModule -Platform $Platform -ScriptBlock { & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot } } | Should -Throw 'held'
         $script:waits | Should -Be $Waits
+        ($script:pauses -join ',') | Should -BeExactly ((@(100) * $Waits) -join ',') -Because 'each pause lasts a tenth of a second'
         Should -Invoke Remove-Item -ModuleName 'Commit-Workspace' -Times $Attempts -Exactly
     }
 
-    It 'raises a failure that is not an I/O or access failure without waiting' {
-        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++ }
+    It 'retries an access failure on Windows as it does an I/O failure' {
+        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; $script:pauses.Add($Milliseconds) }
+        Mock Remove-Item -ModuleName 'Commit-Workspace' { throw [UnauthorizedAccessException]::new('denied') }
+        { Invoke-QuietTestAsPlatform -Module $commitModule -Platform Windows -ScriptBlock { & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot } } | Should -Throw 'denied'
+        $script:waits | Should -Be 9
+    }
+
+    It 'raises a failure that is not an I/O or access failure without waiting, on Windows too' {
+        Mock Wait-QuietCommitSnapshotRetry -ModuleName 'Commit-Workspace' { $script:waits++; $script:pauses.Add($Milliseconds) }
         Mock Remove-Item -ModuleName 'Commit-Workspace' { throw [InvalidOperationException]::new('unexpected') }
-        { & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot } | Should -Throw 'unexpected'
+        { Invoke-QuietTestAsPlatform -Module $commitModule -Platform Windows -ScriptBlock { & $commitModule { param($p) Remove-QuietCommitSnapshot -Path $p } $script:snapshot } } | Should -Throw 'unexpected'
         $script:waits | Should -Be 0
         Should -Invoke Remove-Item -ModuleName 'Commit-Workspace' -Times 1 -Exactly -ParameterFilter { $LiteralPath -ceq $script:snapshot -and $Recurse -and $Force }
     }
@@ -76,10 +85,17 @@ Describe 'Test-QuietCommitWorkflowChanges' {
     It 'ignores stderr and empty records when status reports no relevant changes' {
         Mock Invoke-CiProcess -ModuleName 'Commit-Workspace' {
             & $OnOutput @{Stream='stderr';Text='warning'} $State
+            & $OnOutput @{Stream='STDOUT';Text='?? scripts/Get-Shouted.ps1'} $State
             & $OnOutput @{Stream='stdout';Text=''} $State
             @{Outcome='Success'}
         }
         (& $commitModule { param($root) Test-QuietCommitWorkflowChanges -WorkspaceRoot $root } $TestDrive) | Should -BeFalse
+    }
+
+    It 'rejects an outcome that is Success in another case only' {
+        Mock Invoke-CiProcess -ModuleName 'Commit-Workspace' { @{Outcome='success'} }
+        { & $commitModule { param($root) Test-QuietCommitWorkflowChanges -WorkspaceRoot $root } $TestDrive } |
+            Should -Throw '*CommitWorkspaceWorkflowChangesUnavailable*'
     }
 
     It 'rejects a failed status query even if it already emitted a pending path' {
@@ -129,6 +145,20 @@ Describe 'Invoke-QuietScriptCommitWorkspace' {
         @($script:commitOperations | Where-Object {$_ -like 'git *'}).Count | Should -BeGreaterThan 0
         ($script:commitOperations -join "`n") | Should -Match 'git -C \S+ add --all --'
         ($script:commitOperations -join "`n") | Should -Match 'git -C \S+ commit -m test commit'
+        ($script:commitOperations -ccontains ('git -C ' + $script:commitWorkspace + ' commit -m test commit')) | Should -BeTrue -Because 'a message without co-author is committed unchanged'
+    }
+
+    It 'exports the commit command only' {
+        @($commitModule.ExportedFunctions.Keys) | Should -Be @('Invoke-QuietScriptCommitWorkspace')
+    }
+
+    It 'stops at a failed step instead of going on to the commit' {
+        Use-QuietTestNonTerminatingError -Module $commitModule -Command 'ConvertTo-QuietByteCount' -Action {
+            { & $commitModule { param($root)
+                Invoke-QuietScriptCommitWorkspace -Message 'never committed' -WorkspaceRoot $root -NoScriptDocDriftWarning -NoCommitFileSnifferWarning -WhatIf
+            } $script:commitWorkspace } | Should -Throw '*QuietTestNonTerminatingError*'
+        }
+        Should -Invoke Invoke-WorkspaceChecksForCommit -ModuleName 'Commit-Workspace' -Times 0 -Exactly
     }
 
     It 'runs validation but neither stages nor commits under WhatIf' {
@@ -287,6 +317,18 @@ Describe 'Invoke-WorkspaceChecksForCommit in-process registry' {
         $script:registryCall.Sync | Should -BeFalse
         $script:registryCall.Preview | Should -BeFalse
     }
+
+    It 'requests workflow sync when the skipped name is GitHubWorkflowDocs in another case only' {
+        $script:workflowChanges = $true
+        & $commitModule { param($wsRoot) $WorkspaceRoot=$wsRoot; Invoke-WorkspaceChecksForCommit -Root $wsRoot -Skipped @('githubworkflowdocs') } $script:wsRoot
+        $script:registryCall.Sync | Should -BeTrue
+    }
+
+    It 'treats a tree whose path is the workspace root in another case only as another tree' {
+        { & $commitModule { param($tree,$wsRoot) $WorkspaceRoot=$wsRoot; Invoke-WorkspaceChecksForCommit -Root $tree -Skipped @() } $script:wsRoot.ToUpperInvariant() $script:wsRoot } |
+            Should -Throw '*the child process must not run for the workspace root*'
+        $script:registryCall | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Invoke-QuietWorkspaceRegistry' {
@@ -333,38 +375,97 @@ Describe 'Commit workspace paths in process' {
             $root
         }
         $script:flowDoubles = @{
-            'Assert-QuietCommitScriptAnalysisBaseline' = { param($WorkspaceRoot, $BaselineRoot, [switch]$IndexOnly) }
+            'Assert-QuietCommitScriptAnalysisBaseline' = { param($WorkspaceRoot, $BaselineRoot, [switch]$IndexOnly) $script:sequence.Add('baseline') }
             'Get-QuietWorkspaceProjects' = { param($WorkspaceRoot) }
-            'Invoke-WorkspaceChecksForCommit' = { param($Root, $Skipped) $script:skipped = @($Skipped) }
+            'Invoke-WorkspaceChecksForCommit' = { param($Root, $Skipped) $script:sequence.Add('checks'); $script:skipped = @($Skipped) }
             'Test-QuietCommitFileSniffer' = { param($WorkspaceRoot, $MaxBytes) $script:sniffedBytes = $MaxBytes }
-            'Invoke-WorkspaceNative' = { param($FilePath, $Arguments, $Root) $script:operations.Add(@($Arguments)) }
-            'Get-QuietCommitPlanRevision' = { param($Arguments) 'b' * 40 }
+            'Invoke-WorkspaceNative' = { param($FilePath, $Arguments, $Root) $script:sequence.Add([string]$Arguments[2]); $script:operations.Add(@($Arguments)) }
+            'Get-QuietCommitPlanRevision' = { param($Arguments) $script:revisionQuery = $Arguments -join ' '; 'b' * 40 }
             'Write-QuietCommitCiPlan' = { param($Revision) $script:planned = $Revision }
-            'Invoke-QuietCommitPullRequest' = { param($WorkspaceRoot, $Revision, [switch]$MergePullRequest, [switch]$NoBranchDelete, [switch]$Confirm) $script:pullRequest = [pscustomobject]@{ Revision = $Revision; Merge = [bool]$MergePullRequest; Keep = [bool]$NoBranchDelete } }
+            'Invoke-QuietCommitPullRequest' = { param($WorkspaceRoot, $Revision, [switch]$MergePullRequest, [switch]$NoBranchDelete, [switch]$Confirm) $script:pullRequest = [pscustomobject]@{ Root = $WorkspaceRoot; Revision = $Revision; Merge = [bool]$MergePullRequest; Keep = [bool]$NoBranchDelete; Confirm = [bool]$Confirm } }
+        }
+        # Operations a run approved, read from the verbose stream of its output.
+        function Get-ApprovedOperation($Output) {
+            @($Output | Where-Object { $_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation *' } | ForEach-Object Message)
         }
     }
 
     BeforeEach {
         $script:operations = [Collections.Generic.List[object]]::new()
-        $script:skipped = $null; $script:sniffedBytes = $null; $script:planned = $null; $script:pullRequest = $null
+        $script:sequence = [Collections.Generic.List[string]]::new()
+        $script:skipped = $null; $script:sniffedBytes = $null; $script:planned = $null; $script:pullRequest = $null; $script:revisionQuery = $null
     }
 
     It 'adds each co-author once, warns about undocumented script changes, sniffs, commits and merges' {
         $root = New-CommitRepository
+        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'scripts', 'C.ps1')) 'param()'
         $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $flowDoubles -Action {
             & $commitModule { param($Root)
-                Invoke-QuietScriptCommitWorkspace -Message "Change A`n`nCo-Authored-By: Codex <noreply@openai.com>" -WorkspaceRoot $Root -CoAuthoredBy @('Claude', 'Codex', 'Claude', 'Fixture <fixture@example.invalid>') -MaxChangedFileSize 1KB -MergePullRequest -NoBranchDelete -NoSyncChecks -NoScriptShouldProcessCheck -SkipCheck Extra -Confirm:$false
-            } $root 3>&1
+                Invoke-QuietScriptCommitWorkspace -Message "Change A`n`nCo-Authored-By: Codex <noreply@openai.com>" -WorkspaceRoot $Root -CoAuthoredBy @('Claude', 'Codex', 'Claude', 'Fixture <fixture@example.invalid>') -MaxChangedFileSize 1KB -MergePullRequest -NoBranchDelete -NoSyncChecks -NoScriptShouldProcessCheck -SkipCheck Extra -Confirm:$false -Verbose
+            } $root 3>&1 4>&1
         }
         $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message)
-        $warnings | Should -Be @('ScriptDocDrift: scripts/lib/A.psm1 changed without a matching change to docs/scripts/lib/A.md. Update the doc, or pass -NoScriptDocDriftWarning to override.')
+        $warnings | Should -Be @(
+            'ScriptDocDrift: scripts/C.ps1 changed without a matching change to docs/scripts/C.md. Update the doc, or pass -NoScriptDocDriftWarning to override.'
+            'ScriptDocDrift: scripts/lib/A.psm1 changed without a matching change to docs/scripts/lib/A.md. Update the doc, or pass -NoScriptDocDriftWarning to override.'
+        ) -Because 'an untracked script counts as much as a tracked one'
         $script:sniffedBytes | Should -Be 1000 -Because "KB is decimal; KiB is binary"
         $script:skipped | Should -Be @('Extra', 'ScriptsReadme', 'DocsCredits', 'Credits', 'GitHubWorkflowDocs', 'ScriptShouldProcess', 'Resources', 'ScriptContracts')
         $commit = @($script:operations | Where-Object { $_ -contains 'commit' })[0]
         $commit[-1] | Should -BeExactly "Change A`n`nCo-Authored-By: Codex <noreply@openai.com>`n`nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>`nCo-Authored-By: Fixture <fixture@example.invalid>"
+        $script:revisionQuery | Should -BeExactly 'rev-parse HEAD'
         $script:planned | Should -BeExactly ('b' * 40)
+        $script:pullRequest.Root | Should -BeExactly $root
+        $script:pullRequest.Revision | Should -BeExactly ('b' * 40)
         $script:pullRequest.Merge | Should -BeTrue
         $script:pullRequest.Keep | Should -BeTrue
+        $script:pullRequest.Confirm | Should -BeFalse -Because 'the approved push runs without a further prompt'
+        Get-ApprovedOperation $output | Should -Be @(
+            "Performing the operation `"git add --all --`" on target `"$root`"."
+            "Performing the operation `"git commit -m <message>`" on target `"$root`"."
+        )
+    }
+
+    It 'checks the baseline before the registry and again after staging, then commits the message unchanged' {
+        $root = New-CommitRepository
+        $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $flowDoubles -Action {
+            & $commitModule { param($Root) Invoke-QuietScriptCommitWorkspace -Message 'Plain message' -WorkspaceRoot $Root -NoScriptDocDriftWarning -Confirm:$false } $root 3>&1
+        }
+        @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] }).Count | Should -Be 0 -Because 'the drift warning is silenced'
+        $script:sequence | Should -Be @('baseline', 'checks', 'add', 'baseline', 'commit')
+        @($script:skipped).Count | Should -Be 0 -Because 'no check is skipped unless asked'
+        @($script:operations | Where-Object { $_ -contains 'commit' })[0][-1] | Should -BeExactly 'Plain message'
+        $script:pullRequest | Should -BeNullOrEmpty
+    }
+
+    It 'names a known agent by its documented trailer and pushes without merging on -Watch' {
+        $root = New-CommitRepository
+        $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $flowDoubles -Action {
+            & $commitModule { param($Root) Invoke-QuietScriptCommitWorkspace -Message 'Change' -WorkspaceRoot $Root -CoAuthoredBy Codex -Watch -NoScriptDocDriftWarning -Confirm:$false } $root
+        }
+        @($script:operations | Where-Object { $_ -contains 'commit' })[0][-1] | Should -BeExactly "Change`n`nCo-Authored-By: Codex <noreply@openai.com>"
+        $script:pullRequest.Revision | Should -BeExactly ('b' * 40)
+        $script:pullRequest.Merge | Should -BeFalse
+        $script:pullRequest.Keep | Should -BeFalse
+    }
+
+    It 'previews the push step without pushing' {
+        Use-QuietTestFunctionDouble -Module $commitModule -Doubles $flowDoubles -Action {
+            & $commitModule { param($Root) Send-QuietCommitToPullRequest -WorkspaceRoot $Root -Revision ('b' * 40) -MergePullRequest -WhatIf } $TestDrive
+        }
+        $script:pullRequest | Should -BeNullOrEmpty
+    }
+
+    It 'asks to approve the push step as: <Action>' -ForEach @(
+        @{ Merge = $true; Action = 'Push, watch and merge the existing pull request after required CI' }
+        @{ Merge = $false; Action = 'Push and watch the existing pull request' }
+    ) {
+        $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $flowDoubles -Action {
+            & $commitModule { param($Root, $Merge) Send-QuietCommitToPullRequest -WorkspaceRoot $Root -Revision ('b' * 40) -MergePullRequest:$Merge -Confirm:$false -Verbose } $TestDrive $Merge 4>&1
+        }
+        Get-ApprovedOperation $output | Should -Be @("Performing the operation `"$Action`" on target `"$('b' * 40)`".")
+        $script:pullRequest.Merge | Should -Be $Merge
+        $script:pullRequest.Confirm | Should -BeFalse
     }
 
     It 'reads only the prepared index for the drift warning with -NoAll' {
@@ -377,6 +478,7 @@ Describe 'Commit workspace paths in process' {
         }
         @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message) | Should -Be @('ScriptDocDrift: scripts/B.ps1 changed without a matching change to docs/scripts/B.md. Update the doc, or pass -NoScriptDocDriftWarning to override.')
         $script:stagedChecked | Should -BeExactly $root
+        $script:sequence | Should -Be @('commit') -Because 'the working tree is neither checked nor staged'
         @($script:operations | Where-Object { $_ -contains 'add' }).Count | Should -Be 0
         $script:pullRequest.Merge | Should -BeFalse
         $script:sniffedBytes | Should -BeNullOrEmpty
@@ -403,9 +505,15 @@ Describe 'Commit workspace paths in process' {
         { & $commitModule { param($Root) Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $Root } $root } | Should -Throw $Expected
     }
 
-    It 'waits a tenth of a second between snapshot deletion attempts' {
+    It 'warns only for a script under scripts/ other than the commit entry point, whose doc did not change' {
+        $paths = @('README.md', 'src/a.ps1', 'scripts/RunProfiles/a.json', 'scripts/Commit-Workspace.ps1', 'scripts/lib/X.psm1', 'docs/scripts/lib/X.md', 'scripts/Y.ps1')
+        $warnings = @(& $commitModule { param($Paths) Test-QuietScriptDocDrift -ChangedPaths $Paths } $paths 3>&1 | ForEach-Object Message)
+        $warnings | Should -Be @('ScriptDocDrift: scripts/Y.ps1 changed without a matching change to docs/scripts/Y.md. Update the doc, or pass -NoScriptDocDriftWarning to override.')
+    }
+
+    It 'pauses for the duration it is given' {
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        & $commitModule { Wait-QuietCommitSnapshotRetry }
+        & $commitModule { Wait-QuietCommitSnapshotRetry -Milliseconds 100 }
         $watch.ElapsedMilliseconds | Should -BeGreaterOrEqual 90
     }
 
@@ -414,10 +522,12 @@ Describe 'Commit workspace paths in process' {
             $script:diffResult = @{ Outcome = 'Failed'; ExitCode = 1 }
             $script:checkedRoots = [Collections.Generic.List[string]]::new()
             $script:indexDoubles = @{
-                'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory) $script:diffResult }
+                'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory) $script:diffCall = $FilePath + ' ' + ($ArgumentList -join ' ') + ' in ' + $WorkingDirectory; $script:diffResult }
                 'Invoke-WorkspaceNative' = { param($FilePath, $Arguments, $Root)
+                    $script:exportCall = $FilePath + ' ' + ($Arguments -join ' ') + ' in ' + $Root
                     $prefix = ($Arguments | Where-Object { $_ -like '--prefix=*' }).Substring(9)
-                    $null = New-QuietTestFile ($prefix + 'scripts/lib/A.psm1') 'exported' }
+                    # A prefix that is not absolute would export into the current directory.
+                    if ([IO.Path]::IsPathFullyQualified($prefix)) { $null = New-QuietTestFile ($prefix + 'scripts/lib/A.psm1') 'exported' } }
                 'Assert-QuietCommitScriptAnalysisBaseline' = { param($WorkspaceRoot, $BaselineRoot, [switch]$IndexOnly) $script:checkedRoots.Add('baseline:' + [bool]$IndexOnly) }
                 'Invoke-QuietCommitChecks' = { param($Root) $script:checkedRoots.Add('checks'); $script:snapshotSeen = $Root; [IO.File]::Exists([IO.Path]::Combine($Root, 'scripts', 'lib', 'A.psm1')) | Should -BeTrue }
             }
@@ -429,6 +539,10 @@ Describe 'Commit workspace paths in process' {
             }
             $script:checkedRoots | Should -Be @('baseline:True', 'checks', 'baseline:True')
             [IO.Directory]::Exists($script:snapshotSeen) | Should -BeFalse
+            $script:diffCall | Should -BeExactly "git -C $TestDrive diff --cached --quiet --exit-code in $TestDrive"
+            [IO.Path]::GetDirectoryName($script:snapshotSeen) | Should -BeExactly ([IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetTempPath(), 'QuietCli2', 'commit-index')))
+            [IO.Path]::GetFileName($script:snapshotSeen) | Should -MatchExactly '\A[0-9a-f]{32}\z'
+            $script:exportCall | Should -BeExactly "git -C $TestDrive checkout-index --all --prefix=$($script:snapshotSeen.Replace('\', '/'))/ in $TestDrive"
         }
 
         It 'refuses <Name>' -ForEach @(
@@ -453,30 +567,48 @@ Describe 'Commit workspace paths in process' {
             @{ Name = 'a match'; Result = @{ Outcome = 'Success'; ExitCode = 0 }; Expected = $null }
             @{ Name = 'a change'; Result = @{ Outcome = 'Failed'; ExitCode = 1 }; Expected = 'CommitWorkspaceScriptAnalysisBaselineChanged*' }
             @{ Name = 'a failed comparison'; Result = @{ Outcome = 'Crash'; ExitCode = -1 }; Expected = 'CommitWorkspaceScriptAnalysisBaselineCheckFailed: worktree comparison Crash exit=-1' }
+            @{ Name = 'a success in another case as a failed comparison'; Result = @{ Outcome = 'success'; ExitCode = 0 }; Expected = 'CommitWorkspaceScriptAnalysisBaselineCheckFailed: worktree comparison success exit=0' }
+            @{ Name = 'a failure without difference as a failed comparison'; Result = @{ Outcome = 'Failed'; ExitCode = 0 }; Expected = 'CommitWorkspaceScriptAnalysisBaselineCheckFailed: worktree comparison Failed exit=0' }
+            @{ Name = 'a failure in another case as a failed comparison'; Result = @{ Outcome = 'failed'; ExitCode = 1 }; Expected = 'CommitWorkspaceScriptAnalysisBaselineCheckFailed: worktree comparison failed exit=1' }
+            @{ Name = 'a failure with another exit code as a failed comparison'; Result = @{ Outcome = 'Failed'; ExitCode = 2 }; Expected = 'CommitWorkspaceScriptAnalysisBaselineCheckFailed: worktree comparison Failed exit=2' }
         ) {
             $script:baselineResult = $Result
-            $doubles = @{ 'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory) $script:comparisons.Add($(if ($ArgumentList -contains '--cached') { 'index' } else { 'worktree' })); $script:baselineResult } }
+            $doubles = @{ 'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory) $script:comparisons.Add($FilePath + ' ' + ($ArgumentList -join ' ') + ' in ' + $WorkingDirectory); $script:baselineResult } }
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
                 if ($Expected) {
                     { & $commitModule { param($Root) Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $Root } $baselineRoot } | Should -Throw $Expected
                 } else {
                     & $commitModule { param($Root) Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $Root } $baselineRoot
                     & $commitModule { param($Root) Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $Root -IndexOnly } $baselineRoot
-                    $script:comparisons | Should -Be @('worktree', 'index', 'index')
+                    $worktree = "git -C $baselineRoot diff --quiet --exit-code HEAD -- test/scripts/ScriptAnalyzer.baseline.json in $baselineRoot"
+                    $index = "git -C $baselineRoot diff --quiet --exit-code --cached HEAD -- test/scripts/ScriptAnalyzer.baseline.json in $baselineRoot"
+                    ($script:comparisons -join "`n") | Should -BeExactly (@($worktree, $index, $index) -join "`n")
                 }
             }
         }
+
+        It 'compares nothing for a baseline without entries' {
+            $emptyRoot = [IO.Path]::Combine($TestDrive, 'baseline-' + [guid]::NewGuid().ToString('N'))
+            $null = New-QuietTestFile ([IO.Path]::Combine($emptyRoot, 'test', 'scripts', 'ScriptAnalyzer.baseline.json')) '{"SchemaVersion":1,"Analyzer":"PSScriptAnalyzer","Entries":[]}'
+            $doubles = @{ 'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory) $script:comparisons.Add('compared'); @{ Outcome = 'Failed'; ExitCode = 1 } } }
+            Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
+                & $commitModule { param($Root) Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $Root } $emptyRoot
+            }
+            $script:comparisons.Count | Should -Be 0
+        }
     }
 
-    It 'detects a NUL byte in the leading bytes only' {
-        $binary = New-QuietTestFile ([IO.Path]::Combine($TestDrive, 'binary.bin')) ''
-        [IO.File]::WriteAllBytes($binary, [byte[]](65, 0, 66))
-        $late = [IO.Path]::Combine($TestDrive, 'late.bin')
-        [IO.File]::WriteAllBytes($late, [byte[]](@(65) * 8000 + @(0)))
-        $empty = New-QuietTestFile ([IO.Path]::Combine($TestDrive, 'empty.txt')) ''
-        & $commitModule { param($Path) Test-QuietBinaryContent -Path $Path } $binary | Should -BeTrue
-        & $commitModule { param($Path) Test-QuietBinaryContent -Path $Path } $late | Should -BeFalse
-        & $commitModule { param($Path) Test-QuietBinaryContent -Path $Path } $empty | Should -BeFalse
+    It 'detects a NUL byte in the leading 8000 bytes only: <Name>' -ForEach @(
+        @{ Name = 'second byte'; Bytes = [byte[]](65, 0, 66); Expected = $true }
+        @{ Name = 'first byte'; Bytes = [byte[]](0, 65); Expected = $true }
+        @{ Name = 'byte 8000'; Bytes = [byte[]](@(65) * 7999 + @(0)); Expected = $true }
+        @{ Name = 'byte 8001'; Bytes = [byte[]](@(65) * 8000 + @(0)); Expected = $false }
+        @{ Name = 'a byte of value one'; Bytes = [byte[]](65, 1, 66); Expected = $false }
+        @{ Name = 'no byte at all'; Bytes = [byte[]]::new(0); Expected = $false }
+    ) {
+        $path = [IO.Path]::Combine($TestDrive, 'content-' + [guid]::NewGuid().ToString('N'))
+        [IO.File]::WriteAllBytes($path, $Bytes)
+        & $commitModule { param($Path) Test-QuietBinaryContent -Path $Path } $path | Should -BeExactly $Expected
     }
 
     Context 'changed file sniffer' {
@@ -484,10 +616,14 @@ Describe 'Commit workspace paths in process' {
             $script:sniffRoot = [IO.Path]::Combine($TestDrive, 'sniff-' + [guid]::NewGuid().ToString('N'))
             $null = New-QuietTestFile ([IO.Path]::Combine($sniffRoot, 'small.txt')) 'small'
             $null = New-QuietTestFile ([IO.Path]::Combine($sniffRoot, 'large.txt')) ('x' * 64)
-            $null = New-QuietTestFile ([IO.Path]::Combine($sniffRoot, 'declared.bin')) 'declared'
-            [IO.File]::WriteAllBytes([IO.Path]::Combine($sniffRoot, 'blob.bin'), [byte[]](1, 0, 2))
+            $null = New-QuietTestFile ([IO.Path]::Combine($sniffRoot, 'exact.txt')) ('x' * 32)
+            # Entries the sniffer must leave alone are oversized, so that reading one of them would warn.
+            foreach ($name in 'ignored.txt', '3', 'gone.txt') { $null = New-QuietTestFile ([IO.Path]::Combine($sniffRoot, $name)) ('x' * 64) }
+            foreach ($name in 'declared.bin', 'shouted.bin', 'unread.bin', 'blob.bin') { [IO.File]::WriteAllBytes([IO.Path]::Combine($sniffRoot, $name), [byte[]](1, 0, 2)) }
             $script:statusOutcome = 'Success'
             $script:loaded = @()
+            $script:repositoryRoot = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($commitModule.Path)))
+            $script:gitModulePath = [IO.Path]::Combine($repositoryRoot, 'src', 'Git', 'src', 'FrenchExDev2.QuietCli.Git.PoSh', 'FrenchExDev2.QuietCli.Git.PoSh.psm1')
             $script:sniffDoubles = @{
                 'Import-Module' = { param($Name, $Scope, [switch]$DisableNameChecking) $script:sniffImports += @($Name) }
                 'Get-Module' = { param($Name, [switch]$All) $script:loaded | Where-Object Name -CEQ $Name }
@@ -499,14 +635,20 @@ Describe 'Commit workspace paths in process' {
                             [pscustomobject]@{ Kind = 'Changed'; Path = 'gone.txt'; Status = ' D' }
                             [pscustomobject]@{ Kind = 'Untracked'; Path = 'missing.txt'; Status = '' }
                             [pscustomobject]@{ Kind = 'Changed'; Path = 'declared.bin'; Status = 'M' }
+                            [pscustomobject]@{ Kind = 'Changed'; Path = 'shouted.bin'; Status = 'M' }
+                            [pscustomobject]@{ Kind = 'Changed'; Path = 'unread.bin'; Status = 'M' }
                             [pscustomobject]@{ Kind = 'Changed'; Path = 'blob.bin'; Status = 'M' }
                             [pscustomobject]@{ Kind = 'Changed'; Path = 'large.txt'; Status = $null }
+                            [pscustomobject]@{ Kind = 'Changed'; Path = 'exact.txt'; Status = 'M' }
                             [pscustomobject]@{ Kind = 'Changed'; Path = 'small.txt'; Status = 'M' }
                         )
                         return [pscustomobject]@{ Outcome = $script:statusOutcome; Data = [pscustomobject]@{ Entries = $entries } }
                     }
-                    $value = if ($args[-1] -ceq 'declared.bin') { 'set' } else { 'unspecified' }
-                    [pscustomobject]@{ Outcome = 'Success'; Data = [pscustomobject]@{ Entries = @([pscustomobject]@{ Value = $value }) } }
+                    # The attribute query: declared.bin is binary, shouted.bin holds another value, unread.bin could not be queried.
+                    $value = @{ 'declared.bin' = 'set'; 'shouted.bin' = 'SET'; 'unread.bin' = 'set' }[[string]$args[-1]]
+                    if (!$value) { $value = 'unspecified' }
+                    $outcome = if ($args[-1] -ceq 'unread.bin') { 'Failed' } else { 'Success' }
+                    [pscustomobject]@{ Outcome = $outcome; Data = [pscustomobject]@{ Entries = @([pscustomobject]@{ Value = $value }) } }
                 }
             }
         }
@@ -518,10 +660,49 @@ Describe 'Commit workspace paths in process' {
             }
             $warnings = @($output | ForEach-Object Message)
             $warnings | Should -Be @(
+                'CommitFileSniffer: shouted.bin (binary content). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
+                'CommitFileSniffer: unread.bin (binary content). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
                 'CommitFileSniffer: blob.bin (binary content). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
                 'CommitFileSniffer: large.txt (size 64 bytes exceeds 32 bytes). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
             )
-            $script:sniffImports.Count | Should -Be 2
+            ($script:sniffImports -join "`n") | Should -BeExactly (@(
+                [IO.Path]::Combine($repositoryRoot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
+                [IO.Path]::Combine($repositoryRoot, 'src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psd1')
+            ) -join "`n")
+        }
+
+        It 'accepts the Git module already loaded from this checkout and does not import it again' {
+            $script:sniffImports = @()
+            $script:loaded = @([pscustomobject]@{ Name = 'FrenchExDev2.QuietCli.Git.PoSh'; Path = $gitModulePath })
+            $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
+                & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot 3>&1
+            }
+            @($output).Count | Should -Be 4
+            @($script:sniffImports).Count | Should -Be 1 -Because 'only Core is registered again'
+        }
+
+        It 'refuses a QuietCli module whose loaded path is this checkout''s in another case only' {
+            $script:loaded = @([pscustomobject]@{ Name = 'FrenchExDev2.QuietCli.Git.PoSh'; Path = $gitModulePath.ToUpperInvariant() })
+            Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
+                { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: FrenchExDev2.QuietCli.Git.PoSh; start a fresh session.'
+            }
+        }
+
+        It 'registers the modules outside the preview and confirmation preferences of the commit' {
+            $seen = [Collections.Generic.List[string]]::new()
+            $doubles = $sniffDoubles.Clone()
+            $doubles.Remove('Import-Module')
+            $null = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
+                & $commitModule { param($Root, $Seen)
+                    # A function of this scope sees the preferences of the function that calls it.
+                    function Register-QuietTestImport { $Seen.Add([string]$WhatIfPreference + '/' + [string]$ConfirmPreference) }
+                    Set-Alias -Name Import-Module -Value Register-QuietTestImport -Scope Local
+                    $WhatIfPreference = $true
+                    $ConfirmPreference = 'High'
+                    Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32
+                } $sniffRoot $seen 3>&1
+            }
+            $seen | Should -Be @('False/None', 'False/None')
         }
 
         It 'skips the check when git status cannot be read' {
@@ -546,6 +727,8 @@ Describe 'Commit workspace paths in process' {
             $null = New-QuietTestFile ([IO.Path]::Combine($planRoot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll')) 'parser'
             $script:planFile = [IO.Path]::Combine($planRoot, 'artifacts', 'plan.md')
             $script:plannerOutcome = 'Success'
+            $script:plannerWrites = $true
+            $script:archivedParser = $false
             $script:delivery = 'd' * 40
             $script:revisionQueries = [Collections.Generic.List[string]]::new()
             $script:plannerLines = [Collections.Generic.List[string]]::new()
@@ -554,18 +737,23 @@ Describe 'Commit workspace paths in process' {
                     if ($Arguments -contains 'refs/remotes/origin/develop') { return $script:delivery }
                     if ($Arguments[0] -ceq 'merge-base') { return 'e' * 40 } }
                 'Invoke-WorkspaceNative' = { param($FilePath, $Arguments, $Root)
+                    $script:archiveCall = $FilePath + ' ' + ($Arguments -join ' ') + ' in ' + $Root
                     $output = ($Arguments | Where-Object { $_ -like '--output=*' }).Substring(9)
                     $source = [IO.Path]::Combine($TestDrive, 'tree-' + [guid]::NewGuid().ToString('N'))
                     $null = New-QuietTestFile ([IO.Path]::Combine($source, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md')) 'core'
+                    if ($script:archivedParser) { $null = New-QuietTestFile ([IO.Path]::Combine($source, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll')) 'archived' }
                     [Formats.Tar.TarFile]::CreateFromDirectory($source, $output, $false) }
                 'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory, $State, $OnOutput)
                     $script:plannerArguments = @($ArgumentList)
                     $snapshot = $ArgumentList[[array]::IndexOf($ArgumentList, '-SourceRoot') + 1]
                     $script:plannerSnapshot = $snapshot
-                    $script:parserCopied = [IO.File]::Exists([IO.Path]::Combine($snapshot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'))
+                    $parser = [IO.Path]::Combine($snapshot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll')
+                    $script:parserCopied = [IO.File]::Exists($parser)
+                    $script:parserText = if ($script:parserCopied) { [IO.File]::ReadAllText($parser) }
                     foreach ($index in 1..9) { & $OnOutput @{ Stream = 'stderr'; Text = "diagnostic $index" } $State }
+                    & $OnOutput @{ Stream = 'STDERR'; Text = 'shouted' } $State
                     & $OnOutput @{ Stream = 'stdout'; Text = 'planner progress' } $State
-                    if ($script:plannerOutcome -ceq 'Success') { $null = New-QuietTestFile $script:planFile '# Plan' }
+                    if ($script:plannerWrites) { $null = New-QuietTestFile $script:planFile '# Plan' }
                     @{ Outcome = $script:plannerOutcome; ExitCode = 0 } }
                 'Write-Host' = { param($Object) $script:plannerLines.Add([string]$Object) }
             }
@@ -575,19 +763,55 @@ Describe 'Commit workspace paths in process' {
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $planDoubles -Action {
                 & $commitModule { param($Root, $Plan) $WorkspaceRoot = $Root; $planPath = $Plan; Write-QuietCommitCiPlan -Revision ('a' * 40) } $planRoot $planFile
             }
+            $script:revisionQueries[0] | Should -BeExactly 'rev-parse --verify --quiet refs/remotes/origin/develop'
             $script:revisionQueries[1] | Should -BeExactly ('merge-base ' + ('d' * 40) + ' ' + ('a' * 40))
-            $script:plannerArguments[$script:plannerArguments.IndexOf('-Base') + 1] | Should -BeExactly ('e' * 40)
+            $planner = [IO.Path]::Combine([IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($commitModule.Path)), 'New-CiImpactPlan.ps1')
+            ($script:plannerArguments -join "`n") | Should -BeExactly (@('-NoProfile', '-NonInteractive', '-File', $planner, '-WorkspaceRoot', $planRoot, '-SourceRoot', $script:plannerSnapshot, '-Base', ('e' * 40), '-Revision', ('a' * 40), '-MarkdownPath', $planFile) -join "`n")
             $script:parserCopied | Should -BeTrue
-            $script:plannerLines | Should -Be @('planner progress', "CI plan for $('a' * 40) written to $planFile")
+            $script:plannerLines | Should -Be @('shouted', 'planner progress', "CI plan for $('a' * 40) written to $planFile") -Because 'only the stream named stderr exactly is kept as diagnostics'
             # Checks this run's own snapshot: other workers share the temporary directory.
-            $script:plannerSnapshot | Should -BeLike '*quiet-commit-plan-*'
+            [IO.Path]::GetDirectoryName($script:plannerSnapshot) | Should -BeExactly ([IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar))
+            [IO.Path]::GetFileName($script:plannerSnapshot) | Should -MatchExactly '\Aquiet-commit-plan-[0-9a-f]{32}\z'
+            $script:archiveCall | Should -BeExactly "git archive --format=tar --output=$($script:plannerSnapshot).tar $('a' * 40) in $planRoot"
             [IO.Directory]::Exists($script:plannerSnapshot) | Should -BeFalse
             [IO.File]::Exists($script:plannerSnapshot + '.tar') | Should -BeFalse
+        }
+
+        It 'replaces a parser the archive already holds with the one of the workspace' {
+            $script:archivedParser = $true
+            Use-QuietTestFunctionDouble -Module $commitModule -Doubles $planDoubles -Action {
+                & $commitModule { param($Root, $Plan) $WorkspaceRoot = $Root; $planPath = $Plan; Write-QuietCommitCiPlan -Revision ('a' * 40) } $planRoot $planFile
+            }
+            $script:parserText | Should -BeExactly 'parser'
+        }
+
+        It 'plans without a parser when the workspace holds none' {
+            [IO.File]::Delete([IO.Path]::Combine($planRoot, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'))
+            Use-QuietTestFunctionDouble -Module $commitModule -Doubles $planDoubles -Action {
+                & $commitModule { param($Root, $Plan) $WorkspaceRoot = $Root; $planPath = $Plan; Write-QuietCommitCiPlan -Revision ('a' * 40) } $planRoot $planFile
+            }
+            $script:parserCopied | Should -BeFalse
+            $script:plannerLines[-1] | Should -BeExactly "CI plan for $('a' * 40) written to $planFile"
+        }
+
+        It 'refuses <Name>' -ForEach @(
+            @{ Name = 'a planner that succeeds without writing the plan'; Outcome = 'Success'; Writes = $false }
+            @{ Name = 'a planner that fails after writing the plan'; Outcome = 'Failed'; Writes = $true }
+            @{ Name = 'an outcome that is Success in another case only'; Outcome = 'success'; Writes = $true }
+        ) {
+            $script:plannerOutcome = $Outcome
+            $script:plannerWrites = $Writes
+            Use-QuietTestFunctionDouble -Module $commitModule -Doubles $planDoubles -Action {
+                { & $commitModule { param($Root, $Plan) $WorkspaceRoot = $Root; $planPath = $Plan; Write-QuietCommitCiPlan -Revision ('a' * 40) } $planRoot $planFile } |
+                    Should -Throw "CommitWorkspacePlanUnavailable ($Outcome): *"
+            }
+            [IO.Directory]::Exists($script:plannerSnapshot) | Should -BeFalse
         }
 
         It 'plans a first commit against the empty tree and reports a failed planner with its last diagnostics' {
             $script:delivery = $null
             $script:plannerOutcome = 'Failed'
+            $script:plannerWrites = $false
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $planDoubles -Action {
                 { & $commitModule { param($Root, $Plan) $WorkspaceRoot = $Root; $planPath = $Plan; Write-QuietCommitCiPlan -Revision ('a' * 40) } $planRoot $planFile } |
                     Should -Throw 'CommitWorkspacePlanUnavailable (Failed): diagnostic 2 diagnostic 3 diagnostic 4 diagnostic 5 diagnostic 6 diagnostic 7 diagnostic 8 diagnostic 9'
@@ -603,6 +827,56 @@ Describe 'Commit workspace paths in process' {
                 & $commitModule { $WorkspaceRoot = $TestDrive; Get-QuietCommitPlanRevision @('rev-parse', '--verify', '--quiet', 'refs/x') } | Should -BeNullOrEmpty
                 $script:revisionResult = @{ Outcome = 'Failed'; ExitCode = 128 }
                 { & $commitModule { $WorkspaceRoot = $TestDrive; Get-QuietCommitPlanRevision @('rev-parse', 'HEAD') } } | Should -Throw 'CommitWorkspacePlanRevisionUnavailable: rev-parse HEAD'
+            }
+        }
+
+        Context 'revision query' {
+            BeforeEach {
+                $script:revisionResult = @{ Outcome = 'Success'; ExitCode = 0 }
+                $script:revisionRecords = @()
+                $script:revisionDoubles = @{ 'Invoke-CiProcess' = { param($FilePath, $ArgumentList, $WorkingDirectory, $State, $OnOutput)
+                        $script:revisionCall = $FilePath + ' ' + ($ArgumentList -join ' ') + ' in ' + $WorkingDirectory
+                        foreach ($record in $script:revisionRecords) { & $OnOutput $record $State }
+                        $script:revisionResult } }
+            }
+
+            It 'returns the SHA that Git prints on the stream named stdout exactly' {
+                $script:revisionRecords = @(
+                    @{ Stream = 'stderr'; Text = 'f' * 40 }
+                    @{ Stream = 'stdout'; Text = 'a' * 40 }
+                    @{ Stream = 'STDOUT'; Text = 'e' * 40 }
+                    @{ Stream = 'stderr'; Text = 'c' * 40 }
+                )
+                $sha = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $revisionDoubles -Action {
+                    & $commitModule { param($Root) $WorkspaceRoot = $Root; Get-QuietCommitPlanRevision @('rev-parse', 'HEAD') } $TestDrive
+                }
+                $sha | Should -BeExactly ('a' * 40)
+                $script:revisionCall | Should -BeExactly "git rev-parse HEAD in $TestDrive"
+            }
+
+            It 'refuses <Name>' -ForEach @(
+                @{ Name = 'an outcome that is Success in another case only'; Result = @{ Outcome = 'success'; ExitCode = 0 }; Text = 'a' * 40; Arguments = @('rev-parse', 'HEAD') }
+                @{ Name = 'a successful query that prints no SHA'; Result = @{ Outcome = 'Success'; ExitCode = 0 }; Text = 'not-a-sha'; Arguments = @('rev-parse', 'HEAD') }
+                @{ Name = 'a SHA in upper case'; Result = @{ Outcome = 'Success'; ExitCode = 0 }; Text = 'A' * 40; Arguments = @('rev-parse', 'HEAD') }
+                @{ Name = 'a required ref that is missing'; Result = @{ Outcome = 'Failed'; ExitCode = 1 }; Text = ''; Arguments = @('rev-parse', 'HEAD') }
+                @{ Name = 'an optional ref whose query fails otherwise'; Result = @{ Outcome = 'Failed'; ExitCode = 128 }; Text = ''; Arguments = @('rev-parse', '--verify', '--quiet', 'refs/x') }
+                @{ Name = 'a missing ref whose quiet option is in another case only'; Result = @{ Outcome = 'Failed'; ExitCode = 1 }; Text = ''; Arguments = @('rev-parse', '--verify', '--QUIET', 'refs/x') }
+            ) {
+                $script:revisionResult = $Result
+                $script:revisionRecords = @(@{ Stream = 'stdout'; Text = $Text })
+                Use-QuietTestFunctionDouble -Module $commitModule -Doubles $revisionDoubles -Action {
+                    { & $commitModule { param($Root, $Query) $WorkspaceRoot = $Root; Get-QuietCommitPlanRevision $Query } $TestDrive $Arguments } |
+                        Should -Throw ('CommitWorkspacePlanRevisionUnavailable: ' + ($Arguments -join ' '))
+                }
+            }
+
+            It 'returns no revision for a missing optional ref even when the failed query printed a SHA' {
+                $script:revisionResult = @{ Outcome = 'Failed'; ExitCode = 1 }
+                $script:revisionRecords = @(@{ Stream = 'stdout'; Text = 'a' * 40 })
+                $sha = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $revisionDoubles -Action {
+                    & $commitModule { param($Root) $WorkspaceRoot = $Root; Get-QuietCommitPlanRevision @('rev-parse', '--verify', '--quiet', 'refs/x') } $TestDrive
+                }
+                $sha | Should -BeNullOrEmpty
             }
         }
     }

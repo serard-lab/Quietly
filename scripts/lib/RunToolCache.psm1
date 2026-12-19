@@ -2,6 +2,17 @@
 #requires -Version 7.6
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 
+function Wait-QuietRunToolCacheLock {
+    <#
+    .SYNOPSIS
+    Pauses between two attempts to take the cache lock (adapter replaced by test doubles).
+    .PARAMETER Milliseconds
+    Length of the pause.
+    #>
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
+}
+
 function Enter-QuietRunToolCacheLock {
     <#
     .SYNOPSIS
@@ -22,7 +33,7 @@ function Enter-QuietRunToolCacheLock {
             return $stream
         }catch [IO.IOException]{
             if([DateTime]::UtcNow -ge $deadline){throw ('RunToolCacheLockTimeout: '+$Path)}
-            [void][Threading.Tasks.Task]::Delay(250).GetAwaiter().GetResult()
+            Wait-QuietRunToolCacheLock -Milliseconds 250
         }
     }
 }
@@ -53,9 +64,9 @@ function Get-RunProfilerPackages {
         @{ Name = 'Profiler'; Version = '4.3.0'; Url = 'https://www.powershellgallery.com/api/v2/package/Profiler/4.3.0'; SHA256 = '4BB44C89117EABAAFDA17B3DFFA622CFDFC770ED05EB6084469203C66DB43E0F'; Entrypoint = 'Profiler.psd1' }
         @{ Name = 'dotnet-trace'; Version = '10.0.750501'; Url = 'https://api.nuget.org/v3-flatcontainer/dotnet-trace/10.0.750501/dotnet-trace.10.0.750501.nupkg'; SHA256 = 'EF17F25724A55F9685BFAF8506A778EA87C2B62783ECA2CA73263226128B0D4E'; Entrypoint = 'tools/net8.0/any/dotnet-trace.dll' }
     )
+    $keys=@{ Profiler = 'profiler'; 'dotnet-trace' = 'dottrace' }
     foreach($package in $catalogue){
-        $key=if($package.Name -ceq 'Profiler'){'profiler'}else{'dottrace'}
-        if($Module -contains $key){$package}
+        if($Module -contains $keys[$package.Name]){$package}
     }
 }
 
@@ -106,7 +117,8 @@ function Initialize-QuietTestTools {
     Optional byte provider (tests); checksum verification is always applied.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$WorkspaceRoot,[string]$OutputDirectory,[ValidateNotNullOrEmpty()][ValidateCount(1,3)][ValidateSet('pester','scriptanalyzer','psmutant')][string[]]$Tool=@('pester','scriptanalyzer','psmutant'),[switch]$Offline,[scriptblock]$DownloadBytes)
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$WorkspaceRoot,[string]$OutputDirectory,[ValidateNotNullOrEmpty()][ValidateSet('pester','scriptanalyzer','psmutant')][string[]]$Tool=@('pester','scriptanalyzer','psmutant'),[switch]$Offline,[scriptblock]$DownloadBytes)
+    # Get-RunTestToolPackages bounds the number of tools; its refusal is raised under this command's name.
     if([string]::IsNullOrWhiteSpace($OutputDirectory)){$OutputDirectory=Get-QuietTestToolDirectory -WorkspaceRoot $WorkspaceRoot}
     $cache=Initialize-RunToolCache -OutputDirectory $OutputDirectory -Packages @(Get-RunTestToolPackages -Tool $Tool) -Offline:$Offline -DownloadBytes $DownloadBytes
     [pscustomobject][ordered]@{ PesterModulePath = $cache.Paths['Pester']; ScriptAnalyzerModulePath = $cache.Paths['PSScriptAnalyzer']; PSMutantModulePath = $cache.Paths['PSMutant']; Receipt = $cache.Receipt; Directory = $cache.Directory }
@@ -191,7 +203,7 @@ function Initialize-RunToolCache {
                 if ($Offline) { throw 'ProfilerOfflineCacheMiss' }
                 $fetch = $DownloadBytes
                 if ($null -eq $fetch) {
-                    if ($null -eq $client) { $client = [Net.Http.HttpClient]::new() }
+                    $client ??= [Net.Http.HttpClient]::new()
                     $http = $client
                     $fetch = { param([string]$Url) ,$http.GetByteArrayAsync($Url).GetAwaiter().GetResult() }.GetNewClosure()
                 }
@@ -207,7 +219,7 @@ function Initialize-RunToolCache {
             $paths[$package.Name] = [IO.Path]::GetFullPath($entrypoint)
         }
         }
-        finally { if ($null -ne $client) { $client.Dispose() } }
+        finally { ${client}?.Dispose() }
         $receipt = [IO.Path]::Combine($OutputDirectory,'tool-receipt.json')
         $result = [ordered]@{ ProfilerModulePath = $paths['Profiler']; ClrProfilerPath = $paths['dotnet-trace']; Paths = $paths; Receipt = $receipt; Directory = $OutputDirectory }
         Write-RunTextFile -Path $receipt -Text ((ConvertTo-Json -InputObject @{ Packages = $Packages; ProfilerModulePath = $result.ProfilerModulePath; ClrProfilerPath = $result.ClrProfilerPath; Paths = $paths; GlobalInstallation = $false } -Depth 8) + "`n")

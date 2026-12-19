@@ -51,6 +51,7 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             Launch = { param($index) $false }
             Markers = 1
             Outcome = 'Success'
+            FailureStream = 'stderr'
             FailureLine = 'COLDSTART-FAILURE first-call code=QuietBroken'
             Profile = 'PROFILE C:\profiles\import report.json'
         }
@@ -63,8 +64,9 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             $script:children.Add([pscustomobject]@{ FilePath = $FilePath; Arguments = @($ArgumentList); TimeoutSeconds = $TimeoutSeconds; Variant = $variant; Profiled = $profiled })
             if (& $world.Launch $index) { throw 'launch refused' }
             & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = 'RESULTS 1 2 3' }) $State
+            & $OnOutput ([pscustomobject]@{ Stream = 'STDOUT'; Text = 'RESULT 7 8 9' }) $State
             if (& $world.Fail $index $variant) {
-                & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = $world.FailureLine }) $State
+                & $OnOutput ([pscustomobject]@{ Stream = $world.FailureStream; Text = $world.FailureLine }) $State
                 return [pscustomobject]@{ Outcome = 'Failed'; ExitCode = 1 }
             }
             for ($marker = 0; $marker -lt $world.Markers; $marker++) {
@@ -115,6 +117,19 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             else { Get-ColdFailure { Invoke-QuietScriptMeasureColdStart @arguments } | Should -BeExactly "ModuleManifestNotFound: $expected" }
         }
 
+        It 'runs the Windows PowerShell executable with the default command interpreter arguments' {
+            Invoke-QuietTestAsPlatform -Module $coldModule -Platform Windows -ScriptBlock { $null = Invoke-ColdStart @{ Runs = 3; Warmup = 0 } }
+            $children[0].FilePath | Should -BeExactly ([IO.Path]::Combine($PSHOME, 'pwsh.exe'))
+            $json = ConvertTo-Json -Compress -InputObject @([IO.Path]::Combine([Environment]::SystemDirectory, 'cmd.exe'), '/d', '/c', 'exit', '0')
+            $children[0].Arguments[3] | Should -MatchExactly ([regex]::Escape($json))
+        }
+
+        It 'stops on a nonterminating logger initialization error' {
+            { Use-QuietTestNonTerminatingError -Module $coldModule -Command New-RunLogger -Action {
+                Invoke-ColdStart @{ Runs = 3; Warmup = 0 }
+            } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        }
+
         It 'runs the Unix PowerShell host and the true child command on a Unix host' {
             Invoke-QuietTestAsPlatform -Module $coldModule -Platform Linux -ScriptBlock { $null = Invoke-ColdStart @{ Runs = 3; Warmup = 0 } }
             $children[0].FilePath | Should -BeExactly ([IO.Path]::Combine($PSHOME, 'pwsh'))
@@ -135,6 +150,14 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
     }
 
     Context 'paired campaign' {
+        It 'preserves eight levels when serializing the campaign document' {
+            Mock ConvertTo-Json -ModuleName Measure-ColdStart {
+                if ($InputObject -is [Collections.IDictionary]) { throw "CampaignDepth=$Depth" }
+                Microsoft.PowerShell.Utility\ConvertTo-Json -InputObject $InputObject -Compress
+            }
+            Get-ColdFailure { Invoke-ColdStart @{ Runs = 3; Warmup = 0; OutputPath = [IO.Path]::Combine($root, 'depth.json') } } | Should -BeExactly 'CampaignDepth=8'
+        }
+
         It 'alternates seeded pairs of fresh children and reports the paired verdicts' {
             $outputPath = [IO.Path]::Combine($root, 'out', 'samples.json')
             $output = @(Invoke-ColdStart @{ Seed = 7; OutputPath = $outputPath; RunTimeoutSeconds = 33 })
@@ -168,6 +191,8 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             $document.Footprint.BaselineBytes | Should -Be 1MB
             $document.Footprint.CandidateBytes | Should -Be 3MB
             $document.Footprint.DifferenceBytes | Should -Be 2MB
+            $document.Footprint.BaselineHostedBytes | Should -Be 2MB
+            $document.Footprint.CandidateHostedBytes | Should -Be 1MB
             $document.Footprint.HostedDifferenceBytes | Should -Be (-1MB)
             $document.Footprint.BaselinePackageBytes | Should -BeNullOrEmpty
             $document.Footprint.PackageDifferenceBytes | Should -BeNullOrEmpty
@@ -190,6 +215,7 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             $text | Should -Match ([regex]::Escape((Format-Size (-1MB) -Signed)))
             $text | Should -Match 'Paired difference \(candidate minus baseline\), 95% bootstrap interval of the median, 100 resamples'
             $text | Should -Match 'Second call +│ +20 +│'
+            $text | Should -Match '│ Variant +│  N │ Duration'
             $text | Should -Match 'faster'
             $output[-1] | Should -Match '\ATotal Duration: '
             $output -join "`n" | Should -Not -Match 'PSProfiler report'
@@ -248,6 +274,17 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             @($lines | Where-Object { $_ -match '\[TRACE\]' }).Count | Should -Be 0
         }
 
+        It 'spaces updates by whole pairs with a minimum interval of one' {
+            & $coldModule { Get-ColdStartProgressInterval 3 } | Should -Be 1
+            & $coldModule { Get-ColdStartProgressInterval 38 } | Should -Be 1
+            & $coldModule { Get-ColdStartProgressInterval 40 } | Should -Be 2
+        }
+
+        It 'estimates remaining time from completed pairs including warmup' {
+            & $coldModule { Get-ColdStartRemainingMilliseconds 51 2 5 } | Should -Be 76.5
+            & $coldModule { Get-ColdStartRemainingMilliseconds 120 5 5 } | Should -Be 0
+        }
+
         It 'reports progress about every twentieth of the campaign' {
             $log = [IO.Path]::Combine($root, 'progress.log')
             $null = Invoke-ColdStart @{ Runs = 39; Warmup = 1; LogPath = $log; LogLevel = 'Info' }
@@ -286,6 +323,11 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             $document.Pairs.Count | Should -Be 3
         }
 
+        It 'rejects exactly two usable pairs after a failure' {
+            $world.Fail = { param($index, $variant) $index -eq 0 }
+            Get-ColdFailure { Invoke-ColdStart @{ Runs = 3; Warmup = 0 } } | Should -BeExactly 'TooFewMeasuredPairs: 2'
+        }
+
         It 'refuses fewer than three measured pairs' {
             # The first run of the first two pairs fails, so each discarded pair started a single child.
             $world.Fail = { param($index, $variant) $index -lt 2 }
@@ -309,6 +351,8 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             @{ Case = 'two results'; Setup = { $world.Markers = 2 }; Expected = 'ChildRunFailed: outcome=Success exit=0 marker=RESULT count=2 stage= code=' }
             @{ Case = 'a failed child that printed one result'; Setup = { $world.Outcome = 'TimedOut' }; Expected = 'ChildRunFailed: outcome=TimedOut exit=1 marker=RESULT count=1 stage= code=' }
             @{ Case = 'an unrecognised failure line'; Setup = { $world.Fail = { param($index, $variant) $true }; $world.FailureLine = 'COLDSTART-FAILURE install code=X' }; Expected = 'ChildRunFailed: outcome=Failed exit=1 marker=RESULT count=0 stage= code=' }
+            @{ Case = 'a failure on the wrong stream'; Setup = { $world.Fail = { param($index, $variant) $true }; $world.FailureStream = 'STDERR' }; Expected = 'ChildRunFailed: outcome=Failed exit=1 marker=RESULT count=0 stage= code=' }
+            @{ Case = 'an uppercase stage'; Setup = { $world.Fail = { param($index, $variant) $true }; $world.FailureLine = 'COLDSTART-FAILURE IMPORT code=X' }; Expected = 'ChildRunFailed: outcome=Failed exit=1 marker=RESULT count=0 stage= code=' }
             @{ Case = 'an invalid failure code'; Setup = { $world.Fail = { param($index, $variant) $true }; $world.FailureLine = 'COLDSTART-FAILURE import code=1bad' }; Expected = 'ChildRunFailed: outcome=Failed exit=1 marker=RESULT count=0 stage= code=' }
             @{ Case = 'an invalid sample'; Setup = { $world.Samples.Base = @(-1.0, 2.0, 3.0); $world.Samples.Cand = @(-1.0, 2.0, 3.0) }; Expected = 'ColdSampleInvalid' }
         ) {

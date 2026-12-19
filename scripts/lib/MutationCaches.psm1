@@ -102,10 +102,12 @@ function Measure-QuietMutationCaches {
         # No size equals the missing size before the first cache.
         $same=0;$previous=$null
         foreach($item in $ordered){if($item.Bytes -eq $previous){$same++};$previous=$item.Bytes}
+        # Every entry of a group has its target, operating system and ref: the last one names the group too.
+        $last=$ordered[-1]
         [pscustomobject]@{
-            Target=$ordered[0].Target;Os=$ordered[0].Os;Ref=$ordered[0].Ref;Entries=$ordered.Count;SameSizeAsPrevious=$same
+            Target=$last.Target;Os=$last.Os;Ref=$last.Ref;Entries=$ordered.Count;SameSizeAsPrevious=$same
             DistinctSizes=@($ordered.Bytes|Sort-Object -Unique).Count;Bytes=[long](($ordered.Bytes|Measure-Object -Sum).Sum)
-            LastBytes=$ordered[-1].Bytes;LastCreated=$ordered[-1].Created
+            LastBytes=$last.Bytes;LastCreated=$last.Created
         }
     })
     [pscustomobject]@{

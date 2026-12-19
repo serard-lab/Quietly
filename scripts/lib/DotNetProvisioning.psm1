@@ -57,6 +57,9 @@ function Get-DotNetGlobalJsonPlan {
         [ValidateSet('patch','feature','minor','major','latestPatch','latestFeature','latestMinor','latestMajor','disable')][string]$RollForward,
         [string]$SdkDirectory,[switch]$Create,[switch]$AllowDowngrade)
     Assert-DotNetSdkVersion -Version $Version -Channel $Channel -Preleases:$Preleases
+    # System.Text.Json accepts up to 64 nested containers by default.
+    # PSMutant-Equivalent: 64 -> 65: System.Text.Json rejects deeper inputs before conversion, and the added SDK fields are shallow.
+    $globalJsonDepth=64
     foreach($target in @($Path|ForEach-Object {$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_)}|Select-Object -Unique)) {
         if([IO.Path]::GetFileName($target) -cne 'global.json'){throw 'Targets must be exact global.json paths.'}
         $parent=Split-Path $target -Parent
@@ -71,6 +74,7 @@ function Get-DotNetGlobalJsonPlan {
         if($exists) {
             $bytes=[IO.File]::ReadAllBytes($target)
             $originalHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+            # PSMutant-Equivalent: $false -> $true: the first argument only makes a writer emit a byte order mark, and this encoding only reads.
             $original=[Text.UTF8Encoding]::new($false,$true).GetString($bytes).TrimStart([char]0xFEFF)
             $parseOptions=[System.Text.Json.JsonDocumentOptions]::new()
             $parseOptions.CommentHandling=[System.Text.Json.JsonCommentHandling]::Skip
@@ -80,11 +84,11 @@ function Get-DotNetGlobalJsonPlan {
                 if($document.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object){throw 'global.json root must be an object.'}
                 Assert-DotNetJsonKeys -Element $document.RootElement
             }finally{$document.Dispose()}
-            $data=ConvertFrom-Json -InputObject $original -AsHashtable -Depth 64 -ErrorAction Stop
+            $data=ConvertFrom-Json -InputObject $original -AsHashtable -Depth $globalJsonDepth -ErrorAction Stop
         }else{$data=[ordered]@{}}
         if($data.Contains('sdk') -and $data['sdk'] -isnot [Collections.IDictionary]){throw 'sdk must be a JSON object.'}
         if(!$data.Contains('sdk')){$data['sdk']=[ordered]@{}}
-        $before=$data|ConvertTo-Json -Depth 64 -Compress
+        $before=$data|ConvertTo-Json -Depth $globalJsonDepth -Compress
         $sdk=$data['sdk']
         $previous=$sdk['version']
         if($previous) {
@@ -102,15 +106,18 @@ function Get-DotNetGlobalJsonPlan {
             if(@($oldPaths|Where-Object {$_ -isnot [string]}).Count){throw 'sdk.paths must contain strings.'}
             $sdk['paths']=[string[]]@(@($relative)+@($oldPaths)+@('$host$')|Select-Object -Unique)
         }
-        $after=$data|ConvertTo-Json -Depth 64 -Compress
+        $after=$data|ConvertTo-Json -Depth $globalJsonDepth -Compress
         [pscustomobject]@{Path=$target;Version=$Version;PreviousVersion=$previous;Changed=(!$exists -or $before -cne $after);
-            Exists=$exists;OriginalHash=$originalHash;Json=(ConvertTo-QuietLfText ($data|ConvertTo-Json -Depth 64))+"`n"}
+            Exists=$exists;OriginalHash=$originalHash;Json=(ConvertTo-QuietLfText ($data|ConvertTo-Json -Depth $globalJsonDepth))+"`n"}
     }
 }
 
 function Write-DotNetGlobalJsonPlan {
     <# .SYNOPSIS Backs up original bytes and atomically writes one prevalidated document. #>
     param([Parameter(Mandatory)]$Plan)
+    # The temporary file is moved onto the target or removed before this function ends: nothing reads its name.
+    # PSMutant-Equivalent: '.writing-' -> '': the temporary name only has to be a new sibling of the target, which the GUID alone makes it.
+    # PSMutant-Equivalent: 'N' -> '': the default GUID format is as unique as the compact one, and nothing reads the temporary name.
     $temporary=$Plan.Path+'.writing-'+[guid]::NewGuid().ToString('N')
     $backup=$null
     try {
@@ -118,7 +125,7 @@ function Write-DotNetGlobalJsonPlan {
             $current=(Get-FileHash -LiteralPath $Plan.Path -Algorithm SHA256).Hash
             if($current -ne $Plan.OriginalHash){throw "global.json changed after planning: $($Plan.Path)"}
             $backup=$Plan.Path+'.bak-'+[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfff')+'-'+[guid]::NewGuid().ToString('N')
-            [IO.File]::Copy($Plan.Path,$backup,$false)
+            [IO.File]::Copy($Plan.Path,$backup)
         }
         elseif(Test-Path -LiteralPath $Plan.Path){throw 'A global.json target was created after planning.'}
         $null=[IO.File]::WriteAllTextAsync($temporary,$Plan.Json,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
@@ -207,15 +214,19 @@ function Receive-DotNetSdkArchive {
     param([Parameter(Mandatory)][uri]$Uri,[Parameter(Mandatory)][string]$Destination,[Parameter(Mandatory)][int]$TimeoutSeconds,[Parameter(Mandatory)][scriptblock]$AcceptFinalUri)
     $client=[Net.Http.HttpClient]::new()
     $cancel=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds($TimeoutSeconds))
-    $response=$null;$stream=$null;$file=$null
+    # Each resource is released by the block that opened it, whatever fails after it.
     try {
         $response=$client.GetAsync($Uri,[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$cancel.Token).GetAwaiter().GetResult()
-        $null=$response.EnsureSuccessStatusCode()
-        if(!(& $AcceptFinalUri $response.RequestMessage.RequestUri)){throw 'Untrusted SDK download redirect.'}
-        $stream=$response.Content.ReadAsStreamAsync($cancel.Token).GetAwaiter().GetResult()
-        $file=[IO.FileStream]::new($Destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,81920,$true)
-        $null=$stream.CopyToAsync($file,$cancel.Token).GetAwaiter().GetResult()
-    }finally{if($file){$file.Dispose()};if($stream){$stream.Dispose()};if($response){$response.Dispose()};$cancel.Dispose();$client.Dispose()}
+        try {
+            $null=$response.EnsureSuccessStatusCode()
+            if(!(& $AcceptFinalUri $response.RequestMessage.RequestUri)){throw 'Untrusted SDK download redirect.'}
+            $stream=$response.Content.ReadAsStreamAsync($cancel.Token).GetAwaiter().GetResult()
+            try {
+                $file=[IO.File]::Open($Destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+                try{$null=$stream.CopyToAsync($file,$cancel.Token).GetAwaiter().GetResult()}finally{$file.Dispose()}
+            }finally{$stream.Dispose()}
+        }finally{$response.Dispose()}
+    }finally{$cancel.Dispose();$client.Dispose()}
 }
 
 function Expand-DotNetSdkArchive {
@@ -337,9 +348,9 @@ function Install-DotNetEnvironment {
     Assert-DotNetSdkVersion -Version $Version -Channel $Channel -Preleases:$Preleases
     $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
     $extension=if($IsWindows){'.zip'}else{'.tar.gz'} # coverage: windows-only
-    $archiveInfo=@($release.Files|Where-Object {$_.rid -eq $rid -and $_.name.EndsWith($extension)})
-    if($archiveInfo.Count -ne 1){throw "No unique SDK archive for this PowerShell host RID: $rid"}
-    $archiveInfo=$archiveInfo[0]
+    # One archive exactly: the pipeline unrolls to it.
+    $archiveInfo=$release.Files|Where-Object {$_.rid -eq $rid -and $_.name.EndsWith($extension)}
+    if(@($archiveInfo).Count -ne 1){throw "No unique SDK archive for this PowerShell host RID: $rid"}
     if($archiveInfo.hash -notmatch '^[a-fA-F0-9]{128}$'){throw 'No valid published SDK SHA-512.'}
     $target=(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $Version)
     $hostName=if($IsWindows){'dotnet.exe'}else{'dotnet'} # coverage: windows-only

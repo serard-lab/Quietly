@@ -91,6 +91,30 @@ Describe 'Resolve-QuietWorkspacePath' {
         Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "src\Core\src\$core\README.md"|Should -BeExactly ([IO.Path]::Combine($root,$core,'README.md'))
     }
 
+    It 'maps only a grouped path written in the exact case of the layout (<Relative>)' -ForEach @(
+        @{Relative='SRC/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
+        @{Relative='src/core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
+        @{Relative='src/Core/SRC/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
+        @{Relative='src/Core/Test/FrenchExDev2.QuietCli.Core.PoSh/README.md'}
+    ) {
+        & $script:mkdir $root $core
+        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $Relative|Should -BeExactly ([IO.Path]::Combine($root,$Relative))
+    }
+
+    It 'takes only an identity written in its exact case for a module (<Relative>)' -ForEach @(
+        @{Relative='frenchexdev2.quietcli.core.posh/x'}
+        @{Relative='FrenchExDev2.QuietCli.Core.posh/x'}
+    ) {
+        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $Relative|Should -BeExactly ([IO.Path]::Combine($root,$Relative))
+    }
+
+    It 'looks for groups without an error in a checkout that has no src directory' {
+        & $script:mkdir $root $core
+        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "$core/a" -ErrorAction Stop|Should -BeExactly ([IO.Path]::Combine($root,$core,'a'))
+        & $script:mkdir $root "Platform/src/$core"
+        Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath "$core/a" -ErrorAction Stop|Should -BeExactly ([IO.Path]::Combine($root,'Platform','src',$core,'a'))
+    }
+
     It 'prefers an existing grouped module directory over its legacy copy' {
         & $script:mkdir $root $core
         & $script:mkdir $root "src/Core/src/$core"
@@ -144,6 +168,32 @@ Describe 'Move-QuietWorkspaceProjects' {
         & $script:read ([IO.Path]::Combine($root,'docs','audits','old.md'))|Should -BeExactly "$name/x"
         & $script:read ([IO.Path]::Combine($root,'notes.bin'))|Should -BeExactly "$name/x"
         & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli=@{SolutionGroup='Box'; Tests = 'x' } } }"
+    }
+
+    It 'moves a module whose path matches its destination in another case only, and rewrites its references' {
+        $script:projects[0].Path="SRC/Box/src/$name"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'cfg','case.txt')) "SRC/Box/src/$name/engine"
+        # A reference by the bare module name is rewritten too, even though the module was not at the checkout root.
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'cfg','bare.txt')) "$name/engine and $name.psd1"
+        $result=@(Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false)
+        @($result.Destination)|Should -BeExactly @($target)
+        Test-Path -LiteralPath ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeTrue
+        & $script:read ([IO.Path]::Combine($root,'cfg','case.txt'))|Should -BeExactly "$target/engine"
+        & $script:read ([IO.Path]::Combine($root,'cfg','bare.txt'))|Should -BeExactly "$target/engine and $name.psd1"
+    }
+
+    It 'declares the solution group in a manifest that writes QuietCli in another case' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ PrivateData = @{ quietcli = @{ Tests = 'x' } } }"
+        $null=Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false
+        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ PrivateData = @{ QuietCli=@{SolutionGroup='Box'; Tests = 'x' } } }"
+    }
+
+    It 'rebases a markdown link with its whole fragment, and no link of a file whose extension is not exactly .md' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,'guide','b.md')) '[guide](../../docs/guide.md#a#b)'
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,'NOTES.MD')) '[guide](../docs/guide.md)'
+        $null=Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false
+        & $script:read ([IO.Path]::Combine($moved,'guide','b.md'))|Should -BeExactly '[guide](../../../../../docs/guide.md#a#b)'
+        & $script:read ([IO.Path]::Combine($moved,'NOTES.MD'))|Should -BeExactly '[guide](../docs/guide.md)'
     }
 
     It 'keeps an existing solution group declaration' {
@@ -315,6 +365,19 @@ Describe 'Repair-QuietWorkspaceReferences' {
         )
         Repair-QuietWorkspaceReferences -WorkspaceRoot $root -Confirm:$false
         foreach($path in $skipped){& $script:read $path|Should -BeExactly $text}
+    }
+
+    It 'skips the layout library by its exact file name only' {
+        $path=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','other','workspacelayout.psm1')) '$b=[IO.Path]::Combine($root,$name)'
+        Repair-QuietWorkspaceReferences -WorkspaceRoot $root -Confirm:$false
+        & $script:read $path|Should -BeLike '*$b=(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $name)'
+    }
+
+    It 'writes a file whose only change is the case of a module name' {
+        $script:projects[0].Path=$name
+        $path=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Get-J.ps1')) ("`$a=Join-Path `$root '"+$name.ToLowerInvariant()+"'")
+        Repair-QuietWorkspaceReferences -WorkspaceRoot $root -Confirm:$false
+        & $script:read $path|Should -BeExactly "`$a=Join-Path `$root '$name'"
     }
 
     It 'migrates test helper modules but not scripts outside the source tree' {

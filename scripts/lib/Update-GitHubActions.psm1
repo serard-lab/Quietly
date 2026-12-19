@@ -13,9 +13,10 @@ function Read-QuietGitHubActionSource {
     #>
     param([Parameter(Mandatory)][string]$FullPath)
     $bytes=[IO.File]::ReadAllBytes($FullPath)
-    $bom=$bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
-    $offset=if($bom){3}else{0}
-    try{$text=[Text.UTF8Encoding]::new($false,$true).GetString($bytes,$offset,$bytes.Length-$offset)}catch{throw ('GitHubActionFileNotUtf8: '+$FullPath)}
+    # PSMutant-Equivalent: $false -> $true: GetString decodes the complete byte sequence. The preamble setting applies only when encoding.
+    try{$text=[Text.UTF8Encoding]::new($false,$true).GetString($bytes)}catch{throw ('GitHubActionFileNotUtf8: '+$FullPath)}
+    $bom=$text.StartsWith([char]0xFEFF)
+    if($bom){$text=$text.Substring(1)}
     [pscustomobject]@{FullPath=$FullPath;Text=$text;Bom=$bom;Sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))}
 }
 
@@ -45,6 +46,19 @@ function Assert-QuietGitHubActionSourceCurrent {
     if($current -cne $Source.Sha256){throw ('GitHubActionSourceChanged: '+$Source.FullPath+' changed since it was read')}
 }
 
+function New-QuietGitHubActionTemporaryPath {
+    <#
+    .SYNOPSIS
+    Names a unique temporary sibling for one atomic source replacement.
+    .PARAMETER FullPath
+    Absolute path of the file that will be replaced.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$FullPath)
+    $FullPath+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
+}
+
 function Write-QuietGitHubActionSource {
     <#
     .SYNOPSIS
@@ -59,9 +73,9 @@ function Write-QuietGitHubActionSource {
     #>
     param([Parameter(Mandatory)][object]$Source,[Parameter(Mandatory)][byte[]]$Bytes)
     Assert-QuietGitHubActionSourceCurrent -Source $Source
-    $temporary=$Source.FullPath+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
+    $temporary=New-QuietGitHubActionTemporaryPath -FullPath $Source.FullPath
     try{[IO.File]::WriteAllBytes($temporary,$Bytes);[IO.File]::Move($temporary,$Source.FullPath,$true)}
-    finally{if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)}}
+    finally{[IO.File]::Delete($temporary)}
 }
 
 function Format-QuietGitHubActionRef {
@@ -177,8 +191,8 @@ function Invoke-QuietScriptUpdateGitHubActions {
         [pscustomobject]@{Source=$source;Changes=$changes;Bytes=$bytes;Receipt=$receipt}
     })
 
-    $rows=@($decisions|Group-Object {$_.Reference.Value+'|'+$_.Reference.Comment+'|'+$_.Status}|ForEach-Object {
-        $first=$_.Group[0]
+    $rows=@($decisions|Group-Object -CaseSensitive -Property {$_.Reference.Value},{$_.Reference.Comment},Status|ForEach-Object {
+        $first=$_.Group|Select-Object -First 1
         [pscustomobject]@{
             Action=$first.Reference.Action+$(if($first.Reference.SubPath){'/'+$first.Reference.SubPath}else{''})
             From=Format-QuietGitHubActionRef -Ref $first.Reference.Ref -Comment $first.Reference.Comment

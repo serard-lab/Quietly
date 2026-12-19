@@ -1,6 +1,6 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: 28B45001D462C3AAB3A2A0FC2FE3289205E652C263BD99F7A0E2419AE6B058C3 -->
+<!-- workflow-source-sha256: 27EA4AC147646A55448FBEAC81D951013406E45C21A78DACE92E413DC1ABDD57 -->
 
 ## Purpose
 
@@ -75,7 +75,7 @@ The `script-mutation` matrix has one job per batch of selected modules (`fromJso
 - When a row fails, no batch starts. `script-mutation-complete` then fails with `ScriptMutationShardJobsRequired`: a campaign that did not run is never a success. A defect that only the mutation shows appears in the next run.
 - When the selection holds modules but no test, both test jobs are skipped and the batches start.
 
-`Get-QuietScriptMutationBatches` of [ScriptsImpact](../../scripts/lib/ScriptsImpact.md) deals the configuration into twelve batches, `batch-01` to `batch-12`:
+`Get-QuietScriptMutationBatches` of [ScriptsImpact](../../scripts/lib/ScriptsImpact.md) deals the configuration into sixteen batches, `batch-01` to `batch-16`:
 
 - Batches are balanced by duration. A module that lasts about two minutes or more without a previous report declares its `_minutes` in the configuration, as measured on GitHub; the others count for one minute.
 - The longest module is dealt first. Each module goes to the batch with the fewest minutes so far.
@@ -84,9 +84,9 @@ The `script-mutation` matrix has one job per batch of selected modules (`fromJso
 
 Each job prepares the pinned Pester and PSMutant with [Initialize-TestTools](../../scripts/Initialize-TestTools.md) `-Tool pester,psmutant`. It then restores the pinned YAML parser into the checkout with [Restore-CoreResources](../../scripts/Restore-CoreResources.md) `-IncludePackage yamldotnet`, from the resource archives that the `bootstrap` action restored. The tests of the workflow-map modules read it from the checkout, outside PSMutant's sandbox, so those modules declare it, with the resource lock, in `_inputs`.
 
-The job then runs one [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutation.md) campaign for the whole batch: `-Headless -Offline -Target <modules> -Workers <n> -TimeoutSeconds 8400 -RunDirectory artifacts/script-mutation/<batch> -CacheDirectory .cache/script-mutation`, plus `-RefreshCache` when `script_mutation_no_input_cache` is set. `-Workers` is 0 by default: the processors of the runner less one, at most four. One PSMutant run dispatches every mutant from a single scheduler and stops scaling at about four workers, so the twelve batches supply the parallelism. With `mutation_parallel` false, it is 1 and the batches run one at a time. A failed campaign fails the step with `ScriptMutationBatchFailed: <batch>`, after the driver has printed the score of each module, each survivor and each failed gate condition.
+The job then runs one [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutation.md) campaign for the whole batch: `-Headless -Offline -Target <modules> -Workers <n> -TimeoutSeconds 8400 -RunDirectory artifacts/script-mutation/<batch> -CacheDirectory .cache/script-mutation`, plus `-RefreshCache` when `script_mutation_no_input_cache` is set. `-Workers` is 0 by default: the processors of the runner less one, at most four. One PSMutant run dispatches every mutant from a single scheduler and stops scaling at about four workers, so the sixteen batches supply the parallelism. With `mutation_parallel` false, it is 1 and the batches run one at a time. A failed campaign fails the step with `ScriptMutationBatchFailed: <batch>`, after the driver has printed the score of each module, each survivor and each failed gate condition.
 
-The render step runs after the campaign, including after a failed step. [Export-CampaignReport](../../scripts/Export-CampaignReport.md) `-Kind ScriptMutation` reads the batch's `result.json` and writes `report.md` and `report.html`: a chart of killed, timed-out and surviving mutants per module, the score table and the survivors. It adds them to the job summary with the outcome of the step. The job uploads one artifact named for the SHA, batch and attempt: `result.json`, PSMutant's `report.json`, `report.md`, `report.html`, the run's `psmutant.config.json` and the worker logs.
+The render step runs after the campaign, including after a failed step. [Export-CampaignReport](../../scripts/Export-CampaignReport.md) `-Kind ScriptMutation` reads the batch's `result.json` and writes `report.md` and `report.html`: a chart of killed, timed-out and surviving mutants per module, the score table and the survivors. It adds them to the job summary with the outcome of the step. The job uploads one artifact named for the SHA, batch and attempt: `result.json`, PSMutant's `report.json`, `report.md`, `report.html`, the run's `psmutant.config.json`, `mutants.jsonl` and the worker logs. `mutants.jsonl` holds the verdict of each mutant as PSMutant judged it, so a batch stopped before PSMutant wrote its report, by the job's `timeout-minutes` included, still shows which mutants were killed and which survived. That journal is evidence, not cache: only a complete report is saved for the next run.
 
 Each batch keeps the previous PSMutant report of its selection in `.cache/script-mutation`:
 

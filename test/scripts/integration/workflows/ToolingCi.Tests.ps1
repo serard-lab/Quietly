@@ -44,7 +44,7 @@ Describe 'tooling-ci.yml selection' {
         [string]$step['env']['SCRIPT_TESTS']|Should -BeExactly '${{ inputs.script_tests }}'
         [string]$step['env']['SCRIPT_TEST_WORKERS']|Should -BeExactly '${{ inputs.script_test_workers }}'
         [string]$step['env']['SCRIPT_MUTATION_TARGETS']|Should -BeExactly '${{ inputs.script_mutation_targets }}'
-        [string]$step['run']|Should -Match ([regex]::Escape('Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 12 -Workers $env:SCRIPT_TEST_WORKERS'))
+        [string]$step['run']|Should -Match ([regex]::Escape('Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -Workers $env:SCRIPT_TEST_WORKERS'))
         [string]$step['run']|Should -Match ([regex]::Escape('workers=(ConvertTo-Json -InputObject $selection.TestWorkers -Compress);')) -Because 'one count still serializes as a JSON array'
         [string]$step['run']|Should -Match ([regex]::Escape('ConvertTo-Json -InputObject @($selection.MutationBatches|ForEach-Object {[ordered]@{name=$_.Name;targets=$_.Targets}}) -Compress -Depth 3')) -Because 'the matrix reads lower-case name and targets'
         [string]$step['run']|Should -Match ([regex]::Escape('batches=$batches;'))
@@ -158,7 +158,7 @@ Describe 'tooling-ci.yml script mutation' {
         (@($job['strategy']['matrix'].Keys) -join ',')|Should -BeExactly 'batch'
         [string]$job['strategy']['matrix']['batch']|Should -BeExactly '${{ fromJson(needs.script-selection.outputs.batches) }}' -Because 'Resolve-QuietScriptsCiSelection deals the selected targets into batches'
         [string]$job['strategy']['fail-fast']|Should -BeExactly 'false'
-        [string]$job['strategy']['max-parallel']|Should -BeExactly '${{ inputs.mutation_parallel && 12 || 1 }}' -Because 'the twelve batches of -MutationBatchCount 12 then run at once'
+        [string]$job['strategy']['max-parallel']|Should -BeExactly '${{ inputs.mutation_parallel && 16 || 1 }}' -Because 'the sixteen batches of -MutationBatchCount 16 then run at once'
         [string]$job['name']|Should -BeExactly 'Script mutation (${{ matrix.batch.name }})'
         (& $runs $job)|Should -Not -Match '-NoCache' -Because 'the previous report is what makes a batch incremental'
         (& $runs $job)|Should -Not -Match '\$\{\{' -Because 'the batch reaches the script through env'
@@ -176,7 +176,7 @@ Describe 'tooling-ci.yml script mutation' {
         [string]$initialize['run']|Should -BeExactly './scripts/Initialize-TestTools.ps1 -Tool pester,psmutant -Confirm:$false' -Because 'the campaign runs -Offline'
         $campaign=@($jobs['script-mutation']['steps']|Where-Object {$_['id'] -ceq 'script_mutation'})[0]
         [string]$campaign['env']['MUTATION_TARGETS']|Should -BeExactly '${{ toJson(matrix.batch.targets) }}'
-        [string]$campaign['env']['MUTATION_WORKERS']|Should -BeExactly '${{ inputs.mutation_parallel && 0 || 1 }}' -Because '0 lets the driver take the processors less one, at most four'
+        [string]$campaign['env']['MUTATION_WORKERS']|Should -BeExactly '${{ !inputs.mutation_parallel && 1 || 0 }}' -Because '0 lets the driver take the processors less one, at most four, and only || can yield the falsy 0'
         $lines=@(([string]$campaign['run']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries)|ForEach-Object {$_.Trim()})
         $lines|Should -Be @(
             '$targets=[string[]](ConvertFrom-Json $env:MUTATION_TARGETS)'
@@ -220,7 +220,7 @@ Describe 'tooling-ci.yml script mutation' {
         )
     }
 
-    It 'uploads the judged result, PSMutant''s report, the rendered report, the configuration and the worker logs of the batch' {
+    It 'uploads the judged result, PSMutant''s report, the rendered report, the configuration, the verdict journal and the worker logs of the batch' {
         $upload=@(& $uses $jobs['script-mutation'] 'actions/upload-artifact@')[0]
         @(([string]$upload['with']['path']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries)|ForEach-Object {$_.Trim()})|Should -Be @(
             'artifacts/script-mutation/*/result.json'
@@ -228,15 +228,16 @@ Describe 'tooling-ci.yml script mutation' {
             'artifacts/script-mutation/*/report.md'
             'artifacts/script-mutation/*/report.html'
             'artifacts/script-mutation/*/psmutant.config.json'
+            'artifacts/script-mutation/*/mutants.jsonl'
             'artifacts/script-mutation/*/worker.stdout.log'
             'artifacts/script-mutation/*/worker.stderr.log'
         )
         [string]$upload['with']['if-no-files-found']|Should -BeExactly 'error'
     }
 
-    It 'deals the real configuration into twelve batches of balanced duration, every module in exactly one' {
-        $batches=@(Get-QuietScriptMutationBatches -Catalogue $targets -Selected $targets.Name -Count 12)
-        ($batches.Name -join ',')|Should -BeExactly (@(1..12|ForEach-Object {'batch-{0:00}' -f $_}) -join ',')
+    It 'deals the real configuration into sixteen batches of balanced duration, every module in exactly one' {
+        $batches=@(Get-QuietScriptMutationBatches -Catalogue $targets -Selected $targets.Name -Count 16)
+        ($batches.Name -join ',')|Should -BeExactly (@(1..16|ForEach-Object {'batch-{0:00}' -f $_}) -join ',')
         (@($batches|ForEach-Object {$_.Targets}|Sort-Object -CaseSensitive) -join ',')|Should -BeExactly (@($targets.Name|Sort-Object -CaseSensitive) -join ',')
         $minutes=@{};foreach($target in $targets){$minutes[$target.Name]=$target.Minutes}
         $loads=@($batches|ForEach-Object {($_.Targets|ForEach-Object {$minutes[$_]}|Measure-Object -Sum).Sum})

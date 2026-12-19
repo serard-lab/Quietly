@@ -226,7 +226,8 @@ Describe 'Get-QuietContainerScriptsTestsImageIdentity' {
                 Get-QuietContainerScriptsTestsImageIdentity -Engine podman -Image 'repo/image:tag' -WorkingDirectory $TestDrive -Pull:$Pull
             }
         }
-        $script:found = @{ Outcome = 'Success'; Lines = @(('  ' + $script:imageId + ' linux'), 'amd64 ') }
+        # The engine may print blank lines around the identity, and break it.
+        $script:found = @{ Outcome = 'Success'; Lines = @('', ('  ' + $script:imageId + ' linux'), 'amd64 ', '') }
         $script:missing = @{ Outcome = 'Failed'; Lines = @() }
         $script:inspectCall = 'image inspect --format {{.Id}} {{.Os}} {{.Architecture}} repo/image:tag 30'
     }
@@ -268,6 +269,7 @@ Describe 'Get-QuietContainerScriptsTestsImageIdentity' {
         @{ Name = 'an image still missing after the pull'; Answers = @(@{ Outcome = 'Failed'; Lines = @() }, @{ Outcome = 'Success'; Lines = @() }, @{ Outcome = 'Failed'; Lines = @() }); Expected = 'ContainerScriptsTestsImageMissing: repo/image:tag' }
         @{ Name = 'a short identity'; Answers = @(@{ Outcome = 'Success'; Lines = @('abc linux amd64') }); Expected = 'ContainerScriptsTestsImageIdentityInvalid' }
         @{ Name = 'a Windows image'; Answers = @(@{ Outcome = 'Success'; Lines = @(('b' * 64) + ' windows amd64') }); Expected = 'ContainerScriptsTestsImageIdentityInvalid' }
+        @{ Name = 'an operating system in another case'; Answers = @(@{ Outcome = 'Success'; Lines = @(('b' * 64) + ' Linux amd64') }); Expected = 'ContainerScriptsTestsImageIdentityInvalid' }
         @{ Name = 'a missing field'; Answers = @(@{ Outcome = 'Success'; Lines = @(('b' * 64) + ' linux') }); Expected = 'ContainerScriptsTestsImageIdentityInvalid' }
         @{ Name = 'an extra field'; Answers = @(@{ Outcome = 'Success'; Lines = @(('b' * 64) + ' linux amd64 v8') }); Expected = 'ContainerScriptsTestsImageIdentityInvalid' }
         @{ Name = 'an uppercase digest'; Answers = @(@{ Outcome = 'Success'; Lines = @(('B' * 64) + ' linux amd64') }); Expected = 'ContainerScriptsTestsImageIdentityInvalid' }
@@ -346,7 +348,8 @@ Describe 'New-QuietContainerScriptsTestsStage' {
         Read-TarText ([IO.Path]::Combine($TestDrive, 'stage-kept', 'source.tar')) '.cache/kept.lock' | Should -BeExactly "kept`n"
         $withIndex.Dirty | Should -BeFalse
         Remove-Item -LiteralPath ([IO.Path]::Combine($root, '.git', 'index'))
-        $withoutIndex = New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination ([IO.Path]::Combine($TestDrive, 'stage-no-index')) -Confirm:$false
+        # Stop turns any error record into a failure: a missing index is no error.
+        $withoutIndex = New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination ([IO.Path]::Combine($TestDrive, 'stage-no-index')) -Confirm:$false -ErrorAction Stop
         Read-TarText ([IO.Path]::Combine($TestDrive, 'stage-no-index', 'source.tar')) 'tracked.txt' | Should -BeExactly "one`ntwo`n"
         Read-TarText ([IO.Path]::Combine($TestDrive, 'stage-no-index', 'source.tar')) '.cache/kept.lock' | Should -BeNullOrEmpty
         $withoutIndex.Dirty | Should -BeTrue
@@ -386,9 +389,51 @@ Describe 'New-QuietContainerScriptsTestsStage' {
         $result.Snapshot | Should -BeExactly $result.HeadTree
     }
 
+    It 'reads the index path that Git prints after a warning' {
+        $root = New-GitFixture
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.cache', 'kept.lock')) -Text "kept`n"
+        & git -C $root add -f -- .cache/kept.lock
+        & git -C $root -c user.name=Fixture -c user.email=fixture@quietcli.invalid commit -qm kept
+        $script:realProcess = & $script:library { Get-Command Invoke-QuietContainerScriptsTestsProcess -CommandType Function }
+        $doubles = @{ 'Invoke-QuietContainerScriptsTestsProcess' = { param($FilePath, [string[]]$Arguments, $WorkingDirectory, $TimeoutSeconds)
+                $record = & $script:realProcess -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSeconds
+                if ($Arguments -contains '--git-path') { $record.Lines = @('warning: unusual configuration') + $record.Lines }
+                $record } }
+        $stage = [IO.Path]::Combine($TestDrive, 'stage-index-warning')
+        $result = Use-QuietTestFunctionDouble -Module $script:library -Doubles $doubles -Action {
+            New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination $stage -Confirm:$false
+        }
+        Read-TarText ([IO.Path]::Combine($stage, 'source.tar')) '.cache/kept.lock' | Should -BeExactly "kept`n" -Because 'the snapshot starts from the checkout index'
+        $result.Dirty | Should -BeFalse
+    }
+
+    It 'bounds every Git command of the snapshot' {
+        $root = New-GitFixture
+        $builds = [IO.Path]::Combine($TestDrive, 'bounded-' + [guid]::NewGuid().ToString('N'))
+        foreach ($name in 'build.zip', 'receipt.json') { $null = New-QuietTestFile -Path ([IO.Path]::Combine($builds, $name)) -Text $name }
+        $script:gitCalls = [Collections.Generic.List[string]]::new()
+        $script:realProcess = & $script:library { Get-Command Invoke-QuietContainerScriptsTestsProcess -CommandType Function }
+        $doubles = @{ 'Invoke-QuietContainerScriptsTestsProcess' = { param($FilePath, [string[]]$Arguments, $WorkingDirectory, $TimeoutSeconds)
+                $script:gitCalls.Add($FilePath + ' ' + ($Arguments -join ' ') + ' timeout=' + $TimeoutSeconds)
+                & $script:realProcess -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSeconds } }
+        $stage = [IO.Path]::Combine($TestDrive, 'stage-bounded')
+        $result = Use-QuietTestFunctionDouble -Module $script:library -Doubles $doubles -Action {
+            New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination $stage -BuildArtifactDirectory $builds -Confirm:$false
+        }
+        @($script:gitCalls) | Should -BeExactly @(
+            'git rev-parse HEAD^{tree} timeout=30'
+            'git rev-parse HEAD timeout=30'
+            'git rev-parse --path-format=absolute --git-path index timeout=30'
+            'git add -A timeout=300'
+            'git write-tree timeout=60'
+            ('git -c core.autocrlf=false archive --format=tar -o ' + [IO.Path]::Combine($stage, 'source.tar') + ' ' + $result.Snapshot + ' timeout=300')
+        )
+    }
+
     It 'refuses a checkout without pinned test tools' {
         $root = New-GitFixture -NoTools
-        { New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination ([IO.Path]::Combine($TestDrive, 'no-tools')) -Confirm:$false } | Should -Throw 'ContainerScriptsTestToolsMissing'
+        # Stop turns any error record into a failure: a checkout without the tools directory raises this refusal alone.
+        { New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination ([IO.Path]::Combine($TestDrive, 'no-tools')) -Confirm:$false -ErrorAction Stop } | Should -Throw 'ContainerScriptsTestToolsMissing'
     }
 
     It 'refuses a directory that is not a Git checkout' {
@@ -404,6 +449,7 @@ Describe 'New-QuietContainerScriptsTestsStage' {
 
     It 'refuses <Name> and restores the index variable' -ForEach @(
         @{ Name = 'an unreadable HEAD tree'; Case = 'HEAD^{tree}' }
+        @{ Name = 'a HEAD tree in upper case'; Case = 'uppercase' }
         @{ Name = 'an unknown index path'; Case = '--git-path' }
         @{ Name = 'an empty index path'; Case = 'empty-path' }
         @{ Name = 'a failed add'; Case = 'add' }
@@ -419,6 +465,7 @@ Describe 'New-QuietContainerScriptsTestsStage' {
                 $verb = @($Arguments | Where-Object { $_ -in @('HEAD^{tree}', '--git-path', 'add', 'write-tree', 'archive') })[0]
                 if ($verb -eq '--git-path' -and $script:gitCase -eq 'empty-path') { return [pscustomobject]@{ Outcome = 'Success'; Lines = @() } }
                 if ($verb -eq $script:gitCase) { return [pscustomobject]@{ Outcome = 'Failed'; Lines = @() } }
+                if ($verb -eq 'HEAD^{tree}' -and $script:gitCase -eq 'uppercase') { return [pscustomobject]@{ Outcome = 'Success'; Lines = @('A' * 40) } }
                 if ($verb -eq 'write-tree' -and $script:gitCase -eq 'malformed') { return [pscustomobject]@{ Outcome = 'Success'; Lines = @('not-a-tree') } }
                 if ($verb -eq 'write-tree' -and $script:gitCase -eq 'twice') { return [pscustomobject]@{ Outcome = 'Success'; Lines = @(('c' * 40), ('d' * 40)) } }
                 & $script:realProcess -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSeconds } }
@@ -491,6 +538,8 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         @($result.Steps.Name) -join ',' | Should -BeExactly 'Create,Copy source,Start,Prepare,Test tools,Resources,Build,Tests,Export report,Copy report'
         $name = $result.Container
         $calls = $outcome.Calls
+        $owner = [regex]::Match($calls[2], 'quietcli2\.owner=([a-f0-9]{32}) ').Groups[1].Value
+        $name | Should -BeExactly ('quietcli-scripts-' + $owner.Substring(0, 12)) -Because 'the name starts the owner label'
         $calls[0] | Should -BeExactly 'identity mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24 False'
         $calls[1] | Should -BeExactly 'stage'
         $calls[2] | Should -BeLike ('podman create --pull=never --name ' + $name + ' --label org.frenchexdev.quietcli2.owner=* --init --entrypoint sleep ' + $script:imageId + ' infinity timeout=60 stream=False')
@@ -572,6 +621,31 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         $script:streamed.Counters | Should -BeNullOrEmpty
         $exported = @($script:statuses)[11]
         $exported.Case, $exported.Passed, $exported.Expected | Should -Be @('Container step: Export report', $null, $null)
+    }
+
+    It 'reads the guest status again once it is due' {
+        $workspace = [IO.Path]::Combine($TestDrive, 'workspace')
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($workspace, 'global.json')) -Text '{"sdk":{"version":"11.0.100"}}'
+        $run = [IO.Path]::Combine($TestDrive, 'run-' + [guid]::NewGuid().ToString('N'))
+        $doubles = New-EngineDouble
+        $script:sinceRead = [Collections.Generic.List[double]]::new()
+        $doubles['Test-QuietContainerScriptsTestsStatusDue'] = { param($SecondsSinceRead) $script:sinceRead.Add($SecondsSinceRead); $true }
+        $result = Use-QuietTestFunctionDouble -Module $script:library -Doubles $doubles -Action { Invoke-QuietContainerScriptsTests -WorkspaceRoot $workspace -RunDirectory $run -Confirm:$false }
+        $result.State | Should -BeExactly 'Success'
+        @($script:calls | Where-Object { $_ -like '*tr -d*' }).Count | Should -Be 2 -Because 'each of the two streamed lines finds the status due'
+        $script:sinceRead.Count | Should -Be 2
+        $script:sinceRead[0] | Should -Be ([double]::PositiveInfinity) -Because 'nothing was read before the first line'
+        $script:sinceRead[1] | Should -BeLessThan 60
+        $script:sinceRead[1] | Should -BeGreaterOrEqual 0
+    }
+
+    It 'reads the guest status again after <Seconds> second(s): <Expected>' -ForEach @(
+        @{ Seconds = 0; Expected = $false }
+        @{ Seconds = 1.999; Expected = $false }
+        @{ Seconds = 2; Expected = $true }
+        @{ Seconds = [double]::PositiveInfinity; Expected = $true }
+    ) {
+        & $script:library { param($Value) Test-QuietContainerScriptsTestsStatusDue -SecondsSinceRead $Value } $Seconds | Should -BeExactly $Expected
     }
 
     It 'forwards an image, a pull, a partial selection and skips the build on request' {
@@ -662,8 +736,9 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         $run = [IO.Path]::Combine($TestDrive, 'run-' + [guid]::NewGuid().ToString('N'))
         $doubles = New-EngineDouble
         $script:fail = @($Fail)
+        # Stop turns any error record into a failure: without a stage there is nothing to remove, and no error.
         $result = Use-QuietTestFunctionDouble -Module $script:library -Doubles $doubles -Action {
-            Invoke-QuietContainerScriptsTests -WorkspaceRoot $workspace -RunDirectory $run -Confirm:$false
+            Invoke-QuietContainerScriptsTests -WorkspaceRoot $workspace -RunDirectory $run -Confirm:$false -ErrorAction Stop
         }
         $result.State | Should -BeExactly 'Crash'
         $result.Error | Should -BeLike $Expected

@@ -281,12 +281,15 @@ function Add-QuietPerformanceWorkloads {
     foreach($workloadRow in $measured.Rows){$Evidence.Workloads.Add($workloadRow)}
     if($measured.Rejected){$Evidence.Gaps.Add('Workload values that are not finite numbers: '+$measured.Rejected+' in '+$Label)}
     $startup=@(Get-QuietPerformanceItems @(Get-QuietPerformanceMember $Core 'Performance') 'FreshProcessStartup')
+    # PSMutant-Equivalent: 0 -> (-1): the samples are read only when there is exactly one startup record, whose first and last item are the same record.
     if($startup.Count -ne 1 -or @(Get-QuietPerformanceMember $startup[0] 'Samples').Count -ne 28){$Evidence.Gaps.Add('Fresh-process startup/timer evidence incomplete: '+$Label)}
     foreach($definition in $Evidence.Definitions|Where-Object {[bool](Get-QuietPerformanceMember $_ 'Instrumented')}){
         foreach($stage in @('FirstCall','WarmCall')){
             $phaseRows=@($measured.Rows|Where-Object {$_.Measure -ceq $definition.Measure -and $_.Variant -ceq ('telemetry=on, '+$stage)})
+            # PSMutant-Equivalent: -ceq -> -eq: the stage is one of the two literals FirstCall and WarmCall of the loop above, which differ by more than case.
             $expected=if($stage -ceq 'FirstCall'){7}else{21}
             # Absent statistics have a null Count, which never equals the expected observations.
+            # PSMutant-Equivalent: 0 -> (-1): the statistics are read only when there is exactly one phase row, whose first and last item are the same row.
             if($phaseRows.Count -ne 1 -or $phaseRows[0].Statistics.Count -ne $expected){$Evidence.Gaps.Add('Required phase timer incomplete: '+$definition.Measure+' / '+$stage+' in '+$Label)}
         }
     }

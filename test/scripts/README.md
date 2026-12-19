@@ -32,6 +32,8 @@ Without `-Coverage`, a run starts one `pwsh` worker per test file, up to one per
 - **Completion.** Test an argument completer with `Get-QuietTestCompletion -Line <command line> -Directory $TestDrive`, which completes in a child `pwsh`. `TabExpansion2` in the test process imports the completer's library into the scope that the test files of a worker share, where it shadows the library of every later file.
 - **File shape.** A `*.Tests.ps1` file holds only `BeforeAll`, `BeforeDiscovery`, `Describe` and `AfterAll` blocks at top level. The ScriptShouldProcess check classifies such a file as a test container. Any other top-level statement makes the file an executable script that needs ShouldProcess.
 - **Errors.** Assert typed error codes (`Should -Throw -ExpectedMessage 'CiImpactPathInvalid*'`), not localized messages.
+- **Non-terminating errors.** Use `Use-QuietTestNonTerminatingError -Module $library -Command Get-Item -Action { ... }` to check that a direct caller stops on `QuietTestNonTerminatingError`. Choose a command without a mock alias. The helper restores the module after the action.
+- **HTTP fixtures.** `Start-QuietTestHttpResponder -Body $bytes -ContentLength $length` can announce a size different from the payload. Omit `-ContentLength` to send the actual size. Use an ordinal `OrderedDictionary` for `-Headers` to send two spellings of a header in a fixed order. Inspect request headers through `Received.ToArray()` and call `Stop-QuietTestHttpResponder` in a `finally` block.
 
 ## Property and fuzz tests
 
@@ -56,7 +58,11 @@ Invoke-QuietProperty -Name 'order invariance' -Seed $seed -Count 200 `
 ./scripts/Invoke-ScriptsMutation.ps1 -NoCache              # every mutant runs, the cache is untouched
 ```
 
-[PSMutant](https://github.com/Fortigi/PSMutant) mutates each module listed in `psmutant.config.json`, one change at a time, with all 14 of its operators. It runs the module's unit tests (`tests`) against each mutant, in a sandbox copy of `scripts/` and `test/scripts/`. A surviving mutant means that no assertion detects that change. Add the missing assertion, or show that the mutant is equivalent: declare it under `equivalents` as `"<file>:<function>:<line> <description>": "<proof>"`. The proof must explain why no observable behavior can change. A declaration that no longer matches a mutant fails the campaign. Every module must score 100 % with no survivor. Mutation runs only unit tests, so a module's unit tests must exercise its behavior without any integration test. A mutant on a line that the unit tests never run is not covered, so it is not scored; the coverage campaign judges those lines. A `param()` line is never covered, and no campaign judges it: Pester instruments no command there. Put a default or a range check that matters in the function body, where a test can kill its mutants. See [Invoke-ScriptsMutation.md](../../docs/scripts/Invoke-ScriptsMutation.md).
+[PSMutant](https://github.com/Fortigi/PSMutant) mutates each module listed in `psmutant.config.json`, one change at a time, with all 14 operators. It runs the module's unit tests against each mutant in a sandbox. Each module must score 100 % with no survivors. Add an assertion for each observable change. For an equivalent mutant, explain why the change cannot affect behavior. The configuration accepts `"<file>:<function>:<description>": "<proof>"` under `equivalents`. A stale declaration fails the campaign.
+
+Mutation runs only unit tests. Lines those tests never reach are outside the mutation score. The coverage campaign measures them separately. Pester instruments no command on a `param()` line. Place a default or a range check that matters in the function body so the tests can detect a change.
+
+To keep a proof beside a line, place `# PSMutant-Equivalent: <original> -> <mutation>: <proof>` directly above it. The description must identify exactly one mutant there. Use only one form of declaration for each mutant. See the [inline example](../../docs/scripts/Invoke-ScriptsMutation.md#configuration).
 
 ### Incremental cache and `_inputs`
 
@@ -78,7 +84,7 @@ Over-inclusion only costs reuse, so a broad glob is safer than a missing one. Ke
 The jobs are:
 - `script-tests` runs on Windows and on Linux, with the pinned tools restored by the `cache-test-tools` action. It runs `Invoke-ScriptsTests.ps1 -Headless -Coverage` for every test, or `-Headless -Path <selected files>` for a selection, without coverage.
   By default the workflow uses the processors of the runner minus one; a local run, on the host or in a container, uses the processors minus two. The [script test checkboxes](../../docs/README-pull-request-ci.md#script-test-workers) of a pull request run every test with 1, 3, 5, 8 or 11 workers instead.
-- `script-mutation` deals the selected modules of `psmutant.config.json` into up to twelve batches balanced by `_minutes`, and runs one PSMutant campaign per batch. Each job restores the newest report cache of its own batch and saves it afterwards, even after a failure. The PR cache refresh checkbox runs every mutant with `-RefreshCache`, and still saves the new report.
+- `script-mutation` deals the selected modules of `psmutant.config.json` into up to sixteen batches balanced by `_minutes`, and runs one PSMutant campaign per batch. Each job restores the newest report cache of its own batch and saves it afterwards, even after a failure. The PR cache refresh checkbox runs every mutant with `-RefreshCache`, and still saves the new report.
 - `script-mutation-complete` then requires every selected module exactly once, in a passing batch, through [Assert-ScriptMutationShards](../../docs/scripts/Assert-ScriptMutationShards.md) `-Target`.
 
 The selection follows the literal references that [ScriptReferences.psm1](../../docs/scripts/lib/ScriptReferences.md) finds, plus two headers, each on a line of its own near the top of a test file:

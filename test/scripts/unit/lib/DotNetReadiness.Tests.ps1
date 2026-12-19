@@ -63,6 +63,11 @@ Describe 'Get-DotNetSdkRelease' {
         $text|Should -Match ([regex]::Escape('"Read official SDK release metadata" on target ".NET 11.0"'))
     }
 
+    It 'ignores an SDK of another channel listed in the metadata, even a higher one' {
+        $script:metadata.releases[2].sdks[0].version='12.0.100'
+        (Get-DotNetSdkRelease -Channel '11.0' -Confirm:$false).Version|Should -BeExactly '11.0.101'
+    }
+
     It 'orders prereleases semantically with Preleases' {
         (Get-DotNetSdkRelease -Channel '11.0' -Preleases -Confirm:$false).Version|Should -BeExactly '11.0.200-preview.1'
     }
@@ -179,6 +184,7 @@ Describe 'Get-DotNetReadiness' {
         $script:requests|Should -Contain 'HEAD https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz'
         (& $script:select $report 'Publication')[0].Detail|Should -BeExactly 'SDK 11.0.101, released 2026-11-11.'
         (& $script:select $report 'LocalRuntime')[0].Detail|Should -BeExactly 'Microsoft.AspNetCore.App 11.0.1; Microsoft.NETCore.App 11.0.1'
+        @((& $script:select $report 'Image').Detail|Sort-Object -Unique)|Should -BeExactly @('All requested platforms are present in the manifest.')
         $report.CheckedAtUtc|Should -Match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}\+00:00$'
         $report.Scope|Should -BeLike 'Availability only. Local checks accept eligible channel versions*'
     }
@@ -195,6 +201,10 @@ Describe 'Get-DotNetReadiness' {
         (Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietCliRoot $script:checkout -Confirm:$false).GlobalJson|Should -BeExactly $nearest
     }
 
+    It 'accepts the platform <Platform>' -ForEach @(@{Platform='linux/amd64'},@{Platform='linux/arm64'},@{Platform='windows/amd64'},@{Platform='windows/arm64'}) {
+        (Get-DotNetReadiness -Rid 'linux-x64' -Platform $Platform -SkipLocal -Confirm:$false).RequestedPlatforms|Should -Be @($Platform)
+    }
+
     It 'is not ready when only the publication is ready' {
         $report=Get-DotNetReadiness -Rid 'linux-x64' -SkipLocal -Confirm:$false
         $report.PublicationReady|Should -BeTrue
@@ -203,6 +213,8 @@ Describe 'Get-DotNetReadiness' {
 
     It 'selects the SDK archive itself among other files of the RID' {
         $script:metadata.releases[0].sdks[0].files+=@{rid='linux-x64';name='dotnet-sdk-linux-x64.pkg';url='https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/x.pkg';hash=('a'*128)}
+        # A second archive of the RID: the first one by name is the only one checked.
+        $script:metadata.releases[0].sdks[0].files+=@{rid='linux-x64';name='dotnet-sdk-linux-x64.zip';url='https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/x.zip';hash=('a'*128)}
         (& $script:select (Get-DotNetReadiness -Rid 'linux-x64' -SkipLocal -Confirm:$false) 'SdkArchive' 'linux-x64')[0].Evidence|Should -BeExactly 'https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz'
     }
 
@@ -264,6 +276,8 @@ Describe 'Get-DotNetReadiness' {
         @{Rid='osx-arm64';Status='Missing';Detail='No SDK archive published for this RID.';Edit={}}
         @{Rid='linux-x64';Status='Missing';Detail='Archive HEAD returned HTTP 404*';Edit={$script:responses['https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz']=[pscustomobject]@{StatusCode=404}}}
         @{Rid='linux-x64';Status='Unknown';Detail='Archive HEAD returned HTTP 300*';Edit={$script:responses['https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz']=[pscustomobject]@{StatusCode=300}}}
+        @{Rid='linux-x64';Status='Unknown';Detail='Archive HEAD returned HTTP 199*';Edit={$script:responses['https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz']=[pscustomobject]@{StatusCode=199}}}
+        @{Rid='linux-x64';Status='Available';Detail='Archive HEAD returned HTTP 299*';Edit={$script:responses['https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz']=[pscustomobject]@{StatusCode=299}}}
         @{Rid='linux-x64';Status='Unknown';Detail='Archive HEAD returned HTTP 403*';Edit={$script:responses['https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/dotnet-sdk-11.0.101-linux-x64.tar.gz']=[pscustomobject]@{StatusCode=403}}}
         @{Rid='linux-x64';Status='Unknown';Detail='Untrusted SDK archive URL.';Edit={$script:metadata.releases[0].sdks[0].files[0].url='https://mirror.example/sdk.tar.gz'}}
         @{Rid='linux-x64';Status='Unknown';Detail='Missing or invalid published SHA-512.';Edit={$script:metadata.releases[0].sdks[0].files[0].hash='abc'}}
@@ -297,15 +311,20 @@ Describe 'Get-DotNetReadiness' {
     }
 
     It 'classifies an image manifest that <Case> as <Status>' -ForEach @(
-        @{Case='is absent';Status='Missing';Response=[pscustomobject]@{StatusCode=404;Body='';Digest=$null}}
-        @{Case='fails';Status='Unknown';Response=[pscustomobject]@{StatusCode=500;Body='';Digest=$null}}
-        @{Case='has another schema';Status='Unknown';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":1}';Digest=$null}}
-        @{Case='has an invalid child digest';Status='Unknown';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":2,"manifests":[{"digest":"md5:1"}]}';Digest=$null}}
-        @{Case='has no platform';Status='Unknown';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":2,"layers":[]}';Digest=$null}}
-        @{Case='lists children without platforms';Status='Unknown';Response=[pscustomobject]@{StatusCode=200;Body=('{"schemaVersion":2,"manifests":[{"digest":"sha256:'+('e'*64)+'"}]}');Digest=$null}}
+        @{Case='is absent';Status='Missing';Detail='Registry returned HTTP 404.';Response=[pscustomobject]@{StatusCode=404;Body='';Digest=$null}}
+        @{Case='fails';Status='Unknown';Detail='Registry returned HTTP 500.';Response=[pscustomobject]@{StatusCode=500;Body='';Digest=$null}}
+        @{Case='has another schema';Status='Unknown';Detail='Invalid manifest schema.';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":1}';Digest=$null}}
+        @{Case='has an invalid child digest';Status='Unknown';Detail='Invalid child manifest digest.';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":2,"manifests":[{"digest":"md5:1"}]}';Digest=$null}}
+        @{Case='has no platform';Status='Unknown';Detail='Manifest contains no platform evidence.';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":2,"layers":[]}';Digest=$null}}
+        @{Case='has a config with an invalid digest';Status='Unknown';Detail='Manifest contains no platform evidence.';Response=[pscustomobject]@{StatusCode=200;Body='{"schemaVersion":2,"config":{"digest":"md5:1"}}';Digest=$null}}
+        @{Case='lists children without platforms';Status='Unknown';Detail='Manifest contains no platform evidence.';Response=[pscustomobject]@{StatusCode=200;Body=('{"schemaVersion":2,"manifests":[{"digest":"sha256:'+('e'*64)+'"}]}');Digest=$null}}
+        @{Case='lists a child whose platform names no operating system';Status='Unknown';Detail='Manifest contains no platform evidence.';Response=[pscustomobject]@{StatusCode=200;Body=('{"schemaVersion":2,"manifests":[{"digest":"sha256:'+('e'*64)+'","platform":{"architecture":"amd64"}}]}');Digest=$null}}
+        @{Case='lists a child whose platform names no architecture';Status='Unknown';Detail='Manifest contains no platform evidence.';Response=[pscustomobject]@{StatusCode=200;Body=('{"schemaVersion":2,"manifests":[{"digest":"sha256:'+('e'*64)+'","platform":{"os":"linux"}}]}');Digest=$null}}
+        @{Case='lists other platforms only';Status='Missing';Detail='Missing platforms: linux/amd64, linux/arm64';Response=[pscustomobject]@{StatusCode=200;Body=('{"schemaVersion":2,"manifests":[{"digest":"sha256:'+('e'*64)+'","platform":{"os":"windows","architecture":"amd64"}}]}');Digest=$null}}
     ) {
         $script:responses['https://mcr.microsoft.com/v2/dotnet/aspnet/manifests/11.0']=$Response
         $report=Get-DotNetReadiness -Rid 'linux-x64' -SkipLocal -Confirm:$false
+        (& $script:select $report 'Image' 'mcr.microsoft.com/dotnet/aspnet:11.0')[0].Detail|Should -BeExactly $Detail
         (& $script:select $report 'Image' 'mcr.microsoft.com/dotnet/aspnet:11.0')[0].Status|Should -BeExactly $Status
         $report.PublicationReady|Should -BeFalse
     }
@@ -335,7 +354,10 @@ Describe 'Get-DotNetReadiness' {
         $null=Get-DotNetReadiness -Rid 'linux-x64' -SkipLocal -ReportPath $path -Confirm:$false
         $text=[IO.File]::ReadAllText($path)
         $text|Should -Not -Match "`r"
-        ($text|ConvertFrom-Json).SchemaVersion|Should -Be 1
+        $saved=$text|ConvertFrom-Json
+        $saved.SchemaVersion|Should -Be 1
+        $saved.Checks[0].Category|Should -BeExactly 'Publication'
+        @($saved.Checks|Where-Object Category -ceq 'Image')[0].Platforms|Should -Be @('linux/amd64','linux/arm64') -Because 'the report is written down to the platforms of each image'
     }
 
     It 'rejects a missing project or report directory before probing' {
@@ -382,6 +404,8 @@ Describe 'Get-DotNetInstallation' {
         @($inventory.Keys|Sort-Object)|Should -Be @('Runtime','Sdk')
         $inventory.Sdk.Success|Should -BeTrue
         $inventory.Sdk.Records.Version|Should -Be @('11.0.100','10.0.300')
+        $inventory.Sdk.Records.Count|Should -Be 2 -Because 'an empty line is no record'
+        $inventory.Sdk.Records[0].Name|Should -BeExactly 'SDK'
         $inventory.Runtime.Records[1].Name|Should -BeExactly 'Microsoft.WindowsDesktop.App'
         $inventory.Runtime.Records[1].Version|Should -BeExactly '11.0.1-rc.1.25'
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -Exactly 0 -ParameterFilter {$ArgumentList -ccontains '--version'}
@@ -514,6 +538,44 @@ Describe 'DotNet readiness HTTP transport' {
         $null=$responder.Received.TryDequeue([ref]$head)
         ($head -split "`n")[0]|Should -BeExactly 'GET /manifest HTTP/1.1'
         ($head -split "`n")|Should -Contain 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/json' -Because 'a registry answers a manifest list only to a client that accepts one'
+    }
+
+    It 'keeps the first registry digest of an answer that carries two' {
+        # The responder writes its header value as given: the line break adds a second digest header.
+        $responder=Start-QuietTestHttpResponder -Headers @{'Docker-Content-Digest'=('sha256:'+('1'*64)+"`r`nDocker-Content-Digest: sha256:"+('2'*64))}
+        try{$response=& $script:readiness {param($value) Send-DotNetReadinessRequest -Uri $value -Method GET -TimeoutSeconds 20} ($responder.Uri+'manifest')}
+        finally{Stop-QuietTestHttpResponder $responder}
+        $response.Digest|Should -BeExactly ('sha256:'+('1'*64))
+    }
+
+    It 'reads a body of <Length> bytes: <Case>' -ForEach @(@{Length=8388608;Case='the 8 MiB limit';Accepted=$true},@{Length=8388609;Case='one byte more';Accepted=$false}) {
+        $responder=Start-QuietTestHttpResponder -Body ([byte[]]::new($Length))
+        $failure=$null;$response=$null
+        try{$response=& $script:readiness {param($value) Send-DotNetReadinessRequest -Uri $value -Method GET -TimeoutSeconds 20} ($responder.Uri+'metadata')}catch{$failure=$_}
+        finally{Stop-QuietTestHttpResponder $responder}
+        if($Accepted){
+            $failure|Should -BeNullOrEmpty
+            $response.Body.Length|Should -Be $Length
+        }else{
+            $failure|Should -Not -BeNullOrEmpty
+            $failure.Exception.ToString()|Should -Match 'HttpRequestException'
+        }
+    }
+
+    It 'does not read the answer to a HEAD, which announces an archive larger than any buffer' {
+        $responder=Start-QuietTestHttpResponder -ContentLength 3000000000
+        try{$response=& $script:readiness {param($value) Send-DotNetReadinessRequest -Uri $value -Method HEAD -TimeoutSeconds 20} ($responder.Uri+'archive')}
+        finally{Stop-QuietTestHttpResponder $responder}
+        $response.StatusCode|Should -Be 200
+        $response.Body|Should -BeExactly ''
+    }
+
+    It 'parses evidence nested 64 levels and refuses one level more' {
+        $nested={param([int]$Levels) ('{"a":'*$Levels)+'1'+('}'*$Levels)}
+        $parsed=& $script:readiness {param($text) ConvertFrom-DotNetReadinessJson -Text $text} (& $nested 64)
+        $parsed|Should -BeOfType ([hashtable])
+        $parsed['a']|Should -BeOfType ([hashtable])
+        {& $script:readiness {param($text) ConvertFrom-DotNetReadinessJson -Text $text} (& $nested 65)}|Should -Throw
     }
 
     It 'reports the connection failure itself when no answer arrives' {

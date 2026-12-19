@@ -27,6 +27,7 @@ Describe 'ConvertFrom-RunColdSample' {
         @{Label='two fields';Fields=@('1','2')}
         @{Label='four fields';Fields=@('1','2','3','4')}
         @{Label='a negative value';Fields=@('1','-2','3')}
+        @{Label='a negative value above minus one';Fields=@('1','2','-0.5')}
         @{Label='a comma decimal';Fields=@('1,5','2','3')}
         @{Label='infinity';Fields=@('1','Infinity','3')}
         @{Label='NaN';Fields=@('NaN','2','3')}
@@ -65,6 +66,11 @@ Describe 'Run module sizes' {
     ) {
         $manifest=& $script:newModule @{'lib/engine/e.dll'='1234';'lib/engine/runtimes/x.so'='12';'lib/inprocess/i.dll'='123';'lib/inprocess/win-arm64/r.dll'='1234567'}
         Get-RunModuleHostedPathBytes -ManifestPath $manifest -ClrMajor $Clr|Should -Be $Expected
+    }
+
+    It 'counts a directory whose name is a RID slot in another case only' {
+        $manifest=& $script:newModule @{'lib/engine/e.dll'='1234';'lib/engine/Linux-X64/u.dll'='12345';'lib/engine/linux-musl-arm64/r.dll'='123456'}
+        Get-RunModuleHostedPathBytes -ManifestPath $manifest -ClrMajor 11|Should -Be 9
     }
 
     It 'measures the directory selected by the module protocol for the requested RID' {

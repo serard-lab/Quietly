@@ -7,6 +7,8 @@ function Invoke-QuietPowerShellReleaseHttp {
     .PARAMETER Method GET metadata or HEAD availability probe.
     #>
     param([uri]$Uri,[ValidateSet('GET','HEAD')][string]$Method='GET')
+    # PSMutant-Equivalent: -cne -> -ne: System.Uri canonicalizes the scheme to lowercase before this check.
+    # PSMutant-Equivalent: -cnotin -> -notin: System.Uri normalizes the DNS host of an HTTPS URL to lowercase before comparison with these ASCII names.
     if($Uri.Scheme -cne 'https' -or $Uri.Host -cnotin @('api.github.com','github.com','raw.githubusercontent.com','api.nuget.org','dl-cdn.alpinelinux.org')){throw 'PowerShellReleaseSourceUntrusted'}
     Send-QuietPowerShellReleaseRequest -Uri $Uri -Method $Method
 }
@@ -17,16 +19,33 @@ function Send-QuietPowerShellReleaseRequest {
     .PARAMETER Method GET reads the body; HEAD reads only the status and length.
     #>
     param([Parameter(Mandatory)][uri]$Uri,[Parameter(Mandatory)][ValidateSet('GET','HEAD')][string]$Method)
-    $client=[Net.Http.HttpClient]::new();$client.Timeout=[TimeSpan]::FromSeconds(30);$client.MaxResponseContentBufferSize=16MB
-    $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method),$Uri)
-    [void]$request.Headers.TryAddWithoutValidation('User-Agent','QuietCli-PowerShell-Release-Readiness')
-    $response=$null
+    $client=New-QuietPowerShellReleaseClient
     try{
-        $response=$client.SendAsync($request).GetAwaiter().GetResult()
-        [byte[]]$bytes=@()
-        if($Method -ceq 'GET'){$bytes=$response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()}
-        [pscustomobject]@{Status=[int]$response.StatusCode;Bytes=$bytes;Length=$response.Content.Headers.ContentLength}
-    }finally{if($response){$response.Dispose()};$request.Dispose();$client.Dispose()}
+        $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method),$Uri)
+        try{
+            [void]$request.Headers.TryAddWithoutValidation('User-Agent','QuietCli-PowerShell-Release-Readiness')
+            $response=$client.SendAsync($request).GetAwaiter().GetResult()
+            try{
+                [byte[]]$bytes=@()
+                if($Method -ceq 'GET'){$bytes=$response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()}
+                [pscustomobject]@{Status=[int]$response.StatusCode;Bytes=$bytes;Length=$response.Content.Headers.ContentLength}
+            }finally{$response.Dispose()}
+        }finally{$request.Dispose()}
+    }finally{$client.Dispose()}
+}
+
+function New-QuietPowerShellReleaseClient {
+    <#
+    .SYNOPSIS
+    Creates the bounded client for a single release metadata request.
+    #>
+    [CmdletBinding()]
+    [OutputType([Net.Http.HttpClient])]
+    param()
+    $client=[Net.Http.HttpClient]::new()
+    $client.Timeout=[TimeSpan]::FromSeconds(30)
+    $client.MaxResponseContentBufferSize=16MB
+    $client
 }
 
 function Get-QuietAlpinePowerShellPackage {
@@ -46,19 +65,20 @@ function Get-QuietAlpinePowerShellPackage {
         while($entry=$tar.GetNextEntry()){
             if($entry.Name -cne 'APKINDEX'){continue}
             if($entry.Length -gt 64MB){throw 'AlpinePackageIndexOversized'}
+            # PSMutant-Equivalent: $false -> $true: StreamReader only decodes bytes. The UTF-8 preamble setting applies to encoding.
             $reader=[IO.StreamReader]::new($entry.DataStream,[Text.UTF8Encoding]::new($false,$true))
             try{$text=$reader.ReadToEnd()}finally{$reader.Dispose()}
             break
         }
     }finally{$tar.Dispose();$gzip.Dispose();$inputStream.Dispose()}
     if(!$text){throw 'AlpinePackageIndexMissing'}
-    $packages=@($text -split '\n\n'|Where-Object {$_ -cmatch '(?m)^P:powershell$'})
-    if($packages.Count -ne 1){throw 'AlpinePowerShellPackageNotUnique'}
-    $version=[regex]::Match($packages[0],'(?m)^V:([^\r\n]+)$').Groups[1].Value
+    $package=$text -split '\n\n'|Where-Object {$_ -cmatch '(?m)^P:powershell$'}
+    if(@($package).Count -ne 1){throw 'AlpinePowerShellPackageNotUnique'}
+    $version=[regex]::Match($package,'(?m)^V:([^\r\n]+)$').Groups[1].Value
     if($version -cnotmatch '\A7\.\d+\.\d+-r\d+\z'){throw 'AlpinePowerShellVersionInvalid'}
     $url="https://dl-cdn.alpinelinux.org/alpine/$Branch/community/$Architecture/powershell-$version.apk"
     $probe=Invoke-QuietPowerShellReleaseHttp $url -Method HEAD
-    [pscustomobject]@{Branch=$Branch;Architecture=$Architecture;Version=$version;Available=($probe.Status -eq 200);Status=$probe.Status;Url=$url;Index=$indexUrl;Dependencies=[regex]::Match($packages[0],'(?m)^D:([^\r\n]+)$').Groups[1].Value}
+    [pscustomobject]@{Branch=$Branch;Architecture=$Architecture;Version=$version;Available=($probe.Status -eq 200);Status=$probe.Status;Url=$url;Index=$indexUrl;Dependencies=[regex]::Match($package,'(?m)^D:([^\r\n]+)$').Groups[1].Value}
 }
 
 function Get-QuietPowerShellReleaseResources {
@@ -80,19 +100,21 @@ function Get-QuietPowerShellReleaseResources {
     $sdk=[Text.Encoding]::UTF8.GetString($sdkResponse.Bytes)|ConvertFrom-Json
     $runtimeMajor=([Management.Automation.SemanticVersion]$sdk.sdk.version).Major
     $assets=@(foreach($name in @("PowerShell-$version-win-x64.zip","PowerShell-$version-win-arm64.zip","powershell-$version-linux-x64.tar.gz","powershell-$version-linux-arm64.tar.gz","powershell-$version-linux-musl-x64.tar.gz","powershell-$version-linux-musl-arm64.tar.gz")){
-        $asset=@($release.assets|Where-Object name -CEQ $name)
-        if(!$asset.Count){[pscustomobject]@{Name=$name;Available=$false;Status='NotPublished';SHA256=$null;Url=$null};continue}
-        if($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '\Asha256:([a-f0-9]{64})\z'){throw 'PowerShellReleaseDigestInvalid'}
+        $asset=$release.assets|Where-Object name -CEQ $name
+        if(!$asset){[pscustomobject]@{Name=$name;Available=$false;Status='NotPublished';SHA256=$null;Url=$null};continue}
+        if(@($asset).Count -ne 1 -or $asset.digest -cnotmatch '\Asha256:([a-f0-9]{64})\z'){throw 'PowerShellReleaseDigestInvalid'}
         $sha=$Matches[1];$url="https://github.com/PowerShell/PowerShell/releases/download/v$version/$name"
-        if($asset[0].browser_download_url -cne $url){throw 'PowerShellReleaseAssetUrlInvalid'}
+        if($asset.browser_download_url -cne $url){throw 'PowerShellReleaseAssetUrlInvalid'}
         $probe=Invoke-QuietPowerShellReleaseHttp $url -Method HEAD
         [pscustomobject]@{Name=$name;Available=($probe.Status -eq 200);Status=$probe.Status;SHA256=$sha;Url=$url}
     })
     $listingResponse=Invoke-QuietPowerShellReleaseHttp 'https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50'
     if($listingResponse.Status -ne 200){throw 'PowerShellPreviewListingUnavailable'}
     $listing=@([Text.Encoding]::UTF8.GetString($listingResponse.Bytes)|ConvertFrom-Json)
+    # PSMutant-Equivalent: -gt -> -ge: The accepted preview and rc versions always have a prerelease label, so none can equal the stable version.
     $published=@($listing|Where-Object {!$_.draft -and $_.prerelease -and $_.tag_name -cmatch '\Av7\.\d+\.\d+-(?:preview|rc)\.\d+\z' -and [Management.Automation.SemanticVersion]$_.tag_name.Substring(1) -gt [Management.Automation.SemanticVersion]$version}|Sort-Object {[Management.Automation.SemanticVersion]$_.tag_name.Substring(1)} -Descending)
     $next=if($published.Count){[string]$published[0].tag_name}else{[string]$metadata.NextReleaseTag}
+    # PSMutant-Equivalent: -le -> -lt: The prerelease grammar requires a label and the stable grammar excludes one, so equality cannot occur.
     if($next -cnotmatch '\Av7\.\d+\.\d+-(?:preview|rc)\.\d+\z' -or [Management.Automation.SemanticVersion]$next.Substring(1) -le [Management.Automation.SemanticVersion]$version){throw 'PowerShellNextPreviewInvalid'}
     $previewResponse=Invoke-QuietPowerShellReleaseHttp ('https://api.github.com/repos/PowerShell/PowerShell/releases/tags/'+$next)
     if($previewResponse.Status -notin @(200,404)){throw 'PowerShellNextPreviewAvailabilityUnknown'}
@@ -105,8 +127,8 @@ function Get-QuietPowerShellReleaseResources {
         $previewSdk=[Text.Encoding]::UTF8.GetString($previewSdkResponse.Bytes)|ConvertFrom-Json
         $previewRuntime=([Management.Automation.SemanticVersion]$previewSdk.sdk.version).Major
         foreach($rid in @('win-x64','win-arm64')){
-            $asset=@($preview.assets|Where-Object name -CEQ "PowerShell-$($next.Substring(1))-$rid.zip")
-            if($asset.Count -ne 1 -or $asset[0].browser_download_url -cne "https://github.com/PowerShell/PowerShell/releases/download/$next/PowerShell-$($next.Substring(1))-$rid.zip" -or (Invoke-QuietPowerShellReleaseHttp $asset[0].browser_download_url -Method HEAD).Status -ne 200){throw 'PowerShellPreviewAssetUnavailable'}
+            $asset=$preview.assets|Where-Object name -CEQ "PowerShell-$($next.Substring(1))-$rid.zip"
+            if(@($asset).Count -ne 1 -or $asset.browser_download_url -cne "https://github.com/PowerShell/PowerShell/releases/download/$next/PowerShell-$($next.Substring(1))-$rid.zip" -or (Invoke-QuietPowerShellReleaseHttp $asset.browser_download_url -Method HEAD).Status -ne 200){throw 'PowerShellPreviewAssetUnavailable'}
         }
     }
     $packages=@(foreach($architecture in @('x86_64','aarch64')){Get-QuietAlpinePowerShellPackage -Branch $AlpineBranch -Architecture $architecture})
@@ -123,38 +145,43 @@ function New-QuietPowerShellResourcePlan {
     #>
     param($Availability,$ImageLock,[switch]$AllowAlpineVersionLag)
     $version=[string]$Availability.Stable
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: This stable version pattern matches only digits and periods.
+    # PSMutant-Equivalent: -cne -> -ne: The required stable version contains only decimal digits and periods, which have no case.
     if($version -cnotmatch '\A7\.\d+\.\d+\z' -or !$Availability.AutomationPackage.Available -or $Availability.AutomationPackage.Status -ne 200 -or $Availability.AutomationPackage.Version -cne $version -or $Availability.RuntimeMajor -lt 10){throw 'PowerShellProductionResourcesUnavailable'}
     $hosts=[Collections.Generic.List[object]]::new()
     foreach($rid in @('win-x64','win-arm64','linux-x64','linux-arm64')){
         $name=if($rid.StartsWith('win-')){"PowerShell-$version-$rid.zip"}else{"powershell-$version-$rid.tar.gz"}
-        $asset=@($Availability.Assets|Where-Object Name -CEQ $name)
-        if($asset.Count -ne 1 -or !$asset[0].Available -or $asset[0].Status -ne 200 -or $asset[0].SHA256 -cnotmatch '\A[a-f0-9]{64}\z' -or $asset[0].Url -cne "https://github.com/PowerShell/PowerShell/releases/download/v$version/$name"){throw ('PowerShellProductionAssetUnavailable: '+$name)}
-        $hosts.Add([ordered]@{Channel='stable';Version=$version;RuntimeMajor=$Availability.RuntimeMajor;Rid=$rid;SHA256=$asset[0].SHA256.ToUpperInvariant()})
+        $asset=$Availability.Assets|Where-Object Name -CEQ $name
+        if(@($asset).Count -ne 1 -or !$asset.Available -or $asset.Status -ne 200 -or $asset.SHA256 -cnotmatch '\A[a-f0-9]{64}\z' -or $asset.Url -cne "https://github.com/PowerShell/PowerShell/releases/download/v$version/$name"){throw ('PowerShellProductionAssetUnavailable: '+$name)}
+        $hosts.Add([ordered]@{Channel='stable';Version=$version;RuntimeMajor=$Availability.RuntimeMajor;Rid=$rid;SHA256=$asset.SHA256.ToUpperInvariant()})
     }
     $next=[string]$Availability.NextPreview.Version
+    # PSMutant-Equivalent: -le -> -lt: The prerelease grammar requires a label and the stable grammar excludes one, so equality cannot occur.
     if($next -cnotmatch '\A7\.\d+\.\d+-(?:preview|rc)\.\d+\z' -or [Management.Automation.SemanticVersion]$next -le [Management.Automation.SemanticVersion]$version){throw 'PowerShellNextPreviewInvalid'}
     if($Availability.NextPreview.Available){
         foreach($rid in @('win-x64','win-arm64')){
             $name="PowerShell-$next-$rid.zip"
-            $asset=@($Availability.NextPreview.Release.assets|Where-Object name -CEQ $name)
-            if($asset.Count -ne 1 -or $asset[0].browser_download_url -cne "https://github.com/PowerShell/PowerShell/releases/download/v$next/$name" -or $asset[0].digest -cnotmatch '\Asha256:([a-f0-9]{64})\z'){throw 'PowerShellPreviewAssetUnavailable'}
+            $asset=$Availability.NextPreview.Release.assets|Where-Object name -CEQ $name
+            if(@($asset).Count -ne 1 -or $asset.browser_download_url -cne "https://github.com/PowerShell/PowerShell/releases/download/v$next/$name" -or $asset.digest -cnotmatch '\Asha256:([a-f0-9]{64})\z'){throw 'PowerShellPreviewAssetUnavailable'}
             if($Availability.NextPreview.RuntimeMajor -lt 10){throw 'PowerShellPreviewRuntimeInvalid'}
             $hosts.Add([ordered]@{Channel='preview';Version=$next;RuntimeMajor=$Availability.NextPreview.RuntimeMajor;Rid=$rid;SHA256=$Matches[1].ToUpperInvariant()})
         }
     }
-    $image=$ImageLock|ConvertTo-Json -Depth 20|ConvertFrom-Json -AsHashtable
+    $image=$ImageLock|ConvertTo-Json -Depth (Get-QuietPowerShellLockDepth)|ConvertFrom-Json -AsHashtable
     foreach($rid in @('linux-x64','linux-arm64')){
-        $target=@($image.Platforms|Where-Object Rid -CEQ $rid)
-        if($target.Count -ne 1){throw 'PowerShellImageTargetInvalid'}
-        $asset=@($Availability.Assets|Where-Object Name -CEQ "powershell-$version-$rid.tar.gz")[0]
-        $target[0].PowerShell=$version;$target[0].PowerShell_SHA256=$asset.SHA256
+        $target=$image.Platforms|Where-Object Rid -CEQ $rid
+        if(@($target).Count -ne 1){throw 'PowerShellImageTargetInvalid'}
+        $asset=$Availability.Assets|Where-Object Name -CEQ "powershell-$version-$rid.tar.gz"
+        $target.PowerShell=$version;$target.PowerShell_SHA256=$asset.SHA256
     }
     $alpine=@($Availability.Alpine)
     if((@($alpine.Architecture|Sort-Object) -join '|') -cne 'aarch64|x86_64'){throw 'AlpinePowerShellArchitecturesInvalid'}
-    $matching=$alpine.Count -eq 2 -and @($alpine|Where-Object {!$_.Available -or $_.Version -cnotmatch ('\A'+[regex]::Escape($version)+'-r\d+\z')}).Count -eq 0 -and @($alpine.Version|Sort-Object -Unique).Count -eq 1
+    $versions=$alpine.Version|Sort-Object -Unique
+    $matching=$alpine.Count -eq 2 -and @($alpine|Where-Object {!$_.Available -or $_.Version -cnotmatch ('\A'+[regex]::Escape($version)+'-r\d+\z')}).Count -eq 0 -and @($versions).Count -eq 1
     if($matching){
+        # PSMutant-Equivalent: -cnotmatch -> -notmatch: The runtime major is numeric and the remaining pattern accepts only periods and decimal digits.
         if($image.AlpineRuntime -cnotmatch ('\A'+[regex]::Escape([string]$Availability.RuntimeMajor)+'\.0\.\d+\z')){throw 'AlpinePowerShellRuntimeUpgradeRequired'}
-        $image.AlpinePowerShellPackage=$alpine[0].Version;$null=$image.Remove('PowerShellException')
+        $image.AlpinePowerShellPackage=$versions;$null=$image.Remove('PowerShellException')
     }
     elseif(!$AllowAlpineVersionLag){throw 'AlpinePowerShellGaUnavailable: explicit AllowAlpineVersionLag is required to retain the existing package.'}
     else{
@@ -181,10 +208,10 @@ function Update-QuietPowerShellCiLock {
     if($PlanOnly){return $plan}
     foreach($item in @(@{Path=$hostPath;Data=$plan.HostLock},@{Path=$imagePath;Data=$plan.ImageLock})){
         $original=[IO.File]::ReadAllBytes($item.Path)
-        $text=(ConvertTo-QuietLfText ($item.Data|ConvertTo-Json -Depth 20))+"`n"
+        $text=(ConvertTo-QuietLfText ($item.Data|ConvertTo-Json -Depth (Get-QuietPowerShellLockDepth)))+"`n"
         # GetBytes never emits a byte order mark.
         $bytes=[Text.Encoding]::UTF8.GetBytes($text)
-        if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($original)) -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))){continue}
+        if([Linq.Enumerable]::SequenceEqual[byte]($original,$bytes)){continue}
         $backup=$item.Path+'.bak-'+[DateTimeOffset]::UtcNow.ToString('yyyyMMddHHmmssfff')
         [IO.File]::WriteAllBytes($backup,$original)
         $temporary=$item.Path+'.tmp-'+[guid]::NewGuid().ToString('N')
@@ -192,6 +219,17 @@ function Update-QuietPowerShellCiLock {
         try{[IO.File]::WriteAllBytes($temporary,$bytes);[IO.File]::Move($temporary,$item.Path,$true)}finally{[IO.File]::Delete($temporary)}
     }
     [pscustomobject]@{Stable=$plan.Stable;PreviewAvailable=$plan.PreviewAvailable;AlpineException=$plan.AlpineException;Updated=$true}
+}
+
+function Get-QuietPowerShellLockDepth {
+    <#
+    .SYNOPSIS
+    Returns the common serialization depth for the cloned image lock and both output locks.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+    20
 }
 
 Export-ModuleMember -Function Get-QuietPowerShellReleaseResources,Get-QuietAlpinePowerShellPackage,New-QuietPowerShellResourcePlan,Update-QuietPowerShellCiLock

@@ -14,6 +14,7 @@ function Get-QuietContainerScriptsTestsImage {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidatePattern('\A\d+\.\d+\z')][string]$AlpineVersion='3.24')
     $globalJson=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'global.json')) -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
     $version=[string]$(if($globalJson -is [Collections.IDictionary] -and $globalJson['sdk'] -is [Collections.IDictionary]){$globalJson['sdk']['version']})
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds digits and dots only, which have no case.
     if($version -cnotmatch '\A\d+\.\d+\.\d+\z'){throw 'ContainerScriptsTestsSdkVersionInvalid'}
     'mcr.microsoft.com/dotnet/sdk:'+$version+'-alpine'+$AlpineVersion
 }
@@ -39,6 +40,7 @@ function Get-QuietContainerScriptsTestsArguments {
     #>
     param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[AllowEmptyCollection()][string[]]$Path=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Coverage,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[Parameter(Mandatory)][ValidatePattern('\A/[A-Za-z0-9_./-]+\z')][string]$GuestRunDirectory,[ValidateRange(0,64)][int]$ThrottleLimit=0)
     foreach($item in $Path){
+        # PSMutant-Equivalent: -cnotmatch -> -notmatch: the classes list both cases of every letter, so ignoring case accepts the same paths.
         if($item -cnotmatch '\A[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*\z' -or $item.Split('/') -contains '..'){throw 'ContainerScriptsTestsPathInvalid'}
     }
     # pwsh -File cannot bind several values to one array parameter: the guest runs a command, whose literals the path
@@ -154,7 +156,8 @@ function New-QuietContainerScriptsTestsStage {
     $objectId={param($Record)
         $ids=@($Record.Lines|ForEach-Object {$_.Trim()}|Where-Object {$_ -cmatch '\A[a-f0-9]{40}([a-f0-9]{24})?\z'})
         if($Record.Outcome -ne 'Success' -or $ids.Count -ne 1){throw 'ContainerScriptsTestsSnapshotFailed'}
-        $ids[0]}
+        # One ID exactly: the list unrolls to it.
+        $ids}
     $headTree=& $objectId (Invoke-QuietContainerScriptsTestsProcess -FilePath git -Arguments @('rev-parse','HEAD^{tree}') -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 30)
     $revision=if($buildFiles.Count){& $objectId (Invoke-QuietContainerScriptsTestsProcess -FilePath git -Arguments @('rev-parse','HEAD') -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 30)}
     $index=[IO.Path]::Combine([IO.Path]::GetFullPath($Destination,$PWD.Path),'snapshot.index')
@@ -186,6 +189,7 @@ function New-QuietContainerScriptsTestsStage {
         [void][IO.Directory]::CreateDirectory($builds)
         foreach($file in $buildFiles){Copy-Item -LiteralPath $file -Destination $builds}
     }
+    # PSMutant-Equivalent: -cne -> -ne: both IDs passed the lower-case hexadecimal check above, so they never differ by case alone.
     [pscustomobject]@{HeadTree=$headTree;Snapshot=$tree;Dirty=($tree -cne $headTree);ToolArchives=$archives.Count;Revision=$revision}
 }
 
@@ -201,6 +205,17 @@ function Read-QuietContainerScriptsTestsReport {
     $report=Get-Content -LiteralPath $Path -Raw -Encoding utf8|ConvertFrom-Json
     $coverage=if($report.Coverage){[pscustomobject]@{Percent=$report.Coverage.Percent;Target=$report.Coverage.Target;Met=$report.Coverage.Met}}
     [pscustomobject]@{State=[string]$report.State;Error=$null;Passed=$report.Passed;Failed=$report.Failed;Skipped=$report.Skipped;Partial=$report.Partial;Seed=$report.Seed;Coverage=$coverage}
+}
+
+function Test-QuietContainerScriptsTestsStatusDue {
+    <#
+    .SYNOPSIS
+    Tells whether the guest status is read again: two seconds at least after its last read.
+    .PARAMETER SecondsSinceRead
+    Seconds elapsed since the last read; infinity before the first one.
+    #>
+    param([Parameter(Mandatory)][double]$SecondsSinceRead)
+    $SecondsSinceRead -ge 2
 }
 
 function Invoke-QuietContainerScriptsTests {
@@ -281,7 +296,8 @@ function Invoke-QuietContainerScriptsTests {
     $clock=@{Read=$null}
     $follow={param([string]$Text)
         & $append $Text
-        if($null -ne $clock.Read -and $clock.Read.Elapsed.TotalSeconds -lt 2){return}
+        $sinceRead=if($clock.Read){$clock.Read.Elapsed.TotalSeconds}else{[double]::PositiveInfinity}
+        if(!(Test-QuietContainerScriptsTestsStatusDue -SecondsSinceRead $sinceRead)){return}
         $clock.Read=[Diagnostics.Stopwatch]::StartNew()
         $read=Invoke-QuietContainerScriptsTestsProcess -FilePath $engine -Arguments @('exec',$summary.Container,'sh','-c',("tr -d '\n' < "+$guestRun+'/status.json')) -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 30
         if($read.Outcome -ne 'Success'){return}

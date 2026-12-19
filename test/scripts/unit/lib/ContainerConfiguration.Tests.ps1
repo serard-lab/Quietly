@@ -66,6 +66,9 @@ Describe 'Read-QuietContainerConfigurationFile' {
         @{ Case = 'a mapping as value'; Text = "schema: 1`nruntime:`n  name: podman`n"; Message = 'ContainerConfigurationValueInvalid: *runtime*' }
         @{ Case = 'a scalar test section'; Text = "schema: 1`nscriptsTests: host`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests must be a mapping' }
         @{ Case = 'an image with a space'; Text = "schema: 1`nscriptsTests:`n  image: 'a b'`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.image*' }
+        @{ Case = 'an image in upper case'; Text = "schema: 1`nscriptsTests:`n  image: Alpine`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.image*' }
+        @{ Case = 'a document nested seven levels under its root'; Text = "schema: 1`nruntime: {a: {a: {a: {a: {a: {a: {a: 1}}}}}}}`n"; Message = 'ContainerConfigurationSyntaxInvalid: *' }
+        @{ Case = 'a document nested six levels under its root, for its value only'; Text = "schema: 1`nruntime: {a: {a: {a: {a: {a: {a: 1}}}}}}`n"; Message = 'ContainerConfigurationValueInvalid: *runtime*' }
         @{ Case = 'an image with a short digest'; Text = "schema: 1`nscriptsTests:`n  image: a@sha256:abc`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.image*' }
         @{ Case = 'a machine with a space'; Text = "schema: 1`nmachine: 'a b'`n"; Message = 'ContainerConfigurationValueInvalid: *: machine must be a Podman machine name' }
         @{ Case = 'a machine starting with a dash'; Text = "schema: 1`nmachine: '-x'`n"; Message = 'ContainerConfigurationValueInvalid: *: machine must be a Podman machine name' }
@@ -85,6 +88,12 @@ Describe 'Read-QuietContainerConfigurationFile' {
 
     It 'rejects a file over 64 KiB' {
         { Read-Fixture ("schema: 1`n# " + ('x' * 65536) + "`n") } | Should -Throw -ExpectedMessage 'ContainerConfigurationFileInvalid: *'
+    }
+
+    It 'rejects a file one byte over 64 KiB' {
+        $text = "schema: 1`n# " + ('x' * 65524) + "`n"
+        $text.Length | Should -Be 65537
+        { Read-Fixture $text } | Should -Throw -ExpectedMessage 'ContainerConfigurationFileInvalid: *'
     }
 
     It 'rejects invalid UTF-8' {
@@ -143,6 +152,12 @@ Describe 'Resolve-QuietContainerRuntime' {
         $runtime = Resolve-QuietContainerRuntime -Runtime none -WorkspaceRoot $workspace
         $runtime.Engine | Should -BeNullOrEmpty
         $runtime.Reason | Should -BeExactly 'runtime: none'
+        Should -Invoke Resolve-QuietVirtEngine -ModuleName ContainerConfiguration -Times 0 -Exactly
+    }
+
+    It 'rejects the runtime <Runtime>, which the configuration file would refuse too' -ForEach @(@{ Runtime = 'NONE' }, @{ Runtime = 'Auto' }, @{ Runtime = 'Podman' }) {
+        Mock Resolve-QuietVirtEngine -ModuleName ContainerConfiguration { throw 'not reached' }
+        { Resolve-QuietContainerRuntime -Runtime $Runtime -WorkspaceRoot $workspace } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Resolve-QuietContainerRuntime'
         Should -Invoke Resolve-QuietVirtEngine -ModuleName ContainerConfiguration -Times 0 -Exactly
     }
 

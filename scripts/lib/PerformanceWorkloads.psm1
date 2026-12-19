@@ -54,10 +54,9 @@ function Get-QuietPerformanceNumbers {
     param([AllowNull()][AllowEmptyCollection()][object[]]$Items,[Parameter(Mandatory)][string]$Member,[Parameter(Mandatory)][ref]$Rejected)
     $values=[Collections.Generic.List[double]]::new()
     foreach($item in @($Items)){
-        $present=@(Get-QuietPerformanceMember $item $Member)
-        if(!$present.Count){continue}
-        $raw=$present[0]
-        $numeric=$present.Count -eq 1 -and ($raw -is [double] -or $raw -is [long] -or $raw -is [int] -or $raw -is [decimal] -or $raw -is [single])
+        $raw=Get-QuietPerformanceMember $item $Member
+        if(!@($raw).Count){continue}
+        $numeric=($raw -is [double] -or $raw -is [long] -or $raw -is [int] -or $raw -is [decimal] -or $raw -is [single])
         if(!$numeric -or ![double]::IsFinite([double]$raw)){$Rejected.Value++;continue}
         $values.Add([double]$raw)
     }
@@ -187,7 +186,10 @@ function Get-QuietPerformanceWorkloadCatalog {
                 foreach($sample in @(Get-QuietPerformanceHumanSamples $context 'WarmEngine')){
                     $total=Get-QuietPerformanceNumbers @($sample) 'InvocationMs' $context.Rejected
                     $inner=Get-QuietPerformanceNumbers @($sample) 'ExecutionMs' $context.Rejected
-                    if($total.Count -and $inner.Count){$values.Add($total[0]-$inner[0])}
+                    # Each projection receives exactly one sample and emits at most one measurement.
+                    if($total.Count -and $inner.Count){
+                        $values.Add([Linq.Enumerable]::Single[double]($total)-[Linq.Enumerable]::Single[double]($inner))
+                    }
                 }
                 New-QuietPerformanceGroup -Values $values.ToArray()
             }}
@@ -265,9 +267,9 @@ function Get-QuietPerformanceRuntimeNote {
         [void]$groups[$name].Add([string](Get-QuietPerformanceMember $environment 'RID'))
     }
     if(!$groups.Count){return 'No environment was read, so no comparison is possible.'}
-    $parts=@(foreach($entry in $groups.GetEnumerator()){$entry.Key+' ('+(@($entry.Value) -join ', ')+')'})
-    if($groups.Count -eq 1){return 'All environments use '+$parts[0]+'. They still run on different runners, so a difference between rows is not causal and does not rank operating systems.'}
-    'Environments use different runtimes: '+($parts -join '; ')+'. The rows are not a general operating-system ranking, and a difference between rows on different runners or runtimes is not causal.'
+    $parts=@(foreach($entry in $groups.GetEnumerator()){$entry.Key+' ('+(@($entry.Value) -join ', ')+')'}) -join '; '
+    if($groups.Count -eq 1){return 'All environments use '+$parts+'. They still run on different runners, so a difference between rows is not causal and does not rank operating systems.'}
+    'Environments use different runtimes: '+$parts+'. The rows are not a general operating-system ranking, and a difference between rows on different runners or runtimes is not causal.'
 }
 
 Export-ModuleMember -Function 'Get-QuietPerformanceMember','Get-QuietPerformanceItems','Get-QuietPerformanceNumbers','New-QuietPerformanceGroup','Get-QuietPerformanceHumanSamples','Get-QuietPerformanceVariantGroups','Get-QuietPerformanceWorkloadCatalog','Get-QuietPerformanceWorkloadRows','Get-QuietPerformanceRuntimeNote'

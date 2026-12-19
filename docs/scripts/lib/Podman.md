@@ -12,6 +12,8 @@ chooses the machine the scripts use. Importing it changes nothing.
 [ContainerConfiguration.psm1](ContainerConfiguration.md) reads `Get-QuietPodmanMachine` to point the scripts at the
 configured machine.
 
+`Invoke-QuietPodmanMachinePlan` checks every step before starting the first one. Only the exact `start` and `stop` operations are valid. A different spelling raises `PodmanMachineStepInvalid` before any machine changes. Distribution names, template kinds and configuration text are also case-sensitive.
+
 ```powershell
 Import-Module ./scripts/lib/Podman.psm1 -DisableNameChecking -ErrorAction Stop
 Get-QuietPodmanMachineName -Podman podman              # podman-machine-default, dev

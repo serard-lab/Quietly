@@ -24,8 +24,9 @@ function Get-QuietAgentInstructionFiles {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot)
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
-    $paths=@([IO.Path]::Combine($root,'AGENTS.md'))
-    if(![IO.File]::Exists($paths[0])){throw 'AgentInstructionsRootMissing'}
+    $agents=[IO.Path]::Combine($root,'AGENTS.md')
+    if(![IO.File]::Exists($agents)){throw 'AgentInstructionsRootMissing'}
+    $paths=@($agents)
     $directory=[IO.Path]::Combine($root,'.agents')
     if([IO.Directory]::Exists($directory)){
         $entries=[string[]]@([IO.Directory]::EnumerateFileSystemEntries($directory))
@@ -43,6 +44,7 @@ function Get-QuietAgentInstructionFiles {
         $text=[IO.File]::ReadAllText($path)
         $problems=[Collections.Generic.List[string]]::new()
         if($text.Contains("`r")){$problems.Add('CR characters are not allowed; use LF line endings')}
+        # PSMutant-Equivalent: -cmatch -> -match: the pattern holds no letter, and \w matches both cases either way.
         if($text -cmatch '(?m)^@[\w.~/]'){$problems.Add('@ imports are not allowed; use a Markdown link')}
         $meta=@{}
         $front=[regex]::Match($text,'\A---\n(?<body>(?:[^\n]*\n)*?)---\n').Groups['body'].Value
@@ -112,8 +114,10 @@ function Test-QuietAgentInstructionFiles {
             if(![IO.File]::Exists($target) -and ![IO.Directory]::Exists($target)){$violations.Add($file.Path+': broken link '+$link)}
         }
         foreach($id in $file.Requirements){
+            # PSMutant-Equivalent: -cnotin -> -notin: both lists come from case-sensitive matches of RAC-[A-Z]+-\d{3}, so no identifier holds a lowercase letter.
             if($id -cnotin $explained){$violations.Add($file.Path+': '+$id+' is not explained in .agents/rac.md')}
         }
+        # PSMutant-Equivalent: -ceq -> -eq: every other path starts with .agents/, so none is AGENTS.md in another case.
         if($file.Path -ceq 'AGENTS.md'){continue}
         if($file.Kind -cnotin @('scope','facet','procedure')){$violations.Add($file.Path+': kind must be scope, facet or procedure')}
         if($file.Kind -ceq 'procedure' -and !$file.Steps){$violations.Add($file.Path+': a procedure needs numbered steps')}
@@ -132,6 +136,7 @@ function Test-QuietAgentInstructionFiles {
     }
     foreach($group in $explained|Group-Object -CaseSensitive){
         if($group.Count -gt 1){$violations.Add('.agents/rac.md: '+$group.Name+' is explained more than once')}
+        # PSMutant-Equivalent: -cnotin -> -notin: both lists come from case-sensitive matches of RAC-[A-Z]+-\d{3}, so no identifier holds a lowercase letter.
         if($group.Name -cnotin $cited){$violations.Add('.agents/rac.md: '+$group.Name+' is cited by no other file')}
     }
     if($violations.Count){throw ('AgentInstructionsInvalid: '+($violations -join '; '))}
@@ -156,10 +161,11 @@ function Format-QuietAgentInstructionTable {
         $rows.Add([string[]]@($item.Path,$item.Kind,(@($item.Scopes|ForEach-Object {'`'+$_+'`'}) -join ', '),($item.Facets -join ', '),$item.Lines,$item.Bytes,$item.Tokens,([string][Math]::Ceiling(100*$item.Tokens/$limits.MaxTokens)+'%')))
     }
     $rows.Add([string[]]@('Total','','','',($File|Measure-Object Lines -Sum).Sum,($File|Measure-Object Bytes -Sum).Sum,($File|Measure-Object Tokens -Sum).Sum,''))
-    $widths=@(0..7|ForEach-Object {$column=$_;[int]($rows|ForEach-Object {$_[$column].Length}|Measure-Object -Maximum).Maximum})
-    $rows.Insert(1,[string[]]@(0..7|ForEach-Object {$_ -lt 4 ? '-'*$widths[$_] : '-'*($widths[$_]-1)+':'}))
+    $columns=0..7
+    $widths=@($columns|ForEach-Object {$column=$_;[int]($rows|ForEach-Object {$_[$column].Length}|Measure-Object -Maximum).Maximum})
+    $rows.Insert(1,[string[]]@($columns|ForEach-Object {$_ -lt 4 ? '-'*$widths[$_] : '-'*($widths[$_]-1)+':'}))
     foreach($row in $rows){
-        '| '+(@(0..7|ForEach-Object {$_ -lt 4 ? $row[$_].PadRight($widths[$_]) : $row[$_].PadLeft($widths[$_])}) -join ' | ')+' |'
+        '| '+(@($columns|ForEach-Object {$_ -lt 4 ? $row[$_].PadRight($widths[$_]) : $row[$_].PadLeft($widths[$_])}) -join ' | ')+' |'
     }
 }
 

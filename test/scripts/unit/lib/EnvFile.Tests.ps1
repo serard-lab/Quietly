@@ -10,6 +10,107 @@ BeforeAll {
     }
 }
 
+Describe 'EnvFile exports' {
+    It 'exports its four dotenv commands and keeps its adapters private' {
+        @($envModule.ExportedFunctions.Keys | Sort-Object) | Should -BeExactly @('ConvertFrom-QuietEnvLiteral', 'Get-QuietEnvValue', 'Read-QuietEnvText', 'Set-QuietEnvValue')
+    }
+}
+
+Describe 'Publish-QuietEnvFile' {
+    BeforeAll {
+        # Both adapters are doubles: the mover fails its first $script:failures calls with $script:failure, the wait
+        # records the delay it was asked for. The library sees the named platform, so the policy is judged on every host.
+        $script:publish = {
+            param([string]$Platform = 'Windows')
+            $script:moves = [Collections.Generic.List[string]]::new()
+            $script:delays = [Collections.Generic.List[int]]::new()
+            Invoke-QuietTestAsPlatform -Module $envModule -Platform $Platform -ScriptBlock {
+                & $envModule { Publish-QuietEnvFile -Temporary 'written.tmp' -Path 'settings.env' }
+            }
+        }
+        # A Windows failure as .NET reports it: the facility of Win32 errors over the 16-bit error code.
+        $script:win32Failure = { param([int]$Code) [IO.IOException]::new('fixture', (-2147024896 -bor $Code)) }
+    }
+
+    BeforeEach {
+        Mock Move-QuietEnvTemporary -ModuleName $envModule.Name {
+            $script:moves.Add($Temporary + ' > ' + $Path)
+            if ($script:moves.Count -le $script:failures) { throw $script:failure }
+        }
+        Mock Wait-QuietEnvPublishRetry -ModuleName $envModule.Name { $script:delays.Add($Milliseconds) }
+    }
+
+    It 'moves the temporary file over the path once when nothing holds it' {
+        $script:failures = 0
+        & $script:publish
+        $script:moves | Should -BeExactly @('written.tmp > settings.env')
+        $script:delays | Should -HaveCount 0
+    }
+
+    It 'retries Win32 error <Code> 50 ms apart on Windows' -ForEach @(
+        @{ Code = 5 }
+        @{ Code = 32 }
+        @{ Code = 33 }
+        @{ Code = 1175 }
+    ) {
+        $script:failures = 2
+        $script:failure = & $script:win32Failure $Code
+        & $script:publish
+        $script:moves | Should -HaveCount 3
+        $script:delays | Should -Be @(50, 50)
+    }
+
+    It 'retries the access refusal that .NET raises as UnauthorizedAccessException' {
+        $script:failures = 1
+        $script:failure = [UnauthorizedAccessException]::new('fixture')
+        & $script:publish
+        $script:delays | Should -Be @(50)
+    }
+
+    It 'publishes on the tenth attempt' {
+        $script:failures = 9
+        $script:failure = & $script:win32Failure 32
+        & $script:publish
+        $script:moves | Should -HaveCount 10
+        $script:delays | Should -Be (@(50) * 9)
+    }
+
+    It 'raises the tenth failure after nine waits' {
+        $script:failures = 100
+        $script:failure = & $script:win32Failure 32
+        { & $script:publish } | Should -Throw -ExpectedMessage 'fixture'
+        $script:moves | Should -HaveCount 10
+        $script:delays | Should -Be (@(50) * 9)
+    }
+
+    It 'raises Win32 error <Code> at once: only 5, 32, 33 and 1175 are retried' -ForEach @(
+        @{ Code = 0 }
+        @{ Code = 4 }
+        @{ Code = 6 }
+        @{ Code = 31 }
+        @{ Code = 34 }
+        @{ Code = 1174 }
+        @{ Code = 1176 }
+    ) {
+        $script:failures = 1
+        $script:failure = & $script:win32Failure $Code
+        { & $script:publish } | Should -Throw -ExpectedMessage 'fixture'
+        $script:moves | Should -HaveCount 1
+        $script:delays | Should -HaveCount 0
+    }
+
+    It 'raises a held destination at once on <Platform>' -ForEach @(
+        @{ Platform = 'Linux' }
+        @{ Platform = 'MacOS' }
+    ) {
+        $script:failures = 1
+        $script:failure = & $script:win32Failure 32
+        { & $script:publish $Platform } | Should -Throw -ExpectedMessage 'fixture'
+        $script:moves | Should -HaveCount 1
+        $script:delays | Should -HaveCount 0
+    }
+}
+
 Describe 'Read-QuietEnvText' {
     It 'returns null for an absent file' {
         (& $envModule { param($p) Read-QuietEnvText $p } ([IO.Path]::Combine($TestDrive,'missing.env'))) | Should -BeNullOrEmpty
@@ -82,6 +183,8 @@ Describe 'ConvertFrom-QuietEnvLiteral' {
         @{Reason='trailing content after a closing quote'; Text='"x" y'; Error='EnvValueTrailingContent'}
         @{Reason='an unclosed double quote'; Text='"abc'; Error='EnvValueUnclosedQuote'}
         @{Reason='an unclosed single quote'; Text="'abc"; Error='EnvValueUnclosedQuote'}
+        @{Reason='a double quote closed only by an escaped quote'; Text='"a\"'; Error='EnvValueUnclosedQuote'}
+        @{Reason='a double-quoted value that ends with a backslash'; Text='"a\'; Error='EnvValueUnclosedQuote'}
     ) {
         { & $envModule { param($t) ConvertFrom-QuietEnvLiteral $t } $Text } | Should -Throw "*$Error*"
     }
@@ -139,7 +242,8 @@ Describe 'Set-QuietEnvValue' {
         @([IO.Directory]::GetFiles($TestDrive, ([IO.Path]::GetFileName($path) + '.*.tmp'))).Count | Should -Be 0
     }
 
-    It 'leaves the file mode to the platform on Windows' -Skip:$IsWindows {
+    # A Unix host runs as Windows here: a real Windows host has no Unix file mode to read.
+    It 'leaves the file mode to the platform when the host runs as Windows' -Skip:$IsWindows {
         $path = [IO.Path]::Combine($TestDrive,'windows-'+[guid]::NewGuid().ToString('N')+'.env')
         $null = Invoke-QuietTestAsPlatform -Module $envModule -Platform Windows -ScriptBlock {
             & $envModule { param($p) Set-QuietEnvValue -Path $p -Key 'KEY' -Value 'v' -Confirm:$false } $path
@@ -147,10 +251,17 @@ Describe 'Set-QuietEnvValue' {
         [IO.File]::GetUnixFileMode($path) | Should -Not -Be ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite) -Because 'only a Unix host restricts the file to its owner'
     }
 
-    It 'waits 50 ms between publication attempts' {
+    It 'waits between publication attempts for the duration it is given' {
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        & $envModule { Wait-QuietEnvPublishRetry }
-        $clock.ElapsedMilliseconds | Should -BeGreaterOrEqual 40
+        & $envModule { Wait-QuietEnvPublishRetry -Milliseconds 60 }
+        $clock.ElapsedMilliseconds | Should -BeGreaterOrEqual 45
+    }
+
+    It 'rewrites a value that differs only by case' {
+        $path = & $script:newFile "KEY=`"same`"`n"
+        $result = & $envModule { param($p) Set-QuietEnvValue -Path $p -Key 'KEY' -Value 'SAME' -Confirm:$false } $path
+        $result.Changed | Should -BeTrue
+        [IO.File]::ReadAllText($path) | Should -BeExactly "KEY=`"SAME`"`n"
     }
 
     It 'preserves unrelated lines and consolidates duplicates into the first position' {

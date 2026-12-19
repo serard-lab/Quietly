@@ -81,7 +81,8 @@ function Get-PairedBootstrapInterval {
         [ValidateRange(0.01, 0.9999)][double]$Confidence = 0.95
     )
     $n = $Differences.Length
-    if ($n -eq 0) { throw 'RunStatisticsEmptySample' }
+    # Get-RunQuantile rejects an empty sample (RunStatisticsEmptySample), here before any resampling.
+    $median = Get-RunQuantile $Differences 0.5
     $random = [Random]::new($Seed)
     $buffer = [double[]]::new($n)
     $medians = [double[]]::new($Resamples)
@@ -95,7 +96,7 @@ function Get-PairedBootstrapInterval {
     $alpha = (1 - $Confidence) / 2
     return [pscustomobject]@{
         Pairs      = $n
-        Median     = (Get-RunQuantile $Differences 0.5)
+        Median     = $median
         Low        = Get-SortedQuantile $medians $alpha
         High       = Get-SortedQuantile $medians (1 - $alpha)
         Confidence = $Confidence

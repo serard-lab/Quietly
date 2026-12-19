@@ -35,11 +35,14 @@ function Compare-QuietScriptMutationConfig {
     The current configuration, from Read-QuietScriptMutationConfig.
     #>
     param([string]$Previous,[Parameter(Mandatory)]$Current)
-    if(!$Previous){return}
+    # A missing baseline is an empty text, which parses to nothing: no document.
     try{$before=ConvertFrom-Json -InputObject $Previous -AsHashtable -Depth 10 -ErrorAction Stop}catch{return}
     if($before -isnot [Collections.IDictionary]){return}
     $after=$Current.Document
-    $json={param($Value) if($null -eq $Value){'null'}else{ConvertTo-Json -InputObject $Value -Depth 10 -Compress}}
+    # A value under the root of a document read with 10 nested containers at most holds 9 of them at most.
+    # PSMutant-Equivalent: 10 -> 9: the compared values hold 9 nested containers at most, which a depth of 9 still writes whole.
+    # PSMutant-Equivalent: 10 -> 11: the compared values hold 9 nested containers at most, so a greater depth writes the same text.
+    $json={param($Value) ConvertTo-Json -InputObject $Value -Depth 10 -Compress}
     $perModule=@('_comment','mutate','tests','equivalents','_minutes','_inputs')
     foreach($key in @(@($before.Keys)+@($after.Keys)|Select-Object -Unique)){
         if($key -cin $perModule){continue}
@@ -224,7 +227,7 @@ function Get-QuietScriptMutationBatches {
     Number of batches of the whole catalogue.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object[]]$Catalogue,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Selected,[ValidateRange(1,99)][int]$Count=12)
+    param([Parameter(Mandatory)][object[]]$Catalogue,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Selected,[ValidateRange(1,99)][int]$Count=16)
     $known=[string[]]@($Catalogue.Name)
     foreach($names in @(,$known)+@(,$Selected)){
         if([Collections.Generic.HashSet[string]]::new([string[]]$names,[StringComparer]::Ordinal).Count -ne $names.Count){throw 'ScriptMutationBatchTargetDuplicate'}
@@ -309,9 +312,10 @@ function Resolve-QuietScriptsCiSelection {
     JSON array of worker counts; an empty one leaves the count to the test runner.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Scope,[Parameter(Mandatory)][string]$Tests,[Parameter(Mandatory)][string]$Targets,[ValidateRange(1,99)][int]$MutationBatchCount=12,[string]$Workers='[]')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Scope,[Parameter(Mandatory)][string]$Tests,[Parameter(Mandatory)][string]$Targets,[ValidateRange(1,99)][int]$MutationBatchCount=16,[string]$Workers='[]')
     $ErrorActionPreference='Stop'
     if($Scope -cnotin @('full','scripts')){throw 'ToolingScopeInvalid'}
+    # PSMutant-Equivalent: -ceq -> -eq: the check above admits the two lower-case scopes only.
     if($Scope -ceq 'full' -and ($Tests -cne 'all' -or $Targets -cne 'all')){throw 'ToolingFullScopeSelectsAll'}
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     $testsRoot=[IO.Path]::Combine($root,'test','scripts')

@@ -75,7 +75,10 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     Validates the configuration, prepares the pinned tools, then runs one supervised PSMutant campaign and judges its report.
     .DESCRIPTION
     The run directory receives psmutant.config.json (the configuration of this run), PSMutant's report.json, the judged
-    outcome in result.json and report.md, and the worker logs. PSMutant's sandboxes and the TEMP of every process of the campaign live in <run>/tmp, excluded
+    outcome in result.json and report.md, the worker logs, and mutants.jsonl: the verdict of every mutant, one JSON line
+    each, written as PSMutant reports it. When PSMutant writes no report, because the worker was stopped at its deadline
+    or crashed, result.json and report.md judge those verdicts instead (Get-QuietScriptsMutationJournalOutcome): a
+    partial outcome, which never passes, but keeps the survivors found before the stop. PSMutant's sandboxes and the TEMP of every process of the campaign live in <run>/tmp, excluded
     from Defender on Windows until the campaign ends, then deleted. With a cache, PSMutant runs incrementally: it
     records the key of every file (the file, its tests and the scripts they run) and reuses the verdicts of a file whose
     key did not change. Each selection has its own slot in the cache; its previous report is restored into the run,
@@ -95,7 +98,9 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     .PARAMETER RunDirectory
     New run directory; an existing one is rejected.
     .PARAMETER TimeoutSeconds
-    Wall-clock limit of the mutant loop; the worker gets ten more minutes for the baseline and the report.
+    Wall-clock limit of the mutant loop; the worker gets ten more minutes for the baseline and the report. PSMutant
+    counts its limit from the start of the loop, so a long baseline can let the worker deadline come first: the
+    journaled verdicts are then judged.
     .PARAMETER Offline
     Requires the pinned tools to be cached already.
     .PARAMETER CacheDirectory
@@ -210,7 +215,10 @@ function Invoke-QuietScriptInvokeScriptsMutation {
         $report=$null
         Write-Host 'Mutation report: PSMutant wrote none; the previous report restored from the cache is not judged'
     }
-    $outcome=Get-QuietScriptsMutationOutcome -Report $report -Modules $modules
+    $journalPath=[IO.Path]::Combine($RunDirectory,'mutants.jsonl')
+    $outcome=if($null -eq $report -and [IO.File]::Exists($journalPath)){
+        Get-QuietScriptsMutationJournalOutcome -Journal ([IO.File]::ReadAllLines($journalPath)) -Modules $modules -WorkspaceRoot $WorkspaceRoot
+    }else{Get-QuietScriptsMutationOutcome -Report $report -Modules $modules}
     $markdownPath=[IO.Path]::Combine($RunDirectory,'report.md')
     [IO.File]::WriteAllText($markdownPath,(ConvertTo-QuietScriptsMutationMarkdown -Outcome $outcome -State $state),[Text.UTF8Encoding]::new($false))
     # Only a complete report seeds the next run: a Partial one holds counts without verdicts.
@@ -220,7 +228,7 @@ function Invoke-QuietScriptInvokeScriptsMutation {
         [IO.File]::Copy($reportPath,[IO.Path]::Combine($cache,'report.json'),$true)
         Write-WorkspaceJson ([IO.Path]::Combine($cache,'inputs.json')) $fingerprints
     }
-    foreach($file in $outcome.Files){Write-Host ('Mutation score: {0} {1} mutants={2} killed={3} timeout={4} survived={5}' -f $file.Name,(Format-QuietScriptsMutationScore $file.Score),$file.Total,$file.Killed,$file.TimedOut,$file.Survived)}
+    foreach($file in $outcome.Files){Write-Host ('Mutation score: {0} {1} mutants={2} killed={3} timeout={4} survived={5}' -f $file.Name,(Format-QuietScriptsMutationScore $file.Score -Partial:($null -ne $outcome.Expected)),$file.Total,$file.Killed,$file.TimedOut,$file.Survived)}
     foreach($survivor in $outcome.Survivors){Write-Host ('Survivor: {0}:{1} {2} {3}' -f $survivor.File,$survivor.Line,$survivor.Operator,$survivor.Description)}
     if($outcome.Uncovered){Write-Host "Not covered: $($outcome.Uncovered) mutants on lines that the tests of their module never run"}
     if($outcome.Reused){Write-Host "Reused: $($outcome.Reused) verdicts of files whose key did not change"}
@@ -229,7 +237,7 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     # The judged outcome of the run: what the CI completeness check and the campaign report read.
     $resultPath=[IO.Path]::Combine($RunDirectory,'result.json')
     $result=[ordered]@{SchemaVersion=1;State=$state;Seed=$Seed;Modules=[string[]]@($modules.Name);Passed=$passed}
-    foreach($name in 'Reasons','Score','Total','Killed','Survived','TimedOut','Uncovered','Reused','Files','Survivors'){$result[$name]=$outcome.$name}
+    foreach($name in 'Reasons','Score','Total','Killed','Survived','TimedOut','Uncovered','Reused','Files','Survivors','Expected'){$result[$name]=$outcome.$name}
     Write-WorkspaceJson $resultPath $result
     [pscustomobject][ordered]@{
         State=$state;Passed=$passed;Seed=$Seed;RunDirectory=$RunDirectory;Report=$reportPath;Markdown=$markdownPath;Result=$resultPath
@@ -237,26 +245,49 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     }
 }
 
+function ConvertFrom-QuietScriptsMutationProgress {
+    <#
+    .SYNOPSIS
+    Reads one PSMutant progress line as the verdict of one mutant, or returns nothing for any other line.
+    .DESCRIPTION
+    PSMutant prints a line per finished mutant, in candidate order: "[index/total]", then x for a killed mutant (a
+    timeout included), . for a survivor, ! for a mutant that does not compile or does not load, then the name of the
+    file, the line and the description of the mutation. The record holds Index, Total, Verdict (Killed, Survived or
+    Error), File, Line and Description.
+    .PARAMETER Text
+    One line of PSMutant's output.
+    #>
+    [OutputType([Collections.Specialized.OrderedDictionary])]
+    param([AllowEmptyString()][string]$Text)
+    if($Text -cnotmatch '\A\s*\[(?<index>\d+)/(?<total>\d+)\] (?<mark>[x.!]) (?<file>[^:]+):(?<line>\d+) (?<description>.*)\z'){return}
+    $verdict=switch -CaseSensitive ($Matches.mark){'x'{'Killed'}'.'{'Survived'}default{'Error'}}
+    [ordered]@{Index=[int]$Matches.index;Total=[int]$Matches.total;Verdict=$verdict;File=$Matches.file;Line=[int]$Matches.line;Description=$Matches.description}
+}
+
 function Add-QuietScriptsMutationProgress {
     <#
     .SYNOPSIS
-    Counts one PSMutant progress line into the run status and says whether the line was one.
+    Counts one PSMutant progress line into the run status, journals its verdict and says whether the line was one.
     .DESCRIPTION
-    PSMutant prints a line per finished mutant, in candidate order: "[index/total]", then x for a killed mutant (a
-    timeout included), . for a survivor, ! for a mutant that does not compile or does not load. The mark adds one to
-    Killed, Survived or Errors; total becomes the expected count, and Passed and Failed follow Killed and Survived.
+    The verdict (ConvertFrom-QuietScriptsMutationProgress) adds one to Killed, Survived or Errors; the total becomes
+    the expected count, and Passed and Failed follow Killed and Survived. Its record is appended to the journal as one
+    JSON line, written whole as it comes, so a worker stopped at any moment keeps every verdict before it.
     .PARAMETER Status
     Run status, with a Counters dictionary.
     .PARAMETER Text
     One line of PSMutant's output.
+    .PARAMETER JournalPath
+    The run's mutants.jsonl.
     #>
     [OutputType([bool])]
-    param([Parameter(Mandatory)][Collections.IDictionary]$Status,[AllowEmptyString()][string]$Text)
-    if($Text -cnotmatch '\A\s*\[(?<index>\d+)/(?<total>\d+)\] (?<mark>[x.!]) '){return $false}
-    $name=switch -CaseSensitive ($Matches.mark){'x'{'Killed'}'.'{'Survived'}default{'Errors'}}
+    param([Parameter(Mandatory)][Collections.IDictionary]$Status,[AllowEmptyString()][string]$Text,[Parameter(Mandatory)][string]$JournalPath)
+    $record=ConvertFrom-QuietScriptsMutationProgress -Text $Text
+    if($null -eq $record){return $false}
+    [IO.File]::AppendAllText($JournalPath,(ConvertTo-Json -InputObject $record -Compress)+"`n")
+    $name=@{Killed='Killed';Survived='Survived';Error='Errors'}[$record.Verdict]
     $Status.Counters[$name]=[int]$Status.Counters[$name]+1
     $Status.Passed=[int]$Status.Counters.Killed;$Status.Failed=[int]$Status.Counters.Survived
-    $Status.Expected=[int]$Matches.total;$Status.ExpectedPartial=$false
+    $Status.Expected=$record.Total;$Status.ExpectedPartial=$false
     return $true
 }
 
@@ -270,7 +301,8 @@ function Invoke-QuietScriptsMutationWorker {
     the sandbox; QUIETCLI_WORKSPACE_ROOT keeps the repository for the other files they read. State is Success when
     PSMutant's exit code is 0, Failed otherwise, and Crash when it throws (a refused configuration, a red baseline).
     PSMutant's host lines are written again as they come, and each progress line rewrites status.json with the live
-    Killed, Survived and Errors counters (Add-QuietScriptsMutationProgress), so the monitor follows the campaign.
+    Killed, Survived and Errors counters and appends its verdict to mutants.jsonl (Add-QuietScriptsMutationProgress), so
+    the monitor follows the campaign and a stopped run keeps what it judged.
     .PARAMETER RequestPath
     request.json written by Invoke-QuietScriptInvokeScriptsMutation.
     #>
@@ -279,6 +311,7 @@ function Invoke-QuietScriptsMutationWorker {
     $PSStyle.OutputRendering='PlainText'
     $request=Get-Content -LiteralPath $RequestPath -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
     $statusPath=[IO.Path]::Combine($request.RunDirectory,'status.json');$summaryPath=[IO.Path]::Combine($request.RunDirectory,'summary.json')
+    $journalPath=[IO.Path]::Combine($request.RunDirectory,'mutants.jsonl')
     $status=[ordered]@{
         Project='FrenchExDev2.QuietCli.Scripts.Mutation';Task=('Mutation scripts ('+(@($request.Modules) -join ', ')+')')
         Workspace=$request.WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($request.WorkspaceRoot,'scripts');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
@@ -304,7 +337,7 @@ function Invoke-QuietScriptsMutationWorker {
                 # PowerShell reserves the PS tags: only Write-Host tags a record PSHOST, always with a HostInformationMessage.
                 $message=$_.MessageData.Message
                 Write-Host $message -NoNewline:([bool]$_.MessageData.NoNewLine)
-                if(Add-QuietScriptsMutationProgress -Status $status -Text $message){Write-WorkspaceJson $statusPath $status}
+                if(Add-QuietScriptsMutationProgress -Status $status -Text $message -JournalPath $journalPath){Write-WorkspaceJson $statusPath $status}
             }elseif($_ -is [pscustomobject] -and $_.PSObject.Properties['ExitCode']){$_}
         })|Select-Object -Last 1
         if($null -eq $result){throw 'ScriptMutationNoResult'}
@@ -313,6 +346,7 @@ function Invoke-QuietScriptsMutationWorker {
         $status.Counters=[ordered]@{Killed=[int]$result.Killed;Survived=[int]$result.Survived;Errors=[int]$status.Counters.Errors}
         if($status.ExpectedPartial){$status.Expected=[int]$result.Total;$status.ExpectedPartial=$false}
         $status.State=if([int]$result.ExitCode -eq 0){'Success'}else{'Failed'}
+        # PSMutant-Equivalent: -ceq -> -eq: The preceding expression assigns only the literals Success or Failed to this status.
         if($status.State -ceq 'Failed'){$status.Error=[string]$result.FailureReason}
     }catch{
         $status.State='Crash';$status.Error=$_.Exception.Message

@@ -14,6 +14,50 @@ Describe 'Expandable companion task list' {
 '@
     }
 
+    It 'closes an indented example with a longer, unindented fence' {
+        $body="  ~~~markdown`n$template`n~~~~`n$template"
+        $parsed=Read-QuietPullRequestChecklist $body
+        $parsed.StartLine|Should -Be 8
+        $parsed.EndLine|Should -Be 13
+    }
+
+    It 'requires exact case in delimiters, rows and explicit options' {
+        $upper=$template.Replace('quietcli-ci','QUIETCLI-CI')
+        (Read-QuietPullRequestChecklist $upper).StartLine|Should -Be -1
+        {Read-QuietPullRequestChecklist ($template.Replace('ci:end','ci:END'))}|Should -Throw -ExpectedMessage 'PullRequestCiChecklistInvalidRow'
+        {Read-QuietPullRequestChecklist ($template.Replace('ci:preview','ci:Preview'))}|Should -Throw -ExpectedMessage 'PullRequestCiChecklistInvalidRow'
+        foreach($selection in @(@{Ids=@('MUTATION')},@{Ids=@('mutation','MUTATION')},@{Ids=@('Preview')})){
+            {New-QuietPullRequestBody -Body '' -Template $template -CiOption $selection.Ids}|Should -Throw -ExpectedMessage 'PullRequestCiChecklistUnknownOption'
+        }
+        $rendered=New-QuietPullRequestBody -Body '' -Template "$upper`n$template" -CiOption 'preview'
+        $rendered|Should -BeExactly ($upper+"`n"+$template.Replace('- [ ] Preview','- [x] Preview')+"`n")
+    }
+
+    It 'preserves every line around the original block and the expanded template' {
+        $body="First`nSecond`n$template`nThird`nFourth"
+        $expanded=Expand-QuietPullRequestTemplate -Template $body -Configuration @{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true}}}
+        $expanded.StartsWith("First`nSecond`n<!-- quietcli-ci:begin -->")|Should -BeTrue
+        $expanded.EndsWith("<!-- quietcli-ci:end -->`nThird`nFourth")|Should -BeTrue
+        (New-QuietPullRequestBody -Body $body -Template $template -CiOption preview)|Should -BeExactly ($body.Replace('- [ ] Preview','- [x] Preview')+"`n")
+    }
+
+    It 'reserves the exact target names and renders each shared effect with its link' {
+        $config=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};scripts=@{Name='scripts';Mutation=$false}}}
+        $lines=(Expand-QuietPullRequestTemplate -Template $template -Configuration $config).Split("`n")
+        $url='https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md'
+        ($lines -cmatch 'ci:script-mutation-no-input-cache ')|Should -BeExactly "- [ ] **Scripts** — [Refresh mutation cache]($url#refresh-the-script-mutation-cache) <!-- ci:script-mutation-no-input-cache -->"
+        ($lines -cmatch 'ci:readytorun ')|Should -BeExactly "- [ ] **Core** — [ReadyToRun comparison]($url#readytorun-performance) <!-- ci:readytorun -->"
+        ($lines -cmatch 'ci:preview ')|Should -BeExactly "- [ ] **Core** — [PowerShell Preview]($url#powershell-preview) <!-- ci:preview -->"
+        ($lines -cmatch '\*\*scripts\*\*')|Should -HaveCount 2
+        ($lines -cmatch 'ci:run-profile-mutation-scripts ')|Should -BeNullOrEmpty
+    }
+
+    It 'uses the plural starting with two workers' {
+        Mock Get-QuietPullRequestScriptTestWorkers -ModuleName PullRequestChecklist { 1,2 }
+        $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration @{Companions=@{}}
+        $expanded|Should -MatchExactly '\[Tests, 2 workers\]'
+    }
+
     It 'renders a new companion with a digit in its name and leaves generated items unchecked' {
         $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true};Extra=@{Name='Extra'}}}
         $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
@@ -232,6 +276,8 @@ Describe 'Pull request CI checklist' {
         (Test-QuietPullRequestCiSelection $snapshot $evidence) | Should -BeTrue
         $snapshot.body=New-QuietPullRequestBody -Body 'Description' -Template $template -CiOption preview
         (Test-QuietPullRequestCiSelection $snapshot $evidence) | Should -BeFalse
+        $evidence.Options=@('PREVIEW')
+        (Test-QuietPullRequestCiSelection $snapshot $evidence) | Should -BeFalse
         $evidence.Options=@('preview')
         (Test-QuietPullRequestCiSelection $snapshot $evidence) | Should -BeTrue
     }
@@ -241,7 +287,7 @@ Describe 'Pull request CI checklist' {
         $original=@{Number=7;Head='a'*40;Base='b'*40;Revision='c'*40;Options=@()}
         foreach($field in 'Number','Head','Base','Revision'){
             $evidence=$original.Clone()
-            $evidence[$field]='different'
+            $evidence[$field]=if($field -ceq 'Number'){8}else{$original[$field].ToUpperInvariant()}
             (Test-QuietPullRequestCiSelection $snapshot $evidence) | Should -BeFalse -Because $field
         }
     }
@@ -304,7 +350,7 @@ Describe 'Freshness of the PR CI receipt' {
             if($FilePath -cne 'gh'){throw 'Unexpected executable'}
             if($ArgumentList[1] -ceq 'download'){
                 $headArguments=$ArgumentList[0..7] -join '|'
-                if($headArguments -cne "run|download|123|--repo|example/QuietCli|--name|serard-lab-quietcli-ci-plan-results-attempt-$script:attempt|--dir"){throw 'Unexpected download arguments'}
+                if($headArguments -cne "run|download|$script:runId|--repo|example/QuietCli|--name|serard-lab-quietcli-ci-plan-results-attempt-$script:attempt|--dir"){throw 'Unexpected download arguments'}
                 $script:captureDirectory=$ArgumentList[-1]
                 $receipt=@{
                     Result=@{Ready=$true};RunId='123';RunAttempt=$script:receiptAttempt;Revision=$script:merge
@@ -346,9 +392,42 @@ Describe 'Freshness of the PR CI receipt' {
 
     It 'rejects snapshot field <Key> when it cannot identify the checked revision' -ForEach @(
         @{Key='body';Value=$null},@{Key='number';Value=8},@{Key='head';Value=@{sha='bad'}},@{Key='base';Value=@{sha='bad'}}
+        @{Key='state';Value='OPEN'}
+        @{Key='head';Value=@{sha='A'*40}}
+        @{Key='base';Value=@{sha='B'*40}}
+        @{Key='merge_commit_sha';Value='C'*40}
     ) {
         $script:apiOverride[$Key]=$Value
         {Read-QuietPullRequestCiSnapshot $root 'example/QuietCli' 7} | Should -Throw '*PullRequestCiSnapshotUnavailable*'
+    }
+
+    It 'accepts the first attempt of run one' {
+        $script:attempt=1
+        $script:receiptAttempt=1
+        $script:runId=1
+        $script:receiptOverride.RunId='1'
+        {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Not -Throw
+    }
+
+    It 'rejects a case change in the <Field> supplied by a workflow adapter' -ForEach @(
+        @{Field='run ID';Id='1e3';ReceiptId='1E3';Attempt=2;ReceiptAttempt=2}
+        @{Field='attempt';Id=123;ReceiptId='123';Attempt='2e0';ReceiptAttempt='2E0'}
+    ) {
+        $script:runId=$Id
+        $script:receiptOverride.RunId=$ReceiptId
+        $script:attempt=$Attempt
+        $script:receiptAttempt=$ReceiptAttempt
+        {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Throw '*PullRequestCiReceiptStale*'
+    }
+
+    It 'uses the latest eligible run even when an older run failed' {
+        $script:newerRuns=@(@{id=122;head_sha=$script:head;head_branch='chore/work';event='pull_request';status='completed';conclusion='failure';run_attempt=1;pulls=@(7)})
+        {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Not -Throw
+    }
+
+    It 'ignores only the exact skipped conclusion' {
+        $script:newerRuns=@(@{id=456;head_sha=$script:head;head_branch='chore/work';event='pull_request';status='completed';conclusion='SKIPPED';run_attempt=1;pulls=@(7)})
+        {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Throw '*PullRequestCiLatestRunNotSuccessful*'
     }
 
     It 'accepts exact evidence and rereads the PR' {
@@ -392,6 +471,7 @@ Describe 'Freshness of the PR CI receipt' {
 
     It 'rejects a receipt with invalid <Key> despite a successful workflow run' -ForEach @(
         @{Key='PullRequest';Value=$null},@{Key='Result';Value=@{Ready=$false}},@{Key='RunId';Value='456'}
+        @{Key='Revision';Value='C'*40}
     ) {
         $script:receiptOverride[$Key]=$Value
         {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Throw '*PullRequestCiReceiptStale*'
@@ -430,6 +510,11 @@ Describe 'Freshness of the PR CI receipt' {
     It 'rejects <Field> on a superficially similar successful run' -ForEach @(
         @{Field='runId';Value=0},@{Field='runHead';Value=('d'*40)},@{Field='runBranch';Value='chore/other'},
         @{Field='runEvent';Value='workflow_dispatch'},@{Field='runStatus';Value='in_progress'},@{Field='attempt';Value=0}
+        @{Field='runHead';Value=('A'*40)}
+        @{Field='runBranch';Value='Chore/work'}
+        @{Field='runEvent';Value='PULL_REQUEST'}
+        @{Field='runStatus';Value='COMPLETED'}
+        @{Field='conclusion';Value='SUCCESS'}
     ) {
         Set-Variable -Name $Field -Scope Script -Value $Value
         {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Throw '*PullRequestCiLatestRunNotSuccessful*'
@@ -439,6 +524,8 @@ Describe 'Freshness of the PR CI receipt' {
         $script:runPulls=@()
         $link=@([pscustomobject]@{detailsUrl='https://github.com/example/QuietCli/actions/runs/123/job/1'})
         {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head -CheckRollup $link} | Should -Not -Throw
+        $link[0].detailsUrl='https://github.com/example/quietcli/actions/runs/123/job/1'
+        {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head -CheckRollup $link} | Should -Throw '*PullRequestCiLatestRunNotSuccessful*'
         $link[0].detailsUrl='https://github.com/example/QuietCli/actions/runs/1234/job/1'
         {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head -CheckRollup $link} | Should -Throw '*PullRequestCiLatestRunNotSuccessful*'
         $link[0].detailsUrl='https://example.invalid/?redirect=https://github.com/example/QuietCli/actions/runs/123/job/1'
@@ -450,6 +537,7 @@ Describe 'Freshness of the PR CI receipt' {
 
     It 'checks the requested SHA and rejects draft, mid-download change and oversized evidence' {
         {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 ('x'*40)} | Should -Throw '*PullRequestCiCheckpointChanged*'
+        {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 ('A'*40)} | Should -Throw '*PullRequestCiCheckpointChanged*'
         $script:draft=$true
         {Assert-QuietPullRequestCiEvidence $root 'example/QuietCli' 7 $script:head} | Should -Throw '*PullRequestCiCheckpointChanged*'
         $script:draft=$false

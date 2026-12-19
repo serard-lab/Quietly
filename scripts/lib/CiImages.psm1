@@ -33,11 +33,11 @@ function Get-QuietCiFingerprint {
     foreach($inputPath in $InputPaths) {
       $identity=$inputPath.Replace('\','/')
       $fullPath=[IO.Path]::Combine($WorkspaceRoot,$inputPath)
-      $lockMatch=[regex]::Match($identity,'(?:^|/)core-ci-packages\.(linux-x64|linux-arm64|linux-musl-x64|linux-musl-arm64)\.lock$')
+      $lockMatch=[regex]::Match($identity,'(?:^|/)core-ci-packages\.(?<rid>linux-x64|linux-arm64|linux-musl-x64|linux-musl-arm64)\.lock$')
       if($lockMatch.Success) {
         # The lock contents remain fingerprint inputs; only the generated RID comment and
         # platform-independent line-ending differences are excluded from the content hash.
-        $platform=if($lockMatch.Groups[1].Value.StartsWith('linux-musl-')) {'alpine'}else {'debian'}
+        $platform=if($lockMatch.Groups['rid'].Value.StartsWith('linux-musl-')) {'alpine'}else {'debian'}
         $identity="build/core-ci-packages.$platform.lock"
         $content=[IO.File]::ReadAllText($fullPath)
         $content=[regex]::Replace($content,'(?m)^# RuntimeIdentifier:[^\r\n]*(?:\r?\n|$)','')
@@ -122,8 +122,15 @@ function Get-QuietModuleContainerfile {
     Content-addressed local parent reference, required when a stage inherits CORE_IMAGE.
     #>
   param([Parameter(Mandatory)][ValidateSet('debian','alpine')][string]$Platform,[Parameter(Mandatory)][string]$Objective,[Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Stages,[string]$DefaultCoreImage)
-  $manager=if($Platform -ceq 'debian') {'apt'}else {'apk'}
-  $cacheMount=if($Platform -ceq 'debian') {'--mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,target=/var/lib/apt,sharing=locked'}else {'--mount=type=cache,target=/var/cache/apk,sharing=locked'}
+  if($Platform -ceq 'debian') {
+    $manager='apt'
+    $cacheMount='--mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,target=/var/lib/apt,sharing=locked'
+    $installCommand='rm -f /etc/apt/apt.conf.d/docker-clean && apt-get update && apt-get install -y --no-install-recommends'
+  }elseif($Platform -ceq 'alpine') {
+    $manager='apk'
+    $cacheMount='--mount=type=cache,target=/var/cache/apk,sharing=locked'
+    $installCommand='ln -sf /var/cache/apk /etc/apk/cache && apk update && apk add'
+  }else {throw 'CiContainerfilePlatformInvalid'}
   $stageNames=@($Stages|ForEach-Object {$_.Name})
   if($Stages.Count -eq 0) {throw 'CiContainerfileStagesRequired'}
   $allStageNames=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -139,16 +146,15 @@ function Get-QuietModuleContainerfile {
   $usesCoreImage=$false
   $lines=[Collections.Generic.List[string]]::new()
   [void]$lines.Add("# Objectif : $Objective")
-  for($i=0;$i -lt $Stages.Count;$i++) {
+  foreach($declaration in $Stages) {
     # Stage declarations omit optional members. Normalize locally so callers running under
     # StrictMode receive the same rendering contract without changing their declarations.
     $stageValues=[ordered]@{}
     foreach($member in @('Name','From','Args','Packages','FetchScript','Copy','Run','Env','PathPrefix','WorkDir','Entrypoint')) {
-      $declaration=$Stages[$i]
-      $stageValues[$member]=if($declaration -is [Collections.IDictionary]) {$declaration[$member]}elseif($declaration.PSObject.Properties[$member]) {$declaration.$member}else {$null}
+      $stageValues[$member]=if($declaration -is [Collections.IDictionary]) {$declaration[$member]}else {$declaration.PSObject.Properties[$member]?.Value}
     }
     $stage=[pscustomobject]$stageValues
-    if($i -gt 0) {[void]$lines.Add('')}
+    if($priorStageNames.Count) {[void]$lines.Add('')}
     if($stage.From) {
       if($allStageNames.Contains([string]$stage.From) -and !$priorStageNames.Contains([string]$stage.From)) {
         throw "CiContainerfileForwardStageReference: $($stage.Name) -> $($stage.From)"
@@ -158,7 +164,7 @@ function Get-QuietModuleContainerfile {
     [void]$lines.Add("FROM $from AS $($stage.Name)")
     foreach($argument in @($stage.Args)) {if($argument) {[void]$lines.Add("ARG $argument")}}
     if($stage.Packages) {
-      $install=if($Platform -ceq 'debian') {"rm -f /etc/apt/apt.conf.d/docker-clean && apt-get update && apt-get install -y --no-install-recommends $($stage.Packages)"}else {"ln -sf /var/cache/apk /etc/apk/cache && apk update && apk add $($stage.Packages)"}
+      $install="$installCommand $($stage.Packages)"
       [void]$lines.Add("# The $manager cache mount is local to Podman's build storage; it speeds up a repeated local build but")
       [void]$lines.Add('# is never part of the resulting image layer and is never published or trusted as an input.')
       [void]$lines.Add("RUN $cacheMount \")
@@ -170,8 +176,13 @@ function Get-QuietModuleContainerfile {
     }
     foreach($copy in @($stage.Copy)) {
       if(!$copy) {continue}
-      $copyStage=if($copy -is [Collections.IDictionary]) {$copy['Stage']}elseif($copy.PSObject.Properties['Stage']) {$copy.Stage}else {$null}
-      $copySpec=if($copy -is [Collections.IDictionary]) {$copy['Spec']}elseif($copy.PSObject.Properties['Spec']) {$copy.Spec}else {$null}
+      if($copy -is [Collections.IDictionary]) {
+        $copyStage=$copy['Stage']
+        $copySpec=$copy['Spec']
+      }else {
+        $copyStage=$copy.PSObject.Properties['Stage']?.Value
+        $copySpec=$copy.PSObject.Properties['Spec']?.Value
+      }
       if(!$copyStage -or !$copySpec) {throw 'CiContainerfileCopyDeclarationInvalid'}
       if($allStageNames.Contains([string]$copyStage) -and !$priorStageNames.Contains([string]$copyStage)) {
         throw "CiContainerfileForwardCopyReference: $($stage.Name) -> $copyStage"
@@ -263,9 +274,8 @@ function Get-QuietCiVerifiedImage {
     }
   }
   if($inspection.Outcome -ne 'Success') {throw 'CiImageInspectionFailed'}
-  $items=@($observed.Json.ToString()|ConvertFrom-Json)
-  if($items.Count -ne 1) {throw 'CiImageIdentityMismatch'}
-  $info=$items[0]
+  $info=$observed.Json.ToString()|ConvertFrom-Json
+  if(@($info).Count -ne 1) {throw 'CiImageIdentityMismatch'}
   $expected=if($Plan.Architecture -eq 'x64') {'amd64'}else {'arm64'}
   $labels=if($info.PSObject.Properties['Labels']) {$info.Labels}else {$info.Config.Labels}
   if($info.Id -cnotmatch '\A(?:sha256:)?[a-f0-9]{64}\z' -or $info.Architecture -cne $expected -or $info.Os -cne 'linux' -or $labels.'org.frenchexdev.quietcli2.inputs' -cne $Plan.Fingerprint -or $labels.'org.opencontainers.image.source' -cne $Plan.Source) {throw 'CiImageIdentityMismatch'}
@@ -325,7 +335,9 @@ function Get-QuietCiRegistryDigest {
     try {
       if([int]$response.StatusCode -in @(401,403,404)) {return $null}
       if(!$response.IsSuccessStatusCode) {throw ('CiRegistryManifestHttpStatus: '+[int]$response.StatusCode)}
-      $digest=($response.Headers.GetValues('Docker-Content-Digest') -join '')
+      $headers=@($response.Headers.GetValues('Docker-Content-Digest'))
+      if($headers.Count -ne 1) {throw 'CiRegistryDigestInvalid'}
+      $digest=[Linq.Enumerable]::Single[string]([string[]]$headers)
       if($digest -cnotmatch '^sha256:[a-f0-9]{64}$') {throw 'CiRegistryDigestInvalid'}
       if($IncludeConfiguration) {
         $arch=if($Plan.Architecture -eq 'x64') {'amd64'}else {'arm64'}
@@ -336,9 +348,13 @@ function Get-QuietCiRegistryDigest {
         [void]$seen.Add($digest)
         while($manifest['mediaType'] -cin $indexTypes) {
           if($seen.Count -gt 4) {throw 'CiRegistryIndexDepthExceeded'}
-          $regexMatches=@($manifest['manifests']|Where-Object {$_ -is [Collections.IDictionary] -and $_['platform'] -is [Collections.IDictionary] -and $_['platform']['os'] -ceq 'linux' -and $_['platform']['architecture'] -ceq $arch -and $_['mediaType'] -cin ($indexTypes+$manifestTypes)})
-          if($regexMatches.Count -ne 1) {throw 'CiRegistryPlatformManifestAmbiguousOrMissing'}
-          $selected=$regexMatches[0];$selectedDigest=$selected['digest']
+          $selected=$manifest['manifests']|Where-Object {
+            $_ -is [Collections.IDictionary] -and $_['platform'] -is [Collections.IDictionary] -and
+              $_['platform']['os'] -ceq 'linux' -and $_['platform']['architecture'] -ceq $arch -and
+              $_['mediaType'] -cin ($indexTypes+$manifestTypes)
+          }
+          if(@($selected).Count -ne 1) {throw 'CiRegistryPlatformManifestAmbiguousOrMissing'}
+          $selectedDigest=$selected['digest']
           if($selectedDigest -cnotmatch '^sha256:[a-f0-9]{64}$' -or !$seen.Add($selectedDigest)) {throw 'CiRegistryPlatformManifestDigestInvalid'}
           $child=$client.GetAsync('https://ghcr.io/v2/'+$Plan.RegistryPath+'/manifests/'+$selectedDigest,[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
           try {
@@ -369,8 +385,18 @@ function New-QuietCiRegistryHttpClient {
     #>
   $client=[Net.Http.HttpClient]::new()
   $client.Timeout=[TimeSpan]::FromSeconds(45)
-  $client.MaxResponseContentBufferSize=1MB
+  $client.MaxResponseContentBufferSize=Get-QuietCiRegistryDocumentLimit
   $client
+}
+function Get-QuietCiRegistryDocumentLimit {
+  <#
+  .SYNOPSIS
+  Gives the common byte limit for registry downloads and previously buffered documents.
+  #>
+  [CmdletBinding()]
+  [OutputType([int])]
+  param()
+  1MB
 }
 function Read-QuietCiRegistryDocument {
     <#
@@ -384,9 +410,11 @@ function Read-QuietCiRegistryDocument {
     Configuration blobs do not declare a manifest schema version.
     #>
   param([Net.Http.HttpResponseMessage]$Response,[string]$Digest,[switch]$Configuration)
-  [void]$Response.Content.LoadIntoBufferAsync(1MB).GetAwaiter().GetResult()
+  $limit=Get-QuietCiRegistryDocumentLimit
+  [void]$Response.Content.LoadIntoBufferAsync($limit).GetAwaiter().GetResult()
   $bytes=$Response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
-  if($bytes.Length -gt 1MB -or ('sha256:'+([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))).ToLowerInvariant()) -cne $Digest) {throw 'CiRegistryDocumentIdentityInvalid'}
+  if($bytes.Length -gt $limit -or ('sha256:'+([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))).ToLowerInvariant()) -cne $Digest) {throw 'CiRegistryDocumentIdentityInvalid'}
+  # PSMutant-Equivalent: $false -> $true: GetString decodes bytes only. The preamble setting applies when writing text.
   $document=[Text.UTF8Encoding]::new($false,$true).GetString($bytes)|ConvertFrom-Json -AsHashtable -Depth 32
   if($document -isnot [Collections.IDictionary] -or (!$Configuration -and $document['schemaVersion'] -ne 2)) {throw 'CiRegistryDocumentInvalid'}
   return $document
@@ -410,8 +438,7 @@ function ConvertTo-QuietCiRegistryDiagnostic {
   }
   $Text=[regex]::Replace($Text,'(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)','[REDACTED]')
   $Text=[regex]::Replace($Text,'\x1B\[[0-?]*[ -/]*[@-~]','') -replace '[\x00-\x1F\x7F]',' '
-  if($Text.Length -gt 2048) {$Text=$Text.Substring(0,2048)}
-  return $Text
+  return $Text.Substring(0,[Math]::Min($Text.Length,2048))
 }
 function Get-QuietCiBuildCacheOptions {
     <#
@@ -549,7 +576,14 @@ function Invoke-QuietCiImageBuild {
   $podmanHostInfo=Invoke-CiProcess -FilePath $ContainerRuntime -ArgumentList @('info','--format','json') -TimeoutSeconds 20 -State $podmanHostState -OnOutput {param($e,$s)if($e.Stream -eq 'stdout') {[void]$s.Json.Append($e.Text)}}
   if($podmanHostInfo.Outcome -ne 'Success') {throw 'PodmanHostInfoUnavailable'}
   $hostInfo=$podmanHostState.Json.ToString()|ConvertFrom-Json
-  $podmanHost=if($ContainerRuntime -eq 'podman') {$hostInfo.Host}else {[pscustomobject]@{Os=$hostInfo.OSType;Arch=$(switch($hostInfo.Architecture) {x86_64{'amd64'} aarch64{'arm64'} default{$hostInfo.Architecture}})}}
+  if($ContainerRuntime -eq 'podman') {
+    $podmanHost=$hostInfo.Host
+  }else {
+    $architecture=$hostInfo.Architecture
+    if($architecture -ceq 'x86_64') {$architecture='amd64'}
+    elseif($architecture -ceq 'aarch64') {$architecture='arm64'}
+    $podmanHost=[pscustomobject]@{Os=$hostInfo.OSType;Arch=$architecture}
+  }
   $podmanExpectedArch=if($Plan.Architecture -eq 'x64') {'amd64'}else {'arm64'}
   $podmanNativeArch=($podmanHost.Arch -ceq $podmanExpectedArch)
   if($podmanHost.Os -cne 'linux') {throw 'NativeLinuxImageBuildRequired'}
@@ -629,7 +663,7 @@ function Invoke-QuietCiImageBuild {
         $contextState=@{Lines=[Collections.Generic.List[string]]::new()}
         $contextResult=Invoke-CiProcess -FilePath $ContainerRuntime -ArgumentList @('context','show') -TimeoutSeconds 20 -State $contextState -OnOutput {param($processEvent,$state)if($processEvent.Stream -ceq 'stdout') {$state.Lines.Add($processEvent.Text)}}
         if($contextResult.Outcome -cne 'Success' -or $contextState.Lines.Count -ne 1) {throw 'CiDockerContextUnavailable'}
-        $context=$contextState.Lines[0].Trim()
+        $context=[Linq.Enumerable]::Single[string]($contextState.Lines).Trim()
       }
       $command=@(Get-QuietCiBuildCommand -ContainerRuntime $ContainerRuntime -Cached:([bool]$buildCache) -DockerContext $context)
       $arguments=$command+$buildOptions+$platform+@('--label',('org.opencontainers.image.source='+$Plan.Source),'--label',('org.frenchexdev.quietcli2.inputs='+$Plan.Fingerprint),'-f',$dockerfilePath,'-t',$tag)
@@ -654,7 +688,7 @@ function Invoke-QuietCiImageBuild {
       if(!$token) {throw 'CiRegistryCredentialMissing'}
       $digestFile=[IO.Path]::Combine($directory,'registry.digest')
       if($ContainerRuntime -eq 'podman') {
-        $null=Invoke-WorkspaceNative podman (@('push')+$auth+@('--digestfile',$digestFile,$tag,'docker://'+$tag)) $WorkspaceRoot -TimeoutSeconds 600 -LogPath $logPath
+        $null=Invoke-WorkspaceNative podman (@('push')+$auth+@('--digestfile',$digestFile,$tag,"docker://$tag")) $WorkspaceRoot -TimeoutSeconds 600 -LogPath $logPath
         $digest=(Get-Content $digestFile -Encoding utf8 -Raw).Trim()
       }else {
         $env:DOCKER_CONFIG=$authDirectory
@@ -663,7 +697,7 @@ function Invoke-QuietCiImageBuild {
       }
       if($digest -cnotmatch '^sha256:[a-f0-9]{64}$') {throw 'CiImagePushReceiptInvalid'}
     }
-    if(!$dockerfilePath) {$dockerfilePath=if($Plan.PSObject.Properties.Match('Dockerfile').Count) {$Plan.Dockerfile}else {$null}}
+    if(!$dockerfilePath) {$dockerfilePath=$Plan.PSObject.Properties['Dockerfile']?.Value}
     $receipt=[pscustomobject]@{Image=$info.Id;RuntimeIdentifier=$Plan.Rid;Fingerprint=$Plan.Fingerprint;Base=$Plan.Base;Registry=$tag;RegistryDigest=$digest;CacheHit=$cacheHit;Published=([bool]$PublishCache -and !$cacheHit);RunnerArchitecture=[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString();Dockerfile=$dockerfilePath;LogPath=$logPath}
     Write-WorkspaceJson ([IO.Path]::Combine($directory,'image.json')) $receipt
     Write-Host ('CI image selection: '+($receipt|Select-Object Image,RuntimeIdentifier,Fingerprint,RegistryDigest,CacheHit,Published|ConvertTo-Json -Compress))

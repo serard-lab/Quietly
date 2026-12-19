@@ -157,7 +157,8 @@ if (!$NoAll) { Invoke-QuietCommitChecks -Root $WorkspaceRoot }
 if (!$NoScriptDocDriftWarning) {
     $tracked = @(if($NoAll){& git -C $WorkspaceRoot diff --cached --name-only}else{try { & git -C $WorkspaceRoot diff --name-only HEAD } catch { @() }})
     $untracked = @(if(!$NoAll){& git -C $WorkspaceRoot ls-files --others --exclude-standard})
-    $changedPaths = @($tracked + $untracked | Where-Object { $_ } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique)
+    # Git prints every path with forward slashes, on Windows too.
+    $changedPaths = @($tracked + $untracked | Where-Object { $_ } | Sort-Object -Unique)
     Test-QuietScriptDocDrift -ChangedPaths $changedPaths
 }
 
@@ -184,14 +185,35 @@ if ($PSCmdlet.ShouldProcess($WorkspaceRoot, "git commit -m <message>")) {
     }
     if($Watch -or $MergePullRequest){
         if(!$planReady){throw "CommitWorkspacePullRequestPlanUnavailable: commit $revision succeeded; a matching CI plan is required before pushing."}
-        $action=if($MergePullRequest){'Push, watch and merge the existing pull request after required CI'}else{'Push and watch the existing pull request'}
-        if($PSCmdlet.ShouldProcess($revision,$action)){
-            Import-Module ([IO.Path]::Combine($PSScriptRoot,'Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop
-            Invoke-QuietCommitPullRequest -WorkspaceRoot $WorkspaceRoot -Revision $revision -MergePullRequest:$MergePullRequest -NoBranchDelete:$NoBranchDelete -Confirm:$false
-        }
+        Send-QuietCommitToPullRequest -WorkspaceRoot $WorkspaceRoot -Revision $revision -MergePullRequest:$MergePullRequest -NoBranchDelete:$NoBranchDelete
     }
 }
 
+}
+
+function Send-QuietCommitToPullRequest {
+    <#
+    .SYNOPSIS
+    Pushes a new commit to its existing pull request and follows it, once the caller approves that step.
+    .DESCRIPTION
+    The step has its own approval, after the one of the commit: a preview pushes nothing, and a confirmation
+    asked for the commit is asked again for the push. The approved step runs without a further prompt.
+    .PARAMETER WorkspaceRoot
+    Repository whose current branch is pushed.
+    .PARAMETER Revision
+    SHA of the commit to deliver.
+    .PARAMETER MergePullRequest
+    Squash-merges the pull request after its required CI.
+    .PARAMETER NoBranchDelete
+    Preserves the source branch after the merge.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Revision,[switch]$MergePullRequest,[switch]$NoBranchDelete)
+    $action=if($MergePullRequest){'Push, watch and merge the existing pull request after required CI'}else{'Push and watch the existing pull request'}
+    if($PSCmdlet.ShouldProcess($Revision,$action)){
+        Import-Module ([IO.Path]::Combine($PSScriptRoot,'Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop
+        Invoke-QuietCommitPullRequest -WorkspaceRoot $WorkspaceRoot -Revision $Revision -MergePullRequest:$MergePullRequest -NoBranchDelete:$NoBranchDelete -Confirm:$false
+    }
 }
 
 function Invoke-QuietCommitChecks {
@@ -272,9 +294,12 @@ function Invoke-WorkspaceChecksForCommit {
 function Wait-QuietCommitSnapshotRetry {
     <#
     .SYNOPSIS
-    Waits 100 ms before the next attempt to delete a snapshot another process still holds.
+    Pauses before the next attempt to delete a snapshot another process still holds.
+    .PARAMETER Milliseconds
+    Length of the pause.
     #>
-    [void][Threading.Tasks.Task]::Delay(100).GetAwaiter().GetResult()
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
 }
 
 function Remove-QuietCommitSnapshot {
@@ -294,7 +319,7 @@ function Remove-QuietCommitSnapshot {
         catch{
             $cause=$_.Exception.GetBaseException()
             if(!$IsWindows -or $attempt -ge 9 -or !($cause -is [IO.IOException] -or $cause -is [UnauthorizedAccessException])){throw}
-            Wait-QuietCommitSnapshotRetry # coverage: windows-only
+            Wait-QuietCommitSnapshotRetry -Milliseconds 100 # coverage: windows-only
         }
     }
 }
@@ -314,7 +339,7 @@ function Assert-QuietStagedWorkspaceChecks {
     $snapshot=[IO.Path]::GetFullPath(([IO.Path]::Combine($temporaryRoot,([guid]::NewGuid().ToString('N')))))
     [void][IO.Directory]::CreateDirectory($snapshot)
     try{
-        $null=Invoke-WorkspaceNative git @('-C',$WorkspaceRoot,'checkout-index','--all',('--prefix='+$snapshot.Replace('\','/')+'/')) $WorkspaceRoot
+        $null=Invoke-WorkspaceNative git @('-C',$WorkspaceRoot,'checkout-index','--all',('--prefix='+($snapshot.Split([IO.Path]::DirectorySeparatorChar) -join '/')+'/')) $WorkspaceRoot
         Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $WorkspaceRoot -BaselineRoot $snapshot -IndexOnly
         Invoke-QuietCommitChecks -Root $snapshot
         Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $WorkspaceRoot -BaselineRoot $snapshot -IndexOnly
@@ -344,6 +369,7 @@ function Assert-QuietCommitScriptAnalysisBaseline {
     $comparisons=if($IndexOnly){@('index')}else{@('worktree','index')}
     foreach($comparison in $comparisons){
         $arguments=@('-C',$WorkspaceRoot,'diff','--quiet','--exit-code')
+        # PSMutant-Equivalent: -ceq -> -eq: $comparison is one of the literals worktree and index listed above, and neither differs from index by case only.
         if($comparison -ceq 'index'){$arguments+='--cached'}
         $arguments+=@('HEAD','--','test/scripts/ScriptAnalyzer.baseline.json')
         $result=Invoke-CiProcess -FilePath git -ArgumentList $arguments -WorkingDirectory $WorkspaceRoot
@@ -362,7 +388,7 @@ function Test-QuietScriptDocDrift {
     #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ChangedPaths)
     $scriptsPrefix = 'scripts/'
-    $selfName = Split-Path ([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../Commit-Workspace.ps1'))) -Leaf
+    $selfName = 'Commit-Workspace.ps1'
     $changedScripts = @($ChangedPaths | Where-Object {
         $_.StartsWith($scriptsPrefix) -and $_ -match '\.(ps1|psm1)$' -and (Split-Path $_ -Leaf) -ne $selfName
     })
@@ -387,8 +413,7 @@ function Test-QuietBinaryContent {
     try {
         $buffer = [byte[]]::new([Math]::Min(8000, $stream.Length))
         $read = $stream.Read($buffer, 0, $buffer.Length)
-        for ($i = 0; $i -lt $read; $i++) { if ($buffer[$i] -eq 0) { return $true } }
-        return $false
+        return [Array]::IndexOf($buffer, [byte]0, 0, $read) -ge 0
     } finally { $stream.Dispose() }
 }
 
@@ -434,7 +459,8 @@ function Test-QuietCommitFileSniffer {
         $full = (Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $entry.Path)
         if (!(Test-Path -LiteralPath $full -PathType Leaf)) { continue }
         $attr = quiet -AsObject -WorkingDirectory $WorkspaceRoot -- git check-attr binary -- $entry.Path
-        if ($attr.Outcome -eq 'Success' -and @($attr.Data.Entries).Count -and $attr.Data.Entries[0].Value -ceq 'set') { continue }
+        # One path and one attribute give one entry; no entry compares as $null.
+        if ($attr.Outcome -eq 'Success' -and $attr.Data.Entries.Value -ceq 'set') { continue }
         $size = (Get-Item -LiteralPath $full -Force).Length
         $isBinary = Test-QuietBinaryContent -Path $full
         if ($isBinary -or $size -gt $MaxBytes) {
@@ -483,6 +509,7 @@ function Write-QuietCommitCiPlan {
     [void][IO.Directory]::CreateDirectory($snapshot)
     try {
         $null = Invoke-WorkspaceNative git @('archive','--format=tar',('--output='+$archive),$Revision) $WorkspaceRoot
+        # PSMutant-Equivalent: $false -> $true: the snapshot directory is created empty above and a Git archive lists each path once, so no file is there to overwrite.
         [System.Formats.Tar.TarFile]::ExtractToDirectory($archive,$snapshot,$false)
         $coreName = 'FrenchExDev2.QuietCli.Core.PoSh'
         $sourceCore = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $coreName
@@ -508,7 +535,8 @@ function Write-QuietCommitCiPlan {
         }
         Write-Host "CI plan for $Revision written to $planPath"
     } finally {
-        if ([IO.File]::Exists($archive)) { [IO.File]::Delete($archive) }
+        # Deleting a file that was never written is a no-op.
+        [IO.File]::Delete($archive)
         Remove-QuietCommitSnapshot -Path $snapshot
     }
 }

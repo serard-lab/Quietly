@@ -11,13 +11,24 @@ function ConvertFrom-RunColdSample {
     #>
     param([AllowNull()][AllowEmptyCollection()][object[]]$Fields)
     if ($null -eq $Fields -or $Fields.Count -ne 3) { throw 'ColdSampleInvalid' }
-    $values = [double[]]::new(3)
-    for ($index = 0; $index -lt 3; $index++) {
-        $value = 0.0
-        if (-not [double]::TryParse([string]$Fields[$index], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or -not [double]::IsFinite($value) -or $value -lt 0) { throw 'ColdSampleInvalid' }
-        $values[$index] = $value
+    $values = foreach ($field in $Fields) {
+        # TryParse always writes the value; NaN, were it kept, would be refused as not finite.
+        $value = [double]::NaN
+        if (-not [double]::TryParse([string]$field, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or -not [double]::IsFinite($value) -or $value -lt 0) { throw 'ColdSampleInvalid' }
+        $value
     }
     return [pscustomobject]@{ Import = $values[0]; First = $values[1]; Second = $values[2] }
+}
+function Get-RunModuleFiles {
+    <#
+    .SYNOPSIS
+    Lists every file under a directory, at any depth.
+    .PARAMETER Root
+    Directory to walk.
+    #>
+    param([Parameter(Mandatory)][string]$Root)
+    # PSMutant-Equivalent: '*' -> '': .NET reads an empty search pattern as *, so both list every file.
+    [IO.Directory]::EnumerateFiles($Root, '*', [IO.SearchOption]::AllDirectories)
 }
 function Get-RunModuleFootprintBytes {
     <#
@@ -32,9 +43,8 @@ function Get-RunModuleFootprintBytes {
     #>
     param([Parameter(Mandatory)][string]$ManifestPath)
     $root = Split-Path -Parent ([IO.Path]::GetFullPath($ManifestPath))
-    $files = [IO.Directory]::EnumerateFiles($root, '*', [IO.SearchOption]::AllDirectories)
     $total = 0L
-    foreach ($file in $files) { $total += [IO.FileInfo]::new($file).Length }
+    foreach ($file in Get-RunModuleFiles -Root $root) { $total += [IO.FileInfo]::new($file).Length }
     return $total
 }
 
@@ -64,7 +74,7 @@ function Get-RunModuleHostedPathBytes {
     }else{$hosted=[IO.Path]::Combine($root,$(if($ClrMajor -ge 11){'lib/engine'}else{'lib/inprocess'}))}
     if (-not (Test-Path -LiteralPath $hosted -PathType Container)) { throw "RunModuleHostedPathMissing: $hosted" }
     $total = 0L
-    foreach ($file in [IO.Directory]::EnumerateFiles($hosted, '*', [IO.SearchOption]::AllDirectories)) {
+    foreach ($file in Get-RunModuleFiles -Root $hosted) {
         if([IO.Path]::GetRelativePath($hosted,$file) -cmatch '^(win|linux|linux-musl)-(x64|arm64)[\\/]'){continue}
         $total += [IO.FileInfo]::new($file).Length
     }

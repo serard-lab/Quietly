@@ -19,7 +19,7 @@ function Get-QuietNextPreviewNumber {
         $tag=($record -split "`t")[-1] -creplace '\Arefs/tags/',''
         $match=[regex]::Match($tag,$expression,[Text.RegularExpressions.RegexOptions]::CultureInvariant)
         if(!$match.Success){continue}
-        $number=0L
+        $number=[long]::MinValue
         if(![long]::TryParse($match.Groups[1].Value,[ref]$number) -or $number -ge [int]::MaxValue){throw 'ReleasePreviewNumberOverflow'}
         $maximum=[Math]::Max($maximum,$number)
     }
@@ -37,46 +37,51 @@ function Get-QuietReleaseManifestText {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$Version)
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern names no letter outside its two-case classes, and [semver] below refuses the only non-ASCII letters a caseless class adds.
     if($Version -cnotmatch '\A((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-([A-Za-z][A-Za-z0-9-]*))?\z'){throw 'ReleaseVersionInvalid'}
     $base=$Matches[1];$suffix=if($Matches.ContainsKey(2)){$Matches[2]}else{''}
     try{$null=[semver]$Version}catch{throw 'ReleaseVersionInvalid'}
     $tokens=$null;$errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
-    if($errors.Count -or $ast.EndBlock.Statements.Count -ne 1 -or
-        $ast.EndBlock.Statements[0] -isnot [Management.Automation.Language.PipelineAst] -or
-        $ast.EndBlock.Statements[0].PipelineElements.Count -ne 1){throw 'ReleaseManifestInvalid'}
-    $root=$ast.EndBlock.Statements[0].PipelineElements[0].Expression
-    if($root -isnot [Management.Automation.Language.HashtableAst]){throw 'ReleaseManifestInvalid'}
+    # A manifest is one statement of one element: the pipeline gives several of either as an array, which is neither.
+    $statement=$ast.EndBlock.Statements|Write-Output
+    if($errors.Count -or $statement -isnot [Management.Automation.Language.PipelineAst]){throw 'ReleaseManifestInvalid'}
+    $element=$statement.PipelineElements|Write-Output
+    if($element -isnot [Management.Automation.Language.CommandExpressionAst] -or $element.Expression -isnot [Management.Automation.Language.HashtableAst]){throw 'ReleaseManifestInvalid'}
+    $root=$element.Expression
     try{$manifest=$root.SafeGetValue()}catch{throw 'ReleaseManifestMustBeLiteral'}
-    $versionPair=@($root.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'ModuleVersion'})
-    $privatePair=@($root.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'PrivateData'})
-    if($versionPair.Count -ne 1){throw 'ReleaseManifestPublicationMetadataRequired'}
+    # The parser refuses a key written twice in any case, and SafeGetValue a value that is not one literal expression:
+    # each key below names at most one pair, whose value holds one element.
+    $versionPair=$root.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'ModuleVersion'}
+    $privatePair=$root.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'PrivateData'}
+    if(!$versionPair){throw 'ReleaseManifestPublicationMetadataRequired'}
     $edits=[Collections.Generic.List[object]]::new()
+    # PSMutant-Equivalent: -cne -> -ne: the base version holds digits and dots only, which have no case.
     if([string]$manifest.ModuleVersion -cne $base){
-        $extent=$versionPair[0].Item2.Extent
+        $extent=$versionPair.Item2.Extent
         $edits.Add(@{Start=$extent.StartOffset;End=$extent.EndOffset;Value="'$base'"})
     }
-    if(!$privatePair.Count){
+    if(!$privatePair){
         if($suffix){
             $position=$root.Extent.StartOffset+2
             $edits.Add(@{Start=$position;End=$position;Value="PrivateData=@{PSData=@{Prerelease='$suffix'}};"})
         }
     }else{
-        $private=$privatePair[0].Item2.PipelineElements[0].Expression
+        $private=$privatePair.Item2.PipelineElements.Expression
         if($private -isnot [Management.Automation.Language.HashtableAst]){throw 'ReleaseManifestPublicationMetadataRequired'}
-        $psDataPair=@($private.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'PSData'})
-        if(!$psDataPair.Count){
+        $psDataPair=$private.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'PSData'}
+        if(!$psDataPair){
             if($suffix){
                 $position=$private.Extent.StartOffset+2
                 $edits.Add(@{Start=$position;End=$position;Value="PSData=@{Prerelease='$suffix'};"})
             }
         }else{
-            $psData=$psDataPair[0].Item2.PipelineElements[0].Expression
+            $psData=$psDataPair.Item2.PipelineElements.Expression
             if($psData -isnot [Management.Automation.Language.HashtableAst]){throw 'ReleaseManifestPublicationMetadataRequired'}
-            $labelPair=@($psData.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'Prerelease'})
-            if($labelPair.Count){
+            $labelPair=$psData.KeyValuePairs|Where-Object {$_.Item1.Value -ieq 'Prerelease'}
+            if($labelPair){
                 if([string]$manifest.PrivateData.PSData.Prerelease -cne $suffix){
-                    $extent=$labelPair[0].Item2.Extent
+                    $extent=$labelPair.Item2.Extent
                     $edits.Add(@{Start=$extent.StartOffset;End=$extent.EndOffset;Value="'$suffix'"})
                 }
             }elseif($suffix){
@@ -105,16 +110,17 @@ function Assert-QuietReleaseTagSet {
     $revision=$null
     foreach($name in $selected){
         if($name -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*/v[0-9][0-9A-Za-z.-]*\z'){throw ('ReleaseTagNameInvalid: '+$name)}
-        $refs=@((& $GitCommand @('for-each-ref','--format=%(refname)%09%(objecttype)',('refs/tags/'+$name))).Lines|Where-Object {($_ -split "`t")[0] -ceq ('refs/tags/'+$name)})
-        if(!$refs.Count){throw ('ReleaseTagMissingLocally: '+$name)}
-        if(($refs[0] -split "`t")[-1] -cne 'tag'){throw ('ReleaseTagNotAnnotated: '+$name)}
+        # The pattern also lists the refs under a directory of that name: only the ref of that exact name is the tag.
+        $ref=(& $GitCommand @('for-each-ref','--format=%(refname)%09%(objecttype)',('refs/tags/'+$name))).Lines|Where-Object {($_ -split "`t")[0] -ceq ('refs/tags/'+$name)}
+        if(!$ref){throw ('ReleaseTagMissingLocally: '+$name)}
+        if(($ref -split "`t")[-1] -cne 'tag'){throw ('ReleaseTagNotAnnotated: '+$name)}
         $commit=(& $GitCommand @('rev-parse','--verify',('refs/tags/'+$name+'^{commit}'))).Value
         if($null -eq $revision){$revision=$commit}elseif($commit -cne $revision){throw ('ReleaseTagRevisionMismatch: '+$name)}
         $annotation=(& $GitCommand @('for-each-ref','--format=%(contents)',('refs/tags/'+$name))).Lines -join "`n"
-        $records=@([regex]::Matches($annotation,'(?m)^QuietCli-Release-Batch: (.+)$'))
-        if($records.Count -gt 1){throw ('ReleaseTagBatchMismatch: '+$name)}
-        if($records.Count){
-            $batch=$records[0].Groups[1].Value|ConvertFrom-Json
+        $record=[regex]::Match($annotation,'(?m)^QuietCli-Release-Batch: (.+)$')
+        if($record.NextMatch().Success){throw ('ReleaseTagBatchMismatch: '+$name)}
+        if($record.Success){
+            $batch=$record.Groups[1].Value|ConvertFrom-Json
             $members=@($batch.Tags|ForEach-Object {[string]$_}|Sort-Object -CaseSensitive)
             $expected=@($selected|Sort-Object -CaseSensitive)
             if($batch.Revision -cne $revision -or ($members -join "`n") -cne ($expected -join "`n")){throw ('ReleaseTagBatchMismatch: '+$name)}
@@ -221,8 +227,9 @@ function Get-QuietModuleReleaseSelection {
         [Nullable[int]]$Preview,[switch]$PreviewSpecified,[switch]$NextPreview,[switch]$NoCommit,[string[]]$KnownTags=@())
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
     $targets=@(Select-QuietGalleryReleaseTargets $WorkspaceRoot -Module $Module)
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern names no letter outside its two-case classes, and [semver] below refuses the only non-ASCII letters a caseless class adds.
     if($Version -cnotmatch '\A((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-([A-Za-z][A-Za-z0-9-]*))?\z'){throw 'ReleaseVersionInvalid'}
-    $base=$Matches[1];$hasSuffix=$Matches.ContainsKey(2)
+    $hasSuffix=$Matches.ContainsKey(2)
     try{$null=[semver]$Version}catch{throw 'ReleaseVersionInvalid'}
     if(($NextPreview -or $PreviewSpecified) -and $hasSuffix){throw 'ReleasePreviewVersionConflict'}
     if($null -ne $Preview -and $Preview -lt 1){throw 'ReleasePreviewNumberInvalid'}
@@ -232,8 +239,9 @@ function Get-QuietModuleReleaseSelection {
     foreach($target in $targets){
         $number=$null;$selectedVersion=$Version
         if($NextPreview -or $PreviewSpecified){
-            $number=if($null -ne $Preview){[int]$Preview}else{Get-QuietNextPreviewNumber -Module $target.Module -Version $base -Tags $known}
-            $selectedVersion=$base+'-preview'+$number
+            # A preview request carries no suffix: Version is the base version.
+            $number=if($null -ne $Preview){[int]$Preview}else{Get-QuietNextPreviewNumber -Module $target.Module -Version $Version -Tags $known}
+            $selectedVersion=$Version+'-preview'+$number
         }
         $tag=$target.Module+'/v'+$selectedVersion
         if($tag -cin $known){throw ('ReleaseTagAlreadyExists: '+$tag)}
@@ -299,17 +307,18 @@ function Invoke-QuietModuleRelease {
     $selection=@{WorkspaceRoot=$WorkspaceRoot;Module=$Module;Version=$Version;Preview=$Preview;PreviewSpecified=$PreviewSpecified;NextPreview=$NextPreview;NoCommit=$NoCommit;KnownTags=(@($local)+@($remoteTags))}
     $releases=@(Get-QuietModuleReleaseSelection @selection)
     $changed=@($releases|Where-Object VersionChanged)
-    $mode=if(!$NoCommit -and $changed.Count){'Commit'}else{'Tag'}
-    if($mode -ceq 'Commit' -and ($branch -ceq 'HEAD' -or $branch -ceq $DeliveryBranch)){throw ('ReleaseCommitRequiresWorkBranch: create a fix/*, feature/* or release/* branch (Invoke-QuietRelease.ps1 creates one); '+$DeliveryBranch+' only receives pull requests.')}
+    $commitEdits=!$NoCommit -and $changed.Count
+    $mode=if($commitEdits){'Commit'}else{'Tag'}
+    if($commitEdits -and ($branch -ceq 'HEAD' -or $branch -ceq $DeliveryBranch)){throw ('ReleaseCommitRequiresWorkBranch: create a fix/*, feature/* or release/* branch (Invoke-QuietRelease.ps1 creates one); '+$DeliveryBranch+' only receives pull requests.')}
     $result=[pscustomobject]@{Mode=$mode;Revision=$revision;Branch=$branch;Remote=$Remote;DeliveryBranch=$DeliveryBranch;RemoteChecked=$remoteChecked;Committed=$false;Created=@();DeliveryChecked=$false;Pushed=$false;TagPushState='NotRequested';Releases=@($releases|Select-Object Module,Component,Version,Preview,Tag,VersionChanged);Receipt=$null}
     $description=($result.Releases|ForEach-Object {$_.Tag}) -join ', '
-    $action=if($mode -ceq 'Commit'){'Commit version edits for '+$description+' on '+$branch+'; tags follow the merge into '+$DeliveryBranch}else{'Tag '+$description+'; push='+(!$NoPush)}
+    $action=if($commitEdits){'Commit version edits for '+$description+' on '+$branch+'; tags follow the merge into '+$DeliveryBranch}else{'Tag '+$description+'; push='+(!$NoPush)}
     if(!$PSCmdlet.ShouldProcess(($WorkspaceRoot+' @ '+$revision),$action)){return $result}
     $reportDirectory=[IO.Path]::Combine($WorkspaceRoot,('artifacts/releases/'+[guid]::NewGuid().ToString('N')))
     [void][IO.Directory]::CreateDirectory($reportDirectory)
     $result.Receipt=[IO.Path]::Combine($reportDirectory,'release.json')
     try{
-        if($mode -ceq 'Commit'){
+        if($commitEdits){
             foreach($release in $changed){
                 if((Read-QuietReleaseManifest $release.ManifestPath) -cne $release.OriginalText){throw 'ReleaseManifestChangedDuringPlanning'}
                 [IO.File]::WriteAllText($release.ManifestPath,$release.UpdatedText,[Text.UTF8Encoding]::new($false))
@@ -346,11 +355,15 @@ function Invoke-QuietModuleRelease {
         }
         $result
     }catch{
+        # PSMutant-Equivalent: -ceq -> -eq: the state is one of three names this function writes, and no other is Pending in another case.
         if($result.TagPushState -ceq 'Pending'){$result.TagPushState='Unknown'}
         $_.Exception.Data['ReleaseReceipt']=$result.Receipt
         Write-Warning ('Release stopped; retained local changes/tags and receipt: '+$result.Receipt)
         throw
     }finally{
+        # The receipt nests three levels: the result, its releases and their values.
+        # PSMutant-Equivalent: 8 -> 7: the receipt nests three levels only, which any depth from three writes whole.
+        # PSMutant-Equivalent: 8 -> 9: the receipt nests three levels only, which any depth from three writes whole.
         $json=ConvertTo-QuietLfText ($result|ConvertTo-Json -Depth 8)
         [IO.File]::WriteAllText($result.Receipt,$json+"`n",[Text.UTF8Encoding]::new($false))
     }

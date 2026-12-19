@@ -29,6 +29,8 @@ Export-EditorExtensionManifest -Cli $cli -Path ./extensions.json -ShouldApply { 
 
 ## Dependencies
 
+On Windows, the private `Resolve-DevelopmentEditorWindowsCli` checks for the CLI beside the executable, then consults the channel wrapper. Without a usable wrapper, it requires a single versioned CLI.
+
 - Dot-sources `../Ci.Process.ps1` (line 3) for `Invoke-CiProcess`.
 - Shells out to the real `code`/`code-insiders`/`Code.exe`/`Code - Insiders.exe` binary (and its `cli.js` on Windows) for `--list-extensions --show-versions`, `--version`, `--install-extension` (`Invoke-DevelopmentEditorCli`, lines 53–77).
 - Reads `<RegistryRoot>/.vscode(-insiders)/extensions/extensions.json` (the editor's own internal registry; `RegistryRoot` defaults to `$HOME`) to recover each extension's pre-release preference (line 151).

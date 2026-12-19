@@ -174,6 +174,18 @@ Describe 'Resolve-QuietScriptsTestPath' {
         {Resolve-QuietScriptsTestPath -Path ([IO.Path]::Combine($sibling,'s.Tests.ps1')) -TestsRoot $root}|Should -Throw -ExpectedMessage 'ScriptsTestPathInvalid: outside-root'
     }
 
+    It 'checks forbidden characters at the first and later positions on every host' {
+        foreach($selector in '<invalid','a<b'){
+            {& $library {param($Path) Assert-QuietScriptsTestPathCharacters -Path $Path -InvalidCharacters @('<','>')} $selector}|Should -Throw -ExpectedMessage 'ScriptsTestPathInvalid: invalid-character'
+        }
+    }
+
+    It 'uses the host case rule for path containment without accessing the path' {
+        $probe={& $library {param($Base) Test-QuietScriptsPathWithin -Path ([IO.Path]::Combine($Base.ToUpperInvariant(),'file')) -Root $Base} $root}
+        Invoke-QuietTestAsPlatform -Module $library -Platform Windows -ScriptBlock $probe|Should -BeTrue
+        Invoke-QuietTestAsPlatform -Module $library -Platform Linux -ScriptBlock $probe|Should -BeFalse
+    }
+
     It 'rejects a character the platform forbids in paths' {
         $forbidden=@([IO.Path]::GetInvalidPathChars()|Where-Object {![char]::IsControl($_)})
         if($forbidden.Count -eq 0){Set-ItResult -Skipped -Because 'every invalid path character is a control character here';return}
@@ -272,6 +284,17 @@ Describe 'Get-QuietScriptsCoverageTargets' {
 }
 
 Describe 'ConvertTo-QuietScriptsCoverageCommands' {
+    It 'parses the exclusions once per library across executed and missed commands' {
+        $file=[IO.Path]::Combine($TestDrive,'sample.psm1')
+        $command=@{File=$file;StartLine=1;StartColumn=1;EndLine=1;EndColumn=2}
+        $value=@{CodeCoverage=@{CommandsExecuted=@($command);CommandsMissed=@($command)}}
+        Mock Get-QuietScriptsCoverageExclusions -ModuleName ScriptsTests {,[int[]]@()}
+        $null=Invoke-QuietTestAsPlatform -Module $library -Platform Linux -ScriptBlock {
+            ConvertTo-QuietScriptsCoverageCommands -Result $value -ScriptsRoot $TestDrive
+        }
+        Should -Invoke Get-QuietScriptsCoverageExclusions -ModuleName ScriptsTests -Exactly -Times 1
+    }
+
     It 'names each analyzed command by its library and its extent, executed or missed' {
         $scripts = [IO.Path]::Combine($TestDrive, 'scripts')
         $command = { param([string]$Name, [int]$Line) [pscustomobject]@{ File = [IO.Path]::Combine($scripts, 'lib', $Name); StartLine = $Line; StartColumn = 5; EndLine = $Line + 1; EndColumn = 9 } }
@@ -376,6 +399,13 @@ Describe 'Protect-QuietScriptsTestResult' {
         $record={param($message,$stack)[pscustomobject]@{DisplayErrorMessage=$message;DisplayStackTrace=$stack}}
     }
 
+    It 'counts a case-only correction returned by the text sanitizer' {
+        $test=[pscustomobject]@{ExpandedPath='sample';ErrorRecord=@()}
+        Mock ConvertTo-QuietScriptsXmlText -ModuleName ScriptsTests {'Sample'}
+        Protect-QuietScriptsTestResult -Result @{Tests=@($test);Containers=@()}|Should -Be 1
+        $test.ExpandedPath|Should -BeExactly 'Sample'
+    }
+
     It 'cleans test paths and the messages and stack traces of tests and containers, and counts the changes' {
         $testError=& $record ("`e[31mtest failed`e[0m") ('at'+[char]0)
         $containerError=& $record ('setup'+[char]7) 'clean'
@@ -412,6 +442,19 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
         $plan=[pscustomobject]@{Kind='Unit';Partial=$false;Files=@('a')}
         $result={param($passed,$failed,$skipped,$blocks=0,$containers=0,$outcome='Passed')[pscustomobject]@{PassedCount=$passed;FailedCount=$failed;SkippedCount=$skipped;NotRunCount=0;FailedBlocksCount=$blocks;FailedContainersCount=$containers;Result=$outcome;Tests=@()}}
     }
+    It 'keeps one passed, one failed or one skipped test from cancelling another count' {
+        foreach($pair in @(@(1,1,0),@(1,0,1))){
+            $value=& $result $pair[0] $pair[1] $pair[2]
+            (ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Incomplete|Should -BeFalse
+        }
+    }
+
+    It 'collects failure details only for the exact Failed state' {
+        $value=& $result 1 0 0
+        $value.Tests=@(@{Name='sample';Result='failed';ErrorRecord=@('ignored')})
+        (ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures|Should -BeNullOrEmpty
+    }
+
     It 'reports a green run as Success' {
         $report=ConvertTo-QuietScriptsTestReport -Result (& $result 3 0 1) -Plan $plan -Seed 7
         $report.State|Should -BeExactly 'Success'
@@ -522,6 +565,7 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
     It 'reads coverage <Percent> against 80 as met=<Met> incomplete=<Incomplete>' -ForEach @(
         @{Percent=80;Met=$true;Incomplete=$false;Shown=80}
         @{Percent='80.004';Met=$true;Incomplete=$false;Shown=80}
+        @{Percent='80.126';Met=$true;Incomplete=$false;Shown=80.13}
         @{Percent=79.999;Met=$false;Incomplete=$false;Shown=80}
         @{Percent=$true;Met=$false;Incomplete=$true;Shown=$null}
         @{Percent='x';Met=$false;Incomplete=$true;Shown=$null}
@@ -699,6 +743,11 @@ Describe 'Scripts test status transitions' {
         $crash.ProcessId|Should -Be 1
         $crash.FinishedUtc|Should -Match '^\d{4}-\d{2}-\d{2}T'
     }
+    It 'requires exact case at both ends of a status transition' {
+        {Update-QuietScriptsTestStatus -Status @{State='running'} -ErrorMessage 'boom'}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
+        {Update-QuietScriptsTestStatus -Status @{State='Running'} -Report @{State='success'}}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
+    }
+
     It 'rejects a non-terminal report state' {
         {Update-QuietScriptsTestStatus -Status (New-QuietScriptsTestStatus -WorkspaceRoot $TestDrive -Plan $plan -ProcessId 1) -Report ([ordered]@{State='Running'})}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
     }

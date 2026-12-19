@@ -26,6 +26,23 @@ Describe 'ConvertTo-CiArgument' {
 }
 
 Describe 'Initialize-CiConsoleEncoding' {
+    It 'honours each user profile unless the host explicitly disables it' {
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'sample-profile.ps1')) ''
+        $missing=[IO.Path]::Combine($TestDrive,'missing-profile.ps1')
+        $test={param($Info,[string[]]$Arguments)
+            & $ciProcessModule {param($Data,$Line) Test-CiConsoleEncodingRequired -ProfileInfo $Data -CommandLine $Line} $Info $Arguments
+        }
+        & $test $null @('pwsh')|Should -BeTrue
+        & $test @{CurrentUserAllHosts=$missing;CurrentUserCurrentHost=$missing} @('pwsh')|Should -BeTrue
+        foreach($key in 'CurrentUserAllHosts','CurrentUserCurrentHost'){
+            $info=@{CurrentUserAllHosts=$missing;CurrentUserCurrentHost=$missing}
+            $info[$key]=$path
+            & $test $info @('pwsh','-File','file.ps1')|Should -BeFalse
+            & $test $info @('pwsh','-NoProfile')|Should -BeTrue
+            & $test $info @('pwsh','-nop')|Should -BeTrue
+        }
+    }
+
     It 'switches a profile-less session from another code page to UTF-8 without BOM' {
         $modulePath=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'lib','Ci.Process.psm1').Replace("'","''")
         $command="[Console]::OutputEncoding=[Text.Encoding]::ASCII; Import-Module '$modulePath' -DisableNameChecking -ErrorAction Stop; Initialize-CiConsoleEncoding; [Console]::OutputEncoding.WebName; [Console]::OutputEncoding.GetPreamble().Length"
@@ -39,8 +56,23 @@ Describe 'Start-CiProcess' {
     It 'does not start a process when ShouldProcess declines the operation' {
         $application=[Environment]::ProcessPath
         Mock -ModuleName $ciProcessModule.Name Start-CiProcessInstance { throw 'ShouldProcessWasBypassed' }
-        $null = Start-CiProcess -FilePath $application -WhatIf
+        $transcript=[IO.Path]::Combine($TestDrive,'ci-launch-preview.txt')
+        $null=Start-Transcript -LiteralPath $transcript
+        try{$null=Start-CiProcess -FilePath $application -WhatIf}finally{$null=Stop-Transcript}
+        [IO.File]::ReadAllText($transcript)|Should -BeLike '*Start owned process with inherited output streams*'
         Should -Invoke Start-CiProcessInstance -Exactly -Times 0 -ModuleName $ciProcessModule.Name
+    }
+
+    It 'keeps the first application found and retains empty arguments without shell parsing' {
+        $doubles=@{'Get-Command'={ [pscustomobject]@{Source='first'};[pscustomobject]@{Source='second'} }}
+        $start=Use-QuietTestFunctionDouble -Module $ciProcessModule -Doubles $doubles -Action {
+            & $ciProcessModule { New-CiProcessStartInfo -FilePath tool -ArgumentList @('','a b','a"b') -WorkingDirectory 'directory' }
+        }
+        $start.FileName|Should -BeExactly 'first'
+        $start.ArgumentList|Should -BeExactly @('','a b','a"b')
+        $start.WorkingDirectory|Should -BeExactly 'directory'
+        $start.UseShellExecute|Should -BeFalse
+        $start.CreateNoWindow|Should -BeTrue
     }
 
     It 'starts the requested application with its exact argument vector' {
@@ -86,6 +118,16 @@ Describe 'Start-CiProcess' {
 }
 
 Describe 'Stop-CiProcessTree' {
+    It 'requests termination of the owned tree' {
+        $child=[Diagnostics.Process]::new()
+        try{
+            $child|Add-Member -NotePropertyName EntireTree -NotePropertyValue $null
+            $child|Add-Member -MemberType ScriptMethod -Name Kill -Force -Value {param([bool]$Tree) $this.EntireTree=$Tree}
+            & $ciProcessModule {param($Child) Stop-CiProcessTree -Process $Child} $child
+            $child.EntireTree|Should -BeTrue
+        }finally{$child.Dispose()}
+    }
+
     It 'reports a process it cannot kill only as verbose output' {
         $verbose = & $ciProcessModule { Stop-CiProcessTree -Process ([Diagnostics.Process]::new()) -Verbose 4>&1 }
         @($verbose) | Should -HaveCount 1
@@ -100,6 +142,98 @@ Describe 'Invoke-DisposeCiProcessInstance' {
         $disposed.GetValue($process) | Should -BeFalse
         & $ciProcessModule { param($Value) Invoke-DisposeCiProcessInstance -Process $Value } $process
         $disposed.GetValue($process) | Should -BeTrue
+    }
+}
+
+Describe 'Owned CI process streams' {
+    BeforeEach {
+        $script:child=[pscustomobject]@{
+            StartInfo=$null
+            StandardInput=[IO.StringWriter]::new()
+            StandardOutput=[IO.StringReader]::new('')
+            StandardError=[IO.StringReader]::new('')
+            ExitCode=0
+            HasExited=$true
+            Stops=0
+            Disposed=$false
+            Started=$true
+            WaitTask=[Threading.Tasks.Task]::CompletedTask
+        }
+        $script:child|Add-Member -MemberType ScriptMethod -Name WaitForExitAsync -Value { $this.WaitTask }
+        $script:records=[Collections.Generic.List[object]]::new()
+        $script:invokeChild={
+            param([hashtable]$Extra=@{})
+            $doubles=@{
+                'New-CiProcessInstance'={ $script:child }
+                'Start-CiProcessInstance'={ $script:child.Started }
+                'Stop-CiProcessTree'={ $script:child.Stops++ }
+                'Invoke-DisposeCiProcessInstance'={ $script:child.Disposed=$true }
+            }
+            Use-QuietTestFunctionDouble -Module $ciProcessModule -Doubles $doubles -Action {
+                Invoke-CiProcess -FilePath ([Environment]::ProcessPath) -OnOutput {param($Record,$State) $State.Add($Record)} -State $script:records @Extra
+            }
+        }
+    }
+
+    It 'uses the expected stream capacities and timeouts' {
+        $limits=& $ciProcessModule {Get-CiProcessStreamLimits}
+        $limits.BufferChars|Should -Be 4096
+        $limits.InputTimeout.TotalSeconds|Should -Be 5
+        $limits.ExitTimeout.TotalSeconds|Should -Be 3
+    }
+
+    It 'sends exactly 16 KiB as UTF-8 without a BOM and keeps it outside the result' {
+        $payload='é'*8192
+        $result=& $script:invokeChild @{InputText=$payload}
+        $script:child.StartInfo.RedirectStandardInput|Should -BeTrue
+        $script:child.StartInfo.StandardInputEncoding.WebName|Should -BeExactly 'utf-8'
+        $script:child.StartInfo.StandardInputEncoding.GetPreamble().Length|Should -Be 0
+        $script:child.StandardInput.ToString()|Should -BeExactly $payload
+        ($result|ConvertTo-Json)|Should -Not -BeLike '*éééé*'
+        $result.Outcome|Should -BeExactly 'Success'
+        $result.ExitCode|Should -Be 0
+        $script:child.Stops|Should -Be 0
+        $script:child.Disposed|Should -BeTrue
+    }
+
+    It 'reports a nonzero exit and forwards both final records, including a record spanning buffers' {
+        $script:child.ExitCode=23
+        $script:child.StandardOutput=[IO.StringReader]::new(("first"+[char]13+[char]10+[char]10+('a'*8193)))
+        $script:child.StandardError=[IO.StringReader]::new('last error')
+        $result=& $script:invokeChild
+        $result.Outcome|Should -BeExactly 'Failed'
+        $result.ExitCode|Should -Be 23
+        $script:child.StartInfo.RedirectStandardInput|Should -BeFalse
+        $script:child.StartInfo.StandardInputEncoding|Should -BeNullOrEmpty
+        ($script:records|Where-Object Stream -CEQ stdout).Text|Should -BeExactly @('first','',('a'*8193))
+        ($script:records|Where-Object Stream -CEQ stderr).Text|Should -BeExactly 'last error'
+    }
+
+    It 'accepts records exactly at the limit with and without a final newline' {
+        $script:child.StandardOutput=[IO.StringReader]::new(('a'*1024)+[char]10+('b'*1024))
+        $null=& $script:invokeChild @{MaxRecordChars=1024}
+        $script:records.Text|Should -BeExactly @(('a'*1024),('b'*1024))
+    }
+
+    It 'disposes an unstarted process without attempting termination' {
+        $script:child.Started=$false
+        $script:child.HasExited=$false
+        {& $script:invokeChild}|Should -Throw -ExpectedMessage 'CiProcessStartFailed'
+        $script:child.Stops|Should -Be 0
+        $script:child.Disposed|Should -BeTrue
+    }
+
+    It 'preserves a stream timeout when the child outlives the exit grace period' {
+        $blocked=[pscustomobject]@{Pending=[Threading.Tasks.Task]::Delay(3000)}
+        $blocked|Add-Member -MemberType ScriptMethod -Name ReadAsync -Value { $this.Pending }
+        $script:child.StandardOutput=$blocked
+        $script:child.HasExited=$false
+        $script:child.WaitTask=[Threading.Tasks.Task]::FromException([TimeoutException]::new())
+        $result=& $script:invokeChild @{TimeoutSeconds=1}
+        $result.Outcome|Should -BeExactly 'Timeout'
+        $result.ExitCode|Should -Be -1
+        $script:child.Stops|Should -Be 2
+        $script:child.Disposed|Should -BeTrue
     }
 }
 

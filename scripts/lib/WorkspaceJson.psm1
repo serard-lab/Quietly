@@ -3,9 +3,24 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameC
 function Wait-QuietWorkspaceJsonRetry {
     <#
     .SYNOPSIS
-    Waits 20 ms before the next attempt to replace a locked destination.
+    Waits before the next attempt to replace a locked destination.
+    .PARAMETER Milliseconds
+    Duration of the wait.
     #>
-    [void][Threading.Tasks.Task]::Delay(20).GetAwaiter().GetResult() # coverage: windows-only
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
+}
+function Move-QuietWorkspaceJsonTemporary {
+    <#
+    .SYNOPSIS
+    Moves the written temporary file over the destination in one step, replacing an existing file.
+    .PARAMETER Source
+    Complete temporary file in the destination directory.
+    .PARAMETER Destination
+    Full destination path.
+    #>
+    param([Parameter(Mandatory)][string]$Source,[Parameter(Mandatory)][string]$Destination)
+    [IO.File]::Move($Source,$Destination,$true)
 }
 function Write-WorkspaceJson {
     <#
@@ -23,11 +38,14 @@ Publishes UTF-8 JSON atomically, creating missing destination directories for re
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path))
     try{
         [void][IO.File]::WriteAllTextAsync($temporary,$json,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        for($attempt=0;$attempt -le 5;$attempt++){ # coverage: windows-only
-            try{[IO.File]::Move($temporary,$Path,$true);break}catch{
+        # On Windows a reader can hold the destination for a moment: an access refusal (5), a sharing violation (32) or
+        # a lock violation (33) on an existing destination is retried five times, 20 ms apart. The sixth failure, and
+        # any other one, is raised from the catch.
+        for($attempt=0;$attempt -le 5;$attempt++){
+            try{Move-QuietWorkspaceJsonTemporary -Source $temporary -Destination $Path;break}catch{
                 $code=$_.Exception.GetBaseException().HResult -band 65535
-                if(!$IsWindows -or $attempt -eq 5 -or $code -notin @(5,32,33) -or ![IO.File]::Exists($Path)){throw} # coverage: windows-only
-                Wait-QuietWorkspaceJsonRetry # coverage: windows-only
+                if(!$IsWindows -or $attempt -eq 5 -or $code -notin @(5,32,33) -or ![IO.File]::Exists($Path)){throw}
+                Wait-QuietWorkspaceJsonRetry -Milliseconds 20
             }
         }
     # File.Delete of an absent file returns without error, so the moved temporary needs no existence check.

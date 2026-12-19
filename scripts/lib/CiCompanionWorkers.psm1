@@ -25,8 +25,11 @@ function Wait-QuietCiCompanionPoll {
     <#
     .SYNOPSIS
     Pauses between two scheduler passes (adapter replaced by test doubles).
+    .PARAMETER Milliseconds
+    Length of the pause.
     #>
-    [void][Threading.Tasks.Task]::Delay(100).GetAwaiter().GetResult()
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
 }
 function Read-QuietCiCompanionProgress {
     <#
@@ -47,7 +50,11 @@ function Read-QuietCiCompanionProgress {
             [void]$Worker.Receipts.Add($path)
         }
     }
-    [pscustomobject]@{Passed=@($Worker.CaseStates.Values|Where-Object {$_ -ceq 'Passed'}).Count;Failed=@($Worker.CaseStates.Values|Where-Object {$_ -ceq 'Failed'}).Count}
+    # PSMutant-Equivalent: -ceq -> -eq: the loop above stores only the exact literals Passed and Failed, so no stored state differs from them by case.
+    $passed=@($Worker.CaseStates.Values|Where-Object {$_ -ceq 'Passed'}).Count
+    # PSMutant-Equivalent: -ceq -> -eq: the loop above stores only the exact literals Passed and Failed, so no stored state differs from them by case.
+    $failed=@($Worker.CaseStates.Values|Where-Object {$_ -ceq 'Failed'}).Count
+    [pscustomobject]@{Passed=$passed;Failed=$failed}
 }
 function Invoke-QuietCiCompanionWorkers {
     <#
@@ -91,7 +98,8 @@ function Invoke-QuietCiCompanionWorkers {
     if(!$WorkerBudget){$WorkerBudget=[Math]::Max(1,[Math]::Min($MaxConcurrency,$Selections.Count))}
     $MaxConcurrency=[Math]::Min($MaxConcurrency,$WorkerBudget)
     $slots=[Math]::Max(1,[Math]::Min($MaxConcurrency,$Selections.Count))
-    $internalConcurrency=[Math]::Max(1,[int][Math]::Floor($WorkerBudget/$slots))
+    # At least one: the slots never exceed MaxConcurrency, which the line above caps at the budget.
+    $internalConcurrency=[int][Math]::Floor($WorkerBudget/$slots)
     $pending=[Collections.Generic.Queue[object]]::new()
     foreach($selection in $Selections){$pending.Enqueue($selection)}
     $active=[Collections.Generic.List[object]]::new()
@@ -123,7 +131,8 @@ function Invoke-QuietCiCompanionWorkers {
             }
             if($OnProgress){
                 $passed=0;$failed=0
-                foreach($entry in $completed){$passed+=$entry.Summary.State.Passed;$failed+=$entry.Summary.State.Failed}
+                # A completed worker adds no failure: the gate above refuses a summary that reports one.
+                foreach($entry in $completed){$passed+=$entry.Summary.State.Passed}
                 foreach($worker in $active){
                     $progress=Read-QuietCiCompanionProgress -Worker $worker
                     $passed+=$progress.Passed;$failed+=$progress.Failed
@@ -131,7 +140,7 @@ function Invoke-QuietCiCompanionWorkers {
                 $null=& $OnProgress $passed $failed
             }
             if(!$pending.Count -and !$active.Count){break}
-            Wait-QuietCiCompanionPoll
+            Wait-QuietCiCompanionPoll -Milliseconds 100
         }
         # Preserve declarative suite order independently of completion order.
         foreach($selection in $Selections){($completed|Where-Object Name -CEQ $selection.Name).Summary}

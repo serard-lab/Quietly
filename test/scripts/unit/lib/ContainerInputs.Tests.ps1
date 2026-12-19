@@ -33,7 +33,9 @@ Describe 'Copy-QuietContainerInputs' {
                 # Private holds no restore assets on every platform; .git is hidden from directory listings off Windows.
                 'src/Core/src/Module/Module.psm1', 'src/Core/src/Module/.git/HEAD', 'src/Core/src/Module/Private/Helper.ps1', 'src/Core/scripts/Group.ps1',
                 'README.md', 'global.json', 'Directory.Packages.props', 'LICENSE', 'notes.txt', '.env.example',
+                'Directory.Build.props', 'Quietly.slnx', '.gitattributes', '.editorconfig', '.gitignore', 'CHANGES.MD',
                 'src/Core/Core.slnx', 'src/Core/Directory.Build.targets', 'src/Core/nuget.config', 'src/Core/other.json',
+                'src/Core/Directory.Build.props', 'src/Core/Legacy.PROPS',
                 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native/pty.c',
                 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/native/obj/pty.o',
                 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/transport/frame.bin',
@@ -43,7 +45,7 @@ Describe 'Copy-QuietContainerInputs' {
             }
             $root
         }
-        $script:sources = @('src/Core/Core.slnx', 'src/Core/Directory.Build.targets', 'src/Core/nuget.config', 'src/Core/other.json', 'scripts/Build.ps1') |
+        $script:sources = @('src/Core/Core.slnx', 'src/Core/Directory.Build.targets', 'src/Core/nuget.config', 'src/Core/other.json', 'scripts/Build.ps1', 'src/Core/Directory.Build.props', 'src/Core/Legacy.PROPS') |
             ForEach-Object { [pscustomobject]@{ Path = $_; SHA256 = 'AA' } }
         $script:files = {
             param($Root)
@@ -78,9 +80,23 @@ Describe 'Copy-QuietContainerInputs' {
         Should -Invoke Get-QuietWorkspaceProjects -ModuleName ContainerInputs -Exactly 0
     }
 
+    It 'names the copy it approves' {
+        $output = @(Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -NativeOnly -Confirm:$false -Verbose 4>&1)
+        @($output | ForEach-Object { [string]$_ }) | Should -Contain ('Performing the operation "Copy explicit container inputs and restored NuGet packages" on target "' + $destination + '".')
+    }
+
     It 'stages tooling, projects, group scripts, allowed root files and build declarations, without VCS or build outputs' {
-        Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false
+        # Stop turns any error record into a failure: a checkout without build-deps-powershell, and a project
+        # directory without restore assets, raise none.
+        Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false -ErrorAction Stop
         $staged = & $script:files $destination
+        foreach ($included in 'Directory.Build.props', 'Quietly.slnx', '.gitattributes', '.editorconfig', '.gitignore', 'src/Core/Directory.Build.props') {
+            $staged | Should -Contain $included
+        }
+        foreach ($excluded in 'CHANGES.MD', 'src/Core/Legacy.PROPS', 'build-deps-powershell') {
+            $staged | Should -Not -Contain $excluded
+        }
+        Test-Path -LiteralPath ([IO.Path]::Combine($destination, 'build-deps-powershell')) | Should -BeFalse
         $staged | Should -Contain 'scripts/Build.ps1'
         $staged | Should -Contain 'scripts/lib/Lib.psm1'
         $staged | Should -Contain 'build/tool.lock.json'
@@ -101,6 +117,13 @@ Describe 'Copy-QuietContainerInputs' {
         [IO.File]::ReadAllText([IO.Path]::Combine($destination, 'scripts/lib/Lib.psm1')) | Should -BeExactly 'content of scripts/lib/Lib.psm1'
     }
 
+    It 'leaves out a root file whose allowed name is written in another case' {
+        [IO.File]::Delete([IO.Path]::Combine($root, 'LICENSE'))
+        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'license')) 'lower-case name'
+        Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false
+        @(& $script:files $destination | Where-Object { $_ -ieq 'license' }).Count | Should -Be 0
+    }
+
     It 'stages build-deps-powershell only when it exists' {
         $null = New-QuietTestFile ([IO.Path]::Combine($root, 'build-deps-powershell/deps.json')) '{}'
         Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false
@@ -119,8 +142,8 @@ Describe 'Copy-QuietContainerInputs' {
         [IO.File]::ReadAllText([IO.Path]::Combine($destination, '.env')) | Should -BeExactly "QUIET_CONTAINER_RUNTIME=`"docker`"`n"
     }
 
-    It 'rejects an invalid runtime in the checkout dotenv' {
-        [IO.File]::WriteAllText([IO.Path]::Combine($root, '.env'), "QUIET_CONTAINER_RUNTIME=lxc`n")
+    It 'rejects the runtime <Runtime> in the checkout dotenv' -ForEach @(@{ Runtime = 'lxc' }, @{ Runtime = 'Podman' }) {
+        [IO.File]::WriteAllText([IO.Path]::Combine($root, '.env'), "QUIET_CONTAINER_RUNTIME=$Runtime`n")
         { Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false } | Should -Throw '*ContainerRuntimeConfigurationInvalid*'
     }
 
@@ -131,6 +154,8 @@ Describe 'Copy-QuietContainerInputs' {
         & $script:addAssets $root @{
             'Spectre.Console/0.57.2' = @{ type = 'package'; path = 'spectre.console/0.57.2' }
             'Engine' = @{ type = 'project'; path = '../Engine/Engine.csproj' }
+            # Not a package: the type is compared with its case, so this absent library is not looked for.
+            'Cased/1.0.0' = @{ type = 'Package'; path = 'cased/1.0.0' }
         } $cache
         $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/Module/tests/obj/project.assets.json')) (([ordered]@{ libraries = @{ 'Spectre.Console/0.57.2' = @{ type = 'package'; path = 'spectre.console/0.57.2' } }; packageFolders = @{ $cache = @{} } }) | ConvertTo-Json -Depth 5)
         Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false
@@ -138,6 +163,19 @@ Describe 'Copy-QuietContainerInputs' {
         $staged | Should -Contain 'artifacts/nuget-cache/spectre.console/0.57.2/.nupkg.metadata'
         $staged | Should -Contain 'artifacts/nuget-cache/spectre.console/0.57.2/lib/Spectre.Console.dll'
         @($staged | Where-Object { $_ -like 'artifacts/nuget-cache/*' }).Count | Should -Be 2
+    }
+
+    It 'stages a package from the first restore folder that holds it' {
+        $first = [IO.Path]::Combine($TestDrive, 'first-' + [guid]::NewGuid().ToString('N'))
+        $second = [IO.Path]::Combine($TestDrive, 'second-' + [guid]::NewGuid().ToString('N'))
+        $null = New-QuietTestFile ([IO.Path]::Combine($first, 'dup/1.0.0/.nupkg.metadata')) '{}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($first, 'dup/1.0.0/origin.txt')) 'first'
+        # The second copy is incomplete: reading it instead of the first one fails.
+        $null = New-QuietTestFile ([IO.Path]::Combine($second, 'dup/1.0.0/origin.txt')) 'second'
+        $assets = [ordered]@{ libraries = @{ 'Dup/1.0.0' = @{ type = 'package'; path = 'dup/1.0.0' } }; packageFolders = [ordered]@{ $first = @{}; $second = @{} } }
+        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/Module/engine/obj/project.assets.json')) ($assets | ConvertTo-Json -Depth 5)
+        Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false
+        [IO.File]::ReadAllText([IO.Path]::Combine($destination, 'artifacts/nuget-cache/dup/1.0.0/origin.txt')) | Should -BeExactly 'first'
     }
 
     It 'keeps a hidden extraction marker byte for byte' {
@@ -154,7 +192,7 @@ Describe 'Copy-QuietContainerInputs' {
 
     It 'rejects a package path that could leave the cache' -ForEach @(
         @{ Path = '../escape' }, @{ Path = 'Upper/1.0.0' }, @{ Path = 'one' }, @{ Path = 'a/b/c' }, @{ Path = './1.0.0' },
-        @{ Path = 'x/../outside' }, @{ Path = '/root/private' }, @{ Path = 'C:\private' }, @{ Path = "x/1.0`n" }
+        @{ Path = 'x/../outside' }, @{ Path = 'x/..' }, @{ Path = 'x/.' }, @{ Path = '/root/private' }, @{ Path = 'C:\private' }, @{ Path = "x/1.0`n" }
     ) {
         & $script:addAssets $root @{ 'Bad/1.0.0' = @{ type = 'package'; path = $Path } } ([IO.Path]::Combine($TestDrive, 'cache'))
         { Copy-QuietContainerInputs -WorkspaceRoot $root -Destination $destination -Confirm:$false } | Should -Throw '*ContainerNuGetPackagePathInvalid*'

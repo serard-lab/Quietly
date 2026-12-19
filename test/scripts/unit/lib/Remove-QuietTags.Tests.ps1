@@ -176,6 +176,21 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
             $imports[0].Identity | Should -BeExactly $git
         }
 
+        It 'refuses an import that resolves to a path differing only by case' {
+            $loaded.Remove($git)
+            $importedPath[$git] = $layout.Modules[$git].Module.ToUpperInvariant()
+            { Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -PlanOnly } | Should -Throw 'TagRemovalModulePathMismatch'
+            $calls.Count | Should -Be 0
+        }
+
+        It 'stops at a failed step instead of going on to the next one' {
+            {
+                Use-QuietTestNonTerminatingError -Module $tagModule -Command 'Resolve-QuietWorkspacePath' -Action { Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -PlanOnly }
+            } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            $imports.Count | Should -Be 0
+            $calls.Count | Should -Be 0
+        }
+
         It 'refuses a <Identity> import that resolves elsewhere' -ForEach @(@{ Identity = 'FrenchExDev2.QuietCli.Core.PoSh' }, @{ Identity = 'FrenchExDev2.QuietCli.Git.PoSh' }) {
             $loaded.Remove($Identity)
             $importedPath[$Identity] = [IO.Path]::Combine($TestDrive, 'other', "$Identity.psm1")

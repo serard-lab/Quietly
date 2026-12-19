@@ -79,7 +79,7 @@ PSMutant mutates the whole module, `Initialize-RunToolCache` included.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Acquires the exclusive per-cache lock that serializes download, extraction and receipt publication between processes sharing one tool cache.
+Purpose: Pauses between two attempts to take the cache lock (adapter replaced by test doubles).
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 0.
 

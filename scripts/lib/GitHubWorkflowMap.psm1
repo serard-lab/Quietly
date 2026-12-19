@@ -14,9 +14,21 @@ function Format-QuietWorkflowMapLink {
     #>
     param([string]$Directory,[string]$Target)
 
-    $relative = [IO.Path]::GetRelativePath($Directory,$Target)
-    if ([IO.Path]::IsPathRooted($relative)) { return ([uri]::new($Target)).AbsoluteUri } # coverage: windows-only
-    ($relative.Replace('\','/').Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+    ConvertTo-QuietWorkflowMapUri -Path ([IO.Path]::GetRelativePath($Directory,$Target))
+}
+
+function ConvertTo-QuietWorkflowMapUri {
+    <#
+    .SYNOPSIS
+    Encodes path segments for a report link, keeping an absolute target on a different volume.
+    .PARAMETER Path
+    Path returned by GetRelativePath on the current host.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    if ([IO.Path]::IsPathRooted($Path)) { return ([uri]::new($Path)).AbsoluteUri }
+    ($Path.Split([IO.Path]::DirectorySeparatorChar) | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
 }
 
 function Format-QuietWorkflowMapText {
@@ -142,6 +154,7 @@ function New-QuietGitHubWorkflowMap {
     $entries = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
     $directory = [IO.Path]::GetDirectoryName($OutputPath)
     foreach ($file in $files) {
+        # PSMutant-Equivalent: $false -> $true: ReadAllText only decodes bytes. The UTF-8 preamble flag only affects encoding.
         $content = [IO.File]::ReadAllText($file.FullPath,[Text.UTF8Encoding]::new($false,$true))
         $yaml = $parser.Deserialize($content,[object])
         $isWorkflow = $file.RelativePath.StartsWith('.github/workflows/',[StringComparison]::Ordinal)

@@ -38,21 +38,23 @@ function Get-QuietRuntimeDiagnosis {
     $machine=if($architecture -eq 'arm64'){183}else{62}
     $libc=if($ExpectedRuntimeIdentifier.Contains('-musl-')){'Musl'}else{'Gnu'}
     $imageArch=Get-QuietDiagnosisValue $Image Architecture
-    $imageMismatch=($imageArch -in @('amd64','x64','arm64')) -and $(if($architecture -eq 'arm64'){$imageArch -cne 'arm64'}else{$imageArch -cnotin @('amd64','x64')})
+    # A known name in another case is not the exact identity of the requested architecture, hence a mismatch.
+    $imageKnown=$imageArch -in @('amd64','x64','arm64')
+    $imageMismatch=$imageKnown -and $(if($architecture -eq 'arm64'){$imageArch -cne 'arm64'}else{$imageArch -cnotin @('amd64','x64')})
     $findings=[Collections.Generic.List[string]]::new()
     $usable=[Collections.Generic.List[object]]::new()
-    $launched=0;$successfulProcesses=0
+    $launched=$false;$processSucceeded=$false
     $defaultSucceeded=$false;$defaultObserved=$false
     foreach($observation in $Observations){
         $name=Get-QuietDiagnosisValue $observation Name
         if($name -is [string] -and $name -ceq 'Default'){$defaultObserved=$true}
         $probe=Get-QuietDiagnosisValue $observation Probe
         $outcome=Get-QuietDiagnosisValue $observation Outcome
-        if($outcome -is [string] -and $outcome -ceq 'Success'){$successfulProcesses++}
+        if($outcome -is [string] -and $outcome -ceq 'Success'){$processSucceeded=$true}
         $schema=Get-QuietDiagnosisValue $probe SchemaVersion
         $phase=Get-QuietDiagnosisValue $probe Phase
         if($outcome -isnot [string] -or $outcome -cne 'Success' -or ($schema -isnot [int] -and $schema -isnot [long]) -or $schema -ne 1 -or $phase -isnot [string] -or $phase -cne 'Complete'){continue}
-        $launched++
+        $launched=$true
         $linux=Get-QuietDiagnosisValue $probe Linux
         $processArch=Get-QuietDiagnosisValue $probe ProcessArchitecture
         $osArch=Get-QuietDiagnosisValue $probe OSArchitecture
@@ -95,8 +97,8 @@ function Get-QuietRuntimeDiagnosis {
     if($nativeFailure){$findings.Add('ExpectedNativeAssetNotSuccessfullyLoaded')}
     $imageOS=Get-QuietDiagnosisValue $Image Os
     $decision=if($imageMismatch){'ArchitectureMismatch'}
-        elseif($imageOS -isnot [string] -or $imageOS -cne 'linux' -or $imageArch -isnot [string] -or $imageArch -cnotin @('amd64','x64','arm64')){'Inconclusive'}
-        elseif(!$launched){if($successfulProcesses){'Inconclusive'}else{'HostUnavailable'}}
+        elseif($imageOS -isnot [string] -or $imageOS -cne 'linux' -or $imageArch -isnot [string] -or !$imageKnown){'Inconclusive'}
+        elseif(!$launched){if($processSucceeded){'Inconclusive'}else{'HostUnavailable'}}
         elseif(!$usable.Count){'Inconclusive'}
         elseif($bootstrapFault -and $selectionFault){'BootstrapAndAssetSelection'}
         elseif($selectionFault){'AssetSelection'}

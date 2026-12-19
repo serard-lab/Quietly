@@ -73,9 +73,9 @@ function Get-QuietWslTemplate {
     $windows=$null
     $distributions=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     $suffix='.wsl.conf'
-    foreach($folder in @($directory,[IO.Path]::Combine($directory,'local'))){
+    foreach($local in @($false,$true)){
+        $folder=if($local){[IO.Path]::Combine($directory,'local')}else{$directory}
         if(![IO.Directory]::Exists($folder)){continue}
-        $local=$folder -cne $directory
         $path=[IO.Path]::Combine($folder,'wsl.conf.tpl')
         if([IO.File]::Exists($path)){$windows=[pscustomobject]@{Kind='Windows';Name='Windows';Path=$path;Local=$local}}
         foreach($file in @([IO.Directory]::GetFiles($folder) | ForEach-Object {[IO.Path]::GetFileName($_)} | Where-Object {$_.EndsWith($suffix,[StringComparison]::Ordinal)})){
@@ -149,10 +149,14 @@ function Invoke-QuietScriptNewWslTemplate {
         [switch]$Force,
         [string]$WorkspaceRoot=[IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($PSScriptRoot))
     )
-    $source=@(Get-QuietWslTemplate -WorkspaceRoot $WorkspaceRoot | Where-Object {$_.Kind -ceq 'Distribution' -and $_.Name -ceq $From})
-    if(!$source.Count){throw ('WslTemplateMissing: '+$From+'.wsl.conf')}
-    $relative=$(if($source[0].Local){'.wsl/local/'}else{'.wsl/'})+$From+'.wsl.conf'
-    $text=ConvertTo-QuietWslLocalTemplateText -Text (Get-QuietWslTemplateText -Path $source[0].Path) -Name $Distribution -Source $relative
+    # One template at most: Get-QuietWslTemplate lists each distribution name once.
+    $source=Get-QuietWslTemplate -WorkspaceRoot $WorkspaceRoot | Where-Object {
+        # PSMutant-Equivalent: -ceq -> -eq: a template kind is one of the literals Windows and Distribution, which do not differ by case only.
+        $_.Kind -ceq 'Distribution' -and
+        $_.Name -ceq $From}
+    if($null -eq $source){throw ('WslTemplateMissing: '+$From+'.wsl.conf')}
+    $relative=$(if($source.Local){'.wsl/local/'}else{'.wsl/'})+$From+'.wsl.conf'
+    $text=ConvertTo-QuietWslLocalTemplateText -Text (Get-QuietWslTemplateText -Path $source.Path) -Name $Distribution -Source $relative
     $directory=[IO.Path]::Combine($WorkspaceRoot,'.wsl','local')
     $path=[IO.Path]::Combine($directory,$Distribution+'.wsl.conf')
     $exists=[IO.File]::Exists($path)
@@ -163,7 +167,7 @@ function Invoke-QuietScriptNewWslTemplate {
     if(!$PSCmdlet.ShouldProcess($path,$action)){return}
     [void][IO.Directory]::CreateDirectory($directory)
     Write-QuietWslWindowsFile -Path $path -Text $text -Backup $backup
-    [pscustomobject]@{Name=$Distribution;Path=$path;Source=$source[0].Path;Outcome=$(if($exists){'Replaced'}else{'Created'})}
+    [pscustomobject]@{Name=$Distribution;Path=$path;Source=$source.Path;Outcome=$(if($exists){'Replaced'}else{'Created'})}
 }
 
 function Get-QuietWslDistributionCompletion {
@@ -361,15 +365,20 @@ function Invoke-QuietScriptSetWslConfiguration {
     )
     $templates=@(Get-QuietWslTemplate -WorkspaceRoot $WorkspaceRoot)
     $work=[Collections.Generic.List[object]]::new()
+    # PSMutant-Equivalent: -cin -> -in: ValidateSet refuses a scope written in another case, so the scope is one of the exact literals All, Windows and Distributions.
     if($Scope -cin @('All','Windows')){
+        # PSMutant-Equivalent: -ceq -> -eq: a template kind is one of the literals Windows and Distribution, which do not differ by case only.
         $windows=@($templates | Where-Object {$_.Kind -ceq 'Windows'})
+        # PSMutant-Equivalent: -ceq -> -eq: ValidateSet refuses a scope written in another case, so the scope is one of the exact literals All, Windows and Distributions.
         if(!$windows.Count -and $Scope -ceq 'Windows'){throw 'WslTemplateMissing: wsl.conf.tpl'}
         foreach($template in $windows){
             $path=[IO.Path]::Combine($UserProfile,'.wslconfig')
-            $work.Add([pscustomobject]@{Template=$template;Path=$path;Target=$path;Restart='wsl.exe --shutdown';Missing=$false})
+            $work.Add([pscustomobject]@{Template=$template;Windows=$true;Path=$path;Target=$path;Restart='wsl.exe --shutdown';Missing=$false})
         }
     }
+    # PSMutant-Equivalent: -cin -> -in: ValidateSet refuses a scope written in another case, so the scope is one of the exact literals All, Windows and Distributions.
     if($Scope -cin @('All','Distributions')){
+        # PSMutant-Equivalent: -ceq -> -eq: a template kind is one of the literals Windows and Distribution, which do not differ by case only.
         $chosen=@($templates | Where-Object {$_.Kind -ceq 'Distribution'})
         foreach($name in $Distribution){if(@($chosen | Where-Object {$_.Name -ceq $name}).Count -eq 0){throw ('WslTemplateMissing: '+$name+'.wsl.conf')}}
         if($Distribution.Count){$chosen=@($chosen | Where-Object {$Distribution -ccontains $_.Name})}
@@ -378,13 +387,13 @@ function Invoke-QuietScriptSetWslConfiguration {
             $missing=$registered -cnotcontains $template.Name
             if($missing -and $Distribution.Count){throw ('WslDistributionMissing: '+$template.Name)}
             $path='/etc/wsl.conf'
-            $work.Add([pscustomobject]@{Template=$template;Path=$path;Target=$template.Name+':'+$path;Restart='wsl.exe --terminate '+$template.Name;Missing=$missing})
+            $work.Add([pscustomobject]@{Template=$template;Windows=$false;Path=$path;Target=$template.Name+':'+$path;Restart='wsl.exe --terminate '+$template.Name;Missing=$missing})
         }
     }
     $stamp=[DateTime]::UtcNow.ToString('yyyyMMdd\THHmmss\Z',[Globalization.CultureInfo]::InvariantCulture)
     foreach($item in $work){
         $template=$item.Template
-        $windowsTarget=$template.Kind -ceq 'Windows'
+        $windowsTarget=$item.Windows
         $report=[pscustomobject]@{Kind=$template.Kind;Name=$template.Name;Target=$item.Target;Outcome='Missing';Restart=$null}
         if($item.Missing){$report;continue}
         $text=Get-QuietWslTemplateText -Path $template.Path

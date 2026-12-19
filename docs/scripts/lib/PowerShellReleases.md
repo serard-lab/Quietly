@@ -31,7 +31,7 @@ flowchart TD
 
 ## Dependencies and effects
 
-Bounded HTTPS on official GitHub/raw GitHub, NuGet and Alpine hosts; .NET JSON/hash/gzip/tar APIs; no native command, product module or daemon. HTTP errors remain failures/unknown availability, without retries. Archive existence and digests are metadata evidence; preparation independently hashes downloaded bytes. Alpine package signatures are enforced by apk during actual image construction, not by this inventory parser.
+The HTTP client allows 30 seconds per request and buffers up to 16 MiB. Requests use official GitHub, raw GitHub, NuGet and Alpine hosts over HTTPS. HTTP failures leave availability unknown. The APK index reader limits the decompressed entry to 64 MiB. Preparation checks downloaded archive hashes, and apk verifies package signatures during image construction.
 
 WhatIf on orchestration returns before HTTP/import/writes; PlanOnly queries but writes nothing. Only PowerShell fields and the explicit exception change in image locks; SDK, OS digest and Alpine runtime pins are preserved. Atomicity is per destination file. Compile-time package references and workflow documentation are separate reviewed source changes.
 
@@ -39,7 +39,7 @@ WhatIf on orchestration returns before HTTP/import/writes; PlanOnly queries but 
 
 `scripts/lib/PowerShellReleases.psm1:1` separates transport, native package inventory, pure policy and writes. Offline tests cover malformed evidence, independent matrix cross-products, preserved pins, explicit lag, no-effect previews and guard mutants. Live inventory confirms resource availability; local GA execution and hosted cross-platform qualification remain separate evidence. No absent preview hash or musl ARM64 archive is fabricated.
 
-`Update-QuietPowerShellCiLock` (:158) encodes each lock as UTF-8 without BOM with LF endings, writes a unique `<lock>.tmp-<32 hex>` sibling, moves it over the target and always deletes the temporary file afterwards (:183), including when the move fails. The `PowerShellReleases` mutation target (Break 100) documents its equivalents: the decoding-only BOM flag and dispose-only blocks of the Alpine reader, and boundary comparisons whose equality case cannot occur because a preview or rc version always carries a prerelease label.
+`Update-QuietPowerShellCiLock` and the image lock clone use JSON depth 20. The writer compares the proposed UTF-8 bytes (LF, no BOM) with the original file and skips identical content. It replaces each changed file via a unique sibling and removes the temporary file even when the move fails. The release parser requires a label on preview and rc versions. A labeled version can never equal the stable version.
 
 These assertions live in `test/scripts/unit/lib/PowerShellReleases.Tests.ps1`, which also checks that a generated host lock is accepted by [`Get-GitHubCiWindowsMatrix`](GitHubCi.md) with preview still opt-in. They moved there from the former Core.Tests case `CI requires GA native hosts and explicitly optional next-version preview`.
 
@@ -50,7 +50,7 @@ Its JSON output is normalized to LF through [`ConvertTo-QuietLfText`](TextLines.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Provide PowerShellReleases automation.
+Purpose: Creates the bounded client for a single release metadata request.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 2.
 

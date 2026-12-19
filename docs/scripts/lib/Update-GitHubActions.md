@@ -26,7 +26,7 @@ It is the orchestration layer of four modules. Each of the other three has one r
 | `-RefreshWorkflowReceipts` | Also moves the `workflow-source-sha256` receipt of each written workflow's document (RAC-WF-001) to the new file hash, only when it recorded the old one. |
 | `-WorkspaceRoot` | Checkout to read and update, this one by default. |
 
-The report is a table with one row per distinct reference (action with sub path, from, to, status, reason, count), then a summary line:
+The table groups references by the exact `uses` value, comment and status. Case differences in tags or comments produce separate rows. Repeated references share one row and a count. The summary follows the table.
 
 ```text
 Summary: 106 reference(s) in 23 file(s); 106 to update in 16 file(s), 0 up to date, 0 skipped.
@@ -55,7 +55,7 @@ flowchart TD
 
 - **Reads** the listed files, the catalog and, with `-RefreshWorkflowReceipts`, the workflow documents.
 - **Network:** without a catalog, read-only HTTPS GETs to `api.github.com` go out on every run, `-WhatIf` and report-only runs included, because the preview has to show what would change. Each distinct action needs one call for its latest release, one for its tag ref and one per annotated tag object. `GH_TOKEN`, else `GITHUB_TOKEN`, is sent as a bearer token and never printed.
-- **Writes** require `-Apply` and a confirmed `ShouldProcess` decision. Each changed workflow or action and its optional receipt share that decision. The script checks the receipt against its planned hash before writing the workflow. It replaces each file by moving a temporary sibling over the target after checking the current hash. UTF-8 BOMs and line endings are preserved. An I/O failure can interrupt the batch between file replacements.
+- **Writes** require `-Apply` and a confirmed `ShouldProcess` decision. Each changed workflow or action and its optional receipt share that decision. The script checks the receipt against its planned hash before writing the workflow. It replaces each file by moving a temporary sibling over the target after checking the current hash. `Read-QuietGitHubActionSource` decodes strict UTF-8 and strips exactly one initial U+FEFF if present. The writer preserves the original BOM and line endings. `New-QuietGitHubActionTemporaryPath` appends a dot, 32 hexadecimal digits and `.tmp` to the destination path. Cleanup runs even when the move fails. An I/O failure can interrupt the batch between file replacements.
 - **All-or-nothing planning:** every release is resolved and every new text and receipt is computed before the first write. An unknown release (`GitHubActionReleaseUnknown`), an invalid reference (`GitHubActionReferenceInvalid`), a file that is not UTF-8 (`GitHubActionFileNotUtf8`), a linked file (`GitHubActionFileLinked`) or a stale receipt (`GitHubActionReceiptNotCurrent`) stops the run with nothing written.
 
 ## Update scope

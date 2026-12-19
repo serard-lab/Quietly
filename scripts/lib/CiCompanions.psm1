@@ -9,22 +9,17 @@ function Get-QuietCiCompanionOrder {
     #>
     param([Collections.IDictionary]$Companions,[string[]]$Roots)
     $null = $Companions
-    $state=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
-    $visiting=1
-    $visited=2
+    $visiting=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $visited=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $ordered=[Collections.Generic.List[string]]::new()
     function Invoke-CompanionVisit([string]$name) {
         if($name -cnotin $Companions.Keys){throw ('CiCompanionUnknown: '+$name)}
-        switch($state[$name]){
-            $visiting {throw ('CiCompanionCycle: '+$name)}
-            $visited {}
-            default {
-                $state[$name]=$visiting
-                foreach($dependency in $Companions[$name].requires){Invoke-CompanionVisit $dependency}
-                $state[$name]=$visited
-                $ordered.Add($name)
-            }
-        }
+        if($visited.Contains($name)){return}
+        if(!$visiting.Add($name)){throw ('CiCompanionCycle: '+$name)}
+        foreach($dependency in $Companions[$name].requires){Invoke-CompanionVisit $dependency}
+        [void]$visiting.Remove($name)
+        [void]$visited.Add($name)
+        $ordered.Add($name)
     }
     foreach($name in $Roots){Invoke-CompanionVisit $name}
     $ordered.ToArray()
@@ -65,38 +60,39 @@ function Read-QuietCiCompanions {
     $text=[IO.File]::ReadAllText($file.FullName,$strict)
     $builder=[YamlDotNet.Serialization.DeserializerBuilder]::new().WithDuplicateKeyChecking().WithMaximumRecursion(32).WithAttemptingUnquotedStringTypeDeserialization()
     $document=$builder.Build().Deserialize($text)
-    if($document -isnot [Collections.IDictionary] -or $document.Count -ne 3 -or 'schema' -cnotin $document.Keys -or $null -eq $document['schema'] -or $document['schema'].GetType() -notin @([byte],[int16],[int],[long],[uint16],[uint32],[uint64]) -or $document['schema'] -ne 1 -or 'companions' -cnotin $document.Keys -or $document['companions'] -isnot [Collections.IDictionary] -or !$document['companions'].Count -or 'suites' -cnotin $document.Keys -or $document['suites'] -isnot [Collections.IDictionary] -or !$document['suites'].Count){throw 'CiCompanionsSchemaInvalid'}
+    if($document -isnot [Collections.IDictionary] -or $document.Count -ne 3 -or $null -eq $document['schema'] -or $document['schema'].GetType() -notin @([byte],[int16],[int],[long],[uint16],[uint32],[uint64]) -or $document['schema'] -ne 1 -or $document['companions'] -isnot [Collections.IDictionary] -or !$document['companions'].Count -or $document['suites'] -isnot [Collections.IDictionary] -or !$document['suites'].Count){throw 'CiCompanionsSchemaInvalid'}
     $companions=[ordered]@{}
     foreach($name in $document['companions'].Keys){
         if($name -isnot [string] -or $name -cnotmatch '\A[A-Z][A-Za-z0-9]*\z' -or $name -ieq 'All'){throw 'CiCompanionNameInvalid'}
         $entry=$document['companions'][$name]
         if($entry -isnot [Collections.IDictionary]){throw ('CiCompanionDeclarationInvalid: '+$name)}
         foreach($key in $entry.Keys){if($key -cnotin @('src','test','requires','image','mutation','workstation')){throw ('CiCompanionFieldUnknown: '+$key)}}
-        foreach($key in @('requires')){
-            if($key -cnotin $entry.Keys -or $entry[$key] -isnot [Collections.IList]){throw ('CiCompanionDependenciesInvalid: '+$name)}
-            $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-            foreach($dependency in $entry[$key]){if($dependency -isnot [string] -or $dependency -ceq $name -or !$seen.Add($dependency)){throw ('CiCompanionDependenciesInvalid: '+$name)}}
+        if($entry['requires'] -isnot [Collections.IList]){throw ('CiCompanionDependenciesInvalid: '+$name)}
+        $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach($dependency in $entry['requires']){
+            if($dependency -isnot [string] -or $dependency -ceq $name -or !$seen.Add($dependency)){throw ('CiCompanionDependenciesInvalid: '+$name)}
         }
         if($entry['image'] -cnotin @('base','overlay','none')){throw ('CiCompanionPolicyInvalid: '+$name)}
         $mutation=$entry['mutation']
-        if('mutation' -cin $entry.Keys){
+        if($entry.ContainsKey('mutation')){
             if($mutation -isnot [Collections.IDictionary] -or $mutation.Count -ne 1){
                 throw ('CiCompanionMutationInvalid: '+$name)
             }
             if($mutation['environment'] -is [Collections.IDictionary] -and $mutation['environment'].Count){
                 foreach($key in $mutation['environment'].Keys){
+                    # PSMutant-Equivalent: -cne -> -ne: The required value is the digit 1, which has no case variant.
                     if($key -cnotmatch '\AQUIETCLI_[A-Z0-9_]+_MUTATION\z' -or [string]$mutation['environment'][$key] -cne '1'){
                         throw 'CiCompanionEnvironmentInvalid'
                     }
                 }
             }else{throw ('CiCompanionMutationInvalid: '+$name)}
         }
-        if('workstation' -cin $entry.Keys -and $entry['workstation'] -isnot [bool]){
+        if($entry.ContainsKey('workstation') -and $entry['workstation'] -isnot [bool]){
             throw ('CiCompanionWorkstationInvalid: '+$name)
         }
         $paths=@{}
         foreach($kind in 'src','test'){
-            if($kind -cnotin $entry.Keys){continue}
+            if(!$entry.ContainsKey($kind)){continue}
             $relative=[string]$entry[$kind] -replace '\\','/'
             if($relative -cnotmatch '\Asrc/[A-Za-z0-9]+/'+$kind+'/[A-Za-z0-9][A-Za-z0-9.]*\z'){
                 throw ('CiCompanionPathInvalid: '+$name+'/'+$kind)
@@ -105,9 +101,9 @@ function Read-QuietCiCompanions {
         }
         $companions.Add($name,[pscustomobject]@{Name=$name;requires=@($entry['requires']);Image=$entry['image'];Mutation=$mutation;Workstation=[bool]$entry['workstation'];SourcePath=$paths.src;TestPath=$paths.test})
     }
-    $bases=@($companions.Values|Where-Object Image -CEQ base)
-    if($bases.Count -ne 1){throw 'CiCompanionBaseNotUnique'}
-    if($bases[0].Name -cne 'Core' -or $bases[0].requires.Count){throw 'CiCompanionBaseInvalid'}
+    $base=$companions.Values|Where-Object Image -CEQ base
+    if(@($base).Count -ne 1){throw 'CiCompanionBaseNotUnique'}
+    if($base.Name -cne 'Core' -or $base.requires.Count){throw 'CiCompanionBaseInvalid'}
     $null=Get-QuietCiCompanionOrder $companions @($companions.Keys)
     $suites=[ordered]@{}
     foreach($name in $document['suites'].Keys){
@@ -125,10 +121,11 @@ function Read-QuietCiCompanions {
         $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach($dependency in $entry['requires']){if($dependency -isnot [string] -or $dependency -cnotin $companions.Keys -or !$seen.Add($dependency)){throw ('CiSuiteDependencyInvalid: '+$name)}}
         $policies=@()
-        if('qualification' -cin $entry.Keys){
+        if($entry.ContainsKey('qualification')){
             if($entry['qualification'] -isnot [Collections.IList]){throw 'CiCompanionQualificationInvalid'}
             foreach($policy in $entry['qualification']){
                 if($policy -isnot [Collections.IDictionary] -or $policy.Count -ne 3 -or $policy['rid'] -cnotmatch '\A(?:win|linux|linux-musl)-(?:x64|arm64)\z' -or $null -eq $policy['runtime_major'] -or $policy['runtime_major'].GetType() -notin @([byte],[int16],[int],[long],[uint16],[uint32],[uint64]) -or $policy['runtime_major'] -lt 10 -or $policy['runtime_major'] -gt 99 -or $policy['environment'] -isnot [Collections.IDictionary]){throw 'CiCompanionQualificationInvalid'}
+                # PSMutant-Equivalent: -cne -> -ne: The required value is the digit 1, which has no case variant.
                 foreach($key in $policy['environment'].Keys){if($key -cnotmatch '\AQUIETCLI_[A-Z0-9_]+_MUTATION\z' -or [string]$policy['environment'][$key] -cne '1'){throw 'CiCompanionEnvironmentInvalid'}}
                 $policies+=,$policy
             }
@@ -137,7 +134,7 @@ function Read-QuietCiCompanions {
         if($group -cnotmatch '\A[A-Z][A-Za-z0-9]*\z'){throw ('CiSuiteGroupInvalid: '+$group)}
         $suites.Add($name,[pscustomobject]@{Name=$name;Group=$group;Requires=@($entry['requires']);CoreEvidence=$entry['core_evidence'];Qualification=$policies;TestsModule=$entry['test_project'];TestsManifest=$manifestPath;Command=$entry['command']})
     }
-    [pscustomobject]@{Path=$file.FullName;SHA256=(Get-FileHash -LiteralPath $file.FullName).Hash;Companions=$companions;Suites=$suites;Base=$bases[0].Name}
+    [pscustomobject]@{Path=$file.FullName;SHA256=(Get-FileHash -LiteralPath $file.FullName).Hash;Companions=$companions;Suites=$suites;Base=$base.Name}
 }
 
 function Resolve-QuietCiCompanions {
@@ -156,7 +153,15 @@ function Resolve-QuietCiCompanions {
     param([Parameter(Mandatory)]$Configuration,[string]$Suite='All',[string]$RuntimeIdentifier,[int]$RuntimeMajor=[Environment]::Version.Major)
     $map=$Configuration.Companions
     $suites=$Configuration.Suites
-    $selected=@(if($Suite -ieq 'All'){$suites.Keys}elseif(@($map.Keys|Where-Object {$_ -ieq $Suite}).Count){$suites.Keys|Where-Object {$suites[$_].Group -ieq $Suite}}else{$canonical=@($suites.Keys|Where-Object {$_ -ieq $Suite});if($canonical.Count -ne 1){throw ('CiCompanionSuiteUnknown: '+$Suite)};$canonical[0]})
+    $selected=@(
+        if($Suite -ieq 'All'){$suites.Keys}
+        elseif($Suite -iin $map.Keys){$suites.Keys|Where-Object {$suites[$_].Group -ieq $Suite}}
+        else{
+            $canonical=$suites.Keys|Where-Object {$_ -ieq $Suite}
+            if(@($canonical).Count -ne 1){throw ('CiCompanionSuiteUnknown: '+$Suite)}
+            $canonical
+        }
+    )
     if(!$selected.Count){throw ('CiCompanionSuiteUnknown: '+$Suite)}
     $roots=@(foreach($name in $selected){$suites[$name].Requires})
     $order=@(Get-QuietCiCompanionOrder $map $roots)
@@ -351,6 +356,7 @@ function Assert-QuietCiCompanionImages {
         $moduleRoot=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath ('FrenchExDev2.QuietCli.'+$companion.Name+'.PoSh')
         $contract=[IO.File]::Exists([IO.Path]::Combine($moduleRoot,'ci','Get-CiImageArguments.ps1'))
         $containerFiles=[string[]]@(if([IO.Directory]::Exists($moduleRoot)){
+            # PSMutant-Equivalent: '*' -> '': Directory.EnumerateFiles normalizes the empty search pattern to * and returns all files in both cases.
             [IO.Directory]::EnumerateFiles($moduleRoot,'*',[IO.SearchOption]::AllDirectories)|Where-Object {[IO.Path]::GetFileName($_) -match '\A(?:Dockerfile|Containerfile)(?:\..+)?\z|\.(?:Dockerfile|Containerfile)\z'}|ForEach-Object {[IO.Path]::GetRelativePath($WorkspaceRoot,$_).Replace([IO.Path]::DirectorySeparatorChar,[char]'/')}|Sort-Object -CaseSensitive
         })
         if($companion.Image -ceq 'overlay' -and !$contract){throw ('CiCompanionOverlayContractMissing: '+$companion.Name)}
@@ -379,6 +385,7 @@ function Get-QuietCompanions {
         [AllowEmptyCollection()][string[]]$Name,
         [ValidateSet('Companion','Mutation','Workstation')][string]$Capability='Companion'
     )
+    # PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies only the declared names Workspace and Configuration.
     if($PSCmdlet.ParameterSetName -ceq 'Workspace'){$Configuration=Read-QuietCiCompanions $WorkspaceRoot}
     $eligible=@($Configuration.Companions.Values | Where-Object {
         $Capability -eq 'Companion' -or [bool]$_.PSObject.Properties[$Capability].Value

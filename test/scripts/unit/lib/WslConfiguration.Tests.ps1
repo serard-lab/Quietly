@@ -275,6 +275,8 @@ Describe 'Invoke-QuietScriptNewWslTemplate' {
         $root = New-WslWorkspace @{ 'wsl.conf.tpl' = '' }
         { Invoke-QuietScriptNewWslTemplate -Distribution d -WorkspaceRoot $root } | Should -Throw -ExpectedMessage 'WslTemplateMissing: podman-machine-default.wsl.conf'
         { Invoke-QuietScriptNewWslTemplate -Distribution d -From Windows -WorkspaceRoot $root } | Should -Throw -ExpectedMessage 'WslTemplateMissing: Windows.wsl.conf'
+        $null = Write-RawFile ([IO.Path]::Combine($root, '.wsl', 'base.wsl.conf')) "[a]`nk=v`n"
+        { Invoke-QuietScriptNewWslTemplate -Distribution d -From Base -WorkspaceRoot $root } | Should -Throw -ExpectedMessage 'WslTemplateMissing: Base.wsl.conf' -Because 'a template is named exactly'
         [IO.Directory]::Exists([IO.Path]::Combine($root, '.wsl', 'local')) | Should -BeFalse
     }
 
@@ -542,6 +544,14 @@ Describe 'Invoke-QuietScriptSetWslConfiguration' {
             [IO.File]::ReadAllText([IO.Path]::Combine($profileDirectory, $names[1])) | Should -BeExactly "[wsl2]`r`nmemory=4GB`r`nswap=0`r`n"
         }
 
+        It 'replaces a file that differs from the template only by case' {
+            $root = New-WslWorkspace @{ 'wsl.conf.tpl' = "[wsl2]`nmemory=8GB`n" }
+            $profileDirectory = New-ProfileDirectory
+            $target = Write-RawFile ([IO.Path]::Combine($profileDirectory, '.wslconfig')) "[WSL2]`nMEMORY=8GB`n"
+            (Invoke-QuietScriptSetWslConfiguration -WorkspaceRoot $root -Scope Windows -UserProfile $profileDirectory).Outcome | Should -BeExactly 'Updated'
+            [IO.File]::ReadAllText($target) | Should -BeExactly "[wsl2]`nmemory=8GB`n"
+        }
+
         It 'leaves an unchanged file alone' {
             $root = New-WslWorkspace @{ 'wsl.conf.tpl' = "[wsl2]`nmemory=8GB`n" }
             $profileDirectory = New-ProfileDirectory
@@ -703,6 +713,29 @@ Describe 'Invoke-QuietScriptSetWslConfiguration' {
         It 'fails for a named distribution that is not registered' {
             { Invoke-QuietScriptSetWslConfiguration -WorkspaceRoot $root -Scope Distributions -Distribution b } | Should -Throw -ExpectedMessage 'WslDistributionMissing: b'
             Should -Invoke Write-QuietWslDistributionFile -ModuleName WslConfiguration -Times 0 -Exactly
+        }
+
+        It 'names a distribution exactly: another case has no template' {
+            { Invoke-QuietScriptSetWslConfiguration -WorkspaceRoot $root -Scope Distributions -Distribution A } | Should -Throw -ExpectedMessage 'WslTemplateMissing: A.wsl.conf'
+            Should -Invoke Get-QuietWslDistribution -ModuleName WslConfiguration -Times 0 -Exactly
+        }
+
+        It 'handles the named distribution alone when another template differs from it only by case' {
+            $path = [IO.Path]::Combine($root, '.wsl', 'a.wsl.conf')
+            Mock Get-QuietWslTemplate -ModuleName WslConfiguration {
+                [pscustomobject]@{ Kind = 'Distribution'; Name = 'A'; Path = $path; Local = $false }
+                [pscustomobject]@{ Kind = 'Distribution'; Name = 'a'; Path = $path; Local = $false }
+            }
+            $report = @(Invoke-QuietScriptSetWslConfiguration -WorkspaceRoot $root -Scope Distributions -Distribution a)
+            $report.Name | Should -BeExactly @('a')
+        }
+
+        It 'reports a distribution registered under another case as missing' {
+            Mock Get-QuietWslDistribution -ModuleName WslConfiguration { [string[]]@('A', 'c') }
+            $report = @(Invoke-QuietScriptSetWslConfiguration -WorkspaceRoot $root -Scope Distributions)
+            $report.Name | Should -Be @('a', 'b', 'c')
+            $report.Outcome | Should -Be @('Missing', 'Missing', 'Created')
+            Should -Invoke Read-QuietWslDistributionFile -ModuleName WslConfiguration -Times 0 -Exactly -ParameterFilter { $Distribution -ceq 'a' }
         }
 
         It 'fails for a named distribution without template' {

@@ -27,6 +27,7 @@ Describe 'Write-QuietCampaignReport' {
         $text|Should -Match "(?m)^- scripts/lib/Example\.psm1:7 Get-Example StringLiteral: ``'a' -> ''``$"
         [IO.File]::ReadAllText($evidence,[Text.Encoding]::UTF8)|Should -BeExactly $json
         $summaryText=[IO.File]::ReadAllText($summary,[Text.Encoding]::UTF8)
+        $text.StartsWith($summaryText+"`n# Script mutation (PSMutant)`n",[StringComparison]::Ordinal)|Should -BeTrue
         $summaryText|Should -Match 'Campaign outcome \*\*failure\*\*'
         $summaryText|Should -Not -Match '```mermaid|xychart'
         $html=[IO.File]::ReadAllText([IO.Path]::Combine($directory,'report.html'),[Text.Encoding]::UTF8)
@@ -34,6 +35,44 @@ Describe 'Write-QuietCampaignReport' {
         $html|Should -Not -Match '<meter|<svg'
         Write-QuietCampaignReport @arguments
         [IO.File]::ReadAllText($markdown,[Text.Encoding]::UTF8)|Should -BeExactly $text
+    }
+
+    It 'keeps zero, rounds to three decimals and limits labels in UTF-8 reports' {
+        $directory=[IO.Path]::Combine($TestDrive,'limits')
+        Mock Get-QuietCampaignCharts -ModuleName CampaignReports {
+            [pscustomobject]@{Heading='H'*101;Unit='ms';Rows=@(
+                @{Label='L'*101;Value=0}
+                @{Label='rounded';Value=1.23456}
+                @{Label='missing';Value=$null}
+                @{Label='invalid';Value=[double]::NaN}
+                @{Label='infinite';Value=[double]::PositiveInfinity}
+                @{Label='negative';Value=-1}
+            )}
+        }
+        Write-QuietCampaignReport -Directory $directory -Kind Component -Title ('T'*121) -Outcome success
+        $title=('T'*119)+'…'
+        $heading=('H'*99)+'…'
+        $label=('L'*99)+'…'
+        $md=[IO.Path]::Combine($directory,'report.md')
+        $html=[IO.Path]::Combine($directory,'report.html')
+        [IO.File]::ReadAllBytes($md)[0]|Should -Be 0x23
+        [IO.File]::ReadAllBytes($html)[0]|Should -Be 0x3c
+        [IO.File]::ReadAllText($md)|Should -BeExactly (@(
+            "# $title",'','Campaign outcome **success**.','',"## $heading",'',
+            '| Item | ms |','| --- | ---: |',"| $label | 0 |",'| rounded | 1.235 |','',''
+        ) -join "`n")
+        $lines=[IO.File]::ReadAllText($html).Split("`n")
+        $lines|Should -HaveCount 10
+        $lines[0]|Should -BeExactly '<!doctype html>'
+        $lines[1]|Should -BeExactly ('<html lang="en"><meta charset="utf-8"><title>'+$title+'</title>')
+        $lines[2]|Should -MatchExactly '\A<style>body\{.*table\{.*</style>\z'
+        $lines[3]|Should -BeExactly "<h1>$title</h1><p>Campaign outcome <strong>success</strong>.</p>"
+        $lines[4]|Should -BeExactly "<h2>$heading</h2><table><thead><tr><th>Item</th><th>ms</th></tr></thead><tbody>"
+        $lines[5]|Should -BeExactly ('<tr><th scope="row">'+('L'*101)+'</th><td>0</td></tr>')
+        $lines[6]|Should -BeExactly '<tr><th scope="row">rounded</th><td>1.235</td></tr>'
+        $lines[7]|Should -BeExactly '</tbody></table>'
+        $lines[8]|Should -BeExactly '</html>'
+        $lines[9]|Should -BeExactly ''
     }
 
     It 'leaves out a chart whose every measurement is negative' {
@@ -112,11 +151,16 @@ Describe 'Write-QuietCampaignReport' {
 
     It 'previews without creating files and marks missing evidence on failure' {
         $directory=[IO.Path]::Combine($TestDrive,'missing')
-        Write-QuietCampaignReport -Directory $directory -Kind Component -Title 'Missing evidence' -Outcome cancelled -WhatIf
+        $transcript=[IO.Path]::Combine($TestDrive,'report-preview.txt')
+        $null=Start-Transcript -LiteralPath $transcript
+        try{Write-QuietCampaignReport -Directory $directory -Kind Component -Title 'Missing evidence' -Outcome cancelled -WhatIf}
+        finally{$null=Stop-Transcript}
+        [IO.File]::ReadAllText($transcript)|Should -MatchExactly 'Write campaign reports'
         [IO.Directory]::Exists($directory)|Should -BeFalse
         Write-QuietCampaignReport -Directory $directory -Kind Component -Title 'Missing evidence' -Outcome cancelled
         [IO.File]::ReadAllText([IO.Path]::Combine($directory,'report.md'),[Text.Encoding]::UTF8)|Should -Match 'No campaign measurements were produced'
         [IO.File]::ReadAllText([IO.Path]::Combine($directory,'report.html'),[Text.Encoding]::UTF8)|Should -Match '<strong>cancelled</strong>'
+        [IO.File]::ReadAllText([IO.Path]::Combine($directory,'report.html'))|Should -MatchExactly '<p>No campaign measurements were produced\.</p>'
     }
 
     It 'rejects malformed UTF-8 in evidence before writing either report' {

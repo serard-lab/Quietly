@@ -160,8 +160,15 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
         @{Label='truncated';Json='{"actions_caches":['}
         @{Label='not JSON';Json='actions_caches'}
         @{Label='nested deeper than a listing';Json='{"actions_caches":[{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":1}}}}}}}}]}'}
+        @{Label='nested one level past the limit';Json='{"actions_caches":[{"key":"other","a":{"b":{"c":{"d":{"e":{"f":{"g":1}}}}}}}]}'}
     ) {
         {ConvertFrom-QuietMutationCacheListing -Json $Json}|Should -Throw -ExpectedMessage 'MutationCacheListingInvalid: json'
+    }
+
+    It 'reads a listing nested up to the limit' {
+        # Five objects below the entry, itself three levels down: the deepest listing the parser depth of 8 accepts.
+        $json='{"actions_caches":[{"key":"other","a":{"b":{"c":{"d":{"e":{"f":1}}}}}}]}'
+        @(ConvertFrom-QuietMutationCacheListing -Json $json).Count|Should -Be 0
     }
 
     It 'rejects a page that is <Label>' -ForEach @(
@@ -389,6 +396,19 @@ Describe 'Measure-QuietMutationCaches' {
     It 'does not merge names that only join to the same text' {
         $entries=@((& $script:item 'Ab' 10 0 'Linux'),(& $script:item 'A' 10 1 'bLinux'),(& $script:item 'A' 10 2 'b' 'Linuxrefs/heads/develop'))
         (Measure-QuietMutationCaches -Entry $entries).Groups|Should -Be 3
+    }
+
+    It 'joins the names of a group with line feeds only, so the control character <Code> inside a name merges nothing' -ForEach @(@{Code=0},@{Code=9},@{Code=11}) {
+        $inside=[string][char]$Code
+        $targets=@((& $script:item ('A'+$inside+'b') 10 0 'Linux'),(& $script:item 'A' 10 1 ('b'+$inside+'Linux')))
+        (Measure-QuietMutationCaches -Entry $targets).Groups|Should -Be 2
+        $refs=@((& $script:item 'A' 10 0 ('Linux'+$inside+'b') 'r'),(& $script:item 'A' 10 1 'Linux' ('b'+$inside+'r')))
+        (Measure-QuietMutationCaches -Entry $refs).Groups|Should -Be 2
+    }
+
+    It 'names a group after its target, operating system and ref' {
+        $report=Measure-QuietMutationCaches -Entry @((& $script:item 'A' 10 0 'Windows' 'refs/pull/7/merge'),(& $script:item 'A' 20 1 'Windows' 'refs/pull/7/merge'))
+        $report.Targets[0].Target,$report.Targets[0].Os,$report.Targets[0].Ref|Should -BeExactly @('A','Windows','refs/pull/7/merge')
     }
 
     It 'lists the largest groups first and keeps the totals of every group' {

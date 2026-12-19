@@ -51,6 +51,7 @@ Describe 'Cold-start comparison and control' {
         $data = Get-Content -LiteralPath $report.FullName -Raw -Encoding utf8 | ConvertFrom-Json
         $data.Parameters.BaselineModule | Should -BeExactly $baseline
         $data.Parameters.CandidateModule | Should -BeExactly $baseline
+        $data.Parameters.PSObject.Properties.Name | Should -Not -Contain 'MeasurePackageSize'
         @(Get-ChildItem -LiteralPath $artifacts -Filter 'ab-*.json' -File).Count | Should -Be 1
     }
 
@@ -87,6 +88,35 @@ Describe 'Cold-start control cache' {
         $options = @{ BaselineModule = [IO.Path]::Combine($TestDrive,'baseline.psd1'); CandidateModule = [IO.Path]::Combine($TestDrive,'candidate.psd1'); ArtifactsDirectory = $artifacts; LogLevel = 'Off' }
         $machine = [Environment]::MachineName.ToLowerInvariant() -replace '[^a-z0-9-]', '-'
         $cache = [IO.Path]::Combine($artifacts,"aa-coldstart-100-$machine.json")
+    }
+
+    It 'normalizes punctuation and case in the per-machine cache key' {
+        (& $script:gate { Get-ColdStartMachineKey -ProfileName 'control' -MachineName 'A_1.B-x' }) | Should -BeExactly 'aa-control-a-1-b-x'
+    }
+
+    It 'accepts a cache exactly at its maximum age and rejects older or missing files' {
+        $fresh = { param($p,$time) Test-QuietColdStartCacheAge -Path $p -MaxAgeDays 7 -Now $time -ErrorAction Stop }
+        (& $script:gate $fresh $cache ([datetime]::UtcNow)) | Should -BeFalse
+        $null = New-QuietTestFile $cache '{}'
+        $limit = [IO.File]::GetLastWriteTimeUtc($cache).AddDays(7)
+        (& $script:gate $fresh $cache $limit) | Should -BeTrue
+        (& $script:gate $fresh $cache $limit.AddSeconds(1)) | Should -BeFalse
+    }
+
+    It 'stops when logger initialization reports a non-terminating error' {
+        { Use-QuietTestNonTerminatingError -Module $script:gate -Command New-RunLogger -Action {
+            Invoke-QuietScriptInvokeColdStartGate @options
+        } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        $artifacts | Should -Not -Exist
+    }
+
+    It 'resolves the default manifest and artifacts under the checkout' {
+        $script:checkout = [IO.Path]::Combine($TestDrive,'checkout')
+        Mock Split-Path -ModuleName 'Invoke-ColdStartGate' { $script:checkout }
+        Invoke-QuietScriptInvokeColdStartGate -CandidateModule $options.CandidateModule -LogLevel Off -SkipAaControl
+        $report = Get-ChildItem -LiteralPath ([IO.Path]::Combine($script:checkout,'artifacts','coldstart')) -Filter 'ab-*.json' -File
+        $manifest = [IO.Path]::GetFullPath([IO.Path]::Combine($script:checkout,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1'))
+        (Get-Content -LiteralPath $report.FullName -Raw | ConvertFrom-Json).Parameters.BaselineModule | Should -BeExactly $manifest
     }
 
     It 'reuses a fresh clean control and remeasures it when forced' {
@@ -128,12 +158,17 @@ Describe 'Cold-start control cache' {
         $options.LogLevel = 'Info'
         $null = Invoke-QuietScriptInvokeColdStartGate @options -LogPath $log 6>&1
         $text = Get-Content -LiteralPath $log -Raw -Encoding utf8
-        $text | Should -Match 'Import=conclusive'
+        $text | Should -MatchExactly 'coldstart-gate: A/A control is conclusive on every phase \(Import=conclusive, First call=conclusive, Second call=conclusive\)'
         $text | Should -Match 'aa\.measured'
     }
 
     It 'previews with the checkout defaults' {
-        $preview = Invoke-QuietScriptInvokeColdStartGate -CandidateModule ([IO.Path]::Combine($TestDrive,'candidate.psd1')) -LogLevel Off -WhatIf
+        $path = [IO.Path]::Combine($TestDrive,'gate-preview.txt')
+        $null = Start-Transcript -LiteralPath $path
+        try { $preview = Invoke-QuietScriptInvokeColdStartGate -CandidateModule ([IO.Path]::Combine($TestDrive,'candidate.psd1')) -LogLevel Off -WhatIf }
+        finally { $null = Stop-Transcript }
+        $entry = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($script:gate.Path),'..','Invoke-ColdStartGate.ps1'))
+        [IO.File]::ReadAllText($path) | Should -MatchExactly ([regex]::Escape('"Execute automation: Invoke-ColdStartGate" on target "'+$entry+'"'))
         $preview | Should -BeNullOrEmpty
     }
 }

@@ -42,9 +42,11 @@ function Assert-QuietResource {
     $manifest=Get-Content -LiteralPath ([IO.Path]::Combine($module,'resources/dependencies.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
     $entries=@($manifest.Files|Where-Object Path -CEQ $RelativePath)
     if($entries.Count -ne 1 -or $RelativePath -notmatch '^resources/[A-Za-z0-9_./-]+$' -or $RelativePath -match '(^|/)\.\.(/|$)'){throw ('ResourceNotDeclared: '+$RelativePath)}
+    # PSMutant-Equivalent: 0 -> (-1): the line above throws unless exactly one entry declares the path, so the first entry is also the last one.
     $entry=$entries[0];$path=[IO.Path]::Combine($module,$RelativePath)
     $exists=Test-Path -LiteralPath $path -PathType Leaf
-    $valid=$exists -and (Get-FileHash -LiteralPath $path).Hash -ceq $entry.SHA256
+    $intact={(Get-FileHash -LiteralPath $path).Hash -ceq $entry.SHA256}
+    $valid=$exists -and (& $intact)
     $restored=$false
     if(!$valid){
         if($entry.Package -ceq 'quietcli-pty'){throw ('SourceBuiltResourceMissing: '+$RelativePath+'; run Build-PtyBridge.ps1 explicitly.')}
@@ -56,11 +58,12 @@ function Assert-QuietResource {
         $null=& $restoreScript -WorkspaceRoot $WorkspaceRoot -IncludePackage $entry.Package -Confirm:$false
         $restored=$true
     }
-    if(!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path).Hash -cne $entry.SHA256){throw ('ResourceIntegrityFailed: '+$RelativePath)}
+    if(!(Test-Path -LiteralPath $path) -or !(& $intact)){throw ('ResourceIntegrityFailed: '+$RelativePath)}
     $loaded=$false
     if($AssemblyType){
         $type=$AssemblyType -as [type]
         if(Test-QuietResourceAssemblyType -AssemblyType $AssemblyType){
+            # PSMutant-Equivalent: -cne -> -ne: the integrity check above proved the pinned digest to be the uppercase hexadecimal text Get-FileHash returns, as is the digest compared here.
             if((Get-FileHash -LiteralPath $type.Assembly.Location).Hash -cne $entry.SHA256){throw 'ResourceAssemblyConflict: restart PowerShell before loading a different assembly.'}
         }
         $null=Import-QuietResourceAssembly -Path $path

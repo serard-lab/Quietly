@@ -55,6 +55,7 @@ function Get-QuietMergedOriginBranchPlan {
     $heads = ConvertFrom-QuietWorkBranchLsRemote -Text ($refLines -join "`n")
     if (!$heads.ContainsKey('refs/heads/develop')) { throw 'MergedOriginDevelopMissing' }
     $defaultTip = $null
+    # PSMutant-Equivalent: -cne -> -ne: both ids matched a pattern of lowercase hexadecimal digits, so they never differ by case only.
     if (!$heads.TryGetValue($defaultRef, [ref]$defaultTip) -or $defaultTip -cne $headTip) {
         throw 'MergedOriginDefaultUnknown'
     }
@@ -66,6 +67,7 @@ function Get-QuietMergedOriginBranchPlan {
             'Protected'
         } elseif (!$PullRequests.TryGetValue($branch, [ref]$pr)) {
             'NoMergedPullRequest'
+        # PSMutant-Equivalent: -cne -> -ne: the tip and the pull request head both matched a pattern of lowercase hexadecimal digits when they were parsed, so they never differ by case only.
         } elseif ($heads[$ref] -cne $pr.HeadRefOid) {
             'TipDiffersFromPullRequest'
         } else {

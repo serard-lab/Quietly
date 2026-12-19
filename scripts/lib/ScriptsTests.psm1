@@ -63,7 +63,7 @@ function Get-QuietScriptsTestValue {
     elseif($null -ne $InputObject){
         $property=$InputObject.PSObject.Properties[$Name]
         # PowerShell reads a throwing getter's Value as null instead of raising, so no try/catch is needed.
-        if($null -ne $property){$value=$property.Value}
+        $value=${property}?.Value
     }
     return $value
 }
@@ -86,6 +86,21 @@ function Test-QuietScriptsPathWithin {
     return $candidate.StartsWith($root+[IO.Path]::DirectorySeparatorChar,$comparison)
 }
 
+function Assert-QuietScriptsTestPathCharacters {
+    <#
+    .SYNOPSIS
+    Rejects control characters before checking the platform's other forbidden characters.
+    .PARAMETER Path
+    Nonblank test selector.
+    .PARAMETER InvalidCharacters
+    Characters excluded by the current path API.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][AllowEmptyCollection()][char[]]$InvalidCharacters)
+    foreach($character in $Path.ToCharArray()){if([char]::IsControl($character)){throw 'ScriptsTestPathInvalid: control-character'}}
+    if($Path.IndexOfAny($InvalidCharacters) -ge 0){throw 'ScriptsTestPathInvalid: invalid-character'}
+}
+
 function Resolve-QuietScriptsTestPath {
     <#
     .SYNOPSIS
@@ -101,8 +116,7 @@ function Resolve-QuietScriptsTestPath {
     #>
     param([AllowNull()][AllowEmptyString()][string]$Path,[Parameter(Mandatory)][string]$TestsRoot)
     if([string]::IsNullOrWhiteSpace($Path)){throw 'ScriptsTestPathInvalid: empty'}
-    foreach($character in $Path.ToCharArray()){if([char]::IsControl($character)){throw 'ScriptsTestPathInvalid: control-character'}}
-    if($Path.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0){throw 'ScriptsTestPathInvalid: invalid-character'} # coverage: windows-only
+    Assert-QuietScriptsTestPathCharacters -Path $Path -InvalidCharacters ([IO.Path]::GetInvalidPathChars())
     if(@($Path -split '[\\/]') -contains '..'){throw 'ScriptsTestPathInvalid: parent-segment'}
     # Combine returns a rooted selector unchanged; empty and NUL-bearing values, the only ones GetFullPath rejects, are refused above.
     $full=[IO.Path]::GetFullPath([IO.Path]::Combine($TestsRoot,$Path))
@@ -164,6 +178,7 @@ function New-QuietScriptsPesterConfiguration {
     $filter=[ordered]@{}
     foreach($name in @('FullNameFilter','Tag','ExcludeTag')){
         $values=[string[]]@(@(Get-QuietScriptsTestValue $Plan $name)|Where-Object {![string]::IsNullOrWhiteSpace($_)})
+        # PSMutant-Equivalent: -ceq -> -eq: The three literal filter names in this loop have no alternate spellings.
         if($values.Count -gt 0){$filter[$(if($name -ceq 'FullNameFilter'){'FullName'}else{$name})]=$values}
     }
     $configuration=[ordered]@{
@@ -189,7 +204,8 @@ function ConvertTo-QuietScriptsTestCount {
     Raw count.
     #>
     param($Value)
-    $number=0L
+    $number=[long]::new()
+    # PSMutant-Equivalent: 0 -> (-1): The only additional integer admitted is -1, exactly the failure value returned otherwise.
     if(![long]::TryParse([string]$Value,[Globalization.NumberStyles]::Integer,[Globalization.CultureInfo]::InvariantCulture,[ref]$number) -or $number -lt 0 -or $number -gt [int]::MaxValue){return -1}
     return [int]$number
 }
@@ -266,7 +282,7 @@ function ConvertTo-QuietScriptsTestReport {
             $analyzed=$executed+@($CoverageCommands['Missed']|Where-Object {$_}).Count
             100.0*$executed/$analyzed
         }
-        $number=0.0
+        $number=[double]::NaN
         # Null ('') and booleans ('True') fail the invariant parse, as in ConvertTo-QuietScriptsTestCount.
         if(![double]::TryParse([string]$percent,[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$number) -or [double]::IsNaN($number)){$incomplete=$true;$coverage=[ordered]@{Percent=$null;Target=[double]$CoverageTarget;Met=$false}}
         else{$coverage=[ordered]@{Percent=[Math]::Round($number,2);Target=[double]$CoverageTarget;Met=[bool]($number -ge [double]$CoverageTarget)}}
@@ -302,10 +318,13 @@ function Get-QuietScriptsCoverageExclusions {
         if(!$marker.Success){continue}
         $line=$token.Extent.StartLineNumber
         $edge=$marker.Groups['edge'].Value
+        # PSMutant-Equivalent: -ceq -> -eq: The case-sensitive regex captures only lowercase begin, lowercase end or no edge.
         if($edge -ceq 'begin'){
             if($begin){throw "ScriptsTestCoverageMarkerInvalid: ${Path}:$line"}
             $begin=$line
-        }elseif($edge -ceq 'end'){
+        }
+        # PSMutant-Equivalent: -ceq -> -eq: The case-sensitive regex captures only lowercase begin, lowercase end or no edge.
+        elseif($edge -ceq 'end'){
             if(!$begin){throw "ScriptsTestCoverageMarkerInvalid: ${Path}:$line"}
             for($number=$begin;$number -le $line;$number++){[void]$lines.Add($number)}
             $begin=0
@@ -438,6 +457,7 @@ function Update-QuietScriptsTestStatus {
     # The monitor's columns end with the counts of the terminal state; a status without them gets none.
     $counters=$null
     if($next.Counters -is [Collections.IDictionary]){$counters=[ordered]@{};foreach($entry in $next.Counters.GetEnumerator()){$counters[$entry.Key]=$entry.Value};$next.Counters=$counters}
+    # PSMutant-Equivalent: -ceq -> -eq: PowerShell returns one of the declared parameter set names Crash and Report.
     if($PSCmdlet.ParameterSetName -ceq 'Crash'){
         $next.State='Crash';$next.Failed=[int]$next.Failed+1;$next.Case='Worker failed before a complete report';$next.Error=$ErrorMessage
         if($counters){$counters.Failed=$next.Failed}

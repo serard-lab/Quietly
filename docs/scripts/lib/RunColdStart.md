@@ -17,6 +17,8 @@ ManifestPath is required for footprint/package helpers. RuntimeIdentifier defaul
 
 ## Dependencies and side effects
 
+For total module size, the private `Get-RunModuleFiles` enumerates all files below the manifest directory recursively. The total includes files outside the active runtime's loading path.
+
 Uses host .NET filesystem APIs and the existing RunEncoding helpers; package measurement additionally requires Microsoft.PowerShell.PSResourceGet. Footprint and sample parsing are read-only. Package measurement stages temporary package output and cleans up its owned directory. No native process, build, remote repository or publication is implied.
 
 ## Critical review

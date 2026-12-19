@@ -58,12 +58,14 @@ Describe 'Get-ModuleWorkstationStatus' {
         $script:applications = @{ git = 'C:/tools/git.exe'; vagrant = 'C:/tools/vagrant.exe'; docker = 'C:/tools/docker.exe' }
         $script:outcomes = @{}
         $script:preferred = @{}
+        $script:timeouts = [Collections.Generic.List[int]]::new()
         Mock Find-DevelopmentApplication -ModuleName ModuleWorkstation {
             $script:preferred[$Name] = @($Preferred)
             $script:applications[$Name]
         }
         Mock Invoke-DevelopmentCommand -ModuleName ModuleWorkstation {
             $script:commands.Add("$FilePath $($Arguments -join ' ')")
+            $script:timeouts.Add($TimeoutSeconds)
             $outcome = $script:outcomes[$FilePath]
             if ($null -eq $outcome) { $outcome = 'Success' }
             [pscustomobject]@{ Outcome = $outcome; ExitCode = $(if ($outcome -eq 'Success') { 0 } else { 1 }); Lines = @("  $([IO.Path]::GetFileNameWithoutExtension($FilePath)) version 9.9.9", '') }
@@ -93,6 +95,8 @@ Describe 'Get-ModuleWorkstationStatus' {
         Should -Invoke Find-DevelopmentApplication -ModuleName ModuleWorkstation -Exactly 1 -ParameterFilter { $Name -ceq 'git' }
         $preferred['git'] | Should -Be @([IO.Path]::Combine((Get-ModuleWorkstationCacheRoot), 'Git', $Expected))
         $commands | Should -Be @('C:/tools/git.exe --version')
+        # The version probe is bounded to 30 seconds.
+        $timeouts | Should -Be @(30)
     }
 
     It 'keeps every line of a multi-line version answer, separated by LF' {
@@ -132,6 +136,8 @@ Describe 'Get-ModuleWorkstationStatus' {
         $status.ProviderReady | Should -BeTrue
         @($preferred['vagrant'] | Where-Object { $_ }) | Should -Be $ExpectedPreferred
         $commands | Should -Be @('C:/tools/vagrant.exe --version', 'C:/tools/docker.exe info')
+        # Both probes, the version and the docker client, are bounded to 30 seconds each.
+        $timeouts | Should -Be @(30, 30)
     }
 
     It 'names a Podman-backed docker provider' {
@@ -207,6 +213,7 @@ Describe 'Get-ModuleWorkstationArtifact' {
         @{ Case = 'a version with trailing text'; Expected = 'UnsupportedVagrantInstallerTarget'; Lock = @{ SchemaVersion = 1; Version = '2.4.9/../x'; Artifacts = @(@{ Platform = 'windows'; Architecture = 'x64'; File = 'v.msi'; SHA256 = 'c' }) } }
         @{ Case = 'duplicate entries'; Expected = 'UnsupportedVagrantInstallerTarget'; Lock = @{ SchemaVersion = 1; Version = '2.4.9'; Artifacts = @(@{ Platform = 'windows'; Architecture = 'x64'; File = 'v.msi'; SHA256 = 'c' }, @{ Platform = 'windows'; Architecture = 'x64'; File = 'w.msi'; SHA256 = 'd' }) } }
         @{ Case = 'a differently cased platform'; Expected = 'UnsupportedVagrantInstallerTarget'; Lock = @{ SchemaVersion = 1; Version = '2.4.9'; Artifacts = @(@{ Platform = 'Windows'; Architecture = 'x64'; File = 'v.msi'; SHA256 = 'c' }) } }
+        @{ Case = 'a differently cased architecture'; Expected = 'UnsupportedVagrantInstallerTarget'; Lock = @{ SchemaVersion = 1; Version = '2.4.9'; Artifacts = @(@{ Platform = 'windows'; Architecture = 'X64'; File = 'v.msi'; SHA256 = 'c' }) } }
         @{ Case = 'a file path'; Expected = 'VagrantInstallerPathInvalid'; Lock = @{ SchemaVersion = 1; Version = '2.4.9'; Artifacts = @(@{ Platform = 'windows'; Architecture = 'x64'; File = '../v.msi'; SHA256 = 'c' }) } }
     ) {
         $root = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))

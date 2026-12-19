@@ -151,6 +151,9 @@ Describe 'Update-Packages version rules' {
     It 'compares <Left> with <Right> as <Expected>' -ForEach @(
         @{ Left = '1.0.0'; Right = '1.0.0'; Expected = 0 }
         @{ Left = '1.0'; Right = '1.0.0.0'; Expected = 0 }
+        @{ Left = '1'; Right = '1.0.0.0'; Expected = 0 }
+        @{ Left = '2'; Right = '1.9.9.9'; Expected = 1 }
+        @{ Left = '1.0.0.2'; Right = '2.0.0.1'; Expected = -1 }
         @{ Left = '1.0.1'; Right = '1.0.0'; Expected = 1 }
         @{ Left = '1.0.0'; Right = '1.0.0.1'; Expected = -1 }
         @{ Left = '10.0.0'; Right = '9.0.0'; Expected = 1 }
@@ -541,8 +544,20 @@ Describe 'Update-Packages MSBuild inventory' {
         $pins.Count | Should -Be $(if ($IsWindows) { 1 } else { 0 })
     }
 
+    It 'ignores the case of the defining props path on a Windows host' {
+        $tool = New-FakeTool -Name 'dotnet' -Responses @(
+            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net10.0"}}' }
+            @{ Match = 'TargetFramework=net10\.0\z'; Exit = 0; Text = (& $items 'net10.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
+        )
+        $pins = Invoke-QuietTestAsPlatform -Module $packagesModule -Platform Windows -ScriptBlock {
+            @(Invoke-Private 'Read-QuietProjectPins' @{ DotNet = $tool.Path; Project = $project; PropsPath = $propsPath })
+        }
+        @($pins.Id) | Should -BeExactly @('Alpha')
+    }
+
     It 'reports <Name> as one error record' -ForEach @(
         @{ Name = 'a failing evaluation'; Exit = 1; Text = "Build started`nsrc/One.csproj : error MSB4025: bad project  `nmore"; Message = 'MSBuild exit 1: src/One.csproj : error MSB4025: bad project' }
+        @{ Name = 'the first of several error lines'; Exit = 1; Text = "a.csproj : error X1: one`nb.csproj : error X2: two"; Message = 'MSBuild exit 1: a.csproj : error X1: one' }
         @{ Name = 'a failure without error line'; Exit = 2; Text = "  something went wrong  `n"; Message = 'MSBuild exit 2: something went wrong' }
         @{ Name = 'a success without JSON'; Exit = 0; Text = 'no json here'; Message = 'MSBuild exit 0: no json here' }
         @{ Name = 'reversed braces'; Exit = 0; Text = '} broken {'; Message = 'MSBuild exit 0: } broken {' }
@@ -605,6 +620,13 @@ Describe 'Update-Packages tool discovery' {
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.dotnet', 'dotnet')) -Text 'x'
         $resolved = Invoke-QuietTestAsPlatform -Module $packagesModule -Platform Linux -ScriptBlock { Invoke-Private 'Resolve-QuietDotNet' @{ WorkspaceRoot = $root } }
         $resolved | Should -BeExactly ([IO.Path]::Combine($root, '.dotnet', 'dotnet'))
+    }
+
+    It 'looks for the Windows SDK executable on a Windows host' {
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'global.json')) -Text '{"sdk":{"paths":[".dotnet"]}}'
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.dotnet', 'dotnet.exe')) -Text 'x'
+        $resolved = Invoke-QuietTestAsPlatform -Module $packagesModule -Platform Windows -ScriptBlock { Invoke-Private 'Resolve-QuietDotNet' @{ WorkspaceRoot = $root } }
+        $resolved | Should -BeExactly ([IO.Path]::Combine($root, '.dotnet', 'dotnet.exe'))
     }
 
     It 'fails without any dotnet' {
@@ -856,6 +878,16 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             Get-HostLines | Should -Contain '  1.0.0    [Yellow]↑ 1.3.0[/][DarkGray] (1.10.0: net11.0)  [/]Shared [net10.0]'
             Get-HostLines | Should -Contain ('  1.0.0    [Yellow]↑ 1.10.0[/][DarkGray]' + (' ' * 19) + '[/]Shared [net11.0]')
             Get-HostLines | Should -Contain '[Cyan]  What if: Shared [net10.0, net11.0]  1.0.0 -> 1.3.0[/]'
+        }
+
+        It 'proposes the lowest compatible version when the first framework accepts the highest' {
+            New-UpdateWorld -Props '<Project><PackageVersion Include="Shared" Version="1.0.0" /></Project>'
+            $world.Pins = @(New-Pin $world.One 'net10.0-windows' 'Shared' '1.0.0'; New-Pin $world.One 'net11.0' 'Shared' '1.0.0')
+            Add-NuGetVersions 'Shared' @('1.0.0', '1.3.0', '1.10.0')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.10.0' -Entries @('lib/net10.0-windows/S.dll')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.3.0' -Entries @('lib/net10.0/S.dll')
+            Invoke-Update @{ WhatIf = $true }
+            Get-HostLines | Should -Contain '[Cyan]  What if: Shared [net10.0-windows, net11.0]  1.0.0 -> 1.3.0[/]'
         }
 
         It 'reports rows it cannot check and proposes nothing for them' {

@@ -56,9 +56,20 @@ Describe 'Invoke-QuietScriptNewVersion' {
     [Convert]::ToHexString([IO.File]::ReadAllBytes($git)) |
       Should -BeExactly ([Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($gitText.Replace('4.5.6','4.5.1'))))
   }
+  It 'selects all modules or one alias regardless of case' {
+    @(Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module ALL -Bump patch -WhatIf).Count | Should -Be 2
+    (Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module CORE -Bump patch -WhatIf).Module | Should -BeExactly 'FrenchExDev2.QuietCli.Core.PoSh'
+  }
+
+  It 'counts a prerelease case change as a manifest change' {
+    $null = New-QuietTestFile -Path $core -Text ($coreText.Replace('preview3','PREVIEW3'))
+    (Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module Core -Version 1.2.3-preview3 -WhatIf).Changed | Should -BeTrue
+  }
+
   It 'starts or increments the preview counter for <Label>' -ForEach @(
     @{ Label = ''; Next = 'preview1' }
     @{ Label = 'preview'; Next = 'preview1' }
+    @{ Label = 'PREVIEW'; Next = 'preview1' }
     @{ Label = 'preview3'; Next = 'preview4' }
     @{ Label = 'PREVIEW9'; Next = 'preview10' }
     @{ Label = 'preview2147483646'; Next = 'preview2147483647' }
@@ -114,6 +125,16 @@ Describe 'Invoke-QuietScriptNewVersion' {
     [IO.File]::ReadAllText($core,[Text.Encoding]::UTF8) | Should -BeExactly $coreText
     [IO.File]::ReadAllText($git,[Text.Encoding]::UTF8) | Should -BeExactly $before
   }
+  It 'detects a case-only edit during manifest import' {
+    Mock -ModuleName ModuleVersion -CommandName Import-PowerShellDataFile -MockWith {
+      param($LiteralPath)
+      $data = Microsoft.PowerShell.Utility\Import-PowerShellDataFile -LiteralPath $LiteralPath
+      [IO.File]::WriteAllText($LiteralPath,[IO.File]::ReadAllText($LiteralPath).ToUpperInvariant())
+      $data
+    }
+    { Invoke-QuietScriptNewVersion -WorkspaceRoot $root -Module Git -Bump patch -WhatIf } | Should -Throw -ExpectedMessage 'ModuleVersionManifestChanged:*'
+  }
+
   It 'reports a manifest changed while its version is being read' {
     Mock -ModuleName ModuleVersion -CommandName Import-PowerShellDataFile -MockWith {
       param($LiteralPath)
@@ -302,21 +323,47 @@ Describe 'Update-QuietModuleVersionFiles' {
     $change = {param($Path,$Original,$Updated) [pscustomobject]@{ManifestPath=$Path;OriginalText=$Original;UpdatedText=$Updated}}
   }
 
+  It 'pairs unique temporary and recovery paths and removes both after commit' {
+    $item = & $change $first 'X' 'Y'
+    $stage = & $versionLibrary {param($c) New-QuietModuleVersionStage -Change $c} $item
+    $stage.Temporary | Should -MatchExactly ('^'+[regex]::Escape($first)+'\.[0-9a-f]{32}\.tmp$')
+    $stage.Backup | Should -BeExactly ([IO.Path]::ChangeExtension($stage.Temporary,'.bak'))
+    & $update @($item)
+    [IO.File]::ReadAllText($first) | Should -BeExactly 'Y'
+    @([IO.Directory]::GetFiles($directory)).Count | Should -Be 2
+  }
+
+  It 'retains both originals with distinct paths if two rollbacks conflict' {
+    $failure = { & $update @((& $change $first 'X' 'Y'), (& $change $first 'Y' 'Z'), (& $change $first 'Z' 'W'), (& $change $second 'other' 'T')) } | Should -Throw -PassThru
+    $paths = ($failure.Exception.Message -split 'Original backups: ')[-1] -split ', '
+    $paths | Should -HaveCount 2
+    [IO.File]::ReadAllText($paths[0]) | Should -BeExactly 'X'
+    [IO.File]::ReadAllText($paths[1]) | Should -BeExactly 'Y'
+  }
+
   It 'refuses a manifest that no longer holds its planned original text' {
-    { & $update @((& $change $first 'other' 'Y')) } | Should -Throw -ExpectedMessage "ModuleVersionManifestChanged: $first"
+    { & $update @((& $change $first 'x' 'Y')) } | Should -Throw -ExpectedMessage "ModuleVersionManifestChanged: $first"
     [IO.File]::ReadAllText($first) | Should -BeExactly 'X'
     @([IO.Directory]::GetFiles($directory)).Count | Should -Be 2
   }
 
   It 'keeps the original backup of a replaced manifest that changed again before the rollback' {
     # The second change of First replaces the first one's text, so restoring the first change finds other bytes.
-    $failure = { & $update @((& $change $first 'X' 'Y'), (& $change $first 'Y' 'Z'), (& $change $second 'other' 'T')) } | Should -Throw -PassThru
+    $failure = { & $update @((& $change $first 'X' 'Y'), (& $change $first 'Y' 'y'), (& $change $second 'other' 'T')) } | Should -Throw -PassThru
     $failure.Exception.Message | Should -BeLike "ModuleVersionRollbackIncomplete: ModuleVersionManifestChanged: $second | Original backups: *First.psd1.*.bak"
     [IO.File]::ReadAllText($first) | Should -BeExactly 'Y'
     [IO.File]::ReadAllText($second) | Should -BeExactly 'S'
   }
 
+  It 'uses the default permissions of a new file under the Windows policy' {
+    if (!$IsWindows) { [IO.File]::SetUnixFileMode($first,[IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserExecute) }
+    Invoke-QuietTestAsPlatform -Module $versionLibrary -Platform Windows -ScriptBlock { & $update @((& $change $first 'X' 'Y')) }
+    if (!$IsWindows) { ([IO.File]::GetUnixFileMode($first) -band [IO.UnixFileMode]::UserExecute) | Should -Be 0 }
+    [IO.File]::ReadAllText($first) | Should -BeExactly 'Y'
+  }
+
   It 'copies the manifest mode to the staged file on a Unix host' {
+    if (!$IsWindows) { [IO.File]::SetUnixFileMode($first,[IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserExecute) }
     $failure = Invoke-QuietTestAsPlatform -Module $versionLibrary -Platform Linux -ScriptBlock {
       try { & $update @((& $change $first 'X' 'Y')); $null } catch { $_ }
     }
@@ -327,6 +374,7 @@ Describe 'Update-QuietModuleVersionFiles' {
     }
     else {
       $failure | Should -BeNullOrEmpty
+      [IO.File]::GetUnixFileMode($first) | Should -Be ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserExecute)
       [IO.File]::ReadAllText($first) | Should -BeExactly 'Y'
     }
   }
@@ -336,6 +384,14 @@ Describe 'Invoke-QuietModuleVersionFileRetry' {
   BeforeEach {
     $retry = {param([scriptblock]$Operation,[int]$Attempts) & $versionLibrary {param($o,$a) Invoke-QuietModuleVersionFileRetry -Operation $o -Attempts $a -DelayMilliseconds 0} $Operation $Attempts}
     $state = @{Runs = 0}
+  }
+
+  It 'waits once and twice the configured interval before a third attempt' {
+    $script:waits = [Collections.Generic.List[int]]::new()
+    Mock Start-Sleep -ModuleName ModuleVersion { $script:waits.Add($Milliseconds) }
+    $operation = { $state.Runs++; if ($state.Runs -lt 3) { throw [IO.IOException]::new('held') }; 'done' }
+    & $versionLibrary {param($o) Invoke-QuietModuleVersionFileRetry -Operation $o -Attempts 3 -DelayMilliseconds 20} $operation | Should -BeExactly 'done'
+    $script:waits | Should -Be @(20,40)
   }
 
   It 'runs a held file operation again until it succeeds and returns its result' {

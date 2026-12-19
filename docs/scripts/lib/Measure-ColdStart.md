@@ -9,13 +9,17 @@ Implements [Measure-ColdStart.ps1](../Measure-ColdStart.md). Exports only "Invok
 # Measure-ColdStart.ps1
 
 
+## Progress
+
+`Get-ColdStartProgressInterval` divides the total number of pairs, including warm-up, by twenty and rounds down with a minimum of one pair. `Get-ColdStartRemainingMilliseconds` multiplies the mean time per completed pair by the remaining count. The campaign checks for at least three usable measured pairs before computing the paired differences.
+
 ## Current hosted-path measurement
 
 The hosted-path field follows scripts/lib/RunColdStart.psm1 and the module Protocol.ps1: actual CLR/RID slot when selected, otherwise portable IL, with unused RID children excluded. Whole-module bytes and compressed-package bytes remain separate measurements. The RunProfiles benchmark properties and real A/A smoke validate these fields; a format or size change does not establish a speedup.
 
 ## Purpose
 
-Runs the actual A/B performance comparison between two QuietCli Core module builds (typically a baseline vs. a ReadyToRun-compiled candidate), answering "is the candidate's cold start (module import, first native call, second native call) measurably faster or slower, and at what on-disk/package-size cost?" Each sample is a brand-new `pwsh -NoProfile` child process (so OS/CLR-level cold-start effects are real, not simulated), baseline/candidate order is randomized per pair with a fixed seed so machine drift affects both variants equally, and the verdict comes from `RunStatistics.psm1`'s seeded bootstrap. This is the human-facing report generator referenced throughout `docs/README-ab_testing.md` and is the direct consumer of `RunProfiler.psm1`, `RunStatistics.psm1`, and the `RunColdStart`/`RunFormat`/`RunEncoding`/`RunLog` modules (imported line 112). It is run manually or from a profile (see `scripts/RunProfiles/coldstart-100.profile.ps1`, `coldstart-1000.profile.ps1`) via `scripts/Invoke-RunProfile.ps1`.
+Runs the actual A/B performance comparison between two QuietCli Core module builds (typically a baseline vs. a ReadyToRun-compiled candidate), answering "is the candidate's cold start (module import, first native call, second native call) measurably faster or slower, and at what on-disk/package-size cost?" Each sample is a brand-new `pwsh -NoProfile` child process (so OS/CLR-level cold-start effects are real, not simulated), baseline/candidate order is randomized per pair with a fixed seed so machine drift affects both variants equally, and the verdict comes from `RunStatistics.psm1`'s seeded bootstrap. This is the human-facing report generator referenced throughout `docs/README-ab_testing.md` and is the direct consumer of `RunProfiler.psm1`, `RunStatistics.psm1`, and the `RunColdStart`/`RunFormat`/`RunEncoding`/`RunLog` modules. It is run manually or from a profile (see `scripts/RunProfiles/coldstart-100.profile.ps1`, `coldstart-1000.profile.ps1`) via `scripts/Invoke-RunProfile.ps1`.
 
 ## Usage
 
@@ -94,7 +98,7 @@ Shared run-format, statistics, encoding and profiler libraries load without forc
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Compares the cold-start cost of two QuietCli Core module builds with interleaved, fresh-process, paired runs.
+Purpose: Spaces campaign progress updates by whole pairs, reporting every pair for short runs.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 

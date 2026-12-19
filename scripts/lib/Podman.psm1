@@ -319,7 +319,11 @@ function Get-QuietPodmanMachineLifecyclePlan {
         'Stop'{if($machine.Running){'stop'}}
         'Restart'{if($machine.Running){'stop'};'start'}
     })
-    $outcome,$operation=if(!$steps.Count){'Unchanged',$null}elseif($steps.Count -eq 2){'Restarted','Restart the Podman machine'}elseif($steps[0] -ceq 'start'){'Started','Start the Podman machine'}else{'Stopped','Stop the Podman machine'}
+    $outcome,$operation=if(!$steps.Count){'Unchanged',$null}
+    elseif($steps.Count -eq 2){'Restarted','Restart the Podman machine'}
+    # PSMutant-Equivalent: -ccontains -> -contains: The lifecycle switch emits only the lowercase literals start and stop.
+    elseif($steps -ccontains 'start'){'Started','Start the Podman machine'}
+    else{'Stopped','Stop the Podman machine'}
     [pscustomobject]@{Name=$Name;Connection=$(if($machine.Rootful){$Name+'-root'}else{$Name});Running=$machine.Running;Steps=$steps;Outcome=$outcome;Operation=$operation}
 }
 
@@ -338,10 +342,16 @@ function Invoke-QuietPodmanMachinePlan {
     [CmdletBinding()]
     param([Parameter(Mandatory)][pscustomobject]$Plan,[Parameter(Mandatory)][string]$Podman)
     $running=$Plan.Running
-    foreach($step in $Plan.Steps){
-        $code=if($step -ceq 'start'){'PodmanMachineStartFailed'}else{'PodmanMachineStopFailed'}
-        Invoke-QuietPodmanStep -Podman $Podman -ArgumentList @('machine',$step,$Plan.Name) -Code $code -Name $Plan.Name
-        $running=$step -ceq 'start'
+    $operations=@(foreach($step in $Plan.Steps){
+        switch -CaseSensitive ($step){
+            'start'{[pscustomobject]@{Step=$step;Code='PodmanMachineStartFailed';Running=$true}}
+            'stop'{[pscustomobject]@{Step=$step;Code='PodmanMachineStopFailed';Running=$false}}
+            default{throw 'PodmanMachineStepInvalid'}
+        }
+    })
+    foreach($operation in $operations){
+        Invoke-QuietPodmanStep -Podman $Podman -ArgumentList @('machine',$operation.Step,$Plan.Name) -Code $operation.Code -Name $Plan.Name
+        $running=$operation.Running
     }
     [pscustomobject]@{Name=$Plan.Name;Connection=$Plan.Connection;Outcome=$Plan.Outcome;Running=$running}
 }

@@ -32,19 +32,34 @@ function Get-QuietEnvEncoding {
 function Wait-QuietEnvPublishRetry {
     <#
     .SYNOPSIS
-    Waits 50 ms before the next attempt to replace a dotenv file another process holds.
+    Waits before the next attempt to replace a dotenv file another process holds.
+    .PARAMETER Milliseconds
+    Duration of the wait.
     #>
-    [void][Threading.Tasks.Task]::Delay(50).GetAwaiter().GetResult()
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
+}
+function Move-QuietEnvTemporary {
+    <#
+    .SYNOPSIS
+    Moves a written temporary file over the dotenv path in one step: File.Replace over an existing destination, File.Move otherwise.
+    .PARAMETER Temporary
+    Complete temporary file in the destination directory.
+    .PARAMETER Path
+    Full dotenv path.
+    #>
+    param([Parameter(Mandatory)][string]$Temporary,[Parameter(Mandatory)][string]$Path)
+    if([IO.File]::Exists($Path)){[IO.File]::Replace($Temporary,$Path,[NullString]::Value)}else{[IO.File]::Move($Temporary,$Path)}
 }
 function Publish-QuietEnvFile {
     <#
     .SYNOPSIS
     Moves a written temporary file over the dotenv path in one step, retrying a destination briefly held elsewhere.
     .DESCRIPTION
-    An existing destination is replaced with File.Replace, otherwise the temporary file is moved. On Windows a scanner
+    Move-QuietEnvTemporary performs the move. On Windows a scanner
     or an indexer can hold the destination for a moment: a sharing violation (32), a lock violation (33), an access
     refusal (5) or a destination that cannot be removed (1175) is retried up to 9 times, 50 ms apart; any other
-    failure, and the last one, is raised unchanged.
+    failure, and the last one, is raised unchanged. On another platform every failure is raised at once.
     .PARAMETER Temporary
     Complete temporary file in the destination directory.
     .PARAMETER Path
@@ -52,14 +67,14 @@ function Publish-QuietEnvFile {
     #>
     param([Parameter(Mandatory)][string]$Temporary,[Parameter(Mandatory)][string]$Path)
     # Ten attempts at most: the last failure, or any other one, is raised from the catch below.
-    for($attempt=0;$attempt -le 9;$attempt++){ # coverage: windows-only
+    for($attempt=0;$attempt -le 9;$attempt++){
         try{
-            if([IO.File]::Exists($Path)){[IO.File]::Replace($Temporary,$Path,[NullString]::Value)}else{[IO.File]::Move($Temporary,$Path)}
+            Move-QuietEnvTemporary -Temporary $Temporary -Path $Path
             return
         }catch{
             $code=$_.Exception.GetBaseException().HResult -band 65535
             if(!$IsWindows -or $attempt -ge 9 -or $code -notin @(5,32,33,1175)){throw}
-            Wait-QuietEnvPublishRetry # coverage: windows-only
+            Wait-QuietEnvPublishRetry -Milliseconds 50
         }
     }
 }
@@ -77,7 +92,8 @@ function ConvertFrom-QuietEnvLiteral {
     $quote=$value[0];$result=[Text.StringBuilder]::new()
     for($index=1;$index -lt $value.Length;$index++){
         $character=$value[$index]
-        if($quote -eq [char]34 -and $character -eq [char]92 -and $index+1 -lt $value.Length -and $value[$index+1] -in @([char]34,[char]92)){
+        # A backslash that ends the text has no next character: indexing past the end yields null, which is neither one.
+        if($quote -eq [char]34 -and $character -eq [char]92 -and $value[$index+1] -in @([char]34,[char]92)){
             [void]$result.Append($value[++$index]);continue
         }
         if($character -eq $quote){
@@ -156,7 +172,8 @@ function Set-QuietEnvValue {
         [void][IO.File]::WriteAllTextAsync($temporary,$after,(Get-QuietEnvEncoding)).GetAwaiter().GetResult()
         if(!$IsWindows){[IO.File]::SetUnixFileMode($temporary,([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite))}
         Publish-QuietEnvFile -Temporary $temporary -Path $pathFull
-    }finally{if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)}}
+    # File.Delete of an absent file returns without error, so the published temporary needs no existence check.
+    }finally{[IO.File]::Delete($temporary)}
     [pscustomobject]@{Path=$pathFull;Key=$Key;Changed=$true}
 }
 

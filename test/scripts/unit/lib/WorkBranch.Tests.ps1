@@ -49,7 +49,7 @@ Describe 'Resolve-QuietWorkBranchName' {
     It 'rejects the name <Name>' -ForEach @(
         @{Name=''},@{Name='..'},@{Name='a..b'},@{Name='x.lock'},@{Name='a/x.lock'},@{Name='-x'},@{Name='x-'},@{Name='.x'},@{Name='x.'},
         @{Name='a//b'},@{Name='a/'},@{Name='/a'},@{Name='a b'},@{Name='caf'+[char]0xE9},@{Name='a~b'},@{Name='a:b'},@{Name='a^b'},
-        @{Name='a?b'},@{Name='a*b'},@{Name='a[b'},@{Name='a\b'},@{Name='a@{b'},@{Name=('a'*101)}
+        @{Name='a?b'},@{Name='Key'},@{Name='a*b'},@{Name='a[b'},@{Name='a\b'},@{Name='a@{b'},@{Name=('a'*101)}
     ) {
         {Resolve-QuietWorkBranchName -Kind feature -Name $Name}|Should -Throw -ExpectedMessage 'WorkBranchNameInvalid*'
     }
@@ -99,7 +99,7 @@ Describe 'Resolve-QuietWorkBranchName' {
 }
 
 Describe 'Assert-QuietWorkBranchBase' {
-    It 'accepts the delivery branch <Base>' -ForEach @(@{Base='develop'},@{Base='main'},@{Base='release-train'},@{Base='team/develop'},@{Base='fix'}) {
+    It 'accepts the delivery branch <Base>' -ForEach @(@{Base='develop'},@{Base='main'},@{Base='release-train'},@{Base='team/develop'},@{Base='fix'},@{Base='Fix/delivery'}) {
         {Assert-QuietWorkBranchBase -BaseBranch $Base}|Should -Not -Throw
     }
 
@@ -108,7 +108,7 @@ Describe 'Assert-QuietWorkBranchBase' {
         {Assert-QuietWorkBranchBase -BaseBranch $Base}|Should -Throw -ExpectedMessage ('WorkBranchBaseIsWorkBranch: '+$Base+'; start from the delivery branch, for example develop')
     }
 
-    It 'rejects the malformed base <Base>' -ForEach @(@{Base=''},@{Base='-develop'},@{Base='develop/'},@{Base='a..b'},@{Base='a//b'},@{Base='dev elop'},@{Base='dev~1'}) {
+    It 'rejects the malformed base <Base>' -ForEach @(@{Base=''},@{Base='-develop'},@{Base='develop/'},@{Base='a..b'},@{Base='a//b'},@{Base='dev elop'},@{Base='dev~1'},@{Base='Key'}) {
         {Assert-QuietWorkBranchBase -BaseBranch $Base}|Should -Throw -ExpectedMessage 'WorkBranchBaseInvalid*'
     }
 }
@@ -215,6 +215,13 @@ Describe 'Compare-QuietWorkBranchShelf' {
             $before=& $newEntries $random
             @{Before=$before;After=[object[]](Get-QuietShuffle $random $before)}
         } -Property {param($case)@(Compare-QuietWorkBranchShelf -Before $case.Before -After $case.After).Count -eq 0}
+    }
+
+    It 'detects a case-only change in the restored <Field>' -ForEach @(@{Field='Hash'},@{Field='Status'}) {
+        $before=@{Path='item.txt';Status='Modified';Hash='ab'*32}
+        $after=$before.Clone()
+        $after[$Field]=$after[$Field].ToUpperInvariant()
+        Compare-QuietWorkBranchShelf -Before @($before) -After @($after)|Should -BeExactly 'item.txt'
     }
 
     It 'reports exactly the path that changed' {

@@ -148,6 +148,37 @@ Describe 'Assert-QuietResource' {
         {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath}|Should -Throw -ExpectedMessage ('SourceBuiltResourceMissing: '+$fixture.RelativePath+'; run Build-PtyBridge.ps1 explicitly.')
     }
 
+    It 'restores a package whose name differs from the source-built one by case only' {
+        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'QUIETCLI-PTY'
+        [IO.File]::Delete($fixture.Path)
+        (Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -WhatIf).State|Should -BeExactly 'Planned'
+    }
+
+    It 'refuses a pinned digest that matches the file in another case only, even after a restore' {
+        $fixture=New-ResourceFixture
+        $lockPath=[IO.Path]::Combine($fixture.Root,'FrenchExDev2.QuietCli.Core.PoSh','resources','dependencies.lock.json')
+        $lock=[IO.File]::ReadAllText($lockPath)|ConvertFrom-Json
+        $lock.Files[0].SHA256=$fixture.Hash.ToLowerInvariant()
+        $lock.Files[0].SHA256|Should -Not -BeExactly $fixture.Hash
+        [IO.File]::WriteAllText($lockPath,($lock|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+        Set-ResourceRestoreScript -Fixture $fixture
+        {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath 6>$null}|Should -Throw -ExpectedMessage ('ResourceIntegrityFailed: '+$fixture.RelativePath)
+    }
+
+    It 'names the package in the restore operation' {
+        $fixture=New-ResourceFixture
+        [IO.File]::Delete($fixture.Path)
+        Set-ResourceRestoreScript -Fixture $fixture
+        $records=@(Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -Verbose 4>&1 6>$null|Where-Object {$_ -is [Management.Automation.VerboseRecord]})
+        (@($records.Message) -join "`n")|Should -BeLike '*Performing the operation "Restore checksum-pinned package fixture-package" on target "*fixture.bin".*'
+    }
+
+    It 'keeps the Ensure-QuietResource alias for existing consumers' {
+        $exported=(Get-Module Resources).ExportedAliases
+        @($exported.Keys)|Should -Be @('Ensure-QuietResource')
+        $exported['Ensure-QuietResource'].Definition|Should -BeExactly 'Assert-QuietResource'
+    }
+
     It 'rejects a preloaded type whose assembly does not match the pinned resource' {
         $fixture=New-ResourceFixture
         {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -AssemblyType System.Xml.XmlDocument}|Should -Throw -ExpectedMessage 'ResourceAssemblyConflict:*'

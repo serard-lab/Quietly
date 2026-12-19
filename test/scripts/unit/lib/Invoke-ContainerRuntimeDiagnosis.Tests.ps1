@@ -102,6 +102,16 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             { Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -ExpectedRuntimeMajor $Major -Confirm:$false } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptInvokeContainerRuntimeDiagnosis'
         }
 
+        It 'accepts the CLR major <Major> at the edge of the range' -ForEach @(@{ Major = 10 }, @{ Major = 99 }) {
+            $null = @(Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -ExpectedRuntimeMajor $Major -WorkspaceRoot $workspace -RunDirectory $run -Headless -Confirm:$false)
+            (Read-DiagnosisJson ([IO.Path]::Combine($run, 'request.json'))).ExpectedRuntimeMajor | Should -Be $Major
+        }
+
+        It 'stops at the first step that fails' {
+            { Use-QuietTestNonTerminatingError -Module $diagnosisModule -Command 'Assert-QuietDiagnosisRuntimeRoots' -Action { Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -WorkspaceRoot $workspace -RunDirectory $run -Headless -Confirm:$false } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            Test-Path -LiteralPath $run | Should -BeFalse
+        }
+
         It 'refuses a target the catalogue does not distribute' {
             Mock Get-QuietRuntimeTargets -ModuleName 'Invoke-ContainerRuntimeDiagnosis' { @([pscustomobject]@{ Rid = 'linux-arm64' }, [pscustomobject]@{ Rid = 'LINUX-X64' }) }
             Get-DiagnosisFailure { Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -RunDirectory $run -Headless -Confirm:$false } | Should -BeExactly 'DiagnosticTargetNotDistributed'
@@ -189,13 +199,13 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             $collected[0].State | Should -BeExactly 'Crash'
         }
 
-        It 'opens the visible monitor on Windows and refuses a local run elsewhere' {
-            if (!$IsWindows) {
-                Get-DiagnosisFailure { Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -WorkspaceRoot $workspace -RunDirectory $run -Confirm:$false } | Should -BeExactly 'Launch locally from Windows for the visible diagnostic monitor.'
-                Test-Path -LiteralPath $run | Should -BeFalse
-                return
+        It 'starts a hidden worker and opens the visible monitor on a Windows host' {
+            # Start-Process is a double, so the Windows branch runs on every host.
+            $output = Invoke-QuietTestAsPlatform -Module $diagnosisModule -Platform Windows -ScriptBlock {
+                , @(Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -WorkspaceRoot $workspace -RunDirectory $run -Confirm:$false)
             }
-            $output = @(Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -WorkspaceRoot $workspace -RunDirectory $run -Confirm:$false)
+            $started[0].FilePath | Should -BeExactly ([IO.Path]::Combine($PSHOME, 'pwsh.exe'))
+            $started[0].WindowStyle | Should -Be 'Hidden'
             $monitorPath = [IO.Path]::Combine([IO.Path]::GetDirectoryName($paths.Library), 'Watch-Tests.ps1')
             $output[0] | Should -BeExactly ('Monitor: pwsh -NoProfile -File "' + $monitorPath + '" -RunDirectory "' + $run + '"')
             $output[1].State | Should -BeExactly 'Success'
@@ -447,6 +457,8 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             @{ Case = 'the identity has a second line'; Setup = { $world.Id = "$('a' * 64)`nextra" }; Expected = 'DiagnosticImageIdentityInvalid'; Inspections = 1 }
             @{ Case = 'the image is not Linux'; Setup = { $world.Os = 'windows' }; Expected = 'DiagnosticImageIdentityInvalid'; Inspections = 3 }
             @{ Case = 'the OS spans two lines'; Setup = { $world.OsLines = @('li', 'nux') }; Expected = 'DiagnosticImageIdentityInvalid'; Inspections = 3 }
+            @{ Case = 'the OS is repeated on two lines'; Setup = { $world.OsLines = @('linux', 'linux') }; Expected = 'DiagnosticImageIdentityInvalid'; Inspections = 3 }
+            @{ Case = 'the OS is spelled in another case'; Setup = { $world.Os = 'Linux' }; Expected = 'DiagnosticImageIdentityInvalid'; Inspections = 3 }
             @{ Case = 'the container cannot be created'; Setup = { $world.Fail = @('create *') }; Expected = 'DiagnosticContainerCreateFailed'; Inspections = 3 }
         ) {
             . $Setup

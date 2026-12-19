@@ -144,6 +144,11 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
     }
 
     Context 'validation and preview' {
+        It 'stops on a non-terminating failure while validating the delivery branch' {
+            { Use-QuietTestNonTerminatingError -Module $branchModule -Command Assert-QuietWorkBranchBase -Action { Invoke-WorkBranch } } | Should -Throw '*QuietTestNonTerminatingError*'
+            $gitCalls.Count | Should -Be 0
+        }
+
         It 'refuses <Case> before any effect, also under WhatIf' -ForEach @(
             @{ Case = 'an unknown kind'; Parameters = @{ Branch = 'hotfix/x' }; Expected = 'WorkBranchKindInvalid' }
             @{ Case = 'an invalid name'; Parameters = @{ Name = 'a..b' }; Expected = 'WorkBranchNameInvalid' }
@@ -202,7 +207,7 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
 
         It 'refuses an import of <Identity> that resolves elsewhere' -ForEach @(@{ Identity = 'FrenchExDev2.QuietCli.Core.PoSh'; Component = 'Core' }, @{ Identity = 'FrenchExDev2.QuietCli.Git.PoSh'; Component = 'Git' }) {
             $loaded.Remove($Identity)
-            $importedPath[$Identity] = [IO.Path]::Combine($TestDrive, 'other', "$Identity.psm1")
+            $importedPath[$Identity] = $expectedModules.Paths[$Identity].Module.ToUpperInvariant()
             Get-BranchFailure { Invoke-WorkBranch } | Should -BeExactly "WorkBranchModulePathMismatch: $Component"
         }
     }
@@ -310,6 +315,7 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
             @{ Case = 'the pull fails'; Setup = { $world.Fail = @('pull *') }; Expected = 'WorkBranchGitFailed: pull' }
             @{ Case = 'the branch cannot be created'; Setup = { $world.Fail = @('switch --no-track *') }; Expected = 'WorkBranchGitFailed: switch' }
             @{ Case = 'the base differs from the remote'; Setup = { $world.Head = 'f' * 40 }; Expected = "WorkBranchBaseDiffersFromRemote: develop $('f' * 40) vs origin $('b' * 40)" }
+            @{ Case = 'the local SHA is uppercase'; Setup = { $world.Head = 'B' * 40 }; Expected = "WorkBranchBaseDiffersFromRemote: develop $('B' * 40) vs origin $('b' * 40)" }
             @{ Case = 'the remote base disappears'; Setup = { $world.RemoteAfterPull = @{ 'refs/heads/other' = 'b' * 40 } }; Expected = "WorkBranchBaseDiffersFromRemote: develop $('b' * 40) vs origin " }
             @{ Case = 'the shelf did not clean the checkout'; Setup = { $world.Statuses.Clear(); $world.Statuses.Enqueue((New-BranchStatus -Entries $pending)); $world.Statuses.Enqueue((New-BranchStatus -Entries $pending)) }; Expected = 'WorkBranchShelfDidNotCleanCheckout' }
         ) {
@@ -358,6 +364,7 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
 
         It 'refuses a restore that ends <Case>' -ForEach @(
             @{ Case = 'on another branch'; Status = @{ Branch = 'develop' } }
+            @{ Case = 'on a branch with different casing'; Status = @{ Branch = 'feature/X' } }
             @{ Case = 'with conflicts'; Status = @{ Conflicted = 2 } }
         ) {
             $world.Statuses.Clear()

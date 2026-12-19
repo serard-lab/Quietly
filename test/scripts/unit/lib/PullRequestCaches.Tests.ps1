@@ -126,6 +126,17 @@ Describe 'Get-QuietPullRequestCaches' {
         {Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'
     }
 
+    It 'reads a listing nested <Depth> containers deep: <Outcome>' -ForEach @(
+        @{Depth=8;Outcome='listed'}
+        @{Depth=9;Outcome='refused'}
+    ) {
+        # The page, its list and the cache are three containers; the others nest under a field GitHub could add.
+        $nested=('{"x":'*($Depth-3))+'1'+('}'*($Depth-3))
+        $script:pages=@('{"actions_caches":[{"id":1,"ref":"refs/pull/7/merge","key":"k","size_in_bytes":1,"extra":'+$nested+'}]}')
+        if($Outcome -ceq 'listed'){@(Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command).Count|Should -Be 1}
+        else{{Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'}
+    }
+
     It 'refuses a later page that is not JSON instead of reading the page before it again' {
         $script:pages=@((& $script:page (& $script:range 1 100)),'gh: not found')
         {Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'

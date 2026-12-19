@@ -17,14 +17,16 @@ workspace root. It returns a summary row per module for both applied and preview
 only declares functions and loads its dependencies. The exported command plans the
 whole batch before requesting approval for writes. Unchanged manifests are skipped.
 
+`New-QuietModuleVersionStage` assigns matching `.tmp` and `.bak` paths with a unique suffix beside each manifest. On Unix the replacement inherits the original file mode. All temporary files are removed in the cleanup block. Backup cleanup follows only after all replacements have succeeded. A rollback checks the exact updated text before restoring each original and lists the backup paths that still need recovery.
+
 ## Findings
 
 - The [bump calculation](../../../scripts/lib/ModuleVersion.psm1#L15) requires a
   three-part numeric version and checks overflow for the component or preview counter.
-- The [replacement routine](../../../scripts/lib/ModuleVersion.psm1#L63) stages UTF-8
+- The [replacement routine](../../../scripts/lib/ModuleVersion.psm1) stages UTF-8
   files beside their manifests and checks that the original text still matches before
   each replacement. These checks do not lock out concurrent external writers.
-- The [rollback routine](../../../scripts/lib/ModuleVersion.psm1#L92) preserves original
+- The [rollback routine](../../../scripts/lib/ModuleVersion.psm1) preserves original
   backups if a file cannot be restored. A failed restoration reports their paths.
 - The [retry helper](../../../scripts/lib/ModuleVersion.psm1#L39) restores each manifest
   up to five times, 100 ms more apart each time, while another process holds it. A

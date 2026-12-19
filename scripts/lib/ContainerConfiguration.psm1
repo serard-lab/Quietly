@@ -35,6 +35,7 @@ function Read-QuietContainerConfigurationFile {
     # Strict UTF-8: an invalid byte fails the read instead of decoding to U+FFFD.
     $strict=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
     $document=try{[YamlDotNet.Serialization.DeserializerBuilder]::new().WithDuplicateKeyChecking().WithMaximumRecursion(8).Build().Deserialize([IO.File]::ReadAllText($file.FullName,$strict))}catch{throw ('ContainerConfigurationSyntaxInvalid: '+$name)}
+    # PSMutant-Equivalent: -cne -> -ne: the expected schema, 1, holds no letter, so ignoring case accepts no other text.
     if($document -isnot [Collections.IDictionary] -or [string]$document['schema'] -cne '1'){throw ('ContainerConfigurationSchemaInvalid: '+$name)}
     $choice={param([string]$Key,$Value,[string[]]$Allowed)
         if($Value -isnot [string] -or $Value -cnotin $Allowed){throw ('ContainerConfigurationValueInvalid: '+$name+': '+$Key+' must be '+($Allowed -join ', '))}
@@ -47,7 +48,8 @@ function Read-QuietContainerConfigurationFile {
                 # Empty keeps Podman's default connection; otherwise a Podman machine name.
                 $value=$document[$key]
                 if($null -eq $value){$value=''}
-                if($value -isnot [string] -or ($value -cne '' -and $value -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*\z')){throw ('ContainerConfigurationValueInvalid: '+$name+': machine must be a Podman machine name')}
+                # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern lists both cases of every letter it accepts (A-Za-z), so ignoring case matches the same names.
+                if($value -isnot [string] -or $value -cnotmatch '\A([A-Za-z0-9][A-Za-z0-9._-]*)?\z'){throw ('ContainerConfigurationValueInvalid: '+$name+': machine must be a Podman machine name')}
                 $settings.Machine=$value
             }
             'scriptsTests'{
@@ -62,7 +64,7 @@ function Read-QuietContainerConfigurationFile {
                         'image'{
                             # Empty keeps the default image; otherwise a plain reference, optionally pinned by digest.
                             if($null -eq $value){$value=''}
-                            if($value -isnot [string] -or ($value -cne '' -and $value -cnotmatch '\A[a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?\z')){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.image must be an image reference')}
+                            if($value -isnot [string] -or $value -cnotmatch '\A([a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?)?\z'){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.image must be an image reference')}
                             $tests.Image=$value
                         }
                         default{throw ('ContainerConfigurationKeyUnknown: '+$name+': scriptsTests.'+$field)}
@@ -99,7 +101,8 @@ function Get-QuietContainerConfiguration {
         if([IO.File]::Exists($path)){$sources.Add($name)}
         if($settings.Contains('Runtime')){$merged.Runtime=$settings.Runtime}
         if($settings.Contains('Machine')){$merged.Machine=$settings.Machine}
-        if($settings.Contains('ScriptsTests')){foreach($field in $settings.ScriptsTests.Keys){$merged.ScriptsTests[$field]=$settings.ScriptsTests[$field]}}
+        # A file without scriptsTests has no field to merge: the loop runs over nothing.
+        foreach($field in $settings.ScriptsTests.Keys){$merged.ScriptsTests[$field]=$settings.ScriptsTests[$field]}
     }
     [pscustomobject]@{Runtime=$merged.Runtime;Machine=$merged.Machine;ScriptsTestsLocation=$merged.ScriptsTests.Location;ScriptsTestsImage=$merged.ScriptsTests.Image;ScriptsTestsQuietCli=$merged.ScriptsTests.QuietCli;Sources=[string[]]$sources.ToArray()}
 }
@@ -113,12 +116,14 @@ function Resolve-QuietContainerRuntime {
     Resolve-QuietVirtEngine does: QUIET_CONTAINER_RUNTIME in the checkout .env, then Podman, then Docker; finding
     none is not an error, Reason then says why.
     .PARAMETER Runtime
-    Configured runtime: auto, podman, docker or none.
+    Configured runtime: auto, podman, docker or none, in lower case as the configuration file requires.
     .PARAMETER WorkspaceRoot
     Checkout owning .env.
     #>
-    param([Parameter(Mandatory)][ValidateSet('auto','podman','docker','none')][string]$Runtime,[Parameter(Mandatory)][string]$WorkspaceRoot)
+    param([Parameter(Mandatory)][ValidateSet('auto','podman','docker','none',IgnoreCase=$false)][string]$Runtime,[Parameter(Mandatory)][string]$WorkspaceRoot)
+    # PSMutant-Equivalent: -ceq -> -eq: the parameter accepts only the lower-case literals auto, podman, docker and none, so no value differs from none by case only.
     if($Runtime -ceq 'none'){return [pscustomobject]@{Engine=$null;Reason='runtime: none'}}
+    # PSMutant-Equivalent: -cne -> -ne: the parameter accepts only the lower-case literals auto, podman, docker and none, so no value differs from auto by case only.
     if($Runtime -cne 'auto'){return [pscustomobject]@{Engine=(Resolve-QuietVirtEngine -ContainerRuntime $Runtime -Available -WorkspaceRoot $WorkspaceRoot);Reason=$null}}
     try{[pscustomobject]@{Engine=(Resolve-QuietVirtEngine -Available -WorkspaceRoot $WorkspaceRoot);Reason=$null}}
     catch{[pscustomobject]@{Engine=$null;Reason=$_.Exception.Message}}

@@ -12,6 +12,8 @@ Version-mode annotations declare the release batch and exact commit. The operato
 
 ## Purpose and usage
 
+The local timestamp mode accepts only the exact module name `Core`. Repository roots compare without case on Windows and ordinally on Linux. A trailing directory separator is ignored on both platforms.
+
 [Invoke-QuietRelease.ps1](../Invoke-QuietRelease.md) runs both steps below, the pull request, the required check and the merge in one resumable command; it is the recommended path and the only one that releases several modules together. The steps remain available manually for one module.
 
 With Version, release exactly one dynamically discovered business package in two separate steps, because the protected `develop` branch only receives pull requests and the operator never pushes a branch:

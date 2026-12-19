@@ -103,7 +103,8 @@ function Invoke-RunProfiled {
     }
     [void][IO.Directory]::CreateDirectory($OutputDirectory)
     $path = [IO.Path]::Combine(([IO.Path]::GetFullPath($OutputDirectory)),"$Label.profile.json")
-    Write-RunTextFile -Path $path -Text ((ConvertTo-Json -InputObject $report -Depth 6) + "`n")
+    # The report contains two arrays of flat records. The default JSON depth includes their scalar fields.
+    Write-RunTextFile -Path $path -Text ((ConvertTo-Json -InputObject $report) + "`n")
     if ($Logger) { $Logger.Increment('profiler.exported'); $Logger.Info("profile written to $path") }
     return $path
 }

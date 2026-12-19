@@ -21,6 +21,8 @@ Read-only AST/policy library. Get-QuietScriptShouldProcess -Path <file> classifi
 
 ### Test containers
 
+The private `Get-QuietScriptPipelineElements` exposes the parser's pipeline elements. Only a single command qualifies as a declaration. Block names and the thin wrapper's target name must match exactly. PowerShell attribute and guard syntax may vary in case. The path scan preserves literal backslashes in Linux filenames when checking policy entries.
+
 A `*.Tests.ps1` file is classified `TestContainer` when it has no param block and every top-level statement is a single `BeforeAll`, `AfterAll`, `BeforeDiscovery` or `Describe` command. Pester runs these blocks itself, so the file performs no effect when it is dot-sourced or discovered. `Test-QuietScriptShouldProcessPolicy` accepts this classification only for paths under `test/scripts/` and counts them in `TestContainers`. Anywhere else, or with any other top-level statement, the file stays an executable script that needs ShouldProcess.
 
 Library modules may register a literal compatibility alias as module API setup. The policy also

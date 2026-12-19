@@ -2,6 +2,36 @@
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 
+function Get-ColdStartProgressInterval {
+    <#
+    .SYNOPSIS
+    Spaces campaign progress updates by whole pairs, reporting every pair for short runs.
+    .PARAMETER Total
+    Number of warm-up and measured pairs combined.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([int]$Total)
+    return [Math]::Max(1, [int][Math]::Floor($Total / 20))
+}
+
+function Get-ColdStartRemainingMilliseconds {
+    <#
+    .SYNOPSIS
+    Estimates the time still needed from the mean duration of a completed pair.
+    .PARAMETER Elapsed
+    Milliseconds elapsed since the campaign began.
+    .PARAMETER Completed
+    Number of pairs completed at the time of this progress update.
+    .PARAMETER Total
+    Planned number of warm-up and measured pairs combined.
+    #>
+    [CmdletBinding()]
+    [OutputType([double])]
+    param([double]$Elapsed, [int]$Completed, [int]$Total)
+    return $Elapsed / $Completed * ($Total - $Completed)
+}
+
 function Invoke-QuietScriptMeasureColdStart {
 <#
 .SYNOPSIS
@@ -254,14 +284,15 @@ foreach ($variant in $variants) {
     $variant.HostedBytes = Get-RunModuleHostedPathBytes -ManifestPath $variant.Module
     $variant.PackageBytes = if ($MeasurePackageSize) { $logger.Time("package.$($variant.Label)", { Get-RunModulePackageBytes -ManifestPath $variant.Module }) }
 }
-$logger.Info("baseline '$BaselineLabel' = $($variants[0].Module) ($(Format-RunDataSize $variants[0].FootprintBytes) on disk$(if ($MeasurePackageSize) { ", $(Format-RunDataSize $variants[0].PackageBytes) packaged" }))")
-$logger.Info("candidate '$CandidateLabel' = $($variants[1].Module) ($(Format-RunDataSize $variants[1].FootprintBytes) on disk$(if ($MeasurePackageSize) { ", $(Format-RunDataSize $variants[1].PackageBytes) packaged" }))")
+$baseVariant, $candidateVariant = $variants
+$logger.Info("baseline '$BaselineLabel' = $($baseVariant.Module) ($(Format-RunDataSize $baseVariant.FootprintBytes) on disk$(if ($MeasurePackageSize) { ", $(Format-RunDataSize $baseVariant.PackageBytes) packaged" }))")
+$logger.Info("candidate '$CandidateLabel' = $($candidateVariant.Module) ($(Format-RunDataSize $candidateVariant.FootprintBytes) on disk$(if ($MeasurePackageSize) { ", $(Format-RunDataSize $candidateVariant.PackageBytes) packaged" }))")
 $logger.Info("plan: $Warmup warm-up + $Runs measured pairs, seed $Seed, child '$($ChildCommand -join ' ')'")
 
 $random = [Random]::new($Seed)
 $pairs = [Collections.Generic.List[object]]::new()
 $total = $Warmup + $Runs
-$reportEvery = [Math]::Max(1, [int][Math]::Floor($total / 20))
+$reportEvery = Get-ColdStartProgressInterval -Total $total
 for ($pair = 1; $pair -le $total; $pair++) {
     $measured = $pair -gt $Warmup
     $order = if ($random.Next(2) -eq 0) { @(0, 1) } else { @(1, 0) }
@@ -283,7 +314,8 @@ for ($pair = 1; $pair -le $total; $pair++) {
     }
     if ($pair % $reportEvery -eq 0 -or $pair -eq $total) {
         $elapsedMs = $clock.Elapsed.TotalMilliseconds
-        $logger.Info("pair $pair/$total, elapsed $(Format-RunDuration $elapsedMs), remaining about $(Format-RunDuration ($elapsedMs / $pair * ($total - $pair)))")
+        $remainingMs = Get-ColdStartRemainingMilliseconds -Elapsed $elapsedMs -Completed $pair -Total $total
+        $logger.Info("pair $pair/$total, elapsed $(Format-RunDuration $elapsedMs), remaining about $(Format-RunDuration $remainingMs)")
     }
 }
 if ($pairs.Count -lt 3) { throw "TooFewMeasuredPairs: $($pairs.Count)" }
@@ -295,8 +327,7 @@ $summary = [ordered]@{}
 foreach ($phase in $phases.GetEnumerator()) {
     $base = [double[]]@($pairs | ForEach-Object { $_.Baseline.($phase.Value) })
     $cand = [double[]]@($pairs | ForEach-Object { $_.Candidate.($phase.Value) })
-    $differences = [double[]]::new($base.Length)
-    for ($i = 0; $i -lt $base.Length; $i++) { $differences[$i] = $cand[$i] - $base[$i] }
+    $differences = [double[]]@(foreach ($sample in $pairs) { $sample.Candidate.($phase.Value) - $sample.Baseline.($phase.Value) })
     $baseStats = Get-RunSummary $base
     $candStats = Get-RunSummary $cand
     $interval = $logger.Time("bootstrap.$($phase.Key)", { Get-PairedBootstrapInterval -Differences $differences -Resamples $BootstrapResamples -Seed $Seed -Confidence $Confidence })
@@ -321,12 +352,12 @@ if ($ProfileImport) {
     }
 }
 
-$footprintDifferenceBytes = $variants[1].FootprintBytes - $variants[0].FootprintBytes
-$hostedDifferenceBytes = $variants[1].HostedBytes - $variants[0].HostedBytes
-$packageDifferenceBytes = if ($MeasurePackageSize) { $variants[1].PackageBytes - $variants[0].PackageBytes }
+$footprintDifferenceBytes = $candidateVariant.FootprintBytes - $baseVariant.FootprintBytes
+$hostedDifferenceBytes = $candidateVariant.HostedBytes - $baseVariant.HostedBytes
+$packageDifferenceBytes = if ($MeasurePackageSize) { $candidateVariant.PackageBytes - $baseVariant.PackageBytes }
 $footprintRows = @(
-    , @($BaselineLabel, (Format-RunDataSize $variants[0].FootprintBytes), (Format-RunDataSize $variants[0].HostedBytes), (Format-RunDataSize $variants[0].PackageBytes))
-    , @($CandidateLabel, (Format-RunDataSize $variants[1].FootprintBytes), (Format-RunDataSize $variants[1].HostedBytes), (Format-RunDataSize $variants[1].PackageBytes))
+    , @($BaselineLabel, (Format-RunDataSize $baseVariant.FootprintBytes), (Format-RunDataSize $baseVariant.HostedBytes), (Format-RunDataSize $baseVariant.PackageBytes))
+    , @($CandidateLabel, (Format-RunDataSize $candidateVariant.FootprintBytes), (Format-RunDataSize $candidateVariant.HostedBytes), (Format-RunDataSize $candidateVariant.PackageBytes))
     , @('Difference (candidate - baseline)', (Format-RunDataSize $footprintDifferenceBytes -Signed), (Format-RunDataSize $hostedDifferenceBytes -Signed), (Format-RunDataSize $packageDifferenceBytes -Signed))
 )
 
@@ -346,10 +377,10 @@ foreach ($report in $profileReports) { "PSProfiler report: $report" }
 
 if ($OutputPath) {
     $document = [ordered]@{
-        Parameters  = [ordered]@{ BaselineModule = $variants[0].Module; CandidateModule = $variants[1].Module; BaselineLabel = $BaselineLabel; CandidateLabel = $CandidateLabel; Runs = $Runs; Warmup = $Warmup; ChildCommand = $ChildCommand; Seed = $Seed; BootstrapResamples = $BootstrapResamples; Confidence = $Confidence }
+        Parameters  = [ordered]@{ BaselineModule = $baseVariant.Module; CandidateModule = $candidateVariant.Module; BaselineLabel = $BaselineLabel; CandidateLabel = $CandidateLabel; Runs = $Runs; Warmup = $Warmup; ChildCommand = $ChildCommand; Seed = $Seed; BootstrapResamples = $BootstrapResamples; Confidence = $Confidence }
         Environment = [ordered]@{ MachineName = [Environment]::MachineName; PowerShell = $PSVersionTable.PSVersion.ToString(); Os = [Runtime.InteropServices.RuntimeInformation]::OSDescription; Clr = [Environment]::Version.ToString(); RuntimeIdentifier = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier }
         Counters    = $logger.Snapshot()
-        Footprint   = [ordered]@{ BaselineBytes = $variants[0].FootprintBytes; CandidateBytes = $variants[1].FootprintBytes; DifferenceBytes = $footprintDifferenceBytes; BaselineHostedBytes = $variants[0].HostedBytes; CandidateHostedBytes = $variants[1].HostedBytes; HostedDifferenceBytes = $hostedDifferenceBytes; BaselinePackageBytes = $variants[0].PackageBytes; CandidatePackageBytes = $variants[1].PackageBytes; PackageDifferenceBytes = $packageDifferenceBytes }
+        Footprint   = [ordered]@{ BaselineBytes = $baseVariant.FootprintBytes; CandidateBytes = $candidateVariant.FootprintBytes; DifferenceBytes = $footprintDifferenceBytes; BaselineHostedBytes = $baseVariant.HostedBytes; CandidateHostedBytes = $candidateVariant.HostedBytes; HostedDifferenceBytes = $hostedDifferenceBytes; BaselinePackageBytes = $baseVariant.PackageBytes; CandidatePackageBytes = $candidateVariant.PackageBytes; PackageDifferenceBytes = $packageDifferenceBytes }
         Summary     = $summary
         Pairs       = $pairs
         Profiles    = $profileReports

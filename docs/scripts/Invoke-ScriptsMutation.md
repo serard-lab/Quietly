@@ -27,7 +27,7 @@ The unit and integration tests themselves are run by [Invoke-ScriptsTests.ps1](I
 | `Seed` | Test seed (`QUIETCLI_TEST_SEED`) of the baseline and of every mutant run, so property and fuzz tests see the same cases each time. Generated when omitted, printed and recorded in `request.json` and `result.json`. |
 | `Headless` | No monitor and no elevation prompt (CI). A visible monitor requires Windows. |
 | `RunDirectory` | New run directory, resolved against the current PowerShell location; an existing one is rejected with `TestRunDirectoryExists`. Defaults under the `scripts-mutation` report root. |
-| `TimeoutSeconds` | Deadline of PSMutant's mutant loop (`runTimeoutSeconds`), default 3600, range 60–86400. At the deadline PSMutant writes a report in mode `Partial`; `-Resume` continues it. The supervisor kills the worker ten minutes later. |
+| `TimeoutSeconds` | Deadline of PSMutant's mutant loop (`runTimeoutSeconds`), default 3600, range 60–86400. At the deadline PSMutant writes a report in mode `Partial`; `-Resume` continues it. PSMutant counts the deadline from the start of its loop, after the baseline, while the supervisor kills the worker ten minutes after the deadline counted from its start: a long baseline lets the supervisor stop first, without a report, and the run is then judged from `mutants.jsonl` (see Gate). |
 | `WorkspaceRoot`, `ConfigPath` | Repository root (PSMutant's source root) and configuration, default `<WorkspaceRoot>/test/scripts/psmutant.config.json`. |
 | `Offline` | Requires the pinned tools to be cached already. |
 | `ToolsDirectory` | Cache of the pinned tools, default `<WorkspaceRoot>/.cache/test-tools`. |
@@ -47,9 +47,20 @@ The unit and integration tests themselves are run by [Invoke-ScriptsTests.ps1](I
 - `equivalents`: `"<file>:<function>:<description>": "<proof>"`, one entry per equivalent mutant (the description as the report writes it, for example `-ceq -> -eq`), with a proof of at least 20 characters. PSMutant reports an entry that no longer matches a mutant as stale, which fails the gate.
 - `_minutes`, `_inputs`: read by this script, ignored by PSMutant. `_minutes` is the duration hint (1–999) of a long module, which balances the CI batches. `_inputs` lists globs of the files outside `scripts` and `test/scripts` that a module's tests read, such as `build/**`: PSMutant's incremental key does not cover them.
 
+An equivalent can also be documented just above the affected source line. Use the exact description from the report and explain why the result is unchanged.
+
+```powershell
+# PSMutant-Equivalent: $false -> $true: This instance only decodes bytes. The preamble setting affects encoding only.
+$decoder = [Text.UTF8Encoding]::new($false,$true)
+```
+
+Each comment must identify one mutation on the next code line. Stack comments for distinct mutations on that line. If two descriptions collide, split the code so each declaration is unambiguous. Keep a single declaration per mutation, either inline or in the configuration.
+
 ### Gate
 
 The run passes when PSMutant's report is complete and every selected module has zero survivors, and the worker state is `Success`. [ScriptMutationReport.psm1](lib/ScriptMutationReport.md) judges the report and lists every failed condition in `result.json`, `report.md` and the `Mutation gate:` lines: a `Partial` or `Changed` mode, a module with survivors, a file outside the selection, stale equivalents, runtime errors. PSMutant rounds a score to one decimal, so the survivors decide, not the score. PSMutant counts a timed-out mutant as killed.
+
+The worker appends the verdict of each mutant to `mutants.jsonl` as PSMutant prints it: one JSON line with `Index`, `Total`, `Verdict` (`Killed`, a timeout included, `Survived` or `Error`), `File` (the file name only), `Line` and `Description`. When PSMutant writes no report, because the supervisor stopped the worker or the worker died, `result.json` and `report.md` judge that journal instead of losing the run: the module rows count the mutants judged before the stop and show `partial` instead of a score, each survivor keeps its file, line and description, a survivor declared equivalent (in the configuration or above its line) is left out as PSMutant leaves it out, and `Expected` holds the total PSMutant announced. Such an outcome never passes: its reasons name the missing report and the stop, then the modules with survivors. A journal never seeds the cache.
 
 ### Cache
 
@@ -69,7 +80,7 @@ flowchart LR
     K -- yes --> R[Copy it into the run]
     K -- no --> W
     R --> W[Supervised worker: Invoke-PSMutation -Incremental]
-    W --> J[ScriptMutationReport: judge report.json]
+    W --> J[ScriptMutationReport: judge report.json, or mutants.jsonl without one]
     J --> O[result.json, report.md, host lines]
     O --> S{Complete report?}
     S -- yes --> V[Save it into the cache slot]
@@ -82,7 +93,7 @@ Delegates to [Invoke-ScriptsMutation.psm1](lib/Invoke-ScriptsMutation.md), which
 Side effects:
 
 - prepares or downloads the pinned Pester 6.3.0 and PSMutant 0.9.2 into the tools cache, each checked against its SHA-256;
-- creates the run directory with `psmutant.config.json` (the configuration of this run: the selected modules, `workers`, `reportPath`, `runTimeoutSeconds`, without the `_` keys), `request.json`, `status.json`, `summary.json`, PSMutant's `report.json`, the judged `result.json` and `report.md`, and the worker's `worker.stdout.log` and `worker.stderr.log`;
+- creates the run directory with `psmutant.config.json` (the configuration of this run: the selected modules, `workers`, `reportPath`, `runTimeoutSeconds`, without the `_` keys), `request.json`, `status.json`, `summary.json`, `mutants.jsonl` (the verdict of each judged mutant), PSMutant's `report.json`, the judged `result.json` and `report.md`, and the worker's `worker.stdout.log` and `worker.stderr.log`;
 - creates `<run>/tmp`, the `TEMP`, `TMP` and `TMPDIR` of the worker, of PSMutant's worker processes and of every test run, so PSMutant's sandboxes and Pester's `TestDrive` stay there. On Unix, when that path is over 57 bytes, it uses `/tmp/quietcli-mutation-<16 hex digits of the run directory>` instead: PSMutant's pipes are socket files there, and a longer directory would exceed the socket path limit. The worker starts with these variables already set, since .NET on Unix reads the socket directory once, when a process starts;
 - on Windows, unless `-NoDefenderExclusion` is set, excludes `<run>/tmp` from Defender for the campaign;
 - deletes the temporary directory in a `finally` block, then removes the exclusion, whatever the outcome. A refused exclusion or a failed deletion or removal is reported and the campaign goes on;
@@ -100,7 +111,7 @@ Side effects:
 - **Entry points.** PSMutant mutates the `scripts/lib` modules only. Entry points stay thin and delegate to a module.
 - **Measured scaling.** The default of four workers comes from the measurements above, on a 12-thread workstation; four concurrent runs of two workers took longer (142 s) than one run of four, because the slowest module bounds them.
 
-Tests: `test/scripts/unit/lib/Invoke-ScriptsMutation.Tests.ps1` (worker count, configuration and request, cache slots and states, the restored report never judged, the save matrix, host lines, `result.json`, rejections, Defender, resume, and the worker with fake Pester and PSMutant modules). `test/scripts/integration/entrypoints/Invoke-ScriptsMutation.Tests.ps1` runs the entry point with the real PSMutant on a fixture workspace: a strong test kills every mutant and a weak one leaves survivors, the cache restores, goes stale and refreshes, a red baseline crashes without a report, and a run stopped at its deadline resumes to a complete report.
+Tests: `test/scripts/unit/lib/Invoke-ScriptsMutation.Tests.ps1` (worker count, configuration and request, cache slots and states, the restored report never judged, the save matrix, host lines, `result.json`, the journal of a stopped run, rejections, Defender, resume, and the worker with fake Pester and PSMutant modules). `test/scripts/integration/entrypoints/Invoke-ScriptsMutation.Tests.ps1` runs the entry point with the real PSMutant on a fixture workspace: a strong test kills every mutant and a weak one leaves survivors, the cache restores, goes stale and refreshes, a red baseline crashes without a report, and a run stopped at its deadline resumes to a complete report.
 
 <!-- script-contract:begin -->
 ## Execution contract

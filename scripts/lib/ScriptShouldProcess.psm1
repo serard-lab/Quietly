@@ -15,10 +15,11 @@ function Get-QuietScriptShouldProcess {
     if(!$ast.ParamBlock -and @($statements|Where-Object {$_ -isnot [Management.Automation.Language.FunctionDefinitionAst]}).Count -eq 0){return 'Library'}
     # A Pester container whose top level only declares Pester blocks has no load-time effect; its
     # effects run inside the ShouldProcess-guarded scripts test runner (Invoke-ScriptsTests.ps1).
-    if(!$ast.ParamBlock -and $Path.EndsWith('.Tests.ps1',[StringComparison]::OrdinalIgnoreCase) -and $statements.Count -gt 0){
+    if(!$ast.ParamBlock -and $Path.EndsWith('.Tests.ps1',[StringComparison]::OrdinalIgnoreCase)){
         $container=$true
         foreach($statement in $statements){
-            if($statement -isnot [Management.Automation.Language.PipelineAst] -or $statement.PipelineElements.Count -ne 1 -or $statement.PipelineElements[0] -isnot [Management.Automation.Language.CommandAst] -or $statement.PipelineElements[0].GetCommandName() -cnotin @('BeforeAll','AfterAll','BeforeDiscovery','Describe')){$container=$false}
+            $command=Get-QuietScriptPipelineElements -Statement $statement
+            if($command -isnot [Management.Automation.Language.CommandAst] -or $command.GetCommandName() -cnotin @('BeforeAll','AfterAll','BeforeDiscovery','Describe')){$container=$false}
         }
         if($container){return 'TestContainer'}
     }
@@ -28,10 +29,7 @@ function Get-QuietScriptShouldProcess {
         $declarative=$true
         foreach($statement in $statements){
             if($statement -is [Management.Automation.Language.FunctionDefinitionAst]){continue}
-            $command=$null
-            if($statement -is [Management.Automation.Language.PipelineAst]){
-                if($statement.PipelineElements.Count -eq 1){$command=$statement.PipelineElements[0]}
-            }
+            $command=Get-QuietScriptPipelineElements -Statement $statement
             if($command -isnot [Management.Automation.Language.CommandAst]){$declarative=$false;break}
             $name=$command.GetCommandName()
             $nested=@($statement.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst]},$true))
@@ -44,12 +42,12 @@ function Get-QuietScriptShouldProcess {
         if($declarative){return 'Library'}
     }
     $supported=$false
-    if($ast.ParamBlock){foreach($attribute in $ast.ParamBlock.Attributes){
+    foreach($attribute in $ast.ParamBlock?.Attributes){
         if($attribute.TypeName.Name -ine 'CmdletBinding'){continue}
         foreach($argument in $attribute.NamedArguments){
             if($argument.ArgumentName -ieq 'SupportsShouldProcess' -and ($argument.ExpressionOmitted -or $argument.Argument.SafeGetValue() -eq $true)){$supported=$true}
         }
-    }}
+    }
     $guard=$ast.FindAll({param($node)
         $node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
         $node.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
@@ -62,18 +60,18 @@ function Get-QuietScriptShouldProcess {
     # optionally after making every error terminating.
     if($statements.Count -eq 3 -and $statements[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $statements[0].Extent.Text -cmatch '\A\$ErrorActionPreference\s*=\s*''Stop''\z'){$statements=@($statements[1],$statements[2])}
     if($supported -and $statements.Count -eq 2 -and [IO.Path]::GetExtension($Path) -eq '.ps1'){
-        $imports=@($statements[0].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Import-Module'},$false))
-        $calls=@($statements[1].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst]},$false))
-        if($imports.Count -eq 1 -and $calls.Count -eq 1 -and $imports[0].Extent.Text -match '^Import-Module \(\[IO\.Path\]::Combine\(\$PSScriptRoot,''lib/([A-Za-z0-9-]+\.psm1)''\)\) -DisableNameChecking -ErrorAction Stop$' -and $calls[0].Extent.Text -cmatch '^Invoke-QuietScript[A-Za-z]+ @PSBoundParameters$'){
+        $import=$($statements[0].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Import-Module'},$false))
+        $call=$($statements[1].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst]},$false))
+        if($import -is [Management.Automation.Language.CommandAst] -and $call -is [Management.Automation.Language.CommandAst] -and $import.Extent.Text -match '^Import-Module \(\[IO\.Path\]::Combine\(\$PSScriptRoot,''lib/([A-Za-z0-9-]+\.psm1)''\)\) -DisableNameChecking -ErrorAction Stop$' -and $call.Extent.Text -cmatch '^Invoke-QuietScript[A-Za-z]+ @PSBoundParameters$'){
             # Resolve only the literal local dependency, without importing the inspected code.
-            $literal=[regex]::Match($imports[0].Extent.Text,"'lib/([A-Za-z0-9-]+\.psm1)'")
+            $literal=[regex]::Match($import.Extent.Text,"'lib/([A-Za-z0-9-]+\.psm1)'")
             $library=[IO.Path]::Combine([IO.Path]::GetDirectoryName($Path),'lib',$literal.Groups[1].Value)
             $libTokens=$null;$libErrors=$null
             $libAst=[Management.Automation.Language.Parser]::ParseFile($library,[ref]$libTokens,[ref]$libErrors)
-            $target=@($libAst.EndBlock.Statements | Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $calls[0].GetCommandName()})
-            if(!$libErrors.Count -and $target.Count -eq 1){
-                $declared=@($target[0].Body.ParamBlock.Attributes | Where-Object {$_.TypeName.Name -ieq 'CmdletBinding'} | ForEach-Object {$_.NamedArguments} | Where-Object {$_.ArgumentName -ieq 'SupportsShouldProcess' -and ($_.ExpressionOmitted -or $_.Argument.SafeGetValue() -eq $true)})
-                $targetGuard=@($target[0].Body.FindAll({param($n)
+            $target=$libAst.EndBlock.Statements | Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $call.GetCommandName()}
+            if(!$libErrors.Count -and $target -is [Management.Automation.Language.FunctionDefinitionAst]){
+                $declared=@($target.Body.ParamBlock.Attributes | Where-Object {$_.TypeName.Name -ieq 'CmdletBinding'} | ForEach-Object {$_.NamedArguments} | Where-Object {$_.ArgumentName -ieq 'SupportsShouldProcess' -and ($_.ExpressionOmitted -or $_.Argument.SafeGetValue() -eq $true)})
+                $targetGuard=@($target.Body.FindAll({param($n)
                     $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
                     $n.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
                     $n.Member.Value -ieq 'ShouldProcess' -and
@@ -86,6 +84,18 @@ function Get-QuietScriptShouldProcess {
     }
     return 'Unclassified'
 }
+function Get-QuietScriptPipelineElements {
+    <#
+    .SYNOPSIS
+    Emits pipeline elements so only a single command yields a scalar CommandAst.
+    .PARAMETER Statement
+    Top-level statement in a test container or module.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Management.Automation.Language.StatementAst]$Statement)
+    ($Statement -as [Management.Automation.Language.PipelineAst])?.PipelineElements
+}
+
 function Test-QuietScriptShouldProcessPolicy {
     <#
     .SYNOPSIS
@@ -122,7 +132,7 @@ function Test-QuietScriptShouldProcessPolicy {
         foreach($item in [IO.DirectoryInfo]::new($directory).EnumerateFileSystemInfos()){
             if($item.Name -in @('.git','bin','obj','artifacts','.profilers','.cache','.vs')){continue}
             if($item -is [IO.DirectoryInfo] -and $item.Name -eq 'lib' -and $item.FullName -ne [IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot,'scripts/lib'))){continue}
-            $relative=[IO.Path]::GetRelativePath($WorkspaceRoot,$item.FullName).Replace('\','/')
+            $relative=[IO.Path]::GetRelativePath($WorkspaceRoot,$item.FullName).Split([IO.Path]::DirectorySeparatorChar) -join '/'
             if($ignored.Contains($relative)){continue}
             if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'ScriptSafetyLinkRejected'}
             if($item -is [IO.DirectoryInfo]){$pending.Push($item.FullName);continue}

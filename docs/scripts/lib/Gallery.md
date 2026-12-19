@@ -12,11 +12,11 @@ The explicit exports cover identity reading, staging, literal archive manifests,
 
 ## Dependencies and effects
 
-Build receipts are checked against the catalogue-resolved source project path. The archive keeps its public install layout while retaining the actual grouped source path as build provenance.
+The package plan and each build receipt can occupy at most 1 MiB. Module manifests and nuspec files can occupy at most 64 KiB each. The XML reader also limits the character count to the decoded document length and prohibits DTDs.\n\nBuild receipts are checked against the catalogue-resolved source project path. The archive keeps its public install layout while retaining the actual grouped source path as build provenance.
 
 Identity and target discovery use the sibling ModulePackage/GalleryRelease modules. Runtime-target data is loaded privately when validating Core. Caller entry points own ShouldProcess and filesystem/publication effects. Staging copies source filenames/bytes unchanged; only an explicitly requested staged prerelease label is rewritten.
 
-Each package set contains exactly one selected business package. Its name, version, GUID, dependency IDs/minimum versions and nuspec must agree with the owning manifest. Unsafe ZIP paths, extra packages, missing build receipts and modified declared binaries are rejected. Core additionally requires six RID payloads and verifies ReadyToRun headers when requested. Git contains its declared net10.0/net11.0 parser outputs and retains its Core dependency; it does not embed Core.
+Each package set contains exactly one selected business package. Its name, version, GUID, dependency IDs/minimum versions and nuspec must agree with the owning manifest, including case. The validator also checks the case of file names, SHA-256 digests, apphosts, runtime identifiers and the `Release` configuration. Unsafe ZIP paths, extra packages, missing build receipts and modified declared binaries are rejected. Core additionally requires six RID payloads and verifies ReadyToRun headers when requested. Git contains its declared net10.0/net11.0 parser outputs and retains its Core dependency; it does not embed Core.
 
 Remote lookups accept only currently publishable discovered packages and distinguish not-found from service failure. Publication keeps Publish-PSResource's dependency checks and never passes a skip-dependency flag.
 
@@ -33,7 +33,7 @@ Remote lookups accept only currently publishable discovered packages and disting
 | `ConvertTo-QuietGalleryDependency`, `Assert-QuietGalleryDependencies` | Declared, embedded and nuspec dependencies: same names and minimum versions; pinned or bounded versions are unsupported |
 | `Assert-QuietGalleryBuildOutputs` | Build receipts of declared outputs: source project, binary sizes and SHA-256 |
 | `Assert-QuietGalleryCorePayload`, `Assert-QuietGalleryReadyToRun`, `Assert-QuietGalleryReadyToRunImage` | Core engine slots, per-target apphost/SQLite/PTY payloads, and ReadyToRun receipts and RTR native headers |
-| `Invoke-QuietGalleryHttpStatus` | Network adapter of `Get-QuietGalleryRemoteIdentity`: one bounded GET, status code only |
+| `New-QuietGalleryClient`, `Invoke-QuietGalleryHttpStatus` | `Get-QuietGalleryRemoteIdentity` sends one GET with a 30-second timeout and reads only the status code |
 
 A Core package that carries any nuspec or manifest dependency fails with `GalleryCoreDependencyUnexpected`, whatever the catalogue declares. `Get-QuietGalleryRemoteIdentity` maps 404 to absent, 200–299 to present and any other status to `GalleryPreflightHttpFailure: <status>`.
 

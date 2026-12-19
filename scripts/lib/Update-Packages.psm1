@@ -49,8 +49,9 @@ function Test-QuietTfmCompatible {
             $highest = if ($targetTfm.Version -ge [version]'3.0') { [version]'2.1' } else { [version]'2.0' }
             return $packageTfm.Version -le $highest
         }
-        default { return $false }
     }
+    # Any other family, .NET Framework included, has no asset a .NET project can consume.
+    return $false
 }
 
 function Test-QuietPackageCompatible {
@@ -84,16 +85,16 @@ function Compare-QuietSemVer {
     param([Parameter(Mandatory)][string]$Left, [Parameter(Mandatory)][string]$Right)
     $parse = {
         param([string]$Value)
-        $parts = ($Value -split '\+', 2)[0] -split '-', 2
-        $segments = $parts[0] -split '\.'
-        $numbers = [long[]]::new(4)
-        for ($index = 0; $index -lt [Math]::Min(4, $segments.Count); $index++) { $numbers[$index] = [long]$segments[$index] }
-        @{ Numbers = $numbers; Pre = if ($parts.Count -gt 1) { $parts[1] } }
+        $parts = ($Value -split '\+')[0] -split '-', 2
+        # A version has one segment at least: three zeros stand for the ones it leaves out.
+        @{ Segments = @($parts[0] -split '\.') + 0, 0, 0; Pre = if ($parts.Count -gt 1) { $parts[1] } }
     }
     $a = & $parse $Left
     $b = & $parse $Right
+    # Four numeric segments at most.
+    # PSMutant-Equivalent: 0 -> (-1): index -1 reads the last padding zero of both versions, an equal pair, before the same four segments.
     for ($i = 0; $i -lt 4; $i++) {
-        $delta = $a.Numbers[$i].CompareTo($b.Numbers[$i])
+        $delta = ([long]$a.Segments[$i]).CompareTo([long]$b.Segments[$i])
         if ($delta -ne 0) { return $delta }
     }
     # A release ranks above its pre-releases; two releases are equal.
@@ -105,7 +106,8 @@ function Compare-QuietSemVer {
     $digits = [Globalization.NumberStyles]::None
     $culture = [Globalization.CultureInfo]::InvariantCulture
     for ($i = 0; $i -lt [Math]::Min($leftIds.Count, $rightIds.Count); $i++) {
-        $leftNumber = [long]0; $rightNumber = [long]0
+        # Placeholders: TryParse always writes both.
+        $leftNumber = $rightNumber = [long]::MinValue
         $leftNumeric = [long]::TryParse($leftIds[$i], $digits, $culture, [ref]$leftNumber)
         $rightNumeric = [long]::TryParse($rightIds[$i], $digits, $culture, [ref]$rightNumber)
         $delta = if ($leftNumeric -and $rightNumeric) { $leftNumber.CompareTo($rightNumber) }
@@ -603,7 +605,8 @@ $PropsPath = [IO.Path]::GetFullPath($PropsPath, $PWD.Path)
 if (-not (Test-Path -LiteralPath $PropsPath -PathType Leaf)) { throw "PackagePropsNotFound: $PropsPath" }
 
 $bytes = [IO.File]::ReadAllBytes($PropsPath)
-$hasBom = [Text.Encoding]::UTF8.GetString($bytes, 0, [Math]::Min(3, $bytes.Length)) -ceq [string][char]0xFEFF
+# Equals compares code units: an operator would compare by culture, where U+FEFF equals an empty string.
+$hasBom = [Text.Encoding]::UTF8.GetString($bytes, 0, [Math]::Min(3, $bytes.Length)).Equals([string][char]0xFEFF)
 $encoding = [Text.UTF8Encoding]::new($hasBom)
 $original = [IO.File]::ReadAllText($PropsPath, $encoding)
 $elements = @(Get-QuietPackageVersionElements -Content $original)
@@ -772,7 +775,8 @@ else {
     if ($answer -eq '' -or $answer -ieq 'all') { $toApply.AddRange($updates) }
     elseif ($answer -ine 'none') {
         foreach ($token in ($answer -split '[,\s]+')) {
-            $index = 0
+            # Placeholder: TryParse always writes it.
+            $index = [int]::MinValue
             if ([int]::TryParse($token, [ref]$index) -and $index -ge 1 -and $index -le $updates.Count) { if (-not $toApply.Contains($updates[$index - 1])) { $toApply.Add($updates[$index - 1]) } }
             else { Write-Warning "Ignored invalid selection: '$token'" }
         }

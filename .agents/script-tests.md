@@ -34,6 +34,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerScriptsTests.ps1 -Coverage  # Linu
 - Import a library with `Import-QuietTestLibrary -Name <Library>`, never through a relative path.
 - Test an argument completer with `Get-QuietTestCompletion`. Never call `TabExpansion2` in the test process: the library it imports escapes the doubles of later test files, which then reach the real host.
 - Test fixtures preserve the imported library graph. Module-bound doubles and mutations run in their owning module and restore adapters after use.
+- Use `Use-QuietTestNonTerminatingError` on an unmocked direct dependency to test error preferences. Use `Start-QuietTestHttpResponder -ContentLength` to simulate a declared body size. See [test helpers](../test/scripts/README.md#writing-a-test).
 - Assert typed error codes, not localized messages:
 
 ```powershell
@@ -62,7 +63,7 @@ A header sits on a line of its own near the top of the test file.
 - Every new export is covered by a test, or explicitly baselined in `coverage.inventory.json`. That list may only shrink (`ScriptsInventory` check).
 - A new or changed library is a module of `test/scripts/psmutant.config.json`, mutated by PSMutant with all 14 operators against its unit tests. Every module scores 100 % with no survivor (`thresholds.break`).
 - A new module goes at the end of `mutate`. `tooling-ci.yml` runs the modules in batches balanced by `_minutes` (`Get-QuietScriptMutationBatches`), one incremental report cache per batch. Declare `_minutes` only for a module measured at two minutes or more on GitHub.
-- Kill a surviving mutant with a test. Declare a truly equivalent one under `equivalents` with its proof; PSMutant fails a declaration that no longer matches.
+- Kill a surviving mutant with a test. Prove a true equivalent once, under `equivalents` or with an [inline PSMutant-Equivalent comment](../docs/scripts/Invoke-ScriptsMutation.md#configuration). PSMutant rejects stale declarations.
 - Mutation judges the unit and integration tests, it does not replace them: a module's `tests` are its unit tests only.
 - `ScriptAnalyzer` blocks new PSScriptAnalyzer findings and stale baseline entries.
 

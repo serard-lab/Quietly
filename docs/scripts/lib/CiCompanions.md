@@ -17,6 +17,8 @@ reading configuration uses the checksum-pinned YamlDotNet resource through `Reso
 without importing the QuietCli engine. Missing parser resources are prepared by that consumer.
 
 `companions` describes product dependencies and image participation (`base`, `overlay`, `none`).
+
+The reader caps the catalogue at 256 KiB and YAML recursion at 32 levels including the scalar leaf. YAML keys, dependency names and exported commands must match exactly. The reader checks required values by type and checks optional keys separately so explicit nulls remain invalid. Dependency traversal tracks active and completed names in ordinal sets to detect cycles and include each product once. The command-line selector accepts group and suite names case-insensitively.
 `suites` separately declares an exported test command, its test project and required companions.
 An integration suite can require Core and Vagrant while keeping Core's product dependencies empty.
 Its dedicated test module must exist and export the declared command. Running two functional suites

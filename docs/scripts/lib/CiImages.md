@@ -4,6 +4,12 @@
 Source file: [`lib/CiImages.psm1`](../../../scripts/lib/CiImages.psm1)
 <!-- script-source:end -->
 
+## Recipe and registry checks
+
+The renderer selects the package manager and cache mounts together. Use lowercase `debian` or `alpine`. A case variant raises `CiContainerfilePlatformInvalid` before rendering. Inspecting an image requires one record. Registry responses must provide exactly one digest header value for the top-level manifest. `Get-QuietCiRegistryDocumentLimit` sets the shared 1 MiB limit for the private HTTP client and the document reader, including already buffered responses.
+
+For an authorized Podman publication, the destination is one argument containing `docker://` followed immediately by the full registry tag. The source tag and digest file remain separate arguments.
+
 ## Library boundary
 
 Located at `scripts/lib/CiImages.psm1`. Load with `Import-Module ([IO.Path]::Combine($root,'scripts/lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop`. Import defines functions and explicit dependencies without running business operations. Paths use `System.IO.Path`. Effects remain owned by the calling operation and its preview contract.
@@ -11,7 +17,7 @@ Located at `scripts/lib/CiImages.psm1`. Load with `Import-Module ([IO.Path]::Com
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'Get-QuietCiFingerprint','Get-QuietCiImagePlan','Get-QuietModuleContainerfile','Get-QuietCiModuleImagePlan','Get-QuietCiVerifiedImage','Get-QuietCiLocalImageArchitecture','Get-QuietCiRegistryDigest','Read-QuietCiRegistryDocument','ConvertTo-QuietCiRegistryDiagnostic','Get-QuietCiBuildCacheOptions','Get-QuietCiBuildCommand','Invoke-QuietCiImageBuild'
+Export-ModuleMember -Function 'Get-QuietCiFingerprint','Get-QuietCiImagePlan','Get-QuietModuleContainerfile','Get-QuietCiModuleImagePlan','Get-QuietCiVerifiedImage','Get-QuietCiLocalImageArchitecture','Get-QuietCiRegistryDigest','Read-QuietCiRegistryDocument','ConvertTo-QuietCiRegistryDiagnostic','Get-QuietCiBuildCacheOptions','Get-QuietCiBuildCommand','Invoke-QuietCiImageBuild','Export-QuietCiImageBundle','Import-QuietCiImageBundle'
 ```
 
 

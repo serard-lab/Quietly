@@ -49,6 +49,7 @@ Describe 'Invoke-QuietPodmanCommand' {
             [pscustomobject]@{ Stream = 'stderr'; Text = ' first ' }
             [pscustomobject]@{ Stream = 'stdout'; Text = '' }
             [pscustomobject]@{ Stream = 'stderr'; Text = 'second' }
+            [pscustomobject]@{ Stream = 'STDOUT'; Text = 'different stream' }
         )
         $result = Invoke-QuietPodmanCommand -Podman p -ArgumentList @('machine', 'list') -TimeoutSeconds 7
         $result.Outcome, $result.ExitCode, $result.Error | Should -Be @('Success', 0, 'first')
@@ -92,6 +93,11 @@ Describe 'Get-QuietPodmanMachineName' {
     It 'returns nothing without machines' {
         $script:list.Output = ConvertTo-MachineList @()
         @(Get-QuietPodmanMachineName -Podman p).Count | Should -Be 0
+    }
+
+    It 'requires the exact success outcome for a machine list' {
+        $script:list.Outcome = 'success'
+        { Get-QuietPodmanMachineName -Podman p } | Should -Throw -ExpectedMessage 'PodmanMachineListFailed:*'
     }
 
     It 'fails with its code' {
@@ -155,6 +161,22 @@ Describe 'Get-QuietPodmanMachine' {
         Should -Invoke Invoke-QuietPodmanCommand -ModuleName Podman -Times 1 -Exactly -ParameterFilter { $Podman -ceq 'p' -and ($ArgumentList -join ' ') -ceq "machine inspect $Name" }
     }
 
+    It 'reads the first inspection result and requires a lowercase running state' {
+        Mock Invoke-QuietPodmanCommand -ModuleName Podman -ParameterFilter { $ArgumentList[1] -ceq 'inspect' } {
+            [pscustomobject]@{ Outcome = 'Success'; Output = '[{"State":"Running","Rootful":true},{"State":"running","Rootful":false}]' }
+        }
+        $machine = Get-QuietPodmanMachine -Podman p -Name dev
+        $machine.Running | Should -BeFalse
+        $machine.Rootful | Should -BeTrue
+    }
+
+    It 'requires the exact success outcome for a machine inspection' {
+        Mock Invoke-QuietPodmanCommand -ModuleName Podman -ParameterFilter { $ArgumentList[1] -ceq 'inspect' } {
+            [pscustomobject]@{ Outcome = 'success'; ExitCode = 0; Output = '[]'; Error = 'bad state' }
+        }
+        { Get-QuietPodmanMachine -Podman p -Name dev } | Should -Throw -ExpectedMessage 'PodmanMachineInspectFailed:*'
+    }
+
     It 'reads the only machine of a list' {
         $script:machines = @([pscustomobject]@{ Name = 'dev'; Running = $true; Rootful = $false })
         (Get-QuietPodmanMachine -Podman p -Name dev).Running | Should -BeTrue
@@ -195,6 +217,11 @@ Describe 'Invoke-QuietPodmanStep' {
         Should -Invoke Invoke-QuietPodmanCommand -ModuleName Podman -Times 1 -Exactly -ParameterFilter { $TimeoutSeconds -eq 600 }
     }
 
+    It 'requires the exact success outcome for a machine step' {
+        Mock Invoke-QuietPodmanCommand -ModuleName Podman { [pscustomobject]@{ Outcome = 'success'; ExitCode = 0; Error = 'bad state' } }
+        { Invoke-QuietPodmanStep -Podman p -ArgumentList @('x') -Code C -Name dev } | Should -Throw -ExpectedMessage 'C: dev: exit 0: bad state'
+    }
+
     It 'fails with the code, the machine, the exit code and the error' {
         Mock Invoke-QuietPodmanCommand -ModuleName Podman { [pscustomobject]@{ Outcome = 'TimedOut'; ExitCode = -1; Output = [string[]]@(); Error = 'late' } }
         { Invoke-QuietPodmanStep -Podman p -ArgumentList @('x') -Code PodmanMachineStartFailed -Name dev } | Should -Throw -ExpectedMessage 'PodmanMachineStartFailed: dev: exit -1: late'
@@ -217,6 +244,29 @@ Describe 'Invoke-QuietScriptNewPodmanMachine' {
     }
 
     Context 'a new machine' {
+        It 'uses the first exact distribution template even when another name differs only in case' {
+            $shared = [IO.Path]::Combine($root, '.wsl', 'podman-machine-default.wsl.conf')
+            $other = [IO.Path]::Combine($root, '.wsl', 'podman-own.wsl.conf')
+            Mock Get-QuietWslTemplate -ModuleName Podman {
+                [pscustomobject]@{ Kind='distribution'; Name='podman-dev'; Path=$other }
+                [pscustomobject]@{ Kind='Distribution'; Name='Podman-dev'; Path=$other }
+                [pscustomobject]@{ Kind='Distribution'; Name='podman-machine-default'; Path=$shared }
+                [pscustomobject]@{ Kind='Distribution'; Name='podman-machine-default'; Path=$other }
+            }
+            (Invoke-QuietScriptNewPodmanMachine -Name dev -WorkspaceRoot $root -Podman p).Template | Should -BeExactly $shared
+            { Invoke-QuietScriptNewPodmanMachine -Name dev -WslTemplate podman-dev -WorkspaceRoot $root -Podman p } | Should -Throw -ExpectedMessage 'WslTemplateMissing:*'
+        }
+
+        It 'requires the exact distribution name after initialization' {
+            $script:registered = @('PODMAN-DEV')
+            { Invoke-QuietScriptNewPodmanMachine -Name dev -WorkspaceRoot $root -Podman p } | Should -Throw -ExpectedMessage 'PodmanMachineDistributionMissing: podman-dev'
+        }
+
+        It 'writes a case-only change in the WSL configuration' {
+            $script:current = "# SHARED`n[boot]`nsystemd=true`n"
+            (Invoke-QuietScriptNewPodmanMachine -Name dev -WorkspaceRoot $root -Podman p).WslConfiguration | Should -BeExactly 'Updated'
+        }
+
         It 'creates it without starting it, copies its configuration and leaves its distribution stopped' {
             $report = Invoke-QuietScriptNewPodmanMachine -Name dev -Cpus 4 -MemoryMB 8192 -DiskSizeGB 60 -WorkspaceRoot $root -Podman p
             $report.Name, $report.Distribution, $report.Machine, $report.WslConfiguration | Should -Be @('dev', 'podman-dev', 'Created', 'Updated')
@@ -255,7 +305,7 @@ Describe 'Invoke-QuietScriptNewPodmanMachine' {
         }
 
         It 'previews the creation and does nothing else' {
-            $transcript = Get-Transcript { Invoke-QuietScriptNewPodmanMachine -Name dev -Cpus 2 -WorkspaceRoot $root -Podman p -WhatIf }
+            $transcript = Get-Transcript { & (Get-Module Podman) { param($Root) $OFS='|'; Invoke-QuietScriptNewPodmanMachine -Name dev -Cpus 2 -WorkspaceRoot $root -Podman p -WhatIf } $root }
             $transcript | Should -BeLike '*What if: Performing the operation "Create the Podman machine: podman machine init --cpus 2 dev" on target "dev"*'
             @($script:calls).Count | Should -Be 0
             Should -Invoke Read-QuietWslDistributionFile -ModuleName Podman -Times 0 -Exactly
@@ -400,7 +450,7 @@ Describe 'Invoke-QuietScriptSetPodmanMachine' {
         Should -Invoke Invoke-QuietPodmanStep -ModuleName Podman -Times 0 -Exactly
     }
 
-    It 'reports no restart for a <Outcome> distribution' -ForEach @(@{ Outcome = 'Unchanged' }, @{ Outcome = 'Missing' }) {
+    It 'reports no restart for a <Outcome> distribution' -ForEach @(@{ Outcome = 'Unchanged' }, @{ Outcome = 'Missing' }, @{ Outcome = 'updated' }) {
         $script:rows[0].Outcome = $Outcome
         $script:rows[0].Restart = $null
         (Invoke-QuietScriptSetPodmanMachine -Name dev -Podman p).Restart | Should -BeNullOrEmpty
@@ -563,6 +613,12 @@ Describe 'Invoke-QuietPodmanMachinePlan' {
         }
     }
 
+    It 'rejects a malformed restart before executing its valid first step' {
+        $plan = [pscustomobject]@{ Name='dev'; Connection='dev'; Running=$true; Steps=@('stop','Start'); Outcome='Restarted' }
+        { Invoke-QuietPodmanMachinePlan -Plan $plan -Podman p } | Should -Throw -ExpectedMessage 'PodmanMachineStepInvalid'
+        Should -Invoke Invoke-QuietPodmanStep -ModuleName Podman -Times 0 -Exactly
+    }
+
     It 'skips the start of a restart whose stop fails' {
         Mock Invoke-QuietPodmanStep -ModuleName Podman { throw "$Code`: $Name`: exit 125: broken" }
         $plan = [pscustomobject]@{ Name = 'dev'; Connection = 'dev'; Running = $true; Steps = [string[]]@('stop', 'start'); Outcome = 'Restarted' }
@@ -654,6 +710,12 @@ Describe 'Invoke-QuietScriptSwitchPodman' {
 
     It 'replaces the machine of an existing file' {
         $null = New-QuietTestFile -Path $local -Text "schema: 1`nmachine: old`n"
+        (Invoke-QuietScriptSwitchPodman -Name dev -WorkspaceRoot $root -Podman p).Outcome | Should -BeExactly 'Updated'
+        [IO.File]::ReadAllText($local) | Should -BeExactly "schema: 1`nmachine: dev`n"
+    }
+
+    It 'replaces a name that differs only in case' {
+        $null = New-QuietTestFile -Path $local -Text "schema: 1`nmachine: DEV`n"
         (Invoke-QuietScriptSwitchPodman -Name dev -WorkspaceRoot $root -Podman p).Outcome | Should -BeExactly 'Updated'
         [IO.File]::ReadAllText($local) | Should -BeExactly "schema: 1`nmachine: dev`n"
     }

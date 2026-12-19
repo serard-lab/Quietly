@@ -14,9 +14,10 @@ Uses GitHubActionReferences to discover workflows and local actions and Workflow
 
 ## Findings
 
-- `scripts/lib/GitHubWorkflowMap.psm1:142` builds a case-sensitive catalogue for local `uses` links. External reusable workflow nodes link to the calling job's section. The map does not inspect external implementations.
+- `scripts/lib/GitHubWorkflowMap.psm1:20` encodes each segment of a relative link in `ConvertTo-QuietWorkflowMapUri`. A backslash in a Linux filename becomes `%5C`. On Windows it separates directories. A target on another volume uses an absolute file URI.
+- `scripts/lib/GitHubWorkflowMap.psm1:154` builds a case-sensitive catalogue for local `uses` links. External reusable workflow nodes link to the calling job's section. The map does not inspect external implementations.
 - Flowcharts use `triggers` from an event to a workflow, `declares` from a workflow to a job, `calls` for reusable workflows and `uses` for local actions. A `depends on` arrow points from a job to a prerequisite in its `needs`. Mermaid node links use generated local fragments, with parallel Markdown navigation. Sequences label steps as `runs` or `uses` in declaration order. Conditions and matrices render as inline code.
-- Property tests exercise repeated links and generated names. Fixture tests cover trigger syntax, job dependencies, filters, local calls, rendered section headings and complete Mermaid participant declarations. GitHub execution remains outside this validation.
+- The fixture compares the complete Markdown for two workflows and one composite action, including repeated links and step order. Filter and matrix objects use JSON depth 30. Deeper values can be truncated with a warning. The map does not run workflows.
 
 ## Verdict
 

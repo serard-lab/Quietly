@@ -81,7 +81,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # One module per run: several modules share one pull request and one tag batch only through the facade.
-if ($Module.Count -ne 1 -or $Module[0] -eq 'All') {
+if ($Module.Count -ne 1 -or $Module -contains 'All') {
     throw 'PreviewTagRequiresOneModule: pass a single -Module; release several modules with Invoke-QuietRelease.ps1.'
 }
 $sourceRoot = Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
@@ -98,6 +98,7 @@ try {
             throw "PreviewTagUnexpectedModulePath: $name; start a fresh PowerShell session."
         }
         $manifest = (Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$name/$name.psd1")
+        # PSMutant-Equivalent: -ceq -> -eq: the loop enumerates only the fixed literals Core and Git, which differ independently of case.
         if ($component -ceq 'Core') { Import-Module $manifest -Scope Global -ErrorAction Stop -DisableNameChecking }
         elseif (!$loaded) { Import-Module $manifest -ErrorAction Stop -DisableNameChecking }
         if (![StringComparer]::OrdinalIgnoreCase.Equals((Get-Module -Name $name).Path, $path)) {
@@ -124,6 +125,7 @@ $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [
 if (!$WorkspaceRoot.Equals([IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($repository)), $comparison)) {
     throw 'PreviewTagWorkspaceMustBeRepositoryRoot'
 }
+# PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies the declared spelling of the selected parameter set. No other set differs only in case.
 if($PSCmdlet.ParameterSetName -ceq 'PushTags'){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
     $options=@{Tag=$PushTag;Remote=$Remote;DeliveryBranch=$DeliveryBranch;GitCommand={param($arguments) Invoke-QuietPreviewGit -Arguments $arguments};WhatIf=$WhatIfPreference}
@@ -131,6 +133,7 @@ if($PSCmdlet.ParameterSetName -ceq 'PushTags'){
     Push-QuietReleaseTags @options
     return
 }
+# PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies the declared spelling of the selected parameter set. No other set differs only in case.
 if($PSCmdlet.ParameterSetName -ceq 'Publish'){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
     $scriptDirectory=([IO.Path]::GetDirectoryName($PSScriptRoot))
@@ -145,8 +148,7 @@ if($PSCmdlet.ParameterSetName -ceq 'Publish'){
     Invoke-QuietModuleRelease @options
     return
 }
-$Module=$Module[0]
-if(!$Release -and $Module -cne 'Core'){throw 'CompanionTagRequiresReleaseMode'}
+if(!$Release -and $Module -cnotcontains 'Core'){throw 'CompanionTagRequiresReleaseMode'}
 $project="FrenchExDev2.QuietCli.$Module.PoSh"
 $manifestPath = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath "$project/$project.psd1"
 $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath

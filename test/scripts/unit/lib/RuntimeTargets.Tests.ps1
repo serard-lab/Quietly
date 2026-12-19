@@ -49,6 +49,12 @@ BeforeAll {
     }
 }
 
+Describe 'RuntimeTargets exports' {
+    It 'exports its own checks and the ELF reader kept for existing consumers' {
+        @($runtimeModule.ExportedFunctions.Keys|Sort-Object)|Should -Be @('Assert-QuietPtyPublications','Assert-QuietRuntimePublication','Get-QuietElfHeader','Get-QuietRuntimeTargets','Test-QuietReadyToRunImage')
+    }
+}
+
 Describe 'Get-QuietRuntimeTargets' {
     It 'returns the Targets of the Core runtime catalogue' {
         $root = [IO.Path]::Combine($TestDrive,'catalogue-'+[guid]::NewGuid().ToString('N'))
@@ -199,6 +205,16 @@ Describe 'Assert-QuietPtyPublications' {
 
     It 'rejects a receipt whose source digest is stale' {
         & $script:writeReceipt ('0' * 64) $script:executableHash
+        { & $runtimeModule { param($w) Assert-QuietPtyPublications -WorkspaceRoot $w } $script:workspace } | Should -Throw '*PtyPublicationInvalid: linux-x64*'
+    }
+
+    It 'rejects a receipt whose <Digest> digest matches in another case only' -ForEach @(
+        @{Digest='source'}
+        @{Digest='executable'}
+    ) {
+        $script:sourceHash.ToLowerInvariant()|Should -Not -BeExactly $script:sourceHash
+        $script:executableHash.ToLowerInvariant()|Should -Not -BeExactly $script:executableHash
+        if($Digest -ceq 'source'){& $script:writeReceipt $script:sourceHash.ToLowerInvariant() $script:executableHash}else{& $script:writeReceipt $script:sourceHash $script:executableHash.ToLowerInvariant()}
         { & $runtimeModule { param($w) Assert-QuietPtyPublications -WorkspaceRoot $w } $script:workspace } | Should -Throw '*PtyPublicationInvalid: linux-x64*'
     }
 

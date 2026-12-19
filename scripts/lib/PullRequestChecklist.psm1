@@ -13,9 +13,11 @@ function Read-QuietPullRequestChecklist {
     param([AllowNull()][AllowEmptyString()][string]$Body)
 
     $lines = $Body -split '\r\n|\n|\r'
-    $options = [ordered]@{mutation=$false; 'script-mutation'=$false; 'mutation-serial'=$false; readytorun=$false; preview=$false}
+    $options = [ordered]@{'script-mutation'=$false; 'mutation-serial'=$false; readytorun=$false; preview=$false}
     $legacy = [string[]]@('mutation','readytorun','preview')
-    $standard = [string[]]@($options.Keys | Where-Object {$_ -cne 'mutation'})
+    $standard = [string[]]@($options.Keys)
+    $options['mutation']=$false
+    $companions = [Collections.Generic.List[string]]::new()
     # Older PR descriptions can omit these optional rows.
     $options['script-mutation-no-input-cache']=$false
     $options['renew-images-caches']=$false
@@ -29,7 +31,10 @@ function Read-QuietPullRequestChecklist {
         $index++
         $inside = $start -ne -1 -and $end -eq -1
         if ($fence) {
-            if ($line -cmatch ('^ {0,3}' + [regex]::Escape($fence) + [regex]::Escape($fence[0]) + '*\s*$')) {$fence = ''}
+            # The final delimiter can repeat, so a longer closing fence also ends the example.
+            # PSMutant-Equivalent: -cmatch -> -match: both the captured delimiter and the rest of the pattern match only punctuation and whitespace.
+            if ($line -cmatch ('^ {0,3}' + [regex]::Escape($fence) + '+\s*$')) {$fence = ''}
+        # PSMutant-Equivalent: -cmatch -> -match: the opening delimiter contains only backticks or tildes after optional spaces.
         } elseif (!$inside -and $line -cmatch '^ {0,3}(`{3,}|~{3,})') {
             $fence = $Matches[1]
         } elseif ($line -ceq '<!-- quietcli-ci:begin -->') {
@@ -44,8 +49,13 @@ function Read-QuietPullRequestChecklist {
         } elseif ($inside -and ![string]::IsNullOrWhiteSpace($line)) {
             if ($line -cnotmatch '^\s*- \[([ xX])\] .+ <!-- ci:([a-z0-9-]+) -->\s*$') {throw 'PullRequestCiChecklistInvalidRow'}
             $id = $Matches[2]
+            # PSMutant-Equivalent: -cne -> -ne: a space has no case and neither checkbox mark can compare equal to it.
             $checked=$Matches[1] -cne ' '
-            if($id -cnotin $options.Keys -and $id -cnotmatch '\A(?:run-profile-mutation|profiling|performance)-[a-z][a-z0-9]*\z'){
+            # PSMutant-Equivalent: -cmatch -> -match: the row grammar has already limited the identifier to lowercase ASCII, digits and hyphens.
+            if($id -cmatch '\A(?:run-profile-mutation|profiling|performance)-[a-z][a-z0-9]*\z'){
+                $companions.Add($id)
+            # PSMutant-Equivalent: -cnotin -> -notin: the validated row identifier and all built-in option keys are lowercase.
+            }elseif($id -cnotin $options.Keys){
                 throw 'PullRequestCiChecklistUnknownOption'
             }
             if (!$seen.Add($id)) {throw 'PullRequestCiChecklistDuplicateOption'}
@@ -53,7 +63,7 @@ function Read-QuietPullRequestChecklist {
         }
     }
     if ($start -ne -1 -and $end -eq -1) {throw 'PullRequestCiChecklistIncomplete'}
-    $companionOptions=[string[]]@($options.Keys|Where-Object {$_ -cmatch '\A(?:run-profile-mutation|profiling|performance)-'})
+    $companionOptions=$companions.ToArray()
     [Array]::Sort($companionOptions,[StringComparer]::Ordinal)
     $canonical=@('mutation','script-mutation')+$companionOptions+@('script-mutation-no-input-cache')+$workerOptions+@('mutation-serial','readytorun','preview','renew-images-caches')
     [pscustomobject]@{
@@ -102,8 +112,11 @@ function New-QuietPullRequestBody {
     if ($standard.StartLine -lt 0 -or $standard.Selected.Count) {throw 'PullRequestCiChecklistTemplateInvalid'}
     if ((Read-QuietPullRequestChecklist $Footer).StartLine -ge 0) {throw 'PullRequestCiChecklistFooterDuplicate'}
     $selection = if ($PSBoundParameters.ContainsKey('CiOption')) {$CiOption} else {$source.Selected}
-    if ('mutation' -cin $selection -and 'script-mutation' -cin $standard.Available) {
-        $selection = @($selection | Where-Object {$_ -cne 'mutation'}) + @('script-mutation')
+    if ('mutation' -cin $selection) {
+        # PSMutant-Equivalent: -cin -> -in: Available is a subset of the parser's canonical lowercase option list.
+        if ('script-mutation' -cin $standard.Available) {
+            $selection = @($selection | Where-Object {$_ -cne 'mutation'}) + @('script-mutation')
+        }
     }
     foreach ($id in $selection) {
         if ($id -cnotin $standard.Available) {throw 'PullRequestCiChecklistUnknownOption'}
@@ -113,6 +126,7 @@ function New-QuietPullRequestBody {
         $checklist = $checklist.Replace('https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md', $GuideUrl)
     }
     foreach ($id in $selection) {
+        # PSMutant-Equivalent: -creplace -> -replace: both the checked identifier and the anchored row suffix passed the lowercase checklist grammar.
         $checklist = $checklist -creplace ("^- \[ \](.*<!-- ci:" + [regex]::Escape($id) + " -->\s*)$"), '- [x]$1'
     }
     if ($source.StartLine -ge 0) {
@@ -127,6 +141,7 @@ function New-QuietPullRequestBody {
         $parts = @($Body; ($Template -creplace '(?s)<!-- quietcli-ci:begin -->.*?<!-- quietcli-ci:end -->', ($checklist -join "`n")); $Footer)
     }
     $result = (($parts | Where-Object {![string]::IsNullOrWhiteSpace($_)} | ForEach-Object {$_.TrimEnd("`r", "`n")}) -join "`n`n") + "`n"
+    # PSMutant-Equivalent: -creplace -> -replace: the pattern matches only carriage returns and line feeds, which have no case.
     $result = $result -creplace '\r\n?', "`n"
     if ((Read-QuietPullRequestChecklist $result).StartLine -lt 0) {throw 'PullRequestCiChecklistNotVisible'}
     $result
@@ -144,6 +159,7 @@ function Expand-QuietPullRequestTemplate {
     param([Parameter(Mandatory)][string]$Template,[Parameter(Mandatory)]$Configuration)
     $lines=$Template -split '\r\n|\n|\r'
     $body=Read-QuietPullRequestChecklist $Template
+    # PSMutant-Equivalent: -cnotin -> -notin: Available only contains lowercase canonical option names from the parser.
     if('script-mutation' -cnotin $body.Available){throw 'PullRequestCiChecklistTemplateInvalid'}
     $helpUrl='https://github.com/FrenchExDev2/QuietCli.PoSh/blob/develop/docs/README-pull-request-ci.md'
     $targets = @($Configuration.Companions.Values | ForEach-Object { $_.Name }) + @('Scripts')
@@ -156,7 +172,9 @@ function Expand-QuietPullRequestTemplate {
             foreach ($effect in $effects.Keys) {
                 $definition = $effects[$effect]
                 $option = Get-QuietPullRequestEffectOption $definition $target
+                # PSMutant-Equivalent: -cne -> -ne: the effect map defines all display titles locally, with no case variants of Mutation testing.
                 if ($option -and ($effect -cne 'Mutation testing' -or $target -ceq 'Scripts' -or $Configuration.Companions[$target].Mutation)) {
+                    # PSMutant-Equivalent: -ceq -> -eq: all option formats are fixed lowercase strings with lowercase companion names.
                     $anchor = if ($option -ceq 'script-mutation') { 'repository-script-mutation' } else { $definition.Anchor }
                     "- [ ] **$target** — [$effect]($helpUrl#$anchor) <!-- ci:$option -->"
                 }

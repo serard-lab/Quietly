@@ -105,7 +105,7 @@ jobs:
         run: |
           Import-Module ./scripts/lib/ScriptsImpact.psm1 -DisableNameChecking -ErrorAction Stop
           # The batches are balanced by the _minutes that the long modules declare in psmutant.config.json.
-          $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 12 -Workers $env:SCRIPT_TEST_WORKERS
+          $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -Workers $env:SCRIPT_TEST_WORKERS
           $tests=if($selection.AllTests){'all'}else{ConvertTo-Json -InputObject @($selection.TestFiles) -Compress}
           $batches=ConvertTo-Json -InputObject @($selection.MutationBatches|ForEach-Object {[ordered]@{name=$_.Name;targets=$_.Targets}}) -Compress -Depth 3
           $flag={param([bool]$Value)$Value.ToString().ToLowerInvariant()}
@@ -317,7 +317,7 @@ jobs:
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.mutation_parallel && 12 || 1 }}
+      max-parallel: ${{ inputs.mutation_parallel && 16 || 1 }}
       matrix:
         batch: ${{ fromJson(needs.script-selection.outputs.batches) }}
     steps:
@@ -356,7 +356,8 @@ jobs:
           BATCH_NAME: ${{ matrix.batch.name }}
           MUTATION_TARGETS: ${{ toJson(matrix.batch.targets) }}
           SCRIPT_MUTATION_NO_INPUT_CACHE: ${{ inputs.script_mutation_no_input_cache }}
-          MUTATION_WORKERS: ${{ inputs.mutation_parallel && 0 || 1 }}
+          # 0 is falsy in an expression, so && cannot select it: the negated condition puts it after ||.
+          MUTATION_WORKERS: ${{ !inputs.mutation_parallel && 1 || 0 }}
         run: |
           $targets=[string[]](ConvertFrom-Json $env:MUTATION_TARGETS)
           $options=@('-Headless','-Offline','-Target',($targets -join ','),'-Workers',$env:MUTATION_WORKERS,'-TimeoutSeconds','8400','-RunDirectory',"./artifacts/script-mutation/$env:BATCH_NAME",'-CacheDirectory','./.cache/script-mutation')
@@ -390,6 +391,7 @@ jobs:
             artifacts/script-mutation/*/report.md
             artifacts/script-mutation/*/report.html
             artifacts/script-mutation/*/psmutant.config.json
+            artifacts/script-mutation/*/mutants.jsonl
             artifacts/script-mutation/*/worker.stdout.log
             artifacts/script-mutation/*/worker.stderr.log
           if-no-files-found: error

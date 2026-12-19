@@ -12,6 +12,8 @@ Get-DotNetGlobalJsonPlan, Update-DotNetGlobalJson and Install-DotNetEnvironment.
 
 ## Usage and parameters
 
+`Get-DotNetGlobalJsonPlan` limits JSON nesting to 64 containers when reading, comparing and writing SDK pins. A deeper document fails during planning, before a backup or replacement is attempted.
+
 ```powershell
 Import-Module ./scripts/lib/DotNetProvisioning.psm1
 $plan = Get-DotNetGlobalJsonPlan -Path ./global.json -Version 11.0.100

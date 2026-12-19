@@ -11,6 +11,8 @@ Source file: [`lib/CampaignReports.psm1`](../../../scripts/lib/CampaignReports.p
 
 The report prints the original step outcome even if evidence is missing or partial. The renderer reads only the campaign's owned evidence and keeps the machine-readable files intact.
 
+Both reports use UTF-8 without a byte order mark and LF line endings. Tables keep finite, nonnegative measurements, including zero, with up to three decimal places. Titles have a 120-character limit. Headings and Markdown row labels have a 100-character limit. The HTML table escapes the full row label.
+
 <!-- script-contract:begin -->
 ## Execution contract
 

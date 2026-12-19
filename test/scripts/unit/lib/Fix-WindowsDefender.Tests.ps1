@@ -94,6 +94,19 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
         }
     }
 
+    It 'passes a single present path' {
+        $env:USERPROFILE = $null
+        $env:LOCALAPPDATA = $null
+        $env:APPDATA = $null
+        Mock -ModuleName Fix-WindowsDefender Test-Path { $true } -ParameterFilter { $LiteralPath -ceq 'C:\Program Files\dotnet' }
+
+        $null = Invoke-QuietScriptFixWindowsDefender -Confirm:$false
+
+        Should -Invoke -ModuleName Fix-WindowsDefender Add-MpPreference -Exactly -Times 1 -ParameterFilter {
+            ($ExclusionPath -join '|') -ceq 'C:\Program Files\dotnet'
+        }
+    }
+
     It 'does not query paths or touch Defender in preview' {
         $transcript = [IO.Path]::Combine($TestDrive, 'defender-preview.txt')
         Start-Transcript -LiteralPath $transcript -UseMinimalHeader | Out-Null
@@ -492,6 +505,20 @@ Describe 'Defender host probes and handle release' {
         & $module { param($List) Close-QuietHandles -Handles $List } $handles
         @($released) | Should -BeExactly @('failing')
         $first.CanRead | Should -BeFalse
+    }
+
+    It 'reports the release that failed and nothing else' {
+        $handles = [Collections.Generic.List[IDisposable]]::new()
+        $handles.Add([IO.MemoryStream]::new())
+        $handles.Add([ThrowingDefenderTestHandle]::new([Collections.Generic.List[string]]::new()))
+        $messages = @(& $module { param($List) Close-QuietHandles -Handles $List -Verbose 4>&1 } $handles | ForEach-Object { $_.Message })
+        $messages | Should -BeExactly @('Ignored handle release error: release refused')
+        $none = @(& $module { param($List) Close-QuietHandles -Handles $List -Verbose 4>&1 } ([Collections.Generic.List[IDisposable]]::new()))
+        $none.Count | Should -Be 0
+    }
+
+    It 'exports the commands of the exclusion and keeps its adapters private' {
+        @($module.ExportedFunctions.Keys | Sort-Object) | Should -BeExactly @('Enter-QuietDefenderTemporaryExclusion', 'Exit-QuietDefenderTemporaryExclusion', 'Invoke-QuietDefenderExclusionGuardian', 'Invoke-QuietDefenderGuardianStarter', 'Invoke-QuietScriptFixWindowsDefender', 'Test-QuietDefenderExclusionSupported')
     }
 }
 

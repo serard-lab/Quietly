@@ -87,6 +87,12 @@ Describe 'Get-QuietGitHubActionCurrentVersion' {
     ) {
         Get-QuietGitHubActionCurrentVersion -Reference (& $reference $Line)|Should -BeNullOrEmpty
     }
+
+    It 'reads the comment, not the ref, when the ref kind is Version in another case only' {
+        $pin=& $reference 'uses: a/b@v4.2'
+        $pin.RefKind='version'
+        Get-QuietGitHubActionCurrentVersion -Reference $pin|Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Get-QuietGitHubActionUpdate' {
@@ -152,8 +158,37 @@ Describe 'Get-QuietGitHubActionUpdate' {
     It 'refuses a <Name>' -ForEach @(
         @{Name='local reference';Line='- uses: ./x';Action='actions/checkout';Message='GitHubActionReferenceInvalid: Local references have no release'}
         @{Name='release of another action';Line='- uses: actions/checkout@v4';Action='actions/cache';Message='GitHubActionReleaseMismatch: actions/cache for actions/checkout'}
+        @{Name='release of the action named in another case';Line='- uses: actions/checkout@v4';Action='Actions/Checkout';Message='GitHubActionReleaseMismatch: Actions/Checkout for actions/checkout'}
     ) {
         {Get-QuietGitHubActionUpdate -Reference (& $reference $Line) -Release (& $release 'v7' $new $Action)}|Should -Throw -ExpectedMessage $Message
+    }
+
+    It 'refuses a reference whose kind is Remote in another case only' {
+        $pin=& $reference '- uses: actions/checkout@v4'
+        $pin.Kind='remote'
+        {Get-QuietGitHubActionUpdate -Reference $pin -Release (& $release 'v7')}|Should -Throw -ExpectedMessage 'GitHubActionReferenceInvalid: remote references have no release'
+    }
+
+    It 'follows the release when its status is NoRelease in another case only' {
+        $source=[pscustomobject]@{Action='actions/checkout';Status='norelease';Tag='v7.0.1';Sha=$new;Source='Catalog'}
+        (Get-QuietGitHubActionUpdate -Reference (& $reference '- uses: actions/checkout@v4') -Release $source).Status|Should -BeExactly 'Update'
+    }
+
+    It 'moves a ref to the release tag when its kind is <Kind>, which names no kind exactly' -ForEach @(
+        @{Kind='other';Line='- uses: actions/checkout@main';Expected='- uses: actions/checkout@v7.0.1'}
+        @{Kind='sha';Line='- uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4';Expected='- uses: actions/checkout@v7.0.1 # v4'}
+    ) {
+        $pin=& $reference $Line
+        $pin.RefKind=$Kind
+        $decision=Get-QuietGitHubActionUpdate -Reference $pin -Release (& $release 'v7.0.1')
+        $decision.Status|Should -BeExactly 'Update'
+        $decision.NewLine|Should -BeExactly $Expected
+    }
+
+    It 'updates a version pin that differs from the release tag by case only' {
+        $decision=Get-QuietGitHubActionUpdate -Reference (& $reference '- uses: actions/checkout@v7.0.1') -Release (& $release 'V7.0.1')
+        $decision.Status|Should -BeExactly 'Update'
+        $decision.NewLine|Should -BeExactly '- uses: actions/checkout@V7.0.1'
     }
 
     It 'converges: the updated line is up to date for the same release (property)' {

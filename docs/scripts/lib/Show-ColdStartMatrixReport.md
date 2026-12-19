@@ -8,6 +8,8 @@ Implements [Show-ColdStartMatrixReport.ps1](../Show-ColdStartMatrixReport.md). E
 
 # Show-ColdStartMatrixReport.ps1
 
+Directory lookup errors stop the report. An existing report that cannot be read is identified in the summary table.
+
 ## Purpose
 
 Renders every cold-start A/B measurement found on disk — both local Windows runs (`artifacts/coldstart/ab-*.json`) and containerized runs (`artifacts/coldstart-containers/<run>/guest/ab-*.json`) — as one combined console table, without rerunning any measurement. It solves the problem of getting a single, at-a-glance view across every historical and cross-platform cold-start A/B result that has accumulated on disk, rather than having to open each JSON report individually with `Show-ColdStartReport.ps1`. Per its own `.DESCRIPTION` (lines 8-13), it is explicitly designed to be repeatable "any time after `Invoke-ColdStartMatrix.ps1` (or any individual gate)." It is invoked at the end of `Invoke-ColdStartMatrix.ps1` (confirmed at that script's lines 16 and 188, which prints `"Render the combined report with: ./scripts/Show-ColdStartMatrixReport.ps1"`), and documented as a standalone, rerunnable tool in `docs/README-readytorun_profiling.md` (lines 134, 152) and `docs/README-qualification.md` (line 103).

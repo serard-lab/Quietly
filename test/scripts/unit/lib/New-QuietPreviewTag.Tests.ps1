@@ -236,15 +236,26 @@ Describe 'Invoke-QuietScriptNewQuietPreviewTag' {
             { Invoke-PreviewTag @{ Module = @('Git') } } | Should -Throw -ExpectedMessage 'CompanionTagRequiresReleaseMode'
         }
 
+        It 'requires the canonical Core spelling outside release mode' {
+            { Invoke-PreviewTag @{ Module = @('core') } } | Should -Throw -ExpectedMessage 'CompanionTagRequiresReleaseMode'
+        }
+
+        It 'stops if it cannot resolve the script root' {
+            { Use-QuietTestNonTerminatingError -Module $tagModule -Command Split-Path -Action { Invoke-PreviewTag } } |
+                Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            $gitCalls.Count | Should -Be 0
+        }
+
         It 'requires the checkout to be its repository root' {
             $world.Toplevel = [IO.Path]::Combine($workspace, 'nested')
             { Invoke-PreviewTag } | Should -Throw -ExpectedMessage 'PreviewTagWorkspaceMustBeRepositoryRoot'
         }
 
-        It 'compares a differently cased root by platform and trims a trailing separator' {
+        It 'compares the Windows root without case and trims a trailing separator' {
             $world.Toplevel = $workspace.ToUpperInvariant() + [IO.Path]::DirectorySeparatorChar
-            if ($IsWindows) { (Invoke-PreviewTag @{ WorkspaceRoot = $workspace + [IO.Path]::DirectorySeparatorChar }).WorkspaceRoot | Should -BeExactly $workspace }
-            else { { Invoke-PreviewTag } | Should -Throw -ExpectedMessage 'PreviewTagWorkspaceMustBeRepositoryRoot' }
+            Invoke-QuietTestAsPlatform -Module $tagModule -Platform Windows -ScriptBlock {
+                (Invoke-PreviewTag @{ WorkspaceRoot = $workspace + [IO.Path]::DirectorySeparatorChar }).WorkspaceRoot | Should -BeExactly $workspace
+            }
         }
 
         It 'compares the root ordinally on a Unix host' {

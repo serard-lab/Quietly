@@ -59,13 +59,13 @@ function ConvertFrom-QuietGitHubActionUses {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text,[Parameter(Mandatory)][string]$Path)
     $lines=$Text.Split("`n")
-    $scalarParentIndent=-1
+    $scalarParentIndent=$null
     for($index=0;$index -lt $lines.Count;$index++){
         $line=$lines[$index].TrimEnd([char]13)
         $indent=$line.Length-$line.TrimStart([char]' ').Length
-        if($scalarParentIndent -ge 0){
+        if($null -ne $scalarParentIndent){
             if([string]::IsNullOrWhiteSpace($line) -or $indent -gt $scalarParentIndent){continue}
-            $scalarParentIndent=-1
+            $scalarParentIndent=$null
         }
         $header=[regex]::Match($line,'\A *(?<sequence>- +)?(?<key>[^#:\r\n]+: +)?[|>](?:[1-9][+-]?|[+-][1-9]?)?(?: +#.*)? *\z')
         if($header.Success){

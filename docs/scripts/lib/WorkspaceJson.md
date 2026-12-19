@@ -24,9 +24,9 @@ no native execution, network access or automatic business-output capture. Its JS
 ## Validation and limits
 
 [`unit/lib/WorkspaceJson.Tests.ps1`](../../../test/scripts/unit/lib/WorkspaceJson.Tests.ps1) checks
-missing parents, BOM-free UTF-8 with LF, relative paths, the 32-level depth, single-move
-replacement, temporary-file cleanup on failure, and on Windows the bounded retry while the
-destination is locked, giving up after the retries and not retrying for an absent destination. The 20 ms wait between attempts is the private `Wait-QuietWorkspaceJsonRetry`, so the tests count the retries with a double instead of timing them on a busy machine.
+missing parents, BOM-free UTF-8 with LF, relative paths, the 32 levels kept below the root object and the type name written past them, single-move
+replacement, temporary-file cleanup on failure, and the bounded retry while the
+destination is held. The move and the wait are the private `Move-QuietWorkspaceJsonTemporary` and `Wait-QuietWorkspaceJsonRetry -Milliseconds`, so the tests replace both with doubles and judge the whole retry policy on every host: on Windows only, an access refusal (5), a sharing violation (32) or a lock violation (33) on an existing destination is retried five times, 20 ms apart; the sixth failure, any other error code, an absent destination and any failure on another platform are raised at once. Windows tests also hold a real file.
 Atomic replacement does not promise durable storage after a machine crash.
 
 ## Line endings
@@ -36,7 +36,7 @@ Its JSON output is normalized to LF through [`ConvertTo-QuietLfText`](TextLines.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Waits 20 ms before the next attempt to replace a locked destination.
+Purpose: Waits before the next attempt to replace a locked destination.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 0.
 

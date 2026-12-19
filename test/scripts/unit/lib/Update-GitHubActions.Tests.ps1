@@ -25,8 +25,93 @@ BeforeAll {
     }
 }
 
+Describe 'GitHub action source bytes and paths' {
+    It 'round-trips <Case> without discarding a content character' -ForEach @(
+        @{Case='an empty source';Text='';Bom=$false}
+        @{Case='a one-byte source';Text='x';Bom=$false}
+        @{Case='a two-byte source';Text='é';Bom=$false}
+        @{Case='only a UTF-8 preamble';Text='';Bom=$true}
+        @{Case='a UTF-8 preamble before U+FEFF';Text=([string][char]0xFEFF+'abc');Bom=$true}
+        @{Case='a similar three-byte character';Text=([string][char]0xFEFE+'abc');Bom=$false}
+        @{Case='U+FEFF in the middle';Text=('a'+[char]0xFEFF+'b');Bom=$false}
+    ) {
+        $path=[IO.Path]::Combine($TestDrive,'fixture.yml')
+        [IO.File]::WriteAllText($path,$Text,[Text.UTF8Encoding]::new($Bom))
+        $source=& $script:library {param($Path) Read-QuietGitHubActionSource -FullPath $Path} $path
+        $source.Bom|Should -Be $Bom
+        $source.Text|Should -BeExactly $Text
+        $source.Text.Length|Should -Be $Text.Length
+        $source.Sha256|Should -BeExactly (& $hashOf $path)
+        $encoded=[byte[]]@(& $script:library {param($Data) ConvertTo-QuietGitHubActionBytes -Text $Data.Text -Bom $Data.Bom} $source)
+        [Convert]::ToHexString($encoded)|Should -BeExactly ([Convert]::ToHexString([IO.File]::ReadAllBytes($path)))
+    }
+
+    It 'rejects unpaired surrogates instead of emitting a replacement character' {
+        {& $script:library {ConvertTo-QuietGitHubActionBytes -Text ([string][char]0xD800) -Bom $false}}|Should -Throw
+    }
+
+    It 'checks the exact stored hash before replacement' {
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'hash.yml')) 'jobs: {}'
+        $source=[pscustomobject]@{FullPath=$path;Sha256=(& $hashOf $path).ToLowerInvariant()}
+        {& $script:library {param($Data) Assert-QuietGitHubActionSourceCurrent $Data} $source}|Should -Throw -ExpectedMessage 'GitHubActionSourceChanged: *'
+    }
+
+    It 'uses a unique temporary sibling with a compact GUID' {
+        $path=[IO.Path]::Combine($TestDrive,'workflow.yml')
+        $paths=@(1..2|ForEach-Object {& $script:library {param($Path) New-QuietGitHubActionTemporaryPath $Path} $path})
+        $paths[0]|Should -MatchExactly ('^'+[regex]::Escape($path)+'\.[a-f0-9]{32}\.tmp$')
+        $paths[0]|Should -Not -BeExactly $paths[1]
+    }
+
+    It 'retains a full uppercase ref and returns a boolean for exclusions' {
+        (& $script:library { Format-QuietGitHubActionRef ('A'*40) })|Should -BeExactly ('A'*40)
+        $selected=& $script:library { Test-QuietGitHubActionSelected 'owner/name' -Exclude @('owner/*') }
+        $selected|Should -BeOfType [bool]
+        $selected|Should -BeFalse
+    }
+}
+
 Describe 'Invoke-QuietScriptUpdateGitHubActions' {
     BeforeEach {Mock Write-Host {} -ModuleName Update-GitHubActions}
+
+    It 'stops on a non-terminating failure while listing the checkout' {
+        $fixture=& $newCheckout
+        {Use-QuietTestNonTerminatingError -Module $script:library -Command Get-QuietGitHubActionFiles -Action {& $invoke $fixture}}|Should -Throw -ExpectedMessage '*QuietTestNonTerminatingError*'
+    }
+
+    It 'resolves a repeated action once from the supplied catalog and keeps case-distinct rows' {
+        $fixture=& $newCheckout -Workflow "  - uses: actions/checkout@main # Keep`n  - uses: actions/checkout@main # keep`n  - uses: actions/checkout@main # Keep`n"
+        Mock Resolve-QuietGitHubActionReleases -ModuleName Update-GitHubActions { $Catalog }
+        $result=& $invoke $fixture
+        Should -Invoke Resolve-QuietGitHubActionReleases -ModuleName Update-GitHubActions -Times 1 -Exactly -ParameterFilter {$null -ne $Catalog -and $Actions.Count -eq 1 -and $Actions[0] -ceq 'actions/checkout'}
+        $result.Skipped|Should -Be 3
+        $result.Rows.Count|Should -Be 2
+        @($result.Rows|ForEach-Object Count|Sort-Object)|Should -Be @(1,2)
+        foreach($row in $result.Rows){$row.To|Should -BeExactly ''}
+        Should -Invoke Write-Host -ModuleName Update-GitHubActions -ParameterFilter {"$Object" -like 'Nothing written*'} -Times 0 -Exactly
+    }
+
+    It 'selects the exact Remote kind only' {
+        $fixture=& $newCheckout
+        Mock ConvertFrom-QuietGitHubActionUses -ModuleName Update-GitHubActions { [pscustomobject]@{Kind='remote';Action='actions/checkout'} }
+        (& $invoke $fixture).References|Should -Be 0
+    }
+
+    It 'plans only exact Update decisions for the exact path in <Case>' -ForEach @(
+        @{Case='a lowercase decision';Status='update';File='.github/workflows/ci.yml'}
+        @{Case='a different file name';Status='Update';File='.github/workflows/CI.yml'}
+    ) {
+        $fixture=& $newCheckout -Workflow '  - uses: actions/checkout@v4'
+        $script:decisionStatus=$Status
+        $script:decisionFile=$File
+        Mock Get-QuietGitHubActionUpdate -ModuleName Update-GitHubActions {
+            $Reference.Path=$script:decisionFile
+            [pscustomobject]@{Reference=$Reference;Status=$script:decisionStatus;Ref='v7';Comment='';Reason='test';NewLine='  - uses: actions/checkout@v7'}
+        }
+        $result=& $invoke $fixture
+        $result.PlannedFiles.Count|Should -Be 0
+        if($Status -ceq 'update'){$result.Rows[0].To|Should -BeExactly ''}
+    }
 
     It 'reports the plan without writing when -Apply is absent' {
         $fixture=& $newCheckout
@@ -41,6 +126,7 @@ Describe 'Invoke-QuietScriptUpdateGitHubActions' {
         $result.Applied|Should -BeFalse
         & $hashOf $fixture.Workflow|Should -BeExactly $before
         Should -Invoke Write-Host -ModuleName Update-GitHubActions -ParameterFilter {"$Object" -like 'Nothing written: run with -Apply*'} -Times 1 -Exactly
+        Should -Invoke Write-Host -ModuleName Update-GitHubActions -Times 1 -Exactly -ParameterFilter {"$Object" -like '*actions/cache/restore*actions/checkout*'}
     }
 
     It 'resolves releases without a catalog when none is given' {
@@ -73,7 +159,12 @@ Describe 'Invoke-QuietScriptUpdateGitHubActions' {
     It 'writes nothing under -Apply -WhatIf' {
         $fixture=& $newCheckout
         $before=(& $hashOf $fixture.Workflow)+(& $hashOf $fixture.Document)
-        $result=& $invoke $fixture @{Apply=$true;RefreshWorkflowReceipts=$true;WhatIf=$true}
+        $transcript=[IO.Path]::Combine($TestDrive,'action-preview.txt')
+        $null=Start-Transcript -LiteralPath $transcript
+        try{$result=& $invoke $fixture @{Apply=$true;RefreshWorkflowReceipts=$true;WhatIf=$true}}finally{$null=Stop-Transcript}
+        $preview=[IO.File]::ReadAllText($transcript)
+        $preview|Should -BeLike '*Update 2 GitHub action reference(s) to their latest release*'
+        $preview|Should -BeLike '*.github/workflows/ci.yml and docs/ci/github/script-ci.md*'
         $result.Applied|Should -BeFalse
         $result.WrittenFiles.Count|Should -Be 0
         $result.RefreshedReceipts.Count|Should -Be 0
@@ -84,6 +175,7 @@ Describe 'Invoke-QuietScriptUpdateGitHubActions' {
         $fixture=& $newCheckout
         $result=& $invoke $fixture @{Apply=$true;RefreshWorkflowReceipts=$true;Confirm=$false}
         $result.Applied|Should -BeTrue
+        Should -Invoke Write-Host -ModuleName Update-GitHubActions -ParameterFilter {"$Object" -like 'Nothing written*'} -Times 0 -Exactly
         $result.WrittenFiles|Should -BeExactly @('.github/workflows/ci.yml')
         $result.RefreshedReceipts|Should -BeExactly @('docs/ci/github/script-ci.md')
         [IO.File]::ReadAllText($fixture.Workflow)|Should -BeExactly "jobs:`n  b:`n    steps:`n      - uses: actions/cache/restore@$new # v6.1.0`n      - uses: actions/checkout@v7.0.1`n"
@@ -141,6 +233,7 @@ Describe 'Invoke-QuietScriptUpdateGitHubActions' {
         $catalog=New-QuietTestFile ([IO.Path]::Combine($root,'catalog.json')) '{}'
         $result=Invoke-QuietScriptUpdateGitHubActions -WorkspaceRoot $root -ReleaseCatalogPath $catalog -Apply -Confirm:$false
         $result.Files|Should -Be 0
+        Should -Invoke Write-Host -ModuleName Update-GitHubActions -Times 1 -Exactly
         $result.References|Should -Be 0
         $result.Rows.Count|Should -Be 0
         $result.Applied|Should -BeFalse

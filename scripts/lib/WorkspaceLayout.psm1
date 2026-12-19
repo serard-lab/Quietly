@@ -14,9 +14,8 @@ function Resolve-QuietWorkspacePath {
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     if([IO.Path]::IsPathRooted($RelativePath) -or $RelativePath.Replace('\','/').Split('/') -contains '..'){throw 'WorkspaceRelativePathInvalid'}
     $portable=$RelativePath.Replace('\','/')
-    if($portable -cmatch '\Asrc/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>FrenchExDev2\.QuietCli\.[A-Za-z0-9.]+\.PoSh)(?:/(?<tail>.*))?\z'){
-        $module=$Matches.module;$tail=$Matches.tail
-        $grouped=if($tail){$portable.Substring(0,$portable.Length-$tail.Length-1)}else{$portable}
+    if($portable -cmatch '\A(?<grouped>src/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>FrenchExDev2\.QuietCli\.[A-Za-z0-9.]+\.PoSh))(?:/(?<tail>.*))?\z'){
+        $module=$Matches.module;$tail=$Matches.tail;$grouped=$Matches.grouped
         $legacy=[IO.Path]::Combine($root,$module)
         if(!(Test-Path -LiteralPath ([IO.Path]::Combine($root,$grouped)) -PathType Container) -and (Test-Path -LiteralPath $legacy -PathType Container)){
             # Path.Combine ignores an empty child, so a bare module identity resolves to the directory itself.
@@ -34,6 +33,7 @@ function Resolve-QuietWorkspacePath {
         if(Test-Path -LiteralPath $candidate -PathType Container){$candidate}
     })
     if($candidates.Count -gt 1){throw ('WorkspaceProjectNameCollision: '+$module)}
+    # PSMutant-Equivalent: 0 -> (-1): the line above throws for more than one candidate, so the first candidate is also the last one.
     $directory=if($candidates.Count){$candidates[0]}elseif(Test-Path -LiteralPath ([IO.Path]::Combine($root,$module)) -PathType Container){[IO.Path]::Combine($root,$module)}else{[IO.Path]::Combine($root,'src',$group,$category,$module)}
     [IO.Path]::Combine($directory,[string]$parts[1])
 }
@@ -86,7 +86,8 @@ function Move-QuietWorkspaceProjects {
         }
         foreach($move in $moves){
             $name=$move.Project.Name
-            if($move.Project.Path -cne $name){$updated=[regex]::Replace($updated,'(?<![A-Za-z0-9./])'+[regex]::Escape($move.Project.Path)+'/',($move.Target+'/'))}
+            # For a module at the checkout root the previous path is its name: the replacement of the name below then finds nothing left.
+            $updated=[regex]::Replace($updated,'(?<![A-Za-z0-9./])'+[regex]::Escape($move.Project.Path)+'/',($move.Target+'/'))
             $updated=[regex]::Replace($updated,'(?:\.\./)+'+[regex]::Escape($name)+'/',([IO.Path]::GetRelativePath($newBase,$move.Destination).Replace([string][IO.Path]::DirectorySeparatorChar,'/')+'/'))
             $updated=$updated.Replace('./'+$name+'/',('./'+$move.Target+'/'))
             $updated=[regex]::Replace($updated,'(?<![A-Za-z0-9./])'+[regex]::Escape($name)+'/',($move.Target+'/'))
@@ -124,9 +125,11 @@ function Repair-QuietWorkspaceReferences {
     foreach($file in $files){
         if($file.Name -ceq 'WorkspaceLayout.psm1'){continue}
         $text=[IO.File]::ReadAllText($file.FullName,[Text.Encoding]::UTF8);$updated=$text
-        $member=@($projects|Where-Object {$file.FullName.StartsWith($_.Directory+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)}|Select-Object -First 1)
-        if($member.Count){
-            $subdirectory=[IO.Path]::GetRelativePath($member[0].Directory,$file.Directory.FullName).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
+        $member=$null
+        foreach($owner in $projects){if($file.FullName.StartsWith($owner.Directory+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){$member=$owner;break}}
+        if($member){
+            $subdirectory=[IO.Path]::GetRelativePath($member.Directory,$file.Directory.FullName).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
+            # PSMutant-Equivalent: -ceq -> -eq: a dot holds no letter, so ignoring case cannot change the comparison.
             $oldDepth=if($subdirectory -ceq '.'){1}else{1+$subdirectory.Split('/').Count}
             $updated=[regex]::Replace($updated,'(?<prefix>\$PSScriptRoot[\s,]+[''"])(?<parents>(?:\.\./)+)scripts/',{
                 param($m)
@@ -143,6 +146,7 @@ function Repair-QuietWorkspaceReferences {
         $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<arg>\$[A-Za-z][A-Za-z0-9_.]*)(?<end>[,)])',{
             param($m)
             $resolved='(Resolve-QuietWorkspacePath -WorkspaceRoot '+$m.Groups['root'].Value+' -RelativePath '+$m.Groups['arg'].Value+')'
+            # PSMutant-Equivalent: -ceq -> -eq: a comma holds no letter, so ignoring case cannot change the comparison.
             if($m.Groups['end'].Value -ceq ','){'[IO.Path]::Combine('+$resolved+','}else{$resolved}
         },[Text.RegularExpressions.RegexOptions]::IgnoreCase)
         $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<q>[''"])(?<path>(?:FrenchExDev2\.QuietCli\.|\$(?:name|moduleName|sourceName)/)[^''"]+)\k<q>\)',{

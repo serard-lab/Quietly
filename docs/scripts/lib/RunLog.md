@@ -35,6 +35,8 @@ $result = $logger.Time('step', { Do-Something })
 
 ## Side effects
 
+The base `RunLogSink.Write` throws `NotImplementedException` with the method name. A logger counts a failing sink under `log.sinkfailed` and continues to the other sinks. An absent counter reads as zero without creating a key.
+
 - `ConsoleLogSink.Write` writes to stderr.
 - `FileLogSink`'s constructor creates the log file's parent directory if missing (line 32) and `.Write` appends a line to it (line 35) for every non-suppressed log call.
 - `MemoryLogSink` only mutates its own in-memory `Lines` list — no external effect, by design, for test use.

@@ -66,14 +66,24 @@ Describe 'Write-WorkspaceJson' {
         [IO.File]::ReadAllText([IO.Path]::Combine($directory, 'relative.json')) | Should -BeExactly '1'
     }
 
-    It 'keeps 32 levels of nesting' {
+    It 'keeps 32 levels below the root object' {
         $value = 'leaf'
-        foreach ($level in 1..31) { $value = @{ N = $value } }
+        foreach ($level in 0..32) { $value = @{ N = $value } }
         $path = [IO.Path]::Combine($directory, 'deep.json')
         Write-WorkspaceJson -Path $path -Value $value
         $read = [IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable -Depth 64
-        foreach ($level in 1..31) { $read = $read.N }
+        foreach ($level in 0..32) { $read = $read.N }
         $read | Should -BeExactly 'leaf'
+    }
+
+    It 'writes an object nested below the 32nd level as its type name, not as an object' {
+        $value = @{ Leaf = 1 }
+        foreach ($level in 0..32) { $value = @{ N = $value } }
+        $path = [IO.Path]::Combine($directory, 'too-deep.json')
+        Write-WorkspaceJson -Path $path -Value $value -WarningAction SilentlyContinue
+        $read = [IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable -Depth 64
+        foreach ($level in 0..32) { $read = $read.N }
+        $read | Should -BeExactly 'System.Collections.Hashtable'
     }
 
     It 'replaces an existing file in one move' {
@@ -106,6 +116,125 @@ Describe 'Write-WorkspaceJson' {
         { Write-WorkspaceJson -Path $path -Value 1 } | Should -Throw
         & $script:leftovers $directory | Should -HaveCount 0
         [IO.Directory]::Exists($path) | Should -BeTrue
+    }
+
+    Context 'a destination that is held for a moment' {
+        BeforeAll {
+            # Both adapters of the imported instance are replaced: the mover fails its first $script:failures calls with
+            # $script:failure and then moves for real, the wait records the delay it was asked for. The library sees
+            # the named platform, so the retry policy is judged on every host.
+            $script:writeHeld = {
+                param([string]$Path, [string]$Platform = 'Windows')
+                $script:moves = 0
+                $script:delays = [Collections.Generic.List[int]]::new()
+                Use-QuietTestFunctionDouble -Module $script:module -Doubles @{
+                    'Move-QuietWorkspaceJsonTemporary' = {
+                        param([string]$Source, [string]$Destination)
+                        $script:moves++
+                        if ($script:moves -le $script:failures) { throw $script:failure }
+                        [IO.File]::Move($Source, $Destination, $true)
+                    }
+                    'Wait-QuietWorkspaceJsonRetry'     = {
+                        param([int]$Milliseconds)
+                        $script:delays.Add($Milliseconds)
+                    }
+                } -Action {
+                    Invoke-QuietTestAsPlatform -Module $script:module -Platform $Platform -ScriptBlock {
+                        & $script:module { param($Path) Write-WorkspaceJson -Path $Path -Value 'second' } $Path
+                    }
+                }
+            }
+            # A Windows failure as .NET reports it: the facility of Win32 errors over the 16-bit error code.
+            $script:win32Failure = { param([int]$Code) [IO.IOException]::new('fixture', (-2147024896 -bor $Code)) }
+        }
+
+        BeforeEach {
+            $script:path = [IO.Path]::Combine($directory, 'state.json')
+            Write-WorkspaceJson -Path $script:path -Value 'first'
+        }
+
+        It 'retries Win32 error <Code> 20 ms apart, then replaces the destination' -ForEach @(
+            @{ Code = 5 }
+            @{ Code = 32 }
+            @{ Code = 33 }
+        ) {
+            $script:failures = 2
+            $script:failure = & $script:win32Failure $Code
+            & $script:writeHeld $script:path
+            $script:moves | Should -Be 3
+            $script:delays | Should -Be @(20, 20)
+            [IO.File]::ReadAllText($script:path) | Should -BeExactly '"second"'
+            & $script:leftovers $directory | Should -HaveCount 0
+        }
+
+        It 'retries the access refusal that .NET raises as UnauthorizedAccessException' {
+            $script:failures = 1
+            $script:failure = [UnauthorizedAccessException]::new('fixture')
+            & $script:writeHeld $script:path
+            $script:delays | Should -Be @(20)
+            [IO.File]::ReadAllText($script:path) | Should -BeExactly '"second"'
+        }
+
+        It 'replaces the destination on the sixth attempt' {
+            $script:failures = 5
+            $script:failure = & $script:win32Failure 32
+            & $script:writeHeld $script:path
+            $script:moves | Should -Be 6
+            $script:delays | Should -Be @(20, 20, 20, 20, 20)
+            [IO.File]::ReadAllText($script:path) | Should -BeExactly '"second"'
+        }
+
+        It 'raises the sixth failure after five waits, keeping the destination and no temporary file' {
+            $script:failures = 100
+            $script:failure = & $script:win32Failure 32
+            { & $script:writeHeld $script:path } | Should -Throw -ExpectedMessage 'fixture'
+            $script:moves | Should -Be 6
+            $script:delays | Should -Be @(20, 20, 20, 20, 20)
+            [IO.File]::ReadAllText($script:path) | Should -BeExactly '"first"'
+            & $script:leftovers $directory | Should -HaveCount 0
+        }
+
+        It 'raises Win32 error <Code> at once: only 5, 32 and 33 are retried' -ForEach @(
+            @{ Code = 0 }
+            @{ Code = 4 }
+            @{ Code = 6 }
+            @{ Code = 31 }
+            @{ Code = 34 }
+        ) {
+            $script:failures = 1
+            $script:failure = & $script:win32Failure $Code
+            { & $script:writeHeld $script:path } | Should -Throw -ExpectedMessage 'fixture'
+            $script:moves | Should -Be 1
+            $script:delays | Should -HaveCount 0
+            [IO.File]::ReadAllText($script:path) | Should -BeExactly '"first"'
+        }
+
+        It 'raises a refusal at once when the destination does not exist' {
+            [IO.File]::Delete($script:path)
+            $script:failures = 1
+            $script:failure = & $script:win32Failure 5
+            { & $script:writeHeld $script:path } | Should -Throw -ExpectedMessage 'fixture'
+            $script:delays | Should -HaveCount 0
+            & $script:leftovers $directory | Should -HaveCount 0
+        }
+
+        It 'raises a held destination at once on <Platform>' -ForEach @(
+            @{ Platform = 'Linux' }
+            @{ Platform = 'MacOS' }
+        ) {
+            $script:failures = 1
+            $script:failure = & $script:win32Failure 32
+            { & $script:writeHeld $script:path $Platform } | Should -Throw -ExpectedMessage 'fixture'
+            $script:moves | Should -Be 1
+            $script:delays | Should -HaveCount 0
+            [IO.File]::ReadAllText($script:path) | Should -BeExactly '"first"'
+        }
+
+        It 'waits for the duration it is given' {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            & $script:module { Wait-QuietWorkspaceJsonRetry -Milliseconds 60 }
+            $clock.ElapsedMilliseconds | Should -BeGreaterOrEqual 45
+        }
     }
 
     It 'retries on Windows while the destination is <Case>, then replaces it' -Skip:(!$IsWindows) -ForEach @(

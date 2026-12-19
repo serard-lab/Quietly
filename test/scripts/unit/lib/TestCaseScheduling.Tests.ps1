@@ -107,7 +107,7 @@ exit $(if($passed){0}else{1})
                         $script:QuietShared.Processes.Add([pscustomobject]@{Id=$process.Id;Process=$process;Runner=$Runner;Arguments=$Arguments;WorkingDirectory=$WorkingDirectory})
                         $process
                     }
-                    ${function:script:Wait-QuietTestCasePoll}={$script:QuietShared.Waits.Add(1);[void][Threading.Tasks.Task]::Delay(50).GetAwaiter().GetResult()}
+                    ${function:script:Wait-QuietTestCasePoll}={param($Milliseconds) $script:QuietShared.Waits.Add($Milliseconds);[void][Threading.Tasks.Task]::Delay(50).GetAwaiter().GetResult()}
                 } $Shared
                 $Parameters.CancellationToken=$Shared.Source.Token
                 if($Shared.NoCallback){return Invoke-QuietTestCaseWorkers @Parameters}
@@ -136,6 +136,9 @@ exit $(if($passed){0}else{1})
     # A released Process no longer reports its Id.
     $script:released={param($Outcome) @($Outcome.Shared.Processes|Where-Object {$null -ne $(try{$_.Process.Id}catch{$null})}).Count -eq 0}
     $script:alive={param([int]$Id) $null -ne (Get-Process -Id $Id -ErrorAction SilentlyContinue)}
+    # A killed tree's grandchild ends just after the worker the scheduler waited for: true once it is gone, within ten
+    # seconds. A grandchild nothing killed sleeps 60 seconds and stays.
+    $script:exited={param([int]$Id) $clock=[Diagnostics.Stopwatch]::StartNew();while((& $alive $Id) -and $clock.Elapsed.TotalSeconds -lt 10){Start-Sleep -Milliseconds 100};!(& $alive $Id)}
     $script:arguments={param([string]$Directory) Get-Content -LiteralPath ([IO.Path]::Combine($Directory,'arguments.json')) -Raw|ConvertFrom-Json}
 }
 
@@ -186,7 +189,7 @@ Describe 'Get-QuietTestExecutionPolicy' {
         @{Label='a parallel default';PrivateData=(& $script:declaration 'DefaultMode' "'IsolatedProcess'");Error='TestExecutionPolicyInvalid'}
         @{Label='a default mode in another case';PrivateData=(& $script:declaration 'DefaultMode' "'ordered'");Error='TestExecutionPolicyInvalid'}
         @{Label='a non-text default reason';PrivateData=(& $script:declaration 'DefaultReason' '12345678901');Error='TestExecutionPolicyInvalid'}
-        @{Label='a short default reason';PrivateData=(& $script:declaration 'DefaultReason' "'  nine chr  '");Error='TestExecutionPolicyInvalid'}
+        @{Label='a short default reason';PrivateData=(& $script:declaration 'DefaultReason' "'  nine chrs  '");Error='TestExecutionPolicyInvalid'}
         @{Label='a textual parallel count';PrivateData=(& $script:declaration 'MaxParallelCases' "'2'");Error='TestExecutionPolicyInvalid'}
         @{Label='too many parallel cases';PrivateData=(& $script:declaration 'MaxParallelCases' '33');Error='TestExecutionPolicyInvalid'}
         @{Label='no parallel case';PrivateData=(& $script:declaration 'MaxParallelCases' '0');Error='TestExecutionPolicyInvalid'}
@@ -199,7 +202,7 @@ Describe 'Get-QuietTestExecutionPolicy' {
         @{Label='an unknown case mode';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Parallel'; Reason = 'Long enough text' }");Error='TestExecutionPolicyCaseInvalid: a'}
         @{Label='a case mode in another case';PrivateData=(& $script:caseDeclaration "@{ Mode = 'exclusive'; Reason = 'Long enough text' }");Error='TestExecutionPolicyCaseInvalid: a'}
         @{Label='a non-text case reason';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Exclusive'; Reason = 12345678901 }");Error='TestExecutionPolicyCaseInvalid: a'}
-        @{Label='a short case reason';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Exclusive'; Reason = '  nine chr  ' }");Error='TestExecutionPolicyCaseInvalid: a'}
+        @{Label='a short case reason';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Exclusive'; Reason = '  nine chrs  ' }");Error='TestExecutionPolicyCaseInvalid: a'}
         @{Label='an unknown case field';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Exclusive'; Reason = 'Long enough text'; Retries = 2 }");Error='TestExecutionPolicyCaseFieldInvalid: a'}
         @{Label='a case field in another case';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Exclusive'; Reason = 'Long enough text'; timeoutSeconds = 2 }");Error='TestExecutionPolicyCaseFieldInvalid: a'}
         @{Label='a zero timeout';PrivateData=(& $script:caseDeclaration "@{ Mode = 'Exclusive'; Reason = 'Long enough text'; TimeoutSeconds = 0 }");Error='TestExecutionPolicyTimeoutInvalid: a'}
@@ -261,6 +264,19 @@ Describe 'Get-QuietTestExecutionPlan' {
         $plan.MaxConcurrency|Should -Be 1
     }
 
+    It 'keeps a mode spelled in another case as a barrier' {
+        $policy.Cases.i1.Mode='isolatedprocess';$policy.Cases.i2.Mode='isolatedprocess'
+        $plan=Get-QuietTestExecutionPlan -CaseNames @('i1','i2','i3') -Policy $policy -MaxConcurrency 8
+        @($plan.Stages|ForEach-Object {$_.Cases.Count})|Should -Be @(1,1,1)
+    }
+
+    It 'closes an isolated group at each barrier' {
+        $plan=Get-QuietTestExecutionPlan -CaseNames @('i1','x','i2','i3','a','i1') -Policy $policy -MaxConcurrency 8
+        @($plan.Stages|ForEach-Object {$_.Cases.Count})|Should -Be @(1,1,2,1,1)
+        $plan.Stages[2].Cases|Should -BeOfType ([pscustomobject])
+        @($plan.Stages[2].Cases|ForEach-Object Name)|Should -Be @('i2','i3')
+    }
+
     It 'plans an empty selection' {
         $plan=Get-QuietTestExecutionPlan -CaseNames @() -Policy $policy
         $plan.Cases|Should -Be 0
@@ -319,6 +335,7 @@ Describe 'Invoke-QuietTestCaseWorkers' {
         Test-Path -LiteralPath ([IO.Path]::Combine($directory,'case-result.json.tmp'))|Should -BeFalse
         & $released $outcome|Should -BeTrue
         $outcome.Shared.Waits.Count|Should -BeGreaterThan 0
+        @($outcome.Shared.Waits|Sort-Object -Unique)|Should -Be @(50) -Because 'every pause between two passes lasts 50 ms'
     }
 
     It 'runs without a callback' {
@@ -421,19 +438,22 @@ Describe 'Invoke-QuietTestCaseWorkers' {
         & $alive $outcome.Shared.Processes[0].Id|Should -BeFalse
         $childFile=[IO.Path]::Combine($outcome.Result.Cases[0].RunDirectory,'child.pid')
         [IO.File]::Exists($childFile)|Should -BeTrue -Because 'the worker started its child before the timeout'
-        & $alive ([int][IO.File]::ReadAllText($childFile))|Should -BeFalse -Because 'the timeout kills the whole worker tree'
+        & $exited ([int][IO.File]::ReadAllText($childFile))|Should -BeTrue -Because 'the timeout kills the whole worker tree'
         & $released $outcome|Should -BeTrue
     }
 
     It 'stops and releases running workers when cancelled during the run' {
         $workspace=& $newWorkspace
-        # Cancels once the second worker has started its own child process.
-        $cancel="param(`$name,`$state,`$result,`$shared) if(`$state -ceq 'Running' -and `$name -ceq 'tree two'){`$file=[IO.Path]::Combine(`$result.RunDirectory,'child.pid');for(`$i=0;`$i -lt 200 -and ![IO.File]::Exists(`$file);`$i++){Start-Sleep -Milliseconds 50};`$shared.Source.Cancel()}"
+        # Cancels once the second worker has started its own child process. Under PSMutant every worker runs this suite at
+        # once, so the wait follows the load, up to 40 seconds: the scheduler blocks meanwhile, under a 60-second watchdog.
+        $cancel="param(`$name,`$state,`$result,`$shared) if(`$state -ceq 'Running' -and `$name -ceq 'tree two'){`$file=[IO.Path]::Combine(`$result.RunDirectory,'child.pid');`$clock=[Diagnostics.Stopwatch]::StartNew();while(![IO.File]::Exists(`$file) -and `$clock.Elapsed.TotalSeconds -lt 40){Start-Sleep -Milliseconds 50};`$shared.Source.Cancel()}"
         $outcome=& $runCases $workspace @((& $script:case 'slow one' 0),(& $script:case 'tree two' 1),(& $script:case 'pass three' 2)) @{MaxConcurrency=2} $cancel
         $outcome.Failure|Should -Match 'cancel'
         $outcome.Shared.Processes.Count|Should -Be 2
         foreach($process in $outcome.Shared.Processes){& $alive $process.Id|Should -BeFalse}
-        & $alive ([int][IO.File]::ReadAllText([IO.Path]::Combine(@($outcome.Shared.Processes[1].Arguments)[6],'child.pid')))|Should -BeFalse
+        $childFile=[IO.Path]::Combine(@($outcome.Shared.Processes[1].Arguments)[6],'child.pid')
+        [IO.File]::Exists($childFile)|Should -BeTrue -Because 'the second worker started its child within 40 seconds, before the cancel'
+        & $exited ([int][IO.File]::ReadAllText($childFile))|Should -BeTrue -Because 'the cancel kills the whole worker tree'
         & $released $outcome|Should -BeTrue
     }
 
@@ -529,6 +549,18 @@ Describe 'Invoke-QuietTestCaseWorkers in process' {
         @($result.Cases.Error)[2..6]|Should -Be @('TestCaseWorkerInfrastructure: TestCaseWorkerSummaryMissingOrOversized','TestCaseWorkerInfrastructure: TestCaseWorkerOutcomeMismatch','TestCaseWorkerInfrastructure: TestCaseWorkerSuiteCountInvalid','TestCaseWorkerInfrastructure: TestCaseWorkerSelectionMismatch','TestCaseWorkerInfrastructure: TestCaseWorkerIdentityMismatch')
         @($script:caseEvents|Where-Object {$_ -like '*|Running'})|Should -HaveCount 7
         [IO.File]::Exists([IO.Path]::Combine($result.Cases[0].RunDirectory,'case-result.json'))|Should -BeTrue
+    }
+
+    It 'rejects a worker reporting the runtime identifier in another case' {
+        $workspace=& $newWorkspace
+        $result=& $script:runHere $workspace @(& $script:case 'pass rid' 0 30) @{ExpectedRuntimeIdentifier='FIXTURE-RID'}
+        $result.Cases[0].Error|Should -BeExactly 'TestCaseWorkerInfrastructure: TestCaseWorkerIdentityMismatch'
+    }
+
+    It 'pauses for the duration it is given' {
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        & $script:schedulingModule {Wait-QuietTestCasePoll -Milliseconds 60}
+        $clock.ElapsedMilliseconds|Should -BeGreaterOrEqual 45
     }
 
     It 'stops admission after the first failure and reports the cases not started' {

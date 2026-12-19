@@ -7,6 +7,27 @@ BeforeAll {
 }
 
 Describe 'Get-QuietScriptShouldProcess test containers' {
+    It 'requires canonical block and compatibility alias names' {
+        Get-QuietScriptShouldProcess (& $write 'shape/Lower.Tests.ps1' 'describe d {}')|Should -BeExactly 'Unclassified'
+        Get-QuietScriptShouldProcess (& $write 'shape/Lower.psm1' 'set-alias -Name Ensure-X -Value Assert-X')|Should -BeExactly 'Unclassified'
+    }
+
+    It 'accepts case variants of PowerShell syntax but requires the exact forwarded function name' {
+        $guard='[cmdletbinding(supportsshouldprocess)]param(); $pscmdlet.shouldprocess("x","write")'
+        Get-QuietScriptShouldProcess (& $write 'guard/Direct.ps1' $guard)|Should -BeExactly 'ShouldProcess'
+        $target="function Invoke-QuietScriptFixture { $guard }"
+        $null=& $write 'guard/lib/Fixture.psm1' $target
+        $text="[CmdletBinding(SupportsShouldProcess)]param()`nImport-Module ([IO.Path]::Combine(`$PSScriptRoot,'lib/Fixture.psm1')) -DisableNameChecking -ErrorAction Stop`nInvoke-QuietScriptFixture @PSBoundParameters"
+        $wrapper=& $write 'guard/Invoke-Fixture.ps1' $text
+        Get-QuietScriptShouldProcess $wrapper|Should -BeExactly 'ShouldProcess'
+        $lower=& $write 'guard/Lower.ps1' ($text.Replace('@PSBoundParameters','@psboundparameters'))
+        Get-QuietScriptShouldProcess $lower|Should -BeExactly 'Unclassified'
+        $null=& $write 'guard/lib/Fixture.psm1' ($target.Replace('Fixture','fixture'))
+        Get-QuietScriptShouldProcess $wrapper|Should -BeExactly 'Unclassified'
+        $null=& $write 'guard/lib/Fixture.psm1' ($target+"`n"+$target)
+        Get-QuietScriptShouldProcess $wrapper|Should -BeExactly 'Unclassified'
+    }
+
     It 'classifies a Pester file with only Pester blocks at top level as TestContainer' {
         $path=& $write 'a/Only.Tests.ps1' "#requires -Version 7.6`nBeforeAll { Remove-Item x }`nDescribe d { It i { } }`nAfterAll { }"
         Get-QuietScriptShouldProcess $path|Should -BeExactly 'TestContainer'
@@ -223,6 +244,22 @@ Export-ModuleMember -Function Get-Fixture -Alias Ensure-Fixture
 }
 
 Describe 'Test-QuietScriptShouldProcessPolicy test containers' {
+    It 'preserves a Unix backslash in a filename during policy lookup' -Skip:$IsWindows {
+        $root=[IO.Path]::Combine($TestDrive,'literal-backslash')
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'build','script-shouldprocess.json')) '{"SchemaVersion":1,"LegacyPaths":["tools/file.ps1"],"ReadOnlyExceptions":[]}'
+        [IO.File]::WriteAllText([IO.Path]::Combine($root,'tools\file.ps1'),'Write-Output unguarded')
+        {Test-QuietScriptShouldProcessPolicy -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'ScriptShouldProcessRequired: tools\file.ps1*'
+    }
+
+    It 'rejects a lowercase SHA256 and a reason one character below the minimum' {
+        $root=[IO.Path]::Combine($TestDrive,'exception-limits')
+        foreach($row in @(@{Hash='a'*64;Length=30},@{Hash='A'*64;Length=29})){
+            $policy=@{SchemaVersion=1;LegacyPaths=@();ReadOnlyExceptions=@(@{Path='scripts/Read.ps1';SHA256=$row.Hash;Reason='x'*$row.Length})}
+            $null=New-QuietTestFile ([IO.Path]::Combine($root,'build','script-shouldprocess.json')) ($policy|ConvertTo-Json -Depth 4 -Compress)
+            {Test-QuietScriptShouldProcessPolicy -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'ScriptShouldProcessExceptionInvalid'
+        }
+    }
+
     It 'accepts containers under test/scripts and counts them' {
         $null=& $write 'test/scripts/unit/x/Ok.Tests.ps1' 'Describe d { It i { } }'
         (Test-QuietScriptShouldProcessPolicy -WorkspaceRoot ([IO.Path]::Combine($TestDrive,'ws'))).TestContainers|Should -BeGreaterOrEqual 1
@@ -297,6 +334,8 @@ Describe 'Test-QuietScriptShouldProcessPolicy test containers' {
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'build','script-shouldprocess.json')) ($policy|ConvertTo-Json -Depth 4 -Compress)
         (Test-QuietScriptShouldProcessPolicy -WorkspaceRoot $root).ReviewedReadOnly|Should -Be 1
         [IO.File]::WriteAllText([IO.Path]::Combine($root,'scripts','Read.ps1'),'Write-Output changed',[Text.UTF8Encoding]::new($false))
+        {Test-QuietScriptShouldProcessPolicy -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'ScriptShouldProcessExceptionStale: scripts/Read.ps1'
+        Mock Get-FileHash -ModuleName ScriptShouldProcess { [pscustomobject]@{Hash=$hash.ToLowerInvariant()} }
         {Test-QuietScriptShouldProcessPolicy -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'ScriptShouldProcessExceptionStale: scripts/Read.ps1'
     }
 

@@ -70,6 +70,30 @@ Describe 'Get-DotNetGlobalJsonPlan' {
         (Get-DotNetGlobalJsonPlan -Path $path -Version '11.0.101').Changed|Should -BeFalse
     }
 
+    It 'reports a pin that differs by case only as changed' {
+        $path=& $script:newGlobal '{"sdk":{"version":"11.0.101","allowPrerelease":false,"rollForward":"LatestFeature"}}'
+        (Get-DotNetGlobalJsonPlan -Path $path -Version '11.0.101' -RollForward latestFeature).Changed|Should -BeTrue
+    }
+
+    It 'reads a pin saved with a byte order mark and plans it without one' {
+        $path=& $script:newGlobal
+        [IO.File]::WriteAllBytes($path,[byte[]](0xEF,0xBB,0xBF)+[Text.Encoding]::UTF8.GetBytes('{"sdk":{"version":"11.0.100"}}'))
+        $plan=Get-DotNetGlobalJsonPlan -Path $path -Version '11.0.101'
+        $plan.PreviousVersion|Should -BeExactly '11.0.100'
+        $plan.Json.StartsWith('{',[StringComparison]::Ordinal)|Should -BeTrue
+    }
+
+    It 'reads a pin of <Containers> nested containers: <Outcome>' -ForEach @(
+        @{Containers=64;Outcome='planned whole'}
+        @{Containers=65;Outcome='refused'}
+    ) {
+        # The document and its "deep" object are two containers; the arrays are the others.
+        $nested=('['*($Containers-2))+'1'+(']'*($Containers-2))
+        $path=& $script:newGlobal ('{"sdk":{"version":"11.0.100"},"deep":{"x":'+$nested+'}}')
+        if($Outcome -ceq 'refused'){{Get-DotNetGlobalJsonPlan -Path $path -Version '11.0.101'}|Should -Throw}
+        else{((Get-DotNetGlobalJsonPlan -Path $path -Version '11.0.101').Json -replace '\s','').Contains('"x":'+$nested,[StringComparison]::Ordinal)|Should -BeTrue}
+    }
+
     It 'blocks a downgrade unless AllowDowngrade' {
         $path=& $script:newGlobal '{"sdk":{"version":"11.0.200"}}'
         {Get-DotNetGlobalJsonPlan -Path $path -Version '11.0.101'}|Should -Throw -ExpectedMessage 'Downgrade blocked: 11.0.200 -> 11.0.101*'
@@ -138,6 +162,8 @@ Describe 'Get-DotNetGlobalJsonPlan' {
     It 'accepts only exact global.json targets in an existing directory' {
         $other=[IO.Path]::Combine($TestDrive,'settings.json');[IO.File]::WriteAllText($other,'{}')
         {Get-DotNetGlobalJsonPlan -Path $other -Version '11.0.101'}|Should -Throw -ExpectedMessage 'Targets must be exact global.json paths.'
+        $upper=[IO.Path]::Combine($TestDrive,'Global.json');[IO.File]::WriteAllText($upper,'{}')
+        {Get-DotNetGlobalJsonPlan -Path $upper -Version '11.0.101'}|Should -Throw -ExpectedMessage 'Targets must be exact global.json paths.'
         {Get-DotNetGlobalJsonPlan -Path ([IO.Path]::Combine($TestDrive,'absent','global.json')) -Version '11.0.101' -Create}|Should -Throw -ExpectedMessage 'Missing target parent:*'
     }
 }
@@ -162,6 +188,17 @@ Describe 'Update-DotNetGlobalJson' {
         Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter $script:declined
         Should -Invoke Get-DotNetSdkRelease -ModuleName DotNetProvisioning -Exactly 0
         (Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietCliRoot $script:checkout -Confirm:$false).Status|Should -BeExactly 'Unchanged'
+    }
+
+    It 'creates an explicitly named missing pin, without a byte order mark, a backup or a leftover' {
+        $missing=& $script:newGlobal
+        $result=Update-DotNetGlobalJson -Path $missing -Version '11.0.101' -Create -SkipInstalledCheck -Confirm:$false -ErrorAction Stop
+        $result.Status|Should -BeExactly 'Updated'
+        $result.BackupPath|Should -BeNullOrEmpty
+        $bytes=[IO.File]::ReadAllBytes($missing)
+        $bytes[0]|Should -Be 0x7B
+        $bytes[-1]|Should -Be 0x0A
+        @(Get-ChildItem -LiteralPath (Split-Path $missing -Parent) -Force)|Should -HaveCount 1
     }
 
     It 'refuses to pin an SDK that is not installed, unless explicitly skipped' {
@@ -360,6 +397,48 @@ Describe 'Install-DotNetEnvironment' {
         $result.Status|Should -BeExactly 'AlreadyInstalled'
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 0
         Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$DotNetPath -ceq [IO.Path]::Combine($target,$hostName)}
+        Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter $script:declined
+    }
+
+    It 'refuses an existing version directory when <Case>' -ForEach @(
+        @{Case='the SDK inventory failed';Edit={param($found) $found.Sdk.Success=$false}}
+        @{Case='the runtime inventory failed';Edit={param($found) $found.Runtime.Success=$false}}
+        @{Case='the SDK is not listed';Edit={param($found) $found.Sdk.Records=@()}}
+    ) {
+        [void][IO.Directory]::CreateDirectory($target)
+        & $Edit $script:installed
+        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Installed SDK verification failed or was incomplete.'
+    }
+
+    It 'requires the Windows Desktop runtime on a Windows host' {
+        [void][IO.Directory]::CreateDirectory($target)
+        $script:release.Files[0].name="dotnet-sdk-$rid.zip"
+        $script:installed.Runtime.Records=@($script:installed.Runtime.Records|Where-Object Name -ne 'Microsoft.WindowsDesktop.App')
+        {Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Windows -ScriptBlock {
+            Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+        }}|Should -Throw -ExpectedMessage 'Required runtime not verified: Microsoft.WindowsDesktop.App 11.0.1'
+    }
+
+    It 'installs the zip archive and the dotnet.exe host of a Windows host' {
+        $windows=[IO.Path]::Combine($TestDrive,'windows-'+[guid]::NewGuid().ToString('N'))
+        $null=New-QuietTestFile ([IO.Path]::Combine($windows,'dotnet.exe')) 'host'
+        $script:archive=[IO.Path]::Combine($TestDrive,'sdk-'+[guid]::NewGuid().ToString('N')+'.zip')
+        [IO.Compression.ZipFile]::CreateFromDirectory($windows,$script:archive)
+        $hash=(Get-FileHash -LiteralPath $script:archive -Algorithm SHA512).Hash.ToLowerInvariant()
+        $script:release=[pscustomobject]@{Version='11.0.101';RuntimeVersion='11.0.1';Files=@(
+            [pscustomobject]@{rid=$rid;name="dotnet-sdk-$rid.tar.gz";url='https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/sdk.tar.gz';hash=$hash}
+            [pscustomobject]@{rid=$rid;name="dotnet-sdk-$rid.zip";url='https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/sdk.zip';hash=$hash}
+        )}
+        $result=Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Windows -ScriptBlock {
+            Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+        }
+        Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {[IO.Path]::GetFileName($Destination) -ceq 'sdk.zip' -and ([string]$Uri).EndsWith('/sdk.zip',[StringComparison]::Ordinal)}
+        $result.DotNetPath|Should -BeExactly ([IO.Path]::Combine($target,'dotnet.exe'))
+        [IO.File]::ReadAllText($result.DotNetPath)|Should -BeExactly 'host'
+    }
+
+    It 'accepts every platform of the official images' {
+        (Install-DotNetEnvironment -InstallRoot $root -Platform 'linux/amd64','linux/arm64','windows/amd64','windows/arm64' -WhatIf).Status|Should -BeExactly 'NotApplied'
     }
 
     It 'refuses an existing version directory whose runtimes are incomplete' {
@@ -559,5 +638,9 @@ Describe 'Expand-DotNetSdkArchive' {
         [void][IO.Directory]::CreateDirectory($destination)
         & $script:provisioning {param($Archive,$Destination) Expand-DotNetSdkArchive -Archive $Archive -Destination $Destination} $archive $destination
         [IO.File]::ReadAllText([IO.Path]::Combine($destination,'host','fxr.txt'))|Should -BeExactly 'resolver'
+        # A second extraction meets the files of the first one, and replaces none.
+        [IO.File]::WriteAllText([IO.Path]::Combine($destination,'host','fxr.txt'),'kept')
+        {& $script:provisioning {param($Archive,$Destination) Expand-DotNetSdkArchive -Archive $Archive -Destination $Destination} $archive $destination}|Should -Throw
+        [IO.File]::ReadAllText([IO.Path]::Combine($destination,'host','fxr.txt'))|Should -BeExactly 'kept'
     }
 }

@@ -101,6 +101,7 @@ function Format-RunTable {
     }
     $count = $Headers.Count
     $widths = [int[]]::new($count)
+    # PSMutant-Equivalent: 0 -> (-1): index -1 measures the last column once more, and the pass that starts at 0 measures it again from its header.
     for ($c = 0; $c -lt $count; $c++) {
         $widths[$c] = $Headers[$c].Length
         foreach ($row in $Rows) { $widths[$c] = [Math]::Max($widths[$c], ([string]$row[$c]).Length) }

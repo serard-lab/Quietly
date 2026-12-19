@@ -8,6 +8,8 @@ Source file: [`lib/PerformanceWorkloads.psm1`](../../../scripts/lib/PerformanceW
 
 This module reads a Core suite summary and the profiler line evidence of one environment. It turns them into one statistics row per workload, measure and variant for [New-CorePerformanceReport.ps1](../New-CorePerformanceReport.md). The workloads are kept apart: a Git transport number is never pooled with a framing or event number.
 
+The startup selector reads `ImportMs` from the process sample. It reads other metrics from calls and matches stage names exactly. For each warm call, the outside-execution measure uses a pair of finite timings from that same call. Missing values leave the pair out.
+
 | Workload | Measure | Evidence |
 | --- | --- | --- |
 | `ImportFirstCall` | Fresh-process import, import minus paired baseline, first call with a cold engine, engine startup per hosting mode | `FreshSessionImport`, `ControlledGitStatus` first calls, `EngineStartup` |

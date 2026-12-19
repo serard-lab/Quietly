@@ -105,6 +105,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
         $script:hostLines = [Collections.Generic.List[string]]::new()
         $script:workerState = 'Success'
         $script:workerReport = & $script:newReport @((& $script:row 'scripts/lib/Sign.psm1' 4), (& $script:row 'scripts/lib/Twin.psm1' 3))
+        $script:workerJournal = $null
         $script:seen = $null
         Mock Write-Host -ModuleName $script:moduleName { $script:hostLines.Add([string]$Object) }
         Mock Initialize-QuietTestTools -ModuleName $script:moduleName { [pscustomobject]@{ PesterModulePath = 'C:/tools/Pester/Pester.psd1'; PSMutantModulePath = 'C:/tools/PSMutant/PSMutant.psd1' } }
@@ -124,6 +125,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
                 ModulePath = $ModulePath; WorkerFunction = $WorkerFunction; WorkspaceRoot = $WorkspaceRoot; Headless = [bool]$Headless; TimeoutSeconds = $TimeoutSeconds
             }
             if ($null -ne $script:workerReport) { [IO.File]::WriteAllText($report, ($script:workerReport | ConvertTo-Json -Depth 6)) }
+            if ($null -ne $script:workerJournal) { [IO.File]::WriteAllText([IO.Path]::Combine($RunDirectory, 'mutants.jsonl'), (@($script:workerJournal | ForEach-Object { ConvertTo-Json -InputObject $_ -Compress }) -join "`n") + "`n") }
             [pscustomobject]@{ State = [pscustomobject]@{ State = $script:workerState } }
         }
         $script:common = @{ WorkspaceRoot = $fixture.Root; ConfigPath = $fixture.Config; Headless = $true; Seed = 4242; RunDirectory = $fixture.Run; CacheDirectory = $fixture.Cache }
@@ -174,7 +176,8 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
         @($result.Files.Name) | Should -Be @('Twin')
         $result.Result | Should -BeExactly ([IO.Path]::Combine($fixture.Run, 'result.json'))
         $judged = Get-Content -LiteralPath $result.Result -Raw | ConvertFrom-Json
-        @($judged.PSObject.Properties.Name) | Should -Be @('SchemaVersion', 'State', 'Seed', 'Modules', 'Passed', 'Reasons', 'Score', 'Total', 'Killed', 'Survived', 'TimedOut', 'Uncovered', 'Reused', 'Files', 'Survivors')
+        @($judged.PSObject.Properties.Name) | Should -Be @('SchemaVersion', 'State', 'Seed', 'Modules', 'Passed', 'Reasons', 'Score', 'Total', 'Killed', 'Survived', 'TimedOut', 'Uncovered', 'Reused', 'Files', 'Survivors', 'Expected')
+        $judged.Expected | Should -BeNullOrEmpty -Because 'a complete report expects no more mutants than it judged'
         $judged.SchemaVersion, $judged.State, $judged.Seed, $judged.Passed, $judged.Score, $judged.Total, $judged.Killed, $judged.Survived | Should -Be @(1, 'Success', 4242, $true, 100, 3, 3, 0)
         @($judged.Modules) | Should -Be @('Twin')
         @($judged.Reasons).Count | Should -Be 0
@@ -195,10 +198,35 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
 
     It 'records a crash without a report as a failed result' {
         $script:workerReport = $null; $script:workerState = 'Crash'
-        $judged = Get-Content -LiteralPath (Invoke-QuietScriptInvokeScriptsMutation @common).Result -Raw | ConvertFrom-Json
+        $judged = Get-Content -LiteralPath (Invoke-QuietScriptInvokeScriptsMutation @common -ErrorAction Stop).Result -Raw | ConvertFrom-Json
         $judged.State, $judged.Passed, $judged.Total | Should -Be @('Crash', $false, 0)
         @($judged.Reasons) | Should -Be @('no report')
         @($judged.Modules) | Should -Be @('Sign', 'Twin')
+    }
+
+    It 'judges the verdicts a stopped worker journaled when PSMutant wrote no report, and never passes' {
+        $script:workerReport = $null; $script:workerState = 'Timeout'
+        $script:workerJournal = @(
+            [ordered]@{ Index = 1; Total = 4; Verdict = 'Killed'; File = 'Sign.psm1'; Line = 1; Description = '1 -> 2' }
+            [ordered]@{ Index = 2; Total = 4; Verdict = 'Survived'; File = 'Twin.psm1'; Line = 1; Description = '1 -> 0' }
+        )
+        $result = Invoke-QuietScriptInvokeScriptsMutation @common
+        $result.State, $result.Passed, $result.ExitCode | Should -Be @('Timeout', $false, 1)
+        $judged = Get-Content -LiteralPath $result.Result -Raw | ConvertFrom-Json
+        $judged.Passed, $judged.Expected, $judged.Total, $judged.Killed, $judged.Survived | Should -Be @($false, 4, 2, 1, 1)
+        @($judged.Reasons) | Should -Be @('no report', 'stopped after 2 of 4 mutants: their verdicts come from mutants.jsonl, without a score', 'Twin, 1 survived')
+        $judged.Survivors[0].File, $judged.Survivors[0].Line, $judged.Survivors[0].Description | Should -Be @('scripts/lib/Twin.psm1', 1, '1 -> 0')
+        $script:hostLines | Should -Contain 'Mutation score: Sign partial mutants=1 killed=1 timeout=0 survived=0'
+        $script:hostLines | Should -Contain 'Mutation score: Twin partial mutants=1 killed=0 timeout=0 survived=1'
+        [IO.File]::ReadAllText($result.Markdown) | Should -Match '\| Twin \| partial \| 1 \| 0 \| 0 \| 1 \|'
+        @(& $script:slots).Count | Should -Be 0 -Because 'a journal never seeds the next run'
+    }
+
+    It 'judges PSMutant''s report, not the journal, when the run wrote both' {
+        $script:workerJournal = @([ordered]@{ Index = 1; Total = 9; Verdict = 'Survived'; File = 'Twin.psm1'; Line = 1; Description = '1 -> 0' })
+        $judged = Get-Content -LiteralPath (Invoke-QuietScriptInvokeScriptsMutation @common).Result -Raw | ConvertFrom-Json
+        $judged.Passed, $judged.Total, $judged.Survived | Should -Be @($true, 7, 0)
+        $judged.Expected | Should -BeNullOrEmpty
     }
 
     It 'selects every module in configuration order, with the automatic worker count' {
@@ -287,6 +315,24 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
         [IO.File]::ReadAllText([IO.Path]::Combine(@(& $script:slots)[0], 'report.json')) | Should -BeExactly $saved
     }
 
+    It 'does not hash a report unless a cached report was restored' {
+        Mock Get-FileHash -ModuleName $script:moduleName -ParameterFilter { [IO.Path]::GetFileName($LiteralPath) -ceq 'report.json' } { throw 'UnexpectedReportHash' }
+        (Invoke-QuietScriptInvokeScriptsMutation @common).Passed | Should -BeTrue
+        Should -Invoke Get-FileHash -ModuleName $script:moduleName -Exactly -Times 0 -ParameterFilter { [IO.Path]::GetFileName($LiteralPath) -ceq 'report.json' }
+    }
+
+    It 'requires exact equality between the restored and current hashes' {
+        $null = Invoke-QuietScriptInvokeScriptsMutation @common
+        $script:hashes = [Collections.Generic.Queue[string]]::new()
+        $script:hashes.Enqueue('a'*64)
+        $script:hashes.Enqueue('A'*64)
+        Mock Get-FileHash -ModuleName $script:moduleName -ParameterFilter { [IO.Path]::GetFileName($LiteralPath) -ceq 'report.json' } { [pscustomobject]@{Hash=$script:hashes.Dequeue()} }
+        $result = Invoke-QuietScriptInvokeScriptsMutation @common -RunDirectory ([IO.Path]::Combine($fixture.Root, 'rewritten'))
+        $result.Cache | Should -BeExactly 'restored'
+        $result.Passed | Should -BeTrue
+        $script:hashes.Count | Should -Be 0
+    }
+
     It 'judges the report PSMutant rewrote over the restored one' {
         $null = Invoke-QuietScriptInvokeScriptsMutation @common
         $script:workerState = 'Failed'
@@ -330,6 +376,8 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
     It 'saves <Case> and exits with <ExitCode>' -ForEach @(
         @{ Case = 'the report of a failed gate'; State = 'Failed'; Mode = $null; NoReport = $false; Saved = $true; ExitCode = 1 }
         @{ Case = 'nothing for a partial report'; State = 'Crash'; Mode = 'Partial'; NoReport = $false; Saved = $false; ExitCode = 1 }
+        @{ Case = 'nothing for a partial failed run'; State = 'Failed'; Mode = 'Partial'; NoReport = $false; Saved = $false; ExitCode = 1 }
+        @{ Case = 'nothing for a mis-cased success'; State = 'success'; Mode = $null; NoReport = $false; Saved = $false; ExitCode = 1 }
         @{ Case = 'nothing for a timed-out worker'; State = 'Timeout'; Mode = $null; NoReport = $false; Saved = $false; ExitCode = 1 }
         @{ Case = 'nothing for a crashed worker'; State = 'Crash'; Mode = $null; NoReport = $false; Saved = $false; ExitCode = 1 }
         @{ Case = 'nothing without a report'; State = 'Failed'; Mode = $null; NoReport = $true; Saved = $false; ExitCode = 1 }
@@ -461,6 +509,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
             $script:excluded.StaleRoot | Should -BeExactly $fixture.Root
             $script:excluded.Prompt | Should -BeFalse
             Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName $script:moduleName -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ContainsKey('Confirm') -and !$PesterBoundParameters['Confirm'] }
+            Should -Invoke Exit-QuietDefenderTemporaryExclusion -ModuleName $script:moduleName -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.ContainsKey('Confirm') -and !$PesterBoundParameters['Confirm'] }
             $script:existedAtExit | Should -BeFalse
             $script:hostLines | Should -Contain "Defender exclusion: $([IO.Path]::Combine($fixture.Run, 'tmp')) until the campaign ends (elevated guardian)"
             $script:hostLines | Should -Contain 'Defender exclusion: removed'
@@ -549,6 +598,32 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
     }
 }
 
+Describe 'ConvertFrom-QuietScriptsMutationProgress' {
+    It 'reads <Case>' -ForEach @(
+        @{ Case = 'a killed mutant, after the indentation PSMutant prints'; Text = "  [12/340] x Sign.psm1:27 'zero' -> ''"; Expected = @(12, 340, 'Killed', 'Sign.psm1', 27, "'zero' -> ''") }
+        @{ Case = 'a survivor, without indentation'; Text = '[1/2] . Twin.psm1:3 -ceq -> -eq'; Expected = @(1, 2, 'Survived', 'Twin.psm1', 3, '-ceq -> -eq') }
+        @{ Case = 'a mutant that did not load, whose description holds a colon'; Text = "[2/2] ! Twin.psm1:8 'a:b' -> ''"; Expected = @(2, 2, 'Error', 'Twin.psm1', 8, "'a:b' -> ''") }
+        @{ Case = 'an empty description'; Text = '[2/2] x Twin.psm1:8 '; Expected = @(2, 2, 'Killed', 'Twin.psm1', 8, '') }
+    ) {
+        $record = & $script:mutationModule { param($Text) ConvertFrom-QuietScriptsMutationProgress -Text $Text } $Text
+        @($record.Keys) | Should -Be @('Index', 'Total', 'Verdict', 'File', 'Line', 'Description')
+        $record.Index, $record.Total, $record.Verdict, $record.File, $record.Line, $record.Description | Should -Be $Expected
+        $record.Index, $record.Total, $record.Line | Should -BeOfType [int]
+    }
+
+    It 'returns nothing for <Case>' -ForEach @(
+        @{ Case = 'another line'; Text = 'Baseline green' }
+        @{ Case = 'an empty line'; Text = '' }
+        @{ Case = 'an upper-case mark'; Text = '[1/4] X A.psm1:4 removes a call' }
+        @{ Case = 'an unknown mark'; Text = '[1/4] ? A.psm1:4 removes a call' }
+        @{ Case = 'a mark before the counter'; Text = 'x [1/4] A.psm1:4 removes a call' }
+        @{ Case = 'a mutant without a line'; Text = '[1/4] x A.psm1 removes a call' }
+        @{ Case = 'a line followed by another'; Text = "[1/4] x A.psm1:4 removes a call`nnext" }
+    ) {
+        & $script:mutationModule { param($Text) ConvertFrom-QuietScriptsMutationProgress -Text $Text } $Text | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Invoke-QuietScriptsMutationWorker' {
     BeforeAll {
         $script:fakes = [IO.Path]::Combine($TestDrive, 'fakes')
@@ -598,6 +673,26 @@ function Invoke-PSMutation {
         [AppDomain]::CurrentDomain.SetData('QuietFakePSMutant', $null)
     }
 
+    It 'stops when the initial status cannot be written' {
+        $path = & $script:writeRequest
+        { Use-QuietTestNonTerminatingError -Module $script:mutationModule -Command Write-WorkspaceJson -Action {
+            Invoke-QuietScriptsMutationWorker -RequestPath $path
+        } } | Should -Throw '*QuietTestNonTerminatingError*'
+        $script:fake.Calls.Count | Should -Be 0
+    }
+
+    It 'returns false for an unknown or differently cased progress marker, and journals nothing' {
+        $status = @{Counters=@{Killed=0;Survived=0;Errors=0}}
+        $journal = [IO.Path]::Combine($TestDrive, 'journal-' + [guid]::NewGuid().ToString('N') + '.jsonl')
+        foreach ($line in 'Baseline green', '[1/4] X A.psm1:4 unexpected', '[2/4] ? A.psm1:4 unknown') {
+            $changed = & $script:mutationModule {param($State,$Line,$Path) Add-QuietScriptsMutationProgress -Status $State -Text $Line -JournalPath $Path} $status $line $journal
+            $changed | Should -BeOfType [bool]
+            $changed | Should -BeFalse
+        }
+        $status.Counters.Errors | Should -Be 0
+        [IO.File]::Exists($journal) | Should -BeFalse
+    }
+
     It 'runs PSMutant in the run temporary directory and records a success' {
         Invoke-QuietScriptsMutationWorker -RequestPath (& $script:writeRequest)
         $call = @($script:fake.Calls)
@@ -626,6 +721,7 @@ function Invoke-PSMutation {
         $state.Status.ExpectedPartial | Should -BeFalse
         $state.Status.Case | Should -BeExactly 'PSMutant'
         # ConvertFrom-Json reads the ISO 8601 times as dates.
+        $state.Status.StartedUtc | Should -BeOfType [datetime]
         $state.Status.FinishedUtc | Should -BeOfType [datetime]
         $state.Status.FinishedUtc | Should -BeGreaterOrEqual $state.Status.StartedUtc
         $state.Summary.State.State | Should -BeExactly 'Success'
@@ -646,8 +742,12 @@ function Invoke-PSMutation {
 
     It 'counts each mutant in status.json as PSMutant finishes it, and still writes every host line' {
         $script:snapshots = [Collections.Generic.List[object]]::new()
+        $script:journals = [Collections.Generic.List[string]]::new()
         $script:fake.Result = {
-            $snapshot = { $script:snapshots.Add((Get-Content -LiteralPath ([IO.Path]::Combine($script:run, 'status.json')) -Raw | ConvertFrom-Json)) }
+            $snapshot = {
+                $script:snapshots.Add((Get-Content -LiteralPath ([IO.Path]::Combine($script:run, 'status.json')) -Raw | ConvertFrom-Json))
+                $script:journals.Add([IO.File]::ReadAllText([IO.Path]::Combine($script:run, 'mutants.jsonl')))
+            }
             $script:initial = Get-Content -LiteralPath ([IO.Path]::Combine($script:run, 'status.json')) -Raw | ConvertFrom-Json
             Write-Host 'Baseline green'
             Write-Host '  [1/4] x A.psm1:4 removes a call'
@@ -677,6 +777,14 @@ function Invoke-PSMutation {
         $final = (& $script:readState).Status
         $final.Counters.Killed, $final.Counters.Survived, $final.Counters.Errors | Should -Be @(5, 1, 1) -Because 'PSMutant''s totals hold the verdicts it reused'
         $final.Expected | Should -Be 4 -Because 'the live total stays'
+        $journal = [IO.File]::ReadAllText([IO.Path]::Combine($script:run, 'mutants.jsonl'))
+        $journal | Should -BeExactly ((@(
+            '{"Index":1,"Total":4,"Verdict":"Killed","File":"A.psm1","Line":4,"Description":"removes a call"}'
+            '{"Index":2,"Total":4,"Verdict":"Survived","File":"A.psm1","Line":9,"Description":"flips a comparison"}'
+            '{"Index":3,"Total":4,"Verdict":"Error","File":"B.psm1","Line":2,"Description":"drops a brace"}'
+        ) -join "`n") + "`n")
+        [IO.File]::ReadAllBytes([IO.Path]::Combine($script:run, 'mutants.jsonl'))[0] | Should -Be ([byte][char]'{') -Because 'mutants.jsonl has no byte order mark'
+        $script:journals[0] | Should -BeExactly ($journal.Split("`n")[0] + "`n") -Because 'each verdict is written as PSMutant prints it'
     }
 
     It 'records a failed gate with its reason' {

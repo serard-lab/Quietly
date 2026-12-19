@@ -39,6 +39,7 @@ Describe 'Invoke-QuietPublishPullRequest' {
         $script:afterWatch=@{}
         $script:failStep=''
         $script:watchId=42
+        $script:watchIdExpected=42
         $script:ready=$true
         $script:pr='https://github.com/example/quiet/pull/12'
         $run=@{WorkspaceRoot=$workspace;Message="Deliver changes`n`nDetails";Body='Résumé';Footer='Validation locale';DiscoverySeconds=0;Confirm=$false}
@@ -136,7 +137,7 @@ Describe 'Invoke-QuietPublishPullRequest' {
                 'Watch-GitHubRun.ps1' {
                     $Arguments.Confirm|Should -BeFalse
                     $Arguments.Repository|Should -BeExactly 'example/quiet'
-                    $Arguments.RunId|Should -Be 42
+                    $Arguments.RunId|Should -Be $script:watchIdExpected
                     $script:trace.Add('watch')
                     foreach($key in $script:afterWatch.Keys){Set-Variable -Scope Script -Name $key -Value $script:afterWatch[$key]}
                     [pscustomobject]@{State=$script:runState;RunId=$script:watchId}
@@ -152,6 +153,22 @@ Describe 'Invoke-QuietPublishPullRequest' {
             $script:trace.Add('receipt')
         }
         Mock Write-Host -ModuleName Merge-PullRequest {}
+    }
+
+    It 'accepts run one as the first valid identifier' {
+        Mock Find-QuietPullRequestRun -ModuleName Merge-PullRequest {1}
+        $script:watchIdExpected=1
+        $script:watchId=1
+        (Invoke-QuietPublishPullRequest @run).RunId | Should -Be 1
+    }
+
+    It 'requires exact case when migrating the legacy mutation option' {
+        Mock Read-QuietPullRequestChecklist -ModuleName Merge-PullRequest {
+            [pscustomobject]@{Selected=[string[]]@('mutation');Available=[string[]]@('SCRIPT-MUTATION','mutation')}
+        }
+        Mock New-QuietPullRequestBody -ModuleName Merge-PullRequest {throw "Selection=$($CiOption -join ',')"}
+        {Invoke-QuietPublishPullRequest @run} | Should -Throw '*Selection=mutation'
+        $script:trace.Count | Should -Be 0
     }
 
     It 'creates the PR with the explicit selections, monitors the pinned SHA and pulls develop' {
@@ -222,6 +239,46 @@ Details
         $script:body|Should -Match ([regex]::Escape("https://github.com/example/quiet/blob/$script:head/docs/README-pull-request-ci.md#powershell-preview"))
     }
 
+    It 'requires the exact success code from the watcher' {
+        $script:runState='success'
+        {Invoke-QuietPublishPullRequest @run} | Should -Throw '*during watch CI*PullRequestWatchDidNotSucceed'
+        $script:trace | Should -Not -Contain 'pull'
+    }
+
+    It 'requires the exact success code from the final required check' {
+        Mock Get-QuietReleaseCheckState -ModuleName Merge-PullRequest {'success'}
+        {Invoke-QuietPublishPullRequest @run} | Should -Throw '*during verify CI*WorkspacePullRequestRequiredCiNotVerified'
+        $script:trace | Should -Not -Contain 'pull'
+    }
+
+    It 'updates an existing description differing only in case' {
+        Mock New-QuietPullRequestBody -ModuleName Merge-PullRequest {'Résumé'}
+        $script:existing=$true
+        $script:body='RÉSUMÉ'
+        $null=Invoke-QuietPublishPullRequest @run
+        $script:trace | Should -Contain 'edit'
+        $script:body | Should -BeExactly 'Résumé'
+    }
+
+    It 'detects a case-only description edit <When>' -ForEach @(
+        @{When='after creation';Phase='verify pull request';Reason='WorkspacePullRequestPublicationChanged'}
+        @{When='after watching';Phase='verify CI';Reason='WorkspacePullRequestRequiredCiNotVerified'}
+    ) {
+        Mock New-QuietPullRequestBody -ModuleName Merge-PullRequest {'Résumé'}
+        if($When -ceq 'after creation'){$script:publishedChanges.body='RÉSUMÉ'}
+        else{$script:afterWatch.body='RÉSUMÉ'}
+        {Invoke-QuietPublishPullRequest @run} | Should -Throw "*during $Phase*$Reason"
+        $script:trace | Should -Not -Contain 'pull'
+    }
+
+    It 'pins the exact head casing in the publication response' {
+        Mock Read-QuietWorkspacePullRequest -ModuleName Merge-PullRequest {
+            [pscustomobject]@{state='OPEN';isDraft=$false;headRefName=$script:work;headRefOid=$script:remote.ToUpperInvariant();body=$script:body}
+        }
+        {Invoke-QuietPublishPullRequest @run} | Should -Throw '*during verify pull request*WorkspacePullRequestPublicationChanged'
+        $script:trace | Should -Not -Contain 'switch'
+    }
+
     It 'stops at <Phase> for human action and never pulls develop' -ForEach @(
         @{Phase='commit';MissingPlan=$true;Watch='Success';Required=$true;ExpectedBranch='chore/scripts-ci';Reason='WorkspacePullRequestPlanUnavailable'}
         @{Phase='watch CI';MissingPlan=$false;Watch='Failure';Required=$true;ExpectedBranch='develop';Reason='PullRequestWatchDidNotSucceed'}
@@ -237,6 +294,8 @@ Details
     }
 
     It 'rejects <Field> on the published PR before switching to develop' -ForEach @(
+        @{Field='state';Value='open'}
+        @{Field='headRefName';Value='chore/Scripts-ci'}
         @{Field='state';Value='CLOSED'}
         @{Field='isDraft';Value=$true}
         @{Field='headRefName';Value='chore/other'}
@@ -249,6 +308,8 @@ Details
     }
 
     It 'rejects <Field> on the existing PR before committing' -ForEach @(
+        @{Field='state';Value='open'}
+        @{Field='headRefName';Value='chore/Scripts-ci'}
         @{Field='state';Value='CLOSED'}
         @{Field='isDraft';Value=$true}
         @{Field='headRefName';Value='chore/other'}
@@ -260,6 +321,7 @@ Details
     }
 
     It 'refuses ambiguous PRs, unknown options and a description past the API limit before committing' {
+        {Invoke-QuietPublishPullRequest @run -Options @{Mutation=$false}} | Should -Throw '*PullRequestCiChecklistUnknownOption*'
         {Invoke-QuietPublishPullRequest @run -Options @{misspelled=$true}} | Should -Throw '*PullRequestCiChecklistUnknownOption*'
         {Invoke-QuietPublishPullRequest @run -Options @{misspelled=$false}} | Should -Throw '*PullRequestCiChecklistUnknownOption*'
         $original=$run.Body
@@ -277,6 +339,12 @@ Details
         $null=Invoke-QuietPublishPullRequest @run -Options @{preview=$true}
         $script:body.StartsWith("First`nSecond`nThird`n`n",[StringComparison]::Ordinal)|Should -BeTrue
         $script:body|Should -Match '(?m)^- \[x\] Preview '
+    }
+
+    It 'rejects a composed description one character past the limit' {
+        Mock New-QuietPullRequestBody -ModuleName Merge-PullRequest {'x'*60001}
+        {Invoke-QuietPublishPullRequest @run} | Should -Throw '*during preflight (chore/scripts-ci). PullRequestDescriptionInvalid'
+        $script:trace.Count | Should -Be 0
     }
 
     It 'accepts the exact description limit' {
@@ -299,6 +367,7 @@ Details
     }
 
     It 'rejects malformed creation URL <Url> and cleans up its Markdown file' -ForEach @(
+        @{Url='https://github.com/example/Quiet/pull/12'}
         @{Url='https://github.com/example/other/pull/12'}
         @{Url='redirected to https://github.com/example/quiet/pull/12'}
     ) {
@@ -311,7 +380,15 @@ Details
         }
     }
 
+    It 'rejects a noncanonical starting revision before committing' {
+        $script:local=$script:head.ToUpperInvariant()
+        {Invoke-QuietPublishPullRequest @run}|Should -Throw '*during preflight*WorkspacePullRequestCommitNotVerified*'
+        $script:trace.Count | Should -Be 0
+    }
+
     It 'requires a real new commit with a clean source checkout' -ForEach @(
+        @{Key='local';Value=('B'*40)}
+        @{Key='checkout';Value='chore/Scripts-ci'}
         @{Key='local';Value='invalid'}
         @{Key='local';Value=('a'*40)}
         @{Key='checkout';Value='chore/other'}
@@ -322,6 +399,12 @@ Details
         $script:trace.ToArray()|Should -BeExactly @('commit')
     }
 
+    It 'requires the exact candidate SHA in the plan' {
+        $script:planHead=$script:head.ToUpperInvariant()
+        {Invoke-QuietPublishPullRequest @run}|Should -Throw '*during commit*WorkspacePullRequestPlanUnavailable*'
+        $script:trace | Should -Not -Contain 'push'
+    }
+
     It 'refuses a stale plan and includes the branch and revision in the error' {
         $script:planHead=$script:old
         {Invoke-QuietPublishPullRequest @run}|Should -Throw "*during commit ($script:work $script:head). WorkspacePullRequestPlanUnavailable"
@@ -329,6 +412,8 @@ Details
     }
 
     It 'stops before <Phase> if the local checkout changes while remote work is in progress' -ForEach @(
+        @{Phase='switch to develop';Key='checkout';Value='chore/Scripts-ci'}
+        @{Phase='pull develop';Key='checkout';Value='Develop'}
         @{Phase='switch to develop';Key='checkout';Value='chore/other'}
         @{Phase='switch to develop';Key='dirty';Value='?? new.txt'}
         @{Phase='pull develop';Key='checkout';Value='chore/other'}

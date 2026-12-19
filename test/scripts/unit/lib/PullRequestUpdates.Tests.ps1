@@ -42,7 +42,7 @@ Describe 'Send-QuietPullRequestUpdate' {
     BeforeEach {
         $script:url='git@github.com:Owner/Repo.git'
         $script:list='[{"number":7,"headRefName":"feature/box"}]'
-        $script:view=('{"headRefOid":"'+$script:head+'","commits":[{"oid":"'+('1'*40)+'","messageHeadline":"Add box"},{"oid":"'+('2'*40)+'","messageHeadline":"Fix box"}]}')
+        $script:view=('{"headRefOid":"'+$script:head+'","commits":[{"oid":"'+('a1234567'+('1'*32))+'","messageHeadline":"Add box"},{"oid":"'+('2'*40)+'","messageHeadline":"Fix box"}]}')
         $script:revision=$script:head
         $script:comments='{"comments":[{"body":"unrelated"}]}'
         $script:calls=[Collections.Generic.List[string]]::new()
@@ -73,7 +73,7 @@ Describe 'Send-QuietPullRequestUpdate' {
             ''
             'Current PR commits:'
             ''
-            '- `1111111` Add box'
+            '- `a123456` Add box'
             '- `2222222` Fix box'
             ''
             'Validation: no local suite was launched by this push. GitHub checks determine qualification; this comment does not assert success.'
@@ -192,6 +192,14 @@ Describe 'Send-QuietPullRequestUpdate' {
         {Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Confirm:$false}|Should -Throw -ExpectedMessage 'PullRequestCheckpointChanged'
     }
 
+    It 'requires a lowercase head and an exact local revision even for a case-only difference' {
+        $script:revision=$script:head.ToUpperInvariant()
+        {Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Confirm:$false}|Should -Throw -ExpectedMessage 'PullRequestCheckpointChanged'
+        $script:view=$script:view.Replace($script:head,$script:revision)
+        {Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Confirm:$false}|Should -Throw -ExpectedMessage 'PullRequestCheckpointChanged'
+        $script:posted|Should -BeNullOrEmpty
+    }
+
     It 'posts a comment of exactly 65000 characters' {
         # Marker (70) + LF + body + LF.
         Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Body ('x'*64928) -Confirm:$false
@@ -199,7 +207,7 @@ Describe 'Send-QuietPullRequestUpdate' {
     }
 
     It 'refuses an oversized comment' {
-        {Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Body ('x'*65000) -Confirm:$false}|Should -Throw -ExpectedMessage 'PullRequestUpdateBodyTooLarge'
+        {Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Body ('x'*(65001-$marker.Length-2)) -Confirm:$false}|Should -Throw -ExpectedMessage 'PullRequestUpdateBodyTooLarge'
         $script:posted|Should -BeNullOrEmpty
     }
 

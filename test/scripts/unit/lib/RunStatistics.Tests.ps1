@@ -89,6 +89,25 @@ Describe 'Get-PairedBootstrapInterval' {
         @($first.Low,$first.High)|Should -Not -Be @($second.Low,$second.High)
     }
 
+    It 'draws exactly one resample of the sample size per requested resample' {
+        # Seeded System.Random sequences are stable. With seed 8, the first of 100 resamples of these nine values has the
+        # largest median, 8, and every other one has 5 at most: one more or one fewer draw anywhere loses that resample.
+        $differences=[double[]]@(1,-2,3,5,8,-1,2,4,13)
+        $wide=Get-PairedBootstrapInterval -Differences $differences -Resamples 100 -Seed 8 -Confidence 0.9999
+        $wide.Low|Should -Be -1
+        # The upper bound interpolates between the two largest medians, 5 and 8, at 99.995 % of the 99 intervals.
+        [Math]::Abs($wide.High-7.98515)|Should -BeLessThan 1e-9
+        $narrow=Get-PairedBootstrapInterval -Differences $differences -Resamples 100 -Seed 8 -Confidence 0.5
+        $narrow.Low|Should -Be 2 -Because 'half of the excluded probability lies below the interval'
+        $narrow.High|Should -Be 4
+    }
+
+    It 'fills every resample, so no median is left at zero' {
+        $interval=Get-PairedBootstrapInterval -Differences @(1000,1001,1002) -Resamples 100 -Seed 4 -Confidence 0.9999
+        $interval.Low|Should -BeGreaterOrEqual 1000
+        $interval.High|Should -BeLessOrEqual 1002
+    }
+
     It 'draws with replacement, so two values spread over both of them' {
         # Resample medians of (0, 10): 0 a quarter of the time, 5 half, 10 a quarter. Without resampling, only 5.
         $interval=Get-PairedBootstrapInterval -Differences @(0,10) -Resamples 2000 -Seed 3 -Confidence 0.9

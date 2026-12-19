@@ -69,6 +69,35 @@ Describe 'Read-QuietScriptMutationConfig' {
         @($config.Modules.Minutes)|Should -Be @(1,1)
     }
 
+    It 'accepts the bounds: a reason of 20 characters, 1 and 999 minutes' {
+        $document.equivalents=[ordered]@{'scripts/lib/Beta.psm1:Get-Beta:0 -> 1'='  12345678901234567890  '}
+        $document['_minutes']=[ordered]@{'scripts/lib/Alpha.psm1'=1;'scripts/lib/Beta.psm1'=999}
+        $config=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
+        @($config.Modules.Minutes)|Should -Be @(1,999)
+        $config.Modules[1].Equivalents.Count|Should -Be 1
+    }
+
+    It 'gives a module its own equivalents, not those of a module whose path starts with its own' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','lib','Alpha.psm1.psm1')) '# fixture'
+        $document.mutate=@('scripts/lib/Alpha.psm1','scripts/lib/Alpha.psm1.psm1')
+        $document.tests=[ordered]@{'scripts/lib/Alpha.psm1'=@('test/scripts/unit/lib/Alpha.Tests.ps1');'scripts/lib/Alpha.psm1.psm1'=@('test/scripts/unit/lib/Beta.Tests.ps1')}
+        $document.equivalents=[ordered]@{'scripts/lib/Alpha.psm1.psm1:Get-Alpha:0 -> 1'='The value is overwritten before it is read.'}
+        foreach($key in '_minutes','_inputs'){$document.Remove($key)}
+        $config=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
+        $config.Modules[0].Equivalents.Count|Should -Be 0
+        @($config.Modules[1].Equivalents.Keys)|Should -BeExactly @('scripts/lib/Alpha.psm1.psm1:Get-Alpha:0 -> 1')
+    }
+
+    It 'reads <Arrays> array(s) nested under the root: <Outcome>' -ForEach @(
+        @{Arrays=9;Outcome='accepted'}
+        @{Arrays=10;Outcome='ScriptMutationConfigInvalid: syntax'}
+    ) {
+        $json=(ConvertTo-Json -InputObject $document -Depth 6).TrimEnd().TrimEnd('}')+',"nested":'+('['*$Arrays)+(']'*$Arrays)+'}'
+        $path=& $script:write $root $json
+        if($Outcome -ceq 'accepted'){@((Read-QuietScriptMutationConfig -Path $path -WorkspaceRoot $root).Modules.Name)|Should -Be @('Alpha','Beta')}
+        else{{Read-QuietScriptMutationConfig -Path $path -WorkspaceRoot $root}|Should -Throw -ExpectedMessage $Outcome}
+    }
+
     It 'reports a missing file' {
         {Read-QuietScriptMutationConfig -Path ([IO.Path]::Combine($root,'none.json')) -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'ScriptMutationConfigMissing: *none.json'
     }
@@ -81,6 +110,18 @@ Describe 'Read-QuietScriptMutationConfig' {
         @{Case='a missing module';Error='mutate';Edit={param($d)$d.mutate=@('scripts/lib/Alpha.psm1','scripts/lib/Gamma.psm1');$d}}
         @{Case='a module listed twice';Error='mutate';Edit={param($d)$d.mutate=@('scripts/lib/Alpha.psm1','scripts/lib/alpha.psm1');$d}}
         @{Case='a non-string module';Error='mutate';Edit={param($d)$d.mutate=@('scripts/lib/Alpha.psm1',3);$d}}
+        @{Case='an existing module outside the naming rule';Error='mutate';Edit={param($d,$r)$null=New-QuietTestFile ([IO.Path]::Combine($r,'scripts','lib','_Gamma.psm1')) '#';$d.mutate=@($d.mutate)+'scripts/lib/_Gamma.psm1';$d.tests['scripts/lib/_Gamma.psm1']=@('test/scripts/unit/lib/Beta.Tests.ps1');$d}}
+        @{Case='an existing module with an extension in another case';Error='mutate';Edit={param($d,$r)$null=New-QuietTestFile ([IO.Path]::Combine($r,'scripts','lib','Gamma.PSM1')) '#';$d.mutate=@($d.mutate)+'scripts/lib/Gamma.PSM1';$d.tests['scripts/lib/Gamma.PSM1']=@('test/scripts/unit/lib/Beta.Tests.ps1');$d}}
+        @{Case='tests for one module more';Error='tests';Edit={param($d)$d.tests['scripts/lib/Gamma.psm1']=@('test/scripts/unit/lib/Beta.Tests.ps1');$d}}
+        @{Case='an existing test outside the unit tree';Error='tests';Edit={param($d,$r)$null=New-QuietTestFile ([IO.Path]::Combine($r,'test','scripts','integration','lib','Beta.Tests.ps1')) '#';$d.tests['scripts/lib/Beta.psm1']=@('test/scripts/integration/lib/Beta.Tests.ps1');$d}}
+        @{Case='an existing test with a suffix in another case';Error='tests';Edit={param($d,$r)$null=New-QuietTestFile ([IO.Path]::Combine($r,'test','scripts','unit','lib','Lower.tests.ps1')) '#';$d.tests['scripts/lib/Beta.psm1']=@('test/scripts/unit/lib/Lower.tests.ps1');$d}}
+        @{Case='an operator in another case';Error='operators';Edit={param($d)$d.operators=@('arithmeticOperator')+@($d.operators|Select-Object -Skip 1);$d}}
+        @{Case='a sandbox in another case';Error='sandbox';Edit={param($d)$d.sandboxSubtrees=@('Scripts','test/scripts','.wsl');$d}}
+        @{Case='a break above 100';Error='threshold';Edit={param($d)$d.thresholds.break=101;$d}}
+        @{Case='an equivalent of a file in another case';Error='equivalents';Edit={param($d)$d.equivalents=[ordered]@{'scripts/lib/beta.psm1:F:a -> b'='The value is overwritten before it is read.'};$d}}
+        @{Case='a reason of 19 characters';Error='equivalents';Edit={param($d)$d.equivalents=[ordered]@{'scripts/lib/Beta.psm1:F:a -> b'=' 1234567890123456789 '};$d}}
+        @{Case='minutes of a file in another case';Error='minutes';Edit={param($d)$d['_minutes']=[ordered]@{'scripts/lib/beta.psm1'=2};$d}}
+        @{Case='inputs of a file in another case';Error='inputs';Edit={param($d)$d['_inputs']=[ordered]@{'scripts/lib/alpha.psm1'=@('x')};$d}}
         @{Case='tests that are not an object';Error='tests';Edit={param($d)$d.tests=@('x');$d}}
         @{Case='tests for another module';Error='tests';Edit={param($d)$d.tests.Remove('scripts/lib/Beta.psm1');$d.tests['scripts/lib/Gamma.psm1']=@('test/scripts/unit/lib/Beta.Tests.ps1');$d}}
         @{Case='a module without tests';Error='tests';Edit={param($d)$d.tests.Remove('scripts/lib/Beta.psm1');$d}}
@@ -113,7 +154,7 @@ Describe 'Read-QuietScriptMutationConfig' {
         @{Case='an input listed twice';Error='inputs';Edit={param($d)$d['_inputs']['scripts/lib/Alpha.psm1']=@('x','x');$d}}
         @{Case='an absolute input';Error='inputs';Edit={param($d)$d['_inputs']['scripts/lib/Alpha.psm1']=@('/etc/x');$d}}
     ) {
-        $path=& $script:write $root (& $Edit $document)
+        $path=& $script:write $root (& $Edit $document $root)
         {Read-QuietScriptMutationConfig -Path $path -WorkspaceRoot $root}|Should -Throw -ExpectedMessage "ScriptMutationConfigInvalid: $Error"
     }
 
@@ -145,6 +186,11 @@ Describe 'Select-QuietScriptMutationModules' {
         {Select-QuietScriptMutationModules -Config $script:config -Name 'Gamma'}|Should -Throw -ExpectedMessage 'ScriptMutationTargetUnknown: Gamma'
         {Select-QuietScriptMutationModules -Config $script:config -Name 'alpha'}|Should -Throw -ExpectedMessage 'ScriptMutationTargetUnknown: alpha'
     }
+
+    It 'leaves out a module whose name differs by case only' {
+        $twins=[pscustomobject]@{Modules=@([pscustomobject]@{Name='Run'},[pscustomobject]@{Name='RUN'})}
+        @((Select-QuietScriptMutationModules -Config $twins -Name 'RUN').Name)|Should -BeExactly @('RUN')
+    }
 }
 
 Describe 'New-QuietScriptMutationRunConfig' {
@@ -175,6 +221,16 @@ Describe 'New-QuietScriptMutationRunConfig' {
         $run.runTimeoutSeconds|Should -Be 3600
         $run.tests['scripts/lib/Alpha.psm1']|Should -Be @('test/scripts/unit/lib/Alpha.Tests.ps1','test/scripts/unit/lib/Shared.Tests.ps1')
     }
+
+    It 'keeps only the equivalents of the selected modules when others declare some' {
+        $root=& $script:newWorkspace
+        $document=& $script:newDocument
+        $document.equivalents['scripts/lib/Alpha.psm1:Get-Alpha:1 -> 2']='The value is overwritten before it is read.'
+        $both=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
+        $run=New-QuietScriptMutationRunConfig -Config $both -Modules @(Select-QuietScriptMutationModules -Config $both -Name 'Beta') -ReportPath 'r.json'
+        @($run.equivalents.Keys)|Should -BeExactly @('scripts/lib/Beta.psm1:Get-Beta:0 -> 1')
+        @($run.Keys)|Should -BeExactly @('mutate','tests','operators','sandboxSubtrees','coveredLinesOnly','thresholds','reportPath','equivalents','workers','runTimeoutSeconds')
+    }
 }
 
 Describe 'Inputs globs' {
@@ -191,6 +247,9 @@ Describe 'Inputs globs' {
         @{Pattern='src/*/test/*/*.psd1';Path='src/Core/test/T/x.psd1';Expected=$true}
         @{Pattern='src/*/test/*/*.psd1';Path='src/Core/test/T/deep/y.psd1';Expected=$false}
         @{Pattern='src/**/y.psd1';Path='src/Core/test/T/deep/y.psd1';Expected=$true}
+        @{Pattern='src/**/y.psd1';Path='src/y.psd1';Expected=$true}
+        @{Pattern='src/**/y.psd1';Path='src/xy.psd1';Expected=$false}
+        @{Pattern='global.json';Path='global.json.bak';Expected=$false}
         @{Pattern='a.b';Path='aXb';Expected=$false}
         @{Pattern='Build/**';Path='build/a.json';Expected=$false}
     ) {
@@ -205,6 +264,24 @@ Describe 'Inputs globs' {
         $files=@(Get-QuietScriptMutationInputFiles -WorkspaceRoot $root -Inputs @('build/**','global.json','missing.json','src/*/test/*/*.psd1'))
         @($files|ForEach-Object {[IO.Path]::GetRelativePath($root,$_).Replace('\','/')}|Sort-Object -CaseSensitive)|Should -Be @('build/a.json','build/deep/b.yaml','global.json','src/Core/test/T/x.psd1')
         @(Get-QuietScriptMutationInputFiles -WorkspaceRoot $root).Count|Should -Be 0
+    }
+
+    It 'walks only the directory before the first wildcard, and none for a plain file' {
+        $script:walked=[Collections.Generic.List[string]]::new()
+        $script:realTree=& $script:module {Get-Command Get-QuietScriptTreeFiles -CommandType Function}
+        $doubles=@{'Get-QuietScriptTreeFiles'={param($Directory)$script:walked.Add($Directory);& $script:realTree -Directory $Directory}}
+        $files=Use-QuietTestFunctionDouble -Module $script:module -Doubles $doubles -Action {
+            @(Get-QuietScriptMutationInputFiles -WorkspaceRoot $root -Inputs @('build/deep/*.yaml','global.json','src/*/test/**'))
+        }
+        @($script:walked)|Should -BeExactly @([IO.Path]::Combine($root,'build','deep'),[IO.Path]::Combine($root,'src'))
+        @($files|ForEach-Object {[IO.Path]::GetRelativePath($root,$_).Replace('\','/')}|Sort-Object -CaseSensitive)|Should -Be @('build/deep/b.yaml','global.json','src/Core/test/T/deep/y.psd1','src/Core/test/T/x.psd1')
+    }
+
+    It 'hashes the sorted patterns, then one line per file with its path and the hash of its bytes' {
+        $line={param([string]$Relative)$Relative+[char]0x1F+(Get-FileHash -LiteralPath ([IO.Path]::Combine($root,$Relative)) -Algorithm SHA256).Hash}
+        $text="build/**`nglobal.json"+[char]0x1E+(& $line 'build/a.json')+"`n"+(& $line 'build/deep/b.yaml')+"`n"+(& $line 'global.json')
+        $expected=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+        Get-QuietScriptMutationInputsFingerprint -WorkspaceRoot $root -Inputs @('global.json','build/**')|Should -BeExactly $expected
     }
 
     It 'fingerprints the paths and bytes of the named files' {

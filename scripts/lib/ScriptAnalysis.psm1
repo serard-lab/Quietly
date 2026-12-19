@@ -25,13 +25,15 @@ function Compare-QuietScriptAnalysisBaseline {
     $new=[Collections.Generic.List[object]]::new();$stale=[Collections.Generic.List[object]]::new();$kept=[Collections.Generic.List[object]]::new();$baselined=0
     foreach($key in @($actual.Keys|Sort-Object -Culture ([cultureinfo]::InvariantCulture) -CaseSensitive)){
         $items=$actual[$key]
-        $allowed=if($expected.ContainsKey($key)){[int]$expected[$key].Count}else{0}
+        # A key outside the baseline has no entry, and the count of none reads as 0.
+        $allowed=[int]$expected[$key].Count
         $baselined+=[Math]::Min($allowed,$items.Count)
         foreach($item in ($items | Select-Object -Skip $allowed)){$new.Add($item)}
     }
     foreach($entry in @($Baseline.Entries)){
         $key=Get-QuietScriptAnalysisFindingKey $entry
-        $count=if($actual.ContainsKey($key)){$actual[$key].Count}else{0}
+        # An entry that no finding matches has no list, and the count of none reads as 0.
+        $count=[int]$actual[$key].Count
         if($count -lt [int]$entry.Count){$stale.Add([pscustomobject][ordered]@{Rule=$entry.Rule;Path=$entry.Path;Function=$entry.Function;ExtentSHA256=$entry.ExtentSHA256;Expected=[int]$entry.Count;Actual=$count})}
         $remaining=[Math]::Min($count,[int]$entry.Count)
         if($remaining -gt 0){$kept.Add([pscustomobject][ordered]@{Rule=$entry.Rule;Path=$entry.Path;Function=$entry.Function;ExtentSHA256=$entry.ExtentSHA256;Count=$remaining})}

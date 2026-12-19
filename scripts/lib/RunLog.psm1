@@ -122,7 +122,7 @@ function Add-RunLogCount {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][Collections.Generic.Dictionary[string, long]]$Counters, [Parameter(Mandatory)][string]$Name, [long]$Amount)
-    [long]$current = 0
+    $current = [long]::new()
     [void]$Counters.TryGetValue($Name, [ref]$current)
     $Counters[$Name] = $current + $Amount
 }
@@ -139,7 +139,7 @@ function Get-RunLogCount {
     [CmdletBinding()]
     [OutputType([long])]
     param([Parameter(Mandatory)][Collections.Generic.Dictionary[string, long]]$Counters, [Parameter(Mandatory)][string]$Name)
-    [long]$current = 0
+    $current = [long]::new()
     [void]$Counters.TryGetValue($Name, [ref]$current)
     $current
 }

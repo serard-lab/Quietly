@@ -12,8 +12,8 @@ Two different contracts live here, and only one of them is configurable:
   because the consumer (`quiet`) decodes strictly and a mismatch must be chosen deliberately, not hard-coded.
 #>
 
+# One strict encoding for both directions: no BOM written, malformed bytes or characters refused.
 $script:Utf8Strict = [Text.UTF8Encoding]::new($false, $true)
-$script:Utf8Writer = [Text.UTF8Encoding]::new($false, $true)
 
 function Read-RunTextFile {
     <#
@@ -47,7 +47,7 @@ function Write-RunTextFile {
     Content; line endings are normalized to LF.
     #>
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-    [void][IO.File]::WriteAllTextAsync($Path, (ConvertTo-RunLf $Text), $script:Utf8Writer).GetAwaiter().GetResult()
+    [void][IO.File]::WriteAllTextAsync($Path, (ConvertTo-RunLf $Text), $script:Utf8Strict).GetAwaiter().GetResult()
 }
 
 function Add-RunTextLine {
@@ -60,7 +60,7 @@ function Add-RunTextLine {
     Line without a terminator; embedded line breaks are normalized to LF.
     #>
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Line)
-    [void][IO.File]::AppendAllTextAsync($Path, ((ConvertTo-RunLf $Line) + "`n"), $script:Utf8Writer).GetAwaiter().GetResult()
+    [void][IO.File]::AppendAllTextAsync($Path, ((ConvertTo-RunLf $Line) + "`n"), $script:Utf8Strict).GetAwaiter().GetResult()
 }
 
 function Resolve-RunConsoleEncoding {
@@ -76,8 +76,8 @@ function Resolve-RunConsoleEncoding {
     switch ($Name) {
         'utf-8' { return [Text.UTF8Encoding]::new($false) }
         'oem' { return [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) }
-        default { throw "RunConsoleEncodingUnknown: '$Name' (expected utf-8 or oem)" }
     }
+    throw "RunConsoleEncodingUnknown: '$Name' (expected utf-8 or oem)"
 }
 
 function Set-RunConsoleEncoding {

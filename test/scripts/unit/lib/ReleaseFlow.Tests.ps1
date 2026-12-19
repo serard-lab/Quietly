@@ -27,6 +27,12 @@ Describe 'Get-QuietReleaseCheckState' {
         @{Label='an expected status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='EXPECTED'})};Expected='Pending'}
         @{Label='a pending status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='PENDING'})};Expected='Pending'}
         @{Label='an errored status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='ERROR'})};Expected='Failure'}
+        @{Label='a status under the name in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context='quietcli required ci';state='SUCCESS'})};Expected='Pending'}
+        @{Label='a status whose type is spelled in another case';Rollup={@([pscustomobject]@{__typename='statuscontext';context=$script:check;state='SUCCESS'})};Expected='Pending'}
+        @{Label='a status pending in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='pending'})};Expected='Failure'}
+        @{Label='a status successful in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='success'})};Expected='Failure'}
+        @{Label='a run completed in another case';Rollup={@(& $script:run $script:check 'completed' 'SUCCESS')};Expected='Pending'}
+        @{Label='a run successful in another case';Rollup={@(& $script:run $script:check 'COMPLETED' 'success')};Expected='Failure'}
     ) {
         Get-QuietReleaseCheckState -Rollup (& $Rollup) -RequiredCheck $script:check|Should -BeExactly $Expected
     }
@@ -41,6 +47,8 @@ Describe 'Get-QuietReleasePullRequestDecision' {
     It 'decides <Expected> for <Label>' -ForEach @(
         @{Label='a closed PR';Arguments=@{State='CLOSED'};Merge=$true;Expected='Fail/ReleasePullRequestClosed'}
         @{Label='a moved head';Arguments=@{Head=('b'*40)};Merge=$true;Expected='Fail/ReleasePullRequestHeadChanged'}
+        @{Label='a head in another case';Arguments=@{Head=('A'*40)};Merge=$true;Expected='Fail/ReleasePullRequestHeadChanged'}
+        @{Label='a merge commit in upper case';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid=('C'*40)}};Merge=$false;Expected='Wait/MergeCommitPending'}
         @{Label='a merge without commit yet';Arguments=@{State='MERGED'};Merge=$false;Expected='Wait/MergeCommitPending'}
         @{Label='a merge with an abbreviated commit';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid='abc'}};Merge=$false;Expected='Wait/MergeCommitPending'}
         @{Label='a merged PR';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid=('c'*40)}};Merge=$false;Expected='Tag/Merged'}
@@ -101,6 +109,7 @@ Describe 'Release flow receipts' {
         $state.UpdatedUtc|Should -Not -BeNullOrEmpty
         @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($receipt)))|Should -HaveCount 1
         [IO.File]::ReadAllText($receipt)|Should -Not -Match "`r"
+        [IO.File]::ReadAllBytes($receipt)[0]|Should -Be 0x7B -Because 'the receipt starts with its opening brace, not with a byte order mark'
         $read=Read-QuietReleaseFlowState -Path $receipt
         $read.Branch|Should -BeExactly 'release/core-1.2.3'
         $read.Phases.Tag|Should -BeExactly 'NotStarted'
@@ -141,6 +150,8 @@ Describe 'Release flow receipts' {
         @{Label='another schema';Change={param($s) $s.SchemaVersion=2};Error='ReleaseResumeReceiptInvalid'}
         @{Label='a non-release branch';Change={param($s) $s.Branch='feature/x'};Error='ReleaseResumeReceiptInvalid'}
         @{Label='a branch with a space';Change={param($s) $s.Branch='release/a b'};Error='ReleaseResumeReceiptInvalid'}
+        @{Label='a release prefix in another case';Change={param($s) $s.Branch='Release/core-1.2.3'};Error='ReleaseResumeReceiptInvalid'}
+        @{Label='a phase state in another case';Change={param($s) $s.Phases.Merge='confirmed'};Error='ReleaseResumeReceiptInvalid: Merge'}
         @{Label='scalar phases';Change={param($s) $s.Phases='done'};Error='ReleaseResumeReceiptInvalid'}
         @{Label='an unknown phase state';Change={param($s) $s.Phases.Merge='Done'};Error='ReleaseResumeReceiptInvalid: Merge'}
         @{Label='a missing phase';Change={param($s) $s.Phases.Remove('Restore')};Error='ReleaseResumeReceiptInvalid: Restore'}
@@ -155,11 +166,17 @@ Describe 'Release flow receipts' {
         {Read-QuietReleaseFlowState -Path $receipt}|Should -Throw
     }
 
-    It 'waits whole seconds' {
+    It 'waits one second at a time' {
+        $script:slices=[Collections.Generic.List[int]]::new()
+        Mock Wait-QuietReleaseSlice -ModuleName ReleaseFlow {$script:slices.Add($Milliseconds)}
+        Wait-QuietReleaseInterval -Seconds 3
+        @($script:slices)|Should -Be @(1000,1000,1000)
+    }
+
+    It 'pauses for the duration it is given' {
         $clock=[Diagnostics.Stopwatch]::StartNew()
-        Wait-QuietReleaseInterval -Seconds 1
-        $clock.ElapsedMilliseconds|Should -BeGreaterOrEqual 900
-        $clock.ElapsedMilliseconds|Should -BeLessThan 1900
+        & $script:releaseFlowModule {Wait-QuietReleaseSlice -Milliseconds 60}
+        $clock.ElapsedMilliseconds|Should -BeGreaterOrEqual 45
     }
 
     It 'rejects a receipt with an invalid UTF-8 sequence inside a value' {
@@ -753,6 +770,7 @@ Describe 'Invoke-QuietReleaseFlow' {
     It 'refuses a release helper result with <Label>' -ForEach @(
         @{Label='another mode';Result=@{Mode='Tag';Committed=$true}}
         @{Label='no commit';Result=@{Mode='Commit';Committed=$false}}
+        @{Label='its mode in another case';Result=@{Mode='commit';Committed=$true}}
     ) {
         $shape=$Result
         Mock Invoke-QuietModuleRelease -ModuleName ReleaseFlow -ParameterFilter {!$NoCommit} {[pscustomobject]@{Mode=$shape.Mode;Committed=$shape.Committed;Releases=@([pscustomobject]@{Tag=$script:tag});Revision=$script:world.Commit}}
@@ -769,8 +787,23 @@ Describe 'Invoke-QuietReleaseFlow' {
         (& $fail).Exception.Message|Should -BeExactly 'ReleaseVersionsDivergedSinceCommit: the committed selection differs from the planned one.'
     }
 
+    It 'refuses a release commit whose tag differs from the plan by case only' {
+        Mock Invoke-QuietModuleRelease -ModuleName ReleaseFlow -ParameterFilter {!$NoCommit} {[pscustomobject]@{Mode='Commit';Committed=$true;Releases=@([pscustomobject]@{Tag=$script:tag.ToUpperInvariant()});Revision=$script:world.Commit}}
+        (& $fail).Exception.Message|Should -BeExactly 'ReleaseVersionsDivergedSinceCommit: the committed selection differs from the planned one.'
+    }
+
+    It 'refuses a module selection together with a resume' {
+        {Invoke-QuietReleaseFlow -WorkspaceRoot $root -Resume 'none.json' -Module Core @callbacks -Confirm:$false}|Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietReleaseFlow'
+    }
+
     It 'refuses a push that the remote does not show' {
         $callbacks.PushBranchCommand={param($Root,$Remote,$Branch) $script:world.Calls.Add("push $Remote $Branch")}
+        (& $fail).Exception.Message|Should -BeExactly 'ReleaseBranchPushNotObserved'
+    }
+
+    It 'refuses a push that the remote shows at the commit in another case' {
+        $script:world.Commit='c'*40
+        $callbacks.PushBranchCommand={param($Root,$Remote,$Branch) $script:world.RemoteBranches[$Branch]=([string]$script:world.Branches[$Branch]).ToUpperInvariant()}
         (& $fail).Exception.Message|Should -BeExactly 'ReleaseBranchPushNotObserved'
     }
 
@@ -786,7 +819,7 @@ Describe 'Invoke-QuietReleaseFlow' {
     }
 
     It 'adopts an existing pull request for the branch and ignores other heads' {
-        $callbacks.GitHubCommand={param([string[]]$Arguments) if($Arguments[1] -ceq 'list'){$branch=$Arguments[[Array]::IndexOf($Arguments,'--head')+1];return ConvertTo-Json -InputObject @(@{number=12;headRefName=$branch;url=$url},@{number=13;headRefName='release/other';url='u13'})};& $github $Arguments}
+        $callbacks.GitHubCommand={param([string[]]$Arguments) if($Arguments[1] -ceq 'list'){$branch=$Arguments[[Array]::IndexOf($Arguments,'--head')+1];return ConvertTo-Json -InputObject @(@{number=12;headRefName=$branch;url=$url},@{number=13;headRefName='release/other';url='u13'},@{number=14;headRefName=$branch.ToUpperInvariant();url='u14'})};& $github $Arguments}
         $result=Invoke-QuietReleaseFlow @start @callbacks -Merge
         $result.PullRequest.Number|Should -Be 12
         $result.PullRequest.Url|Should -BeExactly $url
@@ -814,6 +847,7 @@ Describe 'Invoke-QuietReleaseFlow' {
 
     It 'refuses created tags on <Label>' -ForEach @(
         @{Label='another commit';Change={$script:world.TagCommit=& $script:sha '8'}}
+        @{Label='the merge commit in another case';Change={$script:world.Merge='d'*40;$script:world.TagCommit='D'*40}}
     ) {
         & $Change
         (& $fail @{Merge=$true}).Exception.Message|Should -BeExactly 'ReleaseVersionsDivergedSinceCommit: the created tags differ from the planned ones.'
@@ -848,6 +882,36 @@ Describe 'Invoke-QuietReleaseFlow' {
         (& $fail @{Merge=$true}).Exception.Message|Should -BeExactly 'ReleaseVersionsDivergedSinceCommit: existing local tags designate another commit.'
     }
 
+    It 'refuses reused local tags on the merge commit in another case' {
+        $script:world.Merge='d'*40
+        Mock Push-QuietReleaseTags -ModuleName ReleaseFlow {[pscustomobject]@{Revision=([string]$script:world.Head).ToUpperInvariant();Pushed=$true}}
+        $script:world.LocalTags=@($script:tag)
+        (& $fail @{Merge=$true}).Exception.Message|Should -BeExactly 'ReleaseVersionsDivergedSinceCommit: existing local tags designate another commit.'
+    }
+
+    It 'creates the tags when only <Label> holds the planned tag in another case' -ForEach @(
+        @{Label='the local repository';Change={$script:world.LocalTags=@($script:tag.ToUpperInvariant())}}
+        @{Label='the remote';Change={$script:world.RemoteTags[$script:tag.ToUpperInvariant()]=& $script:sha '7'}}
+    ) {
+        & $Change
+        (Invoke-QuietReleaseFlow @start @callbacks -Merge).Completed|Should -BeTrue
+        Should -Invoke Invoke-QuietModuleRelease -ModuleName ReleaseFlow -Exactly 1 -ParameterFilter {$NoCommit}
+        Should -Invoke Push-QuietReleaseTags -ModuleName ReleaseFlow -Exactly 0
+    }
+
+    It 'delivers local tags while the remote holds the planned tag in another case only' {
+        $script:world.LocalTags=@($script:tag);$script:world.RemoteTags[$script:tag.ToUpperInvariant()]=& $script:sha '7'
+        (Invoke-QuietReleaseFlow @start @callbacks -Merge).Completed|Should -BeTrue
+        Should -Invoke Push-QuietReleaseTags -ModuleName ReleaseFlow -Exactly 1
+        Should -Invoke Invoke-QuietModuleRelease -ModuleName ReleaseFlow -Exactly 0 -ParameterFilter {$NoCommit}
+    }
+
+    It 'restores an original branch named head by its name' {
+        $script:world.Current='head';$script:world.Branches['head']=$original
+        (Invoke-QuietReleaseFlow @start @callbacks -Merge).Completed|Should -BeTrue
+        $script:world.Switches[-1]|Should -BeExactly 'switch head'
+    }
+
     Context 'resume' {
         It 'refuses another checkout' {
             $script:world.Check='FAILURE'
@@ -879,6 +943,88 @@ Describe 'Invoke-QuietReleaseFlow' {
             }else{
                 {Invoke-QuietReleaseFlow -WorkspaceRoot $other -Resume $receipt @callbacks -PollSeconds 0 -Confirm:$false}|Should -Throw -ExpectedMessage 'ReleaseResumeWorkspaceMismatch'
             }
+        }
+
+        It 'compares the checkout by the path rule of the platform it sees (<Platform>)' -ForEach @(
+            @{Platform='Windows';Accepted=$true}
+            @{Platform='Linux';Accepted=$false}
+        ) {
+            $script:world.Check='FAILURE'
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $other=$root.ToUpperInvariant()
+            $preview={Invoke-QuietReleaseFlow -WorkspaceRoot $other -Resume $receipt @callbacks -WhatIf}
+            Invoke-QuietTestAsPlatform -Module (Get-Module ReleaseFlow) -Platform $Platform -ScriptBlock {
+                if($Accepted){(& $preview).Branch|Should -BeLike 'release/core-1.2.3-*'}else{$preview|Should -Throw -ExpectedMessage 'ReleaseResumeWorkspaceMismatch'}
+            }
+        }
+
+        It 'leaves a confirmed restore alone while it reconciles an earlier phase' {
+            $script:world.Check='FAILURE'
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $script:world.Check='SUCCESS'
+            & $edit $receipt {param($s) $s.Phases.Merge='Unknown';$s.Phases.Restore='Confirmed'}
+            $script:world.Switches.Clear()
+            (& $resume $receipt @{Merge=$true}).Completed|Should -BeTrue
+            @($script:world.Switches)|Should -Be @("switch --detach $merge")
+        }
+
+        It 'refuses a Prepare branch at its base in another case' {
+            $script:world.Base='a'*40
+            $script:world.Fail['switch']=@{When='After';Error='switch reset'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $script:world.Branches[(Read-QuietReleaseFlowState -Path $receipt).Branch]='A'*40
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Prepare'
+        }
+
+        It 'refuses a Commit branch at its base in another case' {
+            $script:world.Base='a'*40
+            $script:world.Fail['commit']=@{When='Before';Error='commit interrupted'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $script:world.Branches[(Read-QuietReleaseFlowState -Path $receipt).Branch]='A'*40
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Commit'
+        }
+
+        It 'refuses a made Commit whose parent is the base in another case' {
+            $script:world.Base='a'*40
+            $script:world.Fail['commit']=@{When='After';Error='commit interrupted'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $script:world.Base='A'*40
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Commit'
+        }
+
+        It 'refuses a release branch at its base in another case before its commit' {
+            $script:world.Base='a'*40
+            $script:world.Fail['commit']=@{When='Before';Error='commit interrupted'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            & $edit $receipt {param($s) $s.Phases.Commit='NotStarted'}
+            $script:world.Branches[(Read-QuietReleaseFlowState -Path $receipt).Branch]='A'*40
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: release branch moved before its commit'
+        }
+
+        It 'switches to the release branch from its name in another case' {
+            $script:world.Fail['commit']=@{When='Before';Error='commit interrupted'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $branch=(Read-QuietReleaseFlowState -Path $receipt).Branch
+            $script:world.Current=$branch.ToUpperInvariant()
+            $script:world.Switches.Clear()
+            (& $resume $receipt @{Merge=$true}).Completed|Should -BeTrue
+            $script:world.Switches[0]|Should -BeExactly "switch $branch"
+        }
+
+        It 'refuses a remote branch at the commit in another case' {
+            $script:world.Commit='c'*40
+            $script:world.Fail['push']=@{When='After';Error='connection reset'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $script:world.RemoteBranches[(Read-QuietReleaseFlowState -Path $receipt).Branch]='C'*40
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Push'
+        }
+
+        It 'refuses remote tags on the merge commit in another case' {
+            $script:world.Merge='d'*40
+            $script:world.Fail['tags']=@{When='After';Error='tag push reset'}
+            $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
+            $script:world.RemoteTags[$script:tag]='D'*40
+            {& $resume $receipt}|Should -Throw -ExpectedMessage 'ReleaseResumeStateConflict: Tag'
         }
 
         It 'resumes after an opened pull request without reading the template again' {
@@ -990,7 +1136,10 @@ Describe 'Invoke-QuietReleaseFlow' {
             @{Label='differ';Targets=@(@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='9.9.9'})}
             @{Label='are absent';Targets=@()}
             @{Label='are duplicated';Targets=@(@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3'},@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3'})}
+            @{Label='belong to the module named in another case';Targets=@(@{Module='FRENCHEXDEV2.QUIETCLI.CORE.POSH';Version='1.2.3'})}
+            @{Label='differ by case only';Selected='1.2.3-preview.1';Targets=@(@{Module='FrenchExDev2.QuietCli.Core.PoSh';Version='1.2.3-PREVIEW.1'})}
         ) {
+            if($Selected){$script:selection[0].Version=$Selected}
             $script:world.Fail['commit']=@{When='After';Error='commit interrupted'}
             $receipt=(& $fail @{Merge=$true}).Exception.Data['ReleaseFlowReceipt']
             $script:targets=@($Targets|ForEach-Object {[pscustomobject]$_})
@@ -1175,6 +1324,18 @@ Describe 'Stop-QuietReleaseFlowRun' {
         & $invokeStop
         @($stopGit.Calls|Where-Object {$_ -like 'switch*'}).Count|Should -Be 0
         $stopMessages[-1]|Should -BeLike '*original branch restored=True.*'
+    }
+
+    It 'switches back from the original branch name in another case' {
+        $stopGit.Current='FEATURE/WORK'
+        & $invokeStop
+        $stopGit.Calls[-1]|Should -BeExactly 'switch feature/work'
+    }
+
+    It 'restores an original branch named head by its name' {
+        $stopState.OriginalBranch='head'
+        & $invokeStop
+        $stopGit.Calls[-1]|Should -BeExactly 'switch head'
     }
 
     It 'restores a detached original checkout by revision' {

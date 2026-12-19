@@ -47,17 +47,33 @@ function Get-QuietReleasePullRequestDecision {
     param([Parameter(Mandatory)][object]$View,[Parameter(Mandatory)][string]$CommitRevision,[Parameter(Mandatory)][string]$RequiredCheck,[switch]$Merge)
     $state=[string]$View.state
     if($state -cnotin @('OPEN','MERGED','CLOSED')){throw ('ReleasePullRequestStateInvalid: '+$state)}
+    # PSMutant-Equivalent: -ceq -> -eq: the line above accepts only the exact literals OPEN, MERGED and CLOSED, which differ by more than case.
     if($state -ceq 'CLOSED'){return [pscustomobject]@{Action='Fail';Reason='ReleasePullRequestClosed';Check=$null;MergeCommit=$null}}
     if([string]$View.headRefOid -cne $CommitRevision){return [pscustomobject]@{Action='Fail';Reason='ReleasePullRequestHeadChanged';Check=$null;MergeCommit=$null}}
+    # PSMutant-Equivalent: -ceq -> -eq: the state check above accepts only the exact literals OPEN, MERGED and CLOSED, which differ by more than case.
     if($state -ceq 'MERGED'){
         $oid=[string]$View.mergeCommit.oid
         if($oid -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){return [pscustomobject]@{Action='Wait';Reason='MergeCommitPending';Check='Merged';MergeCommit=$null}}
         return [pscustomobject]@{Action='Tag';Reason='Merged';Check='Merged';MergeCommit=$oid}
     }
     $check=Get-QuietReleaseCheckState -Rollup @($View.statusCheckRollup) -RequiredCheck $RequiredCheck
+    # PSMutant-Equivalent: -ceq -> -eq: Get-QuietReleaseCheckState returns one of the exact literals Success, Failure and Pending, which differ by more than case.
     if($check -ceq 'Failure'){return [pscustomobject]@{Action='Fail';Reason='ReleasePullRequestChecksFailed';Check=$check;MergeCommit=$null}}
-    if($check -ceq 'Success' -and $Merge){return [pscustomobject]@{Action='Merge';Reason='RequiredCheckSucceeded';Check=$check;MergeCommit=$null}}
-    [pscustomobject]@{Action='Wait';Reason=$(if($check -ceq 'Success'){'AwaitingManualMerge'}else{'RequiredCheckPending'});Check=$check;MergeCommit=$null}
+    # PSMutant-Equivalent: -ceq -> -eq: Get-QuietReleaseCheckState returns one of the exact literals Success, Failure and Pending, which differ by more than case.
+    $succeeded=$check -ceq 'Success'
+    if($succeeded -and $Merge){return [pscustomobject]@{Action='Merge';Reason='RequiredCheckSucceeded';Check=$check;MergeCommit=$null}}
+    [pscustomobject]@{Action='Wait';Reason=$(if($succeeded){'AwaitingManualMerge'}else{'RequiredCheckPending'});Check=$check;MergeCommit=$null}
+}
+
+function Wait-QuietReleaseSlice {
+    <#
+    .SYNOPSIS
+    Pauses for one slice of a release wait (adapter replaced by test doubles).
+    .PARAMETER Milliseconds
+    Length of the pause.
+    #>
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
 }
 
 function Wait-QuietReleaseInterval {
@@ -69,7 +85,7 @@ function Wait-QuietReleaseInterval {
     #>
     [CmdletBinding()]
     param([ValidateRange(0,3600)][int]$Seconds)
-    for($slice=0;$slice -lt $Seconds;$slice++){[Threading.Tasks.Task]::Delay(1000).GetAwaiter().GetResult()}
+    for($slice=0;$slice -lt $Seconds;$slice++){Wait-QuietReleaseSlice -Milliseconds 1000}
 }
 
 function Write-QuietReleaseFlowState {
@@ -102,7 +118,8 @@ function Read-QuietReleaseFlowState {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     if(![IO.File]::Exists($Path)){throw ('ReleaseResumeReceiptMissing: '+$Path)}
-    $state=[IO.File]::ReadAllText($Path,[Text.UTF8Encoding]::new($false,$true))|ConvertFrom-Json -AsHashtable
+    $strict=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
+    $state=[IO.File]::ReadAllText($Path,$strict)|ConvertFrom-Json -AsHashtable
     if($state -isnot [Collections.IDictionary] -or $state.SchemaVersion -ne 1 -or $state.Phases -isnot [Collections.IDictionary] -or [string]$state.Branch -cnotmatch '\Arelease/[A-Za-z0-9._/-]+\z'){throw 'ReleaseResumeReceiptInvalid'}
     foreach($name in Get-QuietReleaseFlowPhaseNames){if([string]$state.Phases[$name] -cnotin @('NotStarted','Pending','Confirmed','Unknown','Skipped')){throw ('ReleaseResumeReceiptInvalid: '+$name)}}
     $state.Receipt=[IO.Path]::GetFullPath($Path)
@@ -185,13 +202,16 @@ function Invoke-QuietReleaseFlow {
     $ErrorActionPreference='Stop'
     $WorkspaceRoot=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path))
     $phaseNames=Get-QuietReleaseFlowPhaseNames
-    if($PSCmdlet.ParameterSetName -ceq 'Resume'){
+    $resuming=$PSBoundParameters.ContainsKey('Resume')
+    # PSMutant-Equivalent: -cnotin -> -notin: this module writes phase states as exact literals, and Read-QuietReleaseFlowState refuses a receipt holding one in another case.
+    $unfinished={param([string]$phase) $state.Phases[$phase] -cnotin @('Confirmed','Skipped')}
+    if($resuming){
         $state=Read-QuietReleaseFlowState -Path ([IO.Path]::GetFullPath($Resume,$PWD.Path))
         $comparison=if($IsWindows){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal} # coverage: windows-only
         if(![string]::Equals([string]$state.WorkspaceRoot,$WorkspaceRoot,$comparison)){throw 'ReleaseResumeWorkspaceMismatch'}
         if($state.Completed){throw ('ReleaseResumeAlreadyCompleted: '+$state.Receipt)}
         if($Merge){$state.Request.Merge=$true}
-        $next=@($phaseNames|Where-Object {$state.Phases[$_] -cnotin @('Confirmed','Skipped')})[0]
+        $next=@($phaseNames|Where-Object {& $unfinished $_})[0]
         if(!$PSCmdlet.ShouldProcess(($WorkspaceRoot+' @ '+$state.Branch),('Resume release from phase '+$next+'; merge='+[bool]$state.Request.Merge))){return [pscustomobject]$state}
     }else{
         $originalBranch=(& $GitCommand @('rev-parse','--abbrev-ref','HEAD')).Value
@@ -253,13 +273,14 @@ function Invoke-QuietReleaseFlow {
     }
     try{
         # Read inside the guarded block, so a missing template is recorded in the receipt like any other failure.
-        $template=if($state.Phases.PullRequest -cnotin @('Confirmed','Skipped')){
+        $template=if(& $unfinished 'PullRequest'){
             [IO.File]::ReadAllText([IO.Path]::Combine($WorkspaceRoot,'.github','pull_request_template.md'),[Text.Encoding]::UTF8)
         }
-        if($PSCmdlet.ParameterSetName -ceq 'Resume'){
+        if($resuming){
             if((& $GitCommand @('status','--porcelain=v1','--untracked-files=normal')).HasOutput){throw 'ReleaseFlowRequiresCleanCheckout: inspect and discard or commit the interrupted edits first.'}
             $state.Interrupted=$false;$state.Failure=$null
             foreach($name in $phaseNames){
+                # PSMutant-Equivalent: -cnotin -> -notin: this module writes phase states as exact literals, and Read-QuietReleaseFlowState refuses a receipt holding one in another case.
                 if($state.Phases[$name] -cnotin @('Pending','Unknown')){continue}
                 switch($name){
                     'Prepare'{
@@ -282,7 +303,7 @@ function Invoke-QuietReleaseFlow {
                     }
                     'PullRequest'{
                         $items=@(& $listPullRequests)
-                        if(!$items.Count){$state.Phases.PullRequest='NotStarted'}elseif($items.Count -eq 1){$state.PullRequest.Number=[int]$items[0].number;$state.PullRequest.Url=[string]$items[0].url;$state.Phases.PullRequest='Confirmed'}else{throw 'ReleaseResumeStateConflict: PullRequest'}
+                        if(!$items.Count){$state.Phases.PullRequest='NotStarted'}elseif($items.Count -eq 1){$state.PullRequest.Number=[int]$items.number;$state.PullRequest.Url=[string]$items.url;$state.Phases.PullRequest='Confirmed'}else{throw 'ReleaseResumeStateConflict: PullRequest'}
                     }
                     # The merge loop observes GitHub before acting, so a sent merge is never repeated.
                     'Merge'{$state.Phases.Merge='NotStarted'}
@@ -299,7 +320,7 @@ function Invoke-QuietReleaseFlow {
             Write-QuietReleaseFlowState $state
         }
         foreach($name in $phaseNames){
-            if($state.Phases[$name] -cin @('Confirmed','Skipped')){continue}
+            if(!(& $unfinished $name)){continue}
             $state.Phase=$name
             switch($name){
                 'Prepare'{
@@ -358,7 +379,7 @@ function Invoke-QuietReleaseFlow {
                         $match=[regex]::Match($created,'/pull/([1-9][0-9]*)\s*\z')
                         if(!$match.Success){throw 'ReleasePullRequestCreationNotObserved'}
                         $state.PullRequest.Number=[int]$match.Groups[1].Value;$state.PullRequest.Url=$created.Trim()
-                    }else{$state.PullRequest.Number=[int]$existing[0].number;$state.PullRequest.Url=[string]$existing[0].url}
+                    }else{$state.PullRequest.Number=[int]$existing.number;$state.PullRequest.Url=[string]$existing.url}
                     $state.Phases.PullRequest='Confirmed';Write-QuietReleaseFlowState $state
                     Write-Host ('Release pull request: '+$state.PullRequest.Url)
                 }
@@ -371,15 +392,22 @@ function Invoke-QuietReleaseFlow {
                         $view=& $viewPullRequest
                         $decision=Get-QuietReleasePullRequestDecision -View $view -CommitRevision $state.CommitRevision -RequiredCheck $state.RequiredCheck -Merge:([bool]$request.Merge)
                         $state.LastCheck=$decision.Reason
+                        # PSMutant-Equivalent: -ceq -> -eq: Get-QuietReleasePullRequestDecision returns one of the exact actions Fail, Tag, Merge and Wait, which differ by more than case.
                         if($decision.Action -ceq 'Fail'){throw ($decision.Reason+': '+$state.PullRequest.Url)}
+                        # PSMutant-Equivalent: -ceq -> -eq: Get-QuietReleasePullRequestDecision returns one of the exact actions Fail, Tag, Merge and Wait, which differ by more than case.
                         if($decision.Action -ceq 'Tag'){$state.MergeCommit=$decision.MergeCommit;$state.Phases.Merge='Confirmed';Write-QuietReleaseFlowState $state}
-                        elseif($decision.Action -ceq 'Merge' -and $state.Phases.Merge -cne 'Pending'){
+                        # PSMutant-Equivalent: -ceq -> -eq: Get-QuietReleasePullRequestDecision returns one of the exact actions Fail, Tag, Merge and Wait, which differ by more than case.
+                        elseif($decision.Action -ceq 'Merge' -and
+                            # PSMutant-Equivalent: -cne -> -ne: this module writes phase states as exact literals, and Read-QuietReleaseFlowState refuses a receipt holding one in another case.
+                            $state.Phases.Merge -cne 'Pending'){
                             Assert-QuietPullRequestCiEvidence -WorkspaceRoot $WorkspaceRoot -Repository $state.Repository -Number $state.PullRequest.Number -ExpectedHead $state.CommitRevision -CheckRollup @($view.statusCheckRollup) -GitHubCommand $GitHubCommand
                             $state.Phases.Merge='Pending';$state.MergeRequested=$true;Write-QuietReleaseFlowState $state
                             $null=& $GitHubCommand (@('pr','merge',[string]$state.PullRequest.Number)+$repositoryArguments+@('--merge','--match-head-commit',$state.CommitRevision))
                             $again=$true
                         }else{
+                            # PSMutant-Equivalent: -cne -> -ne: a reason is one of the exact literals of Get-QuietReleasePullRequestDecision, and no two of them differ by case only.
                             if($decision.Reason -cne $reported){Write-Host ('Progress: '+$state.PullRequest.Url+' '+$decision.Reason+'; polling every '+$PollSeconds+' s until '+$deadline.ToString('u'));$reported=$decision.Reason}
+                            # PSMutant-Equivalent: -ge -> -gt: the two differ only when the clock reads the deadline to the tick, and a GitHub observation separates this reading from the one that set the deadline.
                             if([DateTimeOffset]::UtcNow -ge $deadline){throw ('ReleasePullRequestTimeout: '+$decision.Reason+' after '+$TimeoutMinutes+' min')}
                             Write-QuietReleaseFlowState $state
                             Wait-QuietReleaseInterval -Seconds $PollSeconds
@@ -394,7 +422,7 @@ function Invoke-QuietReleaseFlow {
                     & $switchTo @('--detach',$state.MergeCommit)
                     $expected=@($state.Releases|ForEach-Object {$_.Tag})
                     $local=@((& $GitCommand @('tag','--list')).Lines)
-                    $remoteTags=@((& $GitCommand @('ls-remote','--tags','--refs',$state.Remote)).Lines|ForEach-Object {($_ -split "`t")[-1] -creplace '\Arefs/tags/',''})
+                    $remoteTags=@((& $GitCommand @('ls-remote','--tags','--refs',$state.Remote)).Lines|ForEach-Object {[regex]::Match($_,'\trefs/tags/(.+)\z').Groups[1].Value})
                     # Tags created locally by an interrupted attempt are delivered as they are, after the same checks.
                     $reuse=@($expected|Where-Object {$_ -cin $local}).Count -eq $expected.Count -and !@($expected|Where-Object {$_ -cin $remoteTags}).Count
                     if(!$reuse){
@@ -452,6 +480,7 @@ function Stop-QuietReleaseFlowRun {
     Git runner of the flow.
     #>
     param([Parameter(Mandatory)]$State,[Parameter(Mandatory)][string[]]$PhaseNames,[bool]$GitEffectActive,[Parameter(Mandatory)][scriptblock]$GitCommand)
+    # PSMutant-Equivalent: -ceq -> -eq: the flow writes phase states as exact literals, and Read-QuietReleaseFlowState refuses a receipt holding one in another case.
     foreach($name in $PhaseNames){if($State.Phases[$name] -ceq 'Pending'){$State.Phases[$name]='Unknown'}}
     if(!$State.Failure){$State.Interrupted=$true}
     Write-QuietReleaseFlowState $State

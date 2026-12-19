@@ -14,6 +14,18 @@ Describe 'New-QuietSqliteDocumentationAdapter' {
             New-QuietSqliteDocumentationAdapter -Source $adapterSource -AdapterNamespace $adapterNamespace
         } $source $namespace
         $adapter.FullName | Should -BeExactly "$namespace.Database"
+        $adapter.Assembly.GetName().Name | Should -Match '\AQuietCliDocumentationAdapter_[0-9a-f]{32}\z'
+    }
+
+    It 'reports every compiler error on its own line' {
+        $namespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
+        $source = 'namespace FrenchExDev2.QuietCli.Storage { public sealed class Database { int first = "a"; int second = "b"; } }'
+        {
+            & $script:sqliteDocumentationModule {
+                param($adapterSource, $adapterNamespace)
+                New-QuietSqliteDocumentationAdapter -Source $adapterSource -AdapterNamespace $adapterNamespace
+            } $source $namespace
+        } | Should -Throw -ExpectedMessage ('SqliteDocumentationAdapterCompilationFailed:*error CS0029*' + [Environment]::NewLine + '*error CS0029*')
     }
 
     It 'reports compiler diagnostics when the C# source is invalid' {
@@ -73,6 +85,12 @@ class Store {
         )
         ($actual.ForEach({ "$($_.Line)|$($_.Kind)|$($_.Sql)" }) -join "`n") | Should -BeExactly ($expected -join "`n")
         ($actual.Path | Select-Object -Unique) | Should -BeExactly $path
+    }
+
+    It 'reads a clause appended to sql only, in that exact case' {
+        $source = 'class C { void M() { string sql = "SELECT 1"; string SQL = ""; string Sql = ""; sql += " LIMIT 1"; SQL += " LIMIT 2"; Sql += " LIMIT 3"; } }'
+        $actual = @(Get-QuietSqliteSourceStatement -Source $source -Path 'Case.cs')
+        ($actual.ForEach({ "$($_.Kind)|$($_.Sql)" }) -join "`n") | Should -BeExactly "Statement|SELECT 1`nAppended clause| LIMIT 1"
     }
 
     It 'extracts a literal unchanged and ignores keyword decoys across reproducible inputs' {
@@ -136,6 +154,19 @@ CREATE TABLE "étrange ?)"""(
         $database.Calls[1].Arguments[0] | Should -BeExactly 'étrange ?)"'
         $database.Calls[2].Arguments[0] | Should -BeExactly 'étrange ?)"'
         $database.Calls[3].Arguments[0] | Should -BeExactly 'étrange ?)"'
+    }
+}
+
+Describe 'Get-QuietSqliteCheckConstraint' {
+    It 'reads <Case>' -ForEach @(
+        @{ Case = 'a clause that opens the text'; Sql = 'CHECK (a > 0)'; Expected = 'CHECK (a > 0)' }
+        @{ Case = 'a clause written in lowercase'; Sql = 'CREATE TABLE t(a, check (a > (0)))'; Expected = 'check (a > (0))' }
+        @{ Case = 'nothing from a CHECK keyword that closes the text, whatever opens it'; Sql = '(a) CHECK'; Expected = '' }
+        @{ Case = 'nothing from a single word'; Sql = 'CHECK'; Expected = '' }
+        @{ Case = 'nothing from an empty text'; Sql = ''; Expected = '' }
+    ) {
+        $checks = @(& $script:sqliteDocumentationModule { param($Text) Get-QuietSqliteCheckConstraint -Sql $Text } $Sql)
+        ($checks -join '|') | Should -BeExactly $Expected
     }
 }
 
@@ -279,21 +310,79 @@ Describe 'Export-QuietSqliteDocumentation' {
     It 'refuses <Case>' -ForEach @(
         @{ Case = 'a destination that is not Markdown'; Output = 'report.txt'; Expected = 'SqliteDocumentationOutputInvalid*' }
         @{ Case = 'a destination in a missing directory'; Output = 'missing/report.md'; Expected = 'SqliteDocumentationOutputDirectoryMissing*' }
+        @{ Case = 'a Markdown destination with an uppercase extension, in a missing directory'; Output = 'missing/REPORT.MD'; Expected = 'SqliteDocumentationOutputDirectoryMissing*' }
     ) {
         { Export-QuietSqliteDocumentation -WorkspaceRoot $TestDrive -OutputPath ([IO.Path]::Combine($TestDrive, $Output)) -Confirm:$false } | Should -Throw -ExpectedMessage $Expected
+    }
+
+    It 'refuses the database itself as destination, whatever the case of its path' {
+        $target = [IO.Path]::Combine($TestDrive, 'same.md')
+        { Export-QuietSqliteDocumentation -WorkspaceRoot $TestDrive -OutputPath $target -DatabasePath ([IO.Path]::Combine($TestDrive, 'SAME.MD')) -Confirm:$false } |
+            Should -Throw -ExpectedMessage 'SqliteDocumentationOutputInvalid*'
+    }
+
+    It 'names the report and the operation it previews' {
+        $target = [IO.Path]::Combine($TestDrive, 'named-preview.md')
+        $transcript = [IO.Path]::Combine($TestDrive, 'whatif-' + [guid]::NewGuid().ToString('N') + '.txt')
+        $null = Start-Transcript -LiteralPath $transcript
+        try { Export-QuietSqliteDocumentation -WorkspaceRoot $TestDrive -OutputPath $target -WhatIf } finally { $null = Stop-Transcript }
+        [IO.File]::ReadAllText($transcript) | Should -Match ([regex]::Escape("`"Write SQLite schema and source queries`" on target `"$target`""))
+    }
+
+    It 'stops at a failed step instead of going on to the next one' {
+        $target = [IO.Path]::Combine($TestDrive, 'stopped.md')
+        {
+            Use-QuietTestNonTerminatingError -Module $script:sqliteDocumentationModule -Command 'Resolve-QuietWorkspacePath' -Action {
+                & $script:sqliteDocumentationModule { param($Root, $Target) Export-QuietSqliteDocumentation -WorkspaceRoot $Root -OutputPath $Target -Confirm:$false } (Get-QuietTestWorkspaceRoot) $target
+            }
+        } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        [IO.File]::Exists($target) | Should -BeFalse
+    }
+
+    It 'creates its scratch directory under the temporary folder, with its own prefix' {
+        $scratch = & $script:sqliteDocumentationModule { New-QuietSqliteScratchDirectory }
+        try {
+            $scratch | Should -BeOfType ([IO.DirectoryInfo])
+            $scratch.Exists | Should -BeTrue
+            $scratch.Name | Should -BeLike 'quietcli-sqlite-docs-?*'
+            $scratch.Parent.FullName.TrimEnd('\', '/') | Should -BeExactly ([IO.Path]::GetTempPath().TrimEnd('\', '/'))
+        }
+        finally { $scratch.Delete() }
     }
 
     It 'documents the source schema and leaves an identical report untouched' {
         $directory = [IO.Path]::Combine($TestDrive, 'source-' + [guid]::NewGuid().ToString('N'))
         $null = [IO.Directory]::CreateDirectory($directory)
         $target = [IO.Path]::Combine($directory, 'schema.md')
+        # The scratch directory is a known one, and the listing of the sources goes through to the real command.
+        $script:scratchPath = [IO.Path]::Combine($TestDrive, 'scratch-' + [guid]::NewGuid().ToString('N'))
+        Mock New-QuietSqliteScratchDirectory -ModuleName SqliteDocumentation { [IO.Directory]::CreateDirectory($script:scratchPath) }
+        Mock Get-ChildItem -ModuleName SqliteDocumentation { Microsoft.PowerShell.Management\Get-ChildItem -LiteralPath $LiteralPath -Recurse:$Recurse -File:$File -Filter $Filter }
         $first = Export-QuietSqliteDocumentation -WorkspaceRoot (Get-QuietTestWorkspaceRoot) -OutputPath $target -Confirm:$false
         $first.Changed | Should -BeTrue
         $first.Tables | Should -Be 2
         $first.Statements | Should -BeGreaterThan 0
-        [IO.File]::ReadAllText($target) | Should -Match 'CREATE TABLE quiet2_events'
+        Should -Invoke Get-ChildItem -ModuleName SqliteDocumentation -Times 1 -Exactly -ParameterFilter { $Filter -ceq '*.cs' -and $Recurse -and $File }
+        Should -Invoke New-QuietSqliteScratchDirectory -ModuleName SqliteDocumentation -Times 1 -Exactly
+        [IO.Directory]::Exists($script:scratchPath) | Should -BeFalse -Because 'the disposable database is removed with its directory'
+        $report = [IO.File]::ReadAllText($target)
+        $report | Should -Match 'CREATE TABLE quiet2_events'
+        $report | Should -Match '\]\((?:[^)\s]*/)?CREDITS\.md\)' -Because 'the credits link targets the CREDITS.md of the checkout'
+        [IO.File]::ReadAllBytes($target)[0] | Should -Be 0x23 -Because 'the report starts with its title, without a byte order mark'
+        $stamp = [datetime]::new(2020, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
+        [IO.File]::SetLastWriteTimeUtc($target, $stamp)
         (Export-QuietSqliteDocumentation -WorkspaceRoot (Get-QuietTestWorkspaceRoot) -OutputPath $target -Confirm:$false).Changed | Should -BeFalse
+        [IO.File]::GetLastWriteTimeUtc($target) | Should -Be $stamp -Because 'an identical report is not written again'
         @([IO.Directory]::GetFiles($directory)) | Should -Be @($target) -Because 'the temporary report is always removed'
+        # A report that differs only by case is replaced.
+        [IO.File]::WriteAllText($target, $report.ToUpperInvariant())
+        (Export-QuietSqliteDocumentation -WorkspaceRoot (Get-QuietTestWorkspaceRoot) -OutputPath $target -Confirm:$false).Changed | Should -BeTrue
+        [IO.File]::ReadAllText($target) | Should -BeExactly $report
+        @([IO.Directory]::GetFiles($directory)) | Should -Be @($target)
+        # A report that is not UTF-8 is not compared as if it were.
+        [IO.File]::WriteAllBytes($target, [byte[]]@(0x23, 0xFF, 0xFE))
+        { Export-QuietSqliteDocumentation -WorkspaceRoot (Get-QuietTestWorkspaceRoot) -OutputPath $target -Confirm:$false } | Should -Throw
+        [IO.File]::ReadAllBytes($target) | Should -Be @(0x23, 0xFF, 0xFE)
     }
 
     It 'documents an existing database opened read-only' {

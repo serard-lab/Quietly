@@ -58,6 +58,22 @@ Describe 'Get-QuietPeMachine' {
         { Get-QuietPeMachine -Path $path } | Should -Throw -ExpectedMessage 'InvalidPeHeader'
     }
 
+    It 'rejects a 63-byte file that starts with the DOS MZ signature' {
+        $path=[IO.Path]::Combine($TestDrive,'short-mz.exe')
+        $bytes=[byte[]]::new(63)
+        $bytes[0]=0x4d;$bytes[1]=0x5a
+        [IO.File]::WriteAllBytes($path,$bytes)
+
+        { Get-QuietPeMachine -Path $path } | Should -Throw -ExpectedMessage 'InvalidPeHeader'
+    }
+
+    It 'rejects a PE offset that leaves one byte less than the signature and machine field' {
+        $path=[IO.Path]::Combine($TestDrive,'edge-bad-offset.exe')
+        New-TestPeImage -Path $path -PeOffset 0x7b | Out-Null
+
+        { Get-QuietPeMachine -Path $path } | Should -Throw -ExpectedMessage 'InvalidPeOffset'
+    }
+
     It 'rejects a file without the DOS MZ signature' {
         $path=[IO.Path]::Combine($TestDrive,'not-mz.exe')
         $bytes=[byte[]]::new(0x80)
@@ -125,11 +141,26 @@ Describe 'Get-QuietElfHeader' {
         $plain.HasInterpreter | Should -BeFalse
     }
 
+    It 'finds a PT_INTERP segment in the first program header' {
+        $path = New-TestElfImage ([IO.Path]::Combine($TestDrive,'interp-first.elf')) -SegmentTypes @(3,1)
+        (Get-QuietElfHeader $path).HasInterpreter | Should -BeTrue
+    }
+
+    It 'reads no segment type before the program header table' {
+        $path = New-TestElfImage ([IO.Path]::Combine($TestDrive,'padding.elf')) -SegmentTypes @(1)
+        $bytes = [IO.File]::ReadAllBytes($path)
+        # Offset 8 is one entry size before the table: identification padding, not a segment type.
+        $bytes[8] = 3
+        [IO.File]::WriteAllBytes($path,$bytes)
+        (Get-QuietElfHeader $path).HasInterpreter | Should -BeFalse
+    }
+
     It 'rejects <Reason>' -ForEach @(
         @{Reason='a bad magic number'; Make={ New-TestElfImage ([IO.Path]::Combine($TestDrive,'magic.elf')) -Magic @(0,0,0,0,2,1) }; Error='InvalidElf64Header'}
         @{Reason='a 32-bit class'; Make={ New-TestElfImage ([IO.Path]::Combine($TestDrive,'class.elf')) -Magic @(0x7f,0x45,0x4c,0x46,1,1) }; Error='InvalidElf64Header'}
         @{Reason='a truncated header'; Make={ $p=[IO.Path]::Combine($TestDrive,'short.elf'); [IO.File]::WriteAllBytes($p,[byte[]]::new(20)); $p }; Error='InvalidElf64Header'}
         @{Reason='a program header entry smaller than 56 bytes'; Make={ New-TestElfImage ([IO.Path]::Combine($TestDrive,'entry.elf')) -EntrySize 40 }; Error='InvalidElfProgramHeaders'}
+        @{Reason='a program header entry of 55 bytes'; Make={ New-TestElfImage ([IO.Path]::Combine($TestDrive,'entry55.elf')) -EntrySize 55 }; Error='InvalidElfProgramHeaders'}
     ) {
         $path = & $Make
         { Get-QuietElfHeader $path } | Should -Throw "*$Error*"

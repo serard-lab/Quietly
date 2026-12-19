@@ -26,6 +26,7 @@ Describe 'Workstation run receipts' {
         $receipt.RunId | Should -BeExactly 'run-1'
         $receipt.State | Should -BeExactly 'Running'
         $receipt.Owner.ProcessId | Should -Be $PID
+        $receipt.Owner.Host | Should -BeExactly ([Environment]::MachineName)
         $bytes = [IO.File]::ReadAllBytes($fixture.Receipt)
         $bytes[0] | Should -Be ([byte][char]'{')
         $text = [Text.Encoding]::UTF8.GetString($bytes)
@@ -87,6 +88,18 @@ Describe 'Test-WorkstationOwnerActive' {
         Test-WorkstationOwnerActive -Owner $Owner | Should -BeTrue
     }
 
+    It 'treats a host named in another case as another host' {
+        Mock Get-WorkstationHostName -ModuleName WorkstationResources { 'HostA' }
+        $owner = @{ Host = 'hosta'; ProcessId = $missingProcessId; ProcessStartedUtc = $started.ToString('o') }
+        Test-WorkstationOwnerActive -Owner $owner | Should -BeTrue
+        $owner.Host = 'HostA'
+        Test-WorkstationOwnerActive -Owner $owner | Should -Be $false
+    }
+
+    It 'keeps a start time that is not a date (<Value>) of a live process protected' -ForEach @(@{ Value = 864000000000L }, @{ Value = 123 }, @{ Value = $true }) {
+        Test-WorkstationOwnerActive -Owner @{ Host = [Environment]::MachineName; ProcessId = $PID; ProcessStartedUtc = $Value } | Should -BeTrue
+    }
+
     It 'keeps an unparseable start time of a live process protected' {
         Test-WorkstationOwnerActive -Owner @{ Host = [Environment]::MachineName; ProcessId = $PID; ProcessStartedUtc = 'not a date' } | Should -BeTrue
     }
@@ -125,6 +138,13 @@ Describe 'Test-WorkstationDirectoryBoundary' {
     It 'compares the root with the file system case rules' {
         $variant = [IO.Path]::Combine([IO.Path]::GetDirectoryName($root), 'REPORTS')
         Test-WorkstationDirectoryBoundary -Root $variant -Path ([IO.Path]::Combine($root, 'run-1')) | Should -Be ([bool]$IsWindows)
+    }
+
+    It 'compares the root without case on a Windows host' {
+        $variant = [IO.Path]::Combine([IO.Path]::GetDirectoryName($root), 'REPORTS')
+        Invoke-QuietTestAsPlatform -Module (Get-Module WorkstationResources) -Platform Windows -ScriptBlock {
+            Test-WorkstationDirectoryBoundary -Root $variant -Path ([IO.Path]::Combine($root, 'run-1')) | Should -BeTrue
+        }
     }
 
     It 'compares the root ordinally on a Unix host' {
@@ -237,6 +257,14 @@ Describe 'Get-WorkstationCleanupDecision' {
         $decision.Reason | Should -BeExactly 'Resource belongs to another run'
     }
 
+    It 'protects a run declaring a resource labelled with its run in another case' {
+        $valid.Resources[0].Label = 'RUN-1'
+        Write-WorkstationReceiptFixture $fixture.Receipt $valid
+        $decision = Get-WorkstationCleanupDecision -RunDirectory $fixture.Run -WorkspaceRoot $fixture.Workspace
+        $decision.State | Should -BeExactly 'Protected'
+        $decision.Reason | Should -BeExactly 'Resource belongs to another run'
+    }
+
     It 'reports a registered live worker as active' {
         $null = Register-WorkstationRun -RunDirectory $fixture.Run -WorkspaceRoot $fixture.Workspace -PodmanIdentity $null
         $decision = Get-WorkstationCleanupDecision -RunDirectory $fixture.Run -WorkspaceRoot $fixture.Workspace
@@ -246,6 +274,7 @@ Describe 'Get-WorkstationCleanupDecision' {
 
     It 'classifies an exited worker as inactive with <State>' -ForEach @(
         @{ State = 'Running'; Reason = 'Abandoned worker; retained until the age policy expires' }
+        @{ State = 'running'; Reason = 'running' }
         @{ State = 'Succeeded'; Reason = 'Succeeded' }
     ) {
         $valid.State = $State
@@ -296,6 +325,7 @@ Describe 'Podman owned resources' {
             Test-WorkstationPodmanIdentity -Expected @{ Hostname = 'box'; GraphRoot = '/store' } | Should -BeTrue
             Test-WorkstationPodmanIdentity -Expected @{ Hostname = 'BOX'; GraphRoot = '/store' } | Should -Be $false
             Test-WorkstationPodmanIdentity -Expected @{ Hostname = 'box'; GraphRoot = '/other' } | Should -Be $false
+            Test-WorkstationPodmanIdentity -Expected @{ Hostname = 'box'; GraphRoot = '/STORE' } | Should -Be $false
             $calls.Clear()
             Test-WorkstationPodmanIdentity -Expected $null | Should -Be $false
             $calls.Count | Should -Be 0
@@ -310,6 +340,7 @@ Describe 'Podman owned resources' {
         It 'refuses an unverifiable declaration (<Case>) without calling Podman' -ForEach @(
             @{ Case = 'unknown kind'; Resource = @{ Kind = 'Volume'; Name = 'quietcli-workstation-v'; Label = 'run-1' } }
             @{ Case = 'lower-case kind'; Resource = @{ Kind = 'image'; Name = 'quietcli-workstation-v'; Label = 'run-1' } }
+            @{ Case = 'upper-case name'; Resource = @{ Kind = 'Image'; Name = 'QuietCli-Workstation-v'; Label = 'run-1' } }
             @{ Case = 'foreign name'; Resource = @{ Kind = 'Image'; Name = 'alpine'; Label = 'run-1' } }
             @{ Case = 'missing label'; Resource = @{ Kind = 'Image'; Name = 'quietcli-workstation-v'; Label = '' } }
             @{ Case = 'trailing line break'; Resource = @{ Kind = 'Image'; Name = "quietcli-workstation-v`n"; Label = 'run-1' } }
@@ -352,6 +383,12 @@ Describe 'Podman owned resources' {
             Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":' + $Labels + '},"State":{"Running":false}}]')
             Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'Foreign'
             @($calls | Where-Object { $_ -like '* rm *' }).Count | Should -Be 0
+        }
+
+        It 'reads the labels of the first inspected record' {
+            Set-PodmanResponse 'container exists quietcli-workstation-c'
+            Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":true}},{"Config":{"Labels":{"' + $label + '":"run-2"}},"State":{"Running":false}}]')
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUse'
         }
 
         It 'keeps a running container' {
@@ -469,6 +506,13 @@ Describe 'Invoke-WorkstationResourceCommand' {
         $podmanCall.FilePath | Should -BeExactly 'podman'
         $podmanCall.Arguments | Should -BeExactly @('info', '--format', 'json')
         $podmanCall.TimeoutSeconds | Should -Be 30
+    }
+
+    It 'accepts exactly 1 MiB of metadata and refuses one character more' {
+        $script:podmanRecords = @([pscustomobject]@{ Stream = 'stdout'; Text = ('x' * 1048576) })
+        (& $invokePodman).Text.TrimEnd("`r", "`n").Length | Should -Be 1048576
+        $script:podmanRecords = @([pscustomobject]@{ Stream = 'stdout'; Text = ('x' * 1048577) })
+        { & $invokePodman } | Should -Throw -ExpectedMessage 'WorkstationResourceMetadataTooLarge'
     }
 
     It 'stops reading metadata past 1 MiB' {

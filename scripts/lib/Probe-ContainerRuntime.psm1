@@ -53,6 +53,7 @@ function Get-QuietRuntimeLibc {
         $path=($line -split '\s+',6)[5] -creplace ' \(deleted\)$',''
         if($path -cmatch '/(?:ld-musl[^/]*|libc\.musl[^/]*|libc\.so\.6)$'){$path}
     })|Select-Object -Unique)
+    # PSMutant-Equivalent: -cmatch -> -match: every path passed the case-sensitive filter above, so its last segment is libc.so.6 or starts with ld-musl or libc.musl in lower case.
     $libc=if(!$paths.Count){'Unknown'}elseif(@($paths|Where-Object {$_ -cmatch '/(?:ld-musl|libc\.musl)[^/]*$'}).Count){'Musl'}else{'Gnu'}
     [pscustomobject]@{Libc=$libc;LoadedLibcPaths=$paths}
 }
@@ -145,6 +146,7 @@ function Invoke-QuietRuntimeNativeProbe {
     if(!(Test-Path -LiteralPath $file -PathType Leaf)){return @{Outcome='Missing';HashMatches=$false;Path=$file}}
     $entries=@($Inventory|Where-Object Rid -CEQ $Rid)
     $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    # PSMutant-Equivalent: 0 -> (-1): the hash is compared only when the list holds one entry, its first and its last.
     if($entries.Count -ne 1 -or $hash -cne $entries[0].SHA256){return @{Outcome='IntegrityFailure';HashMatches=$false;Path=$file}}
     $native=Get-QuietElfHeader $file
     $family=if($Rid.Contains('-musl-')){'Musl'}else{'Gnu'}

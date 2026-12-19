@@ -238,18 +238,21 @@ function Start-QuietTestHttpResponder {
     .PARAMETER Requests
     Requests answered before the responder stops accepting.
     .PARAMETER Headers
-    Additional response headers, one name and value each.
+    Additional response headers in dictionary order. An ordinal ordered dictionary can repeat a header with different casing.
+    .PARAMETER ContentLength
+    Length the answer announces when it differs from the body, as the answer to a HEAD does. Defaults to the length of the body.
     .OUTPUTS
     Uri of the responder, and Received: the head of each request it answered, its lines joined with LF, in arrival order.
     #>
-    param([int]$StatusCode = 200, [byte[]]$Body = [byte[]]::new(0), [ValidateRange(1, 100)][int]$Requests = 1, [hashtable]$Headers = @{})
+    param([int]$StatusCode = 200, [byte[]]$Body = [byte[]]::new(0), [ValidateRange(1, 100)][int]$Requests = 1, [Collections.IDictionary]$Headers = @{}, [ValidateRange(-1, [long]::MaxValue)][long]$ContentLength = -1)
+    if ($ContentLength -lt 0) { $ContentLength = $Body.Length }
     $extra = -join @(foreach ($name in $Headers.Keys) { $name + ': ' + $Headers[$name] + "`r`n" })
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     $listener.Start()
     $received = [Collections.Concurrent.ConcurrentQueue[string]]::new()
     $shell = [powershell]::Create()
     $null = $shell.AddScript({
-        param($Listener, [int]$Status, [byte[]]$Payload, [int]$Count, [string]$Extra, $Received)
+        param($Listener, [int]$Status, [byte[]]$Payload, [int]$Count, [string]$Extra, $Received, [long]$Announced)
         for ($index = 0; $index -lt $Count; $index++) {
             $client = $Listener.AcceptTcpClient()
             try {
@@ -258,14 +261,14 @@ function Start-QuietTestHttpResponder {
                 $lines = [Collections.Generic.List[string]]::new()
                 while ($line = $reader.ReadLine()) { $lines.Add($line) }
                 $Received.Enqueue($lines -join "`n")
-                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $Status Fixture`r`nContent-Length: $($Payload.Length)`r`nConnection: close`r`n$Extra`r`n")
+                $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $Status Fixture`r`nContent-Length: $Announced`r`nConnection: close`r`n$Extra`r`n")
                 $stream.Write($head, 0, $head.Length)
                 if ($Payload.Length) { $stream.Write($Payload, 0, $Payload.Length) }
                 $stream.Flush()
             }
             finally { $client.Dispose() }
         }
-    }).AddArgument($listener).AddArgument($StatusCode).AddArgument($Body).AddArgument($Requests).AddArgument($extra).AddArgument($received)
+    }).AddArgument($listener).AddArgument($StatusCode).AddArgument($Body).AddArgument($Requests).AddArgument($extra).AddArgument($received).AddArgument($ContentLength)
     $pending = $shell.BeginInvoke()
     [pscustomobject]@{ Uri = 'http://127.0.0.1:' + $listener.LocalEndpoint.Port + '/'; Listener = $listener; Shell = $shell; Pending = $pending; Received = $received }
 }
@@ -317,4 +320,30 @@ function Use-QuietTestFunctionDouble {
     }
 }
 
-Export-ModuleMember -Function Get-QuietTestScriptsRoot,Get-QuietTestWorkspaceRoot,Import-QuietTestLibrary,New-QuietTestFile,Copy-QuietTestDirectory,Invoke-QuietTestScript,Invoke-QuietTestEntryPoint,Get-QuietTestCompletion,Invoke-QuietTestAsPlatform,Start-QuietTestHttpResponder,Stop-QuietTestHttpResponder,Use-QuietTestFunctionDouble
+function Use-QuietTestNonTerminatingError {
+    <#
+    .SYNOPSIS
+    Runs an action while one command that a library calls writes a non-terminating error instead of doing its work.
+    .DESCRIPTION
+    Shows whether a library function stops at a failed step. The replacement is a function of the library's own script
+    scope, behind a script-scope alias of the replaced name, so it meets the error preference of the library function
+    that calls it: a function that sets $ErrorActionPreference='Stop' ends with this error, another one goes on to its
+    next statement. A terminating error cannot show the difference in a test, because the try block Pester runs every
+    test in ends the function in both cases. Alias and function are removed even when the action throws.
+    .PARAMETER Module
+    Library instance whose command is replaced, for example the result of Import-QuietTestLibrary.
+    .PARAMETER Command
+    Command the library function calls directly: a function of the library, an imported one or a cmdlet.
+    .PARAMETER Message
+    Message of the error, which the test expects.
+    .PARAMETER Action
+    Runs while the replacement is in place; its output is returned.
+    #>
+    param([Parameter(Mandatory)][psmoduleinfo]$Module,[Parameter(Mandatory)][ValidatePattern('\A[A-Za-z][A-Za-z0-9-]*\z')][string]$Command,[ValidatePattern('\A[A-Za-z0-9]+\z')][string]$Message='QuietTestNonTerminatingError',[Parameter(Mandatory)][scriptblock]$Action)
+    $target='QuietTestError'+[guid]::NewGuid().ToString('N')
+    # The script block literal is created while the library runs this text, which binds the replacement to the library.
+    & $Module ([scriptblock]::Create('if(Get-Alias -Name '+$Command+' -Scope Script -ErrorAction Ignore){throw ''QuietTestDoubleAliasExists: '+$Command+'''}; ${function:script:'+$target+'}={Write-Error -Message '''+$Message+'''}; Set-Alias -Name '+$Command+' -Value '+$target+' -Scope Script'))
+    try{& $Action}finally{& $Module ([scriptblock]::Create('Remove-Alias -Name '+$Command+' -Scope Script -Force; Remove-Item -LiteralPath function:'+$target))}
+}
+
+Export-ModuleMember -Function Get-QuietTestScriptsRoot,Get-QuietTestWorkspaceRoot,Import-QuietTestLibrary,New-QuietTestFile,Copy-QuietTestDirectory,Invoke-QuietTestScript,Invoke-QuietTestEntryPoint,Get-QuietTestCompletion,Invoke-QuietTestAsPlatform,Start-QuietTestHttpResponder,Stop-QuietTestHttpResponder,Use-QuietTestFunctionDouble,Use-QuietTestNonTerminatingError

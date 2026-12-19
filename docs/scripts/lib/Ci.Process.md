@@ -28,9 +28,11 @@ Engine-independent native process boundary for CI/build orchestration. It uses S
 
 Invoke-CiProcess accepts FilePath, ArgumentList, WorkingDirectory, TimeoutSeconds (default 600; 1–7200), OnOutput, caller State, optional InputText and MaxRecordChars (default 131072). The callback receives transient records and explicit caller state. No automatic output history/spool is created.
 
+`New-CiProcessStartInfo` selects the first matching application, disables shell execution and passes the argument vector to both launchers. `Test-CiConsoleEncodingRequired` recognizes `-nop` and `-NoProfile` and checks both user profile files.
+
 ## Encoding and effects
 
-Redirected stdin is UTF-8 without BOM, preserving exact credential/fixture bytes. Both output streams are decoded as UTF-8. A non-UTF-8 child must initialize/declare its own boundary; the helper does not silently reinterpret business output. Tests independently assert synthetic stdin bytes and explicitly initialize Unicode stdout/stderr fixtures.
+Redirected input is limited to 16 KiB of UTF-8 without a BOM. `Get-CiProcessStreamLimits` sets a five-second timeout for each input write and flush. Each output stream has its own 4096-character buffer. The reader waits for either stream within the remaining deadline, removes CR from CRLF endings and forwards the last unterminated record on each stream. After the streams close, the process has three seconds to exit. If a deadline expires first, cleanup preserves the `Timeout` outcome even if termination takes longer than the exit grace period.
 
 Invoke-CiProcess starts/owns a child, streams records, reports failure/timeout and kills its still-running owned process tree on exit. A caller may explicitly retain required bounded diagnostics. Start-CiProcess captures no streams and leaves ownership with its scheduler; WhatIf starts no process. Inherited output is not a file capture.
 
@@ -45,7 +47,7 @@ Tests: `test/scripts/unit/lib/Ci.Process.Tests.ps1` covers argument quoting and 
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Initializes UTF-8 only when the normal profile is absent or explicitly disabled, immediately before process I/O.
+Purpose: Checks whether PowerShell starts without either user profile.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 

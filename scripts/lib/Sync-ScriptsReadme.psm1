@@ -67,8 +67,8 @@ function New-ScriptsDocEntry {
         [Parameter(Mandatory)][string]$DocsRoot,
         [Parameter(Mandatory)][System.IO.FileInfo]$File
     )
-    $scriptRelative = [System.IO.Path]::GetRelativePath($ScriptsRoot, $File.FullName).Replace('\', '/')
-    $relativeDir = ([System.IO.Path]::GetDirectoryName($scriptRelative)).Replace('\', '/')
+    $scriptRelative = [System.IO.Path]::GetRelativePath($ScriptsRoot, $File.FullName).Replace([IO.Path]::DirectorySeparatorChar, [char]'/')
+    $relativeDir = ([System.IO.Path]::GetDirectoryName($scriptRelative)).Replace([IO.Path]::DirectorySeparatorChar, [char]'/')
     if ([string]::IsNullOrEmpty($relativeDir)) { $relativeDir = '.' }
     $docRelative = if ($relativeDir -eq '.') { "$($File.BaseName).md" } else { "$relativeDir/$($File.BaseName).md" }
     $docFullPath = [IO.Path]::Combine($DocsRoot,($docRelative.Replace('/', [IO.Path]::DirectorySeparatorChar)))
@@ -125,7 +125,7 @@ function New-ScriptsReadmeCreditsBlock {
     param([Parameter(Mandatory)][string]$DocsRoot)
     $moduleRoot = Split-Path (Split-Path $DocsRoot -Parent) -Parent
     $creditsPath = [IO.Path]::Combine($moduleRoot,'CREDITS.md')
-    $creditsRelative = [System.IO.Path]::GetRelativePath($DocsRoot, $creditsPath).Replace('\', '/')
+    $creditsRelative = [System.IO.Path]::GetRelativePath($DocsRoot, $creditsPath).Replace([IO.Path]::DirectorySeparatorChar, [char]'/')
     Format-QuietDocsCreditsBlock -Link $creditsRelative
 }
 
@@ -166,14 +166,15 @@ function New-ScriptsReadmeContent {
         [void]$lines.Add('')
         foreach ($entry in @($group.Group | Sort-Object ScriptRelative)) {
             $scriptFullPath = [IO.Path]::Combine($ScriptsRoot,($entry.ScriptRelative.Replace('/', [IO.Path]::DirectorySeparatorChar)))
-            $scriptLink = ([System.IO.Path]::GetRelativePath($DocsRoot, $scriptFullPath)).Replace('\', '/')
+            $scriptLink = ([System.IO.Path]::GetRelativePath($DocsRoot, $scriptFullPath)).Replace([IO.Path]::DirectorySeparatorChar, [char]'/')
             [void]$lines.Add("- [``$($entry.ScriptRelative)``]($scriptLink) -> [documentation]($($entry.DocRelative))")
         }
         [void]$lines.Add('')
     }
 
     [void]$lines.Add((New-ScriptsReadmeCreditsBlock -DocsRoot $DocsRoot))
-    return (($lines -join "`n").TrimEnd("`n") + "`n")
+    # The credits block ends without a line feed: the index ends with one.
+    return (($lines -join "`n") + "`n")
 }
 
 $scriptFiles = @(
@@ -209,6 +210,7 @@ $docUpdates = @(foreach ($entry in $entries) {
             Entry = $entry
             Content = $expected
             LinkChanged = $expected -cne $normalized
+            # PSMutant-Equivalent: -cne -> -ne: the two texts differ by carriage returns alone, which have no case.
             LineEndingsChanged = $before -cne $normalized
         }
     }

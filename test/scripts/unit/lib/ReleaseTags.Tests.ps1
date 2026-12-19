@@ -43,7 +43,7 @@ BeforeAll {
             $commit = if ($w.TagCommit) { $w.TagCommit } else { $Matches[3] }
             $w.Tags[$Matches[2]] = [pscustomobject]@{ Type = 'tag'; Commit = $commit; Contents = $Matches[1] }
         } elseif ($joined -cmatch "\Als-remote\x1F--tags\x1F--refs\x1F($f+)\z") {
-            $lines = @($w.Remote | ForEach-Object { ('0' * 40) + "`trefs/tags/$_" })
+            $lines = @($w.Remote | ForEach-Object { ('0' * 40) + "`t$($w.RemotePrefix)$_" })
         } elseif ($joined -cmatch "\Afetch\x1F--no-tags\x1F--quiet\x1F($f+)\x1Frefs/heads/($f+)\z") {
             $w.Fetched = "$($Matches[1]) $($Matches[2])"
         } elseif ($joined -cmatch "\Arev-list\x1F--max-count=1\x1F([0-9a-f]{40})\x1F\^([0-9a-f]{40})\x1F--\z") {
@@ -70,7 +70,7 @@ BeforeAll {
         $script:world = [pscustomobject]@{
             Head = $script:commitA; Branch = 'feature/release'; Dirty = $false; DirtyAfter = [int]::MaxValue; StatusCalls = 0
             Tags = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
-            Remote = [Collections.Generic.List[string]]::new(); Tip = 'f' * 40; Contained = $true; PushFails = $false
+            Remote = [Collections.Generic.List[string]]::new(); RemotePrefix = 'refs/tags/'; Tip = 'f' * 40; Contained = $true; PushFails = $false
             Advance = $true; TagCommit = $null; Fetched = $null
             Calls = [Collections.Generic.List[string]]::new()
         }
@@ -116,6 +116,22 @@ Describe 'Get-QuietReleaseManifestText' {
         }
     }
 
+    It 'reads the keys of a manifest whatever their case' {
+        $text = '@{ moduleversion="1.2.3"; privatedata=@{ psdata=@{ prerelease="beta2" } } }'
+        $expected = $text.Replace('"1.2.3"', "'2.0.0'").Replace('"beta2"', "'preview3'")
+        Get-QuietReleaseManifestText -Text $text -Version 2.0.0-preview3 | Should -BeExactly $expected
+    }
+
+    It 'rewrites a prerelease label that differs by case only' {
+        $text = "@{ ModuleVersion='1.2.3'; PrivateData=@{ PSData=@{ Prerelease='Preview3' } } }"
+        Get-QuietReleaseManifestText -Text $text -Version 1.2.3-preview3 | Should -BeExactly $text.Replace('Preview3', 'preview3')
+    }
+
+    It 'adds the prerelease right after the opening brace of the root' {
+        Get-QuietReleaseManifestText -Text "@{ModuleVersion='1.2.3'}" -Version 1.2.3-preview3 |
+            Should -BeExactly "@{PrivateData=@{PSData=@{Prerelease='preview3'}};ModuleVersion='1.2.3'}"
+    }
+
     It 'clears a prerelease for a stable version and preserves other PSData' {
         $text = "@{ ModuleVersion='1.2.3'; PrivateData=@{ PSData=@{ Prerelease='preview3'; Tags=@('QuietCli') } } }"
         $expected = $text.Replace("'1.2.3'","'1.2.4'").Replace("'preview3'","''")
@@ -146,6 +162,7 @@ Describe 'Get-QuietReleaseManifestText' {
     It 'rejects invalid manifest layout <Case>' -ForEach @(
         @{ Case = 'broken syntax'; Source = '@{'; ErrorCode = 'ReleaseManifestInvalid' }
         @{ Case = 'multiple statements'; Source = "@{ModuleVersion='1.2.3'}; 0"; ErrorCode = 'ReleaseManifestInvalid' }
+        @{ Case = 'a statement after the data'; Source = '@{ModuleVersion=''1.2.3''}; if ($true) { }'; ErrorCode = 'ReleaseManifestInvalid' }
         @{ Case = 'a pipeline'; Source = "@{ModuleVersion='1.2.3'} | Out-Null"; ErrorCode = 'ReleaseManifestInvalid' }
         @{ Case = 'control flow'; Source = 'if ($true) { @{} }'; ErrorCode = 'ReleaseManifestInvalid' }
         @{ Case = 'a scalar'; Source = '42'; ErrorCode = 'ReleaseManifestInvalid' }
@@ -196,6 +213,8 @@ Describe 'Get-QuietNextPreviewNumber' {
     It 'orders previews numerically and reads local names, refs and ls-remote records' {
         $tags = @("$module/v1.2.3-preview9", "refs/tags/$module/v1.2.3-preview10", ("0"*40)+"`trefs/tags/$module/v1.2.3-preview2")
         Get-QuietNextPreviewNumber -Module $module -Version 1.2.3 -Tags $tags | Should -Be 11
+        $tags = @("$module/v1.2.3-preview2", ("0"*40)+"`trefs/tags/$module/v1.2.3-preview12")
+        Get-QuietNextPreviewNumber -Module $module -Version 1.2.3 -Tags $tags | Should -Be 13
     }
 
     It 'ignores <Case>' -ForEach @(
@@ -208,6 +227,7 @@ Describe 'Get-QuietNextPreviewNumber' {
         @{ Case = 'a dotted label'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview.7' }
         @{ Case = 'another case'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-Preview7' }
         @{ Case = 'trailing content'; Tag = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview7^{}' }
+        @{ Case = 'a ref prefix in another case'; Tag = 'Refs/Tags/FrenchExDev2.QuietCli.Core.PoSh/v1.2.3-preview7' }
     ) {
         Get-QuietNextPreviewNumber -Module $module -Version 1.2.3 -Tags @($Tag) | Should -Be 1
     }
@@ -274,6 +294,7 @@ Describe 'Release tag Git operations' {
             @{ Name = 'Core/1.2.3' }
             @{ Name = 'Core/v1.2.3 ' }
             @{ Name = 'Core/vx' }
+            @{ Name = 'Core/V1.2.3' }
             @{ Name = 'Core/v1.2.3:refs/heads/develop' }
         ) {
             { Assert-QuietReleaseTagSet -Tag $Name -GitCommand $git } | Should -Throw -ExpectedMessage "ReleaseTagNameInvalid: $Name"
@@ -284,6 +305,8 @@ Describe 'Release tag Git operations' {
             @{ Case = 'missing'; Expected = 'ReleaseTagMissingLocally' }
             @{ Case = 'lightweight'; Expected = 'ReleaseTagNotAnnotated' }
             @{ Case = 'two revisions'; Expected = 'ReleaseTagRevisionMismatch' }
+            @{ Case = 'an object type in another case'; Expected = 'ReleaseTagNotAnnotated' }
+            @{ Case = 'a revision in another case'; Expected = 'ReleaseTagRevisionMismatch' }
         ) {
             $tags = @("$core/v1.2.3", "$gitModule/v1.2.3")
             $batch = Get-ReleaseTagsBatch $commitA $tags
@@ -291,13 +314,23 @@ Describe 'Release tag Git operations' {
             switch ($Case) {
                 'lightweight' { Add-ReleaseTagsTag $tags[1] $commitA -Type 'commit' -Contents $batch }
                 'two revisions' { Add-ReleaseTagsTag $tags[1] $commitB -Contents $batch }
+                'an object type in another case' { Add-ReleaseTagsTag $tags[1] $commitA -Type 'TAG' -Contents $batch }
+                'a revision in another case' { Add-ReleaseTagsTag $tags[1] $commitA.ToUpperInvariant() -Contents $batch }
             }
             { Assert-QuietReleaseTagSet -Tag $tags -GitCommand $git } | Should -Throw -ExpectedMessage "$Expected*$($tags[1])"
+        }
+
+        It 'ignores a listed ref whose name differs by case only' {
+            $lines = @("refs/tags/$($core.ToUpperInvariant())/v1.2.3`ttag")
+            $listing = { [pscustomobject]@{ Value = $lines -join "`n"; HasOutput = $true; Lines = $lines } }.GetNewClosure()
+            { Assert-QuietReleaseTagSet -Tag "$core/v1.2.3" -GitCommand $listing } | Should -Throw -ExpectedMessage "ReleaseTagMissingLocally: $core/v1.2.3"
         }
 
         It 'rejects a batch record that does not describe the selection (<Case>)' -ForEach @(
             @{ Case = 'a missing member'; Kind = 'members' }
             @{ Case = 'another revision'; Kind = 'revision' }
+            @{ Case = 'the revision in another case'; Kind = 'revision-case' }
+            @{ Case = 'a member in another case'; Kind = 'members-case' }
             @{ Case = 'two records'; Kind = 'twice' }
             @{ Case = 'no record in a multi-tag set'; Kind = 'none' }
         ) {
@@ -305,6 +338,8 @@ Describe 'Release tag Git operations' {
             $contents = switch ($Kind) {
                 'members' { Get-ReleaseTagsBatch $commitA @($tags[0]) }
                 'revision' { Get-ReleaseTagsBatch $commitB $tags }
+                'revision-case' { Get-ReleaseTagsBatch $commitA.ToUpperInvariant() $tags }
+                'members-case' { Get-ReleaseTagsBatch $commitA @($tags[0].Replace('/v', '/V'), $tags[1]) }
                 'twice' { (Get-ReleaseTagsBatch $commitA $tags) + "`n" + ((Get-ReleaseTagsBatch $commitA $tags) -split "`n")[-1] }
                 'none' { 'release without batch' }
             }
@@ -327,6 +362,16 @@ Describe 'Release tag Git operations' {
             { Assert-QuietReleaseDelivery -Tag @("$core/v1.2.3", "$gitModule/v1.2.3") -Revision $commitA -Remote origin -DeliveryBranch develop -GitCommand $git } |
                 Should -Throw -ExpectedMessage "ReleaseTagAlreadyExists: $gitModule/v1.2.3"
             @($world.Calls | Where-Object { $_ -like 'fetch*' }).Count | Should -Be 0
+        }
+
+        It 'accepts a tag that the remote holds <Case> only' -ForEach @(
+            @{ Case = 'in another case'; Name = 'FrenchExDev2.QuietCli.Core.PoSh/V1.2.3'; Prefix = 'refs/tags/' }
+            @{ Case = 'under a prefix of another case'; Name = 'FrenchExDev2.QuietCli.Core.PoSh/v1.2.3'; Prefix = 'Refs/Tags/' }
+        ) {
+            $world.Remote.Add($Name)
+            $world.RemotePrefix = $Prefix
+            Assert-QuietReleaseDelivery -Tag "$core/v1.2.3" -Revision $commitA -Remote origin -DeliveryBranch develop -GitCommand $git |
+                Should -BeExactly $world.Tip
         }
 
         It 'rejects a revision outside the remote delivery branch' {
@@ -458,6 +503,18 @@ Describe 'Release selection and orchestration' {
             (Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.3.0 -Preview 1 -PreviewSpecified).Version | Should -BeExactly '1.3.0-preview1'
         }
 
+        It 'tells a known tag from one that differs by case only' {
+            $root = New-ReleaseTagsWorkspace
+            $known = @("$core/V1.3.0", ('0' * 40) + "`tRefs/Tags/$core/v1.3.0")
+            (Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.3.0 -KnownTags $known).Tag | Should -BeExactly "$core/v1.3.0"
+        }
+
+        It 'tells the committed version from one that differs by case only' {
+            $root = New-ReleaseTagsWorkspace -CoreVersion 1.3.0-RC1
+            (Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.3.0-rc1).VersionChanged | Should -BeTrue
+            { Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.3.0-rc1 -NoCommit } | Should -Throw -ExpectedMessage 'ReleaseNoCommitRequiresCommittedVersions'
+        }
+
         It 'rejects an out-of-range version before looking up its tag' {
             $root = New-ReleaseTagsWorkspace
             { Get-QuietModuleReleaseSelection -WorkspaceRoot $root -Version 1.3.2147483648 -KnownTags "$core/v1.3.2147483648" } | Should -Throw -ExpectedMessage 'ReleaseVersionInvalid'
@@ -559,6 +616,35 @@ Describe 'Release selection and orchestration' {
             Test-Path -LiteralPath ([IO.Path]::Combine($root, 'artifacts')) | Should -BeFalse
         }
 
+        It 'commits on the work branch <Branch>, another name than the refused one' -ForEach @(
+            @{ Branch = 'Develop' }
+            @{ Branch = 'head' }
+        ) {
+            $root = New-ReleaseTagsWorkspace -CoreVersion 1.2.2
+            $world.Branch = $Branch
+            $result = Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.2.3 -GitCommand $git -CommitCommand $commit -Confirm:$false
+            $result.Committed | Should -BeTrue
+            $commits.Count | Should -Be 1
+        }
+
+        It 'takes a revision that differs by case only for an advanced HEAD' {
+            $root = New-ReleaseTagsWorkspace -CoreVersion 1.2.2
+            $upper = { $script:world.Head = $script:commitA.ToUpperInvariant() }
+            $result = Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.2.3 -GitCommand $git -CommitCommand $upper -Confirm:$false
+            $result.Revision | Should -BeExactly $commitA.ToUpperInvariant()
+        }
+
+        It 'refuses to overwrite a manifest whose text changed by case only after planning' {
+            $root = New-ReleaseTagsWorkspace -CoreVersion 1.2.2
+            Mock Get-QuietModuleReleaseSelection -ModuleName ReleaseTags {
+                [pscustomobject]@{ Module = $script:core; Component = 'Core'; Version = '1.2.3'; Preview = $null; Tag = "$($script:core)/v1.2.3"
+                    ManifestPath = $script:targets[0].ManifestPath; OriginalText = [IO.File]::ReadAllText($script:targets[0].ManifestPath).ToUpperInvariant(); UpdatedText = 'replacement'; VersionChanged = $true }
+            }
+            { Invoke-QuietModuleRelease -WorkspaceRoot $root -Version 1.2.3 -GitCommand $git -CommitCommand $commit -Confirm:$false } |
+                Should -Throw -ExpectedMessage 'ReleaseManifestChangedDuringPlanning'
+            [IO.File]::ReadAllText($targets[0].ManifestPath) | Should -Not -BeExactly 'replacement'
+        }
+
         It 'rejects a dirty checkout before reading remote tags' {
             $root = New-ReleaseTagsWorkspace -CoreVersion 1.2.2
             $world.Dirty = $true
@@ -658,6 +744,8 @@ Describe 'Release selection and orchestration' {
             $commits.Count | Should -Be 0
             Assert-QuietReleaseTagSet -Tag $tags -GitCommand $git | Should -BeExactly $commitA
             $world.Tags[$tags[0]].Contents | Should -BeLike "$core 1.2.3 release*QuietCli-Release-Batch: *"
+            $null = $world.Tags[$tags[0]].Contents -cmatch '(?m)^QuietCli-Release-Batch: (.+)$'
+            ($Matches[1] | ConvertFrom-Json).SchemaVersion | Should -Be 1
             $receipt = Get-ReleaseTagsReceipt $root
             $receipt.Pushed | Should -BeTrue
             $receipt.Releases.Tag | Should -Be $tags

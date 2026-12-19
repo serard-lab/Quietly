@@ -96,7 +96,7 @@ exit ([int]$spec.Exit)
                         $script:QuietShared.Processes.Add([pscustomobject]@{Id=$process.Id;Process=$process;Runner=$Runner;Arguments=$Arguments;WorkingDirectory=$WorkingDirectory})
                         $process
                     }
-                    ${function:script:Wait-QuietCiCompanionPoll}={$script:QuietShared.Waits.Add(1);[void][Threading.Tasks.Task]::Delay(100).GetAwaiter().GetResult()}
+                    ${function:script:Wait-QuietCiCompanionPoll}={param([int]$Milliseconds) $script:QuietShared.Waits.Add($Milliseconds);[void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()}
                 } $Shared
                 # The callback source receives the shared state as its third argument.
                 if($OnProgress){$user=[scriptblock]::Create($OnProgress);$Parameters.OnProgress={param($passed,$failed) & $user $passed $failed $Shared}.GetNewClosure()}
@@ -162,6 +162,7 @@ Describe 'Invoke-QuietCiCompanionWorkers prerequisites' {
         @{Case='duplicate in another case';Names=@('Git','git')}
         @{Case='Core';Names=@('Core')}
         @{Case='core in lower case';Names=@('core')}
+        @{Case='Core in upper case';Names=@('CORE')}
         @{Case='lower-case start';Names=@('git')}
         @{Case='leading digit';Names=@('1Git')}
         @{Case='punctuation';Names=@('Git-Tests')}
@@ -205,6 +206,7 @@ Describe 'Invoke-QuietCiCompanionWorkers runs' {
         $started[0].WorkingDirectory|Should -Be $workspace
         & $released $outcome|Should -BeTrue -Because 'every finished worker is released'
         $outcome.Shared.Waits.Count|Should -BeGreaterThan 0 -Because 'the scheduler pauses while workers run'
+        @($outcome.Shared.Waits|Sort-Object -Unique)|Should -Be @(100) -Because 'every pause between two passes lasts 100 ms'
     }
 
     It 'forwards SkipTty and the expected runtime identifier' {
@@ -427,6 +429,12 @@ Describe 'Invoke-QuietCiCompanionWorkers in process' {
         $workspace=& $newWorkspace @{Git=@{}}
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($workspace,'run','companions','Git'))
         {Invoke-QuietCiCompanionWorkers -WorkspaceRoot $workspace -RunDirectory ([IO.Path]::Combine($workspace,'run')) -Selections @([pscustomobject]@{Name='Git'}) -CoreSummary $validCore -WorkerPath $fakeWorker -TimeoutSeconds 120 -Confirm:$false}|Should -Throw -ExpectedMessage 'CompanionWorkerDirectoryExists'
+    }
+
+    It 'pauses for the duration it is given' {
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        & $workersModule {Wait-QuietCiCompanionPoll -Milliseconds 60}
+        $clock.ElapsedMilliseconds|Should -BeGreaterOrEqual 45
     }
 
     It 'returns the PowerShell of this host as the runner' {

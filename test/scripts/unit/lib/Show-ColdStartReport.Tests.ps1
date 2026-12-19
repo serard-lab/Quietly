@@ -63,6 +63,14 @@ Describe 'Invoke-QuietScriptShowColdStartReport' {
         $output.Count | Should -Be 10
     }
 
+    It 'stops at a failed read instead of rendering an empty report' {
+        $path = New-ColdStartReport ([IO.Path]::Combine($directory, 'ab-unread.json'))
+        {
+            Use-QuietTestNonTerminatingError -Module $reportModule -Command 'Read-RunTextFile' -Action { Invoke-QuietScriptShowColdStartReport -Path $path }
+        } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        $tables.Count | Should -Be 0
+    }
+
     It 'lists every phase with its medians, interval and verdict' {
         $path = New-ColdStartReport ([IO.Path]::Combine($directory, 'ab-phases.json'))
         $null = Invoke-QuietScriptShowColdStartReport -Path $path

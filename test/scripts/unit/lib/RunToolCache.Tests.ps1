@@ -26,6 +26,9 @@ Describe 'Get-RunTestToolPackages' {
     It 'rejects an unknown tool' {
         {Get-RunTestToolPackages -Tool 'nunit'}|Should -Throw
     }
+    It 'rejects four tools' {
+        {Get-RunTestToolPackages -Tool 'pester','scriptanalyzer','psmutant','pester'}|Should -Throw
+    }
 }
 
 Describe 'Get-RunProfilerPackages' {
@@ -172,7 +175,83 @@ Describe 'Initialize-RunToolCache generic paths' {
     }
 }
 
+Describe 'Initialize-RunToolCache verification, extraction and receipt' {
+    It 'refuses a pin written in lowercase, for a download and for a cached archive' {
+        $one=& $newPackage 'Zeta' 'Zeta.psd1'
+        $provider={param($url),$one.Bytes}.GetNewClosure()
+        $directory=[IO.Path]::Combine($TestDrive,'lowercase')
+        $lower=$one.Package.Clone();$lower.SHA256=$one.Package.SHA256.ToLowerInvariant()
+        $lower.SHA256|Should -Not -BeExactly $one.Package.SHA256
+        {Initialize-RunToolCache -OutputDirectory $directory -Packages @($lower) -DownloadBytes $provider}|Should -Throw -ExpectedMessage 'ProfilerDownloadDigestMismatch'
+        $null=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -DownloadBytes $provider
+        {Initialize-RunToolCache -OutputDirectory $directory -Packages @($lower) -Offline}|Should -Throw -ExpectedMessage 'ProfilerCacheDigestMismatch'
+    }
+    It 'refuses a cached archive whose content differs from the pin' {
+        $one=& $newPackage 'Eta' 'Eta.psd1'
+        $directory=[IO.Path]::Combine($TestDrive,'tampered')
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($directory,'Eta'))
+        [IO.File]::WriteAllBytes([IO.Path]::Combine($directory,'Eta','Eta.1.0.0.nupkg'),[byte[]]@(1,2,3))
+        {Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -Offline}|Should -Throw -ExpectedMessage 'ProfilerCacheDigestMismatch'
+    }
+    It 'does not extract again a package whose entry point is there' {
+        $one=& $newPackage 'Theta' 'Theta.psd1'
+        $directory=[IO.Path]::Combine($TestDrive,'extracted')
+        $first=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -DownloadBytes ({param($url),$one.Bytes}.GetNewClosure())
+        [IO.File]::WriteAllText($first.Paths['Theta'],'kept')
+        $second=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -Offline
+        [IO.File]::ReadAllText($second.Paths['Theta'])|Should -BeExactly 'kept'
+    }
+    It 'replaces the stale files of a package it extracts' {
+        $stage=[IO.Path]::Combine($TestDrive,'stage-'+[guid]::NewGuid().ToString('N'))
+        $null=New-QuietTestFile ([IO.Path]::Combine($stage,'Iota.psd1')) '@{}'
+        $null=New-QuietTestFile ([IO.Path]::Combine($stage,'notes.txt')) 'fresh'
+        [IO.Compression.ZipFile]::CreateFromDirectory($stage,$stage+'.zip')
+        $bytes=[IO.File]::ReadAllBytes($stage+'.zip')
+        $package=@{Name='Iota';Version='1.0.0';Url='https://example.invalid/Iota';SHA256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes));Entrypoint='Iota.psd1'}
+        $directory=[IO.Path]::Combine($TestDrive,'stale')
+        $notes=New-QuietTestFile ([IO.Path]::Combine($directory,'Iota','notes.txt')) 'stale'
+        $result=Initialize-RunToolCache -OutputDirectory $directory -Packages @($package) -DownloadBytes ({param($url),$bytes}.GetNewClosure())
+        [IO.File]::Exists($result.Paths['Iota'])|Should -BeTrue
+        [IO.File]::ReadAllText($notes)|Should -BeLike 'fresh*'
+    }
+    It 'names the profiler and the trace tool in its result and in a receipt that ends with a line feed' {
+        $profiler=& $newPackage 'Profiler' 'Profiler.psd1';$trace=& $newPackage 'dotnet-trace' 'tools/dotnet-trace.dll'
+        $catalogue=@{'https://example.invalid/Profiler'=$profiler.Bytes;'https://example.invalid/dotnet-trace'=$trace.Bytes}
+        $result=Initialize-RunToolCache -OutputDirectory ([IO.Path]::Combine($TestDrive,'diagnostics')) -Packages @($profiler.Package,$trace.Package) -DownloadBytes {param($url),$catalogue[$url]}
+        $result.ProfilerModulePath|Should -BeLike '*Profiler.psd1'
+        $result.ProfilerModulePath|Should -BeExactly $result.Paths['Profiler']
+        $result.ClrProfilerPath|Should -BeLike '*dotnet-trace.dll'
+        $result.ClrProfilerPath|Should -BeExactly $result.Paths['dotnet-trace']
+        $text=[IO.File]::ReadAllText($result.Receipt)
+        $text.EndsWith("}`n")|Should -BeTrue
+        $receipt=$text|ConvertFrom-Json
+        $receipt.GlobalInstallation|Should -BeExactly $false
+        $receipt.ProfilerModulePath|Should -BeExactly $result.ProfilerModulePath
+        $receipt.ClrProfilerPath|Should -BeExactly $result.ClrProfilerPath
+        @($receipt.Packages.Name)|Should -Be @('Profiler','dotnet-trace')
+        $receipt.Packages[1].Entrypoint|Should -BeExactly 'tools/dotnet-trace.dll'
+    }
+}
+
 Describe 'run tool cache lock' {
+    It 'waits 250 ms between two attempts and takes the lock once it is released' {
+        $directory=[IO.Path]::Combine($TestDrive,'contended-cache');[void][IO.Directory]::CreateDirectory($directory)
+        $lockPath=[IO.Path]::Combine($directory,'tool-cache.lock')
+        $module=$script:library
+        $script:waits=[Collections.Generic.List[int]]::new()
+        $script:hold=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        # The holder releases the lock during the second pause.
+        Mock Wait-QuietRunToolCacheLock -ModuleName RunToolCache {$script:waits.Add($Milliseconds);if($script:waits.Count -eq 2){$script:hold.Dispose()}}
+        try{$stream=& $module { param($path) Enter-QuietRunToolCacheLock -Path $path -TimeoutSeconds 60 } $lockPath}finally{$script:hold.Dispose()}
+        $stream|Should -Not -BeNullOrEmpty
+        & $module { param($path,$value) Exit-QuietRunToolCacheLock -Path $path -Stream $value } $lockPath $stream
+        @($script:waits)|Should -Be @(250,250)
+    }
+    It 'pauses for the duration it is given' {
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        & $script:library {Wait-QuietRunToolCacheLock -Milliseconds 60}
+        $clock.ElapsedMilliseconds|Should -BeGreaterOrEqual 45
+    }
     It 'times out while another holder owns the cache lock and succeeds after release' {
         $directory=[IO.Path]::Combine($TestDrive,'locked-cache');[void][IO.Directory]::CreateDirectory($directory)
         $lockPath=[IO.Path]::Combine($directory,'tool-cache.lock')
@@ -193,6 +272,22 @@ Describe 'run tool cache lock' {
 Describe 'Initialize-QuietTestTools' {
     It 'defaults to the ignored workspace cache directory' {
         Get-QuietTestToolDirectory -WorkspaceRoot $TestDrive|Should -Be ([IO.Path]::Combine([IO.Path]::GetFullPath($TestDrive),'.cache','test-tools'))
+    }
+    It 'prepares <Case>' -ForEach @(
+        @{Case='every tool by default';Arguments=@{};Names=@('Pester','PSScriptAnalyzer','PSMutant')}
+        @{Case='the three tools named one by one';Arguments=@{Tool=@('pester','scriptanalyzer','psmutant')};Names=@('Pester','PSScriptAnalyzer','PSMutant')}
+        @{Case='the analyzer alone';Arguments=@{Tool=@('scriptanalyzer')};Names=@('PSScriptAnalyzer')}
+        @{Case='the mutation engine alone';Arguments=@{Tool=@('psmutant')};Names=@('PSMutant')}
+    ) {
+        Mock Initialize-RunToolCache -ModuleName RunToolCache {$script:prepared=@($Packages|ForEach-Object {$_.Name});[pscustomobject]@{Paths=@{Pester='pester.psd1';PSScriptAnalyzer='analyzer.psd1';PSMutant='mutant.psd1'};Receipt='receipt.json';Directory='cache'}}
+        $tools=Initialize-QuietTestTools -WorkspaceRoot $TestDrive @Arguments
+        $script:prepared|Should -Be $Names
+        @($tools.PesterModulePath,$tools.ScriptAnalyzerModulePath,$tools.PSMutantModulePath,$tools.Receipt,$tools.Directory)|Should -BeExactly @('pester.psd1','analyzer.psd1','mutant.psd1','receipt.json','cache')
+    }
+    It 'rejects four tools under its own name, before preparing any cache' {
+        Mock Initialize-RunToolCache -ModuleName RunToolCache {}
+        {Initialize-QuietTestTools -WorkspaceRoot $TestDrive -Tool 'pester','scriptanalyzer','psmutant','pester'}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Initialize-QuietTestTools'
+        Should -Invoke Initialize-RunToolCache -ModuleName RunToolCache -Times 0 -Exactly
     }
     It 'fails offline on a cache miss without calling the provider' {
         {Initialize-QuietTestTools -WorkspaceRoot $TestDrive -Offline -DownloadBytes {throw 'ProviderMustNotRun'}}|Should -Throw -ExpectedMessage 'ProfilerOfflineCacheMiss'
@@ -238,7 +333,12 @@ Describe 'Initialize-RunToolCache defaults and layout' {
         $lockPath = [IO.Path]::Combine($directory, 'tool-cache.lock')
         $module = $script:library
         $stream = & $module { param($path) Enter-QuietRunToolCacheLock -Path $path -TimeoutSeconds 5 } $lockPath
-        try { & $module { param($path) Enter-QuietRunToolCacheLock -Path $path -TimeoutSeconds 1 } $lockPath | Should -BeNullOrEmpty }
+        try {
+            & $module { param($path) Enter-QuietRunToolCacheLock -Path $path -TimeoutSeconds 1 } $lockPath | Should -BeNullOrEmpty
+            # Leaving the nested acquisition releases nothing: the lock stays held by the outer one.
+            & $module { param($path) Exit-QuietRunToolCacheLock -Path $path -Stream $null } $lockPath
+            & $module { param($path) Enter-QuietRunToolCacheLock -Path $path -TimeoutSeconds 1 } $lockPath | Should -BeNullOrEmpty
+        }
         finally { & $module { param($path, $value) Exit-QuietRunToolCacheLock -Path $path -Stream $value } $lockPath $stream }
     }
 }

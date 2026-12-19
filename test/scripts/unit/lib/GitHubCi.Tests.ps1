@@ -3,33 +3,31 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -DisableNameChecking -ErrorAction Stop
-    $ciModule = Import-QuietTestLibrary -Name GitHubCi
+    $null = Import-QuietTestLibrary -Name GitHubCi
 }
 
 Describe 'Assert-GitHubCiImagePreparationContext' {
     It 'accepts the documented Event parameter for upstream develop dispatches' {
         {
-            & $ciModule {
-                Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event 'workflow_dispatch' `
-                    -Ref 'refs/heads/develop' -Repository 'FrenchExDev2/QuietCli.PoSh'
-            }
+            Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event 'workflow_dispatch' `
+                -Ref 'refs/heads/develop' -Repository 'FrenchExDev2/QuietCli.PoSh'
         } | Should -Not -Throw
     }
 
-    It 'rejects image-only preparation outside the upstream develop dispatch' {
-        foreach ($context in @(
-            @{ Event = 'push'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
-            @{ Event = 'workflow_dispatch'; Ref = 'refs/heads/feature/example'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
-            @{ Event = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/QuietCli.PoSh' }
-        )) {
-            {
-                & $ciModule {
-                    param($value)
-                    Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event $value.Event `
-                        -Ref $value.Ref -Repository $value.Repository
-                } $context
-            } | Should -Throw '*CiImagesOnlyRequiresUpstreamDevelopDispatch*'
-        }
+    It 'rejects image-only preparation for <Label>' -ForEach @(
+        @{ Label = 'another event'; Trigger = 'push'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
+        @{ Label = 'another branch'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/feature/example'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
+        @{ Label = 'another repository'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/QuietCli.PoSh' }
+        @{ Label = 'an event in another case'; Trigger = 'Workflow_Dispatch'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
+        @{ Label = 'a branch in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/Develop'; Repository = 'FrenchExDev2/QuietCli.PoSh' }
+        @{ Label = 'a repository in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'frenchexdev2/quietcli.posh' }
+    ) {
+        { Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event $Trigger -Ref $Ref -Repository $Repository } |
+            Should -Throw -ExpectedMessage 'CiImagesOnlyRequiresUpstreamDevelopDispatch'
+    }
+
+    It 'accepts any context when the preparation is not image-only' {
+        { Assert-GitHubCiImagePreparationContext -ImagesOnly $false -Event 'push' -Ref 'refs/heads/x' -Repository 'other/repository' } | Should -Not -Throw
     }
 }
 
@@ -75,6 +73,8 @@ Describe 'Get-GitHubCiExecutionMatrix' {
         @{Label='a target in another case';Change={param($i) $i[1].Rid='Linux-x64';$i};Error='GitHubCiMatrixTargetMissing'}
         @{Label='a wrong platform';Change={param($i) $i[1].Platform='alpine';$i};Error='GitHubCiNativeRunnerMismatch'}
         @{Label='an emulated runner';Change={param($i) $i[3].Runner='ubuntu-26.04';$i};Error='GitHubCiNativeRunnerMismatch'}
+        @{Label='a platform in another case';Change={param($i) $i[1].Platform='Debian';$i};Error='GitHubCiNativeRunnerMismatch'}
+        @{Label='a runner in another case';Change={param($i) $i[1].Runner='Ubuntu-26.04';$i};Error='GitHubCiNativeRunnerMismatch'}
         @{Label='a mutable image tag';Change={param($i) $i[1].Reference='ghcr.io/frenchexdev2/quietcli2-ci-linux-x64:latest';$i};Error='GitHubCiMutableImageRejected'}
         @{Label='a foreign registry';Change={param($i) $i[1].Reference='docker.io/frenchexdev2/quietcli2-ci-x@sha256:'+('a'*64);$i};Error='GitHubCiMutableImageRejected'}
         @{Label='an uppercase digest';Change={param($i) $i[1].Reference='ghcr.io/frenchexdev2/quietcli2-ci-x@sha256:'+('A'*64);$i};Error='GitHubCiMutableImageRejected'}
@@ -102,6 +102,8 @@ Describe 'Assert-GitHubCiLinuxResults' {
         @{Selection='success';Container='success';Fallback='cancelled';HasContainer=$true;HasFallback=$true;Error='GitHubCiLinuxMatrixFailed'}
         @{Selection='success';Container='success';Fallback='success';HasContainer=$true;HasFallback=$false;Error='GitHubCiLinuxMatrixFailed'}
         @{Selection='success';Container='failure';Fallback='success';HasContainer=$false;HasFallback=$true;Error='GitHubCiLinuxMatrixFailed'}
+        @{Selection='success';Container='Success';Fallback='success';HasContainer=$true;HasFallback=$true;Error='GitHubCiLinuxMatrixFailed'}
+        @{Selection='success';Container='success';Fallback='Success';HasContainer=$true;HasFallback=$true;Error='GitHubCiLinuxMatrixFailed'}
     ) {
         {Assert-GitHubCiLinuxResults -SelectionResult $Selection -ContainerResult $Container -FallbackResult $Fallback -HasContainer $HasContainer -HasFallback $HasFallback}|Should -Throw -ExpectedMessage $Error
     }
@@ -128,6 +130,12 @@ Describe 'Get-GitHubCiWindowsMatrix' {
         $matrix.ExpectedReports|Should -Be 8
         $matrix.PreviewRequested|Should -BeFalse
         @($matrix.Matrix.include|ForEach-Object {$_.host_version}|Sort-Object -Unique)|Should -Be @('7.6.9')
+    }
+
+    It 'gives each row the runtime of the host of its own target' {
+        $lock.Hosts[1].RuntimeMajor=12
+        $matrix=Get-GitHubCiWindowsMatrix -HostLock $lock
+        (@($matrix.Matrix.include|ForEach-Object {$_.rid+'/'+$_.runtime_major}) -join ',')|Should -BeExactly 'win-x64/10,win-x64/10,win-arm64/12,win-arm64/12'
     }
 
     It 'adds only in-process preview rows when explicitly requested' {
@@ -169,6 +177,10 @@ Describe 'Get-GitHubCiWindowsMatrix' {
         @{Label='a stable host of another version';Preview=$false;Change={param($l) $l.Hosts[1].Version='7.6.8'};Error='PowerShellCiStableVersionMismatch'}
         @{Label='a preview host of another version';Preview=$true;Change={param($l) $l.Hosts[2].Version='7.7.0-preview.1'};Error='PowerShellCiPreviewVersionInvalid'}
         @{Label='a beta preview';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.7.0-beta.1'};$l.Preview.Version='7.7.0-beta.1'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='a host channel in another case';Preview=$false;Change={param($l) $l.Hosts[0].Channel='Stable'};Error='PowerShellCiHostIdentityInvalid'}
+        @{Label='a host target in another case';Preview=$false;Change={param($l) $l.Hosts[0].Rid='Win-x64'};Error='PowerShellCiHostIdentityInvalid'}
+        @{Label='a preview announced in another case';Preview=$true;Change={param($l) $l.Preview.Version='7.7.0-Preview.2'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='a release candidate in upper case';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.7.0-RC.1'};$l.Preview.Version='7.7.0-RC.1'};Error='PowerShellCiPreviewVersionInvalid'}
         @{Label='a preview older than stable';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.6.9-rc.1'};$l.Preview.Version='7.6.9-rc.1'};Error='PowerShellCiPreviewVersionInvalid'}
     ) {
         & $Change $lock

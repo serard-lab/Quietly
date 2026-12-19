@@ -101,6 +101,38 @@ Describe 'Resource inventory links' {
         $sources[0] | Should -BeLike ('| scripts/Use.ps1 | # ' + ('x' * 178) + '…<br>Ensure-QuietResource -RelativePath resources/a.dll &#124; Out-Null | *')
     }
 
+    It 'writes the source references, the scope and the footer after the payloads, cutting a reference past 180 characters' {
+        $root = [IO.Path]::Combine($TestDrive, 'inventory-' + [guid]::NewGuid().ToString('N'))
+        $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'
+        $exact = ('a' * 170) + 'resources/'
+        $over = ('b' * 171) + 'resources/'
+        $source = New-QuietTestFile ([IO.Path]::Combine($root, 'scripts/Exact.ps1')) "$over`n$exact`n"
+        # Only PowerShell and C# sources are searched, without the test projects and the generator itself.
+        foreach ($relative in 'scripts/notes.md', 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Use.ps1', 'scripts/ResourceDocumentation.ps1') {
+            $null = New-QuietTestFile ([IO.Path]::Combine($root, $relative)) "resources/a.dll`n"
+        }
+        $body = Get-QuietResourceDocumentation -WorkspaceRoot $root
+        $expected = @(
+            '| --- | --- | --- | ---: | --- | --- |'
+            ''
+            '## Direct source references'
+            ''
+            'References are extracted from PowerShell/C# source text. Dynamic module copies also transport resources: New-WorkspacePackage.ps1, Copy-QuietGalleryCoreModule in lib/Gallery.psm1, and Invoke-ContainerWorker.ps1. The source hashes below make edits to readers/writers visible to this gate.'
+            ''
+            '| Source | Resource-related code | Source SHA-256 |'
+            '| --- | --- | --- |'
+            '| scripts/Exact.ps1 | ' + $exact + '<br>' + ('b' * 171) + 'resources…' + ' | ' + (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash + ' |'
+            ''
+            '## Scope and verification'
+            ''
+            'The generated source-reference graph is an inventory, not complete static data-flow analysis. Locks define exact files; dynamic copy edges are explicitly listed. Test-Resources.ps1 validates this inventory. Resource payload readiness is verified by Ensure-QuietResource and the existing runtime verifier, not by source-only documentation checks.'
+            ''
+            '[Resource contract](../README-resources.md) · [CREDITS.md](../../CREDITS.md).'
+            ''
+        ) -join "`n"
+        $body.Substring($body.IndexOf('| --- | --- | --- | ---: | --- | --- |', [StringComparison]::Ordinal)) | Should -BeExactly $expected
+    }
+
     It 'reads the sources of the directories it is given only' {
         $root = [IO.Path]::Combine($TestDrive, 'inventory-' + [guid]::NewGuid().ToString('N'))
         $null = New-QuietTestFile ([IO.Path]::Combine($root, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json')) '{"Files":[],"Packages":[]}'

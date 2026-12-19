@@ -8,6 +8,8 @@ Source file: [`lib/ScriptsTests.psm1`](../../../scripts/lib/ScriptsTests.psm1)
 
 Pure functions behind [Invoke-ScriptsTests.ps1](../Invoke-ScriptsTests.md). Import is inert. Nothing here starts a process, imports Pester or writes a file.
 
+`Assert-QuietScriptsTestPathCharacters` checks control characters before the characters forbidden by the host path API. Path containment ignores case only on Windows. The coverage reader parses exclusions once per file across executed and missed commands. It compares the unrounded percentage to the target, then reports two decimal places. Status transitions require the exact spelling of the initial and final states.
+
 | Export | Contract |
 | --- | --- |
 | `Get-QuietScriptsTestPlan` | Discovers `*.Tests.ps1` under `unit/` and/or `integration/` for `-Kind`, skipping links, and sorts them in ordinal order. `-Path` narrows the selection through `Resolve-QuietScriptsTestPath`. Returns `{Kind, TestsRoot, Files, FullNameFilter, Tag, ExcludeTag, Partial}`. `Partial` is true exactly when a selector or a non-blank filter is present. A tests root the platform cannot resolve throws `ScriptsTestPathInvalid: tests-root-unresolvable`; a missing or linked one throws `ScriptsTestPathInvalid: tests-root`. An empty selection throws `ScriptsTestSelectionEmpty`. |

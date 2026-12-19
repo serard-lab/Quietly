@@ -114,6 +114,7 @@ function ConvertFrom-QuietWorkBranchLsRemote {
         if($line.Length -eq 0){continue}
         if($line -cnotmatch '\A(?<oid>[0-9a-f]{40}(?:[0-9a-f]{24})?)\t(?<ref>refs/\S+)\z'){throw ('WorkBranchRemoteOutputInvalid: '+$line)}
         $previous=$null
+        # PSMutant-Equivalent: -cne -> -ne: Both IDs come from the case-sensitive parser for lowercase hexadecimal object IDs.
         if($heads.TryGetValue($Matches.ref,[ref]$previous) -and $previous -cne $Matches.oid){throw ('WorkBranchRemoteOutputInvalid: '+$Matches.ref+' listed twice')}
         $heads[$Matches.ref]=$Matches.oid
     }
@@ -146,7 +147,12 @@ function Compare-QuietWorkBranchShelf {
     foreach($entry in $Before){
         $path=[string]$entry.Path
         $matching=$null
-        if(!$observed.TryGetValue($path,[ref]$matching) -or $matching.Count -ne 1 -or [string]$matching[0].Status -cne [string]$entry.Status -or [string]$matching[0].Hash -cne [string]$entry.Hash){[void]$changed.Add($path)}
+        if(!$observed.TryGetValue($path,[ref]$matching) -or $matching.Count -ne 1){
+            [void]$changed.Add($path)
+            continue
+        }
+        $restored=[Linq.Enumerable]::Single[object]($matching)
+        if([string]$restored.Status -cne [string]$entry.Status -or [string]$restored.Hash -cne [string]$entry.Hash){[void]$changed.Add($path)}
     }
     [string[]]@($changed)
 }

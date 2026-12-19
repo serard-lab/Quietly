@@ -154,10 +154,11 @@ function Read-RunProfile {
         $block.CheckRestrictedLanguage([string[]]@(), [string[]]@(), $false)
     }
     catch { throw "RunProfileNotDataOnly: $expected ($($_.Exception.Message))" }
-    $data = @(& $block)
-    if ($data.Count -ne 1) { throw "RunProfileMalformed: $expected yields $($data.Count) values" }
-    Assert-RunProfile -Profile $data[0] -ExpectedName $expected
-    return $data[0]
+    $data = & $block
+    $count = @($data).Count
+    if ($count -ne 1) { throw "RunProfileMalformed: $expected yields $count values" }
+    Assert-RunProfile -Profile $data -ExpectedName $expected
+    return $data
 }
 
 function ConvertTo-RunProfileLiteral {
@@ -185,7 +186,7 @@ function ConvertTo-RunProfileScalarLiteral {
     if ($Value -is [bool]) { return $(if ($Value) { '$true' } else { '$false' }) }
     if ($Value -is [int] -or $Value -is [long]) { return $Value.ToString([Globalization.CultureInfo]::InvariantCulture) }
     # Validation leaves a finite double as the only other scalar.
-    $text = $Value.ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+    $text = $Value.ToString([Globalization.CultureInfo]::InvariantCulture)
     if ($text -match '[.eE]') { $text } else { "$text.0" }
 }
 

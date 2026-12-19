@@ -17,6 +17,8 @@ worker call the script entry point.
 
 ## Usage
 
+`Get-ColdStartMachineKey` lowercases the machine name and replaces punctuation other than hyphens with hyphens. The private `Test-QuietColdStartCacheAge` includes the exact `MaxAgeDays` boundary. Missing and older controls are remeasured without reading their contents.
+
 Parameters
 
 - `-CandidateModule` (string, **mandatory**) — module manifest of the compared build.

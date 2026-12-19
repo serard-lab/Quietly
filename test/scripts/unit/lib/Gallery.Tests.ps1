@@ -58,7 +58,7 @@ Describe 'Get-QuietGalleryVersion' {
         $info.Prerelease|Should -BeExactly $Label
     }
 
-    It 'rejects <Version>' -ForEach @(@{Version='1.2'},@{Version='1.2.3.4'},@{Version='1.2.3-rc.1'},@{Version='1.2.3-1rc'},@{Version='1.2.3+build'},@{Version='v1.2.3'},@{Version=''},@{Version='2.3.4-'},@{Version='2.3.4-preview/other'},@{Version='99999999999.0.0'}) {
+    It 'rejects <Version>' -ForEach @(@{Version='1.2.3-K'},@{Version='1.2'},@{Version='1.2.3.4'},@{Version='1.2.3-rc.1'},@{Version='1.2.3-1rc'},@{Version='1.2.3+build'},@{Version='v1.2.3'},@{Version=''},@{Version='2.3.4-'},@{Version='2.3.4-preview/other'},@{Version='99999999999.0.0'}) {
         {Get-QuietGalleryVersion $Version}|Should -Throw -ExpectedMessage 'GalleryReleaseVersionMismatch'
     }
 }
@@ -117,7 +117,7 @@ Describe 'Read-QuietGalleryManifest' {
         @{Case='a computed value';Text="@{ RootModule = (Get-Date) }"}
         @{Case='an array';Text="@(1)"}
         @{Case='invalid syntax';Text="@{ RootModule = "}
-        @{Case='a manifest over 64 KiB';Text=("@{ RootModule = 'M.psm1' }`n#"+('x'*65536))}
+        @{Case='a manifest of 64 KiB plus one byte';Text="@{ RootModule = 'M.psm1' }".PadRight(64KB+1)}
         @{Case='a trailing syntax error after a literal table';Text="@{ RootModule = 'M.psm1' }}"}
         @{Case='a statement that is not a pipeline';Text="if(1){ @{ RootModule = 'M.psm1' } }"}
         @{Case='an assignment';Text='$x = @{ RootModule = ''M.psm1'' }'}
@@ -188,7 +188,7 @@ Describe 'Read-QuietGalleryXml' {
     }
 
     It 'refuses a document over 64 KiB' {
-        $zip=& $script:newZip ([ordered]@{'M.nuspec'=('<p>'+('x'*65536)+'</p>')})
+        $zip=& $script:newZip ([ordered]@{'M.nuspec'='<p/>'.PadRight(64KB+1)})
         {& $script:withEntry $zip 'M.nuspec' {param($e) Read-QuietGalleryXml $e}}|Should -Throw -ExpectedMessage 'GalleryNuspecTooLarge'
     }
 
@@ -226,6 +226,7 @@ Describe 'Get-QuietGalleryModuleIdentity and Copy-QuietGalleryCoreModule' {
 
     It 'rejects <Case>' -ForEach @(
         @{Case='a staging directory of another name';Error='GalleryStagingNameInvalid';Setup={$script:target=[IO.Path]::Combine($staging,'QuietCli')}}
+        @{Case='a staging directory with different casing';Error='GalleryStagingNameInvalid';Setup={$script:target=[IO.Path]::Combine($staging,'sample.core')}}
         @{Case='an existing staging directory';Error='GalleryStagingAlreadyExists';Setup={$script:target=[IO.Path]::Combine($staging,'Sample.Core');[void][IO.Directory]::CreateDirectory($script:target)}}
         @{Case='two root modules';Error='GallerySourceRootModuleInvalid';Setup={$null=New-QuietTestFile ([IO.Path]::Combine($source,'Other.psm1')) '';$script:target=[IO.Path]::Combine($staging,'Sample.Core')}}
     ) {
@@ -237,8 +238,8 @@ Describe 'Get-QuietGalleryModuleIdentity and Copy-QuietGalleryCoreModule' {
         $script:identityCalls=0;$script:changedField=$Field
         Mock Get-QuietGalleryModuleIdentity -ModuleName Gallery {
             $script:identityCalls++
-            $identity=[ordered]@{Name='Sample.Core';GUID='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';Version='1.2.3'}
-            if($script:identityCalls -gt 1){$identity[$script:changedField]='changed'}
+            $identity=[ordered]@{Name='Sample.Core';GUID='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';Version='1.2.3-rc'}
+            if($script:identityCalls -gt 1){$identity[$script:changedField]=$identity[$script:changedField].ToUpperInvariant()}
             [pscustomobject]$identity
         }
         {Copy-QuietGalleryCoreModule -SourceDirectory $source -ModuleDirectory ([IO.Path]::Combine($staging,'Sample.Core'))}|Should -Throw -ExpectedMessage 'GalleryStagedIdentityChanged'
@@ -263,17 +264,27 @@ Describe 'Set-QuietGalleryStagedPrerelease' {
         [IO.File]::ReadAllBytes($manifest)[0]|Should -Not -Be 0xEF -Because 'the staged manifest is written without a byte order mark'
     }
 
+    It 'detects a change in raw version text before parsing a malformed replacement' {
+        [IO.File]::WriteAllText($manifest,"@{ModuleVersion='1.2.3-rc';GUID='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}")
+        Mock Update-ModuleManifest -ModuleName Gallery {
+            [IO.File]::WriteAllText($Path,"@{ModuleVersion='1.2.3-RC';GUID='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}")
+        }
+        {Set-QuietGalleryStagedPrerelease -Path $manifest -Prerelease 'rc'}|Should -Throw -ExpectedMessage 'GalleryStagedIdentityChanged'
+    }
+
     It 'rejects an update that changes the <Case>' -ForEach @(
         @{Case='numeric version';Text="@{ RootModule = 'Sample.psm1'; ModuleVersion = '1.2.4'; GUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'; PrivateData = @{ PSData = @{ Prerelease = 'rc' } } }"}
         @{Case='GUID';Text="@{ RootModule = 'Sample.psm1'; ModuleVersion = '1.2.3'; GUID = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee'; PrivateData = @{ PSData = @{ Prerelease = 'rc' } } }"}
         @{Case='requested label';Text="@{ RootModule = 'Sample.psm1'; ModuleVersion = '1.2.3'; GUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'; PrivateData = @{ PSData = @{ Prerelease = 'other' } } }"}
+        @{Case='requested label casing';Text="@{ RootModule = 'Sample.psm1'; ModuleVersion = '1.2.3'; GUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'; PrivateData = @{ PSData = @{ Prerelease = 'RC' } } }"}
+        @{Case='GUID casing';Text="@{ RootModule = 'Sample.psm1'; ModuleVersion = '1.2.3'; GUID = 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'; PrivateData = @{ PSData = @{ Prerelease = 'rc' } } }"}
     ) {
         $script:updatedText=$Text
         Mock Update-ModuleManifest -ModuleName Gallery {[IO.File]::WriteAllText($Path,$script:updatedText)}
         {Set-QuietGalleryStagedPrerelease -Path $manifest -Prerelease 'rc'}|Should -Throw -ExpectedMessage 'GalleryStagedIdentityChanged'
     }
 
-    It 'rejects the label <Label> before touching the manifest' -ForEach @(@{Label='rc.1'},@{Label='1rc'},@{Label='rc-1'},@{Label=''},@{Label='rc+b'}) {
+    It 'rejects the label <Label> before touching the manifest' -ForEach @(@{Label='K'},@{Label='rc.1'},@{Label='1rc'},@{Label='rc-1'},@{Label=''},@{Label='rc+b'}) {
         $before=[IO.File]::ReadAllText($manifest)
         {Set-QuietGalleryStagedPrerelease -Path $manifest -Prerelease $Label}|Should -Throw -ExpectedMessage 'GalleryPreviewLabelInvalid'
         [IO.File]::ReadAllText($manifest)|Should -BeExactly $before
@@ -286,6 +297,8 @@ Describe 'Get-QuietGalleryRemoteIdentity' {
     }
 
     It 'refuses a module that is not a publication target before any request' {
+        Mock Invoke-QuietGalleryHttpStatus -ModuleName Gallery {throw 'UnexpectedRequest'}
+        {Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.core.PoSh' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
         {Get-QuietGalleryRemoteIdentity -Module 'FrenchExDev2.QuietCli.Vagrant.PoSh' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
         {Get-QuietGalleryRemoteIdentity -Module "FrenchExDev2.QuietCli.Core.PoSh',Version='1" -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
     }
@@ -313,6 +326,16 @@ Describe 'Get-QuietGalleryRemoteIdentity' {
 }
 
 Describe 'Package dependency rules' {
+    It 'requires exact case in the <Field> of a prerelease dependency' -ForEach @(
+        @{Field='manifest minimum';Minimum='1.0.0-RC';Range='[1.0.0-rc,)'}
+        @{Field='nuspec range';Minimum='1.0.0-rc';Range='[1.0.0-RC,)'}
+    ) {
+        $declared=@{ModuleName='Lib';ModuleVersion='1.0.0-rc'}
+        $embedded=@{ModuleName='Lib';ModuleVersion=$Minimum}
+        $xml=[xml]('<dependency id="Lib" version="'+$Range+'"/>')
+        {& $script:gallery {param($d,$e,$n) Assert-QuietGalleryDependencies @($d) @($e) @($n)} $declared $embedded $xml.DocumentElement}|Should -Throw -ExpectedMessage 'GalleryDependencyMismatch'
+    }
+
     It 'normalizes <Case>' -ForEach @(
         @{Case='a module name';Dependency='Core';Name='Core';Minimum=''}
         @{Case='a minimum version';Dependency=@{ModuleName='Core';ModuleVersion='1.4.0'};Name='Core';Minimum='1.4.0'}
@@ -439,9 +462,16 @@ Describe 'Test-QuietGalleryPackageSet' {
             Should -Invoke Get-QuietRuntimeTargets -ModuleName Gallery -Exactly 0
         }
 
+        It 'applies Core payload rules only to the exact component name' {
+            $script:target.Component='core'
+            $directory=& $script:newPackage $script:module '2.0.0-preview3' $script:entries
+            (Test-QuietGalleryPackageSet -PackageDirectory $directory).Module|Should -BeExactly $script:module
+            Should -Invoke Get-QuietRuntimeTargets -ModuleName Gallery -Exactly 0
+        }
+
         It 'checks every declared build output against its receipt' {
             $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{net10='lib'}})
-            $script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5
+            $script:entries['lib/build-manifest.json']=($script:receipt|ConvertTo-Json -Depth 5).PadRight(1MB)
             Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)|Should -Not -BeNullOrEmpty
             $script:receipt.Binaries[0].SHA256='0'*64
             $script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5
@@ -450,6 +480,9 @@ Describe 'Test-QuietGalleryPackageSet' {
 
         It 'rejects a build output <Case>' -ForEach @(
             @{Case='without receipt';Error='GalleryBusinessBuildManifestMissing';Edit={}}
+            @{Case='with a receipt one byte over 1 MiB';Error='GalleryBusinessBuildManifestMissing';Edit={$script:entries['lib/build-manifest.json']=($script:receipt|ConvertTo-Json -Depth 5).PadRight(1MB+1)}}
+            @{Case='with a differently cased project';Error='GalleryBusinessBuildManifestInvalid';Edit={$script:receipt.Project=$script:receipt.Project.ToUpperInvariant();$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
+            @{Case='with a lowercase hash';Error='GalleryBusinessBinaryIntegrityFailed';Edit={$script:receipt.Binaries[0].SHA256=$script:receipt.Binaries[0].SHA256.ToLowerInvariant();$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
             @{Case='built from another project';Error='GalleryBusinessBuildManifestInvalid';Edit={$script:receipt.Project='src/Other/x.csproj';$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
             @{Case='with an escaping binary path';Error='GalleryBusinessBinaryPathInvalid';Edit={$script:receipt.Binaries[0].Path='../x.dll';$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
             @{Case='whose binary size differs';Error='GalleryBusinessBinaryMissing';Edit={$script:receipt.Binaries[0].Bytes=1;$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
@@ -461,6 +494,10 @@ Describe 'Test-QuietGalleryPackageSet' {
 
         It 'rejects <Case>' -ForEach @(
             @{Case='another requested version';Error='GalleryReleaseVersionMismatch';Version='2.0.0';Edit={}}
+            @{Case='a requested label in different case';Error='GalleryReleaseVersionMismatch';Version='2.0.0-PREVIEW3';Edit={}}
+            @{Case='a lowercase package hash';Error='GalleryPackageIntegrityFailed';Plan={param($d) $d.Packages[0].SHA256=$d.Packages[0].SHA256.ToLowerInvariant()};Edit={}}
+            @{Case='a differently cased package file';Error='GalleryPackageIdentityInvalid';Plan={param($d) $d.Packages[0].File=$d.Packages[0].File.ToLowerInvariant()};Edit={}}
+            @{Case='a lowercase module with matching file';Error='GalleryPackageIdentityInvalid';Plan={param($d) $d.Packages[0].Module=$d.Packages[0].Module.ToLowerInvariant();$d.Packages[0].File=$d.Packages[0].File.ToLowerInvariant()};Edit={}}
             @{Case='an inconsistent base version';Error='GalleryReleaseVersionMismatch';Plan={param($d) $d.BaseVersion='2.0.1'};Edit={}}
             @{Case='another plan schema';Error='GalleryReleaseVersionMismatch';Plan={param($d) $d.SchemaVersion=2};Edit={}}
             @{Case='a runtime target on a business package';Error='GalleryTargetSetIncomplete';Plan={param($d) $d.Targets=@(@{Rid='win-x64'})};Edit={}}
@@ -492,6 +529,20 @@ Describe 'Test-QuietGalleryPackageSet' {
             if(!$Version){$Version='2.0.0-preview3'}
             & $Edit
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries $Plan) -Version $Version}|Should -Throw -ExpectedMessage $Error
+        }
+
+        It 'rejects a case change in <Field>' -ForEach @(
+            @{Field='nuspec ID';Extension='nuspec';Value='QuietCli.Git';Error='GalleryNuspecIdentityMismatch'}
+            @{Field='nuspec version';Extension='nuspec';Value='preview3';Error='GalleryNuspecIdentityMismatch'}
+            @{Field='nuspec dependency ID';Extension='nuspec';Value='QuietCli.Core';Error='GalleryDependencyMismatch'}
+            @{Field='manifest root module';Extension='psd1';Value='QuietCli.Git';Error='GalleryModuleIdentityMismatch'}
+            @{Field='manifest prerelease';Extension='psd1';Value='preview3';Error='GalleryModuleIdentityMismatch'}
+            @{Field='manifest GUID';Extension='psd1';Value='aaaaaaaa';Error='GalleryModuleIdentityMismatch'}
+        ) {
+            $key="$($script:module).$Extension"
+            $script:entries[$key]=$script:entries[$key].Replace($Value,$Value.ToUpperInvariant())
+            $directory=& $script:newPackage $script:module '2.0.0-preview3' $script:entries
+            {Test-QuietGalleryPackageSet -PackageDirectory $directory}|Should -Throw -ExpectedMessage $Error
         }
 
         It 'releases the package file once validated, accepted or rejected' {
@@ -580,6 +631,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='a Core manifest dependency';Error='GalleryCoreDependencyUnexpected';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace(' }',"; RequiredModules = @('Other') }")}}
             @{Case='a target missing from the plan';Error='GalleryTargetSetIncomplete';Plan={param($d) $d.Targets=@(@{Rid='win-x64';Apphost='quietcli-engine.exe';Pty=$false})}}
             @{Case='a target with another apphost';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[0].Apphost='other.exe'}}
+            @{Case='a target with a differently cased apphost';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[0].Apphost='QUIETCLI-ENGINE.EXE'}}
             @{Case='a target with another PTY policy';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[1].Pty=$false}}
         ) {
             if($Edit){& $Edit}
@@ -590,7 +642,7 @@ Describe 'Test-QuietGalleryPackageSet' {
         It 'accepts ReadyToRun receipts and images of every target and slot' {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
             foreach($target in $script:targets){foreach($slot in 'inprocess','engine'){
-                $script:entries["lib/$slot/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
+                $script:entries["lib/$slot/$($target.Rid)/build-manifest.json"]=(@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json).PadRight(1MB)
                 $script:entries["lib/$slot/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
             }}
             (Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)).ReadyToRun|Should -BeTrue
@@ -599,6 +651,9 @@ Describe 'Test-QuietGalleryPackageSet' {
         It 'rejects a ReadyToRun slot <Case>' -ForEach @(
             @{Case='whose receipt is not ReadyToRun';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$false;RuntimeIdentifier='linux-x64';Configuration='Release'}|ConvertTo-Json}}
             @{Case='built for another runtime';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='linux-arm64';Configuration='Release'}|ConvertTo-Json}}
+            @{Case='with a differently cased runtime';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='LINUX-X64';Configuration='Release'}|ConvertTo-Json}}
+            @{Case='with a differently cased configuration';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='linux-x64';Configuration='release'}|ConvertTo-Json}}
+            @{Case='with a receipt one byte over 1 MiB';Error='GalleryReadyToRunManifestMissing';Edit={$key='lib/engine/linux-x64/build-manifest.json';$script:entries[$key]=$script:entries[$key].PadRight(1MB+1)}}
             @{Case='without image';Error='GalleryReadyToRunImageMissing';Edit={$script:entries.Remove('lib/inprocess/linux-x64/QuietCli.Engine.dll')}}
         ) {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
@@ -626,12 +681,17 @@ Describe 'Test-QuietGalleryPackageSet' {
 
     It 'rejects a plan over 1 MiB before parsing it' {
         $directory=[IO.Path]::Combine($TestDrive,'large-'+[guid]::NewGuid().ToString('N'))
-        $null=New-QuietTestFile ([IO.Path]::Combine($directory,'package-set.json')) ('{}'+(' '*1MB))
+        $null=New-QuietTestFile ([IO.Path]::Combine($directory,'package-set.json')) ('{}'.PadRight(1MB+1))
         {Test-QuietGalleryPackageSet -PackageDirectory $directory}|Should -Throw -ExpectedMessage 'GalleryPlanTooLarge'
     }
 }
 
 Describe 'Invoke-QuietGalleryHttpStatus' {
+    It 'bounds a status lookup to thirty seconds' {
+        $client=& $script:gallery {New-QuietGalleryClient}
+        try{$client.Timeout|Should -Be ([TimeSpan]::FromSeconds(30))}finally{$client.Dispose()}
+    }
+
     It 'returns the status code of one GET without reading the body' -ForEach @(@{ Status = 200 }, @{ Status = 404 }) {
         $responder = Start-QuietTestHttpResponder -StatusCode $Status -Body ([Text.Encoding]::ASCII.GetBytes('ignored'))
         try { & (Get-Module Gallery) { param($Uri) Invoke-QuietGalleryHttpStatus $Uri } ($responder.Uri + 'api') | Should -Be $Status }

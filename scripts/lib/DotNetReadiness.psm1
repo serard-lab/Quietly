@@ -40,11 +40,23 @@ function Send-DotNetReadinessRequest {
     $response = $null
     try {
         $response = $client.SendAsync($request).GetAwaiter().GetResult()
+        # A HEAD is never read: its answer announces the length of an archive it does not carry, and reading would reserve a buffer of that length.
         $body = if ($Method -eq 'GET') { $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() } else { '' }
         $digest = if ($response.Headers.Contains('Docker-Content-Digest')) { @($response.Headers.GetValues('Docker-Content-Digest'))[0] } else { $null }
         [pscustomobject]@{ StatusCode = [int]$response.StatusCode; Body = $body; Digest = $digest }
     }
-    finally { if ($response) { $response.Dispose() }; $request.Dispose(); $client.Dispose() }
+    finally { ${response}?.Dispose(); $request.Dispose(); $client.Dispose() }
+}
+
+function ConvertFrom-DotNetReadinessJson {
+    <#
+    .SYNOPSIS
+    Parses published JSON evidence into hashtables, nested 64 levels at most.
+    .PARAMETER Text
+    Body of a metadata, manifest or configuration response.
+    #>
+    param([AllowEmptyString()][string]$Text)
+    ConvertFrom-Json -InputObject $Text -AsHashtable -Depth 64 -ErrorAction Stop
 }
 
 function Select-DotNetReadinessSdk {
@@ -99,7 +111,7 @@ function Get-DotNetReadinessImage {
         if ($response.StatusCode -eq 404) { $status = 'Missing'; $detail = 'Registry returned HTTP 404.'; $platforms = @() }
         elseif ($response.StatusCode -ne 200) { throw "Registry returned HTTP $($response.StatusCode)." }
         else {
-            $manifest = ConvertFrom-Json -InputObject $response.Body -AsHashtable -Depth 64 -ErrorAction Stop
+            $manifest = ConvertFrom-DotNetReadinessJson -Text $response.Body
             if ($manifest['schemaVersion'] -ne 2) { throw 'Invalid manifest schema.' }
             $platforms = @(if ($manifest['manifests']) {
                 foreach ($entry in $manifest.manifests) {
@@ -112,7 +124,7 @@ function Get-DotNetReadinessImage {
             elseif ($manifest['config'] -and $manifest.config['digest'] -match '^sha256:[a-f0-9]{64}$') {
                 $configResponse = Invoke-DotNetReadinessHttp -Uri "https://mcr.microsoft.com/v2/dotnet/$Repository/blobs/$($manifest.config.digest)" -TimeoutSeconds $TimeoutSeconds
                 if ($configResponse.StatusCode -ne 200) { throw "Config returned HTTP $($configResponse.StatusCode)." }
-                $config = ConvertFrom-Json -InputObject $configResponse.Body -AsHashtable -Depth 64 -ErrorAction Stop
+                $config = ConvertFrom-DotNetReadinessJson -Text $configResponse.Body
                 if (!$config['os'] -or !$config['architecture']) { throw 'Missing image config platform.' }
                 "$($config.os)/$($config.architecture)"
             }
@@ -251,7 +263,7 @@ function Get-DotNetReadiness {
             }
             elseif ($response.StatusCode -ne 200) { throw "Release metadata returned HTTP $($response.StatusCode)." }
             else {
-                $metadata = ConvertFrom-Json -InputObject $response.Body -AsHashtable -Depth 64 -ErrorAction Stop
+                $metadata = ConvertFrom-DotNetReadinessJson -Text $response.Body
                 $candidate = Select-DotNetReadinessSdk -Metadata $metadata -Channel $Channel -Preleases:$Preleases
                 $status = if ($candidate) { 'Available' } else { 'Missing' }
                 $detail = if ($candidate) { "SDK $($candidate.Version), released $($candidate.ReleaseDate)." } else { 'No eligible SDK published. Use -Preleases to include preview and RC.' }
@@ -352,7 +364,7 @@ function Get-DotNetSdkRelease {
     $url = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$Channel/releases.json"
     $response = Invoke-DotNetReadinessHttp -Uri $url -TimeoutSeconds $TimeoutSeconds
     if ($response.StatusCode -ne 200) { throw "Release metadata returned HTTP $($response.StatusCode)." }
-    $metadata = ConvertFrom-Json -InputObject $response.Body -AsHashtable -Depth 64 -ErrorAction Stop
+    $metadata = ConvertFrom-DotNetReadinessJson -Text $response.Body
     if ($Version) {
         # Each release keeps only the requested SDK; a release without it contributes no candidate.
         $metadata['releases'] = @(foreach ($release in $metadata['releases']) {
@@ -410,10 +422,9 @@ function Invoke-DotNetContainerPull {
     $arguments = @('pull','--quiet','--platform',$Platform)
     if ($ContainerRuntime -eq 'podman') { $arguments += '--retry=0' }
     $arguments += $Image
-    $data=@{Records=0;Digest=$null}
+    $data=@{Digest=$null}
     $result = Invoke-CiProcess -TimeoutSeconds 1800 -State $data -OnOutput {
         param($processEvent,$state)
-        $state.Records++
         if ($processEvent.Text.Trim() -match '^sha256:[a-f0-9]{64}$') { $state.Digest = $processEvent.Text.Trim() }
     } -FilePath $ContainerRuntime -ArgumentList $arguments
     if ($result.Outcome -ne 'Success' -or $result.ExitCode -ne 0) { throw "Image pull failed or was incomplete: $Image ($Platform), outcome $($result.Outcome)." }
@@ -437,7 +448,7 @@ function Get-DotNetRuntimeRelease {
     if(!$PSCmdlet.ShouldProcess($Version,'Read official runtime metadata')){return}
     $response=Invoke-DotNetReadinessHttp -Uri "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json"
     if($response.StatusCode -ne 200){throw "Runtime metadata returned HTTP $($response.StatusCode)."}
-    $metadata=ConvertFrom-Json $response.Body -AsHashtable -Depth 64
+    $metadata=ConvertFrom-DotNetReadinessJson -Text $response.Body
     if($metadata['channel-version'] -ne $channel){throw 'Runtime metadata channel mismatch.'}
     $regexMatches=@($metadata.releases|Where-Object {$_['runtime'] -and $_.runtime.version -eq $Version})
     if($regexMatches.Count -ne 1){throw 'Runtime version must resolve to one published release.'}

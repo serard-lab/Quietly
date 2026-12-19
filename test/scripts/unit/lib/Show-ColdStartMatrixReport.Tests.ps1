@@ -46,6 +46,12 @@ Describe 'Invoke-QuietScriptShowColdStartMatrixReport' {
         $script:t3 = $t1.AddHours(2)
     }
 
+    It 'stops on a nonterminating error while checking the report directory' {
+        { Use-QuietTestNonTerminatingError -Module $matrixModule -Command Test-Path -Action {
+            Invoke-QuietScriptShowColdStartMatrixReport -ArtifactsDirectory $local -ContainersDirectory $containers
+        } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+    }
+
     It 'reports when neither location holds a matching report' {
         $output = @(Invoke-QuietScriptShowColdStartMatrixReport -ArtifactsDirectory $local -ContainersDirectory $containers)
         $output | Should -BeExactly @(

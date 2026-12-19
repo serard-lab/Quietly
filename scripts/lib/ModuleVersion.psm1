@@ -57,6 +57,19 @@ function Invoke-QuietModuleVersionFileRetry {
     }
 }
 
+function New-QuietModuleVersionStage {
+    <#
+    .SYNOPSIS
+    Names the temporary and recovery files beside one manifest.
+    .PARAMETER Change
+    A planned manifest replacement.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Change)
+    $prefix = $Change.ManifestPath + '.' + [guid]::NewGuid().ToString('N')
+    [pscustomobject]@{ Change = $Change; Temporary = $prefix + '.tmp'; Backup = $prefix + '.bak'; Replaced = $false }
+}
+
 function Update-QuietModuleVersionFiles {
     <#
     .SYNOPSIS
@@ -68,11 +81,9 @@ function Update-QuietModuleVersionFiles {
     #>
     param([object[]]$Changes,[Text.Encoding]$Encoding)
     $staged = [Collections.Generic.List[object]]::new()
-    $committed = $false
     try {
         foreach ($change in $Changes) {
-            $temporary = $change.ManifestPath + '.' + [guid]::NewGuid().ToString('N')
-            $entry = [pscustomobject]@{ Change = $change; Temporary = $temporary + '.tmp'; Backup = $temporary + '.bak'; Replaced = $false }
+            $entry = New-QuietModuleVersionStage -Change $change
             $staged.Add($entry)
             [void][IO.File]::WriteAllTextAsync($entry.Temporary,$change.UpdatedText,$Encoding).GetAwaiter().GetResult()
             if (!$IsWindows) { [IO.File]::SetUnixFileMode($entry.Temporary,[IO.File]::GetUnixFileMode($change.ManifestPath)) }
@@ -87,7 +98,6 @@ function Update-QuietModuleVersionFiles {
             [IO.File]::Replace($entry.Temporary,$path,$entry.Backup)
             $entry.Replaced = $true
         }
-        $committed = $true
     } catch {
         $failure = $_
         $recovery = foreach ($entry in $staged | Where-Object Replaced) {
@@ -107,11 +117,10 @@ function Update-QuietModuleVersionFiles {
         if ($recovery) { throw "ModuleVersionRollbackIncomplete: $($failure.Exception.Message) | Original backups: $($recovery -join ', ')" }
         throw $failure
     } finally {
-        foreach ($entry in $staged) {
-            [IO.File]::Delete($entry.Temporary)
-            if ($committed) { [IO.File]::Delete($entry.Backup) }
-        }
+        foreach ($entry in $staged) { [IO.File]::Delete($entry.Temporary) }
     }
+    # Rollback rethrows, so only a fully committed batch reaches backup cleanup.
+    foreach ($entry in $staged) { [IO.File]::Delete($entry.Backup) }
 }
 
 function Invoke-QuietScriptNewVersion {

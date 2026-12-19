@@ -8,6 +8,31 @@ BeforeAll {
     $script:hiddenWindowText = if ($IsWindows) { ' -WindowStyle Hidden' } else { '' }
 }
 
+Describe 'Common library interface' {
+    It 'exposes the shared workspace functions including the delegated commands' {
+        $expected = @(
+            'Assert-QuietPtyPublications', 'Assert-QuietRuntimePublication', 'ConvertFrom-QuietEnvLiteral'
+            'ConvertTo-CiArgument', 'ConvertTo-QuietByteCount', 'Get-QuietBinaryInputs'
+            'Get-QuietElfHeader', 'Get-QuietEnvValue', 'Get-QuietManifestDigest'
+            'Get-QuietPeMachine', 'Get-QuietReportRoot', 'Get-QuietRuntimeTargets'
+            'Get-QuietSourceFiles', 'Get-QuietWorkspaceBuildProjects', 'Get-QuietWorkspaceBuildSelection'
+            'Get-QuietWorkspaceDotNetHost', 'Get-QuietWorkspaceIdentity', 'Get-QuietWorkspacePackages'
+            'Get-QuietWorkspaceProjects', 'Get-QuietWorkspaceSuiteNames', 'Get-QuietWorkspaceSuiteSelection'
+            'Get-QuietWorkspaceTestSuites', 'Invoke-CiProcess', 'Invoke-WorkspaceNative'
+            'New-QuietWorkspaceSuiteParameter', 'Read-QuietEnvText', 'Read-QuietRepositoryValue'
+            'Resolve-QuietVirtEngine', 'Set-QuietEnvValue', 'Start-CiProcess'
+            'Stop-WorkspaceWorker', 'Test-QuietBuildManifest', 'Test-QuietReadyToRunImage'
+            'Wait-WorkspaceWorker', 'Write-QuietBuildManifest', 'Write-WorkspaceFailureDiagnostics'
+            'Write-WorkspaceJson'
+        )
+        @($commonModule.ExportedFunctions.Keys | Sort-Object -CaseSensitive) | Should -BeExactly @($expected | Sort-Object -CaseSensitive)
+    }
+
+    It 'uses the console redirection flag to select color output' {
+        & $commonModule { Test-QuietWorkspaceColorOutput } | Should -Be (![Console]::IsOutputRedirected)
+    }
+}
+
 Describe 'ConvertTo-QuietByteCount' {
     It 'parses plain bytes and decimal and binary units' {
         (& $commonModule { ConvertTo-QuietByteCount '750' }) | Should -Be 750
@@ -88,6 +113,11 @@ Describe 'Resolve-QuietVirtEngine' {
         [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'.env'),"QUIET_CONTAINER_RUNTIME=docker`n")
         $script:installed = @('podman','docker')
         (& $commonModule { param($r) Resolve-QuietVirtEngine -WorkspaceRoot $r } $script:root) | Should -BeExactly 'docker'
+    }
+
+    It 'requires the exact runtime spelling in the checkout configuration' {
+        Mock Get-QuietEnvValue -ModuleName Common { 'Docker' }
+        { Resolve-QuietVirtEngine -WorkspaceRoot $root } | Should -Throw 'QuietVirtEngineConfigurationInvalid:*'
     }
 
     It 'rejects a dotenv engine that is neither podman nor docker' {
@@ -212,6 +242,11 @@ Describe 'Invoke-WorkspaceNative' {
     It 'keeps a diagnostic line of exactly 1024 characters whole' {
         $run = & $runNative "'y' * 1024; exit 3"
         @($run.Hosted | Select-Object -Skip 2) | Should -Be @('y' * 1024)
+    }
+
+    It 'keeps the first 1024 characters of a 1025-character diagnostic' {
+        $run = & $runNative "'a' + ('b' * 1023) + 'c'; exit 3"
+        @($run.Hosted | Select-Object -Skip 2) | Should -BeExactly @('a' + ('b' * 1023) + '…')
     }
 
     It 'prints the last ten non-blank lines, truncated, and names the log of a failed tool' {
@@ -378,6 +413,23 @@ Describe 'Wait-WorkspaceWorker' {
         $outcome = & $supervise (& $exitedProcess) $run
         $outcome.Hosted[0..5] | Should -Be @('o3', 'o4', 'o5', 'o7', 'o8', 'e1')
         $outcome.Hosted.Count | Should -Be 7
+    }
+
+    It 'refreshes jobs at ten seconds and times out only after the deadline' {
+        $run = & $newRun
+        & $write $run 'status.json' '{"State":"Running","Case":"Job case","Runs":[]}'
+        # Start, then three polls. The refreshes at 0 and 10 also sample the next refresh time.
+        $script:samples = [Collections.Generic.Queue[int]]::new([int[]]@(0, 0,0,0, 9,10, 10,10,11))
+        Mock Get-QuietWorkspacePollTime -ModuleName Common {
+            [DateTimeOffset]::UnixEpoch.AddSeconds($(if($script:samples.Count){$script:samples.Dequeue()}else{11}))
+        }
+        $worker = & $startWorker $run 60
+        try {
+            $outcome = & $supervise $worker $run @{ ShowRemoteJobs = $true; TimeoutSeconds = 10 }
+            $outcome.Polls | Should -Be 2
+            @($outcome.Hosted | Where-Object { $_ -ceq 'Job case' }) | Should -HaveCount 2
+            $outcome.Summary.State.State | Should -BeExactly 'Timeout'
+        } finally { if(!$worker.HasExited){$worker.Kill($true)} }
     }
 
     It 'shows the remote jobs of the saved status only when asked' {
@@ -600,9 +652,10 @@ Describe 'Stop-WorkspaceWorker' {
         { & $commonModule { param($d) Stop-WorkspaceWorker -WorkspaceRoot $d -RunDirectory $d } $TestDrive } | Should -Throw -ExpectedMessage 'WorkspaceWorkerCancellationRequiresWindows'
     }
 
-    It 'leaves a run that already ended untouched (<State>)' -Skip:(-not $IsWindows) -ForEach @(
+    It 'leaves a run that already ended untouched (<State>)' -ForEach @(
         @{ State = 'Success' }; @{ State = 'Failed' }; @{ State = 'Crash' }; @{ State = 'Timeout' }; @{ State = 'Cancelled' }
     ) {
+        Mock Test-QuietWorkspaceWindowsHost -ModuleName Common { $true }
         $run = [IO.Path]::Combine($TestDrive, 'finished-' + [guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory($run)
         Set-Content -LiteralPath ([IO.Path]::Combine($run, 'status.json')) -Encoding utf8 -Value ('{"State":"' + $State + '","Workspace":"x","ProcessId":1,"StartedUtc":"2026-12-12T00:00:00Z"}')

@@ -6,6 +6,8 @@ Source file: [`lib/Start-QuietWorkBranch.psm1`](../../../scripts/lib/Start-Quiet
 
 Implements [Start-QuietWorkBranch.ps1](../Start-QuietWorkBranch.md). Exports only "Invoke-QuietScriptStartQuietWorkBranch". Imported without name checking; import defines the command without running the operation.
 
+The launcher stops on a failed base check and compares module paths, local and remote object IDs, and the restored branch name with exact casing. A mismatched restore retains the shelf for recovery.
+
 # Start-QuietWorkBranch.ps1
 
 ## Purpose and usage

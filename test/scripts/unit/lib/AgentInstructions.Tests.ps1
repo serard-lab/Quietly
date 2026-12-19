@@ -270,6 +270,11 @@ Describe 'Test-QuietAgentInstructionFiles' {
         @{Label='an unknown kind';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: thing`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
         @{Label='the root kind outside AGENTS.md';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: root`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
         @{Label='several kinds';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope, facet`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a kind in another case';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: Scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a procedure kind in another case, without the procedure rules';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: Procedure`nscopes: **`nfacets:`n---`nText.`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a facet kind in another case, without the facet rule';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: Facet`nscopes: **`nfacets: testing`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a facet file that lists its own name in another case';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: facet`nscopes: **`nfacets: Other`n---`n"};Expected='.agents/other.md: a facet file lists its own name in facets; .agents/other.md: unknown facet Other'}
+        @{Label='a facet in another case';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: Testing`n---`n"};Expected='.agents/other.md: unknown facet Testing'}
         @{Label='a procedure without numbered steps';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1.x`n## Done when`n"};Expected='.agents/other.md: a procedure needs numbered steps'}
         @{Label='a procedure without a Done when section';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1. Do it.`n## Done whenever`n"};Expected='.agents/other.md: a procedure needs a "## Done when" section'}
         @{Label='a procedure without steps and section';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`nText.`n"};Expected='.agents/other.md: a procedure needs numbered steps; .agents/other.md: a procedure needs a "## Done when" section'}
@@ -293,6 +298,12 @@ Describe 'Test-QuietAgentInstructionFiles' {
         $root=& $newWorkspace
         foreach($entry in $Files.GetEnumerator()){& $write $root $entry.Key $entry.Value}
         (& $failure $root)|Should -BeExactly ('AgentInstructionsInvalid: '+$Expected)
+    }
+
+    It 'requires the AGENTS.md link to name the file in its exact case' {
+        $root=& $newWorkspace
+        & $write $root 'AGENTS.md' "[s](.agents/SCRIPTS.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"
+        (& $failure $root)|Should -MatchExactly '\.agents/scripts\.md: AGENTS\.md does not link to it'
     }
 
     It 'accepts <Scope> as a scope' -ForEach @(

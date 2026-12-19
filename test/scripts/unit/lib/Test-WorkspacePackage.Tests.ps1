@@ -165,6 +165,22 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
             }
         }
 
+        It 'creates the owned destination as a plain directory on a Windows host' {
+            Write-DefaultPackages
+            $plain = [IO.Path]::Combine($root, 'plain')
+            $null = [IO.Directory]::CreateDirectory($plain)
+            $result = Invoke-QuietTestAsPlatform -Module $packageModule -Platform Windows -ScriptBlock { Invoke-PackageTest }
+            $result.Verified | Should -Be $true
+            # A Unix host shows which call created the directory: the plain one leaves the mode to the process defaults.
+            if (!$IsWindows) { [IO.File]::GetUnixFileMode($extract) | Should -Be ([IO.File]::GetUnixFileMode($plain)) }
+        }
+
+        It 'stops at the first failed step' {
+            Write-DefaultPackages
+            { Use-QuietTestNonTerminatingError -Module $packageModule -Command 'Test-Path' -Action { Invoke-PackageTest } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            [IO.Directory]::Exists($extract) | Should -BeFalse
+        }
+
         It 'refuses an existing destination before reading packages' {
             Write-DefaultPackages
             $null = New-Item -ItemType Directory -Path $extract
@@ -243,6 +259,15 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
             @{ Case = 'does not match its file name'; Module = 'Fake.Core.Tests.PoSh' }
         ) {
             Write-Package $core -EditManifest { param($m) $m.Module = $Module }
+            Write-Package $tests
+            { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'UnexpectedPackageModule'
+        }
+
+        It 'refuses a package named in another case whose manifest declares <Case>' -ForEach @(
+            @{ Case = 'the same lower-case module'; Module = 'fake.core.posh' }
+            @{ Case = 'the catalogued module'; Module = 'Fake.Core.PoSh' }
+        ) {
+            Write-Package 'fake.core.posh' -Files (Get-DefaultFiles $core) -EditManifest { param($m) $m.Module = $Module }
             Write-Package $tests
             { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'UnexpectedPackageModule'
         }
@@ -349,6 +374,18 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
             { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'UnexpectedArchiveFiles'
         }
 
+        It 'finds the record before the longest archive comment' {
+            Write-Package $core -Comment ('c' * 65535)
+            Write-Package $tests
+            (Invoke-PackageTest).Verified | Should -Be $true
+        }
+
+        It 'ignores a record signature that starts too late to hold a record' {
+            Write-DefaultPackages
+            [IO.File]::WriteAllBytes([IO.Path]::Combine($packages, "$core.zip"), [byte[]](@(0x7a, 0x50, 0x4b, 0x05, 0x06) + @(0) * 17))
+            { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'ArchiveDirectoryMissing'
+        }
+
         It 'refuses an archive without an end-of-directory record' {
             Write-DefaultPackages
             $path = [IO.Path]::Combine($packages, "$core.zip")
@@ -374,6 +411,7 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
             @{ Case = 'more entries than allowed'; Offset = 10; Value = 6 }
             @{ Case = 'another disk'; Offset = 4; Value = 1 }
             @{ Case = 'another directory disk'; Offset = 6; Value = 1 }
+            @{ Case = 'a directory disk above 255'; Offset = 6; Value = 256 }
             @{ Case = 'a disk entry count unlike the total'; Offset = 8; Value = 2 }
             @{ Case = 'an oversized directory'; Offset = 12; Value = 5121; Size = 4 }
         ) {
@@ -436,8 +474,12 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
             { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'ArchiveSpecialFileRejected'
         }
 
-        It 'accepts a regular file mode' {
-            Write-Package $core -EditEntries { param($entries) $entries[1].Mode = 0x81A4; $entries }
+        It 'accepts the file mode <Case>' -ForEach @(
+            @{ Case = 'of a regular file'; Mode = 0x81A4 }
+            @{ Case = 'of an executable regular file'; Mode = 0x81ED }
+            @{ Case = 'that the archiver left out'; Mode = 0 }
+        ) {
+            Write-Package $core -EditEntries { param($entries) $entries[1].Mode = $Mode; $entries }
             Write-Package $tests
             (Invoke-PackageTest).Verified | Should -Be $true
         }
@@ -567,5 +609,15 @@ Describe 'Copy-PackageEntryBounded' {
         $stream = [IO.MemoryStream]::new([byte[]]::new(10))
         try { { & $packageModule { param($Stream) Copy-PackageEntryBounded $Stream 5 } $stream } | Should -Throw -ExpectedMessage 'ArchiveActualSizeLimit' }
         finally { $stream.Dispose() }
+    }
+
+    It 'writes whole 32 KiB buffers until the entry exceeds its declared size' {
+        $source = [IO.MemoryStream]::new([byte[]]::new(32769))
+        $written = [IO.MemoryStream]::new()
+        try {
+            { & $packageModule { param($Source, $Written) Copy-PackageEntryBounded $Source 32768 $Written } $source $written } | Should -Throw -ExpectedMessage 'ArchiveActualSizeLimit'
+            $written.Length | Should -Be 32768
+        }
+        finally { $source.Dispose(); $written.Dispose() }
     }
 }

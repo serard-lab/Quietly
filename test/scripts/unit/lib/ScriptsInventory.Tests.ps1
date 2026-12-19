@@ -53,6 +53,7 @@ Describe 'Get-QuietScriptsLibraryExports' {
 
     It 'rejects <Case>' -ForEach @(
         @{Case='no Export-ModuleMember';Export='';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 0 Export-ModuleMember'}
+        @{Case='a lowercase export command';Export='export-modulemember -Function Get-A';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 0 Export-ModuleMember'}
         @{Case='two Export-ModuleMember';Export="Export-ModuleMember -Function Get-A`nExport-ModuleMember -Function Get-B";Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 2 Export-ModuleMember'}
         @{Case='an Export-ModuleMember nested in a function';Export="function Get-B { Export-ModuleMember -Function Get-B }`nExport-ModuleMember -Function Get-A";Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 2 Export-ModuleMember'}
         @{Case='no -Function';Export='Export-ModuleMember -Variable x';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports no -Function list'}
@@ -62,6 +63,7 @@ Describe 'Get-QuietScriptsLibraryExports' {
         @{Case='an array expression';Export="Export-ModuleMember -Function @('Get-A')";Message="ScriptsInventoryExportsInvalid: lib/M.psm1 exports @('Get-A')"}
         @{Case='an expandable string';Export='Export-ModuleMember -Function Get-A,"$x-B"';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports "$x-B"'}
         @{Case='a name without a dash';Export='Export-ModuleMember -Function GetA';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports GetA'}
+        @{Case='a non-ASCII letter that folds to k';Export='Export-ModuleMember -Function Get-K';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports Get-K'}
         @{Case='a parse error';Export='Export-ModuleMember -Function Get-A }';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 does not parse'}
     ) {
         $root=& $newScripts @([pscustomobject]@{File='M.psm1';Text=(& $moduleText @('Get-A') $Export)})
@@ -170,10 +172,12 @@ Describe 'Read-QuietScriptsTestInventoryBaseline' {
         @{Case='a null key';Value='{"SchemaVersion":1,"Untested":null}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a number key';Value='{"SchemaVersion":1,"Untested":[1]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a key outside lib';Value='{"SchemaVersion":1,"Untested":["X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: key'}
+        @{Case='an uppercase directory';Value='{"SchemaVersion":1,"Untested":["LIB/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a nested library';Value='{"SchemaVersion":1,"Untested":["lib/a/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a key without function';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a key with a trailing newline';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::Get-A\n"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='unsorted keys';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::Get-B","lib/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: order'}
+        @{Case='case variants in reverse sort order';Value=(@{SchemaVersion=1;Untested=@('lib/X.psm1::Get-a','lib/X.psm1::Get-A'|Sort-Object -Descending -CaseSensitive)}|ConvertTo-Json);Message='ScriptsInventoryBaselineInvalid: order'}
         @{Case='duplicate keys';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::Get-A","lib/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: order'}
     ) {
         $path=if($null -eq $Value){

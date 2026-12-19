@@ -79,6 +79,8 @@ Describe 'Report record writers' {
         $summary=[pscustomobject]@{State=[pscustomobject]@{Platform='linux-x64';State='Success';Passed=1;Failed=0};PowerShellVersion='7.7.0';HostRuntime='11.0.0'}
         (& $script:call 'New-QuietPerformanceRow' @{Summary=$summary;Suite='Git'}).Profiling|Should -BeExactly 'Outside selected scope'
         (& $script:call 'New-QuietPerformanceRow' @{Summary=$summary;Suite='All'}).Profiling|Should -BeExactly 'Missing (phase not reached)'
+        # The suite name is matched exactly: only the literal Git puts profiling outside the scope.
+        (& $script:call 'New-QuietPerformanceRow' @{Summary=$summary;Suite='git'}).Profiling|Should -BeExactly 'Missing (phase not reached)'
     }
 
     It 'fills each chart slot once and records every workload with its statistics' {
@@ -334,6 +336,7 @@ Describe 'Report formatting helpers' {
         & $script:call 'Get-QuietReportMedian' @{Values=@(4,1,3,2)}|Should -Be 2.5
         & $script:call 'Get-QuietReportMedian' @{Values=@(7)}|Should -Be 7
         & $script:call 'Get-QuietReportMedian' @{Values=@(1,2,10)}|Should -Be 2 -Because 'an odd count takes the middle value, not a mean'
+        & $script:call 'Get-QuietReportMedian' @{Values=@(9,1,7,3,5)}|Should -Be 5 -Because 'the middle of five sorted values is the third'
         @(& $script:call 'Get-QuietReportMedian' @{Values=@($null)}).Count|Should -Be 0 -Because 'no value has no median'
     }
 
@@ -381,6 +384,8 @@ Describe 'Performance evidence reading' {
         $report.Data.Rows[0].Label|Should -BeExactly 'linux-x64 / 7.7.0 / Process'
         $report.Data.Rows[0].Profiling|Should -BeExactly 'Outside selected scope'
         $report.Data.Rows[0].Source|Should -BeExactly 'job/summary.json'
+        $report.Data.Rows[0].ControlledStates|Should -Be 0 -Because 'no controlled Git record was read'
+        $report.Data.Rows[0].ClrCollectors|Should -Be 0 -Because 'no profile was read'
         $report.Data.ManifestCount|Should -Be 1
         [IO.File]::ReadAllText([IO.Path]::Combine($report.Output,'PERFORMANCES_RESULTS.md'))|Should -Not -Match '\(max of' -Because 'a row without imports has no p95 to qualify'
     }
@@ -389,6 +394,44 @@ Describe 'Performance evidence reading' {
         $report=& $script:renderSmall ([IO.Path]::Combine($TestDrive,'absent-root')) 'Git' 2
         $report.Failure|Should -BeExactly 'PerformanceReportEvidenceIncomplete'
         @($report.Data.EvidenceGaps)|Should -Be @('No readable test result was produced or downloaded.','Expected 2 matrix reports, found 0.')
+        $single=& $script:renderSmall ([IO.Path]::Combine($TestDrive,'absent-root')) 'Git' 1
+        @($single.Data.EvidenceGaps)|Should -Be @('No readable test result was produced or downloaded.','Expected 1 matrix reports, found 0.') -Because 'one expected report is already a required count'
+    }
+
+    It 'accepts a run with a single passing test' {
+        $report=& $script:renderSmall (& $script:newSmallBundle ([IO.Path]::Combine($TestDrive,'one-pass')) ([ordered]@{'job/summary.json'=(& $script:gitSummary 'linux-x64' 'Success' 1)})) 'Git' 1
+        $report.Failure|Should -BeNullOrEmpty
+        @($report.Data.EvidenceGaps)|Should -HaveCount 0
+    }
+
+    It 'compares the revision and the file hashes exactly' {
+        $root=[IO.Path]::Combine($TestDrive,'exact')
+        $upper=& $script:newSmallBundle ([IO.Path]::Combine($root,'upper')) ([ordered]@{'job/summary.json'=(& $script:gitSummary)}) ('D'*40)
+        $lower=& $script:newSmallBundle ([IO.Path]::Combine($root,'lower')) ([ordered]@{'job/summary.json'=(& $script:gitSummary 'win-x64')})
+        # Get-FileHash writes upper-case hexadecimal: a lower-case digest in the manifest is not the recorded one.
+        $manifestPath=[IO.Path]::Combine($lower,'evidence-manifest.json')
+        $manifest=[IO.File]::ReadAllText($manifestPath)|ConvertFrom-Json
+        $manifest.Files[0].SHA256=$manifest.Files[0].SHA256.ToLowerInvariant()
+        [IO.File]::WriteAllText($manifestPath,(ConvertTo-Json -InputObject $manifest -Depth 6))
+        $gaps=@((& $script:renderSmall $root).Data.EvidenceGaps)
+        $gaps|Should -Contain ('Revision mismatch: '+[IO.Path]::Combine($upper,'evidence-manifest.json'))
+        $gaps|Should -Contain 'Missing/modified evidence: job/summary.json'
+    }
+
+    It 'reads only the first Core suite, fresh import and controlled Git record of a result' {
+        $import={param($Median)[ordered]@{Kind='FreshSessionImport';Statistics=[ordered]@{ElapsedMs=[ordered]@{Import=[ordered]@{Count=7;Median=$Median;P95=9}};AllocatedBytes=[ordered]@{PairedDelta=[ordered]@{Median=1MB}}}}}
+        $scenario=[ordered]@{Name='S';Human=[ordered]@{Samples=@([ordered]@{Kind='FirstCallWithColdEngine';InvocationMs=1;ReferenceMs=1;CallbackMs=1})};Samples=@(1)}
+        $core={param($Performance,$Integration)[ordered]@{Project='FrenchExDev2.QuietCli.Core.PoSh';Performance=@($Performance);Integration=@($Integration)}}
+        $twoSuites=& $script:gitSummary 'two-suites';$twoSuites.Suites=@((& $core @() @()),(& $core @((& $import 4)) @()))
+        $twoImports=& $script:gitSummary 'two-imports';$twoImports.Suites=@((& $core @((& $import 4),(& $import 99)) @()))
+        $twoControlled=& $script:gitSummary 'two-controlled';$twoControlled.Suites=@((& $core @() @([ordered]@{Kind='ControlledGitStatus';Scenarios=@()},[ordered]@{Kind='ControlledGitStatus';Scenarios=@($scenario)})))
+        $report=& $script:renderSmall (& $script:newSmallBundle ([IO.Path]::Combine($TestDrive,'firsts')) ([ordered]@{'a/summary.json'=$twoSuites;'b/summary.json'=$twoImports;'c/summary.json'=$twoControlled}))
+        $report.Failure|Should -BeNullOrEmpty
+        $rows=@{};foreach($row in $report.Data.Rows){$rows[$row.RID]=$row}
+        $rows['two-suites'].ImportMedianMs|Should -BeNullOrEmpty -Because 'the first Core suite holds no fresh import'
+        $rows['two-imports'].ImportMedianMs|Should -Be 4
+        @($rows['two-imports'].ImportMedianMs)|Should -HaveCount 1
+        $rows['two-controlled'].ControlledStates|Should -Be 0 -Because 'the first controlled record holds no scenario'
     }
 
     It 'ignores a manifest nested deeper than one bundle directory' {
@@ -502,6 +545,8 @@ Describe 'Performance evidence reading' {
         @{Case='a duplicated row';Edit={param($rows,$first) $rows.Add($first)};Gap=$true}
         @{Case='absent statistics';Edit={param($rows,$first) $first.Statistics=$null};Gap=$true}
         @{Case='a short count';Edit={param($rows,$first) $first.Statistics=[pscustomobject]@{Count=6}};Gap=$true}
+        @{Case='another measure that differs only by case';Edit={param($rows,$first) $rows.Add([pscustomobject]@{Measure='probe measure';Variant=$first.Variant;Statistics=$first.Statistics})};Gap=$false}
+        @{Case='another variant that differs only by case';Edit={param($rows,$first) $rows.Add([pscustomobject]@{Measure=$first.Measure;Variant='Telemetry=On, FirstCall';Statistics=$first.Statistics})};Gap=$false}
     ) {
         $evidence=& $script:call 'New-QuietPerformanceEvidence'
         $definition=[pscustomobject]@{Measure='Probe measure';Instrumented=$true}
@@ -554,6 +599,9 @@ Describe 'Performance evidence reading' {
         $seven.ImportMedianMs|Should -Be 4
         $seven.ImportP95Ms|Should -Be 9
         (& $script:call 'New-QuietPerformanceRow' @{Summary=$summary;Label='l';Mode='m';Import=(& $import 40);Suite='All';EntryPath='e'}).ImportP95IsMax|Should -BeFalse
+        $one=& $script:call 'New-QuietPerformanceRow' @{Summary=$summary;Label='l';Mode='m';Import=(& $import 1);Suite='All';EntryPath='e'}
+        $one.ImportCount|Should -Be 1 -Because 'a single observation is already a positive count'
+        $one.ImportP95IsMax|Should -BeTrue
         foreach($count in @(0,$null)){
             $row=& $script:call 'New-QuietPerformanceRow' @{Summary=$summary;Label='l';Mode='m';Import=(& $import $count);Suite='All';EntryPath='e'}
             $null -eq $row.ImportCount -and $null -eq $row.ImportP95IsMax|Should -BeTrue

@@ -4,6 +4,10 @@
 Source file: [`lib/WorkflowDocumentation.psm1`](../../../scripts/lib/WorkflowDocumentation.psm1)
 <!-- script-source:end -->
 
+## Rendering and preview
+
+The catalogue returns early when there are no workflow files. Preview forwards an explicitly supplied confirmation preference to resource preparation. The YAML reader requires valid UTF-8. Mermaid labels use a single HTML encoding pass. The table keeps the declared order of dependencies and links scripts with a matching documentation page.
+
 ## Library boundary
 
 Located at `scripts/lib/WorkflowDocumentation.psm1`. Load with `Import-Module ([IO.Path]::Combine($root,'scripts/lib/WorkflowDocumentation.psm1')) -DisableNameChecking -ErrorAction Stop`. Import defines functions and explicit dependencies without running business operations. Paths use `System.IO.Path`. Effects remain owned by the calling operation and its preview contract.

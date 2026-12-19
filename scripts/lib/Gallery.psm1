@@ -24,9 +24,9 @@ function Copy-QuietGalleryCoreModule {
     New staging directory whose leaf name must match the source script module's package name.
     #>
     param([Parameter(Mandatory)][string]$SourceDirectory,[Parameter(Mandatory)][string]$ModuleDirectory)
-    $modules=@(Get-ChildItem -LiteralPath $SourceDirectory -File -Filter '*.psm1')
-    if($modules.Count -ne 1){throw 'GallerySourceRootModuleInvalid'}
-    $before=Get-QuietGalleryModuleIdentity $modules[0].FullName
+    $module=Get-ChildItem -LiteralPath $SourceDirectory -File -Filter '*.psm1'
+    if(@($module).Count -ne 1){throw 'GallerySourceRootModuleInvalid'}
+    $before=Get-QuietGalleryModuleIdentity $module.FullName
     if([IO.Path]::GetFileName([IO.Path]::TrimEndingDirectorySeparator($ModuleDirectory)) -cne $before.Name){throw 'GalleryStagingNameInvalid'}
     if(Test-Path -LiteralPath $ModuleDirectory){throw 'GalleryStagingAlreadyExists'}
     Copy-Item -LiteralPath $SourceDirectory -Destination $ModuleDirectory -Recurse
@@ -66,6 +66,7 @@ function Read-QuietGalleryEntryText {
     #>
     param([IO.Compression.ZipArchiveEntry]$Entry,[long]$MaximumBytes,[string]$ErrorId)
     $bytes=Read-QuietGalleryEntryBytes $Entry $MaximumBytes $ErrorId
+    # PSMutant-Equivalent: $false -> $true: The preamble setting affects encoding only. This StreamReader only decodes bytes.
     $reader=[IO.StreamReader]::new([IO.MemoryStream]::new($bytes),[Text.UTF8Encoding]::new($false,$true))
     try{return $reader.ReadToEnd()}finally{$reader.Dispose()}
 }
@@ -93,9 +94,9 @@ function Read-QuietGalleryManifest {
     $text=Read-QuietGalleryEntryText $Entry 65536 'GalleryModuleManifestInvalid'
     $tokens=$null;$errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
-    $statements=@($ast.EndBlock.Statements)
+    $statement=$($ast.EndBlock.Statements)
     # A manifest is exactly one pure hashtable expression: no command, pipeline, assignment or syntax error.
-    $expression=if(!$errors.Count -and $statements.Count -eq 1 -and $statements[0] -is [Management.Automation.Language.PipelineBaseAst]){$statements[0].GetPureExpression()}
+    $expression=if(!$errors.Count -and $statement -is [Management.Automation.Language.PipelineAst]){$statement.GetPureExpression()}
     if($expression -isnot [Management.Automation.Language.HashtableAst]){throw 'GalleryModuleManifestInvalid'}
     try{return $expression.SafeGetValue()}catch{throw 'GalleryModuleManifestInvalid'}
 }
@@ -108,6 +109,7 @@ function Get-QuietGalleryVersion {
     Numeric three-part version with an optional alphanumeric/hyphen prerelease label.
     #>
     param([string]$Version)
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: Both ASCII cases are present. The semver parser rejects non-ASCII case variants of the label.
     if($Version -cnotmatch '^(\d+\.\d+\.\d+)(?:-([A-Za-z][A-Za-z0-9-]*))?$'){throw 'GalleryReleaseVersionMismatch'}
     $base=$Matches[1];$label=if($Matches.ContainsKey(2)){$Matches[2]}else{''}
     try{$null=[semver]$Version}catch{throw 'GalleryReleaseVersionMismatch'}
@@ -127,9 +129,12 @@ function New-QuietGalleryPreviewVersion {
     param([string]$BaseVersion,[string]$BuildNumber,[string]$Attempt='1')
     $info=Get-QuietGalleryVersion $BaseVersion
     if($info.Prerelease){throw 'GalleryPreviewBaseVersionInvalid'}
-    $build=0L;$retry=0L
+    $build=[long]::new()
+    $retry=[long]::new()
     # .NET number parsing accepts trailing NUL characters, so the digit pattern is checked first.
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: Only ASCII digits are accepted. None has a case variant.
     if($BuildNumber -cnotmatch '^[0-9]+\z' -or ![long]::TryParse($BuildNumber,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$build) -or $build -lt 1 -or $build -gt 99999999){throw 'GalleryPreviewCounterInvalid'}
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: Only ASCII digits are accepted. None has a case variant.
     if($Attempt -cnotmatch '^[0-9]+\z' -or ![long]::TryParse($Attempt,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$retry) -or $retry -lt 1 -or $retry -gt 9999){throw 'GalleryPreviewAttemptInvalid'}
     return '{0}-preview{1:D8}a{2:D4}' -f $BaseVersion,$build,$retry
 }
@@ -177,7 +182,7 @@ function Read-QuietGalleryXml {
     param([IO.Compression.ZipArchiveEntry]$Entry)
     if(!$Entry){throw 'GalleryNuspecMissing'}
     $text=Read-QuietGalleryEntryText $Entry 65536 'GalleryNuspecTooLarge'
-    $settings=[Xml.XmlReaderSettings]::new();$settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit;$settings.XmlResolver=$null;$settings.MaxCharactersInDocument=65536
+    $settings=[Xml.XmlReaderSettings]::new();$settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit;$settings.XmlResolver=$null;$settings.MaxCharactersInDocument=$text.Length
     $xmlReader=[Xml.XmlReader]::Create([IO.StringReader]::new($text),$settings)
     try{$xml=[Xml.XmlDocument]::new();$xml.XmlResolver=$null;$xml.Load($xmlReader);return ,$xml}
     catch{throw [IO.InvalidDataException]::new('GalleryNuspecUnsafeXml',$_.Exception)}
@@ -198,7 +203,9 @@ function Read-QuietGalleryPackagePlan {
     if((Get-Item -LiteralPath $planPath).Length -gt 1MB){throw 'GalleryPlanTooLarge'}
     $plan=Get-Content -LiteralPath $planPath -Encoding utf8 -Raw|ConvertFrom-Json
     $release=Get-QuietGalleryVersion $plan.Version
-    if($plan.SchemaVersion -ne 1 -or ($Version -and $plan.Version -cne $Version) -or $plan.BaseVersion -cne $release.BaseVersion){throw 'GalleryReleaseVersionMismatch'}
+    # PSMutant-Equivalent: -cne -> -ne: The base version extracted by Get-QuietGalleryVersion contains only digits and periods.
+    if($plan.BaseVersion -cne $release.BaseVersion){throw 'GalleryReleaseVersionMismatch'}
+    if($plan.SchemaVersion -ne 1 -or ($Version -and $plan.Version -cne $Version)){throw 'GalleryReleaseVersionMismatch'}
     $plan
 }
 
@@ -214,8 +221,8 @@ function Assert-QuietGalleryTargetSet {
     param([object[]]$Targets,[object[]]$Required)
     if($Targets.Count -ne $Required.Count){throw 'GalleryTargetSetIncomplete'}
     foreach($target in $Required){
-        $actual=@($Targets|Where-Object Rid -CEQ $target.Rid)
-        if($actual.Count -ne 1 -or $actual[0].Apphost -cne $target.Apphost -or $actual[0].Pty -ne $target.Pty){throw 'GalleryTargetSetInvalid'}
+        $actual=$Targets|Where-Object Rid -CEQ $target.Rid
+        if(@($actual).Count -ne 1 -or $actual.Apphost -cne $target.Apphost -or $actual.Pty -ne $target.Pty){throw 'GalleryTargetSetInvalid'}
     }
 }
 
@@ -273,10 +280,10 @@ function Assert-QuietGalleryDependencies {
     $manifest=@($Embedded|ForEach-Object {ConvertTo-QuietGalleryDependency $_})
     if($expected.Count -ne $Nodes.Count -or $manifest.Count -ne $expected.Count){throw 'GalleryDependencyMismatch'}
     foreach($dependency in $expected){
-        $actual=@($Nodes|Where-Object {$_.GetAttribute('id') -ceq $dependency.Name})
-        $values=@($manifest|Where-Object Name -CEQ $dependency.Name)
-        if($actual.Count -ne 1 -or $values.Count -ne 1 -or $values[0].Minimum -cne $dependency.Minimum){throw 'GalleryDependencyMismatch'}
-        $range=$actual[0].GetAttribute('version').Replace(' ','')
+        $actual=$Nodes|Where-Object {$_.GetAttribute('id') -ceq $dependency.Name}
+        $values=$manifest|Where-Object Name -CEQ $dependency.Name
+        if(@($actual).Count -ne 1 -or @($values).Count -ne 1 -or $values.Minimum -cne $dependency.Minimum){throw 'GalleryDependencyMismatch'}
+        $range=$actual.GetAttribute('version').Replace(' ','')
         if($dependency.Minimum -and $range -cnotin @($dependency.Minimum,('['+$dependency.Minimum+',)'))){throw 'GalleryDependencyMismatch'}
     }
 }
@@ -389,13 +396,12 @@ function Test-QuietGalleryPackageSet {
     $plan=Read-QuietGalleryPackagePlan $directory $Version
     $workspace=[IO.Path]::GetFullPath(([IO.Path]::Combine($PSScriptRoot,'../..')))
     $selector=if($plan.PSObject.Properties['Module']){[string]$plan.Module}else{'Core'}
-    $packageTarget=@(Select-QuietGalleryReleaseTargets -WorkspaceRoot $workspace -Module $selector)
-    if($packageTarget.Count -ne 1){throw 'GallerySinglePackageRequired'}
-    $target=$packageTarget[0]
+    $target=Select-QuietGalleryReleaseTargets -WorkspaceRoot $workspace -Module $selector
+    if(@($target).Count -ne 1){throw 'GallerySinglePackageRequired'}
     $corePackage=$target.Component -ceq 'Core'
     Assert-QuietGalleryTargetSet $plan.Targets @(if($corePackage){Get-QuietRuntimeTargets $workspace})
     if($plan.Packages.Count -ne 1 -or @(Get-ChildItem -LiteralPath $directory -File -Filter '*.nupkg').Count -ne 1){throw 'GalleryPackageSetInvalid'}
-    $package=$plan.Packages[0]
+    $package=$($plan.Packages)
     if($package.Module -cne $target.Module -or $package.File -cne ($package.Module+'.'+$plan.Version+'.nupkg')){throw 'GalleryPackageIdentityInvalid'}
     $path=[IO.Path]::Combine($directory,$package.File)
     if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $package.SHA256){throw 'GalleryPackageIntegrityFailed'}
@@ -419,6 +425,19 @@ function Test-QuietGalleryPackageSet {
     $plan
 }
 
+function New-QuietGalleryClient {
+    <#
+    .SYNOPSIS
+    Creates the HTTP client for a bounded Gallery identity lookup.
+    #>
+    [CmdletBinding()]
+    [OutputType([Net.Http.HttpClient])]
+    param()
+    $client=[Net.Http.HttpClient]::new()
+    $client.Timeout=[TimeSpan]::FromSeconds(30)
+    $client
+}
+
 function Invoke-QuietGalleryHttpStatus {
     <#
     .SYNOPSIS
@@ -427,7 +446,7 @@ function Invoke-QuietGalleryHttpStatus {
     Absolute request URI.
     #>
     param([string]$Uri)
-    $client=[Net.Http.HttpClient]::new();$client.Timeout=[TimeSpan]::FromSeconds(30)
+    $client=New-QuietGalleryClient
     try{
         $response=$client.GetAsync($Uri,[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
         try{return [int]$response.StatusCode}finally{$response.Dispose()}

@@ -58,8 +58,8 @@ $files = @(Get-QuietDocsCreditsFiles -DocsPath $DocsPath -RootPath $RootPath -Ex
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $portableAgentDocs = @('agents/AGENTS.md', 'agents/SKILL.md') | ForEach-Object { [IO.Path]::GetFullPath(([IO.Path]::Combine($DocsPath,$_))) }
 $report = foreach ($file in $files) {
-    $relativeDir = [System.IO.Path]::GetRelativePath($file.DirectoryName, (Split-Path -Parent $creditsFullPath)) -replace '\\', '/'
-    $creditsRelative = if ($relativeDir -eq '.') { $creditsName } else { $relativeDir.TrimEnd('/') + '/' + $creditsName }
+    $relativeDir = [System.IO.Path]::GetRelativePath($file.DirectoryName, (Split-Path -Parent $creditsFullPath)).Split([IO.Path]::DirectorySeparatorChar) -join '/'
+    $creditsRelative = if ($relativeDir -eq '.') { $creditsName } else { $relativeDir + '/' + $creditsName }
     $creditsTarget = if ($file.FullName -in $portableAgentDocs) {
         'https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md'
     } else { $creditsRelative }
@@ -69,7 +69,7 @@ $report = foreach ($file in $files) {
     $expectedBlock = (Format-QuietDocsCreditsBlock -Link $creditsTarget).Replace("`n", $lineEnding)
     $blocks = @(Get-QuietDocsCreditsBlocks -Content $content)
     $state = if ($blocks.Count -eq 0) { 'Missing' }
-             elseif ($blocks.Count -ne 1 -or $content.Substring($blocks[0].Index).TrimEnd() -cne $expectedBlock) { 'Stale' }
+             elseif ($blocks.Count -ne 1 -or $content.Substring($blocks.Index).TrimEnd() -cne $expectedBlock) { 'Stale' }
              else { 'UpToDate' }
 
     if ($state -ne 'UpToDate' -and $Apply -and $PSCmdlet.ShouldProcess($file.FullName, "Write credits block ($state)")) {

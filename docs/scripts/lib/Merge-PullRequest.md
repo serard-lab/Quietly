@@ -14,6 +14,8 @@ Before the squash merge, the library reads the live `develop` SHA and fetches bo
 
 Publication expands the checklist from `build/companions.yaml` and applies explicit switch values to the selection in the supplied description. It pins the guide links to the verified commit. The description on an existing PR is updated before the branch push so the new revision runs with the requested checks.
 
+Preflight checks that the original HEAD is a lowercase 40-digit hexadecimal Git revision before calling the commit script. An invalid starting revision raises `WorkspacePullRequestCommitNotVerified`. Publication compares the returned branch, SHA, body and success state with their exact expected spelling.
+
 The operations use the bounded Git/GitHub adapter and standard preview guards. Unit tests use offline module-bound doubles for GitHub and entry points. The integration preview exercises the real entry points.
 
 <!-- script-contract:begin -->

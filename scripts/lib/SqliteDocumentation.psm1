@@ -22,7 +22,9 @@ function Get-QuietSqliteSourceStatement {
         if ($node -isnot [Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax]) { continue }
         $sql = $node.Token.ValueText
         if ($node.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax] -and
-            $node.Parent.OperatorToken.Text -ceq '+=' -and $node.Parent.Left.ToString() -ceq 'sql') {
+            # PSMutant-Equivalent: -ceq -> -eq: the operator text += holds no letter, so ignoring case cannot change the comparison.
+            $node.Parent.OperatorToken.Text -ceq '+=' -and
+            $node.Parent.Left.ToString() -ceq 'sql') {
             $kind = 'Appended clause'
         }
         elseif ($sql -match '^\s*(CREATE\s+(?:(?:TEMP(?:ORARY)?|UNIQUE|VIRTUAL)\s+)?(?:TABLE|INDEX|VIEW|TRIGGER)|ALTER\s+TABLE|DROP\s+(?:TABLE|INDEX|VIEW|TRIGGER))\b') {
@@ -107,8 +109,8 @@ function Get-QuietSqliteCheckConstraint {
     $pattern = @'
 (?:--[^\r\n]*|/\*[\s\S]*?\*/|\s+)|(?<token>'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\p{L}\p{M}\p{N}_$]+|.)
 '@
-    $tokens = [regex]::Matches($Sql, $pattern).Groups | Where-Object { $_.Name -ceq 'token' -and $_.Success }
-    $start = 0
+    $tokens = @([regex]::Matches($Sql, $pattern) | ForEach-Object { $_.Groups['token'] } | Where-Object Success)
+    # PSMutant-Equivalent: 0 -> (-1): outside a clause the depth is only tested as greater than zero, and it is set to one before it is ever decremented.
     $depth = 0
     for ($index = 0; $index -lt $tokens.Count; $index++) {
         $token = $tokens[$index]
@@ -121,6 +123,7 @@ function Get-QuietSqliteCheckConstraint {
                 }
             }
         }
+        # PSMutant-Equivalent: -ceq -> -eq: an opening parenthesis holds no letter, so ignoring case cannot change the comparison.
         elseif ($token.Value -ieq 'CHECK' -and $tokens[$index + 1].Value -ceq '(') {
             $start = $token.Index
             $depth = 1
@@ -364,6 +367,14 @@ function ConvertTo-QuietSqliteMarkdown {
     ($lines -join "`n") + "`n"
 }
 
+function New-QuietSqliteScratchDirectory {
+    <#
+    .SYNOPSIS
+    Creates the temporary directory of the disposable database (adapter replaced by test doubles).
+    #>
+    [IO.Directory]::CreateTempSubdirectory('quietcli-sqlite-docs-')
+}
+
 function Export-QuietSqliteDocumentation {
     <#
     .SYNOPSIS
@@ -399,8 +410,7 @@ function Export-QuietSqliteDocumentation {
         ForEach-Object FullName)
     [Array]::Sort($paths, [StringComparer]::Ordinal)
     $statements = @(foreach ($path in $paths) {
-        $source = if ($path -ceq $adapterPath) { $adapterSource } else { [IO.File]::ReadAllTextAsync($path, $utf8).GetAwaiter().GetResult() }
-        Get-QuietSqliteSourceStatement -Source $source -Path $path
+        Get-QuietSqliteSourceStatement -Source ([IO.File]::ReadAllTextAsync($path, $utf8).GetAwaiter().GetResult()) -Path $path
     })
     if (!$statements.Count) { throw 'SqliteDocumentationStatementsMissing' }
 
@@ -414,13 +424,14 @@ function Export-QuietSqliteDocumentation {
     $fromDatabase = [bool]$DatabasePath
     try {
         if (!$fromDatabase) {
-            $scratch = [IO.Directory]::CreateTempSubdirectory('quietcli-sqlite-docs-')
+            $scratch = New-QuietSqliteScratchDirectory
             $DatabasePath = [IO.Path]::Combine($scratch.FullName, 'schema.db')
         }
         $database = $adapter::new($DatabasePath, !$fromDatabase)
         if (!$fromDatabase) {
             # The adapter initializes its own schema. Apply the additional writer DDL from source.
             foreach ($statement in $statements) {
+                # PSMutant-Equivalent: -cne -> -ne: the paths come from one listing of the engine directory, and a checkout holds no two source files whose names differ only by case, so only the adapter itself equals its path in any comparison.
                 if ($statement.Kind -ceq 'DDL' -and $statement.Path -cne $adapterPath) {
                     $database.Execute($statement.Sql, @())
                 }
@@ -429,7 +440,7 @@ function Export-QuietSqliteDocumentation {
         $schema = Get-QuietSqliteSchema -Database $database
     }
     finally {
-        if ($database) { $database.Dispose() }
+        ${database}?.Dispose()
         if ($scratch) {
             foreach ($file in $scratch.EnumerateFiles()) { $file.Delete() }
             $scratch.Delete()

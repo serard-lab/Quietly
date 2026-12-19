@@ -6,7 +6,7 @@ Source file: [`lib/ScriptMutationReport.psm1`](../../../scripts/lib/ScriptMutati
 
 ## Purpose
 
-Judges a PSMutant `report.json` against the 100 % gate. It renders the outcome as Markdown, and checks that the `result.json` files of the CI batches together cover every selected module, each passing. Used by [Invoke-ScriptsMutation.psm1](Invoke-ScriptsMutation.md), [Assert-ScriptMutationShards.ps1](../Assert-ScriptMutationShards.md) and [CampaignReports.psm1](CampaignReports.md).
+Judges a PSMutant `report.json` against the 100 % gate, or the `mutants.jsonl` journal of a run stopped without one. It renders the outcome as Markdown, and checks that the `result.json` files of the CI batches together cover every selected module, each passing. Used by [Invoke-ScriptsMutation.psm1](Invoke-ScriptsMutation.md), [Assert-ScriptMutationShards.ps1](../Assert-ScriptMutationShards.md) and [CampaignReports.psm1](CampaignReports.md).
 
 ## Usage
 
@@ -19,10 +19,13 @@ Assert-QuietScriptMutationShards -Modules $config.Modules -Results $results
 
 | Function | Behavior |
 | --- | --- |
-| `Format-QuietScriptsMutationScore` | `87.5 %` in the invariant culture; `no mutant` for a null score. |
-| `Get-QuietScriptsMutationOutcome` | `{Passed, Reasons, Score, Total, Killed, Survived, TimedOut, Uncovered, Reused, Files, Survivors}`. `Files` has one row per selected module, in selection order. `Survivors` lists the file, line, function, operator and description of every surviving mutant. |
+| `Format-QuietScriptsMutationScore` | `87.5 %` in the invariant culture; `no mutant` for a null score; `partial` with `-Partial`, whatever the score. |
+| `Get-QuietScriptsMutationOutcome` | `{Passed, Reasons, Score, Total, Killed, Survived, TimedOut, Uncovered, Reused, Files, Survivors}`. `Files` has one row per selected module, in selection order. `Survivors` lists the file, line, function, operator and description of every surviving mutant. `Expected` is null. |
+| `Get-QuietScriptsMutationJournalOutcome` | The same shape, from the lines of `mutants.jsonl` when PSMutant wrote no report: a partial outcome that never passes. See below. |
 | `ConvertTo-QuietScriptsMutationMarkdown` | The `report.md` of a run, from an outcome or a `result.json`: the verdict and the counts, one bullet per reason, a table of the modules, then the survivors. A missing count reads 0, and `|` and line breaks in a cell are escaped. |
 | `Assert-QuietScriptMutationShards` | The completion receipt `{SchemaVersion = 1, Passed = true, Targets}` of the CI batches, or one exception that lists every issue. |
+
+`ConvertTo-QuietScriptsMutationMarkdown` shows `partial` instead of a score in the rows of an outcome whose `Expected` is set, and leaves out of a survivor's line the function and operator a journal does not know.
 
 `Get-QuietScriptsMutationOutcome` passes only when no reason is recorded. The reasons are:
 
@@ -34,6 +37,16 @@ Assert-QuietScriptMutationShards -Modules $config.Modules -Results $results
 | `unselected file <path>` | The report scores a file outside the selection. The comparison is case-sensitive. |
 | `<n> stale equivalents` | Declared equivalents that no longer match a mutant. |
 | `<n> runtime errors` | Mutants whose test run failed to start. |
+
+`Get-QuietScriptsMutationJournalOutcome` reads each line as the JSON record of one PSMutant progress line (`Index`, `Total`, `Verdict`, `File`, `Line`, `Description`) and skips a line that does not parse, as the last one of a stopped worker may not. PSMutant names a file by its name only, so a record belongs to the selected module of that file name, compared case-sensitively. A `Killed` verdict (a timeout included) counts as killed, a `Survived` one as a survivor, any other as a mutant that did not compile or load. A survivor declared equivalent is left out, as PSMutant leaves it out: by a configuration key of the module that ends with `:<description>` (the journal holds no function), or by a `PSMutant-Equivalent` comment, in any case, with the same description among the comment and blank lines right above its line. Module rows have a null score; `Expected` is the total of the last record, 0 without one. Its reasons, in this order:
+
+| Reason | Condition |
+| --- | --- |
+| `no report` | Always. |
+| `stopped after <judged> of <expected> mutants: their verdicts come from mutants.jsonl, without a score` | Always. |
+| `<Name>, <n> survived` | A module has a survivor. |
+| `unselected file <name>` | A record names a file outside the selection, once per file. |
+| `<n> mutants did not compile or load` | Records with another verdict. |
 
 A selected module with no row passes with a null score: none of its mutants is on a line its tests run. So does a row with no mutant left once its declared equivalents are excluded, which PSMutant scores 0. Killed includes timed-out mutants, as in PSMutant. Uncovered mutants are counted, not scored: the coverage campaign judges those lines.
 
@@ -71,7 +84,7 @@ Keep. Separating the judgement from the run lets the same rules serve the local 
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Formats a module score in the invariant culture ('87.5 %'), or 'no mutant' for a module without one.
+Purpose: Formats a module score in the invariant culture ('87.5 %'), 'no mutant' for a module without one, or 'partial' for the row of a run that stopped before PSMutant's report, which has no score.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 0.
 

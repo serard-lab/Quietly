@@ -66,6 +66,7 @@ Describe 'New-RunLogger' {
 
     It 'counts a failing sink without failing the caller' {
         $broken=& $script:module {[RunLogSink]::new()}
+        {$broken.Write('direct')}|Should -Throw -ExpectedMessage 'RunLogSink.Write'
         $logger=New-RunLogger -NoConsole -ExtraSinks @($broken,$sink)
         $logger.Info('still delivered')
         $logger.Get('log.sinkfailed')|Should -Be 1

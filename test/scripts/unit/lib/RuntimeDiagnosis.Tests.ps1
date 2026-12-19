@@ -28,6 +28,7 @@ Describe 'Get-QuietRuntimeDiagnosis' {
     It 'observes no mismatch when the default host loads verified native assets' {
         $diagnosis=& $script:diagnose @(& $script:observation 'Default' (& $script:probe))
         $diagnosis.Decision|Should -BeExactly 'NoMismatchObserved'
+        $diagnosis.SchemaVersion|Should -Be 1
         @($diagnosis.Findings)|Should -HaveCount 0
         @($diagnosis.NextSteps)|Should -HaveCount 0
         $diagnosis.UsableProbeCount|Should -Be 1
@@ -55,10 +56,15 @@ Describe 'Get-QuietRuntimeDiagnosis' {
         @{Label='an amd64 image for an ARM64 target';Image=@{Architecture='amd64';Os='linux'};Change=@{ProcessArchitecture='arm64';OSArchitecture='arm64';ElfMachine=183};Rid='linux-arm64'}
         @{Label='an x64 image for an ARM64 target';Image=@{Architecture='x64';Os='linux'};Change=@{ProcessArchitecture='arm64';OSArchitecture='arm64';ElfMachine=183};Rid='linux-arm64'}
         @{Label='an x64 process on an ARM64 target';Image=@{Architecture='arm64';Os='linux'};Change=@{ProcessArchitecture='x64';OSArchitecture='arm64';ElfMachine=183};Rid='linux-arm64'}
+        @{Label='an x64 image named in another case';Image=@{Architecture='AMD64';Os='linux'};Change=@{};Rid='linux-x64'}
+        @{Label='an ARM64 image named in another case';Image=@{Architecture='ARM64';Os='linux'};Change=@{ProcessArchitecture='arm64';OSArchitecture='arm64';ElfMachine=183};Rid='linux-arm64'}
+        @{Label='a process architecture in another case';Image=@{Architecture='amd64';Os='linux'};Change=@{ProcessArchitecture='X64'};Rid='linux-x64'}
+        @{Label='an operating system architecture in another case';Image=@{Architecture='amd64';Os='linux'};Change=@{OSArchitecture='X64'};Rid='linux-x64'}
         @{Label='an x64 operating system on an ARM64 target';Image=@{Architecture='arm64';Os='linux'};Change=@{ProcessArchitecture='arm64';OSArchitecture='x64';ElfMachine=183};Rid='linux-arm64'}
     ) {
         $diagnosis=& $script:diagnose @(& $script:observation 'Default' (& $script:probe $Change)) $Image $Rid
         $diagnosis.Decision|Should -BeExactly 'ArchitectureMismatch'
+        if($Label -like '*in another case'){$diagnosis.UsableProbeCount|Should -Be ($Label -like '*image*' ? 1 : 0)}
         $diagnosis.RecreateUnchangedContainerFixesIssue|Should -BeExactly $false
         $diagnosis.NextSteps|Should -Be @('Select a native image matching the requested architecture; do not waive the architecture guard.')
     }
@@ -71,6 +77,7 @@ Describe 'Get-QuietRuntimeDiagnosis' {
     It 'is inconclusive without a known linux image identity' -ForEach @(
         @{Image=@{Architecture='amd64';Os='windows'}}
         @{Image=@{Architecture='riscv64';Os='linux'}}
+        @{Image=@{Architecture='amd64';Os='Linux'}}
         @{Image=$null}
     ) {
         (& $script:diagnose @(& $script:observation 'Default' (& $script:probe)) $Image).Decision|Should -BeExactly 'Inconclusive'
@@ -97,6 +104,8 @@ Describe 'Get-QuietRuntimeDiagnosis' {
         @{Field='ElfMachine';Value=183}
         @{Field='ElfMachine';Value='62'}
         @{Field='Libc';Value='Musl'}
+        @{Field='Libc';Value='gnu'}
+        @{Field='Phase';Value='complete'}
         @{Field='FrameworkMajor';Value=11}
         @{Field='RuntimeIdentifier';Value=''}
         @{Field='ProcessArchitecture';Value=$null}
@@ -104,6 +113,15 @@ Describe 'Get-QuietRuntimeDiagnosis' {
         $diagnosis=& $script:diagnose @(& $script:observation 'Default' (& $script:probe @{$Field=$Value}))
         $diagnosis.Decision|Should -BeExactly 'Inconclusive'
         $diagnosis.UsableProbeCount|Should -Be 0
+    }
+
+    It 'reads the outcome Success and the name Default in their exact case' {
+        # An outcome in another case is no successful process at all.
+        (& $script:diagnose @(& $script:observation 'Default' (& $script:probe) 'success')).Decision|Should -BeExactly 'HostUnavailable'
+        # A host named default is not the default host: nothing was observed about it.
+        (& $script:diagnose @(& $script:observation 'default' (& $script:probe))).Decision|Should -BeExactly 'Inconclusive'
+        # Nor does its success clear a failed default host.
+        (& $script:diagnose @((& $script:observation 'Default' $null 'Failed'),(& $script:observation 'default' (& $script:probe)))).Decision|Should -BeExactly 'BootstrapConfiguration'
     }
 
     It 'diagnoses a bootstrap fault when only an explicit runtime root works' {
@@ -135,7 +153,18 @@ Describe 'Get-QuietRuntimeDiagnosis' {
         $diagnosis.Findings|Should -Be @('ReportedRidDiffersFromRequestedPortableTarget')
     }
 
+    It 'compares the reported RID and the raw outcome in their exact case' {
+        $failed=& $script:diagnose @(& $script:observation 'Default' (& $script:probe @{RuntimeIdentifier='LINUX-X64';RawNative=@{Outcome='Failed';HashMatches=$true}}))
+        $failed.Decision|Should -BeExactly 'Inconclusive'
+        $failed.Findings|Should -Be @('ReportedRidDiffersFromRequestedPortableTarget')
+        $missing=& $script:diagnose @(& $script:observation 'Default' (& $script:probe @{RuntimeIdentifier='ubuntu.24.04-x64';RawNative=@{Outcome='missing'}}))
+        $missing.Decision|Should -BeExactly 'Inconclusive'
+        $missing.AssetSelectionProblem|Should -BeExactly $false
+    }
+
     It 'reports unusable native assets for <Label>' -ForEach @(
+        @{Label='an expected asset outcome in another case';Change=@{ExpectedNative=@{Outcome='success';HashMatches=$true}}}
+        @{Label='a raw asset outcome in another case';Change=@{RawNative=@{Outcome='success';HashMatches=$true}}}
         @{Label='an unverified expected asset';Change=@{ExpectedNative=@{Outcome='Success';HashMatches=$false}}}
         @{Label='a failed expected asset';Change=@{ExpectedNative=@{Outcome='Failed';HashMatches=$true}}}
         @{Label='a textual hash result';Change=@{ExpectedNative=@{Outcome='Success';HashMatches='true'}}}

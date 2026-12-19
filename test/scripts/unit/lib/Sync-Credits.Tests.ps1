@@ -151,6 +151,17 @@ Describe 'Invoke-QuietScriptSyncCredits' {
             $text | Should -Match '<!-- module-credits:Core:begin -->\n## Core\n\n- MIT\.\n<!-- module-credits:Core:end -->\n\z'
         }
 
+        It 'takes the output path under its former name CreditsPath' {
+            [IO.File]::WriteAllText($output, $expected + "`n")
+            $report = Invoke-QuietScriptSyncCredits -WorkspaceRoot $workspace -CreditsPath $output
+            $report.Path | Should -BeExactly $output
+            $report.State | Should -BeExactly 'UpToDate'
+        }
+
+        It 'stops at the first step that fails' {
+            { Use-QuietTestNonTerminatingError -Module $creditsModule -Command 'Test-Path' -Action { Invoke-SyncCredits } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        }
+
         It 'defaults the output to CREDITS.md beside the scripts folder' {
             $root = & $creditsModule { Split-Path (Split-Path (Split-Path $ExecutionContext.SessionState.Module.Path -Parent) -Parent) -Parent }
             $expectedPath = [IO.Path]::Combine($root, 'CREDITS.md')

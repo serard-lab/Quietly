@@ -33,7 +33,7 @@ $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope scripts -Test
 
 One batch is one `script-mutation` job of `tooling-ci.yml`, one PSMutant run with one incremental report cache. A target must therefore keep its batch from one run to the next, or its previous verdicts are in the cache of another job.
 
-- The batch of a target depends on the configuration and `Count` (12 by default, 1 to 99). It never depends on the selection.
+- The batch of a target depends on the configuration and `Count` (16 by default, 1 to 99). It never depends on the selection.
 - The targets are dealt from the longest to the shortest by their `_minutes`, in `mutate` order when equal. Each goes to the batch with the fewest minutes so far, the first one when equal.
 - A batch without a selected target is left out, so a partial selection starts fewer jobs.
 - Appending a module at the end of `mutate` without `_minutes`, which counts for one minute, moves no other target. Changing a `_minutes`, or inserting or removing a module, can move others.

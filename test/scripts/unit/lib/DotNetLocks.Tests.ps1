@@ -84,11 +84,24 @@ Describe 'Resolve-DotNetBaseImage' {
         @{Case='a missing anonymous token';Error='Anonymous registry token was not returned.';Edit={$script:token='{}'}}
         @{Case='a digest that differs from the received bytes';Error='Registry index digest does not match the received bytes.';Edit={$script:index.Digest='sha256:'+('f'*64)}}
         @{Case='an uppercase digest';Error='Registry index digest does not match the received bytes.';Edit={$script:index.Digest=$script:index.Digest.ToUpperInvariant()}}
+        @{Case='matching uppercase digests';Error='Registry index digest does not match the received bytes.';Edit={$script:index.Digest='sha256:'+('A'*64);$script:index.BodySha256=$script:index.Digest}}
+        @{Case='a case-only body hash difference';Error='Registry index digest does not match the received bytes.';Edit={$script:index.BodySha256=$script:index.Digest.ToUpperInvariant()}}
         @{Case='a single-platform manifest';Error='A multi-platform registry index is required.';Edit={$body='{"schemaVersion":2,"layers":[]}';$script:index=@{Body=$body;Digest=(& $script:bodyDigest $body)}}}
         @{Case='a schema 1 index';Error='A multi-platform registry index is required.';Edit={$body='{"schemaVersion":1,"manifests":[{}]}';$script:index=@{Body=$body;Digest=(& $script:bodyDigest $body)}}}
     ) {
         & $Edit
         {Resolve-DotNetBaseImage -Image debian -Tag 'bookworm' -Confirm:$false}|Should -Throw -ExpectedMessage $Error
+    }
+
+    It 'accepts 64 nested JSON containers in an index and rejects the 65th' {
+        foreach($depth in 64,65){
+            $nested=('['*($depth-1))+'0'+(']'*($depth-1))
+            $body='{"extra":'+$nested+','+$script:indexBody.Substring(1)
+            $script:index=@{Body=$body;Digest=(& $script:bodyDigest $body)}
+            $resolve={Resolve-DotNetBaseImage -Image debian -Tag 'bookworm' -Confirm:$false -ErrorAction Stop}
+            if($depth -eq 64){(& $resolve).Digest|Should -BeExactly $script:index.Digest}
+            else{$resolve|Should -Throw -ExpectedMessage '*MaxDepth*'}
+        }
     }
 
     It 'requires every requested platform' {
@@ -164,14 +177,25 @@ Describe 'Invoke-DotNetRegistryHttp' {
         {& $script:locks {param($u) Invoke-DotNetRegistryHttp -Uri $u} $Uri}|Should -Throw -ExpectedMessage 'Untrusted registry metadata URL.'
     }
 
-    It 'forwards an official address and its bearer to the transport' {
+    It 'forwards the official address of <Registry> and its bearer to the transport' -ForEach @(
+        @{Registry='auth.docker.io'},@{Registry='registry-1.docker.io'},@{Registry='hub.docker.com'}
+    ) {
         Mock Send-DotNetRegistryRequest -ModuleName DotNetLocks {[pscustomobject]@{Body='{}'}}
-        (& $script:locks {Invoke-DotNetRegistryHttp -Uri 'https://registry-1.docker.io/v2/' -Bearer 'token'}).Body|Should -BeExactly '{}'
-        Should -Invoke Send-DotNetRegistryRequest -ModuleName DotNetLocks -Exactly 1 -ParameterFilter {$Uri.AbsoluteUri -ceq 'https://registry-1.docker.io/v2/' -and $Bearer -ceq 'token'}
+        $address="https://$Registry/v2/"
+        (& $script:locks {param($u) Invoke-DotNetRegistryHttp -Uri $u -Bearer 'token'} $address).Body|Should -BeExactly '{}'
+        Should -Invoke Send-DotNetRegistryRequest -ModuleName DotNetLocks -Exactly 1 -ParameterFilter {$Uri.AbsoluteUri -ceq $address -and $Bearer -ceq 'token'}
     }
 }
 
 Describe 'Send-DotNetRegistryRequest' {
+    It 'bounds registry requests to 20 seconds and 8 MiB' {
+        $client=& $script:locks {New-DotNetRegistryClient}
+        try{
+            $client.Timeout|Should -Be ([TimeSpan]::FromSeconds(20))
+            $client.MaxResponseContentBufferSize|Should -Be 8388608
+        }finally{$client.Dispose()}
+    }
+
     It 'returns the body, its digest header and its hash from a loopback registry' {
         $body=[Text.Encoding]::UTF8.GetBytes('{"a":1}')
         $responder=Start-QuietTestHttpResponder -Body $body -Headers @{'Docker-Content-Digest'='sha256:'+('f'*64)}
@@ -179,12 +203,25 @@ Describe 'Send-DotNetRegistryRequest' {
         $result.Body|Should -BeExactly '{"a":1}'
         $result.Digest|Should -BeExactly ('sha256:'+('f'*64))
         $result.BodySha256|Should -BeExactly (& $script:bodyDigest '{"a":1}')
+        $lines=$responder.Received.ToArray()[0].Split([char]10)
+        ($lines -match '^Accept:')|Should -BeExactly 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/json'
+        ($lines -match '^Authorization:')|Should -BeExactly 'Authorization: Bearer token'
+    }
+
+    It 'takes the first digest in wire order when two headers are returned' {
+        $headers=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+        $headers['Docker-Content-Digest']='sha256:'+('a'*64)
+        $headers['docker-content-digest']='sha256:'+('b'*64)
+        $responder=Start-QuietTestHttpResponder -Headers $headers
+        try{$result=& $script:locks {param($u) Send-DotNetRegistryRequest -Uri $u} $responder.Uri}finally{Stop-QuietTestHttpResponder $responder}
+        $result.Digest|Should -BeExactly $headers['Docker-Content-Digest']
     }
 
     It 'returns no digest when the registry sends none' {
         $responder=Start-QuietTestHttpResponder -Body ([Text.Encoding]::UTF8.GetBytes('{}'))
         try{$result=& $script:locks {param($u) Send-DotNetRegistryRequest -Uri $u} $responder.Uri}finally{Stop-QuietTestHttpResponder $responder}
         $result.Digest|Should -BeNullOrEmpty
+        $responder.Received.ToArray()[0]|Should -Not -Match '(?m)^Authorization:'
         $result.Body|Should -BeExactly '{}'
     }
 
@@ -215,13 +252,42 @@ Describe 'DotNetLocks file guards' {
         {& $script:locks {param($p) Read-DotNetLockJson -Path $p} $path}|Should -Throw -ExpectedMessage 'A lock document must be a JSON object.'
     }
 
+    It 'strips the UTF-8 byte order mark before parsing a lock' {
+        $path=[IO.Path]::Combine($TestDrive,'bom.json')
+        [IO.File]::WriteAllText($path,'{"a":1}',[Text.UTF8Encoding]::new($true))
+        $lock=& $script:locks {param($p) Read-DotNetLockJson -Path $p} $path
+        $lock.Text|Should -BeExactly '{"a":1}'
+        $lock.Data.a|Should -Be 1
+    }
+
+    It 'rejects duplicate keys in an object inside a lock array' {
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'duplicate.json')) '{"a":[{"b":1,"b":2}]}'
+        {& $script:locks {param($p) Read-DotNetLockJson -Path $p} $path}|Should -Throw -ExpectedMessage 'Duplicate lock JSON property.'
+    }
+
+    It 'refuses a plan with a case-only hash difference before backing up' {
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'case','lock.json')) '{}'
+        $hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $plan=[pscustomobject]@{Path=$path;Hash=$hash;Changed=$true;Text='{"a":1}'}
+        {& $script:locks {param($p) Write-DotNetLockPlans -Plans @($p)} $plan}|Should -Throw -ExpectedMessage 'Source changed after planning:*'
+        @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($path))).Name|Should -BeExactly 'lock.json'
+    }
+
     It 'refuses a source changed between the backup and the replacement and removes the temporary file' {
         $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'race-'+[guid]::NewGuid().ToString('N'),'lock.json')) '{}'
         $script:raceHash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
         $script:hashCalls=0
-        Mock Get-FileHash -ModuleName DotNetLocks {$script:hashCalls++;[pscustomobject]@{Hash=if($script:hashCalls -eq 1){$script:raceHash}else{'0'*64}}}
+        Mock Get-FileHash -ModuleName DotNetLocks {
+            param($LiteralPath)
+            $script:hashCalls++
+            if($script:hashCalls -eq 1){return [pscustomobject]@{Hash=$script:raceHash}}
+            $script:beforeMove=@(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($LiteralPath[0])) -File).Name
+            [pscustomobject]@{Hash=$script:raceHash.ToLowerInvariant()}
+        }
         $plan=[pscustomobject]@{Path=$path;Hash=$script:raceHash;Changed=$true;Text="{`"a`":1}`n"}
         {& $script:locks {param($p) Write-DotNetLockPlans -Plans @($p)} $plan}|Should -Throw -ExpectedMessage 'Source changed before replacement.'
+        @($script:beforeMove -cmatch '\Alock\.json\.writing-[0-9a-f]{32}\z')|Should -HaveCount 1
+        @($script:beforeMove -cmatch '\Alock\.json\.bak-[0-9a-f]{32}\z')|Should -HaveCount 1
         [IO.File]::ReadAllText($path)|Should -BeExactly '{}'
         @([IO.Directory]::GetFiles([IO.Path]::GetDirectoryName($path),'*.writing-*'))|Should -HaveCount 0
     }
@@ -271,8 +337,10 @@ Describe 'Update-DotNetCiLock' {
         & $script:write
         $path=[IO.Path]::Combine($root,'build','ci-images.lock.json')
         $original=[IO.File]::ReadAllBytes($path)
-        $result=@(Update-DotNetCiLock -WorkspaceRoot $root -Confirm:$false)
+        $result=@(Update-DotNetCiLock -WorkspaceRoot $root -Confirm:$false -ErrorAction Stop)
         $result[0].Status|Should -BeExactly 'Updated'
+        $result[0].BackupPath|Should -MatchExactly '\.bak-[0-9a-f]{32}\z'
+        [IO.File]::ReadAllBytes($path)[0]|Should -Be 0x7B
         [IO.File]::ReadAllBytes($result[0].BackupPath)|Should -Be $original
         $text=[IO.File]::ReadAllText($path)
         $text|Should -Not -Match "`r"
@@ -352,8 +420,32 @@ Describe 'Update-DotNetCiLock' {
         $dev.Other|Should -BeExactly 'kept'
     }
 
+    It 'selects the tar archive even when the RID also has a ZIP' {
+        $script:release.Files+=[pscustomobject]@{rid='linux-x64';name='dotnet-sdk-linux-x64.zip';hash='f'*128}
+        & $script:write
+        $plan=Update-DotNetCiLock -WorkspaceRoot $root -PlanOnly -Confirm:$false
+        ($plan.Text|ConvertFrom-Json).Platforms[0].SDK_SHA512|Should -BeExactly ('a'*128)
+    }
+
+    It 'plans lowercase hashes even when only their case changes in both locks' {
+        $script:ci.SDK=$script:dev.SdkVersion='11.0.100'
+        foreach($row in $script:ci.Platforms){
+            $row.SDK_SHA512='A'*128
+            if($row.Platform -ceq 'alpine'){$row.Runtime_SHA512='b'*128}
+        }
+        foreach($row in $script:dev.WindowsSdks){$row.SHA512='A'*128}
+        & $script:write
+        $plans=@(Update-DotNetCiLock -WorkspaceRoot $root -IncludeDevelopmentLock -PlanOnly -Confirm:$false)
+        $plans.Changed|Should -Be @($true,$true)
+    }
+
     It 'rejects <Case>' -ForEach @(
         @{Case='metadata for another SDK';Error='SDK metadata did not resolve the exact global.json pin.';Edit={$script:release=& $script:sdkRelease '11.0.101'}}
+        @{Case='a case-only SDK version difference';Error='SDK metadata did not resolve the exact global.json pin.';Edit={$script:global.sdk.version='11.0.100-rc.1';$script:release=& $script:sdkRelease '11.0.100-RC.1'}}
+        @{Case='a mixed-case platform';Error='CI platform/RID mismatch.';Edit={$script:ci.Platforms[0].Platform='Debian'}}
+        @{Case='an uppercase architecture';Error='CI platform/RID mismatch.';Edit={$script:ci.Platforms[0].Architecture='X64'}}
+        @{Case='an uppercase base digest';Error='Invalid pinned base-image reference.';Edit={$script:ci.Platforms[0].Base='docker.io/library/debian:bookworm-slim@sha256:'+('D'*64)}}
+        @{Case='an uppercase archive URL';Error='Archive metadata URL does not match the CI consumer: linux-x64';Edit={$script:release.Files[0].url=$script:release.Files[0].url.ToUpperInvariant()}}
         @{Case='an unknown CI lock schema';Error='Invalid CI image lock schema.';Edit={$script:ci.SchemaVersion=1}}
         @{Case='a non-.NET 10 Alpine runtime';Error='Alpine PowerShell runtime must remain an explicit .NET 10 patch.';Edit={$script:ci.AlpineRuntime='11.0.0'}}
         @{Case='a duplicate RID';Error='Unsupported or duplicate CI RID.';Edit={$script:ci.Platforms[1].Rid='linux-x64'}}
@@ -406,6 +498,9 @@ Describe 'Get-DotNetRuntimeFrameworkPlan' {
     It 'compares an explicit target with the checkout ordinally on Linux' {
         $path=& $script:project 'src/L/L.csproj' '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>'
         $plan=Invoke-QuietTestAsPlatform -Module $script:locks -Platform Linux -ScriptBlock {@(Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root -Version '11.0.2' -Path $path)}
+        {Invoke-QuietTestAsPlatform -Module $script:locks -Platform Linux -ScriptBlock {
+            Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root.ToUpperInvariant() -Version '11.0.2' -Path $path
+        }}|Should -Throw -ExpectedMessage 'Project target is outside the selected checkout.'
         @($plan)|Should -HaveCount 1
         $plan[0].Path|Should -BeExactly $path
     }
@@ -461,9 +556,21 @@ Describe 'Get-DotNetRuntimeFrameworkPlan' {
         {Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root -Version '11.0.2' -Path $link}|Should -Throw -ExpectedMessage 'Source project links are not followed.'
     }
 
-    It 'compares the checkout prefix without case on Windows' -Skip:(!$IsWindows) {
+    It 'compares the checkout prefix without case on Windows' {
         $path=& $script:project 'K.csproj' '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>'
-        @(Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root.ToUpperInvariant() -Version '11.0.2' -Path $path)|Should -HaveCount 1
+        $plan=Invoke-QuietTestAsPlatform -Module $script:locks -Platform Windows -ScriptBlock {
+            Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root.ToUpperInvariant() -Version '11.0.2' -Path $path
+        }
+        $plan.Path|Should -BeExactly $path
+    }
+
+    It 'strips a byte order mark and records a case-only prerelease edit' {
+        $xml='<Project><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0-RC.1</RuntimeFrameworkVersion></Project>'
+        $path=& $script:project 'Marked.csproj' $xml
+        [IO.File]::WriteAllText($path,$xml,[Text.UTF8Encoding]::new($true))
+        $plan=Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root -Version '11.0.0-rc.1' -Preleases
+        $plan.Changed|Should -BeTrue
+        $plan.Text|Should -BeExactly $xml.Replace('RC.1','rc.1')
     }
 
     It 'rejects a project that is not valid UTF-8' {
@@ -494,6 +601,7 @@ Describe 'Get-DotNetRuntimeFrameworkPlan' {
 
     It 'rejects <Case>' -ForEach @(
         @{Case='a version of another framework';Version='10.0.2';Xml='<Project/>';Error='Runtime version/framework/prerelease policy mismatch.'}
+        @{Case='an unconditional pin with a case-only framework mismatch';Version='11.0.2';Xml='<Project><TargetFramework>NET11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></Project>';Error='An unconditional runtime pin in a multi-target project is ambiguous.'}
         @{Case='a prerelease without Preleases';Version='11.0.0-rc.1';Xml='<Project/>';Error='Runtime version/framework/prerelease policy mismatch.'}
         @{Case='a condition with a trailing clause';Version='11.0.2';Xml="<Project><RuntimeFrameworkVersion Condition=`"'`$(TargetFramework)'=='net11.0' and 'a'=='b'`">11.0.0</RuntimeFrameworkVersion></Project>";Error='Ambiguous runtime property condition requires manual review.'}
         @{Case='an ambiguous condition';Version='11.0.2';Xml="<Project><RuntimeFrameworkVersion Condition=`"'`$(TargetFramework)' != 'net11.0'`">11.0.0</RuntimeFrameworkVersion></Project>";Error='Ambiguous runtime property condition requires manual review.'}
@@ -547,6 +655,11 @@ Describe 'Update-DotNetRuntimeFrameworkVersion' {
     It 'requires published metadata for an explicit runtime version' {
         Mock Get-DotNetRuntimeRelease -ModuleName DotNetLocks {[pscustomobject]@{Version='11.0.1'}}
         {Update-DotNetRuntimeFrameworkVersion -WorkspaceRoot $root -Version '11.0.2' -PlanOnly -Confirm:$false}|Should -Throw -ExpectedMessage 'Runtime metadata did not resolve the exact requested version.'
+    }
+
+    It 'rejects a published prerelease differing only in case' {
+        Mock Get-DotNetRuntimeRelease -ModuleName DotNetLocks {[pscustomobject]@{Version='11.0.0-RC.3'}}
+        {Update-DotNetRuntimeFrameworkVersion -WorkspaceRoot $root -Version '11.0.0-rc.3' -Preleases -PlanOnly -Confirm:$false}|Should -Throw -ExpectedMessage 'Runtime metadata did not resolve the exact requested version.'
     }
 
     It 'writes the pin with a backup of the original bytes' {

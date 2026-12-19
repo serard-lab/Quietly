@@ -77,7 +77,8 @@ function Copy-QuietContainerInputs {
       foreach($library in $assets.libraries.PSObject.Properties) {
         if($library.Value.type -cne 'package') {continue}
         $relative=[string]$library.Value.path
-        if($relative -cnotmatch '\A[a-z0-9_.-]+/[a-z0-9_.+-]+\z' -or $relative.Split('/') -ccontains '..' -or $relative.Split('/') -ccontains '.') {throw 'ContainerNuGetPackagePathInvalid'}
+        # Two lower-case segments, neither of them '.' nor '..'.
+        if($relative -cnotmatch '\A(?!\.{1,2}/)[a-z0-9_.-]+/(?!\.{1,2}\z)[a-z0-9_.+-]+\z') {throw 'ContainerNuGetPackagePathInvalid'}
         if($packages.ContainsKey($relative)) {continue}
         $cached=@(foreach($folder in $assets.packageFolders.PSObject.Properties.Name) {$candidate=[IO.Path]::Combine($folder,$relative);if(Test-Path -LiteralPath $candidate -PathType Container) {$candidate}})
         if(!$cached.Count) {throw ('ContainerRestoredPackageMissing: '+$relative)}

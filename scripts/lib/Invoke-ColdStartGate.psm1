@@ -76,18 +76,6 @@ foreach ($module in 'RunEncoding', 'RunFormat') { Import-Module ([IO.Path]::Comb
 $logger = New-RunLogger -Level $LogLevel -Component 'coldstart-gate' -LogPath $LogPath
 $runProfileScript = Get-QuietColdStartRunProfileScript
 
-function Get-ColdStartMachineKey {
-    <#
-    .SYNOPSIS
-    Builds a filesystem-safe cache key identifying this machine and run profile.
-    .PARAMETER ProfileName
-    Run profile the cache entry belongs to.
-    #>
-    param([Parameter(Mandatory)][string]$ProfileName)
-    $safeMachine = [Environment]::MachineName.ToLowerInvariant() -replace '[^a-z0-9-]', '-'
-    return "aa-$ProfileName-$safeMachine"
-}
-
 function Get-ColdStartAaVerdicts {
     <#
     .SYNOPSIS
@@ -110,11 +98,8 @@ function Test-ColdStartAaCacheFresh {
     Maximum age tolerated before the cache is considered stale.
     #>
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][int]$MaxAgeDays)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
-    $age = [DateTime]::UtcNow - (Get-Item -LiteralPath $Path).LastWriteTimeUtc
-    if ($age.TotalDays -gt $MaxAgeDays) { return $false }
-    $verdicts = @(Get-ColdStartAaVerdicts -Path $Path)
-    return @($verdicts | Where-Object Verdict -NE 'inconclusive').Count -eq 0
+    (Test-QuietColdStartCacheAge -Path $Path -MaxAgeDays $MaxAgeDays -Now ([DateTime]::UtcNow)) -and
+        @(Get-ColdStartAaVerdicts -Path $Path | Where-Object Verdict -NE 'inconclusive').Count -eq 0
 }
 
 function Get-ColdStartAaDisplayVerdict {
@@ -155,7 +140,7 @@ $baselineFull = [IO.Path]::GetFullPath($BaselineModule)
 if ($MeasurePackageSize) { $Arguments = (@{} + $Arguments); $Arguments['MeasurePackageSize'] = $true }
 
 if (!$SkipAaControl) {
-    $aaPath = [IO.Path]::Combine($ArtifactsDirectory,((Get-ColdStartMachineKey -ProfileName $ProfileName) + '.json'))
+    $aaPath = [IO.Path]::Combine($ArtifactsDirectory,((Get-ColdStartMachineKey -ProfileName $ProfileName -MachineName ([Environment]::MachineName)) + '.json'))
     if ($Force -or -not (Test-ColdStartAaCacheFresh -Path $aaPath -MaxAgeDays $MaxAgeDays)) {
         $logger.Info("A/A control missing, stale or Force requested; measuring into $aaPath")
         $aaArguments = @{} + $Arguments
@@ -188,6 +173,39 @@ $logger.Info("A/B result written to $abPath")
 foreach ($line in (Format-RunCounters $logger.Snapshot())) { $logger.Info($line) }
 
 }
+function Get-ColdStartMachineKey {
+    <#
+    .SYNOPSIS
+    Builds a filesystem-safe cache key identifying this machine and run profile.
+    .PARAMETER ProfileName
+    Run profile the cache entry belongs to.
+    .PARAMETER MachineName
+    Host name used to scope the control.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ProfileName,[Parameter(Mandatory)][string]$MachineName)
+    $safeMachine = $MachineName.ToLowerInvariant() -replace '[^a-z0-9-]', '-'
+    return "aa-$ProfileName-$safeMachine"
+}
+
+function Test-QuietColdStartCacheAge {
+    <#
+    .SYNOPSIS
+    Accepts an existing control up to and including the configured age.
+    .PARAMETER Path
+    A/A control file to check.
+    .PARAMETER MaxAgeDays
+    Maximum age in days.
+    .PARAMETER Now
+    UTC time of the check.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$MaxAgeDays,[Parameter(Mandatory)][datetime]$Now)
+    (Test-Path -LiteralPath $Path -PathType Leaf) -and
+        ($Now - (Get-Item -LiteralPath $Path).LastWriteTimeUtc).TotalDays -le $MaxAgeDays
+}
+
 function Get-QuietColdStartRunProfileScript {
     <#
     .SYNOPSIS

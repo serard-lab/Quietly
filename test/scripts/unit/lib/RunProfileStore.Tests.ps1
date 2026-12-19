@@ -92,8 +92,10 @@ Describe 'Run profile values and schema' {
         @{Label='a non-string description';Change={param($p) $p.Description=@('x');$p};Error='RunProfileInvalidDescription'}
         @{Label='a script outside the directory';Change={param($p) $p.Script='../Evil.ps1';$p};Error="RunProfileInvalidScript: '../Evil.ps1'"}
         @{Label='a non-ps1 script';Change={param($p) $p.Script='Run.psm1';$p};Error="RunProfileInvalidScript: 'Run.psm1'"}
+        @{Label='an uppercase script suffix';Change={param($p) $p.Script='Run.PS1';$p};Error="RunProfileInvalidScript: 'Run.PS1'"}
         @{Label='non-hashtable parameters';Change={param($p) $p.Parameters=@('x');$p};Error='RunProfileInvalidParameters'}
         @{Label='an invalid parameter name';Change={param($p) $p.Parameters['with-dash']=1;$p};Error="RunProfileInvalidParameterName: 'with-dash'"}
+        @{Label='a non-ASCII parameter initial';Change={param($p) $p.Parameters['Key']=1;$p};Error="RunProfileInvalidParameterName: 'Key'"}
         @{Label='a non-string parameter name';Change={param($p) $p.Parameters[1]=1;$p};Error="RunProfileInvalidParameterName: '1'"}
         @{Label='an unsupported value';Change={param($p) $p.Parameters.Bad=@{};$p};Error='RunProfileUnsupportedValue: Bad'}
     ) {
@@ -103,6 +105,7 @@ Describe 'Run profile values and schema' {
 
     It 'rejects a name that differs from the file name' {
         {Assert-RunProfile -Profile (& $script:valid) -ExpectedName 'other'}|Should -Throw -ExpectedMessage "RunProfileNameMismatch: file 'other' declares 'fast-run'"
+        {Assert-RunProfile -Profile (& $script:valid) -ExpectedName 'FAST-RUN'}|Should -Throw -ExpectedMessage "RunProfileNameMismatch: file 'FAST-RUN' declares 'fast-run'"
     }
 }
 
@@ -115,6 +118,7 @@ Describe 'Run profile source rendering' {
         @{Label='a long';Value=[long]5000000000;Expected='5000000000'}
         @{Label='an integral double';Value=2.0;Expected='2.0'}
         @{Label='a fractional double';Value=0.1;Expected='0.1'}
+        @{Label='a double one step above unity';Value=[Math]::BitIncrement(1.0);Expected='1.0000000000000002'}
         @{Label='an exponent double';Value=1e20;Expected='1E+20'}
         @{Label='an array';Value=@(1,'a',$false);Expected="@(1, 'a', `$false)"}
         @{Label='an empty array';Value=@();Expected='@()'}

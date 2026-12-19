@@ -51,6 +51,7 @@ function Get-QuietCampaignCharts {
         $trace=Read-QuietCampaignEvidence $file.FullName
         foreach($series in @(@{Title='Top functions';Rows=$trace.TopFunctionsBySelfDuration},@{Title='Top lines';Rows=$trace.TopLinesBySelfDuration})){
             $rows=@(foreach($row in $series.Rows|Select-Object -First 8){
+                # PSMutant-Equivalent: -ceq -> -eq: the two local series titles differ by more than case and never come from the trace.
                 $label=if($series.Title -ceq 'Top functions' -and $row.Function){$row.Function}else{[IO.Path]::GetFileName($row.File)+':'+$row.Line}
                 [pscustomobject]@{Label=$label;Value=$row.SelfMs}
             })

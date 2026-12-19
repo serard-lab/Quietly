@@ -78,12 +78,17 @@ Describe 'Invoke-QuietProfiledTestCommand' {
 }
 
 Describe 'Invoke-RunProfiled' {
+    It 'points to the repository profiler initializer before substituting the fixture' {
+        [IO.Path]::GetFullPath($script:realInitializer)|Should -BeExactly ([IO.Path]::Combine((Get-QuietTestScriptsRoot),'Initialize-Profilers.ps1'))
+    }
+
     It 'writes the top lines and functions as a JSON report and logs the run' {
-        $long='x'*250
+        $long='prefix-'+('x'*250)
         $manifest=New-TestProfilerModule @"
-`$row=[pscustomobject]@{File='a.ps1';Line=3;Function='f';Module='m';HitCount=2;SelfDuration=[TimeSpan]::FromMilliseconds(1.5);Duration=[TimeSpan]::FromMilliseconds(4);SelfPercent=37.5;Text='$long'}
+`$row=[pscustomobject]@{File='a.ps1';Line=3;Function='f';Module='m';HitCount=2;SelfDuration=[TimeSpan]::FromTicks(12346);Duration=[TimeSpan]::FromTicks(46789);SelfPercent=37.5;Text='$long'}
 `$short=[pscustomobject]@{File='b.ps1';Line=1;Function='g';Module='';HitCount=1;SelfDuration=[TimeSpan]::Zero;Duration=[TimeSpan]::Zero;SelfPercent=0;Text='short'}
 'noise'
+[Profiler.Trace]::new()
 `$trace=[Profiler.Trace]::new();`$trace.TotalDuration=[TimeSpan]::FromTicks(123457);`$trace.Top50SelfDuration=@(`$row,`$short);`$trace.Top50FunctionSelfDuration=@(`$short)
 `$trace
 "@
@@ -96,9 +101,10 @@ Describe 'Invoke-RunProfiled' {
         $report.ProfilerVersion|Should -BeExactly '4.3.0'
         $report.TotalMs|Should -Be 12.346
         $report.TopLinesBySelfDuration.Count|Should -Be 2
-        $report.TopLinesBySelfDuration[0].SelfMs|Should -Be 1.5
-        $report.TopLinesBySelfDuration[0].DurationMs|Should -Be 4
+        $report.TopLinesBySelfDuration[0].SelfMs|Should -Be 1.235
+        $report.TopLinesBySelfDuration[0].DurationMs|Should -Be 4.679
         $report.TopLinesBySelfDuration[0].Text.Length|Should -Be 200
+        $report.TopLinesBySelfDuration[0].Text|Should -BeExactly ($long.Substring(0,199)+'…')
         $report.TopLinesBySelfDuration[1].Text|Should -BeExactly 'short'
         $report.TopFunctionsBySelfDuration[0].Function|Should -BeExactly 'g'
         $logger.Counters|Should -Be @('profiler.runs','profiler.exported')

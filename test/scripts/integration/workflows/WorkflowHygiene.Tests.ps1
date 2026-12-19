@@ -1,6 +1,6 @@
 #requires -Version 7.6
 # Rules every workflow and composite action follows, whatever it does: pinned runner images, bounded jobs, pull
-# request runs that replace their older ones, and no expression pasted into a script.
+# request runs that replace their older ones, no expression pasted into a script, and no falsy value selected by &&.
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot
@@ -128,6 +128,17 @@ Describe 'Scripts and expressions' {
             [string]$entry.Step['run']|Should -Not -Match '\$\{\{' -Because "$($entry.Owner) must read context values from env"
         }
         $seen|Should -BeGreaterThan 100
+    }
+
+    It 'selects no falsy value with &&, which would always yield the operand after ||' {
+        # In an expression, a && b || c yields c whenever b is false, 0, '' or null: `inputs.mutation_parallel && 0 || 1`
+        # ran every script mutation batch with one worker. Negate the condition to put such a value after ||.
+        $seen=0
+        foreach($file in @($workflows)+@($actions)){
+            $seen+=[regex]::Matches($file.Text,'&&[^|\n]*\|\|').Count
+            $file.Text|Should -Not -Match '&&\s*(false|-?0|''''|""|null)\s*\|\|' -Because "$($file.Name) selects a falsy value with &&"
+        }
+        $seen|Should -BeGreaterThan 0 -Because 'the workflows choose values with && and ||'
     }
 
     It 'pushes a bot commit to the branch named by the runner environment' {

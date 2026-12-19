@@ -58,12 +58,14 @@ function Read-QuietScriptsTestDurations {
     foreach($run in $runs){
         $path=[IO.Path]::Combine($run,'durations.json')
         if(![IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 1MB){continue}
+        # PSMutant-Equivalent: $false -> $true: the first argument only makes a writer emit a byte order mark, and this encoding only reads.
         try{$data=[IO.File]::ReadAllText($path,[Text.UTF8Encoding]::new($false,$true))|ConvertFrom-Json -AsHashtable}catch{continue}
         $read++
         # Indexing anything but a dictionary (an array, a number, null) reads null, whose single entry is then skipped.
         foreach($entry in @($data['Files'])){
             if($entry -isnot [Collections.IDictionary] -or $entry['Path'] -isnot [string]){continue}
-            $seconds=0.0
+            # TryParse sets the value in every case.
+            $seconds=[double]::NaN
             if(![double]::TryParse([string]$entry['Seconds'],[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$seconds) -or ![double]::IsFinite($seconds) -or $seconds -lt 0){continue}
             if(!$durations.ContainsKey($entry['Path'])){$durations[$entry['Path']]=$seconds}
         }
@@ -352,6 +354,7 @@ function Merge-QuietScriptsTestShardReports {
     foreach($file in [string[]]@($Plan['Files'])){
         # A file without any result reads null, which sorts to no shard.
         $group=@($byFile[$file]|Sort-Object {$_.Item.Part})
+        # PSMutant-Equivalent: 0 -> (-1): the parts of one file come from one plan, so the first and the last carry the same count.
         $parts=if($group.Count){[int]$group[0].Item.Parts}else{1}
         $split=$parts -gt 1
         $verifiable=$group.Count -eq $parts;$discovered=[Collections.Generic.HashSet[long]]::new();$executed=0L
@@ -373,7 +376,8 @@ function Merge-QuietScriptsTestShardReports {
             foreach($case in @($report['Cases'])){if($null -ne $case -and (!$split -or [string]$case['Result'] -cne 'NotRun')){$cases.Add($case)}}
             foreach($failure in @($report['Failures'])){if($null -ne $failure){$failures.Add($failure)}}
         }
-        if($split -and $verifiable -and ($discovered.Count -ne 1 -or @($discovered)[0] -ne $executed)){
+        # Every part discovered the same count, which is the count the parts ran together.
+        if($split -and $verifiable -and !$discovered.SetEquals([long[]]@($executed))){
             $incomplete=$true;& $fail $file ('its {0} parts did not run each discovered test exactly once' -f $parts)
         }
     }
@@ -436,12 +440,14 @@ function Merge-QuietScriptsJUnitDocuments {
         }
         foreach($suite in $suites){
             foreach($name in @($counters.Keys)){
-                $value=0.0
+                # TryParse sets the value in every case.
+                $value=[double]::NaN
                 if([double]::TryParse($suite.GetAttribute($name),[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$value) -and [double]::IsFinite($value)){$counters[$name]+=$value}
             }
             $suite.SetAttribute('id',[string]$id);$id++;[void]$root.AppendChild($suite)
         }
     }
+    # PSMutant-Equivalent: -ceq -> -eq: the names are the five lower-case keys of the counters above.
     foreach($name in $counters.Keys){$root.SetAttribute($name,$counters[$name].ToString($(if($name -ceq 'time'){'0.###'}else{'0'}),[Globalization.CultureInfo]::InvariantCulture))}
     Write-Output -NoEnumerate -InputObject $merged
 }
@@ -454,6 +460,8 @@ function Wait-QuietScriptsTestShardExit {
     Oldest running worker.
     #>
     param([Parameter(Mandatory)][Diagnostics.Process]$Process)
+    # PSMutant-Equivalent: 100 -> 99: one millisecond less between two polls changes no result of the run.
+    # PSMutant-Equivalent: 100 -> 101: one millisecond more between two polls changes no result of the run.
     $null=$Process.WaitForExit(100)
 }
 
@@ -525,9 +533,11 @@ function Add-QuietScriptsTestLiveLine {
     }
     # The mark of each result: U+2713 check mark, U+2717 ballot X, U+221E infinity, '?'.
     $marks=[ordered]@{Passed=[string][char]0x2713;Failed=[string][char]0x2717;Skipped=[string][char]0x221E;Inconclusive='?'}
+    # PSMutant-Equivalent: -cmatch -> -match: the pattern holds marks and punctuation only, no letter whose case could differ.
     if(!$State.Relay -and $Line -cmatch ('\A\[(?<symbol>['+(-join $marks.Values)+'])\]\[(?<path>.+)\](?<time> \S+)?\z')){
         $symbol=$Matches.symbol
-        $State[@($marks.Keys|Where-Object {$marks[$_] -ceq $symbol})[0]]++
+        # The result at the place of the mark, which is told from the others ordinally.
+        $State[@($marks.Keys)[[Array]::IndexOf(@($marks.Values),$symbol)]]++
         return '[{0}][{1}][{2}]{3}' -f $symbol,$State.Label,$Matches.path,$Matches.time
     }
     # The open blocks are indented less and less down to the Describe of the file: the first one indented past a
@@ -541,6 +551,7 @@ function Add-QuietScriptsTestLiveLine {
         $State.Blocks.Add($Matches.name);$State.Indents.Add($Matches.indent.Length)
         return
     }
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds marks and punctuation only, no letter whose case could differ.
     if($Line -cnotmatch '\A(?<indent> +)\[(?<mark>[-+!?])\] (?<name>.+)\z'){return}
     $depth=& $outside ($Matches.indent.Length-2);$mark=$Matches.mark;$text=$Matches.name
     $result=switch -CaseSensitive ($mark){'+'{'Passed'}'-'{'Failed'}'!'{'Skipped'}default{'Inconclusive'}}
@@ -550,6 +561,7 @@ function Add-QuietScriptsTestLiveLine {
     $path=(@($State.Blocks|Select-Object -First $depth)+@($name)) -join ' > '
     # The test's own duration, the units Pester printed before the split, in the run's format: ' 190ms', ' 2s', ' 1m3s'.
     $time='';$milliseconds=0.0
+    # PSMutant-Equivalent: -creplace -> -replace: the pattern holds parentheses and spaces only, no letter whose case could differ.
     $units=[regex]::Match(($text.Substring($name.Length) -creplace '\s+\([^()]*\)\z',''),'(?:\s+\d[\d.,]*(?:ms|s|m))+\z')
     if($units.Success){
         foreach($unit in [regex]::Matches($units.Value,'(?<value>\d[\d.,]*)(?<unit>ms|s|m)')){
@@ -583,8 +595,8 @@ function Read-QuietScriptsTestLiveShard {
         # One read of what the log holds now; what the worker appends meanwhile waits for the next call.
         $bytes=[byte[]]::new($stream.Length-$State.Position)
         $stream.ReadExactly($bytes,0,$bytes.Length)
-        # A UTF-8 byte gives at most one char, plus the ones held from an incomplete sequence.
-        $chars=[char[]]::new($bytes.Length+4)
+        # The decoder counts the chars of these bytes together with the incomplete sequence it holds.
+        $chars=[char[]]::new($State.Decoder.GetCharCount($bytes,0,$bytes.Length))
         $length=$State.Decoder.GetChars($bytes,0,$bytes.Length,$chars,0,$false)
         $parts=($State.Pending+[string]::new($chars,0,$length)).Split("`n")
         for($index=0;$index -lt $parts.Length-1;$index++){
@@ -639,6 +651,7 @@ function Invoke-QuietScriptsTestShards {
                 $active.Add([pscustomobject]@{Item=$item;Index=$index-1;Directory=$directory;Process=$process;Clock=[Diagnostics.Stopwatch]::StartNew()})
             }
             # Every pass has started at least one worker that has not been collected yet.
+            # PSMutant-Equivalent: 0 -> (-1): the wait only paces the poll, and every running worker bounds it alike.
             Wait-QuietScriptsTestShardExit -Process $active[0].Process
             # The workers that have exited are noted before OnTick, so that OnTick has read all their output when
             # they are collected; one exiting meanwhile waits for the next pass.

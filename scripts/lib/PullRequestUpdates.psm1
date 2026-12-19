@@ -49,8 +49,10 @@ function Send-QuietPullRequestUpdate {
     $repository=$Matches.repo
     $items=@((Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','list','--repo',$repository,'--head',$Branch,'--state','open','--limit','2','--json','number,headRefName'))|ConvertFrom-Json)
     if(!$items.Count){Write-Host 'PR update skipped: no open PR exists for this branch.';return}
-    if($items.Count -ne 1 -or $items[0].headRefName -cne $Branch){throw 'PullRequestUpdateAmbiguous'}
-    $number=[string]$items[0].number
+    if($items.Count -ne 1){throw 'PullRequestUpdateAmbiguous'}
+    $item=$($items)
+    if($item.headRefName -cne $Branch){throw 'PullRequestUpdateAmbiguous'}
+    $number=[string]$item.number
     $pr=(Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','view',$number,'--repo',$repository,'--json','headRefOid,commits'))|ConvertFrom-Json
     $revision=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify',('refs/heads/'+$Branch))
     if($pr.headRefOid -cnotmatch '\A[0-9a-f]{40}\z' -or $pr.headRefOid -cne $revision){throw 'PullRequestCheckpointChanged'}
@@ -61,7 +63,7 @@ function Send-QuietPullRequestUpdate {
             [IO.File]::WriteAllText($descriptionPath,(ConvertTo-QuietLfText $Description)+"`n",[Text.UTF8Encoding]::new($false))
             $edited=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','edit',$number,'--repo',$repository,'--body-file',$descriptionPath)
             Write-Host ('PR description updated: '+$edited)
-        }finally{if([IO.File]::Exists($descriptionPath)){[IO.File]::Delete($descriptionPath)}}
+        }finally{[IO.File]::Delete($descriptionPath)}
     }
     $marker='<!-- quietcli:push-update:'+ $pr.headRefOid +' -->'
     $comments=(Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','view',$number,'--repo',$repository,'--json','comments'))|ConvertFrom-Json
@@ -79,7 +81,7 @@ function Send-QuietPullRequestUpdate {
         [void][IO.File]::WriteAllTextAsync($temporary,$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
         $result=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','comment',$number,'--repo',$repository,'--body-file',$temporary)
         Write-Host ('PR update: '+$result)
-    }finally{if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)}}
+    }finally{[IO.File]::Delete($temporary)}
 }
 
 Export-ModuleMember -Function 'Invoke-QuietPullRequestTool','Send-QuietPullRequestUpdate'

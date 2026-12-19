@@ -102,6 +102,18 @@ Describe 'Invoke-QuietScriptUnblockPowerShellHost' {
         Should -Invoke Clear-QuietDownloadMark -ModuleName 'Unblock-PowerShellHost' -Exactly 0
     }
 
+    It 'stops before scanning when directory resolution writes a non-terminating error' {
+        { Use-QuietTestNonTerminatingError -Module $script:unblock -Command Resolve-QuietPowerShellHostDirectory -Action {
+            Invoke-QuietScriptUnblockPowerShellHost -Path $script:root
+        } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        Should -Invoke Get-QuietMarkedHostFiles -ModuleName 'Unblock-PowerShellHost' -Exactly 0
+    }
+
+    It 'reports the first remaining mark when several files still have one' {
+        Mock Test-QuietDownloadMark -ModuleName 'Unblock-PowerShellHost' { $true }
+        { Invoke-QuietScriptUnblockPowerShellHost -Path $script:root } | Should -Throw -ExpectedMessage 'PowerShellHostUnblockIncomplete: a'
+    }
+
     It 'fails when a mark remains after clearing' {
         Mock Test-QuietDownloadMark -ModuleName 'Unblock-PowerShellHost' { $Path -ceq 'b' }
         { Invoke-QuietScriptUnblockPowerShellHost -Path $script:root } | Should -Throw -ExpectedMessage 'PowerShellHostUnblockIncomplete: b'
@@ -114,6 +126,22 @@ Describe 'Invoke-QuietScriptUnblockPowerShellHost' {
 }
 
 Describe 'Test-QuietDownloadMark' {
+    It 'checks the Zone.Identifier stream on Windows with silent error handling' {
+        $getItem = {
+            [CmdletBinding()]
+            param([string]$LiteralPath, [string]$Stream)
+            $LiteralPath | Should -BeExactly 'marked.dll'
+            $Stream | Should -BeExactly 'Zone.Identifier'
+            $ErrorActionPreference | Should -Be 'SilentlyContinue'
+            [pscustomobject]@{Stream=$Stream}
+        }
+        Use-QuietTestFunctionDouble -Module $script:unblock -Doubles @{'Get-Item'=$getItem} -Action {
+            Invoke-QuietTestAsPlatform -Module $script:unblock -Platform Windows -ScriptBlock {
+                & $script:unblock { Test-QuietDownloadMark -Path 'marked.dll' } | Should -BeTrue
+            }
+        }
+    }
+
     It 'reports no mark off Windows, where alternate data streams do not exist' {
         $file = New-QuietTestFile ([IO.Path]::Combine($TestDrive, 'mark-' + [guid]::NewGuid().ToString('N'), 'pwsh')) 'binary'
         Invoke-QuietTestAsPlatform -Module $script:unblock -Platform Linux -ScriptBlock {

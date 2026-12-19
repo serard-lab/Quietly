@@ -4,6 +4,10 @@
 Source file: [`lib/Common.psm1`](../../../scripts/lib/Common.psm1)
 <!-- script-source:end -->
 
+## Worker monitoring
+
+`Get-QuietWorkspacePollTime` supplies the UTC clock used for the supervision deadline and job updates. The worker reports remote jobs immediately and then at ten-second intervals. The supervisor times out once the deadline has passed. A missing status is expected during startup. An unreadable status produces a verbose diagnostic when checking whether a monitor should reopen.
+
 ## Library boundary
 
 Located at `scripts/lib/Common.psm1`. Load with `Import-Module ([IO.Path]::Combine($root,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop`. Import defines functions and explicit dependencies without running business operations. Paths use `System.IO.Path`. Effects remain owned by the calling operation and its preview contract.

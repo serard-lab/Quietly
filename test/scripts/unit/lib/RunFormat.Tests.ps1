@@ -20,6 +20,12 @@ Describe 'Format-RunDuration' {
         @{Value=7200000;Expected='2h'}
         @{Value=7500000;Expected='2h5m'}
         @{Value=7530000;Expected='2h5m'}
+        @{Value=61000;Expected='1m1s'}
+        @{Value=3599000;Expected='59m59s'}
+        @{Value=3600000;Expected='1h'}
+        @{Value=3660000;Expected='1h1m'}
+        @{Value=216000000;Expected='60h'}
+        @{Value=-0.6;Expected='-1ms'}
         @{Value=-12;Expected='-12ms'}
         @{Value=-90000;Expected='-1m30s'}
         @{Value='2500';Expected='2s'}
@@ -42,6 +48,7 @@ Describe 'Format-RunDataSize' {
         @{Bytes=0;Signed=$true;Expected='+0.00 MiB'}
         @{Bytes=1048576;Signed=$false;Expected='1.00 MiB'}
         @{Bytes=1572864;Signed=$true;Expected='+1.50 MiB'}
+        @{Bytes=10485760000;Signed=$false;Expected='10000.00 MiB'}
         @{Bytes=-1048576;Signed=$true;Expected='-1.00 MiB'}
         @{Bytes=-1048576;Signed=$false;Expected='-1.00 MiB'}
     ) {
@@ -81,9 +88,20 @@ Describe 'Format-RunTable' {
         $lines[1]|Should -BeExactly '│ abcd… │ ghijkl │'
     }
 
-    It 'never shrinks a column below four characters' {
-        $lines=Format-RunTable -Headers @('Alpha','Beta') -Rows @() -Width 5
+    It 'never shrinks a column below four characters, for a width of <Width>' -ForEach @(@{Width=5},@{Width=1}) {
+        $lines=Format-RunTable -Headers @('Alpha','Beta') -Rows @() -Width $Width
         $lines[1]|Should -BeExactly '│ Alp… │ Beta │'
+    }
+
+    It 'cuts the cell <Text> to <Width> characters: <Expected>' -ForEach @(
+        @{Text='abc';Width=0;Expected='…'}
+        @{Text='abc';Width=1;Expected='…'}
+        @{Text='abc';Width=2;Expected='a…'}
+        @{Text='abc';Width=3;Expected='abc'}
+        @{Text='abc';Width=5;Expected='abc  '}
+    ) {
+        $module=(Get-Command Format-RunTable -CommandType Function).Module
+        & $module {param($Text,$Width) Format-RunCell -Text $Text -Width $Width} $Text $Width|Should -BeExactly $Expected
     }
 
     It 'keeps every line the same width for generated tables' {
@@ -122,6 +140,11 @@ Describe 'Format-RunTable console width' {
     It 'fits the console width when no width is given' {
         $lines = & $script:withWidth { 30 } { Format-RunTable -Headers @('Name', 'Value') -Rows @(, @(('x' * 80), 'y')) }
         @($lines | ForEach-Object { $_.Length } | Sort-Object -Unique) | Should -Be @(30)
+    }
+
+    It 'fits a console of one column' {
+        $lines = & $script:withWidth { 1 } { Format-RunTable -Headers @('Alpha', 'Beta') }
+        $lines[1] | Should -BeExactly '│ Alp… │ Beta │'
     }
 
     It 'falls back to 110 columns when <Case>' -ForEach @(

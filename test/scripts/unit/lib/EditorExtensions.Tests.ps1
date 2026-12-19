@@ -95,6 +95,14 @@ Describe 'Read-EditorExtensionManifest' {
         @(Read-EditorExtensionManifest $path).Id|Should -Be @('a.b')
     }
 
+    It 'rejects a valid manifest one byte past 4 MiB' {
+        $path=[IO.Path]::Combine($TestDrive,'past-'+[guid]::NewGuid().ToString('N')+'.json')
+        $json='{"SchemaVersion":1,"Extensions":[]}'
+        [IO.File]::WriteAllText($path,$json+(' '*(4194305-$json.Length)))
+        (Get-Item -LiteralPath $path).Length|Should -Be 4194305
+        {Read-EditorExtensionManifest $path}|Should -Throw -ExpectedMessage 'EditorExtensionManifestTooLarge'
+    }
+
     It 'rejects a manifest larger than 4 MiB before parsing it' {
         $path=[IO.Path]::Combine($TestDrive,'large.json')
         [IO.File]::WriteAllText($path,'{"SchemaVersion":1,"Extensions":[]}'+(' '*4194304))
@@ -140,6 +148,23 @@ Describe 'Export-EditorExtensionManifest' {
         $entries=@(Read-EditorExtensionManifest $target)
         $entries.Id|Should -Be @('alpha.fixture','mid.fixture','zeta.fixture-tool')
         $entries.PreRelease|Should -Be @($true,$false,$true)
+    }
+
+    It 'ignores a registry record whose version differs by case, and several records of one version' {
+        $script:listed=@('alpha.fixture@0.0.1-beta.2','mid.fixture@2.0.0')
+        & $script:registry '.vscode/extensions/extensions.json' @(
+            @{identifier=@{id='alpha.fixture'};version='0.0.1-BETA.2';metadata=@{preRelease=$true}}
+            @{identifier=@{id='mid.fixture'};version='2.0.0';metadata=@{preRelease=$true}}
+            @{identifier=@{id='MID.fixture'};version='2.0.0';metadata=@{preRelease=$true}}
+        )
+        $null=Export-EditorExtensionManifest $script:cli $target {$true} -RegistryRoot $script:editorHome
+        @(Read-EditorExtensionManifest $target).PreRelease|Should -Be @($false,$false)
+    }
+
+    It 'writes no error when there is no registry and the temporary file is already moved' {
+        $output=@(Export-EditorExtensionManifest $script:cli $target {$true} -RegistryRoot $script:editorHome 2>&1)
+        @($output|Where-Object {$_ -is [Management.Automation.ErrorRecord]})|Should -HaveCount 0
+        @($output|Where-Object {$_ -isnot [Management.Automation.ErrorRecord]}).State|Should -Be @('Success')
     }
 
     It 'keeps the default preference without a registry or registry metadata' {
@@ -236,6 +261,63 @@ Describe 'Export-EditorExtensionManifest' {
     }
 }
 
+Describe 'Invoke-DevelopmentEditorCli' {
+    BeforeEach {
+        $script:records=@()
+        $script:outcome='Success'
+        Mock Invoke-CiProcess -ModuleName EditorExtensions {
+            $script:timeout=$TimeoutSeconds
+            $script:seenElectron=$env:ELECTRON_RUN_AS_NODE
+            $script:seenDevelopment=$env:VSCODE_DEV
+            foreach($record in $script:records){& $OnOutput $record $State}
+            [pscustomobject]@{Outcome=$script:outcome;ExitCode=3}
+        }
+        $script:invoke={param($Cli=$script:cli) & (Get-Module EditorExtensions) {param($c) Invoke-DevelopmentEditorCli $c @('--version')} $Cli}
+        $script:out={param([string]$Text,[string]$Stream='stdout')[pscustomobject]@{Stream=$Stream;Text=$Text}}
+    }
+
+    It 'gives the editor 300 seconds' {
+        $null=& $script:invoke
+        $script:timeout|Should -Be 300
+    }
+
+    It 'accepts 8192 lines and refuses one more' {
+        $script:records=@(1..8192|ForEach-Object {& $script:out 'x'})
+        (& $script:invoke).Lines|Should -HaveCount 8192
+        $script:records+=& $script:out 'x'
+        {& $script:invoke}|Should -Throw -ExpectedMessage '*EditorCliOutputLimitExceeded*'
+    }
+
+    It 'accepts 1 MiB of characters and refuses one more, in one line or in two' {
+        $script:records=@(& $script:out ('x'*1048576))
+        (& $script:invoke).Lines|Should -HaveCount 1
+        $script:records=@((& $script:out ('x'*524288)),(& $script:out ('y'*524288)))
+        (& $script:invoke).Lines|Should -HaveCount 2
+        $script:records=@(& $script:out ('x'*1048577))
+        {& $script:invoke}|Should -Throw -ExpectedMessage '*EditorCliOutputLimitExceeded*'
+        $script:records=@((& $script:out ('x'*524288)),(& $script:out ('y'*524289)))
+        {& $script:invoke}|Should -Throw -ExpectedMessage '*EditorCliOutputLimitExceeded*'
+    }
+
+    It 'joins the error lines and the output lines of a failed run' {
+        $script:outcome='Failed'
+        $script:records=@((& $script:out 'e1' 'stderr'),(& $script:out 'l1'),(& $script:out 'e2' 'stderr'),(& $script:out 'l2'))
+        {& $script:invoke}|Should -Throw -ExpectedMessage 'EditorCliFailed: exit 3; e1 | e2; l1 | l2'
+    }
+
+    It 'leaves the Electron variables alone for a CLI that is not the Windows one' {
+        $previous=@($env:ELECTRON_RUN_AS_NODE,$env:VSCODE_DEV)
+        $env:ELECTRON_RUN_AS_NODE='kept';$env:VSCODE_DEV='dev'
+        try{
+            $null=& $script:invoke ([pscustomobject]@{FilePath='/usr/bin/code';PrefixArguments=@();Channel='Stable';Windows=$false})
+            $script:seenElectron|Should -BeExactly 'kept'
+            $script:seenDevelopment|Should -BeExactly 'dev'
+            $env:ELECTRON_RUN_AS_NODE|Should -BeExactly 'kept'
+            $env:VSCODE_DEV|Should -BeExactly 'dev'
+        }finally{$env:ELECTRON_RUN_AS_NODE=$previous[0];$env:VSCODE_DEV=$previous[1]}
+    }
+}
+
 Describe 'Sync-EditorExtensionManifest' {
     BeforeEach {
         $script:installedLines=@('alpha.tool@1.0.0')
@@ -259,6 +341,12 @@ Describe 'Sync-EditorExtensionManifest' {
         $result.Results.Id|Should -Be @('alpha.tool','beta.tool','gamma.tool')
         $result.Results.State|Should -Be @('AlreadyInstalled','Success','Success')
         $script:installs|Should -Be @('--install-extension beta.tool --pre-release','--install-extension gamma.tool')
+    }
+
+    It 'finds an installed extension whatever the case of the listed identifier' {
+        $result=Sync-EditorExtensionManifest -Cli $script:cli -Entries @([pscustomobject]@{Id='Alpha.Tool';InstalledVersion='1.0.0';PreRelease=$false}) -ShouldApply {$true}
+        $result.Results.State|Should -Be @('AlreadyInstalled')
+        $script:installs|Should -HaveCount 0
     }
 
     It 'keeps the snapshot preference of a required extension that the snapshot already lists' {
@@ -335,6 +423,13 @@ Describe 'Find-DevelopmentEditor' {
         & $script:find @{Windows=$true;UserPrograms=$user;MachinePrograms=$machine}|Should -BeNullOrEmpty
     }
 
+    It 'takes the first of several commands on PATH' {
+        Mock Get-Command -ModuleName EditorExtensions {[pscustomobject]@{Source='/first/code'};[pscustomobject]@{Source='/second/code'}} -ParameterFilter {[string]$PesterBoundParameters['Name'] -ceq 'code'}
+        $found=@(& $script:find @{Windows=$false})
+        $found|Should -HaveCount 1
+        $found[0]|Should -BeExactly '/first/code'
+    }
+
     It 'does not search the current directory for an absent <Channel> root' -ForEach @(
         @{Channel='Stable';Insiders=$false;Relative='Microsoft VS Code/Code.exe'}
         @{Channel='Insiders';Insiders=$true;Relative='Microsoft VS Code Insiders/Code - Insiders.exe'}
@@ -384,6 +479,18 @@ Describe 'Resolve-DevelopmentEditorCli' {
         $cli.FilePath|Should -BeExactly $script:foundEditor
         $cli.Channel|Should -BeExactly $Channel
         Should -Invoke Find-DevelopmentEditor -ModuleName EditorExtensions -Exactly 1
+    }
+
+    It 'runs the <Channel> CLI script of the installation when the library sees Windows' -ForEach @(@{Channel='Stable';Insiders=$false},@{Channel='Insiders';Insiders=$true}) {
+        $editor=New-QuietTestFile ([IO.Path]::Combine($base,'Code.exe')) ''
+        $script:windowsCliCalls=[Collections.Generic.List[string]]::new()
+        Mock Resolve-DevelopmentEditorWindowsCli -ModuleName EditorExtensions {$script:windowsCliCalls.Add($EditorPath+'|'+[bool]$Insiders);'cli-of-the-installation.js'}
+        $cli=Invoke-QuietTestAsPlatform -Module (Get-Module EditorExtensions) -Platform Windows -ScriptBlock {Resolve-DevelopmentEditorCli -EditorPath $editor -Insiders:$Insiders}
+        @($cli.PrefixArguments)|Should -BeExactly @('cli-of-the-installation.js')
+        @($script:windowsCliCalls)|Should -BeExactly @($editor+'|'+$Insiders)
+        $cli.FilePath|Should -BeExactly $editor
+        $cli.Channel|Should -BeExactly $Channel
+        $cli.Windows|Should -BeTrue
     }
 
     Context 'on Windows' -Skip:(!$IsWindows) {
