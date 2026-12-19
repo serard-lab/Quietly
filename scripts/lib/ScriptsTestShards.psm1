@@ -258,11 +258,12 @@ function Read-QuietScriptsTestShard {
     $report=$null;$junit=$null;$problem=$null
     $reportPath=[IO.Path]::Combine($Directory,'report.json')
     if([IO.File]::Exists($reportPath)){
-        try{$report=Get-Content -LiteralPath $reportPath -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable}catch{$problem='report.json is unreadable'}
-        try{$junit=[xml](Get-Content -LiteralPath ([IO.Path]::Combine($Directory,'results.junit.xml')) -Raw -Encoding utf8)}catch{$junit=$null}
+        # -ErrorAction Stop makes a missing or locked file an exception that the catch handles, not an error record on the error stream.
+        try{$report=Get-Content -LiteralPath $reportPath -Raw -Encoding utf8 -ErrorAction Stop|ConvertFrom-Json -AsHashtable}catch{$problem='report.json is unreadable'}
+        try{$junit=[xml](Get-Content -LiteralPath ([IO.Path]::Combine($Directory,'results.junit.xml')) -Raw -Encoding utf8 -ErrorAction Stop)}catch{$junit=$null}
     }else{
         $statusPath=[IO.Path]::Combine($Directory,'status.json')
-        $saved=try{(Get-Content -LiteralPath $statusPath -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable)['Error']}catch{$null}
+        $saved=try{(Get-Content -LiteralPath $statusPath -Raw -Encoding utf8 -ErrorAction Stop|ConvertFrom-Json -AsHashtable)['Error']}catch{$null}
         $problem=if([string]::IsNullOrWhiteSpace([string]$saved)){'the worker saved no report'}else{[string]$saved}
     }
     # Only a coverage group saves its commands; any other item, and an unreadable document, reads null.

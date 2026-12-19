@@ -334,6 +334,28 @@ Describe 'Read-QuietScriptsTestShard' {
         [IO.File]::Delete([IO.Path]::Combine($directory, 'status.json'))
         (Read-QuietScriptsTestShard -Item (& $item 'f') -Directory $directory).Error | Should -BeExactly 'the worker saved no report'
     }
+
+    It 'writes no error record when the JUnit document or the saved status is missing' {
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($directory, 'report.json')) -Text '{"Passed":1}'
+        $output = @(Read-QuietScriptsTestShard -Item (& $item 'f') -Directory $directory 2>&1)
+        @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty -Because 'a missing results.junit.xml is an expected outcome'
+        $output[-1].Report.Passed | Should -Be 1
+        $output[-1].JUnit | Should -BeNullOrEmpty
+        [IO.File]::Delete([IO.Path]::Combine($directory, 'report.json'))
+        $output = @(Read-QuietScriptsTestShard -Item (& $item 'f') -Directory $directory 2>&1)
+        @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty -Because 'a missing status.json is an expected outcome'
+        $output[-1].Error | Should -BeExactly 'the worker saved no report'
+    }
+
+    It 'explains a report that another process holds, without an error record' {
+        $path = [IO.Path]::Combine($directory, 'report.json')
+        $null = New-QuietTestFile -Path $path -Text '{"Passed":1}'
+        $held = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try { $output = @(Read-QuietScriptsTestShard -Item (& $item 'f') -Directory $directory 2>&1) } finally { $held.Dispose() }
+        @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty
+        $output[-1].Report | Should -BeNullOrEmpty
+        $output[-1].Error | Should -BeExactly 'report.json is unreadable'
+    }
 }
 
 Describe 'Merge-QuietScriptsTestShardReports' {
