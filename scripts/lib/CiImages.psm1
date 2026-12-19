@@ -631,6 +631,7 @@ function Invoke-QuietCiImageBuild {
     if($digest) {
       $image=$registry+'@'+$digest;$cacheHit=$true
     }else {
+      # PSMutant-Equivalent: $ContainerRuntime -eq 'docker' -> $true: only the Docker login above replaces DOCKER_CONFIG, so under Podman it still holds the saved value and restoring it changes nothing.
       if($ContainerRuntime -eq 'docker') {$env:DOCKER_CONFIG=$previousDockerConfig}
       $platform=@();if(!$podmanNativeArch) {$platform=@('--platform',('linux/'+$podmanExpectedArch))}
       if($Plan.PSObject.Properties.Match('Base').Count -and $Plan.Base) {
@@ -675,6 +676,8 @@ function Invoke-QuietCiImageBuild {
         if(!(Test-Path -LiteralPath ([IO.Path]::Combine($buildCache.Destination,'index.json')))) {throw 'CiBuildCacheExportMissing'}
         # Rotate only this validated checkout-owned cache; old unreferenced BuildKit blobs never accumulate.
         if(Test-Path -LiteralPath $buildCache.Source) {
+          # PSMutant-Equivalent: '.old-' -> '': the name only labels the sibling that the next Move creates and the Delete below removes, and nothing reads it.
+          # PSMutant-Equivalent: 'N' -> '': the default GUID format is as unique as the compact one, and nothing reads the old cache's name.
           $old=$buildCache.Source+'.old-'+[guid]::NewGuid().ToString('N')
           [IO.Directory]::Move($buildCache.Source,$old)
           [IO.Directory]::Move($buildCache.Destination,$buildCache.Source)
@@ -705,6 +708,7 @@ function Invoke-QuietCiImageBuild {
   }finally {
     $env:DOCKER_CONFIG=$previousDockerConfig
     $token=$null
+    # PSMutant-Equivalent: [IO.File]::Exists($authFile) -> $true: File.Delete returns without error for an absent file, and if the private directory itself is gone, both versions end in a DirectoryNotFoundException, from File.Delete or from the Directory.Delete after it.
     if($authDirectory) {foreach($name in @('auth.json','config.json')) {$authFile=[IO.Path]::Combine($authDirectory,$name);if([IO.File]::Exists($authFile)) {[IO.File]::Delete($authFile)}};[IO.Directory]::Delete($authDirectory)}
   }
 }

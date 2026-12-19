@@ -66,6 +66,31 @@ The shared GitHub cache action exports its Docker setup socket with `set-host: t
 
 `ConvertTo-QuietCiRegistryDiagnostic` has a 128-case seeded property: a generated token and its Base64 and `actor:token` forms are all redacted, and the surrounding Unicode text is kept. Malformed inputs (control characters, 10000 characters, an unknown GitHub token) stay on one printable line of at most 2048 characters.
 
+Mutation gaps closed: a mutation campaign left 37 mutants alive, and none of them was a code defect. The tests now pin:
+
+- the fingerprint of a plan without a parent;
+- the `Source` label of both plans;
+- a stage with an empty `Env` map;
+- an `ENV` line under a caller's `$OFS`;
+- two identical Podman image records;
+- the platform filter's guard order under strict mode;
+- a BuildKit cache directory without `index.json`, on import and on export;
+- Docker architecture names (`amd64` as reported, `X86_64`, `AARCH64`);
+- an empty inline recipe, which falls back to the checked-in one;
+- no `docker context show` without a BuildKit cache;
+- case-exact bundle receipts and archive hashes;
+- the 30 s and 600 s Docker timeouts of the bundle commands.
+
+Four mutants are declared equivalent beside their code:
+
+- restoring `DOCKER_CONFIG` under Podman ([CiImages.psm1:634](../../../scripts/lib/CiImages.psm1#L634));
+- the two parts of the old cache's name ([:679](../../../scripts/lib/CiImages.psm1#L679));
+- the existence check before deleting a credential file ([:711](../../../scripts/lib/CiImages.psm1#L711)).
+
+Fixed test defect: two refusal cases (`context`, `context-case`) gave the BuildKit cache the relative paths `s` and `d`. A mutant that let such a build continue exported and rotated the cache in the current directory of the test process: a full campaign left a stray `s/index.json` at the repository root. Both cases now use the test drive, as the export cases do.
+
+Remaining gap: the owner-only mode of the private credential directory ([CiImages.psm1:610](../../../scripts/lib/CiImages.psm1#L610)) is asserted only on a Unix host. On Windows the test runs that branch under a simulated platform, where .NET refuses every Unix mode. A Windows mutation run therefore keeps its two `-bor -> -band` mutants alive, and only a Linux run judges them.
+
 
 
 <!-- script-contract:begin -->

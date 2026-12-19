@@ -29,6 +29,16 @@ Describe 'CI image fingerprint' {
     Get-QuietCiFingerprint -WorkspaceRoot $TestDrive -InputPaths $relative -ContainerfileText $containerfile -BuildArguments @{KEY='value'} -ParentFingerprint parent | Should -BeExactly (& $sha $canonical)
   }
 
+  It 'pins the canonical fingerprint of a plan without a parent, which has no parent line' {
+    [IO.File]::WriteAllText(([IO.Path]::Combine($buildDirectory,'ordinary.lock')),'package=1.2.3')
+    $sha={param($value) [Convert]::ToHexStringLower([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($value)))}
+    $canonical=@(
+      ('CONTAINERFILE '+(& $sha $containerfile))
+      ('build/ordinary.lock '+(& $sha 'package=1.2.3').ToUpperInvariant())
+    ) -join "`n"
+    Get-QuietCiFingerprint -WorkspaceRoot $TestDrive -InputPaths 'build/ordinary.lock' -ContainerfileText $containerfile | Should -BeExactly (& $sha $canonical)
+  }
+
   It 'shares a platform lock identity across architecture metadata and line endings' {
     [IO.File]::WriteAllText(([IO.Path]::Combine($buildDirectory, 'core-ci-packages.linux-x64.lock')), "# RuntimeIdentifier: linux-x64`npackage=1.2.3`n")
     [IO.File]::WriteAllText(([IO.Path]::Combine($buildDirectory, 'core-ci-packages.linux-arm64.lock')), "# RuntimeIdentifier: linux-arm64`r`npackage=1.2.3`r`n")
@@ -248,13 +258,13 @@ Describe 'CI image bundle handoff' {
     Import-QuietCiImageBundle -Directory $directory -Plan $plan -Revision $revision -RunId 314 | Should -BeExactly $consumerId
     Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 3 -Exactly
     Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 1 -Exactly -ParameterFilter {
-      $FilePath -ceq 'docker' -and ($Arguments -join '|') -ceq ('image|tag|'+$imageId+'|'+$transferRef)
+      $FilePath -ceq 'docker' -and ($Arguments -join '|') -ceq ('image|tag|'+$imageId+'|'+$transferRef) -and $TimeoutSeconds -eq 30
     }
     Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 1 -Exactly -ParameterFilter {
-      $FilePath -ceq 'docker' -and ($Arguments -join '|') -ceq ('image|save|--output|'+[IO.Path]::Combine($directory,'images.tar')+'|'+$transferRef)
+      $FilePath -ceq 'docker' -and ($Arguments -join '|') -ceq ('image|save|--output|'+[IO.Path]::Combine($directory,'images.tar')+'|'+$transferRef) -and $TimeoutSeconds -eq 600
     }
     Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 1 -Exactly -ParameterFilter {
-      $FilePath -ceq 'docker' -and ($Arguments -join '|') -ceq ('image|load|--input|'+[IO.Path]::Combine($directory,'images.tar'))
+      $FilePath -ceq 'docker' -and ($Arguments -join '|') -ceq ('image|load|--input|'+[IO.Path]::Combine($directory,'images.tar')) -and $TimeoutSeconds -eq 600
     }
     Should -Invoke -ModuleName CiImages Get-QuietCiVerifiedImage -Times 1 -Exactly -ParameterFilter {
       $Reference -ceq $transferRef -and $Plan.Fingerprint -ceq ('b'*64) -and $ContainerRuntime -ceq 'docker'
@@ -277,15 +287,24 @@ Describe 'CI image bundle handoff' {
   }
 
   It 'rejects a cached archive with <Failure> and leaves the original receipt in place' -ForEach @(
-    @{Failure='an unrelated image';Fingerprints=@('e'*64);Rid='linux-musl-arm64';Tamper=$false;ErrorText='CacheIdentityMismatch'}
-    @{Failure='an additional image';Fingerprints=@(('b'*64),('e'*64));Rid='linux-musl-arm64';Tamper=$false;ErrorText='CacheIdentityMismatch'}
-    @{Failure='a different RID';Fingerprints=@('b'*64);Rid='linux-arm64';Tamper=$false;ErrorText='CacheIdentityMismatch'}
-    @{Failure='modified archive bytes';Fingerprints=@('b'*64);Rid='linux-musl-arm64';Tamper=$true;ErrorText='ArchiveMismatch'}
+    @{Failure='an unrelated image';Fingerprints=@('e'*64);Rid='linux-musl-arm64';Tamper='';ErrorText='CacheIdentityMismatch'}
+    @{Failure='an additional image';Fingerprints=@(('b'*64),('e'*64));Rid='linux-musl-arm64';Tamper='';ErrorText='CacheIdentityMismatch'}
+    @{Failure='a different RID';Fingerprints=@('b'*64);Rid='linux-arm64';Tamper='';ErrorText='CacheIdentityMismatch'}
+    @{Failure='its RID in another case';Fingerprints=@('b'*64);Rid='LINUX-MUSL-ARM64';Tamper='';ErrorText='CacheIdentityMismatch'}
+    @{Failure='modified archive bytes';Fingerprints=@('b'*64);Rid='linux-musl-arm64';Tamper='archive';ErrorText='ArchiveMismatch'}
+    @{Failure='its archive hash recorded in another case';Fingerprints=@('b'*64);Rid='linux-musl-arm64';Tamper='hash-case';ErrorText='ArchiveMismatch'}
   ) {
     Export-QuietCiImageBundle -WorkspaceRoot $TestDrive -RuntimeIdentifier $plan.Rid -Directory $directory -Revision $revision -RunId 314 -Receipts $receipts
     $path=[IO.Path]::Combine($directory,'bundle.json')
+    switch($Tamper) {
+      'archive' {[IO.File]::WriteAllText([IO.Path]::Combine($directory,'images.tar'),'modified',[Text.UTF8Encoding]::new($false))}
+      'hash-case' {
+        $receipt=Get-Content -LiteralPath $path -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
+        $receipt.ArchiveSha256=$receipt.ArchiveSha256.ToLowerInvariant()
+        [IO.File]::WriteAllText($path,($receipt|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+      }
+    }
     $original=Get-Content -LiteralPath $path -Raw -Encoding utf8
-    if($Tamper) {[IO.File]::WriteAllText([IO.Path]::Combine($directory,'images.tar'),'modified',[Text.UTF8Encoding]::new($false))}
     {Export-QuietCiImageBundle -RuntimeIdentifier $Rid -Directory $directory -Revision ('e'*40) -RunId 315 -CachedFingerprints $Fingerprints} | Should -Throw "*CiImageBundle$ErrorText*"
     (Get-Content -LiteralPath $path -Raw -Encoding utf8) | Should -BeExactly $original
     Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 2 -Exactly
@@ -306,6 +325,21 @@ Describe 'CI image bundle handoff' {
     $receipt[$Field]=$Value
     [IO.File]::WriteAllText($path,($receipt|ConvertTo-Json -Depth 5),[Text.Encoding]::UTF8)
     {Import-QuietCiImageBundle -Directory $directory -Plan $plan -Revision $revision -RunId 314}|Should -Throw "*CiImageBundle$ErrorText*"
+    Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 0 -Exactly -ParameterFilter { $Arguments[1] -ceq 'load' }
+  }
+
+  It 'rejects a <Field> that differs only in case before loading' -ForEach @(
+    @{Field='Revision';Method='ToUpperInvariant';ErrorText='RunIdentityMismatch'}
+    @{Field='RunId';Method='ToUpperInvariant';ErrorText='RunIdentityMismatch'}
+    @{Field='RuntimeIdentifier';Method='ToUpperInvariant';ErrorText='RunIdentityMismatch'}
+    @{Field='ArchiveSha256';Method='ToLowerInvariant';ErrorText='ArchiveMismatch'}
+  ) {
+    Export-QuietCiImageBundle -WorkspaceRoot $TestDrive -RuntimeIdentifier $plan.Rid -Directory $directory -Revision $revision -RunId 'run-314' -Receipts $receipts
+    $path=[IO.Path]::Combine($directory,'bundle.json')
+    $receipt=Get-Content -LiteralPath $path -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
+    $receipt[$Field]=$receipt[$Field].$Method()
+    [IO.File]::WriteAllText($path,($receipt|ConvertTo-Json -Depth 5),[Text.Encoding]::UTF8)
+    {Import-QuietCiImageBundle -Directory $directory -Plan $plan -Revision $revision -RunId 'run-314'}|Should -Throw "*CiImageBundle$ErrorText*"
     Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 0 -Exactly -ParameterFilter { $Arguments[1] -ceq 'load' }
   }
 }
@@ -361,7 +395,7 @@ Describe 'CI Containerfile stage references' {
     $parent="localhost/quietcli2-ci-core-$Platform-x64:$('a'*64)"
     $stages=@(
       @{Name='build';Args=@('TOOL','');Packages='git';FetchScript='get.sh';Run=@('check','');Env=[ordered]@{A='1';B='2'};PathPrefix='/tools';WorkDir='/work'}
-      [pscustomobject]@{Name='final';From='build';Copy=@(@{Stage='build';Spec='/x /y'});Entrypoint=@('tool','x')}
+      [pscustomobject]@{Name='final';From='build';Copy=@(@{Stage='build';Spec='/x /y'});Env=[ordered]@{};Entrypoint=@('tool','x')}
     )
     $text=Get-QuietModuleContainerfile -Platform $Platform -Objective recipe -Stages $stages -DefaultCoreImage $parent
     $text | Should -BeExactly (@(
@@ -385,6 +419,12 @@ Describe 'CI Containerfile stage references' {
       'ENTRYPOINT ["tool","x"]'
       ''
     ) -join "`n")
+  }
+
+  It 'separates ENV pairs with a space whatever output field separator its caller sets' {
+    $module=(Get-Command Get-QuietModuleContainerfile -CommandType Function).Module
+    $text=& $module {param($Stages) $OFS='|'; Get-QuietModuleContainerfile -Platform debian -Objective x -Stages $Stages} @(@{Name='final';From='debian';Env=[ordered]@{A='1';B='2'}})
+    $text -split "`n" | Should -Contain 'ENV A=1 B=2'
   }
 
   It 'refuses a noncanonical <Platform> before selecting the package manager' -ForEach @(@{Platform='Debian'},@{Platform='Alpine'}) {
@@ -544,9 +584,11 @@ if(!$PSCmdlet.ShouldProcess($RuntimeIdentifier,'Read Core fixture')){return}
     $plan.ContainerfileText | Should -BeExactly "# Objectif : fixture`nFROM scratch AS base`n"
     $plan.Fingerprint | Should -MatchExactly '^[a-f0-9]{64}$'
     $plan.RegistryPath | Should -BeExactly 'frenchexdev2/quietcli2-ci-debian-x64'
+    $plan.Source | Should -BeExactly 'https://github.com/FrenchExDev2/Quietly'
     $fragment=@{Platform='debian';Objective='derived';Stages=@(@{Name='final'})}
     $child=Get-QuietCiModuleImagePlan -WorkspaceRoot $checkout -RuntimeIdentifier linux-x64 -Module Git -ContainerfileFragment $fragment -ModuleArguments @{} -ModuleInputPaths 'input.lock'
     $child.ParentReference | Should -BeExactly ('localhost/quietcli2-ci-core-debian-x64:'+$plan.Fingerprint)
+    $child.Source | Should -BeExactly 'https://github.com/FrenchExDev2/Quietly'
   }
 
   It 'throws when Core contract is missing' {
@@ -746,7 +788,11 @@ Describe 'CI images in process' {
       $script:inspectCall | Should -BeExactly '30 docker image inspect image'
     }
 
-    It 'rejects ambiguous identical image records' {
+    It 'rejects ambiguous identical image records with <Name>' -ForEach @(
+      @{Name='Docker labels';Podman=$false}
+      @{Name='Podman configuration labels';Podman=$true}
+    ) {
+      if($Podman){$script:inspected=@{Id=('d'*64);Architecture='amd64';Os='linux';Config=@{Labels=$script:inspected.Labels}}}
       $script:inspected=ConvertTo-Json -InputObject @($script:inspected,$script:inspected) -Depth 5 -Compress
       Use-QuietTestFunctionDouble -Module $script:images -Doubles $script:inspectDoubles -Action {
         {Get-QuietCiVerifiedImage -Plan (& $script:imagePlan) -Reference image -ContainerRuntime docker} | Should -Throw 'CiImageIdentityMismatch'
@@ -953,6 +999,15 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       @($handler.Requests|Where-Object {$_ -match '/manifests/sha256:(b{64}|c{64})'}).Count|Should -Be 0
     }
 
+    It 'checks that an index entry and its platform are dictionaries before indexing them, even under strict mode' {
+      # Without strict mode, indexing a string entry by a key quietly reads null, so only strict mode shows the guard order.
+      $client=[Net.Http.HttpClient]::new((New-RegistryHandler 'extras'))
+      try{
+        $result=& $script:images {param($Plan,$Client) Set-StrictMode -Version Latest; Get-QuietCiRegistryDigest -Plan $Plan -IncludeConfiguration -HttpClient $Client} (& $script:imagePlan) $client
+      }finally{$client.Dispose()}
+      $result.OS|Should -BeExactly 'linux'
+    }
+
     It 'allows four index levels before the platform manifest' {
       $client=[Net.Http.HttpClient]::new((New-RegistryHandler 'depth-limit'))
       try{
@@ -1034,6 +1089,9 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $first.Scope|Should -BeExactly 'fixture-image'
       $first.Destination | Should -MatchExactly ([regex]::Escape($first.Source)+'\.next-[0-9a-f]{32}$')
       $first.Arguments | Should -BeExactly @('--cache-to',"type=local,dest=$($first.Destination),mode=max")
+      [void][IO.Directory]::CreateDirectory($first.Source)
+      $empty=Get-QuietCiBuildCacheOptions -Plan (& $script:imagePlan) -WorkspaceRoot $script:checkout -ContainerRuntime docker
+      $empty.Arguments | Should -BeExactly @('--cache-to',"type=local,dest=$($empty.Destination),mode=max") -Because 'a cache directory without an index holds no cache to import'
       $null=New-QuietTestFile ([IO.Path]::Combine($first.Source,'index.json')) '{}'
       $next=Get-QuietCiBuildCacheOptions -Plan (& $script:imagePlan) -WorkspaceRoot $script:checkout -ContainerRuntime docker
       $next.Arguments | Should -BeExactly @('--cache-to',"type=local,dest=$($next.Destination),mode=max",'--cache-from',"type=local,src=$($first.Source)")
@@ -1076,9 +1134,12 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $script:lookupCount=0
       $script:native=[Collections.Generic.List[string]]::new()
       $script:nativeConfigs=[Collections.Generic.List[string]]::new()
+      $script:engineCalls=[Collections.Generic.List[string]]::new()
+      $script:credentialMode=$null
       $script:buildDoubles=@{
         'Resolve-QuietVirtEngine'={param($ContainerRuntime,$WorkspaceRoot) $ContainerRuntime}
         'Invoke-CiProcess'={param($FilePath,$ArgumentList,$TimeoutSeconds,$State,$OnOutput,$InputText,$WorkingDirectory)
+          $script:engineCalls.Add($ArgumentList -join ' ')
           switch($ArgumentList[0]){
             'info'{
               if($TimeoutSeconds -ne 20 -or ($ArgumentList -join ' ') -cne 'info --format json'){throw 'UnexpectedEngineInfoCommand'}
@@ -1092,6 +1153,8 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
               $stored=if($ArgumentList -contains '--authfile'){$ArgumentList[[array]::IndexOf($ArgumentList,'--authfile')+1]}else{[IO.Path]::Combine($env:DOCKER_CONFIG,'config.json')}
               [IO.File]::WriteAllText($stored,'{}')
               $script:storedCredential=$stored
+              # Read while the private directory exists: the build deletes it before returning.
+              if(!$IsWindows){$script:credentialMode=[IO.File]::GetUnixFileMode([IO.Path]::GetDirectoryName($stored))}
               foreach($index in 1..13){& $OnOutput ([pscustomobject]@{Stream='stderr';Text="attempt $index for $env:GITHUB_ACTOR with $InputText"}) $State}
               return [pscustomobject]@{Outcome=$script:loginOutcome;ExitCode=0;ElapsedMs=5}}
             'context'{
@@ -1127,6 +1190,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $receipt=& $script:build @{ContainerRuntime='podman'} $plan
       $script:lookupCount | Should -Be 0
       $script:loginArguments | Should -BeNullOrEmpty
+      $script:engineCalls.ToArray() | Should -BeExactly @('info --format json') -Because 'only a BuildKit cache needs the active Docker context'
       $receipt.LogPath | Should -MatchExactly '[/\\]artifacts[/\\]ci-images[/\\]fixture-[a-f0-9]{32}[/\\]podman\.log$'
       [IO.File]::ReadAllBytes($receipt.Dockerfile)[0] | Should -Be 70
       $script:nativeTimeouts.ToArray() | Should -Be @(300,1800)
@@ -1180,6 +1244,8 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       ($login|ConvertFrom-Json).Diagnostics.Count|Should -Be 12
       $env:QUIETCLI_REGISTRY_TOKEN|Should -BeNullOrEmpty
       [IO.Directory]::Exists($private) | Should -BeFalse
+      # Only a Unix host gives the private directory a file mode; Windows creates it with the inherited access rules.
+      if(!$IsWindows){$script:credentialMode | Should -Be ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute)}
     }
 
     It 'builds with the BuildKit cache, rotates it, pushes with Docker and restores DOCKER_CONFIG' {
@@ -1188,7 +1254,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $null=New-QuietTestFile ([IO.Path]::Combine($script:buildCache.Source,'index.json')) 'old'
       $plan=& $script:imagePlan;$plan.ContainerfileText=$null
       $receipt=& $script:build @{RegistryCache=$true;PublishCache=$true;ContainerRuntime='docker'} $plan
-      $receipt.Dockerfile|Should -BeLike '*Containerfile'
+      [IO.Path]::GetFullPath($receipt.Dockerfile)|Should -BeExactly ([IO.Path]::Combine($script:root,'build','Containerfile')) -Because 'an empty inline recipe falls back to the checked-in one'
       [IO.File]::ReadAllText([IO.Path]::Combine($script:buildCache.Source,'index.json'))|Should -BeExactly '{}'
       @(Get-ChildItem -LiteralPath $cacheRoot -Directory).Count|Should -Be 1
       $script:native|Should -Contain "docker push ghcr.io/fixture/image:$('f'*64)"
@@ -1220,10 +1286,13 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       [IO.File]::Exists([IO.Path]::Combine($script:buildCache.Source,'index.json'))|Should -BeTrue
     }
 
-    It 'reads a Docker engine that names its architecture like the plan' {
-      $script:dockerArch='arm64';$script:hostArch='arm64'
-      $script:archs.Clear();$script:archs.Enqueue('arm64')
-      $plan=& $script:imagePlan;$plan.Architecture='arm64'
+    It 'reads a Docker engine that names its <Arch> architecture like the plan' -ForEach @(
+      @{Arch='arm64';PlanArchitecture='arm64'}
+      @{Arch='amd64';PlanArchitecture='x64'}
+    ) {
+      $script:dockerArch=$Arch
+      $script:archs.Clear();$script:archs.Enqueue($Arch)
+      $plan=& $script:imagePlan;$plan.Architecture=$PlanArchitecture
       $receipt=& $script:build @{ContainerRuntime='docker'} $plan
       $script:native[$script:native.Count-1]|Should -Not -Match '--platform'
       $receipt.Published|Should -BeFalse
@@ -1259,6 +1328,8 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       @{Name='publication without registry cache';Case='disabled';Expected='CiImagePublicationNotAuthorizedForThisEvent'}
       @{Name='a miscapitalized engine OS';Case='os-case';Expected='NativeLinuxImageBuildRequired'}
       @{Name='a miscapitalized engine architecture';Case='arch-case';Expected='NativeLinuxImageBuildRequired'}
+      @{Name='a miscapitalized Docker Intel architecture';Case='x86-case';Expected='NativeLinuxImageBuildRequired'}
+      @{Name='a miscapitalized Docker Arm architecture';Case='aarch64-case';Expected='NativeLinuxImageBuildRequired'}
       @{Name='a miscapitalized cached architecture';Case='base-case';Expected='CiImageBaseArchitectureCacheCollision: expected amd64, got AMD64*'}
       @{Name='an uppercase digest';Case='digest';Expected='CiImagePushReceiptInvalid'}
       @{Name='a miscapitalized context result';Case='context-case';Expected='CiDockerContextUnavailable'}
@@ -1272,8 +1343,10 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       @{Name='a push receipt without a digest';Case='receipt';Expected='CiImagePushReceiptInvalid'}
       @{Name='a Docker context it cannot read';Case='context';Expected='CiDockerContextUnavailable'}
       @{Name='a BuildKit cache that was not exported';Case='export';Expected='CiBuildCacheExportMissing'}
+      @{Name='a BuildKit export directory without an index';Case='export-empty';Expected='CiBuildCacheExportMissing'}
     ) {
       $options=@{RegistryCache=$true;PublishCache=$true;ContainerRuntime='docker'}
+      $plan=& $script:imagePlan
       switch($Case){
         'repository'{$env:GITHUB_REPOSITORY='frenchexdev2/Quietly'}
         'ref'{$env:GITHUB_REF='refs/heads/Develop'}
@@ -1281,9 +1354,11 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
         'disabled'{$options.RegistryCache=$false}
         'os-case'{$script:hostOs='Linux'}
         'arch-case'{$script:dockerArch='AMD64'}
+        'x86-case'{$script:dockerArch='X86_64'}
+        'aarch64-case'{$script:dockerArch='AARCH64';$plan.Architecture='arm64';$script:archs.Clear();$script:archs.Enqueue('arm64')}
         'base-case'{$script:archs.Clear();$script:archs.Enqueue('AMD64');$script:archs.Enqueue('AMD64')}
         'digest'{$script:pushDigest='sha256:'+('E'*64)}
-        'context-case'{$script:contextOutcome='success';$script:buildCache=[pscustomobject]@{Source='s';Destination='d';Arguments=@()};$options=@{ContainerRuntime='docker'}}
+        'context-case'{$script:contextOutcome='success';$script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($script:root,'s');Destination=[IO.Path]::Combine($script:root,'d');Arguments=@()};$options=@{ContainerRuntime='docker'}}
         'info'{$script:infoOutcome='Failed'}
         'os'{$script:hostOs='windows'}
         'emulated'{$script:hostArch='arm64'}
@@ -1292,10 +1367,11 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
         'base'{$script:archs.Clear();$script:archs.Enqueue('arm64');$script:archs.Enqueue('arm64')}
         'credential'{$env:QUIETCLI_REGISTRY_TOKEN=$null}
         'receipt'{$script:pushDigest='not-a-digest'}
-        'context'{$script:contextLines=@();$script:buildCache=[pscustomobject]@{Source='s';Destination='d';Arguments=@()};$options=@{ContainerRuntime='docker'}}
+        'context'{$script:contextLines=@();$script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($script:root,'s');Destination=[IO.Path]::Combine($script:root,'d');Arguments=@()};$options=@{ContainerRuntime='docker'}}
         'export'{$script:createIndex=$false;$script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($script:root,'s');Destination=[IO.Path]::Combine($script:root,'d');Arguments=@()};$options=@{ContainerRuntime='docker'}}
+        'export-empty'{$script:createIndex=$false;$script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($script:root,'s');Destination=[IO.Path]::Combine($script:root,'d');Arguments=@()};[void][IO.Directory]::CreateDirectory($script:buildCache.Destination);$options=@{ContainerRuntime='docker'}}
       }
-      {& $script:build $options}|Should -Throw $Expected
+      {& $script:build $options $plan}|Should -Throw $Expected
       $env:DOCKER_CONFIG|Should -BeExactly 'previous-docker-config'
     }
   }
@@ -1307,7 +1383,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $script:bundleDoubles=@{'Invoke-WorkspaceNative'={param($FilePath,$Arguments,$Root,$TimeoutSeconds)
           $script:tagged.Add($Arguments -join ' ')
           if($Arguments[1] -ceq 'save'){[IO.File]::WriteAllText($Arguments[3],'images')}}}
-      $script:receiptOf={param([string]$Fingerprint,[string]$Rid='linux-x64') [pscustomobject]@{RuntimeIdentifier=$Rid;Fingerprint=$Fingerprint;Image=('sha256:'+('d'*64))}}
+      $script:receiptOf={param([string]$Fingerprint,[string]$Rid='linux-x64',[string]$Image=('sha256:'+('d'*64))) [pscustomobject]@{RuntimeIdentifier=$Rid;Fingerprint=$Fingerprint;Image=$Image}}
     }
 
     It 'tags and saves each verified image with the archive hash' {
@@ -1322,6 +1398,11 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
 
     It 'refuses <Name>' -ForEach @(
       @{Name='a receipt from another target';Receipts={@(& $script:receiptOf ('a'*64) 'linux-arm64')};Expected='CiImageBundleProducerReceiptInvalid'}
+      @{Name='a receipt naming the target in another case';Receipts={@(& $script:receiptOf ('a'*64) 'LINUX-X64')};Expected='CiImageBundleProducerReceiptInvalid'}
+      @{Name='an uppercase fingerprint';Receipts={@(& $script:receiptOf ('A'*64))};Expected='CiImageBundleProducerReceiptInvalid'}
+      @{Name='a fingerprint that is not hexadecimal';Receipts={@(& $script:receiptOf ('g'*64))};Expected='CiImageBundleProducerReceiptInvalid'}
+      @{Name='an uppercase image identifier';Receipts={@(& $script:receiptOf ('a'*64) 'linux-x64' ('sha256:'+('D'*64)))};Expected='CiImageBundleProducerReceiptInvalid'}
+      @{Name='an image that is not a digest';Receipts={@(& $script:receiptOf ('a'*64) 'linux-x64' 'fixture:latest')};Expected='CiImageBundleProducerReceiptInvalid'}
       @{Name='a duplicated fingerprint';Receipts={@((& $script:receiptOf ('a'*64)),(& $script:receiptOf ('a'*64)))};Expected='CiImageBundleProducerReceiptInvalid'}
       @{Name='no image';Receipts={@()};Expected='CiImageBundleEmpty'}
     ) {
