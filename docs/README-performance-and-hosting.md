@@ -1,6 +1,6 @@
 # Compiled framing and direct engine hosting
 
-The engine targets both `net10.0` and `net11.0`. PowerShell 7.6 uses .NET 10, so the verified .NET 10 assembly can run in its process. A newer target cannot be made compatible with an older CLR merely by loading it into an assembly load context. The .NET 11 server remains available as an explicitly selected isolated host. The default `Auto` mode selects integrated hosting from the actual CLR: net10.0 on .NET 10, net11.0 on .NET 11 and later. This includes PowerShell Preview without guessing from its executable name or version string.
+The engine targets both `net10.0` and `net11.0`. The modules require PowerShell 7.7, which runs on .NET 11, so integrated hosting loads the `net11.0` build; the `net10.0` build is still built and shipped, but no supported host loads it. A newer target cannot be made compatible with an older CLR merely by loading it into an assembly load context. The .NET 11 server remains available as an explicitly selected isolated host. The default `Auto` mode selects integrated hosting from the actual CLR: net10.0 on .NET 10, net11.0 on .NET 11 and later. This includes PowerShell Preview without guessing from its executable name or version string.
 
 ## What moved
 
@@ -49,13 +49,13 @@ Cross-platform execution and release qualification remain separate from local Wi
 
 ## Integrated host CI matrix
 
-The reusable `ci.yml` Windows matrix requires stable PowerShell 7.6.7/.NET 10 and PowerShell 7.7.0-preview.5/.NET 11, each on native x64 and ARM64 runners in integrated mode. The two stable isolated-host entries remain, for six Windows combinations. All entries contribute to the existing mandatory Windows result in the qualification gate; preview failures cannot be ignored for publication.
+The reusable `ci.yml` Windows matrix comes from `build/powershell-hosts.lock.json` through [Select-PowerShellCiMatrix.ps1](scripts/Select-PowerShellCiMatrix.md): the locked GA PowerShell, currently 7.7.1 on .NET 11, on native x64 and ARM64 runners, each in integrated and isolated hosting, for four Windows combinations. `run_preview` adds two integrated next-version rows when their archives are locked. All entries contribute to the existing mandatory Windows result in the qualification gate; preview failures cannot be ignored for publication.
 
-`build/powershell-hosts.lock.json` pins the four official ZIP archives by version, architecture and SHA-256. `Initialize-PowerShellHost.ps1` downloads and verifies each archive into a private directory, without system installation or profile changes. CI places the selected directory first on PATH. The test launcher uses its own `$PSHOME` executable so its worker cannot silently switch back to a stable host found elsewhere on PATH.
+`build/powershell-hosts.lock.json` pins the official archives by version, architecture and SHA-256. `Initialize-PowerShellHost.ps1` downloads and verifies each archive into a private directory, without system installation or profile changes. CI places the selected directory first on PATH. The test launcher uses its own `$PSHOME` executable so its worker cannot silently switch back to a stable host found elsewhere on PATH.
 
 Each matrix worker verifies the exact PowerShell version, actual CLR major and native RID. Integrated entries additionally require the corresponding loaded target framework, engine PID equal to the worker PID, and zero pipe traffic. Summary artifacts retain actual host/runtime/build identities, even on failure. The repository test `test/scripts/integration/workflows/CiHostMatrix.Tests.ps1` independently requires every integrated combination, the locked versions, retained isolation and the mandatory qualification dependencies.
 
-Official host sources: [stable release](https://github.com/PowerShell/PowerShell/releases/tag/v7.6.7), [preview release](https://github.com/PowerShell/PowerShell/releases/tag/v7.7.0-preview.5), [side-by-side ZIP installation](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows#zip-package).
+Official host sources: [stable release](https://github.com/PowerShell/PowerShell/releases/tag/v7.7.1), [side-by-side ZIP installation](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows#zip-package).
 
 <!-- credits:begin -->
 ## Credits

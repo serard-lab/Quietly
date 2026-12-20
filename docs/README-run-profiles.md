@@ -13,7 +13,7 @@ Historical results for their recorded revisions are retained in [the qualificati
 
 ## Launch commands
 
-Run from the repository root in PowerShell Core 7.6+ with its normal profile.
+Run from the repository root in PowerShell Core 7.7+ with its normal profile.
 
 | Goal | Command |
 | --- | --- |

@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ModulePackage.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -164,7 +166,8 @@ function Get-QuietGalleryModuleVersion {
     Safely imported module data; never executable module code.
     #>
     param([Collections.IDictionary]$Manifest)
-    $version=[string]$Manifest.ModuleVersion
+    # A manifest without ModuleVersion fails the version check below; strict mode refuses the absent key read as a member.
+    $version=[string]$Manifest['ModuleVersion']
     if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'GalleryReleaseVersionMismatch'}
     $data=$Manifest['PrivateData']
     $psData=if($data -is [Collections.IDictionary]){$data['PSData']}
@@ -301,7 +304,8 @@ function Assert-QuietGalleryBuildOutputs {
     #>
     param([IO.Compression.ZipArchive]$Archive,$Target,[string]$Workspace)
     $sourceProject=[IO.Path]::GetRelativePath($Workspace,(Resolve-QuietWorkspacePath $Workspace $Target.Project)).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
-    foreach($buildProject in @($Target.Manifest.PrivateData.QuietCli.BuildProjects)){
+    # A manifest may declare no BuildProjects: the indexers read it as $null, over which foreach does not iterate.
+    foreach($buildProject in $Target.Manifest['PrivateData']?['QuietCli']?['BuildProjects']){
         foreach($output in $buildProject.Outputs.Values){
             $prefix=[string]$output+'/'
             $receipt=Read-QuietGalleryEntryText $Archive.GetEntry($prefix+'build-manifest.json') 1MB 'GalleryBusinessBuildManifestMissing'|ConvertFrom-Json

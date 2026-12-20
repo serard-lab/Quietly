@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Starts the configured Podman machine when needed and runs Vagrant against the shared fixture.
@@ -11,6 +11,7 @@ Previews the fixture run without starting the Podman machine or creating contain
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param()
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..'))
 $fixture = [IO.Path]::Combine(

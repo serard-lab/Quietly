@@ -1,5 +1,6 @@
 #Objective: Detect, plan and provision an independently bootstrappable development workstation.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-DevelopmentHost {
     <#
@@ -33,7 +34,8 @@ function Get-DevelopmentHost {
             $values[$key]=$value
         }
     }
-    if(!$values.ID -or !$values.VERSION_ID){throw 'WorkstationOsReleaseMissingIdentity'}
+    # The indexer reads an absent key as $null, where strict mode refuses the member.
+    if(!$values['ID'] -or !$values['VERSION_ID']){throw 'WorkstationOsReleaseMissingIdentity'}
     $supported=@{debian='^(12|13)(\.[0-9]+)?$';ubuntu='^(24\.04|26\.04)(\.[0-9]+)?$';fedora='^(43|44)$';alpine='^3\.(23|24)(\.[0-9]+)?$'}
     if(!$supported.ContainsKey($values.ID) -or $values.VERSION_ID -cnotmatch $supported[$values.ID]){throw "WorkstationDistributionUnsupported: $($values.ID) $($values.VERSION_ID)"}
     $musl=$values.ID -ceq 'alpine'
@@ -215,7 +217,7 @@ function Get-DevelopmentSpecification {
     [pscustomobject]@{
         SdkVersion=$sdk;SdkUrl="https://builds.dotnet.microsoft.com/dotnet/Sdk/$sdk/dotnet-sdk-$sdk-$($Target.Rid)."+$(if($windows){'zip'}else{'tar.gz'});SdkHash=$hash
         ZigVersion=$zig.Version;Zig=$compiler[0];GitVersion=$git.GitVersion;GitSource=$gitSource[0]
-        WindowsGit=$(if($windows){@($lock.WindowsGit|Where-Object Architecture -CEQ $Target.Architecture)[0]}else{$null})
+        WindowsGit=$(if($windows){$lock.WindowsGit|Where-Object Architecture -CEQ $Target.Architecture|Select-Object -First 1}else{$null})
         PowerShellFramework=$powerShellFramework
         Wrkflw=Get-DevelopmentWrkflwSpecification $lock.Wrkflw $Target
     }
@@ -282,7 +284,7 @@ function Get-DevelopmentInventory {
         $inventory[$name]=[pscustomobject]@{Name=$name;State='Missing';Version=$null;Path=$null;Detail=$null}
         if($Plan.Skipped -contains $name){$inventory[$name].State='Excluded'}
     }
-    if($target.Id -ceq 'windows'){$inventory.System.State='Ready';$inventory.System.Detail='PowerShell 7.6+; Windows package prerequisites are supplied by installers.'}
+    if($target.Id -ceq 'windows'){$inventory.System.State='Ready';$inventory.System.Detail='PowerShell 7.7+; Windows package prerequisites are supplied by installers.'}
     else{
         $packages=@(Get-DevelopmentPackages $target System)
         if($Plan.Skipped -notcontains 'Native'){$packages+=@(Get-DevelopmentPackages $target Native)}

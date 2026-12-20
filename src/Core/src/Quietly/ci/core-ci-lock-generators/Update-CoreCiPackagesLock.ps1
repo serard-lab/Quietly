@@ -1,4 +1,5 @@
-﻿<#
+﻿#requires -Version 7.7
+<#
 .SYNOPSIS
 Generates version-locked package manifests for Core CI container images.
 
@@ -53,8 +54,8 @@ param(
   [switch]$MutationTesting
 )
 
-$ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
 
 $debianPackages = @(
   "ca-certificates",
@@ -83,7 +84,13 @@ $alpinePackages = @(
   "tzdata",
   "tar",
   "zstd",
-  "powershell"
+  # The runtime dependencies of the self-contained PowerShell archive on Alpine.
+  "krb5-libs",
+  "libintl",
+  "zlib",
+  "userspace-rcu",
+  "less",
+  "ncurses-terminfo-base"
 )
 
 # Native toolchain and headers required by mutation-test build steps.
@@ -458,61 +465,7 @@ foreach ($rid in $RuntimeIdentifiers) {
       $packages += $alpineMutationPackages
     }
 
-    # The lock declares the native PowerShell APK version explicitly.
-    # Verify that this package is actually available in the pinned
-    # architecture's repositories before resolving the complete set.
-    $expectedPowerShell = [string]$lock.AlpinePowerShellPackage
-    if ([string]::IsNullOrWhiteSpace($expectedPowerShell)) {
-      throw "AlpinePowerShellPackage is missing from ci-images.lock.json."
-    }
-
     $resolved = @(Resolve-AlpinePackages -Image $image -Packages $packages -Architecture $podmanArchitecture)
-
-    $psEntry = @($resolved | Where-Object Package -eq "powershell")
-    # --- Atomic-ish output: stage all files, then replace destinations ------------
-
-    if ($PSCmdlet.ShouldProcess(
-        $OutputDirectory,
-        "Write $($pendingFiles.Count) Core CI package lock file(s)"
-    )) {
-      [void](New-Item -ItemType Directory -Path $OutputDirectory -Force)
-      $staged = [System.Collections.Generic.List[object]]::new()
-
-      try {
-        foreach ($file in $pendingFiles) {
-          $tempPath = [IO.Path]::Combine($OutputDirectory,(
-            ".{0}.{1}.tmp" -f
-            [IO.Path]::GetFileName($file.Path),
-            [guid]::NewGuid().ToString("N")
-          ))
-
-          [IO.File]::WriteAllText(
-            $tempPath,
-            $file.Content,
-            [Text.UTF8Encoding]::new($false)
-          )
-
-          $staged.Add([pscustomobject]@{
-              Temp = $tempPath
-              Destination = $file.Path
-          })
-        }
-
-        foreach ($file in $staged) {
-          Move-Item -LiteralPath $file.Temp -Destination $file.Destination -Force
-          Write-Info "Wrote $($file.Destination)"
-        }
-      }
-      finally {
-        foreach ($file in $staged) {
-          if (Test-Path -LiteralPath $file.Temp) {
-            Remove-Item -LiteralPath $file.Temp -Force
-          }
-        }
-      }
-
-      Write-Info "Generated $($pendingFiles.Count) package lock file(s)."
-    }
   }
   else {
     $packages = @($debianPackages)
@@ -548,27 +501,29 @@ foreach ($rid in $RuntimeIdentifiers) {
 
 # --- Atomic-ish output: stage all files, then replace destinations ------------
 
-[void](New-Item -ItemType Directory -Path $OutputDirectory -Force)
-$staged = [System.Collections.Generic.List[object]]::new()
+if ($PSCmdlet.ShouldProcess($OutputDirectory, "Write $($pendingFiles.Count) Core CI package lock file(s)")) {
+  [void](New-Item -ItemType Directory -Path $OutputDirectory -Force)
+  $staged = [System.Collections.Generic.List[object]]::new()
 
-try {
-  foreach ($file in $pendingFiles) {
-    $tempPath = [IO.Path]::Combine($OutputDirectory,(".{0}.{1}.tmp" -f [IO.Path]::GetFileName($file.Path), [guid]::NewGuid().ToString("N")))
-    [IO.File]::WriteAllText($tempPath, $file.Content, [Text.UTF8Encoding]::new($false))
-    $staged.Add([pscustomobject]@{ Temp = $tempPath; Destination = $file.Path })
-  }
+  try {
+    foreach ($file in $pendingFiles) {
+      $tempPath = [IO.Path]::Combine($OutputDirectory,(".{0}.{1}.tmp" -f [IO.Path]::GetFileName($file.Path), [guid]::NewGuid().ToString("N")))
+      [IO.File]::WriteAllText($tempPath, $file.Content, [Text.UTF8Encoding]::new($false))
+      $staged.Add([pscustomobject]@{ Temp = $tempPath; Destination = $file.Path })
+    }
 
-  foreach ($file in $staged) {
-    Move-Item -LiteralPath $file.Temp -Destination $file.Destination -Force
-    Write-Info "Wrote $($file.Destination)"
-  }
-}
-finally {
-  foreach ($file in $staged) {
-    if (Test-Path -LiteralPath $file.Temp) {
-      Remove-Item -LiteralPath $file.Temp -Force
+    foreach ($file in $staged) {
+      Move-Item -LiteralPath $file.Temp -Destination $file.Destination -Force
+      Write-Info "Wrote $($file.Destination)"
     }
   }
-}
+  finally {
+    foreach ($file in $staged) {
+      if (Test-Path -LiteralPath $file.Temp) {
+        Remove-Item -LiteralPath $file.Temp -Force
+      }
+    }
+  }
 
-Write-Info "Generated $($pendingFiles.Count) package lock file(s)."
+  Write-Info "Generated $($pendingFiles.Count) package lock file(s)."
+}

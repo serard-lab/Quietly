@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Reports the GitHub Actions caches saved in the scope of one pull request and, with Apply, deletes them.
@@ -19,6 +19,7 @@ param(
     [Parameter(Mandatory)][int]$Number,
     [switch]$Apply
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/PullRequestCaches.psm1')) -DisableNameChecking -ErrorAction Stop
 # The guard is here, so WhatIf and Confirm act on the whole deletion; a refused or previewed deletion still reports.

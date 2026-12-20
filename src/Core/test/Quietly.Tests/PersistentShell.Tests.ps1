@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietPersistentContracts {
     <# .SYNOPSIS
     Exercises generated session/result properties, malformed states and source-checked mutants.
@@ -60,3 +61,4 @@ function Test-QuietPersistentContracts {
     })
     [pscustomobject]@{Seed=73606;PropertyCases=96;MalformedCases=864;MutantsKilled=$outcomes.Count;MutantsTotal=$mutations.Count;Mutations=$outcomes}
 }
+Set-StrictMode -Version Latest

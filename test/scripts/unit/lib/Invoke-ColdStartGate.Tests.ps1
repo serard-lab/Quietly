@@ -1,17 +1,19 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The fixture profile runner writes the verdicts the Fixture* arguments ask for instead of measuring.
+    # It runs under the caller's strict mode, so it reads the optional arguments through the indexer.
     $fixtureRunner = New-QuietTestFile ([IO.Path]::Combine($TestDrive,'scripts','Invoke-RunProfile.ps1')) @'
 param([string]$Name,[hashtable]$Arguments,[string]$LogLevel,[string]$LogPath)
-$aa = $Arguments.CandidateLabel -ceq 'aa-control'
-if (!$aa -and $Arguments.FixtureFailure) { throw 'FixtureColdStartFailure' }
+$aa = $Arguments['CandidateLabel'] -ceq 'aa-control'
+if (!$aa -and $Arguments['FixtureFailure']) { throw 'FixtureColdStartFailure' }
 $summary = [ordered]@{
-    Import = @{ Verdict = if ($aa -and $Arguments.FixtureAaVerdict) { $Arguments.FixtureAaVerdict } else { 'inconclusive' } }
+    Import = @{ Verdict = if ($aa -and $Arguments['FixtureAaVerdict']) { $Arguments['FixtureAaVerdict'] } else { 'inconclusive' } }
     'First call' = @{ Verdict = 'inconclusive' }
-    'Second call' = @{ Verdict = if ($aa -and $Arguments.FixtureSecondVerdict) { $Arguments.FixtureSecondVerdict } else { 'inconclusive' } }
+    'Second call' = @{ Verdict = if ($aa -and $Arguments['FixtureSecondVerdict']) { $Arguments['FixtureSecondVerdict'] } else { 'inconclusive' } }
 }
-@{ Parameters = $Arguments; Summary = $summary } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $Arguments.OutputPath -Encoding utf8
+@{ Parameters = $Arguments; Summary = $summary } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $Arguments['OutputPath'] -Encoding utf8
 '@
     $script:gate = Import-QuietTestLibrary -Name 'Invoke-ColdStartGate'
     $script:realRunner = & $script:gate { ${function:Get-QuietColdStartRunProfileScript} }

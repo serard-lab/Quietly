@@ -58,7 +58,7 @@ The default command runs the A/A control first.
 
 ## Findings
 
-- `scripts/lib/Invoke-ColdStartGate.psm1:151` selects the control path and always supplies the selected baseline on both sides of A/A. The direct path never reads the control cache.
+- `scripts/lib/Invoke-ColdStartGate.psm1:152` selects the control path and always supplies the selected baseline on both sides of A/A. The direct path never reads the control cache.
 - The cache is keyed by machine name and profile. Share an artifacts directory only between runs intended to reuse that control.
 - Pester fixtures check both paths, propagation of A/B failures and no-write preview. Hosted execution remains separate evidence.
 
@@ -79,7 +79,7 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- grouped-layout-review:begin -->
 ## Grouped workspace contract
 
-Reviewed source: scripts/lib/Invoke-ColdStartGate.psm1:1. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
+Reviewed source: scripts/lib/Invoke-ColdStartGate.psm1:2. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
 
 Build-Workspace supports verified reuse and explicit affected Project paths. New-CiImpactPlan emits separate build/full/smoke selections and reason chains. Cache presence never replaces source, payload, configuration and target verification. The global release check name and publication requirements remain unchanged.
 

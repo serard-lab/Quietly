@@ -9,7 +9,7 @@ the diagnostic then examines that image in a private networkless container.
 
 ## 1. Prepare the host and select a target
 
-Open PowerShell Core 7.6+ with its normal profile in the QuietCli monorepo root: the directory containing
+Open PowerShell Core 7.7+ with its normal profile in the QuietCli monorepo root: the directory containing
 `scripts/`, `build/` and `src/Core/src/Quietly/`.
 
 You need:
@@ -68,15 +68,14 @@ The inputs come from:
   downloads and orchestration.
 
 The generated final stage must contain a working PowerShell host, its runtime dependencies and the
-native dependencies being investigated. Merely declaring `ARG POWERSHELL_PACKAGE` and
-`ENTRYPOINT ["pwsh"]` does not install PowerShell.
+native dependencies being investigated. Merely declaring `ENTRYPOINT ["pwsh"]` does not install
+PowerShell.
 
-For Alpine, the declaration includes `powershell=$POWERSHELL_PACKAGE` in the final-stage package
-installation, with the argument taken from the reviewed lock. The main CI image now selects a separate
-Microsoft runtime, verified by its locked SHA-512, through `DOTNET_ROOT=/opt/pwsh-runtime`. This keeps
-the portable musl RID required by module selection; the distro runtime remains a diagnostic control.
-The SDK remains first on `PATH` under `/usr/share/dotnet`, so the
-same image can start stable PowerShell on CLR 10 and the pinned SDK on its own CLR 11.
+Every declaration copies a self-contained PowerShell into `/opt/powershell` and links
+`/usr/local/bin/pwsh`. It is the Microsoft archive of the RID, or, on `linux-musl-arm64`, which has none,
+a build from the pinned GA sources. That PowerShell carries its own CLR 11 and the portable musl RID
+that module selection requires, so `DOTNET_ROOT` does not select its runtime; the distro runtime
+remains a diagnostic control. The SDK remains first on `PATH` under `/usr/share/dotnet`.
 
 Verify these entries in the rendered plan after changing the declaration. No package installation on
 the Windows host is required. The builder verifies image identity and labels; successful host startup
@@ -201,13 +200,12 @@ Defaults for `-RuntimeRoots` are `/usr/lib/dotnet` and `/usr/share/dotnet`. A ro
 `DOTNET_ROOT` and the image architecture's corresponding variable for that child only. The probe records
 the actual CLR and runtime directory; a variable's value is not proof that the host used it.
 
-`-ExpectedRuntimeMajor` defaults to `10`. Use `11` only when the image intentionally supplies a Preview
-host running that CLR. This parameter states an expectation; it does not install or select a new host.
+`-ExpectedRuntimeMajor` defaults to `10`. The CI images run stable PowerShell 7.7 on CLR 11: pass `11`
+for them, as Invoke-AlpineImageSmoke.ps1 does from the host lock. This parameter states an expectation; it does not install or select a new host.
 `-RunDirectory` can select a new private output directory instead of the shared temporary report root.
 
-On the corrected Alpine recipe, the unchanged default and `/usr/lib/dotnet` controls can start stable
-PowerShell, while explicitly pointing it at the SDK-only `/usr/share/dotnet` root fails. That negative
-control is distinct from the working default; inspect the decision and individual observations together.
+A self-contained PowerShell ignores `DOTNET_ROOT`: on the current images, the unchanged default and every
+explicit root start the same runtime. Inspect the decision and individual observations together.
 
 [`Probe-ContainerRuntime.ps1`](../scripts/Probe-ContainerRuntime.ps1) records actual PowerShell/CLR
 versions, the unmodified RID, process/OS architectures, ELF machine, OS release and mapped libc from
@@ -274,7 +272,7 @@ Import-Module ./scripts/lib/RuntimeDiagnosis.psm1
 $saved = Get-Content -LiteralPath (Join-Path $run.RunDirectory 'summary.json') `
     -Raw -Encoding utf8 | ConvertFrom-Json
 Get-QuietRuntimeDiagnosis -Image $saved.Image -Observations $saved.Observations `
-    -ExpectedRuntimeIdentifier $rid -ExpectedRuntimeMajor 10
+    -ExpectedRuntimeIdentifier $rid -ExpectedRuntimeMajor 11
 ```
 
 For contributors with the engine and companion fixture already built, the focused development check is:

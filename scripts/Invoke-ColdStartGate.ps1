@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs a cold-start A/B comparison with an optional A/A control.
@@ -65,5 +65,6 @@ param(
     [ValidateSet('Trace', 'Debug', 'Info', 'Warn', 'Error', 'Off')][string]$LogLevel = 'Info',
     [string]$LogPath
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Invoke-ColdStartGate.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptInvokeColdStartGate @PSBoundParameters

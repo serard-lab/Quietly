@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Releases modules end to end: version commit on a release/* branch, pull request, required CI, merge commit, then tags.
@@ -57,5 +57,6 @@ param(
     [ValidateRange(5,3600)][int]$PollSeconds=30,
     [ValidateRange(0,1440)][double]$TimeoutMinutes=120
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Invoke-QuietRelease.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptInvokeQuietRelease @PSBoundParameters

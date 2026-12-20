@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsWorker.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunFormat.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -61,8 +62,9 @@ function Read-QuietScriptsTestDurations {
         # PSMutant-Equivalent: $false -> $true: the first argument only makes a writer emit a byte order mark, and this encoding only reads.
         try{$data=[IO.File]::ReadAllText($path,[Text.UTF8Encoding]::new($false,$true))|ConvertFrom-Json -AsHashtable}catch{continue}
         $read++
-        # Indexing anything but a dictionary (an array, a number, null) reads null, whose single entry is then skipped.
-        foreach($entry in @($data['Files'])){
+        # Anything but a dictionary (an array, a number, null) has no Files: null, whose single entry is then skipped. Strict mode refuses to index it.
+        $files=if($data -is [Collections.IDictionary]){$data['Files']}
+        foreach($entry in @($files)){
             if($entry -isnot [Collections.IDictionary] -or $entry['Path'] -isnot [string]){continue}
             # TryParse sets the value in every case.
             $seconds=[double]::NaN
@@ -362,8 +364,9 @@ function Merge-QuietScriptsTestShardReports {
         if($group.Count -lt $parts){$incomplete=$true;& $fail $file ('{0} of {1} part(s) never run' -f ($parts-$group.Count),$parts)}
         foreach($shard in $group){
             $report=$shard.Report
-            # A report that is not a dictionary reads null counts, which the count check rejects.
+            # A report that is not a dictionary has no counts, which the count check rejects; strict mode refuses to index it.
             $problem=$shard.Error
+            if(!$problem -and $report -isnot [Collections.IDictionary]){$problem='malformed report counts'}
             if(!$problem){foreach($name in $totals.Keys){if($report[$name] -isnot [long] -and $report[$name] -isnot [int] -or $report[$name] -lt 0){$problem='malformed report counts'}}}
             if($problem){$incomplete=$true;$verifiable=$false;& $fail $file $problem;continue}
             $totals.Passed+=[int]$report['Passed'];$totals.Failed+=[int]$report['Failed'];$totals.Skipped+=[int]$report['Skipped']
@@ -526,7 +529,7 @@ function Add-QuietScriptsTestLiveLine {
     #>
     param([Parameter(Mandatory)][hashtable]$State,[AllowEmptyString()][Parameter(Mandatory)][string]$Line)
     if($Line -cmatch '\ATests expected: (?<count>\d+)\z'){
-        $State.Expected=[int]$Matches.count
+        $State.Expected=[int]$Matches['count']
         # A relay passes it on to the run. The run prints only its discovered total; an item's count feeds the total
         # until that one is known.
         if($State.Relay){return $Line}
@@ -536,10 +539,10 @@ function Add-QuietScriptsTestLiveLine {
     $marks=[ordered]@{Passed=[string][char]0x2713;Failed=[string][char]0x2717;Skipped=[string][char]0x221E;Inconclusive='?'}
     # PSMutant-Equivalent: -cmatch -> -match: the pattern holds marks and punctuation only, no letter whose case could differ.
     if(!$State.Relay -and $Line -cmatch ('\A\[(?<symbol>['+(-join $marks.Values)+'])\]\[(?<path>.+)\](?<time> \S+)?\z')){
-        $symbol=$Matches.symbol
+        $symbol=$Matches['symbol']
         # The result at the place of the mark, which is told from the others ordinally.
         $State[@($marks.Keys)[[Array]::IndexOf(@($marks.Values),$symbol)]]++
-        return '[{0}][{1}][{2}]{3}' -f $symbol,$State.Label,$Matches.path,$Matches.time
+        return '[{0}][{1}][{2}]{3}' -f $symbol,$State.Label,$Matches['path'],$Matches['time']
     }
     # The open blocks are indented less and less down to the Describe of the file: the first one indented past a
     # bound starts the blocks a line leaves out. No loop, so a mutated bound cannot spin.
@@ -547,14 +550,14 @@ function Add-QuietScriptsTestLiveLine {
     $outside={param([int]$Bound) $limit=$Bound;$index=$State.Indents.FindIndex([Predicate[int]]{param($indent) $indent -gt $limit});if($index -lt 0){$State.Indents.Count}else{$index}}
     if($Line -cmatch '\A(?<indent> *)(?:Describing|Context) (?<name>.+)\z'){
         # The blocks indented as much as this one or more end here.
-        $keep=& $outside ($Matches.indent.Length-1)
+        $keep=& $outside ($Matches['indent'].Length-1)
         $State.Blocks.RemoveRange($keep,$State.Blocks.Count-$keep);$State.Indents.RemoveRange($keep,$State.Indents.Count-$keep)
-        $State.Blocks.Add($Matches.name);$State.Indents.Add($Matches.indent.Length)
+        $State.Blocks.Add($Matches['name']);$State.Indents.Add($Matches['indent'].Length)
         return
     }
     # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds marks and punctuation only, no letter whose case could differ.
     if($Line -cnotmatch '\A(?<indent> +)\[(?<mark>[-+!?])\] (?<name>.+)\z'){return}
-    $depth=& $outside ($Matches.indent.Length-2);$mark=$Matches.mark;$text=$Matches.name
+    $depth=& $outside ($Matches['indent'].Length-2);$mark=$Matches['mark'];$text=$Matches['name']
     $result=switch -CaseSensitive ($mark){'+'{'Passed'}'-'{'Failed'}'!'{'Skipped'}default{'Inconclusive'}}
     $State[$result]++
     # Pester appends the duration, and for a failure the split of test and setup time: '12ms (10ms|2ms)'.

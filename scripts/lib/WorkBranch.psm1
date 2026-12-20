@@ -1,5 +1,5 @@
 #Objective: Work branch policy: kinds, names, base, repository state, remote heads and shelf comparison, without effects.
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Resolve-QuietWorkBranchName {
     <#
@@ -115,8 +115,8 @@ function ConvertFrom-QuietWorkBranchLsRemote {
         if($line -cnotmatch '\A(?<oid>[0-9a-f]{40}(?:[0-9a-f]{24})?)\t(?<ref>refs/\S+)\z'){throw ('WorkBranchRemoteOutputInvalid: '+$line)}
         $previous=$null
         # PSMutant-Equivalent: -cne -> -ne: Both IDs come from the case-sensitive parser for lowercase hexadecimal object IDs.
-        if($heads.TryGetValue($Matches.ref,[ref]$previous) -and $previous -cne $Matches.oid){throw ('WorkBranchRemoteOutputInvalid: '+$Matches.ref+' listed twice')}
-        $heads[$Matches.ref]=$Matches.oid
+        if($heads.TryGetValue($Matches['ref'],[ref]$previous) -and $previous -cne $Matches['oid']){throw ('WorkBranchRemoteOutputInvalid: '+$Matches['ref']+' listed twice')}
+        $heads[$Matches['ref']]=$Matches['oid']
     }
     ,$heads
 }
@@ -157,4 +157,5 @@ function Compare-QuietWorkBranchShelf {
     [string[]]@($changed)
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietWorkBranchKinds,Resolve-QuietWorkBranchName,Assert-QuietWorkBranchBase,Get-QuietWorkBranchStatusProblems,ConvertFrom-QuietWorkBranchLsRemote,Compare-QuietWorkBranchShelf

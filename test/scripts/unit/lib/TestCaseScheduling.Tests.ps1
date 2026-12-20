@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeDiscovery {
     # Test data builders: a complete declaration whose single field is replaced, to test each validation alone.
     $script:declaration={param([string]$Field,[string]$Value)

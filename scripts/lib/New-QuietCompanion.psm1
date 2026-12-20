@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceSolutions.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -7,6 +8,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'SourceIdentity.psm1')) -Disable
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Resources.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'PowerShellStrictness.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-NewCompanionEncoding {
     <#
@@ -118,6 +120,9 @@ function New-QuietCompanionFiles {
     }
     $core = Get-QuietWorkspaceProjects $Root | Where-Object Name -CEQ $manifest.Core
     if (!$core) { throw 'CompanionCoreManifestMissing' }
+    # The generated sources pass Test-PowerShellStrictness: they require the locked stable Major.Minor.
+    $latest = Get-QuietPowerShellLatestVersion -WorkspaceRoot $Root
+    $powerShell = "$($latest.Major).$($latest.Minor)"
     $productPath = "src/$Name/src/$($manifest.Product)"
     $testsPath = "src/$Name/test/$($manifest.Tests)"
     $parserProject = "engine/QuietCli.$Name.Parser.csproj"
@@ -152,7 +157,7 @@ internal static class Parser
     ModuleVersion = '0.1.0'
     GUID = '$([guid]::NewGuid())'
     Author = 'Stéphane Erard'
-    PowerShellVersion = '7.6'
+    PowerShellVersion = '$powerShell'
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='$($manifest.Core)'; ModuleVersion='$($core.Manifest.ModuleVersion)'})
     Description = 'QuietCli companion module for $Executable.'
@@ -178,7 +183,7 @@ $buildDeclaration
     ModuleVersion = '0.1.0'
     GUID = '$([guid]::NewGuid())'
     Author = 'Stéphane Erard'
-    PowerShellVersion = '7.6'
+    PowerShellVersion = '$powerShell'
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='$($manifest.Product)'; ModuleVersion='0.1.0'})
     FunctionsToExport = @('$($manifest.Runner)')
@@ -199,7 +204,8 @@ $buildDeclaration
 }
 "@
     $runner = @'
-#requires -Version 7.6
+#requires -Version __POWERSHELL__
+Set-StrictMode -Version Latest
 function __RUNNER__ {
     <#
     .SYNOPSIS
@@ -257,10 +263,10 @@ function __RUNNER__ {
 
 Export-ModuleMember -Function '__RUNNER__'
 '@
-    $runner = $runner.Replace('__RUNNER__', $manifest.Runner).Replace('__PRODUCT__', $manifest.Product).Replace('__PRODUCT_PATH__', $productPath).Replace('__TESTS__', $manifest.Tests)
+    $runner = $runner.Replace('__POWERSHELL__', $powerShell).Replace('__RUNNER__', $manifest.Runner).Replace('__PRODUCT__', $manifest.Product).Replace('__PRODUCT_PATH__', $productPath).Replace('__TESTS__', $manifest.Tests)
     $files = [ordered]@{
         "$productPath/$($manifest.Product).psd1" = $productManifest
-        "$productPath/$($manifest.Product).psm1" = "#requires -Version 7.6`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()"
+        "$productPath/$($manifest.Product).psm1" = "#requires -Version $powerShell`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()"
         "$productPath/README.md" = "# $Name companion`n`nThis package is a starting point for QuietCli handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler."
         "$productPath/LICENSE_CREDITS.md" = $LicenseText
         "$testsPath/$($manifest.Tests).psd1" = $testManifest

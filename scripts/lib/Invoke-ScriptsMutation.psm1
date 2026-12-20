@@ -1,5 +1,6 @@
 #Objective: Runs PSMutant over scripts/lib modules: pinned tools, isolated temporary directory, incremental report cache and the 100 % gate.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationConfig.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -260,8 +261,8 @@ function ConvertFrom-QuietScriptsMutationProgress {
     [OutputType([Collections.Specialized.OrderedDictionary])]
     param([AllowEmptyString()][string]$Text)
     if($Text -cnotmatch '\A\s*\[(?<index>\d+)/(?<total>\d+)\] (?<mark>[x.!]) (?<file>[^:]+):(?<line>\d+) (?<description>.*)\z'){return}
-    $verdict=switch -CaseSensitive ($Matches.mark){'x'{'Killed'}'.'{'Survived'}default{'Error'}}
-    [ordered]@{Index=[int]$Matches.index;Total=[int]$Matches.total;Verdict=$verdict;File=$Matches.file;Line=[int]$Matches.line;Description=$Matches.description}
+    $verdict=switch -CaseSensitive ($Matches['mark']){'x'{'Killed'}'.'{'Survived'}default{'Error'}}
+    [ordered]@{Index=[int]$Matches['index'];Total=[int]$Matches['total'];Verdict=$verdict;File=$Matches['file'];Line=[int]$Matches['line'];Description=$Matches['description']}
 }
 
 function Add-QuietScriptsMutationProgress {

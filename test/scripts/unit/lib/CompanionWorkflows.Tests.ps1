@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -190,7 +191,7 @@ Describe 'CompanionWorkflows' {
     It 'checks, previews and refreshes the current YAML catalogue checklist using its exact path' {
         $currentRoot=[IO.Path]::Combine($TestDrive,'current-checklist')
         $cataloguePath=New-QuietTestFile ([IO.Path]::Combine($currentRoot,'build','companions.yaml')) 'fixture'
-        $companions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true}}
+        $companions=[ordered]@{Core=@{Name='Core';Mutation=$true;SourcePath=$null;TestPath=$null};Box2=@{Name='Box2';Mutation=$true;SourcePath=$null;TestPath=$null}}
         & $use @{Modules=@();Configuration=@{Path=$cataloguePath;Companions=$companions}}
         Mock -ModuleName CompanionWorkflows Assert-QuietCiCompanionImages {}
         $path=[IO.Path]::Combine($currentRoot,'.github','pull_request_template.md')
@@ -213,7 +214,7 @@ Describe 'CompanionWorkflows' {
     Context 'pull request checklist details' {
         BeforeAll {
             $null=Import-QuietTestLibrary -Name PullRequestChecklist
-            $script:checklistCompanions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true}}
+            $script:checklistCompanions=[ordered]@{Core=@{Name='Core';Mutation=$true;SourcePath=$null;TestPath=$null};Box2=@{Name='Box2';Mutation=$true;SourcePath=$null;TestPath=$null}}
             # Returns {Root, Path, Expected} with the expected checklist written, for a catalogue file named <FileName>.
             $script:newChecklist={param([string]$FileName='companions.yaml')
                 $checkoutRoot=[IO.Path]::Combine($TestDrive,'checklist-'+[guid]::NewGuid().ToString('N'))

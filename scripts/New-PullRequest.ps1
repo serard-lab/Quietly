@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates a workspace pull request with the standard CI checklist and optional Markdown footer.
@@ -33,6 +33,7 @@ param(
     [Parameter(ParameterSetName='Create')][string]$Head,
     [Parameter(ParameterSetName='Create')][string]$Base='develop'
 )
+Set-StrictMode -Version Latest
 if(!$PreviewBody -and !$PSCmdlet.ShouldProcess("$Remote -> $Base",'Create the GitHub pull request')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/PullRequestChecklist.psm1')) -DisableNameChecking -ErrorAction Stop

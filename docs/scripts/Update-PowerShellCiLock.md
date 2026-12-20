@@ -6,17 +6,19 @@ Source file: [`Update-PowerShellCiLock.ps1`](../../scripts/Update-PowerShellCiLo
 
 ## Purpose and usage
 
-Updates only PowerShell host/image pins after verifying published resources. SDK, OS base images and the separately pinned Alpine runtime remain unchanged.
+Updates only the PowerShell pins of the host and image locks, after verifying the published resources. The SDK and OS base image pins remain unchanged.
 
 ```powershell
-./scripts/Update-PowerShellCiLock.ps1 -PlanOnly -AllowAlpineVersionLag
-./scripts/Update-PowerShellCiLock.ps1 -AllowAlpineVersionLag -WhatIf
-./scripts/Update-PowerShellCiLock.ps1 -AllowAlpineVersionLag -Confirm
+./scripts/Update-PowerShellCiLock.ps1 -PlanOnly
+./scripts/Update-PowerShellCiLock.ps1 -WhatIf
+./scripts/Update-PowerShellCiLock.ps1 -Confirm
 ```
 
-WorkspaceRoot defaults to this checkout. PlanOnly performs the availability audit and returns proposed documents without writes. WhatIf makes no HTTP call, import, directory or backup. AllowAlpineVersionLag explicitly retains the available native package when current GA is unavailable; without it the update fails. The exception is persisted with its requested/retained versions and reason.
+WorkspaceRoot defaults to this checkout. PlanOnly performs the availability audit and returns the proposed documents without writing them. WhatIf makes no HTTP call, import, directory or backup. The result names the RIDs built from source in `SourceBuilt`.
 
-Stable host entries use actual Microsoft archive digests. An unpublished next-version preview has availability metadata but no invented archive/hash. Preview remains an explicit CI opt-in. If a future native Alpine GA package requires another runtime major, that runtime must be prepared separately before acceptance.
+Stable host entries use actual Microsoft archive digests. An unpublished next-version preview has availability metadata but no invented archive or hash. Preview remains an explicit CI opt-in.
+
+Every Linux image takes the GA archive of its RID. Microsoft publishes none for linux-musl-arm64. Its image therefore builds PowerShell from the GA source archive, whose SHA-512 the update records as `PowerShellSource_SHA512`. The libpsl-native source is pinned by hand as `PowerShellNative` and `PowerShellNative_SHA512`, because no release metadata names it. The update fails with `PowerShellNativeSourceUnpinned` while either pin is missing. It drops all three fields as soon as the archive is published. Any other missing archive fails the update. The image lock must be schema 3.
 
 ## Dependencies and side effects
 
@@ -24,7 +26,7 @@ Delegates to [PowerShellReleases](lib/PowerShellReleases.md). All required evide
 
 ## Critical review and verdict
 
-`scripts/Update-PowerShellCiLock.ps1:1` is the explicit PowerShell counterpart to the independent .NET lock updater. Property/malformed-evidence fixtures test archive identity, missing packages, native architecture sets, preview isolation and preserved unrelated pins. Actual resource availability is audited separately; hosted runner and image qualification remain required.
+`scripts/Update-PowerShellCiLock.ps1:1` is the explicit PowerShell counterpart to the independent .NET lock updater. Property and malformed-evidence fixtures test archive identity, missing packages, the source-build pins, preview isolation and preserved unrelated pins. Actual resource availability is audited separately; hosted runner and image qualification remain required.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary

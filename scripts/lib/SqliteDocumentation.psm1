@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -123,8 +124,9 @@ function Get-QuietSqliteCheckConstraint {
                 }
             }
         }
+        # A trailing CHECK has no next token: strict mode refuses an index past the end, so the bound is checked first.
         # PSMutant-Equivalent: -ceq -> -eq: an opening parenthesis holds no letter, so ignoring case cannot change the comparison.
-        elseif ($token.Value -ieq 'CHECK' -and $tokens[$index + 1].Value -ceq '(') {
+        elseif ($token.Value -ieq 'CHECK' -and $index + 1 -lt $tokens.Count -and $tokens[$index + 1].Value -ceq '(') {
             $start = $token.Index
             $depth = 1
             $index++
@@ -440,7 +442,7 @@ function Export-QuietSqliteDocumentation {
         $schema = Get-QuietSqliteSchema -Database $database
     }
     finally {
-        ${database}?.Dispose()
+        $null=${database}?.Dispose()
         if ($scratch) {
             foreach ($file in $scratch.EnumerateFiles()) { $file.Delete() }
             $scratch.Delete()

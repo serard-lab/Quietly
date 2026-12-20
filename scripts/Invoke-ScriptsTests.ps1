@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs the Pester 6 unit and integration tests of ./scripts (test/scripts) in a supervised worker with a monitor.
@@ -45,6 +45,7 @@ auto, on or off; overrides scriptsTests.quietCli: on fails without a current Cor
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$TestsRoot,[string]$ScriptsRoot=$PSScriptRoot,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('','auto','host','container')][string]$Location='',[ValidateSet('','auto','on','off')][string]$QuietCli='')
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ScriptsTests')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Invoke-ScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
 function ConvertFrom-QuietMutationCacheKey {
     <#
@@ -12,7 +12,7 @@ function ConvertFrom-QuietMutationCacheKey {
     # Keys saved before the repository prefix start with the operating system. Both forms end with run and attempt.
     $tail='(?<target>.+)-(?<run>[1-9][0-9]{0,17})-(?<attempt>[1-9][0-9]{0,8})\z'
     if($Key -cnotmatch ('\Aserard-lab-quietcli-script-mutation-(?<os>[A-Za-z]+)-'+$tail) -and $Key -cnotmatch ('\A(?<os>[A-Za-z]+)-quietcli-script-mutation-'+$tail)){return}
-    [pscustomobject]@{Os=$Matches.os;Target=$Matches.target;Run=[long]$Matches.run;Attempt=[int]$Matches.attempt}
+    [pscustomobject]@{Os=$Matches['os'];Target=$Matches['target'];Run=[long]$Matches['run'];Attempt=[int]$Matches['attempt']}
 }
 
 function Get-QuietMutationCacheField {
@@ -110,13 +110,15 @@ function Measure-QuietMutationCaches {
             LastBytes=$last.Bytes;LastCreated=$last.Created
         }
     })
+    # Strict mode refuses member enumeration on no rows, so each row gives its own counts.
     [pscustomobject]@{
         Entries=$Entry.Count;Groups=$rows.Count
-        SameSizeAsPrevious=[int](($rows.SameSizeAsPrevious|Measure-Object -Sum).Sum)
-        DistinctSizes=[int](($rows.DistinctSizes|Measure-Object -Sum).Sum)
-        Bytes=[long](($rows.Bytes|Measure-Object -Sum).Sum)
+        SameSizeAsPrevious=[int](($rows|ForEach-Object {$_.SameSizeAsPrevious}|Measure-Object -Sum).Sum)
+        DistinctSizes=[int](($rows|ForEach-Object {$_.DistinctSizes}|Measure-Object -Sum).Sum)
+        Bytes=[long](($rows|ForEach-Object {$_.Bytes}|Measure-Object -Sum).Sum)
         Targets=@($rows|Sort-Object -Stable -Descending -Property Entries|Select-Object -First $Top)
     }
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function ConvertFrom-QuietMutationCacheKey,ConvertFrom-QuietMutationCacheListing,Read-QuietMutationCacheListing,Measure-QuietMutationCaches

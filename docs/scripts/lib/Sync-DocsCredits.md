@@ -80,7 +80,7 @@ Examples (from the doc comment):
 
 - **Portability regression fixed:** the generated relative footer previously made the distributed
   agent documents fail `Test-QuietAgentDocumentSet` in
-  `Quietly.Tests/AgentInstructions.Tests.ps1:67`. The generator now uses an
+  `Quietly.Tests/AgentInstructions.Tests.ps1:68`. The generator now uses an
   absolute public link for exactly those two portable documents. Existing independent tests still
   reject relative links and hand-edited generated SKILL bodies; that contract was not weakened.
 

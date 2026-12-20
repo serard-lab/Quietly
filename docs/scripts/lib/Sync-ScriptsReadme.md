@@ -39,7 +39,7 @@ export of staged sources and documents; unstaged files are outside that snapshot
 
 ## Findings
 
-- `scripts/lib/Sync-ScriptsReadme.psm1:72` derives the link from each document's own directory, including nested libraries and run profiles. It refreshes exactly one managed block per doc and rejects ambiguous markers before writing.
+- `scripts/lib/Sync-ScriptsReadme.psm1:73` derives the link from each document's own directory, including nested libraries and run profiles. It refreshes exactly one managed block per doc and rejects ambiguous markers before writing.
 - **Missing document fixed:** this file supplies the generator's previously missing mirrored doc,
   following the same rule as every other script.
 - **Scope consistency fixed:** `scripts/lib/Sync-ScriptsReadme.psm1` previously excluded its own physical

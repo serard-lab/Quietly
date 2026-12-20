@@ -13,7 +13,7 @@ names and the `vhdx` extension.
 ./scripts/Fix-WindowsDefender.ps1 -Confirm
 ```
 
-Use PowerShell 7.6 or later on Windows, with Microsoft Defender Antivirus and its
+Use PowerShell 7.7 or later on Windows, with Microsoft Defender Antivirus and its
 PowerShell commands available. Apply the change from an elevated session. `-WhatIf`
 previews the operation without checking paths or contacting Defender. After applying,
 the script reports the active path, process and extension exclusion lists.

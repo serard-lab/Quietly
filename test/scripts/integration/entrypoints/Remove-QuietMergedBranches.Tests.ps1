@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Runs the real entry point in a child pwsh against a fixture clone of a bare origin. The merged pull requests come
 # from a saved gh pr list JSON file (-PullRequestsPath), so no test talks to GitHub.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name Remove-QuietMergedBranches

@@ -22,7 +22,7 @@ The setup-powershell composite action prepares stable for native tooling, image 
 
 ## Dependencies and effects
 
-`scripts/Initialize-PowerShellHost.ps1:28` reads build/powershell-hosts.lock.json. Common supplies Write-WorkspaceJson. HTTPS downloads use HttpClient with a five-minute cancellation budget. SHA-256 verification precedes ZIP or .NET tar/gzip extraction. Linux pwsh receives execute permission on Linux. The returned receipt records version, expected CLR major, RID, archive hash, source and executable path; workers separately verify actual runtime identity.
+`scripts/Initialize-PowerShellHost.ps1:26` reads build/powershell-hosts.lock.json. The script imports no library: it runs on the preinstalled pwsh of a runner, so it requires only PowerShell 7.6 (the one exception to [Test-PowerShellStrictness.ps1](Test-PowerShellStrictness.md)) and writes host-receipt.json with .NET directly. HTTPS downloads use HttpClient with a five-minute cancellation budget. SHA-256 verification precedes ZIP or .NET tar/gzip extraction. Linux pwsh receives execute permission on Linux. The returned receipt records version, expected CLR major, RID, archive hash, source and executable path; workers separately verify actual runtime identity.
 
 Creates a new destination, optionally populates the checksum-addressed cache and writes host-receipt.json. An existing destination is rejected. Failed downloads/extractions may leave diagnostic files; no automatic cleanup/retry or installation occurs.
 

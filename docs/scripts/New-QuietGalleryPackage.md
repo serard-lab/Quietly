@@ -20,7 +20,7 @@ Uses Common.ps1, lib/Gallery.psm1, GalleryRelease target discovery and Compress-
 
 ## Critical review
 
-- `scripts/New-QuietGalleryPackage.ps1:34` forwards the R2R requirement before compression. A prepared package is not proof of a successful hosted platform matrix.
+- `scripts/New-QuietGalleryPackage.ps1:35` forwards the R2R requirement before compression. A prepared package is not proof of a successful hosted platform matrix.
 - One nupkg contains all RIDs; there is no per-RID Gallery publication. GitHub packaging rebuilds on Windows x64 after exact-source qualification, then publication downloads/hash-verifies those exact bytes.
 - Local preparation can omit RequireReadyToRun. GitHub release/preview preparation explicitly requires it; consumers must inspect the plan rather than infer R2R from a filename.
 

@@ -1,8 +1,9 @@
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptRemoveQuietTags {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Removes all local and GitHub tags from one verified checkout, preserving a metadata receipt.
@@ -76,7 +77,7 @@ function Read-QuietTagReferences {
 $actualRoot=Invoke-QuietTagCommand git @('rev-parse','--show-toplevel')
 if(![StringComparer]::OrdinalIgnoreCase.Equals($WorkspaceRoot,[IO.Path]::GetFullPath($actualRoot))){throw 'TagRemovalCheckoutMismatch'}
 $remoteUrl=Invoke-QuietTagCommand git @('remote','get-url',$Remote)
-if($remoteUrl -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z' -or $Matches.repository -cne $Repository){throw 'TagRemovalRemoteMismatch'}
+if($remoteUrl -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z' -or $Matches['repository'] -cne $Repository){throw 'TagRemovalRemoteMismatch'}
 $local=@(Read-QuietTagReferences (Invoke-QuietTagCommand git @('for-each-ref','--format=%(refname)%09%(objectname)','refs/tags/')))
 $endpoint="repos/$Repository/git/matching-refs/tags/"
 $remoteTags=@(Read-QuietTagReferences (Invoke-QuietTagCommand gh @('api','--hostname','github.com','--paginate',$endpoint,'--jq','.[] | [.ref, .object.sha] | @tsv')))

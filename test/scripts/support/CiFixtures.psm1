@@ -1,5 +1,6 @@
 #Objective: Seeded in-memory companion catalogues and workspace projects shared by the CI library tests.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Generators.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function New-QuietCiProject {
@@ -34,7 +35,8 @@ function New-QuietCiCatalogue {
     $companions=[ordered]@{};$suites=[ordered]@{};$modules=[Collections.Generic.List[object]]::new()
     foreach($node in $nodes){
         $image=if($node.Name -ceq 'Core'){'base'}else{Get-QuietRandomItem $Random @('overlay','none')}
-        $companions.Add($node.Name,[pscustomobject]@{Name=$node.Name;requires=@($node.Requires);Image=$image})
+        # Every field Read-QuietCiCompanions sets: strict mode refuses to read an absent one.
+        $companions.Add($node.Name,[pscustomobject]@{Name=$node.Name;requires=@($node.Requires);Image=$image;Mutation=$null;Workstation=$false;SourcePath=$null;TestPath=$null})
         $suite=if($Random.Next(0,2)){$node.Name}else{$node.Name+'Suite'}
         $tests=New-QuietCiProject $node.Name -Test
         $suites.Add($suite,[pscustomobject]@{Name=$suite;Group=$node.Name;Requires=@($node.Name);CoreEvidence=($node.Name -ceq 'Core');Qualification=@();TestsModule=$tests.Name;TestsManifest=$null;Command='Invoke-QuietXTests'})

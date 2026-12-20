@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks real two-machine Vagrant behavior with an existing Docker-compatible engine and a visible monitor.
@@ -16,6 +16,7 @@ Internal background entry point. Use the normal entry point to retain the visibl
 #>
 [CmdletBinding()]
 param([string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../..'))),[string]$RunDirectory,[switch]$Worker)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$Worker){

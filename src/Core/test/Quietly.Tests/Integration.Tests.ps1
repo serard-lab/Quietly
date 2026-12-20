@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Status.Controlled.Tests.ps1'))
 function Invoke-QuietCoreIntegrationTests {

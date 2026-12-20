@@ -11,7 +11,7 @@ Background: [hosting](../docs/README-hosting.md), [streaming](../docs/README-str
 
 | Host CLR | Engine build | Selected by |
 | --- | --- | --- |
-| CLR 10 | `net10.0` under `lib/inprocess` | Auto hosting |
+| CLR 10, below the module's PowerShell 7.7 | `net10.0` under `lib/inprocess`, still built and shipped | Auto hosting |
 | CLR 11+, PowerShell Preview included | portable `net11.0` under `lib/engine` | Auto hosting |
 | any | isolated process | YAML `engine.hosting=Process` |
 | any | direct hosting | YAML `engine.hosting=InProcess` |
@@ -25,7 +25,7 @@ Background: [hosting](../docs/README-hosting.md), [streaming](../docs/README-str
 - Windows requires locked GA PowerShell in `Process` and `InProcess` hosting on native x64 and ARM64.
 - Production has four Windows and four Linux targets. A selected Preview adds two Windows rows.
 - `run_preview=false` by default. An explicit next-version Preview opt-in requires published archives and complete results.
-- Alpine keeps the accepted native `7.6.9-r0` / CLR 10 exception.
+- Every Linux image runs the locked GA PowerShell on CLR 11. Alpine ARM64 builds it from source: Microsoft publishes no musl ARM64 archive.
 - `build/powershell-hosts.lock.json` pins exact archive hashes.
 - Workers verify the actual host version, CLR, RID, engine target framework and PID. A missing requested target never counts as success.
 

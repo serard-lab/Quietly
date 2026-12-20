@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 function Start-QuietCiCompanionProcess {
     <#
@@ -45,8 +46,11 @@ function Read-QuietCiCompanionProgress {
             $path=[IO.Path]::Combine($case.FullName,'case-result.json')
             if($Worker.Receipts.Contains($path) -or !(Test-Path -LiteralPath $path)){continue}
             $receipt=Get-Content -LiteralPath $path -Encoding utf8 -Raw -ErrorAction Stop|ConvertFrom-Json -ErrorAction Stop
-            if($receipt.Name -isnot [string] -or [string]::IsNullOrWhiteSpace($receipt.Name) -or $receipt.State -cnotin @('Passed','Failed') -or $Worker.CaseStates.ContainsKey($receipt.Name)){throw ('CompanionCaseReceiptInvalid: '+$Worker.Name)}
-            $Worker.CaseStates.Add($receipt.Name,[string]$receipt.State)
+            # A receipt may lack a field or be null JSON: strict mode refuses an absent member, so the fields are read by name.
+            $name=if($null -ne $receipt){$receipt.PSObject.Properties['Name']?.Value}
+            $state=if($null -ne $receipt){$receipt.PSObject.Properties['State']?.Value}
+            if($name -isnot [string] -or [string]::IsNullOrWhiteSpace($name) -or $state -cnotin @('Passed','Failed') -or $Worker.CaseStates.ContainsKey($name)){throw ('CompanionCaseReceiptInvalid: '+$Worker.Name)}
+            $Worker.CaseStates.Add($name,[string]$state)
             [void]$Worker.Receipts.Add($path)
         }
     }
@@ -90,7 +94,8 @@ function Invoke-QuietCiCompanionWorkers {
         [scriptblock]$OnProgress,[string]$WorkerPath=([IO.Path]::Combine($PSScriptRoot,'../Invoke-TestWorker.ps1')),[ValidateRange(0,32)][int]$WorkerBudget=0)
     if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Run isolated companion suites after Core')){return}
     # CoreSummary is mandatory: parameter binding already refuses null.
-    if(!$CoreSummary.PSObject.Properties['Failed'] -or $CoreSummary.Failed -ne 0 -or $CoreSummary.Partial -or $CoreSummary.Incomplete){throw 'CompanionFanoutRequiresSuccessfulCompleteCore'}
+    # Partial and Incomplete are optional: strict mode refuses an absent property read as a member.
+    if(!$CoreSummary.PSObject.Properties['Failed'] -or $CoreSummary.Failed -ne 0 -or $CoreSummary.PSObject.Properties['Partial']?.Value -or $CoreSummary.PSObject.Properties['Incomplete']?.Value){throw 'CompanionFanoutRequiresSuccessfulCompleteCore'}
     $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($selection in $Selections){
         if($selection.Name -cnotmatch '\A[A-Z][A-Za-z0-9]*\z' -or $selection.Name -ieq 'Core' -or !$names.Add($selection.Name)){throw 'CompanionWorkerSelectionInvalid'}

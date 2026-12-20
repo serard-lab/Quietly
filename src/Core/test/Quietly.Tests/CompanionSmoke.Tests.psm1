@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietCompanionSmokeTests {
     <#
     .SYNOPSIS
@@ -48,4 +49,5 @@ function Invoke-QuietCompanionSmokeTests {
     }
     [pscustomobject]@{Project='CompanionSmoke';Passed=$passed;Failed=$failed;Partial=$false;Incomplete=$false;Skipped=0;QualificationMode='smoke';Cases=$results.ToArray()}
 }
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Invoke-QuietCompanionSmokeTests

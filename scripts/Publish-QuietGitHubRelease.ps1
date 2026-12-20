@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates per-module GitHub releases from exact packages already published on PowerShell Gallery.
@@ -16,6 +16,7 @@ Checkout whose literal manifests own the release tags.
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$TriggerTag,[Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,
     [Parameter(Mandatory)][string]$PackageDirectory,[string]$ReleaseTagsJson='',[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Gallery.psm1')) -DisableNameChecking -ErrorAction Stop

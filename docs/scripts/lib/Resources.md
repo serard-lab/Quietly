@@ -25,7 +25,7 @@ Reads the resource lock; verifies bytes before reuse; delegates selected package
 
 ## Critical review and verdict
 
-Source: [Resources.psm1:16](../../../scripts/lib/Resources.psm1#L16). A mismatching assembly already loaded into the process requires restart. Native source-built resources require an explicit build; product import does not call this helper.
+Source: [Resources.psm1:17](../../../scripts/lib/Resources.psm1#L17). A mismatching assembly already loaded into the process requires restart. Native source-built resources require an explicit build; product import does not call this helper.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 

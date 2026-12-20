@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'EditorExtensions'
@@ -463,12 +464,14 @@ Describe 'Resolve-DevelopmentEditorCli' {
         {Resolve-DevelopmentEditorCli -Insiders -EditorPath ([IO.Path]::Combine($base,'missing'))}|Should -Throw -ExpectedMessage 'EditorExecutableNotFound: Insiders; supply -EditorPath.'
     }
 
-    It 'runs the Linux CLI directly' -Skip:$IsWindows {
+    It 'runs the Linux CLI directly when the library sees Linux' {
         $editor=New-QuietTestFile ([IO.Path]::Combine($base,'code')) ''
-        $cli=Resolve-DevelopmentEditorCli -EditorPath $editor
+        Mock Resolve-DevelopmentEditorWindowsCli -ModuleName EditorExtensions {'unexpected-windows-cli.js'}
+        $cli=Invoke-QuietTestAsPlatform -Module (Get-Module EditorExtensions) -Platform Linux -ScriptBlock {Resolve-DevelopmentEditorCli -EditorPath $editor}
         $cli.FilePath|Should -BeExactly $editor
         $cli.PrefixArguments|Should -HaveCount 0
         $cli.Windows|Should -BeFalse
+        Should -Invoke Resolve-DevelopmentEditorWindowsCli -ModuleName EditorExtensions -Exactly 0
     }
 
     It 'discovers the Linux <Channel> CLI when no path is given' -Skip:$IsWindows -ForEach @(@{Channel='Stable';Insiders=$false},@{Channel='Insiders';Insiders=$true}) {
@@ -548,6 +551,12 @@ Describe 'Resolve-DevelopmentEditorCli' {
             [IO.Path]::GetFullPath((Resolve-DevelopmentEditorCli -EditorPath $editor).PrefixArguments[0])|Should -BeExactly $script
             $null=New-QuietTestFile ([IO.Path]::Combine($install,'v2','resources','app','out','cli.js')) ''
             {Resolve-DevelopmentEditorCli -EditorPath $editor}|Should -Throw -ExpectedMessage 'EditorCliLayoutAmbiguous*'
+        }
+
+        It 'accepts the native executable whatever the case of its extension' {
+            $editor=New-QuietTestFile ([IO.Path]::Combine($base,'Code.EXE')) ''
+            $script=New-QuietTestFile ([IO.Path]::Combine($base,'resources','app','out','cli.js')) ''
+            [IO.Path]::GetFullPath((Resolve-DevelopmentEditorCli -EditorPath $editor).PrefixArguments[0])|Should -BeExactly $script
         }
 
         It 'requires the native executable rather than a CMD wrapper' {

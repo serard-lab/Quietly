@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $commonModule = Import-QuietTestLibrary -Name 'Common'
@@ -738,6 +739,28 @@ Describe 'Stop-WorkspaceWorker' {
         $script:owned = & $startOwned
         & $writeStatus $owned @{ StartedUtc = $owned.Process.StartTime.ToUniversalTime().AddSeconds(-25).ToString('o') }
         (& $stopOwned $owned).Stopped | Should -BeTrue
+    }
+
+    It 'recognizes its workspace recorded in another case' -Skip:(-not $IsWindows) {
+        # Windows paths ignore case: the same workspace in capitals is still the owner.
+        $script:owned = & $startOwned
+        & $writeStatus $owned @{ Workspace = $owned.Workspace.ToUpperInvariant() }
+        (& $stopOwned $owned).Stopped | Should -BeTrue
+        $owned.Process.HasExited | Should -BeTrue
+    }
+
+    It 'recognizes a pwsh worker whose process name is in another case' -Skip:(-not $IsWindows) {
+        $script:owned = & $startOwned
+        & $writeStatus $owned
+        # The real worker, seen under the name PWSH: identifier, start time and stop still reach the process itself.
+        Mock Get-Process -ModuleName Common {
+            $worker = [psobject]::new($script:owned.Process)
+            Add-Member -InputObject $worker -NotePropertyName ProcessName -NotePropertyValue 'PWSH' -Force
+            $worker
+        }
+        (& $stopOwned $owned).Stopped | Should -BeTrue
+        $owned.Process.HasExited | Should -BeTrue
+        Should -Invoke Get-Process -ModuleName Common -Exactly 1 -ParameterFilter { @($Id) -contains $script:owned.Process.Id }
     }
 
     It 'refuses a worker that it cannot prove it owns: <Case>' -Skip:(-not $IsWindows) -ForEach @(

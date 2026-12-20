@@ -1,5 +1,5 @@
 # Objectif : Compiler et exécuter les régressions C du PTY avec une fenêtre de suivi dédiée.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds native bridge unit tests with the pinned compiler and runs them in an existing Linux image.
@@ -18,6 +18,7 @@ Internal background worker mode used by this launcher.
     [string]$RunDirectory,
     [switch]$Worker
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$Worker){

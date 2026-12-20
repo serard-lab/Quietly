@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:entry = [IO.Path]::Combine((Get-QuietTestScriptsRoot), 'Measure-ColdStart.ps1')

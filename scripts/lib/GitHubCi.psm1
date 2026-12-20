@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-GitHubCiLinuxMatrix {
     <#
     .SYNOPSIS
@@ -36,7 +37,7 @@ function Get-GitHubCiExecutionMatrix {
         # GitHub's Node action host rejects Alpine ARM64; execute those actions on Ubuntu and tests in Docker.
         # PSMutant-Equivalent: -cne -> -ne: the identifier is one of the four lower-case literals this function lists.
         $useContainer=$row.Reference -and $rid -cne 'linux-musl-arm64'
-        if($useContainer){$native.Add(@{rid=$rid;platform=$platform;runner=$runner;image=$row.Reference;dotnet_root=$(if($platform -eq 'alpine'){'/opt/pwsh-runtime'}else{'/usr/share/dotnet'})})}
+        if($useContainer){$native.Add(@{rid=$rid;platform=$platform;runner=$runner;image=$row.Reference;dotnet_root='/usr/share/dotnet'})}
         else{$fallback.Add(@{rid=$rid;platform=$platform;runner=$runner;reason=$(if(!$row.Reference){'Verified image unavailable; build locally without publication'}else{'GitHub JavaScript actions do not support Alpine ARM64'})})}
     }
     [pscustomobject]@{Container=@{include=$native.ToArray()};Fallback=@{include=$fallback.ToArray()};HasContainer=[bool]$native.Count;HasFallback=[bool]$fallback.Count}
@@ -111,4 +112,5 @@ function Get-GitHubCiWindowsMatrix {
     [pscustomobject]@{Matrix=@{include=$rows.ToArray()};WindowsTargets=$rows.Count;ExpectedReports=($rows.Count+4);PreviewRequested=$IncludePreview}
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-GitHubCiLinuxMatrix','Get-GitHubCiExecutionMatrix','Assert-GitHubCiLinuxResults','Assert-GitHubCiImagePreparationContext','Get-GitHubCiWindowsMatrix'

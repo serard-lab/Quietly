@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks each owning test companion's classifications and execution policy without loading its engine.
@@ -13,6 +13,7 @@ Shared worker budget used when resolving the optional plan.
 #>
 [CmdletBinding()]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$Suite='All',[switch]$Plan,[ValidateRange(1,32)][int]$MaxConcurrency=4)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TestCaseMetadata.psm1')) -ErrorAction Stop -DisableNameChecking
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TestCaseScheduling.psm1')) -ErrorAction Stop -DisableNameChecking

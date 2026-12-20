@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitHistory {
     <#
 .SYNOPSIS
@@ -13,7 +14,7 @@ Distinguishes between default history and explicitly requested formatting.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
     Import-QuietGitParser
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $explicit=@('--format','--pretty','--oneline','--graph','--raw','--numstat','--name-only','--name-status','--stat','--shortstat','--dirstat','--summary','--check','--word-diff','--color-words','--binary','--output','--color','-z','--null')
     if(@($flags|Where-Object{$_ -cin $explicit}).Count){$delimiter=if('-z' -cin $flags -or '--null' -cin $flags){[byte]0}else{[byte]10};return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) $Request.Name -Delimiter $delimiter}
     if($Request.Name -eq 'show' -or @($flags|Where-Object{$_ -cin @('-p','-u','--patch','--patch-with-stat','--patch-with-raw','-U','--unified','-W','--function-context','-s','--no-patch')}).Count){return Invoke-QuietGitDiff $Runtime $Request $Binding $Prefix}
@@ -110,3 +111,4 @@ Removes only an explicitly supplied business artifact owned by this module sessi
     if(@(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0){Remove-Item -LiteralPath $directory -ErrorAction Stop}
     $script:GitArtifacts.Remove($path)
 }
+Set-StrictMode -Version Latest

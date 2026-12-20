@@ -37,7 +37,7 @@ directory. `-Worker` is internal; use the monitored launcher. `-WhatIf` starts n
 Findings:
 
 - **Coverage gap**: the worker path (version probe, execution, timeout and saved summary) needs a real `wrkflw 0.8.0` binary and is not exercised by the repository tests.
-- **Convention**: `scripts/Invoke-LocalWorkflow.ps1:30` imports WorkspaceLayout before `$ErrorActionPreference='Stop'` is set; the import already uses `-ErrorAction Stop`, so behavior is unchanged.
+- **Convention**: `scripts/Invoke-LocalWorkflow.ps1:31` imports WorkspaceLayout before `$ErrorActionPreference='Stop'` is set; the import already uses `-ErrorAction Stop`, so behavior is unchanged.
 
 Verdict: the preview and validation boundaries are verified; local execution remains unqualified tool evidence.
 

@@ -1,5 +1,5 @@
 # Objective: Install the Core nupkg in an isolated path and execute its embedded engine.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks the installed public Core nupkg layout and native execution in an isolated profile-free child.
@@ -13,6 +13,7 @@ Loads modules already downloaded by PSResourceGet, without extracting local arch
 Optional independently validated Git package to install alongside the Core dependency.
 #>
 [CmdletBinding()]param([string]$PackageDirectory,[string]$InstallationDirectory,[switch]$ExistingInstallation,[string]$CompanionPackageDirectory)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false);[Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 $root=[IO.Path]::GetFullPath($InstallationDirectory)

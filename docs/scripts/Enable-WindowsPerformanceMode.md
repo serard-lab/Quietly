@@ -11,7 +11,7 @@ Activates the Windows **High performance** power plan with `powercfg.exe /setact
 ./scripts/Enable-WindowsPerformanceMode.ps1 -Confirm
 ```
 
-Run from PowerShell 7.6 or later on Windows. The operation changes the active system power
+Run from PowerShell 7.7 or later on Windows. The operation changes the active system power
 plan. `-WhatIf` previews the change without invoking `powercfg.exe`.
 
 ## Review and verdict

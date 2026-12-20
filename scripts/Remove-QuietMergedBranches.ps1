@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Deletes the local branches whose pull request was merged into develop on GitHub, and lists the branches it keeps.
@@ -42,5 +42,6 @@ param(
     [switch]$IncludeContainedInBase,
     [switch]$PlanOnly
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Remove-QuietMergedBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptRemoveQuietMergedBranches @PSBoundParameters

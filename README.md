@@ -12,7 +12,7 @@ Keep the result local with `-AsObject`, or share a bounded JSON or YAML view. Ea
 
 ## How to install
 
-Use PowerShell Core 7.6+ on Windows or Linux (x64 or ARM64). Install the native tools you plan to run separately. [Runtime and platform details](docs/README-PSGallery.md#runtime-requirements-and-supported-platforms)
+Use PowerShell Core 7.7+ on Windows or Linux (x64 or ARM64). Install the native tools you plan to run separately. [Runtime and platform details](docs/README-PSGallery.md#runtime-requirements-and-supported-platforms)
 
 ### From PowerShell Gallery
 

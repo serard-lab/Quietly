@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitStatusFixtureStep {
     <#
     .SYNOPSIS
@@ -309,3 +310,4 @@ function Get-QuietGitStatusCases {
     }.GetNewClosure()
     return $cases
 }
+Set-StrictMode -Version Latest

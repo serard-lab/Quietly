@@ -1,5 +1,5 @@
 #Objective: Inventories scripts/lib exports against the script tests that reference them and enforces a shrink-only list of untested exports.
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Get-QuietScriptsLibraryExports {
     <#
@@ -94,4 +94,5 @@ function Compare-QuietScriptsTestInventory {
     }
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietScriptsLibraryExports,Get-QuietScriptsTestInventory,Read-QuietScriptsTestInventoryBaseline,Compare-QuietScriptsTestInventory

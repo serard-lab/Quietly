@@ -49,7 +49,7 @@ For a Podman machine, [Set-PodmanMachine.ps1](Set-PodmanMachine.md) takes the ma
 
 ## Dependencies
 
-- PowerShell 7.6 or later.
+- PowerShell 7.7 or later.
 - `wsl.exe`, for distribution targets only.
 - [WslConfiguration.psm1](lib/WslConfiguration.md), which holds all the logic.
 

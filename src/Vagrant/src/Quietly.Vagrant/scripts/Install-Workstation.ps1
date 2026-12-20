@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Prepares the selected module's native tool independently from the full workstation pipeline.
@@ -14,6 +15,7 @@ Module readiness, observed version/path, action, cache path and reboot requireme
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact='Medium')]
 param([switch]$CheckOnly,[switch]$Download)
+Set-StrictMode -Version Latest
 if($CheckOnly -and $Download){throw 'CheckOnlyAndDownloadAreMutuallyExclusive'}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'../../../../../scripts/lib/DevelopmentWorkstation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'../../../../../scripts/lib/ModuleWorkstation.psm1')) -DisableNameChecking -ErrorAction Stop

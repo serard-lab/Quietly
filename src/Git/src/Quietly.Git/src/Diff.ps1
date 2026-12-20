@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function New-QuietGitPatch {
     <#
 .SYNOPSIS
@@ -48,7 +49,7 @@ Routes patch and explicit raw formats separately, preserving exit-code semantics
     Native Git globals.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix,[switch]$Prepare)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $codes=if('--check' -cin $flags){@(0,1,2)}elseif('--exit-code' -cin $flags -or '--quiet' -cin $flags){@(0,1)}else{@(0)}
     $arguments=$Prefix+@($Request.Name)+@($Request.Arguments)
     $formats=@('--name-only','--name-status','--numstat','--raw','--stat','--shortstat','--dirstat','--summary','--check','--word-diff','--color-words','--binary','--output','--format','--pretty','--graph')
@@ -58,3 +59,4 @@ Routes patch and explicit raw formats separately, preserving exit-code semantics
     if($Prepare){return $r}
     return $r.Data
 }
+Set-StrictMode -Version Latest

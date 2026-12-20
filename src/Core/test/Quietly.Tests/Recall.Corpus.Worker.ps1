@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Measures read-only commands against shared controlled fixtures in an isolated worker.
@@ -11,6 +12,7 @@ Explicit installed or temporary RTK executable.
 Optional inert JSON array of explicit comparison cases.
 #>
 param([string]$WorkspaceRoot,[string]$RunDirectory,[string]$RtkPath,[string]$CasesPath)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1'))

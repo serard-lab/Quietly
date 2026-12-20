@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Renders a synthetic three-environment bundle in-process and checks what a reader sees in MD, HTML and JSON.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name Common

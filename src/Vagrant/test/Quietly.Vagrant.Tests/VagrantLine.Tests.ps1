@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function New-QuietVagrantRecordingUi {
     <#
     .SYNOPSIS
@@ -332,3 +333,4 @@ function Get-QuietVagrantLineCases {
 
     $cases
 }
+Set-StrictMode -Version Latest

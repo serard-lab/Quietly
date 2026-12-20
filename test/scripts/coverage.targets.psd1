@@ -65,6 +65,7 @@
         'lib/Podman.psm1'
         'lib/PowerShellReleases.psm1'
         'lib/PowerShellSources.psm1'
+        'lib/PowerShellStrictness.psm1'
         'lib/PreviewTag.psm1'
         'lib/Probe-ContainerRuntime.psm1'
         'lib/PullRequestChecklist.psm1'

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null = Import-QuietTestLibrary -Name 'Watch-Tests'
@@ -71,7 +72,7 @@ foreach ($directory in $Directories.Split('|')) {
     $script:frames = @{}
     $current = $null
     foreach ($line in ($text -split '\r?\n')) {
-        if ($line -cmatch '\A=== (?<name>\S+)\z') { $current = $Matches.name; $frames[$current] = [Collections.Generic.List[string]]::new(); continue }
+        if ($line -cmatch '\A=== (?<name>\S+)\z') { $current = $Matches['name']; $frames[$current] = [Collections.Generic.List[string]]::new(); continue }
         if ($null -ne $current) { $frames[$current].Add($line) }
     }
     function Get-Frame([string]$Name) { @($frames[$Name] | Where-Object { $_ -ne '' }) }

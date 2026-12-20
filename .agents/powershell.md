@@ -10,7 +10,9 @@ Every-language rules: [coding](coding.md). Automation scripts add their own cont
 ## Shape of a function
 
 ```powershell
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+
 function Get-QuietReportPath {
     <#
     .SYNOPSIS
@@ -24,7 +26,7 @@ function Get-QuietReportPath {
 }
 ```
 
-- PowerShell 7.6 or later, declared with `#requires`.
+- Every `.ps1` and `.psm1` requires the latest stable PowerShell, the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, with `#requires -Version`, and its first statement after the function definitions and the `param` block is exactly `Set-StrictMode -Version Latest`. No other `Set-StrictMode` command. The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
 - Comment-based help in English: a synopsis that states the purpose, and one entry per parameter. No objective header.
 - `[CmdletBinding()]` and typed, validated parameters. An entry point sets `$ErrorActionPreference='Stop'`.
 
@@ -39,6 +41,15 @@ function Get-QuietReportPath {
 | `\A` and `\z` in a validating pattern | `^` and `$` | `$` accepts a trailing newline |
 | `@(...)` around a result that must be an array | relying on pipeline unrolling | one item is not a scalar by accident |
 | `[IO.File]::WriteAllText($path,$text,[Text.UTF8Encoding]::new($false))` | `Out-File`, `Set-Content` defaults | UTF-8 without BOM, LF kept |
+
+Under strict mode, reading something absent throws. Read optional data so that absence is a value:
+
+| Do | Not | Why |
+| --- | --- | --- |
+| `$h['Key']`, `$m['A']?['B']` | `$h.Key` for a key that may be absent | a member read of an absent key throws |
+| `$o.PSObject.Properties['X']?.Value` | `$o.X` on parsed JSON | an absent property throws |
+| `ForEach-Object {$_.Name}` | `@($list).Name`, `ForEach-Object Name` | enumerating an empty list throws; under `-WhatIf`, `ForEach-Object Name` outputs nothing |
+| a loop, or `Measure-Object -Sum` without `-Property` | `($x\|Measure-Object P -Sum).Sum` | with `-Property` and no input it outputs nothing |
 
 - Read manifests, profiles, policies and dotenv files as inert data. Never dot-source or evaluate them.
 - A module exports with one literal `Export-ModuleMember -Function` list: the inventory check parses it.
@@ -55,7 +66,9 @@ function Get-QuietReportPath {
 ```powershell
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellSources   # help and syntax of every source
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptAnalyzer      # pinned analyzer, shrink-only baseline
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellStrictness # latest #requires and strict mode first
 ```
 
 - A new analyzer finding blocks. Fix it; do not extend the baseline.
+- The `PowerShellStrictness` check enforces the requirement and strict mode on every commit. `scripts/Sync-PowerShellStrictness.ps1 -Apply` rewrites the sources it rejects, after a `-WhatIf`.
 - Tests are Pester files run by the launchers, never by a global Pester: see [script-tests](script-tests.md) and [testing](testing.md).

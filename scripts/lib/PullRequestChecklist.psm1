@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
 
 
@@ -218,9 +218,11 @@ function Get-QuietPullRequestEffectOption {
     #>
     param([hashtable]$Effect,[string]$Target)
     if ($Target -cin @('Core','Scripts') -and $Effect.ContainsKey($Target)) { return $Effect[$Target] }
-    if ($Target -cne 'Scripts' -and $Effect.Companion) {
-        return ($Effect.Companion -f $Target.ToLowerInvariant())
+    # An effect without a Companion template has no entry: the indexer reads it as $null where strict mode refuses the member.
+    if ($Target -cne 'Scripts' -and $Effect['Companion']) {
+        return ($Effect['Companion'] -f $Target.ToLowerInvariant())
     }
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Read-QuietPullRequestChecklist,New-QuietPullRequestBody,Expand-QuietPullRequestTemplate

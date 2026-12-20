@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitObjectQuery {
     <#
     .SYNOPSIS
@@ -13,7 +14,7 @@ function Invoke-QuietGitObjectQuery {
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
     Import-QuietGitParser
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if($Request.Name -ceq 'merge-base' -and '--is-ancestor' -cin $flags){
         $native=Invoke-QuietGitNative $Runtime ($Prefix+@('merge-base')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,1) -Output {param($event,$runtime)} -Complete {param($runtime)}
         return @{Command='merge-base';GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;IsAncestor=($native.Execution.Native.ExitCode -eq 0);Scope='Requested native ancestry predicate only.'}
@@ -46,7 +47,7 @@ function Invoke-QuietGitReferenceQuery {
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
     Import-QuietGitParser
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if($Request.Name -ceq 'for-each-ref'){
         if(@($flags|Where-Object {$_ -cin @('--format','--shell','--python','--perl','--tcl','-z')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('for-each-ref')+@($Request.Arguments)) for-each-ref -Delimiter $(if('-z' -cin $flags){0}else{10})}
         $data=@{Command='for-each-ref';GitVersion=$Runtime.State.DetectedVersion;References=[Collections.Generic.List[object]]::new()}
@@ -89,7 +90,7 @@ function Invoke-QuietGitIndexQuery {
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
     Import-QuietGitParser
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if(@($flags|Where-Object {$_ -cin @('--debug','--eol','--format','--abbrev','--resolve-undo','-t','-v','-f')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('ls-files')+@($Request.Arguments)) ls-files -Delimiter $(if('-z' -cin $flags){0}else{10})}
     $arguments=Get-QuietGitArguments $Binding @('-z')
     $data=@{Command='ls-files';GitVersion=$Runtime.State.DetectedVersion;Files=[Collections.Generic.List[object]]::new();WithStage=(@($flags|Where-Object {$_ -cin @('--stage','-s','--unmerged','-u')}).Count -gt 0);PathRepresentation='NUL-delimited UTF-8 or explicit raw bytes'}
@@ -113,7 +114,7 @@ function Invoke-QuietGitCountQuery {
     Git global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    if(@($Binding.Options.Name|Where-Object {$_ -cin @('--human-readable','-H')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('count-objects')+@($Request.Arguments)) count-objects}
+    if(@($Binding.Options|ForEach-Object {$_.Name}|Where-Object {$_ -cin @('--human-readable','-H')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('count-objects')+@($Request.Arguments)) count-objects}
     Import-QuietGitParser
     $arguments=Get-QuietGitArguments $Binding @('--verbose','-v')
     $data=@{Command='count-objects';GitVersion=$Runtime.State.DetectedVersion;Counts=@{};Alternates=[Collections.Generic.List[object]]::new();SizeUnit='KiB'}
@@ -137,7 +138,7 @@ function Invoke-QuietGitSymbolicRef {
     Git global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if($Binding.Operands.Count -gt 1 -or '--delete' -cin $flags -or '-d' -cin $flags){return Invoke-QuietGitObservedMutation $Runtime $Request $Prefix}
     Import-QuietGitParser
     $data=@{Command='symbolic-ref';GitVersion=$Runtime.State.DetectedVersion;Values=[Collections.Generic.List[object]]::new();Exists=$false;Reference=$null}
@@ -190,3 +191,4 @@ function Invoke-QuietGitVersion {
     if($r.Outcome -eq 'Success' -and !$r.Data.Version){throw 'MissingGitVersion'}
     return $r.Data
 }
+Set-StrictMode -Version Latest

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #requires -PSEdition Core
 Set-StrictMode -Version Latest
 $script:QuietRoot=$PSScriptRoot

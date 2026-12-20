@@ -18,11 +18,11 @@ The default output is `artifacts/github-workflows.md` under the selected `-Works
 
 ## Dependencies and effects
 
-Requires PowerShell 7.6 and the repository's checksum-pinned YAML parser. The shared resource helper prepares a missing parser on an approved run. `-WhatIf` exits before loading the parser, scanning the checkout or creating files. A successful run replaces the selected `.md` in UTF-8/LF after rendering the complete report in memory. Keeping the report in the checkout preserves relative links when moving the checkout as a unit.
+Requires PowerShell 7.7 and the repository's checksum-pinned YAML parser. The shared resource helper prepares a missing parser on an approved run. `-WhatIf` exits before loading the parser, scanning the checkout or creating files. A successful run replaces the selected `.md` in UTF-8/LF after rendering the complete report in memory. Keeping the report in the checkout preserves relative links when moving the checkout as a unit.
 
 ## Findings
 
-- `scripts/Export-GitHubWorkflowMap.ps1:28` guards report generation and prerequisite preparation. Missing workflows or YAML parsing failures leave any previous report in place.
+- `scripts/Export-GitHubWorkflowMap.ps1:29` guards report generation and prerequisite preparation. Missing workflows or YAML parsing failures leave any previous report in place.
 - Step tables link literal `scripts/` paths found in `run` blocks. They cannot infer dynamically assembled commands or paths, or distinguish every shell comment from a command.
 - The overview shows declared event and reusable-workflow links. Per-workflow diagrams add `needs` and local action calls. Vector rendering depends on the selected Markdown viewer.
 - Flowchart nodes carry same-document links and the arrows name their relations. The `depends on` arrow points from the dependent job to the prerequisite. The diagram links depend on the viewer's Mermaid configuration. The adjacent Markdown links and table of contents support navigation independently. [Mermaid flowchart links](https://mermaid.js.org/syntax/flowchart.html#interaction)

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $module = Import-QuietTestLibrary -Name Fix-WindowsDefender
@@ -246,8 +247,10 @@ Describe 'Temporary Defender exclusions' {
                 $name = [regex]::Match($Command, "-EventName '([^']+)'").Groups[1].Value
                 $signals = [regex]::Match($Command, "-SignalDirectory '((?:[^']|'')+)'").Groups[1].Value.Replace("''", "'")
                 $script:probe = [Threading.EventWaitHandle]::OpenExisting($name + '-release')
-                if ($script:mode -cin 'ok', 'failed') {
-                    [IO.File]::WriteAllText([IO.Path]::Combine($signals, 'defender-exclusion.ready'), $(if ($script:mode -ceq 'ok') { 'ok' } else { 'FixtureGuardianFailed' }))
+                # Only the exact 'ok' means excluded; 'OK' is a failure message like any other.
+                $answer = switch -CaseSensitive ($script:mode) { 'ok' { 'ok' } 'case' { 'OK' } 'failed' { 'FixtureGuardianFailed' } }
+                if ($answer) {
+                    [IO.File]::WriteAllText([IO.Path]::Combine($signals, 'defender-exclusion.ready'), $answer)
                     $ready = [Threading.EventWaitHandle]::OpenExisting($name + '-ready'); [void]$ready.Set(); $ready.Dispose()
                 }
                 $script:guardian = & $startProcess $(if ($script:mode -ceq 'silent') { 5 } else { 0 })
@@ -292,6 +295,7 @@ Describe 'Temporary Defender exclusions' {
 
         It 'throws and releases a guardian that cannot exclude: <Case>' -ForEach @(
             @{ Case = 'the guardian failed'; Mode = 'failed'; Timeout = 30; Message = 'DefenderExclusionGuardianFailed: FixtureGuardianFailed' }
+            @{ Case = 'the guardian answered OK, not ok'; Mode = 'case'; Timeout = 30; Message = 'DefenderExclusionGuardianFailed: OK' }
             @{ Case = 'the guardian ended without answering'; Mode = 'ended'; Timeout = 30; Message = 'DefenderExclusionGuardianFailed: the elevated guardian ended before excluding the directory' }
             @{ Case = 'no answer in time'; Mode = 'silent'; Timeout = 1; Message = 'DefenderExclusionGuardianFailed: no elevated answer within 1 seconds' }
         ) {
@@ -310,10 +314,12 @@ Describe 'Temporary Defender exclusions' {
         }
 
         It 'releases the guardian and requires its removal report: <Case>' -ForEach @(
-            @{ Case = 'removed'; Released = 'removed'; Seconds = 0; Message = $null }
-            @{ Case = 'removal failed'; Released = 'FixtureRemovalFailed'; Seconds = 0; Message = 'DefenderExclusionRemovalFailed: FixtureRemovalFailed' }
-            @{ Case = 'no report'; Released = $null; Seconds = 0; Message = 'DefenderExclusionRemovalFailed: the elevated guardian reported nothing' }
-            @{ Case = 'guardian still running'; Released = 'removed'; Seconds = 5; Message = 'DefenderExclusionGuardianTimeout: the elevated guardian did not end within 1 seconds' }
+            @{ Case = 'removed'; Released = 'removed'; Seconds = 0; Timeout = 1; Message = $null }
+            @{ Case = 'removed by a guardian that ends within the wait'; Released = 'removed'; Seconds = 1; Timeout = 30; Message = $null }
+            @{ Case = 'removal failed'; Released = 'FixtureRemovalFailed'; Seconds = 0; Timeout = 1; Message = 'DefenderExclusionRemovalFailed: FixtureRemovalFailed' }
+            @{ Case = 'Removed, not removed'; Released = 'Removed'; Seconds = 0; Timeout = 1; Message = 'DefenderExclusionRemovalFailed: Removed' }
+            @{ Case = 'no report'; Released = $null; Seconds = 0; Timeout = 1; Message = 'DefenderExclusionRemovalFailed: the elevated guardian reported nothing' }
+            @{ Case = 'guardian still running'; Released = 'removed'; Seconds = 5; Timeout = 1; Message = 'DefenderExclusionGuardianTimeout: the elevated guardian did not end within 1 seconds' }
         ) {
             $signals = [IO.Path]::GetDirectoryName($path)
             if ($Released) { [IO.File]::WriteAllText([IO.Path]::Combine($signals, 'defender-exclusion.released'), $Released) }
@@ -326,8 +332,8 @@ Describe 'Temporary Defender exclusions' {
             $probe = $release
             $exclusion = [pscustomobject]@{ Path = $path; Guardian = $process; Release = $release; SignalDirectory = $signals }
             try {
-                if ($Message) { { Exit-QuietDefenderTemporaryExclusion -Exclusion $exclusion -TimeoutSeconds 1 -Confirm:$false } | Should -Throw -ExpectedMessage $Message }
-                else { Exit-QuietDefenderTemporaryExclusion -Exclusion $exclusion -TimeoutSeconds 1 -Confirm:$false }
+                if ($Message) { { Exit-QuietDefenderTemporaryExclusion -Exclusion $exclusion -TimeoutSeconds $Timeout -Confirm:$false } | Should -Throw -ExpectedMessage $Message }
+                else { Exit-QuietDefenderTemporaryExclusion -Exclusion $exclusion -TimeoutSeconds $Timeout -Confirm:$false }
                 { $release.WaitOne(0) } | Should -Throw -Because 'the release event is disposed after being set'
                 $process.Id | Should -BeNullOrEmpty -Because 'the guardian process object is disposed'
                 Should -Invoke -ModuleName Fix-WindowsDefender Remove-MpPreference -Exactly -Times 0
@@ -457,12 +463,17 @@ Describe 'Invoke-QuietDefenderExclusionGuardian' -Skip:(!$IsWindows) {
         & $read 'defender-exclusion.released' | Should -BeExactly 'removed'
     }
 
-    It 'reports a failed exclusion and removes nothing' {
-        Mock -ModuleName Fix-WindowsDefender Add-MpPreference { throw 'FixtureAddFailed' }
+    It 'reports a failed exclusion and removes nothing: <Failure>' -ForEach @(
+        @{ Failure = 'FixtureAddFailed' }
+        # Only the exact 'ok' means excluded: a failure whose message reads OK is still a failure.
+        @{ Failure = 'OK' }
+    ) {
+        $script:failure = $Failure
+        Mock -ModuleName Fix-WindowsDefender Add-MpPreference { throw $script:failure }
         # Released in advance: a guardian that went on waiting would return and remove instead of hanging.
         [void]$release.Set()
         Invoke-QuietDefenderExclusionGuardian -Path $path -StaleRoot $runs -OwnerProcessId $PID -SignalDirectory $signals -EventName $name
-        & $read 'defender-exclusion.ready' | Should -BeExactly 'FixtureAddFailed'
+        & $read 'defender-exclusion.ready' | Should -BeExactly $Failure
         $ready.WaitOne(0) | Should -BeTrue
         & $read 'defender-exclusion.released' | Should -BeNullOrEmpty
         Should -Invoke -ModuleName Fix-WindowsDefender Remove-MpPreference -Exactly -Times 0 -ParameterFilter { ($ExclusionPath -join '|') -ceq $path }
@@ -493,6 +504,20 @@ Describe 'Defender host probes and handle release' {
 
     It 'tells whether the Windows process is elevated' -Skip:(!$IsWindows) {
         & $module { Test-QuietProcessElevated } | Should -BeOfType ([bool])
+    }
+
+    It 'waits for a process through a borrowed handle that leaves the process usable' -Skip:(!$IsWindows) {
+        $info = [Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($env:SystemRoot, 'System32', 'cmd.exe'), '/c exit 3')
+        $info.CreateNoWindow = $true; $info.UseShellExecute = $false
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            $wait = & $module { param($Process) New-QuietProcessWaitHandle -Process $Process } $process
+            $wait.WaitOne(60000) | Should -BeTrue -Because 'the handle is signaled when the process exits'
+            $wait.Dispose()
+            # An owning wait handle would have closed the process handle: the process object could no longer wait or read its exit code.
+            $process.WaitForExit(60000) | Should -BeTrue
+            $process.ExitCode | Should -Be 3
+        } finally { $process.Dispose() }
     }
 
     It 'releases every handle newest first even when one release fails' {

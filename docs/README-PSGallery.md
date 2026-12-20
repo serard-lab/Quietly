@@ -4,7 +4,7 @@ QuietCli is the product. Install its Core module as `Quietly`. Add `Quietly.Git`
 
 ## Runtime requirements and supported platforms
 
-Use PowerShell Core 7.6+ and install the native executables you plan to run. The distributed module runs without the .NET SDK. In the default `Auto` mode, a CLR 10 host uses the integrated .NET 10 engine and a CLR 11+ host uses the compatible .NET 11 engine. Explicit `Process` mode requires a .NET 11.0 runtime, `11.0.0` or any later 11.0 patch, for the PowerShell process architecture. See [engine hosting](README-hosting.md) for mode selection.
+Use PowerShell Core 7.7+ and install the native executables you plan to run. The distributed module runs without the .NET SDK. In the default `Auto` mode, a CLR 10 host uses the integrated .NET 10 engine and a CLR 11+ host uses the compatible .NET 11 engine. Explicit `Process` mode requires a .NET 11.0 runtime, `11.0.0` or any later 11.0 patch, for the PowerShell process architecture. See [engine hosting](README-hosting.md) for mode selection.
 
 | Platform | x64 | ARM64 |
 | --- | --- | --- |

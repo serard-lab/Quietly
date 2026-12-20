@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietRecallLargeTests {
     <#
     .SYNOPSIS
@@ -54,3 +55,4 @@ function Invoke-QuietRecallLargeTests {
     if($OnProgress){& $OnProgress 'Actual large recording replay ZIP64 and import passed' Passed 1 0}
     [pscustomobject]@{Project='Quietly';Passed=1;Failed=0;Cases=@(@{Name='Actual output above four GiB';State='Passed'});Evidence=$evidence}
 }
+Set-StrictMode -Version Latest

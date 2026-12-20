@@ -1,5 +1,5 @@
 #Objective: Presentation helpers shared by the run-profile tooling: compact durations, Unicode tables, counter tables and PowerShell literals.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Presentation helpers shared by the run-profile tooling: compact durations, Unicode tables, counter tables and PowerShell literals.
@@ -153,4 +153,5 @@ function ConvertTo-RunSingleQuoted {
     return "'" + [regex]::Replace($Value, "['‘’‚‛]", '$0$0') + "'"
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Format-RunDuration, Format-RunDataSize, Format-RunTable, Format-RunCounters, ConvertTo-RunSingleQuoted

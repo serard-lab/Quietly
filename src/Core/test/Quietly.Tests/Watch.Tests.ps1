@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietWatch {
     <#
     .SYNOPSIS
@@ -76,3 +77,4 @@ function Test-QuietWatch {
         Assert-QuietEqual $code WatchOnKeypressRequiresConsoleInput
     }
 }
+Set-StrictMode -Version Latest

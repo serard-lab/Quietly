@@ -94,7 +94,7 @@ creating or pushing a tag does not trigger the develop-branch publication workfl
 
 ## Prepare and validate without publication
 
-From a built checkout, PowerShell 7.6+:
+From a built checkout, PowerShell 7.7+:
 
 ```powershell
 $packages = Join-Path ([IO.Path]::GetTempPath()) 'quietcli-preview-42-1'

@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 function Read-QuietEnvText {
     <#
@@ -92,8 +94,8 @@ function ConvertFrom-QuietEnvLiteral {
     $quote=$value[0];$result=[Text.StringBuilder]::new()
     for($index=1;$index -lt $value.Length;$index++){
         $character=$value[$index]
-        # A backslash that ends the text has no next character: indexing past the end yields null, which is neither one.
-        if($quote -eq [char]34 -and $character -eq [char]92 -and $value[$index+1] -in @([char]34,[char]92)){
+        # A backslash that ends the text has no next character: strict mode refuses an index past the end, so it is bounded.
+        if($quote -eq [char]34 -and $character -eq [char]92 -and $index+1 -lt $value.Length -and $value[$index+1] -in @([char]34,[char]92)){
             [void]$result.Append($value[++$index]);continue
         }
         if($character -eq $quote){

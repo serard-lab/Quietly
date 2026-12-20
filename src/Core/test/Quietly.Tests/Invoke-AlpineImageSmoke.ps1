@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds the declared Alpine image and verifies stable PowerShell, native assets and the pinned SDK with a visible monitor.
@@ -18,6 +18,7 @@ Internal background entry point. Use the normal launcher for local visible monit
 [CmdletBinding()]
 param([string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../..'))),
     [ValidateSet('linux-musl-x64','linux-musl-arm64')][string]$RuntimeIdentifier='linux-musl-x64',[string]$RunDirectory,[switch]$Worker)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$Worker){
@@ -73,16 +74,21 @@ try{
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'image.json')) $receipt
     Assert-AlpineSmoke 'The builder returned a local image without publication' ($receipt.Image -cmatch '^(sha256:)?[a-f0-9]{64}$' -and !$receipt.Published)
     $state.Case='Run unchanged-default and explicit-root runtime controls';Write-WorkspaceJson $status $state
-    $runtime=& ([IO.Path]::Combine($WorkspaceRoot,'scripts/Invoke-ContainerRuntimeDiagnosis.ps1')) -Image $receipt.Image -ExpectedRuntimeIdentifier $RuntimeIdentifier -WorkspaceRoot $WorkspaceRoot -RunDirectory ([IO.Path]::Combine($RunDirectory,'runtime')) | Select-Object -Last 1
+    $locked=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'build/ci-images.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
+    $hosts=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'build/powershell-hosts.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
+    # The CLR major of the locked stable PowerShell, which the image ships self-contained.
+    $runtimeMajor=@($hosts.Hosts|Where-Object Channel -CEQ 'stable'|ForEach-Object {$_.RuntimeMajor}|Sort-Object -Unique)
+    Assert-AlpineSmoke 'The host lock names one CLR major for stable PowerShell' ($runtimeMajor.Count -eq 1)
+    $runtime=& ([IO.Path]::Combine($WorkspaceRoot,'scripts/Invoke-ContainerRuntimeDiagnosis.ps1')) -Image $receipt.Image -ExpectedRuntimeIdentifier $RuntimeIdentifier -ExpectedRuntimeMajor $runtimeMajor[0] -WorkspaceRoot $WorkspaceRoot -RunDirectory ([IO.Path]::Combine($RunDirectory,'runtime')) | Select-Object -Last 1
     $report=Get-Content -LiteralPath ([IO.Path]::Combine($runtime.RunDirectory,'summary.json')) -Raw -Encoding utf8|ConvertFrom-Json
     $diagnosis=$report.Diagnosis
     $default=@($report.Observations|Where-Object Name -eq Default)
     Assert-AlpineSmoke 'PowerShell starts with the unchanged image defaults' ($default.Count -eq 1 -and $default[0].Outcome -eq 'Success')
     $probe=$default[0].Probe
     $state.Platform=$probe.RuntimeIdentifier
-    $locked=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'build/ci-images.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
-    Assert-AlpineSmoke 'The installed PowerShell version matches the locked package' ($probe.PowerShellVersion -ceq ($locked.AlpinePowerShellPackage -replace '-r\d+$',''))
-    Assert-AlpineSmoke 'Stable PowerShell uses the locked Microsoft CLR 10' ($probe.FrameworkMajor -eq 10 -and $probe.RuntimeDirectory.StartsWith(('/opt/pwsh-runtime/shared/Microsoft.NETCore.App/'+$locked.AlpineRuntime+'/')))
+    $target=@($locked.Platforms|Where-Object Rid -CEQ $RuntimeIdentifier)
+    Assert-AlpineSmoke 'The installed PowerShell version matches the image lock' ($target.Count -eq 1 -and $probe.PowerShellVersion -ceq $target[0].PowerShell)
+    Assert-AlpineSmoke 'Stable PowerShell runs on its own self-contained CLR' ($probe.FrameworkMajor -eq $runtimeMajor[0] -and $probe.RuntimeDirectory.StartsWith('/opt/powershell/'))
     Assert-AlpineSmoke 'The actual portable musl RID matches the selected native target' ($probe.RuntimeIdentifier -ceq $RuntimeIdentifier)
     Assert-AlpineSmoke 'The expected musl SQLite asset actually loads' ($probe.Libc -ceq 'Musl' -and $probe.ExpectedNative.Outcome -ceq 'Success' -and $probe.ExpectedNative.HashMatches)
     Assert-AlpineSmoke 'No runtime-root bootstrap correction is needed' (!$diagnosis.BootstrapConfigurationProblem)

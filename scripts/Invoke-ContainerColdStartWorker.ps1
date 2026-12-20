@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Stages a baseline and a ReadyToRun candidate module into a private, networkless container and runs
@@ -46,6 +46,7 @@ Explicit selection overrides the checkout dotenv key; absent configuration uses 
     [switch]$SkipAaControl,
     [AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ContainerColdStartWorker')){return}

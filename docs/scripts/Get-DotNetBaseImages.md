@@ -28,7 +28,7 @@ written, and no layer is pulled.
 
 ## Findings
 
-- scripts/Get-DotNetBaseImages.ps1:16 guards the request. The library's fixed public
+- scripts/Get-DotNetBaseImages.ps1:17 guards the request. The library's fixed public
   endpoint and URL-encoded name filter avoid shell evaluation and arbitrary endpoint selection.
 - Tag metadata is discovery evidence. The lock updater independently fetches the registry
   index, verifies its byte digest and required platforms before pinning it.

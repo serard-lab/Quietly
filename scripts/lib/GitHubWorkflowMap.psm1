@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GitHubActionReferences.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkflowDocumentation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -147,7 +148,8 @@ function New-QuietGitHubWorkflowMap {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$OutputPath)
 
     $files = @(Get-QuietGitHubActionFiles -WorkspaceRoot $WorkspaceRoot)
-    if (!($files.RelativePath -like '.github/workflows/*')) { throw 'WorkflowMapNoWorkflows' }
+    # Strict mode refuses member enumeration on an empty list, which a checkout without workflows produces.
+    if (!(@($files | ForEach-Object { $_.RelativePath }) -like '.github/workflows/*')) { throw 'WorkflowMapNoWorkflows' }
     $preview = @{ Preview = [bool]$WhatIfPreference }
     if ($PSBoundParameters.ContainsKey('Confirm')) { $preview.ConfirmRestore = $PSBoundParameters['Confirm'] }
     $parser = Get-QuietWorkflowYamlParser @preview

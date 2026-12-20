@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates and registers a new QuietCli companion on a work branch.
@@ -30,5 +30,6 @@ param(
     [Parameter(Mandatory, ParameterSetName='Current')][switch]$NoGitBranch
 )
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-QuietCompanion.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewQuietCompanion @PSBoundParameters

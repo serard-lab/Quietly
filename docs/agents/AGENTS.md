@@ -9,7 +9,7 @@ This file is the whole production contract. It is not the QuietCli repository's 
 ## Rules
 
 1. Before executing, define the question, the business data required and the smallest useful delivery. Keep unknown measurements unknown.
-2. Use PowerShell Core 7.6+ with its normal profile and UTF-8 initialization. Import `QuietCli` once per process. Do not mix QuietCli releases or archived OPumper modules in the same process.
+2. Use PowerShell Core 7.7+ with its normal profile and UTF-8 initialization. Import `QuietCli` once per process. Do not mix QuietCli releases or archived OPumper modules in the same process.
 3. Read the executable's help or official format documentation before writing a parser. A handler listed in the inventory is not proof that a variant or platform is supported.
 4. Run native commands through `quiet` with a registered handler or an explicit `-Output`, `-StdOut`, `-StdErr` or `-Complete` callback. CI orchestration and read-only streaming monitors keep their host's documented exceptions.
 5. Set `-WorkingDirectory`. QuietCli options precede the executable; native arguments follow verbatim. Use `-FilePath` and `-ArgumentList` for exact argument vectors.

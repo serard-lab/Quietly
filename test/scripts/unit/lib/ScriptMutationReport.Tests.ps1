@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null = Import-QuietTestLibrary -Name 'ScriptMutationReport'
@@ -175,7 +176,7 @@ Describe 'Get-QuietScriptsMutationJournalOutcome' {
         ) -join "`n")
         $script:journalModules = @(
             [pscustomobject]@{ Name = 'Alpha'; Path = 'scripts/lib/Alpha.psm1'; Equivalents = [ordered]@{ 'scripts/lib/Alpha.psm1:Get-Alpha:2 -> 3' = 'proof'; 'scripts/lib/Alpha.psm1:Get-Alpha:12 -> 4' = 'proof' } }
-            [pscustomobject]@{ Name = 'Beta'; Path = 'scripts/lib/Beta.psm1' }
+            [pscustomobject]@{ Name = 'Beta'; Path = 'scripts/lib/Beta.psm1'; Equivalents = [ordered]@{} }
         )
         $script:record = {
             param([int]$Index, [string]$Verdict, [string]$File, [int]$Line, [string]$Description)

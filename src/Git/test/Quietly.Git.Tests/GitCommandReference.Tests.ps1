@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietGitCommandReference {
     <#
     .SYNOPSIS
@@ -145,3 +146,4 @@ function Test-QuietGitDocumentationExamples {
     Assert-QuietEqual $artifact.Bytes $payload.Length 'The reference projects the exact fixture byte count'
     Assert-QuietEqual $artifact.SHA256 ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($payload))) 'The artifact hash is independently calculated'
 }
+Set-StrictMode -Version Latest

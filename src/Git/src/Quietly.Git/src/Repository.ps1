@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Read-QuietGitReferences {
     <#
 .SYNOPSIS
@@ -62,7 +63,7 @@ Parses ls-tree with NUL paths, with awkward-path and explicit-format preservatio
     Native globals.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if('--format' -cin $flags){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('ls-tree')+@($Request.Arguments)) 'ls-tree' -Delimiter $(if('-z' -cin $flags){[byte]0}else{[byte]10})}
     $arguments=Get-QuietGitArguments $Binding @('--name-only','--name-status','--long','-l','-z')
     $data=@{Command='ls-tree';GitVersion=$Runtime.State.DetectedVersion;Entries=[Collections.Generic.List[object]]::new();Scope=@{PathRepresentation='NUL-delimited UTF-8 or explicit raw bytes';Requested=$Request.Original}}
@@ -122,3 +123,4 @@ Distinguishes list and mutation using the bound first subcommand.
     $after=Read-QuietGitWorktrees $Runtime $Prefix -Role Observation
     return @{Command='worktree';Subcommand=$sub;ExitCode=$native.Execution.Native.ExitCode;Before=$before.Data.Worktrees;After=$after.Data.Worktrees;Observation='Independent non-atomic local worktree observations.'}
 }
+Set-StrictMode -Version Latest

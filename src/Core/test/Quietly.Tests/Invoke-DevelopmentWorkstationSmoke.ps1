@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs read-only Windows checks and disposable Linux workstation installations with a visible monitor.
@@ -13,6 +13,7 @@ Internal background worker; use the ordinary entry point to retain the visible m
 #>
 [CmdletBinding()]
 param([string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../..'))),[string]$RunDirectory,[ValidateSet('Windows','Debian','Ubuntu','Alpine','Fedora')][string[]]$Targets=@('Windows','Debian','Ubuntu','Alpine','Fedora'),[switch]$Worker)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$Worker){

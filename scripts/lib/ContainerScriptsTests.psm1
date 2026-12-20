@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsWorker.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -203,8 +204,11 @@ function Read-QuietContainerScriptsTestsReport {
     param([Parameter(Mandatory)][string]$Path)
     if(!(Test-Path -LiteralPath $Path -PathType Leaf)){return [pscustomobject]@{State='Crash';Error='ContainerScriptsTestsReportMissing';Passed=$null;Failed=$null;Skipped=$null;Partial=$null;Seed=$null;Coverage=$null}}
     $report=Get-Content -LiteralPath $Path -Raw -Encoding utf8|ConvertFrom-Json
-    $coverage=if($report.Coverage){[pscustomobject]@{Percent=$report.Coverage.Percent;Target=$report.Coverage.Target;Met=$report.Coverage.Met}}
-    [pscustomobject]@{State=[string]$report.State;Error=$null;Passed=$report.Passed;Failed=$report.Failed;Skipped=$report.Skipped;Partial=$report.Partial;Seed=$report.Seed;Coverage=$coverage}
+    # A report may omit any field: strict mode refuses an absent member, so fields are read by name.
+    $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $measured=& $field $report 'Coverage'
+    $coverage=if($measured){[pscustomobject]@{Percent=(& $field $measured 'Percent');Target=(& $field $measured 'Target');Met=(& $field $measured 'Met')}}
+    [pscustomobject]@{State=[string](& $field $report 'State');Error=$null;Passed=(& $field $report 'Passed');Failed=(& $field $report 'Failed');Skipped=(& $field $report 'Skipped');Partial=(& $field $report 'Partial');Seed=(& $field $report 'Seed');Coverage=$coverage}
 }
 
 function Test-QuietContainerScriptsTestsStatusDue {
@@ -303,10 +307,11 @@ function Invoke-QuietContainerScriptsTests {
         if($read.Outcome -ne 'Success'){return}
         # The status is printed on one line, the last one: a warning of the engine may come before it. A status the
         # guest is rewriting reads as damaged JSON, an empty one as nothing: the next line reads it again.
-        $text=[string]@($read.Lines)[-1]
+        # Under strict mode an empty read has no last line to index, and a field the guest has not written yet is no member.
+        $text=[string]($read.Lines|Select-Object -Last 1)
         if(!($text|Test-Json -ErrorAction Ignore)){return}
         $guestStatus=$text|ConvertFrom-Json
-        foreach($field in 'Passed','Failed','Expected','ExpectedPartial','Case','Counters'){$status[$field]=$guestStatus.$field}
+        foreach($field in 'Passed','Failed','Expected','ExpectedPartial','Case','Counters'){$status[$field]=$guestStatus.PSObject.Properties[$field]?.Value}
         Write-WorkspaceJson $statusPath $status
     }
     $step={param([string]$Name,[string[]]$Arguments,[int]$Timeout,[switch]$Stream,[scriptblock]$OnLine)

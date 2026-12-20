@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietGitGrepMode {
     <#
     .SYNOPSIS
@@ -123,3 +124,4 @@ function Get-QuietGitPathQueryCases {
     }.GetNewClosure()
     return $cases
 }
+Set-StrictMode -Version Latest

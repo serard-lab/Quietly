@@ -64,11 +64,11 @@ Error codes:
 
 ## Critical findings review
 
-- The distribution name rule ([Podman.psm1:16](../../../scripts/lib/Podman.psm1#L16)) mirrors Podman's WSL provider. It is not read from Podman, so a creation checks that the distribution is registered.
+- The distribution name rule ([Podman.psm1:17](../../../scripts/lib/Podman.psm1#L17)) mirrors Podman's WSL provider. It is not read from Podman, so a creation checks that the distribution is registered.
 - `Get-QuietPodmanMachineCompletion` runs `podman machine list` on each Tab and swallows every failure, so completion never breaks.
 - Preference variables do not cross module boundaries: `Invoke-QuietScriptSetPodmanMachine` passes `-WhatIf` and `-Confirm` on to `Invoke-QuietScriptSetWslConfiguration` explicitly, and each lifecycle orchestration holds its own guard, so that the `ScriptShouldProcess` check sees it.
-- A machine is found by its exact name ([:93](../../../scripts/lib/Podman.psm1#L93)). Podman itself may treat names in another case as equal.
-- Switch-Podman.ps1 validates `.container.local.yaml` before calling Podman ([:461](../../../scripts/lib/Podman.psm1#L461)), so an invalid file is never rewritten. It does not re-read the file it wrote; the text is valid by construction for a plain `machine:` line.
+- A machine is found by its exact name ([:94](../../../scripts/lib/Podman.psm1#L94)). Podman itself may treat names in another case as equal.
+- Switch-Podman.ps1 validates `.container.local.yaml` before calling Podman ([:462](../../../scripts/lib/Podman.psm1#L462)), so an invalid file is never rewritten. It does not re-read the file it wrote; the text is valid by construction for a plain `machine:` line.
 - Under `-WhatIf`, reading an existing stopped machine starts its distribution, then terminates it.
 - The orchestration is tested with doubles only; no automated test drives a real Podman.
 

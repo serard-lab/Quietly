@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-QuietGitQueryCases {
     <#
     .SYNOPSIS
@@ -87,3 +88,4 @@ function Get-QuietGitQueryCases {
     }.GetNewClosure()
     return $cases
 }
+Set-StrictMode -Version Latest

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null = Import-QuietTestLibrary -Name New-QuietCompanion
@@ -130,6 +131,8 @@ Describe 'Companion generation in process' {
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'notes.txt')) 'not copied'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, 'LICENSE')) 'MIT fixture'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, 'build', 'companions.yaml')) "schema: 1`ncompanions:`n  Core:`n    requires: []`nsuites:`n  Core:`n    core_evidence: true`n"
+            # A version no real lock holds, so the generated requirement can only come from this file.
+            $null = New-QuietTestFile ([IO.Path]::Combine($root, 'build', 'powershell-hosts.lock.json')) '{"SchemaVersion":1,"StableVersion":"8.1.3"}'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, '.github', 'pull_request_template.md')) '# Template'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, 'Quietly.slnx')) '<Solution />'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, 'CREDITS.md')) '# Credits'
@@ -170,8 +173,16 @@ Describe 'Companion generation in process' {
         $manifest.PrivateData.QuietCli.BuildProjects[0].Project | Should -BeExactly 'engine/QuietCli.Packer.Parser.csproj'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'engine', 'Parser.cs')) | Should -Match 'namespace QuietCli\.Packer;'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'LICENSE')) | Should -BeExactly 'MIT fixture'
-        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'Quietly.Packer.psm1')) | Should -BeExactly "#requires -Version 7.6`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()`n"
+        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'Quietly.Packer.psm1')) | Should -BeExactly "#requires -Version 8.1`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()`n"
+        $manifest.PowerShellVersion | Should -BeExactly '8.1'
+        (Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($stage, 'src/Packer/test/Quietly.Packer.Tests/Quietly.Packer.Tests.psd1'))).PowerShellVersion | Should -BeExactly '8.1'
         $runner = [IO.File]::ReadAllText([IO.Path]::Combine($stage, 'src/Packer/test/Quietly.Packer.Tests/Quietly.Packer.Tests.psm1'))
+        $runner.StartsWith("#requires -Version 8.1`nSet-StrictMode -Version Latest`nfunction Invoke-QuietPackerTests") | Should -BeTrue
+        # Every generated source passes the strictness check against the fixture lock.
+        foreach ($source in Get-ChildItem -LiteralPath $stage -Recurse -File -Include '*.ps1', '*.psm1') {
+            $text = [IO.File]::ReadAllText($source.FullName)
+            @(& $script:companion { param($Text) Get-QuietPowerShellSourceStrictness -Text $Text -LatestVersion ([version]'8.1.3') } $text) | Should -BeNullOrEmpty -Because $source.Name
+        }
         $runner | Should -Match 'function Invoke-QuietPackerTests'
         $runner | Should -Not -Match '__[A-Z_]+__'
         $runner.EndsWith("'Invoke-QuietPackerTests'`n") | Should -BeTrue

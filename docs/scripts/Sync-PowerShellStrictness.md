@@ -1,0 +1,63 @@
+# Sync-PowerShellStrictness.ps1
+
+<!-- script-source:begin -->
+Source file: [`Sync-PowerShellStrictness.ps1`](../../scripts/Sync-PowerShellStrictness.ps1)
+<!-- script-source:end -->
+
+## Purpose and usage
+
+```powershell
+pwsh -NoProfile -File scripts/Sync-PowerShellStrictness.ps1                 # gate: reports, never writes
+pwsh -NoProfile -File scripts/Sync-PowerShellStrictness.ps1 -Apply -WhatIf  # preview every write
+pwsh -NoProfile -File scripts/Sync-PowerShellStrictness.ps1 -Apply          # rewrite the sources
+```
+
+Rewrites every `.ps1` and `.psm1` file that [Test-PowerShellStrictness.ps1](Test-PowerShellStrictness.md)
+rejects, using [PowerShellStrictness.psm1](lib/PowerShellStrictness.md):
+
+- a missing `#requires -Version` becomes the first line (after a `#!` line); an older one is raised to the
+  `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, or to 7.6 for
+  `scripts/Initialize-PowerShellHost.ps1`;
+- `Set-StrictMode -Version Latest` goes on its own line before the first top-level statement that is not a
+  function definition, with its indentation; a canonical declaration that came later, alone on its line, is removed.
+
+Without `-Apply` it writes nothing and fails with `PowerShellStrictnessNonCompliant: <path>; ...` when a source
+would change. `-Exclude` takes workspace-relative paths, with forward slashes, that are never rewritten; an
+unknown path fails with `PowerShellStrictnessExcludeUnknown`. The result is
+`{Check, Files, Updated, Pending, Excluded, Remaining, State}`; `Remaining` lists what no rewrite fixes.
+
+## Dependencies and effects
+
+Imports only its library. Writes only the rewritten sources, each after `ShouldProcess`, keeping their byte order
+mark and their line breaks. Never rewritten: a link, a source over 8 MiB, one that is not UTF-8 or does not parse,
+a requirement newer than the lock, an older one whose number is quoted or followed by a semicolon, and any other
+`Set-StrictMode` command. No process, no network.
+
+## Critical review
+
+- Adding strict mode changes behaviour: an unset variable, a missing property or an index out of range then
+  throws. The rewrite is syntactic; only the test suites of the touched code prove the result.
+- A rewritten file loses its hash-bound read-only exception in `build/script-shouldprocess.json` until the
+  exception is reviewed again.
+- Every edit falls on a statement boundary or inside the `#requires` comment, so a source that parsed still
+  parses; the unit tests check that a rewritten source passes the check and that a second pass changes nothing.
+
+## Verdict
+
+Mechanical and previewable. Run the affected suites after `-Apply`.
+
+<!-- script-contract:begin -->
+## Execution contract
+
+Purpose: Rewrites every PowerShell script and module so that it requires the latest stable PowerShell and sets strict mode first.
+
+Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
+
+See [the complete review](preview-support.md) for orchestration guards, delegated effects and static-analysis limits.
+<!-- script-contract:end -->
+
+<!-- credits:begin -->
+## Credits
+
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+<!-- credits:end -->

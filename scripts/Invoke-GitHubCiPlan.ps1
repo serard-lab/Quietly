@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Passes the immutable workflow revision, the raw pull request body and its draft state to the selective CI planner.
@@ -7,6 +7,7 @@ Requested companion suites for manual dispatch.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$Suite)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PSCmdlet.ShouldProcess($env:GITHUB_SHA,'Generate GitHub CI plan outputs')){return}
 $root=Split-Path $PSScriptRoot -Parent

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietConfigurationDeliveryTests {
     <#
     .SYNOPSIS
@@ -177,3 +178,4 @@ function Invoke-QuietConfigurationDeliveryTests {
         $env:QUIETCLI_CONFIG_DIRECTORY=$initialConfigDirectory
     }
 }
+Set-StrictMode -Version Latest

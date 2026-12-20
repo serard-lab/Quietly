@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The package-name entry point: the name alone by default, the identity with -AsObject, a refusal when -RequireManifest
 # finds no manifest, and never any module code executed or imported. ModulePackage.Tests.ps1 covers the manifest rules.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Get-ModulePackageName.ps1')

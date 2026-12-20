@@ -27,7 +27,7 @@ Reads lock/source files, returns deterministic Markdown including a Mermaid life
 
 ## Critical review and verdict
 
-Source: [ResourceDocumentation.psm1:12](../../../scripts/lib/ResourceDocumentation.psm1#L12). Reference extraction is textual; dynamic whole-module copy edges are explicitly declared. It is not exhaustive data-flow analysis or resource-readiness proof.
+Source: [ResourceDocumentation.psm1:13](../../../scripts/lib/ResourceDocumentation.psm1#L13). Reference extraction is textual; dynamic whole-module copy edges are explicitly declared. It is not exhaustive data-flow analysis or resource-readiness proof.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 

@@ -12,7 +12,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 | Axis | Supported |
 | --- | --- |
 | operating system and architecture | Windows x64 and ARM64; Linux glibc x64 and ARM64; Linux musl x64 and ARM64 |
-| PowerShell | 7.6 or later |
+| PowerShell | 7.7 or later |
 | CLR | 10 with the `net10.0` build; 11 or later with the `net11.0` build |
 | CI images | Debian and Alpine bases |
 
@@ -61,4 +61,4 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 
 ## Claims
 
-Name the platform in every claim: "passes on Windows x64, CLR 10, PowerShell 7.6". Do not write "works on Linux" from a Debian run.
+Name the platform in every claim: "passes on Windows x64, CLR 11, PowerShell 7.7". Do not write "works on Linux" from a Debian run.

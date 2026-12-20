@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietPullRequestTool {
@@ -46,7 +48,7 @@ function Send-QuietPullRequestUpdate {
     if($url -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z'){
         Write-Host 'PR update skipped: selected remote is not github.com.';return
     }
-    $repository=$Matches.repo
+    $repository=$Matches['repo']
     $items=@((Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','list','--repo',$repository,'--head',$Branch,'--state','open','--limit','2','--json','number,headRefName'))|ConvertFrom-Json)
     if(!$items.Count){Write-Host 'PR update skipped: no open PR exists for this branch.';return}
     if($items.Count -ne 1){throw 'PullRequestUpdateAmbiguous'}

@@ -39,7 +39,7 @@ The allowlist also retains bounded Gallery installation diagnostics; credentials
 
 Findings:
 
-- **Design smell**: a malformed suite JSON is caught with `$null = $_.Exception.Message` followed by `Write-Verbose` (`scripts/Export-CiFailureDiagnostics.ps1:58`). The text is then kept as redacted diagnostic text, which is the intended fallback, but the duplicated read of the message adds nothing.
+- **Design smell**: a malformed suite JSON is caught with `$null = $_.Exception.Message` followed by `Write-Verbose` (`scripts/Export-CiFailureDiagnostics.ps1:59`). The text is then kept as redacted diagnostic text, which is the intended fallback, but the duplicated read of the message adds nothing.
 - **Coverage gap**: the 64-file limit and the reparse-point exclusions are not exercised; creating links needs privileges that the test runner does not assume.
 - **Scope**: redaction covers known patterns and the credential values present in the environment. An unknown secret in an unrecognized format is not detected.
 

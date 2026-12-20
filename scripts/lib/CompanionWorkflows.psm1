@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -19,7 +20,8 @@ function Get-QuietCompanionProfiles {
         return # Isolated legacy manifest fixtures do not declare CI profiles.
     }
     $configuration=Read-QuietCiCompanions $WorkspaceRoot
-    foreach($group in @($modules.SolutionGroup|Sort-Object -Unique)){
+    # Strict mode refuses member enumeration on an empty list, so each module gives its own group.
+    foreach($group in @($modules|ForEach-Object {$_.SolutionGroup}|Sort-Object -Unique)){
         $members=@($modules|Where-Object SolutionGroup -CEQ $group)
         $declaration=$configuration.Companions[$group]
         if($null -eq $declaration){throw ('CompanionCiProfileMissing: '+$group)}

@@ -1,5 +1,5 @@
 #Objective: Seeded, reproducible generators for property and fuzz tests (no global randomness).
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Get-QuietTestSeed {
     <#
@@ -145,4 +145,5 @@ function New-QuietRandomDag {
     return ,$nodes.ToArray()
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietTestSeed,New-QuietRandom,Get-QuietRandomItem,Get-QuietRandomSubset,Get-QuietShuffle,New-QuietRandomString,New-QuietFuzzPath,New-QuietRandomSha256,New-QuietRandomDag

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function ConvertFrom-QuietVagrantMachineReadableLine {
     <#
     .SYNOPSIS
@@ -192,3 +193,4 @@ function New-QuietVagrantMachineReadablePlan {
     }.GetNewClosure()
     return @{ Arguments = $arguments; Options = $forward; Finish = $finish }
 }
+Set-StrictMode -Version Latest

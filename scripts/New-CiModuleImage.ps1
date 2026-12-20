@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds a Core-consumer module's own derived Podman image, from the module's own Containerfile and locks.
@@ -32,6 +32,7 @@ Verified preceding image plan when composing declared companion layers; omitted 
 Already prepared image matching ParentPlan; required with ParentPlan for a real build.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([Parameter(Mandatory)][ValidatePattern('\A[A-Z][A-Za-z0-9]*\z')][string]$Module,[Parameter(Mandatory)][ValidateSet('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string]$RuntimeIdentifier,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$RegistryCache,[switch]$PublishCache,[switch]$PlanOnly,[AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime,$ParentPlan,[string]$ParentImage)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop

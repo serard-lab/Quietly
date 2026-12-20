@@ -1,5 +1,5 @@
 # Objectif : Observer le rejet ou la validation d’un paquet synthétique sans exposer de résultat QuietCli complet.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Executes the package verifier in isolation and returns its bounded decision as JSON.
@@ -15,6 +15,7 @@ Requested test quota.
 Requested test quota.
 #>
 [CmdletBinding()]param([string]$WorkspaceRoot,[string]$PackageDirectory,[string]$ExtractionDirectory,[int]$MaxFiles=10000,[long]$MaxTotalBytes=536870912)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 try{
     $result=& ([IO.Path]::Combine($WorkspaceRoot,'scripts/Test-WorkspacePackage.ps1')) -PackageDirectory $PackageDirectory -ExtractionDirectory $ExtractionDirectory -MaxFiles $MaxFiles -MaxTotalBytes $MaxTotalBytes

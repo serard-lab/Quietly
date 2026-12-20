@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Commits the monorepo once and optionally pushes and follows its existing pull request.
@@ -119,5 +119,6 @@ param(
     [string]$MaxChangedFileSize = '500KB',
     [switch]$NoCommitFileSnifferWarning
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Commit-Workspace.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptCommitWorkspace @PSBoundParameters

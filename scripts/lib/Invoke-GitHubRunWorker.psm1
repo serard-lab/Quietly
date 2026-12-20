@@ -1,6 +1,7 @@
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptInvokeGitHubRunWorker {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Read-only GitHub polling worker, with durable success/failure/cancellation/timeout reports.

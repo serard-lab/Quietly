@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Merges a checked workspace pull request and deletes its source branch by default.
@@ -21,6 +21,7 @@ param(
     [ValidatePattern('\A[a-f0-9]{40}\z')][string]$ExpectedHead,
     [switch]$NoBranchDelete
 )
+Set-StrictMode -Version Latest
 $branchAction=if($NoBranchDelete){'preserve the source branch'}else{'delete the source branch'}
 if(!$PSCmdlet.ShouldProcess("workspace pull request #$PullRequest via $Remote","Squash and merge after verifying the rebase, then $branchAction")){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop

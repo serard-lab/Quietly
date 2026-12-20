@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Runs the real entry point in a child pwsh against a fixture checkout, offline: releases come from a catalog.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Update-GitHubActions.ps1')

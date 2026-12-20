@@ -27,7 +27,7 @@ Existing destination files are always preserved, including repository-specific i
 
 ## Findings
 
-- scripts/Import-DotNetTooling.ps1:39 guards every initial copy.
+- scripts/Import-DotNetTooling.ps1:40 guards every initial copy.
 - This is an initial importer, not an update synchronizer: maintained copies are never
   overwritten. CI process/environment integration and mirrored critical reviews are maintained here.
 - `test/scripts/integration/entrypoints/Import-DotNetTooling.Tests.ps1` exercises preview, inventory

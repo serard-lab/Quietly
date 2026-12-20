@@ -31,7 +31,7 @@ those effects. Container resolution follows RAC-ENV-001 and starts no daemon.
 
 ## Findings
 
-- The wrapper guard at scripts/Install-DotNet.ps1:49 protects orchestration; the library
+- The wrapper guard at scripts/Install-DotNet.ps1:50 protects orchestration; the library
   independently guards direct function use. Nested confirmation is suppressed only after approval.
 - scripts/lib/DotNetProvisioning.psm1:325 checks actual archive SHA-512 before extraction.
   Offline fixtures exercise this boundary; real SDK installation and native pulls remain unqualified.

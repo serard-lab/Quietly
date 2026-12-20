@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Restarts an existing Podman machine, which applies a changed WSL configuration.
@@ -25,6 +25,7 @@ param(
     [string]$WorkspaceRoot,
     [string]$Podman
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Podman.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptRestartPodmanMachine @PSBoundParameters

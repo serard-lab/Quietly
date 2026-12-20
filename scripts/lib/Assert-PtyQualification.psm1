@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Assert-PtyQualification {
     <#
     .SYNOPSIS
@@ -15,4 +16,5 @@ function Assert-PtyQualification {
     }
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Assert-PtyQualification'

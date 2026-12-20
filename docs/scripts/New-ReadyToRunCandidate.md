@@ -22,7 +22,7 @@ Requires the pinned SDK/runtime packs and an already-built baseline. Copies Core
 
 ## Critical review
 
-- `scripts/New-ReadyToRunCandidate.ps1:45` rejects existing destinations and workspace overlap rather than recursively deleting arbitrary paths. Choose a fresh owned destination for each attempt.
+- `scripts/New-ReadyToRunCandidate.ps1:46` rejects existing destinations and workspace overlap rather than recursively deleting arbitrary paths. Choose a fresh owned destination for each attempt.
 - Each RID-specific receipt records the architecture and verified ReadyToRun format. The hosted footprint measures the selected engine; whole-package footprint includes unused binaries.
 - The workflow builds an IL baseline first and supplies a fresh RUNNER_TEMP directory.
 - Compilation and architecture checks do not establish a speedup. The A/A noise floor and A/B results remain informational on shared runners.

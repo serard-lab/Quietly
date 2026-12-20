@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Prepares and transfers the verified Linux CI images for one native target.
@@ -45,6 +45,7 @@ param(
     [Parameter(ParameterSetName='Reuse')][string]$RestoredCacheKey,
     [Parameter(Mandatory,ParameterSetName='Reuse')][ValidateScript({$_.IsPresent})][switch]$ReuseArchive
 )
+Set-StrictMode -Version Latest
 if(!$CacheKey){
     $action=if($ReuseArchive){'Verify and bind the cached CI image archive'}else{'Prepare and archive verified CI images'}
     if(!$PSCmdlet.ShouldProcess($OutputDirectory,$action)){return}
@@ -93,9 +94,11 @@ if($TransferRegistryReferences -and !$RenewCache){
 if(!$selection -or !$selection.CacheHit){
     $selection=Invoke-QuietCiSuiteImages -WorkspaceRoot $root -Configuration $configuration -Suite $Suite -RuntimeIdentifier $RuntimeIdentifier -ContainerRuntime docker -RegistryCache:(!$RenewCache) -PublishCache:$PublishCache -Confirm:$false
 }
+# Strict mode refuses member enumeration on an empty list: the receipts are read chain by chain.
+$receipts=@($selection.Chains|ForEach-Object {$_.Receipt})
 if($TransferRegistryReferences -and $selection.CacheHit){
     $digests=[ordered]@{}
-    foreach($receipt in $selection.Chains.Receipt){
+    foreach($receipt in $receipts){
         if($receipt.Fingerprint -cnotmatch '\A[a-f0-9]{64}\z' -or $receipt.RegistryDigest -cnotmatch '\Asha256:[a-f0-9]{64}\z'){throw 'CiImageRegistryHandoffInvalid'}
         $digests.Add($receipt.Fingerprint,$receipt.RegistryDigest)
     }
@@ -103,6 +106,6 @@ if($TransferRegistryReferences -and $selection.CacheHit){
         SchemaVersion=1;Revision=$Revision;RunId=$RunId;RuntimeIdentifier=$RuntimeIdentifier;RegistryDigests=$digests
     }
 }else{
-    Export-QuietCiImageBundle -WorkspaceRoot $root -RuntimeIdentifier $RuntimeIdentifier -Directory $directory -Revision $Revision -RunId $RunId -Receipts @($selection.Chains.Receipt)
+    Export-QuietCiImageBundle -WorkspaceRoot $root -RuntimeIdentifier $RuntimeIdentifier -Directory $directory -Revision $Revision -RunId $RunId -Receipts $receipts
 }
 if($PassThru){return [pscustomobject]@{CacheHit=$selection.CacheHit}}

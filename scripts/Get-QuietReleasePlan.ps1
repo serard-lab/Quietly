@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Validates a module-specific publication tag and optionally writes bounded GitHub job outputs.
@@ -15,5 +15,6 @@ Exact workflow commit required with ReadBatch. WhatIf makes no Git or remote pro
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$Tag,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$OutputPath,[switch]$ReadBatch,[string]$Revision)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Get-QuietReleasePlan.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptGetQuietReleasePlan @PSBoundParameters

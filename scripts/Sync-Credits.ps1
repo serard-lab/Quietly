@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds the root CREDITS.md file by aggregating every business module's LICENSE_CREDITS.md.
@@ -37,5 +37,6 @@ param(
     [string]$CreditsPath = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'CREDITS.md')),
     [switch]$Apply
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-Credits.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSyncCredits @PSBoundParameters

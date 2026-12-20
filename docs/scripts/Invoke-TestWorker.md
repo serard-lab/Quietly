@@ -41,7 +41,7 @@ DotNet delegates to its selected readiness/provisioning/layout/locks scope witho
 
 Uses Common, WorkspaceProjects, TestConfiguration, the owning test modules and shared scheduling helpers. It can initialize private test configuration, import product modules as subjects, start owned children and mutate temporary fixtures through tests. It prefers a matching already-installed private SDK and restores process PATH/DOTNET_ROOT afterward. WhatIf returns before execution effects.
 
-`scripts/Invoke-TestWorker.ps1:67` saves initial source identity; finalization verifies source drift and actual engine RID, saves summary/status even on failure, and stops the engine for product scopes. Failed Core assertions remain the primary diagnostic before integration evidence is asserted. GitHub prints classified case names/states and actual cumulative counters. Reports include source identities, runtime/architecture and explicit exclusions; a terminal Success alone does not imply complete qualification. Cleanup exceptions from Stop-QuietEngine are currently swallowed, a remaining diagnostic limitation.
+`scripts/Invoke-TestWorker.ps1:68` saves initial source identity; finalization verifies source drift and actual engine RID, saves summary/status even on failure, and stops the engine for product scopes. Failed Core assertions remain the primary diagnostic before integration evidence is asserted. GitHub prints classified case names/states and actual cumulative counters. Reports include source identities, runtime/architecture and explicit exclusions; a terminal Success alone does not imply complete qualification. Cleanup exceptions from Stop-QuietEngine are currently swallowed, a remaining diagnostic limitation.
 
 
 

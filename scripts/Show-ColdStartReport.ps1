@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Renders an existing Measure-ColdStart.ps1 / Invoke-ColdStartGate.ps1 JSON report as console tables.
@@ -31,5 +31,6 @@ param(
     [string]$ArtifactsDirectory = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'artifacts/coldstart')),
     [ValidateNotNullOrEmpty()][string]$Pattern = 'ab-*.json'
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Show-ColdStartReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptShowColdStartReport @PSBoundParameters

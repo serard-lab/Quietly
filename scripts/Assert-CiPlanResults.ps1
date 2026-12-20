@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks workflow results against the selected plan and saves a scoped receipt.
@@ -9,6 +9,7 @@ Owned receipt directory.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$NeedsJson,[string]$OutputDirectory='./artifacts/ci-plan-results')
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($OutputDirectory,'Validate and save selected CI results')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiPlanResults.psm1')) -DisableNameChecking -ErrorAction Stop

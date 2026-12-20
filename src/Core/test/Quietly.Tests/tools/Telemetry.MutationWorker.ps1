@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks observable PowerShell telemetry contracts against one owned source-mutant module.
@@ -10,6 +10,7 @@ Independent native producer assembly.
 Private SQLite file for this baseline or mutant.
 #>
 [CmdletBinding()]param([Parameter(Mandatory)][string]$ModulePath,[Parameter(Mandatory)][string]$Fixture,[Parameter(Mandatory)][string]$DatabasePath)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'../../../../../scripts/lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
 Initialize-QuietTestConfiguration -DatabasePath $DatabasePath -Hosting InProcess

@@ -26,7 +26,7 @@ See the [historical RTK comparison and measurements](https://github.com/FrenchEx
 
 ## Requirements and installation
 
-- **PowerShell Core 7.6+**, as declared by the module manifest; Windows PowerShell 5.1 is not supported.
+- **PowerShell Core 7.7+**, as declared by the module manifest; Windows PowerShell 5.1 is not supported.
 - Development identity: **0.2.0-preview** (`ModuleVersion = 0.2.0`, prerelease label `preview`).
 - Distribution targets: Windows and Linux glibc/musl, each x64 and ARM64. A target is not a qualification claim.
 - Default `Auto` hosting selects integrated `net10.0` on a .NET 10 PowerShell CLR, or `net11.0` on CLR 11+.
@@ -43,7 +43,7 @@ From the repository root, build missing or stale binaries using the actual works
 ```
 
 This workspace script also builds test and Git companion projects; using Core does not require importing those modules.
-Then start a fresh PowerShell 7.6+ process before importing rebuilt assemblies. Import itself does not compile C#.
+Then start a fresh PowerShell 7.7+ process before importing rebuilt assemblies. Import itself does not compile C#.
 <!-- TODO Jean: Provide a documented Core-only build entry point; the current workspace build includes companion projects. -->
 
 ### From PowerShell Gallery, when this preview is published

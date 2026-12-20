@@ -18,6 +18,10 @@ on:
       - 'src/Core/src/Quietly/resources/**'
       - '.github/actions/**'
       - 'build/script-shouldprocess.json'
+      # PowerShellStrictness reads every PowerShell source of the tree against the stable version of this lock.
+      - '**.ps1'
+      - '**.psm1'
+      - 'build/powershell-hosts.lock.json'
       - 'test/scripts/**'
       - 'AGENTS.md'
       - '.agents/**'

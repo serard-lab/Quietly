@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Installs and checks a complete QuietCli development workstation for the detected host.
 .DESCRIPTION
-Uses the independent CI process helper, not QuietCli. Install PowerShell 7.6+ first using
+Uses the independent CI process helper, not QuietCli. Install PowerShell 7.7+ first using
 README-development-workstation.md. CheckOnly and WhatIf are offline read-only modes.
 The returned report distinguishes Ready, NeedsInstallation, RestartRequired and Failed.
 Failed provisioning throws after emitting its report. A reboot is never initiated automatically.
@@ -49,6 +49,7 @@ param(
     [switch]$CheckOnly,
     [string]$ExtensionManifest=([IO.Path]::Combine($WorkspaceRoot,'build/vscode-extensions.json'))
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DevelopmentWorkstation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/EditorExtensions.psm1')) -DisableNameChecking -ErrorAction Stop

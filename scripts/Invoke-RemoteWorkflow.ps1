@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Explicit GitHub Actions dispatch or status through the locally configured gh CLI.
@@ -14,6 +14,7 @@ Lists recent runs instead of dispatching.
 QuietCli2 root.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([Parameter(Mandatory)][ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$Repository,[string]$Workflow='ci.yml',[string]$Ref,[switch]$Status,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-RemoteWorkflow')){return}
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if($Status){Invoke-WorkspaceNative gh @('run','list','--repo',$Repository,'--workflow',$Workflow,'--limit','10') $WorkspaceRoot}

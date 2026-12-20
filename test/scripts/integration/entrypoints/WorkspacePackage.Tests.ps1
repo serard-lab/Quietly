@@ -1,8 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
 # Workspace packaging end to end, on the built checkout: New-WorkspacePackage.ps1 records the source evidence of every
 # catalogued project, and Verify-Distribution.ps1 imports only the extracted business modules, in a fresh pwsh, outside
 # the checkout. Test-WorkspacePackage.Tests.ps1 covers the verification rules on synthetic packages.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'Common'

@@ -49,11 +49,11 @@ minimums, GUIDs and other metadata. Git and PowerShell Gallery are outside this 
 
 ## Findings
 
-- The [manifest planning and approval](../../scripts/lib/ModuleVersion.psm1#L142)
+- The [manifest planning and approval](../../scripts/lib/ModuleVersion.psm1#L143)
   run before filesystem writes. Invalid versions and selectors stop the batch.
-- The [preview calculation](../../scripts/lib/ModuleVersion.psm1#L20) uses the current
+- The [preview calculation](../../scripts/lib/ModuleVersion.psm1#L21) uses the current
   source label. It does not reserve a release identity or check existing tags.
-- The [file replacement logic](../../scripts/lib/ModuleVersion.psm1#L63) stages all
+- The [file replacement logic](../../scripts/lib/ModuleVersion.psm1#L64) stages all
   updates before replacing individual manifests and attempts rollback if a later
   replacement fails. An interrupted process can leave a partial batch and backups.
 

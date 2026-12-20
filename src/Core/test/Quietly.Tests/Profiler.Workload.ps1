@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs one named Core workload in an explicitly instrumented pass and records the duration of each iteration.
@@ -22,6 +23,7 @@ param(
     [ValidateRange(1,64)][int]$Iterations=8,
     [Collections.Generic.List[double]]$Samples=[Collections.Generic.List[double]]::new()
 )
+Set-StrictMode -Version Latest
 $git=(Get-Command git -CommandType Application|Select-Object -First 1).Source
 $payloads=@(for($i=0;$i -lt 256;$i++){[pscustomobject]@{Index=$i}})
 foreach($iteration in 1..$Iterations){

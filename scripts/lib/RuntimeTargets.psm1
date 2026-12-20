@@ -1,4 +1,6 @@
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'BinaryHeaders.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietRuntimeTargets {
@@ -22,7 +24,8 @@ function Test-QuietReadyToRunImage {
     param([string]$Path)
     $stream=[IO.File]::OpenRead($Path);$pe=[Reflection.PortableExecutable.PEReader]::new($stream)
     try{
-        $header=$pe.PEHeaders.CorHeader
+        # Bytes that are not a portable executable have no headers, which is not a ReadyToRun image; strict mode refuses a member of null.
+        $header=$pe.PEHeaders?.CorHeader
         if(!$header -or $header.ManagedNativeHeaderDirectory.Size -lt 16){return $false}
         $reader=$pe.GetSectionData($header.ManagedNativeHeaderDirectory.RelativeVirtualAddress).GetReader()
         return $reader.ReadUInt32() -eq 0x00525452

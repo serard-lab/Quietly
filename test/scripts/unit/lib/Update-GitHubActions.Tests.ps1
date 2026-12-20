@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Drives the orchestrator in-process against fixture checkouts, offline: releases come from a catalog.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:library = Import-QuietTestLibrary -Name Update-GitHubActions

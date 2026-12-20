@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates a local annotated timestamp preview tag or an exact module release tag.
@@ -60,5 +60,6 @@ param(
     [Parameter(ParameterSetName='Publish')][Parameter(ParameterSetName='PushTags')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch='develop',
     [Parameter(ParameterSetName='Publish')][string]$Message
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-QuietPreviewTag.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewQuietPreviewTag @PSBoundParameters

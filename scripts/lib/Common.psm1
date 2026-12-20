@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReportPaths.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -211,8 +213,11 @@ function Wait-WorkspaceWorker {
         if($ShowRemoteJobs -and $nextJobs -le (Get-QuietWorkspacePollTime)){
             # A status that is missing, or that the worker is rewriting, reads as nothing and prints nothing.
             $progress=Get-Content -LiteralPath $statusPath -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
-            if($progress.Case){Write-Host $progress.Case}
-            $progress.Runs | Group-Object State | Sort-Object Name | ForEach-Object {Write-Host ('[jobs] '+$_.Name+': '+$_.Count)}
+            # Strict mode refuses an absent member, so the fields of a partial status are read by name.
+            $progressField={param([string]$Name) if($null -ne $progress){$progress.PSObject.Properties[$Name]?.Value}}
+            $caseName=& $progressField 'Case'
+            if($caseName){Write-Host $caseName}
+            @(& $progressField 'Runs') | Where-Object {$null -ne $_} | Group-Object State | Sort-Object Name | ForEach-Object {Write-Host ('[jobs] '+$_.Name+': '+$_.Count)}
             $nextJobs=(Get-QuietWorkspacePollTime).AddSeconds(10)
         }
         if($Monitor -and $Monitor.HasExited){
@@ -233,7 +238,7 @@ function Wait-WorkspaceWorker {
     $Worker.Kill($true);$Worker.WaitForExit()
     if($timedOut -or $monitorFailure -or !(Test-Path -LiteralPath $summaryPath)){
         $state=if(Test-Path -LiteralPath $statusPath){Get-Content -LiteralPath $statusPath -Encoding utf8 -Raw|ConvertFrom-Json -AsHashtable}else{@{Passed=0;Failed=0}}
-        $state.State=if($timedOut){'Timeout'}else{'Crash'};$state.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');$state.Failed=[int]$state.Failed+1
+        $state.State=if($timedOut){'Timeout'}else{'Crash'};$state.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');$state.Failed=[int]$state['Failed']+1
         # Preserve valid monitor identity even if a faulty worker replaced its status with a progress DTO.
         foreach($field in @{Project='Quietly.Tests';Task='Tests compagnons';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;StartedUtc=$started.ToString('o');ProcessId=$Worker.Id}.GetEnumerator()){if(!$state[$field.Key]){$state[$field.Key]=$field.Value}}
         $state.Case='Worker terminated without a complete report';$state.Error='See worker.stderr.log; owned native processes may need explicit cleanup.'
@@ -256,8 +261,8 @@ function Wait-WorkspaceWorker {
     #>
     param([Parameter(Mandatory)]$Summary,[Parameter(Mandatory)][string]$RunDirectory)
     Write-Host ('CI terminal state: '+($Summary.State|Select-Object Project,Platform,State,Passed,Failed,Error|ConvertTo-Json -Compress))
-    # A summary without Suites, or a suite without Cases, pipes a null that is not a failed case.
-    $failures=@($Summary.Suites|ForEach-Object {$_.Cases}|Where-Object {$null -ne $_ -and $_.State -ne 'Passed'})
+    # A summary without Suites, or a suite without Cases, pipes a null that is not a failed case; strict mode refuses the absent member.
+    $failures=@($Summary.PSObject.Properties['Suites']?.Value|Where-Object {$null -ne $_}|ForEach-Object {$_.PSObject.Properties['Cases']?.Value}|Where-Object {$null -ne $_ -and $_.State -ne 'Passed'})
     foreach($case in $failures|Select-Object -First 8){
         $message=($case|Select-Object Name,State,Error|ConvertTo-Json -Compress)
         if($message.Length -gt 2048){$message=$message.Substring(0,2048)+'…'}

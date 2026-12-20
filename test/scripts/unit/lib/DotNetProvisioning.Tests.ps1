@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:provisioning=Import-QuietTestLibrary -Name 'DotNetProvisioning'
@@ -332,10 +333,11 @@ Describe 'Install-DotNetEnvironment' {
         )}
         $script:installed=& $script:inventory -Runtime '11.0.1'
         $script:installed.Runtime.Records=@($script:installed.Runtime.Records|Where-Object Name -ne 'Microsoft.WindowsDesktop.App')
-        Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Linux -ScriptBlock {
-            $null=Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+        $result=Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Linux -ScriptBlock {
+            Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
         }
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {[IO.Path]::GetFileName($Destination) -ceq 'sdk.tar.gz'}
+        $result.DotNetPath|Should -BeExactly ([IO.Path]::Combine($target,'dotnet'))
         [IO.File]::ReadAllText([IO.Path]::Combine($target,'dotnet'))|Should -BeExactly 'host'
         [IO.File]::ReadAllText([IO.Path]::Combine($target,'sdk','11.0.101','marker.txt'))|Should -BeExactly 'sdk'
     }

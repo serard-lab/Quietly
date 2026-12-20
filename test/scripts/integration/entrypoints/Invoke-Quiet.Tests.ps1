@@ -1,7 +1,8 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
 # The local launcher in a fresh pwsh: -Companion imports the exact checkout modules after Core, registers their
 # handlers for the block, then removes the modules it introduced. An unknown companion is refused.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:launcher=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-Quiet.ps1')

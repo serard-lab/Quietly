@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Runs the real entry point in a child pwsh: it emits qualified_sha only for an All receipt of this revision, run and
 # attempt, and leaves the GitHub output file untouched otherwise.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Assert-QualificationReceipt.ps1')

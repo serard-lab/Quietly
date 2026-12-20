@@ -1,5 +1,6 @@
 #Objective: Runs the scripts Pester suites in a supervised worker with a monitor, pinned tools and saved reports.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -103,7 +104,7 @@ function Invoke-QuietScriptInvokeScriptsTests {
     [void][IO.Directory]::CreateDirectory($temporary)
     $request=[ordered]@{
         WorkspaceRoot=$WorkspaceRoot;ScriptsRoot=$ScriptsRoot;RunDirectory=$RunDirectory;Seed=$Seed;PesterModulePath=$tools.PesterModulePath
-        Plan=$plan;CoverageTarget=$targets.Threshold;Workers=$workers;TempDirectory=$temporary;EngineManifest=$engine.Manifest;TimeoutSeconds=$TimeoutSeconds
+        Plan=$plan;CoverageTarget=${targets}?.Threshold;Workers=$workers;TempDirectory=$temporary;EngineManifest=$engine.Manifest;TimeoutSeconds=$TimeoutSeconds
         Configuration=(New-QuietScriptsPesterConfiguration -Plan $plan -RunDirectory $RunDirectory -CoverageTargets $targets)
     }
     $requestPath=[IO.Path]::Combine($RunDirectory,'request.json')
@@ -140,8 +141,10 @@ function Invoke-QuietScriptInvokeScriptsTests {
     $state=[string]$summary.State.State
     $reportPath=[IO.Path]::Combine($RunDirectory,'report.json')
     $report=if([IO.File]::Exists($reportPath)){Get-Content -LiteralPath $reportPath -Raw -Encoding utf8|ConvertFrom-Json}
+    # A synthesized terminal summary may carry no counters: strict mode refuses a read of an absent member.
+    $counts=$summary.State
     [pscustomobject][ordered]@{
-        State=$state;Passed=[int]$summary.State.Passed;Failed=[int]$summary.State.Failed;Partial=[bool]$plan.Partial;Seed=$Seed
+        State=$state;Passed=[int]$counts.PSObject.Properties['Passed']?.Value;Failed=[int]$counts.PSObject.Properties['Failed']?.Value;Partial=[bool]$plan.Partial;Seed=$Seed
         RunDirectory=$RunDirectory;Report=$reportPath;Incomplete=$(if($report){[bool]$report.Incomplete}else{$true});ExitCode=(Get-QuietScriptsTestExitCode $state)
     }
 }
@@ -266,24 +269,25 @@ function Invoke-QuietScriptsTestsInContainer {
     if(!$build){Write-Host 'Build: skipped, no selected test requires the engine'}
     $guest=Invoke-QuietContainerScriptsTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Image $Placement.Image -ContainerRuntime $Placement.Engine -Pull:$Placement.Pull -Kind $Kind -Path $relative -Seed $Seed -Coverage:$Coverage -SkipBuild:(!$build) -TimeoutSeconds ([Math]::Min($TimeoutSeconds,6600)) -ThrottleLimit $ThrottleLimit -Monitor:(!$Headless) -Confirm:$false
     $report=$guest.Report
-    $counts=@{Passed=[int]$report.Passed;Failed=[int]$report.Failed}
+    # A crashed guest has no report: ${report}?. reads $null where strict mode refuses a member of $null.
+    $counts=@{Passed=[int]${report}?.Passed;Failed=[int]${report}?.Failed}
     $state=[string]$guest.State
     # A guest without report has no counts to print, only why.
     $why=if($guest.Error){' ('+$guest.Error+')'}
-    Write-Host $(if($null -eq $report.Passed){'Container: {0}{1}' -f $state,$why}else{'Container: {0}, {1} passed, {2} failed, {3} skipped{4}' -f $state,$report.Passed,$report.Failed,$report.Skipped,$why})
+    Write-Host $(if($null -eq ${report}?.Passed){'Container: {0}{1}' -f $state,$why}else{'Container: {0}, {1} passed, {2} failed, {3} skipped{4}' -f $state,$report.Passed,$report.Failed,$report.Skipped,$why})
     $hostRun=$null
     $selection=Get-QuietScriptsTestSkippedSelection -ReportPath ([IO.Path]::Combine($guest.RunDirectory,'guest','report.json'))
     if((Test-QuietScriptsTestsWindowsHost) -and $selection.FullNameFilter.Count){
         Write-Host ('Host: {0} test(s) the container skipped run on this Windows host' -f $selection.FullNameFilter.Count)
-        $hostSeed=if($report.Seed){[int]$report.Seed}else{$Seed}
+        $hostSeed=if(${report}?.Seed){[int]$report.Seed}else{$Seed}
         $hostRun=Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $selection.Path -FullNameFilter $selection.FullNameFilter -Seed $hostSeed -Headless:$Headless -RunDirectory ([IO.Path]::Combine($guest.RunDirectory,'host')) -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -QuietCli $QuietCli
         $counts.Passed+=$hostRun.Passed;$counts.Failed+=$hostRun.Failed
         # The host run decides only when the container run succeeded: its failure is the first to report.
         if($state -ceq 'Success'){$state=$hostRun.State}
     }
     [pscustomobject][ordered]@{
-        State=$state;Passed=$counts.Passed;Failed=$counts.Failed;Partial=[bool]($relative.Count -or [bool]$report.Partial);Seed=$report.Seed
-        RunDirectory=$guest.RunDirectory;Report=[IO.Path]::Combine($guest.RunDirectory,'guest','report.json');Incomplete=($null -eq $report.Passed -or ($null -ne $hostRun -and [bool]$hostRun.Incomplete));ExitCode=(Get-QuietScriptsTestExitCode $state)
+        State=$state;Passed=$counts.Passed;Failed=$counts.Failed;Partial=[bool]($relative.Count -or [bool]${report}?.Partial);Seed=${report}?.Seed
+        RunDirectory=$guest.RunDirectory;Report=[IO.Path]::Combine($guest.RunDirectory,'guest','report.json');Incomplete=($null -eq ${report}?.Passed -or ($null -ne $hostRun -and [bool]$hostRun.Incomplete));ExitCode=(Get-QuietScriptsTestExitCode $state)
         Location='Container';Container=$report;Host=$hostRun
     }
 }
@@ -324,17 +328,18 @@ function Invoke-QuietScriptsTestWorker {
         # so it is called from an empty dynamic module whose command lookup falls through to the global scope.
         $testScope=New-Module -Name QuietScriptsTestScope -ScriptBlock {}
         # A work item of a parallel run first announces how many tests it will run: the run shows the expected total.
-        if($request.Announce){Write-Host ('Tests expected: {0}' -f (Measure-QuietScriptsTestCount -Configuration $request.Configuration -Scope $testScope))}
+        # Only a work item's request names Announce and CoverageCommands: strict mode refuses a member read of an absent key.
+        if($request['Announce']){Write-Host ('Tests expected: {0}' -f (Measure-QuietScriptsTestCount -Configuration $request.Configuration -Scope $testScope))}
         $result=& $testScope { param($InvokePester,$Configuration) & $InvokePester -Configuration $Configuration } (Get-Command Invoke-Pester) $configuration
         if($null -ne $junitPath -and $null -ne $result){
             $null=Protect-QuietScriptsTestResult -Result $result
             Export-JUnitReport -Result $result -Path $junitPath
         }
         # A coverage group: the run merges these commands with those of the other groups, then applies the threshold.
-        if($request.CoverageCommands){Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'coverage.commands.json')) (ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $request.ScriptsRoot)}
+        if($request['CoverageCommands']){Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'coverage.commands.json')) (ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $request.ScriptsRoot)}
         # A measured single process computes its percentage from the same command lists as merged groups.
-        $commands=if($null -ne $request.CoverageTarget){ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $request.ScriptsRoot}
-        $report=ConvertTo-QuietScriptsTestReport -Result $result -Plan $request.Plan -Seed ([int]$request.Seed) -CoverageTarget $request.CoverageTarget -CoverageCommands $commands
+        $commands=if($null -ne $request['CoverageTarget']){ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $request.ScriptsRoot}
+        $report=ConvertTo-QuietScriptsTestReport -Result $result -Plan $request.Plan -Seed ([int]$request.Seed) -CoverageTarget $request['CoverageTarget'] -CoverageCommands $commands
         Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'report.json')) $report
         # The supervised worker's live output is the primary CI log. Emit structured failure details here:
         # the report is complete at this point, and Pester's detailed output is not reliably forwarded by
@@ -531,6 +536,8 @@ function Invoke-QuietScriptsParallelTestWorker {
     $statusPath=[IO.Path]::Combine($runDirectory,'status.json');$summaryPath=[IO.Path]::Combine($runDirectory,'summary.json')
     $status=New-QuietScriptsTestStatus -WorkspaceRoot $request.WorkspaceRoot -Plan $request.Plan -ProcessId $PID
     Write-WorkspaceJson $statusPath $status
+    # Set before any step can fail: the cleanup below reads it, and strict mode refuses an unset variable.
+    $discovery=@{}
     try{
         # Inherited by every file's worker process.
         Set-QuietScriptsTestTemporaryDirectory -Request $request
@@ -614,13 +621,18 @@ function Invoke-QuietScriptsParallelTestWorker {
         Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'report.json')) $report
         $byFile=@{};foreach($shard in $shards){if(!$byFile.ContainsKey($shard.File)){$byFile[$shard.File]=[Collections.Generic.List[object]]::new()};$byFile[$shard.File].Add($shard)}
         # Every planned file ran as at least one work item; a coverage group is listed under its first file, and its other files read nothing.
-        $junit=Merge-QuietScriptsJUnitDocuments -Shards @(foreach($file in $files){$byFile[$file]|Sort-Object {$_.Item.Part}})
+        # A file without an item of its own sends no null down the pipeline: strict mode refuses a member read on it.
+        $junit=Merge-QuietScriptsJUnitDocuments -Shards @(foreach($file in $files){if($byFile.ContainsKey($file)){$byFile[$file]|Sort-Object {$_.Item.Part}}})
         $junit.Save([string]$request.Configuration.TestResult.OutputPath)
         # A file's recorded duration is the worker time of all its parts, so the next run plans from the whole file.
         # A coverage group times its files together: it records none.
         if(!$measured){
             $durations=[Collections.Generic.List[object]]::new()
-            foreach($file in $files){$durations.Add([ordered]@{Path=(ConvertTo-QuietScriptsTestKey -Path $file -TestsRoot $plan.TestsRoot);Seconds=[Math]::Round(($byFile[$file]|Measure-Object Seconds -Sum).Sum,3)})}
+            # Measure-Object outputs nothing for a file without an item, so the sum is taken here.
+            foreach($file in $files){
+                $seconds=0.0;if($byFile.ContainsKey($file)){foreach($shard in $byFile[$file]){$seconds+=[double]$shard.Seconds}}
+                $durations.Add([ordered]@{Path=(ConvertTo-QuietScriptsTestKey -Path $file -TestsRoot $plan.TestsRoot);Seconds=[Math]::Round($seconds,3)})
+            }
             Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'durations.json')) ([ordered]@{Files=$durations.ToArray()})
         }
         Write-QuietScriptsTestFailures -Report $report -RunDirectory $runDirectory
@@ -631,8 +643,10 @@ function Invoke-QuietScriptsParallelTestWorker {
         Write-Host ('Worker error: '+$_.Exception.Message)
         $status=Update-QuietScriptsTestStatus -Status $status -ErrorMessage $_.Exception.Message
     }finally{
-        # A discovery slower than the run itself has nothing left to tell.
-        if($discovery.Process -and !$discovery.Process.HasExited){$discovery.Process.Kill($true)}
+        # A discovery slower than the run itself has nothing left to tell. A run that fails before the discovery
+        # starts has none: strict mode refuses a read of an absent key.
+        $process=$discovery['Process']
+        if($process -and !$process.HasExited){$process.Kill($true)}
     }
     Write-WorkspaceJson $statusPath $status
     Write-WorkspaceJson $summaryPath @{State=$status}

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 # Objective: Run pure PTY decoders under coverage-guided libFuzzer, ASan and UBSan.
 function Invoke-PtyFuzz {
     <#
@@ -97,3 +98,4 @@ function Invoke-PtyFuzz {
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'report.json')) $report
     return $report
 }
+Set-StrictMode -Version Latest

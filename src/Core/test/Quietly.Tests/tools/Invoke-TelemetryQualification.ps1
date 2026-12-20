@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs focused allocation and gain qualification with the shared visible monitor and owned source mutants.
@@ -12,6 +12,7 @@ Runs the bounded source mutation catalogue after the C# and PowerShell baselines
 Internal background entry point; the parent owns its timeout and visible monitor.
 #>
 [CmdletBinding()]param([string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../../..'))),[string]$RunDirectory,[switch]$Mutation,[switch]$Worker)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$Worker){

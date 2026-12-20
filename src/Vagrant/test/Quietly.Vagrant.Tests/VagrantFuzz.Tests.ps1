@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-QuietVagrantFuzzCases {
     <#
     .SYNOPSIS
@@ -78,3 +79,4 @@ function Get-QuietVagrantFuzzCases {
     }
     $cases
 }
+Set-StrictMode -Version Latest

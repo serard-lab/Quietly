@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:diagnosisModule = Import-QuietTestLibrary -Name 'Invoke-ContainerRuntimeDiagnosis'
@@ -270,8 +271,8 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
                     '\Aimage inspect --format \{\{\.Os\}\} ' { if ($world.OsLines) { @($world.OsLines) } else { @($world.Os) } }
                     '\Aexec ' { @($world.Exec) }
                     '\Acp [^ ]+:/diagnostic/(?<variant>\w+)\.json (?<destination>.+)\z' {
-                        $probe = $world.Probes[$Matches.variant]
-                        if ($probe) { [IO.File]::WriteAllText($Matches.destination, ($probe | ConvertTo-Json)) }
+                        $probe = $world.Probes[$Matches['variant']]
+                        if ($probe) { [IO.File]::WriteAllText($Matches['destination'], ($probe | ConvertTo-Json)) }
                         @()
                     }
                     default { @() }

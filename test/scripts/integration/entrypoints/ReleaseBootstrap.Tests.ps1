@@ -1,9 +1,10 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
 # The release entry points load the built Core and Git modules of this checkout by themselves. In a fresh pwsh, under
 # -WhatIf, Git's handler must be registered afterwards, silently, and the repository must stay unchanged. The fixture
 # holds no release metadata, so a refused plan is expected: only the bootstrap is asserted here. ReleaseTags.Tests.ps1
 # covers the release decisions against real repositories.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','CommitWorkspaceFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop

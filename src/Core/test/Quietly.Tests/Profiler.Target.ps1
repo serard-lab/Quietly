@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Profiles Core-only workloads one by one after collectors attach; writes source-level evidence separately from benchmarks.
@@ -12,6 +12,7 @@ Owned completed bulk fixture.
 Explicit checksum-pinned Profiler 4.3.0 manifest.
 #>
 param([string]$WorkspaceRoot,[string]$RunDirectory,[string]$RepositoryPath,[string]$ProfilerModulePath)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false);[Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop

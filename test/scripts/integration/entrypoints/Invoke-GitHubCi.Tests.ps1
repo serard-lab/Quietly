@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The GitHub entry point on a copied scripts folder whose test worker is a stub: it runs only in a GitHub Actions
 # context, calls the worker in its own process with absolute paths, and refuses partial, incomplete or failed evidence.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $source=Get-QuietTestScriptsRoot

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $workerModule = Import-QuietTestLibrary -Name 'Invoke-GitHubRunWorker'
@@ -28,7 +29,8 @@ $module = Import-Module $LibraryPath -PassThru -DisableNameChecking -ErrorAction
         $response = $queue[0]
         if ($queue.Count -gt 1) { $queue.RemoveAt(0); $script:FakeScenario[$key] = $queue.ToArray() }
         if ($response -ceq 'FAIL') { return [pscustomobject]@{ Outcome = 'Failure' } }
-        $text = if ($response -ceq 'HUGE') { 'x' * 140000 } else { $response | ConvertTo-Json -Depth 6 -Compress }
+        # gh prints [] for an empty projection; piping an empty array would print nothing and send a null line.
+        $text = if ($response -ceq 'HUGE') { 'x' * 140000 } else { ConvertTo-Json -InputObject $response -Depth 6 -Compress }
         & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'progress noise' }) $State
         & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $text }) $State
         [pscustomobject]@{ Outcome = 'Success' }

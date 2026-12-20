@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Assert-QualificationGate emits qualified_sha only when every required job of the selected scope succeeded, and
 # Write-ToolingResults closes the tooling results it hands to that gate. The gate runs in one child pwsh per matrix.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:gate=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Assert-QualificationGate.ps1')

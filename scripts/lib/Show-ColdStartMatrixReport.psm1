@@ -1,6 +1,7 @@
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptShowColdStartMatrixReport {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Renders every cold-start A/B report found on disk (Windows and every Linux container run) as one table, without
@@ -89,28 +90,31 @@ if ($files.Count -eq 0) { "No report matching '$Pattern' found under either loca
 
 $summaryRows = @()
 $footprintRows = @()
+# A report may leave out a phase or a section, which renders as '-': strict mode refuses a read of an absent member.
+$field = { param($Value, [string]$Name) if ($null -ne $Value) { $Value.PSObject.Properties[$Name]?.Value } }
 foreach ($file in $files) {
     try {
         $report = Read-RunTextFile -Path $file.Path | ConvertFrom-Json
-        $baselineLabel = $report.Parameters.BaselineLabel
-        $candidateLabel = $report.Parameters.CandidateLabel
-        $rid = $report.Environment.RuntimeIdentifier
-        $summary = $report.Summary
-        $footprint = $report.Footprint
+        $parameters = & $field $report 'Parameters'
+        $baselineLabel = & $field $parameters 'BaselineLabel'
+        $candidateLabel = & $field $parameters 'CandidateLabel'
+        $rid = & $field (& $field $report 'Environment') 'RuntimeIdentifier'
+        $summary = & $field $report 'Summary'
+        $footprint = & $field $report 'Footprint'
         $summaryRows += , @(
             $file.WrittenUtc.ToString('yyyy-MM-dd HH:mm'),
             $file.Target,
             "$baselineLabel vs. $candidateLabel",
             $(if ($rid) { $rid } else { '-' }),
-            (Format-RunMatrixVerdictCell $summary.Import),
-            (Format-RunMatrixVerdictCell $summary.'First call'),
-            (Format-RunMatrixVerdictCell $summary.'Second call')
+            (Format-RunMatrixVerdictCell (& $field $summary 'Import')),
+            (Format-RunMatrixVerdictCell (& $field $summary 'First call')),
+            (Format-RunMatrixVerdictCell (& $field $summary 'Second call'))
         )
         $footprintRows += , @(
             $file.Target,
-            (Format-RunDataSize $footprint.DifferenceBytes -Signed),
-            (Format-RunDataSize $footprint.HostedDifferenceBytes -Signed),
-            (Format-RunDataSize $footprint.PackageDifferenceBytes -Signed)
+            (Format-RunDataSize (& $field $footprint 'DifferenceBytes') -Signed),
+            (Format-RunDataSize (& $field $footprint 'HostedDifferenceBytes') -Signed),
+            (Format-RunDataSize (& $field $footprint 'PackageDifferenceBytes') -Signed)
         )
     }
     catch {

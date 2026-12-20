@@ -2,7 +2,7 @@
 
 [Tests and qualification](README-qualification.md) · [Hosted qualification on GitHub](README-qualification-github.md) · [Development](README-development.md)
 
-Run the commands from the monorepo root in PowerShell Core 7.6+ with the pinned SDK and the native prerequisites for the selected suite. Follow the [workstation setup](README-development-workstation.md) if you need those tools.
+Run the commands from the monorepo root in PowerShell Core 7.7+ with the pinned SDK and the native prerequisites for the selected suite. Follow the [workstation setup](README-development-workstation.md) if you need those tools.
 
 ## Local suites
 

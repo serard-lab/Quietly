@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks the decomposition and the size limits of AGENTS.md and .agents/*.md without changing any file.
@@ -11,6 +11,7 @@ Checkout or exported staged snapshot to inspect.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Test-AgentInstructions')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AgentInstructions.psm1')) -DisableNameChecking -ErrorAction Stop

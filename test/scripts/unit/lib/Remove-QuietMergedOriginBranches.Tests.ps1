@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     $support = [IO.Path]::Combine($PSScriptRoot, '..', '..', 'support')
     Import-Module ([IO.Path]::Combine($support, 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop

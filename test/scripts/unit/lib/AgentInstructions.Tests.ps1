@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeDiscovery {
     $routes='[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)'
     $other=$routes+" [o](.agents/other.md)`n"

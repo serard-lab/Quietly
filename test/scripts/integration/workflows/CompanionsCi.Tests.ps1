@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Contracts between companions-ci.yml (one call of ci.yml per selected suite) and ci.yml (the per-suite engine):
 # a develop run has exactly one image producer per RID, and qualification never races it.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name CiCompanions
@@ -697,7 +698,7 @@ Describe 'Cache keys and artifact names' {
             if($text.StartsWith($prefix,[StringComparison]::Ordinal)){return $true}
             if($text -cnotmatch '\A\$\{\{(?<expression>(?:(?!\}\}).)+)\}\}(?:-[a-z-]*)?\z'){return $false}
             # Literals compared with an input select a branch; they never name anything.
-            $expression=[regex]::Replace($Matches.expression,"[=!]=\s*'[^']*'",'')
+            $expression=[regex]::Replace($Matches['expression'],"[=!]=\s*'[^']*'",'')
             $handover='(?:steps|needs|inputs)\.[A-Za-z0-9_.-]+'
             # format('{0}…', handover, …) starts with the handed-over value; any other literal must carry the prefix.
             $expression=[regex]::Replace($expression,"format\(\s*'\{0\}[^']*'\s*,\s*($handover)[^()]*\)",'$1')

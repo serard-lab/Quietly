@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Static contract: the visible monitor of each local launcher, and its reopening instruction, stay outside headless runs.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', 'support', 'Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop

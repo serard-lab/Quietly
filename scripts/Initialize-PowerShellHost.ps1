@@ -20,9 +20,9 @@ Optional checksum-addressed archive cache; defaults to the checkout's .cache/pow
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [string]$ArchiveCacheDirectory
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Initialize-PowerShellHost')){return}
 $ErrorActionPreference='Stop'
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $lock=Get-Content ([IO.Path]::Combine($WorkspaceRoot,'build/powershell-hosts.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
 if($Channel -ceq 'preview' -and $lock.PSObject.Properties['Preview'] -and !$lock.Preview.Available){throw ('PowerShellPreviewNotPublished: '+$lock.Preview.Version)}
 $selected=@($lock.Hosts|Where-Object {$_.Channel -ceq $Channel -and $_.Rid -ceq $RuntimeIdentifier})
@@ -72,5 +72,6 @@ $executable=[IO.Path]::Combine($extracted,$(if($windowsHost){'pwsh.exe'}else{'pw
 if(!(Test-Path -LiteralPath $executable)){throw 'PowerShellHostExecutableMissing'}
 if(!$windowsHost -and !$IsWindows){[IO.File]::SetUnixFileMode($executable,([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute -bor [IO.UnixFileMode]::GroupRead -bor [IO.UnixFileMode]::GroupExecute -bor [IO.UnixFileMode]::OtherRead -bor [IO.UnixFileMode]::OtherExecute))}
 $receipt=@{Channel=$Channel;Version=$hostSpec.Version;RuntimeMajor=$hostSpec.RuntimeMajor;RuntimeIdentifier=$RuntimeIdentifier;ArchiveSHA256=$hostSpec.SHA256;Source=$url;Directory=$extracted;Executable=$executable}
-Write-WorkspaceJson ([IO.Path]::Combine($directory,'host-receipt.json')) $receipt
+# Self-contained: this script runs on the preinstalled pwsh of a runner, so it imports no library that requires a newer one.
+[IO.File]::WriteAllText([IO.Path]::Combine($directory,'host-receipt.json'),(ConvertTo-Json -InputObject $receipt -Depth 4).ReplaceLineEndings("`n"),[Text.UTF8Encoding]::new($false))
 [pscustomobject]$receipt

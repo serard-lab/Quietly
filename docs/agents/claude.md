@@ -47,7 +47,7 @@ what the module automates.
 ## Rules from the repository that apply to the agent
 
 - Call every native CLI through `quiet`, with the Core module explicitly imported once per process.
-- Use PowerShell 7.6+ with its normal profile; do not add `-NoProfile` without a reason.
+- Use PowerShell 7.7+ with its normal profile; do not add `-NoProfile` without a reason.
 - A test run needs a visible `pwsh` monitoring window opened at the same time as the run; the
   `Monitor` tool may supplement it but does not replace it.
 - Do not commit, push or publish implicitly while building or testing.

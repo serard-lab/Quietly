@@ -1,7 +1,8 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # tooling-ci.yml always publishes three separate results from all of its jobs, and ci.yml hands each one, plus the
 # overall tooling workflow result, to Assert-QualificationGate. ci.yml also builds Core without the Git companion for
 # every suite with Core evidence and hands that result to the gate.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot

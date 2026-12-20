@@ -115,7 +115,7 @@ internal static class ScriptDefinitionBuilder
     private static readonly string[] Derived = ["Script", "FilePath", "ArgumentList", "WorkingDirectory"];
 
     private const string Header = """
-        #requires -Version 7.6
+        #requires -Version 7.7
         #requires -PSEdition Core
         <#
         .SYNOPSIS

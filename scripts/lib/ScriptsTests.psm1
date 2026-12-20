@@ -1,5 +1,5 @@
 #Objective: Pure planning, Pester configuration, report and status functions for the scripts test runner.
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Get-QuietScriptsTestPlan {
     <#
@@ -39,7 +39,8 @@ function Get-QuietScriptsTestPlan {
     if($files.Count -eq 0){throw 'ScriptsTestSelectionEmpty'}
     $sorted=[string[]]$files.ToArray();[Array]::Sort($sorted,[StringComparer]::Ordinal)
     $clean={param($values)@(@($values)|Where-Object {![string]::IsNullOrWhiteSpace($_)})}
-    $nameFilters=[string[]](& $clean $FullNameFilter);$tags=[string[]](& $clean $Tag);$excluded=[string[]](& $clean $ExcludeTag)
+    # @() keeps an empty selection an empty array: a cast of no output is $null, whose Count strict mode refuses.
+    $nameFilters=[string[]]@(& $clean $FullNameFilter);$tags=[string[]]@(& $clean $Tag);$excluded=[string[]]@(& $clean $ExcludeTag)
     [pscustomobject][ordered]@{
         Kind=$Kind;TestsRoot=$root;Files=$sorted
         FullNameFilter=$nameFilters;Tag=$tags;ExcludeTag=$excluded
@@ -397,9 +398,11 @@ function Protect-QuietScriptsTestResult {
     #>
     param([Parameter(Mandatory)]$Result)
     $fields=[Collections.Generic.List[object[]]]::new()
-    foreach($test in $Result.Tests){$fields.Add(@($test,'ExpandedPath'))}
-    foreach($owner in @($Result.Tests)+@($Result.Containers)){
-        foreach($record in $owner.ErrorRecord){$fields.Add(@($record,'DisplayErrorMessage'));$fields.Add(@($record,'DisplayStackTrace'))}
+    # A result may lack Tests, Containers or ErrorRecord: strict mode refuses an absent member, so they are read by name.
+    $member={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    foreach($test in (& $member $Result 'Tests')){$fields.Add(@($test,'ExpandedPath'))}
+    foreach($owner in @(& $member $Result 'Tests')+@(& $member $Result 'Containers')){
+        foreach($record in (& $member $owner 'ErrorRecord')){$fields.Add(@($record,'DisplayErrorMessage'));$fields.Add(@($record,'DisplayStackTrace'))}
     }
     $changed=0
     foreach($field in $fields){
@@ -455,11 +458,12 @@ function Update-QuietScriptsTestStatus {
     $next=[ordered]@{};foreach($entry in $Status.GetEnumerator()){$next[$entry.Key]=$entry.Value}
     $next.FinishedUtc=$FinishedUtc.ToString('o')
     # The monitor's columns end with the counts of the terminal state; a status without them gets none.
+    # The indexer reads an absent key as $null, where strict mode refuses the member.
     $counters=$null
-    if($next.Counters -is [Collections.IDictionary]){$counters=[ordered]@{};foreach($entry in $next.Counters.GetEnumerator()){$counters[$entry.Key]=$entry.Value};$next.Counters=$counters}
+    if($next['Counters'] -is [Collections.IDictionary]){$counters=[ordered]@{};foreach($entry in $next['Counters'].GetEnumerator()){$counters[$entry.Key]=$entry.Value};$next.Counters=$counters}
     # PSMutant-Equivalent: -ceq -> -eq: PowerShell returns one of the declared parameter set names Crash and Report.
     if($PSCmdlet.ParameterSetName -ceq 'Crash'){
-        $next.State='Crash';$next.Failed=[int]$next.Failed+1;$next.Case='Worker failed before a complete report';$next.Error=$ErrorMessage
+        $next.State='Crash';$next.Failed=[int]$next['Failed']+1;$next.Case='Worker failed before a complete report';$next.Error=$ErrorMessage
         if($counters){$counters.Failed=$next.Failed}
         return $next
     }
@@ -499,4 +503,5 @@ function Test-QuietScriptsTestsApplicable {
     return $false
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietScriptsCoverageExclusions,ConvertTo-QuietScriptsCoverageCommands,ConvertTo-QuietScriptsXmlText,Protect-QuietScriptsTestResult,Get-QuietScriptsTestPlan,Resolve-QuietScriptsTestPath,Get-QuietScriptsCoverageTargets,New-QuietScriptsPesterConfiguration,ConvertTo-QuietScriptsTestReport,New-QuietScriptsTestStatus,Update-QuietScriptsTestStatus,Get-QuietScriptsTestExitCode,Test-QuietScriptsTestsApplicable

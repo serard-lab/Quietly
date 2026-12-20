@@ -1,4 +1,4 @@
-#Requires -Version 7.6
+#Requires -Version 7.7
 <#
 .SYNOPSIS
 Verifies an SDK, backs up global.json and updates its SDK selection settings.
@@ -35,6 +35,7 @@ param([string[]]$Path,[string]$Version,[string]$Channel='11.0',
     [Alias('Prerelease','Prereleases')][switch]$Preleases,[string]$RollForward,
     [string]$SdkDirectory,[string]$DotNetPath='dotnet',[switch]$SkipInstalledCheck,
     [switch]$Create,[switch]$AllowDowngrade,[string]$QuietCliRoot)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetProvisioning.psm1')) -ErrorAction Stop -DisableNameChecking
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Verify the selected SDK and update exact global.json targets')){return}

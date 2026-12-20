@@ -1,8 +1,9 @@
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseGit.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptInvokeQuietRelease {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Releases modules end to end: version commit on a release/* branch, pull request, required CI, merge commit, then tags.

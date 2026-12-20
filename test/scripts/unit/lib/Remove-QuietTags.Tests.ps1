@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The library calls the product facade by its alias; a typed stand-in lets the module-scoped double bind the same parameters.
@@ -71,13 +72,13 @@ BeforeAll {
         elseif ($key -ceq $listLocal) { $reply.Lines = @(Get-TagDoubleListing $world.Local 'Local') }
         elseif ($key -ceq "gh api --hostname github.com --paginate repos/$($world.Repository)/git/matching-refs/tags/ --jq .[] | [.ref, .object.sha] | @tsv") { $reply.Lines = @(Get-TagDoubleListing $world.Remote 'Remote') }
         elseif ($key -cmatch "\Agh api --hostname github\.com --method DELETE repos/$repository/git/refs/tags/(?<name>[^/\s]+)\z") {
-            $ref = 'refs/tags/' + [Uri]::UnescapeDataString($Matches.name)
+            $ref = 'refs/tags/' + [Uri]::UnescapeDataString($Matches['name'])
             if (!$world.Remote.Contains($ref)) { throw "UnknownRemoteTag: $ref" }
             if (!$world.Sticky.Contains($ref)) { $world.Remote.Remove($ref) }
         }
         elseif ($key -cmatch '\Agit update-ref -d (?<ref>refs/tags/\S+) (?<sha>[a-f0-9]+)\z') {
-            if ($world.Local[$Matches.ref] -cne $Matches.sha) { throw "UnknownLocalTag: $($Matches.ref)" }
-            if (!$world.Sticky.Contains($Matches.ref)) { $world.Local.Remove($Matches.ref) }
+            if ($world.Local[$Matches['ref']] -cne $Matches['sha']) { throw "UnknownLocalTag: $($Matches['ref'])" }
+            if (!$world.Sticky.Contains($Matches['ref'])) { $world.Local.Remove($Matches['ref']) }
         }
         else { throw "UnexpectedTagCommand: $key" }
         $reply
@@ -104,7 +105,8 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
             $reply = Get-TagDoubleReply $FilePath $arguments
             & $Output ([pscustomobject]@{ Stream = 'stderr'; Text = 'refs/tags/diagnostic' }) $runtime
             foreach ($line in $reply.Lines) { & $Output ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $runtime }
-            $errors = if ($null -ne $reply.Error) { @($reply.Error) } else { @() }
+            # Like the engine, Error stays an array: an if statement would unwrap an empty one to $null, whose Count strict mode refuses.
+            $errors = @(if ($null -ne $reply.Error) { $reply.Error })
             [pscustomobject]@{ Outcome = $reply.Outcome; Completeness = [pscustomobject]@{ Source = $reply.Source; Analysis = $reply.Analysis }; Error = $errors; Data = (& $Complete $runtime) }
         }
         Mock Get-Module -ModuleName 'Remove-QuietTags' {

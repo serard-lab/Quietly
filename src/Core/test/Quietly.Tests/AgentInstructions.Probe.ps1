@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks an installed-layout Core without access to repository instruction fallbacks.
@@ -10,6 +10,7 @@ Owned project to initialize.
 Independent digest of the canonical production instructions.
 #>
 param([string]$Manifest,[string]$Project,[string]$ExpectedHash)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module $Manifest -ErrorAction Stop
 $core=Get-Module Quietly

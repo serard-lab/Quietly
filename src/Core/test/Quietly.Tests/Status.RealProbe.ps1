@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Compares real git status output against an independent runner using only the Core module.
@@ -11,6 +11,7 @@ Private directory for this probe's telemetry.
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RepositoryPath,[Parameter(Mandatory)][string]$RunDirectory)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8

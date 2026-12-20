@@ -92,7 +92,7 @@ The module imports [`ScriptMutationConfig.psm1`](ScriptMutationConfig.md), which
 
 ## Critical review
 
-- `scripts/lib/ScriptsImpact.psm1:39` parses the baseline as JSON data only. The comparison falls back to the shared-input selection if the baseline cannot be parsed, drops a module of the current configuration, or changes a key shared by every module.
+- `scripts/lib/ScriptsImpact.psm1:40` parses the baseline as JSON data only. The comparison falls back to the shared-input selection if the baseline cannot be parsed, drops a module of the current configuration, or changes a key shared by every module.
 - The selection is only as precise as the reference scan of [ScriptReferences.psm1](ScriptReferences.md). That scan follows quoted `<name>.ps1`/`<name>.psm1` literals and `Import-QuietTestLibrary` names. It over-includes rather than under-includes. A dependency built from a computed name is invisible to it, so a test file that needs it must name the file literally or declare `#ScriptsImpact: AllScripts`.
 - Coverage is global, so a selective run is a partial run without coverage. Coverage is measured only when every test runs: the runner, a shared input or a manual `Tooling` dispatch.
 - `test/scripts/unit/lib/ScriptsImpact.Tests.ps1` covers:

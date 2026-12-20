@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # New-CoreEvidenceBundle.ps1 on synthetic report trees: what it copies byte for byte, what it leaves out, the profiling
 # it accepts, and the gaps and failures it records. The bundle then feeds New-CorePerformanceReport.ps1.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $scripts=Get-QuietTestScriptsRoot

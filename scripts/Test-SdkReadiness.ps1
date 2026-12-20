@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Reports whether the pinned .NET SDK is current and whether ReadyToRun (Crossgen2) is actually publishable for
@@ -38,5 +38,6 @@ Callers branch on this object instead of re-parsing text; it is also written to 
     [switch]$Offline,
     [switch]$Update
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Test-SdkReadiness.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptTestSdkReadiness @PSBoundParameters

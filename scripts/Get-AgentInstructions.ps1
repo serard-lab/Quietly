@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Prints a Markdown table of AGENTS.md and .agents/*.md: file, kind, scopes, facets, lines, bytes, tokens and budget.
@@ -12,6 +12,7 @@ Returns the measured records instead of the Markdown table.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot),[switch]$AsObject)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-AgentInstructions')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AgentInstructions.psm1')) -DisableNameChecking -ErrorAction Stop

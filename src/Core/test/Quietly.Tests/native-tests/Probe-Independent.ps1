@@ -1,5 +1,5 @@
 # Objective: Prove native qualification works before any product engine or module is built.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs mandatory C validation in a source-only stage with forbidden AI commands trapped.
@@ -11,6 +11,7 @@ Owned report directory.
 Required native Linux architecture and libc.
 #>
 [CmdletBinding()]param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$ExpectedRuntimeIdentifier)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 [void][IO.Directory]::CreateDirectory($RunDirectory)

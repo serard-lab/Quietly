@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <# .SYNOPSIS
 Resolves declared companion requirements and writes optional GitHub outputs and environment controls.
 .PARAMETER Suite
@@ -16,6 +16,7 @@ Optional GitHub environment file for subsequent steps.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$Suite='All',[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$RuntimeIdentifier=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,[int]$RuntimeMajor=[Environment]::Version.Major,[string]$OutputPath,[string]$EnvironmentPath)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,('Resolve companion requirements for '+$Suite))){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop

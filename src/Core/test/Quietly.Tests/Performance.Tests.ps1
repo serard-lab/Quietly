@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Measure-QuietLocalOverhead {
     <#
     .SYNOPSIS
@@ -153,3 +154,4 @@ function Measure-QuietEventEmission {
     }
     return $samples.ToArray()
 }
+Set-StrictMode -Version Latest

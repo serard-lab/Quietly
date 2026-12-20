@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Test-CiConsoleEncodingRequired {
     <#
     .SYNOPSIS
@@ -20,7 +20,8 @@ function Initialize-CiConsoleEncoding {
     .SYNOPSIS
     Initializes UTF-8 only when the normal profile is absent or explicitly disabled, immediately before process I/O.
     #>
-    if(Test-CiConsoleEncodingRequired -ProfileInfo $PROFILE -CommandLine ([Environment]::GetCommandLineArgs())){
+    # A host that sets no $PROFILE yields $null here, where strict mode refuses to read the unset variable.
+    if(Test-CiConsoleEncodingRequired -ProfileInfo $ExecutionContext.SessionState.PSVariable.GetValue('PROFILE') -CommandLine ([Environment]::GetCommandLineArgs())){
         $encoding=[Text.UTF8Encoding]::new($false)
         [Console]::InputEncoding=$encoding;[Console]::OutputEncoding=$encoding;$script:OutputEncoding=$encoding
     }
@@ -234,4 +235,5 @@ function Invoke-CiProcess {
     }finally{Invoke-DisposeCiProcessInstance -Process $process}
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Initialize-CiConsoleEncoding','ConvertTo-CiArgument','Start-CiProcess','Invoke-CiProcess'

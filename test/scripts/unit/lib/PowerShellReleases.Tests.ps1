@@ -1,38 +1,15 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:module=Import-QuietTestLibrary -Name 'PowerShellReleases'
     $script:sha='0123456789abcdef'*4
     $script:download='https://github.com/PowerShell/PowerShell/releases/download'
     $script:json={param($Value,[int]$Status=200) [pscustomobject]@{Status=$Status;Bytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Value -Depth 10));Length=$null}}
-    $script:apkIndex={
-        param([string]$Text,[string]$EntryName='APKINDEX')
-        $memory=[IO.MemoryStream]::new()
-        $gzip=[IO.Compression.GZipStream]::new($memory,[IO.Compression.CompressionLevel]::Optimal,$true)
-        $tar=[Formats.Tar.TarWriter]::new($gzip,[Formats.Tar.TarEntryFormat]::Ustar,$true)
-        foreach($entry in @(@{Name='DESCRIPTION';Text='index'},@{Name=$EntryName;Text=$Text})){
-            $item=[Formats.Tar.UstarTarEntry]::new([Formats.Tar.TarEntryType]::RegularFile,$entry.Name)
-            $item.DataStream=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($entry.Text))
-            $tar.WriteEntry($item)
-        }
-        $tar.Dispose();$gzip.Dispose()
-        [pscustomobject]@{Status=200;Bytes=$memory.ToArray();Length=$memory.Length}
-    }
-    $script:index="C:Q1aaa=`nP:bash`nV:5.2.37-r0`n`nC:Q1bbb=`nP:powershell`nV:7.6.9-r0`nD:icu-libs so:libc.musl-x86_64.so.1`n`n"
-    # An archive of raw entries, for indexes that are not text or not small.
-    $script:apkArchive={
-        param([object[]]$Entries)
-        $memory=[IO.MemoryStream]::new()
-        $gzip=[IO.Compression.GZipStream]::new($memory,[IO.Compression.CompressionLevel]::Fastest,$true)
-        $tar=[Formats.Tar.TarWriter]::new($gzip,[Formats.Tar.TarEntryFormat]::Ustar,$true)
-        foreach($entry in $Entries){
-            $item=[Formats.Tar.UstarTarEntry]::new([Formats.Tar.TarEntryType]::RegularFile,$entry.Name)
-            $item.DataStream=[IO.MemoryStream]::new([byte[]]$entry.Bytes)
-            $tar.WriteEntry($item)
-        }
-        $tar.Dispose();$gzip.Dispose()
-        [pscustomobject]@{Status=200;Bytes=$memory.ToArray();Length=$memory.Length}
-    }
+    # The source archive of the fixture release is the ASCII text 'source'; its SHA-512 was computed outside the library.
+    $script:source='https://github.com/PowerShell/PowerShell/archive/refs/tags/v7.6.9.tar.gz'
+    $script:sourceSha='81c090b90e512891ed8a837c5115b058aae02ad0e07af63a96064ef0b60348a715266d024fd360dbd53cb29d3b925d0e5992925a7aed681c4b4a51a918e718a9'
+    $script:nativeSha='ab'*64
     $script:whatIfText={
         param([scriptblock]$Action)
         $transcript=[IO.Path]::Combine($TestDrive,'whatif-'+[guid]::NewGuid().ToString('N')+'.txt')
@@ -40,7 +17,6 @@ BeforeAll {
         try{$null=& $Action}finally{$null=Stop-Transcript}
         [IO.File]::ReadAllText($transcript)
     }
-    $script:alpine={param([string]$Architecture) "https://dl-cdn.alpinelinux.org/alpine/v3.24/community/$Architecture"}
     $script:stableAsset={param([string]$Name) @{name=$Name;digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.6.9/$Name"}}
     $script:stableNames=@('PowerShell-7.6.9-win-x64.zip','PowerShell-7.6.9-win-arm64.zip','powershell-7.6.9-linux-x64.tar.gz','powershell-7.6.9-linux-arm64.tar.gz','powershell-7.6.9-linux-musl-x64.tar.gz','powershell-7.6.9-linux-musl-arm64.tar.gz')
     $script:newResponses={
@@ -59,14 +35,15 @@ BeforeAll {
             foreach($rid in 'win-x64','win-arm64'){@{name="PowerShell-7.7.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-$rid.zip"}}
         )}
         $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.7.0-preview.2/global.json']=& $script:json @{sdk=@{version='11.0.100-preview.1'}}
-        foreach($architecture in 'x86_64','aarch64'){$responses['GET '+(& $script:alpine $architecture)+'/APKINDEX.tar.gz']=& $script:apkIndex $script:index}
+        $responses['GET '+$script:source]=[pscustomobject]@{Status=200;Bytes=[Text.Encoding]::ASCII.GetBytes('source');Length=6}
         $responses
     }
+    # Every archive but linux-musl-arm64, which is never published, as the resolution reports it.
     $script:availability={
-        $assets=@(foreach($name in $script:stableNames|Select-Object -First 4){[pscustomobject]@{Name=$name;Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.6.9/$name"}})
+        $assets=@(foreach($name in $script:stableNames|Select-Object -First 5){[pscustomobject]@{Name=$name;Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.6.9/$name"}})
         [pscustomobject]@{
             Stable='7.6.9';RuntimeMajor=10;Assets=$assets
-            Alpine=@([pscustomobject]@{Architecture='x86_64';Version='7.6.9-r0';Available=$true},[pscustomobject]@{Architecture='aarch64';Version='7.6.9-r0';Available=$true})
+            Source=@{Url=$script:source;SHA512=$script:sourceSha}
             AutomationPackage=@{Version='7.6.9';Available=$true;Status=200}
             NextPreview=@{Version='7.7.0-preview.2';RuntimeMajor=11;Available=$true;Release=[pscustomobject]@{assets=@(
                 foreach($rid in 'win-x64','win-arm64'){[pscustomobject]@{name="PowerShell-7.7.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-$rid.zip"}}
@@ -75,8 +52,13 @@ BeforeAll {
     }
     $script:imageLock={
         [pscustomobject]@{
-            SchemaVersion=1;AlpineRuntime='10.0.5';AlpinePowerShellPackage='7.6.8-r0';Unrelated='kept'
-            Platforms=@([pscustomobject]@{Rid='linux-x64';PowerShell='7.6.8';PowerShell_SHA256='old';Sdk='10.0.100'},[pscustomobject]@{Rid='linux-arm64';PowerShell='7.6.8';PowerShell_SHA256='old';Sdk='10.0.100'},[pscustomobject]@{Rid='linux-musl-x64';Sdk='10.0.100'})
+            SchemaVersion=3;Unrelated='kept'
+            Platforms=@(
+                [pscustomobject]@{Rid='linux-x64';PowerShell='7.6.8';PowerShell_SHA256='old';Sdk='10.0.100'}
+                [pscustomobject]@{Rid='linux-arm64';PowerShell='7.6.8';PowerShell_SHA256='old';Sdk='10.0.100'}
+                [pscustomobject]@{Rid='linux-musl-x64';Sdk='10.0.100'}
+                [pscustomobject]@{Rid='linux-musl-arm64';PowerShell='7.6.8';PowerShell_SHA256='old';PowerShellNative='700.0.1';PowerShellNative_SHA512=$script:nativeSha;Sdk='10.0.100'}
+            )
         }
     }
 }
@@ -87,11 +69,12 @@ Describe 'PowerShell release HTTP boundary' {
         @{Uri='https://example.com/powershell.zip'}
         @{Uri='https://github.com.evil/x'}
         @{Uri='file:///C:/x'}
+        @{Uri='https://dl-cdn.alpinelinux.org/alpine/v3.24/community/x86_64/APKINDEX.tar.gz'}
     ) {
         {& $script:module {param($value) Invoke-QuietPowerShellReleaseHttp $value} $Uri}|Should -Throw -ExpectedMessage 'PowerShellReleaseSourceUntrusted'
     }
 
-    It 'trusts the official host <Source>' -ForEach @(@{Source='api.github.com'},@{Source='github.com'},@{Source='raw.githubusercontent.com'},@{Source='api.nuget.org'},@{Source='dl-cdn.alpinelinux.org'}) {
+    It 'trusts the official host <Source>' -ForEach @(@{Source='api.github.com'},@{Source='github.com'},@{Source='raw.githubusercontent.com'},@{Source='api.nuget.org'}) {
         Mock Send-QuietPowerShellReleaseRequest -ModuleName PowerShellReleases {[string]$Uri}
         & $script:module {param($value) Invoke-QuietPowerShellReleaseHttp $value} ('https://'+$Source+'/resource')|Should -BeExactly ('https://'+$Source+'/resource')
     }
@@ -110,11 +93,11 @@ Describe 'PowerShell release HTTP boundary' {
 }
 
 Describe 'Send-QuietPowerShellReleaseRequest' {
-    It 'limits metadata requests to 30 seconds and 16 MiB' {
+    It 'limits each request to 30 seconds and 32 MiB' {
         $client=& $script:module {New-QuietPowerShellReleaseClient}
         try{
             $client.Timeout|Should -Be ([timespan]::FromSeconds(30))
-            $client.MaxResponseContentBufferSize|Should -Be 16777216
+            $client.MaxResponseContentBufferSize|Should -Be 33554432
         }finally{$client.Dispose()}
     }
 
@@ -184,77 +167,8 @@ Describe 'PowerShell release resolution' {
         }
     }
 
-    Context 'Get-QuietAlpinePowerShellPackage' {
-        It 'reads the package version and probes its APK' {
-            $package=Get-QuietAlpinePowerShellPackage -Architecture x86_64
-            $package.Version|Should -BeExactly '7.6.9-r0'
-            $package.Available|Should -BeTrue
-            $package.Url|Should -BeExactly ((& $script:alpine 'x86_64')+'/powershell-7.6.9-r0.apk')
-            $package.Dependencies|Should -BeExactly 'icu-libs so:libc.musl-x86_64.so.1'
-            $script:requested|Should -Contain ('HEAD '+$package.Url)
-        }
-
-        It 'reports an unpublished APK as unavailable' {
-            $script:responses['HEAD '+(& $script:alpine 'aarch64')+'/powershell-7.6.9-r0.apk']=[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}
-            $package=Get-QuietAlpinePowerShellPackage -Architecture aarch64
-            $package.Available|Should -BeFalse
-            $package.Status|Should -Be 404
-        }
-
-        It 'rejects <Label>' -ForEach @(
-            @{Label='an unavailable index';Response={[pscustomobject]@{Status=503;Bytes=[byte[]]@();Length=0}};Error='AlpinePackageIndexUnavailable: HTTP 503'}
-            @{Label='an archive without index';Response={& $script:apkIndex $script:index 'OTHER'};Error='AlpinePackageIndexMissing'}
-            @{Label='a lowercase index filename';Response={& $script:apkIndex $script:index 'apkindex'};Error='AlpinePackageIndexMissing'}
-            @{Label='a mixed-case package';Response={& $script:apkIndex $script:index.Replace('P:powershell','P:PowerShell')};Error='AlpinePowerShellPackageNotUnique'}
-            @{Label='an uppercase package release';Response={& $script:apkIndex $script:index.Replace('-r0','-R0')};Error='AlpinePowerShellVersionInvalid'}
-            @{Label='no PowerShell package';Response={& $script:apkIndex "P:bash`nV:1-r0`n`n"};Error='AlpinePowerShellPackageNotUnique'}
-            @{Label='two PowerShell packages';Response={& $script:apkIndex ($script:index+$script:index)};Error='AlpinePowerShellPackageNotUnique'}
-            @{Label='a version without release';Response={& $script:apkIndex "P:powershell`nV:7.6.9`n`n"};Error='AlpinePowerShellVersionInvalid'}
-            @{Label='another major version';Response={& $script:apkIndex "P:powershell`nV:8.0.0-r0`n`n"};Error='AlpinePowerShellVersionInvalid'}
-        ) {
-            $script:responses['GET '+(& $script:alpine 'x86_64')+'/APKINDEX.tar.gz']=& $Response
-            {Get-QuietAlpinePowerShellPackage -Architecture x86_64}|Should -Throw -ExpectedMessage $Error
-        }
-
-        It 'reads an index of exactly 64 MiB and rejects a larger one' {
-            # An index of exactly 64 MiB: the valid package block, then one padding block.
-            $limitBytes=[byte[]]::new(64MB)
-            $head=[Text.Encoding]::UTF8.GetBytes($script:index+"P:padding`nX:")
-            [Array]::Fill($limitBytes,[byte][char]'a')
-            [Array]::Copy($head,$limitBytes,$head.Length)
-            $limitIndex=& $script:apkArchive @(@{Name='APKINDEX';Bytes=$limitBytes})
-            $oversized=[byte[]]::new(64MB+1);[Array]::Copy($limitBytes,$oversized,$limitBytes.Length);$oversized[-1]=[byte][char]'a'
-            $oversizedIndex=& $script:apkArchive @(@{Name='APKINDEX';Bytes=$oversized})
-            $limitBytes=$null;$oversized=$null
-            $script:responses['GET '+(& $script:alpine 'x86_64')+'/APKINDEX.tar.gz']=$limitIndex
-            (Get-QuietAlpinePowerShellPackage -Architecture x86_64).Version|Should -BeExactly '7.6.9-r0'
-            $script:responses['GET '+(& $script:alpine 'x86_64')+'/APKINDEX.tar.gz']=$oversizedIndex
-            {Get-QuietAlpinePowerShellPackage -Architecture x86_64}|Should -Throw -ExpectedMessage 'AlpinePackageIndexOversized'
-        }
-
-        It 'reads only the first index of the archive' {
-            $script:responses['GET '+(& $script:alpine 'x86_64')+'/APKINDEX.tar.gz']=& $script:apkArchive @(
-                @{Name='APKINDEX';Bytes=[Text.Encoding]::UTF8.GetBytes($script:index)}
-                @{Name='APKINDEX';Bytes=[Text.Encoding]::UTF8.GetBytes("P:powershell`nV:7.6.8-r0`n`n")}
-            )
-            (Get-QuietAlpinePowerShellPackage -Architecture x86_64).Version|Should -BeExactly '7.6.9-r0'
-        }
-
-        It 'rejects an index that is not UTF-8' {
-            $bytes=[byte[]](@([Text.Encoding]::UTF8.GetBytes("P:powershell`nV:7.6.9-r0`nT:"))+@(0xFF)+@([Text.Encoding]::UTF8.GetBytes("`n`n")))
-            $script:responses['GET '+(& $script:alpine 'x86_64')+'/APKINDEX.tar.gz']=& $script:apkArchive @(@{Name='APKINDEX';Bytes=$bytes})
-            {Get-QuietAlpinePowerShellPackage -Architecture x86_64}|Should -Throw -ExpectedMessage '*Unable to translate bytes*'
-        }
-
-        It 'accepts only repository branches and native architectures' {
-            {Get-QuietAlpinePowerShellPackage -Branch 'latest-stable' -Architecture x86_64}|Should -Throw
-            {Get-QuietAlpinePowerShellPackage -Architecture armv7}|Should -Throw
-            $script:requested.Count|Should -Be 0
-        }
-    }
-
     Context 'Get-QuietPowerShellReleaseResources' {
-        It 'resolves stable assets, the next published preview and native packages' {
+        It 'resolves stable assets, the next published preview and the hash of the source archive' {
             $resources=Get-QuietPowerShellReleaseResources -Confirm:$false
             $resources.Stable|Should -BeExactly '7.6.9'
             $resources.RuntimeMajor|Should -Be 10
@@ -266,7 +180,8 @@ Describe 'PowerShell release resolution' {
             $resources.NextPreview.Version|Should -BeExactly '7.7.0-preview.2'
             $resources.NextPreview.RuntimeMajor|Should -Be 11
             $resources.NextPreview.Available|Should -BeTrue
-            @($resources.Alpine.Architecture)|Should -Be @('x86_64','aarch64')
+            $resources.Source.Url|Should -BeExactly $script:source
+            $resources.Source.SHA512|Should -BeExactly $script:sourceSha
             $resources.AutomationPackage.Available|Should -BeTrue
             $script:requested|Should -Contain 'HEAD https://api.nuget.org/v3-flatcontainer/system.management.automation/7.6.9/system.management.automation.7.6.9.nupkg'
             $resources.MetadataSource|Should -BeExactly 'https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json'
@@ -282,7 +197,8 @@ Describe 'PowerShell release resolution' {
             $key='GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50'
             $script:responses[$key]=& $script:json @(
                 @{draft=$false;prerelease=$true;tag_name='v7.7.0-preview.2'}
-                @{draft=$false;prerelease=$true;tag_name='v7.7.0-PREVIEW.3'}
+                # Newer than preview.2 whatever the case of its label, so only the case-sensitive grammar rejects it.
+                @{draft=$false;prerelease=$true;tag_name='v7.8.0-PREVIEW.1'}
             )
             (Get-QuietPowerShellReleaseResources -Confirm:$false).NextPreview.Version|Should -BeExactly '7.7.0-preview.2'
         }
@@ -332,7 +248,7 @@ Describe 'PowerShell release resolution' {
 
         It 'names the operation under WhatIf' {
             $text=& $script:whatIfText {Get-QuietPowerShellReleaseResources -WhatIf}
-            $text|Should -Match ([regex]::Escape('"Read release metadata and probe archive/package availability" on target "Official PowerShell resources"'))
+            $text|Should -Match ([regex]::Escape('"Read release metadata, probe archive availability and hash the source archive" on target "Official PowerShell resources"'))
         }
 
         It 'falls back to the declared next tag and reports an unpublished preview' {
@@ -356,6 +272,7 @@ Describe 'PowerShell release resolution' {
             @{Label='a preview release marked stable';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.2';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.7.0-preview.2';assets=@()}};Error='PowerShellNextPreviewReleaseInvalid'}
             @{Label='an unavailable preview SDK identity';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.7.0-preview.2/global.json';Value={& $script:json @{} 404};Error='PowerShellPreviewSdkIdentityUnavailable'}
             @{Label='an unavailable preview archive';Key='HEAD https://github.com/PowerShell/PowerShell/releases/download/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-win-arm64.zip';Value={[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}};Error='PowerShellPreviewAssetUnavailable'}
+            @{Label='an unavailable source archive';Key='GET https://github.com/PowerShell/PowerShell/archive/refs/tags/v7.6.9.tar.gz';Value={[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}};Error='PowerShellReleaseSourceUnavailable'}
         ) {
             $script:responses[$Key]=& $Value
             {Get-QuietPowerShellReleaseResources -Confirm:$false}|Should -Throw -ExpectedMessage $Error
@@ -375,20 +292,37 @@ Describe 'PowerShell release resolution' {
 }
 
 Describe 'New-QuietPowerShellResourcePlan' {
-    It 'locks GA hosts, the published preview and the matching Alpine package' {
+    It 'locks GA hosts, the published preview, the musl x64 archive and the musl arm64 source build' {
         $plan=New-QuietPowerShellResourcePlan -Availability (& $script:availability) -ImageLock (& $script:imageLock)
         $plan.Stable|Should -BeExactly '7.6.9'
         $plan.PreviewAvailable|Should -BeTrue
-        $plan.AlpineException|Should -BeFalse
+        $plan.SourceBuilt.GetType()|Should -Be ([string[]])
+        $plan.SourceBuilt|Should -BeExactly 'linux-musl-arm64'
         @($plan.HostLock.Hosts|ForEach-Object {$_.Channel+'/'+$_.Rid})|Should -Be @('stable/win-x64','stable/win-arm64','stable/linux-x64','stable/linux-arm64','preview/win-x64','preview/win-arm64')
         @($plan.HostLock.Hosts|ForEach-Object SHA256|Sort-Object -Unique)|Should -Be @($script:sha.ToUpperInvariant())
         $plan.HostLock.Preview.Version|Should -BeExactly '7.7.0-preview.2'
         $platforms=@($plan.ImageLock.Platforms)
-        $platforms[0].PowerShell|Should -BeExactly '7.6.9'
-        $platforms[1].PowerShell_SHA256|Should -BeExactly $script:sha
-        $platforms[0].Sdk|Should -BeExactly '10.0.100'
-        $plan.ImageLock.AlpinePowerShellPackage|Should -BeExactly '7.6.9-r0'
-        $plan.ImageLock.Unrelated|Should -BeExactly 'kept'
+        @($platforms|ForEach-Object {$_['PowerShell']})|Should -Be @('7.6.9','7.6.9','7.6.9','7.6.9')
+        @($platforms|Select-Object -First 3|ForEach-Object {$_['PowerShell_SHA256']})|Should -Be @($script:sha,$script:sha,$script:sha)
+        $platforms[0]['Sdk']|Should -BeExactly '10.0.100'
+        $platforms[3].Contains('PowerShell_SHA256')|Should -BeFalse
+        $platforms[3]['PowerShellSource_SHA512']|Should -BeExactly $script:sourceSha
+        $platforms[3]['PowerShellNative']|Should -BeExactly '700.0.1'
+        $platforms[3]['PowerShellNative_SHA512']|Should -BeExactly $script:nativeSha
+        $plan.ImageLock['SchemaVersion']|Should -Be 3
+        $plan.ImageLock['Unrelated']|Should -BeExactly 'kept'
+    }
+
+    It 'takes the published musl arm64 archive and drops the source pins' {
+        $availability=& $script:availability
+        $availability.Assets+=[pscustomobject]@{Name='powershell-7.6.9-linux-musl-arm64.tar.gz';Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.6.9/powershell-7.6.9-linux-musl-arm64.tar.gz"}
+        $image=& $script:imageLock
+        $image.Platforms[3]|Add-Member -NotePropertyName PowerShellSource_SHA512 -NotePropertyValue $script:sourceSha
+        $plan=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock $image
+        @($plan.SourceBuilt)|Should -HaveCount 0
+        $target=@($plan.ImageLock.Platforms)[3]
+        $target['PowerShell_SHA256']|Should -BeExactly $script:sha
+        foreach($key in 'PowerShellSource_SHA512','PowerShellNative','PowerShellNative_SHA512'){$target.Contains($key)|Should -BeFalse -Because $key}
     }
 
     It 'omits preview hosts while the preview is unpublished' {
@@ -399,20 +333,8 @@ Describe 'New-QuietPowerShellResourcePlan' {
         $plan.HostLock.Preview.Available|Should -BeFalse
     }
 
-    It 'retains the existing Alpine package only with an explicit lag exception' {
-        $availability=& $script:availability
-        foreach($package in $availability.Alpine){$package.Version='7.6.8-r0'}
-        {New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock)}|Should -Throw -ExpectedMessage 'AlpinePowerShellGaUnavailable*'
-        $plan=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock) -AllowAlpineVersionLag
-        $plan.AlpineException|Should -BeTrue
-        $plan.ImageLock.PowerShellException.Requested|Should -BeExactly '7.6.9'
-        $plan.ImageLock.PowerShellException.Retained|Should -BeExactly '7.6.8-r0'
-        $plan.ImageLock.AlpinePowerShellPackage|Should -BeExactly '7.6.8-r0'
-    }
-
     It 'rejects <Label>' -ForEach @(
         @{Label='a prerelease stable';Change={param($a,$i) $a.Stable='7.6.9-rc.1'};Error='PowerShellProductionResourcesUnavailable'}
-        @{Label='a mixed-case architecture';Change={param($a,$i) $a.Alpine[1].Architecture='AARCH64'};Error='AlpinePowerShellArchitecturesInvalid'}
         @{Label='an uppercase stable archive hash';Change={param($a,$i) $a.Assets[0].SHA256=$script:sha.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
         @{Label='an uppercase stable archive URL';Change={param($a,$i) $a.Assets[0].Url=$a.Assets[0].Url.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
         @{Label='an uppercase preview label';Change={param($a,$i) $a.NextPreview.Version='7.7.0-PREVIEW.2'};Error='PowerShellNextPreviewInvalid'}
@@ -422,21 +344,38 @@ Describe 'New-QuietPowerShellResourcePlan' {
         @{Label='an automation package of another version';Change={param($a,$i) $a.AutomationPackage.Version='7.6.8'};Error='PowerShellProductionResourcesUnavailable'}
         @{Label='an old runtime';Change={param($a,$i) $a.RuntimeMajor=9};Error='PowerShellProductionResourcesUnavailable'}
         @{Label='an unavailable production archive';Change={param($a,$i) $a.Assets[3].Available=$false};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-arm64.tar.gz'}
+        # The image loop checks the Linux archives again: only a Windows archive isolates each condition of the host loop.
+        @{Label='a missing Windows archive';Change={param($a,$i) $a.Assets=@($a.Assets|Select-Object -Skip 1)};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
+        @{Label='an unavailable Windows archive';Change={param($a,$i) $a.Assets[1].Available=$false};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-arm64.zip'}
+        @{Label='a Windows archive that does not answer 200';Change={param($a,$i) $a.Assets[1].Status=302};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-arm64.zip'}
         @{Label='an unverified production archive';Change={param($a,$i) $a.Assets[0].SHA256='x'};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
         @{Label='a production archive from another release';Change={param($a,$i) $a.Assets[1].Url='https://github.com/PowerShell/PowerShell/releases/download/v7.6.8/PowerShell-7.6.9-win-arm64.zip'};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-arm64.zip'}
         @{Label='an older preview';Change={param($a,$i) $a.NextPreview.Version='7.6.9-rc.2'};Error='PowerShellNextPreviewInvalid'}
         @{Label='an unverified preview archive';Change={param($a,$i) $a.NextPreview.Release.assets[1].digest='md5:x'};Error='PowerShellPreviewAssetUnavailable'}
         @{Label='an old preview runtime';Change={param($a,$i) $a.NextPreview.RuntimeMajor=9};Error='PowerShellPreviewRuntimeInvalid'}
         @{Label='a missing image platform';Change={param($a,$i) $i.Platforms=@($i.Platforms[0])};Error='PowerShellImageTargetInvalid'}
-        @{Label='one Alpine architecture';Change={param($a,$i) $a.Alpine=@($a.Alpine[0])};Error='AlpinePowerShellArchitecturesInvalid'}
-        @{Label='an Alpine runtime of another major';Change={param($a,$i) $i.AlpineRuntime='9.0.1'};Error='AlpinePowerShellRuntimeUpgradeRequired'}
-        @{Label='an Alpine runtime that only ends with the major';Change={param($a,$i) $i.AlpineRuntime='110.0.5'};Error='AlpinePowerShellRuntimeUpgradeRequired'}
-        @{Label='an Alpine runtime of another minor';Change={param($a,$i) $i.AlpineRuntime='10.1.0'};Error='AlpinePowerShellRuntimeUpgradeRequired'}
+        @{Label='a mixed-case image platform';Change={param($a,$i) $i.Platforms[3].Rid='linux-MUSL-arm64'};Error='PowerShellImageTargetInvalid'}
         @{Label='a stable tag instead of a version';Change={param($a,$i) $a.Stable='v7.6.9'};Error='PowerShellProductionResourcesUnavailable'}
         @{Label='a stable of another major with a matching automation package';Change={param($a,$i) $a.Stable='8.0.0';$a.AutomationPackage.Version='8.0.0'};Error='PowerShellProductionResourcesUnavailable'}
         @{Label='a next version that is not a preview';Change={param($a,$i) $a.NextPreview.Version='7.8.0'};Error='PowerShellNextPreviewInvalid'}
         @{Label='a missing preview archive';Change={param($a,$i) $a.NextPreview.Release.assets=@($a.NextPreview.Release.assets[0])};Error='PowerShellPreviewAssetUnavailable'}
         @{Label='a preview archive published elsewhere';Change={param($a,$i) $a.NextPreview.Release.assets[1].browser_download_url='https://github.com/fork/PowerShell/releases/download/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-win-arm64.zip'};Error='PowerShellPreviewAssetUnavailable'}
+        @{Label='an image lock of schema 2';Change={param($a,$i) $i.SchemaVersion=2};Error='PowerShellImageLockSchemaInvalid'}
+        @{Label='an image lock without schema';Change={param($a,$i) $i.PSObject.Properties.Remove('SchemaVersion')};Error='PowerShellImageLockSchemaInvalid'}
+        @{Label='an unpublished musl x64 archive';Change={param($a,$i) $a.Assets=@($a.Assets|Select-Object -First 4)};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='a musl x64 archive listed twice';Change={param($a,$i) $a.Assets+=$a.Assets[4]};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='an unavailable musl x64 archive';Change={param($a,$i) $a.Assets[4].Available=$false};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='a musl x64 archive that does not answer 200';Change={param($a,$i) $a.Assets[4].Status=302};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='an uppercase musl x64 archive hash';Change={param($a,$i) $a.Assets[4].SHA256=$script:sha.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='an uppercase musl x64 archive URL';Change={param($a,$i) $a.Assets[4].Url=$a.Assets[4].Url.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='an unverified source archive';Change={param($a,$i) $a.Source.SHA512='x'};Error='PowerShellReleaseSourceUnavailable'}
+        @{Label='an uppercase source archive hash';Change={param($a,$i) $a.Source.SHA512=$script:sourceSha.ToUpperInvariant()};Error='PowerShellReleaseSourceUnavailable'}
+        @{Label='a missing native version';Change={param($a,$i) $i.Platforms[3].PSObject.Properties.Remove('PowerShellNative')};Error='PowerShellNativeSourceUnpinned'}
+        @{Label='a native version with a label';Change={param($a,$i) $i.Platforms[3].PowerShellNative='700.0.1-preview.1'};Error='PowerShellNativeSourceUnpinned'}
+        @{Label='a native version with a tag prefix';Change={param($a,$i) $i.Platforms[3].PowerShellNative='v700.0.1'};Error='PowerShellNativeSourceUnpinned'}
+        @{Label='a missing native hash';Change={param($a,$i) $i.Platforms[3].PSObject.Properties.Remove('PowerShellNative_SHA512')};Error='PowerShellNativeSourceUnpinned'}
+        @{Label='an uppercase native hash';Change={param($a,$i) $i.Platforms[3].PowerShellNative_SHA512=$script:nativeSha.ToUpperInvariant()};Error='PowerShellNativeSourceUnpinned'}
+        @{Label='a native hash of another length';Change={param($a,$i) $i.Platforms[3].PowerShellNative_SHA512='ab'*63};Error='PowerShellNativeSourceUnpinned'}
     ) {
         $availability=& $script:availability;$image=& $script:imageLock
         & $Change $availability $image
@@ -460,34 +399,12 @@ Describe 'New-QuietPowerShellResourcePlan' {
         {Get-GitHubCiWindowsMatrix -HostLock $unpublished.HostLock -IncludePreview $true}|Should -Throw -ExpectedMessage 'PowerShellPreviewNotPublished*'
     }
 
-    It 'requires the GA lag exception for native packages of <Case>' -ForEach @(
-        @{Case='a version that only ends with the GA version';Versions=@('17.6.9-r0','17.6.9-r0')}
-        @{Case='a version without a package release';Versions=@('7.6.9-x','7.6.9-x')}
-        @{Case='two different package releases';Versions=@('7.6.9-r0','7.6.9-r1')}
-        @{Case='an uppercase release suffix';Versions=@('7.6.9-R0','7.6.9-R0')}
-    ) {
-        $availability=& $script:availability
-        $availability.Alpine[0].Version=$Versions[0];$availability.Alpine[1].Version=$Versions[1]
-        {New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock)}|Should -Throw -ExpectedMessage 'AlpinePowerShellGaUnavailable*'
-    }
-
-    It 'records the source, drops a resolved exception and accepts a preview on runtime 10' {
+    It 'records the source and accepts a preview on runtime 10' {
         $availability=& $script:availability
         $availability.NextPreview.RuntimeMajor=10
-        $image=& $script:imageLock
-        $image|Add-Member -NotePropertyName PowerShellException -NotePropertyValue ([pscustomobject]@{Requested='7.6.8'})
-        $plan=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock $image
+        $plan=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock)
         $plan.HostLock.Source|Should -BeExactly 'https://github.com/PowerShell/PowerShell/releases'
-        $plan.ImageLock.Contains('PowerShellException')|Should -BeFalse
         @($plan.HostLock.Hosts|Where-Object Channel -ceq 'preview').RuntimeMajor|Should -Be @(10,10)
-    }
-
-    It 'describes the retained Alpine package of a lag exception' {
-        $availability=& $script:availability
-        foreach($package in $availability.Alpine){$package.Version='7.6.8-r0'}
-        $exception=(New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock) -AllowAlpineVersionLag).ImageLock.PowerShellException
-        $exception.Platform|Should -BeExactly 'alpine'
-        $exception.Reason|Should -BeExactly 'Official musl ARM64 archive and native GA APK are not published; retain the available native package explicitly.'
     }
 
     It 'retains image lock fields through depth 20 and warns at depth 21' {
@@ -504,18 +421,6 @@ Describe 'New-QuietPowerShellResourcePlan' {
                 $field|Should -BeExactly 'value'
             }else{$warnings|Should -HaveCount 1}
         }
-    }
-
-    It 'refuses a retained package with a case-only version difference' {
-        $availability=& $script:availability
-        foreach($package in $availability.Alpine){$package.Version='7.6.8-R0'}
-        {New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock) -AllowAlpineVersionLag}|Should -Throw -ExpectedMessage 'AlpinePowerShellFallbackUnavailable'
-    }
-
-    It 'refuses a lag exception when the retained package is unavailable' {
-        $availability=& $script:availability
-        $availability.Alpine[0].Version='7.6.8-r0';$availability.Alpine[1].Version='7.6.7-r0'
-        {New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock) -AllowAlpineVersionLag}|Should -Throw -ExpectedMessage 'AlpinePowerShellFallbackUnavailable'
     }
 }
 
@@ -539,13 +444,18 @@ Describe 'Update-QuietPowerShellCiLock' {
     It 'writes changed locks with version-bound backups and is idempotent' {
         $result=Update-QuietPowerShellCiLock -WorkspaceRoot $root -Confirm:$false
         $result.Updated|Should -BeTrue
+        $result.Stable|Should -BeExactly '7.6.9'
+        $result.PreviewAvailable|Should -BeTrue
+        $result.SourceBuilt|Should -BeExactly 'linux-musl-arm64'
         & $backups|Should -Be 2
         $hosts=Get-Content -LiteralPath $hostPath -Raw|ConvertFrom-Json
         $hosts.StableVersion|Should -BeExactly '7.6.9'
         @($hosts.Hosts)|Should -HaveCount 6
         [IO.File]::ReadAllText($hostPath)|Should -Not -Match "`r"
         [IO.File]::ReadAllBytes($hostPath)[0]|Should -Be ([byte][char]'{')
-        (Get-Content -LiteralPath $imagePath -Raw|ConvertFrom-Json).Unrelated|Should -BeExactly 'kept'
+        $image=Get-Content -LiteralPath $imagePath -Raw|ConvertFrom-Json
+        $image.Unrelated|Should -BeExactly 'kept'
+        $image.Platforms[3].PowerShellSource_SHA512|Should -BeExactly $script:sourceSha
         $null=Update-QuietPowerShellCiLock -WorkspaceRoot $root -Confirm:$false
         & $backups|Should -Be 2
         @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($root,'build')) -Filter '*.tmp-*')|Should -HaveCount 0

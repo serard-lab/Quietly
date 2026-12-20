@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs a profile-validated build, grouped smoke or full workspace-component qualification.
@@ -29,15 +29,17 @@ Enables the normal worker budget. False restricts the requested campaign to one 
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[Parameter(Mandatory)][string]$Suite,[ValidateSet('full','smoke','build')][string]$QualificationMode='full',[string]$SuitesJson='[]',[string]$SolutionPath,[string]$SourcePath,[string]$TestPath,[string]$RunDirectory,[switch]$ValidateOnly,[ValidateSet('qualification','mutation','profiling','profiled-mutation','performance')][string]$Campaign='qualification',[switch]$Parallel,[switch]$SkipBuild)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($Suite,('Run component '+$QualificationMode))){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CompanionWorkflows.psm1')) -DisableNameChecking -ErrorAction Stop
-$suites=if($Suite -ceq 'SmokeBatch'){
+# @() keeps one suite an array: an if statement would unwrap it to a string, whose Count strict mode refuses.
+$suites=@(if($Suite -ceq 'SmokeBatch'){
     if($QualificationMode -cne 'smoke'){throw 'SmokeBatchRequiresSmokeMode'}
     $value=ConvertFrom-Json -InputObject $SuitesJson -NoEnumerate
     if($value -isnot [array] -or !$value.Count){throw 'SmokeBatchMustBeNonemptyArray'}
-    @($value)
-}else{@($Suite)}
+    $value
+}else{$Suite})
 $mutation=$null
 $profileEnabled=$Campaign -cin @('profiling','profiled-mutation')
 $mutate=$Campaign -cin @('mutation','profiled-mutation')

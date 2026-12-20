@@ -41,7 +41,7 @@ changed configuration to a running machine; `Restart-PodmanMachine.ps1 -Name <na
 
 ## Dependencies
 
-- PowerShell 7.6 or later, on Windows.
+- PowerShell 7.7 or later, on Windows.
 - `podman` with a WSL machine provider, and `wsl.exe`.
 - [Podman.psm1](lib/Podman.md), which holds all the logic, and [WslConfiguration.psm1](lib/WslConfiguration.md).
 

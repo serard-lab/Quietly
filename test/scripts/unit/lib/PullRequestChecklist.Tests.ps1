@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Describe 'Expandable companion task list' {
     BeforeAll {
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -59,7 +60,7 @@ Describe 'Expandable companion task list' {
     }
 
     It 'renders a new companion with a digit in its name and leaves generated items unchecked' {
-        $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true};Extra=@{Name='Extra'}}}
+        $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true};Extra=@{Name='Extra';Mutation=$false}}}
         $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
         $parsed=Read-QuietPullRequestChecklist $expanded
         $parsed.Available|Should -Contain 'run-profile-mutation-box2'

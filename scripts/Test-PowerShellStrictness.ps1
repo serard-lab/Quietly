@@ -1,0 +1,22 @@
+#requires -Version 7.7
+<#
+.SYNOPSIS
+Checks that every PowerShell script and module sets strict mode first and requires the latest stable PowerShell.
+.DESCRIPTION
+The latest stable version is the StableVersion of build/powershell-hosts.lock.json. Each .ps1 and .psm1 file must
+declare #requires -Version <Major.Minor> of that version and start, function definitions aside, with
+Set-StrictMode -Version Latest. Sources are parsed, never executed. Throws one PowerShellStrictnessInvalid error that
+lists every violation.
+.PARAMETER WorkspaceRoot
+Checkout or exported staged snapshot to inspect.
+.EXAMPLE
+./scripts/Test-PowerShellStrictness.ps1
+#>
+[CmdletBinding(SupportsShouldProcess)]
+param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
+Set-StrictMode -Version Latest
+# The inspection writes nothing, so a preview runs it too: under -WhatIf, as in a commit preview, it must not pass unchecked.
+if(!$WhatIfPreference -and !$PSCmdlet.ShouldProcess($WorkspaceRoot,'Inspect the strictness of every PowerShell source')){return}
+$ErrorActionPreference='Stop'
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/PowerShellStrictness.psm1')) -DisableNameChecking -ErrorAction Stop
+Test-QuietPowerShellStrictness -WorkspaceRoot $WorkspaceRoot

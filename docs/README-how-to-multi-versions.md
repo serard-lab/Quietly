@@ -13,7 +13,7 @@ $newer = quiet -AsObject -FilePath $git245 -ArgumentList @('status')
 
 Run those calls from a Git working tree or supply `-WorkingDirectory`. Inspect each result's `Outcome`, `Error`, `Execution` and both `Completeness` flags before consuming `Data`. With `-FilePath git`, QuietCli uses the first executable found in the host's `PATH`. The path you pass should retain the registered executable name. On Windows, `git.exe` matches `Binary = 'git'`.
 
-The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L23) · [Git status probe](../src/Git/src/Quietly.Git/src/StatusState.ps1#L61) · [Vagrant registrations](../src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psm1#L30)
+The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L24) · [Git status probe](../src/Git/src/Quietly.Git/src/StatusState.ps1#L62) · [Vagrant registrations](../src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psm1#L31)
 
 ## How the resolver decides
 
@@ -136,7 +136,7 @@ flowchart LR
     G["git 2.45.0 / argv: version --build-options"] --> F
 ```
 
-A companion module should register the IDs during import and unregister its own IDs on removal. If you introduce these variants into the production Git companion, narrow its current registration's `Match` so only the variants accept the migrated form. Include that remaining registration in the overlap tests. For production Git forms, reuse the companion's argument binding to handle global flags, options and literal `--`. Use a local capability check within a single handler when only one internal native argument changes. Split handlers when versions require materially different native forms or parsers, and keep the documented result contract stable. [Standalone companion setup](README-create-git-handler.md#load-the-handler-from-a-standalone-module) · [Git argument binding](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L34)
+A companion module should register the IDs during import and unregister its own IDs on removal. If you introduce these variants into the production Git companion, narrow its current registration's `Match` so only the variants accept the migrated form. Include that remaining registration in the overlap tests. For production Git forms, reuse the companion's argument binding to handle global flags, options and literal `--`. Use a local capability check within a single handler when only one internal native argument changes. Split handlers when versions require materially different native forms or parsers, and keep the documented result contract stable. [Standalone companion setup](README-create-git-handler.md#load-the-handler-from-a-standalone-module) · [Git argument binding](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L35)
 
 ## What to improve and test
 

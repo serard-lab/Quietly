@@ -11,7 +11,7 @@ Enables Windows hibernation by running `powercfg.exe /hibernate on`.
 ./scripts/Enable-WindowsHibernation.ps1 -Confirm
 ```
 
-Run from PowerShell 7.6 or later on Windows. The operation may require an elevated
+Run from PowerShell 7.7 or later on Windows. The operation may require an elevated
 PowerShell session. `-WhatIf` previews the change without invoking `powercfg.exe`.
 
 ## Review and verdict

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Shelves pending work, fast-forwards the base branch and restores the shelf on a new work branch.
@@ -34,5 +34,6 @@ param(
     [ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Remote='origin',
     [string]$ShelfName
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Start-QuietWorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptStartQuietWorkBranch @PSBoundParameters

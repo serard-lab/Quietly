@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Reads one dotenv key or atomically updates its quoted literal value.
@@ -16,6 +16,7 @@ param([string]$Path=([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'.env
     [Parameter(Mandatory)][ValidatePattern('\A[A-Za-z_][A-Za-z0-9_]*\z')][string]$Key,
     [Parameter(Mandatory,ParameterSetName='Set')][AllowEmptyString()][string]$Value,
     [Parameter(ParameterSetName='Read')][switch]$Read)
+    Set-StrictMode -Version Latest
     $null = $Read
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/EnvFile.psm1')) -DisableNameChecking -ErrorAction Stop

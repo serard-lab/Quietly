@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Removes the downloaded-from-Internet mark (Zone.Identifier) from every file of one extracted PowerShell directory.
@@ -9,5 +9,6 @@ Extracted PowerShell directory, with pwsh.exe or pwsh at its root.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$Path)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Unblock-PowerShellHost.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptUnblockPowerShellHost @PSBoundParameters

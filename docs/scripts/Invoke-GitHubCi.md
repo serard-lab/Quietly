@@ -63,8 +63,8 @@ inside an existing Docker toolchain image; it does not claim hosted Windows/ARM 
 
 ## Critical review and verdict
 
-- `scripts/Invoke-GitHubCi.ps1:44` requires the GitHub context, and `:46` guards every effect with `ShouldProcess`.
-- `scripts/Invoke-GitHubCi.ps1:73` rejects any Partial or Incomplete suite summary. No suite returns partial evidence through this entry: the script mutation runs through [Invoke-ScriptsMutation.ps1](Invoke-ScriptsMutation.md), whose batches are joined by [Assert-ScriptMutationShards.ps1](Assert-ScriptMutationShards.md).
+- `scripts/Invoke-GitHubCi.ps1:45` requires the GitHub context, and `:47` guards every effect with `ShouldProcess`.
+- `scripts/Invoke-GitHubCi.ps1:74` rejects any Partial or Incomplete suite summary. No suite returns partial evidence through this entry: the script mutation runs through [Invoke-ScriptsMutation.ps1](Invoke-ScriptsMutation.md), whose batches are joined by [Assert-ScriptMutationShards.ps1](Assert-ScriptMutationShards.md).
 - Host/RID checks, failure-state checks and the requirement of a complete product qualification remain active.
 <!-- script-library-boundary:begin -->
 ## Automation library boundary

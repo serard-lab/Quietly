@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function New-QuietGitRepositoryFixture {
     <#
     .SYNOPSIS
@@ -192,3 +193,4 @@ function Get-QuietRepositoryCommandCases {
     }.GetNewClosure()
     return $cases
 }
+Set-StrictMode -Version Latest

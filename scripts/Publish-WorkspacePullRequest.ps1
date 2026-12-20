@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Commits and publishes a work branch, then monitors its pull request from develop.
@@ -60,6 +60,7 @@ param(
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [ValidateRange(0,600)][int]$DiscoverySeconds=120
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Commit, push, publish the pull request, switch to develop and monitor CI')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -70,6 +71,9 @@ foreach($name in $checkboxes.Keys){
 }
 if($PSBoundParameters.ContainsKey('ScriptTestWorkers')){foreach($count in 1,3,5,8,11){$options['script-tests-workers-'+$count]=$count -in $ScriptTestWorkers}}
 $catalogue=$null
+# An unbound array parameter is null, whose Count strict mode refuses: both lists start empty.
+if($null -eq $RunProfile){$RunProfile=@()}
+if($null -eq $RunProfileMutation){$RunProfileMutation=@()}
 if($PSBoundParameters.ContainsKey('RunProfile') -or $PSBoundParameters.ContainsKey('RunProfileMutation')){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
     $catalogue=Read-QuietCiCompanions $WorkspaceRoot

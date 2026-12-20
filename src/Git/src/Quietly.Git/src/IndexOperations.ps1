@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Assert-QuietGitIndexObservationScope {
     <#
     .SYNOPSIS
@@ -42,8 +43,8 @@ function Invoke-QuietGitIndexMutation {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    Assert-QuietGitIndexObservationScope $Request.Name @($Binding.Options.Name)
-    if($Request.Name -ceq 'update-index' -and '--show-index-version' -cin $Binding.Options.Name){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) $Request.Name}
+    Assert-QuietGitIndexObservationScope $Request.Name @($Binding.Options|ForEach-Object {$_.Name})
+    if($Request.Name -ceq 'update-index' -and '--show-index-version' -cin @($Binding.Options|ForEach-Object {$_.Name})){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) $Request.Name}
     if($Runtime.Request.Transport -ne 'Pipe'){throw 'ObservedIndexOperationRequiresPipe'}
     $before=Read-QuietGitIndexEntries $Runtime $Prefix
     if($before.Outcome -ne 'Success' -or !$before.Completeness.Source -or !$before.Completeness.Analysis){throw 'InitialIndexUnavailable: operation was not executed.'}
@@ -52,3 +53,4 @@ function Invoke-QuietGitIndexMutation {
     $available=$after.Outcome -eq 'Success' -and $after.Completeness.Source -and $after.Completeness.Analysis
     return @{Command=$Request.Name;GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;OperationOutcome=$native.Outcome;Before=$before.Data.Files;After=$after.Data.Files;Observation=@{BeforeAvailable=$true;AfterAvailable=$available;Scope='Non-atomic active-index stage/mode/object/path tuples only. No claim about stat cache, assume-unchanged/skip-worktree flags, index extensions, created file contents, hooks or submodule effects.'}}
 }
+Set-StrictMode -Version Latest

@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The check registry in a fresh pwsh: an explicit omission is reported as skipped, never as a success, and an unknown
 # check name is refused. The checks themselves have their own tests.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:registry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-WorkspaceChecks.ps1')

@@ -1,7 +1,8 @@
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'BinaryHeaders.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptProbeContainerRuntime {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Collects Linux host identity and explicitly loads verified SQLite assets inside an owned diagnostic container.
@@ -48,9 +49,9 @@ function Get-QuietRuntimeLibc {
     #>
     param([AllowEmptyCollection()][string[]]$MapsLines=@())
     # The pathname is the sixth maps field; it may contain spaces and carries " (deleted)" once its file is replaced.
-    # An anonymous mapping has no sixth field: indexing past the end yields $null, which matches no library.
+    # An anonymous mapping has no sixth field: skipping past the end yields an empty path, which matches no library; strict mode refuses the index.
     $paths=@(@(foreach($line in $MapsLines){
-        $path=($line -split '\s+',6)[5] -creplace ' \(deleted\)$',''
+        $path=[string](($line -split '\s+',6)|Select-Object -Skip 5) -creplace ' \(deleted\)$',''
         if($path -cmatch '/(?:ld-musl[^/]*|libc\.musl[^/]*|libc\.so\.6)$'){$path}
     })|Select-Object -Unique)
     # PSMutant-Equivalent: -cmatch -> -match: every path passed the case-sensitive filter above, so its last segment is libc.so.6 or starts with ld-musl or libc.musl in lower case.

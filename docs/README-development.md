@@ -16,7 +16,7 @@ and execution-evidence boundary. Use `Commit-Workspace.ps1` for a checked checkp
 
 ## Check out, build and run Core
 
-Use PowerShell Core 7.6+, Git and the exact .NET SDK pinned in `global.json`. Build before importing the local modules. Close sessions that already loaded this checkout's assemblies before rebuilding.
+Use PowerShell Core 7.7+, Git and the exact .NET SDK pinned in `global.json`. Build before importing the local modules. Close sessions that already loaded this checkout's assemblies before rebuilding.
 
 **1. Check out and build.**
 
@@ -36,7 +36,7 @@ All paths are relative to the monorepo root. `Initialize-Workspace.ps1` validate
 
 **2. Import and run in a fresh session.**
 
-**Open a new PowerShell Core 7.6+ session with its normal profile**, then paste the following block. Reassigning `$checkout` makes the new session independent of variables from the build session.
+**Open a new PowerShell Core 7.7+ session with its normal profile**, then paste the following block. Reassigning `$checkout` makes the new session independent of variables from the build session.
 
 ```powershell
 $checkout = Join-Path $HOME 'src/QuietCli'

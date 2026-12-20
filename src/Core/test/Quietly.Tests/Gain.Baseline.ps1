@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-QuietCliGainBaseline {
     <#
 .SYNOPSIS
@@ -57,3 +58,4 @@ Reports measured counters across all contexts by default, without creating a mis
     if($AsObject){return $report}
     ConvertTo-Json -InputObject $report -Depth 20 -Compress
 }
+Set-StrictMode -Version Latest

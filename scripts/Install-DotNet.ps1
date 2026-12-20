@@ -1,4 +1,4 @@
-#Requires -Version 7.6
+#Requires -Version 7.7
 <#
 .SYNOPSIS
 Installs the SDK with its runtimes, optionally pulls images and updates SDK pins.
@@ -44,6 +44,7 @@ param([string]$Channel='11.0',[string]$Version,[Alias('Prerelease','Prereleases'
     [switch]$PullImages,[ValidateSet('docker','podman')][string]$ContainerRuntime,
     [string[]]$Platform,[string]$ImageVariant,[switch]$ActivateSession,[switch]$AllowDowngrade,
     [int]$DownloadTimeoutSeconds=900,[string]$QuietCliRoot)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetProvisioning.psm1')) -ErrorAction Stop -DisableNameChecking
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Install the selected SDK and explicitly requested optional effects')){return}

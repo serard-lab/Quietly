@@ -15,6 +15,7 @@ Wall-clock limit for the analyzer worker.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$CacheDirectory,[switch]$UpdateBaseline,[switch]$Offline,[ValidateRange(1,7200)][int]$TimeoutSeconds=900)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Execute automation: Test-ScriptAnalysis')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Test-ScriptAnalysis.psm1')) -DisableNameChecking -ErrorAction Stop

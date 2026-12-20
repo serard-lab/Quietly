@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietStatusComparison {
     <#
     .SYNOPSIS
@@ -93,3 +94,4 @@ try{
 }finally{Stop-QuietEngine}
 
 }
+Set-StrictMode -Version Latest

@@ -1,6 +1,6 @@
 # .NET SDK updates and global.json
 
-Run these commands from the QuietCli checkout in PowerShell **7.6+ / .NET 10+** with
+Run these commands from the QuietCli checkout in PowerShell **7.7+ / .NET 11+** with
 the normal profile. These repository scripts use the independent `Ci.Process.ps1`
 helper, so SDK checks and installation do not require a compiled QuietCli engine.
 
@@ -176,9 +176,7 @@ $plans = ./scripts/Update-DotNetCiLock.ps1 -IncludeDevelopmentLock `
 
 The command refreshes SDK SHA-512 values for all four Linux RIDs and, when requested,
 Windows x64/ARM64 ZIPs. It retains unrelated Git, Zig, PowerShell and other tool pins.
-The separately pinned .NET 10 runtime serves Alpine PowerShell; it is not the .NET 11
-SDK/runtime used by the projects. Use an explicit `-AlpineRuntimeVersion 10.0.15` when
-you intend to change that host runtime and refresh its two musl hashes.
+Every image runs a self-contained PowerShell, so the lock pins no separate .NET runtime.
 
 The lock's `Base` entries are **OS base images** (Debian/Alpine). The image build then
 downloads the exact .NET SDK archive and verifies its SDK_SHA512 before extraction.
@@ -196,7 +194,7 @@ To inspect available official tags or select a different tag deliberately:
 
 Tag discovery returns one bounded page, with HasMore when another page exists. Updating
 an index digest keeps the selected tag's OS policy. A different Debian codename or Alpine
-release can require adjusting native packages or the pinned PowerShell package: registry
+release can require adjusting native packages or the PowerShell build: registry
 availability is not build compatibility. Build and run the required CI matrix before
 claiming that a new distribution version is qualified. Failed/malformed metadata leaves
 the selected lock batch unchanged. Writes are atomic per file, with unique backups.

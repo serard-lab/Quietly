@@ -107,7 +107,7 @@ assembly during import.
 
 ## Dependencies and effects
 
-Requires PowerShell Core 7.6+ and the checkout's existing verified Core/selected companion binaries and
+Requires PowerShell Core 7.7+ and the checkout's existing verified Core/selected companion binaries and
 resources. Imports each `.psd1` rather than globbing `.psm1` files. A different loaded
 source path for any selected module is rejected with a fresh-session instruction.
 The launcher never builds, downloads dependencies, changes the profile or overrides

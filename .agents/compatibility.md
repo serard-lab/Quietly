@@ -41,7 +41,7 @@ git.ls-files.v2   carries the new field
 | Range | Declared in | Widen only with |
 | --- | --- | --- |
 | native tool versions of a handler | `VersionRange`, the Git inventory | a campaign on the new versions |
-| PowerShell | `#requires -Version 7.6` | the host matrix |
+| PowerShell | `#requires -Version 7.7`, the `StableVersion` of `build/powershell-hosts.lock.json` | the host matrix |
 | CLR and target frameworks | the engine projects | both builds tested: see [platforms](platforms.md) |
 | security support | `SECURITY.md` | a decision of the owner |
 

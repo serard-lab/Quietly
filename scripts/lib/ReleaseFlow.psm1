@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -16,15 +17,17 @@ function Get-QuietReleaseCheckState {
     #>
     [CmdletBinding()]
     param([AllowNull()][object[]]$Rollup,[Parameter(Mandatory)][string]$RequiredCheck)
-    $entries=@($Rollup|Where-Object {$null -ne $_ -and (([string]$_.name -ceq $RequiredCheck) -or ([string]$_.context -ceq $RequiredCheck))})
+    # A CheckRun has no context and a StatusContext no name: strict mode refuses an absent member, so fields are read by name.
+    $field={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}else{$Value.PSObject.Properties[$Name]?.Value}}
+    $entries=@($Rollup|Where-Object {$null -ne $_ -and (([string](& $field $_ 'name') -ceq $RequiredCheck) -or ([string](& $field $_ 'context') -ceq $RequiredCheck))})
     if(!$entries.Count){return 'Pending'}
     $pending=$false
     foreach($entry in $entries){
-        if([string]$entry.__typename -ceq 'StatusContext'){
-            $value=[string]$entry.state
+        if([string](& $field $entry '__typename') -ceq 'StatusContext'){
+            $value=[string](& $field $entry 'state')
             if($value -cin @('PENDING','EXPECTED')){$pending=$true}elseif($value -cne 'SUCCESS'){return 'Failure'}
         }else{
-            if([string]$entry.status -cne 'COMPLETED'){$pending=$true}elseif([string]$entry.conclusion -cne 'SUCCESS'){return 'Failure'}
+            if([string](& $field $entry 'status') -cne 'COMPLETED'){$pending=$true}elseif([string](& $field $entry 'conclusion') -cne 'SUCCESS'){return 'Failure'}
         }
     }
     if($pending){'Pending'}else{'Success'}
@@ -52,7 +55,8 @@ function Get-QuietReleasePullRequestDecision {
     if([string]$View.headRefOid -cne $CommitRevision){return [pscustomobject]@{Action='Fail';Reason='ReleasePullRequestHeadChanged';Check=$null;MergeCommit=$null}}
     # PSMutant-Equivalent: -ceq -> -eq: the state check above accepts only the exact literals OPEN, MERGED and CLOSED, which differ by more than case.
     if($state -ceq 'MERGED'){
-        $oid=[string]$View.mergeCommit.oid
+        # GitHub reports a null mergeCommit until the merge commit exists.
+        $oid=[string]$View.mergeCommit?.oid
         if($oid -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){return [pscustomobject]@{Action='Wait';Reason='MergeCommitPending';Check='Merged';MergeCommit=$null}}
         return [pscustomobject]@{Action='Tag';Reason='Merged';Check='Merged';MergeCommit=$oid}
     }
@@ -221,7 +225,7 @@ function Invoke-QuietReleaseFlow {
         if(!$Repository){
             $url=(& $GitCommand @('remote','get-url',$Remote)).Value
             if($url -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z'){throw 'ReleaseFlowRemoteNotGitHub: pass -Repository owner/name.'}
-            $Repository=$Matches.repo
+            $Repository=$Matches['repo']
         }
         $id=[guid]::NewGuid().ToString('N')
         $stamp=[DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')

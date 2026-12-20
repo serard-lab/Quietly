@@ -1,8 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The release facade end to end against an owned repository, a private bare remote and a scripted GitHub double:
 # real release commits, a real merge commit with two parents, annotated tags peeled on it, and real runspace stops.
 # The unit tests cover every decision with doubles; this file proves the same flow against Git itself. Each case runs
 # on its own repository.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:library=(Import-QuietTestLibrary -Name 'ReleaseFlow').Path
@@ -91,7 +92,8 @@ BeforeAll {
             switch -CaseSensitive ($Arguments[1]){
                 'list'{
                     $head=& $value '--head'
-                    ConvertTo-Json -AsArray -Compress -InputObject @($World.PullRequests.Values|Where-Object {$_.Head -ceq $head}|ForEach-Object {[ordered]@{number=$_.Number;state=$_.State;headRefName=$_.Head;url=$_.Url}})
+                    # A flat array like gh's: -AsArray would nest the array, which strict mode refuses to read as a pull request.
+                    ConvertTo-Json -Compress -InputObject @($World.PullRequests.Values|Where-Object {$_.Head -ceq $head}|ForEach-Object {[ordered]@{number=$_.Number;state=$_.State;headRefName=$_.Head;url=$_.Url}})
                 }
                 'create'{
                     $head=& $value '--head'

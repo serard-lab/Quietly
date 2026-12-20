@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietRecallMutation {
     <#
     .SYNOPSIS
@@ -98,3 +99,4 @@ function Invoke-QuietRecallMutation {
     }
     [pscustomobject]@{Project='Quietly';Passed=$passed;Failed=$failed;Cases=$results.ToArray();Scope='Twenty-two C# source-checked targeted mutants; replay mutants live in the configuration/delivery catalogue. Not exhaustive mutation coverage.'}
 }
+Set-StrictMode -Version Latest

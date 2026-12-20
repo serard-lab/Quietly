@@ -24,7 +24,7 @@ Only the prepared evidence tree is uploaded, with hidden files explicitly enable
 
 ## Critical review and verdict
 
-`scripts/New-CoreEvidenceBundle.ps1:18` enforces a separate output tree; `:28` rejects links and prunes staged/build inputs. `test/scripts/integration/entrypoints/New-CoreEvidenceBundle.Tests.ps1` covers Unicode, bracketed Gallery XML and hidden-file byte/hash fixtures, each excluded directory and extension, guest and isolated-host profiles, missing or modified profiles, a linked directory, a nested destination and no-write previews. SHA-256 detects changes but does not authenticate the manifest author; exact GitHub artifact/run identity remains a separate requirement. See [performance rendering](New-CorePerformanceReport.md).
+`scripts/New-CoreEvidenceBundle.ps1:20` enforces a separate output tree; `:30` rejects links and prunes staged/build inputs. `test/scripts/integration/entrypoints/New-CoreEvidenceBundle.Tests.ps1` covers Unicode, bracketed Gallery XML and hidden-file byte/hash fixtures, each excluded directory and extension, guest and isolated-host profiles, missing or modified profiles, a linked directory, a nested destination and no-write previews. SHA-256 detects changes but does not authenticate the manifest author; exact GitHub artifact/run identity remains a separate requirement. See [performance rendering](New-CorePerformanceReport.md).
 
 
 

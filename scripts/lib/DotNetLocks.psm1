@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'DotNetReadiness.psm1')) -ErrorAction Stop -DisableNameChecking
@@ -180,9 +180,7 @@ function Update-DotNetCiLock {
     .PARAMETER DebianTag
     Explicit alternate Debian tag. Distribution-package compatibility requires a separate build.
     .PARAMETER AlpineTag
-    Explicit alternate Alpine tag. PowerShell package compatibility requires a separate build.
-    .PARAMETER AlpineRuntimeVersion
-    Optional exact .NET 10 runtime for Alpine PowerShell; otherwise preserve its existing pin.
+    Explicit alternate Alpine tag. Distribution-package compatibility requires a separate build.
     .PARAMETER Preleases
     Permits preview/RC SDK metadata.
     .PARAMETER PlanOnly
@@ -192,10 +190,9 @@ function Update-DotNetCiLock {
     param([string]$WorkspaceRoot=([IO.Path]::Combine($PSScriptRoot,'../..')),[switch]$IncludeDevelopmentLock,
         [switch]$RefreshBaseImages,[ValidatePattern('^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')][string]$DebianTag,
         [ValidatePattern('^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')][string]$AlpineTag,
-        [ValidatePattern('^10\.0\.\d+$')][string]$AlpineRuntimeVersion,
         [Alias('Prerelease','Prereleases')][switch]$Preleases,[switch]$PlanOnly)
     $root=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkspaceRoot)
-    if(!$PSCmdlet.ShouldProcess($root,'Resolve official SDK/runtime metadata and requested base digests; update selected locks with backups')){return}
+    if(!$PSCmdlet.ShouldProcess($root,'Resolve official SDK metadata and requested base digests; update selected locks with backups')){return}
     $global=(Read-DotNetLockJson ([IO.Path]::Combine($root,'global.json'))).Data
     $version=[string]$global.sdk.version
     $semantic=[System.Management.Automation.SemanticVersion]$version
@@ -203,12 +200,9 @@ function Update-DotNetCiLock {
     if($release.Version -cne $version){throw 'SDK metadata did not resolve the exact global.json pin.'}
     $ciPath=[IO.Path]::Combine($root,'build/ci-images.lock.json')
     $original=Read-DotNetLockJson $ciPath;$ci=$original.Data
-    if($ci.SchemaVersion -ne 2 -or $ci.Platforms -isnot [array]){throw 'Invalid CI image lock schema.'}
+    if($ci.SchemaVersion -ne 3 -or $ci.Platforms -isnot [array]){throw 'Invalid CI image lock schema.'}
     $before=$ci|ConvertTo-Json -Depth (Get-DotNetLockJsonDepth) -Compress
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    if($AlpineRuntimeVersion){$ci.AlpineRuntime=$AlpineRuntimeVersion}
-    if($ci.AlpineRuntime -notmatch '^10\.0\.\d+$'){throw 'Alpine PowerShell runtime must remain an explicit .NET 10 patch.'}
-    $runtime=Get-DotNetRuntimeRelease -Version $ci.AlpineRuntime -Confirm:$false
     $baseCache=@{}
     foreach($entry in $ci.Platforms){
         if($entry.Rid -notin @('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64') -or !$seen.Add($entry.Rid)){throw 'Unsupported or duplicate CI RID.'}
@@ -216,11 +210,10 @@ function Update-DotNetCiLock {
         $arch=if($entry.Rid.EndsWith('arm64')){'arm64'}else{'x64'}
         if($entry.Platform -cne $image -or $entry.Architecture -cne $arch){throw 'CI platform/RID mismatch.'}
         $entry.SDK_SHA512=Get-DotNetArchiveHash -Files $release.Files -Rid $entry.Rid -Version $version -Kind Sdk
-        if($image -eq 'alpine'){$entry.Runtime_SHA512=Get-DotNetArchiveHash -Files $runtime.Files -Rid $entry.Rid -Version $ci.AlpineRuntime -Kind Runtime}
         if($entry.Base -cnotmatch '^docker\.io/library/(?<image>debian|alpine):(?<tag>[A-Za-z0-9_.-]+)@sha256:[a-f0-9]{64}$'){throw 'Invalid pinned base-image reference.'}
         # PSMutant-Equivalent: -cne -> -ne: both names are lowercase, one captured by the case-sensitive pattern above and one written by this function.
-        if($Matches.image -cne $image){throw 'CI base-image repository does not match its platform.'}
-        $tag=$Matches.tag
+        if($Matches['image'] -cne $image){throw 'CI base-image repository does not match its platform.'}
+        $tag=$Matches['tag']
         $override=if($image -eq 'debian'){$DebianTag}else{$AlpineTag}
         if($override){$tag=$override}
         if($RefreshBaseImages -or $override){

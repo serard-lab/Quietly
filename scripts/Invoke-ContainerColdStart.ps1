@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Launches Invoke-ContainerColdStartWorker.ps1 in the background with a visible monitor, local only.
@@ -43,6 +43,7 @@ Maximum worker duration, including staging and cleanup.
     [AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime,
     [ValidateRange(1, 7200)][int]$TimeoutSeconds = 1200
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ContainerColdStart')){return}
 $ErrorActionPreference = 'Stop'; Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot

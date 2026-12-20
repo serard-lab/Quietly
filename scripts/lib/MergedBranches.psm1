@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Merged branch policy: parses Git and GitHub metadata and decides which local branches to delete, without effects.
 
 function Get-QuietMergedBranchRepository {
@@ -188,4 +188,5 @@ function Get-QuietMergedBranchConfigSections {
     [string[]]@($names)
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietMergedBranchRepository,ConvertFrom-QuietMergedBranchRefs,ConvertFrom-QuietMergedBranchPullRequests,ConvertTo-QuietMergedBranchRelation,Get-QuietMergedBranchDecision,Get-QuietMergedBranchConfigSections

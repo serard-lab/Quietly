@@ -1,7 +1,10 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:module=Import-QuietTestLibrary -Name 'ScriptsWorker'
+    # The doubles keep the replaced functions in the module scope; strict mode refuses to read that variable before it is set.
+    & $script:module {$script:originals=@{}}
     # The mutation worker loads its own ScriptsWorker, so doubles replace adapters inside the imported module itself.
     $script:replace={param([string]$Name,[scriptblock]$Body) & $script:module {param($Name,$Body) if(!$script:originals){$script:originals=@{}}; if(!$script:originals.ContainsKey($Name)){$script:originals[$Name]=(Get-Item -LiteralPath ('Function:'+$Name)).ScriptBlock}; Set-Item -LiteralPath ('Function:script:'+$Name) -Value $Body} $Name $Body}
     # Starts only a worker (-EncodedCommand) and records anything else, the monitor included. Keying on the worker rather

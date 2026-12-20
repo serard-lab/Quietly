@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Read-QuietProtocolSpecification {
     <#
     .SYNOPSIS
@@ -79,3 +80,4 @@ function Import-QuietManagedEngine {
     $script:QuietManagedAssembly=[Reflection.Assembly]::LoadFrom($assembly)
     [AppDomain]::CurrentDomain.SetData('QuietCli2.ManagedEngineIdentity',$hash)
 }
+Set-StrictMode -Version Latest

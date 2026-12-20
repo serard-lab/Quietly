@@ -1,6 +1,7 @@
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptInvokeColdStartGate {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs a cold-start A/B comparison with an optional A/A control.

@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Contracts between the workflows that run ScriptAnalyzer and the caches its pinned tools and findings live in.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name CiCompanions
@@ -24,6 +25,10 @@ Describe 'scripts-docs-check.yml workflow diagrams' {
             $workflow['on'][$eventName]['paths'] | Should -Contain 'docs/README-github-workflows-diagrams.md'
             $workflow['on'][$eventName]['paths'] | Should -Contain 'AGENTS.md'
             $workflow['on'][$eventName]['paths'] | Should -Contain '.agents/**'
+            # PowerShellStrictness inputs: every PowerShell source and the lock holding the stable version.
+            $workflow['on'][$eventName]['paths'] | Should -Contain '**.ps1'
+            $workflow['on'][$eventName]['paths'] | Should -Contain '**.psm1'
+            $workflow['on'][$eventName]['paths'] | Should -Contain 'build/powershell-hosts.lock.json'
         }
         @($workflow['on']['push']['branches']) | Should -Be @('develop')
         [string]$workflow['permissions']['contents'] | Should -BeExactly 'read'

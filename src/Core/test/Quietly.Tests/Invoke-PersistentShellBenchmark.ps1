@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Compares fresh PowerShell processes, duplex persistent sessions and retained Core result objects.
@@ -31,6 +31,7 @@ param(
     [string]$Repository,
     [ValidateSet('Execute','Retain')][string]$Mode='Execute'
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $workspace=[IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../..'))
 $manifest=[IO.Path]::Combine($workspace,'src/Core/src/Quietly/Quietly.psd1')

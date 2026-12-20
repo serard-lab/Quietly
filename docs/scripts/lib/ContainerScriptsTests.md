@@ -41,11 +41,11 @@ The private `Test-QuietContainerScriptsTestsStatusDue` allows the first guest st
 
 ## Critical review and verdict
 
-- `scripts/lib/ContainerScriptsTests.psm1:61` repairs the image rather than the repository. The SDK image ships PowerShell as a .NET tool whose `$PSHOME/pwsh` launcher is built for glibc and cannot start on musl. Every worker launcher of the repository starts `$PSHOME/pwsh`, so the step links it to the image's musl launcher inside the disposable container only.
-- `scripts/lib/ContainerScriptsTests.psm1:252` exports only the regular files of the guest run directory, without `tmp/`. That directory holds .NET diagnostic pipes, which an engine copy cannot create on a Windows host.
-- `scripts/lib/ContainerScriptsTests.psm1:241` leaves the network on. A networkless run would need a Linux restore cache staged from the host, which a Windows restore does not provide.
-- `scripts/lib/ContainerScriptsTests.psm1:47` runs the guest suite with `pwsh -Command`. The vector only quotes values that the parameter validation restricts to letters, digits, `_`, `.`, `-` and `/`, so nothing of the caller reaches the command unquoted.
-- `scripts/lib/ContainerScriptsTests.psm1:241` creates the container with `--init`. Without it `sleep` is process 1, reaps nothing, and process-tree tests see zombies as running processes.
+- `scripts/lib/ContainerScriptsTests.psm1:62` repairs the image rather than the repository. The SDK image ships PowerShell as a .NET tool whose `$PSHOME/pwsh` launcher is built for glibc and cannot start on musl. Every worker launcher of the repository starts `$PSHOME/pwsh`, so the step links it to the image's musl launcher inside the disposable container only.
+- `scripts/lib/ContainerScriptsTests.psm1:256` exports only the regular files of the guest run directory, without `tmp/`. That directory holds .NET diagnostic pipes, which an engine copy cannot create on a Windows host.
+- `scripts/lib/ContainerScriptsTests.psm1:245` leaves the network on. A networkless run would need a Linux restore cache staged from the host, which a Windows restore does not provide.
+- `scripts/lib/ContainerScriptsTests.psm1:48` runs the guest suite with `pwsh -Command`. The vector only quotes values that the parameter validation restricts to letters, digits, `_`, `.`, `-` and `/`, so nothing of the caller reaches the command unquoted.
+- `scripts/lib/ContainerScriptsTests.psm1:245` creates the container with `--init`. Without it `sleep` is process 1, reaps nothing, and process-tree tests see zombies as running processes.
 - The guest is Alpine (musl, BusyBox) as user `runner`, not the hosted `ubuntu-26.04` runner (glibc, GNU tools). A local result is evidence for this container only, never a substitute for the hosted script-tests job.
 - Unit tests double the engine and use real Git fixtures for the snapshot; no test starts a container.
 

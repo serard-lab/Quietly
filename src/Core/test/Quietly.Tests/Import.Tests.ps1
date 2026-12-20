@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-QuietImportStatistics {
     <#
     .SYNOPSIS
@@ -262,3 +263,4 @@ function Invoke-QuietImportDiagnostics {
     }
     [pscustomobject]@{Kind='ImportDiagnostics';Samples=$diagnostics.ToArray();Count=$diagnostics.Count}
 }
+Set-StrictMode -Version Latest

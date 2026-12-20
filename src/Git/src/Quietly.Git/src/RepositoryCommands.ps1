@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Read-QuietGitWorkingState {
     <#
     .SYNOPSIS
@@ -33,8 +34,8 @@ function Invoke-QuietGitRepositoryMutation {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    if($Request.Name -eq 'clean' -and @($Binding.Options.Name|Where-Object {$_ -cin @('-n','--dry-run')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('clean')+@($Request.Arguments)) clean}
-    if($Request.Name -eq 'rebase' -and '--show-current-patch' -cin $Binding.Options.Name){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('rebase')+@($Request.Arguments)) rebase}
+    if($Request.Name -eq 'clean' -and @($Binding.Options|ForEach-Object {$_.Name}|Where-Object {$_ -cin @('-n','--dry-run')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('clean')+@($Request.Arguments)) clean}
+    if($Request.Name -eq 'rebase' -and '--show-current-patch' -cin @($Binding.Options|ForEach-Object {$_.Name})){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('rebase')+@($Request.Arguments)) rebase}
     if($Runtime.Request.Transport -ne 'Pipe'){throw 'ObservedWorktreeOperationRequiresPipe'}
     $before=Read-QuietGitWorkingState $Runtime $Prefix
     if($before.Outcome -ne 'Success' -or !$before.Completeness.Source -or !$before.Completeness.Analysis){throw 'InitialWorkingStateUnavailable: operation was not executed.'}
@@ -64,7 +65,7 @@ function Invoke-QuietGitTag {
     Git global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $list=@($flags|Where-Object {$_ -cin @('--list','-l','--contains','--no-contains','--merged','--no-merged','--points-at','--format','--sort','--column','-n')}).Count -gt 0
     if(@($flags|Where-Object {$_ -cin @('--verify','-v')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('tag')+@($Request.Arguments)) tag}
     $write=@($flags|Where-Object {$_ -cin @('--delete','-d','--annotate','-a','--sign','-s','--force','-f','--message','-m','--file','-F')}).Count -gt 0
@@ -132,7 +133,7 @@ function Invoke-QuietGitConfig {
     Git global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name);$sub=$Binding.Subcommand
+    $flags=@($Binding.Options|ForEach-Object {$_.Name});$sub=$Binding.Subcommand
     $list=$sub -ceq 'list' -or '--list' -cin $flags -or '-l' -cin $flags
     $write=$sub -cin @('set','unset','rename-section','remove-section','edit') -or @($flags|Where-Object {$_ -cin @('--add','--replace-all','--unset','--unset-all','--rename-section','--remove-section','--edit','-e')}).Count -gt 0
     $get=$sub -ceq 'get' -or '--get' -cin $flags -or '--get-all' -cin $flags -or (!$sub -and !$write -and !$list -and $Binding.Operands.Count -eq 1)
@@ -177,3 +178,4 @@ function Invoke-QuietGitCreate {
     }
     return @{Command=$Request.Name;GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;Destination=$destination;Repository=$identity;DestinationObserved=($null -ne $identity -and $identity.Available);Scope='Requested native creation only; implicit clone destinations and recursive submodule state are not inferred.'}
 }
+Set-StrictMode -Version Latest

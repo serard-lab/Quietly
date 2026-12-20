@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitRevision {
     <#
     .SYNOPSIS
@@ -12,7 +13,7 @@ function Invoke-QuietGitRevision {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $kinds=@{
         '--absolute-git-dir'='Path';'--git-dir'='Path';'--git-common-dir'='Path';'--show-toplevel'='Path';'--show-prefix'='Path';'--show-cdup'='Path';'--shared-index-path'='Path';'--show-superproject-working-tree'='Path';'--git-path'='Path';'--resolve-git-dir'='Path'
         '--is-bare-repository'='Boolean';'--is-inside-git-dir'='Boolean';'--is-inside-work-tree'='Boolean';'--is-shallow-repository'='Boolean';'--show-object-format'='ObjectFormat';'--show-ref-format'='RefFormat'
@@ -51,7 +52,7 @@ function Invoke-QuietGitDescribe {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if(@($flags|Where-Object {$_ -cin @('--contains','--dirty','--broken')}).Count -or @($Binding.Options|Where-Object {$_.Name -ceq '--abbrev' -and $_.Value -ceq '0'}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('describe')+@($Request.Arguments)) describe}
     Import-QuietGitParser
     $arguments=Get-QuietGitArguments $Binding @('--long')
@@ -73,7 +74,7 @@ function Invoke-QuietGitRevisionNames {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    if(@($Binding.Options.Name|Where-Object {$_ -cin @('--name-only','--annotate-stdin','--stdin')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('name-rev')+@($Request.Arguments)) name-rev}
+    if(@($Binding.Options|ForEach-Object {$_.Name}|Where-Object {$_ -cin @('--name-only','--annotate-stdin','--stdin')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('name-rev')+@($Request.Arguments)) name-rev}
     Import-QuietGitParser
     $data=@{Command='name-rev';GitVersion=$Runtime.State.DetectedVersion;Names=[Collections.Generic.List[object]]::new()}
     $r=Invoke-QuietGitRecords $Runtime ($Prefix+@('name-rev')+@($Request.Arguments)) $data -Parser {param($record,$data)[Quietly.Git.GitRevisionNames]::Receive($record,$data)}
@@ -93,9 +94,10 @@ function Invoke-QuietGitShortlog {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    if(!@($Binding.Options.Name|Where-Object {$_ -cin @('-s','--summary')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('shortlog')+@($Request.Arguments)) shortlog}
+    if(!@($Binding.Options|ForEach-Object {$_.Name}|Where-Object {$_ -cin @('-s','--summary')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('shortlog')+@($Request.Arguments)) shortlog}
     Import-QuietGitParser
     $data=@{Command='shortlog';GitVersion=$Runtime.State.DetectedVersion;Groups=[Collections.Generic.List[object]]::new();Scope='Exact native summary labels and counts; labels are not guessed to be author names or email addresses.'}
     $r=Invoke-QuietGitRecords $Runtime ($Prefix+@('shortlog')+@($Request.Arguments)) $data -Parser {param($record,$data)[Quietly.Git.GitShortlogRecords]::Receive($record,$data)}
     return $r.Data
 }
+Set-StrictMode -Version Latest

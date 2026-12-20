@@ -36,10 +36,10 @@ checks. Pinned third-party profiler files retain their original bytes and are no
 
 ## Critical review
 
-- `scripts/lib/SourceIdentity.psm1:84` compares source snapshots before recording a build. ReadyToRun format verification precedes the receipt; a flag alone cannot qualify IL as precompiled output.
-- `scripts/lib/SourceIdentity.psm1:115` rechecks hashes and RID architecture, including Linux R2R machine encoding. Older manifests without R2R fields remain portable-compatible.
-- `scripts/lib/SourceIdentity.psm1:158` includes selected net10.0 RID slots as well as portable builds and embedded net11.0 publications. Inactive stale net10.0 slots are not treated as current qualification evidence.
-- `scripts/lib/SourceIdentity.psm1:88` and `:96` read a backslash in an `Import`, `ProjectReference` or `Compile` path as a separator on every host, as MSBuild does. Fixed defect: on Linux the backslash stayed part of a file name, so a reference that left the workspace was read as a missing file inside it instead of being refused.
+- `scripts/lib/SourceIdentity.psm1:86` compares source snapshots before recording a build. ReadyToRun format verification precedes the receipt; a flag alone cannot qualify IL as precompiled output.
+- `scripts/lib/SourceIdentity.psm1:117` rechecks hashes and RID architecture, including Linux R2R machine encoding. Older manifests without R2R fields remain portable-compatible.
+- `scripts/lib/SourceIdentity.psm1:160` includes selected net10.0 RID slots as well as portable builds and embedded net11.0 publications. Inactive stale net10.0 slots are not treated as current qualification evidence.
+- `scripts/lib/SourceIdentity.psm1:102` and `:110` read a backslash in an `Import`, `ProjectReference` or `Compile` path as a separator on every host, as MSBuild does. Fixed defect: on Linux the backslash stayed part of a file name, so a reference that left the workspace was read as a missing file inside it instead of being refused.
 - Hashes bind observed bytes to source inputs; they are not signatures or evidence that an unexecuted platform passed tests. The final Gallery package is rebuilt on Windows after source-revision matrix qualification.
 
 ## Verdict
@@ -79,7 +79,7 @@ Imports WorkspaceJson and BinaryHeaders directly; Common reuses the same writer 
 <!-- grouped-layout-review:begin -->
 ## Grouped workspace contract
 
-Reviewed source: scripts/lib/SourceIdentity.psm1:1. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
+Reviewed source: scripts/lib/SourceIdentity.psm1:2. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
 
 Build-Workspace supports verified reuse and explicit affected Project paths. New-CiImpactPlan emits separate build/full/smoke selections and reason chains. Cache presence never replaces source, payload, configuration and target verification. The global release check name and publication requirements remain unchanged.
 

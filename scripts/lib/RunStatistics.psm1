@@ -1,5 +1,5 @@
 #Objective: Order statistics and a paired bootstrap used to separate a real difference from measurement noise.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Order statistics and a paired bootstrap used to separate a real difference from measurement noise.
@@ -120,4 +120,5 @@ function Get-RunVerdict {
     return 'inconclusive'
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-RunQuantile, Get-RunSummary, Get-PairedBootstrapInterval, Get-RunVerdict

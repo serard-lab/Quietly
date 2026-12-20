@@ -20,7 +20,7 @@ Loads Common/CiImages, performs GHCR lookup, then explicitly invokes **Podman** 
 
 ## Critical review and verdict
 
-`scripts/Get-CiImageForDevelopment.ps1:43` still mentions waiting for main in its cache-miss error. Actual trusted producers use develop; see [cache-only preparation](../ci/linux-images.md#trusted-cache-only-preparation). Pulling an ARM image on x64 does not establish native ARM qualification. This source review documents the existing Podman-only/error-message limitations; it changes no image or application configuration.
+`scripts/Get-CiImageForDevelopment.ps1:44` still mentions waiting for main in its cache-miss error. Actual trusted producers use develop; see [cache-only preparation](../ci/linux-images.md#trusted-cache-only-preparation). Pulling an ARM image on x64 does not establish native ARM qualification. This source review documents the existing Podman-only/error-message limitations; it changes no image or application configuration.
 
 
 

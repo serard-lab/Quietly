@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Resolves the Git module's CI image build arguments and Containerfile fragment.
@@ -91,6 +92,7 @@ param(
     [string]$Platform
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # ---------------------------------------------------------------------------
@@ -387,7 +389,7 @@ $ciPackages = Resolve-LockedPackages -Packages $ciPackageNames
 $containerfile = [pscustomobject]@{
     Platform = $Platform
 
-    Objective = "Ajouter Git compile depuis les sources, pinne par SHA-256, par-dessus l'image Core déjà vérifiée."
+    Objective = "Add Git, compiled from source pinned by SHA-256, on top of the verified Core image."
 
     Stages = @(
         [pscustomobject]@{

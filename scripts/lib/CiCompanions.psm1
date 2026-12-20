@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Get-QuietCiCompanionOrder {
     <# .SYNOPSIS
     Topologically orders product dependencies and rejects cycles or unknown references.
@@ -99,7 +99,8 @@ function Read-QuietCiCompanions {
             }
             $paths[$kind]=$relative
         }
-        $companions.Add($name,[pscustomobject]@{Name=$name;requires=@($entry['requires']);Image=$entry['image'];Mutation=$mutation;Workstation=[bool]$entry['workstation'];SourcePath=$paths.src;TestPath=$paths.test})
+        # An entry without src or test leaves its key absent: the indexer reads it as $null where strict mode refuses the member.
+        $companions.Add($name,[pscustomobject]@{Name=$name;requires=@($entry['requires']);Image=$entry['image'];Mutation=$mutation;Workstation=[bool]$entry['workstation'];SourcePath=$paths['src'];TestPath=$paths['test']})
     }
     $base=$companions.Values|Where-Object Image -CEQ base
     if(@($base).Count -ne 1){throw 'CiCompanionBaseNotUnique'}
@@ -130,7 +131,9 @@ function Read-QuietCiCompanions {
                 $policies+=,$policy
             }
         }
-        $group=if($manifest.PrivateData.QuietCli.SolutionGroup){[string]$manifest.PrivateData.QuietCli.SolutionGroup}else{$name}
+        # A manifest without PrivateData.QuietCli.SolutionGroup groups the suite under its own name; strict mode refuses an absent key read as a member.
+        $declared=$manifest['PrivateData']?['QuietCli']?['SolutionGroup']
+        $group=if($declared){[string]$declared}else{$name}
         if($group -cnotmatch '\A[A-Z][A-Za-z0-9]*\z'){throw ('CiSuiteGroupInvalid: '+$group)}
         $suites.Add($name,[pscustomobject]@{Name=$name;Group=$group;Requires=@($entry['requires']);CoreEvidence=$entry['core_evidence'];Qualification=$policies;TestsModule=$entry['test_project'];TestsManifest=$manifestPath;Command=$entry['command']})
     }
@@ -388,13 +391,16 @@ function Get-QuietCompanions {
     # PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies only the declared names Workspace and Configuration.
     if($PSCmdlet.ParameterSetName -ceq 'Workspace'){$Configuration=Read-QuietCiCompanions $WorkspaceRoot}
     $eligible=@($Configuration.Companions.Values | Where-Object {
-        $Capability -eq 'Companion' -or [bool]$_.PSObject.Properties[$Capability].Value
+        $Capability -eq 'Companion' -or [bool]$_.PSObject.Properties[$Capability]?.Value
     })
-    if(!$PSBoundParameters.ContainsKey('Name')){return $eligible.Name}
+    # Strict mode refuses member enumeration on an empty list, so each eligible companion gives its own name.
+    $names=@($eligible|ForEach-Object {$_.Name})
+    if(!$PSBoundParameters.ContainsKey('Name')){return $names}
     foreach($requested in $Name){
-        if($requested -notin $eligible.Name){throw "CiCompanionNotAvailable: $requested ($Capability)"}
+        if($requested -notin $names){throw "CiCompanionNotAvailable: $requested ($Capability)"}
     }
     $eligible | Where-Object Name -In $Name | ForEach-Object Name
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietCiCompanionCataloguePath,Read-QuietCiCompanions,Resolve-QuietCiCompanions,Get-QuietCompanions,Get-QuietCiSuiteImagePlan,Invoke-QuietCiSuiteImage,Invoke-QuietCiSuiteImages,Assert-QuietCiCompanionImages

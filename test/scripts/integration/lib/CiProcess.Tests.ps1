@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Real child processes through the engine-independent CI process helper: decoded streams, exit codes, UTF-8 stdin
 # without a byte-order mark, stdin kept out of the result, and the deadline.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name Ci.Process

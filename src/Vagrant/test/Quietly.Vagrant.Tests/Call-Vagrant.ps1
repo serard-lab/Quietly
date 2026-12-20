@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs the local Vagrant fixture through a fresh PowerShell process.
@@ -9,6 +9,7 @@ launching the runner.
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
+Set-StrictMode -Version Latest
 $runnerPath = [IO.Path]::Combine($PSScriptRoot, 'Invoke-Vagrant.ps1')
 if (!$PSCmdlet.ShouldProcess($runnerPath, 'Run Vagrant fixture in a fresh PowerShell process')) {
     return

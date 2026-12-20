@@ -9,7 +9,7 @@ or extension binaries. Refreshing the snapshot can change these counts.
 
 ## Export the installed inventory
 
-Run from the QuietCli repository in PowerShell 7.6+:
+Run from the QuietCli repository in PowerShell 7.7+:
 
 ```powershell
 # Preview only: no editor process starts and no file is written.

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Stages explicit sources and built artifacts into a private, networkless container.
@@ -40,6 +40,7 @@ dynamicparam {
     New-QuietWorkspaceSuiteParameter -WorkspaceRoot $selectedRoot -Scope Container
 }
 end {
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ContainerWorker')){return}
 $Suite=if($PSBoundParameters.ContainsKey('Suite')){[string]$PSBoundParameters['Suite']}else{'All'}
@@ -95,8 +96,8 @@ try{
         if(Test-Path $receipt){Copy-Item -LiteralPath $receipt -Destination ([IO.Path]::Combine($RunDirectory,'tool-receipt.json'))}
     }
     $memoryLimits=if($Suite -eq 'Mutation'){@('--memory','1g','--memory-swap','1g')}else{@()}
-    # Alpine's framework-dependent PowerShell uses the distribution .NET 10 runtime; the SDK has its own .NET 11 root.
-    $runtimeEnvironment=if($Platform -eq 'alpine'){@('--env','DOTNET_ROOT=/opt/pwsh-runtime')}else{@()}
+    # Every image runs a self-contained PowerShell; DOTNET_ROOT stays the image's SDK root.
+    $runtimeEnvironment=@()
     if($GitHubActions){$runtimeEnvironment+=@('--env','GITHUB_ACTIONS=true')}
     if($Suite -ne 'Mutation'){$runtimeEnvironment+=@('--env','NUGET_PACKAGES=/workspace/artifacts/nuget-cache')}
     $null=Invoke-WorkspaceNative $ContainerRuntime (@('create','--pull=never','--name',$name,'--label',('org.frenchexdev.quietcli2.owner='+$owner),'--network','none')+$memoryLimits+$runtimeEnvironment+@('--entrypoint','pwsh',$imageState.Id)+$guestArguments) $WorkspaceRoot -TimeoutSeconds 30
@@ -134,13 +135,18 @@ try{
     $exitInspection=Invoke-CiProcess -FilePath $ContainerRuntime -ArgumentList @('inspect','--format','{{.State.ExitCode}}',$name) -TimeoutSeconds 15 -State $exit -OnOutput {param($e,$s)if($e.Stream -eq 'stdout'){$s.Value=$e.Text.Trim()}}
     if($exitInspection.Outcome -ne 'Success' -or $exit.Value -notmatch '^-?\d+$'){throw 'GuestExitCodeUnconfirmed'}
     $state.GuestExitCode=[int]$exit.Value
-    if($summary.State.State -eq 'Success' -and $state.GuestExitCode -ne 0){throw 'GuestExitedNonzeroAfterSuccessReport'}
-    $engineIdentity=if($Suite -eq 'Mutation'){$null}else{$summary.EngineIdentity}
-    if($ExpectedRuntimeIdentifier -and $summary.State.Platform -cne $ExpectedRuntimeIdentifier){throw 'GuestArchitectureMismatch'}
+    # A guest summary carries only the identity fields its suite records: strict mode refuses a read of an absent member.
+    $field={param($Value,[string]$Name)if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $guest=& $field $summary 'State'
+    $guestPlatform=& $field $guest 'Platform'
+    if((& $field $guest 'State') -eq 'Success' -and $state.GuestExitCode -ne 0){throw 'GuestExitedNonzeroAfterSuccessReport'}
+    $engineIdentity=if($Suite -eq 'Mutation'){$null}else{& $field $summary 'EngineIdentity'}
+    if($ExpectedRuntimeIdentifier -and $guestPlatform -cne $ExpectedRuntimeIdentifier){throw 'GuestArchitectureMismatch'}
     $expected=if($Platform -eq 'alpine'){'^linux-musl-(x64|arm64)$'}else{'^linux-(x64|arm64)$'}
-    if($summary.State.Platform -cnotmatch $expected -or $engineIdentity -and $engineIdentity.Engine.RuntimeIdentifier -cne $summary.State.Platform){throw 'GuestRuntimeDoesNotMatchRequestedPlatform'}
-    $state.GuestIdentity=@{HostRuntime=$summary.HostRuntime;OSArchitecture=$summary.OSArchitecture;ProcessArchitecture=$summary.ProcessArchitecture;OSDescription=$summary.OSDescription;MachineName=$summary.MachineName;Engine=$(if($engineIdentity){$engineIdentity.Engine}else{$null})}
-    $state.Platform=$summary.State.Platform;$state.Passed=$summary.State.Passed;$state.Failed=$summary.State.Failed;$state.State=$summary.State.State;$state.Error=$summary.State.Error
+    $engine=& $field $engineIdentity 'Engine'
+    if($guestPlatform -cnotmatch $expected -or $engineIdentity -and (& $field $engine 'RuntimeIdentifier') -cne $guestPlatform){throw 'GuestRuntimeDoesNotMatchRequestedPlatform'}
+    $state.GuestIdentity=@{HostRuntime=(& $field $summary 'HostRuntime');OSArchitecture=(& $field $summary 'OSArchitecture');ProcessArchitecture=(& $field $summary 'ProcessArchitecture');OSDescription=(& $field $summary 'OSDescription');MachineName=(& $field $summary 'MachineName');Engine=$engine}
+    $state.Platform=$guestPlatform;$state.Passed=& $field $guest 'Passed';$state.Failed=& $field $guest 'Failed';$state.State=& $field $guest 'State';$state.Error=& $field $guest 'Error'
     if($Suite -eq 'Mutation'){
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Assert-PtyQualification.psm1')) -DisableNameChecking -ErrorAction Stop
         Assert-PtyQualification $summary

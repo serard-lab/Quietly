@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The Core image recipe, src/Core/src/Quietly/ci/Get-CiImageArguments.ps1, on a copy of the
-# committed locks: the final stage of each RID, the Alpine PowerShell package taken from the locks, and every refusal.
+# committed locks: the final stage of each RID, where its PowerShell comes from, and every refusal.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:images=Import-QuietTestLibrary -Name 'CiImages'
@@ -31,93 +32,63 @@ BeforeAll {
         & $Change $lines
         [IO.File]::WriteAllText($path,(($lines -join "`n")+"`n"),[Text.UTF8Encoding]::new($false))
     }
-    # Both locks name the Alpine PowerShell package: the source lock and the package row of each musl RID.
-    $setAlpinePackage={
-        param([string]$Case,[string]$Version)
-        & $editLock $Case {param($lock) $lock.AlpinePowerShellPackage=$Version}
-        foreach($rid in 'linux-musl-x64','linux-musl-arm64'){
-            & $editPackages $Case $rid {param($lines) for($i=0;$i -lt $lines.Count;$i++){if($lines[$i] -cmatch "\Aalpine`tpowershell`t"){$lines[$i]="alpine`tpowershell`t$Version"}}}
-        }
-    }
     $run={param([string]$Case,[string]$Rid) & $recipe -WorkspaceRoot $Case -RuntimeIdentifier $Rid 6>$null}
     $final={param($Declaration) @($Declaration.Containerfile.Stages|Where-Object Name -CEQ 'ci')[0]}
 }
 
 Describe 'Core image recipe' {
-    It 'keeps the pinned SDK first on the path and starts pwsh on <Rid>' -ForEach @(
+    It 'keeps the pinned SDK first on the path and starts the locked pwsh on <Rid>' -ForEach @(
         @{Rid='linux-x64'},@{Rid='linux-arm64'},@{Rid='linux-musl-x64'},@{Rid='linux-musl-arm64'}
     ) {
         $declaration=& $run (& $newCase) $Rid
         $stage=& $final $declaration
         ($stage.Env.PATH -split ':')[0]|Should -BeExactly '/usr/share/dotnet'
+        $stage.Env.DOTNET_ROOT|Should -BeExactly '/usr/share/dotnet' -Because 'the PowerShell of every image is self-contained'
         ($stage.Entrypoint -join ' ')|Should -BeExactly 'pwsh'
+        @($stage.Run)[0]|Should -BeExactly 'ln -s /opt/powershell/pwsh /usr/local/bin/pwsh'
+        $stage.Packages|Should -Not -Match 'powershell'
         $declaration.Arguments.SDK_URL|Should -BeLike "*/dotnet-sdk-*-$Rid.tar.gz"
     }
 
-    It 'runs Debian on the SDK root with the pinned PowerShell archive on <Rid>' -ForEach @(@{Rid='linux-x64'},@{Rid='linux-arm64'}) {
+    It 'takes the pinned PowerShell archive of <Rid> from the tools stage' -ForEach @(@{Rid='linux-x64'},@{Rid='linux-arm64'},@{Rid='linux-musl-x64'}) {
         $declaration=& $run (& $newCase) $Rid
-        $stage=& $final $declaration
-        $stage.Env.DOTNET_ROOT|Should -BeExactly '/usr/share/dotnet'
-        $stage.Packages|Should -Not -Match 'powershell'
-        $declaration.Arguments.POWERSHELL_URL|Should -Match '/powershell-7\.[6-9]\.\d+-linux-(x64|arm64)\.tar\.gz\z'
+        $target=$committed.Platforms|Where-Object Rid -CEQ $Rid
+        $declaration.Arguments.POWERSHELL_URL|Should -BeExactly "https://github.com/PowerShell/PowerShell/releases/download/v$($target.PowerShell)/powershell-$($target.PowerShell)-$Rid.tar.gz"
+        $declaration.Arguments.POWERSHELL_SHA256|Should -BeExactly $target.PowerShell_SHA256
+        $declaration.Arguments.Contains('POWERSHELL_SOURCE_SHA512')|Should -BeFalse
+        @($declaration.Containerfile.Stages|ForEach-Object {$_.Name})|Should -Be @('tools','ci')
+        @($declaration.Containerfile.Stages[0].Args)|Should -Be @('SDK_URL','SDK_SHA512','POWERSHELL_URL','POWERSHELL_SHA256')
+        @((& $final $declaration).Copy|Where-Object Spec -CEQ '/opt/powershell /opt/powershell').Stage|Should -BeExactly 'tools'
     }
 
-    It 'installs the locked Alpine package and keeps its runtime apart from the SDK on <Rid>' -ForEach @(@{Rid='linux-musl-x64'},@{Rid='linux-musl-arm64'}) {
-        $declaration=& $run (& $newCase) $Rid
-        $stage=& $final $declaration
-        $architecture=if($Rid.EndsWith('arm64')){'arm64'}else{'x64'}
-        $declaration.Arguments.POWERSHELL_URL|Should -Match "/powershell-7\.[6-9]\.\d+-linux-$architecture\.tar\.gz\z" -Because 'the PSResourceGet donor is the pinned Microsoft archive'
-        $declaration.Arguments.POWERSHELL_SHA256|Should -MatchExactly '\A[a-f0-9]{64}\z'
-        @($stage.Copy|Where-Object Spec -CEQ '/opt/powershell/Modules/Microsoft.PowerShell.PSResourceGet /usr/local/share/powershell/Modules/Microsoft.PowerShell.PSResourceGet').Count|Should -Be 1
-        ($stage.Run -join ' ')|Should -Match 'Get-Command Compress-PSResource -ErrorAction Stop'
-        @($stage.Packages -split '\s+')|Should -Contain 'powershell=$POWERSHELL_PACKAGE'
-        @($stage.Args)|Should -Be @('POWERSHELL_PACKAGE='+$committed.AlpinePowerShellPackage)
-        $declaration.Arguments.POWERSHELL_PACKAGE|Should -BeExactly $committed.AlpinePowerShellPackage
-        $stage.Env.DOTNET_ROOT|Should -BeExactly '/opt/pwsh-runtime'
-        $declaration.Arguments.RUNTIME_URL|Should -Match "/Runtime/10\.0\.\d+/dotnet-runtime-10\.0\.\d+-$Rid\.tar\.gz\z"
-        $declaration.Arguments.RUNTIME_SHA512|Should -MatchExactly '\A[a-f0-9]{128}\z'
-        @($stage.Copy|Where-Object Spec -CEQ '/opt/pwsh-runtime /opt/pwsh-runtime').Count|Should -Be 1
+    It 'builds PowerShell from its pinned sources on linux-musl-arm64, where Microsoft publishes no archive' {
+        $declaration=& $run (& $newCase) 'linux-musl-arm64'
+        $target=$committed.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64'
+        $declaration.Arguments.Contains('POWERSHELL_URL')|Should -BeFalse
+        $declaration.Arguments.POWERSHELL_VERSION|Should -BeExactly $target.PowerShell
+        $declaration.Arguments.POWERSHELL_SOURCE_SHA512|Should -BeExactly $target.PowerShellSource_SHA512
+        $declaration.Arguments.POWERSHELL_NATIVE_VERSION|Should -BeExactly $target.PowerShellNative
+        $declaration.Arguments.POWERSHELL_NATIVE_SHA512|Should -BeExactly $target.PowerShellNative_SHA512
+        $stages=@($declaration.Containerfile.Stages)
+        @($stages|ForEach-Object {$_.Name})|Should -Be @('tools','powershell-source','ci')
+        @($stages[0].Args)|Should -Be @('SDK_URL','SDK_SHA512')
+        $stages[1].From|Should -BeExactly 'tools'
+        $stages[1].FetchScript|Should -BeExactly 'build-powershell.sh'
+        @($stages[1].Args)|Should -Be @('POWERSHELL_VERSION','POWERSHELL_SOURCE_SHA512','POWERSHELL_NATIVE_VERSION','POWERSHELL_NATIVE_SHA512')
+        @($stages[1].Packages -split ' ')|Should -Contain 'cmake'
+        @((& $final $declaration).Copy|Where-Object Spec -CEQ '/opt/powershell /opt/powershell').Stage|Should -BeExactly 'powershell-source'
         $rendered=& $script:images {param($c) Get-QuietModuleContainerfile -Platform $c.Platform -Objective $c.Objective -Stages $c.Stages} $declaration.Containerfile
-        $rendered|Should -Match 'apk add[^\n]*powershell=\$POWERSHELL_PACKAGE'
-        $rendered.IndexOf('ARG POWERSHELL_PACKAGE=')|Should -BeLessThan $rendered.LastIndexOf('apk add')
+        $rendered|Should -Match '(?m)^FROM tools AS powershell-source$'
+        $rendered.IndexOf('COPY --from=powershell-source /opt/powershell /opt/powershell')|Should -BeGreaterThan $rendered.IndexOf('sh /tmp/build-powershell.sh')
     }
 
-    It 'passes the Alpine package <Version> of the locks to the image' -ForEach @(
-        @{Version='7.6.0-r0'},@{Version='7.9.49-r9'},@{Version='7.7.12-r3'}
-    ) {
-        $case=& $newCase
-        & $setAlpinePackage $case $Version
-        foreach($rid in 'linux-musl-x64','linux-musl-arm64'){
-            $declaration=& $run $case $rid
-            $declaration.Arguments.POWERSHELL_PACKAGE|Should -BeExactly $Version
-            @((& $final $declaration).Args)|Should -Be @('POWERSHELL_PACKAGE='+$Version)
-        }
-    }
-
-    It 'refuses the Alpine package <Label>' -ForEach @(
-        @{Label='empty';Version=''}
-        @{Label='latest';Version='latest'}
-        @{Label='below 7.6';Version='7.5.9-r0'}
-        @{Label='7.10';Version='7.10.0-r0'}
-        @{Label='without its revision';Version='7.6.9'}
-        @{Label='with a command';Version='7.6.9-r0;echo injected'}
-        @{Label='with a second line';Version="7.6.9-r0`nnext"}
-        @{Label='with a final line break';Version="7.6.9-r0`n"}
-        @{Label='with a letter in its revision';Version='7.6.9-r1x'}
-    ) {
-        $case=& $newCase
-        & $editLock $case {param($lock) $lock.AlpinePowerShellPackage=$Version}
-        {& $run $case 'linux-musl-x64'}|Should -Throw -ExpectedMessage 'CiImagePowerShellLockInvalid'
-    }
-
-    It 'refuses an Alpine package row that differs from the source lock' {
-        $case=& $newCase
-        & $editLock $case {param($lock) $lock.AlpinePowerShellPackage='7.9.0-r0'}
-        {& $run $case 'linux-musl-x64'}|Should -Throw -ExpectedMessage 'CiImagePowerShellPackageMismatch'
+    It 'checks on <Rid> that PSResourceGet ships with PowerShell' -ForEach @(@{Rid='linux-musl-x64'},@{Rid='linux-musl-arm64'}) {
+        $stage=& $final (& $run (& $newCase) $Rid)
+        @($stage.Run)[1]|Should -BeExactly 'pwsh -NoProfile -Command "Get-Command Compress-PSResource -ErrorAction Stop | Out-Null"'
     }
 
     It 'refuses a source lock with <Label>' -ForEach @(
-        @{Label='another schema';Rid='linux-x64';Change={param($l) $l.SchemaVersion=1};Error='CiImageSdkLockMismatch'}
+        @{Label='another schema';Rid='linux-x64';Change={param($l) $l.SchemaVersion=2};Error='CiImageSdkLockMismatch'}
         @{Label='another SDK';Rid='linux-x64';Change={param($l) $l.SDK='10.0.100'};Error='CiImageSdkLockMismatch'}
         @{Label='a repeated target';Rid='linux-x64';Change={param($l) $l.Platforms=@($l.Platforms)+@($l.Platforms[0])};Error='CiImageTargetNotUnique'}
         @{Label='a missing target';Rid='linux-x64';Change={param($l) $l.Platforms=@($l.Platforms|Where-Object Rid -CNE 'linux-x64')};Error='CiImageTargetNotUnique'}
@@ -128,10 +99,19 @@ Describe 'Core image recipe' {
         @{Label='a short SDK digest';Rid='linux-x64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-x64').SDK_SHA512=('a'*64)};Error='CiImageDigestInvalid'}
         @{Label='a Debian PowerShell below 7.6';Rid='linux-x64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-x64').PowerShell='7.5.4'};Error='CiImagePowerShellLockInvalid'}
         @{Label='a short Debian PowerShell digest';Rid='linux-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-arm64').PowerShell_SHA256='abc'};Error='CiImagePowerShellLockInvalid'}
-        @{Label='an Alpine runtime of another major';Rid='linux-musl-x64';Change={param($l) $l.AlpineRuntime='9.0.1'};Error='CiImageRuntimeLockInvalid'}
-        @{Label='a short Alpine runtime digest';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').Runtime_SHA512=('a'*64)};Error='CiImageRuntimeLockInvalid'}
-        @{Label='a PSResourceGet donor below 7.6';Rid='linux-musl-x64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-x64').PowerShell='7.5.4'};Error='CiImagePSResourceGetDonorInvalid'}
-        @{Label='a missing PSResourceGet donor';Rid='linux-musl-arm64';Change={param($l) $l.Platforms=@($l.Platforms|Where-Object Rid -CNE 'linux-arm64')};Error='CiImagePSResourceGetDonorInvalid'}
+        @{Label='a musl PowerShell below 7.6';Rid='linux-musl-x64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-x64').PowerShell='7.5.4'};Error='CiImagePowerShellLockInvalid'}
+        @{Label='a PowerShell version with a command';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PowerShell='7.7.1;echo'};Error='CiImagePowerShellLockInvalid'}
+        @{Label='no PowerShell version';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PSObject.Properties.Remove('PowerShell')};Error='CiImagePowerShellLockInvalid'}
+        @{Label='a short musl PowerShell digest';Rid='linux-musl-x64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-x64').PowerShell_SHA256='abc'};Error='CiImagePowerShellLockInvalid'}
+        @{Label='neither an archive digest nor a source digest';Rid='linux-musl-x64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-x64').PSObject.Properties.Remove('PowerShell_SHA256')};Error='CiImagePowerShellLockInvalid'}
+        @{Label='a source build on Debian';Rid='linux-x64';Change={param($l) $t=$l.Platforms|Where-Object Rid -CEQ 'linux-x64';$s=$l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64';$t.PSObject.Properties.Remove('PowerShell_SHA256');foreach($n in 'PowerShellSource_SHA512','PowerShellNative','PowerShellNative_SHA512'){$t|Add-Member -NotePropertyName $n -NotePropertyValue $s.$n}};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='a source build that also pins an archive';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64')|Add-Member -NotePropertyName PowerShell_SHA256 -NotePropertyValue ('a'*64)};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='a short source digest';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PowerShellSource_SHA512=('a'*64)};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='an uppercase source digest';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PowerShellSource_SHA512=('A'*128)};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='a native tag with its prefix';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PowerShellNative='v700.0.1'};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='no native version';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PSObject.Properties.Remove('PowerShellNative')};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='a short native digest';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PowerShellNative_SHA512=('a'*64)};Error='CiImagePowerShellSourceLockInvalid'}
+        @{Label='no native digest';Rid='linux-musl-arm64';Change={param($l) ($l.Platforms|Where-Object Rid -CEQ 'linux-musl-arm64').PSObject.Properties.Remove('PowerShellNative_SHA512')};Error='CiImagePowerShellSourceLockInvalid'}
     ) {
         $case=& $newCase
         & $editLock $case $Change

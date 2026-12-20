@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -164,7 +165,8 @@ function Invoke-QuietScriptNewVersion {
         $manifest = Import-PowerShellDataFile -LiteralPath $path
         if ([IO.File]::ReadAllText($path,$encoding) -cne $original) { throw "ModuleVersionManifestChanged: $path" }
         $base = [string]$manifest.ModuleVersion
-        $label = [string]$manifest.PrivateData.PSData.Prerelease
+        # A manifest without PrivateData.PSData.Prerelease is a release; strict mode refuses an absent key read as a member.
+        $label = [string]$manifest['PrivateData']?['PSData']?['Prerelease']
         $previous = if ($label) { "$base-$label" } else { $base }
         $next = if ($PSCmdlet.ParameterSetName -eq 'Bump') {
             Get-QuietBumpedModuleVersion -Version $base -Prerelease $label -Bump $Bump

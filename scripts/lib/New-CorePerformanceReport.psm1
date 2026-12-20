@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PerformanceStatistics.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -87,9 +89,9 @@ function Format-QuietReportP95 {
     Get-QuietPerformanceStatistics result, or null.
     #>
     param($Statistics)
-    # Absent statistics read as null members, which format as '-'.
-    $text=Format-QuietReportNumber $Statistics.P95
-    if($Statistics.P95IsMax){$text+=' (max)'}
+    # Absent statistics have no members, which format as '-'; strict mode refuses to read them as members.
+    $text=Format-QuietReportNumber (Get-QuietPerformanceMember $Statistics 'P95')
+    if(Get-QuietPerformanceMember $Statistics 'P95IsMax'){$text+=' (max)'}
     $text
 }
 function Format-QuietReportRange {
@@ -176,7 +178,9 @@ function Get-QuietPerformanceHostMode {
     #>
     param([Parameter(Mandatory)]$Summary)
     $profileData=Get-QuietPerformanceMember $Summary 'Profiling'
-    if($profileData -and $profileData.PSObject.Properties['TargetIdentity']){$profileData.TargetIdentity.EngineMode}elseif($Summary.EngineIdentity){$Summary.EngineIdentity.Mode}else{'-'}
+    # A summary may lack either identity: strict mode refuses an absent member, so both are read by name.
+    $identity=Get-QuietPerformanceMember $Summary 'EngineIdentity'
+    if($profileData -and $profileData.PSObject.Properties['TargetIdentity']){Get-QuietPerformanceMember $profileData.TargetIdentity 'EngineMode'}elseif($identity){Get-QuietPerformanceMember $identity 'Mode'}else{'-'}
 }
 function New-QuietPerformanceRow {
     <#
@@ -253,10 +257,11 @@ function Add-QuietPerformanceProfiling {
             }
         }catch{$Evidence.Gaps.Add('Unreadable PowerShell line evidence: '+$Label)}
     }elseif($Suite -ne 'Git'){$Evidence.Gaps.Add('Missing PowerShell line evidence: '+$Label)}
-    foreach($collector in $ProfileData.Collectors){
+    # A profile without collectors has none to list; strict mode refuses the absent member.
+    foreach($collector in (Get-QuietPerformanceMember $ProfileData 'Collectors')){
         $Evidence.Collectors.Add([pscustomobject]@{Host=$Label;PID=$collector.TargetProcessId;Trace=$collector.Trace;Speedscope=$collector.Speedscope;Bytes=$collector.TraceBytes;SHA256=$collector.SHA256})
     }
-    foreach($collector in $ProfileData.Collectors){
+    foreach($collector in (Get-QuietPerformanceMember $ProfileData 'Collectors')){
         foreach($property in $collector.ObservedFrameNames.PSObject.Properties){
             $Evidence.ProfileLines.Add('| '+(ConvertTo-QuietReportCell $Label)+' | CLR PID '+$collector.TargetProcessId+' | '+$property.Name+' | '+$property.Value+' distinct frame names |')
         }
@@ -288,9 +293,9 @@ function Add-QuietPerformanceWorkloads {
             $phaseRows=@($measured.Rows|Where-Object {$_.Measure -ceq $definition.Measure -and $_.Variant -ceq ('telemetry=on, '+$stage)})
             # PSMutant-Equivalent: -ceq -> -eq: the stage is one of the two literals FirstCall and WarmCall of the loop above, which differ by more than case.
             $expected=if($stage -ceq 'FirstCall'){7}else{21}
-            # Absent statistics have a null Count, which never equals the expected observations.
+            # Absent statistics have no Count, which never equals the expected observations; strict mode refuses to read it as a member.
             # PSMutant-Equivalent: 0 -> (-1): the statistics are read only when there is exactly one phase row, whose first and last item are the same row.
-            if($phaseRows.Count -ne 1 -or $phaseRows[0].Statistics.Count -ne $expected){$Evidence.Gaps.Add('Required phase timer incomplete: '+$definition.Measure+' / '+$stage+' in '+$Label)}
+            if($phaseRows.Count -ne 1 -or (Get-QuietPerformanceMember (Get-QuietPerformanceMember $phaseRows[0] 'Statistics') 'Count') -ne $expected){$Evidence.Gaps.Add('Required phase timer incomplete: '+$definition.Measure+' / '+$stage+' in '+$Label)}
         }
     }
 }
@@ -314,22 +319,23 @@ function Add-QuietPerformanceSummary {
     $import=$null;$controlled=$null
     # A Git-only result has no Core suite: its records must not be filtered at all.
     if($core){
-        $import=@($core.Performance|Where-Object {$_.PSObject.Properties['Kind'] -and $_.Kind -eq 'FreshSessionImport'})|Select-Object -First 1
-        $controlled=@($core.Integration|Where-Object Kind -EQ ControlledGitStatus)|Select-Object -First 1
+        # A suite may lack either record list, and a record its Kind: strict mode refuses an absent member, so they are read by name.
+        $import=@(Get-QuietPerformanceMember $core 'Performance'|Where-Object {(Get-QuietPerformanceMember $_ 'Kind') -eq 'FreshSessionImport'})|Select-Object -First 1
+        $controlled=@(Get-QuietPerformanceMember $core 'Integration'|Where-Object {(Get-QuietPerformanceMember $_ 'Kind') -eq 'ControlledGitStatus'})|Select-Object -First 1
     }
     $mode=Get-QuietPerformanceHostMode -Summary $summary
     $label=$summary.State.Platform+' / '+$summary.PowerShellVersion+' / '+$mode
     if(!$Evidence.Identities.Add($label)){$Evidence.Gaps.Add('Duplicate matrix environment: '+$label)}
     $row=New-QuietPerformanceRow -Summary $summary -Label $label -Mode $mode -Import $import -Suite $Suite -EntryPath $EntryPath
     if($controlled){
-        $row.ControlledStates=$controlled.Scenarios.Count
+        $row.ControlledStates=@(Get-QuietPerformanceMember $controlled 'Scenarios').Count
         Add-QuietPerformanceScenarioLines -Evidence $Evidence -Label $label -Controlled $controlled
     }
     $profiledWorkloads=$null
     $profileData=Get-QuietPerformanceMember $summary 'Profiling'
     if($profileData){
-        $row.Profiling=$profileData.State
-        $row.ClrCollectors=(Get-QuietPerformanceMember $profileData 'Collectors').Count
+        $row.Profiling=Get-QuietPerformanceMember $profileData 'State'
+        $row.ClrCollectors=@(Get-QuietPerformanceMember $profileData 'Collectors').Count
         $profiledWorkloads=Add-QuietPerformanceProfiling -Evidence $Evidence -Label $label -ProfileData $profileData -SummaryDirectory (Split-Path $SummaryPath -Parent) -Suite $Suite
     }
     if($Suite -ne 'Git'){Add-QuietPerformanceWorkloads -Evidence $Evidence -Label $label -Core $core -ProfiledWorkloads $profiledWorkloads}
@@ -423,9 +429,10 @@ function Add-QuietReportWorkloadSections {
         [void]$Text.AppendLine('| Workload | Measure | Variant | N | Median ms | Q1–Q3 ms | Min–Max ms | p95 ms |')
         [void]$Text.AppendLine('|---|---|---|---:|---:|---:|---:|---:|')
         foreach($workloadRow in $group.Group){
-            # Absent statistics read as null members: a count of 0 and '-' for every value.
-            $s=$workloadRow.Statistics
-            [void]$Text.AppendLine((Format-QuietReportRow @($workloadRow.Workload,$workloadRow.Measure,$workloadRow.Variant,$s.Count,(Format-QuietReportNumber $s.Median),(Format-QuietReportRange $s.Q1 $s.Q3),(Format-QuietReportRange $s.Min $s.Max),(Format-QuietReportP95 $s))))
+            # Absent statistics have no members: a count of 0 and '-' for every value. Strict mode refuses them as members.
+            $s=Get-QuietPerformanceMember $workloadRow 'Statistics'
+            $stat={param([string]$Name) Get-QuietPerformanceMember $s $Name}
+            [void]$Text.AppendLine((Format-QuietReportRow @($workloadRow.Workload,$workloadRow.Measure,$workloadRow.Variant,[int](& $stat 'Count'),(Format-QuietReportNumber (& $stat 'Median')),(Format-QuietReportRange (& $stat 'Q1') (& $stat 'Q3')),(Format-QuietReportRange (& $stat 'Min') (& $stat 'Max')),(Format-QuietReportP95 $s))))
         }
     }
 }
@@ -573,9 +580,10 @@ function Write-QuietPerformanceReportFiles {
     $body=$slot.Replace($body,{param($match)'<figure class="qc-figure">'+$charts[[int]$match.Groups[1].Value].Svg+'</figure>'})
     [IO.File]::WriteAllText($htmlPath,(ConvertTo-QuietLfText ((Get-QuietPerformanceHtmlHead)+$body+"`n</main></body></html>`n")),[Text.UTF8Encoding]::new($false))
     $workloadRecords=@(foreach($workloadRow in $Evidence.Workloads){
-        # Absent statistics read as null members: a count of 0 and null values.
-        $s=$workloadRow.Statistics
-        [ordered]@{Host=$workloadRow.Host;Workload=$workloadRow.Workload;Measure=$workloadRow.Measure;Variant=$workloadRow.Variant;Phase=$workloadRow.Phase;Instrumented=$workloadRow.Instrumented;Source=$workloadRow.Source;Limits=$workloadRow.Limits;Count=$s.Count;Min=$s.Min;Q1=$s.Q1;Median=$s.Median;Q3=$s.Q3;Max=$s.Max;Iqr=$s.Iqr;P95=$s.P95;P95IsMax=$s.P95IsMax}
+        # Absent statistics have no members: a count of 0 and null values. Strict mode refuses them as members.
+        $s=Get-QuietPerformanceMember $workloadRow 'Statistics'
+        $stat={param([string]$Name) Get-QuietPerformanceMember $s $Name}
+        [ordered]@{Host=$workloadRow.Host;Workload=$workloadRow.Workload;Measure=$workloadRow.Measure;Variant=$workloadRow.Variant;Phase=$workloadRow.Phase;Instrumented=$workloadRow.Instrumented;Source=$workloadRow.Source;Limits=$workloadRow.Limits;Count=[int](& $stat 'Count');Min=(& $stat 'Min');Q1=(& $stat 'Q1');Median=(& $stat 'Median');Q3=(& $stat 'Q3');Max=(& $stat 'Max');Iqr=(& $stat 'Iqr');P95=(& $stat 'P95');P95IsMax=(& $stat 'P95IsMax')}
     })
     # Ordered keys keep the JSON byte-identical between runs; hashtable order varies per process.
     Write-WorkspaceJson $jsonPath ([ordered]@{Revision=$Revision;Rows=$Evidence.Rows.ToArray();Workloads=$workloadRecords;RuntimeNote=$Document.RuntimeNote;Statistics='Nearest-rank quartiles and p95; P95IsMax marks a p95 equal to the largest observation (always true below 20 observations).';ProfilingLines=$Evidence.Hotspots.ToArray();Collectors=$Evidence.Collectors.ToArray();EvidenceGaps=$Evidence.Gaps.ToArray();ExpectedReports=$ExpectedReports;ManifestCount=$ManifestCount})

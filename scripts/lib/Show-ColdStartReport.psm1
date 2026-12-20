@@ -1,6 +1,7 @@
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptShowColdStartReport {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Renders an existing Measure-ColdStart.ps1 / Invoke-ColdStartGate.ps1 JSON report as console tables.

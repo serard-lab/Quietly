@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Measures inert import and first/warm short calls in one owned, fresh PowerShell process.
@@ -13,6 +13,7 @@ Explicitly enables diagnostic timers, separate from ordinary timing samples.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$Manifest,[string]$Executable,[string]$ConfigurationDirectory,[switch]$MeasurePhases)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8

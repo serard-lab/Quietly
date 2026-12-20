@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Rules every workflow and composite action follows, whatever it does: pinned runner images, bounded jobs, pull
 # request runs that replace their older ones, no expression pasted into a script, and no falsy value selected by &&.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot

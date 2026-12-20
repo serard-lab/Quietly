@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates a Podman machine on WSL with the WSL configuration of .wsl/, and can make it the default.
@@ -45,6 +45,7 @@ param(
     [string]$WorkspaceRoot,
     [string]$Podman
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Podman.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewPodmanMachine @PSBoundParameters

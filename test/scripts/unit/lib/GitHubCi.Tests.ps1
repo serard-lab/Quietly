@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -49,7 +50,7 @@ Describe 'Get-GitHubCiExecutionMatrix' {
     It 'runs verified images natively except Alpine ARM64, in a fixed target order' {
         $matrix=Get-GitHubCiExecutionMatrix -Images @(& $newImages)
         @($matrix.Container.include|ForEach-Object {$_.rid})|Should -Be @('linux-x64','linux-arm64','linux-musl-x64')
-        @($matrix.Container.include|ForEach-Object {$_.dotnet_root})|Should -Be @('/usr/share/dotnet','/usr/share/dotnet','/opt/pwsh-runtime')
+        @($matrix.Container.include|ForEach-Object {$_.dotnet_root})|Should -Be @('/usr/share/dotnet','/usr/share/dotnet','/usr/share/dotnet')
         $matrix.Container.include[1].runner|Should -BeExactly 'ubuntu-24.04-arm'
         $matrix.Container.include[0].image|Should -BeExactly ('ghcr.io/frenchexdev2/quietcli2-ci-linux-x64@sha256:'+('a'*64))
         $matrix.Fallback.include|Should -HaveCount 1

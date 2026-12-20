@@ -1,4 +1,4 @@
-#Requires -Version 7.6
+#Requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -163,8 +163,8 @@ function ConvertFrom-DotNetReadinessRecord {
         Selected { "^(?<version>$versionPattern)$" }
     }
     if ($line -notmatch $pattern) { throw "Unexpected dotnet $Kind record." }
-    $parsed = [System.Management.Automation.SemanticVersion]$Matches.version
-    [pscustomobject]@{ Version = $parsed.ToString(); Name = if ($Kind -eq 'Runtime') { $Matches.name } else { 'SDK' } }
+    $parsed = [System.Management.Automation.SemanticVersion]$Matches['version']
+    [pscustomobject]@{ Version = $parsed.ToString(); Name = if ($Kind -eq 'Runtime') { $Matches['name'] } else { 'SDK' } }
 }
 
 function Import-DotNetProcessHelper {

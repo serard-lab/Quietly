@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietScriptShouldProcess {
     <#
@@ -12,6 +13,8 @@ function Get-QuietScriptShouldProcess {
     $ast=[Management.Automation.Language.Parser]::ParseFile($Path,[ref]$tokens,[ref]$errors)
     if($errors.Count){$details=@($errors|ForEach-Object { '{0}:{1}: {2}' -f $_.Extent.StartLineNumber,$_.Extent.StartColumnNumber,$_.Message });throw ('ScriptSafetyParseFailed: '+$Path+'; '+($details -join ' | '))}
     $statements=@(foreach($block in @($ast.BeginBlock,$ast.ProcessBlock,$ast.EndBlock)){if($block){$block.Statements}})
+    # Strict mode has no effect to preview: its canonical declaration, which every source starts with, never changes a class.
+    $statements=@($statements|Where-Object {$_.Extent.Text -cne 'Set-StrictMode -Version Latest'})
     if(!$ast.ParamBlock -and @($statements|Where-Object {$_ -isnot [Management.Automation.Language.FunctionDefinitionAst]}).Count -eq 0){return 'Library'}
     # A Pester container whose top level only declares Pester blocks has no load-time effect; its
     # effects run inside the ShouldProcess-guarded scripts test runner (Invoke-ScriptsTests.ps1).

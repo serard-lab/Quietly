@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Restores Core's pinned managed and native third-party resources (SQLite, tokenizers, YamlDotNet) from
@@ -14,6 +14,7 @@ Redownloads and re-extracts every package even when the local file already match
 Optional package IDs from the pinned manifest; omitted restores all resource packages.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$Force,[string[]]$IncludePackage=@())
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop'

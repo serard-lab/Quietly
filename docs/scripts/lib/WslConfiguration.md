@@ -50,10 +50,10 @@ Error codes:
 
 ## Critical findings review
 
-- Nothing is merged ([WslConfiguration.psm1:390](../../../scripts/lib/WslConfiguration.psm1#L390)): a template replaces its whole target, so a key that another tool wrote is lost unless the template sets it. This is deliberate: WSL applies its own default to every key a template does not set.
-- Every target is written in LF ([:50](../../../scripts/lib/WslConfiguration.psm1#L50)). A CRLF `.wslconfig` is rewritten once, even when its settings already match.
-- The backup is named to the second ([:393](../../../scripts/lib/WslConfiguration.psm1#L393)). An existing backup is never replaced: `Write-QuietWslDistributionFile` and `Write-QuietWslWindowsFile` fail instead. Two changes within the same second therefore fail the second one.
-- `wsl.exe` writes its own messages in UTF-16. `WSL_UTF8` and dropping NUL characters ([:202](../../../scripts/lib/WslConfiguration.psm1#L202)) keep them readable.
+- Nothing is merged ([WslConfiguration.psm1:391](../../../scripts/lib/WslConfiguration.psm1#L391)): a template replaces its whole target, so a key that another tool wrote is lost unless the template sets it. This is deliberate: WSL applies its own default to every key a template does not set.
+- Every target is written in LF ([:51](../../../scripts/lib/WslConfiguration.psm1#L51)). A CRLF `.wslconfig` is rewritten once, even when its settings already match.
+- The backup is named to the second ([:394](../../../scripts/lib/WslConfiguration.psm1#L394)). An existing backup is never replaced: `Write-QuietWslDistributionFile` and `Write-QuietWslWindowsFile` fail instead. Two changes within the same second therefore fail the second one.
+- `wsl.exe` writes its own messages in UTF-16. `WSL_UTF8` and dropping NUL characters ([:203](../../../scripts/lib/WslConfiguration.psm1#L203)) keep them readable.
 - Reading a distribution starts it, even under `-WhatIf`.
 - The real `wsl.exe` path is not covered by automated tests. Unit tests replace `Invoke-CiProcess`; reads and writes were checked by hand on `podman-machine-default`, on a file under `/tmp`.
 

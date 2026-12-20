@@ -1,5 +1,6 @@
 #Objective: Track owned temporary workstations and release only their inactive resources.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -70,13 +71,16 @@ function Test-WorkstationOwnerActive {
     Persisted worker identity.
     #>
     param($Owner)
-    if(!$Owner -or $Owner.Host -cne (Get-WorkstationHostName)){return $true}
-    if(!$Owner.ProcessId -or !$Owner.ProcessStartedUtc){return $true}
-    $process=Get-Process -Id $Owner.ProcessId -ErrorAction SilentlyContinue
+    # A persisted identity may lack any field: strict mode refuses an absent member, so fields are read by name and a gap stays protected.
+    $field={param([string]$Name) if($Owner -is [Collections.IDictionary]){$Owner[$Name]}elseif($null -ne $Owner){$Owner.PSObject.Properties[$Name]?.Value}}
+    if(!$Owner -or (& $field 'Host') -cne (Get-WorkstationHostName)){return $true}
+    $processId=& $field 'ProcessId';$started=& $field 'ProcessStartedUtc'
+    if(!$processId -or !$started){return $true}
+    $process=Get-Process -Id $processId -ErrorAction SilentlyContinue
     if(!$process){return $false}
     try{
         # The cast takes a DateTimeOffset, a DateTime or an invariant date text; anything else fails and stays protected.
-        $recorded=[DateTimeOffset]$Owner.ProcessStartedUtc
+        $recorded=[DateTimeOffset]$started
         return $process.StartTime.ToUniversalTime().Ticks -eq $recorded.UtcTicks
     }catch{return $true}
 }
@@ -147,8 +151,12 @@ function Get-WorkstationPodmanIdentity {
     $query=Invoke-WorkstationResourceCommand @('info','--format','json')
     if($query.Outcome -ne 'Success'){throw 'WorkstationPodmanIdentityUnavailable'}
     $info=$query.Text|ConvertFrom-Json
-    if(!$info.host.hostname -or !$info.store.graphRoot){throw 'WorkstationPodmanIdentityIncomplete'}
-    [pscustomobject]@{Hostname=$info.host.hostname;GraphRoot=$info.store.graphRoot}
+    # podman info may omit either section: strict mode refuses an absent member, so the fields are read by name.
+    $section={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $hostname=& $section (& $section $info 'host') 'hostname'
+    $graphRoot=& $section (& $section $info 'store') 'graphRoot'
+    if(!$hostname -or !$graphRoot){throw 'WorkstationPodmanIdentityIncomplete'}
+    [pscustomobject]@{Hostname=$hostname;GraphRoot=$graphRoot}
 }
 
 function Test-WorkstationPodmanIdentity {
@@ -182,9 +190,11 @@ function Remove-WorkstationOwnedResource {
     if($exists.Outcome -ne 'Success'){return 'Unverified'}
     $inspection=Invoke-WorkstationResourceCommand @($kind,'inspect',$Resource.Name)
     if($inspection.Outcome -ne 'Success'){return 'Unverified'}
-    try{$record=@($inspection.Text|ConvertFrom-Json)[0];$labels=if($image){$record.Labels}else{$record.Config.Labels}}catch{return 'Unverified'}
-    if($labels.'io.frenchexdev.quietcli.workstation.run' -cne $Resource.Label){return 'Foreign'}
-    if(!$image -and $record.State.Running){return 'InUse'}
+    # An inspection may lack any of these members: strict mode refuses an absent one, so they are read by name and a gap reads as Foreign.
+    $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    try{$record=@($inspection.Text|ConvertFrom-Json)|Select-Object -First 1;$labels=if($image){& $field $record 'Labels'}else{& $field (& $field $record 'Config') 'Labels'}}catch{return 'Unverified'}
+    if((& $field $labels 'io.frenchexdev.quietcli.workstation.run') -cne $Resource.Label){return 'Foreign'}
+    if(!$image -and (& $field (& $field $record 'State') 'Running')){return 'InUse'}
     if($image){
         $references=Invoke-WorkstationResourceCommand @('ps','--all','--filter',('ancestor='+$Resource.Name),'--format','{{.ID}}')
         if($references.Outcome -ne 'Success'){return 'Unverified'}

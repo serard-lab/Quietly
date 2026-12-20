@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Compares the cold-start cost of two QuietCli Core module builds with interleaved, fresh-process, paired runs.
@@ -108,5 +108,6 @@ param(
     [ValidateSet('Trace', 'Debug', 'Info', 'Warn', 'Error', 'Off')][string]$LogLevel = 'Info',
     [string]$LogPath
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Measure-ColdStart.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptMeasureColdStart @PSBoundParameters

@@ -28,7 +28,7 @@ The output is one row: `Name`, `Connection` (`<name>`, or `<name>-root` for a ro
 
 ## Dependencies
 
-- PowerShell 7.6 or later.
+- PowerShell 7.7 or later.
 - `podman` with a machine provider.
 - [Podman.psm1](lib/Podman.md), which holds the logic, and [ContainerConfiguration.psm1](lib/ContainerConfiguration.md), which reads the configured machine.
 

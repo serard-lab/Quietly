@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Monitors one explicitly selected existing GitHub run; does not dispatch, retry or cancel it.
@@ -12,6 +12,7 @@ GitHub owner/repository to observe.
 Show progress in the current terminal. This is the default outside Windows.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([Parameter(Mandatory)][long]$RunId,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$Repository='FrenchExDev2/Quietly',[switch]$InTerminal)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Watch-GitHubRun')){return}
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $useWindow=$IsWindows -and !$InTerminal

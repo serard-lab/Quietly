@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiProjectGraph.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -82,12 +83,12 @@ function Get-QuietCiImpact {
                         })
                     }
                 }
-            }elseif($path -cnotmatch '\.(?:cs|csproj)\z' -and $path -cmatch '\Asrc/(?<group>[^/]+)/scripts/.' -and $Matches.group -cin $configuration.Companions.Keys){
+            }elseif($path -cnotmatch '\.(?:cs|csproj)\z' -and $path -cmatch '\Asrc/(?<group>[^/]+)/scripts/.' -and $Matches['group'] -cin $configuration.Companions.Keys){
                 # A companion's own automation is qualified by its suite and is never loaded by a dependent: no smoke.
-                [void]$selected.Add($Matches.group)
-                $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion=$Matches.group;Action='full';Reason='CompanionAutomationChanged'})
+                [void]$selected.Add($Matches['group'])
+                $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion=$Matches['group'];Action='full';Reason='CompanionAutomationChanged'})
             }elseif($path -match '^\.github/workflows/(?<name>[a-z0-9]+)-ci\.yml$'){
-                $workflow=$Matches.name
+                $workflow=$Matches['name']
                 $names=@($configuration.Companions.Keys|Where-Object {$_ -ieq $workflow})
                 # Companion names are unique without case, so at most one matches.
                 if($names.Count){foreach($name in $names){[void]$selected.Add($name);[void]$smokeCandidates.Add($name)}}elseif($workflow -ceq 'tooling'){$tooling=$true}else{$tooling=$true;$conservative=$true;foreach($name in $configuration.Companions.Keys){[void]$selected.Add($name)}}
@@ -206,14 +207,18 @@ function Test-QuietDevelopReceipt {
     Authoritative workflow attempt.
     #>
     param($Receipt,[string]$Tree,[string]$RunId,[string]$RunAttempt)
-    if($Tree -cnotmatch '\A[a-f0-9]{40}\z' -or $Receipt.Tree -cne $Tree -or
-        $Receipt.Ready -isnot [bool] -or !$Receipt.Ready -or [string]$Receipt.RunId -cne $RunId -or [string]$Receipt.RunAttempt -cne $RunAttempt -or
-        $Receipt.Windows -cne 'success' -or $Receipt.Linux -cne 'success' -or
-        $Receipt.PerformanceRequired -isnot [bool] -or $Receipt.Performance -cne $(if($Receipt.PerformanceRequired){'success'}else{'skipped'}) -or
-        $Receipt.ToolingRequired -isnot [bool] -or $Receipt.Tooling -cne $(if($Receipt.ToolingRequired){'success'}else{'skipped'}) -or
-        $Receipt.ToolingMutation -cne $(if($Receipt.ToolingRequired){'success'}else{'skipped'}) -or
-        $Receipt.MutationRequired -isnot [bool] -or $Receipt.Mutation -cne $(if($Receipt.MutationRequired){'success'}else{'skipped'}) -or
-        $Receipt.ReusedResults -isnot [object[]] -or $Receipt.ReusedResults.Count){return $false}
+    # A downloaded receipt is untrusted: an absent field rejects it, and strict mode refuses a read of an absent member.
+    # Scalars go through $field; the array is read in place, since a script block would unroll it.
+    $field={param([string]$Name)if($null -ne $Receipt){$Receipt.PSObject.Properties[$Name]?.Value}}
+    $reused=if($null -ne $Receipt){$Receipt.PSObject.Properties['ReusedResults']}
+    if($Tree -cnotmatch '\A[a-f0-9]{40}\z' -or (& $field 'Tree') -cne $Tree -or
+        (& $field 'Ready') -isnot [bool] -or !(& $field 'Ready') -or [string](& $field 'RunId') -cne $RunId -or [string](& $field 'RunAttempt') -cne $RunAttempt -or
+        (& $field 'Windows') -cne 'success' -or (& $field 'Linux') -cne 'success' -or
+        (& $field 'PerformanceRequired') -isnot [bool] -or (& $field 'Performance') -cne $(if(& $field 'PerformanceRequired'){'success'}else{'skipped'}) -or
+        (& $field 'ToolingRequired') -isnot [bool] -or (& $field 'Tooling') -cne $(if(& $field 'ToolingRequired'){'success'}else{'skipped'}) -or
+        (& $field 'ToolingMutation') -cne $(if(& $field 'ToolingRequired'){'success'}else{'skipped'}) -or
+        (& $field 'MutationRequired') -isnot [bool] -or (& $field 'Mutation') -cne $(if(& $field 'MutationRequired'){'success'}else{'skipped'}) -or
+        $null -eq $reused -or $reused.Value -isnot [object[]] -or $reused.Value.Count){return $false}
     return $true
 }
 function Add-QuietCiPullRequestSelection {
@@ -249,9 +254,10 @@ function Add-QuietCiPullRequestSelection {
     }
     $checks=@(foreach($companion in $byCompanion.Keys){
         $selection=$byCompanion[$companion]
-        if($selection.performance){[ordered]@{suite=$companion;campaign='performance'}}
+        # A selection holds only the requested prefixes: the indexer reads the others as $null where strict mode refuses the member.
+        if($selection['performance']){[ordered]@{suite=$companion;campaign='performance'}}
         $mutation=$selection['run-profile-mutation']
-        $profiling=$selection.profiling
+        $profiling=$selection['profiling']
         if(!$mutation -and !$profiling){continue}
         $campaign=if($mutation -and $profiling){'profiled-mutation'}elseif($profiling){'profiling'}else{'mutation'}
         [ordered]@{suite=$companion;campaign=$campaign}

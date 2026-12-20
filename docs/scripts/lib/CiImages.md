@@ -62,7 +62,7 @@ The shared GitHub cache action exports its Docker setup socket with `set-host: t
 
 ## Critical review and verdict
 
-`scripts/CiImages.psm1:214` owns registry identity checks, `:286`/`:314` the cache/build policy and `:333` effectful preparation. The function library intentionally requires Common to be loaded by its entry-point caller. Adapter/recipe properties and targeted mutations cover cache-only misses, verified final reuse, parent defaults/provenance, argument vectors and credential handoff. Hosted GHCR/BuildKit transfers and ARM execution need actual runner evidence; local tests do not establish speedup. See [Linux images](../../ci/linux-images.md).
+`scripts/lib/CiImages.psm1:308` owns registry identity checks, `:445`/`:473` the cache/build policy and `:541` effectful preparation. The function library intentionally requires Common to be loaded by its entry-point caller. Adapter/recipe properties and targeted mutations cover cache-only misses, verified final reuse, parent defaults/provenance, argument vectors and credential handoff. Hosted GHCR/BuildKit transfers and ARM execution need actual runner evidence; local tests do not establish speedup. See [Linux images](../../ci/linux-images.md).
 
 `ConvertTo-QuietCiRegistryDiagnostic` has a 128-case seeded property: a generated token and its Base64 and `actor:token` forms are all redacted, and the surrounding Unicode text is kept. Malformed inputs (control characters, 10000 characters, an unknown GitHub token) stay on one printable line of at most 2048 characters.
 
@@ -83,13 +83,13 @@ Mutation gaps closed: a mutation campaign left 37 mutants alive, and none of the
 
 Four mutants are declared equivalent beside their code:
 
-- restoring `DOCKER_CONFIG` under Podman ([CiImages.psm1:634](../../../scripts/lib/CiImages.psm1#L634));
-- the two parts of the old cache's name ([:679](../../../scripts/lib/CiImages.psm1#L679));
-- the existence check before deleting a credential file ([:711](../../../scripts/lib/CiImages.psm1#L711)).
+- restoring `DOCKER_CONFIG` under Podman ([CiImages.psm1:636](../../../scripts/lib/CiImages.psm1#L636));
+- the two parts of the old cache's name ([:681](../../../scripts/lib/CiImages.psm1#L681));
+- the existence check before deleting a credential file ([:713](../../../scripts/lib/CiImages.psm1#L713)).
 
 Fixed test defect: two refusal cases (`context`, `context-case`) gave the BuildKit cache the relative paths `s` and `d`. A mutant that let such a build continue exported and rotated the cache in the current directory of the test process: a full campaign left a stray `s/index.json` at the repository root. Both cases now use the test drive, as the export cases do.
 
-Remaining gap: the owner-only mode of the private credential directory ([CiImages.psm1:610](../../../scripts/lib/CiImages.psm1#L610)) is asserted only on a Unix host. On Windows the test runs that branch under a simulated platform, where .NET refuses every Unix mode. A Windows mutation run therefore keeps its two `-bor -> -band` mutants alive, and only a Linux run judges them.
+Remaining gap: the owner-only mode of the private credential directory ([CiImages.psm1:612](../../../scripts/lib/CiImages.psm1#L612)) is asserted only on a Unix host. On Windows the test runs that branch under a simulated platform, where .NET refuses every Unix mode. A Windows mutation run therefore keeps its two `-bor -> -band` mutants alive, and only a Linux run judges them.
 
 
 

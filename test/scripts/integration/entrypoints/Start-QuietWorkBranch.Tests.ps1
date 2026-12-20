@@ -1,7 +1,8 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
 # Runs the real entry point in a child pwsh against fixture repositories: a bare origin, a seed clone that moves
 # develop forward, and the work clone the script operates on.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -231,6 +232,7 @@ Describe 'New-QuietCompanion.ps1' {
             $coreTests = 'src/Core/test/Quietly.Tests'
             foreach ($relative in @(
                 'LICENSE',
+                'build/powershell-hosts.lock.json',
                 '.github/pull_request_template.md',
                 "$core/resources/yaml/YamlDotNet.dll",
                 "$core/resources/dependencies.lock.json",

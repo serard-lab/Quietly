@@ -1,9 +1,10 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
 # Release commits and annotated tags against an owned repository and a private bare remote: the library in process,
 # the New-QuietPreviewTag and Get-QuietReleasePlan entry points in a child pwsh. The unit tests cover the decisions
 # with doubles; this file proves them against Git itself. Each case builds its own repository and replays the steps
 # it starts from, as the runner may run the tests of one file apart.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'ReleaseTags'

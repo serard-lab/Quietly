@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Contract between ci.yml, the reviewed host lock and Get-GitHubCiWindowsMatrix: production qualifies GA PowerShell
 # in both hosting modes on native x64 and ARM64, and the next-version preview stays an explicit opt-in.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name GitHubCi

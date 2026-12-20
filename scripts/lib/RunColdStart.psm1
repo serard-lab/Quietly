@@ -1,7 +1,8 @@
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 #Objective: Validates the three invariant-culture, finite, nonnegative durations returned by a measurement child.
-#requires -Version 7.6
+#requires -Version 7.7
 function ConvertFrom-RunColdSample {
     <#
     .SYNOPSIS

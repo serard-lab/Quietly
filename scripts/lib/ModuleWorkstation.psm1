@@ -1,5 +1,6 @@
 #Objective: Returns the per-user module tool/cache directory without creating it.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'DevelopmentWorkstation.psm1')) -ErrorAction Stop -DisableNameChecking
 $script:ModuleWorkspaceRoot=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 

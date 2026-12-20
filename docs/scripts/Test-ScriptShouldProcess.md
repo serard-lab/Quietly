@@ -14,7 +14,7 @@ Uses the PowerShell AST and checked-in policy. In a Git checkout it skips the pa
 
 ## Critical review
 
-- scripts/Test-ScriptShouldProcess.ps1:12 delegates to one shared policy implementation.
+- scripts/Test-ScriptShouldProcess.ps1:13 delegates to one shared policy implementation.
 - Reports guarded scripts, function-only libraries, reviewed read-only entry points and unqualified legacy files separately. Those counts are not proof that all side effects are guarded at runtime.
 - The shared campaign tests generated contracts, a malformed corpus, no-write execution and targeted mutations. Add runtime WhatIf tests for each newly mutating entry point.
 

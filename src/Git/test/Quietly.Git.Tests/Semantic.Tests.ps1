@@ -1,3 +1,4 @@
+#requires -Version 7.7
 # Objectif : Vérifier les handlers sémantiques et les cas de régression dans le seul module compagnon.
 function Assert-QuietGitSuccess {
     <#
@@ -269,3 +270,4 @@ Builds independent awkward-path, patch, history, blob and repository scenarios.
     }.GetNewClosure()
     return $cases
 }
+Set-StrictMode -Version Latest

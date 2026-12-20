@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Get-QuietScriptReview {
     <#
     .SYNOPSIS
@@ -47,4 +47,5 @@ function Get-QuietScriptReviewReadme {
     return (($lines -join "`n")+"`n")
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-QuietScriptReview','Get-QuietScriptReviewReadme'

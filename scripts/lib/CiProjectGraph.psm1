@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'SourceIdentity.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -138,13 +139,14 @@ function Get-QuietCiProjectGraph {
                     $evaluations=@(Get-QuietEvaluatedProjectInputs -WorkspaceRoot $root -Project $record)
                     if(!$evaluations.Count){throw 'CiProjectEvaluationEmpty'}
                     foreach($evaluation in $evaluations){
-                        foreach($item in $evaluation.Items.PackageReference){if($item.Identity){$record.Packages+=@([pscustomobject]@{Name=[string]$item.Identity;Condition='Evaluated';Version=[string]$item.Version;VersionOverride=[string]$item.VersionOverride})}}
-                        foreach($item in $evaluation.Items.ProjectReference){
-                            $target=[IO.Path]::GetFullPath([string]$item.Identity,[IO.Path]::GetDirectoryName($absolute))
+                        # MSBuild JSON may leave out an item type or a metadata name: strict mode refuses a member read of an absent key.
+                        foreach($item in $evaluation['Items']?['PackageReference']){if($item['Identity']){$record.Packages+=@([pscustomobject]@{Name=[string]$item['Identity'];Condition='Evaluated';Version=[string]$item['Version'];VersionOverride=[string]$item['VersionOverride']})}}
+                        foreach($item in $evaluation['Items']?['ProjectReference']){
+                            $target=[IO.Path]::GetFullPath([string]$item['Identity'],[IO.Path]::GetDirectoryName($absolute))
                             if(!$target.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'CiProjectReferenceOutsideWorkspace'}
                             $record.References+=@([IO.Path]::GetRelativePath($root,$target).Replace('\','/'))
                         }
-                        foreach($target in ([string]$evaluation.Properties.MSBuildAllProjects).Split(';',[StringSplitOptions]::RemoveEmptyEntries)){
+                        foreach($target in ([string]$evaluation['Properties']?['MSBuildAllProjects']).Split(';',[StringSplitOptions]::RemoveEmptyEntries)){
                             if($target.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){[void]$imports.Add([IO.Path]::GetRelativePath($root,$target).Replace('\','/'))}
                         }
                     }

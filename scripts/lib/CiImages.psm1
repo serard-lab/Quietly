@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietCiFingerprint {
@@ -145,7 +147,7 @@ function Get-QuietModuleContainerfile {
   $priorStageNames=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
   $usesCoreImage=$false
   $lines=[Collections.Generic.List[string]]::new()
-  [void]$lines.Add("# Objectif : $Objective")
+  [void]$lines.Add("# Objective: $Objective")
   foreach($declaration in $Stages) {
     # Stage declarations omit optional members. Normalize locally so callers running under
     # StrictMode receive the same rendering contract without changing their declarations.

@@ -61,19 +61,19 @@ approved provisioning before the first component effect, avoiding a partially pr
 
 ## Findings
 
-- **Artifact policy:** `scripts/lib/DevelopmentWorkstation.psm1:110` rejects malformed versions,
+- **Artifact policy:** `scripts/lib/DevelopmentWorkstation.psm1:112` rejects malformed versions,
   provenance URLs, duplicate/unknown RIDs, incomplete sets, wrong asset URLs and malformed digests.
   This fixed release matrix must be deliberately extended when new native artifacts are reviewed.
-- **Reuse boundary:** `scripts/lib/DevelopmentWorkstation.psm1:298` probes only supported native
+- **Reuse boundary:** `scripts/lib/DevelopmentWorkstation.psm1:300` probes only supported native
   wrkflw artifacts, and `:530` reuses verified archive handling. Existing exact-version executables
   are retained by their banner; their content hash is not independently attested by that probe.
-- **Qualification gap:** `scripts/lib/DevelopmentWorkstation.psm1:310` establishes tool version only.
+- **Qualification gap:** `scripts/lib/DevelopmentWorkstation.psm1:312` establishes tool version only.
   It does not prove runner OS fidelity, event semantics, secret/permission behavior or any repository
   workflow. The [helper backlog](../README-wrkflw-plan.md) records the remaining contracts.
 - **Maintainability:** provisioning still combines host/package policy and infrastructure in one
   module. wrkflw reuses existing download/process/activation primitives; further tools should not
   introduce duplicated installers or executable-specific parsing in Core.
-- **Diagnostics:** `scripts/lib/DevelopmentWorkstation.psm1:717` retains the exception message in
+- **Diagnostics:** `scripts/lib/DevelopmentWorkstation.psm1:719` retains the exception message in
   a failed report, but not its stack. Detailed installation stack diagnostics remain a follow-up.
 - **Coverage:** `test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1` covers the installer
   decisions and hostile inputs; the library is not a PSMutant target. Native architecture/platform runs,

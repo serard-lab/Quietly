@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function ConvertTo-QuietLfText {
     <#
     .SYNOPSIS
@@ -17,4 +17,5 @@ function ConvertTo-QuietLfText {
     $Text.Replace("`r`n", "`n").Replace("`r", "`n")
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'ConvertTo-QuietLfText'

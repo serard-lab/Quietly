@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
     BeforeAll {
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -133,14 +134,14 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         @{Case='with Core already qualified';Existing=@('Core');Options=@('preview');Full=@('Core');Smokes=@('Demo','Git');Suite='Core';Reads=0}
     ) {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Base='Core';Companions=[ordered]@{
+            @{Base='Core';SHA256=('0'*64);Companions=[ordered]@{
                 Core=[pscustomobject]@{Name='Core';Image='base';requires=@();Mutation=$null}
                 Git=[pscustomobject]@{Name='Git';Image='overlay';requires=@('Core');Mutation=$null}
                 Demo=[pscustomobject]@{Name='Demo';Image='none';requires=@('Git');Mutation=$null}
             };Suites=[ordered]@{
-                Core=@{Group='Core';Requires=@('Core')}
-                Git=@{Group='Git';Requires=@('Git')}
-                Demo=@{Group='Demo';Requires=@('Demo')}
+                Core=@{Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@()}
+                Git=@{Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@()}
+                Demo=@{Group='Demo';Requires=@('Demo');CoreEvidence=$false;Qualification=@()}
             }}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=$Existing;SelectedSuites=$Existing;RunProducts=($Reads -eq 0);Suite=$(if($Reads -eq 0){'Core'}else{'None'});SmokeSuites=$(if($Reads -eq 0){$Smokes}else{@()});Reasons=@()}
@@ -168,7 +169,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
 
     It 'adds Core for Preview when the plan names only core in lower case' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Base='Core';Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';Image='base';requires=@();Mutation=$null}};Suites=[ordered]@{Core=@{Group='Core';Requires=@('Core')}}}
+            @{Base='Core';SHA256=('0'*64);Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';Image='base';requires=@();Mutation=$null}};Suites=[ordered]@{Core=@{Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@()}}}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@('core');SelectedSuites=@('core');RunProducts=$true;Suite='core';SmokeSuites=@();Reasons=@()}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options preview

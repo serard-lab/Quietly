@@ -12,7 +12,7 @@ Enables long paths for compatible Windows applications by setting the machine-wi
 ./scripts/Enable-WindowsLongPaths.ps1 -Confirm
 ```
 
-Use PowerShell 7.6 or later on Windows. Applying the change requires an elevated session
+Use PowerShell 7.7 or later on Windows. Applying the change requires an elevated session
 with access to the Registry provider. `-WhatIf` previews the operation without accessing
 the registry. A successful run emits the updated registry property and then its value.
 

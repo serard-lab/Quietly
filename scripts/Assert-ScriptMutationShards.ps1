@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Accepts the script mutation campaign only when the result.json files of the CI batches cover every selected module once, each batch passing.
@@ -15,6 +15,7 @@ Selected module names; only their batches are required. Omitted, every configure
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$ReportRoot,[Parameter(Mandatory)][string]$OutputPath,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$ConfigPath,[string[]]$Target)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($OutputPath,'Verify every script mutation batch and save a completion receipt')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ScriptMutationConfig.psm1')) -DisableNameChecking -ErrorAction Stop

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Finds successful merged-PR qualification for the exact develop tree; any miss requires full validation.
@@ -11,6 +11,7 @@ GitHub owner/repository; token is read only from GH_TOKEN.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,[string]$Repository='FrenchExDev2/Quietly')
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($Revision,'Read successful merged PR receipts from GitHub')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop

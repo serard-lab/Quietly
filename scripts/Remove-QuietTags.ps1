@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Removes all local and GitHub tags from one verified checkout, preserving a metadata receipt.
@@ -21,5 +21,6 @@ param(
     [switch]$PlanOnly,
     [string]$ReportPath
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Remove-QuietTags.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptRemoveQuietTags @PSBoundParameters

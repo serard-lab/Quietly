@@ -1,5 +1,5 @@
 # Objectif : Exécuter des mutations C ciblées sans modifier les sources et conserver chaque résultat.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs a baseline and an explicit, source-checked native PTY mutation catalogue.
@@ -37,6 +37,7 @@ Required libFuzzer execution count for the original source.
     [switch]$Headless,
     [switch]$Worker
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$Worker){

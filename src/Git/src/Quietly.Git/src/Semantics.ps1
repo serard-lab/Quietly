@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitMutation {
     <#
 .SYNOPSIS
@@ -26,7 +27,7 @@ function Assert-QuietGitInteraction {
     Bound option units, excluding flag-looking option values.
     #>
     param($Runtime,$Request,$Binding)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $interactive='--interactive' -cin $flags
     if($Request.Name -cin @('add','checkout','restore','reset','stash') -and @($flags|Where-Object {$_ -cin @('--patch','-p')}).Count){$interactive=$true}
     if($Request.Name -eq 'branch' -and '--edit-description' -cin $flags){$interactive=$true}
@@ -52,7 +53,7 @@ Separates branch listings from mutations instead of treating every branch invoca
     Native globals.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $writes=@('-d','-D','--delete','-m','-M','--move','-c','-C','--copy','--set-upstream-to','-u','--unset-upstream','--edit-description')
     $explicitList='--list' -cin $flags -or '--contains' -cin $flags -or '--merged' -cin $flags -or '--no-merged' -cin $flags -or '--points-at' -cin $flags
     $operands=@($Binding.Tokens|Where-Object Kind -EQ Operand)
@@ -80,7 +81,7 @@ Preserves stash subcommand and separator semantics without mistaking option valu
     $sub=$Binding.Subcommand
     if(!$sub -and $Request.Arguments.Count -and $Request.Arguments[0] -notlike '-*'){$sub=$Request.Arguments[0]}
     if($sub -eq 'list'){
-        $flags=@($Binding.Options.Name)
+        $flags=@($Binding.Options|ForEach-Object {$_.Name})
         if(@($flags|Where-Object{$_ -cin @('--format','--pretty','--oneline','-p','--patch','--stat','--raw','--graph')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('stash')+@($Request.Arguments)) 'stash'}
         $arguments=Get-QuietGitArguments $Binding
         $arguments=@($arguments|Select-Object -Skip 1)
@@ -93,3 +94,4 @@ Preserves stash subcommand and separator semantics without mistaking option valu
     }
     return Invoke-QuietGitObservedMutation $Runtime $Request $Prefix
 }
+Set-StrictMode -Version Latest

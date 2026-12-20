@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitParserMutation {
     <#
     .SYNOPSIS
@@ -88,3 +89,4 @@ function Invoke-QuietGitParserMutation {
     }
     return $run
 }
+Set-StrictMode -Version Latest

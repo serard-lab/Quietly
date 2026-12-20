@@ -1,5 +1,5 @@
 #Objective: Single text-encoding policy of the run-profile tooling.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Single text-encoding policy of the run-profile tooling.
@@ -13,6 +13,7 @@ Two different contracts live here, and only one of them is configurable:
 #>
 
 # One strict encoding for both directions: no BOM written, malformed bytes or characters refused.
+Set-StrictMode -Version Latest
 $script:Utf8Strict = [Text.UTF8Encoding]::new($false, $true)
 
 function Read-RunTextFile {

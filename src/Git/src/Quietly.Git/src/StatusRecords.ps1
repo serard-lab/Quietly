@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Receive-QuietGitStatusRecord {
     <#
 .SYNOPSIS
@@ -99,3 +100,4 @@ function Complete-QuietGitStatus {
     Write-QuietGitStatusPresentation $Runtime $result
     return $result
 }
+Set-StrictMode -Version Latest

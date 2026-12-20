@@ -1,5 +1,5 @@
 # Objectif : Vérifier les corrections de sécurité avec des fixtures synthétiques et des assertions indépendantes.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs audit regressions; every applicable check must close its finding for this worker to succeed.
@@ -9,6 +9,7 @@ QuietCli2 workspace.
 Dedicated evidence directory; no real secret or user repository is read.
 #>
 [CmdletBinding()]param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 [void][IO.Directory]::CreateDirectory($RunDirectory)
 $state=@{Project='Quietly';Task='Régressions sécurité et logiciel';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ProcessId=$PID;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;State='Running';Passed=0;Failed=0;Case='Starting independent security checks';Error=$null}

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $projectsModule = Import-QuietTestLibrary -Name 'WorkspaceProjects'
@@ -423,7 +424,8 @@ Describe 'Get-QuietWorkspaceBuildProjects' {
             { & $projectsModule { param($r) Get-QuietWorkspaceBuildProjects $r } $root } | Should -Throw '*WorkspaceBuildLinkRejected*'
         }
         $escaped = @{ 'Get-Item' = { param([string]$LiteralPath)
-            if ($LiteralPath.EndsWith('.csproj')) { return [pscustomobject]@{ FullName = $LiteralPath; Attributes = [IO.FileAttributes]::Normal } }
+            # A directory without a parent: strict mode refuses to read a member that the double leaves out.
+            if ($LiteralPath.EndsWith('.csproj')) { return [pscustomobject]@{ FullName = $LiteralPath; Attributes = [IO.FileAttributes]::Normal; Parent = $null } }
             Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath } }
         Use-QuietTestFunctionDouble -Module $projectsModule -Doubles $escaped -Action {
             { & $projectsModule { param($r) Get-QuietWorkspaceBuildProjects $r } $root } | Should -Throw '*WorkspaceBuildPathEscapedPackage*'

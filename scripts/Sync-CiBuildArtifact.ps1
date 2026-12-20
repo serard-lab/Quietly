@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Exports, verifies, rebinds, or installs compiled distributions shared by GitHub CI jobs.
@@ -21,6 +21,7 @@ param(
     [ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision=$env:GITHUB_SHA,
     [switch]$Baseline
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$Revision -or ($Baseline -and $Mode -cnotin @('Export','Rebind'))){throw 'CiBuildArtifactArgumentsInvalid'}
 $root=[IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path)

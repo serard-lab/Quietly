@@ -51,7 +51,7 @@ internal static class ModuleScaffold
             .Append($"RootModule='{name}.psm1'\n")
             .Append("ModuleVersion='0.1.0'\n")
             .Append($"GUID='{Guid.NewGuid():D}'\n")
-            .Append("PowerShellVersion='7.6'\n")
+            .Append("PowerShellVersion='7.7'\n")
             .Append($"RequiredModules=@({modules})\n")
             .Append($"FunctionsToExport={functions}\n")
             .Append("CmdletsToExport=@()\n")
@@ -62,7 +62,7 @@ internal static class ModuleScaffold
     }
 
     private const string ModuleSource = """
-        #requires -Version 7.6
+        #requires -Version 7.7
         . (Join-Path $PSScriptRoot 'src/Handler.ps1')
         $ExecutionContext.SessionState.Module.OnRemove={Unregister-QuietHandler -Id '__MODULE__'}
         Export-ModuleMember -Function @()

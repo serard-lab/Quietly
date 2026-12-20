@@ -1,5 +1,6 @@
 #Objective: Reads the PSMutant configuration of the scripts/lib modules, derives the configuration of one run and fingerprints the files their tests read.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptReferences.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-QuietScriptMutationOperators {

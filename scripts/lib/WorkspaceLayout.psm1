@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 function Resolve-QuietWorkspacePath {
     <#
@@ -15,14 +16,15 @@ function Resolve-QuietWorkspacePath {
     if([IO.Path]::IsPathRooted($RelativePath) -or $RelativePath.Replace('\','/').Split('/') -contains '..'){throw 'WorkspaceRelativePathInvalid'}
     $portable=$RelativePath.Replace('\','/')
     if($portable -cmatch '\A(?<grouped>src/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>Quietly(?:\.[A-Za-z0-9.]+)?))(?:/(?<tail>.*))?\z'){
-        $module=$Matches.module;$tail=$Matches.tail;$grouped=$Matches.grouped
+        $module=$Matches['module'];$tail=$Matches['tail'];$grouped=$Matches['grouped']
         $legacy=[IO.Path]::Combine($root,$module)
         if(!(Test-Path -LiteralPath ([IO.Path]::Combine($root,$grouped)) -PathType Container) -and (Test-Path -LiteralPath $legacy -PathType Container)){
             # Path.Combine ignores an empty child, so a bare module identity resolves to the directory itself.
             return [IO.Path]::Combine($legacy,[string]$tail)
         }
     }
-    $parts=$RelativePath.Replace('\','/').Split('/',2)
+    # The empty trailing element stands for an absent child path: strict mode refuses an index past the end.
+    $parts=@($RelativePath.Replace('\','/').Split('/',2))+@('')
     $identity=ConvertFrom-QuietModuleName $parts[0]
     if(!$identity){return [IO.Path]::Combine($root,$RelativePath)}
     $module=$parts[0];$group=$identity.Group;$category=if($identity.IsTest){'test'}else{'src'}
@@ -64,7 +66,7 @@ function ConvertFrom-QuietModuleName {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Name)
     # Quietly.Tests is the test companion of Core, never a group named Tests. A group starts with a capital, so Quietly.slnx is a file, not a module.
     if($Name -cnotmatch '\AQuietly(?:\.(?<group>(?!Tests\z)[A-Z][A-Za-z0-9.]*?))?(?<test>\.Tests)?\z'){return}
-    [pscustomobject]@{Group=$(if($Matches.group){$Matches.group}else{'Core'});IsTest=[bool]$Matches.test}
+    [pscustomobject]@{Group=$(if($Matches['group']){$Matches['group']}else{'Core'});IsTest=[bool]$Matches['test']}
 }
 
 function Move-QuietWorkspaceProjects {

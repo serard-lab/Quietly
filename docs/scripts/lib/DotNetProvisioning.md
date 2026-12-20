@@ -48,10 +48,11 @@ backed-up pins or activate this process. No persistent profile/PATH mutation occ
 - :230 `Remove-DotNetSdkStaging` (private) removes the installer's staging directory only when
   it is a direct `.staging-<32 hex>` child of the install root; any other target throws.
 - Offline fixtures cover archive/file policies, shared resolver precedence and targeted
-  mutations (target `DotNetProvisioning`, Break 100; the decoding-only BOM flag, an empty
-  document-dispose block and the per-platform archive/host-name literals of the other OS are
-  documented equivalents). Real SDK installation, native pulls and unexecuted platforms remain
-  unqualified.
+  mutations (target `DotNetProvisioning`, Break 100; the decoding-only BOM flag and an empty
+  document-dispose block are documented equivalents). The installation runs once as the library
+  sees Windows and once as it sees Linux, and each asserts its archive and its host name (`dotnet.exe`
+  or `dotnet`), so the literals of both platforms are judged on one host. Real SDK installation,
+  native pulls and unexecuted platforms remain unqualified.
 
 ## Verdict
 

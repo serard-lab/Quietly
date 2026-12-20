@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietRecallRtkComparison {
     <#
     .SYNOPSIS
@@ -23,3 +24,4 @@ function Invoke-QuietRecallRtkComparison {
     if($result.Outcome -ne 'Success'){throw ('RecallComparisonWorkerFailed: '+($result.Error|ConvertTo-Json -Compress))}
     return $result.Data
 }
+Set-StrictMode -Version Latest

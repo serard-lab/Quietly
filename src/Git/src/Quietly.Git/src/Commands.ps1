@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitNative {
     <#
 .SYNOPSIS
@@ -61,7 +62,8 @@ Dispatches documented streaming Git semantics and refuses missing semantic handl
     #>
     param($Runtime,[switch]$Prepare)
     $request=Get-GitInvocation @{ArgumentList=$Runtime.Request.ArgumentList}
-    if($request.Error){throw $request.Reason}
+    # Get-GitInvocation adds Error and Reason only on refusal: strict mode refuses a member read of an absent key.
+    if($request['Error']){throw $request['Reason']}
     $name=$request.Name;$prefix=@($request.Global)+@('--no-pager','-c','color.ui=false')
     if($Prepare -and $name -cnotin @('status','diff')){return}
     $version=$Runtime.State.DetectedVersion
@@ -157,3 +159,4 @@ function Invoke-QuietGitPush {
         return $result.Data
 
 }
+Set-StrictMode -Version Latest

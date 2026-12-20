@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Get-QuietPinnedSdk {
     <#
     .SYNOPSIS
@@ -10,7 +10,11 @@ function Get-QuietPinnedSdk {
     $path=[IO.Path]::Combine($WorkspaceRoot,'global.json')
     if(!(Test-Path -LiteralPath $path)){throw 'GlobalJsonMissing'}
     $doc=Get-Content -LiteralPath $path -Encoding utf8 -Raw|ConvertFrom-Json
-    [pscustomobject]@{Path=$path;Version=[string]$doc.sdk.version;RollForward=[string]$doc.sdk.rollForward;AllowPrerelease=[bool]$doc.sdk.allowPrerelease;Channel=(($doc.sdk.version -split '\.')[0..1] -join '.')}
+    # global.json may omit any sdk field: strict mode refuses an absent member and an index past the end, so fields are read by name.
+    $sdk=$doc.PSObject.Properties['sdk']?.Value
+    $field={param([string]$Name) if($null -ne $sdk){$sdk.PSObject.Properties[$Name]?.Value}}
+    $version=[string](& $field 'version')
+    [pscustomobject]@{Path=$path;Version=$version;RollForward=[string](& $field 'rollForward');AllowPrerelease=[bool](& $field 'allowPrerelease');Channel=(($version -split '\.'|Select-Object -First 2) -join '.')}
 }
 function Invoke-QuietDotnetQuery {
     <#
@@ -35,7 +39,7 @@ function Get-QuietInstalledSdks {
     Directory dotnet is invoked from.
     #>
     param([string]$WorkspaceRoot)
-    @(Invoke-QuietDotnetQuery $WorkspaceRoot @('--list-sdks')|ForEach-Object{if($_ -match '^(?<version>\S+)\s+\[(?<path>.+)\]$'){[pscustomobject]@{Version=$Matches.version;Path=$Matches.path}}})
+    @(Invoke-QuietDotnetQuery $WorkspaceRoot @('--list-sdks')|ForEach-Object{if($_ -match '^(?<version>\S+)\s+\[(?<path>.+)\]$'){[pscustomobject]@{Version=$Matches['version'];Path=$Matches['path']}}})
 }
 function Get-QuietInstalledRuntimes {
     <#
@@ -45,7 +49,7 @@ function Get-QuietInstalledRuntimes {
     Directory dotnet is invoked from.
     #>
     param([string]$WorkspaceRoot)
-    @(Invoke-QuietDotnetQuery $WorkspaceRoot @('--list-runtimes')|ForEach-Object{if($_ -match '^(?<name>\S+)\s+(?<version>\S+)\s+\[(?<path>.+)\]$'){[pscustomobject]@{Name=$Matches.name;Version=$Matches.version;Path=$Matches.path}}})
+    @(Invoke-QuietDotnetQuery $WorkspaceRoot @('--list-runtimes')|ForEach-Object{if($_ -match '^(?<name>\S+)\s+(?<version>\S+)\s+\[(?<path>.+)\]$'){[pscustomobject]@{Name=$Matches['name'];Version=$Matches['version'];Path=$Matches['path']}}})
 }
 function Get-QuietLocalRuntimeVersion {
     <#
@@ -217,15 +221,16 @@ $channel=if($Offline){[pscustomobject]@{Channel=$pinned.Channel;LatestSdk=$null;
 
 $frameworkRids=@(@{Framework='net10.0';Rid=$LocalRuntimeIdentifier})+@($RuntimeIdentifier|ForEach-Object{@{Framework='net11.0';Rid=$_}})
 $gaps=[Collections.Generic.List[string]]::new()
-if(!(@($installedSdks.Version) -ccontains $pinned.Version)){$gaps.Add('PinnedSdkNotInstalled: '+$pinned.Version)}
+# Strict mode refuses member enumeration on an empty list, so each SDK gives its own version.
+if(!(@($installedSdks|ForEach-Object {$_.Version}) -ccontains $pinned.Version)){$gaps.Add('PinnedSdkNotInstalled: '+$pinned.Version)}
 if($effectiveVersion -cne $pinned.Version){$gaps.Add('EffectiveSdkMismatch: resolved '+([string]$effectiveVersion)+' vs pinned '+$pinned.Version)}
 if($channel.Queried -and $channel.LatestSdk -and $channel.LatestSdk -cne $pinned.Version){$gaps.Add('ChannelAheadOfPin: latest '+$channel.LatestSdk+' vs pinned '+$pinned.Version)}
 
 $rows=@(foreach($pair in $frameworkRids){
     $runtimeVersion=Get-QuietLocalRuntimeVersion $runtimes $pair.Framework
-    # Offline leaves $crossgen null, so its Queried flag is false and the row stays Unknown.
+    # Offline leaves $crossgen null, so its Queried flag reads as null and the row stays Unknown.
     $crossgen=if(!$Offline){Get-QuietCrossgen2Versions $pair.Rid}
-    $status=if(!$crossgen.Queried){'Unknown'}elseif(!$runtimeVersion){'RuntimeNotInstalled'}elseif(Test-QuietCrossgen2Match $crossgen.Versions $runtimeVersion){'Published'}else{'NotPublished'}
+    $status=if(!${crossgen}?.Queried){'Unknown'}elseif(!$runtimeVersion){'RuntimeNotInstalled'}elseif(Test-QuietCrossgen2Match $crossgen.Versions $runtimeVersion){'Published'}else{'NotPublished'}
     if($status -eq 'NotPublished'){$gaps.Add('Crossgen2NotPublished: '+$pair.Framework+'/'+$pair.Rid+' runtime '+$runtimeVersion)}
     if($status -eq 'RuntimeNotInstalled'){$gaps.Add('RuntimeNotInstalled: '+$pair.Framework+' needed for '+$pair.Rid)}
     if($status -eq 'Unknown'){$gaps.Add('Crossgen2Unverified: '+$pair.Framework+'/'+$pair.Rid+$(if($Offline){' (offline)'}else{' (nuget.org unreachable)'}))}
@@ -255,4 +260,5 @@ if($Update){Write-QuietReadinessTable $report;Write-QuietReadinessProposals $rep
 elseif(Test-QuietReadinessInteractive){Write-QuietReadinessTable $report}
 $report
 }
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptTestSdkReadiness'

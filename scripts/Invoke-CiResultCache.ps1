@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Finds, applies and records the green job results that a pull request run may reuse instead of running them again.
@@ -67,6 +67,7 @@ param(
     [string]$SummaryPath,
     [string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot)
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $required=@{Key=@('RunId','RunAttempt','OutputPath');Use=@('Job','Subject','CacheDirectory','ReuseDirectory','Revision','OutputPath');Save=@('Job','Subject','CacheDirectory','ReuseDirectory','Revision','RunId','RunAttempt','OutputPath')}[$Action]
 if($Kind -cne 'script-tests' -and $Action -cne 'Key'){$required+='EvidenceDirectory'}

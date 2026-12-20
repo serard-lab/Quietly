@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietProtocolSpecification {
     <#
     .SYNOPSIS
@@ -74,3 +75,4 @@ function Test-QuietProtocolSpecification {
     [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($directory,'summary.json'),(ConvertTo-Json $evidence -Depth 6).Replace("`r`n","`n"),$utf8).GetAwaiter().GetResult()
     $evidence
 }
+Set-StrictMode -Version Latest

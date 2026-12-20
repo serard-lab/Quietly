@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name ScriptShouldProcess
@@ -106,7 +107,8 @@ Export-ModuleMember -Function Get-Fixture -Alias Ensure-Fixture
     }
 
     It 'applies the declarative branch only to modules without a parameter block' {
-        $script=& $write 'declaration/Script.ps1' "function Get-Fixture { }`nSet-StrictMode -Version Latest"
+        # Export-ModuleMember, since the canonical strict mode declaration is ignored in every source.
+        $script=& $write 'declaration/Script.ps1' "function Get-Fixture { }`nExport-ModuleMember -Function Get-Fixture"
         Get-QuietScriptShouldProcess $script|Should -BeExactly 'Unclassified'
         $module=& $write 'declaration/WithParam.psm1' "[CmdletBinding()]param()`nfunction Get-Fixture { }"
         Get-QuietScriptShouldProcess $module|Should -BeExactly 'Unclassified'
@@ -125,6 +127,33 @@ Export-ModuleMember -Function Get-Fixture -Alias Ensure-Fixture
         $foreign=& $write 'shape/ForeignAttribute.ps1' "[Foo(SupportsShouldProcess=`$true)]param()`n`$PSCmdlet.ShouldProcess('x','write')"
         Get-QuietScriptShouldProcess $foreign|Should -BeExactly 'Unclassified'
     }
+    It 'ignores the canonical strict mode declaration of <Case>' -ForEach @(
+        @{Case='a test container';Path='strict/Only.Tests.ps1';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest`nBeforeAll { }`nDescribe d { It i { } }";Expected='TestContainer'}
+        @{Case='a function-only script';Path='strict/Functions.ps1';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }";Expected='Library'}
+    ) {
+        Get-QuietScriptShouldProcess (& $write $Path $Text)|Should -BeExactly $Expected
+    }
+
+    It 'keeps <Case> in the classification' -ForEach @(
+        @{Case='a lowercase declaration';Path='strict/Lower.ps1';Text="set-strictmode -version latest`nfunction Get-A { 1 }"}
+        @{Case='strict mode turned off';Path='strict/Off.Tests.ps1';Text="Set-StrictMode -Off`nBeforeAll { }`nDescribe d { It i { } }"}
+    ) {
+        Get-QuietScriptShouldProcess (& $write $Path $Text)|Should -BeExactly 'Unclassified'
+    }
+
+    It 'still reads any other strict mode command of a module as a declaration' {
+        Get-QuietScriptShouldProcess (& $write 'strict/Older.psm1' "function Get-A { 1 }`nSet-StrictMode -Version 3.0")|Should -BeExactly 'Library'
+    }
+
+    It 'accepts a thin wrapper that sets strict mode before the error preference' {
+        $scripts=[IO.Path]::Combine($TestDrive,'thin-strict','scripts')
+        $null=New-Item -ItemType Directory -Path ([IO.Path]::Combine($scripts,'lib')) -Force
+        $wrapper=[IO.Path]::Combine($scripts,'Invoke-Fixture.ps1')
+        [IO.File]::WriteAllText([IO.Path]::Combine($scripts,'lib','Fixture.psm1'),"function Invoke-QuietScriptFixture { [CmdletBinding(SupportsShouldProcess)]param(); if(!`$PSCmdlet.ShouldProcess('fixture','write')){return} }`n",[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText($wrapper,"[CmdletBinding(SupportsShouldProcess)]param()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`nImport-Module ([IO.Path]::Combine(`$PSScriptRoot,'lib/Fixture.psm1')) -DisableNameChecking -ErrorAction Stop`nInvoke-QuietScriptFixture @PSBoundParameters`n",[Text.UTF8Encoding]::new($false))
+        Get-QuietScriptShouldProcess $wrapper|Should -BeExactly 'ShouldProcess'
+    }
+
     It 'classifies a file without a parameter block under strict mode' {
         $path=& $write 'shape/StrictPlain.ps1' 'Write-Output x'
         $result=& { Set-StrictMode -Version Latest; Get-QuietScriptShouldProcess $path }

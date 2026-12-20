@@ -1,3 +1,4 @@
+#requires -Version 7.7
 # Objectif : Fournir des attaques de packaging de petite taille et un témoin positif sans code externe.
 function New-AuditPackageFixture {
     <#
@@ -62,3 +63,4 @@ function Invoke-AuditPackageChecks {
         [pscustomobject]@{Id=('SEC-01-'+$case.Name);Resolved=($safe -and $markers.Count -eq 0);Evidence=@{ExpectedReason=$case.Reason;Decision=$r.Data;Markers=$markers.Count}}
     }
 }
+Set-StrictMode -Version Latest

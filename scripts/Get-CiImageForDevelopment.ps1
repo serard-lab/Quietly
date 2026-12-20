@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Pulls an already-published, cache-verified CI test image by its locked digest, for use from any host OS.
@@ -33,6 +33,7 @@ $image = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-x64
     [string]$WorkspaceRoot = (Split-Path $PSScriptRoot -Parent),
     [AllowEmptyString()][string]$RegistryToken = $env:QUIETCLI_REGISTRY_TOKEN
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-CiImageForDevelopment')){return}
 $ErrorActionPreference = 'Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs separate PowerShell line profiling and real CLR EventPipe collectors for every owned target PID.
@@ -12,6 +13,7 @@ Pinned dotnet-trace 10.0.750501 DLL.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot,[string]$RunDirectory,[string]$ProfilerModulePath,[string]$ClrProfilerPath)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-CoreProfiling')){return}
 $ErrorActionPreference='Stop'
 $env:DOTNET_ROLL_FORWARD_TO_PRERELEASE='1'

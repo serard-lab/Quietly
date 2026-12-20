@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PerformanceCharts.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Read-QuietCampaignEvidence {
@@ -23,12 +24,14 @@ function Get-QuietCampaignCharts {
     Evidence contract for the selected campaign.
     #>
     param([string]$Directory,[string]$Kind)
+    # Evidence may be absent or partial: strict mode refuses an absent member, so every evidence field is read by name.
+    $member={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     if($Kind -eq 'ScriptMutation'){
         # The judged result.json of Invoke-ScriptsMutation; PSMutant counts a timed-out mutant as killed.
         $evidence=Read-QuietCampaignEvidence ([IO.Path]::Combine($Directory,'result.json'))
-        foreach($file in $evidence.Files){
-            $counts=[ordered]@{'Killed by a test'=[int]$file.Killed-[int]$file.TimedOut;'Timed out'=$file.TimedOut;Survived=$file.Survived}
-            [pscustomobject]@{Heading=$file.Name;Unit='Mutants';Rows=@(foreach($key in $counts.Keys){[pscustomobject]@{Label=$key;Value=$counts[$key]}})}
+        foreach($file in (& $member $evidence 'Files')){
+            $counts=[ordered]@{'Killed by a test'=[int](& $member $file 'Killed')-[int](& $member $file 'TimedOut');'Timed out'=(& $member $file 'TimedOut');Survived=(& $member $file 'Survived')}
+            [pscustomobject]@{Heading=(& $member $file 'Name');Unit='Mutants';Rows=@(foreach($key in $counts.Keys){[pscustomobject]@{Label=$key;Value=$counts[$key]}})}
         }
         return
     }
@@ -37,23 +40,25 @@ function Get-QuietCampaignCharts {
         [pscustomobject]@{
             Heading='Performance'
             Unit='Milliseconds'
-            Rows=@([pscustomobject]@{Label='Test run elapsed time';Value=$performance.TestRunElapsedMs})
+            Rows=@([pscustomobject]@{Label='Test run elapsed time';Value=(& $member $performance 'TestRunElapsedMs')})
         }
     }
     foreach($file in Get-ChildItem -LiteralPath ([IO.Path]::Combine($Directory,'mutation-evidence')) -Filter '*.json' -File -ErrorAction SilentlyContinue){
         $evidence=Read-QuietCampaignEvidence $file.FullName
-        $outcomes=if($evidence.Results){$evidence.Results.State}else{$evidence.Cases.Outcome}
+        $results=& $member $evidence 'Results'
+        $outcomes=if($results){$results|ForEach-Object {& $member $_ 'State'}}else{& $member $evidence 'Cases'|ForEach-Object {& $member $_ 'Outcome'}}
         $rows=@($outcomes|Group-Object|ForEach-Object {[pscustomobject]@{Label=$_.Name;Value=$_.Count}})
-        if($evidence.Selected -gt $evidence.Completed){$rows+=[pscustomobject]@{Label='Pending';Value=$evidence.Selected-$evidence.Completed}}
+        $selected=& $member $evidence 'Selected';$completed=& $member $evidence 'Completed'
+        if($selected -gt $completed){$rows+=[pscustomobject]@{Label='Pending';Value=$selected-$completed}}
         [pscustomobject]@{Heading=$file.BaseName;Unit='Mutants';Rows=$rows}
     }
     foreach($file in Get-ChildItem -LiteralPath ([IO.Path]::Combine($Directory,'profiling')) -Filter '*.profile.json' -File -ErrorAction SilentlyContinue){
         $trace=Read-QuietCampaignEvidence $file.FullName
-        foreach($series in @(@{Title='Top functions';Rows=$trace.TopFunctionsBySelfDuration},@{Title='Top lines';Rows=$trace.TopLinesBySelfDuration})){
+        foreach($series in @(@{Title='Top functions';Rows=(& $member $trace 'TopFunctionsBySelfDuration')},@{Title='Top lines';Rows=(& $member $trace 'TopLinesBySelfDuration')})){
             $rows=@(foreach($row in $series.Rows|Select-Object -First 8){
                 # PSMutant-Equivalent: -ceq -> -eq: the two local series titles differ by more than case and never come from the trace.
-                $label=if($series.Title -ceq 'Top functions' -and $row.Function){$row.Function}else{[IO.Path]::GetFileName($row.File)+':'+$row.Line}
-                [pscustomobject]@{Label=$label;Value=$row.SelfMs}
+                $label=if($series.Title -ceq 'Top functions' -and (& $member $row 'Function')){& $member $row 'Function'}else{[IO.Path]::GetFileName((& $member $row 'File'))+':'+(& $member $row 'Line')}
+                [pscustomobject]@{Label=$label;Value=(& $member $row 'SelfMs')}
             })
             [pscustomobject]@{Heading=$series.Title;Unit='Self time (ms)';Rows=$rows}
         }
@@ -108,7 +113,9 @@ function Write-QuietCampaignReport {
     $details=''
     if($Kind -eq 'ScriptMutation' -and ($evidence=Read-QuietCampaignEvidence ([IO.Path]::Combine($directoryPath,'result.json')))){
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationReport.psm1')) -DisableNameChecking -ErrorAction Stop
-        $state=if([string]::IsNullOrWhiteSpace([string]$evidence.State)){'Unknown'}else{[string]$evidence.State}
+        # A result without State reads as Unknown; strict mode refuses the absent member.
+        $recorded=[string]$evidence.PSObject.Properties['State']?.Value
+        $state=if([string]::IsNullOrWhiteSpace($recorded)){'Unknown'}else{$recorded}
         $details="`n"+(ConvertTo-QuietScriptsMutationMarkdown -Outcome $evidence -State $state)
     }
     $encoding=[Text.UTF8Encoding]::new($false)

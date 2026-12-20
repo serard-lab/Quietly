@@ -1,5 +1,5 @@
 #!/bin/sh
-# Objectif : Telecharger (avec cache Podman) le code source Git verrouille et le compiler dans /opt/git.
+# Objective: Download the locked Git source, with a Podman cache, and compile it into /opt/git.
 # URL and digest are supplied by Quietly.Git/ci/Get-CiImageArguments.ps1 from the reviewed lock.
 set -eu
 # Retries absorb a transient CDN edge failure (e.g. GitHub releases returning 503); the SHA check right

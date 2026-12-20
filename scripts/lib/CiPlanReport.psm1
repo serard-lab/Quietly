@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Write-QuietCiPlanReport {
     <#
     .SYNOPSIS
@@ -65,4 +65,5 @@ function Write-QuietCiPlanReport {
     }finally{[IO.File]::Delete($temporary)}
     if($SummaryPath){[IO.File]::AppendAllText($SummaryPath,$text,[Text.UTF8Encoding]::new($false))}
 }
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Write-QuietCiPlanReport

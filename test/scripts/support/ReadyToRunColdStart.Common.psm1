@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-QuietRuntimeTargets {
     param($WorkspaceRoot)
     if (![IO.Directory]::Exists($WorkspaceRoot)) { throw 'FixtureWorkspaceMissing' }
@@ -71,3 +72,4 @@ function Invoke-CiProcess {
     & $OnOutput @{ Stream='stdout'; Text=$value } $State
     [pscustomobject]@{ Outcome='Success'; ExitCode=0 }
 }
+Set-StrictMode -Version Latest

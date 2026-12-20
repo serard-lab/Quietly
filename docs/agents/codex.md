@@ -7,7 +7,7 @@ QuietCli turns native output into caller-local business objects. Codex can retai
 inside one PowerShell process and request bounded representations when needed. This avoids
 repeated profile/module initialization and unnecessary native executions.
 
-Use PowerShell Core 7.6+ with QuietCli Core installed. Git is required for the Git examples.
+Use PowerShell Core 7.7+ with QuietCli Core installed. Git is required for the Git examples.
 No Codex hook or profile edit is needed. The instructions below use the installed module's
 public commands and the [production agent instructions](AGENTS.md).
 

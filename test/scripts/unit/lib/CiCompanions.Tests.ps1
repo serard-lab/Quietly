@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
+Set-StrictMode -Version Latest
 Describe 'Get-QuietCompanions' {
     BeforeAll {
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -498,9 +499,9 @@ Describe 'Get-QuietCiSuiteImagePlan' {
         @($plans.Values.RegistryPath|Sort-Object -Unique).Count|Should -Be $plans.Count
     }
 
-    It 'shares the base fingerprint across architectures of one platform only' {
+    It 'shares the base fingerprint across architectures of one platform only when they share a recipe' {
         $plans['Core|linux-x64'].Fingerprint|Should -BeExactly $plans['Core|linux-arm64'].Fingerprint
-        $plans['Core|linux-musl-x64'].Fingerprint|Should -BeExactly $plans['Core|linux-musl-arm64'].Fingerprint
+        $plans['Core|linux-musl-x64'].Fingerprint|Should -Not -Be $plans['Core|linux-musl-arm64'].Fingerprint -Because 'only linux-musl-arm64 compiles PowerShell from source'
         $plans['Core|linux-x64'].Fingerprint|Should -Not -Be $plans['Core|linux-musl-x64'].Fingerprint
         $plans['Git|linux-x64'].Fingerprint|Should -Not -Be $plans['Git|linux-arm64'].Fingerprint -Because 'an overlay fingerprint covers its parent reference'
     }

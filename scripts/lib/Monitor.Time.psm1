@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function ConvertTo-QuietMonitorTimestamp {
     <#
     .SYNOPSIS
@@ -30,4 +31,5 @@ function Get-QuietMonitorDuration {
     return "${seconds}s"
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'ConvertTo-QuietMonitorTimestamp','Get-QuietMonitorDuration'

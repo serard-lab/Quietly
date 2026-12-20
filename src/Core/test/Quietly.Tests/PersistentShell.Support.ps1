@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function New-QuietGitRepositoryFixture {
     <#
     .SYNOPSIS
@@ -140,3 +141,4 @@ function Assert-QuietPersistentFrame {
     $oracle=Get-QuietPersistentOracle
     if($Frame.Bytes -ne $oracle.Bytes -or $Frame.Records -ne $oracle.Records -or $Frame.SHA256 -cne $oracle.SHA256){throw 'PersistentFrameContent'}
 }
+Set-StrictMode -Version Latest

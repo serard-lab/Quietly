@@ -62,7 +62,7 @@ Native failures are not retried. The remote-base comparison is an observation, n
 
 Fixed findings:
 
-- **Metadata bound.** The 65536-character Git metadata bound counted `AppendLine`'s platform newline: two characters per line on Windows, one on Linux. Records are now joined with an explicit LF, so the bound and the returned text are identical on every platform (scripts/lib/Start-QuietWorkBranch.psm1:76).
+- **Metadata bound.** The 65536-character Git metadata bound counted `AppendLine`'s platform newline: two characters per line on Windows, one on Linux. Records are now joined with an explicit LF, so the bound and the returned text are identical on every platform (scripts/lib/Start-QuietWorkBranch.psm1:77).
 - **Dead branch.** A `$created` flag guarded a rethrow that could never run, because nothing after the branch creation lies inside the recovering `try`. Both were removed.
 - **Shelf in the error.** A failed `stash apply` on the new branch reported only `WorkBranchGitFailed: stash`. It now names the branch and the shelf.
 - **Remote validation.** `-Remote` was validated with `^…$`, which accepts a trailing newline. It now uses `\A…\z`.

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Single entry point: builds the baseline and every requested ReadyToRun candidate, then runs the cold-start A/B
@@ -86,6 +86,7 @@ param(
     [AllowEmptyString()][string]$RegistryToken = $env:QUIETCLI_REGISTRY_TOKEN,
     [switch]$LocalBuild
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ColdStartMatrix')){return}
 $ErrorActionPreference = 'Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop

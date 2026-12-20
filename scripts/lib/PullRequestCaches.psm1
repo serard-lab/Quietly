@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestUpdates.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-QuietPullRequestCaches {
@@ -27,10 +28,14 @@ function Get-QuietPullRequestCaches {
         try{$document=ConvertFrom-Json -InputObject ([string]$text) -Depth 8 -DateKind String -NoEnumerate -ErrorAction Stop}catch{throw 'PullRequestCacheListingInvalid'}
         if($document -isnot [Management.Automation.PSCustomObject] -or !$document.PSObject.Properties['actions_caches'] -or $document.actions_caches -isnot [array]){throw 'PullRequestCacheListingInvalid'}
         foreach($cache in $document.actions_caches){
-            if($cache -isnot [Management.Automation.PSCustomObject] -or $cache.id -isnot [long] -or $cache.id -lt 1 -or $cache.size_in_bytes -isnot [long] -or $cache.size_in_bytes -lt 0 -or $cache.key -isnot [string]){throw 'PullRequestCacheListingInvalid'}
+            if($cache -isnot [Management.Automation.PSCustomObject]){throw 'PullRequestCacheListingInvalid'}
+            # A cache may lack any field: strict mode refuses an absent member, so fields are read by name and fail the typed checks.
+            $field={param([string]$Name) $cache.PSObject.Properties[$Name]?.Value}
+            $cacheId=& $field 'id';$cacheSize=& $field 'size_in_bytes';$cacheKey=& $field 'key'
+            if($cacheId -isnot [long] -or $cacheId -lt 1 -or $cacheSize -isnot [long] -or $cacheSize -lt 0 -or $cacheKey -isnot [string]){throw 'PullRequestCacheListingInvalid'}
             # The filter is applied by GitHub. A cache of another ref is never deleted on the word of that filter alone.
-            if($cache.ref -cne $ref){throw 'PullRequestCacheListingUnfiltered'}
-            if($seen.Add($cache.id)){[pscustomobject]@{Id=$cache.id;Key=$cache.key;Bytes=$cache.size_in_bytes}}
+            if((& $field 'ref') -cne $ref){throw 'PullRequestCacheListingUnfiltered'}
+            if($seen.Add($cacheId)){[pscustomobject]@{Id=$cacheId;Key=$cacheKey;Bytes=$cacheSize}}
         }
         if($document.actions_caches.Count -lt 100){return}
     }
@@ -67,7 +72,7 @@ function Remove-QuietPullRequestCaches {
             try{$null=& $GitHubCommand @('api','--method','DELETE',"repos/$Repository/actions/caches/$($cache.Id)");$deleted++}catch{$failed++}
         }
     }
-    $report=[pscustomobject]@{Repository=$Repository;Ref=$ref;Found=$caches.Count;Bytes=[long](($caches.Bytes|Measure-Object -Sum).Sum);Deleted=$deleted;Failed=$failed}
+    $report=[pscustomobject]@{Repository=$Repository;Ref=$ref;Found=$caches.Count;Bytes=[long](($caches|ForEach-Object {$_.Bytes}|Measure-Object -Sum).Sum);Deleted=$deleted;Failed=$failed}
     if($failed){throw ('PullRequestCacheDeleteFailed: '+$failed+' of '+$caches.Count)}
     $report
 }

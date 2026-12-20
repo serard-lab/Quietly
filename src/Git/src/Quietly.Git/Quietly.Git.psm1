@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand')) {
     throw 'QuietCompanionCommandContractRequired: update Quietly before importing the Git companion.'
 }
@@ -38,7 +39,7 @@ Register-QuietHandler -Id 'Quietly.Git' -Definition @{
     @{Arguments=@('--version');Options=$options}
  }
  TestVersion={param($version)if($version -notmatch '^(2\.\d+\.\d+)(?:\.windows\.\d+)?$'){return $false};$numeric=[version]$Matches[1];$numeric -ge [version]'2.40.0' -and $numeric -lt [version]'2.57.0'}
- Match={param($request,$version)$parsed=Get-GitInvocation @{ArgumentList=$request.ArgumentList};!$parsed.Error}
+ Match={param($request,$version)$parsed=Get-GitInvocation @{ArgumentList=$request.ArgumentList};!$parsed['Error']}
  CallbackFactory={param($runtime)Invoke-QuietGitCommand $runtime -Prepare}
  Execute={param($runtime)Invoke-QuietGitCommand $runtime}
 }

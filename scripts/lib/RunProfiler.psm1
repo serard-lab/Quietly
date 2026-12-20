@@ -1,5 +1,5 @@
 #Objective: PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
@@ -9,6 +9,7 @@ Only the checksum-pinned Profiler 4.3.0 installed by scripts/Initialize-Profiler
 PowerShell code only; native child processes appear as the PowerShell line that waits for them.
 #>
 
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $script:PinnedVersion = '4.3.0'
@@ -50,16 +51,18 @@ function Convert-RunTraceRows {
     #>
     param($Rows)
     foreach ($row in @($Rows)) {
-        $text = [string]$row.Text
+        # Line rows and function rows carry different members: strict mode refuses an absent one, so fields are read by name.
+        $field = { param([string]$Name) if ($null -ne $row) { $row.PSObject.Properties[$Name]?.Value } }
+        $text = [string](& $field 'Text')
         [pscustomobject][ordered]@{
-            File       = [string]$row.File
-            Line       = [int]$row.Line
-            Function   = [string]$row.Function
-            Module     = [string]$row.Module
-            HitCount   = [long]$row.HitCount
-            SelfMs     = [Math]::Round(([TimeSpan]$row.SelfDuration).TotalMilliseconds, 3)
-            DurationMs = [Math]::Round(([TimeSpan]$row.Duration).TotalMilliseconds, 3)
-            SelfPercent = [double]$row.SelfPercent
+            File       = [string](& $field 'File')
+            Line       = [int](& $field 'Line')
+            Function   = [string](& $field 'Function')
+            Module     = [string](& $field 'Module')
+            HitCount   = [long](& $field 'HitCount')
+            SelfMs     = [Math]::Round(([TimeSpan](& $field 'SelfDuration')).TotalMilliseconds, 3)
+            DurationMs = [Math]::Round(([TimeSpan](& $field 'Duration')).TotalMilliseconds, 3)
+            SelfPercent = [double](& $field 'SelfPercent')
             Text       = $(if ($text.Length -gt 200) { $text.Substring(0, 199) + '…' } else { $text })
         }
     }

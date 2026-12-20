@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 function Start-QuietTestCaseProcess {
     <#
@@ -50,17 +51,18 @@ function Get-QuietTestExecutionPolicy {
         if($private -isnot [hashtable]){throw 'TestExecutionPolicyPrivateDataInvalid'}
         if($private.ContainsKey('QuietCli')){
             if($private.QuietCli -isnot [hashtable]){throw 'TestExecutionPolicyPrivateDataInvalid'}
-            $declared=$private.QuietCli.ContainsKey('TestExecution')
-            $policy=$private.QuietCli.TestExecution
+            $declared=$private['QuietCli'].ContainsKey('TestExecution')
+            $policy=$private['QuietCli']['TestExecution']
         }
     }
     if(!$declared){return @{SchemaVersion=1;DefaultMode='Ordered';DefaultReason='No scheduling declaration: preserve case order.';MaxParallelCases=1;Cases=@{}}}
-    # A missing field or a non-hashtable policy fails the field checks below with TestExecutionPolicyInvalid.
+    # Strict mode refuses an absent field read as a member, so the checks read the policy by key once it is a hashtable.
+    if($policy -isnot [hashtable]){throw 'TestExecutionPolicyInvalid'}
     foreach($key in $policy.Keys){if($key -cnotin @('SchemaVersion','DefaultMode','DefaultReason','MaxParallelCases','Cases')){throw 'TestExecutionPolicyFieldInvalid'}}
-    if($policy.SchemaVersion -isnot [int] -or $policy.SchemaVersion -ne 1 -or $policy.DefaultMode -cne 'Ordered' -or $policy.DefaultReason -isnot [string] -or $policy.DefaultReason.Trim().Length -lt 10 -or $policy.MaxParallelCases -isnot [int] -or $policy.MaxParallelCases -lt 1 -or $policy.MaxParallelCases -gt 32 -or $policy.Cases -isnot [hashtable]){throw 'TestExecutionPolicyInvalid'}
-    foreach($name in $policy.Cases.Keys){
+    if($policy['SchemaVersion'] -isnot [int] -or $policy['SchemaVersion'] -ne 1 -or $policy['DefaultMode'] -cne 'Ordered' -or $policy['DefaultReason'] -isnot [string] -or $policy['DefaultReason'].Trim().Length -lt 10 -or $policy['MaxParallelCases'] -isnot [int] -or $policy['MaxParallelCases'] -lt 1 -or $policy['MaxParallelCases'] -gt 32 -or $policy['Cases'] -isnot [hashtable]){throw 'TestExecutionPolicyInvalid'}
+    foreach($name in $policy['Cases'].Keys){
         if($name -cnotin $CaseNames){throw ('TestExecutionPolicyOrphan: '+$name)}
-        $entry=$policy.Cases[$name]
+        $entry=$policy['Cases'][$name]
         if($entry -isnot [hashtable] -or !$entry.ContainsKey('Mode') -or !$entry.ContainsKey('Reason') -or $entry.Mode -cnotin @('Ordered','Exclusive','IsolatedProcess') -or $entry.Reason -isnot [string] -or $entry.Reason.Trim().Length -lt 10){throw ('TestExecutionPolicyCaseInvalid: '+$name)}
         foreach($key in $entry.Keys){if($key -cnotin @('Mode','Reason','TimeoutSeconds')){throw ('TestExecutionPolicyCaseFieldInvalid: '+$name)}}
         if($entry.ContainsKey('TimeoutSeconds') -and ($entry.TimeoutSeconds -isnot [int] -or $entry.TimeoutSeconds -lt 1 -or $entry.TimeoutSeconds -gt 7200)){throw ('TestExecutionPolicyTimeoutInvalid: '+$name)}

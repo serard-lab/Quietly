@@ -1,3 +1,4 @@
+#requires -Version 7.7
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(
   # Use the same image (ideally the same digest) as the Dockerfile build stage.

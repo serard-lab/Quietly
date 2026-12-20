@@ -4,42 +4,42 @@
     {
       "Path": "scripts/Assert-GalleryCheckpoint.ps1",
       "Reason": "Reviewed read-only entry point: validates repository metadata and invokes only read-only gates; no apply, build, publication or repository mutation.",
-      "SHA256": "4FA26401BC787B91A9EC42F6D524E7F192D05911A115819B2C6BE9E113A09835"
+      "SHA256": "FDFA02F944E0CBAA21AFCB709A7A00888155EE879F4EEB3EE72981668AC00E9C"
     },
     {
       "Path": "scripts/Test-GitHubWorkflowDocs.ps1",
       "Reason": "Check-only workflow documentation; guarded Ensure-QuietResource can prepare a missing parser, never Apply documentation, build, stage, publish or mutate Git metadata. WhatIf propagates.",
-      "SHA256": "33843C1C7345897C60ABE1CF1975243A43BB3451AF0AF28659ABFD7EDD848883"
+      "SHA256": "90F86D0A6C7EBE55D1E641FF662A1745AC71D24AA2741F145A43A2D0F37756C9"
     },
     {
       "Path": "scripts/Test-ScriptShouldProcess.ps1",
       "Reason": "Reviewed read-only entry point: validates repository metadata and invokes only read-only gates; no apply, build, publication or repository mutation.",
-      "SHA256": "64536C0136CFE54B8BEC36A1F233B8EBBEDD670E4C45582F8FC6E2CC0544BD56"
+      "SHA256": "3DEA01450B18D3BF9AA02CB90A483848185491EE8E36D650143FCA48C9CE4CE1"
     },
     {
       "Path": "scripts/Test-Resources.ps1",
       "Reason": "Read-only resource documentation comparison; never restores payloads, downloads, builds, applies documentation or changes repository metadata.",
-      "SHA256": "D1116C1CF2C4CE9E8681406446841D9082AEA7D17AB13D40CD83821B255F0CF2"
+      "SHA256": "84C1B9CF468CA152CA085871406FA1E3F63CA56D7E0E97C71C4303F107523718"
     },
     {
       "Path": "scripts/Test-ScriptContracts.ps1",
       "Reason": "Read-only script contract comparison; parses sources without executing them and never applies headers, guards or generated documentation.",
-      "SHA256": "43228BDDA6693378F7A165098E16E1968B868E75666838E9587E8275F6E4C33D"
+      "SHA256": "0F47A8349A5BB6F0573C995E482444A2E8044F5D0001BA176CBF9619ED3A8982"
     },
     {
       "Path": "scripts/Test-TestCaseMetadata.ps1",
       "Reason": "Reviewed read-only gate: parses UTF-8 case sources and inert manifest scheduling declarations without importing the product engine, executing tests, downloading, building or writing files.",
-      "SHA256": "6A9A915A986CEFE7E4E8B4D3EA1B423FC2ACFA505652308B3ED388FDDA085B7A"
+      "SHA256": "11F9BD745AFEA07BEE3121EB0D21F765FCD879287329A3D0DE320AF4A0B425D5"
     },
     {
       "Path": "scripts/Test-ScriptLayout.ps1",
       "Reason": "Read-only structural gate: parses automation sources and reads filesystem metadata without importing inspected subjects, executing tools, network calls or writes.",
-      "SHA256": "FDB58732FDDC0F41CFE3B487288722DA7508CE3CE07BFA377B09136D1CFDDAAD"
+      "SHA256": "5646409B2735050667462D745773B6C6985875694CCA4561BCE1F07BA3FC3238"
     },
     {
       "Path": "scripts/Test-PowerShellSources.ps1",
       "Reason": "Read-only AST and synopsis validation of inert project sources; no inspected code is executed and no files, processes, modules under inspection or measurements are created, including commit preview.",
-      "SHA256": "D151E0436399D67026D38CDDA619679B9432A8DEC5639C55786CFA682919BA3F"
+      "SHA256": "5BCB7C23645A9B13D480B8FAF1E2B29D0D1DCF5959FCA2D44B578701910B0FD8"
     }
   ],
   "LegacyPaths": [

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # TestImport counts the product handlers; a stand-in lets the module-scoped double bind it without the product.
@@ -449,12 +450,15 @@ Describe 'Invoke-QuietScriptTestWorkspacePackage' {
             { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'ArchiveUnsafePath'
         }
 
+        # Discovery runs before BeforeAll names the modules: each case is a format, filled in when it runs.
         It 'refuses an entry outside its module folder <Case>' -ForEach @(
-            @{ Case = 'in another module'; Name = "$tests/$core.psd1" }
-            @{ Case = 'differing by case'; Name = "fake.core/$core.psd1" }
-            @{ Case = 'without separator'; Name = "$core$core.psd1" }
+            @{ Case = 'in another module'; Format = '{1}/{0}.psd1' }
+            @{ Case = 'differing by case'; Format = 'fake.core/{0}.psd1' }
+            @{ Case = 'without separator'; Format = '{0}{0}.psd1' }
         ) {
-            Write-Package $core -EditEntries { param($entries) $entries[0].Name = $Name; $entries }
+            # Write-Package has its own $Name, which the edit block would read: the entry name has a name of its own.
+            $entryName = $Format -f $core, $tests
+            Write-Package $core -EditEntries { param($entries) $entries[0].Name = $entryName; $entries }
             Write-Package $tests
             { Invoke-PackageTest } | Should -Throw -ExpectedMessage 'ArchiveModuleBoundaryViolation'
         }

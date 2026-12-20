@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates .wsl/local/<distribution>.wsl.conf, a WSL template of this workstation that Git ignores, from another template.
@@ -40,6 +40,7 @@ param(
     [switch]$Force,
     [string]$WorkspaceRoot
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WslConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewWslTemplate @PSBoundParameters

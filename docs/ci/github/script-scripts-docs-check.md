@@ -1,6 +1,6 @@
 # scripts-docs-check.yml
 
-<!-- workflow-source-sha256: C7B04D1EE5951DD66FA014BE1E3E992F32CD2717401CAA69A7F7FE985D677D62 -->
+<!-- workflow-source-sha256: D317D76B80318435522EFD7E64E6742F51E8570ECCAFA01B8F5C77C1C81D1348 -->
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Shared automation-contract pipeline for Core test classifications, script docs, 
 
 ## Triggers
 
-Pull requests and pushes to `develop` use the same path filters. They cover `scripts/`, `test/scripts/`, the workflow guide, generated map and resource guide, workflow and local action YAML, and the other documentation and automation inputs declared in the workflow. Manual dispatch is also available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
+Pull requests and pushes to `develop` use the same path filters. They cover `scripts/`, `test/scripts/`, every `.ps1` and `.psm1` of the tree with `build/powershell-hosts.lock.json` for the `PowerShellStrictness` check, the workflow guide, generated map and resource guide, workflow and local action YAML, and the other documentation and automation inputs declared in the workflow. Manual dispatch is also available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
 
 ## Checked scope
 

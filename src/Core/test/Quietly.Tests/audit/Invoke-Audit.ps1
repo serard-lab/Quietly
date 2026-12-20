@@ -1,5 +1,5 @@
 # Objectif : Exécuter des reproductions d’audit confinées et ouvrir leur suivi PowerShell visible.
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs isolated security and design checks without modifying product sources.
@@ -11,6 +11,7 @@ New directory for synthetic fixtures and evidence.
 Uses already verified compiled fixtures.
 #>
 [CmdletBinding()]param([string]$WorkspaceRoot=(Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),[string]$RunDirectory,[switch]$SkipBuild)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$SkipBuild){$null=& ([IO.Path]::Combine($WorkspaceRoot,'scripts/Build-Workspace.ps1')) -WorkspaceRoot $WorkspaceRoot}

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds Core, or installs the shared CI build of Core, in an owned source copy containing no real Git companion and runs its qualification.
@@ -12,6 +12,7 @@ installs it and verifies Core's distributions against its own Git-free sources i
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$Case,[string]$BuildArtifactDirectory)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $artifactDirectory=if($BuildArtifactDirectory){[IO.Path]::GetFullPath($BuildArtifactDirectory,$PWD.Path)}

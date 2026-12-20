@@ -19,8 +19,8 @@ $plans = ./scripts/Update-DotNetCiLock.ps1 -IncludeDevelopmentLock -RefreshBaseI
 
 WorkspaceRoot selects the checkout. IncludeDevelopmentLock adds Windows x64/ARM64 ZIP
 hashes. RefreshBaseImages refreshes the existing tags; DebianTag/AlpineTag explicitly
-select alternatives. AlpineRuntimeVersion deliberately replaces the separate .NET 10
-PowerShell host runtime. Preleases permits preview/RC metadata. PlanOnly queries but writes
+select alternatives. The lock pins no separate .NET runtime: every image runs a self-contained
+PowerShell, whose pins belong to Update-PowerShellCiLock.ps1. Preleases permits preview/RC metadata. PlanOnly queries but writes
 nothing; WhatIf makes no HTTP request and creates no file.
 
 ## Dependencies and effects
@@ -32,7 +32,7 @@ written. Changed files receive original-byte backups and atomic per-file replace
 
 ## Findings
 
-- scripts/Update-DotNetCiLock.ps1:27 guards orchestration; scripts/lib/DotNetLocks.psm1:156
+- scripts/Update-DotNetCiLock.ps1:26 guards orchestration; scripts/lib/DotNetLocks.psm1:156
   independently guards direct use.
 - Canonical URLs and unique RID/format SHA-512 entries are required. Registry index bytes
   must match their reported digest and contain Linux amd64/arm64. This verifies metadata,

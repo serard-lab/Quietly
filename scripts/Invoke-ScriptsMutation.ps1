@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Mutation testing of the scripts/lib modules with PSMutant: each mutant runs the module's unit tests in a sandbox copy, and every module must score 100 %.
@@ -37,6 +37,7 @@ Earlier run directory whose partial PSMutant report the campaign continues; its 
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string[]]$Target=@(),[ValidateRange(0,64)][int]$Workers=0,[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Headless,[string]$RunDirectory,[ValidateRange(60,86400)][int]$TimeoutSeconds=3600,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$ConfigPath,[switch]$Offline,[switch]$NoCache,[switch]$RefreshCache,[string]$CacheDirectory,[string]$ToolsDirectory,[switch]$NoDefenderExclusion,[string]$Resume)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ScriptsMutation')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Invoke-ScriptsMutation.psm1')) -DisableNameChecking -ErrorAction Stop

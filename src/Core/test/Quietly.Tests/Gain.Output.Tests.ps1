@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietGainOutput {
     <#
     .SYNOPSIS
@@ -83,3 +84,4 @@ function Test-QuietGainOutput {
         }
     }
 }
+Set-StrictMode -Version Latest

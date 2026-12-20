@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs one explicit local workflow operation with pinned wrkflw and the shared visible monitor.
@@ -27,6 +27,7 @@ param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[Parameter(Manda
     [ValidateSet('Validate','Run')][string]$Mode='Validate',[ValidatePattern('^[\w.-]+$')][string]$Job,
     [ValidateSet('podman','docker','emulation')][string]$Runtime='podman',
     [ValidateRange(1,1800)][int]$TimeoutSeconds=180,[string]$RunDirectory,[switch]$Worker)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop'

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietCli {
     <#
 .SYNOPSIS
@@ -33,3 +34,4 @@ Executes a streaming command or registered handler; options precede the binary.
     if ($request.ContainsKey('Script')) { return Export-QuietCallScript $request }
     Invoke-QuietCall $request
 }
+Set-StrictMode -Version Latest

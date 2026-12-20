@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietHandlerArguments {
     <#
     .SYNOPSIS
@@ -154,3 +155,4 @@ function Test-QuietEmitListeners {
         if($saved.Outcome -ne 'Success' -or $saved.Data -ne $(if($enabled){1}else{0}) -or [bool]$saved.PSObject.Properties['Events'] -ne $enabled){throw 'SavedCallEventCollectionNotPreserved'}
     }
 }
+Set-StrictMode -Version Latest

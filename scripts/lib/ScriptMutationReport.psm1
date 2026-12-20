@@ -1,5 +1,5 @@
 #Objective: Judges PSMutant reports against the 100 % gate, renders them as Markdown and checks that CI batches cover every selected module.
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Format-QuietScriptsMutationScore {
     <#
@@ -44,7 +44,8 @@ function Get-QuietScriptsMutationOutcome {
     }
     $mode=[string]$Report.PSObject.Properties['mode']?.Value
     if($mode){$reasons.Add("mode $mode")}
-    $rows=@($Report.PSObject.Properties['perFile']?.Value)
+    # A Partial report holds counts only: without perFile, @() would hold one null row, which strict mode refuses to read.
+    $rows=@($Report.PSObject.Properties['perFile']?.Value|Where-Object {$null -ne $_})
     $files=foreach($module in $Modules){
         $row=$rows|Where-Object {$_.file -ceq $module.Path}|Select-Object -First 1
         # PSMutant scores 0 a file whose every mutant is declared equivalent (total 0): it has no mutant to judge.
@@ -93,7 +94,7 @@ function Test-QuietScriptsMutationEquivalent {
     # A declaration applies to the next line of code: only comments and blank lines may stand between them.
     for($index=[int]$Record.Line-2;$index -ge 0 -and $source[$index] -cmatch '\A\s*(#|\z)';$index--){
         # PSMutant reads the marker in any case.
-        if($source[$index] -imatch '#[ \t]*PSMutant-Equivalent[ \t]*:\s*(?<description>.+? -> .*?):\s' -and $Matches.description -ceq $Record.Description){return $true}
+        if($source[$index] -imatch '#[ \t]*PSMutant-Equivalent[ \t]*:\s*(?<description>.+? -> .*?):\s' -and $Matches['description'] -ceq $Record.Description){return $true}
     }
     $false
 }
@@ -169,24 +170,26 @@ function ConvertTo-QuietScriptsMutationMarkdown {
     [OutputType([string])]
     param([Parameter(Mandatory)]$Outcome,[Parameter(Mandatory)][string]$State)
     $cell={param($Text) ([string]$Text).Replace('|','\|').Replace("`r",' ').Replace("`n",' ')}
+    # The outcome shapes differ and a journal survivor has no Function or Operator: strict mode refuses an absent member, so fields are read by name.
+    $field={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     $lines=[Collections.Generic.List[string]]::new()
     $lines.Add('# Script mutation (PSMutant)')
     $lines.Add('')
-    $verdict=if($Outcome.Passed -and $State -ceq 'Success'){'Passed'}else{'Failed'}
-    $lines.Add(('{0}: state {1}, {2} mutants, {3} killed, {4} timed out, {5} survived, {6} not covered by the tests, {7} verdicts reused from the previous report.' -f $verdict,$State,[int]$Outcome.Total,[int]$Outcome.Killed,[int]$Outcome.TimedOut,[int]$Outcome.Survived,[int]$Outcome.Uncovered,[int]$Outcome.Reused))
-    foreach($reason in $Outcome.Reasons){$lines.Add('- '+(& $cell $reason))}
+    $verdict=if((& $field $Outcome 'Passed') -and $State -ceq 'Success'){'Passed'}else{'Failed'}
+    $lines.Add(('{0}: state {1}, {2} mutants, {3} killed, {4} timed out, {5} survived, {6} not covered by the tests, {7} verdicts reused from the previous report.' -f $verdict,$State,[int](& $field $Outcome 'Total'),[int](& $field $Outcome 'Killed'),[int](& $field $Outcome 'TimedOut'),[int](& $field $Outcome 'Survived'),[int](& $field $Outcome 'Uncovered'),[int](& $field $Outcome 'Reused')))
+    foreach($reason in (& $field $Outcome 'Reasons')){$lines.Add('- '+(& $cell $reason))}
     $lines.Add('')
     $lines.Add('| Module | Score | Mutants | Killed | Timed out | Survived |')
     $lines.Add('| --- | ---: | ---: | ---: | ---: | ---: |')
-    $partial=$null -ne $Outcome.Expected
-    foreach($file in $Outcome.Files){$lines.Add(('| {0} | {1} | {2} | {3} | {4} | {5} |' -f (& $cell $file.Name),(Format-QuietScriptsMutationScore $file.Score -Partial:$partial),[int]$file.Total,[int]$file.Killed,[int]$file.TimedOut,[int]$file.Survived))}
-    if(@($Outcome.Survivors).Count){
+    $partial=$null -ne (& $field $Outcome 'Expected')
+    foreach($file in (& $field $Outcome 'Files')){$lines.Add(('| {0} | {1} | {2} | {3} | {4} | {5} |' -f (& $cell (& $field $file 'Name')),(Format-QuietScriptsMutationScore (& $field $file 'Score') -Partial:$partial),[int](& $field $file 'Total'),[int](& $field $file 'Killed'),[int](& $field $file 'TimedOut'),[int](& $field $file 'Survived')))}
+    if(@((& $field $Outcome 'Survivors')).Count){
         $lines.Add('')
         $lines.Add('## Survivors')
         $lines.Add('')
-        foreach($survivor in $Outcome.Survivors){
-            $label=@(((& $cell $survivor.File)+':'+$survivor.Line),(& $cell $survivor.Function),[string]$survivor.Operator)|Where-Object {$_}
-            $lines.Add(('- {0}: `{1}`' -f ($label -join ' '),(& $cell $survivor.Description).Replace('`',"'")))
+        foreach($survivor in (& $field $Outcome 'Survivors')){
+            $label=@(((& $cell (& $field $survivor 'File'))+':'+(& $field $survivor 'Line')),(& $cell (& $field $survivor 'Function')),[string](& $field $survivor 'Operator'))|Where-Object {$_}
+            $lines.Add(('- {0}: `{1}`' -f ($label -join ' '),(& $cell (& $field $survivor 'Description')).Replace('`',"'")))
         }
     }
     ($lines -join "`n")+"`n"
@@ -243,4 +246,5 @@ function Assert-QuietScriptMutationShards {
     [pscustomobject][ordered]@{SchemaVersion=1;Passed=$true;Targets=@($rows)}
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Format-QuietScriptsMutationScore, Get-QuietScriptsMutationOutcome, Get-QuietScriptsMutationJournalOutcome, ConvertTo-QuietScriptsMutationMarkdown, Assert-QuietScriptMutationShards

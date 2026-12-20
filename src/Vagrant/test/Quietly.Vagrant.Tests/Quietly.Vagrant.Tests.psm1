@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 foreach($library in @('TestCaseMetadata','TestCaseScheduling')){
     $path=[IO.Path]::Combine([IO.Path]::GetFullPath('../../../..',$PSScriptRoot),'scripts/lib/'+$library+'.psm1')
     if(Test-Path -LiteralPath $path){Import-Module $path -ErrorAction Stop}

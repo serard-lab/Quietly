@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-QuietContainerConfigurationDefaults {
@@ -101,8 +102,8 @@ function Get-QuietContainerConfiguration {
         if([IO.File]::Exists($path)){$sources.Add($name)}
         if($settings.Contains('Runtime')){$merged.Runtime=$settings.Runtime}
         if($settings.Contains('Machine')){$merged.Machine=$settings.Machine}
-        # A file without scriptsTests has no field to merge: the loop runs over nothing.
-        foreach($field in $settings.ScriptsTests.Keys){$merged.ScriptsTests[$field]=$settings.ScriptsTests[$field]}
+        # A file without scriptsTests has no field to merge; strict mode refuses to read the absent key as a member.
+        if($settings.Contains('ScriptsTests')){foreach($field in $settings.ScriptsTests.Keys){$merged.ScriptsTests[$field]=$settings.ScriptsTests[$field]}}
     }
     [pscustomobject]@{Runtime=$merged.Runtime;Machine=$merged.Machine;ScriptsTestsLocation=$merged.ScriptsTests.Location;ScriptsTestsImage=$merged.ScriptsTests.Image;ScriptsTestsQuietCli=$merged.ScriptsTests.QuietCli;Sources=[string[]]$sources.ToArray()}
 }

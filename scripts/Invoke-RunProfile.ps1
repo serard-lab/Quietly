@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs a named run profile, or lists the available ones.
@@ -55,6 +55,7 @@ param(
     [Parameter(ParameterSetName = 'Run')][string]$ProfilerModulePath,
     [Parameter(ParameterSetName = 'Run')][string]$ProfilerOutputDirectory
 )
+    Set-StrictMode -Version Latest
     $null = $List
 $ErrorActionPreference = 'Stop'
 foreach ($module in 'RunFormat', 'RunProfileStore', 'RunProfiler') { Import-Module ([IO.Path]::Combine($PSScriptRoot,"lib/$module.psm1")) -DisableNameChecking -ErrorAction Stop }

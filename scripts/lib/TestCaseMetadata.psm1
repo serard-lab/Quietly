@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Get-QuietCaseRegistrationCondition {
     <#
     .SYNOPSIS
@@ -154,4 +154,5 @@ function Get-QuietActiveCaseMetadata {
     }
     $active
 }
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Assert-QuietTestCaseMetadata,Get-QuietTestCaseInventory,Get-QuietCompanionTestInventory,Get-QuietActiveCaseMetadata

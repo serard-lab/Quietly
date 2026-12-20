@@ -31,8 +31,8 @@ Imports `PullRequestUpdates.psm1` for `Invoke-QuietPullRequestTool`, the bounded
 
 ## Critical review and verdict
 
-- `scripts/lib/PullRequestCaches.psm1:32` fails closed on a cache of another ref. The ref filter is applied by GitHub; if it were ignored, an unchecked loop would delete every cache of the repository.
-- `scripts/lib/PullRequestCaches.psm1:67` counts a failed deletion and continues. A cache evicted between the listing and its deletion fails this way, so the run reports a failure that needs no action; a second run confirms it.
+- `scripts/lib/PullRequestCaches.psm1:37` fails closed on a cache of another ref. The ref filter is applied by GitHub; if it were ignored, an unchecked loop would delete every cache of the repository.
+- `scripts/lib/PullRequestCaches.psm1:72` counts a failed deletion and continues. A cache evicted between the listing and its deletion fails this way, so the run reports a failure that needs no action; a second run confirms it.
 - The page size and the page limit are literals. A pull request with more than 10000 caches needs several runs.
 
 Tests: `test/scripts/unit/lib/PullRequestCaches.Tests.ps1`, with a GitHub CLI double.

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Writes an explained selective PR/develop CI plan from the complete Git diff and XML dependencies.
@@ -46,6 +46,7 @@ param(
     [switch]$AsObject,
     [switch]$AsYaml
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if($AsObject -and $AsYaml){throw 'CiImpactOutputFormatConflict: use either -AsObject or -AsYaml.'}
 $writeFiles=![string]::IsNullOrWhiteSpace($OutputPath)
@@ -156,6 +157,9 @@ $outputs=@{
 }
 $scriptSelection=if($scope -ceq 'scripts' -or (($localPreview -or $MarkdownPath) -and $scope -ceq 'full')){
     Resolve-QuietScriptsCiSelection -WorkspaceRoot $sourceTree -Scope $scope -Tests $outputs.script_tests -Targets $outputs.script_mutation_targets -Workers $outputs.script_test_workers
+}else{
+    # No scripts selection selects nothing; strict mode refuses to read the fields of $null.
+    [pscustomobject]@{TestFiles=[string[]]@();MutationTargets=[string[]]@();RequiresBuild=$false}
 }
 $outputs.tooling_requires_build=($scope -ceq 'full' -or $scriptSelection.RequiresBuild).ToString().ToLowerInvariant()
 # Every campaign tests the built distributions, mutation included: only its mutants compile in the job itself.

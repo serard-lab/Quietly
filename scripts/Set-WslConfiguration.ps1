@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Copies .wsl/wsl.conf.tpl to the Windows .wslconfig and .wsl/<distribution>.wsl.conf to /etc/wsl.conf of each distribution.
@@ -33,6 +33,7 @@ param(
     })][string[]]$Distribution,
     [string]$UserProfile
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WslConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSetWslConfiguration @PSBoundParameters

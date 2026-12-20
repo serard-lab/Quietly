@@ -1,6 +1,7 @@
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptSyncCredits {
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds the root CREDITS.md file by aggregating every business module's LICENSE_CREDITS.md.

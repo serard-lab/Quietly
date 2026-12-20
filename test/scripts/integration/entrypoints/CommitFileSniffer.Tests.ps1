@@ -1,8 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #ScriptsImpact: RequiresBuild
 # The binary and oversized file warning of Commit-Workspace.ps1, which reads git status through the built Core and Git
 # modules of this checkout. Each case runs the entry point in a fresh pwsh, as an operator does, so it also proves
 # that the entry point loads those modules by itself, silently. The warning never blocks the commit.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','CommitWorkspaceFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Invoke-QuietScriptEnableWindowsLongPaths {
     <#
@@ -16,4 +16,5 @@ function Invoke-QuietScriptEnableWindowsLongPaths {
     Get-ItemPropertyValue -LiteralPath $path -Name $name -ErrorAction Stop
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptEnableWindowsLongPaths'

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Qualification gate: fails explicitly while inventory, option or platform coverage is incomplete.
@@ -8,6 +8,7 @@ Prepared Podman/Dockur qualification configuration with capability evidence.
 QuietCli2 workspace.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([string]$ConfigurationPath,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-GitQualification')){return}
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $directory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'qualification'),([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')))

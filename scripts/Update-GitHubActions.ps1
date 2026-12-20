@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Reports, and with -Apply writes, the latest release of every action referenced by the GitHub workflows and composite actions.
@@ -47,5 +47,6 @@ param(
     [string]$ReleaseCatalogPath,
     [switch]$RefreshWorkflowReceipts
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Update-GitHubActions.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptUpdateGitHubActions @PSBoundParameters

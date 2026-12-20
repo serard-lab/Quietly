@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'MergedBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -44,10 +45,10 @@ function Get-QuietMergedOriginBranchPlan {
     $refLines = foreach ($line in ($RemoteRefs -split '\r?\n')) {
         if ($line -cmatch '\Aref: (?<ref>refs/heads/\S+)\tHEAD\z') {
             if ($defaultRef) { throw 'MergedOriginDefaultAmbiguous' }
-            $defaultRef = $Matches.ref
+            $defaultRef = $Matches['ref']
         } elseif ($line -cmatch '\A(?<oid>[0-9a-f]{40}(?:[0-9a-f]{24})?)\tHEAD\z') {
             if ($headTip) { throw 'MergedOriginDefaultAmbiguous' }
-            $headTip = $Matches.oid
+            $headTip = $Matches['oid']
         } else {
             $line
         }

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Renders every cold-start A/B report found on disk (Windows and every Linux container run) as one table, without
@@ -31,5 +31,6 @@ param(
     [string]$ContainersDirectory = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'artifacts/coldstart-containers')),
     [ValidateNotNullOrEmpty()][string]$Pattern = 'ab-*.json'
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Show-ColdStartMatrixReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptShowColdStartMatrixReport @PSBoundParameters

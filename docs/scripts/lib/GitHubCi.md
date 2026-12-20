@@ -39,7 +39,7 @@ flowchart LR
     C --> P[Image producers only]
 ```
 
-Alpine job containers set DOTNET_ROOT to the locked Microsoft musl runtime at `/opt/pwsh-runtime`; Debian keeps `/usr/share/dotnet`. Alpine ARM64 checkout/upload actions stay on Ubuntu while tests run in the real musl guest. Cache-only mode has no qualified revision receipt or publication eligibility for modules.
+Every job container sets DOTNET_ROOT to `/usr/share/dotnet`, the SDK root: each image runs a self-contained PowerShell. Alpine ARM64 checkout/upload actions stay on Ubuntu while tests run in the real musl guest. Cache-only mode has no qualified revision receipt or publication eligibility for modules.
 
 ## Critical review and verdict
 

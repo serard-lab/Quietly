@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Bootstraps a Windows workstation for QuietCli development.
@@ -14,6 +14,7 @@ running any step; -Confirm asks once before the bootstrap begins.
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
+Set-StrictMode -Version Latest
 if (!$PSCmdlet.ShouldProcess('Windows development workstation', 'Run the complete QuietCli bootstrap')) { return }
 if(-not(test-path c:\code)) { mkdir c:\code }
 winget install --id Redhat.Podman-Desktop

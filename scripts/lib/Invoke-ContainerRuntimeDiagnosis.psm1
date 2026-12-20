@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 function Assert-QuietDiagnosisRuntimeRoots {
     <#
@@ -143,8 +144,10 @@ try{
         $probe=$null
         $copy=Invoke-DiagnosisProcess @('cp',($name+':'+$guestPath),([IO.Path]::Combine($RunDirectory,($variant.Name+'.json'))))
         if($copy.Outcome -eq 'Success'){$probe=Get-Content -LiteralPath ([IO.Path]::Combine($RunDirectory,($variant.Name+'.json'))) -Raw -Encoding utf8|ConvertFrom-Json}
-        if($probe -and $probe.RuntimeIdentifier){$row.Platform=$probe.RuntimeIdentifier;$state.Platform=$probe.RuntimeIdentifier}
-        $complete=$execution.Outcome -eq 'Success' -and $probe -and $probe.Phase -eq 'Complete'
+        # An incomplete probe may lack any field: strict mode refuses an absent member, so the fields are read by name.
+        $reported=if($probe){$probe.PSObject.Properties['RuntimeIdentifier']?.Value}
+        if($reported){$row.Platform=$reported;$state.Platform=$reported}
+        $complete=$execution.Outcome -eq 'Success' -and $probe -and $probe.PSObject.Properties['Phase']?.Value -eq 'Complete'
         $observations.Add([pscustomobject]@{Name=$variant.Name;RuntimeRoot=$variant.Root;Outcome=if($complete){'Success'}else{'Failed'};Execution=$execution;Probe=$probe})
         $row.State=if($complete){'Success'}else{'Failed'};$row.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');Write-WorkspaceJson $status $state
     }

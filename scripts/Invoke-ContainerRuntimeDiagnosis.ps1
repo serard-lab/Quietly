@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Diagnoses a prepared Linux image without pulling, rebuilding, installing or changing RID guards.
@@ -29,5 +29,6 @@ param([Parameter(Mandatory)][string]$Image,
     [Parameter(Mandatory)][ValidatePattern('\Alinux-(musl-)?(x64|arm64)\z')][string]$ExpectedRuntimeIdentifier,
     [string[]]$RuntimeRoots=@('/usr/lib/dotnet','/usr/share/dotnet'),[ValidateRange(10,99)][int]$ExpectedRuntimeMajor=10,
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$RunDirectory,[switch]$Headless,[switch]$Worker)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Invoke-ContainerRuntimeDiagnosis.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptInvokeContainerRuntimeDiagnosis @PSBoundParameters

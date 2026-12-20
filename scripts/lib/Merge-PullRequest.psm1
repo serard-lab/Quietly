@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestUpdates.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'MergedBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -247,7 +248,8 @@ function Invoke-QuietCommitPullRequest {
     $completed=[Collections.Generic.List[object]]::new()
     Invoke-QuietPullRequestScript -Name 'Watch-GitHubRun.ps1' -Arguments @{WorkspaceRoot=$WorkspaceRoot;Repository=$repository;RunId=$runId;Confirm=$false} | ForEach-Object {
         $_
-        if($_.RunId -eq $runId -and $_.State -ceq 'Success'){$completed.Add($_)}
+        # The watcher also streams monitor lines, which strict mode refuses to read as a record.
+        if($_ -isnot [string] -and $_.RunId -eq $runId -and $_.State -ceq 'Success'){$completed.Add($_)}
     }
     if($completed.Count -ne 1){throw 'PullRequestWatchDidNotSucceed'}
     if($MergePullRequest){
@@ -360,7 +362,7 @@ function Invoke-QuietPublishPullRequest {
             if($url -cnotmatch ('\A'+[regex]::Escape("https://github.com/$repository/pull/")+'(?<number>[1-9][0-9]*)\z')){
                 throw 'WorkspacePullRequestCreationNotVerified'
             }
-            $number=[int]$Matches.number
+            $number=[int]$Matches['number']
         }
         $step='verify pull request'
         $published=Read-QuietWorkspacePullRequest $WorkspaceRoot $repository $number

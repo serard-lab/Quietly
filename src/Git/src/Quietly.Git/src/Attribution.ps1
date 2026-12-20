@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Invoke-QuietGitBlame {
     <#
     .SYNOPSIS
@@ -12,7 +13,7 @@ function Invoke-QuietGitBlame {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if(@($flags|Where-Object {$_ -cin @('--incremental','--show-stats','--color-by-age','--color-lines','--date','--porcelain','-p')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) $Request.Name}
     Import-QuietGitParser
     $arguments=Get-QuietGitArguments $Binding @('--line-porcelain','-c','-e','--show-email','-f','-l','-n','-s','-t','--abbrev')
@@ -48,7 +49,7 @@ function Invoke-QuietGitReflog {
         return @{Command='reflog';Operation='exists';GitVersion=$Runtime.State.DetectedVersion;Exists=($r.Execution.Native.ExitCode -eq 0);ExitCode=$r.Execution.Native.ExitCode}
     }
     if($operation -cne 'show'){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('reflog')+@($Request.Arguments)) reflog}
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if(@($flags|Where-Object {$_ -cin @('--format','--pretty','--oneline','--graph','--raw','--stat','--numstat','--name-only','--name-status','--patch','-p','-z')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('reflog')+@($Request.Arguments)) reflog -Delimiter $(if('-z' -cin $flags){0}else{10})}
     Import-QuietGitParser
     $data=@{Command='reflog';GitVersion=$Runtime.State.DetectedVersion;Entries=[Collections.Generic.List[object]]::new();Scope='Exact requested reflog walk; no inferred old IDs, repository history or recovery actions.'}
@@ -59,3 +60,4 @@ function Invoke-QuietGitReflog {
     }
     return $r.Data
 }
+Set-StrictMode -Version Latest

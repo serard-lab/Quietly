@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Writes the local working-tree CI plan outputs to a file.
@@ -23,6 +23,7 @@ param(
     [switch]$GetContent,
     [switch]$Open
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $destination = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath, $PWD.ProviderPath) }
 $target = if ($destination) { $destination } else { 'a new temporary file' }
@@ -66,7 +67,8 @@ try {
 
 if ($Open) {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, 'lib/EditorExtensions.psm1')) -DisableNameChecking -ErrorAction Stop
-    $editorFailures = foreach ($insiders in $true, $false) {
+    # @() keeps one failure a list: a single message would be a string, whose Count strict mode refuses.
+    $editorFailures = @(foreach ($insiders in $true, $false) {
         try {
             $editor = Resolve-DevelopmentEditorCli -Insiders:$insiders
             $start = [Diagnostics.ProcessStartInfo]::new($editor.FilePath)
@@ -80,7 +82,7 @@ if ($Open) {
         } catch {
             $_.Exception.Message
         }
-    }
+    })
     if ($editorFailures.Count -eq 2) {
         throw "CiImpactPlanEditorUnavailable: $destination ($($editorFailures -join ' | '))"
     }

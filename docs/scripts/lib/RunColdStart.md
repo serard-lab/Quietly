@@ -23,7 +23,7 @@ Uses host .NET filesystem APIs and the existing RunEncoding helpers; package mea
 
 ## Critical review
 
-- `scripts/lib/RunColdStart.psm1:38` follows actual CLR/RID loading instead of the PowerShell marketing version. Whole-module footprint and active-path footprint are distinct quantities.
+- `scripts/lib/RunColdStart.psm1:39` follows actual CLR/RID loading instead of the PowerShell marketing version. Whole-module footprint and active-path footprint are distinct quantities.
 - The resolver is read from the measured module, making baseline/candidate selection match the code actually imported. It does not import the business module or load a native assembly just to measure bytes.
 - `test/scripts/unit/lib/RunColdStart.Tests.ps1` covers the module's exports, and PSMutant mutates it against those tests. The R2R policy campaign separately covers all RID/CLR selection combinations.
 - Byte counts and header presence do not establish a startup speedup; the paired A/A-gated measurement remains required for performance claims.

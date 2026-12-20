@@ -63,11 +63,21 @@ addition. On Windows they also run the guardian protocol, elevated and through t
 stand-in guardian process: the guardian and starter commands and their quoting, the ready, failed,
 ended, timed-out and declined answers, the release and its report, and
 `Invoke-QuietDefenderExclusionGuardian` itself with doubled Defender cmdlets, including the owner
-process ending without a release. They start a real detached process from a child pwsh and check that
+process ending without a release. Only the exact answers `ok` and `removed` count as success: a guardian
+that answers `OK`, an exclusion failure whose message reads `OK`, and a removal report `Removed` are
+failures. The release waits for a guardian that ends a second after it, within the timeout. The wait
+handle borrows the process handle: once it is disposed, the process object still waits and reads its
+exit code. They start a real detached process from a child pwsh and check that
 it outlives the child's killed process tree, and run the starter against a stand-in guardian. The real
 guardian was checked in an elevated session: the exclusion was added, then removed on release and
 again when the launcher alone was killed; with the detached guardian, it was removed again when the
 launcher was killed with its whole process tree, leaving the preferences unchanged.
+
+The two timed waits take their timeout as a `TimeSpan` rather than a product of milliseconds. One
+mutant is declared equivalent: the initial state of the event that
+[`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L103-L106) creates, whose
+handle the next line replaces with the process handle, so nothing ever waits on that state. The guardian
+protocol sits in a `# coverage: windows-only` block: only a mutation campaign run on Windows judges it.
 
 <!-- script-contract:begin -->
 ## Execution contract

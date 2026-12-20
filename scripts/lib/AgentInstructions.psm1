@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Get-QuietAgentInstructionLimits {
     <#
@@ -63,12 +63,13 @@ function Get-QuietAgentInstructionFiles {
         $links=@(foreach($link in [regex]::Matches($text,'\]\((?!#|[a-z][a-z0-9+.-]*:)(?<target>[^)#\s\p{Cc}]+)')){
             [IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath([IO.Path]::Combine($parent,$link.Groups['target'].Value))).Split([IO.Path]::DirectorySeparatorChar) -join '/'
         })
+        # An absent key pipes $null: the script-block filter drops it with the empty values, where a property filter fails under strict mode.
         [pscustomobject][ordered]@{
             Path=$relative
             Name=$name
-            Kind=$isRoot ? 'root' : (@($meta['kind']|Where-Object Length) -join ',')
-            Scopes=@($meta['scopes']|Where-Object Length)
-            Facets=@($meta['facets']|Where-Object Length)
+            Kind=$isRoot ? 'root' : (@($meta['kind']|Where-Object {$_}) -join ',')
+            Scopes=@($meta['scopes']|Where-Object {$_})
+            Facets=@($meta['facets']|Where-Object {$_})
             Lines=[regex]::Matches($text,'[^\n]*\n|[^\n]+\z').Count
             Bytes=[IO.FileInfo]::new($path).Length
             Tokens=[int][Math]::Ceiling($text.Length/4)
@@ -169,4 +170,5 @@ function Format-QuietAgentInstructionTable {
     }
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietAgentInstructionLimits,Get-QuietAgentInstructionFiles,Test-QuietAgentInstructionFiles,Format-QuietAgentInstructionTable

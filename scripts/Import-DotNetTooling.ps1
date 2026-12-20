@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Copies the shared .NET tooling into the repository's script/library/test layout.
@@ -15,6 +15,7 @@ QuietCli checkout receiving missing files; defaults to this checkout.
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$SourceWorkspace,
     [string]$DestinationRoot=(Split-Path $PSScriptRoot -Parent))
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 $source=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SourceWorkspace)

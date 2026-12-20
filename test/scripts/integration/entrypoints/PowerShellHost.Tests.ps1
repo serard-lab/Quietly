@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Entry points that plan and extract the pinned PowerShell CI hosts, over owned fixture locks and archive caches.
 # Every run is offline: either WhatIf, a refused lock, or a checksum-addressed cache hit.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:scriptsRoot=Get-QuietTestScriptsRoot

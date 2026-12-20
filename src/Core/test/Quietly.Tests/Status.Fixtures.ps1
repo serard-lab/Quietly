@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function New-QuietControlledStatusFixtures {
     <#
     .SYNOPSIS
@@ -203,3 +204,4 @@ function Get-QuietStatusOracle {
     $bytes=[Text.Encoding]::UTF8.GetBytes($text.ToString())
     [pscustomobject]@{Format='porcelain-v2-z';Bytes=$bytes.Length;Records=$records;SHA256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))}
 }
+Set-StrictMode -Version Latest

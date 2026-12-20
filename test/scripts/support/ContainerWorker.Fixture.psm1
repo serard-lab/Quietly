@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Resolve-QuietVirtEngine {
@@ -39,7 +40,8 @@ function Invoke-CiProcess {
     switch ($ArgumentList[0]) {
         'image' { & $OnOutput @{ Stream='stdout'; Text='sha256:' + ('a' * 64) } $State }
         'cp' {
-            $script:copies = 1 + [int]$script:copies
+            # The first copy finds no count yet: strict mode refuses to read an unset variable, Get-Variable does not.
+            $script:copies = 1 + [int](Get-Variable -Name copies -Scope Script -ValueOnly -ErrorAction Ignore)
             $script:reportDirectory = [IO.Path]::GetDirectoryName($ArgumentList[2])
             if ($script:copies -eq 1) {
                 Write-WorkspaceJson $ArgumentList[2] @{ Task='Core tests'; Case='Last complete progress'; Passed=17; Failed=0; ProcessId=21 }

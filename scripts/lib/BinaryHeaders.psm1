@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 function Get-QuietPeMachine {
     <#
     .SYNOPSIS
@@ -36,4 +36,5 @@ function Get-QuietElfHeader {
         return [pscustomobject]@{Machine=[BitConverter]::ToUInt16($header,18);HasInterpreter=$interpreter}
     }finally{$reader.Dispose();$stream.Dispose()}
 }
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-QuietPeMachine','Get-QuietElfHeader'

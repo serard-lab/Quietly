@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Resolves verified digests and emits disjoint GitHub container and non-publishing Docker matrices.
@@ -19,6 +19,7 @@ Writes the native Linux target matrix alone. It takes no suite: the targets are 
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$Suite='All',[string]$OutputPath=$env:GITHUB_OUTPUT,[switch]$TargetsOnly)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/GitHubCi.psm1')) -DisableNameChecking -ErrorAction Stop
 $targets=Get-GitHubCiLinuxMatrix

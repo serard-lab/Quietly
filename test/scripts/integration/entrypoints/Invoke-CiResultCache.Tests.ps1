@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Invoke-CiResultCache.ps1 keys, reuses and records green job results on a fixture commit of this working tree, in
 # a child pwsh per call, as a pull request job would between actions/cache restore and save.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-CiResultCache.ps1')

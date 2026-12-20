@@ -1,5 +1,5 @@
 @{
- RootModule='Quietly.Git.Tests.psm1';ModuleVersion='0.1.0';GUID='ff6d693b-d16a-4098-b783-24dffb366cc9';Author='Stéphane Erard';PowerShellVersion='7.6';CompatiblePSEditions=@('Core')
+ RootModule='Quietly.Git.Tests.psm1';ModuleVersion='0.1.0';GUID='ff6d693b-d16a-4098-b783-24dffb366cc9';Author='Stéphane Erard';PowerShellVersion='7.7';CompatiblePSEditions=@('Core')
  RequiredModules=@(@{ModuleName='Quietly.Git';ModuleVersion='0.1.0'},@{ModuleName='Quietly.Tests';ModuleVersion='0.1.0'})
  FunctionsToExport=@('Invoke-QuietGitTests');AliasesToExport=@();CmdletsToExport=@();VariablesToExport=@()
  PrivateData=@{QuietCli=@{SolutionGroup='Git';

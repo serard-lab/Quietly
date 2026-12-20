@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The Git module's CI image plan composes its own recipe with Core's verified fingerprint, and Core never reads
 # anything the module owns. Mutations apply to a copy of the inputs under TestDrive.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name CiImages

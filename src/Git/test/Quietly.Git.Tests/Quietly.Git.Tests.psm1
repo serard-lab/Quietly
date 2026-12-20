@@ -1,3 +1,4 @@
+Set-StrictMode -Version Latest
 foreach($library in @('TestCaseMetadata','TestCaseScheduling')){
     $path=[IO.Path]::Combine([IO.Path]::GetFullPath('../../../..',$PSScriptRoot),'scripts/lib/'+$library+'.psm1')
     if(Test-Path -LiteralPath $path){Import-Module $path -ErrorAction Stop}
@@ -13,7 +14,7 @@ foreach($library in @('TestCaseMetadata','TestCaseScheduling')){
 . ([IO.Path]::Combine($PSScriptRoot,'GitMutationScheduling.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Migration.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot, 'GitCommandReference.Tests.ps1'))
-#requires -Version 7.6
+#requires -Version 7.7
 . ([IO.Path]::Combine($PSScriptRoot,'Semantic.Tests.ps1'))
 function Invoke-GitFixture {
     <#

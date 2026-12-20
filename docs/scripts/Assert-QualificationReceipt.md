@@ -16,7 +16,7 @@ The publication workflow downloads `serard-lab-quietcli-qualification-gate` from
 
 ## Dependencies
 
-PowerShell 7.6+, strict UTF-8 and System.Text.Json. No native process, product engine, credential, network request or Gallery secret is required.
+PowerShell 7.7+, strict UTF-8 and System.Text.Json. No native process, product engine, credential, network request or Gallery secret is required.
 
 ## Side effects
 

@@ -26,7 +26,7 @@ Uses the WorkflowDocumentation library and its checksum-pinned YamlDotNet resour
 
 ## Critical review
 
-- scripts/Sync-GitHubWorkflowsReadme.ps1:21 blocks unreviewed source drift before regeneration; Apply cannot silently requalify a changed workflow.
+- scripts/Sync-GitHubWorkflowsReadme.ps1:22 blocks unreviewed source drift before regeneration; Apply cannot silently requalify a changed workflow.
 - The generated graph/table compares exactly against parsed YAML. Authored semantics still require review; the gate does not prove workflow correctness or render the diagram graphically.
 - `test/scripts/integration/entrypoints/Sync-GitHubWorkflowsReadme.Tests.ps1` covers no-write preview, regeneration, literal dependency edges, graph/receipt/heading/index/source drift and malformed YAML.
 

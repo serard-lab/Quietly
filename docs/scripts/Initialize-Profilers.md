@@ -54,7 +54,7 @@ Fit for purpose as a thin wrapper; its correctness is entirely delegated to and 
 
 Use -Module profiler, -Module dottrace or -Module profiler,dottrace. The string-array parameter validates those two names before effects, defaults to both and deduplicates case-insensitively. Only requested packages are downloaded, verified and extracted. Unselected return paths are null, even if an earlier invocation populated that tool. Offline fails on a missing requested archive, never on a missing unrequested one. WhatIf prepares nothing. Example: ./scripts/Initialize-Profilers.ps1 -OutputDirectory ./cache -Module profiler -Offline.
 
-Review: Initialize-Profilers.ps1:12 delegates selection to Get-RunProfilerPackages; test/scripts/integration/entrypoints/RunProfileEntryPoints.Tests.ps1 covers the whole and partial selections, invalid selections, -WhatIf and an offline miss with the real tool cache; test/scripts/unit/lib/RunToolCache.Tests.ps1 covers the catalogue. The cache receipt describes this invocation, not an inventory of every prior cache entry. No global installation or module import is performed by preparation.
+Review: Initialize-Profilers.ps1:13 delegates selection to Get-RunProfilerPackages; test/scripts/integration/entrypoints/RunProfileEntryPoints.Tests.ps1 covers the whole and partial selections, invalid selections, -WhatIf and an offline miss with the real tool cache; test/scripts/unit/lib/RunToolCache.Tests.ps1 covers the catalogue. The cache receipt describes this invocation, not an inventory of every prior cache entry. No global installation or module import is performed by preparation.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs the shared ordered check registry used by standalone validation, GitHub and commit preparation.
@@ -14,6 +14,7 @@ Authored workflow documentation and source receipts must already be current.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string[]]$Check=@(),[string[]]$SkipCheck=@(),[switch]$SyncGitHubWorkflowDocs)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 # This registry is the single extension point for a new repository check.
 $registry=@(
@@ -21,6 +22,7 @@ $registry=@(
     @{Name='CompanionWorkflows';Script='Sync-CompanionWorkflows.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='ScriptLayout';Script='Test-ScriptLayout.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='PowerShellSources';Script='Test-PowerShellSources.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
+    @{Name='PowerShellStrictness';Script='Test-PowerShellStrictness.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='TestCaseMetadata';Script='Test-TestCaseMetadata.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},
     @{Name='ScriptsReadme';Script='Sync-ScriptsReadme.ps1';Arguments=@{ScriptsPath=([IO.Path]::Combine($WorkspaceRoot,'scripts'));DocsPath=([IO.Path]::Combine($WorkspaceRoot,'docs/scripts'))}},
     @{Name='GitHubWorkflowDocs';Script='Test-GitHubWorkflowDocs.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}},

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Measures one inert import in a fresh, deliberately profile-free PowerShell process.
@@ -9,6 +9,7 @@ Baseline performs no import; Import loads the explicit local manifest once.
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Manifest,[ValidateSet('Baseline','Import')][string]$Mode)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8

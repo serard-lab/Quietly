@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
   Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
   Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -399,7 +400,7 @@ Describe 'CI Containerfile stage references' {
     )
     $text=Get-QuietModuleContainerfile -Platform $Platform -Objective recipe -Stages $stages -DefaultCoreImage $parent
     $text | Should -BeExactly (@(
-      '# Objectif : recipe'
+      '# Objective: recipe'
       "ARG CORE_IMAGE=$parent"
       'FROM ${CORE_IMAGE} AS build'
       'ARG TOOL'
@@ -581,7 +582,7 @@ if(!$PSCmdlet.ShouldProcess($RuntimeIdentifier,'Read Core fixture')){return}
 '@
     $null=New-QuietTestFile ([IO.Path]::Combine($checkout,'input.lock')) 'fixture'
     $plan=Get-QuietCiImagePlan -WorkspaceRoot $checkout -RuntimeIdentifier linux-x64
-    $plan.ContainerfileText | Should -BeExactly "# Objectif : fixture`nFROM scratch AS base`n"
+    $plan.ContainerfileText | Should -BeExactly "# Objective: fixture`nFROM scratch AS base`n"
     $plan.Fingerprint | Should -MatchExactly '^[a-f0-9]{64}$'
     $plan.RegistryPath | Should -BeExactly 'frenchexdev2/quietcli2-ci-debian-x64'
     $plan.Source | Should -BeExactly 'https://github.com/FrenchExDev2/Quietly'

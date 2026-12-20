@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Get-QuietGitGrepMode {
     <#
     .SYNOPSIS
@@ -32,7 +33,7 @@ function Invoke-QuietGitGrep {
         $r=Invoke-QuietGitNative $Runtime ($Prefix+@('grep')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,1) -Output {param($event,$runtime)} -Complete {param($runtime)}
         return @{Command='grep';Mode=$mode;GitVersion=$Runtime.State.DetectedVersion;Matched=($r.Execution.Native.ExitCode -eq 0);ExitCode=$r.Execution.Native.ExitCode}
     }
-    if($mode -ceq 'NativeRecords'){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('grep')+@($Request.Arguments)) grep -Codes @(0,1) -Delimiter $(if(@($Binding.Options.Name|Where-Object {$_ -cin @('-z','--null')}).Count){0}else{10})}
+    if($mode -ceq 'NativeRecords'){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('grep')+@($Request.Arguments)) grep -Codes @(0,1) -Delimiter $(if(@($Binding.Options|ForEach-Object {$_.Name}|Where-Object {$_ -cin @('-z','--null')}).Count){0}else{10})}
     Import-QuietGitParser
     $arguments=Get-QuietGitArguments $Binding @('-z','--null')
     $data=@{Command='grep';Mode=$mode;GitVersion=$Runtime.State.DetectedVersion;Files=[Collections.Generic.List[object]]::new();WithStage=$false;HasResults=$false}
@@ -54,7 +55,7 @@ function Invoke-QuietGitAttributes {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if('--stdin' -cin $flags -and '-z' -cnotin $flags){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('check-attr')+@($Request.Arguments)) check-attr}
     Import-QuietGitParser
     $arguments=Get-QuietGitArguments $Binding @('-z')
@@ -76,7 +77,7 @@ function Invoke-QuietGitIgnore {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if(@($flags|Where-Object {$_ -cin @('-q','--quiet')}).Count){
         $r=Invoke-QuietGitNative $Runtime ($Prefix+@('check-ignore')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,1) -Output {param($event,$runtime)} -Complete {param($runtime)}
         return @{Command='check-ignore';AnyIgnored=($r.Execution.Native.ExitCode -eq 0);ExitCode=$r.Execution.Native.ExitCode}
@@ -132,7 +133,7 @@ function Invoke-QuietGitRawDiff {
     Native global context.
     #>
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
-    $flags=@($Binding.Options.Name)
+    $flags=@($Binding.Options|ForEach-Object {$_.Name})
     $codes=if('--exit-code' -cin $flags -or '--quiet' -cin $flags){@(0,1)}else{@(0)}
     $formats=@('--check','--name-only','--name-status','--numstat','--stat','--shortstat','--dirstat','--summary','--word-diff','--color-words','--binary','--output','--format','--pretty','--graph','--abbrev','--cc','--combined-all-paths','--diff-merges','--no-patch','-s')
     if(@($flags|Where-Object {$_ -cin $formats}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@($Request.Name)+@($Request.Arguments)) $Request.Name -Codes $codes -Delimiter $(if('-z' -cin $flags){0}else{10})}
@@ -144,3 +145,4 @@ function Invoke-QuietGitRawDiff {
     $r.Data.ExitCode=$r.Execution.Native.ExitCode
     return $r.Data
 }
+Set-StrictMode -Version Latest

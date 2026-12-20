@@ -37,7 +37,7 @@ restarts the machine: `Restart-PodmanMachine.ps1 -Name <name>` does.
 
 ## Dependencies
 
-- PowerShell 7.6 or later.
+- PowerShell 7.7 or later.
 - `podman` with a WSL machine provider, and `wsl.exe`.
 - [Podman.psm1](lib/Podman.md), which holds the logic, and [WslConfiguration.psm1](lib/WslConfiguration.md), which applies the template.
 

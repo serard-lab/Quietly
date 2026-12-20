@@ -1,5 +1,6 @@
 #Objective: Export and synchronize an explicit extension inventory through the selected editor CLI.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -49,6 +50,7 @@ function Resolve-DevelopmentEditorWindowsCli {
         if(!$cli){
             $candidates=@(Get-ChildItem -LiteralPath $base -Directory|ForEach-Object {[IO.Path]::Combine($_.FullName,'resources/app/out/cli.js')}|Where-Object {Test-Path -LiteralPath $_})
             if($candidates.Count -ne 1){throw 'EditorCliLayoutAmbiguous: cannot select the current versioned CLI.'}
+            # PSMutant-Equivalent: 0 -> (-1): the ambiguity refusal above leaves exactly one candidate, which is both the first and the last.
             $cli=$candidates[0]
         }
     }

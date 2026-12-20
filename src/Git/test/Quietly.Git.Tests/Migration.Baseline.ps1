@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function ConvertFrom-QuietGitBytesBaseline {
     <#
 .SYNOPSIS
@@ -107,12 +108,14 @@ function Get-GitArgumentPolicy {
     Optional nested command selecting a policy override.
     #>
     param([string]$Command, [hashtable]$Schema, [string]$Subcommand)
+    # Schema entries are hashtables whose optional keys may be absent: strict mode refuses a member read of an
+    # absent key, so optional keys are indexed here and in Get-GitArgumentTokenBaseline.
     $policy = $Schema.Commands[$Command]
     if (!$policy) { return $null }
     $profiles = [Collections.Generic.List[string]]::new()
-    foreach ($name in $policy.Profiles) { $profiles.Add([string]$name) }
-    $override = if ($Subcommand -and $policy.Subcommands) { $policy.Subcommands[$Subcommand] }else { $null }
-    if ($override) { foreach ($name in $override.Profiles) { $profiles.Add([string]$name) } }
+    foreach ($name in $policy['Profiles']) { $profiles.Add([string]$name) }
+    $override = if ($Subcommand -and $policy['Subcommands']) { $policy['Subcommands'][$Subcommand] }else { $null }
+    if ($override) { foreach ($name in $override['Profiles']) { $profiles.Add([string]$name) } }
     $definitions = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
     foreach ($profileName in $profiles) {
         $argumentProfile = $Schema.Profiles[$profileName]
@@ -134,7 +137,7 @@ function Get-GitArgumentPolicy {
                 }
             }
         }
-        foreach ($name in $argumentProfile.Negatable) {
+        foreach ($name in $argumentProfile['Negatable']) {
             if (!$name.StartsWith('--') -or !$definitions.ContainsKey($name)) { return $null }
             $negative = '--no-' + $name.Substring(2)
             $definitions[$negative] = @{Name =$negative
@@ -143,19 +146,19 @@ function Get-GitArgumentPolicy {
                 Profile                      =$profileName
             }
         }
-        foreach ($custom in $argumentProfile.Custom) {
-            $definitions[$custom.Name] = @{Name =$custom.Name
-                ValueKind                       =$custom.ValueKind
-                Forms                           =@($custom.Forms)
-                Syntax                          =$custom.Syntax
+        foreach ($custom in $argumentProfile['Custom']) {
+            $definitions[$custom['Name']] = @{Name =$custom['Name']
+                ValueKind                       =$custom['ValueKind']
+                Forms                           =@($custom['Forms'])
+                Syntax                          =$custom['Syntax']
                 Profile                         =$profileName
             }
         }
     }
-    $stop = [bool]$policy.StopAtOperand
-    $group = [bool]$policy.ShortGrouping
-    $numeric = $policy.NumericShortOption
-    $opaque = [bool]$policy.OpaqueTail
+    $stop = [bool]$policy['StopAtOperand']
+    $group = [bool]$policy['ShortGrouping']
+    $numeric = $policy['NumericShortOption']
+    $opaque = [bool]$policy['OpaqueTail']
     if ($override) {
         if ($override.Contains('StopAtOperand')) { $stop = [bool]$override.StopAtOperand }
         if ($override.Contains('ShortGrouping')) { $group = [bool]$override.ShortGrouping }
@@ -277,11 +280,11 @@ function Get-GitArgumentTokenBaseline {
         $unknownIndex = 0
         $reason = 'No curated argument policy is available for this command.'
     }
-    if ($policy -and $policy.Policy.LiteralAllArguments) { $stop = $true }
+    if ($policy -and $policy.Policy['LiteralAllArguments']) { $stop = $true }
     $nativeSelectorIndex = -1
-    if ($policy -and $policy.Policy.NativeSubcommandScan) {
+    if ($policy -and $policy.Policy['NativeSubcommandScan']) {
         for ($candidate = 0; $candidate -lt $original.Count; $candidate++) {
-            if ($null -ne $original[$candidate] -and $original[$candidate] -cin @($policy.Policy.Subcommands.Keys)) {
+            if ($null -ne $original[$candidate] -and $original[$candidate] -cin @($policy.Policy['Subcommands']?.Keys)) {
                 $nativeSelectorIndex = $candidate
                 $subcommand = $original[$candidate]
                 $policy = Get-GitArgumentPolicy -Command $Command -Schema $Schema -Subcommand $subcommand
@@ -316,7 +319,7 @@ function Get-GitArgumentTokenBaseline {
         if ($raw -ceq '-' -or !$raw.StartsWith('-')) {
             $selectorEligible = !$selectorSeen
             $selectorSeen = $true
-            if ($selectorEligible -and $policy.Policy.Subcommands -and $raw -cin @($policy.Policy.Subcommands.Keys)) {
+            if ($selectorEligible -and $policy.Policy['Subcommands'] -and $raw -cin @($policy.Policy['Subcommands'].Keys)) {
                 $subcommand = $raw
                 $tokens.Add((New-GitArgumentUnit -Kind Subcommand -Raw $raw -Position $index -EmitArguments @($raw) -Name $raw))
                 $policy = Get-GitArgumentPolicy -Command $Command -Schema $Schema -Subcommand $subcommand
@@ -386,7 +389,7 @@ function Get-GitArgumentTokenBaseline {
                 $span = 2
                 $valuePosition = $index + 1
                 $binding = 'Separate'
-                if ($definition.Syntax -eq 'Cacheinfo') {
+                if ($definition['Syntax'] -eq 'Cacheinfo') {
                     switch -Regex ($value) {
                         '^[0-7]+,[0-9a-f]{40}(?:[0-9a-f]{24})?,.*$' {
                             $span = 2
@@ -415,9 +418,9 @@ function Get-GitArgumentTokenBaseline {
                     }
                 }
             }
-            elseif ($definition.Syntax -cin @('PerlOptionalString', 'PerlOptionalInteger') -and $index + 1 -lt $original.Count -and $null -ne $original[$index + 1]) {
+            elseif ($definition['Syntax'] -cin @('PerlOptionalString', 'PerlOptionalInteger') -and $index + 1 -lt $original.Count -and $null -ne $original[$index + 1]) {
                 $next = $original[$index + 1]
-                if (!$next.StartsWith('-') -or ($definition.Syntax -ceq 'PerlOptionalInteger' -and $next -cmatch '^-\d+$')) {
+                if (!$next.StartsWith('-') -or ($definition['Syntax'] -ceq 'PerlOptionalInteger' -and $next -cmatch '^-\d+$')) {
                     if ($index + 1 -eq $nativeSelectorIndex) {
                         $unknownIndex = $index
                         $reason = 'The native preliminary command selector intersects an optional value layout not yet curated.'
@@ -438,7 +441,7 @@ function Get-GitArgumentTokenBaseline {
             $emit = @($original[$index..($index + $span - 1)])
             if ($hasValue) { $values = @(if ($span -gt 1) { $original[($index + 1)..($index + $span - 1)] }else { $value }) }
             $tokens.Add((New-GitArgumentUnit -Kind Option -Raw $raw -Position $index -EmitArguments $emit -Name $name -ValueKind $definition.ValueKind -Value $value -HasValue $hasValue -Binding $binding -Span $span -ValuePosition $valuePosition -SourceProfile $definition.Profile -Values $values))
-            if ($name -ceq '--end-of-options' -or $name -cin @($policy.Policy.StopAfterOptions)) { $stop = $true }
+            if ($name -ceq '--end-of-options' -or $name -cin @($policy.Policy['StopAfterOptions'])) { $stop = $true }
             $index += $span
             continue
         }
@@ -529,3 +532,4 @@ function Get-GitArgumentTokenBaseline {
         PolicyScope                 ='Curated token binding; not exhaustive argument or value validation'
     }
 }
+Set-StrictMode -Version Latest

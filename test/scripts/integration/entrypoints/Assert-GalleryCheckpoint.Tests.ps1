@@ -1,6 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The publication checkpoint: a prepared preview stays publishable when the branch moves on, because only the qualified
 # revision and the version recorded with the packages are compared. Damaged or malformed metadata is refused.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Assert-GalleryCheckpoint.ps1')

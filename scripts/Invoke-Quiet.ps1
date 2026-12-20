@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #requires -PSEdition Core
 <#
 .SYNOPSIS
@@ -46,6 +46,7 @@ param(
     })][string[]]$Companion = @(),
     [switch]$ForceReload
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = Split-Path $PSScriptRoot -Parent

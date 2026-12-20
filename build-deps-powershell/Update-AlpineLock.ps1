@@ -1,3 +1,4 @@
+#requires -Version 7.7
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 param(
   # Image used by the build stage where these packages are installed.

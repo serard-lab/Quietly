@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <# .SYNOPSIS
 Exercises the actual Spectre live surface in a dedicated, unredirected Windows console and saves viewport evidence.
 .PARAMETER WorkspaceRoot
@@ -12,6 +12,7 @@ Also verifies that the local launcher loads Git and opens the Watch dashboard wi
 #>
 [CmdletBinding()]
 param([string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../..'))),[string]$RunDirectory,[switch]$Worker,[switch]$GitWatch)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $root=$WorkspaceRoot
 $run=$RunDirectory

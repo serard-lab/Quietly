@@ -29,7 +29,7 @@ source migration occurs. WhatIf returns before probes or report writing.
 
 ## Findings
 
-- scripts/Test-DotNetReadiness.ps1:51 guards the full operation; native queries use
+- scripts/Test-DotNetReadiness.ps1:52 guards the full operation; native queries use
   scripts/lib/DotNetReadiness.psm1:170 and the independent Ci.Process helper.
 - HTTP/TLS failures remain Unknown. A successful manifest does not prove an image pull/run.
 - Archive HEAD checks prove URL availability only; installation separately verifies bytes.

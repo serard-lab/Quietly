@@ -20,11 +20,11 @@ Regenerates the [SQLite schema and SQL inventory](../README-sqlite-schema-and-qu
 
 ## Dependencies and effects
 
-PowerShell 7.6 or later runs the [documentation library](lib/SqliteDocumentation.md), which uses the SQLite storage adapter source and system SQLite. The command returns the output path, table count, source-statement count and change status. It replaces the report only when the content differs.
+PowerShell 7.7 or later runs the [documentation library](lib/SqliteDocumentation.md), which uses the SQLite storage adapter source and system SQLite. The command returns the output path, table count, source-statement count and change status. It replaces the report only when the content differs.
 
 ## Findings
 
-The entry point resolves relative paths in the caller's PowerShell location and delegates after a single guard. The default path follows the script checkout. Links in a custom report resolve from its destination, so moving the report can break them. [Entry point](../../scripts/Export-SqliteDocumentation.ps1#L20)
+The entry point resolves relative paths in the caller's PowerShell location and delegates after a single guard. The default path follows the script checkout. Links in a custom report resolve from its destination, so moving the report can break them. [Entry point](../../scripts/Export-SqliteDocumentation.ps1#L21)
 
 ## Verdict
 

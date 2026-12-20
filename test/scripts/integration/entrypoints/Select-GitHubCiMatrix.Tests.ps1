@@ -1,7 +1,8 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # The -TargetsOnly mode of the matrix entry point: it names the native Linux targets for the jobs that fan out over
 # them, and reads neither an image declaration nor the registry. The registry mode runs on a copied scripts folder
 # whose image planner and registry lookup are stubs, so it reaches neither Docker nor a registry.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Select-GitHubCiMatrix.ps1')

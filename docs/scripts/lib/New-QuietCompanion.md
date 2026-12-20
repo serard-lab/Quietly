@@ -12,6 +12,8 @@ The private `Get-NewCompanionEncoding` creates a strict UTF-8 encoding on demand
 
 The generator validates the requested group and credits, delegates branch creation to the workspace branch script and stages the package, test package, catalogue, solutions and credits. It uses the existing project, catalogue, solution and workflow readers to validate the staged result. The checksum-pinned YAML parser must already be prepared by the checkout's resource tooling.
 
+The generated manifests and PowerShell sources require the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, read through [PowerShellStrictness](PowerShellStrictness.md), and the sources set strict mode first, so a new companion passes [Test-PowerShellStrictness.ps1](../Test-PowerShellStrictness.md).
+
 The new `companions` entry in `build/companions.yaml` includes its source and test directories. The generator also refreshes the GitHub PR checklist with the options declared for that companion.
 
 Installation checks each destination and replaces files from temporary siblings. If installation fails, it restores the previous shared file bytes and removes the files and empty directories it created. The result reports the chosen branch, executable, parser variant and affected paths.

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function New-QuietGitRecordState {
     <#
 .SYNOPSIS
@@ -199,3 +200,4 @@ function Read-QuietGitDiagnosticText {
     if(!$Collector){return ''}
     return [Text.Encoding]::UTF8.GetString($Collector.Stream.ToArray())
 }
+Set-StrictMode -Version Latest

@@ -1,4 +1,4 @@
-#Requires -Version 7.6
+#Requires -Version 7.7
 <#
 .SYNOPSIS
 Checks .NET SDK publication, downloads, container platforms and local readiness.
@@ -46,6 +46,7 @@ param(
     [string]$QuietCliRoot,
     [switch]$FailIfNotReady
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetReadiness.psm1')) -ErrorAction Stop -DisableNameChecking
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Check .NET publication and local readiness and optionally write a report')){return}

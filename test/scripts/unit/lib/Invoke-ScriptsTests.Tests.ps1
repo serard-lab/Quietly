@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     $script:symbols = @{ Passed = [string][char]0x2713; Failed = [string][char]0x2717; Skipped = [string][char]0x221E; Inconclusive = '?' }
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop

@@ -1,5 +1,6 @@
 #Objective: Returns checksum-pinned diagnostic and script test packages and prepares them in an isolated verified cache.
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Wait-QuietRunToolCacheLock {
@@ -23,7 +24,9 @@ function Enter-QuietRunToolCacheLock {
     Maximum seconds to wait for another process to release the lock.
     #>
     param([Parameter(Mandatory)][string]$Path,[int]$TimeoutSeconds=600)
-    if($null -eq $script:RunToolCacheLocks){$script:RunToolCacheLocks=@{}}
+    # Cache locks this process holds, by lock file path. Created by the first lock: strict mode refuses to read it unset,
+    # and a module that runs code at import is no longer a declarative library.
+    if($null -eq (Get-Variable -Name RunToolCacheLocks -Scope Script -ValueOnly -ErrorAction Ignore)){$script:RunToolCacheLocks=@{}}
     if($script:RunToolCacheLocks.ContainsKey($Path)){return $null}
     $deadline=[DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while($true){
@@ -219,7 +222,8 @@ function Initialize-RunToolCache {
             $paths[$package.Name] = [IO.Path]::GetFullPath($entrypoint)
         }
         }
-        finally { ${client}?.Dispose() }
+        # A cache hit creates no client: the null-conditional call would otherwise emit $null into the result.
+        finally { $null=${client}?.Dispose() }
         $receipt = [IO.Path]::Combine($OutputDirectory,'tool-receipt.json')
         $result = [ordered]@{ ProfilerModulePath = $paths['Profiler']; ClrProfilerPath = $paths['dotnet-trace']; Paths = $paths; Receipt = $receipt; Directory = $OutputDirectory }
         Write-RunTextFile -Path $receipt -Text ((ConvertTo-Json -InputObject @{ Packages = $Packages; ProfilerModulePath = $result.ProfilerModulePath; ClrProfilerPath = $result.ClrProfilerPath; Paths = $paths; GlobalInstallation = $false } -Depth 8) + "`n")

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     # The library calls the product facade by its alias, also with a positional native command; a typed stand-in lets
@@ -106,7 +107,7 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
             $AsObject | Should -BeTrue
             $lines = switch -Regex ($key) {
                 '\Acheck-ref-format --branch ' { @() }
-                '\Abranch --list (?<name>.+)\z' { if ($world.Local -ccontains $Matches.name) { @('  ' + $Matches.name) } else { @() } }
+                '\Abranch --list (?<name>.+)\z' { if ($world.Local -ccontains $Matches['name']) { @('  ' + $Matches['name']) } else { @() } }
                 '\Als-remote --heads ' { @($arguments[3..($arguments.Count - 1)] | Where-Object { $world.Remote.ContainsKey($_) } | ForEach-Object { $world.Remote[$_] + "`t" + $_ }) }
                 '\Astash push --include-untracked --message ' { @('Saved working directory') }
                 '\Arev-parse --verify refs/stash\z' { @($world.Stash) }

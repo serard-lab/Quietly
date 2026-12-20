@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Locates import costs in isolated controls without changing product sources or security settings.
@@ -9,6 +9,7 @@ Import measures the real loader twice; other modes independently measure its sou
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$Manifest,[ValidateSet('Import','CmdletOperations','PreloadManagement','PreloadUtility','PreloadBoth','Read','Parse','DotSource')][string]$Mode)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8

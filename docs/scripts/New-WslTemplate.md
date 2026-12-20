@@ -34,7 +34,7 @@ to change the settings of that distribution, then apply it.
 
 ## Dependencies
 
-- PowerShell 7.6 or later.
+- PowerShell 7.7 or later.
 - [WslConfiguration.psm1](lib/WslConfiguration.md), which holds all the logic.
 - `wsl.exe`, only for the Tab completion of `-Distribution`.
 

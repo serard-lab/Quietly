@@ -1,72 +1,65 @@
 # Core CI package lock generator
 
-Ce répertoire contient `Update-CoreCiPackagesLock.ps1`, le générateur des verrous
-de paquets système de l'image CI propre au module Core.
+This directory holds `Update-CoreCiPackagesLock.ps1`, which generates the system package locks of Core's own CI image.
 
-## Prérequis
+## Requirements
 
 - PowerShell 7+
-- Podman accessible dans le `PATH`
-- Le dépôt QuietCli, avec `build/ci-images.lock.json`
-- Accès réseau depuis Podman aux dépôts Debian/Alpine
+- Podman on `PATH`
+- The QuietCli checkout, with `build/ci-images.lock.json`
+- Network access from Podman to the Debian and Alpine repositories
 
-## Générer les quatre verrous
+## Generate the four locks
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```powershell
-.\tools\core-ci-lock-generators\Update-CoreCiPackagesLock.ps1 `
-    -WorkspaceRoot .
+pwsh -NoProfile -File src/Core/src/Quietly/ci/core-ci-lock-generators/Update-CoreCiPackagesLock.ps1 -WorkspaceRoot . -WhatIf
+pwsh -NoProfile -File src/Core/src/Quietly/ci/core-ci-lock-generators/Update-CoreCiPackagesLock.ps1 -WorkspaceRoot .
 ```
 
-Par défaut, le script génère :
+By default the script generates:
 
 - `build/core-ci-packages.linux-x64.lock`
 - `build/core-ci-packages.linux-arm64.lock`
 - `build/core-ci-packages.linux-musl-x64.lock`
 - `build/core-ci-packages.linux-musl-arm64.lock`
 
-Chaque RID est résolu dans l'image de base exacte déclarée dans
-`build/ci-images.lock.json`, avec la plateforme Podman correspondante.
-Les versions sont obtenues dans le conteneur (`apt-cache policy` ou `apk policy`),
-pas sur l'hôte Windows.
+Each RID is resolved in the exact base image that `build/ci-images.lock.json` declares, on the matching Podman platform. The versions come from inside the container (`apt-cache policy` or `apk policy`), never from the Windows host. The script resolves and validates every requested RID before it writes anything; under `-WhatIf` it resolves them and writes nothing.
 
-## Campagne mutation / ASan / UBSan
-
-Pour verrouiller aussi les dépendances natives optionnelles :
+To regenerate a subset, pass the RIDs as an array, which `-File` cannot do:
 
 ```powershell
-.\tools\core-ci-lock-generators\Update-CoreCiPackagesLock.ps1 `
-    -WorkspaceRoot . -MutationTesting
+pwsh -NoProfile -Command "& ./src/Core/src/Quietly/ci/core-ci-lock-generators/Update-CoreCiPackagesLock.ps1 -WorkspaceRoot . -RuntimeIdentifiers linux-musl-x64,linux-musl-arm64"
 ```
 
-Cette option ajoute les paquets de compilation Debian/Alpine aux fichiers générés.
-Sans elle, seuls les paquets de l'image CI ordinaire sont résolus.
+## Mutation, ASan and UBSan campaigns
+
+To lock the optional native dependencies as well:
+
+```powershell
+pwsh -NoProfile -File src/Core/src/Quietly/ci/core-ci-lock-generators/Update-CoreCiPackagesLock.ps1 -WorkspaceRoot . -MutationTesting
+```
+
+This option adds the Debian and Alpine build packages to the generated files. Without it, only the packages of the ordinary CI image are resolved.
 
 ## Format
 
-Chaque ligne de données utilise le format TSV :
+Each data line is tab-separated:
 
 ```text
 distribution<TAB>package<TAB>version
 ```
 
-Les fichiers sont spécifiques au RID : les versions d'un même paquet peuvent
-différer entre architectures ou distributions.
+The files are specific to a RID: the version of one package can differ between architectures or distributions. The Alpine ARM64 repository, for example, can lag one package revision behind x64.
 
-## Intégration dans le Containerfile
+## Use in the Containerfile
 
-Le générateur produit les verrous, mais ne modifie pas le dépôt. Le consommateur
-du plan Core doit charger le fichier correspondant au RID et transformer chaque
-entrée en contrainte de version du gestionnaire de paquets :
+The generator writes only the locks. The consumer of the Core plan loads the file of its RID and turns each entry into a version constraint of the package manager:
 
-- Debian : `package=version` dans `apt-get install`
-- Alpine : `package=version` dans `apk add`
+- Debian: `package=version` in `apt-get install`
+- Alpine: `package=version` in `apk add`
 
-Il faut conserver les noms de paquets déjà déclarés par Core et faire échouer le
-build si un paquet demandé est absent du lock correspondant. Ne pas utiliser un
-lock d'un autre RID.
+Keep the package names that Core already declares, and fail the build when a requested package is missing from the lock. Never use the lock of another RID.
 
-Les archives .NET SDK, .NET Runtime et PowerShell téléchargées par l'étape
-`tools` ne sont pas dupliquées ici : leurs empreintes restent gérées par
-`build/ci-images.lock.json`.
+The .NET SDK and PowerShell archives that the `tools` stage downloads are not repeated here, nor the sources that the `powershell-source` stage of linux-musl-arm64 compiles: `build/ci-images.lock.json` keeps their digests.

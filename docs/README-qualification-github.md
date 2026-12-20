@@ -83,7 +83,7 @@ Each selected suite has four required native Windows combinations. `run_preview=
 
 Each native Windows job selects its checksum-pinned PowerShell host, verifies the required distributions and executes the selected suite. The source of exact host versions and archive checksums is [build/powershell-hosts.lock.json](../build/powershell-hosts.lock.json), with the expected versions/modes declared in [the Windows matrix](../.github/workflows/ci.yml).
 
-The host CLR, engine hosting mode and compiled test executable framework are separate facts. In particular, the C# companion executables target .NET 11 while Alpine retains its explicitly accepted 7.6.9 / CLR 10 exception. The SDK comes from [global.json](../global.json).
+The host CLR, engine hosting mode and compiled test executable framework are separate facts. In particular, the C# companion executables target .NET 11, and every Linux guest runs PowerShell 7.7.1 on CLR 11. The SDK comes from [global.json](../global.json).
 
 ## Where Linux tests run
 
@@ -94,7 +94,7 @@ Each selected suite has four native Linux targets:
 - Debian ARM64, `linux-arm64`, on an `ubuntu-24.04-arm` runner.
 - Alpine ARM64, `linux-musl-arm64`, on an `ubuntu-24.04-arm` runner.
 
-The runner is the Ubuntu machine providing the CPU and Docker host. Debian/Alpine is the **guest environment where the tests execute**. ARM64 rows use ARM64 runners; an x64 execution is not accepted as ARM64 qualification. Debian uses GA 7.7.0 / CLR 11; Alpine temporarily retains native 7.6.9-r0 / CLR 10 because its GA package and Microsoft musl ARM64 archive are unavailable; Linux does not repeat the Windows Stable/Preview/Process matrix. Image and host pins are in [build/ci-images.lock.json](../build/ci-images.lock.json).
+The runner is the Ubuntu machine providing the CPU and Docker host. Debian/Alpine is the **guest environment where the tests execute**. ARM64 rows use ARM64 runners; an x64 execution is not accepted as ARM64 qualification. Every guest runs GA 7.7.1 / CLR 11: the Microsoft archive on Debian and Alpine x64, and a build from the GA sources on Alpine ARM64, for which Microsoft publishes no archive. Linux does not repeat the Windows Stable/Preview/Process matrix. Image and host pins are in [build/ci-images.lock.json](../build/ci-images.lock.json).
 
 The Ubuntu runner loads the verified image for its target. On a PR, it downloads the compiled distributions and restores the selected NuGet package graph locally for offline staging. The worker copies sources, distributions, build policy and restored package inputs into an owned container and runs the tests with `--network none`. It verifies the guest's terminal report, real exit code and RID.
 

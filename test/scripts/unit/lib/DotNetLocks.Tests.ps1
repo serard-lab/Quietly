@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:locks=Import-QuietTestLibrary -Name 'DotNetLocks'
@@ -15,12 +16,6 @@ BeforeAll {
             [pscustomobject]@{rid=$rid;name="dotnet-sdk-$rid.$extension";url="https://builds.dotnet.microsoft.com/dotnet/Sdk/$Version/dotnet-sdk-$Version-$rid.$extension";hash=('A'*128)}
         }
         [pscustomobject]@{Version=$Version;RuntimeVersion='11.0.0';Files=@($files)}
-    }
-    $script:runtimeRelease={
-        param([string]$Version)
-        [pscustomobject]@{Version=$Version;Files=@(foreach($rid in 'linux-musl-x64','linux-musl-arm64'){
-            [pscustomobject]@{rid=$rid;name="dotnet-runtime-$rid.tar.gz";url="https://builds.dotnet.microsoft.com/dotnet/Runtime/$Version/dotnet-runtime-$Version-$rid.tar.gz";hash=('b'*128)}
-        })}
     }
     # The checkout two levels above the loaded module: the default WorkspaceRoot of every entry point.
     $script:defaultRoot=[IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($script:locks.Path),'..','..'))
@@ -297,11 +292,11 @@ Describe 'Update-DotNetCiLock' {
     BeforeEach {
         $root=[IO.Path]::Combine($TestDrive,'locks-'+[guid]::NewGuid().ToString('N'))
         $script:global=@{sdk=@{version='11.0.100'}}
-        $script:ci=[ordered]@{SchemaVersion=2;SDK='11.0.099';AlpineRuntime='10.0.5';Platforms=@(
+        $script:ci=[ordered]@{SchemaVersion=3;SDK='11.0.099';Platforms=@(
             [ordered]@{Rid='linux-x64';Platform='debian';Architecture='x64';Base='docker.io/library/debian:bookworm-slim@sha256:'+('d'*64);SDK_SHA512='0'*128}
             [ordered]@{Rid='linux-arm64';Platform='debian';Architecture='arm64';Base='docker.io/library/debian:bookworm-slim@sha256:'+('d'*64);SDK_SHA512='0'*128}
-            [ordered]@{Rid='linux-musl-x64';Platform='alpine';Architecture='x64';Base='docker.io/library/alpine:3.23@sha256:'+('e'*64);SDK_SHA512='0'*128;Runtime_SHA512='0'*128}
-            [ordered]@{Rid='linux-musl-arm64';Platform='alpine';Architecture='arm64';Base='docker.io/library/alpine:3.23@sha256:'+('e'*64);SDK_SHA512='0'*128;Runtime_SHA512='0'*128}
+            [ordered]@{Rid='linux-musl-x64';Platform='alpine';Architecture='x64';Base='docker.io/library/alpine:3.23@sha256:'+('e'*64);SDK_SHA512='0'*128;PowerShell='7.7.1';PowerShell_SHA256='c'*64}
+            [ordered]@{Rid='linux-musl-arm64';Platform='alpine';Architecture='arm64';Base='docker.io/library/alpine:3.23@sha256:'+('e'*64);SDK_SHA512='0'*128;PowerShell='7.7.1';PowerShellSource_SHA512='c'*128;PowerShellNative='700.0.1';PowerShellNative_SHA512='d'*128}
         )}
         $script:dev=[ordered]@{SchemaVersion=1;SdkVersion='11.0.099';Other='kept';WindowsSdks=@([ordered]@{Rid='win-x64';SHA512='0'*128},[ordered]@{Rid='win-arm64';SHA512='0'*128})}
         $script:write={
@@ -311,7 +306,6 @@ Describe 'Update-DotNetCiLock' {
         }
         $script:release=& $script:sdkRelease
         Mock Get-DotNetSdkRelease -ModuleName DotNetLocks {$script:release}
-        Mock Get-DotNetRuntimeRelease -ModuleName DotNetLocks {param($Version) & $script:runtimeRelease $Version}
         Mock Resolve-DotNetBaseImage -ModuleName DotNetLocks {param($Image,$Tag) [pscustomobject]@{Reference="docker.io/library/${Image}:${Tag}@sha256:"+('9'*64)}}
         $script:read={param([string]$Name) [IO.File]::ReadAllText([IO.Path]::Combine($root,'build',$Name))|ConvertFrom-Json -AsHashtable}
     }
@@ -325,11 +319,12 @@ Describe 'Update-DotNetCiLock' {
         $planned=$plans[0].Text|ConvertFrom-Json -AsHashtable
         $planned.SDK|Should -BeExactly '11.0.100'
         $planned.Platforms[0].SDK_SHA512|Should -BeExactly ('a'*128)
-        $planned.Platforms[2].Runtime_SHA512|Should -BeExactly ('b'*128)
+        $planned.Platforms[2].PowerShell_SHA256|Should -BeExactly ('c'*64) -Because 'PowerShell pins belong to Update-PowerShellCiLock'
+        $planned.Platforms[3].PowerShellSource_SHA512|Should -BeExactly ('c'*128)
+        $planned.Platforms[3].PowerShellNative_SHA512|Should -BeExactly ('d'*128)
         $planned.Platforms[0].Base|Should -BeExactly $script:ci.Platforms[0].Base -Because 'base images are refreshed only on request'
         [IO.File]::ReadAllText([IO.Path]::Combine($root,'build','ci-images.lock.json'))|Should -BeExactly $before
         Should -Invoke Get-DotNetSdkRelease -ModuleName DotNetLocks -Exactly 1 -ParameterFilter {$Channel -ceq '11.0' -and $Version -ceq '11.0.100'}
-        Should -Invoke Get-DotNetRuntimeRelease -ModuleName DotNetLocks -Exactly 1 -ParameterFilter {$Version -ceq '10.0.5'}
         Should -Invoke Resolve-DotNetBaseImage -ModuleName DotNetLocks -Exactly 0
     }
 
@@ -357,14 +352,13 @@ Describe 'Update-DotNetCiLock' {
 
     It 'previews the operation on the checkout above the module by default' {
         $text=& $script:whatIfText {Update-DotNetCiLock -WhatIf}
-        $text|Should -Match ([regex]::Escape('"Resolve official SDK/runtime metadata and requested base digests; update selected locks with backups" on target "'+$script:defaultRoot+'"'))
+        $text|Should -Match ([regex]::Escape('"Resolve official SDK metadata and requested base digests; update selected locks with backups" on target "'+$script:defaultRoot+'"'))
     }
 
     It 'forwards a declined confirmation to every metadata query' {
         & $script:write
         $null=Update-DotNetCiLock -WorkspaceRoot $root -RefreshBaseImages -PlanOnly -Confirm:$false
         Should -Invoke Get-DotNetSdkRelease -ModuleName DotNetLocks -Exactly 1 -ParameterFilter $script:declined
-        Should -Invoke Get-DotNetRuntimeRelease -ModuleName DotNetLocks -Exactly 1 -ParameterFilter $script:declined
         Should -Invoke Resolve-DotNetBaseImage -ModuleName DotNetLocks -Exactly 2 -ParameterFilter $script:declined
     }
 
@@ -401,13 +395,6 @@ Describe 'Update-DotNetCiLock' {
         $planned.Platforms[2].Base|Should -BeExactly $script:ci.Platforms[2].Base
     }
 
-    It 'pins an explicit Alpine runtime' {
-        & $script:write
-        $planned=(@(Update-DotNetCiLock -WorkspaceRoot $root -AlpineRuntimeVersion '10.0.7' -PlanOnly -Confirm:$false)[0].Text|ConvertFrom-Json -AsHashtable)
-        $planned.AlpineRuntime|Should -BeExactly '10.0.7'
-        Should -Invoke Get-DotNetRuntimeRelease -ModuleName DotNetLocks -Exactly 1 -ParameterFilter {$Version -ceq '10.0.7'}
-    }
-
     It 'updates the Windows SDK ZIP hashes and keeps unrelated values with IncludeDevelopmentLock' {
         & $script:write
         $plans=@(Update-DotNetCiLock -WorkspaceRoot $root -IncludeDevelopmentLock -PlanOnly -Confirm:$false)
@@ -429,10 +416,7 @@ Describe 'Update-DotNetCiLock' {
 
     It 'plans lowercase hashes even when only their case changes in both locks' {
         $script:ci.SDK=$script:dev.SdkVersion='11.0.100'
-        foreach($row in $script:ci.Platforms){
-            $row.SDK_SHA512='A'*128
-            if($row.Platform -ceq 'alpine'){$row.Runtime_SHA512='b'*128}
-        }
+        foreach($row in $script:ci.Platforms){$row.SDK_SHA512='A'*128}
         foreach($row in $script:dev.WindowsSdks){$row.SHA512='A'*128}
         & $script:write
         $plans=@(Update-DotNetCiLock -WorkspaceRoot $root -IncludeDevelopmentLock -PlanOnly -Confirm:$false)
@@ -446,8 +430,7 @@ Describe 'Update-DotNetCiLock' {
         @{Case='an uppercase architecture';Error='CI platform/RID mismatch.';Edit={$script:ci.Platforms[0].Architecture='X64'}}
         @{Case='an uppercase base digest';Error='Invalid pinned base-image reference.';Edit={$script:ci.Platforms[0].Base='docker.io/library/debian:bookworm-slim@sha256:'+('D'*64)}}
         @{Case='an uppercase archive URL';Error='Archive metadata URL does not match the CI consumer: linux-x64';Edit={$script:release.Files[0].url=$script:release.Files[0].url.ToUpperInvariant()}}
-        @{Case='an unknown CI lock schema';Error='Invalid CI image lock schema.';Edit={$script:ci.SchemaVersion=1}}
-        @{Case='a non-.NET 10 Alpine runtime';Error='Alpine PowerShell runtime must remain an explicit .NET 10 patch.';Edit={$script:ci.AlpineRuntime='11.0.0'}}
+        @{Case='an unknown CI lock schema';Error='Invalid CI image lock schema.';Edit={$script:ci.SchemaVersion=2}}
         @{Case='a duplicate RID';Error='Unsupported or duplicate CI RID.';Edit={$script:ci.Platforms[1].Rid='linux-x64'}}
         @{Case='an unsupported RID';Error='Unsupported or duplicate CI RID.';Edit={$script:ci.Platforms[1].Rid='linux-riscv64'}}
         @{Case='a platform that does not match its RID';Error='CI platform/RID mismatch.';Edit={$script:ci.Platforms[1].Architecture='x64'}}
@@ -476,7 +459,7 @@ Describe 'Update-DotNetCiLock' {
     It 'rejects a lock with a duplicate JSON property instead of losing one' {
         & $script:write
         $path=[IO.Path]::Combine($root,'build','ci-images.lock.json')
-        [IO.File]::WriteAllText($path,[IO.File]::ReadAllText($path).Replace('"SchemaVersion": 2,','"SchemaVersion": 2, "SchemaVersion": 2,'))
+        [IO.File]::WriteAllText($path,[IO.File]::ReadAllText($path).Replace('"SchemaVersion": 3,','"SchemaVersion": 3, "SchemaVersion": 3,'))
         {Update-DotNetCiLock -WorkspaceRoot $root -PlanOnly -Confirm:$false}|Should -Throw -ExpectedMessage 'Duplicate lock JSON property.'
     }
 

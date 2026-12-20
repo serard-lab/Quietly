@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Invoke-QuietScriptFixWindowsDefender {
     <#
@@ -100,6 +100,7 @@ function New-QuietProcessWaitHandle {
     Running process.
     #>
     param([Parameter(Mandatory)][Diagnostics.Process]$Process)
+    # PSMutant-Equivalent: $false -> $true: the next line replaces the event's handle with the process handle, so nothing ever waits on the initial state of the event created here.
     $wait = [Threading.ManualResetEvent]::new($false)
     $wait.SafeWaitHandle = [Microsoft.Win32.SafeHandles.SafeWaitHandle]::new($Process.Handle, $false)
     $wait
@@ -192,7 +193,7 @@ function Enter-QuietDefenderTemporaryExclusion {
         $owned.Add($guardian)
         # The wait handle borrows the process handle and owns nothing to release.
         $exited = New-QuietProcessWaitHandle -Process $guardian
-        $signal = [Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@($ready, $exited), $ElevationTimeoutSeconds * 1000)
+        $signal = [Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@($ready, $exited), [TimeSpan]::FromSeconds($ElevationTimeoutSeconds))
         $state = switch ($signal) {
             0 { [IO.File]::ReadAllText([IO.Path]::Combine($signals, 'defender-exclusion.ready')) }
             1 { 'the elevated guardian ended before excluding the directory' }
@@ -279,7 +280,7 @@ function Exit-QuietDefenderTemporaryExclusion {
     if (!$PSCmdlet.ShouldProcess($Exclusion.Path, 'Remove the Microsoft Defender Antivirus exclusion of the run')) { return }
     try {
         [void]$Exclusion.Release.Set()
-        if (!$Exclusion.Guardian.WaitForExit($TimeoutSeconds * 1000)) { throw "DefenderExclusionGuardianTimeout: the elevated guardian did not end within $TimeoutSeconds seconds" }
+        if (!$Exclusion.Guardian.WaitForExit([TimeSpan]::FromSeconds($TimeoutSeconds))) { throw "DefenderExclusionGuardianTimeout: the elevated guardian did not end within $TimeoutSeconds seconds" }
         $state = try { [IO.File]::ReadAllText([IO.Path]::Combine($Exclusion.SignalDirectory, 'defender-exclusion.released')) } catch { 'the elevated guardian reported nothing' }
         if ($state -cne 'removed') { throw "DefenderExclusionRemovalFailed: $state" }
     } finally {
@@ -289,4 +290,5 @@ function Exit-QuietDefenderTemporaryExclusion {
 }
 # coverage: windows-only end
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptFixWindowsDefender', 'Test-QuietDefenderExclusionSupported', 'Enter-QuietDefenderTemporaryExclusion', 'Invoke-QuietDefenderExclusionGuardian', 'Invoke-QuietDefenderGuardianStarter', 'Exit-QuietDefenderTemporaryExclusion'

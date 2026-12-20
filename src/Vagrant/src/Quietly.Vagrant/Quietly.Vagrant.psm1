@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand')) {
     throw 'QuietCompanionCommandContractRequired: update Quietly before importing the Vagrant companion.'
 }

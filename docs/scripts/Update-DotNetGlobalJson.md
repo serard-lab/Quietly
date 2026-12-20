@@ -30,7 +30,7 @@ Explicit-version WhatIf can validate local documents without native/network effe
 
 ## Findings
 
-- scripts/Update-DotNetGlobalJson.ps1:40 guards delegation; the direct library function
+- scripts/Update-DotNetGlobalJson.ps1:41 guards delegation; the direct library function
   has its own guard at scripts/lib/DotNetProvisioning.psm1:167.
 - scripts/lib/DotNetProvisioning.psm1:29 validates every selected document before writes;
   unrelated JSON values survive, but changed formatting/comments may be normalized.

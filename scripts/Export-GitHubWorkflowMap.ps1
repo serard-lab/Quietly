@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Exports a navigable Markdown map of GitHub Actions triggers, jobs and local calls.
@@ -17,6 +17,7 @@ param(
     [string]$OutputPath
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkspaceRoot)
 $destination = if ($OutputPath) {

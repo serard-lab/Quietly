@@ -22,7 +22,7 @@ Loads Common and its workspace/resource helpers. Restore-CoreResources can fetch
 
 ## Critical review and verdict
 
-`scripts/Initialize-Workspace.ps1:17` requires Git metadata and discovers project manifests without importing product code. The final Restored flag reports whether resource restoration completed; read the resource operation's own Restored/Reused counts to distinguish downloads from reuse. Missing manifests, dependency cycles and nested repositories remain failures. `test/scripts/integration/entrypoints/Initialize-Workspace.Tests.ps1` runs it in a fresh pwsh on a repository whose projects are complete: verification, `-Restore` with nothing pinned, a checkout without Git metadata, a nested repository and `-WhatIf`.
+`scripts/Initialize-Workspace.ps1:18` requires Git metadata and discovers project manifests without importing product code. The final Restored flag reports whether resource restoration completed; read the resource operation's own Restored/Reused counts to distinguish downloads from reuse. Missing manifests, dependency cycles and nested repositories remain failures. `test/scripts/integration/entrypoints/Initialize-Workspace.Tests.ps1` runs it in a fresh pwsh on a repository whose projects are complete: verification, `-Restore` with nothing pinned, a checkout without Git metadata, a nested repository and `-WhatIf`.
 
 
 

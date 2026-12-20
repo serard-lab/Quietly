@@ -18,7 +18,7 @@ Uses the generator and WorkflowDocumentation.ps1. Documentation comparison perfo
 
 ## Critical review
 
-- scripts/Test-GitHubWorkflowDocs.ps1:11 delegates rather than duplicating contract logic.
+- scripts/Test-GitHubWorkflowDocs.ps1:12 delegates rather than duplicating contract logic.
 - The generator's malformed/drift fixtures supply the business assertions; Invoke-WorkspaceChecks integration verifies selection and explicit skip reporting.
 - Currency and structural correspondence are checked; semantic completeness, graphical rendering and actual hosted execution are separate evidence.
 

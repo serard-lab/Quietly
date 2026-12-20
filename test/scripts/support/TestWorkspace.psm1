@@ -1,5 +1,5 @@
 #Objective: Locates the scripts under test and builds isolated fixture workspaces for script tests.
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Get-QuietTestScriptsRoot {
     <#
@@ -346,4 +346,5 @@ function Use-QuietTestNonTerminatingError {
     try{& $Action}finally{& $Module ([scriptblock]::Create('Remove-Alias -Name '+$Command+' -Scope Script -Force; Remove-Item -LiteralPath function:'+$target))}
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietTestScriptsRoot,Get-QuietTestWorkspaceRoot,Import-QuietTestLibrary,New-QuietTestFile,Copy-QuietTestDirectory,Invoke-QuietTestScript,Invoke-QuietTestEntryPoint,Get-QuietTestCompletion,Invoke-QuietTestAsPlatform,Start-QuietTestHttpResponder,Stop-QuietTestHttpResponder,Use-QuietTestFunctionDouble,Use-QuietTestNonTerminatingError

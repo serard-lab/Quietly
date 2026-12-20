@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Emits a revision-bound qualification receipt only after every required job succeeds.
@@ -57,6 +57,7 @@ Checkout whose suite declarations decide whether Core native evidence is require
     [Parameter(Mandatory)][string]$OutputPath,
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent)
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Assert-QualificationGate')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop

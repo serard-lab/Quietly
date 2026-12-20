@@ -43,8 +43,9 @@ still holds is retried up to 9 times, 100 ms apart, before the failure is raised
 The child streams progress as text and returns each check record through a JSON envelope; callers
 retain the structured `Skipped` records used by preview and omission checks.
 
-The [shared registry](../Invoke-WorkspaceChecks.md) runs ScriptAnalyzer and validates ScriptLayout,
-TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, Resources,
+The [shared registry](../Invoke-WorkspaceChecks.md) runs ScriptAnalyzer and validates
+WorkspaceSolutions, CompanionWorkflows, ScriptLayout, PowerShellSources, PowerShellStrictness,
+TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, ScriptsInventory, Resources,
 ScriptContracts, AgentInstructions, DocsCredits and Credits. Commit-Workspace allows a valid empty
 `test/scripts/ScriptAnalyzer.baseline.json`, since it records no accepted findings. A non-empty
 baseline must match `HEAD`, including in the prepared index under `-NoAll`. ScriptAnalyzer still
@@ -117,8 +118,8 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 
 Commit `ccb22d1` truncated this module to a single stray `}`, which made every script-layout, parser and mutation check fail. The restored file is byte-identical to its last good version in `b35c5a0`, so this review covers the restored behavior rather than a new implementation.
 
-- Findings: none new in the restored body. The parse check of `scripts/lib/Commit-Workspace.psm1:1` passes, and `Invoke-WorkspaceChecksForCommit` (`scripts/lib/Commit-Workspace.psm1:162`) is mutated with the rest of the module by PSMutant (`test/scripts/psmutant.config.json`).
-- Known gap: the script/doc drift heuristic (`scripts/lib/Commit-Workspace.psm1:254`) only compares change paths. Any restoration of a `.psm1` therefore warns until its mirrored doc changes, as it did here. This doc change records the review instead of suppressing the warning.
+- Findings: none new in the restored body. The parse check of `scripts/lib/Commit-Workspace.psm1:1` passes, and `Invoke-WorkspaceChecksForCommit` (`scripts/lib/Commit-Workspace.psm1:163`) is mutated with the rest of the module by PSMutant (`test/scripts/psmutant.config.json`).
+- Known gap: the script/doc drift heuristic (`scripts/lib/Commit-Workspace.psm1:255`) only compares change paths. Any restoration of a `.psm1` therefore warns until its mirrored doc changes, as it did here. This doc change records the review instead of suppressing the warning.
 - Verdict: accepted. The restored module passes the shared check registry, and its mutation target lists the commit-check boundary.
 
 ## Fresh-session product loading

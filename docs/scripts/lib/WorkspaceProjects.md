@@ -42,7 +42,7 @@ monorepo needing a safe, side-effect-free way to enumerate the `Quietly` and `Qu
 directories, build their dependency DAG, and classify publishability — without ever executing
 untrusted or not-yet-built module code just to find out what exists. It is imported, directly or
 transitively via `Common.ps1`, by nearly every script in this folder that needs the project catalogue:
-confirmed direct imported sites include `Sync-Credits.ps1:40`, `Test-WorkspacePackage.ps1:96`,
+confirmed direct imported sites include `Sync-Credits.ps1:41`, `Test-WorkspacePackage.ps1:96`,
 `SourceIdentity.ps1:2` (making it transitively available through `Common.ps1` to everything that loads
 that), and it is the subject of a dedicated, substantial Pester test file,
 `test/scripts/unit/lib/WorkspaceProjects.Tests.ps1`.

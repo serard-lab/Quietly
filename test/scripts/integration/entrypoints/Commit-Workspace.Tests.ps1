@@ -1,8 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 # Commit-Workspace.ps1 in a fresh pwsh against copies of one real Git repository that passes every commit check:
 # it stages and commits once, previews without effects, commits only the prepared index with -NoAll, checks what is
 # staged, and warns about script and doc drift without blocking. The unit tests cover the same decisions with
 # doubles. The file sniffer needs the built product: CommitFileSniffer.Tests.ps1 covers it, so it is off here.
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','CommitWorkspaceFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop

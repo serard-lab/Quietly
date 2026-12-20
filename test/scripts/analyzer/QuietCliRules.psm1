@@ -1,5 +1,5 @@
 #Objective: Repository-specific PSScriptAnalyzer rules (RAC-PS-003, RAC-PS-004 and import flags).
-#requires -Version 7.6
+#requires -Version 7.7
 
 function Measure-QuietJoinPath {
     <#
@@ -63,4 +63,5 @@ function Measure-QuietImportErrorAction {
     }
 }
 
+Set-StrictMode -Version Latest
 Export-ModuleMember -Function Measure-QuietJoinPath,Measure-QuietEntryPointFunction,Measure-QuietImportErrorAction

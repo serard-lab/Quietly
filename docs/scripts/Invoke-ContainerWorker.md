@@ -46,9 +46,9 @@ process.
 The worker's own guest script set lists `lib/TextLines.psm1` explicitly, because `EnvFile.psm1` imports it; a library missing from that list stops the guest before it writes its summary.
 `ContainerInputs.ps1` owns ordinary staging, including documentation, root credits and restored NuGet
 packages selected from host assets files. `NUGET_PACKAGES` points to the staged cache, so mutation
-builds need no guest network. Native-only campaign staging remains restricted. Alpine PowerShell
-uses the separately checksum-pinned Microsoft musl runtime under `/opt/pwsh-runtime`; the SDK keeps
-its own root. This preserves strict native RID checks instead of accepting distro-specific aliases.
+builds need no guest network. Native-only campaign staging remains restricted. Every image runs a
+self-contained PowerShell with the portable RID of its target, and `DOTNET_ROOT` stays the SDK root.
+This preserves strict native RID checks instead of accepting distro-specific aliases.
 
 Root SDK/package inputs accompany the discovered projects without an internal workspace lock.
 The transport-origin receipt retains the host's available Git revision/tree, dirty state and

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 function Test-QuietTypedControls {
     <#
     .SYNOPSIS
@@ -147,3 +148,4 @@ function Measure-QuietTypedControls {
         }finally{Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$previousMode;(Get-QuietTestConfiguration).Values['telemetry.enabled']=$previousTracking}
     } $Fixture $Dotnet
 }
+Set-StrictMode -Version Latest

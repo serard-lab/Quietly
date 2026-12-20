@@ -1,4 +1,5 @@
-# Objectif : Définir les entrées vérifiées et les stages de l'image CI de Core elle-même.
+#requires -Version 7.7
+# Objective: Declare the verified inputs and the stages of Core's own CI image.
 <#
 .SYNOPSIS
 Resolves Core's own CI image build arguments and Containerfile stages for one Linux RID.
@@ -19,6 +20,7 @@ param(
     [string]$RuntimeIdentifier
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # ---------------------------------------------------------------------------
@@ -28,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 $lock = Get-Content ([IO.Path]::Combine($WorkspaceRoot,'build/ci-images.lock.json')) -Encoding utf8 -Raw | ConvertFrom-Json
 $sdk = (Get-Content ([IO.Path]::Combine($WorkspaceRoot,'global.json')) -Encoding utf8 -Raw | ConvertFrom-Json).sdk.version
 
-if ($lock.SchemaVersion -ne 2 -or $lock.SDK -cne $sdk) {
+if ($lock.SchemaVersion -ne 3 -or $lock.SDK -cne $sdk) {
     throw 'CiImageSdkLockMismatch'
 }
 
@@ -95,7 +97,13 @@ $expectedPackages = if ($platform -ceq 'debian') {
         'tzdata'
         'tar'
         'zstd'
-        'powershell'
+        # The runtime dependencies of the self-contained PowerShell archive on Alpine.
+        'krb5-libs'
+        'libintl'
+        'zlib'
+        'userspace-rcu'
+        'less'
+        'ncurses-terminfo-base'
     )
 }
 
@@ -167,90 +175,53 @@ if ($packageRows.Count -ne $expectedPackages.Count) {
 # Build the package expression exclusively from locked versions.
 $ciPackages = @(
     foreach ($package in $expectedPackages) {
-        if ($platform -ceq 'alpine' -and $package -ceq 'powershell') {
-            continue
-        }
         "$package=$($packageRows[$package])"
     }
 ) -join ' '
 
-if ($platform -ceq 'alpine') {$ciPackages += ' powershell=$POWERSHELL_PACKAGE'}
-
-# Validate Alpine PowerShell against the upstream source lock.
-if ($platform -ceq 'alpine') {
-    if ($lock.AlpinePowerShellPackage -cnotmatch '\A7\.[6-9]\.\d+-r\d+\z') {
-        throw 'CiImagePowerShellLockInvalid'
-    }
-
-    if ($packageRows['powershell'] -cne $lock.AlpinePowerShellPackage) {
-        throw 'CiImagePowerShellPackageMismatch'
-    }
-
-    Write-Host "RuntimeIdentifier: $RuntimeIdentifier"
-    Write-Host "AlpinePowerShellPackage: [$($lock.AlpinePowerShellPackage)]"
-    Write-Host "Locked powershell version: [$($packageRows['powershell'])]"
-    Write-Host "Lock file: [$packageLockPath]"
-
-    $arguments = [ordered]@{
-        SDK_URL = "https://builds.dotnet.microsoft.com/dotnet/Sdk/$sdk/dotnet-sdk-$sdk-$RuntimeIdentifier.tar.gz"
-        SDK_SHA512 = $target.SDK_SHA512
-        POWERSHELL_PACKAGE = $lock.AlpinePowerShellPackage
-    }
-} else {
-    $arguments = [ordered]@{
-        SDK_URL = "https://builds.dotnet.microsoft.com/dotnet/Sdk/$sdk/dotnet-sdk-$sdk-$RuntimeIdentifier.tar.gz"
-        SDK_SHA512 = $target.SDK_SHA512
-    }
+$arguments = [ordered]@{
+    SDK_URL = "https://builds.dotnet.microsoft.com/dotnet/Sdk/$sdk/dotnet-sdk-$sdk-$RuntimeIdentifier.tar.gz"
+    SDK_SHA512 = $target.SDK_SHA512
 }
 
 # ---------------------------------------------------------------------------
-# Resolve tools stage arguments.
+# Resolve the PowerShell of the image: the GA archive of the RID, or a build
+# from pinned sources where Microsoft publishes none (linux-musl-arm64).
 # ---------------------------------------------------------------------------
 
 $toolsArgs = @('SDK_URL','SDK_SHA512')
+$pin = {param([string]$Name) $target.PSObject.Properties[$Name]?.Value}
 
-if ($platform -ceq 'debian') {
+if ([string](& $pin 'PowerShell') -cnotmatch '\A7\.[6-9]\.\d+\z') {
+    throw 'CiImagePowerShellLockInvalid'
+}
+
+if (& $pin 'PowerShellSource_SHA512') {
     if (
-        $target.PowerShell -cnotmatch '^7\.[6-9]\.\d+$' -or
-        $target.PowerShell_SHA256 -cnotmatch '^[a-f0-9]{64}$'
+        $platform -cne 'alpine' -or
+        $null -ne (& $pin 'PowerShell_SHA256') -or
+        [string](& $pin 'PowerShellSource_SHA512') -cnotmatch '\A[a-f0-9]{128}\z' -or
+        [string](& $pin 'PowerShellNative') -cnotmatch '\A\d+\.\d+\.\d+\z' -or
+        [string](& $pin 'PowerShellNative_SHA512') -cnotmatch '\A[a-f0-9]{128}\z'
     ) {
+        throw 'CiImagePowerShellSourceLockInvalid'
+    }
+
+    $arguments.POWERSHELL_VERSION = $target.PowerShell
+    $arguments.POWERSHELL_SOURCE_SHA512 = $target.PowerShellSource_SHA512
+    $arguments.POWERSHELL_NATIVE_VERSION = $target.PowerShellNative
+    $arguments.POWERSHELL_NATIVE_SHA512 = $target.PowerShellNative_SHA512
+    $powershellStage = 'powershell-source'
+} else {
+    if ([string](& $pin 'PowerShell_SHA256') -cnotmatch '\A[a-f0-9]{64}\z') {
         throw 'CiImagePowerShellLockInvalid'
     }
 
-    $arguments.POWERSHELL_URL = "https://github.com/PowerShell/PowerShell/releases/download/v$($target.PowerShell)/powershell-$($target.PowerShell)-linux-$architecture.tar.gz"
+    $arguments.POWERSHELL_URL = "https://github.com/PowerShell/PowerShell/releases/download/v$($target.PowerShell)/powershell-$($target.PowerShell)-$RuntimeIdentifier.tar.gz"
     $arguments.POWERSHELL_SHA256 = $target.PowerShell_SHA256
 
     $toolsArgs += @('POWERSHELL_URL','POWERSHELL_SHA256')
-} else {
-    if (
-        $lock.AlpineRuntime -cnotmatch '\A10\.0\.\d+\z' -or
-        $target.Runtime_SHA512 -cnotmatch '\A[a-f0-9]{128}\z'
-    ) {
-        throw 'CiImageRuntimeLockInvalid'
-    }
-
-    $arguments.RUNTIME_URL = "https://builds.dotnet.microsoft.com/dotnet/Runtime/$($lock.AlpineRuntime)/dotnet-runtime-$($lock.AlpineRuntime)-$RuntimeIdentifier.tar.gz"
-    $arguments.RUNTIME_SHA512 = $target.Runtime_SHA512
-
-    $toolsArgs += @('RUNTIME_URL','RUNTIME_SHA512')
-
-    # Reuse the already pinned Microsoft archive for managed PSResourceGet.
-    $donors = @($lock.Platforms | Where-Object Rid -CEQ ('linux-' + $architecture))
-
-    if (
-        $donors.Count -ne 1 -or
-        $donors[0].PowerShell -cnotmatch '\A7\.[6-9]\.\d+\z' -or
-        $donors[0].PowerShell_SHA256 -cnotmatch '\A[a-f0-9]{64}\z'
-    ) {
-        throw 'CiImagePSResourceGetDonorInvalid'
-    }
-
-    $donor = $donors[0]
-
-    $arguments.POWERSHELL_URL = "https://github.com/PowerShell/PowerShell/releases/download/v$($donor.PowerShell)/powershell-$($donor.PowerShell)-linux-$architecture.tar.gz"
-    $arguments.POWERSHELL_SHA256 = $donor.PowerShell_SHA256
-
-    $toolsArgs += @('POWERSHELL_URL','POWERSHELL_SHA256')
+    $powershellStage = 'tools'
 }
 
 # ---------------------------------------------------------------------------
@@ -268,7 +239,7 @@ $envMap = if ($platform -ceq 'debian') {
     }
 } else {
     [ordered]@{
-        DOTNET_ROOT = '/opt/pwsh-runtime'
+        DOTNET_ROOT = '/usr/share/dotnet'
         PATH = '/usr/share/dotnet:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
         LANG = 'C.UTF-8'
         DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = 'false'
@@ -292,54 +263,52 @@ $ciStage = [pscustomobject]@{
             Stage = 'tools'
             Spec = '/opt/dotnet /usr/share/dotnet'
         }
+        [pscustomobject]@{
+            Stage = $powershellStage
+            Spec = '/opt/powershell /opt/powershell'
+        }
     )
-    Run = $null
+    Run = @('ln -s /opt/powershell/pwsh /usr/local/bin/pwsh')
     Env = $envMap
     PathPrefix = $null
     WorkDir = '/workspace'
     Entrypoint = @('pwsh')
 }
 
-if ($platform -ceq 'debian') {
-    $ciStage.Copy += [pscustomobject]@{
-        Stage = 'tools'
-        Spec = '/opt/powershell /opt/powershell'
-    }
-
-    $ciStage.Run = @('ln -s /opt/powershell/pwsh /usr/local/bin/pwsh')
-} else {
-    $ciStage.Args = @('POWERSHELL_PACKAGE=' + $lock.AlpinePowerShellPackage)
-
-    $ciStage.Copy += [pscustomobject]@{
-        Stage = 'tools'
-        Spec = '/opt/pwsh-runtime /opt/pwsh-runtime'
-    }
-
-    $ciStage.Copy += [pscustomobject]@{
-        Stage = 'tools'
-        Spec = '/opt/powershell/Modules/Microsoft.PowerShell.PSResourceGet /usr/local/share/powershell/Modules/Microsoft.PowerShell.PSResourceGet'
-    }
-
-    $ciStage.Run = @('pwsh -NoProfile -Command "Get-Command Compress-PSResource -ErrorAction Stop | Out-Null"')
+if ($platform -ceq 'alpine') {
+    # The packaging tests need PSResourceGet: prove that the archive or the source build ships it.
+    $ciStage.Run += 'pwsh -NoProfile -Command "Get-Command Compress-PSResource -ErrorAction Stop | Out-Null"'
 }
 
 # ---------------------------------------------------------------------------
 # Containerfile contract and cache inputs.
 # ---------------------------------------------------------------------------
 
+$stages = @(
+    [pscustomobject]@{
+        Name = 'tools'
+        From = $target.Base
+        Args = $toolsArgs
+        Packages = 'ca-certificates curl'
+        FetchScript = 'fetch-ci-tools.sh'
+    }
+)
+
+if ($powershellStage -ceq 'powershell-source') {
+    # Builds on the SDK of the tools stage; only /opt/powershell reaches the final stage.
+    $stages += [pscustomobject]@{
+        Name = 'powershell-source'
+        From = 'tools'
+        Args = @('POWERSHELL_VERSION','POWERSHELL_SOURCE_SHA512','POWERSHELL_NATIVE_VERSION','POWERSHELL_NATIVE_SHA512')
+        Packages = 'cmake samurai g++ make git linux-headers icu-libs krb5-libs libgcc libintl libssl3 libstdc++ zlib tzdata'
+        FetchScript = 'build-powershell.sh'
+    }
+}
+
 $containerfile = [pscustomobject]@{
     Platform = $platform
-    Objective = "Construire nativement le banc $platform ; seuls les outils livres passent dans l'etape finale."
-    Stages = @(
-        [pscustomobject]@{
-            Name = 'tools'
-            From = $target.Base
-            Args = $toolsArgs
-            Packages = 'ca-certificates curl'
-            FetchScript = 'fetch-ci-tools.sh'
-        }
-        $ciStage
-    )
+    Objective = "Build the $platform test image natively; only the shipped tools reach the final stage."
+    Stages = @($stages) + @($ciStage)
 }
 
 $paths = @(

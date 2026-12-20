@@ -53,9 +53,9 @@ None. It reads the configuration and the files `_inputs` names, and writes nothi
 
 ## Critical findings review
 
-- `scripts/lib/ScriptMutationConfig.psm1:53`: JSON integers parse as `Int64`, and `-and` and `-or` share one precedence. Each range check therefore is its own script block; an earlier inline version accepted out-of-range values.
-- `scripts/lib/ScriptMutationConfig.psm1:72`: the equivalents check reads the file from the key prefix. It does not check that the function and line still exist. PSMutant reports a key that matches no mutant as stale, and [ScriptMutationReport.psm1](ScriptMutationReport.md) fails the gate on it.
-- `scripts/lib/ScriptMutationConfig.psm1:193`: `Test-QuietScriptMutationInputMatch` does not skip links, unlike the walk. It only matches a path that Git already reported as changed.
+- `scripts/lib/ScriptMutationConfig.psm1:54`: JSON integers parse as `Int64`, and `-and` and `-or` share one precedence. Each range check therefore is its own script block; an earlier inline version accepted out-of-range values.
+- `scripts/lib/ScriptMutationConfig.psm1:73`: the equivalents check reads the file from the key prefix. It does not check that the function and line still exist. PSMutant reports a key that matches no mutant as stale, and [ScriptMutationReport.psm1](ScriptMutationReport.md) fails the gate on it.
+- `scripts/lib/ScriptMutationConfig.psm1:194`: `Test-QuietScriptMutationInputMatch` does not skip links, unlike the walk. It only matches a path that Git already reported as changed.
 - Test-coverage gap: none known. `test/scripts/unit/lib/ScriptMutationConfig.Tests.ps1` covers every rejection part, the defaults, the order of the selection, the run configuration without metadata or foreign equivalents, the globs, and the fingerprint changes.
 
 ## Verdict

@@ -1,5 +1,7 @@
+#requires -Version 7.7
 # Objectif : Comparer des démarrages indépendants du fuzzer sauvegardé et de programmes témoins ASan.
 param([string]$ExpectedRuntimeIdentifier='linux-x64')
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . /source/scripts/lib/Ci.Process.psm1
 $state=@{Project='Quietly';Task='ASan startup comparison';Workspace='/source';ProjectDirectory='/source';Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ContainerId=$env:QUIETCLI_MUTATION_CONTAINER;ProcessId=$PID;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');Passed=0;Failed=0;Case='Preparing controls';Error=$null}

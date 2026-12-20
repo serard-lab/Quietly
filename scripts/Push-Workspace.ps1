@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Pushes one monorepo branch and summarizes feature, fix, chore, release and companion updates on its existing GitHub PR.
@@ -18,6 +18,7 @@ Optional UTF-8 Markdown update with implementation details and validation. Other
 Optional reviewed UTF-8 Markdown replacing the existing PR description through GitHub CLI.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Remote='origin',[ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$Branch='main',[ValidateSet('Workspace')][string]$Repository='Workspace',[ValidatePattern('\A[a-f0-9]{40}\z')][string]$ExpectedHead,[string]$PrCommentBodyFile,[string]$PrDescriptionBodyFile)
+    Set-StrictMode -Version Latest
     $null = $Repository
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Push-Workspace')){return}
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
