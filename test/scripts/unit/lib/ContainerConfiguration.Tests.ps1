@@ -40,6 +40,18 @@ Describe 'Read-QuietContainerConfigurationFile' {
         $settings.ScriptsTests.QuietCli | Should -BeExactly 'on'
     }
 
+    It 'reads the throttle limit <Text> as <Expected>' -ForEach @(
+        @{ Text = '0'; Expected = 0 }
+        @{ Text = '6'; Expected = 6 }
+        @{ Text = '64'; Expected = 64 }
+        @{ Text = "'12'"; Expected = 12 }
+    ) {
+        $settings = Read-Fixture "schema: 1`nscriptsTests:`n  throttleLimit: $Text`n"
+        @($settings.ScriptsTests.Keys) | Should -Be @('ThrottleLimit')
+        $settings.ScriptsTests.ThrottleLimit | Should -BeOfType ([int])
+        $settings.ScriptsTests.ThrottleLimit | Should -Be $Expected
+    }
+
     It 'reads an empty or null image as the default image' -ForEach @(@{ Image = "''" }, @{ Image = '' }) {
         (Read-Fixture "schema: 1`nscriptsTests:`n  image: $Image`n").ScriptsTests.Image | Should -BeExactly ''
     }
@@ -66,6 +78,15 @@ Describe 'Read-QuietContainerConfigurationFile' {
         @{ Case = 'an unknown QuietCli setting'; Text = "schema: 1`nscriptsTests:`n  quietCli: yes`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.quietCli*' }
         @{ Case = 'a mapping as value'; Text = "schema: 1`nruntime:`n  name: podman`n"; Message = 'ContainerConfigurationValueInvalid: *runtime*' }
         @{ Case = 'a scalar test section'; Text = "schema: 1`nscriptsTests: host`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests must be a mapping' }
+        @{ Case = 'a throttle limit over 64'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: 65`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit must be an integer from 0 to 64' }
+        @{ Case = 'a three-digit throttle limit'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: 100`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'a negative throttle limit'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: -1`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'a throttle limit with a leading zero'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: 06`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'a decimal throttle limit'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: 6.0`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'a named throttle limit'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: auto`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'an empty throttle limit'; Text = "schema: 1`nscriptsTests:`n  throttleLimit:`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'a throttle limit with a trailing newline'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: `"6\n`"`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
+        @{ Case = 'a list as throttle limit'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: [6]`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit*' }
         @{ Case = 'an image with a space'; Text = "schema: 1`nscriptsTests:`n  image: 'a b'`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.image*' }
         @{ Case = 'an image in upper case'; Text = "schema: 1`nscriptsTests:`n  image: Alpine`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.image*' }
         @{ Case = 'a document nested seven levels under its root'; Text = "schema: 1`nruntime: {a: {a: {a: {a: {a: {a: {a: 1}}}}}}}`n"; Message = 'ContainerConfigurationSyntaxInvalid: *' }
@@ -107,7 +128,8 @@ Describe 'Read-QuietContainerConfigurationFile' {
 Describe 'Get-QuietContainerConfiguration' {
     It 'probes everything without a file' {
         $configuration = Get-QuietContainerConfiguration -WorkspaceRoot $workspace -Directory (New-ConfigurationDirectory)
-        $configuration.Runtime, $configuration.Machine, $configuration.ScriptsTestsLocation, $configuration.ScriptsTestsImage, $configuration.ScriptsTestsQuietCli | Should -Be @('auto', '', 'auto', '', 'auto')
+        $configuration.Runtime, $configuration.Machine, $configuration.ScriptsTestsLocation, $configuration.ScriptsTestsImage, $configuration.ScriptsTestsQuietCli, $configuration.ScriptsTestsThrottleLimit | Should -Be @('auto', '', 'auto', '', 'auto', 0)
+        $configuration.ScriptsTestsThrottleLimit | Should -BeOfType ([int])
         $configuration.Sources.Count | Should -Be 0
     }
 
@@ -125,6 +147,13 @@ Describe 'Get-QuietContainerConfiguration' {
         $configuration.ScriptsTestsLocation | Should -BeExactly 'container' -Because 'the local file wins'
         $configuration.ScriptsTestsQuietCli | Should -BeExactly 'on' -Because 'a key the local file leaves out keeps the shared value'
         $configuration.Sources | Should -Be @('.container.yaml', '.container.local.yaml')
+    }
+
+    It 'takes the throttle limit of the local file, else of the shared one' {
+        $shared = "schema: 1`nscriptsTests:`n  throttleLimit: 4`n"
+        (Get-QuietContainerConfiguration -WorkspaceRoot $workspace -Directory (New-ConfigurationDirectory -Shared $shared -Local "schema: 1`nscriptsTests:`n  throttleLimit: 6`n")).ScriptsTestsThrottleLimit | Should -Be 6
+        (Get-QuietContainerConfiguration -WorkspaceRoot $workspace -Directory (New-ConfigurationDirectory -Shared $shared -Local "schema: 1`nscriptsTests:`n  throttleLimit: 0`n")).ScriptsTestsThrottleLimit | Should -Be 0 -Because 'a local 0 returns to the automatic count'
+        (Get-QuietContainerConfiguration -WorkspaceRoot $workspace -Directory (New-ConfigurationDirectory -Shared $shared -Local "schema: 1`nscriptsTests:`n  location: host`n")).ScriptsTestsThrottleLimit | Should -Be 4
     }
 
     It 'reads a local file alone' {

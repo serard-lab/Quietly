@@ -29,12 +29,13 @@ scriptsTests:
   location: auto       # auto | host | container
   image: ''            # empty: the .NET SDK Alpine image that global.json pins
   quietCli: auto       # auto | on | off
+  throttleLimit: 0     # 0 to 64; 0: every logical processor but two
 ```
 
 | Function | Role |
 | --- | --- |
-| `Read-QuietContainerConfigurationFile` | Reads one file and returns only the settings it sets. The file is strict UTF-8 YAML of at most 64 KiB, starting with `schema: 1`. A missing file sets nothing. An unknown or duplicate key, invalid YAML, a value outside its list (compared case-sensitively) or an image that is not a plain reference (optionally `@sha256:` pinned), or a `machine` that is not a Podman machine name (letters, digits, `.`, `_` and `-`, not first), fails, naming the file: `ContainerConfigurationSchemaInvalid`, `…KeyUnknown`, `…ValueInvalid`, `…SyntaxInvalid` or `…FileInvalid`. |
-| `Get-QuietContainerConfiguration` | Applies the defaults, then `.container.yaml`, then `.container.local.yaml`. Returns `{Runtime, Machine, ScriptsTestsLocation, ScriptsTestsImage, ScriptsTestsQuietCli, Sources}`; `Sources` lists the files read. `-Directory` reads the files elsewhere than the checkout root (tests). |
+| `Read-QuietContainerConfigurationFile` | Reads one file and returns only the settings it sets. The file is strict UTF-8 YAML of at most 64 KiB, starting with `schema: 1`. A missing file sets nothing. An unknown or duplicate key, invalid YAML, a value outside its list (compared case-sensitively) or an image that is not a plain reference (optionally `@sha256:` pinned), a `machine` that is not a Podman machine name (letters, digits, `.`, `_` and `-`, not first), or a `throttleLimit` that is not a plain integer from 0 to 64, fails, naming the file: `ContainerConfigurationSchemaInvalid`, `…KeyUnknown`, `…ValueInvalid`, `…SyntaxInvalid` or `…FileInvalid`. |
+| `Get-QuietContainerConfiguration` | Applies the defaults, then `.container.yaml`, then `.container.local.yaml`. Returns `{Runtime, Machine, ScriptsTestsLocation, ScriptsTestsImage, ScriptsTestsQuietCli, ScriptsTestsThrottleLimit, Sources}`; `Sources` lists the files read. `-Directory` reads the files elsewhere than the checkout root (tests). |
 | `Resolve-QuietContainerRuntime` | Turns `runtime` into `{Engine, Reason}`. `none` uses no engine. `podman` or `docker` requires that application on `PATH` (`QuietVirtEngineUnavailable` otherwise). `auto` probes like `Resolve-QuietVirtEngine -Available`: `QUIET_CONTAINER_RUNTIME` in `.env`, then Podman, then Docker. Finding none is not an error; `Reason` says why. |
 | `Use-QuietContainerMachine` | Points every `podman` child of the process at the configured machine. An empty `machine` keeps Podman's default connection and returns `$null`. A named machine must exist (`ContainerMachineMissing`) and run (`ContainerMachineNotRunning`); it is never started here. Its connection, the name or `<name>-root` for a rootful machine, goes to `CONTAINER_CONNECTION` and is returned. A `CONTAINER_CONNECTION` already set wins, so the machine is checked once per process. [Common.psm1](Common.md) calls it whenever `Resolve-QuietVirtEngine` resolves Podman. |
 | `Format-QuietContainerMachineText` | The text of a configuration file with its top-level `machine` set to a name: a missing or empty file becomes a new local file with `schema: 1`; a `machine:` line at the start of a line is replaced and every other byte kept, CRLF included; otherwise the key is appended. Used by [Switch-Podman.ps1](../Switch-Podman.md). |
@@ -45,7 +46,7 @@ scriptsTests:
 
 ### Scripts tests
 
-[Invoke-ScriptsTests.ps1](../Invoke-ScriptsTests.md) reads these settings, and its `-Location` and `-QuietCli` parameters override them.
+[Invoke-ScriptsTests.ps1](../Invoke-ScriptsTests.md) reads these settings, and its `-Location`, `-QuietCli` and `-ThrottleLimit` parameters override them.
 
 - **`scriptsTests.location`**
   - `host` runs on the host.
@@ -57,6 +58,7 @@ scriptsTests:
   - `auto` runs each work item through `Invoke-QuietCli` when the checkout's Core engine is built and current.
   - `on` fails before any effect without that engine (`ScriptsTestQuietCliUnavailable`).
   - `off` always starts the workers directly.
+- **`scriptsTests.throttleLimit`** is the number of test files run at once, each in its own worker process, from 0 to 64. `0`, the shared default, uses every logical processor but two, at least one, as [ScriptsTestShards.psm1](ScriptsTestShards.md) decides. A machine that runs other work during the tests sets a lower count in `.container.local.yaml`, for example `throttleLimit: 6`. An explicit `-ThrottleLimit`, `0` included, wins; a run in a container passes the count to the guest.
 - **`scriptsTests.image`** replaces the default image. It must carry `pwsh`, `dotnet` and `git`, because the guest builds the Git suite. A PowerShell-only image cannot run the suite.
 
 ## Critical review and verdict

@@ -31,7 +31,7 @@ Scripts root exported as QUIETCLI_SCRIPTS_ROOT (a mutated copy for mutation test
 .PARAMETER Offline
 Requires the pinned test tools to be cached already.
 .PARAMETER ThrottleLimit
-Worker processes run at once, one per test file; 0 (default) uses every logical processor but two, at least one. A -Coverage run gives each worker a group of files and merges their coverage.
+Worker processes run at once, one per test file; overrides scriptsTests.throttleLimit of .container.yaml and .container.local.yaml. 0, the default of both, uses every logical processor but two, at least one. A -Coverage run gives each worker a group of files and merges their coverage.
 .PARAMETER NoDefenderExclusion
 Keeps Microsoft Defender scanning the run's temporary directory. By default Windows excludes it until the run ends,
 and removes it on success, failure or interruption, through an elevated guardian outside the run's process tree:
@@ -54,9 +54,11 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ContainerConfiguration.psm1
 # The worker's live lines carry Unicode marks; an OEM console code page would print them as look-alike letters.
 Initialize-CiConsoleEncoding
 if([string]::IsNullOrWhiteSpace($TestsRoot)){$TestsRoot=[IO.Path]::Combine($WorkspaceRoot,'test','scripts')}
-# .container.yaml, then .container.local.yaml, then the explicit parameters decide where the tests run.
+# .container.yaml, then .container.local.yaml, then the explicit parameters decide where the tests run and how many files run at once.
 $configuration=Get-QuietContainerConfiguration -WorkspaceRoot $WorkspaceRoot
 if(!$QuietCli){$QuietCli=$configuration.ScriptsTestsQuietCli}
+# An explicit -ThrottleLimit wins, 0 included.
+if(!$PSBoundParameters.ContainsKey('ThrottleLimit')){$ThrottleLimit=$configuration.ScriptsTestsThrottleLimit}
 # The container runs the checkout's own scripts and selects by path only.
 $hostOnly=if(@($FullNameFilter)+@($Tag)+@($ExcludeTag)|Where-Object {$_}){'a name or tag selection runs on the host'}elseif([IO.Path]::GetFullPath($ScriptsRoot).TrimEnd('\','/') -ne $PSScriptRoot.TrimEnd('\','/')){'another scripts root runs on the host'}else{''}
 $placement=Resolve-QuietScriptsTestLocation -Configuration $configuration -Location $Location -WorkspaceRoot $WorkspaceRoot -Headless:$Headless -HostOnly $hostOnly

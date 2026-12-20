@@ -7,7 +7,7 @@ function Get-QuietContainerConfigurationDefaults {
     .SYNOPSIS
     Returns the settings that apply when no configuration file sets them: every choice is probed.
     #>
-    [ordered]@{Runtime='auto';Machine='';ScriptsTests=[ordered]@{Location='auto';Image='';QuietCli='auto'}}
+    [ordered]@{Runtime='auto';Machine='';ScriptsTests=[ordered]@{Location='auto';Image='';QuietCli='auto';ThrottleLimit=0}}
 }
 
 function Read-QuietContainerConfigurationFile {
@@ -18,7 +18,8 @@ function Read-QuietContainerConfigurationFile {
     The file is strict UTF-8 YAML of at most 64 KiB: 'schema: 1', then optionally 'runtime' (auto, podman, docker or
     none), 'machine' (the Podman machine every Podman command uses, empty for Podman's default connection) and
     'scriptsTests' with 'location' (auto, host or container), 'image' (an image reference, empty for the
-    default) and 'quietCli' (auto, on or off). An unknown key, a duplicate key or an invalid value fails with the
+    default), 'quietCli' (auto, on or off) and 'throttleLimit' (test files run at once, an integer from 0 to 64,
+    0 for every logical processor but two). An unknown key, a duplicate key or an invalid value fails with the
     file's name; a key the file leaves out is not returned.
     .PARAMETER WorkspaceRoot
     Checkout owning the checksum-pinned YAML reader.
@@ -68,6 +69,12 @@ function Read-QuietContainerConfigurationFile {
                             if($value -isnot [string] -or $value -cnotmatch '\A([a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?)?\z'){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.image must be an image reference')}
                             $tests.Image=$value
                         }
+                        'throttleLimit'{
+                            # A plain decimal integer: the YAML reader returns every scalar as text, quoted or not.
+                            # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern holds digits only, which have no case.
+                            if($value -isnot [string] -or $value -cnotmatch '\A(0|[1-9][0-9]?)\z' -or [int]$value -gt 64){throw ('ContainerConfigurationValueInvalid: '+$name+': scriptsTests.throttleLimit must be an integer from 0 to 64')}
+                            $tests.ThrottleLimit=[int]$value
+                        }
                         default{throw ('ContainerConfigurationKeyUnknown: '+$name+': scriptsTests.'+$field)}
                     }
                 }
@@ -86,7 +93,8 @@ function Get-QuietContainerConfiguration {
     .DESCRIPTION
     .container.yaml is tracked and shared; .container.local.yaml is ignored by Git and overrides it key by key on one
     machine. Each setting left 'auto' is probed by the code that uses it. Returns {Runtime, Machine,
-    ScriptsTestsLocation, ScriptsTestsImage, ScriptsTestsQuietCli, Sources}, Sources listing the files that were read.
+    ScriptsTestsLocation, ScriptsTestsImage, ScriptsTestsQuietCli, ScriptsTestsThrottleLimit, Sources}, Sources
+    listing the files that were read.
     .PARAMETER WorkspaceRoot
     Checkout root, owning the YAML reader.
     .PARAMETER Directory
@@ -105,7 +113,7 @@ function Get-QuietContainerConfiguration {
         # A file without scriptsTests has no field to merge; strict mode refuses to read the absent key as a member.
         if($settings.Contains('ScriptsTests')){foreach($field in $settings.ScriptsTests.Keys){$merged.ScriptsTests[$field]=$settings.ScriptsTests[$field]}}
     }
-    [pscustomobject]@{Runtime=$merged.Runtime;Machine=$merged.Machine;ScriptsTestsLocation=$merged.ScriptsTests.Location;ScriptsTestsImage=$merged.ScriptsTests.Image;ScriptsTestsQuietCli=$merged.ScriptsTests.QuietCli;Sources=[string[]]$sources.ToArray()}
+    [pscustomobject]@{Runtime=$merged.Runtime;Machine=$merged.Machine;ScriptsTestsLocation=$merged.ScriptsTests.Location;ScriptsTestsImage=$merged.ScriptsTests.Image;ScriptsTestsQuietCli=$merged.ScriptsTests.QuietCli;ScriptsTestsThrottleLimit=[int]$merged.ScriptsTests.ThrottleLimit;Sources=[string[]]$sources.ToArray()}
 }
 
 function Resolve-QuietContainerRuntime {

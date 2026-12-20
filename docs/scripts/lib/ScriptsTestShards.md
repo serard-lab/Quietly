@@ -10,7 +10,7 @@ Plans, runs and merges a parallel [Invoke-ScriptsTests.ps1](../Invoke-ScriptsTes
 
 | Function | Role |
 | --- | --- |
-| `Get-QuietScriptsTestWorkerCount` | Workers for a run: the processor count minus one (at least 1) when `ThrottleLimit` is 0, never more than the files. |
+| `Get-QuietScriptsTestWorkerCount` | Workers for a run: the processor count minus two (at least 1) when `ThrottleLimit` is 0, never more than the files. |
 | `ConvertTo-QuietScriptsTestKey` | A file's path relative to the tests root, with `/`, so durations survive another checkout. |
 | `Read-QuietScriptsTestDurations` | Seconds per file from the newest `durations.json` beside the run (at most `Limit` readable ones; the newest value wins; unreadable, oversized and malformed records are skipped). |
 | `Get-QuietScriptsTestLines` | The start line of each `It` command, read from the syntax tree: the line Pester's line filters match (`$MyInvocation.ScriptLineNumber`), even when `-ForEach` data or a line continuation moves the script block to a later line. None for a syntax error or a body that is not a literal script block. |
