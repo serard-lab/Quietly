@@ -1,4 +1,3 @@
-# Objectif : Observer le rejet ou la validation d’un paquet synthétique sans exposer de résultat QuietCli complet.
 #requires -Version 7.7
 <#
 .SYNOPSIS

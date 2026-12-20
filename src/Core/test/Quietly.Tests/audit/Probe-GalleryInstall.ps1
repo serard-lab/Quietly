@@ -68,8 +68,7 @@ try{
     $actual=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
     $expectedBuild=$actual
     if($identity.Mode -eq 'InProcess'){
-        $base=if([Environment]::Version.Major -ge 11){'lib/engine'}else{'lib/inprocess'}
-        $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($core.ModuleBase,$base+'/build-manifest.json')) -Encoding utf8 -Raw|ConvertFrom-Json
+        $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($core.ModuleBase,'lib/engine/build-manifest.json')) -Encoding utf8 -Raw|ConvertFrom-Json
         $slots=if($receipt.PSObject.Properties['ReadyToRunTargets']){@($receipt.ReadyToRunTargets)}else{@()}
         $expectedBuild=if($actual -cin $slots){$actual}else{'portable'}
     }

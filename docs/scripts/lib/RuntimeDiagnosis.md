@@ -11,7 +11,7 @@ Turns raw container/host probe observations (architecture, OS, ELF machine code,
 ## Usage
 
 Exported function:
-- `Get-QuietRuntimeDiagnosis` — `[CmdletBinding()]`, parameters: `-Image` (positional, curated image identity with `Architecture`/`Os`), `-Observations` (`[object[]]`, `AllowNull`/`AllowEmptyCollection`, default/explicit runtime-root probe results), `-ExpectedRuntimeIdentifier` (Mandatory, `[string]`, must match `^linux-(musl-)?(x64|arm64)$`), `-ExpectedRuntimeMajor` (`[int]`, range 10-99, default `10`).
+- `Get-QuietRuntimeDiagnosis` — `[CmdletBinding()]`, parameters: `-Image` (positional, curated image identity with `Architecture`/`Os`), `-Observations` (`[object[]]`, `AllowNull`/`AllowEmptyCollection`, default/explicit runtime-root probe results), `-ExpectedRuntimeIdentifier` (Mandatory, `[string]`, must match `^linux-(musl-)?(x64|arm64)$`), `-ExpectedRuntimeMajor` (`[int]`, range 10-99, default `11`).
 - Returns a `[pscustomobject]` with `SchemaVersion`, `Decision` (one of `ArchitectureMismatch`, `Inconclusive`, `HostUnavailable`, `BootstrapAndAssetSelection`, `AssetSelection`, `NativeAssetsUnusable`, `BootstrapConfiguration`, `NoMismatchObserved`), `Findings[]`, `NextSteps[]`, plus supporting evidence fields.
 - Also exposes `Get-QuietDiagnosisValue($InputObject, [string] $Name)` as a module-scope helper (not exported) for duck-typed reads across hashtables/`PSObject`s without treating a missing/malformed field as established evidence.
 

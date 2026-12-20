@@ -34,12 +34,12 @@
     {
       "Path": "scripts/Test-ScriptLayout.ps1",
       "Reason": "Read-only structural gate: parses automation sources and reads filesystem metadata without importing inspected subjects, executing tools, network calls or writes.",
-      "SHA256": "5646409B2735050667462D745773B6C6985875694CCA4561BCE1F07BA3FC3238"
+      "SHA256": "4AD4282EFEB28F953778F36C590F614E078EEB7974181B1A4DA7DAE11749ED34"
     },
     {
       "Path": "scripts/Test-PowerShellSources.ps1",
       "Reason": "Read-only AST and synopsis validation of inert project sources; no inspected code is executed and no files, processes, modules under inspection or measurements are created, including commit preview.",
-      "SHA256": "5BCB7C23645A9B13D480B8FAF1E2B29D0D1DCF5959FCA2D44B578701910B0FD8"
+      "SHA256": "6D9FFDC8CC7D07972863469AC1EA551105D2E97D3C3311036C2D973580D7DE0A"
     }
   ],
   "LegacyPaths": [

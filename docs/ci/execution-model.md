@@ -85,7 +85,7 @@ flowchart TD
     AUTH -- No --> ART[Artifacts only]
 ```
 
-Core packages embed six RIDs for CLR 10 and 11; Git packages contain their parser outputs and retain the Core dependency. Manifests declare package eligibility; tests are never public targets and Vagrant remains disabled. The packaging job rebuilds after source qualification, rather than assembling the final package from matrix binaries. Its build validation and package hashes remain distinct evidence.
+Core packages embed the net11.0 engine for six RIDs; Git packages contain their parser outputs and retain the Core dependency. Manifests declare package eligibility; tests are never public targets and Vagrant remains disabled. The packaging job rebuilds after source qualification, rather than assembling the final package from matrix binaries. Its build validation and package hashes remain distinct evidence.
 
 Tags are prepared upstream by [Invoke-QuietRelease](../scripts/Invoke-QuietRelease.md): the version commit reaches develop only through its pull request and the required check, and tags are pushed only for the merged commit. Develop pushes, PRs, manual generated-preview preparation and image-cache publication do not publish Gallery modules. Publication requires current-run/current-attempt exact-source evidence and validates the tagged checkpoint, never mutable branch HEAD. See [release tags](github/script-release-tags.md) and [publication](github/script-publish-psgallery.md).
 

@@ -187,7 +187,7 @@ function New-QuietVagrantMachineReadablePlan {
     $finish = {
         param($result)
         if ($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis) {
-            throw "VagrantRunIncomplete: $($result.Outcome); $(($result.Error | ForEach-Object Message) -join '; ')"
+            throw "VagrantRunIncomplete: $($result.Outcome); $(($result.Error | ForEach-Object {$_.Message}) -join '; ')"
         }
         [ordered]@{ Command = $Command; Lines = $result.Data.Count; Machines = @($result.Data.Machine | Where-Object { $_ } | Select-Object -Unique) }
     }.GetNewClosure()

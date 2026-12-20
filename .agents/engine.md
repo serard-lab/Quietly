@@ -11,12 +11,11 @@ Background: [hosting](../docs/README-hosting.md), [streaming](../docs/README-str
 
 | Host CLR | Engine build | Selected by |
 | --- | --- | --- |
-| CLR 10, below the module's PowerShell 7.7 | `net10.0` under `lib/inprocess`, still built and shipped | Auto hosting |
 | CLR 11+, PowerShell Preview included | portable `net11.0` under `lib/engine` | Auto hosting |
 | any | isolated process | YAML `engine.hosting=Process` |
 | any | direct hosting | YAML `engine.hosting=InProcess` |
 
-- The .NET 11 engine runs isolated or inside a .NET 11+ host. Never load its assembly into a .NET 10 PowerShell process.
+- The .NET 11 engine runs isolated or inside a .NET 11+ host. No `net10.0` engine is built; a CLR below 11 fails with `ManagedEngineRequiresNet11OrLater`.
 - Both hosts share `EngineSession`.
 - Never add a business-object serialization step to the direct read path.
 

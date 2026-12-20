@@ -51,8 +51,8 @@ app, not an AOT one. There is no supported way to host a PowerShell binary modul
 
 ## Where the real cold-start lever already is
 
-The engine already ships ReadyToRun builds selected by `Auto` hosting: `lib/inprocess` (net10.0,
-for CLR 10) and `lib/engine` (net11.0, for CLR 11+), as documented in the [engine instructions](../.agents/engine.md) and
+The engine already ships ReadyToRun builds selected by `Auto` hosting under `lib/engine` (net11.0,
+for CLR 11+), as documented in the [engine instructions](../.agents/engine.md) and
 [README-hosting.md](README-hosting.md). R2R pre-JITs the module's own IL to native code without
 giving up reflection or dynamic binding, so it is compatible with PowerShell's binary-module model
 and is the lever actually available for reducing import/first-call latency — see

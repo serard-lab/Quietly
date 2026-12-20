@@ -136,18 +136,18 @@ Executes independent native byte and object invariants in a companion module.
     $cases['managed target follows the actual CLR including preview and future hosts']={
         $core=Get-Module Quietly
         & $core {
-            foreach($major in @(10,11,12)){
+            foreach($major in @(11,12)){
                 $target=Resolve-QuietManagedTarget -RuntimeMajor $major
-                $expected=if($major -eq 10){'net10.0'}else{'net11.0'}
-                if($target.Framework -cne $expected){throw 'ManagedRuntimeSelectionMismatch'}
+                if($target.Framework -cne 'net11.0' -or $target.Directory -cne 'lib/engine'){throw 'ManagedRuntimeSelectionMismatch'}
             }
-            $rejected=$false;try{$null=Resolve-QuietManagedTarget -RuntimeMajor 9}catch{$rejected=$true}
-            if(!$rejected){throw 'IncompatibleHostAccepted'}
+            foreach($major in @(9,10)){
+                $refusal=$null;try{$null=Resolve-QuietManagedTarget -RuntimeMajor $major}catch{$refusal=$_.Exception.Message}
+                if($refusal -cne 'ManagedEngineRequiresNet11OrLater'){throw ('IncompatibleHostAccepted: CLR '+$major)}
+            }
         }
         $identity=Get-QuietEngine
         if($identity.Mode -eq 'InProcess'){
-            $expected=if([Environment]::Version.Major -ge 11){'.NETCoreApp,Version=v11.0'}else{'.NETCoreApp,Version=v10.0'}
-            Assert-QuietEqual $identity.Engine.TargetFramework $expected
+            Assert-QuietEqual $identity.Engine.TargetFramework '.NETCoreApp,Version=v11.0'
             Assert-QuietEqual $identity.Engine.ProcessId $PID
         }
     }

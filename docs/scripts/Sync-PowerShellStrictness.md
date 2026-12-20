@@ -19,7 +19,13 @@ rejects, using [PowerShellStrictness.psm1](lib/PowerShellStrictness.md):
   `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, or to 7.6 for
   `scripts/Initialize-PowerShellHost.ps1`;
 - `Set-StrictMode -Version Latest` goes on its own line before the first top-level statement that is not a
-  function definition, with its indentation; a canonical declaration that came later, alone on its line, is removed.
+  function definition, with its indentation; a canonical declaration that came later, alone on its line, is removed;
+- in an entry point that does not stop on errors, `$ErrorActionPreference='Stop'` follows that declaration;
+- `ForEach-Object Name`, through any alias or `-MemberName`, becomes `ForEach-Object {$_.Name}`. A public method
+  of `System.Object` (`ToString`, `GetType`, `GetHashCode`, `Equals`) becomes a call, `{$_.ToString()}`, since
+  `ForEach-Object` calls a method of that name. Any other name is read as a property: the rewrite cannot type the
+  input, so review it when the name is a method of some types only. A member name with arguments, a wildcard or a
+  variable stays in `Remaining`.
 
 Without `-Apply` it writes nothing and fails with `PowerShellStrictnessNonCompliant: <path>; ...` when a source
 would change. `-Exclude` takes workspace-relative paths, with forward slashes, that are never rewritten; an
@@ -36,7 +42,7 @@ a requirement newer than the lock, an older one whose number is quoted or follow
 ## Critical review
 
 - Adding strict mode changes behaviour: an unset variable, a missing property or an index out of range then
-  throws. The rewrite is syntactic; only the test suites of the touched code prove the result.
+  throws. So does stopping on errors: a non-terminating error of the script's own statements then ends it. The rewrite is syntactic; only the test suites of the touched code prove the result.
 - A rewritten file loses its hash-bound read-only exception in `build/script-shouldprocess.json` until the
   exception is reviewed again.
 - Every edit falls on a statement boundary or inside the `#requires` comment, so a source that parsed still
@@ -49,7 +55,7 @@ Mechanical and previewable. Run the affected suites after `-Apply`.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Rewrites every PowerShell script and module so that it requires the latest stable PowerShell and sets strict mode first.
+Purpose: Rewrites every PowerShell script and module so that it requires the latest stable PowerShell, sets strict mode first, stops on errors when it is an entry point and uses script blocks with ForEach-Object.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

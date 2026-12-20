@@ -137,7 +137,7 @@ if($Action -ceq 'Use'){
     return $decision
 }
 $carried=[object[]]@(if([IO.File]::Exists($receiptPath)){([IO.File]::ReadAllText($receiptPath,$utf8)|ConvertFrom-Json).Results})
-$carriedSubjects=[string[]]@($carried|ForEach-Object Subject)
+$carriedSubjects=[string[]]@($carried|ForEach-Object {$_.Subject})
 $fresh=[string[]]@(if($Kind -ceq 'script-tests'){
     $report=if([IO.File]::Exists($ReportPath)){[IO.File]::ReadAllText($ReportPath,$utf8)|ConvertFrom-Json}
     # The green files come back as one array: name it before the pipeline, which would otherwise see a single item.

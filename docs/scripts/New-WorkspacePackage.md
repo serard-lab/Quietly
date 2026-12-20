@@ -4,7 +4,7 @@
 Source file: [`New-WorkspacePackage.ps1`](../../scripts/New-WorkspacePackage.ps1)
 <!-- script-source:end -->
 
-Selected packages and their transitive RequiredModules determine which declared build outputs must validate. No Git parser path is hard-coded. Module Core validates Core only; Git validates Git and Core. Unknown modules fail before output creation. Core-containing packages retain all six engine RID checks; RequireReadyToRun retains both CLR builds for all six RIDs. scripts/New-WorkspacePackage.ps1:22 and Get-QuietWorkspaceBuildSelection own this boundary; inert discovery and the Git-absent distribution regression verify it.
+Selected packages and their transitive RequiredModules determine which declared build outputs must validate. No Git parser path is hard-coded. Module Core validates Core only; Git validates Git and Core. Unknown modules fail before output creation. Core-containing packages retain all six engine RID checks; RequireReadyToRun requires the ReadyToRun net11.0 engine for all six RIDs. scripts/New-WorkspacePackage.ps1:22 and Get-QuietWorkspaceBuildSelection own this boundary; inert discovery and the Git-absent distribution regression verify it.
 
 ## Purpose and usage
 
@@ -14,11 +14,11 @@ Stages and archives independently versioned modules after verifying their compil
 ./scripts/New-WorkspacePackage.ps1 -OutputDirectory <new-directory> -RequireReadyToRun
 ```
 
-`WorkspaceRoot` defaults to the repository root. `OutputDirectory` must be new. `RequireReadyToRun` additionally requires Release R2R publications and current portable slot declarations for both CLR builds and all six RIDs. Without it, ordinary local IL package preparation remains supported.
+`WorkspaceRoot` defaults to the repository root. `OutputDirectory` must be new. `RequireReadyToRun` additionally requires Release R2R publications and current portable slot declarations for the net11.0 engine and all six RIDs. Without it, ordinary local IL package preparation remains supported.
 
 ## Dependencies and side effects
 
-Uses Common, AgentDocuments and runtime/build manifests. Captures current source identity on demand instead of reading a committed workspace snapshot. Copies staged module files, production agent documents, SHA-256 manifests and deterministic ZIPs into the new output directory. Package manifests record the available Git revision/tree, dirty state, actual project source hash and packaged file hashes. Compiled payloads are copied recursively, including RID-specific net10.0 and net11.0 slots. No compilation, network access or registry publication.
+Uses Common, AgentDocuments and runtime/build manifests. Captures current source identity on demand instead of reading a committed workspace snapshot. Copies staged module files, production agent documents, SHA-256 manifests and deterministic ZIPs into the new output directory. Package manifests record the available Git revision/tree, dirty state, actual project source hash and packaged file hashes. Compiled payloads are copied recursively, including RID-specific net11.0 slots. No compilation, network access or registry publication.
 
 ## Critical review
 

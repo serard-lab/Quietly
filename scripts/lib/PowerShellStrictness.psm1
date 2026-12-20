@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 function Test-QuietPowerShellStrictness {
     <#
     .SYNOPSIS
-    Requires every PowerShell script and module of a workspace to set strict mode first and to require the latest stable PowerShell.
+    Requires every PowerShell script and module of a workspace to set strict mode first, to require the latest stable PowerShell, to stop on errors when it is an entry point and never to pass a member name to ForEach-Object.
     .DESCRIPTION
     Reads the latest stable version from build/powershell-hosts.lock.json and inspects the sources with
     Get-QuietPowerShellStrictness. Returns {Check, Files, LatestVersion, State='Success'}, or throws one
@@ -82,18 +82,25 @@ function Get-QuietPowerShellSourceStrictness {
     .DESCRIPTION
     A strict source requires the latest stable PowerShell with #requires -Version Major.Minor (Major.Minor.Patch up to
     LatestVersion is accepted), and its first top-level statement, function definitions aside, is exactly
-    Set-StrictMode -Version Latest. Returns the violations in this order, or an empty array:
+    Set-StrictMode -Version Latest. An entry point that declares a param block also assigns 'Stop' to
+    $ErrorActionPreference in a top-level statement. No source passes a member name to ForEach-Object: under -WhatIf,
+    ForEach-Object Name outputs nothing. Returns the violations in this order, or an empty array:
     SyntaxInvalid, alone, when the text does not parse; RequiresVersionMissing, RequiresVersionOutdated <declared> < <expected>
     or RequiresVersionAhead <declared> > <latest>; StrictModeMissing or StrictModeLate; then StrictModeOverridden line <n>
-    for every other Set-StrictMode command, at any depth, since it may lower or turn off strict mode.
+    for every other Set-StrictMode command, at any depth, since it may lower or turn off strict mode; then
+    ErrorActionNotStopped; then MemberForEach line <n> for every ForEach-Object, % or foreach command, at any depth,
+    that binds MemberName.
     .PARAMETER Text
     Source text of a .ps1 or .psm1 file.
     .PARAMETER LatestVersion
     Latest stable PowerShell version, as Get-QuietPowerShellLatestVersion returns it.
+    .PARAMETER EntryPoint
+    The text is a script that runs on its own: a .ps1 file other than a Pester file. Without a param block it is a part
+    that another source dot-sources, where an error preference would leak into the caller, and the rule does not apply.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text,[Parameter(Mandatory)][version]$LatestVersion)
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text,[Parameter(Mandatory)][version]$LatestVersion,[switch]$EntryPoint)
     $tokens=$null;$errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
     if($errors.Count){return ,[string[]]@('SyntaxInvalid')}
@@ -112,7 +119,41 @@ function Get-QuietPowerShellSourceStrictness {
     foreach($command in $commands){
         if($command.Extent.Text -cnotmatch '\ASet-StrictMode -Version Latest\z'){$violations.Add('StrictModeOverridden line '+$command.Extent.StartLineNumber)}
     }
+    if($EntryPoint -and $ast.ParamBlock -and !@($statements|Where-Object {Test-QuietErrorActionStop $_}).Count){$violations.Add('ErrorActionNotStopped')}
+    foreach($member in @(Get-QuietMemberForEach $ast)){$violations.Add('MemberForEach line '+$member.Command.Extent.StartLineNumber)}
     ,[string[]]$violations.ToArray()
+}
+
+function Test-QuietErrorActionStop {
+    <#
+    .SYNOPSIS
+    Tells whether one statement assigns 'Stop' to $ErrorActionPreference, as a string or as the ActionPreference value.
+    .PARAMETER Statement
+    Parsed statement.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Statement)
+    $Statement.Extent.Text -match '\A\$ErrorActionPreference\s*=\s*(?:''Stop''|"Stop"|\[(?:System\.)?Management\.Automation\.ActionPreference\]::Stop)\z'
+}
+
+function Get-QuietMemberForEach {
+    <#
+    .SYNOPSIS
+    Finds every ForEach-Object command of a parsed source that binds MemberName, at any depth, in source order.
+    .DESCRIPTION
+    Matches ForEach-Object, a module-qualified ForEach-Object and the % and foreach aliases, binds each one statically,
+    without running anything, and returns {Command, Binding} for those that bind MemberName.
+    .PARAMETER Ast
+    Parsed source.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Ast)
+    $commands=$Ast.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '(?:\A|\\)(?:ForEach-Object|%|foreach)\z'},$true)
+    foreach($command in $commands){
+        $binding=[Management.Automation.Language.StaticParameterBinder]::BindCommand($command,$true)
+        if($binding.BoundParameters.ContainsKey('MemberName')){[pscustomobject]@{Command=$command;Binding=$binding}}
+    }
 }
 
 function Get-QuietPowerShellStrictness {
@@ -153,7 +194,7 @@ function Get-QuietPowerShellStrictness {
             elseif($directory){$pending.Push($item.FullName);continue}
             elseif($item.Length -gt $MaxBytes){'SourceTooLarge'}
             else{
-                try{Get-QuietPowerShellSourceStrictness -Text ([IO.File]::ReadAllText($item.FullName,$encoding)) -LatestVersion (Get-QuietPowerShellSourceVersion -Path $relative -LatestVersion $LatestVersion)}
+                try{Get-QuietPowerShellSourceStrictness -Text ([IO.File]::ReadAllText($item.FullName,$encoding)) -LatestVersion (Get-QuietPowerShellSourceVersion -Path $relative -LatestVersion $LatestVersion) -EntryPoint:(Test-QuietPowerShellEntryPoint $relative)}
                 catch [Text.DecoderFallbackException]{'EncodingInvalid'}
             }
             $results[$relative]=[pscustomobject]@{Path=$relative;Violations=[string[]]@($violations)}
@@ -162,27 +203,49 @@ function Get-QuietPowerShellStrictness {
     $results.Values
 }
 
+function Test-QuietPowerShellEntryPoint {
+    <#
+    .SYNOPSIS
+    Tells whether a workspace source runs on its own: a .ps1 file, whatever the case of its extension, but not a Pester file.
+    .PARAMETER Path
+    Workspace-relative path, with forward slashes.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path)
+    $Path -match '\.ps1\z' -and $Path -notmatch '\.Tests\.ps1\z'
+}
+
 function ConvertTo-QuietStrictPowerShellSource {
     <#
     .SYNOPSIS
     Rewrites one PowerShell source text so that it requires the latest stable PowerShell and sets strict mode first.
     .DESCRIPTION
     Returns {Text, Changes}. Changes holds, in this order, RequiresVersionAdded or RequiresVersionRaised, then
-    StrictModeAdded or StrictModeMoved; when it is empty, Text is the input. A missing requirement becomes the first
-    line, after a #! line; an older one is raised to Major.Minor inside its #requires comment. Set-StrictMode -Version
-    Latest goes on a line of its own before the first top-level statement other than a function definition, with that
-    statement's indentation, or at the end when there is none; a canonical declaration that came later, alone on its
-    line, is removed. Inserted line breaks follow the source: CRLF when it holds one, LF otherwise.
+    StrictModeAdded or StrictModeMoved, then ErrorActionAdded, then MemberForEachReplaced; when it is empty, Text is
+    the input. A missing requirement becomes the first line, after a #! line; an older one is raised to Major.Minor
+    inside its #requires comment. Set-StrictMode -Version Latest goes on a line of its own before the first top-level
+    statement other than a function definition, with that statement's indentation, or at the end when there is none;
+    a canonical declaration that came later, alone on its line, is removed. For an entry point with a param block and
+    no top-level $ErrorActionPreference='Stop', that assignment follows the declaration on a line of its own. Each
+    ForEach-Object that binds MemberName alone, to one name without wildcards, becomes ForEach-Object {$_.Name}, the
+    name quoted unless it is an identifier; a public method of System.Object (ToString, GetType, GetHashCode, Equals,
+    in any case) becomes a call, ForEach-Object {$_.ToString()}. Any other name is read as a property: review the
+    rewrite of a method that only some types have. Inserted line breaks follow the source: CRLF when it holds one, LF
+    otherwise.
     Left unchanged: a text that does not parse, a requirement newer than LatestVersion, an older one whose number is
-    quoted or followed by a semicolon, and every other Set-StrictMode command. Edits fall on statement boundaries and
-    inside #requires comments only, so a parsed source still parses.
+    quoted or followed by a semicolon, every other Set-StrictMode command, and a ForEach-Object with an ArgumentList, a
+    wildcard or a name that is not a constant. Edits fall on statement and argument boundaries and inside #requires
+    comments only, so a parsed source still parses.
     .PARAMETER Text
     Source text of a .ps1 or .psm1 file.
     .PARAMETER LatestVersion
     Latest stable PowerShell version, as Get-QuietPowerShellLatestVersion returns it.
+    .PARAMETER EntryPoint
+    The text is a script that runs on its own, as Get-QuietPowerShellSourceStrictness defines it.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text,[Parameter(Mandatory)][version]$LatestVersion)
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text,[Parameter(Mandatory)][version]$LatestVersion,[switch]$EntryPoint)
     $tokens=$null;$errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
     if($errors.Count){return [pscustomobject]@{Text=$Text;Changes=[string[]]@()}}
@@ -216,6 +279,8 @@ function ConvertTo-QuietStrictPowerShellSource {
     }
     $statements=@(foreach($block in @($ast.BeginBlock,$ast.ProcessBlock,$ast.EndBlock)){if($block){$block.Statements}})
     $executable=@($statements|Where-Object {$_ -isnot [Management.Automation.Language.FunctionDefinitionAst]})
+    $stop='$ErrorActionPreference=''Stop'''
+    $needsStop=$EntryPoint -and $ast.ParamBlock -and !@($statements|Where-Object {Test-QuietErrorActionStop $_}).Count
     if(!$executable.Count -or $executable[0].Extent.Text -cne $canonical){
         if($executable.Count){
             $start=$executable[0].Extent.StartOffset
@@ -223,10 +288,14 @@ function ConvertTo-QuietStrictPowerShellSource {
             $lineStart=$Text.LastIndexOf([char]10,$start)+1
             $prefix=$Text.Substring($lineStart,$start-$lineStart)
             $indent=if($prefix.Trim().Length){''}else{$prefix}
-            $edits.Add([pscustomobject]@{Offset=$start;Length=0;Text=$canonical+$newline+$indent})
+            $declaration=$canonical+$newline+$indent
+            if($needsStop){$declaration+=$stop+$newline+$indent}
+            $edits.Add([pscustomobject]@{Offset=$start;Length=0;Text=$declaration})
         }else{
             $tail=if($open){$newline}else{''}
-            $edits.Add([pscustomobject]@{Offset=$Text.Length;Length=0;Text=$tail+$canonical+$newline})
+            $declaration=$tail+$canonical+$newline
+            if($needsStop){$declaration+=$stop+$newline}
+            $edits.Add([pscustomobject]@{Offset=$Text.Length;Length=0;Text=$declaration})
         }
         $moved=$false
         foreach($statement in @($executable|Where-Object {$_.Extent.Text -ceq $canonical})){
@@ -240,7 +309,36 @@ function ConvertTo-QuietStrictPowerShellSource {
             $moved=$true
         }
         $changes.Add($(if($moved){'StrictModeMoved'}else{'StrictModeAdded'}))
+    }elseif($needsStop){
+        # The declaration comes first already: the assignment follows it, with its indentation.
+        $start=$executable[0].Extent.StartOffset
+        $lineStart=$Text.LastIndexOf([char]10,$start)+1
+        $prefix=$Text.Substring($lineStart,$start-$lineStart)
+        $indent=if($prefix.Trim().Length){''}else{$prefix}
+        $edits.Add([pscustomobject]@{Offset=$executable[0].Extent.EndOffset;Length=0;Text=$newline+$indent+$stop})
     }
+    if($needsStop){$changes.Add('ErrorActionAdded')}
+    $replaced=$false
+    foreach($member in @(Get-QuietMemberForEach $ast)){
+        $bound=$member.Binding.BoundParameters
+        $value=$bound['MemberName'].Value
+        if($bound.ContainsKey('ArgumentList') -or $value -isnot [Management.Automation.Language.StringConstantExpressionAst] -or [WildcardPattern]::ContainsWildcardCharacters($value.Value)){continue}
+        $access=if($value.Value -cmatch '\A[A-Za-z_][A-Za-z0-9_]*\z'){$value.Value}else{"'"+$value.Value.Replace("'","''")+"'"}
+        # ForEach-Object calls a method of that name; every object has the public methods of System.Object.
+        if($value.Value -in @('ToString','GetType','GetHashCode','Equals')){$access+='()'}
+        # An explicit -MemberName goes away with its value, which a colon may join to it.
+        $start=$value.Extent.StartOffset
+        $elements=@($member.Command.CommandElements)
+        for($index=1;$index -lt $elements.Count;$index++){
+            $element=$elements[$index]
+            if($element -isnot [Management.Automation.Language.CommandParameterAst] -or !$element.ParameterName -or !'MemberName'.StartsWith($element.ParameterName,[StringComparison]::OrdinalIgnoreCase)){continue}
+            $next=if($index+1 -lt $elements.Count){$elements[$index+1]}else{$null}
+            if([object]::ReferenceEquals($element.Argument,$value) -or [object]::ReferenceEquals($next,$value)){$start=$element.Extent.StartOffset}
+        }
+        $edits.Add([pscustomobject]@{Offset=$start;Length=$value.Extent.EndOffset-$start;Text='{$_.'+$access+'}'})
+        $replaced=$true
+    }
+    if($replaced){$changes.Add('MemberForEachReplaced')}
     $builder=[Text.StringBuilder]::new()
     $cursor=0
     foreach($edit in @($edits|Sort-Object -Property Offset -Stable)){
@@ -254,7 +352,7 @@ function ConvertTo-QuietStrictPowerShellSource {
 function Invoke-QuietScriptSyncPowerShellStrictness {
     <#
     .SYNOPSIS
-    Makes every PowerShell script and module of a workspace require the latest stable PowerShell and set strict mode first.
+    Makes every PowerShell script and module of a workspace require the latest stable PowerShell, set strict mode first, stop on errors when it is an entry point and use script blocks with ForEach-Object.
     .DESCRIPTION
     Rewrites each non-compliant source with ConvertTo-QuietStrictPowerShellSource, keeping its byte order mark and its
     line breaks. Without Apply it writes nothing and throws PowerShellStrictnessNonCompliant: <path>; ... when a source
@@ -296,8 +394,9 @@ function Invoke-QuietScriptSyncPowerShellStrictness {
             $bom=[BitConverter]::ToString($bytes,0,[Math]::Min(3,$bytes.Length)) -eq 'EF-BB-BF'
             $skip=if($bom){3}else{0}
             $version=Get-QuietPowerShellSourceVersion -Path $file.Path -LatestVersion $latest
-            $rewrite=ConvertTo-QuietStrictPowerShellSource -Text $encoding.GetString($bytes,$skip,$bytes.Length-$skip) -LatestVersion $version
-            $violations=Get-QuietPowerShellSourceStrictness -Text $rewrite.Text -LatestVersion $version
+            $entryPoint=Test-QuietPowerShellEntryPoint $file.Path
+            $rewrite=ConvertTo-QuietStrictPowerShellSource -Text $encoding.GetString($bytes,$skip,$bytes.Length-$skip) -LatestVersion $version -EntryPoint:$entryPoint
+            $violations=Get-QuietPowerShellSourceStrictness -Text $rewrite.Text -LatestVersion $version -EntryPoint:$entryPoint
             if($rewrite.Changes.Count){
                 if($Apply -and $PSCmdlet.ShouldProcess($path,'Rewrite the PowerShell source: '+($rewrite.Changes -join ', '))){
                     [IO.File]::WriteAllText($path,$rewrite.Text,[Text.UTF8Encoding]::new($bom))

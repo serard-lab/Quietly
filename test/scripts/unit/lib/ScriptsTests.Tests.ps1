@@ -665,6 +665,47 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
         $report.Failures[0].StackTrace|Should -BeExactly 'container stack'
     }
 
+    It 'falls back to the record text for a container record without a message' {
+        $record=[pscustomobject]@{DisplayErrorMessage='';DisplayStackTrace=''}
+        $value=& $result 0 0 0 0 1 'Failed'
+        $value|Add-Member -NotePropertyName Containers -NotePropertyValue @([pscustomobject]@{Name='c';Path='c.Tests.ps1';ErrorRecord=@($record)})
+        (ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures[0].Message|Should -BeExactly ([string]$record)
+    }
+
+    It 'lists a failed test without an error record of its own, once' {
+        $value=& $result 0 2 0 1 0 'Failed'
+        $value.Tests=@(
+            [pscustomobject]@{ExpandedPath='setup.first';Result='Failed';ScriptBlock=[pscustomobject]@{File='s.Tests.ps1'};ErrorRecord=@()}
+            [pscustomobject]@{ExpandedPath='setup.second';Result='Failed';ScriptBlock=[pscustomobject]@{File='s.Tests.ps1'};ErrorRecord=@($null)}
+            [pscustomobject]@{ExpandedPath='setup.recorded';Result='Failed';ScriptBlock=[pscustomobject]@{File='s.Tests.ps1'};ErrorRecord=@([pscustomobject]@{DisplayErrorMessage='own';DisplayStackTrace=''})}
+        )
+        $failures=@((ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures)
+        ($failures|ForEach-Object {$_.Name+'|'+$_.File+'|'+$_.Message+'|'+$_.StackTrace})|Should -Be @(
+            'setup.first|s.Tests.ps1|Failed without an error record of its own: a BeforeAll of its block failed|'
+            'setup.second|s.Tests.ps1|Failed without an error record of its own: a BeforeAll of its block failed|'
+            'setup.recorded|s.Tests.ps1|own|'
+        )
+    }
+
+    It 'lists each error record of a failed block, after the tests, and a failed block without any' {
+        $value=& $result 1 0 0 3 0 'Failed'
+        $value|Add-Member -NotePropertyName FailedBlocks -NotePropertyValue @(
+            $null
+            [pscustomobject]@{ExpandedPath='outer.teardown';Name='teardown';ScriptBlock=[pscustomobject]@{File='t.Tests.ps1'};ErrorRecord=@($null,[pscustomobject]@{DisplayErrorMessage='teardown boom';DisplayStackTrace='teardown stack'},[pscustomobject]@{DisplayErrorMessage='second';DisplayStackTrace=''})}
+            [pscustomobject]@{ExpandedPath='';Name='named';ScriptBlock=$null;ErrorRecord=@()}
+            @{Name='dictionary';ScriptBlock=@{File='d.Tests.ps1'}}
+        )
+        $value.Tests=@([pscustomobject]@{ExpandedPath='outer.test';Result='Failed';ScriptBlock=[pscustomobject]@{File='t.Tests.ps1'};ErrorRecord=@([pscustomobject]@{DisplayErrorMessage='test';DisplayStackTrace=''})})
+        $failures=@((ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures)
+        ($failures|ForEach-Object {$_.Name+'|'+$_.File+'|'+$_.Message+'|'+$_.StackTrace})|Should -Be @(
+            'outer.test|t.Tests.ps1|test|'
+            'outer.teardown|t.Tests.ps1|teardown boom|teardown stack'
+            'outer.teardown|t.Tests.ps1|second|'
+            'named||Block failed without an error record|'
+            'dictionary|d.Tests.ps1|Block failed without an error record|'
+        )
+    }
+
 }
 
 Describe 'Scripts test status transitions' {
@@ -679,7 +720,7 @@ Describe 'Scripts test status transitions' {
         $started=[DateTimeOffset]::new(2026,1,2,3,4,5,[TimeSpan]::Zero)
         $status=New-QuietScriptsTestStatus -WorkspaceRoot 'W' -Plan $plan -ProcessId 42 -StartedUtc $started
         $status.Project|Should -BeExactly 'Quietly.Scripts.Tests'
-        $status.Task|Should -BeExactly 'Tests scripts (All)'
+        $status.Task|Should -BeExactly 'Script tests (All)'
         $status.Workspace|Should -BeExactly 'W'
         $status.ProjectDirectory|Should -BeExactly $root
         $status.StartedUtc|Should -BeExactly $started.ToString('o')

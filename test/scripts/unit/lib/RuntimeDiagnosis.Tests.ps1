@@ -6,7 +6,7 @@ BeforeAll {
     $script:scriptsRoot=[IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($script:module.Path),'..'))
     $script:probe={
         param([hashtable]$Change=@{})
-        $probe=@{SchemaVersion=1;Phase='Complete';Linux=$true;ProcessArchitecture='x64';OSArchitecture='x64';ElfMachine=62;FrameworkMajor=10;Libc='Gnu';RuntimeIdentifier='linux-x64'
+        $probe=@{SchemaVersion=1;Phase='Complete';Linux=$true;ProcessArchitecture='x64';OSArchitecture='x64';ElfMachine=62;FrameworkMajor=11;Libc='Gnu';RuntimeIdentifier='linux-x64'
             RawNative=@{Outcome='Success';HashMatches=$true};ExpectedNative=@{Outcome='Success';HashMatches=$true}}
         foreach($key in $Change.Keys){$probe[$key]=$Change[$key]}
         $probe
@@ -107,7 +107,7 @@ Describe 'Get-QuietRuntimeDiagnosis' {
         @{Field='Libc';Value='Musl'}
         @{Field='Libc';Value='gnu'}
         @{Field='Phase';Value='complete'}
-        @{Field='FrameworkMajor';Value=11}
+        @{Field='FrameworkMajor';Value=10}
         @{Field='RuntimeIdentifier';Value=''}
         @{Field='ProcessArchitecture';Value=$null}
     ) {

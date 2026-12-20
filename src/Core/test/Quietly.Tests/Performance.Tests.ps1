@@ -13,7 +13,7 @@ function Measure-QuietLocalOverhead {
     #>
     param([string]$Fixture,[string]$Dotnet)
     $samples=[Collections.Generic.List[object]]::new()
-    # Load and JIT the verified .NET 10 helper before measuring steady-state work.
+    # Load and JIT the verified compiled helper before measuring steady-state work.
     $warm=New-QuietByteRecordFramer -Delimiter 0
     $null=@($warm.Push([byte[]]@(1,0)));$warm.Dispose()
     foreach($width in @(64,8192)){

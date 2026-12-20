@@ -6,13 +6,13 @@ Source file: [`New-QuietGalleryPackage.ps1`](../../scripts/New-QuietGalleryPacka
 
 ## Purpose and usage
 
-Prepares one selected publishable business-module nupkg and its SHA-256 publication plan, without contacting PSGallery. Module defaults to Core; -Module Git selects Quietly.Git. Workspace manifests and the shared reader derive eligibility/name/version, preserving existing filenames, GUID and dependencies. Core keeps its six RID payloads; Git keeps its declared net10.0/net11.0 parser outputs and Core dependency.
+Prepares one selected publishable business-module nupkg and its SHA-256 publication plan, without contacting PSGallery. Module defaults to Core; -Module Git selects Quietly.Git. Workspace manifests and the shared reader derive eligibility/name/version, preserving existing filenames, GUID and dependencies. Core keeps its six RID payloads; Git keeps its declared net11.0 parser output and Core dependency.
 
 ```powershell
 ./scripts/New-QuietGalleryPackage.ps1 -OutputDirectory <new-directory> -Version <exact-version> -RequireReadyToRun
 ```
 
-Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact Version, staged alphanumeric Prerelease override, and RequireReadyToRun. The latter propagates to New-WorkspacePackage.ps1 and records ReadyToRun=true in package-set.json. It requires all six Release R2R distributions for CLR 10 and CLR 11. Source manifests are unchanged.
+Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact Version, staged alphanumeric Prerelease override, and RequireReadyToRun. The latter propagates to New-WorkspacePackage.ps1 and records ReadyToRun=true in package-set.json. It requires all six Release R2R net11.0 distributions. Source manifests are unchanged.
 
 ## Dependencies and side effects
 

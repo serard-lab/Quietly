@@ -38,5 +38,6 @@ param(
     [switch]$Apply
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-Credits.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSyncCredits @PSBoundParameters

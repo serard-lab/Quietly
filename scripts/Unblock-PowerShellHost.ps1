@@ -10,5 +10,6 @@ Extracted PowerShell directory, with pwsh.exe or pwsh at its root.
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$Path)
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Unblock-PowerShellHost.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptUnblockPowerShellHost @PSBoundParameters

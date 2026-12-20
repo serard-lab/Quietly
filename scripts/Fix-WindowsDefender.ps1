@@ -7,5 +7,6 @@ Adds the workspace's development exclusions to Microsoft Defender Antivirus.
 param()
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Fix-WindowsDefender.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptFixWindowsDefender @PSBoundParameters

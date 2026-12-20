@@ -16,5 +16,6 @@ Exact workflow commit required with ReadBatch. WhatIf makes no Git or remote pro
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$Tag,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$OutputPath,[switch]$ReadBatch,[string]$Revision)
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Get-QuietReleasePlan.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptGetQuietReleasePlan @PSBoundParameters

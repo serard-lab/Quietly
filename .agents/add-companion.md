@@ -21,7 +21,7 @@ pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCredit
 pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md
 ```
 
-   Add `-WithCSharp` for a parser project that targets .NET 10 and 11.
+   Add `-WithCSharp` for a parser project that targets .NET 11.
 
 2. Check the generated layout: a product module without tests, a test companion, a group solution.
 

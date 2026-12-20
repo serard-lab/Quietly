@@ -203,7 +203,7 @@ Describe 'Invoke-CiResultCache.ps1' {
         $saved=& $invoke (& $tests 'Save' '["unit/lib/CiResultReuse.Tests.ps1","unit/lib/CiImpact.Tests.ps1"]' @('-ReportPath',$report,'-RunId','60','-RunAttempt','1'))
         $saved.ExitCode|Should -Be 0 -Because $saved.Text
         $saved.Outputs['saved']|Should -BeExactly 'true'
-        @(([IO.File]::ReadAllText([IO.Path]::Combine($cache,'entry.json'))|ConvertFrom-Json).Results|ForEach-Object Subject)|Should -BeExactly @('unit/lib/CiResultReuse.Tests.ps1')
+        @(([IO.File]::ReadAllText([IO.Path]::Combine($cache,'entry.json'))|ConvertFrom-Json).Results|ForEach-Object {$_.Subject})|Should -BeExactly @('unit/lib/CiResultReuse.Tests.ps1')
         [IO.Directory]::Exists([IO.Path]::Combine($cache,'evidence'))|Should -BeFalse
         $coverage=& $invoke (& $tests 'Use' 'all')
         $coverage.ExitCode|Should -Be 0 -Because $coverage.Text

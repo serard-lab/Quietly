@@ -293,10 +293,10 @@ function Get-QuietGitStatusCases {
         & $assert $hot[0].Path 'libs/';& $assert $hot[0].Kind Rest;& $assert $hot[0].Changed 600;& $assert $hot[0].Groups 3
         & $assert @($hot|Where-Object {$_.Path -like 'apps/pkg*/src/' -and $_.Changed -eq 300}).Count 5
         & $assert @($hot|Where-Object Path -CEQ 'file.txt').Count 1
-        $plain=@($hot|Where-Object Kind -CNE Rest|ForEach-Object Path)
+        $plain=@($hot|Where-Object Kind -CNE Rest|ForEach-Object {$_.Path})
         foreach($a in $plain){foreach($b in $plain){if($a -cne $b -and $b.StartsWith($a,[StringComparison]::Ordinal) -and $a.EndsWith('/')){throw ('Hot paths overlap: '+$a+' '+$b)}}}
         $again=quiet -AsObject -WorkingDirectory $path -Environment $Environment git status
-        & $success $again;& $assert (@($again.Data.Digest.HotPaths|ForEach-Object Path) -join '|') (@($hot|ForEach-Object Path) -join '|')
+        & $success $again;& $assert (@($again.Data.Digest.HotPaths|ForEach-Object {$_.Path}) -join '|') (@($hot|ForEach-Object {$_.Path}) -join '|')
     }.GetNewClosure()
     $cases['status publishes repository summary and entry events to listeners']={
         $path=& $factory $RootDirectory $Environment
@@ -305,7 +305,7 @@ function Get-QuietGitStatusCases {
         $listener={param($e)if("$($e.Type)" -like 'GitStatus*'){$events.Add($e)}}.GetNewClosure()
         $r=quiet -AsObject -WorkingDirectory $path -Environment $Environment -Listeners $listener git status
         & $success $r
-        & $assert (@($events|ForEach-Object Type) -join ',') 'GitStatusRepository,GitStatusSummary,GitStatusEntry'
+        & $assert (@($events|ForEach-Object {$_.Type}) -join ',') 'GitStatusRepository,GitStatusSummary,GitStatusEntry'
         & $assert $events[1].Data.Mode List;& $assert $events[1].Data.Counts.Unstaged 1;& $assert $events[2].Data.Entry.Path file.txt
     }.GetNewClosure()
     return $cases

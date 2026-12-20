@@ -71,7 +71,7 @@ try{
             # A status names only the fields its writer knows yet: strict mode refuses an absent member, so fields are read by name.
             $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
             $duration=Get-QuietMonitorDuration -StartedUtc (& $field $state 'StartedUtc') -FinishedUtc (& $field $state 'FinishedUtc')
-            $title="Projet : $((& $field $state 'Project')) | Tâche : $((& $field $state 'Task'))"
+            $title="Project: $((& $field $state 'Project')) | Task: $((& $field $state 'Task'))"
             if($interactive){[Console]::Title=$title}
             $lines=[Collections.Generic.List[string]]::new()
             $heading=if($width -lt 75){'P:'+(& $field $state 'Project')+' | T:Tests'}else{$title}
@@ -104,7 +104,7 @@ try{
                 foreach($row in $rows){$cells=for($i=0;$i -lt $columns.Count;$i++){Format-Cell ([string]$row[$i]) $columns[$i] -Right:($rowNumber -gt 0 -and $i -ge 2)};$rowNumber++;$lines.Add((Format-Cell ('|'+($cells -join '|')+'|') $width))}
                 $lines.Add((Format-Cell ('└'+(($columns|ForEach-Object{'─'*$_}) -join '┴')+'┘') $width))
             }else{$lines.Add((Format-Cell "$((& $field $state 'Platform')) | $((& $field $state 'State')) | $duration | PID $((& $field $state 'ProcessId'))" $width));$lines.Add((Format-Cell ((@($names|ForEach-Object{"$_ $($counters[$_])"})+@("Total $total")) -join ' | ') $width))}
-            $lines.Add((Format-Cell (& $field $state 'Case') $width));$lines.Add((Format-Cell "Rapport : $RunDirectory" $width))
+            $lines.Add((Format-Cell (& $field $state 'Case') $width));$lines.Add((Format-Cell "Report: $RunDirectory" $width))
             if((& $field $state 'Error')){$lines.Add((Format-Cell (& $field $state 'Error') $width))}
             $lines.Add((Format-Cell ('Report activity | bytes='+(($streams|ForEach-Object {$_.TotalBytes}|Measure-Object -Sum).Sum)+' | lines='+(($streams|ForEach-Object {$_.TotalLines}|Measure-Object -Sum).Sum)+' (not test counts)') $width))
             $room=[Math]::Max(0,$height-$lines.Count-1)

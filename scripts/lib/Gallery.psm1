@@ -341,25 +341,23 @@ function Assert-QuietGalleryReadyToRunImage {
 function Assert-QuietGalleryReadyToRun {
     <#
     .SYNOPSIS
-    Requires a Release ReadyToRun receipt and image for one runtime identifier in both engine slots.
+    Requires a Release ReadyToRun receipt and image for one runtime identifier in the lib/engine slot.
     .PARAMETER Archive
     Open Core package archive.
     .PARAMETER Rid
     Runtime identifier the slot must have been compiled for.
     #>
     param([IO.Compression.ZipArchive]$Archive,[string]$Rid)
-    foreach($slot in @('inprocess','engine')){
-        $prefix='lib/'+$slot+'/'+$Rid+'/'
-        $build=Read-QuietGalleryEntryText $Archive.GetEntry($prefix+'build-manifest.json') 1MB 'GalleryReadyToRunManifestMissing'|ConvertFrom-Json
-        if(!$build.ReadyToRun -or $build.RuntimeIdentifier -cne $Rid -or $build.Configuration -cne 'Release'){throw 'GalleryReadyToRunTargetMismatch'}
-        Assert-QuietGalleryReadyToRunImage $Archive.GetEntry($prefix+'QuietCli.Engine.dll')
-    }
+    $prefix='lib/engine/'+$Rid+'/'
+    $build=Read-QuietGalleryEntryText $Archive.GetEntry($prefix+'build-manifest.json') 1MB 'GalleryReadyToRunManifestMissing'|ConvertFrom-Json
+    if(!$build.ReadyToRun -or $build.RuntimeIdentifier -cne $Rid -or $build.Configuration -cne 'Release'){throw 'GalleryReadyToRunTargetMismatch'}
+    Assert-QuietGalleryReadyToRunImage $Archive.GetEntry($prefix+'QuietCli.Engine.dll')
 }
 
 function Assert-QuietGalleryCorePayload {
     <#
     .SYNOPSIS
-    Requires the Core engine files of both framework slots and, for every runtime target, its apphost, SQLite and PTY payloads.
+    Requires the Core engine files of the lib/engine slot, no file of the removed net10.0 slot lib/inprocess and, for every runtime target, its apphost, SQLite and PTY payloads.
     .PARAMETER Archive
     Open Core package archive.
     .PARAMETER Names
@@ -370,11 +368,11 @@ function Assert-QuietGalleryCorePayload {
     Also requires ReadyToRun receipts and images for every target.
     #>
     param([IO.Compression.ZipArchive]$Archive,[Collections.Generic.HashSet[string]]$Names,[object[]]$Targets,[switch]$ReadyToRun)
-    foreach($frameworkDirectory in @('lib/inprocess/','lib/engine/')){
-        foreach($file in @('QuietCli.Engine.dll','QuietCli.Engine.runtimeconfig.json','protocol.json','build-manifest.json')){
-            if(!$Names.Contains($frameworkDirectory+$file)){throw ('GalleryIntegratedEngineMissing: '+$frameworkDirectory+$file)}
-        }
+    foreach($file in @('QuietCli.Engine.dll','QuietCli.Engine.runtimeconfig.json','protocol.json','build-manifest.json')){
+        if(!$Names.Contains('lib/engine/'+$file)){throw ('GalleryIntegratedEngineMissing: lib/engine/'+$file)}
     }
+    # A stale local build of the removed net10.0 engine would otherwise ship beside the supported one.
+    foreach($name in $Names){if($name.StartsWith('lib/inprocess/',[StringComparison]::Ordinal)){throw ('GalleryRemovedEngineSlotPresent: '+$name)}}
     foreach($target in $Targets){
         foreach($file in @('QuietCli.Engine.dll',$target.Apphost,'build-manifest.json')){
             if(!$Names.Contains('lib/engine/'+$target.Rid+'/'+$file)){throw ('GalleryRuntimeMissing: '+$target.Rid+'/'+$file)}

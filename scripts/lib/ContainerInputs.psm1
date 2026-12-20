@@ -60,7 +60,8 @@ function Copy-QuietContainerInputs {
     if($file.Extension -cne '.md' -and $file.Name -cnotin @('global.json','Directory.Build.props','Directory.Packages.props','Quietly.slnx','.gitattributes','.editorconfig','.gitignore','LICENSE')) {continue}
     Copy-Item -LiteralPath $file.FullName -Destination $Destination
   }
-  foreach($file in Get-QuietSourceFiles $WorkspaceRoot) {
+  # Only the files Git lists: an ignored scratch tree is neither walked nor hashed.
+  foreach($file in Get-QuietSourceFiles $WorkspaceRoot -Listed (Get-QuietListedSourcePaths $WorkspaceRoot)) {
     if([IO.Path]::GetExtension($file.Path) -cnotin @('.slnx','.props','.targets') -and [IO.Path]::GetFileName($file.Path) -inotmatch '^NuGet\.Config$') {continue}
     $target=[IO.Path]::Combine($Destination,$file.Path)
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))

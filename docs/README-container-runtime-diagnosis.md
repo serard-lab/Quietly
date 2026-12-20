@@ -200,8 +200,8 @@ Defaults for `-RuntimeRoots` are `/usr/lib/dotnet` and `/usr/share/dotnet`. A ro
 `DOTNET_ROOT` and the image architecture's corresponding variable for that child only. The probe records
 the actual CLR and runtime directory; a variable's value is not proof that the host used it.
 
-`-ExpectedRuntimeMajor` defaults to `10`. The CI images run stable PowerShell 7.7 on CLR 11: pass `11`
-for them, as Invoke-AlpineImageSmoke.ps1 does from the host lock. This parameter states an expectation; it does not install or select a new host.
+`-ExpectedRuntimeMajor` defaults to `11`, the CLR of the stable PowerShell 7.7 that the CI images run.
+Invoke-AlpineImageSmoke.ps1 passes it from the host lock. This parameter states an expectation; it does not install or select a new host.
 `-RunDirectory` can select a new private output directory instead of the shared temporary report root.
 
 A self-contained PowerShell ignores `DOTNET_ROOT`: on the current images, the unchanged default and every

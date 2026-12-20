@@ -1,4 +1,3 @@
-# Objectif : Vérifier le bootstrap sans autoload dans un processus isolé, avec une longue ligne synthétique.
 #requires -Version 7.7
 <#
 .SYNOPSIS

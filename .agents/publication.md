@@ -30,7 +30,7 @@ The shared ModulePackage helper checks the literal sibling manifest, its `RootMo
 
 - It prepares one selected business package after All qualification, and publishes only on a matching module tag pushed to the original repository.
 - It accepts only current-run, current-attempt All evidence for the exact revision; otherwise it qualifies All. Never reuse develop tree evidence.
-- It rebuilds all six RIDs as ReadyToRun for CLR 10 and CLR 11 on Windows x64, verifies the Windows build, and requires those distributions before packaging one public nupkg.
+- It rebuilds all six RIDs as ReadyToRun `net11.0` engines on Windows x64, verifies the Windows build, and requires those distributions before packaging one public nupkg.
 - Package validation retains GUIDs, dependencies and declared build hashes. Core additionally verifies its RID and ReadyToRun payloads.
 - Manual dispatch and generated preview artifacts never publish. PRs, branches and forks never publish a module.
 - Validate the tag, the artifact version, the qualified revision and the hashes. Never gate publication on the current branch HEAD.

@@ -88,7 +88,7 @@ Describe 'Get-QuietReleaseManifestText' {
     It 'changes only the two selected value spans' {
         $text = @'
 @{
-    ModuleVersion = "1.2.3" # version précédente
+    ModuleVersion = "1.2.3" # previous version — kept
     RequiredModules = @(@{ ModuleName='Other'; ModuleVersion='1.2.3' })
     PrivateData = @{
         PSData = @{ Prerelease = "beta2"; ReleaseNotes = 'beta2' }

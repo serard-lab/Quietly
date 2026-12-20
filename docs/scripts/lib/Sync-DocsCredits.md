@@ -17,7 +17,7 @@ attribution being easy to omit or let drift as documentation grows — instead o
 author to remember the paragraph, this script can both audit (default) and repair (`-Apply`) every
 document in one pass. It is the natural second step after `Sync-Credits.ps1`
 (`CREDITS.md`'s own header explicitly says "Every `docs/*.md` file links back to it ... checked and
-written by `scripts/Sync-DocsCredits.ps1`", confirmed in `scripts/Sync-Credits.ps1:106-107`), and is
+written by `scripts/Sync-DocsCredits.ps1`", confirmed in `scripts/lib/Sync-Credits.psm1:112-113`), and is
 almost certainly run in the same CI gate/apply pairing pattern as `Sync-Credits.ps1` (its behavior is
 symmetric: no `-Apply` reports only, `-Apply` writes, `-Apply -WhatIf` previews).
 

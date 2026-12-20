@@ -67,8 +67,8 @@ Reuse that module and its `quiet` alias. Keep modules with overlapping public co
 separate processes; do not mix QuietCli releases or load archived OPumper modules into this session.
 An installed module includes its runtime resources; importing it does not compile C#.
 
-Leave `engine.hosting` at `Auto`: a CLR 10 host selects the integrated `net10.0` build;
-CLR 11+ selects the compatible `net11.0` build. Never load a .NET 11 assembly into CLR 10.
+Leave `engine.hosting` at `Auto`: a CLR 11+ host selects the integrated `net11.0` build;
+an older CLR fails with `ManagedEngineRequiresNet11OrLater`.
 Explicit `Process` hosting requires its matching .NET runtime. After engine use,
 `Get-QuietEngine` identifies the selected host; importing Core alone leaves it lazy.
 

@@ -6,15 +6,15 @@ Source file: [`lib/PowerShellStrictness.psm1`](../../../scripts/lib/PowerShellSt
 
 ## Purpose and usage
 
-Checks that PowerShell sources are strict and require the latest stable PowerShell, and rewrites the ones
-that are not. Entry points: [Test-PowerShellStrictness.ps1](../Test-PowerShellStrictness.md) and
+Checks that PowerShell sources are strict, require the latest stable PowerShell, stop on errors when they are
+entry points and never pass a member name to `ForEach-Object`, and rewrites the ones that are not. Entry points: [Test-PowerShellStrictness.ps1](../Test-PowerShellStrictness.md) and
 [Sync-PowerShellStrictness.ps1](../Sync-PowerShellStrictness.md).
 
 ```powershell
 Import-Module ./scripts/lib/PowerShellStrictness.psm1 -DisableNameChecking -ErrorAction Stop
 $latest=Get-QuietPowerShellLatestVersion -WorkspaceRoot .                       # [version] 7.7.0
 Get-QuietPowerShellSourceVersion -Path scripts/Get-Thing.ps1 -LatestVersion $latest  # version that this source requires
-Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest          # string[] of violations
+Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest -EntryPoint  # string[] of violations
 Get-QuietPowerShellStrictness -WorkspaceRoot . -LatestVersion $latest           # {Path, Violations} per file
 Test-QuietPowerShellStrictness -WorkspaceRoot .                                 # result, or one coded error
 ConvertTo-QuietStrictPowerShellSource -Text $text -LatestVersion $latest        # {Text, Changes}
@@ -25,10 +25,10 @@ Invoke-QuietScriptSyncPowerShellStrictness -WorkspaceRoot . -Apply -WhatIf      
 | --- | --- | --- |
 | `Get-QuietPowerShellLatestVersion` | `StableVersion` of `build/powershell-hosts.lock.json`, as a `[version]` | `PowerShellStrictnessLockMissing`, `PowerShellStrictnessLockInvalid: content\|SchemaVersion\|StableVersion` |
 | `Get-QuietPowerShellSourceVersion` | 7.6.0 for `scripts/Initialize-PowerShellHost.ps1`, `LatestVersion` for any other path | none |
-| `Get-QuietPowerShellSourceStrictness` | the violations of one source text, in a fixed order | none: every input gives a list |
+| `Get-QuietPowerShellSourceStrictness` | the violations of one source text, in a fixed order; `EntryPoint` adds the error preference rule | none: every input gives a list |
 | `Get-QuietPowerShellStrictness` | one `{Path, Violations}` per `.ps1` and `.psm1` file, in ordinal path order | `PowerShellStrictnessRootMissing: <root>` |
 | `Test-QuietPowerShellStrictness` | `{Check, Files, LatestVersion, State}`, `Success` or `NotApplicable` | the above, and `PowerShellStrictnessInvalid: <path>: <violation>; ...` |
-| `ConvertTo-QuietStrictPowerShellSource` | `{Text, Changes}`: the rewritten text and `RequiresVersionAdded\|RequiresVersionRaised`, then `StrictModeAdded\|StrictModeMoved` | none: a text that does not parse comes back unchanged |
+| `ConvertTo-QuietStrictPowerShellSource` | `{Text, Changes}`: the rewritten text and `RequiresVersionAdded\|RequiresVersionRaised`, then `StrictModeAdded\|StrictModeMoved`, then `ErrorActionAdded`, then `MemberForEachReplaced` | none: a text that does not parse comes back unchanged |
 | `Invoke-QuietScriptSyncPowerShellStrictness` | `{Check, Files, Updated, Pending, Excluded, Remaining, State}`, `State` being `Updated`, `Preview` or `UpToDate` | the lock errors, `PowerShellStrictnessExcludeUnknown: <path>; ...`, and `PowerShellStrictnessNonCompliant: <path>; ...` without `Apply` |
 
 Violations of one file:
@@ -42,6 +42,8 @@ Violations of one file:
 | `StrictModeMissing` | no top-level statement is exactly `Set-StrictMode -Version Latest` |
 | `StrictModeLate` | a top-level statement other than a function definition comes before it |
 | `StrictModeOverridden line <n>` | any other `Set-StrictMode` command, at any depth, module-qualified or not |
+| `ErrorActionNotStopped` | an entry point, a `.ps1` file other than a `*.Tests.ps1` one, declares a `param` block but no top-level statement assigns `'Stop'` to `$ErrorActionPreference` |
+| `MemberForEach line <n>` | a `ForEach-Object`, `%` or `foreach` command, at any depth, binds `MemberName`: under `-WhatIf`, `ForEach-Object Name` outputs nothing |
 | `LinkRejected` | a linked file or directory; never followed |
 | `SourceTooLarge` | over `MaxBytes` (8 MiB by default); never read |
 | `EncodingInvalid` | not UTF-8 |
@@ -54,28 +56,39 @@ No module import. The walk starts at the workspace root and skips what Git ignor
 versioned `scripts/lib`, `src/<name>/scripts/lib`, `test/scripts/unit/lib` and
 `test/scripts/integration/lib`. Directory names compare case-sensitively; extensions do not, so
 `X.PS1` is inspected. Sources are decoded as strict UTF-8, a byte order mark accepted, and parsed
-with `System.Management.Automation.Language.Parser`. Nothing is imported or executed. Only
+with `System.Management.Automation.Language.Parser`; each `ForEach-Object` command is bound with
+`StaticParameterBinder`, which runs nothing. Nothing is imported or executed. Only
 `Invoke-QuietScriptSyncPowerShellStrictness` writes, with `Apply`, one `ShouldProcess` call per source,
 keeping its byte order mark and its line breaks.
 
 ## Critical review and tests
 
-- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:142`).
+- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:183`).
   That keeps the check free of processes, but a new ignored directory holding PowerShell files
   shows up as violations until it is added here. It fails closed: it never hides a tracked file.
-- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:107`).
+- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:114`).
   `-Version:Latest` or another case is reported, as the repository rules ask for one spelling.
 - A `#requires` anywhere in the file counts, as PowerShell applies it wherever it appears. The rewrite
   raises it in place; a number in quotes or followed by `;`, which the parser also takes, is left to a
   hand edit and stays in `Remaining`.
 - Statements of the `clean` block are not read: one there could not come first anyway.
+- A `.ps1` file without a `param` block is taken for a part that another source dot-sources, such as a
+  module's `src/*.ps1`: an error preference there would leak into the caller, so the rule skips it. An
+  entry point that sets `'Continue'` after `'Stop'` passes; the check reads the first decision, not the last.
+- The binder cannot type a variable, so `ForEach-Object $name` binds `Process` and passes. The rewrite leaves
+  a member name with arguments, a wildcard or a variable to a hand edit, in `Remaining`.
+- The rewrite cannot type the input either. It calls the public methods of `System.Object` (`ToString`,
+  `GetType`, `GetHashCode`, `Equals`), which every object has, and reads any other name as a property. Its first
+  application read `ForEach-Object ToString` as `{$_.ToString}`, which returns the method instead of calling it,
+  in `scripts/lib/SqliteDocumentation.psm1`; the SqliteDocumentation tests caught it.
 - `PowerShellStrictness.Tests.ps1` covers every code with exact messages, every skipped directory and
   its case variant, a linked directory (a junction on Windows), the `MaxBytes` boundary, invalid UTF-8,
   a byte order mark, the applicability rules, the bootstrap exception, a 200-case property on header
   placement and a 300-case fuzz over hostile text that only documented codes come out. The rewrite has a
   case table (empty text, CRLF, `#!` lines, `param` and `using`, indentation, moved and kept declarations,
-  every requirement form) and a 200-case property: a rewritten source passes the check, keeps its line
-  breaks and does not change on a second pass. The sync tests cover `Apply`, `-WhatIf`, the preview error,
+  every requirement form, the error preference after or with the declaration, every member form) and two
+  200-case properties: a rewritten source, entry point or not, passes the check, keeps its line breaks and does
+  not change on a second pass. The fuzz runs in both modes. The sync tests cover `Apply`, `-WhatIf`, the preview error,
   exclusions, a byte order mark alone or before CRLF text, an empty file and every source it never rewrites.
   The integration tests run both entry points in a child process and prove what they write.
 
@@ -87,7 +100,7 @@ cannot parse.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Requires every PowerShell script and module of a workspace to set strict mode first and to require the latest stable PowerShell.
+Purpose: Requires every PowerShell script and module of a workspace to set strict mode first, to require the latest stable PowerShell, to stop on errors when it is an entry point and never to pass a member name to ForEach-Object.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 

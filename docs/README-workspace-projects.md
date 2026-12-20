@@ -62,7 +62,6 @@ PrivateData = @{
             @{
                 Project = 'engine/QuietCli.Packer.Parser.csproj'
                 Outputs = @{
-                    'net10.0' = 'lib/parser/net10.0'
                     'net11.0' = 'lib/parser/net11.0'
                 }
             }

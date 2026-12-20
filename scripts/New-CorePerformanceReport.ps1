@@ -16,5 +16,6 @@ Core/All requires integration and profiling; Git-only reports those as outside i
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$EvidenceRoot,[string]$OutputDirectory,[string]$Revision,[int]$ExpectedReports=0,[ValidateSet('Core','All','Git','Integration')][string]$Suite='All')
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-CorePerformanceReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewCorePerformanceReport @PSBoundParameters

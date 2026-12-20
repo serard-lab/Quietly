@@ -324,7 +324,7 @@ Describe 'Get-QuietCiResultReuse' {
         $script:impacts[0].Root|Should -BeExactly $TestDrive
         $script:impacts[1].Paths|Should -BeExactly @('src/Git/a.cs')
         $script:impacts[1].Previous['Directory.Packages.props']|Should -BeExactly 'older'
-        @($reuse.Reused|ForEach-Object Subject)|Should -BeExactly @('Core','Git','Vagrant')
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('Core','Git','Vagrant')
         $reuse.Reason|Should -BeExactly 'Reused'
         $reuse.Run.GetType().Name|Should -BeExactly 'String[]'
         $reuse.Run.Count|Should -Be 0
@@ -334,7 +334,7 @@ Describe 'Get-QuietCiResultReuse' {
         $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@('Git','vagrant');ToolingScope='full';TestFiles=@('Core')}
         $saved=& $entry @((& $result 'Git' $old),(& $result 'Vagrant' $old),(& $result 'Core' $old)) $trees
         $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind product -Digest ('d'*32) -Subject @('Git','Vagrant','Core','Docs') -CurrentTree $current
-        @($reuse.Reused|ForEach-Object Subject)|Should -BeExactly @('Vagrant','Core')
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('Vagrant','Core')
         $reuse.Run|Should -BeExactly @('Git','Docs')
         $reuse.Reason|Should -BeExactly 'Reused'
     }
@@ -363,14 +363,14 @@ Describe 'Get-QuietCiResultReuse' {
         $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=$Suites;ToolingScope=$Scope;TestFiles=$Files}
         $saved=& $entry @((& $result 'unit/A.Tests.ps1' $old),(& $result 'unit/B.Tests.ps1' $old)) $trees -Kind script-tests
         $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-tests -Digest ('d'*32) -Subject @('unit/A.Tests.ps1','unit/B.Tests.ps1') -CurrentTree $current
-        [string[]]@($reuse.Reused|ForEach-Object Subject)|Should -BeExactly $Reused
+        [string[]]@($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly $Reused
     }
 
     It 'runs a subject that differs from a reused one only by case' {
         $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@()}
         $saved=& $entry @((& $result 'unit/A.Tests.ps1' $old)) $trees -Kind script-tests
         $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-tests -Digest ('d'*32) -Subject @('unit/A.Tests.ps1','unit/a.Tests.ps1') -CurrentTree $current
-        @($reuse.Reused|ForEach-Object Subject)|Should -BeExactly @('unit/A.Tests.ps1')
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('unit/A.Tests.ps1')
         $reuse.Run|Should -BeExactly @('unit/a.Tests.ps1')
     }
 
@@ -434,8 +434,8 @@ Describe 'New-QuietCiResultEntry' {
         $next.Trees.Count|Should -Be 1
         $next.Trees[0].Revision|Should -BeExactly $now
         $next.Trees[0].Entries|Should -BeExactly $current
-        @($next.Files|ForEach-Object Path)|Should -BeExactly @('Directory.Build.targets','Directory.Packages.props','src/A/A.csproj','test/scripts/psmutant.config.json','Z.props')
-        @($next.Files|ForEach-Object Revision|Sort-Object -Unique)|Should -BeExactly @($now)
+        @($next.Files|ForEach-Object {$_.Path})|Should -BeExactly @('Directory.Build.targets','Directory.Packages.props','src/A/A.csproj','test/scripts/psmutant.config.json','Z.props')
+        @($next.Files|ForEach-Object {$_.Revision}|Sort-Object -Unique)|Should -BeExactly @($now)
         $next.Files[1].Text|Should -BeExactly 'text of Directory.Packages.props'
         Test-QuietCiResultEntry (& $json $next) product ('d'*32)|Should -BeTrue
     }
@@ -443,14 +443,14 @@ Describe 'New-QuietCiResultEntry' {
     It 'carries reused results with their own revision, tree and baselines, and drops what no result refers to' {
         $carried=@($previous.Results[0],$previous.Results[1])
         $next=& $new -Carried $carried
-        @($next.Results|ForEach-Object Subject)|Should -BeExactly @('Core','Git','Vagrant')
+        @($next.Results|ForEach-Object {$_.Subject})|Should -BeExactly @('Core','Git','Vagrant')
         $next.Results[1].Revision|Should -BeExactly $old
         $next.Results[1].RunId|Should -BeExactly '3'
         $next.Results[1].RunAttempt|Should -BeExactly '2'
         $next.Results[1].RunId.GetType().Name|Should -BeExactly 'String'
-        @($next.Trees|ForEach-Object Revision)|Should -BeExactly @($old,$older,$now)
+        @($next.Trees|ForEach-Object {$_.Revision})|Should -BeExactly @($old,$older,$now)
         $next.Trees[0].Entries|Should -BeExactly @((& $line 'p'))
-        @($next.Files|Where-Object Revision -CEQ $old|ForEach-Object Text)|Should -BeExactly @('old text')
+        @($next.Files|Where-Object Revision -CEQ $old|ForEach-Object {$_.Text})|Should -BeExactly @('old text')
         @($next.Files|Where-Object Revision -CEQ $unused).Count|Should -Be 0
         Test-QuietCiResultEntry (& $json $next) product ('d'*32)|Should -BeTrue
     }
@@ -458,10 +458,10 @@ Describe 'New-QuietCiResultEntry' {
     It 'keeps one tree for a carried result of this same commit, with the fresh listing and baselines' {
         $same=& $entry @((& $result 'Git' $now)) @([ordered]@{Revision=$now;Entries=@((& $line 'p'))}) @([ordered]@{Revision=$now;Path='x.props';Text='earlier'})
         $next=& $new -Carried @($same.Results[0]) -Previous $same
-        @($next.Results|ForEach-Object Subject)|Should -BeExactly @('Core','Git')
+        @($next.Results|ForEach-Object {$_.Subject})|Should -BeExactly @('Core','Git')
         $next.Trees.Count|Should -Be 1
         $next.Trees[0].Entries|Should -BeExactly $current
-        @($next.Files|ForEach-Object Path)|Should -Not -Contain 'x.props'
+        @($next.Files|ForEach-Object {$_.Path})|Should -Not -Contain 'x.props'
         Test-QuietCiResultEntry (& $json $next) product ('d'*32)|Should -BeTrue
     }
 
@@ -488,8 +488,8 @@ Describe 'New-QuietCiResultEntry' {
 
     It 'records carried results alone when nothing ran fresh' {
         $next=& $new -Carried @($previous.Results[1]) -Fresh @()
-        @($next.Results|ForEach-Object Subject)|Should -BeExactly @('Vagrant')
-        @($next.Trees|ForEach-Object Revision)|Should -BeExactly @($older)
+        @($next.Results|ForEach-Object {$_.Subject})|Should -BeExactly @('Vagrant')
+        @($next.Trees|ForEach-Object {$_.Revision})|Should -BeExactly @($older)
         $next.Files.Count|Should -Be 0
     }
 
@@ -503,7 +503,7 @@ Describe 'New-QuietCiResultEntry' {
     }
 
     It 'accepts fresh subjects that differ only by case' {
-        @((& $new -Fresh @('Core','core')).Results|ForEach-Object Subject)|Should -BeExactly @('Core','core')
+        @((& $new -Fresh @('Core','core')).Results|ForEach-Object {$_.Subject})|Should -BeExactly @('Core','core')
     }
 
     It 'refuses carried results without a valid earlier entry' {
@@ -603,7 +603,7 @@ Describe 'Read-QuietCiResultReuseReceipts' {
         $null=New-QuietTestFile -Path ([IO.Path]::Combine($root,'a.json')) -Text (& $receipt @{Job='first'})
         $null=New-QuietTestFile -Path ([IO.Path]::Combine($root,'notes.txt')) -Text 'not a receipt'
         $receipts=Read-QuietCiResultReuseReceipts -Directory $root
-        @($receipts|ForEach-Object Job)|Should -BeExactly @('first','second')
+        @($receipts|ForEach-Object {$_.Job})|Should -BeExactly @('first','second')
     }
 
     It 'returns one receipt as an array' {

@@ -13,7 +13,7 @@ Automation that needs a particular resource calls `Ensure-QuietResource` from `s
 
 PowerShell production archives have a separate [availability audit](../docs/scripts/Test-PowerShellReleaseAvailability.md) and [guarded lock updater](../docs/scripts/Update-PowerShellCiLock.md). The reviewed host lock selects GA 7.7.1 for Windows/Linux glibc x64/ARM64; downloaded archives are SHA-256 verified before extraction. Next-version preview execution is opt-in and has no invented hash while unpublished. An existing PowerShell process cannot change its CLR/version in place; prepared executables start fresh sessions without changing profiles or the machine installation.
 
-The image lock selects the same GA 7.7.1 for every Linux image. Microsoft publishes no musl ARM64 archive, so that image builds PowerShell from the GA source archive and the PowerShell-Native tag, both pinned by SHA-512 in the image lock. SDK/OS pins are preserved. Compile-time SMA references use 7.7.0 on net11.0 and compatible servicing 7.6.10 on net10.0.
+The image lock selects the same GA 7.7.1 for every Linux image. Microsoft publishes no musl ARM64 archive, so that image builds PowerShell from the GA source archive and the PowerShell-Native tag, both pinned by SHA-512 in the image lock. SDK/OS pins are preserved. Compile-time SMA references use 7.7.1 on net11.0, the only target framework.
 
 The CI companion catalogue uses the same pinned YAML reader from `scripts/lib/CiCompanions.psm1`.
 It prepares its own parser dependency and loads no product engine. Preview entry points return

@@ -168,7 +168,7 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             $output[0].RunDirectory | Should -Match ('\A' + [regex]::Escape([IO.Path]::Combine($TestDrive, 'reports')) + '[\\/][0-9a-f]{32}\z')
             Test-Path -LiteralPath ([IO.Path]::Combine($output[0].RunDirectory, 'request.json')) | Should -BeTrue
             @((Read-DiagnosisJson ([IO.Path]::Combine($output[0].RunDirectory, 'request.json'))).RuntimeRoots) | Should -BeExactly @('/usr/lib/dotnet', '/usr/share/dotnet')
-            (Read-DiagnosisJson ([IO.Path]::Combine($output[0].RunDirectory, 'request.json'))).ExpectedRuntimeMajor | Should -Be 10
+            (Read-DiagnosisJson ([IO.Path]::Combine($output[0].RunDirectory, 'request.json'))).ExpectedRuntimeMajor | Should -Be 11
         }
 
         It 'defaults to the checkout containing the library' {

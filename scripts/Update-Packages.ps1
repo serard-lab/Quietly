@@ -48,5 +48,6 @@ param(
     [switch]$NoRestore
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Update-Packages.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptUpdatePackages @PSBoundParameters

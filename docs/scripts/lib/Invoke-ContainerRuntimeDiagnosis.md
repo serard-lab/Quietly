@@ -29,7 +29,7 @@ Parameters:
 - `-Image` (string, **mandatory**) — existing local image reference, resolved once to its immutable ID.
 - `-ExpectedRuntimeIdentifier` (string, **mandatory**, `[ValidatePattern('\Alinux-(musl-)?(x64|arm64)\z')]`) — the portable Linux target.
 - `-RuntimeRoots` (string[], optional, default `@('/usr/lib/dotnet','/usr/share/dotnet')`) — explicit Linux .NET roots compared against the image's unchanged default.
-- `-ExpectedRuntimeMajor` (int, optional, `[ValidateRange(10,99)]`, default `10`) — required CLR major for the selected PowerShell host.
+- `-ExpectedRuntimeMajor` (int, optional, `[ValidateRange(10,99)]`, default `11`) — required CLR major for the selected PowerShell host.
 - `-WorkspaceRoot` (string, optional, default `(Split-Path $PSScriptRoot -Parent)`).
 - `-RunDirectory` (string, optional) — new report directory; auto-generated under the shared temp report root when omitted.
 - `-Headless` (switch, optional) — CI-only, no local Windows monitor window.

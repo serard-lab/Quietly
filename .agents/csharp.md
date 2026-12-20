@@ -12,7 +12,7 @@ Every-language rules: [coding](coding.md). SDK, pins and project files: [dotnet]
 | Setting | Value | Where |
 | --- | --- | --- |
 | warnings | errors | `Directory.Build.props` |
-| target frameworks | `net10.0;net11.0` | each engine project |
+| target framework | `net11.0` | each engine project |
 | nullable reference types | enabled | each engine project |
 | XML documentation file | generated | each engine project |
 | package versions | central, no `Version=` in a project | `Directory.Packages.props` |
@@ -37,8 +37,8 @@ Task WaitAsync(CancellationToken token);
 ## PowerShell boundary
 
 - Compile against `System.Management.Automation` without shipping it: the host supplies it at run time.
-- Never load the .NET 11 engine assembly into a .NET 10 PowerShell process. Auto hosting selects the build: see [engine](engine.md).
-- Code that must run on both frameworks compiles for both. A framework-specific API sits behind a conditional block, with a test on each target.
+- Load the .NET 11 engine assembly only into a CLR 11+ PowerShell process. Auto hosting selects the build: see [engine](engine.md).
+- A second target framework needs a build and a test on each target, and puts each framework-specific API behind a conditional block: see [compatibility](compatibility.md).
 
 ## Build and tests
 

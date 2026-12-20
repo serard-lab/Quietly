@@ -42,6 +42,7 @@ Rules applied by `ConvertTo-QuietScriptsTestReport`:
 - `Passed + Failed + Skipped = Total` always holds.
 - A null or malformed result, zero executed tests, or missing requested coverage marks the report `Incomplete`. A property whose getter throws reads as absent: PowerShell returns null for it instead of raising.
 - `Success` requires a complete report, no failure, and, when coverage was requested, the threshold met.
+- `Failures` holds one entry per error record of a failed test, then of a failed block (a `BeforeAll` or `AfterAll` that threw), then of a container. A failed test or block without any record still gets one entry: a `BeforeAll` that throws fails the tests of its block without giving them a record, and only the block holds the error. A record without a message is listed by its text.
 
 ## Dependencies and side effects
 

@@ -28,9 +28,9 @@ effect. Deliver diagnostics with `Out-QuietResult $result -MaxItems 8 -MaxOutput
   accept an older installed release silently; import the selected source module explicitly.
 - **Legacy modules in the process.** Do not mix QuietCli releases or load archived OPumper modules in the
   same process; they share public command names. Start a new process.
-- **Hosting.** Leave `engine.hosting` at `Auto`. A CLR 10 process selects the `net10.0` build;
-  CLR 11+ selects `net11.0`. `Get-QuietEngine` reports the host actually used. Never load the
-  .NET 11 assembly into CLR 10.
+- **Hosting.** Leave `engine.hosting` at `Auto`. A CLR 11+ process selects the `net11.0` build;
+  an older CLR fails with `ManagedEngineRequiresNet11OrLater`, and Git's parser with
+  `GitParserRequiresNet11OrLater`. `Get-QuietEngine` reports the host actually used.
 - **Binaries stale or missing.** Import does not compile C#. Rebuild with the repository's
   `scripts/Build-Workspace.ps1`, then start a fresh PowerShell process.
 

@@ -57,7 +57,7 @@ This smoke opens the shared local monitor and runs the GitHub entry in a real Do
 without pulling/building/publishing an image. It saves guest RID/runtime/PID and cleanup evidence.
 It exercises the focused import suite; it does not qualify hosted Windows/ARM or registry permissions.
 
-Module de tests indépendant du moteur. Dépend du module Core, jamais l’inverse.
+A test module independent of the engine. It depends on the Core module, never the reverse.
 
 ## Production instruction and skill examples
 
@@ -125,19 +125,19 @@ disk-cold caches, aggregate engine-process memory or a retained-memory guarantee
 savings are a separate optimization because they avoid native executions. Keep raw observations
 and host/source identity when comparing runs; temporary reports are not durable archives.
 
-- `fixture/` : producteur/consommateur C# de bytes dont les volumes sont connus indépendamment.
-- `engine-tests/` : assertions C# de cadrage, limites, EOF, interdiction de stocker des objets métier et concurrence SQLite.
+- `fixture/`: a C# byte producer and consumer whose volumes are known independently.
+- `engine-tests/`: C# assertions on framing, limits, EOF, the ban on storing business objects, and SQLite concurrency.
 - The 22 C# cases include bounded protocol paging, independent native drainage, safe telemetry projection, read-only installed resources, incremental text framing and exact aggregate query budgets.
-- Le module PowerShell vérifie les compteurs, Unicode fragmenté, NUL, stdin, 64 Mio de sortie, callbacks imbriqués, erreurs, timeout, annulation, PTY, contextes et formats.
-- Un getter métier qui lève une exception prouve que `-AsObject` ne parcourt pas l’objet pour calculer les mesures.
-- Les six publications Windows/Linux x64 et ARM64 sont contrôlées par leurs en-têtes PE/ELF, paramètres de compilation et manifestes ; ce contrôle statique ne remplace pas l’exécution native dans les jobs ARM.
-- Les deux nupkg PSGallery sont préparés puis extraits dans une arborescence d’installation isolée. Un processus sans profil charge Git et sa dépendance Core depuis ces seuls paquets, démarre le moteur publié et vérifie Git dans un dépôt dédié. Ce contrôle local ne prétend pas télécharger une version déjà publiée sur PSGallery.
-- Le harnais `audit/` fournit des régressions bloquantes ; la provenance rejette les binaires modifiés et les sources périmées. Le packaging est aussi vérifié avec des chemins relatifs puis importé hors des sources.
-- `tools/documentation/` est un outil de maintenance explicite ; il ne s’exécute jamais pendant les tests ou les builds normaux.
+- The PowerShell module checks counters, fragmented Unicode, NUL, stdin, 64 MiB of output, nested callbacks, errors, timeout, cancellation, PTY, contexts and formats.
+- A business getter that throws proves that `-AsObject` does not walk the object to compute the measurements.
+- The six Windows/Linux x64 and ARM64 publications are checked through their PE/ELF headers, compilation settings and manifests; this static check does not replace native execution in the ARM jobs.
+- The two PSGallery nupkg files are prepared, then extracted into an isolated installation tree. A process without a profile loads Git and its Core dependency from those packages alone, starts the published engine and checks Git in a dedicated repository. This local check does not claim to download a version already published on PSGallery.
+- The `audit/` harness provides blocking regressions; provenance rejects modified binaries and stale sources. Packaging is also checked with relative paths, then imported outside the sources.
+- `tools/documentation/` is an explicit maintenance tool; it never runs during tests or normal builds.
 
-Depuis le workspace : `./scripts/Invoke-WorkspaceCi.ps1 -Suite Core`. Le lanceur construit les projets et ouvre la fenêtre de suivi. Les rapports conservés comportent chaque assertion et son résultat. Les tests n’installent aucun outil sur l’hôte et utilisent leur propre base SQLite.
+From the workspace: `./scripts/Invoke-WorkspaceCi.ps1 -Suite Core`. The launcher builds the projects and opens the monitor. The saved reports hold every assertion and its result. The tests install no tool on the host and use their own SQLite database.
 
-Une suite vide, un crash ou un prérequis manquant n’est jamais converti en succès.
+An empty suite, a crash or a missing prerequisite is never turned into a success.
 
 ## Fresh-session Core import cost
 
@@ -269,7 +269,7 @@ Core/All now requires the same fresh-import measurements, ten import diagnostic 
 
 The Core case `ReadyToRun routes each RID and CLR to its precompiled slot or the portable fallback` checks all 64 build-target subsets of the module's CLR/RID routing, malformed and mismatched manifests, two routing mutants, and that the built portable fallback holds no precompiled image. These assertions do not imply that every platform executed locally. How `Build-Workspace.ps1` composes the publications is tested under `test/scripts`; a package with all twelve R2R publications is required by the packaging job of `publish-psgallery.yml` (`New-QuietGalleryPackage.ps1 -RequireReadyToRun`).
 
-GitHub matrix rows build Release ReadyToRun for their tested RID. The Windows x64 packaging runner builds all six RIDs for CLR 10 and 11 and requires them before compression. Probe-GalleryInstall.ps1 independently checks the installed module's actual runtime/build RID against its selected slots. `test/scripts/integration/entrypoints/GalleryPackaging.Tests.ps1` runs this probe on prepared Core and Git packages. The separate manual A/B benchmark remains informational.
+GitHub matrix rows build Release ReadyToRun for their tested RID. The Windows x64 packaging runner builds the net11.0 engine for all six RIDs and requires them before compression. Probe-GalleryInstall.ps1 independently checks the installed module's actual runtime/build RID against its selected slots. `test/scripts/integration/entrypoints/GalleryPackaging.Tests.ps1` runs this probe on prepared Core and Git packages. The separate manual A/B benchmark remains informational.
 ## Automation requirements as code
 
 The automation contracts (container runtime discovery, ShouldProcess classification, workflow documentation, the check registry, resource restoration and the commit pipeline) test `./scripts`, not Core: their Pester tests live under [test/scripts](../../../../test/scripts). See [the commit-suite review](../../../../docs/testing/commit-workspace.md).

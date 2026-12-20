@@ -14,7 +14,7 @@ Describe 'Common library interface' {
         $expected = @(
             'Assert-QuietPtyPublications', 'Assert-QuietRuntimePublication', 'ConvertFrom-QuietEnvLiteral'
             'ConvertTo-CiArgument', 'ConvertTo-QuietByteCount', 'Get-QuietBinaryInputs'
-            'Get-QuietElfHeader', 'Get-QuietEnvValue', 'Get-QuietManifestDigest'
+            'Get-QuietElfHeader', 'Get-QuietEnvValue', 'Get-QuietListedSourcePaths', 'Get-QuietManifestDigest'
             'Get-QuietPeMachine', 'Get-QuietReportRoot', 'Get-QuietRuntimeTargets'
             'Get-QuietSourceFiles', 'Get-QuietWorkspaceBuildProjects', 'Get-QuietWorkspaceBuildSelection'
             'Get-QuietWorkspaceDotNetHost', 'Get-QuietWorkspaceIdentity', 'Get-QuietWorkspacePackages'
@@ -316,7 +316,7 @@ Describe 'Wait-WorkspaceWorker' {
             $output = @(& $commonModule { param($parameters, $verbose) if ($verbose) { $VerbosePreference = 'Continue' }; Wait-WorkspaceWorker @parameters 4>&1 } $parameters ([bool]$Verbose))
             [pscustomobject]@{
                 Summary = @($output | Where-Object { $_ -isnot [Management.Automation.VerboseRecord] })[0]
-                Verbose = @($output | Where-Object { $_ -is [Management.Automation.VerboseRecord] } | ForEach-Object Message)
+                Verbose = @($output | Where-Object { $_ -is [Management.Automation.VerboseRecord] } | ForEach-Object {$_.Message})
                 Hosted = @($hosted); Polls = $polls.Count; Starts = @($starts); Seconds = $clock.Elapsed.TotalSeconds
             }
         }
@@ -334,7 +334,7 @@ Describe 'Wait-WorkspaceWorker' {
         $state.Passed | Should -Be 0
         $state.Failed | Should -Be 1
         $state.Project | Should -BeExactly 'Quietly.Tests'
-        $state.Task | Should -BeExactly 'Tests compagnons'
+        $state.Task | Should -BeExactly 'Companion tests'
         $state.Workspace | Should -BeExactly $run
         $state.ProjectDirectory | Should -BeExactly $run
         $state.Platform | Should -BeExactly ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
@@ -346,7 +346,7 @@ Describe 'Wait-WorkspaceWorker' {
         $state.PSObject.Properties.Name | Should -Not -Contain 'Cleanup'
         (& $read $run 'status.json').State | Should -BeExactly 'Crash'
         $outcome.Summary.State.State | Should -BeExactly 'Crash'
-        $outcome.Hosted | Should -Be @('Summary: {"Project":"Quietly.Tests","Task":"Tests compagnons","State":"Crash","Passed":0,"Failed":1,"Error":"See worker.stderr.log; owned native processes may need explicit cleanup."}')
+        $outcome.Hosted | Should -Be @('Summary: {"Project":"Quietly.Tests","Task":"Companion tests","State":"Crash","Passed":0,"Failed":1,"Error":"See worker.stderr.log; owned native processes may need explicit cleanup."}')
         $outcome.Polls | Should -Be 0 -Because 'a worker that already exited is not polled'
     }
 
@@ -358,7 +358,7 @@ Describe 'Wait-WorkspaceWorker' {
         $state = (& $read $run 'status.json')
         $state.State | Should -BeExactly 'Crash'
         $state.Project | Should -BeExactly 'Custom' -Because 'a recorded identity is kept'
-        $state.Task | Should -BeExactly 'Tests compagnons' -Because 'an empty identity field is filled'
+        $state.Task | Should -BeExactly 'Companion tests' -Because 'an empty identity field is filled'
         $state.Workspace | Should -BeExactly $run
         $state.Passed | Should -Be 2
         $state.Failed | Should -Be 2 -Because 'the crash counts as one more failure'
@@ -541,7 +541,7 @@ Describe 'Wait-WorkspaceWorker' {
         for ($i = 0; $i -lt 400 -and ![IO.File]::Exists($childFile); $i++) { Start-Sleep -Milliseconds 50 }
         $outcome = & $supervise $worker $run @{ Monitor = $monitor } -Monitors $restarted
         $outcome.Starts.Count | Should -Be 3
-        @($outcome.Starts | ForEach-Object RedirectStandardError) | Should -Be @(1..3 | ForEach-Object { [IO.Path]::Combine($run, "monitor-restart-$_.stderr.log") })
+        @($outcome.Starts | ForEach-Object {$_.RedirectStandardError}) | Should -Be @(1..3 | ForEach-Object { [IO.Path]::Combine($run, "monitor-restart-$_.stderr.log") })
         $worker.HasExited | Should -BeTrue
         $outcome.Seconds | Should -BeLessThan 15 -Because 'the worker is stopped, not awaited'
         Get-Process -Id ([int][IO.File]::ReadAllText($childFile)) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'its children are stopped too'

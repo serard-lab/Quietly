@@ -141,6 +141,8 @@ function Invoke-QuietScriptInvokeScriptsTests {
     $state=[string]$summary.State.State
     $reportPath=[IO.Path]::Combine($RunDirectory,'report.json')
     $report=if([IO.File]::Exists($reportPath)){Get-Content -LiteralPath $reportPath -Raw -Encoding utf8|ConvertFrom-Json}
+    # The supervisor forwards only the last lines of a burst of worker output, so the launcher lists the failures itself.
+    Write-QuietScriptsTestFailureSummary -Report $report -FailuresLog ([IO.Path]::Combine($RunDirectory,'failures.log'))
     # A synthesized terminal summary may carry no counters: strict mode refuses a read of an absent member.
     $counts=$summary.State
     [pscustomobject][ordered]@{
@@ -275,6 +277,9 @@ function Invoke-QuietScriptsTestsInContainer {
     # A guest without report has no counts to print, only why.
     $why=if($guest.Error){' ('+$guest.Error+')'}
     Write-Host $(if($null -eq ${report}?.Passed){'Container: {0}{1}' -f $state,$why}else{'Container: {0}, {1} passed, {2} failed, {3} skipped{4}' -f $state,$report.Passed,$report.Failed,$report.Skipped,$why})
+    # The guest named its failures.log by its guest path; the copied run directory holds it on this host.
+    $failuresLog=[IO.Path]::Combine($guest.RunDirectory,'guest','failures.log')
+    if([IO.File]::Exists($failuresLog)){Write-Host ('Container failure details: '+$failuresLog)}
     $hostRun=$null
     $selection=Get-QuietScriptsTestSkippedSelection -ReportPath ([IO.Path]::Combine($guest.RunDirectory,'guest','report.json'))
     if((Test-QuietScriptsTestsWindowsHost) -and $selection.FullNameFilter.Count){
@@ -512,6 +517,39 @@ function Write-QuietScriptsTestFailures {
         [IO.File]::WriteAllText($path,(($details -join "`n")+"`n"),[Text.UTF8Encoding]::new($false))
         Write-Host ("Failure details: {0}" -f $path)
     }
+}
+
+function Write-QuietScriptsTestFailureSummary {
+    <#
+    .SYNOPSIS
+    Prints the failures of a saved report, at most Limit of them with the first line of each message, then where failures.log is.
+    .DESCRIPTION
+    The supervisor forwards only the last lines of a burst of worker output, so the list the worker printed can reach
+    the console cut to its last failure. The launcher prints this bounded list from report.json once its worker has
+    ended; failures.log keeps every failure with its whole message and stack trace.
+    .PARAMETER Report
+    report.json read back, or $null when the worker saved none.
+    .PARAMETER FailuresLog
+    Path of the run's failures.log.
+    .PARAMETER Limit
+    Most failures printed.
+    #>
+    param($Report,[Parameter(Mandatory)][string]$FailuresLog,[ValidateRange(1,1000)][int]$Limit=20)
+    # A report read back names only the fields its worker wrote: strict mode refuses an absent member.
+    $field={param($Value,[string]$Name)
+        if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $failures=@(& $field $Report 'Failures'|Where-Object {$null -ne $_})
+    if(!$failures.Count){return}
+    Write-Host ('Failures ({0}):' -f $failures.Count)
+    foreach($failure in ($failures|Select-Object -First $Limit)){
+        $file=[string](& $field $failure 'File')
+        Write-Host ('[FAILED] {0}{1}' -f (& $field $failure 'Name'),$(if(![string]::IsNullOrWhiteSpace($file)){' ('+[IO.Path]::GetFileName($file)+')'}))
+        $message=(([string](& $field $failure 'Message')) -split '\r?\n',2)[0].Trim()
+        if($message.Length -gt 200){$message=$message.Substring(0,200)+'…'}
+        if($message){Write-Host ('  '+$message)}
+    }
+    if($failures.Count -gt $Limit){Write-Host ('… and {0} more' -f ($failures.Count-$Limit))}
+    Write-Host ('Failure details: '+$FailuresLog)
 }
 
 function Invoke-QuietScriptsParallelTestWorker {

@@ -19,7 +19,7 @@ From the QuietCli repository, supply the native tool's reviewed license referenc
 ./scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md
 ~~~
 
-The script creates `companion/packer` from updated `develop`. Add `-WithCSharp` for a parser project targeting .NET 10 and 11. Use `-GitBranch packer-parser` to select a name or `-NoGitBranch` when already on a companion branch. The initial suite checks module loading and the package starts with publication disabled. See the [generator reference](scripts/New-QuietCompanion.md).
+The script creates `companion/packer` from updated `develop`. Add `-WithCSharp` for a parser project targeting .NET 11. Use `-GitBranch packer-parser` to select a name or `-NoGitBranch` when already on a companion branch. The initial suite checks module loading and the package starts with publication disabled. See the [generator reference](scripts/New-QuietCompanion.md).
 
 ## 1. Define the business boundary
 

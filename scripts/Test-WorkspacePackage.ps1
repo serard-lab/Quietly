@@ -24,5 +24,6 @@ Maximum uncompressed distribution size.
     [ValidateRange(1,4294967296)][long]$MaxTotalBytes=536870912
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Test-WorkspacePackage.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptTestWorkspacePackage @PSBoundParameters

@@ -5,7 +5,7 @@
  PrivateData=@{QuietCli=@{SolutionGroup='Core';TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()};BuildProjects=@(
   @{Project='fixture/QuietCli.Fixture.csproj';Outputs=@{'net11.0'='lib/fixture'}}
   @{Project='engine-tests/QuietCli.Engine.Tests.csproj';Outputs=@{'net11.0'='lib/engine-tests'}}
-  @{Project='recall-tools/QuietCli.Recall.Tools.csproj';Outputs=@{'net10.0'='lib/recall-tools/net10.0';'net11.0'='lib/recall-tools/net11.0'}}
+  @{Project='recall-tools/QuietCli.Recall.Tools.csproj';Outputs=@{'net11.0'='lib/recall-tools/net11.0'}}
  );TestExecution=@{
   SchemaVersion=1
   DefaultMode='Ordered'

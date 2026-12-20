@@ -15,6 +15,7 @@ running any step; -Confirm asks once before the bootstrap begins.
 param()
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 if (!$PSCmdlet.ShouldProcess('Windows development workstation', 'Run the complete QuietCli bootstrap')) { return }
 if(-not(test-path c:\code)) { mkdir c:\code }
 winget install --id Redhat.Podman-Desktop

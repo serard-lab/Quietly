@@ -6,7 +6,7 @@ function ConvertTo-QuietTfm {
     .SYNOPSIS
     Parses a NuGet or MSBuild target framework moniker into a family, a version and an optional platform.
     .PARAMETER Moniker
-    Short (net10.0, netstandard2.0, net472) or long (.NETCoreApp3.1, .NETStandard2.0) framework name.
+    Short (net11.0, netstandard2.0, net472) or long (.NETCoreApp3.1, .NETStandard2.0) framework name.
     #>
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Moniker)
     $value = $Moniker.Trim().ToLowerInvariant()
@@ -35,7 +35,7 @@ function Test-QuietTfmCompatible {
     .PARAMETER Package
     Framework of the package asset folder or dependency group (for example net11.0).
     .PARAMETER Target
-    Framework the consuming project builds for (for example net10.0).
+    Framework the consuming project builds for (for example net11.0).
     #>
     param([Parameter(Mandatory)][string]$Package, [Parameter(Mandatory)][string]$Target)
     $packageTfm = ConvertTo-QuietTfm $Package

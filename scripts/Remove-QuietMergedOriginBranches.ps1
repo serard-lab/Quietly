@@ -21,5 +21,6 @@ param(
 )
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Remove-QuietMergedOriginBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptRemoveQuietMergedOriginBranches @PSBoundParameters

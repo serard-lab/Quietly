@@ -109,7 +109,7 @@ function Get-QuietScriptsImpact {
             $comparison=Compare-QuietScriptMutationConfig -Previous $PreviousMutationConfig -Current $config
             if($comparison){
                 $catalogueTargets=$comparison.ChangedNames
-                $catalogueTests=@($targets | Where-Object {$_.Name -cin $catalogueTargets} | ForEach-Object UnitTestFiles)
+                $catalogueTests=@($targets | Where-Object {$_.Name -cin $catalogueTargets} | ForEach-Object {$_.UnitTestFiles})
                 continue
             }
         }

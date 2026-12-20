@@ -13,7 +13,7 @@ A companion teaches Core one native tool. Structure and build: [workspace](works
 src/<Group>/src/<Module>/<Module>.psm1     registers the handlers at import
 src/<Group>/src/<Module>/src/*.ps1         parsers and executors, dot-sourced by the module
 src/<Group>/src/<Module>/metadata/*.json   inert catalogues and contracts (Git)
-src/<Group>/src/<Module>/engine/           optional C# parser, built for net10.0 and net11.0 (Git)
+src/<Group>/src/<Module>/engine/           optional C# parser, built for net11.0 (Git)
 src/<Group>/src/<Module>/ci/               CI image arguments of the companion
 src/<Group>/test/<Tests module>/           every fixture and assertion
 ```

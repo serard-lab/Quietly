@@ -32,5 +32,6 @@ param(
     [ValidateNotNullOrEmpty()][string]$Pattern = 'ab-*.json'
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Show-ColdStartMatrixReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptShowColdStartMatrixReport @PSBoundParameters

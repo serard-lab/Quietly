@@ -51,9 +51,9 @@ function Invoke-QuietRealStatusIntegration {
         if($repo.GitModuleLoaded -or $repo.RegisteredHandlers -ne 0 -or $repo.Samples.Count -ne 4){throw 'RealStatusEvidenceIncomplete'}
         $warm=@($repo.Samples|Where-Object Kind -EQ WarmEngine)
         $repo|Add-Member WarmStatistics @{
-            InvocationMs=(Get-QuietImportStatistics @($warm|ForEach-Object InvocationMs))
-            ReferenceMs=(Get-QuietImportStatistics @($warm|ForEach-Object ReferenceMs))
-            CallbackMs=(Get-QuietImportStatistics @($warm|ForEach-Object CallbackMs))
+            InvocationMs=(Get-QuietImportStatistics @($warm|ForEach-Object {$_.InvocationMs}))
+            ReferenceMs=(Get-QuietImportStatistics @($warm|ForEach-Object {$_.ReferenceMs}))
+            CallbackMs=(Get-QuietImportStatistics @($warm|ForEach-Object {$_.CallbackMs}))
         }
         $repositories.Add($repo);$passed++
         Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'real-status.partial.json')) @{Diagnostics=$diagnostics.ToArray();Repositories=$repositories.ToArray();Validation=$validation}

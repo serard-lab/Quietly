@@ -10,12 +10,18 @@ BeforeAll {
     $script:root=Get-QuietTestWorkspaceRoot
     $script:targets=@(Get-QuietRuntimeTargets $script:root)
     [xml]$project=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','src','Quietly','engine','QuietCli.Engine.csproj'))
-    $script:runtimePins=@($project.SelectNodes('//RuntimeFrameworkVersion')|Where-Object {$_.GetAttribute('Condition') -match 'net11\.0'}|ForEach-Object InnerText)
+    $script:frameworks=@($project.SelectNodes('//TargetFramework|//TargetFrameworks')|ForEach-Object {$_.InnerText})
+    # One target framework, so one unconditional pin.
+    $script:runtimePins=@($project.SelectNodes('//RuntimeFrameworkVersion')|Where-Object {!$_.GetAttribute('Condition')}|ForEach-Object {$_.InnerText})
 }
 
 Describe 'Embedded engine distributions' {
     It 'declares exactly the six release targets' {
         @($script:targets.Rid|Sort-Object)|Should -Be @('linux-arm64','linux-musl-arm64','linux-musl-x64','linux-x64','win-arm64','win-x64')
+    }
+
+    It 'builds the engine for net11.0 only' {
+        $script:frameworks|Should -Be @('net11.0')
     }
 
     It 'publishes <Rid> with a matching receipt, architecture and runtime pin' -ForEach @(

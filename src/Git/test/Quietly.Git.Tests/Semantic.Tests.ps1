@@ -1,5 +1,8 @@
 #requires -Version 7.7
-# Objectif : Vérifier les handlers sémantiques et les cas de régression dans le seul module compagnon.
+<#
+.SYNOPSIS
+Checks the semantic handlers and their regression cases in the companion module alone.
+#>
 function Assert-QuietGitSuccess {
     <#
 .SYNOPSIS

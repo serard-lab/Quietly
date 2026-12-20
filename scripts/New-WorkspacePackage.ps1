@@ -7,7 +7,7 @@ QuietCli2 root.
 .PARAMETER OutputDirectory
 New artifact directory.
 .PARAMETER RequireReadyToRun
-Rejects packages unless both CLR builds are verified ReadyToRun for all six release RIDs.
+Rejects packages unless the net11.0 engine is verified ReadyToRun for all six release RIDs.
 .PARAMETER Module
 Optional exact source project names to package; omitted packages are not archived.
 #>
@@ -32,11 +32,8 @@ foreach($rid in @(if($selected -ccontains 'Quietly'){(Get-QuietRuntimeTargets $W
     $build=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/engine/'+$rid)
     if($build.RuntimeIdentifier -cne $rid){throw ('EngineDistributionMissing: '+$rid)}
     if($RequireReadyToRun){
-        foreach($slot in @('engine','inprocess')){
-            $portable=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/'+$slot)
-            $compiled=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/'+$slot+'/'+$rid)
-            if($rid -cnotin @($portable.ReadyToRunTargets) -or !$compiled.ReadyToRun -or $compiled.RuntimeIdentifier -cne $rid -or $compiled.Configuration -cne 'Release'){throw ('ReadyToRunDistributionMissing: '+$slot+'/'+$rid)}
-        }
+        $portable=Test-QuietBuildManifest $WorkspaceRoot 'src/Core/src/Quietly/lib/engine'
+        if($rid -cnotin @($portable.ReadyToRunTargets) -or !$build.ReadyToRun -or $build.Configuration -cne 'Release'){throw ('ReadyToRunDistributionMissing: engine/'+$rid)}
     }
 }
 if(Test-Path -LiteralPath $OutputDirectory){throw 'PackageOutputAlreadyExists'}

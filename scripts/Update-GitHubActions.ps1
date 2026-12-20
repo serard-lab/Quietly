@@ -48,5 +48,6 @@ param(
     [switch]$RefreshWorkflowReceipts
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Update-GitHubActions.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptUpdateGitHubActions @PSBoundParameters

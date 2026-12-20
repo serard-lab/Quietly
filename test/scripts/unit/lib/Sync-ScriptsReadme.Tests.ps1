@@ -16,7 +16,7 @@ BeforeAll {
         if (!$Raw) { $null = Invoke-QuietScriptSyncScriptsReadme @paths -Apply -Confirm:$false }
         $paths
     }
-    $script:operations = { param($Output) @($Output | Where-Object { $_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation*' } | ForEach-Object Message) }
+    $script:operations = { param($Output) @($Output | Where-Object { $_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation*' } | ForEach-Object {$_.Message}) }
     $newPaths = {
         $fixture = [IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N'))
         @{ ScriptsPath = [IO.Path]::Combine($fixture,'scripts'); DocsPath = [IO.Path]::Combine($fixture,'docs','scripts') }

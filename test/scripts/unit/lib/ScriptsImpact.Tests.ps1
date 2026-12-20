@@ -157,7 +157,7 @@ Describe 'Get-QuietScriptsImpact' {
         $impact.AllTargets|Should -BeTrue
         $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1'
         $impact.MutationTargets -join ','|Should -BeExactly 'A,C'
-        @($impact.Reasons|Where-Object Selection -CEQ 'script-mutation'|ForEach-Object Reason|Sort-Object -Unique)|Should -Be @($Path+': MutationEngineChanged')
+        @($impact.Reasons|Where-Object Selection -CEQ 'script-mutation'|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @($Path+': MutationEngineChanged')
     }
 
     It 'selects only the added or edited modules of the configuration and their tests (<Action>)' -ForEach @(
@@ -209,7 +209,7 @@ Describe 'Get-QuietScriptsImpact' {
         $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path) -PreviousMutationConfig (& $Baseline)
         $impact.AllTests | Should -BeTrue
         $impact.AllTargets | Should -BeTrue
-        @($impact.Reasons|ForEach-Object Reason|Sort-Object -Unique)|Should -Be @("${path}: SharedTestInput")
+        @($impact.Reasons|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @("${path}: SharedTestInput")
     }
 
     It 'compares a baseline that has no equivalents and no _minutes section' {
@@ -276,7 +276,7 @@ Describe 'Get-QuietScriptsImpact' {
         $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/data.json',$Later)
         $impact.TestFiles|Should -Be $allTests
         $impact.MutationTargets -join ','|Should -BeExactly 'A,C'
-        @($impact.Reasons|ForEach-Object Reason|Sort-Object -Unique)|Should -Be @('scripts/data.json: ScriptData')
+        @($impact.Reasons|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @('scripts/data.json: ScriptData')
     }
 
     It 'reads no reference and matches no input when no script changed' {
@@ -309,7 +309,7 @@ Describe 'Get-QuietScriptsImpact' {
                 foreach($entry in $merged.GetEnumerator()){if($null -ne $entry.Value){$null=New-QuietTestFile ([IO.Path]::Combine([string[]](@($variantRoot)+$entry.Key.Split('/')))) $entry.Value}}
                 $variantRoot
             }
-            $reasonOf={param($Impact,[string]$Name)@($Impact.Reasons|Where-Object Name -CEQ $Name|ForEach-Object Reason) -join '|'}
+            $reasonOf={param($Impact,[string]$Name)@($Impact.Reasons|Where-Object Name -CEQ $Name|ForEach-Object {$_.Reason}) -join '|'}
         }
 
         It 'selects everything as a runner change when a support module names the changed script' {
@@ -688,7 +688,7 @@ Describe 'Get-QuietScriptMutationBatches' {
             $whole=@(Get-QuietScriptMutationBatches -Catalogue $Case.All -Selected $Case.All.Name -Count $Case.Count)
             $minutes=@{};foreach($target in $Case.All){$minutes[$target.Name]=$target.Minutes}
             $batchOfTarget=@{};foreach($batch in $whole){foreach($name in $batch.Targets){$batchOfTarget[$name]=$batch.Name}}
-            if($batchOfTarget.Count -ne $Case.All.Count -or @($whole|ForEach-Object Targets).Count -ne $Case.All.Count){throw 'a target is missing or dealt twice'}
+            if($batchOfTarget.Count -ne $Case.All.Count -or @($whole|ForEach-Object {$_.Targets}).Count -ne $Case.All.Count){throw 'a target is missing or dealt twice'}
             # The target that ends a batch joined it while it was the lightest, so no batch exceeds another by more than its shortest target.
             $loads=@($whole|ForEach-Object {($_.Targets|ForEach-Object {$minutes[$_]}|Measure-Object -Sum).Sum})
             $lightest=if($whole.Count -lt $Case.Count){0}else{($loads|Measure-Object -Minimum).Minimum}

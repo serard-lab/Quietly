@@ -13,7 +13,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 | --- | --- |
 | operating system and architecture | Windows x64 and ARM64; Linux glibc x64 and ARM64; Linux musl x64 and ARM64 |
 | PowerShell | 7.7 or later |
-| CLR | 10 with the `net10.0` build; 11 or later with the `net11.0` build |
+| CLR | 11 or later, with the `net11.0` build |
 | CI images | Debian and Alpine bases |
 
 - The facade selects the actual host RID and verifies the packaged resources for it.

@@ -38,7 +38,7 @@ Invoke-CiProcess starts/owns a child, streams records, reports failure/timeout a
 
 ## Critical review and verdict
 
-`scripts/Ci.Process.psm1:1` is the shared infrastructure leaf. Exact vectors avoid shell evaluation; application resolution avoids accidental aliases/functions. Process, quoting and encoding tests exercise real children and hostile/Unicode arguments. Shared helpers remain synchronous PowerShell orchestration over asynchronous .NET I/O. Higher layers own report files, suite completeness, image identity and publication permissions; process exit success cannot replace those checks.
+`scripts/lib/Ci.Process.psm1:1` is the shared infrastructure leaf. Exact vectors avoid shell evaluation; application resolution avoids accidental aliases/functions. Process, quoting and encoding tests exercise real children and hostile/Unicode arguments. Shared helpers remain synchronous PowerShell orchestration over asynchronous .NET I/O. Higher layers own report files, suite completeness, image identity and publication permissions; process exit success cannot replace those checks.
 
 Tests: `test/scripts/unit/lib/Ci.Process.Tests.ps1` covers argument quoting and process ownership with doubles. `test/scripts/integration/lib/CiProcess.Tests.ps1` starts real child processes. It checks separately decoded UTF-8 stdout and stderr, the failing exit code, stdin kept out of the result, BOM-free UTF-8 stdin bytes and the deadline.
 

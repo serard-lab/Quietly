@@ -1,5 +1,8 @@
 #requires -Version 7.7
-# Objectif : Fournir des attaques de packaging de petite taille et un témoin positif sans code externe.
+<#
+.SYNOPSIS
+Builds small packaging attacks and one positive control without external code.
+#>
 function New-AuditPackageFixture {
     <#
     .SYNOPSIS

@@ -8,8 +8,7 @@ function Resolve-QuietGitParserTarget {
     #>
     param([int]$RuntimeMajor=[Environment]::Version.Major)
     if($RuntimeMajor -ge 11){return 'net11.0'}
-    if($RuntimeMajor -eq 10){return 'net10.0'}
-    throw 'GitParserRequiresNet10OrLater'
+    throw 'GitParserRequiresNet11OrLater'
 }
 function Import-QuietGitParser {
     <#

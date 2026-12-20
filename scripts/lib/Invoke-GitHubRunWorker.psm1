@@ -59,7 +59,7 @@ function Watch-QuietGitHubRun {
     #>
     param([long]$RunId,[string]$Repository,[string]$WorkspaceRoot,[string]$RunDirectory,[ValidateRange(1,600000)][int]$PollMilliseconds=10000,[ValidateRange(0,1440)][int]$Minutes=58)
     $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
-    $state=@{Project='Quietly + Quietly.Git';Task='CI GitHub images et tests';Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform='GitHub';State='Running';ProcessId=$PID;Passed=$null;Failed=$null;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Case='Waiting for remote job metadata; test counters unknown';Error=$null;RunId=$RunId;Runs=@()}
+    $state=@{Project='Quietly + Quietly.Git';Task='GitHub CI images and tests';Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform='GitHub';State='Running';ProcessId=$PID;Passed=$null;Failed=$null;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Case='Waiting for remote job metadata; test counters unknown';Error=$null;RunId=$RunId;Runs=@()}
     try{
         $deadline=[DateTimeOffset]::UtcNow.AddMinutes($Minutes)
         do{

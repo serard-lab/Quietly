@@ -7,5 +7,6 @@ Enables Windows hibernation.
 param()
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Enable-WindowsHibernation.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptEnableWindowsHibernation @PSBoundParameters

@@ -68,7 +68,7 @@ The manual path uses New-QuietPreviewTag.ps1 with Version and exactly one Module
 
 Namespaced tag pushes request publication through release-tags.yml: validate the selected manifest, qualify All with profiling, prepare verified packages and publish those bytes on PowerShell Gallery. After the complete selected Gallery publication succeeds, a separate job creates one GitHub Release per module tag with the identical nupkg, package-set.json and successful publication.json. Preview versions become GitHub prereleases. Releases do not change the repository-wide latest pointer. Legacy local timestamp/exact-manifest tag modes without Version still never push, and a published identity is never overwritten.
 
-Core and Git versions advance independently. For separately created tags, publish the compatible Core version and confirm that PSGallery has indexed it before publishing Git. Git package validation checks the net10.0 and net11.0 parser outputs, the declared Core dependency, and isolated installation with a Git handler. See [the Git command reference](README-git-command-reference.md) for the command and version coverage boundaries.
+Core and Git versions advance independently. For separately created tags, publish the compatible Core version and confirm that PSGallery has indexed it before publishing Git. Git package validation checks the net11.0 parser output, the declared Core dependency, and isolated installation with a Git handler. See [the Git command reference](README-git-command-reference.md) for the command and version coverage boundaries.
 
 ## Create a local timestamped Git tag
 
@@ -122,7 +122,7 @@ releases for consumption and feedback, rather than disposable publication-test o
 `preview-psgallery.yml` is manual on `develop` in the original repository and always passes `publish=false`.
 It calls `publish-psgallery.yml`, which uses `ci.yml` with `suite=All` and matrix profiling. Only the exact
 qualified revision may be packaged. GitHub CI excludes native TTY/PTY qualification; receipts record that scope
-explicitly. Local TTY campaigns remain available. The Windows x64 packaging job rebuilds and verifies the six embedded Core RIDs in Release ReadyToRun for CLR 10 and CLR 11. Each selected module yields its own nupkg. Git packages retain their own parser outputs and a declared Core dependency.
+explicitly. Local TTY campaigns remain available. The Windows x64 packaging job rebuilds and verifies the six embedded Core RIDs as Release ReadyToRun net11.0 engines. Each selected module yields its own nupkg. Git packages retain their own parser outputs and a declared Core dependency.
 
 The packaging job uploads a run/version/attempt-specific artifact without a Gallery key. A generated preview
 contains a Core nupkg. An exact-version dispatch prepares the selected module. The tag-driven workflow can also

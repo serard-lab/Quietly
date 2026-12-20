@@ -108,7 +108,7 @@ Describe 'New-QuietGalleryPackage.ps1 -Module Git' {
 
 Describe 'New-QuietGalleryPackage.ps1 -Module Core' {
     BeforeAll {
-        $script:releaseVersion=& ([IO.Path]::Combine($script:scripts,'Get-ModulePackageName.ps1')) -Path ([IO.Path]::Combine($script:root,'src','Core','src','Quietly','Quietly.psm1')) -AsObject -RequireManifest|ForEach-Object Version
+        $script:releaseVersion=& ([IO.Path]::Combine($script:scripts,'Get-ModulePackageName.ps1')) -Path ([IO.Path]::Combine($script:root,'src','Core','src','Quietly','Quietly.psm1')) -AsObject -RequireManifest|ForEach-Object {$_.Version}
         $script:releaseTemplate=[IO.Path]::Combine($TestDrive,'release-template')
         $script:released=& ([IO.Path]::Combine($script:scripts,'New-QuietGalleryPackage.ps1')) -WorkspaceRoot $script:root -OutputDirectory $script:releaseTemplate -Version $script:releaseVersion -Confirm:$false
     }

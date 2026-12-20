@@ -134,6 +134,68 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
         ($result -join '|')|Should -BeExactly ($Expected -join '|')
     }
 
+    It 'accepts an entry point that <Case>' -ForEach @(
+        @{Case='stops on errors after the declaration';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1"}
+        @{Case='stops on errors in double quotes';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference=`"Stop`""}
+        @{Case='stops on errors with spaces and in lowercase';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$erroractionpreference = 'stop'"}
+        @{Case='stops on errors with the ActionPreference value';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference=[Management.Automation.ActionPreference]::Stop"}
+        @{Case='stops on errors with the full ActionPreference name';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference=[System.Management.Automation.ActionPreference]::Stop"}
+        @{Case='stops on errors after a guard';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nif(`$x){return}`n`$ErrorActionPreference='Stop'"}
+        @{Case='stops on errors in its begin block';Text="#requires -Version 7.7`nparam()`nbegin{Set-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'}`nend{`$a=1}"}
+        @{Case='has no param block, as a dot-sourced part';Text=$strict}
+    ) {
+        $result=Get-QuietPowerShellSourceStrictness -Text $Text -LatestVersion $latest -EntryPoint
+        ($result -is [string[]])|Should -BeTrue
+        $result.Count|Should -Be 0
+    }
+
+    It 'reports an entry point that <Case>' -ForEach @(
+        @{Case='never sets the error preference';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1"}
+        @{Case='continues on errors';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Continue'"}
+        @{Case='stops on errors in a function only';Text="#requires -Version 7.7`nparam()`nfunction Get-A { `$ErrorActionPreference='Stop' }`nSet-StrictMode -Version Latest"}
+        @{Case='stops on errors in a condition only';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nif(`$x){`$ErrorActionPreference='Stop'}"}
+        @{Case='stops on errors in another scope';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$global:ErrorActionPreference='Stop'"}
+        @{Case='stops on errors with a computed value';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'+''"}
+    ) {
+        $result=Get-QuietPowerShellSourceStrictness -Text $Text -LatestVersion $latest -EntryPoint
+        ($result -join '|')|Should -BeExactly 'ErrorActionNotStopped'
+        (Get-QuietPowerShellSourceStrictness -Text $Text -LatestVersion $latest).Count|Should -Be 0 -Because 'a module or a Pester file is no entry point'
+    }
+
+    It 'reports a member name passed to ForEach-Object through <Case>' -ForEach @(
+        @{Case='ForEach-Object';Command='$x|ForEach-Object Name'}
+        @{Case='the % alias';Command='$x|% Name'}
+        @{Case='the foreach alias';Command='$x|foreach Name'}
+        @{Case='the module-qualified name';Command='$x|Microsoft.PowerShell.Core\ForEach-Object Name'}
+        @{Case='an explicit -MemberName';Command='$x|ForEach-Object -MemberName Name'}
+        @{Case='a shortened parameter with a colon';Command='$x|ForEach-Object -M:Name'}
+        @{Case='a quoted name';Command="`$x|ForEach-Object 'Some Name'"}
+        @{Case='a method with arguments';Command='$x|ForEach-Object Substring 0 3'}
+        @{Case='a wildcard';Command='$x|ForEach-Object Na*'}
+        @{Case='a name in a variable';Command='$x|ForEach-Object -MemberName $name'}
+    ) {
+        $result=Get-QuietPowerShellSourceStrictness -Text ($strict+$Command) -LatestVersion $latest
+        ($result -join '|')|Should -BeExactly 'MemberForEach line 5'
+    }
+
+    It 'accepts a script block passed to ForEach-Object through <Case>' -ForEach @(
+        @{Case='a positional block';Command='$x|ForEach-Object {$_.Name}'}
+        @{Case='the % alias';Command='$x|% {$_}'}
+        @{Case='-Process';Command='$x|ForEach-Object -Process {$_}'}
+        @{Case='-Begin, -Process and -End';Command='$x|ForEach-Object -Begin {1} -Process {$_} -End {2}'}
+        @{Case='remaining scripts';Command='$x|ForEach-Object {1} {2} {3}'}
+        @{Case='-Parallel';Command='$x|ForEach-Object -Parallel {$_} -ThrottleLimit 2'}
+        @{Case='a block in a variable';Command='$x|ForEach-Object $block'}
+        @{Case='a foreach statement';Command='foreach($item in $x){$item.Name}'}
+    ) {
+        (Get-QuietPowerShellSourceStrictness -Text ($strict+$Command) -LatestVersion $latest).Count|Should -Be 0
+    }
+
+    It 'reports every member ForEach-Object at any depth, in source order, after the error preference' {
+        $text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nfunction Get-A {`n    `$x|% A|% {`$_}`n}`n`$y|ForEach-Object B`nSet-StrictMode -Off"
+        ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest -EntryPoint) -join '|')|Should -BeExactly 'StrictModeOverridden line 8|ErrorActionNotStopped|MemberForEach line 5|MemberForEach line 7'
+    }
+
     It 'never executes the inspected source' {
         $marker=[IO.Path]::Combine($TestDrive,'executed-'+[guid]::NewGuid().ToString('N'))
         $null=Get-QuietPowerShellSourceStrictness -Text ($strict+"[IO.File]::WriteAllText('$marker','x')") -LatestVersion $latest
@@ -158,17 +220,20 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
     }
 
     It 'returns only documented violations for hostile text' {
-        $pieces=@('#requires -Version 7.7',"`n#requires -Version 9.9`n",'#requires','Set-StrictMode',' -Version',' Latest',' -Off','{','}','(',')',"'",'"',"`n",' ','function F','<#','#>','$x','=','1','é',[string][char]0,'|',';','@(','begin','end','&','\')
-        $grammar='\A(?:SyntaxInvalid|RequiresVersionMissing|RequiresVersionOutdated \d+(?:\.\d+){1,3} < \d+\.\d+|RequiresVersionAhead \d+(?:\.\d+){1,3} > 7\.7\.0|StrictModeMissing|StrictModeLate|StrictModeOverridden line \d+)\z'
+        $pieces=@('#requires -Version 7.7',"`n#requires -Version 9.9`n",'#requires','Set-StrictMode',' -Version',' Latest',' -Off','{','}','(',')',"'",'"',"`n",' ','function F','<#','#>','$x','=','1','é',[string][char]0,'|',';','@(','begin','end','&','\','param()','ForEach-Object',' Name','%',' -MemberName','$ErrorActionPreference','''Stop''')
+        $grammar='\A(?:SyntaxInvalid|RequiresVersionMissing|RequiresVersionOutdated \d+(?:\.\d+){1,3} < \d+\.\d+|RequiresVersionAhead \d+(?:\.\d+){1,3} > 7\.7\.0|StrictModeMissing|StrictModeLate|StrictModeOverridden line \d+|ErrorActionNotStopped|MemberForEach line \d+)\z'
         $null=Invoke-QuietProperty -Name 'strictness-fuzz' -Seed $seed -Count 300 -Generator {
             param($random)
             -join @(1..$random.Next(1,30)|ForEach-Object {Get-QuietRandomItem -Random $random -Items $pieces})
         } -Property {
             param($text)
             $result=Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest
-            ($result -is [string[]]) -and
-            @($result|Where-Object {$_ -cnotmatch $grammar}).Count -eq 0 -and
-            ($result -cnotcontains 'SyntaxInvalid' -or $result.Count -eq 1)
+            $entry=Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest -EntryPoint
+            ($result -is [string[]]) -and ($entry -is [string[]]) -and
+            @(@($result)+@($entry)|Where-Object {$_ -cnotmatch $grammar}).Count -eq 0 -and
+            ($result -cnotcontains 'SyntaxInvalid' -or $result.Count -eq 1) -and
+            # The entry point rule adds one violation at most, before the ForEach-Object ones.
+            ($entry -join '|') -ceq ((@($result|Where-Object {$_ -cnotmatch '\AMemberForEach'})+@($entry|Where-Object {$_ -ceq 'ErrorActionNotStopped'})+@($result|Where-Object {$_ -cmatch '\AMemberForEach'})) -join '|')
         }
     }
 }
@@ -282,6 +347,19 @@ Describe 'Get-QuietPowerShellStrictness' {
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Initialize-PowerShellHost.ps1')) $strict
         & $describe @(Get-QuietPowerShellStrictness -WorkspaceRoot $root -LatestVersion $latest)|Should -BeExactly 'scripts/Initialize-PowerShellHost.ps1 = RequiresVersionAhead 7.7 > 7.6.0'
     }
+
+    It 'holds a .ps1 source to the error preference, whatever the case of its extension, but not a Pester file or a module' {
+        $entry="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1`n"
+        foreach($name in 'Run.ps1','Upper.PS1','Run.Tests.ps1','Upper.TESTS.PS1','Tests.ps1','Module.psm1'){$null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts',$name)) $entry}
+        & $describe @(Get-QuietPowerShellStrictness -WorkspaceRoot $root -LatestVersion $latest)|Should -BeExactly (@(
+            'scripts/Module.psm1 = '
+            'scripts/Run.Tests.ps1 = '
+            'scripts/Run.ps1 = ErrorActionNotStopped'
+            'scripts/Tests.ps1 = ErrorActionNotStopped'
+            'scripts/Upper.PS1 = ErrorActionNotStopped'
+            'scripts/Upper.TESTS.PS1 = '
+        ) -join "`n")
+    }
 }
 
 Describe 'Get-QuietPowerShellSourceVersion' {
@@ -350,6 +428,91 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         $result.Changes.Count|Should -Be 0
     }
 
+    It 'makes an entry point stop on errors: <Case>' -ForEach @(
+        @{Case='after its declaration';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1`n";Changes='ErrorActionAdded'}
+        @{Case='after a declaration that ends the text';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'";Changes='ErrorActionAdded'}
+        @{Case='after an indented declaration of a begin block';Text="#requires -Version 7.7`nparam()`nbegin {`n    Set-StrictMode -Version Latest`n    `$a=1`n}`n";Expected="#requires -Version 7.7`nparam()`nbegin {`n    Set-StrictMode -Version Latest`n    `$ErrorActionPreference='Stop'`n    `$a=1`n}`n";Changes='ErrorActionAdded'}
+        @{Case='after a declaration that shares its line';Text="#requires -Version 7.7`nparam()`nbegin {Set-StrictMode -Version Latest`n`$a=1}`n";Expected="#requires -Version 7.7`nparam()`nbegin {Set-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1}`n";Changes='ErrorActionAdded'}
+        @{Case='with CRLF line breaks';Text="#requires -Version 7.7`r`nparam()`r`nSet-StrictMode -Version Latest`r`n`$a=1`r`n";Expected="#requires -Version 7.7`r`nparam()`r`nSet-StrictMode -Version Latest`r`n`$ErrorActionPreference='Stop'`r`n`$a=1`r`n";Changes='ErrorActionAdded'}
+        @{Case='with the declaration it lacked';Text="param()`n`$a=1`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1`n";Changes='RequiresVersionAdded,StrictModeAdded,ErrorActionAdded'}
+        @{Case='with an indented declaration it lacked';Text="#requires -Version 7.7`nparam()`n  `$a=1`n";Expected="#requires -Version 7.7`nparam()`n  Set-StrictMode -Version Latest`n  `$ErrorActionPreference='Stop'`n  `$a=1`n";Changes='StrictModeAdded,ErrorActionAdded'}
+        @{Case='with a param block only';Text="#requires -Version 7.7`nparam()";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n";Changes='StrictModeAdded,ErrorActionAdded'}
+        @{Case='with a moved declaration';Text="#requires -Version 7.7`nparam()`n`$a=1`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1`n";Changes='StrictModeMoved,ErrorActionAdded'}
+        @{Case='that continued on errors';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Continue'`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$ErrorActionPreference='Continue'`n";Changes='ErrorActionAdded'}
+    ) {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest -EntryPoint
+        $result.Text|Should -BeExactly $Expected
+        ($result.Changes -join ',')|Should -BeExactly $Changes
+        $unchanged=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest
+        $unchanged.Changes|Should -Not -Contain 'ErrorActionAdded' -Because 'a module or a Pester file is no entry point'
+    }
+
+    It 'leaves an entry point that <Case> without a new error preference' -ForEach @(
+        @{Case='stops on errors already';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1`n`$ErrorActionPreference='Stop'`n"}
+        @{Case='has no param block';Text=$strict}
+    ) {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest -EntryPoint
+        $result.Text|Should -BeExactly $Text
+        $result.Changes.Count|Should -Be 0
+    }
+
+    It 'replaces a member name passed to ForEach-Object through <Case>' -ForEach @(
+        @{Case='ForEach-Object';Command='$x|ForEach-Object Name';Expected='$x|ForEach-Object {$_.Name}'}
+        @{Case='the % alias';Command='$x|% Name';Expected='$x|% {$_.Name}'}
+        @{Case='the foreach alias';Command='$x|foreach Name';Expected='$x|foreach {$_.Name}'}
+        @{Case='the module-qualified name';Command='$x|Microsoft.PowerShell.Core\ForEach-Object Name';Expected='$x|Microsoft.PowerShell.Core\ForEach-Object {$_.Name}'}
+        @{Case='an explicit -MemberName';Command='$x|ForEach-Object -MemberName Name|Sort-Object';Expected='$x|ForEach-Object {$_.Name}|Sort-Object'}
+        @{Case='a shortened parameter with a colon';Command='$x|ForEach-Object -M:Name';Expected='$x|ForEach-Object {$_.Name}'}
+        @{Case='a parameter after the input';Command='ForEach-Object -InputObject $x -MemberName Name';Expected='ForEach-Object -InputObject $x {$_.Name}'}
+        @{Case='a quoted name';Command="`$x|ForEach-Object 'Some Name'";Expected="`$x|ForEach-Object {`$_.'Some Name'}"}
+        @{Case='a name with a quote';Command="`$x|ForEach-Object `"it's`"";Expected="`$x|ForEach-Object {`$_.'it''s'}"}
+        @{Case='a quoted identifier';Command="`$x|ForEach-Object 'Name'";Expected='$x|ForEach-Object {$_.Name}'}
+        @{Case='two commands of one pipeline';Command='$x|% A|% B';Expected='$x|% {$_.A}|% {$_.B}'}
+        @{Case='ToString, a method of every object';Command='$x|ForEach-Object ToString';Expected='$x|ForEach-Object {$_.ToString()}'}
+        @{Case='GetType in another case';Command='$x|% gettype';Expected='$x|% {$_.gettype()}'}
+        @{Case='GetHashCode, quoted';Command="`$x|ForEach-Object 'GetHashCode'";Expected='$x|ForEach-Object {$_.GetHashCode()}'}
+        @{Case='Equals, without its argument';Command='$x|ForEach-Object -MemberName Equals';Expected='$x|ForEach-Object {$_.Equals()}'}
+        @{Case='a property that starts like a method';Command='$x|ForEach-Object ToStringValue';Expected='$x|ForEach-Object {$_.ToStringValue}'}
+        @{Case='a command nested in a function';Command="function Get-A {`n    `$x|ForEach-Object Name`n}";Expected="function Get-A {`n    `$x|ForEach-Object {`$_.Name}`n}"}
+    ) {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text ($strict+$Command) -LatestVersion $latest
+        $result.Text|Should -BeExactly ($strict+$Expected)
+        ($result.Changes -join ',')|Should -BeExactly 'MemberForEachReplaced'
+        (Get-QuietPowerShellSourceStrictness -Text $result.Text -LatestVersion $latest).Count|Should -Be 0
+    }
+
+    It 'keeps what ForEach-Object <Name> returns' -ForEach @(
+        @{Name='Name';Items={[pscustomobject]@{Name='a'},[pscustomobject]@{Name='b'}}}
+        @{Name='ToString';Items={1,'b',[datetime]::new(2026,12,20,0,0,0,[DateTimeKind]::Utc)}}
+        @{Name='GetType';Items={1,'b'}}
+        @{Name='GetHashCode';Items={'a','b'}}
+    ) {
+        # $input is automatic in PowerShell, so the data has another name.
+        $source='$values|ForEach-Object '+$Name
+        $rewritten=(ConvertTo-QuietStrictPowerShellSource -Text ($strict+$source) -LatestVersion $latest).Text.Substring($strict.Length)
+        $values=& $Items
+        $before=@(& ([scriptblock]::Create($source)))
+        $after=@(& ([scriptblock]::Create($rewritten)))
+        $after.Count|Should -Be $before.Count
+        for($index=0;$index -lt $before.Count;$index++){$after[$index]|Should -Be $before[$index] -Because $rewritten}
+    }
+
+    It 'leaves a member name passed to ForEach-Object through <Case> for a person to rewrite' -ForEach @(
+        @{Case='a method with arguments';Command='$x|ForEach-Object Substring 0 3'}
+        @{Case='a wildcard';Command='$x|ForEach-Object Na*'}
+        @{Case='a name in a variable';Command='$x|ForEach-Object -MemberName $name'}
+    ) {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text ($strict+$Command) -LatestVersion $latest
+        $result.Text|Should -BeExactly ($strict+$Command)
+        $result.Changes.Count|Should -Be 0
+    }
+
+    It 'names every change in order when an entry point needs them all' {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text "param()`n`$x|% Name`n" -LatestVersion $latest -EntryPoint
+        $result.Text|Should -BeExactly "#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$x|% {`$_.Name}`n"
+        ($result.Changes -join ',')|Should -BeExactly 'RequiresVersionAdded,StrictModeAdded,ErrorActionAdded,MemberForEachReplaced'
+    }
+
     It 'never executes the rewritten source' {
         $marker=[IO.Path]::Combine($TestDrive,'executed-'+[guid]::NewGuid().ToString('N'))
         $null=ConvertTo-QuietStrictPowerShellSource -Text "[IO.File]::WriteAllText('$marker','x')" -LatestVersion $latest
@@ -376,6 +539,31 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
             (Get-QuietPowerShellSourceStrictness -Text $rewrite.Text -LatestVersion $latest).Count -eq 0 -and
             $again.Changes.Count -eq 0 -and $again.Text -ceq $rewrite.Text -and
             ($rewrite.Changes.Count -gt 0) -eq ($rewrite.Text -cne $text) -and $breaks
+        }
+    }
+
+    It 'makes any entry point compliant at once and changes nothing more on a second pass' {
+        $parts=@($fragments|ForEach-Object {$_.Text})+@(
+            'Set-StrictMode -Version Latest',"`$ErrorActionPreference='Stop'","`$ErrorActionPreference='Continue'"
+            '$x|ForEach-Object Name','$x|% Name','$x|foreach Name','$x|ForEach-Object -MemberName Name',"`$x|ForEach-Object 'Some Name'"
+            '$x|ForEach-Object {$_.Name}','function Get-C { $x|% Name }'
+        )
+        $null=Invoke-QuietProperty -Name 'strictness-entry-rewrite' -Seed $seed -Count 200 -Generator {
+            param($random)
+            $newline=Get-QuietRandomItem -Random $random -Items @("`n","`r`n")
+            $lines=@(
+                Get-QuietRandomItem -Random $random -Items @('','#requires -Version 7.4','#requires -Version 7.7')
+                if($random.Next(2)){'[CmdletBinding()]';'param([string]$Path)'}
+                Get-QuietShuffle -Random $random -Items (Get-QuietRandomSubset -Random $random -Items $parts)
+            )
+            ($lines -join $newline)+$(if($random.Next(2)){$newline}else{''})
+        } -Property {
+            param($text)
+            $rewrite=ConvertTo-QuietStrictPowerShellSource -Text $text -LatestVersion $latest -EntryPoint
+            $again=ConvertTo-QuietStrictPowerShellSource -Text $rewrite.Text -LatestVersion $latest -EntryPoint
+            (Get-QuietPowerShellSourceStrictness -Text $rewrite.Text -LatestVersion $latest -EntryPoint).Count -eq 0 -and
+            $again.Changes.Count -eq 0 -and $again.Text -ceq $rewrite.Text -and
+            ($rewrite.Changes.Count -gt 0) -eq ($rewrite.Text -cne $text)
         }
     }
 }
@@ -459,10 +647,30 @@ Describe 'Invoke-QuietScriptSyncPowerShellStrictness' {
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Bad.ps1')) $lax
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Late.ps1')) "#requires -Version 7.7`n`$a=1`nSet-StrictMode -Version Latest`n"
         $output=@(Invoke-QuietScriptSyncPowerShellStrictness -WorkspaceRoot $root -Apply -Verbose 4>&1)
-        @($output|Where-Object {$_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation *'}|ForEach-Object Message)|Should -Be @(
+        @($output|Where-Object {$_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation *'}|ForEach-Object {$_.Message})|Should -Be @(
             "Performing the operation `"Rewrite the PowerShell source: RequiresVersionAdded, StrictModeAdded`" on target `"$([IO.Path]::Combine($root,'scripts/Bad.ps1'))`"."
             "Performing the operation `"Rewrite the PowerShell source: StrictModeMoved`" on target `"$([IO.Path]::Combine($root,'scripts/Late.ps1'))`"."
         )
+    }
+
+    It 'makes an entry point stop on errors and replaces a member ForEach-Object in any source, but no Pester file stop' {
+        $entry="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Run.ps1')) $entry
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Run.Tests.ps1')) ($entry+"`$x|% Name`n")
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','lib','M.psm1')) ($strict+"`$x|ForEach-Object Name`n")
+        $output=@(Invoke-QuietScriptSyncPowerShellStrictness -WorkspaceRoot $root -Apply -Verbose 4>&1)
+        $result=@($output|Where-Object {$_ -isnot [Management.Automation.VerboseRecord]})[0]
+        ($result.Updated -join ',')|Should -BeExactly 'scripts/Run.Tests.ps1,scripts/Run.ps1,scripts/lib/M.psm1'
+        $result.Remaining.Count|Should -Be 0
+        @($output|Where-Object {$_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation *'}|ForEach-Object {$_.Message})|Should -Be @(
+            "Performing the operation `"Rewrite the PowerShell source: MemberForEachReplaced`" on target `"$([IO.Path]::Combine($root,'scripts/Run.Tests.ps1'))`"."
+            "Performing the operation `"Rewrite the PowerShell source: ErrorActionAdded`" on target `"$([IO.Path]::Combine($root,'scripts/Run.ps1'))`"."
+            "Performing the operation `"Rewrite the PowerShell source: MemberForEachReplaced`" on target `"$([IO.Path]::Combine($root,'scripts/lib/M.psm1'))`"."
+        )
+        [IO.File]::ReadAllText([IO.Path]::Combine($root,'scripts','Run.ps1'))|Should -BeExactly "#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1`n"
+        [IO.File]::ReadAllText([IO.Path]::Combine($root,'scripts','Run.Tests.ps1'))|Should -BeExactly ($entry+"`$x|% {`$_.Name}`n")
+        [IO.File]::ReadAllText([IO.Path]::Combine($root,'scripts','lib','M.psm1'))|Should -BeExactly ($strict+"`$x|ForEach-Object {`$_.Name}`n")
+        (Test-QuietPowerShellStrictness -WorkspaceRoot $root).State|Should -BeExactly 'Success'
     }
 
     It 'previews every rewrite under WhatIf, writes nothing and leaves the sources pending' {

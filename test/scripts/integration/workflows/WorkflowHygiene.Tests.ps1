@@ -341,7 +341,7 @@ Describe 'Job bootstrap' {
     }
 
     It 'is used by exactly the jobs that need its three steps' {
-        $users=@($jobs|Where-Object {(& $parts $_.Job).Bootstrap}|ForEach-Object Owner|Sort-Object -CaseSensitive)
+        $users=@($jobs|Where-Object {(& $parts $_.Job).Bootstrap}|ForEach-Object {$_.Owner}|Sort-Object -CaseSensitive)
         $users -join ','|Should -BeExactly 'ci.yml/core-independence,ci.yml/linux-matrix,ci.yml/linux-result,ci.yml/validate,quietcli2-readytorun.yml/readytorun,quietcli2-readytorun.yml/readytorun-linux,tooling-ci.yml/script-mutation,tooling-ci.yml/script-tests,workspace-component-ci.yml/component,workspace-component-ci.yml/validate'
     }
 
@@ -360,7 +360,7 @@ Describe 'Job bootstrap' {
     }
 
     It 'leaves no job that spells the three steps out' {
-        $spelled=@($jobs|Where-Object {$found=& $parts $_.Job;$found.Environment -and $found.Resources -and $found.Host}|ForEach-Object Owner)
+        $spelled=@($jobs|Where-Object {$found=& $parts $_.Job;$found.Environment -and $found.Resources -and $found.Host}|ForEach-Object {$_.Owner})
         $spelled -join ','|Should -BeNullOrEmpty -Because 'such a job uses ./.github/actions/bootstrap'
     }
 }

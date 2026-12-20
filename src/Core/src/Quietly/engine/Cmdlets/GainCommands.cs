@@ -226,7 +226,7 @@ public sealed class RepairQuietCliMeasurementPrivacyCommand : AdminRequestCmdlet
         {
             // The engine database is the telemetry.database setting it was started with, so -WhatIf never starts an engine.
             string database = QuietSession.Engine?.Database ?? Convert.ToString(QuietRuntime.Unwrap(Setting("telemetry.database")), CultureInfo.InvariantCulture) ?? "";
-            if (ShouldProcess(database, "Expurger définitivement les diagnostics historiques non conformes"))
+            if (ShouldProcess(database, "Permanently scrub non-compliant historical diagnostics"))
                 WriteObject(Ask(new Hashtable { ["Action"] = "scrub", ["Confirmed"] = true }));
         }
         catch (Exception error) when (error is not PipelineStoppedException) { FailWith(error); }

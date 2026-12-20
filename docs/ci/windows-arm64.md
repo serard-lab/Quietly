@@ -27,7 +27,7 @@ flowchart LR
 
 ## Architecture checks
 
-[Build-Workspace](../scripts/Build-Workspace.md) prepares portable `lib/inprocess` (.NET 10) and `lib/engine` (.NET 11), plus requested RID slots. Matrix calls restrict distribution publication to their tested RID; release packaging separately prepares all six RIDs. Binary manifests bind source, hashes, target architecture and ReadyToRun settings.
+[Build-Workspace](../scripts/Build-Workspace.md) prepares portable `lib/engine` (.NET 11), plus requested RID slots. Matrix calls restrict distribution publication to their tested RID; release packaging separately prepares all six RIDs. Binary manifests bind source, hashes, target architecture and ReadyToRun settings.
 
 Windows PE checks require `0x8664` for x64 and `0xAA64` for ARM64 where applicable. The isolated apphost needs the pinned .NET 11 runtime of the same architecture; the integrated build must match the selected PowerShell CLR. These are framework-dependent distributions, not NativeAOT binaries.
 

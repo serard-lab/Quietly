@@ -1,5 +1,10 @@
 #requires -Version 7.7
-# Objectif : Comparer des démarrages indépendants du fuzzer sauvegardé et de programmes témoins ASan.
+<#
+.SYNOPSIS
+Compares independent startups of the saved fuzzer and of ASan control programs.
+.PARAMETER ExpectedRuntimeIdentifier
+Runtime identifier the diagnostic guest must report.
+#>
 param([string]$ExpectedRuntimeIdentifier='linux-x64')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -28,14 +33,14 @@ try{
     [void][IO.File]::WriteAllTextAsync($source,'int main(void) { return 0; }',[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
     $original=[IO.Path]::Combine($work,'original-fuzzer');Copy-Item /source/original-fuzzer $original
     [IO.File]::SetUnixFileMode($original,([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute))
-    # Objectif : Compiler des témoins vides avec et sans ASan, en PIE et en adresse fixe.
+    # Compile empty control programs with and without ASan, as PIE and at a fixed address.
     foreach($case in @(@{Name='plain';Compiler='gcc';Flags=@()},@{Name='asan-pie';Compiler='clang';Flags=@('-fPIE','-pie','-fsanitize=address,undefined')},@{Name='asan-exec';Compiler='clang';Flags=@('-fno-pie','-no-pie','-fsanitize=address,undefined')})){
         $result=Invoke-CiProcess $case.Compiler (@('-O1','-g')+$case.Flags+@($source,'-o',([IO.Path]::Combine($work,$case.Name)))) -TimeoutSeconds 60
         if($result.Outcome -ne 'Success'){throw ('Diagnostic compilation failed: '+$case.Name)}
     }
     $programs=@(@{Name='original-fuzzer';Path=$original;Arguments=@('-runs=2','-seed=633419','-rss_limit_mb=512','-detect_leaks=1','-print_final_stats=1')},@{Name='plain';Path=[IO.Path]::Combine($work,'plain');Arguments=@()},@{Name='asan-pie';Path=[IO.Path]::Combine($work,'asan-pie');Arguments=@()},@{Name='asan-exec';Path=[IO.Path]::Combine($work,'asan-exec');Arguments=@()})
     Save-ProbeJson environment.json @{Runtime=$state.Platform;Kernel=[IO.File]::ReadAllTextAsync('/proc/sys/kernel/osrelease',[Text.Encoding]::UTF8).GetAwaiter().GetResult().Trim();MmapRandomBits=[IO.File]::ReadAllTextAsync('/proc/sys/vm/mmap_rnd_bits',[Text.Encoding]::UTF8).GetAwaiter().GetResult().Trim();OriginalSHA256=(Get-FileHash $original).Hash;Scope='Independent startup experiment; never authorizes qualification'}
-    # Objectif : Observer 32 démarrages par témoin en gardant tous les codes de sortie et les traces ASan.
+    # Observe 32 startups per program, keeping every exit code and ASan trace.
     foreach($program in $programs){
         $failed=0;$header=[IO.File]::ReadAllBytesAsync($program.Path).GetAwaiter().GetResult();$elf=[BitConverter]::ToUInt16($header,16)
         for($trial=1;$trial -le 32;$trial++){

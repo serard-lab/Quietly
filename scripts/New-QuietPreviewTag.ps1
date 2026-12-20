@@ -61,5 +61,6 @@ param(
     [Parameter(ParameterSetName='Publish')][string]$Message
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-QuietPreviewTag.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewQuietPreviewTag @PSBoundParameters

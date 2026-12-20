@@ -288,7 +288,7 @@ function Invoke-QuietContainerScriptsTests {
     # The monitor's status: the container's steps, then the guest's counts; the streamed lines go to its log.
     $statusPath=[IO.Path]::Combine($RunDirectory,'status.json');$logPath=[IO.Path]::Combine($RunDirectory,'worker.stdout.log')
     $status=[ordered]@{
-        Project='Quietly.Scripts.Tests';Task=('Tests scripts ('+$Kind+') in a container');Workspace=$WorkspaceRoot;ProjectDirectory=$guestRun
+        Project='Quietly.Scripts.Tests';Task=('Script tests ('+$Kind+') in a container');Workspace=$WorkspaceRoot;ProjectDirectory=$guestRun
         Platform=('linux container ('+$engine+')');StartedUtc=$summary.StartedUtc;ProcessId=$PID;ContainerId=$name
         Passed=$null;Failed=$null;Expected=$null;ExpectedPartial=$true;State='Running';Case='Container step: Image';Error=$null;FinishedUtc=$null;Counters=$null
     }

@@ -11,7 +11,7 @@ Optional expected package version; source manifests must match unless a staged P
 .PARAMETER Prerelease
 Optional alphanumeric label applied only to staged manifests. Source versions, GUIDs and files stay unchanged.
 .PARAMETER RequireReadyToRun
-Requires verified Release ReadyToRun engines for every packaged RID and CLR before compression.
+Requires verified Release ReadyToRun net11.0 engines for every packaged RID before compression.
 .PARAMETER Module
 Discovered component alias or full package name; Core by default.
 #>

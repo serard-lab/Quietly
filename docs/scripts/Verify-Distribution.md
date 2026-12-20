@@ -8,9 +8,9 @@ Source file: [`Verify-Distribution.ps1`](../../scripts/Verify-Distribution.ps1)
 
 A thin, process-isolation wrapper around `Test-WorkspacePackage.ps1` that runs the exact same
 verification logic but returns its result as a single compact JSON string instead of a live
-PowerShell object. The business reason for this separate script, per its own doc comment ("Objectif :
-Vérifier une distribution extraite dans un processus distinct des suites qui l'ont construite" —
-"Verify an extracted distribution in a process separate from the suites that built it"), is process
+PowerShell object. The business reason for this separate script, per its own synopsis ("Imports only extracted packages and returns a small verification JSON
+document") and the doc comment it carried before ("Verify an extracted distribution in a process
+separate from the suites that built it"), is process
 isolation: a caller that wants to validate a just-built distribution without sharing any PowerShell
 session state, loaded modules, or variables with the build/test process that produced it can launch
 this script as a brand-new `pwsh -File` child process and parse its single JSON line of stdout. This
@@ -44,7 +44,7 @@ pwsh -NoProfile -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./arti
 
 ## Dependencies
 
-- Invokes `Test-WorkspacePackage.ps1` as a child script call (`&`, line 15) in the *same* process
+- Invokes `Test-WorkspacePackage.ps1` as a child script call (`&`, line 16) in the *same* process
   (this is not itself a `Start-Process`/new-process launch — the "separate process" isolation this
   script's name implies only happens if the *caller* launches `Verify-Distribution.ps1` itself as a
   new `pwsh -File` process, which this script does not do on its own).
@@ -57,7 +57,7 @@ pwsh -NoProfile -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./arti
   `ExtractionDirectory`, validates and copies package contents into it, optionally imports modules
   under `-TestImport`.
 - Additionally serializes the result object to JSON (`ConvertTo-Json -InputObject $result -Depth 8
-  -Compress`, line 16) and writes it to stdout as the script's only pipeline output — this is the
+  -Compress`, line 17) and writes it to stdout as the script's only pipeline output — this is the
   entire value this wrapper adds over calling `Test-WorkspacePackage.ps1` directly.
 
 ## Findings
@@ -70,7 +70,7 @@ pwsh -NoProfile -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./arti
   `&`-invoking it in their own session. This is not a bug exactly, but the doc comment slightly
   overstates what the script itself guarantees versus what the calling convention must additionally
   provide — a reader could reasonably assume this script enforces isolation on its own.
-- DESIGN: hardcoding `-Depth 8` (line 16) for the JSON conversion is a reasonable but silent choice —
+- DESIGN: hardcoding `-Depth 8` (line 17) for the JSON conversion is a reasonable but silent choice —
   if `Test-WorkspacePackage.ps1`'s returned object nesting ever grows past depth 8 (e.g. the
   `Modules`/`ImportedModules` arrays gain nested objects in a future change), `ConvertTo-Json` would
   silently truncate those nested levels rather than error, producing an incomplete JSON document with

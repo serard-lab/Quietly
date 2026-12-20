@@ -709,7 +709,7 @@ function Invoke-PSMutation {
         [IO.Directory]::Exists($script:request.TempDirectory) | Should -BeTrue
         $state = & $script:readState
         $state.Status.Project | Should -BeExactly 'Quietly.Scripts.Mutation'
-        $state.Status.Task | Should -BeExactly 'Mutation scripts (Sign, Twin)'
+        $state.Status.Task | Should -BeExactly 'Script mutation (Sign, Twin)'
         $state.Status.Workspace | Should -BeExactly $script:request.WorkspaceRoot
         $state.Status.ProjectDirectory | Should -BeExactly ([IO.Path]::Combine($script:request.WorkspaceRoot, 'scripts'))
         $state.Status.ProcessId | Should -Be $PID

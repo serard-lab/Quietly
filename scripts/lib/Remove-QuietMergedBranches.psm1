@@ -141,9 +141,9 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
         Source=$source
         PlanOnly=[bool]$PlanOnly
         MergedPullRequests=$pullRequests.Count
-        Deleted=@(if(!$PlanOnly){$doomed|ForEach-Object Branch})
-        Planned=@(if($PlanOnly){$doomed|ForEach-Object Branch})
-        Kept=@($decisions|Where-Object Action -eq 'Keep'|ForEach-Object Branch)
+        Deleted=@(if(!$PlanOnly){$doomed|ForEach-Object {$_.Branch}})
+        Planned=@(if($PlanOnly){$doomed|ForEach-Object {$_.Branch}})
+        Kept=@($decisions|Where-Object Action -eq 'Keep'|ForEach-Object {$_.Branch})
         Branches=$decisions
     }
 }

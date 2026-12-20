@@ -1,4 +1,3 @@
-# Objectif : Exécuter des mutations C ciblées sans modifier les sources et conserver chaque résultat.
 #requires -Version 7.7
 <#
 .SYNOPSIS

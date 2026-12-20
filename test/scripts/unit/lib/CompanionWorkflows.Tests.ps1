@@ -43,7 +43,7 @@ Describe 'CompanionWorkflows' {
                     if((@($companionProfile.PSObject.Properties.Name) -join ',') -cne 'Suite,Root,SolutionPath,SourcePath,TestPath,Sources,Tests,CollectPerformance'){throw "shape $($companionProfile.Suite)"}
                     if($companionProfile.SolutionPath -cne "src/$($companionProfile.Suite)/$($companionProfile.Suite).slnx" -or $companionProfile.TestPath -cne "src/$($companionProfile.Suite)/test" -or $companionProfile.Root -cne "src/$($companionProfile.Suite)"){throw "paths $($companionProfile.Suite)"}
                     $members=@($case.Catalogue.Modules|Where-Object SolutionGroup -CEQ $companionProfile.Suite)
-                    $sources=@($members|Where-Object {!$_.IsTest}|ForEach-Object Path);$tests=@($members|Where-Object IsTest|ForEach-Object Path)
+                    $sources=@($members|Where-Object {!$_.IsTest}|ForEach-Object {$_.Path});$tests=@($members|Where-Object IsTest|ForEach-Object {$_.Path})
                     if((@($companionProfile.Sources) -join ',') -cne (@($sources) -join ',') -or (@($companionProfile.Tests) -join ',') -cne (@($tests) -join ',')){throw "members $($companionProfile.Suite)"}
                     if($companionProfile.SourcePath -cne $(if(@($sources).Count){"src/$($companionProfile.Suite)/src"}else{''})){throw "source $($companionProfile.Suite)"}
                     if($companionProfile.CollectPerformance -ne ($companionProfile.Suite -ceq 'Core')){throw "performance $($companionProfile.Suite)"}

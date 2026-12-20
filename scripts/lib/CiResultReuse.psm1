@@ -228,7 +228,7 @@ function Get-QuietCiResultReuse {
             $reason=if($reused.Count){'Reused'}else{'Affected'}
         }catch{$reused.Clear();$reason='ImpactUnavailable: '+$_.Exception.Message}
     }
-    $covered=[string[]]@($reused|ForEach-Object Subject)
+    $covered=[string[]]@($reused|ForEach-Object {$_.Subject})
     [pscustomobject]@{Reason=$reason;Reused=$reused.ToArray();Run=[string[]]@($Subject|Where-Object {$_ -cnotin $covered})}
 }
 
@@ -299,7 +299,7 @@ function New-QuietCiResultEntry {
         }
         $selected[$Revision]=[pscustomobject]@{Tree=[ordered]@{Revision=$Revision;Entries=$CurrentTree};Files=@($baselines)}
     }
-    $trees=[object[]]@($selected.Values|ForEach-Object Tree)
+    $trees=[object[]]@($selected.Values|ForEach-Object {$_.Tree})
     $files=[object[]]@($selected.Values|ForEach-Object {$_.Files})
     [ordered]@{SchemaVersion=1;Kind=$Kind;Digest=$Digest;Context=$Context;Results=$results.ToArray();Trees=$trees;Files=$files}
 }

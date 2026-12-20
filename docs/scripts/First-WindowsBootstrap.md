@@ -29,11 +29,11 @@ restore packages and compile the workspace. It does not reboot Windows.
 
 ## Critical review and verdict
 
-- The top-level `ShouldProcess` guard at `scripts/First-WindowsBootstrap.ps1:18` wraps the full
+- The top-level `ShouldProcess` guard at `scripts/First-WindowsBootstrap.ps1:19` wraps the full
   sequence, so preview and confirmation apply before directory creation, package installation,
   configuration or build steps.
 - The script uses paths relative to the current directory for its child scripts
-  (`scripts/First-WindowsBootstrap.ps1:21-29`); invoke it from the repository root.
+  (`scripts/First-WindowsBootstrap.ps1:22-30`); invoke it from the repository root.
 - The sequence is intentionally an all-in-one bootstrap; for later maintenance, use the
   component-specific entry points described by the [workstation guide](../README-development-workstation.md).
 - `test/scripts/integration/entrypoints/First-WindowsBootstrap.Tests.ps1` runs a preview against

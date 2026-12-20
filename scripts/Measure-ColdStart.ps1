@@ -109,5 +109,6 @@ param(
     [string]$LogPath
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Measure-ColdStart.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptMeasureColdStart @PSBoundParameters

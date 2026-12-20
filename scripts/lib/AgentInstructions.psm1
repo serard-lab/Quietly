@@ -76,7 +76,7 @@ function Get-QuietAgentInstructionFiles {
             Steps=[regex]::Matches($text,'(?m)^\d+\. ').Count
             DoneWhen=$text -cmatch '(?m)^## Done when$'
             Links=$links
-            Requirements=@([regex]::Matches($text,'RAC-[A-Z]+-\d{3}')|ForEach-Object Value|Sort-Object -Unique)
+            Requirements=@([regex]::Matches($text,'RAC-[A-Z]+-\d{3}')|ForEach-Object {$_.Value}|Sort-Object -Unique)
             Explains=@([regex]::Matches($text,'(?m)^\| (?<id>RAC-[A-Z]+-\d{3}) \|').ForEach({$_.Groups['id'].Value}))
             Problems=$problems.ToArray()
         }
@@ -101,9 +101,9 @@ function Test-QuietAgentInstructionFiles {
     }
     $limits=Get-QuietAgentInstructionLimits
     $files=@(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)
-    $facets=@($files|Where-Object Kind -ceq 'facet'|ForEach-Object Name)
-    $explained=@($files|Where-Object Path -ceq '.agents/rac.md'|ForEach-Object Explains)
-    $cited=@($files|Where-Object Path -cne '.agents/rac.md'|ForEach-Object Requirements)
+    $facets=@($files|Where-Object Kind -ceq 'facet'|ForEach-Object {$_.Name})
+    $explained=@($files|Where-Object Path -ceq '.agents/rac.md'|ForEach-Object {$_.Explains})
+    $cited=@($files|Where-Object Path -cne '.agents/rac.md'|ForEach-Object {$_.Requirements})
     $violations=[Collections.Generic.List[string]]::new()
     foreach($file in $files){
         if($file.Lines -gt $limits.MaxLines){$violations.Add($file.Path+': '+$file.Lines+' lines exceed '+$limits.MaxLines+'; split it into smaller concepts')}

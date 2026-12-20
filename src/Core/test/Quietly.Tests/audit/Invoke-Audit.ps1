@@ -1,4 +1,3 @@
-# Objectif : Exécuter des reproductions d’audit confinées et ouvrir leur suivi PowerShell visible.
 #requires -Version 7.7
 <#
 .SYNOPSIS
@@ -26,12 +25,12 @@ $monitor=Start-Process -FilePath $pwsh -WindowStyle Normal -ArgumentList @('-NoP
 "Monitor: pwsh -NoProfile -File `"$watch`" -RunDirectory `"$RunDirectory`""
 $deadline=[DateTimeOffset]::UtcNow.AddMinutes(4)
 while(!$worker.HasExited){
-    if([DateTimeOffset]::UtcNow -gt $deadline){$worker.Kill($true);$state=@{Project='Quietly';Task='Audit sécurité et logiciel';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform='win-x64';ProcessId=$worker.Id;StartedUtc=$deadline.AddMinutes(-4).ToString('o');FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');State='Timeout';Passed=$null;Failed=$null;Case='Audit worker timed out';Error='See worker logs'};Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'summary.json')) @{State=$state};Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state;break}
+    if([DateTimeOffset]::UtcNow -gt $deadline){$worker.Kill($true);$state=@{Project='Quietly';Task='Security and software audit';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform='win-x64';ProcessId=$worker.Id;StartedUtc=$deadline.AddMinutes(-4).ToString('o');FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');State='Timeout';Passed=$null;Failed=$null;Case='Audit worker timed out';Error='See worker logs'};Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'summary.json')) @{State=$state};Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state;break}
     if($monitor.HasExited){$monitor=Start-Process -FilePath $pwsh -WindowStyle Normal -ArgumentList @('-NoProfile','-File',(ConvertTo-CiArgument ($watch)),'-RunDirectory',(ConvertTo-CiArgument ($RunDirectory))) -PassThru}
     [void][Threading.Tasks.Task]::Delay(500).GetAwaiter().GetResult()
 }
 if(!(Test-Path -LiteralPath ([IO.Path]::Combine($RunDirectory,'summary.json')))){
-    $state=@{Project='Quietly';Task='Audit sécurité et logiciel';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform='win-x64';ProcessId=$worker.Id;StartedUtc=$deadline.AddMinutes(-4).ToString('o');FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');State='Crash';Passed=$null;Failed=$null;Case='Audit worker exited without a report';Error='See worker logs'}
+    $state=@{Project='Quietly';Task='Security and software audit';Workspace=$WorkspaceRoot;ProjectDirectory=$WorkspaceRoot;Platform='win-x64';ProcessId=$worker.Id;StartedUtc=$deadline.AddMinutes(-4).ToString('o');FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o');State='Crash';Passed=$null;Failed=$null;Case='Audit worker exited without a report';Error='See worker logs'}
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'summary.json')) @{State=$state}
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
 }

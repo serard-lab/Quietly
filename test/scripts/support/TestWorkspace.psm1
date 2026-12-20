@@ -57,7 +57,7 @@ function Import-QuietTestLibrary {
         # define themselves stays theirs; one that another module provides there is stale.
         $find={param($names,$library,$caller)
             Get-Command -Name $names -CommandType Function -ErrorAction Ignore|
-                Where-Object {$_.Module -and ![object]::ReferenceEquals($_.Module,$library) -and ![object]::ReferenceEquals($_.Module,$caller)}|ForEach-Object Name
+                Where-Object {$_.Module -and ![object]::ReferenceEquals($_.Module,$library) -and ![object]::ReferenceEquals($_.Module,$caller)}|ForEach-Object {$_.Name}
         }
         $names=[string[]]$library.ExportedFunctions.Keys
         # A script that a test runs in this process imports its libraries into that scope, and one may re-export

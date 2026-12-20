@@ -313,7 +313,7 @@ function Get-QuietVagrantLineCases {
                     {param($event,$runtime)[void]$seen.Add($event)},
                     {param($event,$runtime)throw 'ObserverFixtureFailure'}
                 ) -FilePath $dotnet -ArgumentList @($fixture,'chunks','20261108',$transcript)
-                Assert-QuietEqual $result.Outcome 'Success' (($result.Error | ForEach-Object Message) -join ' / ')
+                Assert-QuietEqual $result.Outcome 'Success' (($result.Error | ForEach-Object {$_.Message}) -join ' / ')
                 Assert-QuietEqual $result.Completeness.Analysis $true
                 Assert-QuietEqual $seen.Count 3
                 Assert-QuietEqual $result.Events.Count 3

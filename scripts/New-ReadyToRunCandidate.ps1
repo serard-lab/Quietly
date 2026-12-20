@@ -5,8 +5,8 @@ Builds a ReadyToRun copy of Quietly for cold-start A/B profiling.
 
 .DESCRIPTION
 Copies the compiler policy and the Core module into a separate workspace using the same grouped layout.
-Publishes the net10.0 and net11.0 engines with ReadyToRun for the selected RID so that the benchmark uses
-the precompiled engine on either supported host CLR. See
+Publishes the net11.0 engine with ReadyToRun for the selected RID so that the benchmark uses
+the precompiled engine on the supported host CLR. See
 docs/README-readytorun_profiling.md for the statistical protocol this candidate feeds into.
 
 .PARAMETER WorkspaceRoot
@@ -56,7 +56,7 @@ $relativeModule = [IO.Path]::GetRelativePath($sourceRoot,$sourceModule).Replace(
 $candidateModule = [IO.Path]::Combine($CandidateRoot,$relativeModule)
 $target = Get-QuietRuntimeTargets $sourceRoot | Where-Object Rid -CEQ $RuntimeIdentifier
 $manifestPath = [IO.Path]::Combine($candidateModule,$moduleName+'.psd1')
-$distributions = [ordered]@{'net10.0'='lib/inprocess'; 'net11.0'='lib/engine'}
+$distributions = [ordered]@{'net11.0'='lib/engine'}
 if($SharedBuild){
     if($env:GITHUB_ACTIONS -cne 'true'){throw 'ReadyToRunSharedBuildRequiresGitHubActions'}
     $baselineDirectory='artifacts/ci-build-baseline'

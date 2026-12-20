@@ -28,5 +28,6 @@ param(
 )
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ModuleVersion.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewVersion @PSBoundParameters

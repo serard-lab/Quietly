@@ -604,7 +604,7 @@ Describe 'Test-QuietGalleryPackageSet' {
                 'resources/runtime/runtimes/win-x64/native/e_sqlite3.dll'='sqlite'
                 'resources/runtime/runtimes/linux-x64/native/libe_sqlite3.so'='sqlite'
             }
-            foreach($slot in 'lib/inprocess/','lib/engine/'){foreach($file in 'QuietCli.Engine.dll','QuietCli.Engine.runtimeconfig.json','protocol.json','build-manifest.json'){$script:entries[$slot+$file]='x'}}
+            foreach($file in 'QuietCli.Engine.dll','QuietCli.Engine.runtimeconfig.json','protocol.json','build-manifest.json'){$script:entries['lib/engine/'+$file]='x'}
             foreach($target in $script:targets){foreach($file in 'QuietCli.Engine.dll',$target.Apphost,'build-manifest.json'){$script:entries["lib/engine/$($target.Rid)/$file"]='x'}}
             $script:target=[pscustomobject]@{Component='Core';Module=$script:module;Project=$script:module;Dependencies=@();Manifest=@{GUID=$script:coreGuid;PrivateData=@{QuietCli=@{}}}}
             Mock Select-QuietGalleryReleaseTargets -ModuleName Gallery {@($script:target)}
@@ -624,7 +624,8 @@ Describe 'Test-QuietGalleryPackageSet' {
         }
 
         It 'rejects <Case>' -ForEach @(
-            @{Case='a missing integrated engine file';Error='GalleryIntegratedEngineMissing: lib/inprocess/protocol.json';Edit={$script:entries.Remove('lib/inprocess/protocol.json')}}
+            @{Case='a missing integrated engine file';Error='GalleryIntegratedEngineMissing: lib/engine/protocol.json';Edit={$script:entries.Remove('lib/engine/protocol.json')}}
+            @{Case='a file of the removed net10.0 engine';Error='GalleryRemovedEngineSlotPresent: lib/inprocess/QuietCli.Engine.dll';Edit={$script:entries['lib/inprocess/QuietCli.Engine.dll']='x'}}
             @{Case='a missing apphost';Error='GalleryRuntimeMissing: linux-x64/quietcli-engine';Edit={$script:entries.Remove('lib/engine/linux-x64/quietcli-engine')}}
             @{Case='a missing native SQLite library';Error='GallerySqliteMissing';Edit={$script:entries.Remove('resources/runtime/runtimes/win-x64/native/e_sqlite3.dll')}}
             @{Case='a missing PTY bridge';Error='GalleryPtyMissing';Edit={$script:entries.Remove('resources/transport/linux-x64/quietcli-pty')}}
@@ -640,12 +641,18 @@ Describe 'Test-QuietGalleryPackageSet' {
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $planEdit)}|Should -Throw -ExpectedMessage $Error
         }
 
-        It 'accepts ReadyToRun receipts and images of every target and slot' {
+        It 'accepts a directory whose name only starts like the removed engine slot' {
+            $script:entries['lib/inprocessing/readme.txt']='x'
+            $plan=Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $script:plan) -Version '1.4.0'
+            $plan.Targets|Should -HaveCount 2
+        }
+
+        It 'accepts ReadyToRun receipts and images of every target' {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
-            foreach($target in $script:targets){foreach($slot in 'inprocess','engine'){
-                $script:entries["lib/$slot/$($target.Rid)/build-manifest.json"]=(@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json).PadRight(1MB)
-                $script:entries["lib/$slot/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
-            }}
+            foreach($target in $script:targets){
+                $script:entries["lib/engine/$($target.Rid)/build-manifest.json"]=(@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json).PadRight(1MB)
+                $script:entries["lib/engine/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
+            }
             (Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)).ReadyToRun|Should -BeTrue
         }
 
@@ -655,28 +662,28 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='with a differently cased runtime';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='LINUX-X64';Configuration='Release'}|ConvertTo-Json}}
             @{Case='with a differently cased configuration';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='linux-x64';Configuration='release'}|ConvertTo-Json}}
             @{Case='with a receipt one byte over 1 MiB';Error='GalleryReadyToRunManifestMissing';Edit={$key='lib/engine/linux-x64/build-manifest.json';$script:entries[$key]=$script:entries[$key].PadRight(1MB+1)}}
-            @{Case='without image';Error='GalleryReadyToRunImageMissing';Edit={$script:entries.Remove('lib/inprocess/linux-x64/QuietCli.Engine.dll')}}
+            @{Case='without image, which the runtime payload check already refuses';Error='GalleryRuntimeMissing: linux-x64/QuietCli.Engine.dll';Edit={$script:entries.Remove('lib/engine/linux-x64/QuietCli.Engine.dll')}}
         ) {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
-            foreach($target in $script:targets){foreach($slot in 'inprocess','engine'){
-                $script:entries["lib/$slot/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
-                $script:entries["lib/$slot/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
-            }}
+            foreach($target in $script:targets){
+                $script:entries["lib/engine/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
+                $script:entries["lib/engine/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
+            }
             & $Edit
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage $Error
         }
 
         It 'requires ReadyToRun receipts and images when the plan declares ReadyToRun' {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
-            foreach($target in $script:targets){foreach($slot in 'inprocess','engine'){
-                $script:entries["lib/$slot/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
-                $script:entries["lib/$slot/$($target.Rid)/QuietCli.Engine.dll"]=[IO.File]::ReadAllBytes($script:managed)
-            }}
+            foreach($target in $script:targets){
+                $script:entries["lib/engine/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
+                $script:entries["lib/engine/$($target.Rid)/QuietCli.Engine.dll"]=[IO.File]::ReadAllBytes($script:managed)
+            }
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage 'GalleryReadyToRunHeaderMissing' -Because 'an IL-only assembly has no ReadyToRun header'
-            $script:entries['lib/inprocess/win-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='win-x64';Configuration='Debug'}|ConvertTo-Json
+            $script:entries['lib/engine/win-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='win-x64';Configuration='Debug'}|ConvertTo-Json
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage 'GalleryReadyToRunTargetMismatch'
-            $script:entries.Remove('lib/inprocess/win-x64/build-manifest.json')
-            {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage 'GalleryReadyToRunManifestMissing'
+            $script:entries.Remove('lib/engine/win-x64/build-manifest.json')
+            {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage 'GalleryRuntimeMissing: win-x64/build-manifest.json' -Because 'the runtime payload check requires the receipt before the ReadyToRun check reads it'
         }
     }
 

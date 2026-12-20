@@ -42,7 +42,7 @@ param(
         Import-Module ([IO.Path]::Combine($scriptDirectory,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
         Get-QuietWorkspaceProjects ([IO.Path]::GetDirectoryName($scriptDirectory)) |
             Where-Object { !$_.IsTest -and $_.Suite -cne 'Core' -and $_.Suite -like "$wordToComplete*" } |
-            ForEach-Object Suite
+            ForEach-Object {$_.Suite}
     })][string[]]$Companion = @(),
     [switch]$ForceReload
 )

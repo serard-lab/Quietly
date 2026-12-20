@@ -109,7 +109,7 @@ Describe 'Report record writers' {
         $source=[IO.Path]::Combine($nested,'evidence-manifest.json')
         [IO.File]::WriteAllText($source,'{}')
         [IO.File]::WriteAllText([IO.Path]::Combine($root,'evidence-manifest.json'),'{}')
-        @(& $script:call 'Get-QuietPerformanceManifestFiles' @{EvidenceRoot=$root}|ForEach-Object Name).Count|Should -Be 1 -Because 'job\x/evidence-manifest.json lies two levels down'
+        @(& $script:call 'Get-QuietPerformanceManifestFiles' @{EvidenceRoot=$root}|ForEach-Object {$_.Name}).Count|Should -Be 1 -Because 'job\x/evidence-manifest.json lies two levels down'
         $paths=[pscustomobject]@{Markdown=[IO.Path]::Combine($output,'PERFORMANCES_RESULTS.md');Json=[IO.Path]::Combine($output,'PERFORMANCES_RESULTS.json');Html=[IO.Path]::Combine($output,'PERFORMANCES_RESULTS.html')}
         foreach($path in $paths.Markdown,$paths.Json,$paths.Html){[IO.File]::WriteAllText($path,'x')}
         & $script:call 'Write-QuietPerformanceReportManifest' @{OutputDirectory=$output;Paths=$paths;Revision='r';EvidenceRoot=$root;Manifests=@([IO.FileInfo]::new($source))}
@@ -193,14 +193,14 @@ Describe 'Invoke-QuietScriptNewCorePerformanceReport' {
     It 'separates the workloads and states phase, source and limits for each measure' {
         foreach($heading in '## Workloads','### Coverage at a glance','### Definitions','### Charts by workload','### Statistics by environment'){$md|Should -Match ('(?m)^'+[regex]::Escape($heading)+'$')}
         foreach($workload in 'ImportFirstCall','GitTransport','Framing','Metadata','Events'){$md|Should -Match ('<summary>'+$workload+' \(\d+ charts\)</summary>')}
-        $names=@($data.Workloads|ForEach-Object Workload|Select-Object -Unique)
+        $names=@($data.Workloads|ForEach-Object {$_.Workload}|Select-Object -Unique)
         $names|Should -Be @('ImportFirstCall','GitTransport','Framing','Metadata','Events')
         @($data.Workloads|Where-Object {!$_.Phase -or !$_.Source -or !$_.Limits}).Count|Should -Be 0
     }
 
     It 'covers Emit with 0, 1 and many listeners, collection on and off, in every environment' {
         $emit=@($data.Workloads|Where-Object {$_.Workload -ceq 'Events' -and !$_.Instrumented})
-        $variants=@($emit|ForEach-Object Variant|Sort-Object -Unique)
+        $variants=@($emit|ForEach-Object {$_.Variant}|Sort-Object -Unique)
         $variants|Should -Be @('listeners=0, collect=off','listeners=0, collect=on','listeners=1, collect=off','listeners=1, collect=on','listeners=4, collect=off','listeners=4, collect=on')
         $emit.Count|Should -Be 18
         @($emit|Where-Object Count -NE 3).Count|Should -Be 0
@@ -226,7 +226,7 @@ Describe 'Invoke-QuietScriptNewCorePerformanceReport' {
         $md|Should -Match 'not CPU percentages or time shares'
         $md|Should -Match '\| Workload \| Category \| Source \| Line \| Hits \| Self ms \| Inclusive ms \|'
         $md|Should -Match '\| Events \| CorePowerShellFacade \| synthetic&lt;script&gt;'
-        @($data.ProfilingLines|ForEach-Object Workload|Sort-Object -Unique)|Should -Be @('Events','GitTransport')
+        @($data.ProfilingLines|ForEach-Object {$_.Workload}|Sort-Object -Unique)|Should -Be @('Events','GitTransport')
     }
 
     It 'puts a Mermaid chart in Markdown and the same chart as inline SVG in HTML' {

@@ -11,7 +11,7 @@ UTF-8 Markdown containing the native tool's license references and a level-two h
 .PARAMETER WorkspaceRoot
 QuietCli checkout. Defaults to the checkout containing this script.
 .PARAMETER WithCSharp
-Adds a parser project targeting .NET 10 and 11.
+Adds a parser project targeting .NET 11.
 .PARAMETER GitBranch
 Optional branch suffix or complete companion/ branch name.
 .PARAMETER NoGitBranch
@@ -31,5 +31,6 @@ param(
 )
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-QuietCompanion.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewQuietCompanion @PSBoundParameters

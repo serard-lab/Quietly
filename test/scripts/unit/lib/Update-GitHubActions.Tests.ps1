@@ -87,7 +87,7 @@ Describe 'Invoke-QuietScriptUpdateGitHubActions' {
         Should -Invoke Resolve-QuietGitHubActionReleases -ModuleName Update-GitHubActions -Times 1 -Exactly -ParameterFilter {$null -ne $Catalog -and $Actions.Count -eq 1 -and $Actions[0] -ceq 'actions/checkout'}
         $result.Skipped|Should -Be 3
         $result.Rows.Count|Should -Be 2
-        @($result.Rows|ForEach-Object Count|Sort-Object)|Should -Be @(1,2)
+        @($result.Rows|ForEach-Object {$_.Count}|Sort-Object)|Should -Be @(1,2)
         foreach($row in $result.Rows){$row.To|Should -BeExactly ''}
         Should -Invoke Write-Host -ModuleName Update-GitHubActions -ParameterFilter {"$Object" -like 'Nothing written*'} -Times 0 -Exactly
     }

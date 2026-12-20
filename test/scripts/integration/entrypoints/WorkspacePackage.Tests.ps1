@@ -45,7 +45,7 @@ Describe 'Verify-Distribution.ps1' {
         $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
         $report=@($run.Output -split "`r?`n"|Where-Object {$_.StartsWith('{')})[-1]|ConvertFrom-Json
         $report.Verified|Should -BeTrue
-        @($report.ImportedModules)|Should -Be @(Get-QuietWorkspaceProjects $script:root|Where-Object {!$_.IsTest}|ForEach-Object Name)
+        @($report.ImportedModules)|Should -Be @(Get-QuietWorkspaceProjects $script:root|Where-Object {!$_.IsTest}|ForEach-Object {$_.Name})
         $report.Handlers|Should -BeGreaterOrEqual 1
     }
 }
@@ -88,7 +88,7 @@ try{
             $run=Invoke-QuietTestScript -ScriptPath $script:worker -ArgumentList @('-PackageRoot',$PackageRoot) -TimeoutSeconds 180
             [pscustomobject]@{Run=$run;Report=(@($run.Output -split "`r?`n"|Where-Object {$_.StartsWith('{')})[-1]|ConvertFrom-Json)}
         }
-        $script:framework=if([Environment]::Version.Major -ge 11){'net11.0'}else{'net10.0'}
+        $script:framework='net11.0'
     }
 
     It 'leaves the Recall tool sources out of the package' {

@@ -60,7 +60,7 @@ pwsh -NoProfile -File scripts/Sync-CompanionWorkflows.ps1     # verify or regene
 - A new consumer declares its compiled outputs and joins the solution, without editing a launcher list. A pure PowerShell consumer needs no compiled declaration.
 
 ```powershell
-PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/QuietCli.Engine.csproj'; Outputs = @{ 'net10.0' = 'lib/inprocess'; 'net11.0' = 'lib/engine' } }) } }
+PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/QuietCli.Engine.csproj'; Outputs = @{ 'net11.0' = 'lib/engine' } }) } }
 ```
 
 - Preserve targeted engine RID and ReadyToRun publications, integrity receipts, the warning-as-error policy, container inputs, fail-fast behaviour and a no-effect `-WhatIf`.

@@ -190,7 +190,7 @@ Describe 'New-CoreEvidenceBundle.ps1' {
         foreach($needle in 'COMPLETE','synthetic-rid','Git-only'){$markdown|Should -Match ([regex]::Escape($needle))}
         $html=[IO.Path]::Combine($output,'PERFORMANCES_RESULTS.html')
         [IO.File]::ReadAllText($html)|Should -Match 'Content-Security-Policy'
-        @((& $manifestOf $output).Files|Where-Object Path -CEQ 'PERFORMANCES_RESULTS.html'|ForEach-Object SHA256)|Should -Be @((Get-FileHash -LiteralPath $html).Hash)
+        @((& $manifestOf $output).Files|Where-Object Path -CEQ 'PERFORMANCES_RESULTS.html'|ForEach-Object {$_.SHA256})|Should -Be @((Get-FileHash -LiteralPath $html).Hash)
         $missing=[IO.Path]::Combine([IO.Path]::GetDirectoryName($reports),'missing-report')
         $failed=Invoke-QuietTestScript -ScriptPath $renderer -ArgumentList @('-EvidenceRoot',$output,'-OutputDirectory',$missing,'-Revision',$revision,'-ExpectedReports','2','-Suite','Git') -Environment @{NO_COLOR='1'} -TimeoutSeconds 120
         $failed.ExitCode|Should -Not -Be 0

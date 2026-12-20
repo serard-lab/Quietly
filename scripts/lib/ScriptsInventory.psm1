@@ -49,7 +49,7 @@ function Get-QuietScriptsTestInventory {
     })
     foreach($export in @(Get-QuietScriptsLibraryExports -ScriptsRoot $ScriptsRoot)){
         $pattern='(?<![A-Za-z0-9_-])'+[regex]::Escape($export.Name)+'(?![A-Za-z0-9_-])'
-        $tests=@($files|Where-Object {[regex]::IsMatch($_.Text,$pattern,[Text.RegularExpressions.RegexOptions]::IgnoreCase)}|ForEach-Object Path)
+        $tests=@($files|Where-Object {[regex]::IsMatch($_.Text,$pattern,[Text.RegularExpressions.RegexOptions]::IgnoreCase)}|ForEach-Object {$_.Path})
         [pscustomobject]@{Key=$export.Key;Library=$export.Library;Name=$export.Name;Tests=[string[]]$tests}
     }
 }
@@ -83,7 +83,7 @@ function Compare-QuietScriptsTestInventory {
     #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Inventory,[Parameter(Mandatory)]$Baseline)
     $listed=[Collections.Generic.HashSet[string]]::new([string[]]@($Baseline.Untested),[StringComparer]::Ordinal)
-    $untested=@($Inventory|Where-Object {@($_.Tests).Count -eq 0}|ForEach-Object Key)
+    $untested=@($Inventory|Where-Object {@($_.Tests).Count -eq 0}|ForEach-Object {$_.Key})
     $current=[Collections.Generic.HashSet[string]]::new([string[]]$untested,[StringComparer]::Ordinal)
     $new=[string[]]@($untested|Where-Object {!$listed.Contains($_)}|Sort-Object -CaseSensitive)
     $stale=[string[]]@($Baseline.Untested|Where-Object {!$current.Contains($_)})

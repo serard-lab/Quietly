@@ -11,16 +11,13 @@ the whole run:
      latest SDK published for that channel.
   2. Installed Microsoft.NETCore.App runtimes, used to find the local runtime version per target framework.
   3. Whether Microsoft.NETCore.App.Crossgen2.<Rid> has a published NuGet version matching that runtime version,
-     for net10.0/<LocalRuntimeIdentifier> (the lib/inprocess publication) and net11.0/<RuntimeIdentifier> (every
-     lib/engine/<rid> publication).
+     for net11.0/<RuntimeIdentifier> (every lib/engine/<rid> publication).
 This never installs an SDK or calls dotnet publish; -Update only prints the commands that would close a gap.
 .PARAMETER WorkspaceRoot
 QuietCli2 workspace containing global.json and runtime-targets.json.
 .PARAMETER RuntimeIdentifier
 RIDs to check for the net11.0 lib/engine/<rid> publications. Defaults to Build-Workspace.ps1's own default set.
-.PARAMETER LocalRuntimeIdentifier
-RID checked for the net10.0 lib/inprocess publication. Defaults to the local Windows architecture, matching
-Build-Workspace.ps1's own default; override on Linux (for example linux-x64).
+
 .PARAMETER Offline
 Skips every network call (channel lookup, NuGet Crossgen2 listings) and reports those fields as Unknown instead
 of failing.
@@ -34,10 +31,11 @@ Callers branch on this object instead of re-parsing text; it is also written to 
 [CmdletBinding(SupportsShouldProcess)]param(
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [ValidateSet('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string[]]$RuntimeIdentifier=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64'),
-    [string]$LocalRuntimeIdentifier=('win-'+([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant())),
+
     [switch]$Offline,
     [switch]$Update
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Test-SdkReadiness.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptTestSdkReadiness @PSBoundParameters

@@ -82,7 +82,7 @@ function New-QuietSqliteDocumentationAdapter {
         if (!$emitResult.Success) {
             $errors = @($emitResult.Diagnostics |
                 Where-Object Severity -EQ ([Microsoft.CodeAnalysis.DiagnosticSeverity]::Error) |
-                ForEach-Object ToString)
+                ForEach-Object {$_.ToString()})
             throw ('SqliteDocumentationAdapterCompilationFailed: ' + ($errors -join [Environment]::NewLine))
         }
         $stream.Position = 0
@@ -409,7 +409,7 @@ function Export-QuietSqliteDocumentation {
     $adapterSource = [IO.File]::ReadAllTextAsync($adapterPath, $utf8).GetAwaiter().GetResult()
     $paths = [string[]]@(Get-ChildItem -LiteralPath $engine -Recurse -File -Filter '*.cs' |
         Where-Object { [IO.Path]::GetRelativePath($engine, $_.FullName) -notmatch '(?:^|[/\\])(?:bin|obj)(?:[/\\]|$)' } |
-        ForEach-Object FullName)
+        ForEach-Object {$_.FullName})
     [Array]::Sort($paths, [StringComparer]::Ordinal)
     $statements = @(foreach ($path in $paths) {
         Get-QuietSqliteSourceStatement -Source ([IO.File]::ReadAllTextAsync($path, $utf8).GetAwaiter().GetResult()) -Path $path

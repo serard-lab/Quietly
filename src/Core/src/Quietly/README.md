@@ -27,9 +27,9 @@ Call `$runtime.Exit(0)` from `-Output` to stop the running child when the callba
 
 | Item | Requirement |
 | --- | --- |
-| PowerShell | Core 7.6 or later |
+| PowerShell | Core 7.7 or later |
 | Platforms | Windows x64/ARM64; Linux glibc or musl x64/ARM64 |
-| Default hosting | `Auto`: compatible integrated .NET 10 or .NET 11+ build |
+| Default hosting | `Auto`: integrated .NET 11 build on a CLR 11+ host |
 | Isolated hosting | `Process` requires the pinned .NET 11 runtime for the selected architecture |
 | Native tools | Install the executables you intend to invoke separately |
 
@@ -161,7 +161,7 @@ Native streams are consumed once through bounded buffers. Without explicit Recal
 
 ## Hosting, runtime and transports
 
-`Auto` selects the integrated net10.0 build under `lib/inprocess` on CLR 10 and net11.0 under `lib/engine` on CLR 11+. When the current build manifest selects a ReadyToRun slot for the actual RID, the loader verifies and loads that RID child directory; otherwise it uses portable IL. Never load the .NET 11 assembly into CLR 10. YAML `engine.hosting` selects `Auto`, `InProcess` or isolated `Process`; close the owned session with `Stop-QuietEngine` before changing modes. `Get-QuietEngine` reports the actual mode, runtime, process identity and transport counters.
+`Auto` selects the integrated net11.0 build under `lib/engine` on CLR 11+; an older CLR fails with `ManagedEngineRequiresNet11OrLater`. When the current build manifest selects a ReadyToRun slot for the actual RID, the loader verifies and loads that RID child directory; otherwise it uses portable IL. YAML `engine.hosting` selects `Auto`, `InProcess` or isolated `Process`; close the owned session with `Stop-QuietEngine` before changing modes. `Get-QuietEngine` reports the actual mode, runtime, process identity and transport counters.
 
 Integrated hosting keeps native reads, lifecycle controls, callbacks and business data in the caller, without pipe IPC. It shares PowerShell's failure boundary: disposal cancels owned native processes but cannot forcibly unload or terminate code inside the host. `Process` provides engine-process isolation. `New-QuietByteRecordFramer` supplies bounded compiled byte framing locally in either mode; `TextStreamState` handles strict incremental text decoding and framing.
 

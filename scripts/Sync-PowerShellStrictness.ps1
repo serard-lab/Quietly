@@ -1,11 +1,12 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Rewrites every PowerShell script and module so that it requires the latest stable PowerShell and sets strict mode first.
+Rewrites every PowerShell script and module so that it requires the latest stable PowerShell, sets strict mode first, stops on errors when it is an entry point and uses script blocks with ForEach-Object.
 .DESCRIPTION
 Without -Apply, writes nothing and fails with PowerShellStrictnessNonCompliant when a source would change. With -Apply,
 adds or raises #requires -Version to the StableVersion of build/powershell-hosts.lock.json and inserts
-Set-StrictMode -Version Latest before the first statement; -Apply -WhatIf previews every write. What cannot be
+Set-StrictMode -Version Latest before the first statement, followed in an entry point by $ErrorActionPreference='Stop';
+it turns ForEach-Object Name into ForEach-Object {$_.Name}. -Apply -WhatIf previews every write. What cannot be
 rewritten is reported in Remaining. Test-PowerShellStrictness.ps1 is the check.
 .PARAMETER WorkspaceRoot
 Checkout to rewrite.

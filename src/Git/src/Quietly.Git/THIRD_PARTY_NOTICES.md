@@ -1,11 +1,11 @@
-# Sources et attributions
+# Sources and attributions
 
-Les décisions de routage Git et les scénarios de régression se réfèrent au checkout local de **RTK 0.49.0**, `Rust/rtk/src/cmds/git/git_cmd.rs`, Copyright RTK AI Labs, sous Apache License 2.0. La licence est conservée dans `licenses/RTK.Apache-2.0.txt`. Les empreintes et les quatorze commandes spécialisées inspectées sont dans `provenance/git-source.json`.
+The Git routing decisions and the regression scenarios refer to the local checkout of **RTK 0.49.0**, `Rust/rtk/src/cmds/git/git_cmd.rs`, Copyright RTK AI Labs, under the Apache License 2.0. The license is kept in `licenses/RTK.Apache-2.0.txt`. The fingerprints and the fourteen specialized commands inspected are in `provenance/git-source.json`.
 
-Cette adaptation remplace les captures complètes des wrappers RTK par des parsers de records en flux et des objets métier. Les formats explicitement demandés ne sont pas confondus avec les formats par défaut. Les valeurs d’options et les séparateurs sont analysés par la grammaire Git. Le type d’un objet `show` est demandé à Git, sans supposer qu’une expression avec deux-points désigne forcément un blob.
+This adaptation replaces the complete captures of the RTK wrappers with streaming record parsers and business objects. Explicitly requested formats are not confused with the default formats. Option values and separators are parsed by the Git grammar. The type of a `show` object is asked of Git, without assuming that an expression with a colon always designates a blob.
 
-Aucun code de `rtk-engine` n’est copié ou lié. Ce composant possède une licence distincte de celle de l’enveloppe CLI et n’est pas une dépendance de QuietCli2.
+No code from `rtk-engine` is copied or linked. That component has a license distinct from that of the CLI wrapper and is not a dependency of QuietCli2.
 
-Le parseur porcelain initial, le tokenizer d’arguments et les métadonnées Git proviennent également du module FrenchExDev QuietCli Git précédent. Les transports et l’adaptateur SQLite du moteur proviennent de QuietCli Core précédent. Leurs fichiers restent préservés ; les adaptations résident dans les nouveaux dépôts.
+The initial porcelain parser, the argument tokenizer and the Git metadata also come from the previous FrenchExDev QuietCli Git module. The engine's transports and SQLite adapter come from the previous QuietCli Core. Their files remain preserved; the adaptations live in the new repositories.
 
-Les fixtures RTK adaptées sont conservées uniquement dans le module de tests compagnon, avec leur provenance propre. Aucun résultat des nouveaux parsers n’est utilisé pour fabriquer les attentes de ces tests.
+The adapted RTK fixtures are kept only in the companion test module, with their own provenance. No result of the new parsers is used to produce the expectations of those tests.

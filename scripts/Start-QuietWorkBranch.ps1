@@ -35,5 +35,6 @@ param(
     [string]$ShelfName
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Start-QuietWorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptStartQuietWorkBranch @PSBoundParameters

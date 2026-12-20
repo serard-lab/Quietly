@@ -387,7 +387,7 @@ Describe 'Commit workspace paths in process' {
         }
         # Operations a run approved, read from the verbose stream of its output.
         function Get-ApprovedOperation($Output) {
-            @($Output | Where-Object { $_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation *' } | ForEach-Object Message)
+            @($Output | Where-Object { $_ -is [Management.Automation.VerboseRecord] -and $_.Message -like 'Performing the operation *' } | ForEach-Object {$_.Message})
         }
     }
 
@@ -405,7 +405,7 @@ Describe 'Commit workspace paths in process' {
                 Invoke-QuietScriptCommitWorkspace -Message "Change A`n`nCo-Authored-By: Codex <noreply@openai.com>" -WorkspaceRoot $Root -CoAuthoredBy @('Claude', 'Codex', 'Claude', 'Fixture <fixture@example.invalid>') -MaxChangedFileSize 1KB -MergePullRequest -NoBranchDelete -NoSyncChecks -NoScriptShouldProcessCheck -SkipCheck Extra -Confirm:$false -Verbose
             } $root 3>&1 4>&1
         }
-        $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message)
+        $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object {$_.Message})
         $warnings | Should -Be @(
             'ScriptDocDrift: scripts/C.ps1 changed without a matching change to docs/scripts/C.md. Update the doc, or pass -NoScriptDocDriftWarning to override.'
             'ScriptDocDrift: scripts/lib/A.psm1 changed without a matching change to docs/scripts/lib/A.md. Update the doc, or pass -NoScriptDocDriftWarning to override.'
@@ -477,7 +477,7 @@ Describe 'Commit workspace paths in process' {
         $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
             & $commitModule { param($Root) Invoke-QuietScriptCommitWorkspace -Message 'Index only' -WorkspaceRoot $Root -NoAll -Watch -NoCommitFileSnifferWarning -Confirm:$false } $root 3>&1
         }
-        @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message) | Should -Be @('ScriptDocDrift: scripts/B.ps1 changed without a matching change to docs/scripts/B.md. Update the doc, or pass -NoScriptDocDriftWarning to override.')
+        @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object {$_.Message}) | Should -Be @('ScriptDocDrift: scripts/B.ps1 changed without a matching change to docs/scripts/B.md. Update the doc, or pass -NoScriptDocDriftWarning to override.')
         $script:stagedChecked | Should -BeExactly $root
         $script:sequence | Should -Be @('commit') -Because 'the working tree is neither checked nor staged'
         @($script:operations | Where-Object { $_ -contains 'add' }).Count | Should -Be 0
@@ -508,7 +508,7 @@ Describe 'Commit workspace paths in process' {
 
     It 'warns only for a script under scripts/ other than the commit entry point, whose doc did not change' {
         $paths = @('README.md', 'src/a.ps1', 'scripts/RunProfiles/a.json', 'scripts/Commit-Workspace.ps1', 'scripts/lib/X.psm1', 'docs/scripts/lib/X.md', 'scripts/Y.ps1')
-        $warnings = @(& $commitModule { param($Paths) Test-QuietScriptDocDrift -ChangedPaths $Paths } $paths 3>&1 | ForEach-Object Message)
+        $warnings = @(& $commitModule { param($Paths) Test-QuietScriptDocDrift -ChangedPaths $Paths } $paths 3>&1 | ForEach-Object {$_.Message})
         $warnings | Should -Be @('ScriptDocDrift: scripts/Y.ps1 changed without a matching change to docs/scripts/Y.md. Update the doc, or pass -NoScriptDocDriftWarning to override.')
     }
 
@@ -659,7 +659,7 @@ Describe 'Commit workspace paths in process' {
             $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
                 & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot 3>&1
             }
-            $warnings = @($output | ForEach-Object Message)
+            $warnings = @($output | ForEach-Object {$_.Message})
             $warnings | Should -Be @(
                 'CommitFileSniffer: shouted.bin (binary content). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
                 'CommitFileSniffer: unread.bin (binary content). Mark it binary in .gitattributes if intentional, or pass -NoCommitFileSnifferWarning to override.'
@@ -711,7 +711,7 @@ Describe 'Commit workspace paths in process' {
             $output = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
                 & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot 3>&1
             }
-            @($output | ForEach-Object Message) | Should -Be @("CommitFileSniffer: could not read 'git status' via quiet (Outcome=Failed); skipping the binary/oversized-file check.")
+            @($output | ForEach-Object {$_.Message}) | Should -Be @("CommitFileSniffer: could not read 'git status' via quiet (Outcome=Failed); skipping the binary/oversized-file check.")
         }
 
         It 'refuses a QuietCli module loaded from another checkout' {

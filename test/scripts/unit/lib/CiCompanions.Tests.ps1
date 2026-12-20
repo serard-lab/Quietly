@@ -575,7 +575,7 @@ Describe 'Invoke-QuietCiSuiteImages' {
             $script:hits=@{};foreach($chain in $expected){$script:hits[$chain]=($hitRandom.Next(0,2) -eq 1)}
             $script:calls.Clear()
             $left=Invoke-QuietCiSuiteImages -WorkspaceRoot $TestDrive -Configuration $case.Configuration -Suite $case.Suites -RuntimeIdentifier linux-x64 -Confirm:$false
-            $order=[string[]]@($script:calls|ForEach-Object Chain)
+            $order=[string[]]@($script:calls|ForEach-Object {$_.Chain})
             if($order.Count -ne $expected.Count -or @($order|Sort-Object -Unique -CaseSensitive).Count -ne $order.Count){throw 'each distinct chain once'}
             foreach($chain in $order){
                 if(!$expected.Contains($chain)){throw "unexpected chain $chain"}
@@ -587,9 +587,9 @@ Describe 'Invoke-QuietCiSuiteImages' {
             }}
             $script:calls.Clear()
             $right=Invoke-QuietCiSuiteImages -WorkspaceRoot $TestDrive -Configuration $case.Configuration -Suite $case.Shuffled -RuntimeIdentifier linux-x64 -Confirm:$false
-            if((@($script:calls|ForEach-Object Chain) -join '|') -cne ($order -join '|')){throw 'the chain order depends on the suite order'}
+            if((@($script:calls|ForEach-Object {$_.Chain}) -join '|') -cne ($order -join '|')){throw 'the chain order depends on the suite order'}
             if($left.Fingerprint -cne $right.Fingerprint -or $left.Fingerprint -cnotmatch '\A[0-9a-f]{64}\z'){throw 'fingerprint'}
-            if((@($left.Chains|ForEach-Object Chain) -join '|') -cne ($order -join '|')){throw 'chains are reported in execution order'}
+            if((@($left.Chains|ForEach-Object {$_.Chain}) -join '|') -cne ($order -join '|')){throw 'chains are reported in execution order'}
             $left.CacheHit -eq (@($order|Where-Object {!$script:hits[$_]}).Count -eq 0)
         }
     }
@@ -602,7 +602,7 @@ Describe 'Invoke-QuietCiSuiteImages' {
         $result.Fingerprint|Should -BeExactly $expected
         $result.RuntimeIdentifier|Should -BeExactly 'linux-musl-x64'
         ($result.Suites -join ',')|Should -BeExactly (@($configuration.Suites.Keys) -join ',')
-        (@($result.Chains|ForEach-Object Identity)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly ($identities -join ',')
+        (@($result.Chains|ForEach-Object {$_.Identity})|Sort-Object -CaseSensitive) -join ','|Should -BeExactly ($identities -join ',')
         foreach($chain in $result.Chains){(@($chain.Images) -join '>')|Should -BeExactly $chain.Chain}
     }
 
@@ -746,7 +746,7 @@ Describe 'Assert-QuietCiCompanionImages' {
             return
         }
         $rows=@(Assert-QuietCiCompanionImages -WorkspaceRoot $case.Root -Configuration $case.Configuration)
-        ($rows|ForEach-Object Companion) -join ','|Should -BeExactly 'Core,Box'
+        ($rows|ForEach-Object {$_.Companion}) -join ','|Should -BeExactly 'Core,Box'
         $box=$rows[1]
         $box.Image|Should -BeExactly $Image
         $box.Contract|Should -Be $Contract

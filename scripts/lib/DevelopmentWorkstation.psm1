@@ -505,7 +505,7 @@ function Install-DevelopmentSdk {
     Expand-DevelopmentArchive $archive ([IO.Path]::Combine($Plan.InstallRoot,'dotnet'))
     if($spec.PowerShellFramework){
         # Alpine's distribution PowerShell is framework-dependent. Selecting an SDK-only DOTNET_ROOT
-        # would otherwise hide its existing .NET 10 runtime when starting the next pwsh process.
+        # would otherwise hide its existing .NET runtime when starting the next pwsh process.
         $framework=$spec.PowerShellFramework
         $destination=[IO.Path]::Combine($Plan.InstallRoot,('dotnet/shared/'+$framework.Name+'/'+$framework.Version))
         [void][IO.Directory]::CreateDirectory($destination)

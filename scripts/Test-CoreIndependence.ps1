@@ -28,7 +28,8 @@ $directory=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('qc-core-'+$owner.Subs
 [void][IO.Directory]::CreateDirectory($directory)
 [void][IO.Directory]::CreateDirectory($evidenceDirectory)
 $allowed=@('scripts/','build/','docs/','.github/')+@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object Name -CNE 'Quietly.Git'|ForEach-Object {$_.Path+'/'})
-foreach($file in Get-QuietSourceFiles $WorkspaceRoot){
+# Only the files Git lists: an ignored scratch tree is neither walked nor hashed.
+foreach($file in Get-QuietSourceFiles $WorkspaceRoot -Listed (Get-QuietListedSourcePaths $WorkspaceRoot)){
     $segments=$file.Path.Split('/')
     if($segments -contains '.env'){continue}
     if($segments.Count -gt 1 -and !@($allowed|Where-Object {$file.Path.StartsWith($_,[StringComparison]::Ordinal)}).Count){continue}

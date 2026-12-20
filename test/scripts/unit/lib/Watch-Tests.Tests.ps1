@@ -22,7 +22,7 @@ BeforeAll {
         Missing = New-WatchRun 'missing' $null
         Malformed = New-WatchRun 'malformed' '{ not json'
         Single = New-WatchRun 'single' ([ordered]@{
-                Project = 'Quietly.Tests'; Task = 'Tests Core'; Workspace = 'C:/ws'; ProjectDirectory = 'C:/ws/core'
+                Project = 'Quietly.Tests'; Task = 'Core tests'; Workspace = 'C:/ws'; ProjectDirectory = 'C:/ws/core'
                 Platform = 'win-x64'; State = 'Running'; StartedUtc = $started; FinishedUtc = $finished; ProcessId = 4242
                 Passed = 3; Failed = $null; Expected = 40; ExpectedPartial = $true; Case = 'case-one'; Error = "`e[31mred`e[0m"
             }) (((1..10) | ForEach-Object { "out-$_" }) -join "`n") "err-1`nerr-2`npartial"
@@ -100,7 +100,7 @@ Describe 'Invoke-QuietScriptWatchTests' {
         $frame = Get-Frame 'single'
         $border = '─' * 41 + '┬' + '─' * 12 + '┬' + '─' * 10 + '┬' + '─' * 12 + '┬' + '─' * 8 + '┬' + '─' * 8 + '┬' + '─' * 9
         $frame[0..10] | Should -BeExactly @(
-            Format-Padded 'Projet : Quietly.Tests | Tâche : Tests Core'
+            Format-Padded 'Project: Quietly.Tests | Task: Core tests'
             Format-Padded 'C:/ws'
             Format-Padded 'C:/ws/core'
             Format-Padded ('┌' + $border + '┐')
@@ -108,7 +108,7 @@ Describe 'Invoke-QuietScriptWatchTests' {
             Format-Row @('win-x64', 'Running', '1m5s', '4242', '3', '-', '40+') -Data
             Format-Padded ('└' + $border.Replace('┬', '┴') + '┘')
             Format-Padded 'case-one'
-            Format-Padded "Rapport : $($dirs.Single)"
+            Format-Padded "Report: $($dirs.Single)"
             ("`e[31mred`e[0m" + ' ' * 107)
             Format-Padded 'Report activity | bytes=79 | lines=11 (not test counts)'
         )
@@ -189,7 +189,7 @@ Describe 'Invoke-QuietScriptWatchTests in process' {
 
     It 'redraws a narrow interactive frame until the run saves its result, then restores the cursor' {
         $directory = New-WatchRun ('interactive-' + [guid]::NewGuid().ToString('N')) ([ordered]@{
-                Project = 'Quietly.Tests'; Task = 'Tests Core'; Workspace = 'W'; ProjectDirectory = 'D'; Platform = 'win-x64'; State = 'Running'
+                Project = 'Quietly.Tests'; Task = 'Core tests'; Workspace = 'W'; ProjectDirectory = 'D'; Platform = 'win-x64'; State = 'Running'
                 StartedUtc = $started; FinishedUtc = $null; ProcessId = 9; Passed = 3; Failed = 0; Case = 'case'
             }) ('[a][' + [char]0x2713 + "][t]`n[b][" + [char]0x2717 + '][u]')
         $script:interactiveRun = $directory

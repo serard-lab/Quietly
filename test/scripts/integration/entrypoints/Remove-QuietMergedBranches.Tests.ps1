@@ -196,7 +196,7 @@ Describe 'Invoke-QuietScriptRemoveQuietMergedBranches in process' {
         $result=Invoke-QuietScriptRemoveQuietMergedBranches -WorkspaceRoot $fixture.Work -PullRequestsPath $fixture.Prs -IncludeContainedInBase -Confirm:$false 6>$null
         @($result.Deleted|Sort-Object)|Should -BeExactly @('chore/in-base','feature/merged','fix/behind')
         $result.Planned.Count|Should -Be 0
-        @($result.Branches|Where-Object Action -eq 'Delete'|ForEach-Object State|Sort-Object -Unique)|Should -BeExactly @('Deleted')
+        @($result.Branches|Where-Object Action -eq 'Delete'|ForEach-Object {$_.State}|Sort-Object -Unique)|Should -BeExactly @('Deleted')
         & $branches $fixture|Should -BeExactly @($all|Where-Object {$_ -notin 'feature/merged','fix/behind','chore/in-base'}|Sort-Object)
         $null=& git -C $fixture.Work config --get-regexp '^branch\.feature/merged\.'
         $LASTEXITCODE|Should -Be 1

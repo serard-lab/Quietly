@@ -117,7 +117,7 @@ Describe 'Format-RunTable' {
         } -Property {
             param($case)
             $lines=@(Format-RunTable -Headers $case.Headers -Rows $case.Rows -RightAligned @(0) -Width $case.Width)
-            $lines.Count -eq $case.Rows.Count+4 -and @($lines|ForEach-Object Length|Sort-Object -Unique).Count -eq 1
+            $lines.Count -eq $case.Rows.Count+4 -and @($lines|ForEach-Object {$_.Length}|Sort-Object -Unique).Count -eq 1
         }
     }
 

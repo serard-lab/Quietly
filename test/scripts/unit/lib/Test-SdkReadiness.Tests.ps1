@@ -23,7 +23,7 @@ BeforeAll {
 
     function Invoke-Readiness {
         param([hashtable]$Parameters = @{})
-        $arguments = @{ WorkspaceRoot = $workspace; RuntimeIdentifier = @('linux-x64', 'linux-musl-arm64'); LocalRuntimeIdentifier = 'win-x64'; Confirm = $false }
+        $arguments = @{ WorkspaceRoot = $workspace; RuntimeIdentifier = @('linux-x64', 'linux-musl-arm64'); Confirm = $false }
         foreach ($key in $Parameters.Keys) { $arguments[$key] = $Parameters[$key] }
         Invoke-QuietScriptTestSdkReadiness @arguments
     }
@@ -91,10 +91,14 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
 
         It 'accepts every distributed RID given by name' {
             $report = Invoke-Readiness -Parameters @{ RuntimeIdentifier = $allRids; Offline = $true }
-            @($report.ReadyToRun.Rid) | Should -BeExactly (@('win-x64') + $allRids)
+            @($report.ReadyToRun.Rid) | Should -BeExactly $allRids
         }
 
-        It 'defaults to every distributed RID, the local Windows architecture and this checkout' {
+        It 'no longer offers the net10.0 local runtime identifier' {
+            (Get-Command Invoke-QuietScriptTestSdkReadiness).Parameters.ContainsKey('LocalRuntimeIdentifier') | Should -BeFalse
+        }
+
+        It 'defaults to every distributed RID and this checkout' {
             # The default root is the library's own checkout; a mutation slot copy has no global.json,
             # so the pin is answered for whatever root the function resolves.
             Mock Get-QuietPinnedSdk -ModuleName 'Test-SdkReadiness' {
@@ -103,8 +107,8 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             $report = Invoke-QuietScriptTestSdkReadiness -Offline -Confirm:$false
             $report.WorkspaceRoot | Should -BeExactly $paths.Workspace
             $report.Sdk.Pinned.Path | Should -BeExactly ([IO.Path]::Combine($paths.Workspace, 'global.json'))
-            @($report.ReadyToRun.Rid) | Should -BeExactly (@('win-' + [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToLowerInvariant()) + $allRids)
-            @($report.ReadyToRun.Framework) | Should -BeExactly (@('net10.0') + @('net11.0') * 6)
+            @($report.ReadyToRun.Rid) | Should -BeExactly $allRids
+            @($report.ReadyToRun.Framework) | Should -BeExactly (@('net11.0') * 6)
             @($dotnet.WorkingDirectory | Select-Object -Unique) | Should -BeExactly @($paths.Workspace)
             Should -Invoke Import-Module -ModuleName 'Test-SdkReadiness' -ParameterFilter { $Name -ceq [IO.Path]::Combine($paths.Library, 'Common.psm1') } -Times 1 -Exactly
         }
@@ -122,7 +126,6 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             @($dotnet | Where-Object { $_.FilePath -cne 'dotnet' -or $_.WorkingDirectory -cne $workspace }).Count | Should -Be 0
             @($requests.Uri) | Should -BeExactly @(
                 $releasesUri
-                'https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.crossgen2.win-x64/index.json'
                 'https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.crossgen2.linux-x64/index.json'
                 'https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.crossgen2.linux-musl-arm64/index.json'
             )
@@ -144,11 +147,11 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             $report.Sdk.Channel.SupportPhase | Should -BeExactly 'preview'
             $report.Sdk.Channel.Queried | Should -BeExactly $true
             $report.Sdk.IsPinnedLatestInChannel | Should -BeExactly $true
-            @($report.ReadyToRun.Framework) | Should -BeExactly @('net10.0', 'net11.0', 'net11.0')
-            @($report.ReadyToRun.Rid) | Should -BeExactly @('win-x64', 'linux-x64', 'linux-musl-arm64')
-            @($report.ReadyToRun.LocalRuntimeVersion) | Should -BeExactly @('10.0.12', '11.0.0-preview.3.25', '11.0.0-preview.3.25')
-            @($report.ReadyToRun.Crossgen2PackageId) | Should -BeExactly @('microsoft.netcore.app.crossgen2.win-x64', 'microsoft.netcore.app.crossgen2.linux-x64', 'microsoft.netcore.app.crossgen2.linux-musl-arm64')
-            @($report.ReadyToRun.Status) | Should -BeExactly @('Published', 'Published', 'Published')
+            @($report.ReadyToRun.Framework) | Should -BeExactly @('net11.0', 'net11.0')
+            @($report.ReadyToRun.Rid) | Should -BeExactly @('linux-x64', 'linux-musl-arm64')
+            @($report.ReadyToRun.LocalRuntimeVersion) | Should -BeExactly @('11.0.0-preview.3.25', '11.0.0-preview.3.25')
+            @($report.ReadyToRun.Crossgen2PackageId) | Should -BeExactly @('microsoft.netcore.app.crossgen2.linux-x64', 'microsoft.netcore.app.crossgen2.linux-musl-arm64')
+            @($report.ReadyToRun.Status) | Should -BeExactly @('Published', 'Published')
             $report.Gaps.Count | Should -Be 0
             $report.ReadyToRunFeasible | Should -BeExactly $true
         }
@@ -164,14 +167,20 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
                 'PinnedSdkNotInstalled: 11.0.100'
                 'EffectiveSdkMismatch: resolved 11.0.101 vs pinned 11.0.100'
                 'ChannelAheadOfPin: latest 11.0.200 vs pinned 11.0.100'
-                'RuntimeNotInstalled: net10.0 needed for win-x64'
                 'Crossgen2NotPublished: net11.0/linux-x64 runtime 11.0.0-preview.3.25'
             )
-            @($report.ReadyToRun.Status) | Should -BeExactly @('RuntimeNotInstalled', 'NotPublished', 'Published')
-            $report.ReadyToRun[0].LocalRuntimeVersion | Should -BeNullOrEmpty
+            @($report.ReadyToRun.Status) | Should -BeExactly @('NotPublished', 'Published')
             $report.Sdk.EffectiveMatchesPinned | Should -BeExactly $false
             $report.Sdk.IsPinnedLatestInChannel | Should -BeExactly $false
             $report.ReadyToRunFeasible | Should -BeExactly $false
+        }
+
+        It 'reports a missing net11.0 runtime for every target' {
+            $world.Runtimes = @('Microsoft.NETCore.App 10.0.12 [C:\dotnet]')
+            $report = Invoke-Readiness
+            @($report.Gaps) | Should -BeExactly @('RuntimeNotInstalled: net11.0 needed for linux-x64', 'RuntimeNotInstalled: net11.0 needed for linux-musl-arm64')
+            @($report.ReadyToRun.Status) | Should -BeExactly @('RuntimeNotInstalled', 'RuntimeNotInstalled')
+            $report.ReadyToRun[0].LocalRuntimeVersion | Should -BeNullOrEmpty
         }
 
         It 'is infeasible with only <Status> rows' -ForEach @(@{ Status = 'NotPublished' }, @{ Status = 'RuntimeNotInstalled' }) {
@@ -231,8 +240,8 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             $report.Sdk.Channel.LatestSdk | Should -BeNullOrEmpty
             $report.Sdk.IsPinnedLatestInChannel | Should -BeExactly $false
             @($report.ReadyToRun.Status | Select-Object -Unique) | Should -BeExactly @('Unknown')
-            @($report.ReadyToRun.LocalRuntimeVersion) | Should -BeExactly @('10.0.12', '11.0.0-preview.3.25', '11.0.0-preview.3.25')
-            @($report.Gaps) | Should -BeExactly @('Crossgen2Unverified: net10.0/win-x64 (offline)', 'Crossgen2Unverified: net11.0/linux-x64 (offline)', 'Crossgen2Unverified: net11.0/linux-musl-arm64 (offline)')
+            @($report.ReadyToRun.LocalRuntimeVersion) | Should -BeExactly @('11.0.0-preview.3.25', '11.0.0-preview.3.25')
+            @($report.Gaps) | Should -BeExactly @('Crossgen2Unverified: net11.0/linux-x64 (offline)', 'Crossgen2Unverified: net11.0/linux-musl-arm64 (offline)')
             # Feasibility needs positive evidence: an unverified target never counts as publishable.
             $report.ReadyToRunFeasible | Should -BeExactly $false
         }
@@ -243,7 +252,7 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             $report.Sdk.Channel.Queried | Should -BeExactly $false
             $report.Sdk.Channel.LatestSdk | Should -BeNullOrEmpty
             $report.Sdk.Channel.SupportPhase | Should -BeNullOrEmpty
-            @($report.ReadyToRun.Status) | Should -BeExactly @('Published', 'Unknown', 'Published')
+            @($report.ReadyToRun.Status) | Should -BeExactly @('Unknown', 'Published')
             @($report.Gaps) | Should -BeExactly @('Crossgen2Unverified: net11.0/linux-x64 (nuget.org unreachable)')
             $report.ReadyToRunFeasible | Should -BeExactly $false
         }
@@ -259,8 +268,8 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         }
 
         It 'picks the highest runtime numerically within the framework major' {
-            $world.Runtimes = @('Microsoft.NETCore.App 10.0.9 [x]', 'Microsoft.NETCore.App 10.0.10 [x]', 'Microsoft.NETCore.App 110.0.1 [x]', 'Microsoft.NETCore.App 1.0.99 [x]')
-            (Invoke-Readiness).ReadyToRun[0].LocalRuntimeVersion | Should -BeExactly '10.0.10'
+            $world.Runtimes = @('Microsoft.NETCore.App 11.0.9 [x]', 'Microsoft.NETCore.App 11.0.10 [x]', 'Microsoft.NETCore.App 111.0.1 [x]', 'Microsoft.NETCore.App 1.0.99 [x]')
+            (Invoke-Readiness).ReadyToRun[0].LocalRuntimeVersion | Should -BeExactly '11.0.10'
         }
     }
 
@@ -274,6 +283,7 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             $script:interactive = $true
             $world.Index['releases-index'][1]['latest-sdk'] = '11.0.200'
             $world.Runtimes = @('Microsoft.NETCore.App 11.0.0-preview.3.25 [x]')
+            $world.Crossgen['linux-x64'] = @()
             $null = Invoke-Readiness
             @($hostLines) | Should -BeExactly @(
                 ('┌' + ('─' * 78) + '┐')
@@ -285,22 +295,30 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
                 ('┌' + ('─' * 18) + '┬' + ('─' * 18) + '┬' + ('─' * 24) + '┬' + ('─' * 21) + '┐')
                 ('│ Framework        │ Rid              │ RuntimeVersion         │ Status              │')
                 ('├' + ('─' * 18) + '┼' + ('─' * 18) + '┼' + ('─' * 24) + '┼' + ('─' * 21) + '┤')
-                ('│ net10.0          │ win-x64          │ -                      │ RuntimeNotInstalled │')
-                ('│ net11.0          │ linux-x64        │ 11.0.0-preview.3.25    │ Published           │')
+                ('│ net11.0          │ linux-x64        │ 11.0.0-preview.3.25    │ NotPublished        │')
                 ('│ net11.0          │ linux-musl-arm64 │ 11.0.0-preview.3.25    │ Published           │')
                 ('└' + ('─' * 18) + '┴' + ('─' * 18) + '┴' + ('─' * 24) + '┴' + ('─' * 21) + '┘')
                 'Gaps:'
                 '  - ChannelAheadOfPin: latest 11.0.200 vs pinned 11.0.100'
-                '  - RuntimeNotInstalled: net10.0 needed for win-x64'
+                '  - Crossgen2NotPublished: net11.0/linux-x64 runtime 11.0.0-preview.3.25'
             )
-            @($hostLines[0..12] | ForEach-Object { $_.Length } | Select-Object -Unique) | Should -BeExactly @(80, 86) -Because 'every border and row of a box spans its border width'
+            @($hostLines[0..11] | ForEach-Object { $_.Length } | Select-Object -Unique) | Should -BeExactly @(80, 86) -Because 'every border and row of a box spans its border width'
+        }
+
+        It 'renders a missing runtime as a dash' {
+            $script:interactive = $true
+            $world.Runtimes = @()
+            $null = Invoke-Readiness
+            $hostLines[9] | Should -BeExactly '│ net11.0          │ linux-x64        │ -                      │ RuntimeNotInstalled │'
+            $hostLines[9].Length | Should -Be 86
         }
 
         It 'reports an unknown channel and every unverified target as a gap' {
             $script:interactive = $true
             $null = Invoke-Readiness -Parameters @{ Offline = $true }
             $hostLines[4] | Should -BeExactly ('│ Latest in channel 11.0: Unknown (offline or unreachable)'.PadRight(79) + '│')
-            $hostLines[-4] | Should -BeExactly 'Gaps:'
+            $hostLines[-3] | Should -BeExactly 'Gaps:'
+            $hostLines[-2] | Should -BeExactly '  - Crossgen2Unverified: net11.0/linux-x64 (offline)'
             $hostLines[-1] | Should -BeExactly '  - Crossgen2Unverified: net11.0/linux-musl-arm64 (offline)'
         }
 
@@ -317,7 +335,6 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
                 '  - Install the pinned SDK 11.0.100: winget install Microsoft.DotNet.SDK.Preview --version 11.0.100'
                 '  - Install the pinned SDK 11.0.100: winget install Microsoft.DotNet.SDK.Preview --version 11.0.100'
                 ('  - Consider moving the pin to 11.0.200 in ' + [IO.Path]::Combine($workspace, 'global.json') + ' (review the changelog before changing the pinned version).')
-                '  - RuntimeNotInstalled: net10.0 needed for win-x64: do not enable -ReadyToRun for this target until this package/runtime is available; recheck with ./scripts/Test-SdkReadiness.ps1 after updating.'
                 '  - Crossgen2NotPublished: net11.0/linux-x64 runtime 11.0.0-preview.3.25: do not enable -ReadyToRun for this target until this package/runtime is available; recheck with ./scripts/Test-SdkReadiness.ps1 after updating.'
             )
             $hostLines[0] | Should -BeExactly ('┌' + ('─' * 78) + '┐')
@@ -332,6 +349,11 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         It 'prints an unrecognised gap as is' {
             & $readinessModule { Write-QuietReadinessProposals ([pscustomobject]@{ Gaps = @('Other: x'); Sdk = $null }) }
             @($hostLines) | Should -BeExactly @('Proposed actions (nothing is run automatically):', '  - Other: x')
+        }
+
+        It 'proposes to wait for a missing runtime' {
+            & $readinessModule { Write-QuietReadinessProposals ([pscustomobject]@{ Gaps = @('RuntimeNotInstalled: net11.0 needed for linux-x64'); Sdk = $null }) }
+            @($hostLines) | Should -BeExactly @('Proposed actions (nothing is run automatically):', '  - RuntimeNotInstalled: net11.0 needed for linux-x64: do not enable -ReadyToRun for this target until this package/runtime is available; recheck with ./scripts/Test-SdkReadiness.ps1 after updating.')
         }
 
         It 'proposes an online recheck for an unverified target' {

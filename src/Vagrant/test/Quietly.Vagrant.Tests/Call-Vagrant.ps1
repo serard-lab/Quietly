@@ -10,6 +10,7 @@ launching the runner.
 param()
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 $runnerPath = [IO.Path]::Combine($PSScriptRoot, 'Invoke-Vagrant.ps1')
 if (!$PSCmdlet.ShouldProcess($runnerPath, 'Run Vagrant fixture in a fresh PowerShell process')) {
     return

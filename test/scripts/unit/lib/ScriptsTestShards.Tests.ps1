@@ -773,7 +773,7 @@ function Invoke-QuietScriptsTestWorker {
         finally { $env:QUIETCLI_FAKE_PAIR = $null }
         @($outcome.Results).Count | Should -Be 5
         @($outcome.Results | ForEach-Object { $_.Report.Passed }) | Should -Be @(1, 1, 1, 1, 1)
-        @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($outcome.Run, 'shards')) -Directory | ForEach-Object Name) | Should -Be @('0000', '0001', '0002', '0003', '0004')
+        @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($outcome.Run, 'shards')) -Directory | ForEach-Object {$_.Name}) | Should -Be @('0000', '0001', '0002', '0003', '0004')
         ($outcome.Results | Where-Object { $_.File -like '*five*' }).Report.Lines | Should -Be @('five:7')
         & $peak $outcome.Log | Should -Be 2
         # The first two workers start a few milliseconds apart and may log in either order; the next ones wait for a free slot.

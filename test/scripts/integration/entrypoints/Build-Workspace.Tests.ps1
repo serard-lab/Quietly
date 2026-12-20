@@ -13,8 +13,8 @@ function Write-QuietFixtureCall { param([string]$Kind,$Value) [IO.File]::AppendA
 function Get-QuietWorkspaceBuildSelection { param($WorkspaceRoot,$Suite) @('Quietly','Quietly.Git') }
 function Get-QuietWorkspaceBuildProjects {
     param($WorkspaceRoot)
-    [pscustomobject]@{Package='Quietly';Project='src/Core/src/Quietly/engine/QuietCli.Engine.csproj';Output='src/Core/src/Quietly/lib/inprocess';TargetFramework='net10.0'}
-    [pscustomobject]@{Package='Quietly.Git';Project='src/Git/src/Quietly.Git/engine/Git.csproj';Output='src/Git/src/Quietly.Git/lib';TargetFramework='net10.0'}
+    [pscustomobject]@{Package='Quietly';Project='src/Core/src/Quietly/engine/QuietCli.Engine.csproj';Output='src/Core/src/Quietly/lib/engine';TargetFramework='net11.0'}
+    [pscustomobject]@{Package='Quietly.Git';Project='src/Git/src/Quietly.Git/engine/Git.csproj';Output='src/Git/src/Quietly.Git/lib';TargetFramework='net11.0'}
 }
 function Get-QuietWorkspaceProjects { param($WorkspaceRoot) foreach($group in 'Core','Git'){$name=if($group -ceq 'Core'){'Quietly'}else{"Quietly.$group"};[pscustomobject]@{Name=$name;Path="src/$group/src/$name"}} }
 function Assert-QuietPtyPublications { param($WorkspaceRoot) Write-QuietFixtureCall 'pty' $null }
@@ -89,18 +89,20 @@ Describe 'Build-Workspace.ps1' {
         $portable=@($published|Where-Object {$_ -contains '--no-build'})
         $portable.Count|Should -Be 2 -Because 'each declared distribution is copied once from the solution outputs'
         foreach($project in $engine,$gitProject){
-            @($portable|Where-Object {[IO.Path]::GetFullPath($_[1]) -ceq [IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$project)) -and (& $optionOf $_ '-f') -ceq 'net10.0'}).Count|Should -Be 1
+            @($portable|Where-Object {[IO.Path]::GetFullPath($_[1]) -ceq [IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$project)) -and (& $optionOf $_ '-f') -ceq 'net11.0'}).Count|Should -Be 1
         }
         $precompiled=@($published|Where-Object {$_ -contains '-p:PublishReadyToRun=true'})
-        $precompiled.Count|Should -Be (2*$Selected.Count) -Because 'each selected RID gets a net10.0 and a net11.0 engine'
+        $precompiled.Count|Should -Be $Selected.Count -Because 'each selected RID gets one net11.0 engine and no net10.0 one'
         foreach($command in $precompiled){
             (& $optionOf $command '-r')|Should -BeIn $Selected
             (& $optionOf $command '-c')|Should -BeExactly 'Release'
+            (& $optionOf $command '-f')|Should -BeExactly 'net11.0'
         }
-        $engines=@($published|Where-Object {(& $optionOf $_ '-f') -ceq 'net11.0'})
+        $engines=@($published|Where-Object {$_ -notcontains '--no-build'})
         @($engines|ForEach-Object {& $optionOf $_ '-r'})|Should -Be $allRids
-        @($log|Where-Object Kind -CEQ 'runtime'|ForEach-Object Value)|Should -Be $allRids
-        $coreManifest=@($log|Where-Object {$_.Kind -ceq 'manifest' -and $_.Value.Output -ceq 'src/Core/src/Quietly/lib/inprocess'})
+        @($engines|ForEach-Object {& $optionOf $_ '-f'}|Select-Object -Unique)|Should -Be @('net11.0')
+        @($log|Where-Object Kind -CEQ 'runtime'|ForEach-Object {$_.Value})|Should -Be $allRids
+        $coreManifest=@($log|Where-Object {$_.Kind -ceq 'manifest' -and $_.Value.Output -ceq 'src/Core/src/Quietly/lib/engine'})
         $coreManifest.Count|Should -Be 1
         @($coreManifest[0].Value.Targets)|Should -Be $Selected
     }

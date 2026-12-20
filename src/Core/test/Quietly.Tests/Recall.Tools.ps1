@@ -5,7 +5,7 @@ function Import-QuietRecallDevelopment {
     Loads the source-verified companion assembly compatible with the current CLR.
     #>
     $workspace=Get-QuietTestSourceWorkspace -ModuleRoot $PSScriptRoot
-    $framework=if([Environment]::Version.Major -ge 11){'net11.0'}else{'net10.0'}
+    $framework='net11.0'
     $output='src/Core/test/Quietly.Tests/lib/recall-tools/'+$framework
     $directory=[IO.Path]::Combine($PSScriptRoot,'lib/recall-tools/'+$framework)
     if($workspace){

@@ -113,7 +113,7 @@ Describe 'TestWorkspace' {
             $shared=New-Module -ScriptBlock {}
             & $shared {param($path)Import-Module $path -ErrorAction Stop} $copy
             $library=& $shared {param($command)& $command -Name 'Stray'} (Get-Command Import-QuietTestLibrary)
-            @(Get-Module -Name Stray -All|ForEach-Object Path)|Should -BeExactly @($library.Path) -Because 'a double bound by module name must find one copy'
+            @(Get-Module -Name Stray -All|ForEach-Object {$_.Path})|Should -BeExactly @($library.Path) -Because 'a double bound by module name must find one copy'
             [object]::ReferenceEquals((& $shared {Get-Command Get-Stray}).Module,$library)|Should -BeTrue
         }finally{$env:QUIETCLI_SCRIPTS_ROOT=$saved;Get-Module Stray -All|Remove-Module -Force}
     }
@@ -155,7 +155,7 @@ Describe 'TestWorkspace' {
             # A checkout script that a test runs imports the library of the workspace into the scope of another library.
             $null=New-Module -ScriptBlock {param($path)Import-Module $path -ErrorAction Stop} -ArgumentList $workspaceLibrary
             $library=Import-QuietTestLibrary -Name 'Twin'
-            @(Get-Module -Name Twin -All|ForEach-Object Path)|Should -BeExactly @($library.Path) -Because 'a double bound by module name must find one copy'
+            @(Get-Module -Name Twin -All|ForEach-Object {$_.Path})|Should -BeExactly @($library.Path) -Because 'a double bound by module name must find one copy'
         }finally{$env:QUIETCLI_SCRIPTS_ROOT=$savedScripts;$env:QUIETCLI_WORKSPACE_ROOT=$savedWorkspace;Get-Module Twin -All|Remove-Module -Force}
     }
     It 'keeps the functions of a scope that the requested library itself created to run the tests' {

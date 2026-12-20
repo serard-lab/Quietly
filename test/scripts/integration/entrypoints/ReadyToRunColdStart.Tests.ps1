@@ -22,21 +22,20 @@ BeforeAll {
     foreach ($file in 'global.json','Directory.Build.props','Directory.Packages.props') {
         $null = New-QuietTestFile ([IO.Path]::Combine($workspace,$file)) $file
     }
-    foreach ($directory in 'lib/inprocess','lib/engine') {
-        $null = New-QuietTestFile ([IO.Path]::Combine($baselineRoot,$directory,'build-manifest.json')) '{"ReadyToRunTargets":[]}'
-    }
+    $null = New-QuietTestFile ([IO.Path]::Combine($baselineRoot,'lib/engine','build-manifest.json')) '{"ReadyToRunTargets":[]}'
     Copy-Item -LiteralPath ([IO.Path]::Combine($PSScriptRoot,'..','..','support','ReadyToRunColdStart.Common.psm1')) -Destination ([IO.Path]::Combine($fixtureLib,'Common.psm1'))
 }
 
 Describe 'New-ReadyToRunCandidate.ps1' {
-    It 'publishes both framework slots for the requested RID in the grouped copy' {
+    It 'publishes the net11.0 engine slot for the requested RID in the grouped copy' {
         $destination = [IO.Path]::Combine($TestDrive,'candidate')
         $run = Invoke-QuietTestScript -ScriptPath $candidateScript -ArgumentList @(
             '-WorkspaceRoot',$workspace,'-CandidateRoot',$destination,'-RuntimeIdentifier','linux-musl-arm64')
         $run.ExitCode | Should -Be 0 -Because ($run.Output+$run.Error)
         $module = [IO.Path]::Combine($destination,$moduleRelative)
         $run.Output.Trim() | Should -BeExactly ([IO.Path]::Combine($module,$moduleName+'.psd1'))
-        $frameworks = @{ 'lib/inprocess'='net10.0'; 'lib/engine'='net11.0' }
+        [IO.Path]::Combine($module,'lib/inprocess') | Should -Not -Exist
+        $frameworks = @{ 'lib/engine'='net11.0' }
         foreach ($directory in $frameworks.Keys) {
             $copied = [IO.Path]::Combine($module,$directory)
             $publish = Get-Content -LiteralPath ([IO.Path]::Combine($copied,'linux-musl-arm64','publish.json')) -Raw -Encoding utf8 | ConvertFrom-Json

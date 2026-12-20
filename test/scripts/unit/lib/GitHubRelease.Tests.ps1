@@ -65,7 +65,7 @@ Describe 'Publish-QuietGitHubRelease' {
     It 'accepts the smallest positive draft id' {
         $script:draft.id=[long]1
         $null=Publish-QuietGitHubRelease -Tag $script:tag -Revision $script:revision -Assets @($package) -Version '1.2.3-preview1' -Confirm:$false
-        @($script:requests|ForEach-Object Uri)|Should -Contain 'https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/1/assets?name=Box.1.2.3-preview1.nupkg'
+        @($script:requests|ForEach-Object {$_.Uri})|Should -Contain 'https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/1/assets?name=Box.1.2.3-preview1.nupkg'
         $script:requests[-1].Uri|Should -BeExactly "$($script:api)/releases/1"
     }
 

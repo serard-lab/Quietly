@@ -239,9 +239,9 @@ Describe 'Get-QuietTestExecutionPlan' {
         $plan.InternalConcurrency|Should -Be 1
         $plan.MaxConcurrency|Should -Be 3
         $plan.Cases|Should -Be 6
-        @($plan.Stages|ForEach-Object Mode)|Should -Be @('Ordered','IsolatedProcess','Exclusive','IsolatedProcess','Ordered')
-        @($plan.Stages[1].Cases|ForEach-Object Name)|Should -Be @('i1','i2')
-        @($plan.Stages[1].Cases|ForEach-Object Index)|Should -Be @(1,2)
+        @($plan.Stages|ForEach-Object {$_.Mode})|Should -Be @('Ordered','IsolatedProcess','Exclusive','IsolatedProcess','Ordered')
+        @($plan.Stages[1].Cases|ForEach-Object {$_.Name})|Should -Be @('i1','i2')
+        @($plan.Stages[1].Cases|ForEach-Object {$_.Index})|Should -Be @(1,2)
         $plan.Stages[1].Cases[0].Mode|Should -BeExactly 'IsolatedProcess'
         $plan.Stages[1].Cases[0].Reason|Should -BeExactly 'Independent case one'
         $plan.Stages[1].Cases[0].TimeoutSeconds|Should -Be 40
@@ -255,7 +255,7 @@ Describe 'Get-QuietTestExecutionPlan' {
     It 'opens with an isolated group and never groups exclusive or ordered cases' {
         $plan=Get-QuietTestExecutionPlan -CaseNames @('i1','i2','x','y','a','b') -Policy $policy -MaxConcurrency 2
         $plan.MaxConcurrency|Should -Be 2 -Because 'the caller budget is below the declared maximum'
-        @($plan.Stages|ForEach-Object Mode)|Should -Be @('IsolatedProcess','Exclusive','Exclusive','Ordered','Ordered')
+        @($plan.Stages|ForEach-Object {$_.Mode})|Should -Be @('IsolatedProcess','Exclusive','Exclusive','Ordered','Ordered')
         @($plan.Stages|ForEach-Object {$_.Cases.Count})|Should -Be @(2,1,1,1,1)
     }
 
@@ -275,7 +275,7 @@ Describe 'Get-QuietTestExecutionPlan' {
         $plan=Get-QuietTestExecutionPlan -CaseNames @('i1','x','i2','i3','a','i1') -Policy $policy -MaxConcurrency 8
         @($plan.Stages|ForEach-Object {$_.Cases.Count})|Should -Be @(1,1,2,1,1)
         $plan.Stages[2].Cases|Should -BeOfType ([pscustomobject])
-        @($plan.Stages[2].Cases|ForEach-Object Name)|Should -Be @('i2','i3')
+        @($plan.Stages[2].Cases|ForEach-Object {$_.Name})|Should -Be @('i2','i3')
     }
 
     It 'plans an empty selection' {
@@ -293,8 +293,8 @@ Describe 'Invoke-QuietTestCaseWorkers' {
         $outcome.Failure|Should -BeNullOrEmpty
         $outcome.Results.Count|Should -Be 1 -Because 'callback output is discarded'
         $result=$outcome.Result
-        @($result.Cases|ForEach-Object Name)|Should -Be @('pass [one]','fail two','silent three','liar four')
-        @($result.Cases|ForEach-Object State)|Should -Be @('Passed','Failed','Failed','Failed')
+        @($result.Cases|ForEach-Object {$_.Name})|Should -Be @('pass [one]','fail two','silent three','liar four')
+        @($result.Cases|ForEach-Object {$_.State})|Should -Be @('Passed','Failed','Failed','Failed')
         $result.Cases[1].Error|Should -BeExactly 'expected failure'
         $result.Cases[2].Error|Should -BeExactly 'TestCaseWorkerInfrastructure: TestCaseWorkerSummaryMissingOrOversized'
         $result.Cases[3].Error|Should -BeExactly 'TestCaseWorkerInfrastructure: TestCaseWorkerOutcomeMismatch'
@@ -414,8 +414,8 @@ Describe 'Invoke-QuietTestCaseWorkers' {
         $cases=@((& $script:case 'fail first' 0),(& $script:case 'wait second' 1),(& $script:case 'pass third' 2),(& $script:case 'pass fourth' 3))
         $outcome=& $runCases $workspace $cases @{MaxConcurrency=2;StopOnFirstFailure=$true}
         $outcome.Failure|Should -BeNullOrEmpty
-        @($outcome.Result.Cases|ForEach-Object Name)|Should -Be @('fail first','wait second')
-        @($outcome.Result.Cases|ForEach-Object State)|Should -Be @('Failed','Passed')
+        @($outcome.Result.Cases|ForEach-Object {$_.Name})|Should -Be @('fail first','wait second')
+        @($outcome.Result.Cases|ForEach-Object {$_.State})|Should -Be @('Failed','Passed')
         $outcome.Result.NotStarted|Should -Be @('pass third','pass fourth')
         & $released $outcome|Should -BeTrue
     }
@@ -423,7 +423,7 @@ Describe 'Invoke-QuietTestCaseWorkers' {
     It 'goes on after a failure without StopOnFirstFailure' {
         $workspace=& $newWorkspace
         $outcome=& $runCases $workspace @((& $script:case 'fail first' 0),(& $script:case 'pass second' 1)) @{MaxConcurrency=1}
-        @($outcome.Result.Cases|ForEach-Object State)|Should -Be @('Failed','Passed')
+        @($outcome.Result.Cases|ForEach-Object {$_.State})|Should -Be @('Failed','Passed')
         $outcome.Result.MaxActive|Should -Be 1
     }
 
@@ -484,7 +484,7 @@ Describe 'Invoke-QuietTestCaseWorkers' {
         $outcome=& $runCases $workspace @((& $script:case 'pass low' 0 1),(& $script:case 'pass high' 1 7200))
         # Both are admitted; a one-second case may still time out on a loaded machine.
         $outcome.Failure|Should -BeNullOrEmpty
-        @($outcome.Result.Cases|ForEach-Object Name)|Should -Be @('pass low','pass high')
+        @($outcome.Result.Cases|ForEach-Object {$_.Name})|Should -Be @('pass low','pass high')
         $outcome.Result.Cases[1].State|Should -BeExactly 'Passed'
     }
 

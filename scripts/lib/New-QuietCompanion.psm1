@@ -130,13 +130,13 @@ function New-QuietCompanionFiles {
     if ($WithCSharp) {
         $buildDeclaration = @"
             BuildProjects = @(
-                @{ Project='$parserProject'; Outputs=@{'net10.0'='lib/parser/net10.0'; 'net11.0'='lib/parser/net11.0'} }
+                @{ Project='$parserProject'; Outputs=@{'net11.0'='lib/parser/net11.0'} }
             )
 "@
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $productPath, $parserProject)) @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>QuietCli.$Name.Parser</AssemblyName>

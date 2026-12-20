@@ -14,11 +14,11 @@ six RIDs.
    from the workspace (`dotnet --version`, which honors `rollForward`), versus the latest SDK published for that
    channel (`releases-index.json` from the official .NET release metadata).
 2. **Installed runtimes** — `dotnet --list-runtimes`, used to find the local `Microsoft.NETCore.App` version for
-   each target framework (`net10.0`, `net11.0`).
+   the target framework (`net11.0`).
 3. **Crossgen2 publication** — whether `Microsoft.NETCore.App.Crossgen2.<Rid>` has a NuGet version matching that
    exact local runtime version, for every framework/RID pair `-ReadyToRun` actually publishes:
-   - `net10.0` / `-LocalRuntimeIdentifier` (the `lib/inprocess` publication)
-   - `net11.0` / each `-RuntimeIdentifier` (every `lib/engine/<rid>` publication)
+   `net11.0` / each `-RuntimeIdentifier` (every `lib/engine/<rid>` publication). No `net10.0` engine is
+   published, so no row checks one.
 
 Each check degrades independently to `Unknown` on failure (missing `dotnet`, no network, unlisted channel) rather
 than failing the whole run. An unverified Crossgen2 row is still reported as a gap and keeps ReadyToRun
@@ -58,7 +58,7 @@ $report = ./scripts/Test-SdkReadiness.ps1
 ./scripts/Test-SdkReadiness.ps1 -Offline
 ```
 
-`-WorkspaceRoot`, `-RuntimeIdentifier` and `-LocalRuntimeIdentifier` default to the same values as
+`-WorkspaceRoot` and `-RuntimeIdentifier` default to the same values as
 `Build-Workspace.ps1`, so a readiness check and the matching build target the same RIDs without repeating them.
 
 ## Known limitations

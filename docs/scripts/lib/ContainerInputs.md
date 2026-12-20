@@ -30,7 +30,9 @@ Existing `src/<Group>/scripts` directories for discovered solution groups are co
 
 Grouped solutions and all source `.props`, `.targets` and `NuGet.Config` files retain their relative
 paths, including inherited policies between a companion and its module directories and shared imports.
-Generated directories remain excluded by the source enumerator.
+Generated directories remain excluded by the source enumerator. In a checkout only the files Git lists
+(tracked, or untracked and not ignored) are walked and hashed, through `Get-QuietListedSourcePaths`
+([SourceIdentity.psm1](SourceIdentity.md)), so an ignored scratch tree adds no time.
 
 For ordinary companion suites, the helper reads the host's existing `project.assets.json` files
 and copies only their restored package directories into `artifacts/nuget-cache`. The container sets

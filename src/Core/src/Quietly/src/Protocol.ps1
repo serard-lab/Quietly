@@ -25,7 +25,8 @@ function Resolve-QuietManagedTarget {
     Actual host RID. Explicit values support platform-selection regression tests.
     #>
     param([int]$RuntimeMajor=[Environment]::Version.Major,[string]$ModuleRoot=$script:QuietRoot,[string]$RuntimeIdentifier=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
-    $target=if($RuntimeMajor -ge 11){@{Framework='net11.0';Directory='lib/engine'}}elseif($RuntimeMajor -eq 10){@{Framework='net10.0';Directory='lib/inprocess'}}else{throw 'ManagedEngineRequiresNet10OrLater'}
+    if($RuntimeMajor -lt 11){throw 'ManagedEngineRequiresNet11OrLater'}
+    $target=@{Framework='net11.0';Directory='lib/engine'}
     $portable=[IO.Path]::Combine($ModuleRoot,$target.Directory,'build-manifest.json')
     if(![IO.File]::Exists($portable)){return $target}
     $utf8=[Text.UTF8Encoding]::new($false,$true)

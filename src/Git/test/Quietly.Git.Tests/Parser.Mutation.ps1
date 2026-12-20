@@ -72,7 +72,7 @@ function Invoke-QuietGitParserMutation {
                 if($execution.ExitCode -ne 1 -or $pushFailures.Count -eq 0){throw ('MutationSurvivedOrCrashed: '+$mutation.Name)}
                 $state='Killed'
             }
-            $results.Add([pscustomobject]@{Name=$mutation.Name;State=$state;FailedCases=@($pushFailures|ForEach-Object Name);ExitCode=$execution.ExitCode})
+            $results.Add([pscustomobject]@{Name=$mutation.Name;State=$state;FailedCases=@($pushFailures|ForEach-Object {$_.Name});ExitCode=$execution.ExitCode})
         }
     }catch{
         $message=$_.Exception.Message

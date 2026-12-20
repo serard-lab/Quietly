@@ -63,7 +63,7 @@ function Invoke-QuietRecallTests {
                 Assert-QuietEqual $r.Data $null
                 $ref=New-QuietRecallReference $r -Stream stderr -Offset 2 -ByteCount 7
                 $events=Get-QuietRecall $r -Reference $ref
-                Assert-QuietEqual (($events|ForEach-Object ByteCount|Measure-Object -Sum).Sum) 7
+                Assert-QuietEqual (($events|ForEach-Object {$_.ByteCount}|Measure-Object -Sum).Sum) 7
             }
         }finally{Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$oldMode}
     }

@@ -6,7 +6,7 @@ BeforeAll {
     $null=Import-QuietTestLibrary -Name 'SourceIdentity'
     $script:projects=@(
         [pscustomobject]@{Package='Core';Project='src/Core/engine/Engine.csproj';Output='src/Core/lib/engine'}
-        [pscustomobject]@{Package='Core';Project='src/Core/engine/Engine.csproj';Output='src/Core/lib/inprocess'}
+        [pscustomobject]@{Package='Core';Project='src/Core/engine/Engine.csproj';Output='src/Core/lib/other'}
         [pscustomobject]@{Package='Git';Project='src/Git/engine/Git.csproj';Output='src/Git/lib'}
         [pscustomobject]@{Package='Vagrant';Project='src/Vagrant/Vagrant.csproj';Output='src/Vagrant/lib'}
     )
@@ -65,7 +65,7 @@ Describe 'Test-QuietReusableBuild' {
             $value
         }
         $script:engine='src/Core/src/Quietly/lib/engine/'
-        $script:inprocess='src/Core/src/Quietly/lib/inprocess/'
+
         $script:arguments=@{WorkspaceRoot='C:\ws';Modules=@('Core','Git');Configuration='Release';RuntimeIdentifier=@('win-x64');ReadyToRunRuntimeIdentifier=@()}
     }
 
@@ -91,19 +91,17 @@ Describe 'Test-QuietReusableBuild' {
         Test-QuietReusableBuild @script:arguments|Should -BeFalse
     }
 
-    It 'requires ReadyToRun engine and in-process publications for the ReadyToRun RIDs' {
+    It 'requires a ReadyToRun engine publication for the ReadyToRun RIDs, and no net10.0 one' {
         $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
         Test-QuietReusableBuild @script:arguments|Should -BeFalse -Because 'the engine publication is not precompiled'
         $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse -Because 'the in-process publication is not precompiled'
-        $script:manifests[$script:inprocess+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
         Test-QuietReusableBuild @script:arguments|Should -BeTrue
+        Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 0 -ParameterFilter {$Output -clike '*/inprocess*'}
     }
 
-    It 'rejects a ReadyToRun in-process publication built with another configuration' {
-        $script:arguments.ReadyToRunRuntimeIdentifier=@('linux-x64')
-        $script:arguments.RuntimeIdentifier=@()
-        $script:manifests[$script:inprocess+'linux-x64']=[pscustomobject]@{Configuration='Debug';ReadyToRun=$true}
+    It 'rejects a ReadyToRun engine publication built with another configuration' {
+        $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
+        $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Debug';ReadyToRun=$true}
         Test-QuietReusableBuild @script:arguments|Should -BeFalse
     }
 
@@ -111,12 +109,11 @@ Describe 'Test-QuietReusableBuild' {
         $script:arguments.RuntimeIdentifier=@('win-x64','linux-x64')
         $script:arguments.ReadyToRunRuntimeIdentifier=@('linux-x64')
         $script:manifests[$script:engine+'linux-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        $script:manifests[$script:inprocess+'linux-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
         Test-QuietReusableBuild @script:arguments|Should -BeTrue
     }
 
     It 'returns false instead of throwing when a manifest is missing or stale' {
-        $script:manifests['src/Core/lib/inprocess']='BuildManifestMissing: src/Core/lib/inprocess'
+        $script:manifests['src/Core/lib/other']='BuildManifestMissing: src/Core/lib/other'
         Test-QuietReusableBuild @script:arguments|Should -BeFalse
         $script:manifests.Clear()
         $script:manifests[$script:engine+'win-x64']='StaleBuild: engine'

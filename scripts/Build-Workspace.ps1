@@ -9,7 +9,7 @@ Build configuration, Release by default.
 .PARAMETER RuntimeIdentifier
 Engine distributions to embed. Windows and Linux x64/ARM64, including musl, are published by default.
 .PARAMETER ReadyToRun
-Publishes RID-specific net10.0 and net11.0 engines with Crossgen2. Portable IL fallbacks remain available.
+Publishes RID-specific net11.0 engines with Crossgen2. Portable IL fallbacks remain available.
 .PARAMETER ReadyToRunRuntimeIdentifier
 RIDs to precompile. Defaults to LocalRuntimeIdentifier; the Windows x64 package job selects all six RIDs.
 .PARAMETER LocalRuntimeIdentifier
@@ -129,15 +129,6 @@ foreach($distribution in $distributions){
     Write-QuietBuildManifest $WorkspaceRoot $distribution.Project $distribution.Output -Inputs $snapshots[$distribution.Output] -Configuration $Configuration -ReadyToRunTargets @($slots)
 }
 # Architecture-specific publications require their own compiler/Crossgen2 settings.
-$buildProject='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
-foreach($rid in $ReadyToRunRuntimeIdentifier){
-    $output='src/Core/src/Quietly/lib/inprocess/'+$rid
-    if($ReuseVerifiedBuild){try{$existing=Test-QuietBuildManifest $WorkspaceRoot $output;if($existing.Configuration -ceq $Configuration -and $existing.ReadyToRun){continue}}catch{$null = $_.Exception.Message; Write-Verbose ('Ignored cleanup or optional metadata error: ' + $_.Exception.Message)}}
-    $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $rid
-    $inputs=@(Get-QuietBinaryInputs $WorkspaceRoot $buildProject)
-    Invoke-WorkspacePublication @('publish',((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $buildProject)),'-f','net10.0','-c',$Configuration,'-r',$rid,'--self-contained','false',('-p:PlatformTarget='+$target.PlatformTarget),'-p:PublishReadyToRun=true','-o',((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $output)),'--nologo') $WorkspaceRoot
-    Write-QuietBuildManifest $WorkspaceRoot $buildProject $output -Inputs $inputs -Configuration $Configuration -RuntimeIdentifier $rid -PlatformTarget $target.PlatformTarget -ReadyToRun
-}
 foreach($rid in $RuntimeIdentifier){
     $buildProject='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
     $output='src/Core/src/Quietly/lib/engine/'+$rid

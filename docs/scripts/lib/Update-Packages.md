@@ -9,15 +9,15 @@ Implements [Update-Packages.ps1](../Update-Packages.md). Exports only "Invoke-Qu
 ## Purpose
 
 Keeps `Directory.Packages.props` (NuGet Central Package Management) current without proposing a
-version that a target framework cannot restore. The repository pins some packages per framework with
-a `Condition`, for example:
+version that a target framework cannot restore. The repository now pins each package once, but a
+multi-target workspace can pin a package per framework with a `Condition`, for example:
 
 ```xml
 <PackageVersion Include="System.Management.Automation" Version="7.6.10" Condition="'$(TargetFramework)' == 'net10.0'" />
 <PackageVersion Include="System.Management.Automation" Version="7.7.0"  Condition="'$(TargetFramework)' == 'net11.0'" />
 ```
 
-System.Management.Automation 7.7.0 only ships `net11.0` assets, so moving the `net10.0` pin to 7.7.0
+System.Management.Automation 7.7.0 only ships `net11.0` assets, so moving such a `net10.0` pin to 7.7.0
 fails restore with NU1202. The module therefore reasons per **package x target framework**: one row
 per pin and framework, and a proposal only when the newer version has assets for that framework.
 
@@ -45,7 +45,7 @@ param(
 - **`-NoRestore`:** skips the restore check after writing.
 - **`-ParallelMax`:** bounds concurrent MSBuild evaluations and nuget.org requests.
 
-Example output (`-WhatIf`):
+Example output (`-WhatIf`, for the conditional pins above):
 
 ```
   Version  Status              Package [tfm]

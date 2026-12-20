@@ -24,22 +24,22 @@ Suite limits binary verification to the selected build closure; source drift sti
 Core protocol inputs resolve by module identity through `WorkspaceLayout`, supporting both the grouped
 checkout and owned legacy fixtures. Binary receipts continue to record the actual physical source paths.
 
-Common.ps1 loads deterministic source/binary identity helpers. `Get-QuietWorkspaceIdentity -WorkspaceRoot <root> -IncludeBinaries` verifies current source associations and output hashes. `Write-QuietBuildManifest` records project, configuration, RID, architecture, sources and direct binary files. Optional `-ReadyToRun` requires a real native R2R header; `-ReadyToRunTargets <rids>` declares selected child slots in portable manifests. `Test-QuietBuildManifest` rejects stale or modified output.
+Common.psm1 re-exports the deterministic source/binary identity helpers. `Get-QuietWorkspaceIdentity -WorkspaceRoot <root> -IncludeBinaries` verifies current source associations and output hashes. `Write-QuietBuildManifest` records project, configuration, RID, architecture, sources and direct binary files. Optional `-ReadyToRun` requires a real native R2R header; `-ReadyToRunTargets <rids>` declares selected child slots in portable manifests. `Test-QuietBuildManifest` rejects stale or modified output.
 
 Portable distributions are supplied by `Get-QuietWorkspaceBuildProjects`, including both recall-tool frameworks and future declared consumers. Compiler inputs recursively follow explicit `ProjectReference` edges and linked `Compile Include` directories within the workspace. `Directory.Build.props` participates when present, so a changed warning policy invalidates existing receipts. DTDs, workspace escapes and dynamic/wildcard explicit include expressions fail. Core's RID publications remain separately verified. The catalogue companion regression includes a synthetic Packer dependency graph and a changed build-policy hash.
 
 ## Dependencies and side effects
 
-Depends on WorkspaceProjects.ps1, RuntimeTargets.ps1 and Write-WorkspaceJson from Common.ps1. Reads source/compiled files; read-only Git metadata calls use Ci.Process.ps1. Only Write-QuietBuildManifest writes its output manifest. Source enumeration prunes generated output and rejects links. `Get-QuietSourceFiles -Directory <dir>,…` enumerates only those directories of the root, with paths still relative to the root and the same pruning; a missing one adds nothing, the root itself or a directory outside it fails with `SourceDirectoryOutsideRoot`, and a link fails with `SourceLinkNotAllowed`. No publication, repository mutation or build is implicit.
+Depends on WorkspaceProjects.psm1, RuntimeTargets.psm1 and Write-WorkspaceJson from WorkspaceJson.psm1. Reads source/compiled files; read-only Git metadata calls use Ci.Process.psm1. Only Write-QuietBuildManifest writes its output manifest. Source enumeration prunes generated output and rejects links. `Get-QuietSourceFiles -Directory <dir>,…` enumerates only those directories of the root, with paths still relative to the root and the same pruning; a missing one adds nothing, the root itself or a directory outside it fails with `SourceDirectoryOutsideRoot`, and a link fails with `SourceLinkNotAllowed`. `Get-QuietSourceFiles -Listed <set> [-ListedPrefix <path>]` hashes only the files of a set of repository-relative, `/`-separated paths, compared with the set's own comparer; `-ListedPrefix` is the root's path in that repository. It walks only the directories above a listed file, so an ignored tree such as `.claude_tmp` is neither walked nor hashed, and a link inside it is not refused; a link that a listed path passes through still is. `Get-QuietListedSourcePaths <root>` returns that set from `git ls-files --cached --others --exclude-standard` (tracked files and untracked files no ignore rule excludes), `$null` without `.git`, and throws `MonorepoSourceListUnavailable` when Git fails. `Get-QuietWorkspaceIdentity`, the container inputs of [ContainerInputs.psm1](ContainerInputs.md) and [Test-CoreIndependence.ps1](../Test-CoreIndependence.md) walk only those files. Before, every walked file was hashed and the unlisted ones dropped afterwards, so a large ignored scratch tree slowed every source identity. No publication, repository mutation or build is implicit.
 The `.profilers` tool cache is generated input, excluded from source enumeration and repository LF
 checks. Pinned third-party profiler files retain their original bytes and are not normalized as source.
 
 ## Critical review
 
-- `scripts/lib/SourceIdentity.psm1:86` compares source snapshots before recording a build. ReadyToRun format verification precedes the receipt; a flag alone cannot qualify IL as precompiled output.
-- `scripts/lib/SourceIdentity.psm1:117` rechecks hashes and RID architecture, including Linux R2R machine encoding. Older manifests without R2R fields remain portable-compatible.
-- `scripts/lib/SourceIdentity.psm1:160` includes selected net10.0 RID slots as well as portable builds and embedded net11.0 publications. Inactive stale net10.0 slots are not treated as current qualification evidence.
-- `scripts/lib/SourceIdentity.psm1:102` and `:110` read a backslash in an `Import`, `ProjectReference` or `Compile` path as a separator on every host, as MSBuild does. Fixed defect: on Linux the backslash stayed part of a file name, so a reference that left the workspace was read as a missing file inside it instead of being refused.
+- `scripts/lib/SourceIdentity.psm1:192` compares source snapshots before recording a build. ReadyToRun format verification precedes the receipt; a flag alone cannot qualify IL as precompiled output.
+- `scripts/lib/SourceIdentity.psm1:213` rechecks hashes and `:223` the RID architecture, including Linux R2R machine encoding. Older manifests without R2R fields remain portable-compatible.
+- `scripts/lib/SourceIdentity.psm1:291` includes portable builds, each existing `lib/engine/<rid>` publication once, and every ReadyToRun slot the portable engine announces, even one whose directory is missing. A stale local `lib/inprocess` directory of the removed net10.0 engine is never read.
+- `scripts/lib/SourceIdentity.psm1:119` and `:127` read a backslash in an `Import`, `ProjectReference` or `Compile` path as a separator on every host, as MSBuild does. Fixed defect: on Linux the backslash stayed part of a file name, so a reference that left the workspace was read as a missing file inside it instead of being refused.
 - Hashes bind observed bytes to source inputs; they are not signatures or evidence that an unexecuted platform passed tests. The final Gallery package is rebuilt on Windows after source-revision matrix qualification.
 
 ## Verdict
@@ -57,7 +57,7 @@ that an uncommitted edit changes the digest without changing the committed revis
 
 ## Portable toolchain and backup boundary
 
-scripts/SourceIdentity.psm1 prunes .dotnet before traversal and hashing, and excludes the
+scripts/lib/SourceIdentity.psm1 prunes .dotnet before traversal and hashing, and excludes the
 generated .json/.csproj/.props backup names produced by SDK/runtime/CI updaters. These local
 payloads do not become compiler inputs or staged-snapshot source identities. The Locks suite
 checks both exclusions with owned fixtures; ordinary source files continue to participate.

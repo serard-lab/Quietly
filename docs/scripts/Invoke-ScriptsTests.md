@@ -61,6 +61,8 @@ Side effects:
 - on Windows, excludes `<run>/tmp` from Microsoft Defender scanning through [Fix-WindowsDefender.psm1](lib/Fix-WindowsDefender.md), after removing the `<report root>/<run>/tmp` exclusions an interrupted run left. A hidden elevated guardian, started outside the launcher's process tree, does it: an elevated session starts it directly, and an unelevated interactive run through one Windows elevation prompt, so VS Code does not have to be restarted as administrator. An unelevated `-Headless` run never prompts and goes without. The exclusion is removed when the run ends, on success, failure, timeout or Ctrl+C, and by the guardian when the launcher is killed, even with its whole process tree. A declined prompt, or no answer within 120 seconds, only skips the exclusion, and the launcher says why;
 - saves `durations.json` (seconds per file) after a parallel run; the next run reads the newest ones beside it to start the longest files first.
 
+When tests fail, the run ends with a bounded list of them: at most 20, each with the first line of its message, then the path of `failures.log`, which keeps every failure with its message and stack trace. Failed `BeforeAll` and `AfterAll` blocks are listed too, as are the tests a failed `BeforeAll` failed.
+
 `-WhatIf` returns before any tool preparation, directory, file or process. Nothing is committed or published.
 
 The script succeeds only for `Success`. `Failed`, `Crash` and `Timeout` throw with the report path, and `pwsh -File` exits with 1. A filtered run that succeeds still has `report.json.Partial=true`. It is development evidence, not qualification.

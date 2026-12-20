@@ -37,8 +37,8 @@ A matching PR push separately runs Core's eight-target PowerShell/CLR profiling 
 not build anything. `scripts/New-ReadyToRunCandidate.ps1` builds that candidate as a **separate copy**, never
 overwriting the baseline module you want to compare against — the gate needs both to exist side by side. It copies
 `global.json`, `Directory.Build.props`, `Directory.Packages.props` and the grouped Core module into a new owned directory.
-It publishes the chosen RID with `-p:PublishReadyToRun=true` to `lib/inprocess/<rid>` for .NET 10 and
-`lib/engine/<rid>` for .NET 11. Each host selects the engine for its actual CLR. Both publications record
+It publishes the chosen RID with `-p:PublishReadyToRun=true` to `lib/engine/<rid>`, the .NET 11 engine that
+`Auto` hosting selects on a CLR 11+ host. The publication records
 source hashes, the target architecture and the verified ReadyToRun format. Measurement children use the executable
 from the current PowerShell installation, which keeps the CLR and RID consistent with the benchmark driver. From
 the workspace root, with the baseline already built normally

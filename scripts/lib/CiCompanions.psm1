@@ -332,7 +332,7 @@ function Invoke-QuietCiSuiteImages {
             $results.Add([pscustomobject]@{Chain=$key;Images=@($selection.Images);Identity=($plan.RegistryPath+'@'+$plan.Fingerprint);CacheHit=($null -ne $receipt -and $receipt.CacheHit -eq $true);Receipt=$receipt})
         }
     }finally{$credential=$null;$env:QUIETCLI_REGISTRY_TOKEN=$null}
-    $identities=[string[]]@($results|ForEach-Object Identity|Sort-Object -CaseSensitive -Unique)
+    $identities=[string[]]@($results|ForEach-Object {$_.Identity}|Sort-Object -CaseSensitive -Unique)
     $bytes=[Text.Encoding]::UTF8.GetBytes(($identities -join "`n"))
     $fingerprint=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
     [pscustomobject]@{RuntimeIdentifier=$RuntimeIdentifier;Suites=@($Suite);Chains=$results.ToArray();Fingerprint=$fingerprint;CacheHit=(@($results|Where-Object {!$_.CacheHit}).Count -eq 0)}
@@ -399,7 +399,7 @@ function Get-QuietCompanions {
     foreach($requested in $Name){
         if($requested -notin $names){throw "CiCompanionNotAvailable: $requested ($Capability)"}
     }
-    $eligible | Where-Object Name -In $Name | ForEach-Object Name
+    $eligible | Where-Object Name -In $Name | ForEach-Object {$_.Name}
 }
 
 Set-StrictMode -Version Latest

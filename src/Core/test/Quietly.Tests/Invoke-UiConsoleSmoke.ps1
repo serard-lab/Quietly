@@ -39,8 +39,8 @@ Write-WorkspaceJson ([IO.Path]::Combine($run,'status.json')) $state
 $renderer=$null;$frames=[Collections.Generic.List[object]]::new()
 try{
     Import-Module ([IO.Path]::Combine($root,'src/Core/src/Quietly/Quietly.psd1'))
-    [void][Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src/Core/src/Quietly/lib/inprocess/Spectre.Console.Ansi.dll'))
-    [void][Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src/Core/src/Quietly/lib/inprocess/Spectre.Console.dll'))
+    [void][Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src/Core/src/Quietly/lib/engine/Spectre.Console.Ansi.dll'))
+    [void][Reflection.Assembly]::LoadFrom([IO.Path]::Combine($root,'src/Core/src/Quietly/lib/engine/Spectre.Console.dll'))
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Concurrent;

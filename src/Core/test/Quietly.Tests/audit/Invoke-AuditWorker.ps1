@@ -1,4 +1,3 @@
-# Objectif : Vérifier les corrections de sécurité avec des fixtures synthétiques et des assertions indépendantes.
 #requires -Version 7.7
 <#
 .SYNOPSIS
@@ -12,7 +11,7 @@ Dedicated evidence directory; no real secret or user repository is read.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 [void][IO.Directory]::CreateDirectory($RunDirectory)
-$state=@{Project='Quietly';Task='Régressions sécurité et logiciel';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ProcessId=$PID;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;State='Running';Passed=0;Failed=0;Case='Starting independent security checks';Error=$null}
+$state=@{Project='Quietly';Task='Security and software regressions';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ProcessId=$PID;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;State='Running';Passed=0;Failed=0;Case='Starting independent security checks';Error=$null}
 $checks=[Collections.Generic.List[object]]::new();Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
 $env:PSModulePath=$WorkspaceRoot+[IO.Path]::PathSeparator+$env:PSModulePath
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop

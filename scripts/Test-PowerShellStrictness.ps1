@@ -1,12 +1,14 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Checks that every PowerShell script and module sets strict mode first and requires the latest stable PowerShell.
+Checks that every PowerShell script and module sets strict mode first, requires the latest stable PowerShell, stops on errors when it is an entry point and never passes a member name to ForEach-Object.
 .DESCRIPTION
 The latest stable version is the StableVersion of build/powershell-hosts.lock.json. Each .ps1 and .psm1 file must
 declare #requires -Version <Major.Minor> of that version and start, function definitions aside, with
-Set-StrictMode -Version Latest. Sources are parsed, never executed. Throws one PowerShellStrictnessInvalid error that
-lists every violation.
+Set-StrictMode -Version Latest. A .ps1 entry point with a param block, Pester files aside, assigns 'Stop' to
+$ErrorActionPreference at its top level. No source passes a member name to ForEach-Object, % or foreach: under -WhatIf,
+ForEach-Object Name outputs nothing. Sources are parsed, never executed. Throws one PowerShellStrictnessInvalid error
+that lists every violation.
 .PARAMETER WorkspaceRoot
 Checkout or exported staged snapshot to inspect.
 .EXAMPLE

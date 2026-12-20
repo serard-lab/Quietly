@@ -492,7 +492,7 @@ Describe 'Get-QuietCiDispatchImpact' {
             $Result.Suite|Should -BeExactly $(if($Full.Count -eq 1){$Full[0]}elseif($Full.Count){'Selected'}else{'None'})
             $explained=@($Full)+@(if($Tooling){'Tooling'})
             (@($Result.Reasons|Where-Object Action -CEQ 'full'|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Reason}) -join ',')|Should -BeExactly ((@($explained|ForEach-Object {'workflow_dispatch|'+$_+'|ManualDispatch'})) -join ',')
-            (@($Result.Reasons|Where-Object Action -CEQ 'smoke'|ForEach-Object Companion|Sort-Object) -join ',')|Should -BeExactly (@($Result.SmokeSuites) -join ',')
+            (@($Result.Reasons|Where-Object Action -CEQ 'smoke'|ForEach-Object {$_.Companion}|Sort-Object) -join ',')|Should -BeExactly (@($Result.SmokeSuites) -join ',')
         }
     }
     BeforeEach {
@@ -793,7 +793,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         It 'reads a central file that changes only by case outside its packages as a restore policy change' {
             [IO.File]::WriteAllText([IO.Path]::Combine($TestDrive,'Directory.Packages.props'),(& $central '<PackageVersion Include="Foo.Bar" Version="1.1.0" /><PackageVersion Include="Other.Pkg" Version="3.0.0" />').Replace('>true<','>TRUE<'),[Text.UTF8Encoding]::new($false))
             $result=& $run @('Directory.Packages.props') @{'Directory.Packages.props'=$baseline}
-            @($result.Reasons|Where-Object Action -CEQ 'build'|ForEach-Object Reason|Sort-Object -Unique)|Should -BeExactly @('CentralRestorePolicyChanged')
+            @($result.Reasons|Where-Object Action -CEQ 'build'|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -BeExactly @('CentralRestorePolicyChanged')
         }
     }
 

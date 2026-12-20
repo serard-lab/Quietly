@@ -16,6 +16,7 @@ Module readiness, observed version/path, action, cache path and reboot requireme
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact='Medium')]
 param([switch]$CheckOnly,[switch]$Download)
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 if($CheckOnly -and $Download){throw 'CheckOnlyAndDownloadAreMutuallyExclusive'}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'../../../../../scripts/lib/DevelopmentWorkstation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'../../../../../scripts/lib/ModuleWorkstation.psm1')) -DisableNameChecking -ErrorAction Stop

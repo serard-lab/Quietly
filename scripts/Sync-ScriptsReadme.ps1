@@ -41,5 +41,6 @@ param(
     [switch]$Apply
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-ScriptsReadme.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSyncScriptsReadme @PSBoundParameters

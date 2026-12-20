@@ -216,7 +216,7 @@ function Invoke-QuietStartupIntegration {
                 }
                 elseif($runtime.State.Diagnostic.Length -lt 4096){$runtime.State.Diagnostic+=$event.Text}
             } -Complete {param($runtime)if($runtime.State.Diagnostic){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList $arguments
-            if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis){throw ('StartupProbeFailed: outcome='+$result.Outcome+'; exit='+$result.Execution.Native.ExitCode+'; '+$diagnostic.Diagnostic+'; '+(($result.Error|ForEach-Object Message) -join '; '))}
+            if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis){throw ('StartupProbeFailed: outcome='+$result.Outcome+'; exit='+$result.Execution.Native.ExitCode+'; '+$diagnostic.Diagnostic+'; '+(($result.Error|ForEach-Object {$_.Message}) -join '; '))}
             $sample=$result.Data
             try{Assert-QuietStartupProbeIdentity $sample $result.Execution.Native.ProcessId $arm.Timers $arm.Telemetry}catch{throw ($_.Exception.Message+'; iteration='+$iteration+'; arm='+$offset)}
             if($hosting -cne 'Auto' -and $sample.EngineMode -cne $hosting){throw 'StartupProbeHostingMismatch'}

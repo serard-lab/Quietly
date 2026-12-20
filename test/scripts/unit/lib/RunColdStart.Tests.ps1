@@ -55,23 +55,14 @@ Describe 'Run module sizes' {
         Get-RunModuleFootprintBytes -ManifestPath $manifest|Should -Be (3+5+2+3)
     }
 
-    It 'measures the CLR-selected engine directory without RID slots when no protocol exists' {
+    It 'measures only lib/engine, without its RID slots, when no protocol exists' {
         $manifest=& $script:newModule @{'lib/engine/e.dll'='1234';'lib/engine/runtimes/x.so'='12';'lib/engine/linux-x64/r.dll'='123456';'lib/inprocess/i.dll'='123';'lib/inprocess/win-arm64/r.dll'='1234567'}
-        $expected=if([Environment]::Version.Major -ge 11){6}else{3}
-        Get-RunModuleHostedPathBytes -ManifestPath $manifest|Should -Be $expected
-    }
-
-    It 'measures lib/<Directory> for CLR <Clr> when no protocol exists' -ForEach @(
-        @{Clr=10;Directory='inprocess';Expected=3}
-        @{Clr=11;Directory='engine';Expected=6}
-    ) {
-        $manifest=& $script:newModule @{'lib/engine/e.dll'='1234';'lib/engine/runtimes/x.so'='12';'lib/inprocess/i.dll'='123';'lib/inprocess/win-arm64/r.dll'='1234567'}
-        Get-RunModuleHostedPathBytes -ManifestPath $manifest -ClrMajor $Clr|Should -Be $Expected
+        Get-RunModuleHostedPathBytes -ManifestPath $manifest|Should -Be 6
     }
 
     It 'counts a directory whose name is a RID slot in another case only' {
         $manifest=& $script:newModule @{'lib/engine/e.dll'='1234';'lib/engine/Linux-X64/u.dll'='12345';'lib/engine/linux-musl-arm64/r.dll'='123456'}
-        Get-RunModuleHostedPathBytes -ManifestPath $manifest -ClrMajor 11|Should -Be 9
+        Get-RunModuleHostedPathBytes -ManifestPath $manifest|Should -Be 9
     }
 
     It 'measures the directory selected by the module protocol for the requested RID' {

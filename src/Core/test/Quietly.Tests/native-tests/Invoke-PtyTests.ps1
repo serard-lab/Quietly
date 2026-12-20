@@ -1,4 +1,3 @@
-# Objectif : Compiler et exécuter les régressions C du PTY avec une fenêtre de suivi dédiée.
 #requires -Version 7.7
 <#
 .SYNOPSIS

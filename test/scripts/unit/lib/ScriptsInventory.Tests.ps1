@@ -47,7 +47,7 @@ Describe 'Get-QuietScriptsLibraryExports' {
             $null=New-QuietTestFile ([IO.Path]::Combine($root,'lib','nested','Inner.psm1')) 'Export-ModuleMember -Function Not-Counted'
             $expected=foreach($library in @($libraries|Sort-Object File)){foreach($name in $library.Names){'lib/'+$library.File+'::'+$name}}
             $actual=@(Get-QuietScriptsLibraryExports -ScriptsRoot $root)
-            ($actual|ForEach-Object Key) -join '|' | Should -BeExactly (@($expected) -join '|')
+            ($actual|ForEach-Object {$_.Key}) -join '|' | Should -BeExactly (@($expected) -join '|')
             foreach($row in $actual){$row.Key | Should -BeExactly ($row.Library+'::'+$row.Name)}
         }
     }
@@ -115,10 +115,10 @@ Describe 'Get-QuietScriptsTestInventory' {
             foreach($test in $case.Tests){$null=New-QuietTestFile ([IO.Path]::Combine($tests,$test.Path)) ('x'+$test.Separator+($test.Tokens -join $test.Separator)+$test.Separator)}
             $null=New-QuietTestFile ([IO.Path]::Combine($tests,'support','Helper.ps1')) ($case.Names -join ' ')
             $rows=@(Get-QuietScriptsTestInventory -ScriptsRoot $scripts -TestsRoot $tests)
-            ($rows|ForEach-Object Name) -join '|' | Should -BeExactly ($case.Names -join '|')
+            ($rows|ForEach-Object {$_.Name}) -join '|' | Should -BeExactly ($case.Names -join '|')
             foreach($row in $rows){
                 $tokenSet=$null
-                $expected=@($case.Tests|Where-Object {$tokenSet=[Collections.Generic.HashSet[string]]::new([string[]]$_.Tokens,[StringComparer]::OrdinalIgnoreCase);$tokenSet.Contains($row.Name)}|ForEach-Object Path|Sort-Object)
+                $expected=@($case.Tests|Where-Object {$tokenSet=[Collections.Generic.HashSet[string]]::new([string[]]$_.Tokens,[StringComparer]::OrdinalIgnoreCase);$tokenSet.Contains($row.Name)}|ForEach-Object {$_.Path}|Sort-Object)
                 @($row.Tests|Sort-Object) -join '|' | Should -BeExactly ($expected -join '|') -Because $row.Name
                 $row.Key | Should -BeExactly ('lib/L.psm1::'+$row.Name)
             }
@@ -215,7 +215,7 @@ Describe 'Compare-QuietScriptsTestInventory' {
             $listed=[string[]]@(@([object[]](Get-QuietRandomSubset $random $keys))+$extra|Sort-Object -Unique -CaseSensitive)
             [pscustomobject]@{Rows=[object[]]@($rows);Listed=$listed}
         } -Property {param($case)
-            $untested=@($case.Rows|Where-Object {$_.Tests.Count -eq 0}|ForEach-Object Key)
+            $untested=@($case.Rows|Where-Object {$_.Tests.Count -eq 0}|ForEach-Object {$_.Key})
             $expectedNew=@($untested|Where-Object {$case.Listed -cnotcontains $_}|Sort-Object -CaseSensitive)
             $expectedStale=@($case.Listed|Where-Object {$untested -cnotcontains $_})
             $expectedKept=@($case.Listed|Where-Object {$untested -ccontains $_})

@@ -24,13 +24,15 @@ function Measure-QuietGitMigration {
         param($baseline,$canonical)
         . $baseline
         Import-QuietGitParser
-        foreach($entry in @(@{Major=10;Framework='net10.0'},@{Major=11;Framework='net11.0'},@{Major=12;Framework='net11.0'})){
-            if((Resolve-QuietGitParserTarget -RuntimeMajor $entry.Major) -cne $entry.Framework){throw 'GitParserTargetSelectionChanged'}
+        foreach($major in @(11,12)){
+            if((Resolve-QuietGitParserTarget -RuntimeMajor $major) -cne 'net11.0'){throw 'GitParserTargetSelectionChanged'}
         }
-        $rejected=$false;try{$null=Resolve-QuietGitParserTarget -RuntimeMajor 9}catch{$rejected=$true};if(!$rejected){throw 'GitParserAcceptedIncompatibleClr'}
+        foreach($major in @(9,10)){
+            $refusal=$null;try{$null=Resolve-QuietGitParserTarget -RuntimeMajor $major}catch{$refusal=$_.Exception.Message}
+            if($refusal -cne 'GitParserRequiresNet11OrLater'){throw ('GitParserAcceptedIncompatibleClr: CLR '+$major)}
+        }
         $framework=[Quietly.Git.GitArguments].Assembly.GetCustomAttributes([System.Runtime.Versioning.TargetFrameworkAttribute],$false)[0].FrameworkName
-        $expectedFramework=if([Environment]::Version.Major -ge 11){'.NETCoreApp,Version=v11.0'}else{'.NETCoreApp,Version=v10.0'}
-        if($framework -cne $expectedFramework){throw 'GitParserLoadedWrongFramework'}
+        if($framework -cne '.NETCoreApp,Version=v11.0'){throw 'GitParserLoadedWrongFramework'}
         $schema=Get-GitArgumentSchema
         $vectors=@(
             @{Command='status';Argv=@('-sb','--untracked-files','--','-path')},

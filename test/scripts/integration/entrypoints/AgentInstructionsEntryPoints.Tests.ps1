@@ -74,7 +74,7 @@ Describe 'Get-AgentInstructions.ps1' {
         $lines[2]|Should -Match '^\| AGENTS\.md +\| root +\|'
         $lines[3]|Should -Match '^\| \.agents/scripts\.md \| scope \| `scripts/\*\*` \| testing +\|'
         $lines[5]|Should -Match '^\| Total +\|'
-        @($lines|ForEach-Object Length|Sort-Object -Unique).Count|Should -Be 1
+        @($lines|ForEach-Object {$_.Length}|Sort-Object -Unique).Count|Should -Be 1
         (& $snapshot $root)|Should -BeExactly $before
     }
 

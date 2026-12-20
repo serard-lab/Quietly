@@ -25,8 +25,8 @@ Uses host .NET PEReader, the PE and ELF header readers of [BinaryHeaders](Binary
 
 ## Critical review
 
-- `scripts/RuntimeTargets.psm1:32` rejects absent native headers; malformed PE input can throw rather than being reported as valid IL. The build must fail on corrupt output.
-- `scripts/RuntimeTargets.psm1:59` validates actual machine fields. Linux ReadyToRun uses the runtime's `0x7B79` PE machine OS override; ordinary IL and Windows PE retain the catalogue machine.
+- `scripts/lib/RuntimeTargets.psm1:29` rejects absent native headers; malformed PE input can throw rather than being reported as valid IL. The build must fail on corrupt output.
+- `scripts/lib/RuntimeTargets.psm1:47` validates actual machine fields. Linux ReadyToRun uses the runtime's `0x7B79` PE machine OS override; ordinary IL and Windows PE retain the catalogue machine.
 - Header/signature checks establish the format. They do not prove every method is precompiled or that startup is faster. Corrupt-image fuzz cases and real cross-RID publications complement routing properties.
 - Fixed defect: `Get-QuietRuntimeTargets` read a missing `runtime-targets.json` with a non-terminating error and returned `$null`, so callers iterated over no target. The read now uses `-ErrorAction Stop` and fails closed.
 - Tests: `test/scripts/unit/lib/RuntimeTargets.Tests.ps1` uses the shared framework's own `System.Private.CoreLib.dll` as a real ReadyToRun image. It patches a copy's `ManagedNativeHeader` size to check the 16-byte boundary, and checks that the inspected file is released. Each ELF identification byte is tested alone, along with the empty program-header table at end of file and the 1024/1025 header limit. The Linux OS override is checked against a ReadyToRun engine and is absent for Windows.

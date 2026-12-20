@@ -43,7 +43,7 @@ Portable Linux target from the workspace catalogue.
 .PARAMETER RuntimeRoots
 Explicit Linux .NET roots compared with the unchanged image default.
 .PARAMETER ExpectedRuntimeMajor
-Required CLR major for the selected PowerShell host, normally 10 for stable.
+Required CLR major for the selected PowerShell host: 11 by default, the CLR of stable PowerShell 7.7.
 .PARAMETER WorkspaceRoot
 Workspace supplying diagnostic scripts and verified native resources.
 .PARAMETER RunDirectory
@@ -56,7 +56,7 @@ Internal background entry point; use the normal launcher locally.
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$Image,
     [Parameter(Mandatory)][ValidatePattern('\Alinux-(musl-)?(x64|arm64)\z')][string]$ExpectedRuntimeIdentifier,
-    [string[]]$RuntimeRoots=@('/usr/lib/dotnet','/usr/share/dotnet'),[ValidateRange(10,99)][int]$ExpectedRuntimeMajor=10,
+    [string[]]$RuntimeRoots=@('/usr/lib/dotnet','/usr/share/dotnet'),[ValidateRange(10,99)][int]$ExpectedRuntimeMajor=11,
     [string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[string]$RunDirectory,[switch]$Headless,[switch]$Worker)
 if(!$PSCmdlet.ShouldProcess(([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../Invoke-ContainerRuntimeDiagnosis.ps1'))),'Execute automation: Invoke-ContainerRuntimeDiagnosis')){return}
 $ErrorActionPreference='Stop'

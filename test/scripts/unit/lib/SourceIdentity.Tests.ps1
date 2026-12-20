@@ -101,6 +101,91 @@ Describe 'Get-QuietSourceFiles' {
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:tree, $relative))
         { & $identityModule { param($r, $d) Get-QuietSourceFiles $r -Directory @($d) } $script:tree $relative } | Should -Throw "SourceDirectoryOutsideRoot: $relative"
     }
+
+    It 'hashes only the listed files and walks no directory that holds none, so an unlisted link is never refused' {
+        # A link under an unlisted directory would be refused if the walk entered it.
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:tree,'scratch','deep'))
+        New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path ([IO.Path]::Combine($script:tree,'scratch','deep','link')) -Target ([IO.Path]::Combine($script:tree,'sub')) | Out-Null
+        New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path ([IO.Path]::Combine($script:tree,'top-link')) -Target ([IO.Path]::Combine($script:tree,'sub')) | Out-Null
+        $listed = [Collections.Generic.HashSet[string]]::new([string[]]@('a.txt','sub/b.json','scripts/lib/r.psm1','gone/missing.txt'),[StringComparer]::Ordinal)
+        $files = @(& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed)
+        @($files.Path) | Should -Be @('a.txt','scripts/lib/r.psm1','sub/b.json') -Because 'a listed file that no longer exists adds nothing'
+        $files[0].SHA256 | Should -Match '\A[0-9A-F]{64}\z'
+        $listed.Add('top-link/b.json') | Should -BeTrue
+        { & $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed } | Should -Throw '*SourceLinkNotAllowed*' -Because 'a link Git lists something under is still refused'
+    }
+
+    It 'reads the listed paths below a prefix as relative to the root: <Case>' -ForEach @(
+        @{ Case = 'a plain prefix'; Prefix = 'src/Child' }
+        @{ Case = 'a prefix with separators around it'; Prefix = '/src\Child/' }
+    ) {
+        # excluded/e.txt would match only if the prefix were dropped.
+        $listed = [Collections.Generic.HashSet[string]]::new([string[]]@('src/Child/sub/b.json','src/Child/a.txt','excluded/e.txt'),[StringComparer]::Ordinal)
+        $files = @(& $identityModule { param($r,$l,$p) Get-QuietSourceFiles $r -Listed $l -ListedPrefix $p } $script:tree $listed $Prefix)
+        @($files.Path) | Should -Be @('a.txt','sub/b.json')
+    }
+
+    It 'compares files and directories with the comparer of the listed set: <Case>' -ForEach @(
+        @{ Case = 'by case, as Git lists them'; Comparer = [StringComparer]::Ordinal; Expected = @() }
+        @{ Case = 'ignoring case'; Comparer = [StringComparer]::OrdinalIgnoreCase; Expected = @('a.txt','sub/b.json') }
+    ) {
+        $listed = [Collections.Generic.HashSet[string]]::new([string[]]@('A.txt','SUB/b.json'),$Comparer)
+        (@((& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed) | ForEach-Object { $_.Path }) -join '|') | Should -BeExactly ($Expected -join '|')
+    }
+
+    It 'matches nothing with a listed path that starts with a separator' {
+        $listed = [Collections.Generic.HashSet[string]]::new([string[]]@('/a.txt','/sub/b.json'),[StringComparer]::Ordinal)
+        @(& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed) | Should -HaveCount 0
+    }
+
+    It 'lists nothing for an empty list' {
+        $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        @(& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed) | Should -HaveCount 0
+    }
+
+    It 'keeps every directory above each listed file, however deep' {
+        $deep = [IO.Path]::Combine($script:tree,'one','two','three')
+        [void][IO.Directory]::CreateDirectory($deep)
+        [IO.File]::WriteAllText([IO.Path]::Combine($deep,'d.txt'),'content')
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:tree,'one','o.txt'),'content')
+        # Paths of every depth share their upper directories.
+        $listed = [Collections.Generic.HashSet[string]]::new([string[]]@('one/two/three/d.txt','one/o.txt','one/two/t.txt'),[StringComparer]::Ordinal)
+        @((& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed).Path) | Should -Be @('one/o.txt','one/two/three/d.txt')
+    }
+}
+
+Describe 'Get-QuietListedSourcePaths' {
+    It 'returns nothing outside a checkout' {
+        $root = [IO.Path]::Combine($TestDrive,'plain-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($root)
+        & $identityModule { param($r) Get-QuietListedSourcePaths $r } $root | Should -BeNullOrEmpty
+    }
+
+    It 'lists tracked files and untracked files no ignore rule excludes, as one set' {
+        $root = [IO.Path]::Combine($TestDrive,'listed-'+[guid]::NewGuid().ToString('N'))
+        $null = New-QuietTestFile ([IO.Path]::Combine($root,'tracked.txt')) "t`n"
+        $null = New-QuietTestFile ([IO.Path]::Combine($root,'.gitignore')) "scratch/`n"
+        $null = New-QuietTestFile ([IO.Path]::Combine($root,'scratch','big.bin')) "ignored`n"
+        $null = New-QuietTestFile ([IO.Path]::Combine($root,'new','é.txt')) "untracked`n"
+        $identity = @('-c','user.name=quiet-test','-c','user.email=quiet-test@invalid','-c','commit.gpgsign=false','-c','core.autocrlf=false')
+        $null = & git -C $root init -q -b main 2>&1
+        $null = & git -C $root @identity add tracked.txt .gitignore 2>&1
+        $null = & git -C $root @identity commit -q -m fixture 2>&1
+        $listed = & $identityModule { param($r) Get-QuietListedSourcePaths $r } $root
+        $listed.GetType().Name | Should -BeExactly 'HashSet`1' -Because 'the set arrives whole, not path by path'
+        @($listed | Sort-Object -CaseSensitive) | Should -Be @('.gitignore','new/é.txt','tracked.txt')
+        $listed.Contains('TRACKED.txt') | Should -BeFalse -Because 'paths compare by case'
+    }
+
+    It 'refuses a checkout whose list cannot be read' {
+        $root = [IO.Path]::Combine($TestDrive,'broken-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'.git'))
+        Mock Invoke-CiProcess -ModuleName 'SourceIdentity' { [pscustomobject]@{ Outcome = 'Failed' } }
+        { & $identityModule { param($r) Get-QuietListedSourcePaths $r } $root } | Should -Throw 'MonorepoSourceListUnavailable'
+        Should -Invoke Invoke-CiProcess -ModuleName 'SourceIdentity' -Times 1 -Exactly -ParameterFilter {
+            $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq ('-c safe.directory=' + [IO.Path]::GetFullPath($root) + ' -c core.quotepath=false ls-files --cached --others --exclude-standard') -and $WorkingDirectory -ceq $root
+        }
+    }
 }
 
 Describe 'Read-QuietRepositoryValue' {
@@ -161,8 +246,8 @@ Describe 'Get-QuietBinaryInputs' {
 Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
     BeforeEach {
         $script:ws = New-TestWorkspace
-        $script:output = 'src/Core/src/Quietly/lib/inprocess'
-        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','inprocess')
+        $script:output = 'src/Core/src/Quietly/lib/engine'
+        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','engine')
         [void][IO.Directory]::CreateDirectory($script:outputDirectory)
         Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'))
         $script:inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
@@ -283,8 +368,8 @@ Describe 'Get-QuietBinaryInputs project forms' {
 Describe 'Test-QuietBuildManifest declared outputs' {
     BeforeEach {
         $script:ws = New-TestWorkspace
-        $script:output = 'src/Core/src/Quietly/lib/inprocess'
-        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','inprocess')
+        $script:output = 'src/Core/src/Quietly/lib/engine'
+        $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','engine')
         [void][IO.Directory]::CreateDirectory($script:outputDirectory)
         Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'))
         # The catalogue lies in the project directory, so it is a source input: write it before the manifest.
@@ -377,7 +462,7 @@ Describe 'Get-QuietWorkspaceIdentity of a checkout' {
         { & $script:identityOf $root @{ 'Invoke-CiProcess' = { [pscustomobject]@{ Outcome = 'Failed' } } } } | Should -Throw '*MonorepoSourceListUnavailable*'
     }
 
-    It 'verifies the selected builds, the engine of each existing runtime and the ReadyToRun images' {
+    It 'verifies the selected builds, the engine of each existing runtime and each announced ReadyToRun slot once' {
         $root = [IO.Path]::Combine($TestDrive,'plain-'+[guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'src','Core','src','Quietly','lib','engine','linux-x64'))
         $script:verified = [Collections.Generic.List[string]]::new()
@@ -385,11 +470,12 @@ Describe 'Get-QuietWorkspaceIdentity of a checkout' {
             'Get-QuietWorkspaceBuildSelection' = { @('Box') }
             'Get-QuietWorkspaceBuildProjects' = { @([pscustomobject]@{ Package = 'Box'; Output = 'out/box' }, [pscustomobject]@{ Package = 'Other'; Output = 'out/other' }) }
             'Get-QuietRuntimeTargets' = { @([pscustomobject]@{ Rid = 'linux-x64' }, [pscustomobject]@{ Rid = 'linux-arm64' }) }
-            'Test-QuietBuildManifest' = { param($WorkspaceRoot,$Output) $script:verified.Add($Output); [pscustomobject]@{ Output = $Output; ReadyToRunTargets = @(if ($Output -like '*/inprocess') { 'linux-x64' }) } }
+            'Test-QuietBuildManifest' = { param($WorkspaceRoot,$Output) $script:verified.Add($Output); [pscustomobject]@{ Output = $Output; ReadyToRunTargets = @(if ($Output -ceq 'src/Core/src/Quietly/lib/engine') { 'linux-x64'; 'linux-arm64' }) } }
         }
         $identity = & $script:identityOf $root $doubles @{ IncludeBinaries = $true; Suite = 'Box' }
-        @($script:verified) | Should -Be @('out/box','src/Core/src/Quietly/lib/engine/linux-x64','src/Core/src/Quietly/lib/inprocess','src/Core/src/Quietly/lib/inprocess/linux-x64')
-        @($identity.Builds) | Should -HaveCount 3
+        # linux-x64 exists and is verified once; linux-arm64 is announced but missing, so it is verified anyway.
+        @($script:verified) | Should -Be @('out/box','src/Core/src/Quietly/lib/engine/linux-x64','src/Core/src/Quietly/lib/engine','src/Core/src/Quietly/lib/engine/linux-arm64')
+        @($identity.Builds.Output) | Should -Be @('out/box','src/Core/src/Quietly/lib/engine/linux-x64','src/Core/src/Quietly/lib/engine/linux-arm64')
         $identity.Repository.Revision | Should -BeNullOrEmpty -Because 'the fixture is not a Git checkout'
     }
 

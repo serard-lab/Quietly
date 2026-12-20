@@ -22,6 +22,7 @@ param(
     [switch]$NoBranchDelete
 )
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 $branchAction=if($NoBranchDelete){'preserve the source branch'}else{'delete the source branch'}
 if(!$PSCmdlet.ShouldProcess("workspace pull request #$PullRequest via $Remote","Squash and merge after verifying the rebase, then $branchAction")){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop

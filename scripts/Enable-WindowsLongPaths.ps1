@@ -7,5 +7,6 @@ Enables long paths for Windows applications that opt in to long-path support.
 param()
 
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Enable-WindowsLongPaths.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptEnableWindowsLongPaths @PSBoundParameters

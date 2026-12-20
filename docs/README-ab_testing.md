@@ -148,8 +148,8 @@ and is therefore expected to be **larger** on disk even when it is faster to sta
 
 `On disk` sums every file under the module root, including every bundled RID whether or not this process uses it,
 so it overstates what a given deployment actually loads. `Hosted path` (`Footprint.BaselineHostedBytes`/
-`CandidateHostedBytes`/`HostedDifferenceBytes`) narrows that to only the `lib/inprocess` (CLR10, Auto hosting) or
-`lib/engine/<RuntimeIdentifier>` (CLR11+) directory this process actually hosts from — the number to compare when
+`CandidateHostedBytes`/`HostedDifferenceBytes`) narrows that to only the `lib/engine` directory, or its selected ReadyToRun child
+`lib/engine/<RuntimeIdentifier>`, that this process actually hosts from — the number to compare when
 judging a candidate's real deployed cost rather than its total package bulk.
 
 Pass `-MeasurePackageSize` to also package each variant with `Compress-PSResource` and report the resulting

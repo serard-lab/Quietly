@@ -299,7 +299,7 @@ Describe 'New-QuietPowerShellResourcePlan' {
         $plan.SourceBuilt.GetType()|Should -Be ([string[]])
         $plan.SourceBuilt|Should -BeExactly 'linux-musl-arm64'
         @($plan.HostLock.Hosts|ForEach-Object {$_.Channel+'/'+$_.Rid})|Should -Be @('stable/win-x64','stable/win-arm64','stable/linux-x64','stable/linux-arm64','preview/win-x64','preview/win-arm64')
-        @($plan.HostLock.Hosts|ForEach-Object SHA256|Sort-Object -Unique)|Should -Be @($script:sha.ToUpperInvariant())
+        @($plan.HostLock.Hosts|ForEach-Object {$_.SHA256}|Sort-Object -Unique)|Should -Be @($script:sha.ToUpperInvariant())
         $plan.HostLock.Preview.Version|Should -BeExactly '7.7.0-preview.2'
         $platforms=@($plan.ImageLock.Platforms)
         @($platforms|ForEach-Object {$_['PowerShell']})|Should -Be @('7.6.9','7.6.9','7.6.9','7.6.9')
@@ -388,7 +388,7 @@ Describe 'New-QuietPowerShellResourcePlan' {
         $production=Get-GitHubCiWindowsMatrix -HostLock $plan.HostLock
         $production.WindowsTargets|Should -Be 4
         $production.ExpectedReports|Should -Be 8
-        @($production.Matrix.include|ForEach-Object host_version|Sort-Object -Unique)|Should -Be @('7.6.9')
+        @($production.Matrix.include|ForEach-Object {$_.host_version}|Sort-Object -Unique)|Should -Be @('7.6.9')
         $selected=Get-GitHubCiWindowsMatrix -HostLock $plan.HostLock -IncludePreview $true
         $selected.WindowsTargets|Should -Be 6
         @($selected.Matrix.include|Where-Object channel -ceq 'preview'|ForEach-Object {$_.mode+'/'+$_.host_version})|Should -Be @('InProcess/7.7.0-preview.2','InProcess/7.7.0-preview.2')

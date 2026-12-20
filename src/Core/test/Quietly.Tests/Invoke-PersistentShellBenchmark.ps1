@@ -150,7 +150,7 @@ try{
                 $state.Case="Count $count | repetition $iteration/$Iterations | $arm";Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
                 $sessions=@(if($arm -eq 'Fresh'){foreach($number in 1..$count){Invoke-BenchmarkSession 1 Execute}}else{Invoke-BenchmarkSession $count $(if($arm -eq 'Retained'){'Retain'}else{'Execute'})})
                 $frames=@($sessions|ForEach-Object {$_.Frames})
-                $sample=[pscustomobject]@{Arm=$arm;CommandCount=$count;Iteration=$iteration;ElapsedMs=($sessions.ElapsedMs|Measure-Object -Sum).Sum;ImportMs=($sessions.Ready.ImportMs|Measure-Object -Sum).Sum;FirstCommandMs=$frames[0].CommandMs;SubsequentCommandMs=@($frames|Select-Object -Skip 1|ForEach-Object CommandMs);MaxWorkingSetBytes=($frames.WorkingSetBytes|Measure-Object -Maximum).Maximum;MaxPrivateBytes=($frames.PrivateBytes|Measure-Object -Maximum).Maximum;Sessions=$sessions}
+                $sample=[pscustomobject]@{Arm=$arm;CommandCount=$count;Iteration=$iteration;ElapsedMs=($sessions.ElapsedMs|Measure-Object -Sum).Sum;ImportMs=($sessions.Ready.ImportMs|Measure-Object -Sum).Sum;FirstCommandMs=$frames[0].CommandMs;SubsequentCommandMs=@($frames|Select-Object -Skip 1|ForEach-Object {$_.CommandMs});MaxWorkingSetBytes=($frames.WorkingSetBytes|Measure-Object -Maximum).Maximum;MaxPrivateBytes=($frames.PrivateBytes|Measure-Object -Maximum).Maximum;Sessions=$sessions}
                 $state.Passed++;Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
                 if($iteration){$samples.Add($sample);Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'samples.json')) $samples.ToArray()}
             }

@@ -448,6 +448,6 @@ Describe 'Format-QuietAgentInstructionTable' {
         $lines=@(Format-QuietAgentInstructionTable -File $files)
         $lines.Count|Should -Be 7
         $lines[3].Contains('| facet | `**`')|Should -BeTrue
-        @($lines|ForEach-Object Length|Sort-Object -Unique).Count|Should -Be 1
+        @($lines|ForEach-Object {$_.Length}|Sort-Object -Unique).Count|Should -Be 1
     }
 }

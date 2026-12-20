@@ -22,7 +22,7 @@ It can run before QuietCli has been built: native tools use the independent CI p
 | Zig | **0.15.2**, from `build/zig.lock.json` | Checksum-verified portable archive | `zig version` |
 | Profiler / dotnet-trace | **4.3.0 / 10.0.750501** | Existing `Initialize-Profilers.ps1` and its checked package cache | Pinned archives and entrypoints checked by the installer |
 
-The SDK compiles both **`net10.0` and `net11.0`** targets. A separate .NET 10 SDK is not required for the
+The SDK compiles the **`net11.0`** targets; no other SDK is required for the
 normal build. PowerShell's bundled CLR is a different selection: PowerShell 7.7 uses .NET 11. Keep engine
 hosting at `Auto`; isolated `Process` hosting uses the .NET 11 runtime included in the pinned SDK. A runtime
 alone cannot compile the repository.

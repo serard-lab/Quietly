@@ -22,6 +22,10 @@ stable PowerShell, using [PowerShellStrictness.psm1](lib/PowerShellStrictness.md
 - `Set-StrictMode -Version Latest`, written exactly so, as the first top-level statement once
   function definitions are set aside: after the `param` block, before any assignment or import.
 - No other `Set-StrictMode` command anywhere in the file, since it may lower or turn off strict mode.
+- An entry point, a `.ps1` file with a `param` block other than a `*.Tests.ps1` one, assigns `'Stop'` to
+  `$ErrorActionPreference` in a top-level statement.
+- No `ForEach-Object`, `%` or `foreach` command binds `MemberName`: under `-WhatIf`, `ForEach-Object Name`
+  outputs nothing. Write `ForEach-Object {$_.Name}`.
 
 `WorkspaceRoot` defaults to the checkout. On success the script returns
 `{Check='PowerShellStrictness'; Files; LatestVersion; State='Success'}`. Otherwise it throws one
@@ -47,7 +51,7 @@ so [Commit-Workspace.ps1](Commit-Workspace.md) runs it on the staged snapshot of
 
 ## Critical review
 
-- The guard `scripts/Test-PowerShellStrictness.ps1:19` lets `-WhatIf` through. The registry calls
+- The guard `scripts/Test-PowerShellStrictness.ps1:21` lets `-WhatIf` through. The registry calls
   each check in the same session, so a commit preview passes `WhatIfPreference` on; a guard that
   returned early would report `Success` without inspecting anything.
 - The rule follows the lock: when `Update-PowerShellCiLock.ps1` moves `StableVersion` to a new minor
@@ -62,7 +66,7 @@ Correct, read-only and fully tested. A blocking check of every commit.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Checks that every PowerShell script and module sets strict mode first and requires the latest stable PowerShell.
+Purpose: Checks that every PowerShell script and module sets strict mode first, requires the latest stable PowerShell, stops on errors when it is an entry point and never passes a member name to ForEach-Object.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

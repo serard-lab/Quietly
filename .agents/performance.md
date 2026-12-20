@@ -40,7 +40,7 @@ Missing jobs, failed functional checks, absent profiles and modified trace files
 
 ## ReadyToRun
 
-- `publish-psgallery.yml` rebuilds all six RIDs as ReadyToRun for both CLR 10 and CLR 11 on Windows x64, verifies the Windows build and requires those distributions before packaging one public nupkg.
+- `publish-psgallery.yml` rebuilds all six RIDs as ReadyToRun `net11.0` engines on Windows x64, verifies the Windows build and requires those distributions before packaging one public nupkg.
 - The separate `quietcli2-readytorun.yml` A/B benchmark is informational when manually dispatched. It requires complete evidence when a PR selects it. It stays outside develop qualification.
 - `Test-SdkReadiness.ps1` reports whether ReadyToRun is publishable for every target, without building: see [dotnet](dotnet.md).
 

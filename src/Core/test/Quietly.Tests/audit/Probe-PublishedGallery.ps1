@@ -1,4 +1,3 @@
-# Objectif : Download public Core from PSGallery and execute the installed engine.
 #requires -Version 7.7
 <#
 .SYNOPSIS
@@ -13,7 +12,7 @@ Published Core version to download.
 [CmdletBinding()]param([string]$WorkspaceRoot,[string]$RunDirectory,[string]$Version)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
-$state=@{Project='Quietly';Task='Installation réelle PSGallery';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ProcessId=$PID;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Passed=0;Failed=0;Case='Downloading the public Core package from PSGallery';Error=$null}
+$state=@{Project='Quietly';Task='Real PSGallery installation';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ProcessId=$PID;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Passed=0;Failed=0;Case='Downloading the public Core package from PSGallery';Error=$null}
 $status=[IO.Path]::Combine($RunDirectory,'status.json');Write-WorkspaceJson $status $state
 $proof=$null
 try{

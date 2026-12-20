@@ -43,7 +43,7 @@ Every job container sets DOTNET_ROOT to `/usr/share/dotnet`, the SDK root: each 
 
 ## Critical review and verdict
 
-`scripts/GitHubCi.psm1:1` centralizes policy without transport effects. Tests enumerate cache combinations, shuffled/invalid targets, references and terminal states, use targeted policy mutants, and cover 96 image-preparation contexts. This validates orchestration decisions, not hosted ARM execution or cache-transfer speed. See [Linux routing](../../ci/execution-model.md#linux-selection).
+`scripts/lib/GitHubCi.psm1:1` centralizes policy without transport effects. Tests enumerate cache combinations, shuffled/invalid targets, references and terminal states, use targeted policy mutants, and cover 96 image-preparation contexts. This validates orchestration decisions, not hosted ARM execution or cache-transfer speed. See [Linux routing](../../ci/execution-model.md#linux-selection).
 
 The Windows host matrix has a 64-case seeded property over shuffled lock order and the preview opt-in. `test/scripts/integration/workflows/CiHostMatrix.Tests.ps1` checks it against the reviewed `build/powershell-hosts.lock.json` and the `ci.yml` wiring: `run_preview` defaults to false, the planned matrix and report count are consumed, and the qualification gate needs the Windows, Linux and performance jobs.
 

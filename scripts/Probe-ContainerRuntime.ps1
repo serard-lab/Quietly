@@ -13,5 +13,6 @@ Portable target whose SQLite ABI is checked independently from the reported RID.
 param([Parameter(Mandatory)][string]$OutputPath,[Parameter(Mandatory)][string]$AssetsRoot,
     [Parameter(Mandatory)][ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier)
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Probe-ContainerRuntime.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptProbeContainerRuntime @PSBoundParameters

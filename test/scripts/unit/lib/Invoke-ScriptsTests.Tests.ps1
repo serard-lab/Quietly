@@ -143,6 +143,18 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
             $RequestPath -ceq ([IO.Path]::Combine($script:fixture.Run, 'request.json')) -and $WorkspaceRoot -ceq ([IO.Path]::GetFullPath($script:fixture.Root))
         }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Scripts tests: kind=All files=2 workers=1 seed=4242 partial=False run=$([IO.Path]::GetFullPath($script:fixture.Run))" }
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly -ParameterFilter { "$Object" -clike 'Failures (*' }
+    }
+
+    It 'lists the failures of the saved report itself once the worker has ended' {
+        $script:workerState = 'Failed'
+        $script:workerReport = [ordered]@{ Incomplete = $false; Failures = @([ordered]@{ Name = 'a.breaks'; File = 'unit/A.Tests.ps1'; Message = 'Expected 2, but got 1.'; StackTrace = 'stack' }) }
+        $script:printed = [Collections.Generic.List[string]]::new()
+        Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:printed.Add([string]$Object) }
+        $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
+        $result.State | Should -BeExactly 'Failed'
+        $run = [IO.Path]::GetFullPath($fixture.Run)
+        @($printed | Select-Object -Last 4) | Should -Be @('Failures (1):', '[FAILED] a.breaks (A.Tests.ps1)', '  Expected 2, but got 1.', ('Failure details: ' + [IO.Path]::Combine($run, 'failures.log')))
     }
 
     It 'runs the files in parallel workers, coverage included, and one worker through the same live path' {
@@ -680,6 +692,21 @@ Describe 'Invoke-QuietScriptsTestWorker' {
         [xml](Get-Content -LiteralPath ([IO.Path]::Combine($run.Run, 'results.junit.xml')) -Raw) | Should -Not -BeNullOrEmpty
     }
 
+    It 'lists the tests a failed BeforeAll failed, the block that holds its error and a failed AfterAll' {
+        $run = Invoke-RunnerWorker "Describe 'setup' {`n    BeforeAll { throw 'setup boom' }`n    It 'first' { }`n    It 'second' { }`n}`nDescribe 'teardown' {`n    AfterAll { throw 'teardown boom' }`n    It 'passes' { }`n}`n"
+        $run.Status.State | Should -BeExactly 'Failed'
+        $report = Get-Content -LiteralPath ([IO.Path]::Combine($run.Run, 'report.json')) -Raw | ConvertFrom-Json
+        $report.Failed | Should -Be 4 -Because 'two tests and two blocks failed'
+        @($report.Failures | ForEach-Object { $_.Name + ': ' + $_.Message }) | Should -Be @(
+            'setup.first: Failed without an error record of its own: a BeforeAll of its block failed'
+            'setup.second: Failed without an error record of its own: a BeforeAll of its block failed'
+            'setup: RuntimeException: setup boom'
+            'teardown: RuntimeException: teardown boom'
+        )
+        @($report.Failures | ForEach-Object { [IO.Path]::GetFileName($_.File) } | Sort-Object -Unique) | Should -Be @('A.Tests.ps1')
+        $run.Output | Should -Match 'Failed test details \(4 failure\(s\)\):'
+    }
+
     It 'records a crash when the requested Pester is not the pinned version' {
         $fake = [IO.Path]::Combine($TestDrive, 'fake-pester', 'Pester')
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($fake, 'Pester.psd1')) -Text "@{ ModuleVersion = '5.0.0'; RootModule = 'Pester.psm1'; FunctionsToExport = @() }`n"
@@ -930,6 +957,71 @@ Describe 'Write-QuietScriptsTestFailures' {
         [IO.File]::ReadAllText([IO.Path]::Combine($run, 'failures.log')) | Should -BeExactly "[FAILED] a.bare`n"
     }
 }
+
+Describe 'Write-QuietScriptsTestFailureSummary' {
+    BeforeAll {
+        $script:summaryLines = [Collections.Generic.List[string]]::new()
+        $script:printSummary = { param($Report, [int]$Limit = 20)
+            $summaryLines.Clear()
+            Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:summaryLines.Add([string]$Object) }
+            & $runnerModule { param($report, $limit) Write-QuietScriptsTestFailureSummary -Report $report -FailuresLog 'run/failures.log' -Limit $limit } $Report $Limit
+            , @($summaryLines)
+        }
+        # A report as the launcher reads it back from report.json.
+        $script:readBack = { param([object[]]$Failures) ([ordered]@{ Failed = $Failures.Count; Failures = $Failures } | ConvertTo-Json -Depth 4 | ConvertFrom-Json) }
+    }
+
+    It 'prints nothing for <Case>' -ForEach @(
+        @{ Case = 'no report'; Report = $null }
+        @{ Case = 'a report without failures'; Report = [pscustomobject]@{ Failed = 0 } }
+        @{ Case = 'an empty failure list'; Report = [pscustomobject]@{ Failed = 1; Failures = @() } }
+        @{ Case = 'a list of null entries'; Report = [pscustomobject]@{ Failed = 1; Failures = @($null) } }
+    ) {
+        (& $printSummary $Report).Count | Should -Be 0
+    }
+
+    It 'lists each failure with its file name and the first line of its message, then the log' {
+        $report = & $readBack @(
+            [ordered]@{ Name = 'a.one'; File = '/workspace/test/scripts/unit/A.Tests.ps1'; Message = "Expected 2, but got 1.`r`nat line 3"; StackTrace = 'stack' }
+            [ordered]@{ Name = 'b'; File = ' '; Message = "  `n"; StackTrace = '' }
+        )
+        $printed = & $printSummary $report
+        $printed | Should -Be @('Failures (2):', '[FAILED] a.one (A.Tests.ps1)', '  Expected 2, but got 1.', '[FAILED] b', 'Failure details: run/failures.log')
+    }
+
+    It 'reads a report that is a dictionary' {
+        $printed = & $printSummary @{ Failures = @(@{ Name = 'd.one'; File = 'D.Tests.ps1'; Message = 'boom' }) }
+        $printed | Should -Be @('Failures (1):', '[FAILED] d.one (D.Tests.ps1)', '  boom', 'Failure details: run/failures.log')
+    }
+
+    It 'prints at most <Limit> failures and says how many more the log holds' -ForEach @(
+        @{ Limit = 1; Count = 3; More = '… and 2 more' }
+        @{ Limit = 2; Count = 3; More = '… and 1 more' }
+        @{ Limit = 3; Count = 3; More = $null }
+    ) {
+        $report = & $readBack @(foreach ($index in 1..$Count) { [ordered]@{ Name = "t.$index"; File = ''; Message = '' } })
+        $printed = & $printSummary $report $Limit
+        $printed[0] | Should -BeExactly "Failures ($Count):"
+        @($printed | Where-Object { $_ -clike '`[FAILED`]*' }) | Should -Be @(foreach ($index in 1..$Limit) { "[FAILED] t.$index" })
+        (@($printed | Where-Object { $_ -clike '…*' }) -join '|') | Should -BeExactly ([string]$More)
+        $printed[-1] | Should -BeExactly 'Failure details: run/failures.log'
+    }
+
+    It 'cuts a message line longer than 200 characters' {
+        $printed = & $printSummary (& $readBack @([ordered]@{ Name = 'long'; File = ''; Message = ('x' * 200) + 'y' }))
+        $printed[2] | Should -BeExactly ('  ' + ('x' * 200) + '…')
+        (& $printSummary (& $readBack @([ordered]@{ Name = 'fits'; File = ''; Message = ('x' * 200) })))[2] | Should -BeExactly ('  ' + ('x' * 200))
+    }
+
+    It 'defaults to twenty failures' {
+        $report = & $readBack @(foreach ($index in 1..21) { [ordered]@{ Name = "t.$index"; File = ''; Message = '' } })
+        $summaryLines.Clear()
+        Mock Write-Host -ModuleName 'Invoke-ScriptsTests' { $script:summaryLines.Add([string]$Object) }
+        & $runnerModule { param($report) Write-QuietScriptsTestFailureSummary -Report $report -FailuresLog 'log' } $report
+        @($summaryLines | Where-Object { $_ -clike '`[FAILED`]*' }).Count | Should -Be 20
+        $summaryLines | Should -Contain '… and 1 more'
+    }
+}
 Describe 'Measure-QuietScriptsTestCount' {
     It 'discovers only, quietly and without coverage or result file, and counts the tests its filters select' {
         $script:discovery = $null
@@ -988,7 +1080,7 @@ Describe 'Resolve-QuietScriptsTestEngine' {
             $module = [IO.Path]::Combine($root, 'src', 'Core', 'src', 'Quietly')
             [void][IO.Directory]::CreateDirectory($module)
             if (!$NoManifest) {
-                [IO.File]::WriteAllText([IO.Path]::Combine($module, 'Quietly.psd1'), "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/E.csproj'; Outputs = @{ 'net10.0' = 'lib/inprocess'; 'net11.0' = 'lib/engine' } }, @{ Project = 'other/O.csproj'; Outputs = @{ 'net11.0' = 'lib/other' } }) } } }`n")
+                [IO.File]::WriteAllText([IO.Path]::Combine($module, 'Quietly.psd1'), "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/E.csproj'; Outputs = @{ 'net11.0' = 'lib/engine'; 'net12.0' = 'lib/next' } }, @{ Project = 'other/O.csproj'; Outputs = @{ 'net11.0' = 'lib/other' } }) } } }`n")
             }
             # The resolver returns the full path, with the platform's separators.
             [pscustomobject]@{ Root = $root; Manifest = [IO.Path]::Combine($module, 'Quietly.psd1') }
@@ -1004,7 +1096,7 @@ Describe 'Resolve-QuietScriptsTestEngine' {
         $engine.Reason | Should -BeNullOrEmpty
         @($script:checked | Sort-Object -CaseSensitive) | Should -Be @(
             ($workspace.Root + '|src/Core/src/Quietly/lib/engine'),
-            ($workspace.Root + '|src/Core/src/Quietly/lib/inprocess'),
+            ($workspace.Root + '|src/Core/src/Quietly/lib/next'),
             ($workspace.Root + '|src/Core/src/Quietly/lib/other'))
     }
 
@@ -1261,6 +1353,19 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Container: Success, 5 passed, 0 failed, 1 skipped' }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Host: 1 test(s) the container skipped run on this Windows host' }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Build: skipped, no selected test requires the engine' }
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly -ParameterFilter { "$Object" -clike 'Container failure details:*' } -Because 'a guest without failures saves no failures.log'
+    }
+
+    It 'points at the host copy of the failures.log the guest saved' {
+        $script:guestState = 'Failed'
+        Mock Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' {
+            $guest = [IO.Path]::Combine($RunDirectory, 'guest')
+            $null = New-QuietTestFile -Path ([IO.Path]::Combine($guest, 'failures.log')) -Text "[FAILED] a.breaks`n"
+            [IO.File]::WriteAllText([IO.Path]::Combine($guest, 'report.json'), '{"Cases":[]}')
+            [pscustomobject]@{ State = 'Failed'; Error = $null; RunDirectory = $RunDirectory; Report = [pscustomobject]@{ State = 'Failed'; Passed = 5; Failed = 1; Skipped = 0; Partial = $false; Seed = 99 } }
+        }
+        $null = & $invokeContainer
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { "$Object" -ceq ('Container failure details: ' + [IO.Path]::Combine($script:fixture.Run, 'guest', 'failures.log')) }
     }
 
     It 'builds in the container when <Case>' -ForEach @(

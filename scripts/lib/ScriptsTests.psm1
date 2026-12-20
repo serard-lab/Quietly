@@ -219,6 +219,9 @@ function ConvertTo-QuietScriptsTestReport {
     Failed includes failed tests, blocks and containers. Passed + Failed + Skipped = Total always holds.
     A missing or malformed result, zero executed tests or missing requested coverage marks the report
     Incomplete; Success requires a complete report, no failure and, when requested, the coverage threshold.
+    Failures holds one entry per error record of a failed test, a failed block (BeforeAll, AfterAll) or a container.
+    A failed test or block without any record still gets one entry: a BeforeAll that throws fails the tests of its
+    block without giving them a record, and its block alone holds the error.
     .PARAMETER Result
     Pester result object (PassThru), or anything else.
     .PARAMETER Plan
@@ -247,6 +250,18 @@ function ConvertTo-QuietScriptsTestReport {
     if($passed+$failed+$skipped -eq 0){$incomplete=$true}
     $cases=[Collections.Generic.List[object]]::new()
     $failures=[Collections.Generic.List[object]]::new()
+    # Adds one entry per error record of a failed test, block or container, and returns how many it added.
+    $addFailures={param([string]$Name,[string]$File,$Owner)
+        $added=0
+        foreach($record in @(Get-QuietScriptsTestValue $Owner 'ErrorRecord')){
+            if($null -eq $record){continue}
+            $message=[string](Get-QuietScriptsTestValue $record 'DisplayErrorMessage')
+            if([string]::IsNullOrWhiteSpace($message)){$message=[string]$record}
+            $failures.Add([ordered]@{Name=$Name;File=$File;Message=$message;StackTrace=[string](Get-QuietScriptsTestValue $record 'DisplayStackTrace')})
+            $added++
+        }
+        $added
+    }
     foreach($test in @(Get-QuietScriptsTestValue $Result 'Tests')){
         if($null -eq $test){continue}
         $name=Get-QuietScriptsTestValue $test 'ExpandedPath';if([string]::IsNullOrEmpty($name)){$name=Get-QuietScriptsTestValue $test 'Name'}
@@ -256,24 +271,17 @@ function ConvertTo-QuietScriptsTestReport {
         $file=[string](Get-QuietScriptsTestValue $block 'File')
         $cases.Add([ordered]@{Name=[string]$name;Result=$testResult;File=$file;DurationMs=$(if($duration -is [TimeSpan]){[Math]::Round($duration.TotalMilliseconds,1)})})
         if($testResult -cne 'Failed'){continue}
-        foreach($record in @(Get-QuietScriptsTestValue $test 'ErrorRecord')){
-            if($null -eq $record){continue}
-            $message=[string](Get-QuietScriptsTestValue $record 'DisplayErrorMessage')
-            if([string]::IsNullOrWhiteSpace($message)){$message=[string]$record}
-            $stack=[string](Get-QuietScriptsTestValue $record 'DisplayStackTrace')
-            $failures.Add([ordered]@{Name=[string]$name;File=$file;Message=$message;StackTrace=$stack})
-        }
+        if(!(& $addFailures $name $file $test)){$failures.Add([ordered]@{Name=[string]$name;File=$file;Message='Failed without an error record of its own: a BeforeAll of its block failed';StackTrace=''})}
+    }
+    # A block fails by itself when its BeforeAll or AfterAll throws, even when each of its tests passed.
+    foreach($block in @(Get-QuietScriptsTestValue $Result 'FailedBlocks')){
+        if($null -eq $block){continue}
+        $name=Get-QuietScriptsTestValue $block 'ExpandedPath';if([string]::IsNullOrEmpty($name)){$name=Get-QuietScriptsTestValue $block 'Name'}
+        $file=[string](Get-QuietScriptsTestValue (Get-QuietScriptsTestValue $block 'ScriptBlock') 'File')
+        if(!(& $addFailures $name $file $block)){$failures.Add([ordered]@{Name=[string]$name;File=$file;Message='Block failed without an error record';StackTrace=''})}
     }
     foreach($owner in @(Get-QuietScriptsTestValue $Result 'Containers')){
-        foreach($record in @(Get-QuietScriptsTestValue $owner 'ErrorRecord')){
-            if($null -eq $record){continue}
-            $failures.Add([ordered]@{
-                Name=[string](Get-QuietScriptsTestValue $owner 'Name')
-                File=[string](Get-QuietScriptsTestValue $owner 'Path')
-                Message=[string](Get-QuietScriptsTestValue $record 'DisplayErrorMessage')
-                StackTrace=[string](Get-QuietScriptsTestValue $record 'DisplayStackTrace')
-            })
-        }
+        $null=& $addFailures (Get-QuietScriptsTestValue $owner 'Name') (Get-QuietScriptsTestValue $owner 'Path') $owner
     }
     $coverage=$null
     if($null -ne $CoverageTarget){
@@ -430,7 +438,7 @@ function New-QuietScriptsTestStatus {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)]$Plan,[int]$ProcessId,[DateTimeOffset]$StartedUtc=[DateTimeOffset]::UtcNow)
     $files=@(Get-QuietScriptsTestValue $Plan 'Files')
     [ordered]@{
-        Project='Quietly.Scripts.Tests';Task=('Tests scripts ('+[string](Get-QuietScriptsTestValue $Plan 'Kind')+')')
+        Project='Quietly.Scripts.Tests';Task=('Script tests ('+[string](Get-QuietScriptsTestValue $Plan 'Kind')+')')
         Workspace=$WorkspaceRoot;ProjectDirectory=[string](Get-QuietScriptsTestValue $Plan 'TestsRoot')
         Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;StartedUtc=$StartedUtc.ToString('o');ProcessId=$ProcessId
         Passed=0;Failed=0;Expected=$null;ExpectedPartial=$false;State='Running';Case=('Running '+$files.Count+' test file(s)');Error=$null;FinishedUtc=$null

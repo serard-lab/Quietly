@@ -205,7 +205,7 @@ Before and After are active index entries with stage, mode, object ID and path. 
 | `worktree` | `git.worktree.v1` | [`Invoke-QuietGitWorktree`](../src/Git/src/Quietly.Git/src/Repository.ps1#L100) |
 | `write-tree` | `git.write-tree.v1` | [`Invoke-QuietGitObjectQuery`](../src/Git/src/Quietly.Git/src/Queries.ps1#L2) |
 
-Source input SHA-256 `4c0a9f1a852d5df55691dc96df4438770d937d67774ccbf45fbe287329fbd499`.
+Source input SHA-256 `780c2bfc7bf0b812674648a187d18cc62416ace393dcf2b70c32a36d37363129`.
 
 <!-- credits:begin -->
 ## Credits
