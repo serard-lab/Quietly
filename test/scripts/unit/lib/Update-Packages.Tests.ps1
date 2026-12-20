@@ -80,11 +80,11 @@ BeforeAll {
 
 Describe 'Update-Packages framework rules' {
     It 'parses <Moniker> as <Family> <Version> <Platform>' -ForEach @(
-        @{ Moniker = 'net10.0'; Family = 'netcore'; Version = '10.0'; Platform = '' }
+        @{ Moniker = 'net11.0'; Family = 'netcore'; Version = '11.0'; Platform = '' }
         @{ Moniker = ' NET8.0 '; Family = 'netcore'; Version = '8.0'; Platform = '' }
         @{ Moniker = 'net5.0'; Family = 'netcore'; Version = '5.0'; Platform = '' }
         @{ Moniker = 'net5.0-windows10.0.19041'; Family = 'netcore'; Version = '5.0'; Platform = 'windows' }
-        @{ Moniker = 'NET10.0-Android'; Family = 'netcore'; Version = '10.0'; Platform = 'android' }
+        @{ Moniker = 'NET11.0-Android'; Family = 'netcore'; Version = '11.0'; Platform = 'android' }
         @{ Moniker = 'netcoreapp3.1'; Family = 'netcore'; Version = '3.1'; Platform = '' }
         @{ Moniker = '.NETCoreApp2.2'; Family = 'netcore'; Version = '2.2'; Platform = '' }
         @{ Moniker = 'netstandard2.0'; Family = 'netstandard'; Version = '2.0'; Platform = '' }
@@ -95,9 +95,9 @@ Describe 'Update-Packages framework rules' {
         @{ Moniker = 'net4.8'; Family = 'unknown'; Version = $null; Platform = '' }
         @{ Moniker = 'net9'; Family = 'unknown'; Version = $null; Platform = '' }
         @{ Moniker = 'net4721'; Family = 'unknown'; Version = $null; Platform = '' }
-        @{ Moniker = 'xnet10.0'; Family = 'unknown'; Version = $null; Platform = '' }
-        @{ Moniker = 'net10.0x'; Family = 'unknown'; Version = $null; Platform = '' }
-        @{ Moniker = 'net10.0-'; Family = 'unknown'; Version = $null; Platform = '' }
+        @{ Moniker = 'xnet11.0'; Family = 'unknown'; Version = $null; Platform = '' }
+        @{ Moniker = 'net11.0x'; Family = 'unknown'; Version = $null; Platform = '' }
+        @{ Moniker = 'net11.0-'; Family = 'unknown'; Version = $null; Platform = '' }
         @{ Moniker = 'netcoreapp3.1x'; Family = 'unknown'; Version = $null; Platform = '' }
         @{ Moniker = '..netstandard2.0'; Family = 'unknown'; Version = $null; Platform = '' }
         @{ Moniker = 'netstandard2.0x'; Family = 'unknown'; Version = $null; Platform = '' }
@@ -111,21 +111,21 @@ Describe 'Update-Packages framework rules' {
     }
 
     It 'judges <Package> assets for a <Target> project as <Expected>' -ForEach @(
-        @{ Package = 'net10.0'; Target = 'net10.0'; Expected = $true }
-        @{ Package = 'net8.0'; Target = 'net10.0'; Expected = $true }
-        @{ Package = 'net11.0'; Target = 'net10.0'; Expected = $false }
-        @{ Package = 'netcoreapp3.1'; Target = 'net10.0'; Expected = $true }
-        @{ Package = 'net10.0-windows'; Target = 'net10.0'; Expected = $false }
-        @{ Package = 'net10.0-windows'; Target = 'net10.0-windows'; Expected = $true }
-        @{ Package = 'net10.0'; Target = 'net10.0-windows'; Expected = $true }
-        @{ Package = 'net10.0-android'; Target = 'net10.0-windows'; Expected = $false }
+        @{ Package = 'net11.0'; Target = 'net11.0'; Expected = $true }
+        @{ Package = 'net8.0'; Target = 'net11.0'; Expected = $true }
+        @{ Package = 'net12.0'; Target = 'net11.0'; Expected = $false }
+        @{ Package = 'netcoreapp3.1'; Target = 'net11.0'; Expected = $true }
+        @{ Package = 'net11.0-windows'; Target = 'net11.0'; Expected = $false }
+        @{ Package = 'net11.0-windows'; Target = 'net11.0-windows'; Expected = $true }
+        @{ Package = 'net11.0'; Target = 'net11.0-windows'; Expected = $true }
+        @{ Package = 'net11.0-android'; Target = 'net11.0-windows'; Expected = $false }
         @{ Package = 'netstandard2.0'; Target = 'netcoreapp2.2'; Expected = $true }
         @{ Package = 'netstandard2.1'; Target = 'netcoreapp2.2'; Expected = $false }
         @{ Package = 'netstandard2.1'; Target = 'netcoreapp3.0'; Expected = $true }
-        @{ Package = 'netstandard2.1'; Target = 'net10.0'; Expected = $true }
-        @{ Package = 'netstandard2.2'; Target = 'net10.0'; Expected = $false }
-        @{ Package = 'net472'; Target = 'net10.0'; Expected = $false }
-        @{ Package = 'native'; Target = 'net10.0'; Expected = $false }
+        @{ Package = 'netstandard2.1'; Target = 'net11.0'; Expected = $true }
+        @{ Package = 'netstandard2.2'; Target = 'net11.0'; Expected = $false }
+        @{ Package = 'net472'; Target = 'net11.0'; Expected = $false }
+        @{ Package = 'native'; Target = 'net11.0'; Expected = $false }
         @{ Package = 'net8.0'; Target = 'net472'; Expected = $false }
         @{ Package = 'netstandard2.0'; Target = 'netstandard2.0'; Expected = $false }
     ) {
@@ -133,18 +133,18 @@ Describe 'Update-Packages framework rules' {
     }
 
     It 'accepts a package for <Target> from <Tfms> as <Expected>' -ForEach @(
-        @{ Tfms = @(); Target = 'net10.0'; Expected = $true }
-        @{ Tfms = @('native', 'any'); Target = 'net10.0'; Expected = $true }
-        @{ Tfms = @('net472'); Target = 'net10.0'; Expected = $false }
-        @{ Tfms = @('net472', 'netstandard2.0'); Target = 'net10.0'; Expected = $true }
-        @{ Tfms = @('native', 'net11.0'); Target = 'net10.0'; Expected = $false }
-        @{ Tfms = @('net11.0', 'net10.0'); Target = 'net10.0'; Expected = $true }
+        @{ Tfms = @(); Target = 'net11.0'; Expected = $true }
+        @{ Tfms = @('native', 'any'); Target = 'net11.0'; Expected = $true }
+        @{ Tfms = @('net472'); Target = 'net11.0'; Expected = $false }
+        @{ Tfms = @('net472', 'netstandard2.0'); Target = 'net11.0'; Expected = $true }
+        @{ Tfms = @('native', 'net12.0'); Target = 'net11.0'; Expected = $false }
+        @{ Tfms = @('net12.0', 'net11.0'); Target = 'net11.0'; Expected = $true }
     ) {
         Invoke-Private 'Test-QuietPackageCompatible' @{ Tfms = $Tfms; Target = $Target } | Should -BeExactly $Expected
     }
 
     It 'accepts a package without any framework list' {
-        Invoke-Private 'Test-QuietPackageCompatible' @{ Target = 'net10.0' } | Should -BeExactly $true
+        Invoke-Private 'Test-QuietPackageCompatible' @{ Target = 'net11.0' } | Should -BeExactly $true
     }
 }
 
@@ -243,7 +243,7 @@ Describe 'Update-Packages props elements' {
   --><PackageVersion Include="AfterComment" Version="0.3.0" />
   <ItemGroup>
     <PackageVersion Include="Alpha" Version="1.0.0" />
-    <PackageVersion Version="2.0.0" Include="Beta" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Version="2.0.0" Include="Beta" Condition="'$(TargetFramework)' == 'net11.0'" />
     <packageversion include="Gamma" VERSION = "3.0.0"></packageversion>
     <PackageVersion Include="NoVersion" />
     <PackageVersion Version="4.0.0" />
@@ -260,7 +260,7 @@ Describe 'Update-Packages props elements' {
         @($elements | ForEach-Object { $_.Id + '|' + $_.Version + '|' + $_.Condition }) | Should -BeExactly @(
             'AfterComment|0.3.0|'
             'Alpha|1.0.0|'
-            "Beta|2.0.0|'`$(TargetFramework)' == 'net10.0'"
+            "Beta|2.0.0|'`$(TargetFramework)' == 'net11.0'"
             'Gamma|3.0.0|'
             'Empty|6.0.0|'
         )
@@ -284,7 +284,7 @@ Describe 'Update-Packages props elements' {
     It 'rewrites only the elements matching id, version and condition' {
         $updates = @(
             [pscustomobject]@{ Id = 'alpha'; Current = '1.0.0'; Condition = ''; Latest = '1.5.0' }
-            [pscustomobject]@{ Id = 'Beta'; Current = '2.0.0'; Condition = "'`$(TargetFramework)' == 'net10.0'"; Latest = '2.1.0' }
+            [pscustomobject]@{ Id = 'Beta'; Current = '2.0.0'; Condition = "'`$(TargetFramework)' == 'net11.0'"; Latest = '2.1.0' }
             [pscustomobject]@{ Id = 'Gamma'; Current = '3.0.0'; Condition = 'other'; Latest = '9.9.9' }
             [pscustomobject]@{ Id = 'Hidden'; Current = '0.1.0'; Condition = ''; Latest = '9.9.9' }
             [pscustomobject]@{ Id = 'Empty'; Current = '6.0.0-RC'; Condition = ''; Latest = '9.9.9' }
@@ -315,13 +315,13 @@ Describe 'Update-Packages nuget.org reads' {
 
     It 'reads asset frameworks from the catalog leaf' {
         $null = Add-NuGetCatalog -Id 'Some.Package' -Version '2.0.0-RC.1' -Entries @(
-            'lib/net8.0/a.dll', 'lib/NET8.0/b.dll', 'ref/netstandard2.0/a.dll', 'runtimes/win-x64/lib/net10.0/a.dll'
+            'lib/net8.0/a.dll', 'lib/NET8.0/b.dll', 'ref/netstandard2.0/a.dll', 'runtimes/win-x64/lib/net11.0/a.dll'
             'LIB/net9.0/x.dll', 'lib/net6.0/', 'lib/a.dll', 'content/lib/net7.0/x.dll', 'build/net5.0/x.targets', 'runtimes/linux-x64/native/x.so'
         ) -Groups @([pscustomobject]@{ targetFramework = 'net472' })
         $info = Invoke-Private 'Read-QuietPackageTfms' @{ Id = 'Some.Package'; Version = '2.0.0-RC.1' }
         $info.Id | Should -BeExactly 'Some.Package'
         $info.Version | Should -BeExactly '2.0.0-RC.1'
-        $info.Tfms | Should -BeExactly @('net10.0', 'net8.0', 'net9.0', 'netstandard2.0')
+        $info.Tfms | Should -BeExactly @('net11.0', 'net8.0', 'net9.0', 'netstandard2.0')
         $info.Tfms.GetType() | Should -Be ([string[]])
         $info.Source | Should -BeExactly 'assets'
         $info.Error | Should -BeNullOrEmpty
@@ -452,7 +452,7 @@ Describe 'Update-Packages nuget.org reads' {
 
 Describe 'Update-Packages parallel runner' {
     It 'calls the module function once per parameter set in parallel runspaces' {
-        $results = @(Invoke-Private 'Invoke-QuietPackageParallel' @{ InputObject = @(@{ Moniker = 'net10.0' }, @{ Moniker = 'netstandard2.0' }, @{ Moniker = 'net472' }); Command = 'ConvertTo-QuietTfm'; ThrottleLimit = 2 })
+        $results = @(Invoke-Private 'Invoke-QuietPackageParallel' @{ InputObject = @(@{ Moniker = 'net11.0' }, @{ Moniker = 'netstandard2.0' }, @{ Moniker = 'net472' }); Command = 'ConvertTo-QuietTfm'; ThrottleLimit = 2 })
         @($results | ForEach-Object { $_.Family } | Sort-Object) | Should -BeExactly @('netcore', 'netfx', 'netstandard')
     }
 
@@ -469,9 +469,9 @@ Describe 'Update-Packages parallel runner' {
 
     It 'bounds the runspaces with the throttle limit' {
         Mock ForEach-Object -ModuleName 'Update-Packages' -ParameterFilter { $null -ne $Parallel } { $script:throttle = $ThrottleLimit; 'parallel' }
-        Invoke-Private 'Invoke-QuietPackageParallel' @{ InputObject = @(@{ Moniker = 'net10.0' }); Command = 'ConvertTo-QuietTfm'; ThrottleLimit = 7 } | Should -BeExactly 'parallel'
+        Invoke-Private 'Invoke-QuietPackageParallel' @{ InputObject = @(@{ Moniker = 'net11.0' }); Command = 'ConvertTo-QuietTfm'; ThrottleLimit = 7 } | Should -BeExactly 'parallel'
         $throttle | Should -Be 7
-        Invoke-Private 'Invoke-QuietPackageParallel' @{ InputObject = @(@{ Moniker = 'net10.0' }); Command = 'ConvertTo-QuietTfm' } | Should -BeExactly 'parallel'
+        Invoke-Private 'Invoke-QuietPackageParallel' @{ InputObject = @(@{ Moniker = 'net11.0' }); Command = 'ConvertTo-QuietTfm' } | Should -BeExactly 'parallel'
         $throttle | Should -Be 4
     }
 }
@@ -495,31 +495,31 @@ Describe 'Update-Packages MSBuild inventory' {
     It 'evaluates each framework and keeps only the pins of the props file' {
         $other = [IO.Path]::Combine($root, 'other.props')
         $tool = New-FakeTool -Name 'dotnet' -Responses @(
-            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"","TargetFrameworks":" net10.0; ;net11.0;"}}' }
-            @{ Match = 'TargetFramework=net10\.0\z'; Exit = 0; Text = (& $items 'net10.0' @(
+            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"","TargetFrameworks":" net11.0; ;net12.0;"}}' }
+            @{ Match = 'TargetFramework=net11\.0\z'; Exit = 0; Text = (& $items 'net11.0' @(
                 @{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = [IO.Path]::Combine($root, 'src', '..', 'Directory.Packages.props') }
                 @{ Identity = 'Beta'; Version = '2.0.0'; DefiningProjectFullPath = $propsPath }
                 @{ Identity = 'Elsewhere'; Version = '9.0.0'; DefiningProjectFullPath = $other }
             ) @(@{ Identity = 'ALPHA' }, @{ Identity = 'Unpinned' })) }
-            @{ Match = 'TargetFramework=net11\.0\z'; Exit = 0; Text = (& $items 'net11.0' @(@{ Identity = 'Alpha'; Version = '1.1.0'; DefiningProjectFullPath = $propsPath }) $null) }
+            @{ Match = 'TargetFramework=net12\.0\z'; Exit = 0; Text = (& $items 'net12.0' @(@{ Identity = 'Alpha'; Version = '1.1.0'; DefiningProjectFullPath = $propsPath }) $null) }
         )
         $pins = @(Invoke-Private 'Read-QuietProjectPins' @{ DotNet = $tool.Path; Project = $project; PropsPath = $propsPath })
         @($pins | ForEach-Object { $_.Kind + '|' + $_.Project + '|' + $_.Tfm + '|' + $_.Id + '|' + $_.Version + '|' + $_.Referenced }) | Should -BeExactly @(
-            "Pin|$project|net10.0|Alpha|1.0.0|True"
-            "Pin|$project|net10.0|Beta|2.0.0|False"
-            "Pin|$project|net11.0|Alpha|1.1.0|False"
+            "Pin|$project|net11.0|Alpha|1.0.0|True"
+            "Pin|$project|net11.0|Beta|2.0.0|False"
+            "Pin|$project|net12.0|Alpha|1.1.0|False"
         )
         Get-FakeCalls $tool | Should -BeExactly @(
             "msbuild $project -nologo -getProperty:TargetFramework -getProperty:TargetFrameworks"
-            "msbuild $project -nologo -getItem:PackageVersion -getItem:PackageReference -getProperty:TargetFramework -p:TargetFramework=net10.0"
             "msbuild $project -nologo -getItem:PackageVersion -getItem:PackageReference -getProperty:TargetFramework -p:TargetFramework=net11.0"
+            "msbuild $project -nologo -getItem:PackageVersion -getItem:PackageReference -getProperty:TargetFramework -p:TargetFramework=net12.0"
         )
     }
 
     It 'falls back to TargetFramework and tolerates missing item lists' {
         $tool = New-FakeTool -Name 'dotnet' -Responses @(
-            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net10.0","TargetFrameworks":""}}' }
-            @{ Match = 'TargetFramework=net10\.0\z'; Exit = 0; Text = (& $items 'net10.0' $null $null) }
+            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net11.0","TargetFrameworks":""}}' }
+            @{ Match = 'TargetFramework=net11\.0\z'; Exit = 0; Text = (& $items 'net11.0' $null $null) }
         )
         Invoke-Private 'Read-QuietProjectPins' @{ DotNet = $tool.Path; Project = $project; PropsPath = $propsPath } | Should -BeNullOrEmpty
         (Get-FakeCalls $tool).Count | Should -Be 2
@@ -527,8 +527,8 @@ Describe 'Update-Packages MSBuild inventory' {
 
     It 'compares the defining props path ordinally on a Unix host' {
         $tool = New-FakeTool -Name 'dotnet' -Responses @(
-            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net10.0"}}' }
-            @{ Match = 'TargetFramework=net10\.0\z'; Exit = 0; Text = (& $items 'net10.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
+            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net11.0"}}' }
+            @{ Match = 'TargetFramework=net11\.0\z'; Exit = 0; Text = (& $items 'net11.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
         )
         $pins = Invoke-QuietTestAsPlatform -Module $packagesModule -Platform Linux -ScriptBlock {
             @(Invoke-Private 'Read-QuietProjectPins' @{ DotNet = $tool.Path; Project = $project; PropsPath = $propsPath })
@@ -538,8 +538,8 @@ Describe 'Update-Packages MSBuild inventory' {
 
     It 'compares the defining props path with the platform file-system case rule' {
         $tool = New-FakeTool -Name 'dotnet' -Responses @(
-            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net10.0"}}' }
-            @{ Match = 'TargetFramework=net10\.0\z'; Exit = 0; Text = (& $items 'net10.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
+            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net11.0"}}' }
+            @{ Match = 'TargetFramework=net11\.0\z'; Exit = 0; Text = (& $items 'net11.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
         )
         $pins = @(Invoke-Private 'Read-QuietProjectPins' @{ DotNet = $tool.Path; Project = $project; PropsPath = $propsPath })
         $pins.Count | Should -Be $(if ($IsWindows) { 1 } else { 0 })
@@ -547,8 +547,8 @@ Describe 'Update-Packages MSBuild inventory' {
 
     It 'ignores the case of the defining props path on a Windows host' {
         $tool = New-FakeTool -Name 'dotnet' -Responses @(
-            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net10.0"}}' }
-            @{ Match = 'TargetFramework=net10\.0\z'; Exit = 0; Text = (& $items 'net10.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
+            @{ Match = 'TargetFrameworks\z'; Exit = 0; Text = '{"Properties":{"TargetFramework":"net11.0"}}' }
+            @{ Match = 'TargetFramework=net11\.0\z'; Exit = 0; Text = (& $items 'net11.0' @(@{ Identity = 'Alpha'; Version = '1.0.0'; DefiningProjectFullPath = $propsPath.ToUpperInvariant() }) @()) }
         )
         $pins = Invoke-QuietTestAsPlatform -Module $packagesModule -Platform Windows -ScriptBlock {
             @(Invoke-Private 'Read-QuietProjectPins' @{ DotNet = $tool.Path; Project = $project; PropsPath = $propsPath })
@@ -700,8 +700,8 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
 <Project>
   <ItemGroup>
     <PackageVersion Include="Alpha" Version="1.0.0" />
-    <PackageVersion Include="Beta" Version="2.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
-    <PackageVersion Include="Beta" Version="3.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="Beta" Version="2.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="Beta" Version="3.0.0" Condition="'$(TargetFramework)' == 'net12.0'" />
   </ItemGroup>
 </Project>
 '@.Replace("`r`n", "`n")
@@ -724,9 +724,9 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
                 DotNet = New-FakeTool -Name 'dotnet' -Responses $Restore
                 Projects = @($one, $two)
                 Pins = @(
-                    New-Pin $one 'net10.0' 'Alpha' '1.0.0'; New-Pin $one 'net10.0' 'Beta' '2.0.0'
-                    New-Pin $one 'net11.0' 'Alpha' '1.0.0'; New-Pin $one 'net11.0' 'Beta' '3.0.0'
-                    New-Pin $two 'net11.0' 'Alpha' '1.0.0' $false; New-Pin $two 'net11.0' 'Beta' '3.0.0'
+                    New-Pin $one 'net11.0' 'Alpha' '1.0.0'; New-Pin $one 'net11.0' 'Beta' '2.0.0'
+                    New-Pin $one 'net12.0' 'Alpha' '1.0.0'; New-Pin $one 'net12.0' 'Beta' '3.0.0'
+                    New-Pin $two 'net12.0' 'Alpha' '1.0.0' $false; New-Pin $two 'net12.0' 'Beta' '3.0.0'
                 )
                 Answer = ''
             }
@@ -734,8 +734,8 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             $null = Add-NuGetCatalog -Id 'Alpha' -Version '1.1.0' -Entries @('lib/netstandard2.0/Alpha.dll')
             $null = Add-NuGetCatalog -Id 'Alpha' -Version '2.0.0-preview.1' -Entries @('lib/netstandard2.0/Alpha.dll')
             Add-NuGetVersions 'Beta' @('2.0.0', '3.0.0', '3.1.0')
-            $null = Add-NuGetCatalog -Id 'Beta' -Version '3.1.0' -Entries @('lib/net11.0/Beta.dll')
-            $null = Add-NuGetCatalog -Id 'Beta' -Version '3.0.0' -Entries @('lib/net11.0/Beta.dll')
+            $null = Add-NuGetCatalog -Id 'Beta' -Version '3.1.0' -Entries @('lib/net12.0/Beta.dll')
+            $null = Add-NuGetCatalog -Id 'Beta' -Version '3.0.0' -Entries @('lib/net12.0/Beta.dll')
         }
 
         function Invoke-Update {
@@ -751,10 +751,10 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             ''
             '[Cyan]  Version  Status' + (' ' * 14) + 'Package [tfm][/]'
             '[DarkGray]  ' + ('─' * 7) + '  ' + ('─' * 18) + '  ' + ('─' * 15) + '[/]'
-            '  1.0.0    [Yellow]↑ 1.1.0[/][DarkGray]' + (' ' * 13) + '[/]Alpha [net10.0]'
             '  1.0.0    [Yellow]↑ 1.1.0[/][DarkGray]' + (' ' * 13) + '[/]Alpha [net11.0]'
-            '  2.0.0    [Green]✓[/][DarkGray] (3.1.0: net11.0)  [/]Beta [net10.0]'
-            '  3.0.0    [Yellow]↑ 3.1.0[/][DarkGray]' + (' ' * 13) + '[/]Beta [net11.0]'
+            '  1.0.0    [Yellow]↑ 1.1.0[/][DarkGray]' + (' ' * 13) + '[/]Alpha [net12.0]'
+            '  2.0.0    [Green]✓[/][DarkGray] (3.1.0: net12.0)  [/]Beta [net11.0]'
+            '  3.0.0    [Yellow]↑ 3.1.0[/][DarkGray]' + (' ' * 13) + '[/]Beta [net12.0]'
             ''
         )
     }
@@ -833,8 +833,8 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
                 '[DarkGray]Evaluating 2 project(s) per target framework with ' + $world.DotNet.Path + '...[/]'
                 '[DarkGray]Checking 2 package id(s) on nuget.org...[/]'
             ) + $defaultTable + @(
-                '[Cyan]  What if: Alpha [net10.0, net11.0]  1.0.0 -> 1.1.0[/]'
-                '[Cyan]  What if: Beta [net11.0]            3.0.0 -> 3.1.0[/]'
+                '[Cyan]  What if: Alpha [net11.0, net12.0]  1.0.0 -> 1.1.0[/]'
+                '[Cyan]  What if: Beta [net12.0]            3.0.0 -> 3.1.0[/]'
             ))
             [IO.File]::ReadAllBytes($world.Props) | Should -BeExactly $before
             $prompts.Count | Should -Be 0
@@ -854,41 +854,41 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
 
         It 'considers pre-releases on request' {
             Invoke-Update @{ WhatIf = $true; IncludePrerelease = $true }
-            Get-HostLines | Should -Contain '[Cyan]  What if: Alpha [net10.0, net11.0]  1.0.0 -> 2.0.0-preview.1[/]'
-            Get-HostLines | Should -Contain '  1.0.0    [Yellow]↑ 2.0.0-preview.1[/][DarkGray]   [/]Alpha [net10.0]'
+            Get-HostLines | Should -Contain '[Cyan]  What if: Alpha [net11.0, net12.0]  1.0.0 -> 2.0.0-preview.1[/]'
+            Get-HostLines | Should -Contain '  1.0.0    [Yellow]↑ 2.0.0-preview.1[/][DarkGray]   [/]Alpha [net11.0]'
         }
 
         It 'considers pre-releases for a pin that already is one' {
             New-UpdateWorld -Props '<Project><PackageVersion Include="Gamma" Version="1.0.0-rc.1" /><PackageVersion Include="Delta" Version="1.0.0" /></Project>'
-            $world.Pins = @(New-Pin $world.One 'net10.0' 'Gamma' '1.0.0-rc.1'; New-Pin $world.One 'net10.0' 'Delta' '1.0.0')
+            $world.Pins = @(New-Pin $world.One 'net11.0' 'Gamma' '1.0.0-rc.1'; New-Pin $world.One 'net11.0' 'Delta' '1.0.0')
             Add-NuGetVersions 'Gamma' @('0.9.0', '1.0.0-rc.1', '1.0.0-rc.2')
-            $null = Add-NuGetCatalog -Id 'Gamma' -Version '1.0.0-rc.2' -Entries @('lib/net10.0/G.dll')
+            $null = Add-NuGetCatalog -Id 'Gamma' -Version '1.0.0-rc.2' -Entries @('lib/net11.0/G.dll')
             Add-NuGetVersions 'Delta' @('1.0.0', '1.1.0-beta')
             Invoke-Update @{ WhatIf = $true }
-            Get-HostLines | Should -Contain '[Cyan]  What if: Gamma [net10.0]  1.0.0-rc.1 -> 1.0.0-rc.2[/]'
-            Get-HostLines | Should -Contain ('  1.0.0       [Green]✓[/][DarkGray]' + (' ' * 13) + '[/]Delta [net10.0]')
+            Get-HostLines | Should -Contain '[Cyan]  What if: Gamma [net11.0]  1.0.0-rc.1 -> 1.0.0-rc.2[/]'
+            Get-HostLines | Should -Contain ('  1.0.0       [Green]✓[/][DarkGray]' + (' ' * 13) + '[/]Delta [net11.0]')
         }
 
         It 'walks candidates from the highest version and proposes the lowest compatible across frameworks' {
             New-UpdateWorld -Props '<Project><PackageVersion Include="Shared" Version="1.0.0" /></Project>'
-            $world.Pins = @(New-Pin $world.One 'net10.0' 'Shared' '1.0.0'; New-Pin $world.One 'net11.0' 'Shared' '1.0.0')
+            $world.Pins = @(New-Pin $world.One 'net11.0' 'Shared' '1.0.0'; New-Pin $world.One 'net12.0' 'Shared' '1.0.0')
             Add-NuGetVersions 'Shared' @('1.2.0', '1.10.0', '1.0.0', '1.3.0')
-            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.10.0' -Entries @('lib/net11.0/S.dll')
-            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.3.0' -Entries @('lib/net10.0/S.dll')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.10.0' -Entries @('lib/net12.0/S.dll')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.3.0' -Entries @('lib/net11.0/S.dll')
             Invoke-Update @{ WhatIf = $true }
-            Get-HostLines | Should -Contain '  1.0.0    [Yellow]↑ 1.3.0[/][DarkGray] (1.10.0: net11.0)  [/]Shared [net10.0]'
-            Get-HostLines | Should -Contain ('  1.0.0    [Yellow]↑ 1.10.0[/][DarkGray]' + (' ' * 19) + '[/]Shared [net11.0]')
-            Get-HostLines | Should -Contain '[Cyan]  What if: Shared [net10.0, net11.0]  1.0.0 -> 1.3.0[/]'
+            Get-HostLines | Should -Contain '  1.0.0    [Yellow]↑ 1.3.0[/][DarkGray] (1.10.0: net12.0)  [/]Shared [net11.0]'
+            Get-HostLines | Should -Contain ('  1.0.0    [Yellow]↑ 1.10.0[/][DarkGray]' + (' ' * 19) + '[/]Shared [net12.0]')
+            Get-HostLines | Should -Contain '[Cyan]  What if: Shared [net11.0, net12.0]  1.0.0 -> 1.3.0[/]'
         }
 
         It 'proposes the lowest compatible version when the first framework accepts the highest' {
             New-UpdateWorld -Props '<Project><PackageVersion Include="Shared" Version="1.0.0" /></Project>'
-            $world.Pins = @(New-Pin $world.One 'net10.0-windows' 'Shared' '1.0.0'; New-Pin $world.One 'net11.0' 'Shared' '1.0.0')
+            $world.Pins = @(New-Pin $world.One 'net11.0-windows' 'Shared' '1.0.0'; New-Pin $world.One 'net12.0' 'Shared' '1.0.0')
             Add-NuGetVersions 'Shared' @('1.0.0', '1.3.0', '1.10.0')
-            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.10.0' -Entries @('lib/net10.0-windows/S.dll')
-            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.3.0' -Entries @('lib/net10.0/S.dll')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.10.0' -Entries @('lib/net11.0-windows/S.dll')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '1.3.0' -Entries @('lib/net11.0/S.dll')
             Invoke-Update @{ WhatIf = $true }
-            Get-HostLines | Should -Contain '[Cyan]  What if: Shared [net10.0-windows, net11.0]  1.0.0 -> 1.3.0[/]'
+            Get-HostLines | Should -Contain '[Cyan]  What if: Shared [net11.0-windows, net12.0]  1.0.0 -> 1.3.0[/]'
         }
 
         It 'reports rows it cannot check and proposes nothing for them' {
@@ -906,11 +906,11 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             New-UpdateWorld -Props $props
             $three = [IO.Path]::Combine($world.Root, 'src', 'Three', 'Three.csproj')
             $world.Pins = @(
-                New-Pin $world.One 'net10.0' 'Twin' '1.0.0'
-                New-Pin $world.One 'net10.0' 'Prop' '2.0.0'
-                New-Pin $world.One 'net10.0' 'Orphan' '1.0.0' $false; New-Pin $world.Two 'net11.0' 'Orphan' '1.0.0' $false
-                New-Pin $world.One 'net10.0' 'Down' '1.0.0'; New-Pin $world.One 'net11.0' 'Down' '1.0.0'
-                New-Pin $world.One 'net10.0' 'Broken' '1.0.0'
+                New-Pin $world.One 'net11.0' 'Twin' '1.0.0'
+                New-Pin $world.One 'net11.0' 'Prop' '2.0.0'
+                New-Pin $world.One 'net11.0' 'Orphan' '1.0.0' $false; New-Pin $world.Two 'net12.0' 'Orphan' '1.0.0' $false
+                New-Pin $world.One 'net11.0' 'Down' '1.0.0'; New-Pin $world.One 'net12.0' 'Down' '1.0.0'
+                New-Pin $world.One 'net11.0' 'Broken' '1.0.0'
                 [pscustomobject]@{ Kind = 'Error'; Project = $three; Message = 'boom' }
             )
             Add-NuGetVersions 'Twin' @('1.0.0', '2.0.0')
@@ -919,7 +919,7 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             Add-NuGetVersions 'Orphan' @('1.0.0')
             $nuget.FailLeft[$flat + 'down/index.json'] = 3
             Add-NuGetVersions 'Broken' @('1.0.0', '1.1.0')
-            $leaf = Add-NuGetCatalog -Id 'Broken' -Version '1.1.0' -Entries @('lib/net10.0/B.dll')
+            $leaf = Add-NuGetCatalog -Id 'Broken' -Version '1.1.0' -Entries @('lib/net11.0/B.dll')
             $nuget.FailLeft[$leaf] = 3
             $before = [IO.File]::ReadAllBytes($world.Props)
             { Invoke-Update @{ WhatIf = $true } } | Should -Throw -ExpectedMessage 'PackageCheckIncomplete: Incomplete check: 7 row(s) could not be checked and 1 project evaluation(s) failed; see the errors above. Nothing was written.'
@@ -928,15 +928,15 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
                 ''
                 '[Cyan]  Version' + (' ' * 9) + 'Status' + (' ' * 8) + 'Package [tfm][/]'
                 '[DarkGray]  ' + ('─' * 14) + '  ' + ('─' * 12) + '  ' + ('─' * 31) + '[/]'
-                '  1.0.0' + (' ' * 11) + '[Red]lookup error[/][DarkGray]  [/]Broken [net10.0]'
-                '  1.0.0' + (' ' * 11) + '[Red]fetch error[/][DarkGray]   [/]Down [net10.0]'
+                '  1.0.0' + (' ' * 11) + '[Red]lookup error[/][DarkGray]  [/]Broken [net11.0]'
                 '  1.0.0' + (' ' * 11) + '[Red]fetch error[/][DarkGray]   [/]Down [net11.0]'
+                '  1.0.0' + (' ' * 11) + '[Red]fetch error[/][DarkGray]   [/]Down [net12.0]'
                 '  1.0.0' + (' ' * 11) + '[Red]no tfm[/][DarkGray]        [/]Lonely [-]'
-                '  1.0.0' + (' ' * 11) + '[Green]✓[/][DarkGray]' + (' ' * 13) + '[/]Orphan [net10.0] (unreferenced)'
                 '  1.0.0' + (' ' * 11) + '[Green]✓[/][DarkGray]' + (' ' * 13) + '[/]Orphan [net11.0] (unreferenced)'
+                '  1.0.0' + (' ' * 11) + '[Green]✓[/][DarkGray]' + (' ' * 13) + '[/]Orphan [net12.0] (unreferenced)'
                 '  $(PropVersion)  [Red]not literal[/][DarkGray]   [/]Prop [-]'
-                '  1.0.0' + (' ' * 11) + '[Red]ambiguous[/][DarkGray]     [/]Twin [net10.0]'
-                '  1.0.0' + (' ' * 11) + '[Red]ambiguous[/][DarkGray]     [/]Twin [net10.0]'
+                '  1.0.0' + (' ' * 11) + '[Red]ambiguous[/][DarkGray]     [/]Twin [net11.0]'
+                '  1.0.0' + (' ' * 11) + '[Red]ambiguous[/][DarkGray]     [/]Twin [net11.0]'
                 ''
                 '[Red]eval error ' + [IO.Path]::Combine('src', 'Three', 'Three.csproj') + ': boom[/]'
                 '[Red]fetch error Down: Unreachable ' + $flat + 'down/index.json[/]'
@@ -954,36 +954,36 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
 
         It 'checks only the frameworks whose projects reference the package' {
             New-UpdateWorld -Props '<Project><PackageVersion Include="Solo" Version="1.0.0" /></Project>'
-            $world.Pins = @(New-Pin $world.One 'net10.0' 'Solo' '1.0.0'; New-Pin $world.Two 'net11.0' 'Solo' '1.0.0' $false)
+            $world.Pins = @(New-Pin $world.One 'net11.0' 'Solo' '1.0.0'; New-Pin $world.Two 'net12.0' 'Solo' '1.0.0' $false)
             Add-NuGetVersions 'Solo' @('1.0.0')
             Invoke-Update @{ WhatIf = $true }
-            @(Get-HostLines | Where-Object { $_ -like '*Solo*' }) | Should -BeExactly @(('  1.0.0    [Green]✓[/][DarkGray]' + (' ' * 7) + '[/]Solo [net10.0]'))
+            @(Get-HostLines | Where-Object { $_ -like '*Solo*' }) | Should -BeExactly @(('  1.0.0    [Green]✓[/][DarkGray]' + (' ' * 7) + '[/]Solo [net11.0]'))
         }
 
         It 'lets a row that could not be checked veto the update of its element' {
             New-UpdateWorld -Props '<Project><PackageVersion Include="Mixed" Version="1.0.0" /></Project>'
-            $world.Pins = @(New-Pin $world.One 'net10.0' 'Mixed' '1.0.0'; New-Pin $world.One 'net11.0' 'Mixed' '1.0.0')
+            $world.Pins = @(New-Pin $world.One 'net11.0' 'Mixed' '1.0.0'; New-Pin $world.One 'net12.0' 'Mixed' '1.0.0')
             Add-NuGetVersions 'Mixed' @('1.0.0', '1.5.0', '2.0.0')
-            $null = Add-NuGetCatalog -Id 'Mixed' -Version '2.0.0' -Entries @('lib/net11.0/M.dll')
-            $leaf = Add-NuGetCatalog -Id 'Mixed' -Version '1.5.0' -Entries @('lib/net10.0/M.dll')
+            $null = Add-NuGetCatalog -Id 'Mixed' -Version '2.0.0' -Entries @('lib/net12.0/M.dll')
+            $leaf = Add-NuGetCatalog -Id 'Mixed' -Version '1.5.0' -Entries @('lib/net11.0/M.dll')
             $nuget.FailLeft[$leaf] = 3
             $before = [IO.File]::ReadAllBytes($world.Props)
             { Invoke-Update @{ Apply = $true } } | Should -Throw -ExpectedMessage 'PackageCheckIncomplete: Incomplete check: 1 row(s) could not be checked and 0 project evaluation(s) failed; see the errors above. Nothing was written.'
             $lines = Get-HostLines
-            $lines | Should -Contain ('  1.0.0    [Red]lookup error[/][DarkGray]' + (' ' * 2) + '[/]Mixed [net10.0]')
-            $lines | Should -Contain ('  1.0.0    [Yellow]↑ 2.0.0[/][DarkGray]' + (' ' * 7) + '[/]Mixed [net11.0]')
+            $lines | Should -Contain ('  1.0.0    [Red]lookup error[/][DarkGray]' + (' ' * 2) + '[/]Mixed [net11.0]')
+            $lines | Should -Contain ('  1.0.0    [Yellow]↑ 2.0.0[/][DarkGray]' + (' ' * 7) + '[/]Mixed [net12.0]')
             $lines[-1] | Should -BeExactly ''
             [IO.File]::ReadAllBytes($world.Props) | Should -BeExactly $before
         }
 
         It 'proposes nothing when another framework of the element stays current' {
             New-UpdateWorld -Props '<Project><PackageVersion Include="Shared" Version="1.0.0" /></Project>'
-            $world.Pins = @(New-Pin $world.One 'net10.0' 'Shared' '1.0.0'; New-Pin $world.One 'net11.0' 'Shared' '1.0.0')
+            $world.Pins = @(New-Pin $world.One 'net11.0' 'Shared' '1.0.0'; New-Pin $world.One 'net12.0' 'Shared' '1.0.0')
             Add-NuGetVersions 'Shared' @('1.0.0', '2.0.0')
-            $null = Add-NuGetCatalog -Id 'Shared' -Version '2.0.0' -Entries @('lib/net11.0/S.dll')
+            $null = Add-NuGetCatalog -Id 'Shared' -Version '2.0.0' -Entries @('lib/net12.0/S.dll')
             Invoke-Update @{ WhatIf = $true }
             $lines = Get-HostLines
-            $lines | Should -Contain ('  1.0.0    [Yellow]↑ 2.0.0[/][DarkGray]' + (' ' * 13) + '[/]Shared [net11.0]')
+            $lines | Should -Contain ('  1.0.0    [Yellow]↑ 2.0.0[/][DarkGray]' + (' ' * 13) + '[/]Shared [net12.0]')
             $lines[-2..-1] | Should -BeExactly @('', '[Green]All packages are up to date for their target frameworks.[/]')
         }
 
@@ -1007,7 +1007,7 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
     Context 'job summary' {
         It 'appends the Markdown table and proposals' {
             New-UpdateWorld -PropsRelative 'build/Directory.Packages.props'
-            $null = Add-NuGetCatalog -Id 'Beta' -Version '3.1.0' -Entries @('lib/net11.0/Beta.dll', 'lib/we|rd/Beta.dll')
+            $null = Add-NuGetCatalog -Id 'Beta' -Version '3.1.0' -Entries @('lib/net12.0/Beta.dll', 'lib/we|rd/Beta.dll')
             $summary = New-QuietTestFile -Path ([IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.md')) -Text "previous`n"
             $env:GITHUB_STEP_SUMMARY = $summary
             Invoke-Update @{ WhatIf = $true }
@@ -1019,12 +1019,12 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
                 ''
                 '| Package | TFM | Current | Status |'
                 '| --- | --- | --- | --- |'
-                '| Alpha | net10.0 | 1.0.0 | ↑ 1.1.0 |'
                 '| Alpha | net11.0 | 1.0.0 | ↑ 1.1.0 |'
-                '| Beta | net10.0 | 2.0.0 | ✓ (3.1.0: net11.0, we\|rd) |'
-                '| Beta | net11.0 | 3.0.0 | ↑ 3.1.0 |'
+                '| Alpha | net12.0 | 1.0.0 | ↑ 1.1.0 |'
+                '| Beta | net11.0 | 2.0.0 | ✓ (3.1.0: net12.0, we\|rd) |'
+                '| Beta | net12.0 | 3.0.0 | ↑ 3.1.0 |'
                 ''
-                '**2 update(s) available:** `Alpha [net10.0, net11.0] 1.0.0 -> 1.1.0`, `Beta [net11.0] 3.0.0 -> 3.1.0`'
+                '**2 update(s) available:** `Alpha [net11.0, net12.0] 1.0.0 -> 1.1.0`, `Beta [net12.0] 3.0.0 -> 3.1.0`'
             ) -join "`n") + "`n")
             [IO.File]::ReadAllBytes($summary)[0] | Should -Be ([byte][char]'p')
         }
@@ -1048,7 +1048,7 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             { Invoke-Update @{ WhatIf = $true } } | Should -Throw -ExpectedMessage 'PackageCheckIncomplete:*'
             $lines = [IO.File]::ReadAllText($summary) -split "`n"
             $lines[-3..-1] | Should -BeExactly @('', '**Incomplete check: 0 row(s) could not be checked and 1 project evaluation(s) failed.** Nothing was written.', '')
-            $lines[-4] | Should -BeExactly '| Beta | net11.0 | 3.0.0 | ✓ |' -Because 'without proposals, one blank line separates the table from the incomplete check'
+            $lines[-4] | Should -BeExactly '| Beta | net12.0 | 3.0.0 | ✓ |' -Because 'without proposals, one blank line separates the table from the incomplete check'
         }
 
         It 'keeps the proposals in their own paragraph before an incomplete check' {
@@ -1083,11 +1083,11 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             $lines[10..16] | Should -BeExactly @(
                 '[Cyan]Available updates:[/]'
                 ''
-                '  [ 1]  Alpha [net10.0, net11.0]  1.0.0 -> 1.1.0'
-                '  [ 2]  Beta [net11.0]            3.0.0 -> 3.1.0'
+                '  [ 1]  Alpha [net11.0, net12.0]  1.0.0 -> 1.1.0'
+                '  [ 2]  Beta [net12.0]            3.0.0 -> 3.1.0'
                 ''
                 "  Enter package numbers (e.g.  1,3), 'all', or 'none' (default: all)"
-                $(if ($First -eq 'Alpha') { '[Green]  Alpha [net10.0, net11.0]  1.0.0 -> 1.1.0[/]' } else { '[Green]  Beta [net11.0]            3.0.0 -> 3.1.0[/]' })
+                $(if ($First -eq 'Alpha') { '[Green]  Alpha [net11.0, net12.0]  1.0.0 -> 1.1.0[/]' } else { '[Green]  Beta [net12.0]            3.0.0 -> 3.1.0[/]' })
             )
             $lines[-3..-1] | Should -BeExactly @('', ('[Green]Updated ' + $world.Props + '.[/]'), '[Yellow]Restore check skipped (-NoRestore).[/]')
         }
@@ -1113,8 +1113,8 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
             [Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) | Should -BeExactly $updatedProps
             Get-FakeCalls $world.DotNet | Should -BeExactly @("restore $($world.One) -nologo", "restore $($world.Two) -nologo")
             (Get-HostLines)[-7..-1] | Should -BeExactly @(
-                '[Green]  Alpha [net10.0, net11.0]  1.0.0 -> 1.1.0[/]'
-                '[Green]  Beta [net11.0]            3.0.0 -> 3.1.0[/]'
+                '[Green]  Alpha [net11.0, net12.0]  1.0.0 -> 1.1.0[/]'
+                '[Green]  Beta [net12.0]            3.0.0 -> 3.1.0[/]'
                 ''
                 '[Green]Updated ' + $world.Props + '.[/]'
                 '[DarkGray]Restoring ' + [IO.Path]::Combine('src', 'One', 'One.csproj') + '...[/]'
@@ -1130,13 +1130,13 @@ Describe 'Invoke-QuietScriptUpdatePackages' {
 
         It 'restores the original file and names the NuGet codes when restore fails' {
             New-UpdateWorld -Bom -Restore @(
-                @{ Match = 'Two\.csproj'; Exit = 1; Text = "Determining projects`nerror NU1202: Package Beta 3.1.0 is not compatible with net10.0`n  error NU1202: Package Beta 3.1.0 is not compatible with net10.0`nwarning NU1603: approx" }
+                @{ Match = 'Two\.csproj'; Exit = 1; Text = "Determining projects`nerror NU1202: Package Beta 3.1.0 is not compatible with net11.0`n  error NU1202: Package Beta 3.1.0 is not compatible with net11.0`nwarning NU1603: approx" }
                 @{ Match = '\Arestore '; Exit = 0; Text = 'ok' }
             )
             $before = [IO.File]::ReadAllBytes($world.Props)
             { Invoke-Update @{ Apply = $true } } | Should -Throw -ExpectedMessage ('PackageRestoreFailed: ' + $world.Props + ' was restored to its previous content.')
             [IO.File]::ReadAllBytes($world.Props) | Should -BeExactly $before
-            (Get-HostLines)[-1] | Should -BeExactly ('[Red]' + [IO.Path]::Combine('src', 'Two', 'Two.csproj') + ': NU1202: Package Beta 3.1.0 is not compatible with net10.0 | NU1603: approx[/]')
+            (Get-HostLines)[-1] | Should -BeExactly ('[Red]' + [IO.Path]::Combine('src', 'Two', 'Two.csproj') + ': NU1202: Package Beta 3.1.0 is not compatible with net11.0 | NU1603: approx[/]')
             (Get-FakeCalls $world.DotNet).Count | Should -Be 2
         }
 

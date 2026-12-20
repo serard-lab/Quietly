@@ -26,23 +26,23 @@ Example:
 
 ## Dependencies
 
-- Dot-sources `Common.ps1` (line 14) for `Get-QuietReportRoot`, `ConvertTo-CiArgument`, and `Wait-WorkspaceWorker`.
-- Shells out to `pwsh` (resolved via `Get-Command pwsh -CommandType Application`, line 17) to launch the worker and, when not headless, the monitor window (`Watch-Tests.ps1`, line 23–24).
+- Imports `lib/Common.psm1` (line 15) for `Get-QuietReportRoot`, `ConvertTo-CiArgument`, and `Wait-WorkspaceWorker`.
+- Shells out to `pwsh` (resolved via `Get-Command pwsh -CommandType Application`, line 18) to launch the worker and, when not headless, the monitor window (`Watch-Tests.ps1`, line 24–25).
 - Depends on `src/Core/test/Quietly.Tests/audit/Probe-PublishedGallery.ps1` existing and accepting `-WorkspaceRoot`, `-RunDirectory`, `-Version`.
 - Filesystem: creates a new run directory under `Get-QuietReportRoot $WorkspaceRoot 'gallery-validation'`.
 - Implicit network dependency: the worker script presumably reaches out to the real PSGallery (not verified in this script itself, but implied by "validates the published public Core package").
 
 ## Side effects
 
-- Creates a new timestamped+GUID-suffixed run directory (line 15–16) and writes `worker.stdout.log`/`worker.stderr.log` into it via `Start-Process` redirection (line 20).
-- Starts two OS processes: a hidden worker (`Hidden` window style on Windows, line 21) and, unless `-Headless`, a normal-visible monitor window (line 24) — satisfying the AGENTS.md requirement that test runs get a dedicated visible monitoring window.
-- Prints a "Monitor: pwsh -NoProfile -File ..." line to stdout (line 25) so the user can reopen the monitor manually.
-- Throws and leaves the run directory behind (with logs) if the gallery validation fails (line 28) — this is intentional, to keep failure evidence.
+- Creates a new timestamped+GUID-suffixed run directory (line 16–17) and writes `worker.stdout.log`/`worker.stderr.log` into it via `Start-Process` redirection (line 21).
+- Starts two OS processes: a hidden worker (`Hidden` window style on Windows, line 22) and, unless `-Headless`, a normal-visible monitor window (line 25) — satisfying the AGENTS.md requirement that test runs get a dedicated visible monitoring window.
+- Prints a "Monitor: pwsh -NoProfile -File ..." line to stdout (line 26) so the user can reopen the monitor manually.
+- Throws and leaves the run directory behind (with logs) if the gallery validation fails (line 29) — this is intentional, to keep failure evidence.
 
 ## Findings
 
-- DESIGN: On line 21, `if($IsWindows){...}elseif(!$Headless){throw...}` — on Linux/macOS, `-Headless` is required or the script throws immediately, but there is no `else` branch handling the case where `$IsWindows` is true and `$Headless` is also requested; that's fine functionally (Windows just always gets `WindowStyle='Hidden'` for the worker regardless of `-Headless`), but the asymmetry (headless is only meaningful for whether the *monitor* opens, not the worker's window style) is not documented in the `.PARAMETER Headless` comment, which only says "Reserved for CI without a desktop" — a reader cannot tell from the docstring that `-Headless` only suppresses the monitor, not anything about the worker itself.
-- CONVENTION: No explicit UTF-8 encoding is set for the redirected `worker.stdout.log`/`worker.stderr.log` files (line 20); `Start-Process -RedirectStandardOutput` uses the console's default encoding, which may not match the repository-wide UTF-8-everywhere rule. Compare with `Common.ps1`'s `Invoke-WorkspaceNative`, which explicitly constructs a `[Text.UTF8Encoding]::new($false)` writer for its own log file.
+- DESIGN: On line 22, `if($IsWindows){...}elseif(!$Headless){throw...}` — on Linux/macOS, `-Headless` is required or the script throws immediately, but there is no `else` branch handling the case where `$IsWindows` is true and `$Headless` is also requested; that's fine functionally (Windows just always gets `WindowStyle='Hidden'` for the worker regardless of `-Headless`), but the asymmetry (headless is only meaningful for whether the *monitor* opens, not the worker's window style) is not documented in the `.PARAMETER Headless` comment, which only says "Reserved for CI without a desktop" — a reader cannot tell from the docstring that `-Headless` only suppresses the monitor, not anything about the worker itself.
+- CONVENTION: No explicit UTF-8 encoding is set for the redirected `worker.stdout.log`/`worker.stderr.log` files (line 21); `Start-Process -RedirectStandardOutput` uses the console's default encoding, which may not match the repository-wide UTF-8-everywhere rule. Compare with `Common.ps1`'s `Invoke-WorkspaceNative`, which explicitly constructs a `[Text.UTF8Encoding]::new($false)` writer for its own log file.
 - Testability: No Pester test exercising this script directly was found. Its logic is mostly orchestration (process launch + wait), so the testable unit is really `Wait-WorkspaceWorker` in `Common.ps1`, which also has no dedicated test file found under `Quietly.Tests`.
 - No input validation beyond the `Version` regex; `WorkspaceRoot` is not checked for existence before being passed to `Get-QuietReportRoot`/the worker — a typo'd path would fail downstream with a less specific error rather than failing fast here.
 - Genuine scrutiny found no mutation-testing/fuzzing gap beyond the general absence of tests, and no security issue: the `Version` parameter is strictly pattern-validated before being interpolated into any path or argument, and `ConvertTo-CiArgument` is used consistently for process arguments.

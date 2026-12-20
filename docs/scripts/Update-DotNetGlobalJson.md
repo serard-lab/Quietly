@@ -36,7 +36,7 @@ Explicit-version WhatIf can validate local documents without native/network effe
   unrelated JSON values survive, but changed formatting/comments may be normalized.
 - scripts/lib/DotNetProvisioning.psm1:106 detects observed concurrent changes and preserves
   original bytes. This is not a cross-file transaction or a lock against every race.
-- sdk.paths requires a .NET 10+ host and affects SDK selection, not application runtime lookup.
+- sdk.paths takes effect only through a `dotnet` host that supports it, and affects SDK selection, not application runtime lookup.
 
 ## Verdict
 

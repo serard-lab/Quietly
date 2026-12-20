@@ -17,7 +17,7 @@ BeforeAll {
 
 Describe 'ConvertTo-QuietChartText' {
     It 'keeps ordinary labels' {
-        ConvertTo-QuietChartText 'linux-musl-x64 / 7.6.10 / InProcess'|Should -BeExactly 'linux-musl-x64 / 7.6.10 / InProcess'
+        ConvertTo-QuietChartText 'linux-musl-x64 / 7.7.1 / InProcess'|Should -BeExactly 'linux-musl-x64 / 7.7.1 / InProcess'
         ConvertTo-QuietChartText 'Events · Emit loop · listeners=4, collect=on'|Should -BeExactly 'Events · Emit loop · listeners=4, collect=on'
     }
 

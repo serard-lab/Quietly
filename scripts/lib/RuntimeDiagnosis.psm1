@@ -33,7 +33,7 @@ function Get-QuietRuntimeDiagnosis {
     [CmdletBinding()]
     param($Image,[AllowNull()][AllowEmptyCollection()][object[]]$Observations,
         [Parameter(Mandatory)][ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier,
-        [ValidateRange(10,99)][int]$ExpectedRuntimeMajor=11)
+        [ValidateRange(11,99)][int]$ExpectedRuntimeMajor=11)
     $architecture=if($ExpectedRuntimeIdentifier.EndsWith('arm64')){'arm64'}else{'x64'}
     $machine=if($architecture -eq 'arm64'){183}else{62}
     $libc=if($ExpectedRuntimeIdentifier.Contains('-musl-')){'Musl'}else{'Gnu'}

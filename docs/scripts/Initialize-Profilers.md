@@ -10,7 +10,7 @@ Downloads and verifies two checksum-pinned diagnostic tools — a PowerShell lin
 `dotnet-trace` collector — into an isolated cache directory, without installing them globally on the
 machine. It exists so the profiling pipeline (`Invoke-CoreProfiling.ps1`, `Invoke-ClrCollector.ps1`) can
 rely on exact, reproducible tool versions instead of whatever happens to be on `PATH`. It is invoked by
-`Invoke-ContainerWorker.ps1` (line 41, when `-Profiler` is passed and no explicit
+`Invoke-ContainerCi.ps1` (line 48) and `Invoke-WorkspaceCi.ps1` (line 52) (when `-Profiler` is passed and no explicit
 `-ProfilerModulePath`/`-ClrProfilerPath` is supplied) to prepare the host-side pinned tool cache before it
 is copied into the container.
 

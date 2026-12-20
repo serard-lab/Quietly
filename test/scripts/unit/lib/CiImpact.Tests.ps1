@@ -583,7 +583,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         $tool='src/Tooling/test/Quietly.Tooling.Tests'
         $package={param([string]$Name,[string]$Version='',[string]$Override='')[pscustomobject]@{Name=$Name;Condition='';Version=$Version;VersionOverride=$Override}}
         $node={param([string]$Path,[string]$Module,[string]$Group,[string[]]$Imports=@(),[object[]]$Packages=@(),[string[]]$References=@(),[string]$Failure)
-            [pscustomobject]@{Path=$Path;Module=$Module;Group=$Group;IsTest=$false;Packages=$Packages;References=$References;Imports=$Imports;Frameworks=@('net10.0');RequiresEvaluation=$false;EvaluationFailure=$(if($Failure){$Failure}else{$null})}
+            [pscustomobject]@{Path=$Path;Module=$Module;Group=$Group;IsTest=$false;Packages=$Packages;References=$References;Imports=$Imports;Frameworks=@('net11.0');RequiresEvaluation=$false;EvaluationFailure=$(if($Failure){$Failure}else{$null})}
         }
         $p=@{
             Native="$core/Net/Core.Native/Core.Native.csproj";Base="$core/Net/Core.Base/Core.Base.csproj";Nat="$core/Net/Core.Nat/Core.Nat.csproj"

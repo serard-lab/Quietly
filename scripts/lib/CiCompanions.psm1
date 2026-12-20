@@ -125,7 +125,7 @@ function Read-QuietCiCompanions {
         if($entry.ContainsKey('qualification')){
             if($entry['qualification'] -isnot [Collections.IList]){throw 'CiCompanionQualificationInvalid'}
             foreach($policy in $entry['qualification']){
-                if($policy -isnot [Collections.IDictionary] -or $policy.Count -ne 3 -or $policy['rid'] -cnotmatch '\A(?:win|linux|linux-musl)-(?:x64|arm64)\z' -or $null -eq $policy['runtime_major'] -or $policy['runtime_major'].GetType() -notin @([byte],[int16],[int],[long],[uint16],[uint32],[uint64]) -or $policy['runtime_major'] -lt 10 -or $policy['runtime_major'] -gt 99 -or $policy['environment'] -isnot [Collections.IDictionary]){throw 'CiCompanionQualificationInvalid'}
+                if($policy -isnot [Collections.IDictionary] -or $policy.Count -ne 3 -or $policy['rid'] -cnotmatch '\A(?:win|linux|linux-musl)-(?:x64|arm64)\z' -or $null -eq $policy['runtime_major'] -or $policy['runtime_major'].GetType() -notin @([byte],[int16],[int],[long],[uint16],[uint32],[uint64]) -or $policy['runtime_major'] -lt 11 -or $policy['runtime_major'] -gt 99 -or $policy['environment'] -isnot [Collections.IDictionary]){throw 'CiCompanionQualificationInvalid'}
                 # PSMutant-Equivalent: -cne -> -ne: The required value is the digit 1, which has no case variant.
                 foreach($key in $policy['environment'].Keys){if($key -cnotmatch '\AQUIETCLI_[A-Z0-9_]+_MUTATION\z' -or [string]$policy['environment'][$key] -cne '1'){throw 'CiCompanionEnvironmentInvalid'}}
                 $policies+=,$policy

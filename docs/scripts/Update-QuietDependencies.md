@@ -15,7 +15,7 @@ these), so there needs to be an explicit, auditable record of "this exact file, 
 claimed to be this exact package version, and here is its license" — without ever downloading anything
 itself (the doc comment and the returned object's `Downloaded=$false` field both emphasize this). It
 is a manually-invoked maintenance operation: "Updates and advisory review are explicit maintenance
-operations" is written directly into the lock file's own `Policy` field (line 50). No other script in
+operations" is written directly into the lock file's own `Policy` field (line 54). No other script in
 `scripts/` calls it, and no CI workflow or test file was found referencing it — it is presumably run
 by a maintainer by hand whenever a new reference module (passed via `-ReferenceRoot`) needs its
 resources re-attributed into this repository's `Quietly` module.
@@ -30,7 +30,7 @@ resources re-attributed into this repository's `Quietly` module.
   `resources/dependencies.json` (the trusted source manifest) and a `third_party/` directory with
   license files.
 - `WorkspaceRoot` (string, optional) — this QuietCli2 workspace; defaults to the script's parent
-  directory. The target module is hardcoded as `Quietly` under it (line 14).
+  directory. The target module is hardcoded as `Quietly` under it (line 18).
 
 Example:
 
@@ -40,23 +40,23 @@ Example:
 
 ## Dependencies
 
-- Dot-sources `Common.ps1` (line 12), which transitively provides `Write-WorkspaceJson` (used at line
-  50) plus `Invoke-CiProcess`/`SourceIdentity.ps1`/`RuntimeTargets.ps1`, none of which this script
+- Imports `lib/Common.psm1` (line 16), which transitively provides `Write-WorkspaceJson` (used at line
+  54) plus `Invoke-CiProcess`/`SourceIdentity.psm1`/`RuntimeTargets.psm1`, none of which this script
   otherwise uses directly.
 - No external process is shelled out to.
 - Filesystem assumptions: `ReferenceRoot/resources/dependencies.json` must exist and be valid JSON
-  with `Files` and `Packages` properties (line 13); `WorkspaceRoot/Quietly/resources`
-  must exist and contain the resource files to be attributed (line 16); for each resource file
+  with `Files` and `Packages` properties (line 17); `WorkspaceRoot/Quietly/resources`
+  must exist and contain the resource files to be attributed (line 20); for each resource file
   encountered, `ReferenceRoot/third_party/<package-or-'transport'>/` must exist and contain its
-  license file(s) (line 40, 41) — an `ItemNotFoundException` is thrown uncaught if any of these are
+  license file(s) (line 44, 45) — an `ItemNotFoundException` is thrown uncaught if any of these are
   missing, with no script-level validation or friendlier error message first.
 
 ## Side effects
 
 - Creates/overwrites `src/Core/src/Quietly/third_party/<package>/` directories, copying and
-  LF-normalizing (`\r\n`→`\n`, `\r`→`\n`, line 41) each discovered license file into them, using UTF-8
-  without BOM (line 42).
-- Overwrites `src/Core/src/Quietly/resources/dependencies.lock.json` entirely (line 50),
+  LF-normalizing (`\r\n`→`\n`, `\r`→`\n`, line 45) each discovered license file into them, using UTF-8
+  without BOM (line 46).
+- Overwrites `src/Core/src/Quietly/resources/dependencies.lock.json` entirely (line 54),
   via `Write-WorkspaceJson` (atomic rename).
 - Returns a `[pscustomobject]` summary (`Resources`, `Packages`, `Downloaded=$false`) to the pipeline.
 - No network calls, no package downloads — purely a local file-copy/hash/attribution pass, as
@@ -75,12 +75,12 @@ Example:
   parallel, hand-maintained lookup table in this script).
 - DESIGN: resource classification is done by fragile string-matching on relative *path* prefixes
   (`resources/runtime/*` → `sqlitepclraw.lib.e_sqlite3`, `resources/transport/*` →
-  `quietcli-pty`, line 23) combined with the filename `switch` above for everything else. There is no
+  `quietcli-pty`, line 27) combined with the filename `switch` above for everything else. There is no
   single authoritative mapping file read into the script; the mapping is scattered across path
   conventions and a hardcoded switch, making this script to that extent the single point of truth for
   "which package does this file belong to" — fragile if the directory layout under `resources/` is
   ever reorganized.
-- DESIGN: line 18's `$original=$relative.Replace('resources/tokenizers/','resources/runtime/')`
+- DESIGN: line 22's `$original=$relative.Replace('resources/tokenizers/','resources/runtime/')`
   renames the comparison path specifically to match how the *reference* manifest apparently names
   these same files (under `resources/runtime/` instead of `resources/tokenizers/`), silently bridging
   a naming inconsistency between the reference module and this one. This kind of silent, name-specific
@@ -88,8 +88,8 @@ Example:
   — a comment explaining *why* the rename is needed would help, but there isn't one.
 - CONVENTION: all file I/O in the license-copy loop uses the async
   `ReadAllTextAsync(...).GetAwaiter().GetResult()` / `WriteAllTextAsync(...).GetAwaiter().GetResult()`
-  pattern (lines 41-42) correctly, consistent with AGENTS.md's async-even-in-sync rule. The hashing
-  calls (`Get-FileHash`, lines 19, 44) remain synchronous, as they do throughout this entire scripts
+  pattern (lines 45-46) correctly, consistent with AGENTS.md's async-even-in-sync rule. The hashing
+  calls (`Get-FileHash`, lines 23, 49) remain synchronous, as they do throughout this entire scripts
   folder (no script in this batch uses an async hashing API) — a minor, repository-wide inconsistency
   rather than one specific to this file.
 - Testability gap: no Pester test anywhere in the two `*.Tests` projects references

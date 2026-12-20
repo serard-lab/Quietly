@@ -96,7 +96,7 @@ function Get-GitHubCiWindowsMatrix {
         foreach($rid in @('win-x64','win-arm64')){
             # One host exactly: the pipeline unrolls to it.
             $spec=$HostLock.Hosts|Where-Object {$_.Channel -ceq $channel -and $_.Rid -ceq $rid}
-            if(@($spec).Count -ne 1 -or $spec.SHA256 -cnotmatch '\A[A-F0-9]{64}\z' -or $spec.RuntimeMajor -lt 10){throw 'PowerShellCiHostIdentityInvalid'}
+            if(@($spec).Count -ne 1 -or $spec.SHA256 -cnotmatch '\A[A-F0-9]{64}\z' -or $spec.RuntimeMajor -lt 11){throw 'PowerShellCiHostIdentityInvalid'}
             # PSMutant-Equivalent: -ceq -> -eq: the channel is one of the two lower-case literals of the loop above.
             # PSMutant-Equivalent: -cne -> -ne: the stable version holds digits and dots only, so no other version equals it but for case.
             if($channel -ceq 'stable' -and $spec.Version -cne $HostLock.StableVersion){throw 'PowerShellCiStableVersionMismatch'}

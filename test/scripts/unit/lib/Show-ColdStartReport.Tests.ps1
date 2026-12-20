@@ -23,7 +23,7 @@ BeforeAll {
         if ($Legacy) { foreach ($key in @($footprint.Keys)) { if ($key -match 'Hosted|Package') { $footprint[$key] = $null } } }
         $report = [ordered]@{
             Parameters = [ordered]@{ BaselineLabel = 'jit'; CandidateLabel = 'readytorun' }
-            Environment = [ordered]@{ MachineName = 'bench-01'; PowerShell = '7.6.9'; Clr = '10.0.5'; RuntimeIdentifier = 'win-x64' }
+            Environment = [ordered]@{ MachineName = 'bench-01'; PowerShell = '7.7.1'; Clr = '11.0.1'; RuntimeIdentifier = 'win-x64' }
             Summary = [ordered]@{
                 Import = [ordered]@{ Baseline = @{ Median = 150.5 }; Candidate = @{ Median = 90.25 }; Difference = @{ Median = -60.25; Low = -70; High = -50 }; Verdict = 'Faster' }
                 FirstCommand = [ordered]@{ Baseline = @{ Median = 40 }; Candidate = @{ Median = 41 }; Difference = @{ Median = 1; Low = -2; High = 3 }; Verdict = 'NoChange' }
@@ -53,7 +53,7 @@ Describe 'Invoke-QuietScriptShowColdStartReport' {
             ''
             'Project: Quietly | Task: cold-start report (jit vs. readytorun)'
             "Report: $path"
-            'Machine: bench-01 | PowerShell 7.6.9 | CLR 10.0.5 | RID win-x64'
+            'Machine: bench-01 | PowerShell 7.7.1 | CLR 11.0.1 | RID win-x64'
             ''
         )
         $output[5] | Should -BeExactly 'TABLE1'

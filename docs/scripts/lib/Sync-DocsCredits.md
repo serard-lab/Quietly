@@ -64,7 +64,7 @@ Examples (from the doc comment):
 - Uses PowerShell filesystem cmdlets, its bundled Markdig parser, and asynchronous UTF-8 file I/O.
 - No external process is shelled out to; public absolute links are generated without network access.
 - Filesystem assumptions: `DocsPath`, `RootPath`, and `CreditsPath` must already exist (explicit
-  `throw` guards at lines 54-56) — it does not create `docs/` or `CREDITS.md` itself.
+  `throw` guards at lines 50-52) — it does not create `docs/` or `CREDITS.md` itself.
 
 ## Side effects
 
@@ -73,7 +73,7 @@ Examples (from the doc comment):
 - `-Apply` uses `ShouldProcess` per file, removes complete generated blocks and writes one at
   the end. It preserves the order and text of the document body, including fenced code examples.
   The new block uses the document's line ending and the file is written as UTF-8 without a BOM.
-- Throws `DocsCreditsNonCompliant: ...` (lines 110-112) listing every file still non-compliant after
+- Throws `DocsCreditsNonCompliant: ...` (lines 91-93) listing every file still non-compliant after
   the run, which fails the calling CI job in check mode.
 
 ## Findings
@@ -86,7 +86,7 @@ Examples (from the doc comment):
 
 - `Get-QuietDocsCreditsBlocks` pairs the generated markers among top-level HTML blocks.
   It preserves Markdown examples and leaves unmatched markers in the document body.
-- DESIGN: The relative-path computation for the credits link (`$relativeDir`, line 85) is computed as
+- DESIGN: The relative-path computation for the credits link (`$relativeDir`, line 61) is computed as
   `GetRelativePath(file.DirectoryName, credits-directory)`; for a file directly inside `docs/agents/`,
   this correctly produces `../../CREDITS.md`-style paths, but there is no test or assertion in the
   script itself that the resulting relative link is syntactically valid Markdown or resolves — a

@@ -35,7 +35,7 @@ Unless the suite is Git-only, the report has a `Workloads` section. It splits th
 - **Charts by workload:** one bar chart per measure and variant, with one bar per environment. Each bar is a median with its N and, in HTML, its Q1–Q3 span, and has a caption with every value. [PerformanceCharts.psm1](PerformanceCharts.md) writes Mermaid into the Markdown and the same chart as inline SVG into the HTML.
 - **Statistics by environment:** N, median, Q1–Q3, Min–Max and p95 for every row. A p95 that equals the largest observation is marked `(max)`. The matrix import column shows `(max of 7)` for the usual seven imports.
 
-The **runtime note** below the matrix names each PowerShell/CLR group and its RIDs, for example musl on 7.6.10/.NET 10.0.14 against 7.7.0/.NET 11.0.0. It states that rows are neither an operating-system ranking nor a causal comparison. Hotspot lines carry the profiler workload that produced them. The JSON adds `Workloads` (flat statistics), `RuntimeNote` and `Statistics` (the method). A present workload value that is not a finite number is recorded as an evidence gap instead of being plotted.
+The **runtime note** below the matrix names each PowerShell/CLR group and its RIDs, for example musl on 7.7.1/.NET 11.0.1 against 7.7.0/.NET 11.0.0. It states that rows are neither an operating-system ranking nor a causal comparison. Hotspot lines carry the profiler workload that produced them. The JSON adds `Workloads` (flat statistics), `RuntimeNote` and `Statistics` (the method). A present workload value that is not a finite number is recorded as an evidence gap instead of being plotted.
 
 ## Dependencies and side effects
 

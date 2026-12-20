@@ -147,9 +147,11 @@ An empty suite, a crash or a missing prerequisite is never turned into a success
 # Objective: Measure the local Core import with a visible monitor and saved reports.
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite Import -SkipBuild
 
-# Objective: Repeat inside existing networkless Linux images with host monitoring.
-./scripts/Invoke-ContainerCi.ps1 -Suite Import -Platform debian -Image localhost/quietcli2-debian-net11:2.56.0 -ExpectedRuntimeIdentifier linux-x64
-./scripts/Invoke-ContainerCi.ps1 -Suite Import -Platform alpine -Image localhost/frenchexdev-quality:alpine-pwsh-7.6.7-net11 -ExpectedRuntimeIdentifier linux-musl-x64
+# Objective: Repeat inside the cached networkless CI images with host monitoring.
+$debian = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-x64
+$alpine = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-musl-x64
+./scripts/Invoke-ContainerCi.ps1 -Suite Import -Platform debian -Image $debian.Image -ExpectedRuntimeIdentifier linux-x64
+./scripts/Invoke-ContainerCi.ps1 -Suite Import -Platform alpine -Image $alpine.Image -ExpectedRuntimeIdentifier linux-musl-x64
 ```
 
 Each run discards one warm-up pair and retains seven baseline/import pairs, alternating their order. Each arm starts a fresh process. Only the measurement children use `-NoProfile -NonInteractive`, deliberately isolating the module from user profiles; the launcher and monitor retain normal profiles. This is a fresh module/process measurement with warm filesystem caches, not disk-cold startup or an estimate of normal profile loading.

@@ -7,7 +7,7 @@ BeforeAll {
     $script:download='https://github.com/PowerShell/PowerShell/releases/download'
     $script:json={param($Value,[int]$Status=200) [pscustomobject]@{Status=$Status;Bytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Value -Depth 10));Length=$null}}
     # The source archive of the fixture release is the ASCII text 'source'; its SHA-512 was computed outside the library.
-    $script:source='https://github.com/PowerShell/PowerShell/archive/refs/tags/v7.6.9.tar.gz'
+    $script:source='https://github.com/PowerShell/PowerShell/archive/refs/tags/v7.7.9.tar.gz'
     $script:sourceSha='81c090b90e512891ed8a837c5115b058aae02ad0e07af63a96064ef0b60348a715266d024fd360dbd53cb29d3b925d0e5992925a7aed681c4b4a51a918e718a9'
     $script:nativeSha='ab'*64
     $script:whatIfText={
@@ -17,36 +17,36 @@ BeforeAll {
         try{$null=& $Action}finally{$null=Stop-Transcript}
         [IO.File]::ReadAllText($transcript)
     }
-    $script:stableAsset={param([string]$Name) @{name=$Name;digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.6.9/$Name"}}
-    $script:stableNames=@('PowerShell-7.6.9-win-x64.zip','PowerShell-7.6.9-win-arm64.zip','powershell-7.6.9-linux-x64.tar.gz','powershell-7.6.9-linux-arm64.tar.gz','powershell-7.6.9-linux-musl-x64.tar.gz','powershell-7.6.9-linux-musl-arm64.tar.gz')
+    $script:stableAsset={param([string]$Name) @{name=$Name;digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.7.9/$Name"}}
+    $script:stableNames=@('PowerShell-7.7.9-win-x64.zip','PowerShell-7.7.9-win-arm64.zip','powershell-7.7.9-linux-x64.tar.gz','powershell-7.7.9-linux-arm64.tar.gz','powershell-7.7.9-linux-musl-x64.tar.gz','powershell-7.7.9-linux-musl-arm64.tar.gz')
     $script:newResponses={
         $responses=@{}
-        $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json']=& $script:json @{StableReleaseTag='v7.6.9';NextReleaseTag='v7.7.0-preview.9'}
-        $responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest']=& $script:json @{draft=$false;prerelease=$false;tag_name='v7.6.9';published_at='2026-10-01T00:00:00Z';html_url='https://github.com/PowerShell/PowerShell/releases/tag/v7.6.9';assets=@($script:stableNames|Select-Object -First 5|ForEach-Object {& $script:stableAsset $_})}
-        $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.6.9/global.json']=& $script:json @{sdk=@{version='10.0.100'}}
+        $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json']=& $script:json @{StableReleaseTag='v7.7.9';NextReleaseTag='v7.8.0-preview.9'}
+        $responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest']=& $script:json @{draft=$false;prerelease=$false;tag_name='v7.7.9';published_at='2026-10-01T00:00:00Z';html_url='https://github.com/PowerShell/PowerShell/releases/tag/v7.7.9';assets=@($script:stableNames|Select-Object -First 5|ForEach-Object {& $script:stableAsset $_})}
+        $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.7.9/global.json']=& $script:json @{sdk=@{version='11.0.100'}}
         $responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json @(
-            @{draft=$false;prerelease=$true;tag_name='v7.7.0-preview.1'}
-            @{draft=$false;prerelease=$true;tag_name='v7.7.0-preview.2'}
-            @{draft=$true;prerelease=$true;tag_name='v7.7.0-preview.3'}
-            @{draft=$false;prerelease=$true;tag_name='v7.6.0-rc.1'}
-            @{draft=$false;prerelease=$false;tag_name='v7.6.9'}
+            @{draft=$false;prerelease=$true;tag_name='v7.8.0-preview.1'}
+            @{draft=$false;prerelease=$true;tag_name='v7.8.0-preview.2'}
+            @{draft=$true;prerelease=$true;tag_name='v7.8.0-preview.3'}
+            @{draft=$false;prerelease=$true;tag_name='v7.7.0-rc.1'}
+            @{draft=$false;prerelease=$false;tag_name='v7.7.9'}
         )
-        $responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.2']=& $script:json @{draft=$false;prerelease=$true;tag_name='v7.7.0-preview.2';assets=@(
-            foreach($rid in 'win-x64','win-arm64'){@{name="PowerShell-7.7.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-$rid.zip"}}
+        $responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.8.0-preview.2']=& $script:json @{draft=$false;prerelease=$true;tag_name='v7.8.0-preview.2';assets=@(
+            foreach($rid in 'win-x64','win-arm64'){@{name="PowerShell-7.8.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.8.0-preview.2/PowerShell-7.8.0-preview.2-$rid.zip"}}
         )}
-        $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.7.0-preview.2/global.json']=& $script:json @{sdk=@{version='11.0.100-preview.1'}}
+        $responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.8.0-preview.2/global.json']=& $script:json @{sdk=@{version='12.0.100-preview.1'}}
         $responses['GET '+$script:source]=[pscustomobject]@{Status=200;Bytes=[Text.Encoding]::ASCII.GetBytes('source');Length=6}
         $responses
     }
     # Every archive but linux-musl-arm64, which is never published, as the resolution reports it.
     $script:availability={
-        $assets=@(foreach($name in $script:stableNames|Select-Object -First 5){[pscustomobject]@{Name=$name;Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.6.9/$name"}})
+        $assets=@(foreach($name in $script:stableNames|Select-Object -First 5){[pscustomobject]@{Name=$name;Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.7.9/$name"}})
         [pscustomobject]@{
-            Stable='7.6.9';RuntimeMajor=10;Assets=$assets
+            Stable='7.7.9';RuntimeMajor=11;Assets=$assets
             Source=@{Url=$script:source;SHA512=$script:sourceSha}
-            AutomationPackage=@{Version='7.6.9';Available=$true;Status=200}
-            NextPreview=@{Version='7.7.0-preview.2';RuntimeMajor=11;Available=$true;Release=[pscustomobject]@{assets=@(
-                foreach($rid in 'win-x64','win-arm64'){[pscustomobject]@{name="PowerShell-7.7.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-$rid.zip"}}
+            AutomationPackage=@{Version='7.7.9';Available=$true;Status=200}
+            NextPreview=@{Version='7.8.0-preview.2';RuntimeMajor=12;Available=$true;Release=[pscustomobject]@{assets=@(
+                foreach($rid in 'win-x64','win-arm64'){[pscustomobject]@{name="PowerShell-7.8.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.8.0-preview.2/PowerShell-7.8.0-preview.2-$rid.zip"}}
             )}}
         }
     }
@@ -54,10 +54,10 @@ BeforeAll {
         [pscustomobject]@{
             SchemaVersion=3;Unrelated='kept'
             Platforms=@(
-                [pscustomobject]@{Rid='linux-x64';PowerShell='7.6.8';PowerShell_SHA256='old';Sdk='10.0.100'}
-                [pscustomobject]@{Rid='linux-arm64';PowerShell='7.6.8';PowerShell_SHA256='old';Sdk='10.0.100'}
-                [pscustomobject]@{Rid='linux-musl-x64';Sdk='10.0.100'}
-                [pscustomobject]@{Rid='linux-musl-arm64';PowerShell='7.6.8';PowerShell_SHA256='old';PowerShellNative='700.0.1';PowerShellNative_SHA512=$script:nativeSha;Sdk='10.0.100'}
+                [pscustomobject]@{Rid='linux-x64';PowerShell='7.7.8';PowerShell_SHA256='old';Sdk='11.0.100'}
+                [pscustomobject]@{Rid='linux-arm64';PowerShell='7.7.8';PowerShell_SHA256='old';Sdk='11.0.100'}
+                [pscustomobject]@{Rid='linux-musl-x64';Sdk='11.0.100'}
+                [pscustomobject]@{Rid='linux-musl-arm64';PowerShell='7.7.8';PowerShell_SHA256='old';PowerShellNative='700.0.1';PowerShellNative_SHA512=$script:nativeSha;Sdk='11.0.100'}
             )
         }
     }
@@ -170,37 +170,37 @@ Describe 'PowerShell release resolution' {
     Context 'Get-QuietPowerShellReleaseResources' {
         It 'resolves stable assets, the next published preview and the hash of the source archive' {
             $resources=Get-QuietPowerShellReleaseResources -Confirm:$false
-            $resources.Stable|Should -BeExactly '7.6.9'
-            $resources.RuntimeMajor|Should -Be 10
+            $resources.Stable|Should -BeExactly '7.7.9'
+            $resources.RuntimeMajor|Should -Be 11
             @($resources.Assets|Where-Object Available).Count|Should -Be 5
             $missing=@($resources.Assets|Where-Object {!$_.Available})
-            $missing.Name|Should -BeExactly 'powershell-7.6.9-linux-musl-arm64.tar.gz'
+            $missing.Name|Should -BeExactly 'powershell-7.7.9-linux-musl-arm64.tar.gz'
             $missing.Status|Should -BeExactly 'NotPublished'
             $resources.Assets[0].SHA256|Should -BeExactly $script:sha
-            $resources.NextPreview.Version|Should -BeExactly '7.7.0-preview.2'
-            $resources.NextPreview.RuntimeMajor|Should -Be 11
+            $resources.NextPreview.Version|Should -BeExactly '7.8.0-preview.2'
+            $resources.NextPreview.RuntimeMajor|Should -Be 12
             $resources.NextPreview.Available|Should -BeTrue
             $resources.Source.Url|Should -BeExactly $script:source
             $resources.Source.SHA512|Should -BeExactly $script:sourceSha
             $resources.AutomationPackage.Available|Should -BeTrue
-            $script:requested|Should -Contain 'HEAD https://api.nuget.org/v3-flatcontainer/system.management.automation/7.6.9/system.management.automation.7.6.9.nupkg'
+            $script:requested|Should -Contain 'HEAD https://api.nuget.org/v3-flatcontainer/system.management.automation/7.7.9/system.management.automation.7.7.9.nupkg'
             $resources.MetadataSource|Should -BeExactly 'https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json'
         }
 
         It 'ignores a newer published prerelease that is neither a preview nor a release candidate' {
             $listing=[Text.Encoding]::UTF8.GetString($script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50'].Bytes)|ConvertFrom-Json
-            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json (@($listing)+@([pscustomobject]@{draft=$false;prerelease=$true;tag_name='v7.9.0-beta.1'}))
-            (Get-QuietPowerShellReleaseResources -Confirm:$false).NextPreview.Version|Should -BeExactly '7.7.0-preview.2'
+            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json (@($listing)+@([pscustomobject]@{draft=$false;prerelease=$true;tag_name='v7.10.0-beta.1'}))
+            (Get-QuietPowerShellReleaseResources -Confirm:$false).NextPreview.Version|Should -BeExactly '7.8.0-preview.2'
         }
 
         It 'ignores an uppercase preview label when choosing the most recent published tag' {
             $key='GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50'
             $script:responses[$key]=& $script:json @(
-                @{draft=$false;prerelease=$true;tag_name='v7.7.0-preview.2'}
+                @{draft=$false;prerelease=$true;tag_name='v7.8.0-preview.2'}
                 # Newer than preview.2 whatever the case of its label, so only the case-sensitive grammar rejects it.
-                @{draft=$false;prerelease=$true;tag_name='v7.8.0-PREVIEW.1'}
+                @{draft=$false;prerelease=$true;tag_name='v7.9.0-PREVIEW.1'}
             )
-            (Get-QuietPowerShellReleaseResources -Confirm:$false).NextPreview.Version|Should -BeExactly '7.7.0-preview.2'
+            (Get-QuietPowerShellReleaseResources -Confirm:$false).NextPreview.Version|Should -BeExactly '7.8.0-preview.2'
         }
 
         It 'rejects a case-only mismatch in <Field>' -ForEach @(
@@ -213,18 +213,18 @@ Describe 'PowerShell release resolution' {
         ) {
             $meta='GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json'
             $latest='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest'
-            $preview='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.2'
+            $preview='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.8.0-preview.2'
             $stable=[Text.Encoding]::UTF8.GetString($script:responses[$latest].Bytes)|ConvertFrom-Json
             $next=[Text.Encoding]::UTF8.GetString($script:responses[$preview].Bytes)|ConvertFrom-Json
             switch($Field){
-                'stable metadata' {$script:responses[$meta]=& $script:json @{StableReleaseTag='V7.6.9'}}
-                'stable tag prefix' {$stable.tag_name='V7.6.9';$script:responses[$meta]=& $script:json @{StableReleaseTag='V7.6.9'}}
+                'stable metadata' {$script:responses[$meta]=& $script:json @{StableReleaseTag='V7.7.9'}}
+                'stable tag prefix' {$stable.tag_name='V7.7.9';$script:responses[$meta]=& $script:json @{StableReleaseTag='V7.7.9'}}
                 'stable archive URL' {$stable.assets[0].browser_download_url=$stable.assets[0].browser_download_url.ToUpperInvariant()}
                 'declared preview' {
                     $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json @()
-                    $script:responses[$meta]=& $script:json @{StableReleaseTag='v7.6.9';NextReleaseTag='v7.7.0-PREVIEW.2'}
+                    $script:responses[$meta]=& $script:json @{StableReleaseTag='v7.7.9';NextReleaseTag='v7.8.0-PREVIEW.2'}
                 }
-                'preview tag' {$next.tag_name='v7.7.0-PREVIEW.2'}
+                'preview tag' {$next.tag_name='v7.8.0-PREVIEW.2'}
                 'preview archive URL' {$next.assets[0].browser_download_url=$next.assets[0].browser_download_url.ToUpperInvariant()}
             }
             $script:responses[$latest]=& $script:json $stable
@@ -234,15 +234,15 @@ Describe 'PowerShell release resolution' {
 
         It 'rejects a declared next tag that is not a preview' {
             $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json @()
-            $script:responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json']=& $script:json @{StableReleaseTag='v7.6.9';NextReleaseTag='v7.8.0'}
+            $script:responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json']=& $script:json @{StableReleaseTag='v7.7.9';NextReleaseTag='v7.9.0'}
             {Get-QuietPowerShellReleaseResources -Confirm:$false}|Should -Throw -ExpectedMessage 'PowerShellNextPreviewInvalid'
         }
 
         It 'rejects a preview whose Windows archive is <Case>' -ForEach @(
-            @{Case='missing';Assets={@(@{name='PowerShell-7.7.0-preview.2-win-x64.zip';digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-win-x64.zip"})}}
-            @{Case='published elsewhere';Assets={@(foreach($rid in 'win-x64','win-arm64'){@{name="PowerShell-7.7.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="https://github.com/fork/PowerShell/releases/download/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-$rid.zip"}})}}
+            @{Case='missing';Assets={@(@{name='PowerShell-7.8.0-preview.2-win-x64.zip';digest="sha256:$($script:sha)";browser_download_url="$($script:download)/v7.8.0-preview.2/PowerShell-7.8.0-preview.2-win-x64.zip"})}}
+            @{Case='published elsewhere';Assets={@(foreach($rid in 'win-x64','win-arm64'){@{name="PowerShell-7.8.0-preview.2-$rid.zip";digest="sha256:$($script:sha)";browser_download_url="https://github.com/fork/PowerShell/releases/download/v7.8.0-preview.2/PowerShell-7.8.0-preview.2-$rid.zip"}})}}
         ) {
-            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.2']=& $script:json @{draft=$false;prerelease=$true;tag_name='v7.7.0-preview.2';assets=(& $Assets)}
+            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.8.0-preview.2']=& $script:json @{draft=$false;prerelease=$true;tag_name='v7.8.0-preview.2';assets=(& $Assets)}
             {Get-QuietPowerShellReleaseResources -Confirm:$false}|Should -Throw -ExpectedMessage 'PowerShellPreviewAssetUnavailable'
         }
 
@@ -252,27 +252,27 @@ Describe 'PowerShell release resolution' {
         }
 
         It 'falls back to the declared next tag and reports an unpublished preview' {
-            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json @(@{draft=$false;prerelease=$false;tag_name='v7.6.9'})
-            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.9']=& $script:json @{message='Not Found'} 404
+            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json @(@{draft=$false;prerelease=$false;tag_name='v7.7.9'})
+            $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.8.0-preview.9']=& $script:json @{message='Not Found'} 404
             $resources=Get-QuietPowerShellReleaseResources -Confirm:$false
-            $resources.NextPreview.Version|Should -BeExactly '7.7.0-preview.9'
+            $resources.NextPreview.Version|Should -BeExactly '7.8.0-preview.9'
             $resources.NextPreview.Available|Should -BeFalse
             $resources.NextPreview.RuntimeMajor|Should -BeNullOrEmpty
         }
 
         It 'rejects <Label>' -ForEach @(
             @{Label='unavailable metadata';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json';Value={& $script:json @{} 500};Error='PowerShellReleaseMetadataUnavailable'}
-            @{Label='a latest release that is not the declared stable';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json';Value={& $script:json @{StableReleaseTag='v7.6.8';NextReleaseTag='v7.7.0-preview.9'}};Error='PowerShellStableReleaseInvalid'}
-            @{Label='a prerelease latest release';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest';Value={& $script:json @{draft=$false;prerelease=$true;tag_name='v7.6.9';assets=@()}};Error='PowerShellStableReleaseInvalid'}
-            @{Label='an unavailable SDK identity';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.6.9/global.json';Value={& $script:json @{} 404};Error='PowerShellReleaseSdkIdentityUnavailable'}
-            @{Label='an asset digest in another format';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.6.9';assets=@(@{name='PowerShell-7.6.9-win-x64.zip';digest=('sha256:'+$script:sha.ToUpperInvariant());browser_download_url="$($script:download)/v7.6.9/PowerShell-7.6.9-win-x64.zip"})}};Error='PowerShellReleaseDigestInvalid'}
-            @{Label='an asset from another location';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.6.9';assets=@(@{name='PowerShell-7.6.9-win-x64.zip';digest="sha256:$($script:sha)";browser_download_url='https://github.com/fork/PowerShell/releases/download/v7.6.9/PowerShell-7.6.9-win-x64.zip'})}};Error='PowerShellReleaseAssetUrlInvalid'}
+            @{Label='a latest release that is not the declared stable';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json';Value={& $script:json @{StableReleaseTag='v7.7.8';NextReleaseTag='v7.8.0-preview.9'}};Error='PowerShellStableReleaseInvalid'}
+            @{Label='a prerelease latest release';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest';Value={& $script:json @{draft=$false;prerelease=$true;tag_name='v7.7.9';assets=@()}};Error='PowerShellStableReleaseInvalid'}
+            @{Label='an unavailable SDK identity';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.7.9/global.json';Value={& $script:json @{} 404};Error='PowerShellReleaseSdkIdentityUnavailable'}
+            @{Label='an asset digest in another format';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.7.9';assets=@(@{name='PowerShell-7.7.9-win-x64.zip';digest=('sha256:'+$script:sha.ToUpperInvariant());browser_download_url="$($script:download)/v7.7.9/PowerShell-7.7.9-win-x64.zip"})}};Error='PowerShellReleaseDigestInvalid'}
+            @{Label='an asset from another location';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/latest';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.7.9';assets=@(@{name='PowerShell-7.7.9-win-x64.zip';digest="sha256:$($script:sha)";browser_download_url='https://github.com/fork/PowerShell/releases/download/v7.7.9/PowerShell-7.7.9-win-x64.zip'})}};Error='PowerShellReleaseAssetUrlInvalid'}
             @{Label='an unavailable release listing';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50';Value={& $script:json @() 403};Error='PowerShellPreviewListingUnavailable'}
-            @{Label='an unknown preview availability';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.2';Value={& $script:json @{} 500};Error='PowerShellNextPreviewAvailabilityUnknown'}
-            @{Label='a preview release marked stable';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.7.0-preview.2';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.7.0-preview.2';assets=@()}};Error='PowerShellNextPreviewReleaseInvalid'}
-            @{Label='an unavailable preview SDK identity';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.7.0-preview.2/global.json';Value={& $script:json @{} 404};Error='PowerShellPreviewSdkIdentityUnavailable'}
-            @{Label='an unavailable preview archive';Key='HEAD https://github.com/PowerShell/PowerShell/releases/download/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-win-arm64.zip';Value={[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}};Error='PowerShellPreviewAssetUnavailable'}
-            @{Label='an unavailable source archive';Key='GET https://github.com/PowerShell/PowerShell/archive/refs/tags/v7.6.9.tar.gz';Value={[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}};Error='PowerShellReleaseSourceUnavailable'}
+            @{Label='an unknown preview availability';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.8.0-preview.2';Value={& $script:json @{} 500};Error='PowerShellNextPreviewAvailabilityUnknown'}
+            @{Label='a preview release marked stable';Key='GET https://api.github.com/repos/PowerShell/PowerShell/releases/tags/v7.8.0-preview.2';Value={& $script:json @{draft=$false;prerelease=$false;tag_name='v7.8.0-preview.2';assets=@()}};Error='PowerShellNextPreviewReleaseInvalid'}
+            @{Label='an unavailable preview SDK identity';Key='GET https://raw.githubusercontent.com/PowerShell/PowerShell/v7.8.0-preview.2/global.json';Value={& $script:json @{} 404};Error='PowerShellPreviewSdkIdentityUnavailable'}
+            @{Label='an unavailable preview archive';Key='HEAD https://github.com/PowerShell/PowerShell/releases/download/v7.8.0-preview.2/PowerShell-7.8.0-preview.2-win-arm64.zip';Value={[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}};Error='PowerShellPreviewAssetUnavailable'}
+            @{Label='an unavailable source archive';Key='GET https://github.com/PowerShell/PowerShell/archive/refs/tags/v7.7.9.tar.gz';Value={[pscustomobject]@{Status=404;Bytes=[byte[]]@();Length=0}};Error='PowerShellReleaseSourceUnavailable'}
         ) {
             $script:responses[$Key]=& $Value
             {Get-QuietPowerShellReleaseResources -Confirm:$false}|Should -Throw -ExpectedMessage $Error
@@ -280,7 +280,7 @@ Describe 'PowerShell release resolution' {
 
         It 'rejects a declared next tag that is not newer than stable' {
             $script:responses['GET https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=50']=& $script:json @()
-            $script:responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json']=& $script:json @{StableReleaseTag='v7.6.9';NextReleaseTag='v7.6.9-rc.1'}
+            $script:responses['GET https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json']=& $script:json @{StableReleaseTag='v7.7.9';NextReleaseTag='v7.7.9-rc.1'}
             {Get-QuietPowerShellReleaseResources -Confirm:$false}|Should -Throw -ExpectedMessage 'PowerShellNextPreviewInvalid'
         }
 
@@ -294,17 +294,17 @@ Describe 'PowerShell release resolution' {
 Describe 'New-QuietPowerShellResourcePlan' {
     It 'locks GA hosts, the published preview, the musl x64 archive and the musl arm64 source build' {
         $plan=New-QuietPowerShellResourcePlan -Availability (& $script:availability) -ImageLock (& $script:imageLock)
-        $plan.Stable|Should -BeExactly '7.6.9'
+        $plan.Stable|Should -BeExactly '7.7.9'
         $plan.PreviewAvailable|Should -BeTrue
         $plan.SourceBuilt.GetType()|Should -Be ([string[]])
         $plan.SourceBuilt|Should -BeExactly 'linux-musl-arm64'
         @($plan.HostLock.Hosts|ForEach-Object {$_.Channel+'/'+$_.Rid})|Should -Be @('stable/win-x64','stable/win-arm64','stable/linux-x64','stable/linux-arm64','preview/win-x64','preview/win-arm64')
         @($plan.HostLock.Hosts|ForEach-Object {$_.SHA256}|Sort-Object -Unique)|Should -Be @($script:sha.ToUpperInvariant())
-        $plan.HostLock.Preview.Version|Should -BeExactly '7.7.0-preview.2'
+        $plan.HostLock.Preview.Version|Should -BeExactly '7.8.0-preview.2'
         $platforms=@($plan.ImageLock.Platforms)
-        @($platforms|ForEach-Object {$_['PowerShell']})|Should -Be @('7.6.9','7.6.9','7.6.9','7.6.9')
+        @($platforms|ForEach-Object {$_['PowerShell']})|Should -Be @('7.7.9','7.7.9','7.7.9','7.7.9')
         @($platforms|Select-Object -First 3|ForEach-Object {$_['PowerShell_SHA256']})|Should -Be @($script:sha,$script:sha,$script:sha)
-        $platforms[0]['Sdk']|Should -BeExactly '10.0.100'
+        $platforms[0]['Sdk']|Should -BeExactly '11.0.100'
         $platforms[3].Contains('PowerShell_SHA256')|Should -BeFalse
         $platforms[3]['PowerShellSource_SHA512']|Should -BeExactly $script:sourceSha
         $platforms[3]['PowerShellNative']|Should -BeExactly '700.0.1'
@@ -315,7 +315,7 @@ Describe 'New-QuietPowerShellResourcePlan' {
 
     It 'takes the published musl arm64 archive and drops the source pins' {
         $availability=& $script:availability
-        $availability.Assets+=[pscustomobject]@{Name='powershell-7.6.9-linux-musl-arm64.tar.gz';Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.6.9/powershell-7.6.9-linux-musl-arm64.tar.gz"}
+        $availability.Assets+=[pscustomobject]@{Name='powershell-7.7.9-linux-musl-arm64.tar.gz';Available=$true;Status=200;SHA256=$script:sha;Url="$($script:download)/v7.7.9/powershell-7.7.9-linux-musl-arm64.tar.gz"}
         $image=& $script:imageLock
         $image.Platforms[3]|Add-Member -NotePropertyName PowerShellSource_SHA512 -NotePropertyValue $script:sourceSha
         $plan=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock $image
@@ -334,40 +334,40 @@ Describe 'New-QuietPowerShellResourcePlan' {
     }
 
     It 'rejects <Label>' -ForEach @(
-        @{Label='a prerelease stable';Change={param($a,$i) $a.Stable='7.6.9-rc.1'};Error='PowerShellProductionResourcesUnavailable'}
-        @{Label='an uppercase stable archive hash';Change={param($a,$i) $a.Assets[0].SHA256=$script:sha.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
-        @{Label='an uppercase stable archive URL';Change={param($a,$i) $a.Assets[0].Url=$a.Assets[0].Url.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
-        @{Label='an uppercase preview label';Change={param($a,$i) $a.NextPreview.Version='7.7.0-PREVIEW.2'};Error='PowerShellNextPreviewInvalid'}
+        @{Label='a prerelease stable';Change={param($a,$i) $a.Stable='7.7.9-rc.1'};Error='PowerShellProductionResourcesUnavailable'}
+        @{Label='an uppercase stable archive hash';Change={param($a,$i) $a.Assets[0].SHA256=$script:sha.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-x64.zip'}
+        @{Label='an uppercase stable archive URL';Change={param($a,$i) $a.Assets[0].Url=$a.Assets[0].Url.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-x64.zip'}
+        @{Label='an uppercase preview label';Change={param($a,$i) $a.NextPreview.Version='7.8.0-PREVIEW.2'};Error='PowerShellNextPreviewInvalid'}
         @{Label='an uppercase preview URL';Change={param($a,$i) $asset=$a.NextPreview.Release.assets[0];$asset.browser_download_url=$asset.browser_download_url.ToUpperInvariant()};Error='PowerShellPreviewAssetUnavailable'}
         @{Label='an uppercase preview digest';Change={param($a,$i) $a.NextPreview.Release.assets[0].digest='sha256:'+$script:sha.ToUpperInvariant()};Error='PowerShellPreviewAssetUnavailable'}
         @{Label='a missing automation package';Change={param($a,$i) $a.AutomationPackage.Available=$false};Error='PowerShellProductionResourcesUnavailable'}
-        @{Label='an automation package of another version';Change={param($a,$i) $a.AutomationPackage.Version='7.6.8'};Error='PowerShellProductionResourcesUnavailable'}
-        @{Label='an old runtime';Change={param($a,$i) $a.RuntimeMajor=9};Error='PowerShellProductionResourcesUnavailable'}
-        @{Label='an unavailable production archive';Change={param($a,$i) $a.Assets[3].Available=$false};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-arm64.tar.gz'}
+        @{Label='an automation package of another version';Change={param($a,$i) $a.AutomationPackage.Version='7.7.8'};Error='PowerShellProductionResourcesUnavailable'}
+        @{Label='an old runtime';Change={param($a,$i) $a.RuntimeMajor=10};Error='PowerShellProductionResourcesUnavailable'}
+        @{Label='an unavailable production archive';Change={param($a,$i) $a.Assets[3].Available=$false};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-arm64.tar.gz'}
         # The image loop checks the Linux archives again: only a Windows archive isolates each condition of the host loop.
-        @{Label='a missing Windows archive';Change={param($a,$i) $a.Assets=@($a.Assets|Select-Object -Skip 1)};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
-        @{Label='an unavailable Windows archive';Change={param($a,$i) $a.Assets[1].Available=$false};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-arm64.zip'}
-        @{Label='a Windows archive that does not answer 200';Change={param($a,$i) $a.Assets[1].Status=302};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-arm64.zip'}
-        @{Label='an unverified production archive';Change={param($a,$i) $a.Assets[0].SHA256='x'};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-x64.zip'}
-        @{Label='a production archive from another release';Change={param($a,$i) $a.Assets[1].Url='https://github.com/PowerShell/PowerShell/releases/download/v7.6.8/PowerShell-7.6.9-win-arm64.zip'};Error='PowerShellProductionAssetUnavailable: PowerShell-7.6.9-win-arm64.zip'}
-        @{Label='an older preview';Change={param($a,$i) $a.NextPreview.Version='7.6.9-rc.2'};Error='PowerShellNextPreviewInvalid'}
+        @{Label='a missing Windows archive';Change={param($a,$i) $a.Assets=@($a.Assets|Select-Object -Skip 1)};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-x64.zip'}
+        @{Label='an unavailable Windows archive';Change={param($a,$i) $a.Assets[1].Available=$false};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-arm64.zip'}
+        @{Label='a Windows archive that does not answer 200';Change={param($a,$i) $a.Assets[1].Status=302};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-arm64.zip'}
+        @{Label='an unverified production archive';Change={param($a,$i) $a.Assets[0].SHA256='x'};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-x64.zip'}
+        @{Label='a production archive from another release';Change={param($a,$i) $a.Assets[1].Url='https://github.com/PowerShell/PowerShell/releases/download/v7.7.8/PowerShell-7.7.9-win-arm64.zip'};Error='PowerShellProductionAssetUnavailable: PowerShell-7.7.9-win-arm64.zip'}
+        @{Label='an older preview';Change={param($a,$i) $a.NextPreview.Version='7.7.9-rc.2'};Error='PowerShellNextPreviewInvalid'}
         @{Label='an unverified preview archive';Change={param($a,$i) $a.NextPreview.Release.assets[1].digest='md5:x'};Error='PowerShellPreviewAssetUnavailable'}
-        @{Label='an old preview runtime';Change={param($a,$i) $a.NextPreview.RuntimeMajor=9};Error='PowerShellPreviewRuntimeInvalid'}
+        @{Label='an old preview runtime';Change={param($a,$i) $a.NextPreview.RuntimeMajor=10};Error='PowerShellPreviewRuntimeInvalid'}
         @{Label='a missing image platform';Change={param($a,$i) $i.Platforms=@($i.Platforms[0])};Error='PowerShellImageTargetInvalid'}
         @{Label='a mixed-case image platform';Change={param($a,$i) $i.Platforms[3].Rid='linux-MUSL-arm64'};Error='PowerShellImageTargetInvalid'}
-        @{Label='a stable tag instead of a version';Change={param($a,$i) $a.Stable='v7.6.9'};Error='PowerShellProductionResourcesUnavailable'}
+        @{Label='a stable tag instead of a version';Change={param($a,$i) $a.Stable='v7.7.9'};Error='PowerShellProductionResourcesUnavailable'}
         @{Label='a stable of another major with a matching automation package';Change={param($a,$i) $a.Stable='8.0.0';$a.AutomationPackage.Version='8.0.0'};Error='PowerShellProductionResourcesUnavailable'}
-        @{Label='a next version that is not a preview';Change={param($a,$i) $a.NextPreview.Version='7.8.0'};Error='PowerShellNextPreviewInvalid'}
+        @{Label='a next version that is not a preview';Change={param($a,$i) $a.NextPreview.Version='7.9.0'};Error='PowerShellNextPreviewInvalid'}
         @{Label='a missing preview archive';Change={param($a,$i) $a.NextPreview.Release.assets=@($a.NextPreview.Release.assets[0])};Error='PowerShellPreviewAssetUnavailable'}
-        @{Label='a preview archive published elsewhere';Change={param($a,$i) $a.NextPreview.Release.assets[1].browser_download_url='https://github.com/fork/PowerShell/releases/download/v7.7.0-preview.2/PowerShell-7.7.0-preview.2-win-arm64.zip'};Error='PowerShellPreviewAssetUnavailable'}
+        @{Label='a preview archive published elsewhere';Change={param($a,$i) $a.NextPreview.Release.assets[1].browser_download_url='https://github.com/fork/PowerShell/releases/download/v7.8.0-preview.2/PowerShell-7.8.0-preview.2-win-arm64.zip'};Error='PowerShellPreviewAssetUnavailable'}
         @{Label='an image lock of schema 2';Change={param($a,$i) $i.SchemaVersion=2};Error='PowerShellImageLockSchemaInvalid'}
         @{Label='an image lock without schema';Change={param($a,$i) $i.PSObject.Properties.Remove('SchemaVersion')};Error='PowerShellImageLockSchemaInvalid'}
-        @{Label='an unpublished musl x64 archive';Change={param($a,$i) $a.Assets=@($a.Assets|Select-Object -First 4)};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
-        @{Label='a musl x64 archive listed twice';Change={param($a,$i) $a.Assets+=$a.Assets[4]};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
-        @{Label='an unavailable musl x64 archive';Change={param($a,$i) $a.Assets[4].Available=$false};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
-        @{Label='a musl x64 archive that does not answer 200';Change={param($a,$i) $a.Assets[4].Status=302};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
-        @{Label='an uppercase musl x64 archive hash';Change={param($a,$i) $a.Assets[4].SHA256=$script:sha.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
-        @{Label='an uppercase musl x64 archive URL';Change={param($a,$i) $a.Assets[4].Url=$a.Assets[4].Url.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: powershell-7.6.9-linux-musl-x64.tar.gz'}
+        @{Label='an unpublished musl x64 archive';Change={param($a,$i) $a.Assets=@($a.Assets|Select-Object -First 4)};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-musl-x64.tar.gz'}
+        @{Label='a musl x64 archive listed twice';Change={param($a,$i) $a.Assets+=$a.Assets[4]};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-musl-x64.tar.gz'}
+        @{Label='an unavailable musl x64 archive';Change={param($a,$i) $a.Assets[4].Available=$false};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-musl-x64.tar.gz'}
+        @{Label='a musl x64 archive that does not answer 200';Change={param($a,$i) $a.Assets[4].Status=302};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-musl-x64.tar.gz'}
+        @{Label='an uppercase musl x64 archive hash';Change={param($a,$i) $a.Assets[4].SHA256=$script:sha.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-musl-x64.tar.gz'}
+        @{Label='an uppercase musl x64 archive URL';Change={param($a,$i) $a.Assets[4].Url=$a.Assets[4].Url.ToUpperInvariant()};Error='PowerShellProductionAssetUnavailable: powershell-7.7.9-linux-musl-x64.tar.gz'}
         @{Label='an unverified source archive';Change={param($a,$i) $a.Source.SHA512='x'};Error='PowerShellReleaseSourceUnavailable'}
         @{Label='an uppercase source archive hash';Change={param($a,$i) $a.Source.SHA512=$script:sourceSha.ToUpperInvariant()};Error='PowerShellReleaseSourceUnavailable'}
         @{Label='a missing native version';Change={param($a,$i) $i.Platforms[3].PSObject.Properties.Remove('PowerShellNative')};Error='PowerShellNativeSourceUnpinned'}
@@ -388,10 +388,10 @@ Describe 'New-QuietPowerShellResourcePlan' {
         $production=Get-GitHubCiWindowsMatrix -HostLock $plan.HostLock
         $production.WindowsTargets|Should -Be 4
         $production.ExpectedReports|Should -Be 8
-        @($production.Matrix.include|ForEach-Object {$_.host_version}|Sort-Object -Unique)|Should -Be @('7.6.9')
+        @($production.Matrix.include|ForEach-Object {$_.host_version}|Sort-Object -Unique)|Should -Be @('7.7.9')
         $selected=Get-GitHubCiWindowsMatrix -HostLock $plan.HostLock -IncludePreview $true
         $selected.WindowsTargets|Should -Be 6
-        @($selected.Matrix.include|Where-Object channel -ceq 'preview'|ForEach-Object {$_.mode+'/'+$_.host_version})|Should -Be @('InProcess/7.7.0-preview.2','InProcess/7.7.0-preview.2')
+        @($selected.Matrix.include|Where-Object channel -ceq 'preview'|ForEach-Object {$_.mode+'/'+$_.host_version})|Should -Be @('InProcess/7.8.0-preview.2','InProcess/7.8.0-preview.2')
         $availability=& $script:availability
         $availability.NextPreview.Available=$false
         $unpublished=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock)
@@ -399,12 +399,12 @@ Describe 'New-QuietPowerShellResourcePlan' {
         {Get-GitHubCiWindowsMatrix -HostLock $unpublished.HostLock -IncludePreview $true}|Should -Throw -ExpectedMessage 'PowerShellPreviewNotPublished*'
     }
 
-    It 'records the source and accepts a preview on runtime 10' {
+    It 'records the source and accepts a preview on runtime 11' {
         $availability=& $script:availability
-        $availability.NextPreview.RuntimeMajor=10
+        $availability.NextPreview.RuntimeMajor=11
         $plan=New-QuietPowerShellResourcePlan -Availability $availability -ImageLock (& $script:imageLock)
         $plan.HostLock.Source|Should -BeExactly 'https://github.com/PowerShell/PowerShell/releases'
-        @($plan.HostLock.Hosts|Where-Object Channel -ceq 'preview').RuntimeMajor|Should -Be @(10,10)
+        @($plan.HostLock.Hosts|Where-Object Channel -ceq 'preview').RuntimeMajor|Should -Be @(11,11)
     }
 
     It 'retains image lock fields through depth 20 and warns at depth 21' {
@@ -436,7 +436,7 @@ Describe 'Update-QuietPowerShellCiLock' {
     It 'returns the plan without writing in plan-only mode' {
         $before=[IO.File]::ReadAllText($imagePath)
         $plan=Update-QuietPowerShellCiLock -WorkspaceRoot $root -PlanOnly -Confirm:$false
-        $plan.Stable|Should -BeExactly '7.6.9'
+        $plan.Stable|Should -BeExactly '7.7.9'
         [IO.File]::ReadAllText($imagePath)|Should -BeExactly $before
         & $backups|Should -Be 0
     }
@@ -444,12 +444,12 @@ Describe 'Update-QuietPowerShellCiLock' {
     It 'writes changed locks with version-bound backups and is idempotent' {
         $result=Update-QuietPowerShellCiLock -WorkspaceRoot $root -Confirm:$false
         $result.Updated|Should -BeTrue
-        $result.Stable|Should -BeExactly '7.6.9'
+        $result.Stable|Should -BeExactly '7.7.9'
         $result.PreviewAvailable|Should -BeTrue
         $result.SourceBuilt|Should -BeExactly 'linux-musl-arm64'
         & $backups|Should -Be 2
         $hosts=Get-Content -LiteralPath $hostPath -Raw|ConvertFrom-Json
-        $hosts.StableVersion|Should -BeExactly '7.6.9'
+        $hosts.StableVersion|Should -BeExactly '7.7.9'
         @($hosts.Hosts)|Should -HaveCount 6
         [IO.File]::ReadAllText($hostPath)|Should -Not -Match "`r"
         [IO.File]::ReadAllBytes($hostPath)[0]|Should -Be ([byte][char]'{')
@@ -462,7 +462,7 @@ Describe 'Update-QuietPowerShellCiLock' {
     }
 
     It 'writes nothing when the plan is rejected' {
-        Mock Get-QuietPowerShellReleaseResources -ModuleName PowerShellReleases {$a=& $script:availability;$a.RuntimeMajor=9;$a}
+        Mock Get-QuietPowerShellReleaseResources -ModuleName PowerShellReleases {$a=& $script:availability;$a.RuntimeMajor=10;$a}
         {Update-QuietPowerShellCiLock -WorkspaceRoot $root -Confirm:$false}|Should -Throw -ExpectedMessage 'PowerShellProductionResourcesUnavailable'
         & $backups|Should -Be 0
         [IO.File]::ReadAllText($hostPath)|Should -BeExactly "{}`n"

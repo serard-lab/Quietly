@@ -113,13 +113,13 @@ Describe 'Assert-GitHubCiLinuxResults' {
 Describe 'Get-GitHubCiWindowsMatrix' {
     BeforeEach {
         $lock=[pscustomobject]@{
-            SchemaVersion=1;StableVersion='7.6.9'
-            Preview=[pscustomobject]@{Available=$true;Version='7.7.0-preview.2'}
+            SchemaVersion=1;StableVersion='7.7.9'
+            Preview=[pscustomobject]@{Available=$true;Version='7.8.0-preview.2'}
             Hosts=@(
-                [pscustomobject]@{Channel='stable';Rid='win-x64';Version='7.6.9';SHA256=('A'*64);RuntimeMajor=10}
-                [pscustomobject]@{Channel='stable';Rid='win-arm64';Version='7.6.9';SHA256=('B'*64);RuntimeMajor=10}
-                [pscustomobject]@{Channel='preview';Rid='win-x64';Version='7.7.0-preview.2';SHA256=('C'*64);RuntimeMajor=11}
-                [pscustomobject]@{Channel='preview';Rid='win-arm64';Version='7.7.0-preview.2';SHA256=('D'*64);RuntimeMajor=11}
+                [pscustomobject]@{Channel='stable';Rid='win-x64';Version='7.7.9';SHA256=('A'*64);RuntimeMajor=11}
+                [pscustomobject]@{Channel='stable';Rid='win-arm64';Version='7.7.9';SHA256=('B'*64);RuntimeMajor=11}
+                [pscustomobject]@{Channel='preview';Rid='win-x64';Version='7.8.0-preview.2';SHA256=('C'*64);RuntimeMajor=12}
+                [pscustomobject]@{Channel='preview';Rid='win-arm64';Version='7.8.0-preview.2';SHA256=('D'*64);RuntimeMajor=12}
             )
         }
     }
@@ -130,13 +130,13 @@ Describe 'Get-GitHubCiWindowsMatrix' {
         $matrix.WindowsTargets|Should -Be 4
         $matrix.ExpectedReports|Should -Be 8
         $matrix.PreviewRequested|Should -BeFalse
-        @($matrix.Matrix.include|ForEach-Object {$_.host_version}|Sort-Object -Unique)|Should -Be @('7.6.9')
+        @($matrix.Matrix.include|ForEach-Object {$_.host_version}|Sort-Object -Unique)|Should -Be @('7.7.9')
     }
 
     It 'gives each row the runtime of the host of its own target' {
-        $lock.Hosts[1].RuntimeMajor=12
+        $lock.Hosts[1].RuntimeMajor=13
         $matrix=Get-GitHubCiWindowsMatrix -HostLock $lock
-        (@($matrix.Matrix.include|ForEach-Object {$_.rid+'/'+$_.runtime_major}) -join ',')|Should -BeExactly 'win-x64/10,win-x64/10,win-arm64/12,win-arm64/12'
+        (@($matrix.Matrix.include|ForEach-Object {$_.rid+'/'+$_.runtime_major}) -join ',')|Should -BeExactly 'win-x64/11,win-x64/11,win-arm64/13,win-arm64/13'
     }
 
     It 'adds only in-process preview rows when explicitly requested' {
@@ -144,7 +144,7 @@ Describe 'Get-GitHubCiWindowsMatrix' {
         $matrix.WindowsTargets|Should -Be 6
         $matrix.ExpectedReports|Should -Be 10
         $preview=@($matrix.Matrix.include|Where-Object {$_.channel -ceq 'preview'})
-        @($preview|ForEach-Object {$_.rid+'/'+$_.mode+'/'+$_.runtime_major})|Should -Be @('win-x64/InProcess/11','win-arm64/InProcess/11')
+        @($preview|ForEach-Object {$_.rid+'/'+$_.mode+'/'+$_.runtime_major})|Should -Be @('win-x64/InProcess/12','win-arm64/InProcess/12')
     }
 
     It 'selects the same rows whatever the lock order, adding preview only on request' {
@@ -164,25 +164,25 @@ Describe 'Get-GitHubCiWindowsMatrix' {
     It 'ignores an unpublished preview that is not requested' {
         $lock.Preview.Available=$false
         (Get-GitHubCiWindowsMatrix -HostLock $lock).WindowsTargets|Should -Be 4
-        {Get-GitHubCiWindowsMatrix -HostLock $lock -IncludePreview $true}|Should -Throw -ExpectedMessage 'PowerShellPreviewNotPublished: 7.7.0-preview.2'
+        {Get-GitHubCiWindowsMatrix -HostLock $lock -IncludePreview $true}|Should -Throw -ExpectedMessage 'PowerShellPreviewNotPublished: 7.8.0-preview.2'
     }
 
     It 'rejects <Label>' -ForEach @(
         @{Label='another schema';Preview=$false;Change={param($l) $l.SchemaVersion=2};Error='PowerShellCiHostLockInvalid'}
         @{Label='a partial stable version';Preview=$false;Change={param($l) $l.StableVersion='7.6'};Error='PowerShellCiHostLockInvalid'}
-        @{Label='a stable prerelease';Preview=$false;Change={param($l) $l.StableVersion='7.6.9-rc.1'};Error='PowerShellCiHostLockInvalid'}
+        @{Label='a stable prerelease';Preview=$false;Change={param($l) $l.StableVersion='7.7.9-rc.1'};Error='PowerShellCiHostLockInvalid'}
         @{Label='a lowercase archive hash';Preview=$false;Change={param($l) $l.Hosts[0].SHA256='a'*64};Error='PowerShellCiHostIdentityInvalid'}
         @{Label='a missing ARM64 host';Preview=$false;Change={param($l) $l.Hosts=@($l.Hosts|Where-Object {$_.Rid -cne 'win-arm64' -or $_.Channel -cne 'stable'})};Error='PowerShellCiHostIdentityInvalid'}
         @{Label='a duplicate host';Preview=$false;Change={param($l) $l.Hosts=@($l.Hosts)+@($l.Hosts[0])};Error='PowerShellCiHostIdentityInvalid'}
-        @{Label='an old runtime';Preview=$false;Change={param($l) $l.Hosts[1].RuntimeMajor=9};Error='PowerShellCiHostIdentityInvalid'}
-        @{Label='a stable host of another version';Preview=$false;Change={param($l) $l.Hosts[1].Version='7.6.8'};Error='PowerShellCiStableVersionMismatch'}
-        @{Label='a preview host of another version';Preview=$true;Change={param($l) $l.Hosts[2].Version='7.7.0-preview.1'};Error='PowerShellCiPreviewVersionInvalid'}
-        @{Label='a beta preview';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.7.0-beta.1'};$l.Preview.Version='7.7.0-beta.1'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='an old runtime';Preview=$false;Change={param($l) $l.Hosts[1].RuntimeMajor=10};Error='PowerShellCiHostIdentityInvalid'}
+        @{Label='a stable host of another version';Preview=$false;Change={param($l) $l.Hosts[1].Version='7.7.8'};Error='PowerShellCiStableVersionMismatch'}
+        @{Label='a preview host of another version';Preview=$true;Change={param($l) $l.Hosts[2].Version='7.8.0-preview.1'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='a beta preview';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.8.0-beta.1'};$l.Preview.Version='7.8.0-beta.1'};Error='PowerShellCiPreviewVersionInvalid'}
         @{Label='a host channel in another case';Preview=$false;Change={param($l) $l.Hosts[0].Channel='Stable'};Error='PowerShellCiHostIdentityInvalid'}
         @{Label='a host target in another case';Preview=$false;Change={param($l) $l.Hosts[0].Rid='Win-x64'};Error='PowerShellCiHostIdentityInvalid'}
-        @{Label='a preview announced in another case';Preview=$true;Change={param($l) $l.Preview.Version='7.7.0-Preview.2'};Error='PowerShellCiPreviewVersionInvalid'}
-        @{Label='a release candidate in upper case';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.7.0-RC.1'};$l.Preview.Version='7.7.0-RC.1'};Error='PowerShellCiPreviewVersionInvalid'}
-        @{Label='a preview older than stable';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.6.9-rc.1'};$l.Preview.Version='7.6.9-rc.1'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='a preview announced in another case';Preview=$true;Change={param($l) $l.Preview.Version='7.8.0-Preview.2'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='a release candidate in upper case';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.8.0-RC.1'};$l.Preview.Version='7.8.0-RC.1'};Error='PowerShellCiPreviewVersionInvalid'}
+        @{Label='a preview older than stable';Preview=$true;Change={param($l) foreach($h in $l.Hosts[2..3]){$h.Version='7.7.9-rc.1'};$l.Preview.Version='7.7.9-rc.1'};Error='PowerShellCiPreviewVersionInvalid'}
     ) {
         & $Change $lock
         {Get-GitHubCiWindowsMatrix -HostLock $lock -IncludePreview $Preview}|Should -Throw -ExpectedMessage $Error

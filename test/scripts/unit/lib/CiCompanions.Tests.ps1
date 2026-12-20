@@ -222,7 +222,7 @@ Describe 'Read-QuietCiCompanions' {
         @{Name='a duplicate suite dependency';From="    requires: [Core]`n    core_evidence: true";To="    requires: [Core, Core]`n    core_evidence: true";Error='CiSuiteDependencyInvalid: Core'}
         @{Name='scalar qualification';From="    qualification:`n      - rid: win-x64`n        runtime_major: 11`n        environment:`n          QUIETCLI_GIT_PUSH_MUTATION: '1'";To='    qualification: win-x64';Error='CiCompanionQualificationInvalid'}
         @{Name='an unknown runtime identifier';From='rid: win-x64';To='rid: win-x86';Error='CiCompanionQualificationInvalid'}
-        @{Name='an old runtime major';From='runtime_major: 11';To='runtime_major: 9';Error='CiCompanionQualificationInvalid'}
+        @{Name='an old runtime major';From='runtime_major: 11';To='runtime_major: 10';Error='CiCompanionQualificationInvalid'}
         @{Name='a textual runtime major';From='runtime_major: 11';To="runtime_major: '11'";Error='CiCompanionQualificationInvalid'}
         @{Name='an extra qualification key';From='runtime_major: 11';To="runtime_major: 11`n        extra: 1";Error='CiCompanionQualificationInvalid'}
         @{Name='a foreign environment variable';From='QUIETCLI_GIT_PUSH_MUTATION:';To='QUIETCLI_GIT_PUSH:';Error='CiCompanionEnvironmentInvalid'}
@@ -271,7 +271,7 @@ Describe 'Read-QuietCiCompanions' {
         $failure|Should -BeOfType ([Text.DecoderFallbackException]) -Because 'an invalid byte must not decode to U+FFFD'
     }
 
-    It 'accepts the runtime major bound <Major>' -ForEach @(@{Major=10},@{Major=99}) {
+    It 'accepts the runtime major bound <Major>' -ForEach @(@{Major=11},@{Major=99}) {
         $configuration=& $read ($valid.Replace('runtime_major: 11',"runtime_major: $Major"))
         $configuration.Suites['Git'].Qualification[0]['runtime_major']|Should -Be $Major
     }

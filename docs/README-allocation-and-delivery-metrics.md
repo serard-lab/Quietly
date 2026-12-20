@@ -77,7 +77,6 @@ Run `src/Core/test/Quietly.Tests/tools/Invoke-TelemetryQualification.ps1 -Mutati
 
 Five additional PowerShell source mutants check invocation sampling, `Complete` sampling, SQLite persistence, shared-process identity and local delivery reduction against independent observable assertions. Mutants run against owned module copies in fresh processes. The unmodified PowerShell baseline must pass; a missing structured result, crash, invalid source mutation or timeout is an infrastructure failure rather than a killed mutant.
 
-On 6 November 2026, an isolated tree containing the task changes over the existing committed baseline passed all 115 companion scenarios on Windows x64 (48 Core and 67 Git), including 34 nested C# assertions. The independent allocation/gain campaign detected all 16 targeted source mutants. PowerShell used .NET 10 integrated hosting and the pinned .NET 11 isolated engine. Existing concurrent changes to performance reporting and CI were excluded from this isolated validation; these results do not qualify those changes, other platforms or a publication matrix.
 
 <!-- credits:begin -->
 ## Credits

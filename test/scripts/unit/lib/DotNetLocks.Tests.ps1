@@ -499,15 +499,15 @@ Describe 'Get-DotNetRuntimeFrameworkPlan' {
     }
 
     It 'updates only the conditional pin of the selected framework in a multi-target project' {
-        $xml="<Project><PropertyGroup><TargetFrameworks>net10.0;net11.0</TargetFrameworks></PropertyGroup><PropertyGroup Condition=`"'`$(TargetFramework)' == 'net10.0'`"><RuntimeFrameworkVersion>10.0.1</RuntimeFrameworkVersion></PropertyGroup><RuntimeFrameworkVersion Condition=`"'`$(TargetFramework)'=='net11.0'`">11.0.0</RuntimeFrameworkVersion></Project>"
+        $xml="<Project><PropertyGroup><TargetFrameworks>net11.0;net12.0</TargetFrameworks></PropertyGroup><PropertyGroup Condition=`"'`$(TargetFramework)' == 'net12.0'`"><RuntimeFrameworkVersion>12.0.1</RuntimeFrameworkVersion></PropertyGroup><RuntimeFrameworkVersion Condition=`"'`$(TargetFramework)'=='net11.0'`">11.0.0</RuntimeFrameworkVersion></Project>"
         $null=& $script:project 'src/B/B.csproj' $xml
         $plan=@(Get-DotNetRuntimeFrameworkPlan -WorkspaceRoot $root -Version '11.0.3')
         $plan[0].Text|Should -BeExactly $xml.Replace('>11.0.0<','>11.0.3<')
-        $plan[0].Text|Should -Match '>10\.0\.1<'
+        $plan[0].Text|Should -Match '>12\.0\.1<'
     }
 
     It 'skips projects without a matching pin, build outputs and other frameworks' {
-        $null=& $script:project 'src/C/C.csproj' '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><RuntimeFrameworkVersion>10.0.1</RuntimeFrameworkVersion></PropertyGroup></Project>'
+        $null=& $script:project 'src/C/C.csproj' '<Project><PropertyGroup><TargetFramework>net12.0</TargetFramework><RuntimeFrameworkVersion>12.0.1</RuntimeFrameworkVersion></PropertyGroup></Project>'
         $null=& $script:project 'src/C/obj/Generated.props' '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>'
         $null=& $script:project 'src/C/bin/Copy.csproj' '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>'
         $null=& $script:project 'src/C/notes.xml' '<Project><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></Project>'
@@ -583,12 +583,12 @@ Describe 'Get-DotNetRuntimeFrameworkPlan' {
     }
 
     It 'rejects <Case>' -ForEach @(
-        @{Case='a version of another framework';Version='10.0.2';Xml='<Project/>';Error='Runtime version/framework/prerelease policy mismatch.'}
+        @{Case='a version of another framework';Version='12.0.2';Xml='<Project/>';Error='Runtime version/framework/prerelease policy mismatch.'}
         @{Case='an unconditional pin with a case-only framework mismatch';Version='11.0.2';Xml='<Project><TargetFramework>NET11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></Project>';Error='An unconditional runtime pin in a multi-target project is ambiguous.'}
         @{Case='a prerelease without Preleases';Version='11.0.0-rc.1';Xml='<Project/>';Error='Runtime version/framework/prerelease policy mismatch.'}
         @{Case='a condition with a trailing clause';Version='11.0.2';Xml="<Project><RuntimeFrameworkVersion Condition=`"'`$(TargetFramework)'=='net11.0' and 'a'=='b'`">11.0.0</RuntimeFrameworkVersion></Project>";Error='Ambiguous runtime property condition requires manual review.'}
         @{Case='an ambiguous condition';Version='11.0.2';Xml="<Project><RuntimeFrameworkVersion Condition=`"'`$(TargetFramework)' != 'net11.0'`">11.0.0</RuntimeFrameworkVersion></Project>";Error='Ambiguous runtime property condition requires manual review.'}
-        @{Case='an unconditional pin in a multi-target project';Version='11.0.2';Xml='<Project><PropertyGroup><TargetFrameworks>net10.0;net11.0</TargetFrameworks><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>';Error='An unconditional runtime pin in a multi-target project is ambiguous.'}
+        @{Case='an unconditional pin in a multi-target project';Version='11.0.2';Xml='<Project><PropertyGroup><TargetFrameworks>net11.0;net12.0</TargetFrameworks><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>';Error='An unconditional runtime pin in a multi-target project is ambiguous.'}
         @{Case='a self-closing pin';Version='11.0.2';Xml='<Project><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion /></Project>';Error='Runtime property XML form cannot be safely edited.'}
         @{Case='a DTD';Version='11.0.2';Xml='<!DOCTYPE Project [<!ENTITY v "11.0.0">]><Project><RuntimeFrameworkVersion>&v;</RuntimeFrameworkVersion></Project>';Error='*DTD*'}
     ) {

@@ -13,12 +13,12 @@ version that a target framework cannot restore. The repository now pins each pac
 multi-target workspace can pin a package per framework with a `Condition`, for example:
 
 ```xml
-<PackageVersion Include="System.Management.Automation" Version="7.6.10" Condition="'$(TargetFramework)' == 'net10.0'" />
-<PackageVersion Include="System.Management.Automation" Version="7.7.0"  Condition="'$(TargetFramework)' == 'net11.0'" />
+<PackageVersion Include="System.Management.Automation" Version="7.7.1" Condition="'$(TargetFramework)' == 'net11.0'" />
+<PackageVersion Include="System.Management.Automation" Version="7.8.0" Condition="'$(TargetFramework)' == 'net12.0'" />
 ```
 
-System.Management.Automation 7.7.0 only ships `net11.0` assets, so moving such a `net10.0` pin to 7.7.0
-fails restore with NU1202. The module therefore reasons per **package x target framework**: one row
+If System.Management.Automation 7.8.0 shipped only `net12.0` assets, moving such a `net11.0` pin to 7.8.0
+would fail restore with NU1202. The module therefore reasons per **package x target framework**: one row
 per pin and framework, and a proposal only when the newer version has assets for that framework.
 
 ## Usage
@@ -50,10 +50,10 @@ Example output (`-WhatIf`, for the conditional pins above):
 ```
   Version  Status              Package [tfm]
   ───────  ──────────────────  ──────────────────────────────────────────
-  0.57.2   ✓                   Spectre.Console [net10.0]
   0.57.2   ✓                   Spectre.Console [net11.0]
-  7.6.10   ✓ (7.7.0: net11.0)  System.Management.Automation [net10.0]
-  7.7.0    ✓                   System.Management.Automation [net11.0]
+  0.57.2   ✓                   Spectre.Console [net12.0]
+  7.7.1    ✓ (7.8.0: net12.0)  System.Management.Automation [net11.0]
+  7.8.0    ✓                   System.Management.Automation [net12.0]
 ```
 
 The gray note says that a newer version exists, but only for the listed frameworks.
@@ -83,7 +83,7 @@ The gray note says that a newer version exists, but only for the listed framewor
    every element is prefetched in parallel.
 5. **Compatibility.**
    - `netX.Y` and `netcoreappX.Y` are compatible with a target of the same or a later version.
-   - A platform-specific framework (`net10.0-windows`) needs the same platform on the target.
+   - A platform-specific framework (`net11.0-windows`) needs the same platform on the target.
    - `netstandard*` is compatible.
    - .NET Framework (`net4*`) is not.
    - A package with no recognized framework (tools, analyzers, content only) is treated as compatible.

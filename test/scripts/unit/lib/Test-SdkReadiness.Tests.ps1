@@ -33,21 +33,21 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
     BeforeEach {
         $script:workspace = New-ReadinessWorkspace
         $script:world = @{
-            Sdks = @('10.0.100 [C:\dotnet\sdk]', '11.0.100 [C:\dotnet\sdk]')
+            Sdks = @('9.0.100 [C:\dotnet\sdk]', '11.0.100 [C:\dotnet\sdk]')
             Version = @('11.0.100')
             Runtimes = @(
-                'Microsoft.NETCore.App 10.0.5 [C:\dotnet\shared\Microsoft.NETCore.App]'
-                'Microsoft.NETCore.App 10.0.12 [C:\dotnet\shared\Microsoft.NETCore.App]'
+                'Microsoft.NETCore.App 9.0.5 [C:\dotnet\shared\Microsoft.NETCore.App]'
+                'Microsoft.NETCore.App 9.0.12 [C:\dotnet\shared\Microsoft.NETCore.App]'
                 'Microsoft.NETCore.App 11.0.0-preview.3.25 [C:\dotnet\shared\Microsoft.NETCore.App]'
                 'Microsoft.AspNetCore.App 11.0.9 [C:\dotnet\shared\Microsoft.AspNetCore.App]'
                 'Microsoft.NETCore.App invalid [C:\dotnet\shared\Microsoft.NETCore.App]'
             )
             Failed = @()
-            Index = @{ 'releases-index' = @(@{ 'channel-version' = '10.0'; 'latest-sdk' = '10.0.300'; 'support-phase' = 'active' }, @{ 'channel-version' = '11.0'; 'latest-sdk' = '11.0.100'; 'support-phase' = 'preview' }) }
+            Index = @{ 'releases-index' = @(@{ 'channel-version' = '9.0'; 'latest-sdk' = '9.0.300'; 'support-phase' = 'active' }, @{ 'channel-version' = '11.0'; 'latest-sdk' = '11.0.100'; 'support-phase' = 'preview' }) }
             Crossgen = @{}
             Unreachable = @()
         }
-        foreach ($target in $allRids) { $world.Crossgen[$target] = @('10.0.12', '11.0.0-preview.3.25') }
+        foreach ($target in $allRids) { $world.Crossgen[$target] = @('9.0.12', '11.0.0-preview.3.25') }
         $script:dotnet = [Collections.Generic.List[object]]::new()
         Mock Invoke-CiProcess -ModuleName 'Test-SdkReadiness' {
             $key = @($ArgumentList) -join ' '
@@ -138,7 +138,7 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             $report.Sdk.Pinned.RollForward | Should -BeExactly 'latestFeature'
             $report.Sdk.Pinned.AllowPrerelease | Should -BeExactly $true
             $report.Sdk.Pinned.Channel | Should -BeExactly '11.0'
-            @($report.Sdk.InstalledSdks.Version) | Should -BeExactly @('10.0.100', '11.0.100')
+            @($report.Sdk.InstalledSdks.Version) | Should -BeExactly @('9.0.100', '11.0.100')
             @($report.Sdk.InstalledSdks.Path) | Should -BeExactly @('C:\dotnet\sdk', 'C:\dotnet\sdk')
             $report.Sdk.EffectiveVersion | Should -BeExactly '11.0.100'
             $report.Sdk.EffectiveMatchesPinned | Should -BeExactly $true
@@ -176,7 +176,7 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         }
 
         It 'reports a missing net11.0 runtime for every target' {
-            $world.Runtimes = @('Microsoft.NETCore.App 10.0.12 [C:\dotnet]')
+            $world.Runtimes = @('Microsoft.NETCore.App 9.0.12 [C:\dotnet]')
             $report = Invoke-Readiness
             @($report.Gaps) | Should -BeExactly @('RuntimeNotInstalled: net11.0 needed for linux-x64', 'RuntimeNotInstalled: net11.0 needed for linux-musl-arm64')
             @($report.ReadyToRun.Status) | Should -BeExactly @('RuntimeNotInstalled', 'RuntimeNotInstalled')
@@ -224,11 +224,11 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         }
 
         It 'reads a global.json without optional settings' {
-            $script:workspace = New-ReadinessWorkspace '{"sdk":{"version":"10.0.100"}}'
+            $script:workspace = New-ReadinessWorkspace '{"sdk":{"version":"9.0.100"}}'
             $report = Invoke-Readiness -Parameters @{ Offline = $true }
             $report.Sdk.Pinned.RollForward | Should -BeExactly ''
             $report.Sdk.Pinned.AllowPrerelease | Should -BeExactly $false
-            $report.Sdk.Pinned.Channel | Should -BeExactly '10.0'
+            $report.Sdk.Pinned.Channel | Should -BeExactly '9.0'
         }
 
         It 'reports offline checks as unknown without network calls' {
@@ -380,26 +380,26 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         }
 
         It 'picks the highest runtime of the framework major for <Framework>' -ForEach @(
-            @{ Framework = 'net10.0-windows'; Expected = '10.0.12' }
+            @{ Framework = 'net9.0-windows'; Expected = '9.0.12' }
             @{ Framework = 'net11.0'; Expected = '11.0.0-preview.3.25' }
-            @{ Framework = 'net9.0'; Expected = $null }
+            @{ Framework = 'net8.0'; Expected = $null }
         ) {
             $runtimes = @(
-                [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '10.0.5' }
-                [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '10.0.12' }
+                [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '9.0.5' }
+                [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '9.0.12' }
                 [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '11.0.0-preview.3.25' }
-                [pscustomobject]@{ Name = 'Microsoft.AspNetCore.App'; Version = '10.0.99' }
+                [pscustomobject]@{ Name = 'Microsoft.AspNetCore.App'; Version = '9.0.99' }
                 [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = 'invalid' }
-                [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '9' }
+                [pscustomobject]@{ Name = 'Microsoft.NETCore.App'; Version = '8' }
             )
             $result = & $readinessModule { param($r, $f) Get-QuietLocalRuntimeVersion $r $f } $runtimes $Framework
             if ($null -eq $Expected) { $null -eq $result | Should -BeTrue } else { $result | Should -BeExactly $Expected }
         }
 
         It 'reads a channel from the releases index' {
-            $result = & $readinessModule { Get-QuietChannelLatestSdk '10.0' }
-            $result.Channel | Should -BeExactly '10.0'
-            $result.LatestSdk | Should -BeExactly '10.0.300'
+            $result = & $readinessModule { Get-QuietChannelLatestSdk '9.0' }
+            $result.Channel | Should -BeExactly '9.0'
+            $result.LatestSdk | Should -BeExactly '9.0.300'
             $result.SupportPhase | Should -BeExactly 'active'
             $result.Queried | Should -BeExactly $true
         }
@@ -414,7 +414,7 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
 
         It 'reports an unreachable releases index as not queried' {
             $world.Unreachable = @($releasesUri)
-            $result = & $readinessModule { Get-QuietChannelLatestSdk '10.0' }
+            $result = & $readinessModule { Get-QuietChannelLatestSdk '9.0' }
             $null -eq $result.LatestSdk | Should -BeTrue
             $result.Queried | Should -BeExactly $false
         }
@@ -429,10 +429,10 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
         }
 
         It 'matches the runtime <Runtime> against <Versions> as <Expected>' -ForEach @(
-            @{ Runtime = ''; Versions = @('', '10.0.1'); Expected = $false }
+            @{ Runtime = ''; Versions = @('', '9.0.1'); Expected = $false }
             @{ Runtime = $null; Versions = @(''); Expected = $false }
-            @{ Runtime = '10.0.1'; Versions = @('10.0.0', '10.0.1'); Expected = $true }
-            @{ Runtime = '10.0.1'; Versions = @('10.0.1.0'); Expected = $false }
+            @{ Runtime = '9.0.1'; Versions = @('9.0.0', '9.0.1'); Expected = $true }
+            @{ Runtime = '9.0.1'; Versions = @('9.0.1.0'); Expected = $false }
             @{ Runtime = '11.0.0-RC.1'; Versions = @('11.0.0-rc.1'); Expected = $false }
         ) {
             & $readinessModule { param($v, $r) Test-QuietCrossgen2Match $v $r } $Versions $Runtime | Should -BeExactly $Expected

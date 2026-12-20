@@ -108,7 +108,7 @@ Describe 'Get-QuietEvaluatedProjectInputs' {
     }
 
     It 'evaluates the project once per declared framework with dotnet msbuild and returns the parsed items' {
-        $project = [pscustomobject]@{ Path='src/App/App.csproj'; Frameworks=@('net10.0','net11.0') }
+        $project = [pscustomobject]@{ Path='src/App/App.csproj'; Frameworks=@('net11.0','net12.0') }
 
         $results = @(& $graphModule { param($w,$p) Get-QuietEvaluatedProjectInputs -WorkspaceRoot $w -Project $p } $script:workspace $project)
 
@@ -119,8 +119,8 @@ Describe 'Get-QuietEvaluatedProjectInputs' {
         $script:msbuildCalls[0].WorkingDirectory | Should -BeExactly $script:workspace
         $script:msbuildCalls[0].ArgumentList[0] | Should -BeExactly 'msbuild'
         $script:msbuildCalls[0].ArgumentList | Should -Contain '-p:Configuration=Release'
-        $script:msbuildCalls[0].ArgumentList | Should -Contain '-p:TargetFramework=net10.0'
-        $script:msbuildCalls[1].ArgumentList | Should -Contain '-p:TargetFramework=net11.0'
+        $script:msbuildCalls[0].ArgumentList | Should -Contain '-p:TargetFramework=net11.0'
+        $script:msbuildCalls[1].ArgumentList | Should -Contain '-p:TargetFramework=net12.0'
     }
 
     It 'evaluates once without a target framework when none is declared or the framework is a property' {
@@ -166,7 +166,7 @@ Describe 'Get-QuietCiProjectGraph' {
             Write-GraphFile $root "$tests/Quietly.Tests.psd1" "@{ ModuleVersion = '1.0.0'; RequiredModules = @('Quietly') }"
             Write-GraphFile $root "$core/Native/Native.csproj" @'
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFrameworks>net10.0;net8.0</TargetFrameworks></PropertyGroup>
+  <PropertyGroup><TargetFrameworks>net11.0;net8.0</TargetFrameworks></PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Direct.Package" Version="2.0" Condition="'$(X)' == '1'" />
     <PackageReference Update="Direct.Updated" VersionOverride="3.0" />
@@ -198,7 +198,7 @@ Describe 'Get-QuietCiProjectGraph' {
 '@
             Write-GraphFile $root 'build/deeper.targets' '<Project><ItemGroup><PackageReference Update="Deep.Package" Version="1.0" /></ItemGroup></Project>'
             Write-GraphFile $root 'nuget.config' '<configuration />'
-            Write-GraphFile $root "$tests/Fixture/Fixture.csproj" '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+            Write-GraphFile $root "$tests/Fixture/Fixture.csproj" '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>'
             $root
         }
     }
@@ -220,7 +220,7 @@ Describe 'Get-QuietCiProjectGraph' {
         $native.References | Should -Be @('src/Core/src/Quietly/Helper/Helper.csproj')
         # A case-insensitive file system also finds NuGet.Config under the name nuget.config.
         @($native.Imports | Where-Object { $_ -cne 'NuGet.Config' }) | Should -Be @('build/common.props','build/deeper.targets','build/missing.props','nuget.config','src/Core/src/Directory.Build.props','src/Core/src/Quietly/Native/local.props')
-        $native.Frameworks | Should -Be @('net10.0','net8.0')
+        $native.Frameworks | Should -Be @('net11.0','net8.0')
         $native.RequiresEvaluation | Should -BeTrue
         $native.EvaluationFailure | Should -BeNullOrEmpty
         $fixture = $records | Where-Object Path -Like '*Fixture.csproj'

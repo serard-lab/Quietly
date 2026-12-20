@@ -10,7 +10,7 @@ A tiny, single-function utility module that deterministically generates a previe
 
 ## Usage
 
-Exported function (`Export-ModuleMember`, line 19): `New-QuietPreviewTagName`.
+Exported function (`Export-ModuleMember`, line 21): `New-QuietPreviewTagName`.
 
 Signature:
 - `New-QuietPreviewTagName -Version <string> -Timestamp <DateTimeOffset>` (both mandatory) — `Version` must match `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z` (three-component numeric, no leading zeros except a lone `0`) or it throws `PreviewTagInvalidVersion`. `Timestamp` is converted to UTC and formatted with all seven fractional-second digits.
@@ -24,7 +24,7 @@ New-QuietPreviewTagName -Version '2.45.0' -Timestamp ([DateTimeOffset]::UtcNow)
 
 ## Dependencies
 
-- None — no dot-sourcing, no `Import-Module`, no external tool. Pure, self-contained logic using only `[Globalization.CultureInfo]::InvariantCulture` for formatting (line 16).
+- None — no dot-sourcing, no `Import-Module`, no external tool. Pure, self-contained logic using only `[Globalization.CultureInfo]::InvariantCulture` for formatting (line 17).
 
 ## Side effects
 
@@ -32,7 +32,7 @@ None. The function is pure: given the same `Version` and `Timestamp`, it always 
 
 ## Findings
 
-- Genuine scrutiny found no bug, no convention violation, and no missing input validation: the version regex is anchored at both ends (`^...\z`), correctly rejects leading zeros (e.g. `'01.2.3'` would fail since `[1-9][0-9]*` disallows a leading `0` except for the literal `0` alternative), and the timestamp formatting explicitly uses `InvariantCulture` (line 16), matching the repository's culture-safety expectations for machine-readable text. No native process, no file I/O, no network — nothing async to "prefer" per AGENTS.md's async guidance, since there is nothing blocking to make async.
+- Genuine scrutiny found no bug, no convention violation, and no missing input validation: the version regex is anchored at both ends (`^...\z`), correctly rejects leading zeros (e.g. `'01.2.3'` would fail since `[1-9][0-9]*` disallows a leading `0` except for the literal `0` alternative), and the timestamp formatting explicitly uses `InvariantCulture` (line 17), matching the repository's culture-safety expectations for machine-readable text. No native process, no file I/O, no network — nothing async to "prefer" per AGENTS.md's async guidance, since there is nothing blocking to make async.
 - Testability: `test/scripts/unit/lib/PreviewTag.Tests.ps1` targets this function: UTC stamping to seven fractional digits, chronological string order, culture independence and malformed versions. `test/scripts/integration/entrypoints/New-QuietPreviewTag.Tests.ps1` creates the tags in owned repositories.
 - DESIGN: No design smell found — this is exactly the kind of small, single-responsibility, pure function the repository's SOLID/DRY/modular guidance asks for.
 

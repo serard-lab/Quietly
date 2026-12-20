@@ -120,7 +120,7 @@ function New-QuietPowerShellResourcePlan {
     $version=[string]$Availability.Stable
     # PSMutant-Equivalent: -cnotmatch -> -notmatch: This stable version pattern matches only digits and periods.
     # PSMutant-Equivalent: -cne -> -ne: The required stable version contains only decimal digits and periods, which have no case.
-    if($version -cnotmatch '\A7\.\d+\.\d+\z' -or !$Availability.AutomationPackage.Available -or $Availability.AutomationPackage.Status -ne 200 -or $Availability.AutomationPackage.Version -cne $version -or $Availability.RuntimeMajor -lt 10){throw 'PowerShellProductionResourcesUnavailable'}
+    if($version -cnotmatch '\A7\.\d+\.\d+\z' -or !$Availability.AutomationPackage.Available -or $Availability.AutomationPackage.Status -ne 200 -or $Availability.AutomationPackage.Version -cne $version -or $Availability.RuntimeMajor -lt 11){throw 'PowerShellProductionResourcesUnavailable'}
     $hosts=[Collections.Generic.List[object]]::new()
     foreach($rid in @('win-x64','win-arm64','linux-x64','linux-arm64')){
         $name=if($rid.StartsWith('win-')){"PowerShell-$version-$rid.zip"}else{"powershell-$version-$rid.tar.gz"}
@@ -136,7 +136,7 @@ function New-QuietPowerShellResourcePlan {
             $name="PowerShell-$next-$rid.zip"
             $asset=$Availability.NextPreview.Release.assets|Where-Object name -CEQ $name
             if(@($asset).Count -ne 1 -or $asset.browser_download_url -cne "https://github.com/PowerShell/PowerShell/releases/download/v$next/$name" -or $asset.digest -cnotmatch '\Asha256:([a-f0-9]{64})\z'){throw 'PowerShellPreviewAssetUnavailable'}
-            if($Availability.NextPreview.RuntimeMajor -lt 10){throw 'PowerShellPreviewRuntimeInvalid'}
+            if($Availability.NextPreview.RuntimeMajor -lt 11){throw 'PowerShellPreviewRuntimeInvalid'}
             $hosts.Add([ordered]@{Channel='preview';Version=$next;RuntimeMajor=$Availability.NextPreview.RuntimeMajor;Rid=$rid;SHA256=$Matches[1].ToUpperInvariant()})
         }
     }

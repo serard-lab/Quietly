@@ -34,16 +34,16 @@ Example:
 
 ## Dependencies
 
-- Dot-sources `AgentDocuments.ps1` (line 12) for `New-QuietSkillDocumentText`.
+- Imports `lib/AgentDocuments.psm1` (line 16) for `New-QuietSkillDocumentText`.
 - No external process, no module import. Pure file I/O.
 - Filesystem assumption: `docs/agents/AGENTS.md` must exist under `WorkspaceRoot`, be non-empty, and
-  contain no `\r` characters (line 16) — i.e. it must already be UTF-8 LF-only. There is no repair
+  contain no `\r` characters (line 20) — i.e. it must already be UTF-8 LF-only. There is no repair
   path; a CRLF `AGENTS.md` makes this script throw rather than normalize it.
 
 ## Side effects
 
 - Writes `docs/agents/SKILL.md`, always fully replacing its content with the front matter plus the
-  verbatim `AGENTS.md` body (line 18), using UTF-8 without BOM (`[Text.UTF8Encoding]::new($false)`).
+  verbatim `AGENTS.md` body (line 22), using UTF-8 without BOM (`[Text.UTF8Encoding]::new($false)`).
 - No other side effects: it is not gated by `ShouldProcess`/`-WhatIf` — unlike `Sync-Credits.ps1` and
   `Sync-DocsCredits.ps1`, this script has no "report only" mode or `-Apply` switch. It unconditionally
   overwrites `SKILL.md` on every invocation.
@@ -53,7 +53,7 @@ Example:
 - No bugs found: the happy path (read `AGENTS.md`, validate it's non-empty UTF-8 LF, wrap it with front
   matter from `New-QuietSkillDocumentText`, write `SKILL.md`) is short, correctly uses the async
   `ReadAllTextAsync`/`WriteAllTextAsync(...).GetAwaiter().GetResult()` pattern AGENTS.md mandates
-  (lines 15, 18), and matches its documented contract.
+  (lines 19, 22), and matches its documented contract.
 - DESIGN: Unlike its siblings `Sync-Credits.ps1` and `Sync-DocsCredits.ps1`, this script has no
   report-only / `-Apply` / `-WhatIf` mode — it always writes. If `docs/agents/README.md:31`'s claim
   that "the tests fail when SKILL.md" is stale is accurate, then the actual CI gate for staleness
@@ -62,14 +62,14 @@ Example:
   this script alone cannot be used as a CI check (it would always "pass" by silently overwriting), so
   anyone wiring a new CI step around it should not assume it has check semantics like its two siblings.
 - DESIGN: The skill description text is a hardcoded literal inside `AgentDocuments.ps1`
-  (`New-QuietSkillDocumentText`, line 34: `$description='Use when running a native command (git,
+  (`New-QuietSkillDocumentText`, line 35 of `lib/AgentDocuments.psm1`: `$description='Use when running a native command (git,
   dotnet, or any executable) from PowerShell through the \`quiet\` alias ...'`), not something
   `Sync-SkillDocument.ps1` itself parameterizes or could override. A change to the skill's one-line
   description requires editing `AgentDocuments.ps1` directly rather than `Sync-SkillDocument.ps1` or
   `AGENTS.md` — a minor SOLID/single-source-of-truth gap since the skill's *name and description* live
   in a different file than its *body content*.
 - CONVENTION: no issue — this is one of the few scripts in this batch that actually follows the
-  async-I/O convention consistently (lines 15, 18).
+  async-I/O convention consistently (lines 19, 22).
 - Testability: `docs/agents/README.md` asserts a test exists that fails on `SKILL.md` staleness; that
   test file was not part of this review's assigned scope (likely `AgentInstructions.Tests.ps1`, which
   matched the broader repository search for "AGENTS.md"/"SKILL.md"-adjacent terms), so it is plausible

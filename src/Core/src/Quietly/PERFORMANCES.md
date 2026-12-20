@@ -18,55 +18,26 @@ $result = quiet -AsObject -WorkingDirectory $repository -Output {
 
 The Git companion is absent and the handler registry must be empty. The example callbacks are explanatory; runnable callbacks and assertions live in the companion test project. Native output is streamed, not automatically captured. Tests retain counts, digests, timings and explicit fixture manifests. Native token counts, delivery sizes for `-AsObject`, monetary cost and unmeasured gains remain unknown.
 
-## Windows fresh-session import: before and after
+## Fresh-session import
 
 Each sample starts the current `$PSHOME` executable with `-NoProfile -NonInteractive`. One warm-up pair is discarded; seven baseline/import pairs are retained with alternating order. The baseline performs no import. The import interval surrounds `Import-Module` inside the child; it excludes process startup, JSON report emission and the parent engine. Filesystem caches are warm. This is a fresh-process/module measurement, not disk-cold startup or a normal user-profile benchmark.
 
-The following focused Windows measurements used PowerShell **7.6.9 / .NET 10.0.14 / win-x64**. Duration is the median import interval; allocations are median signed paired differences from the baseline.
+CI takes these samples on this matrix:
 
 | CI matrix | Architecture | Hosting / PowerShell |
 | --- | --- | --- |
-| Windows GA | x64 and ARM64 | Process and InProcess; 7.7.0 / CLR 11 |
+| Windows GA | x64 and ARM64 | Process and InProcess; 7.7.1 / CLR 11 |
 | Optional Windows Preview | x64 and ARM64 | InProcess; published next-version release only |
-| Debian / glibc | x64 and ARM64 | Auto; 7.7.0 / CLR 11 |
+| Debian / glibc | x64 and ARM64 | Auto; 7.7.1 / CLR 11 |
 | Alpine / musl | x64 and ARM64 | Auto; GA 7.7.1 / CLR 11, built from source on ARM64 |
 
-These snapshots observed about **90.5% less import time** and **87.3% fewer cumulative managed allocations**. This is a local observation, not a universal performance guarantee. Allocations are not retained-memory or working-set guarantees. CPU, managed heap, working-set/private-memory deltas, raw pairs and end-to-end invocation timing are also retained in the original reports. Signed differences are never clamped.
+Duration is the median import interval; allocations are median signed paired differences from the baseline. Allocations are not retained-memory or working-set guarantees. CPU, managed heap, working-set/private-memory deltas, raw pairs and end-to-end invocation timing are also retained in the reports. Signed differences are never clamped.
 
-### Where the Windows time went
+### Why the loader avoids cmdlets
 
-Independent fresh-process controls started with no PowerShell modules loaded. They measured the previous loader's operations and then repeated them in the same process:
-
-```text
-┌──────────────────┬────────────────────┬────────────────────┐
-│ Operation        │ Duration first use │ Duration second use│
-├──────────────────┼────────────────────┼────────────────────┤
-│ Join-Path        │        1 086.33 ms │            0.29 ms │
-│ Get-Content      │            7.93 ms │            1.05 ms │
-│ ConvertFrom-Json │          885.10 ms │            0.24 ms │
-│ Set-Alias        │            4.73 ms │            0.14 ms │
-└──────────────────┴────────────────────┴────────────────────┘
-```
-
-`Join-Path` first resolves/autoloads Management cmdlets; `ConvertFrom-Json` first resolves/autoloads Utility cmdlets. Those first-use paths account for most of the observed delay in the minimal Windows session. Explicit module preloads, source reading, parsing and dot-sourcing are separate controls, not additive phases of the same import. These controls do not causally attribute any time to Defender, AMSI, storage hardware or a specific internal PowerShell implementation.
+In a minimal Windows session, the first `Join-Path` resolves and autoloads the Management cmdlets, and the first `ConvertFrom-Json` autoloads the Utility cmdlets. Those first uses took most of an earlier loader's import time.
 
 The loader still reads `protocol.json` and checks protocol version 1, block sizes 1,024–16,384 bytes and header limits 65,536–1,048,576 bytes. It now uses asynchronous `System.IO.File` reading, strict UTF-8 decoding, `System.Text.Json`, `System.IO.Path` and the public session-state provider API for alias creation. The exported `quiet` alias and lazy engine startup remain checked. Fresh-import tests reject autoloaded Management/Utility modules before later reporting code can load them.
-
-## Local platform comparison
-
-The following numbers come from the subsequent full Core/Git validation runs, not the focused before/after pair above. Seven import samples were retained per platform. Different PowerShell/CLR versions, Windows versus a Linux VM/container, scheduling and warm caches prevent a controlled OS ranking.
-
-```text
-┌──────────┬─────────────────┬─────────────┬─────────────┬──────────────┐
-│ Platform │ PowerShell      │ Duration    │ Import p95  │ Allocated MiB│
-├──────────┼─────────────────┼─────────────┼─────────────┼──────────────┤
-│ Windows  │ 7.6.9           │   211.38 ms │   220.57 ms │         7.04 │
-│ Debian   │ 7.7.0-preview.5 │   336.47 ms │   385.28 ms │         7.41 │
-│ Alpine   │ 7.6.7           │   241.34 ms │   279.87 ms │         7.41 │
-└──────────┴─────────────────┴─────────────┴─────────────┴──────────────┘
-```
-
-The observed CLRs were .NET 10.0.14, .NET 11.0.0-rc.3.26522.148 and .NET 10.0.13 respectively. All three local RIDs were x64. Each historical full run passed **115 scenarios**: 48 Core and 67 Git. The first live Windows run passed those functional checks but rejected concurrent root-README drift; its successful replacement used a frozen copy with matching project hashes. No ARM64 or remote GitHub execution is inferred from those local results. The new controlled scenarios described below postdate that 115-scenario snapshot.
 
 ## Real repository observations
 
@@ -144,7 +115,7 @@ The corresponding deterministic seeds are 73591, 73593, 73592, 73595 and 73596. 
 
 ### Reproduction
 
-From the monorepo root, with matching built binaries and existing prepared images:
+From the monorepo root, with matching built binaries and published CI images:
 
 ```powershell
 # Focused portable integration with its visible local monitor.
@@ -153,9 +124,11 @@ From the monorepo root, with matching built binaries and existing prepared image
 # All Core assertions, including the mandatory integration cases.
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite Core -SkipBuild
 
-# The same focused suite in prepared Linux images; no pull or guest network.
-./scripts/Invoke-ContainerCi.ps1 -Suite Integration -Platform debian -Image localhost/quietcli2-debian-net11:2.56.0 -ExpectedRuntimeIdentifier linux-x64
-./scripts/Invoke-ContainerCi.ps1 -Suite Integration -Platform alpine -Image localhost/frenchexdev-quality:alpine-pwsh-7.6.7-net11 -ExpectedRuntimeIdentifier linux-musl-x64
+# The same focused suite in the cached CI images: the helper pulls them with Podman; the guest has no network.
+$debian = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-x64
+$alpine = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-musl-x64
+./scripts/Invoke-ContainerCi.ps1 -Suite Integration -Platform debian -Image $debian.Image -ExpectedRuntimeIdentifier linux-x64
+./scripts/Invoke-ContainerCi.ps1 -Suite Integration -Platform alpine -Image $alpine.Image -ExpectedRuntimeIdentifier linux-musl-x64
 
 # Optional existing repositories, specified in a UTF-8 JSON array.
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite RealStatus -SkipBuild -RepositoryConfig /absolute/path/repositories.json
@@ -199,23 +172,6 @@ For a local instrumented development run: `./scripts/Invoke-WorkspaceCi.ps1 -Sui
 Only with `collect_performance=true`, every job bundle also contains **PERFORMANCES_RESULTS.md** and its structured JSON counterpart. The optional `performance-results` job downloads eight production bundles (ten with explicitly selected Preview), checks their revisions and hashes, and publishes one combined `serard-lab-quietcli-performance-results-<SHA>` artifact, with the Markdown also displayed in the GitHub job summary. Core qualification also requires the successful performance report. Missing jobs, failed functional runs, absent requested profiling or altered evidence still fail the requested performance report; its readable output is uploaded with `if: always()`. Collection defaults true; opting out cannot qualify Core evidence.
 
 The generated report compares host/RID/CLR/engine mode, test outcomes, import median/p95 and allocations, each controlled Git state's first/warm/reference/callback durations, and PS line versus CLR frame categories. It explains what these measurements mean, marks unavailable data rather than inventing values, and does not turn frame-name counts into CPU percentages. Readers can assess the result before opening any raw trace.
-
-## Validation of the added CI path
-
-Local development validation on 6 November 2026 used an isolated source snapshot containing only this change, preserving concurrent allocation/telemetry work in the live checkout. Windows Core/All passed **119 scenarios** (52 Core, 67 Git), followed by successful pinned PowerShell and CLR profiling. The focused Integration suite passed all three top-level groups on Windows isolated hosting, Debian and Alpine. Each focused run additionally checks all eight controlled fixture states, generators, damaged inputs and targeted mutants; three groups is not a count of individual assertions.
-
-```text
-┌────────────────────┬─────────────────┬─────────────┬─────────────┬────────────────┐
-│ Local context      │ PowerShell      │ Test scope  │ Passed      │ CLR collectors │
-├────────────────────┼─────────────────┼─────────────┼─────────────┼────────────────┤
-│ Windows InProcess  │ 7.6.9           │ Core + Git  │         119 │              1 │
-│ Windows Process    │ 7.6.9           │ Integration │           3 │              2 │
-│ Debian InProcess   │ 7.7.0-preview.5 │ Integration │           3 │              1 │
-│ Alpine InProcess   │ 7.6.7           │ Integration │           3 │              1 │
-└────────────────────┴─────────────────┴─────────────┴─────────────┴────────────────┘
-```
-
-All four contexts produced the required source-line profile and raw/converted CLR evidence. Evidence copying, trace checksums, per-context Markdown and the combined Markdown/JSON report were exercised locally. YAML and every embedded PowerShell block were parsed, and the six Windows/four Linux matrix rows plus report dependency were checked. These are local x64 observations, not remote GitHub or ARM64 execution. Real workflow artifacts are published when CI runs the delivered revision.
 
 ## Fresh-process startup and invocation phase diagnostics
 

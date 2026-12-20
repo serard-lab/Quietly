@@ -47,9 +47,9 @@ per-file replacement. Import itself performs no business I/O.
 - Line 170 preserves unrelated tool/version fields while aligning the exact global.json SDK
   across four Linux and optionally two Windows archives. OS tag changes are opt-in and
   remain unqualified until package compatibility and real image execution are tested.
-- Line 253 edits only validated runtime property spans. DTDs, links, out-of-root files,
+- Line 246 (`Get-DotNetRuntimeFrameworkPlan`) edits only validated runtime property spans. DTDs, links, out-of-root files,
   unresolved/ambiguous framework conditions and implicit downgrades are rejected.
-- Line 281 discovers `.csproj`/`.props` files through a recursive `DirectoryInfo` enumeration.
+- Lines 274-281 discover `.csproj`/`.props` files through a recursive `DirectoryInfo` enumeration.
   hidden entries are included, generated/tool directories are pruned, and any reparse point
   (junction or symbolic link) fails the plan instead of being followed. Recursion depth is
   bounded by the source tree depth.

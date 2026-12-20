@@ -234,11 +234,11 @@ Describe 'Get-QuietPerformanceWorkloadRows' {
 Describe 'Get-QuietPerformanceRuntimeNote' {
     It 'groups environments by PowerShell and CLR and refuses a ranking' {
         $note=Get-QuietPerformanceRuntimeNote @(
-            [pscustomobject]@{RID='linux-musl-x64';PowerShell='7.6.10';CLR='10.0.14'}
+            [pscustomobject]@{RID='linux-musl-x64';PowerShell='7.7.1';CLR='11.0.1'}
             [pscustomobject]@{RID='win-x64';PowerShell='7.7.0';CLR='11.0.0'}
             [pscustomobject]@{RID='linux-x64';PowerShell='7.7.0';CLR='11.0.0'}
         )
-        $note|Should -BeExactly 'Environments use different runtimes: PowerShell 7.6.10 on 10.0.14 (linux-musl-x64); PowerShell 7.7.0 on 11.0.0 (linux-x64, win-x64). The rows are not a general operating-system ranking, and a difference between rows on different runners or runtimes is not causal.'
+        $note|Should -BeExactly 'Environments use different runtimes: PowerShell 7.7.0 on 11.0.0 (linux-x64, win-x64); PowerShell 7.7.1 on 11.0.1 (linux-musl-x64). The rows are not a general operating-system ranking, and a difference between rows on different runners or runtimes is not causal.'
     }
 
     It 'still refuses a causal reading when every environment shares one runtime' {

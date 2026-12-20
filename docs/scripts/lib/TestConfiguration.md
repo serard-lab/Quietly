@@ -28,7 +28,7 @@ is imported (not run standalone) by essentially every test-support/worker script
 `Status.RealProbe.ps1`, `Status.ControlledProbe.ps1`, `Profiler.Target.ps1`,
 `tools/Invoke-TelemetryQualification.ps1`, `tools/Telemetry.MutationWorker.ps1`,
 `audit/Probe-GalleryInstall.ps1`, `audit/Probe-PublishedGallery.ps1`, `audit/Invoke-AuditWorker.ps1`
-— confirmed by grep. It is also imported by `Invoke-TestWorker.ps1` (line 40), the general worker
+— confirmed by grep. It is also imported by `Invoke-TestWorker.ps1` (line 56), the general worker
 entry point used by the container/CI test orchestration (`Invoke-WorkspaceCi.ps1`,
 `Invoke-ContainerCi.ps1`, etc.).
 
@@ -60,8 +60,8 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
 
 ## Dependencies
 
-- imported `../Quietly.Tests/Configuration.TestSupport.ps1` (line 21)
-  unconditionally as part of being loaded, which defines `global:Get-QuietTestConfiguration` — a
+- dot-sources `src/Core/test/Quietly.Tests/Configuration.TestSupport.ps1` inside
+  `Initialize-QuietTestConfiguration` (line 14), on every call, which defines `global:Get-QuietTestConfiguration` — a
   function that reaches into the already-imported `Quietly` module's private
   scope (`& $core {Get-QuietConfigurationSnapshot}`) to expose its internal configuration snapshot to
   test assertions. This means imported `TestConfiguration.psm1` has a hard, path-relative dependency
@@ -69,19 +69,19 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
   self-contained within the `scripts/` folder.
 - No external process is shelled out to.
 - Filesystem assumption: none pre-existing; it creates its own `config-<dbname>` directory next to the
-  database path (line 13-14).
-- Environment: sets `$env:QUIETCLI_CONFIG_DIRECTORY` (line 19) as a process-global side effect, which
+  database path (line 15-16).
+- Environment: sets `$env:QUIETCLI_CONFIG_DIRECTORY` (line 21) as a process-global side effect, which
   is presumably how the QuietCli engine discovers which configuration directory to load — meaning any
   code that subsequently imports/initializes the engine in the same process is affected by this call.
 
 ## Side effects
 
 - Creates a new directory `config-<DatabasePath-basename-without-extension>` next to the database path
-  (lines 13-14).
-- Writes `config.yaml` into that directory (line 18), containing the database path (as a JSON-escaped
-  string literal embedded in YAML, line 15) and the hosting/enabled settings — using the async
+  (lines 15-16).
+- Writes `config.yaml` into that directory (line 20), containing the database path (as a JSON-escaped
+  string literal embedded in YAML, line 17) and the hosting/enabled settings — using the async
   `WriteAllTextAsync(...).GetAwaiter().GetResult()` pattern.
-- Mutates the current process's `$env:QUIETCLI_CONFIG_DIRECTORY` (line 19) — a global, not
+- Mutates the current process's `$env:QUIETCLI_CONFIG_DIRECTORY` (line 21) — a global, not
   worker-scoped, side effect; calling this function twice in the same process (e.g. from two
   sequential test phases) silently overwrites the previous call's effective configuration directory
   for any code that reads the environment variable afterward.
@@ -96,23 +96,22 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
   The isolation this function provides is per-process, not per-call, despite the per-call `DatabasePath`
   parameter suggesting finer granularity.
 - DESIGN: the YAML is hand-assembled via string interpolation (`"schemaVersion: 1`ntelemetry:`n
-  database: $databaseLiteral..."`, line 17) rather than through a YAML serialization library. The
-  database path value is at least escaped via `ConvertTo-Json -Compress` (line 15) to produce a
+  database: $databaseLiteral..."`, line 19) rather than through a YAML serialization library. The
+  database path value is at least escaped via `ConvertTo-Json -Compress` (line 17) to produce a
   JSON-safe quoted string (which happens to also be valid inline YAML), which is a reasonable minimal
-  safeguard, but `Hosting` and `Enabled` are interpolated completely unescaped (lines 16-17) — if
+  safeguard, but `Hosting` and `Enabled` are interpolated completely unescaped (lines 18-19) — if
   `Hosting` ever became attacker- or widely-caller-controlled (today it is caller-trusted,
   developer-supplied) a value containing a newline or colon could corrupt the YAML structure. Low risk
   today given all current call sites pass literal constants, but it is hand-rolled serialization
   instead of a proper writer, which is fragile by construction.
 - CONVENTION: no violation — this file does correctly use the async
-  `WriteAllTextAsync(...).GetAwaiter().GetResult()` pattern (line 18), and forces UTF-8 without BOM.
-- DESIGN: the file does two unrelated things on load — defines a function, *and* unconditionally
-  imported another file as a side effect of being imported itself (line 21, outside any function
-  body). This makes the file's name ("TestConfiguration.psm1") undersell what it actually does: callers
-  imported it for `Initialize-QuietTestConfiguration` also get `global:Get-QuietTestConfiguration`
-  injected into the global scope as an unannounced side effect — a SOLID/single-responsibility smell;
-  the file mixes "build a config file" with "reach into module internals for test assertions," two
-  different responsibilities bundled into one load.
+  `WriteAllTextAsync(...).GetAwaiter().GetResult()` pattern (line 20), and forces UTF-8 without BOM.
+- DESIGN: `Initialize-QuietTestConfiguration` does two unrelated things — it writes a configuration
+  file, *and* dot-sources another file as a side effect (line 14). This makes the function's name
+  undersell what it actually does: callers who call it for the configuration also get
+  `global:Get-QuietTestConfiguration` injected into the global scope as an unannounced side effect — a
+  SOLID/single-responsibility smell; the function mixes "build a config file" with "reach into module
+  internals for test assertions," two different responsibilities bundled into one call.
 - Testability: ironically, this *is* the test-support infrastructure, so there is no separate test file
   for it — it's exercised indirectly by every test suite that relies on it functioning correctly
   (`ConfigurationDelivery.Tests.ps1` is the closest thing to a direct consumer/validator, given its

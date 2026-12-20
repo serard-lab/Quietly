@@ -86,9 +86,9 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\Quietly'
 - No imported files and no external process — entirely self-contained PowerShell using only
   `Get-ChildItem`, `Import-PowerShellDataFile`, and `[IO.File]::ReadAllTextAsync`.
 - Filesystem assumption: every discovered project directory must contain a `.psd1` manifest named
-  exactly `<DirectoryName>.psd1` (line 18-19) with a valid, UTF-8, strict (`[Text.UTF8Encoding]::new($false,$true)`,
-  line 22) encoding; a reparse-point (symlinked) project directory or manifest file is explicitly
-  rejected (lines 16, 20).
+  exactly `<DirectoryName>.psd1` (line 36-37) with a valid, UTF-8, strict (`[Text.UTF8Encoding]::new($false,$true)`,
+  line 40) encoding; a reparse-point (symlinked) project directory or manifest file is explicitly
+  rejected (lines 34, 38).
 
 ## Side effects
 
@@ -98,7 +98,7 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\Quietly'
 
 ## Findings
 
-- No bugs found in the topological sort (`Get-QuietWorkspaceProjects`, lines 39-47): it correctly
+- No bugs found in the topological sort (`Get-QuietWorkspaceProjects`, lines 63-71): it correctly
   detects and throws `WorkspaceProjectDependencyCycle` when no progress can be made in a full pass,
   rather than looping forever or silently returning a partial/incorrectly-ordered list.
 - DESIGN: `Get-QuietWorkspaceProjects` infers whether a project is a test companion purely from a
@@ -114,19 +114,19 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\Quietly'
   builds a name (`Quietly` for Core, `Quietly.<Group>` for a companion, `.Tests` for a test
   companion) and `ConvertFrom-QuietModuleName` reads one back. Discovery, `Suite` and the
   dependency walk all go through them, in the exact case of the name.
-- No issue found with `Get-QuietWorkspacePackages`'s publishability classification (lines 86-100): the
-  explicit `Publishable` boolean-type check (line 92: throws `WorkspacePublishableMustBeBoolean` if
+- No issue found with `Get-QuietWorkspacePackages`'s publishability classification (lines 225-239): the
+  explicit `Publishable` boolean-type check (line 231: throws `WorkspacePublishableMustBeBoolean` if
   present but not a bool) and the mutually-exclusive filter switches are both correctly guarded, and
-  the package-name format is validated by regex (line 96) before being trusted downstream.
+  the package-name format is validated by regex (line 235) before being trusted downstream.
 - CONVENTION: this file does use the async-read pattern for manifest-encoding validation
-  (`ReadAllTextAsync(...).GetAwaiter().GetResult()`, line 22), consistent with AGENTS.md — one of the
+  (`ReadAllTextAsync(...).GetAwaiter().GetResult()`, line 40), consistent with AGENTS.md — one of the
   few scripts in this batch that is fully compliant with that specific rule throughout its body.
 - Testability: `test/scripts/unit/lib/WorkspaceProjects.Tests.ps1` writes synthetic manifests whose
   module would throw if imported, proving discovery never executes module code. It covers directories
   outside a group, empty, truncated and executable manifests, invalid UTF-8, and each refused build
   declaration. The former hand-written mutants were dropped; the library is not yet a PSMutant target.
 - No security concern: all inputs are local, trusted repository manifests; the explicit
-  reparse-point/symlink rejection (lines 16, 20) is itself a thoughtful defensive measure against a
+  reparse-point/symlink rejection (lines 34, 38) is itself a thoughtful defensive measure against a
   manifest directory being swapped out via a symlink between discovery passes.
 
 ## Verdict

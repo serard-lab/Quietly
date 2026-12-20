@@ -141,7 +141,7 @@ JSON values, including `msbuild-sdks` and test-runner settings, survive. Existin
 to `latestFeature`. `sdk.allowPrerelease` follows the supplied prerelease policy.
 
 `-SdkDirectory` prepends a relative `sdk.paths` entry for each target and retains
-existing entries plus `$host$` fallback. A **.NET 10+ host** is required for sdk.paths.
+existing entries plus `$host$` fallback. sdk.paths takes effect only through a `dotnet` host that supports it.
 It affects SDK resolution, not application runtime discovery.
 
 Each changed file receives a unique original-byte `global.json.bak-<UTC>-<GUID>` backup,

@@ -40,7 +40,7 @@ The module imports [PerformanceStatistics.psm1](PerformanceStatistics.md). It re
 - **Selectors are bound to the evidence shape.** A renamed evidence field leaves the row empty rather than failing. This is deliberate: the report then shows `-` and the coverage overview shows a dashed gap. The unit tests pin every source path.
 - **Pooled Git states.** Warm calls pool eight different repository states, so their dispersion mixes state cost with run noise. The `Limits` column says so.
 - **Metadata is an upper bound.** `Outside execution` includes dispatch and projection. The metadata save is not measured separately.
-- **Runtime confounding is stated, not removed.** The hosted musl leg runs PowerShell 7.6.10 on .NET 10.0.14, while the others run 7.7.0 on .NET 11.0.0. The note forbids ranking or causal readings instead of trying to correct for it.
+- **Runtime confounding is stated, not removed.** Hosted legs can run different PowerShell or CLR versions. The note names each group and forbids ranking or causal readings instead of trying to correct for it.
 
 Verdict: one catalog entry per measure keeps the extension point small, and gaps stay visible.
 

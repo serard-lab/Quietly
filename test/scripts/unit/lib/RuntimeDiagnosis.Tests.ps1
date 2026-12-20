@@ -107,7 +107,7 @@ Describe 'Get-QuietRuntimeDiagnosis' {
         @{Field='Libc';Value='Musl'}
         @{Field='Libc';Value='gnu'}
         @{Field='Phase';Value='complete'}
-        @{Field='FrameworkMajor';Value=10}
+        @{Field='FrameworkMajor';Value=12}
         @{Field='RuntimeIdentifier';Value=''}
         @{Field='ProcessArchitecture';Value=$null}
     ) {
@@ -213,7 +213,7 @@ Describe 'Get-QuietRuntimeDiagnosis' {
 
     It 'rejects a non-portable target and an unsupported runtime major' {
         {Get-QuietRuntimeDiagnosis -Image $script:image -Observations @() -ExpectedRuntimeIdentifier 'win-x64'}|Should -Throw
-        {Get-QuietRuntimeDiagnosis -Image $script:image -Observations @() -ExpectedRuntimeIdentifier 'linux-x64' -ExpectedRuntimeMajor 9}|Should -Throw
+        {Get-QuietRuntimeDiagnosis -Image $script:image -Observations @() -ExpectedRuntimeIdentifier 'linux-x64' -ExpectedRuntimeMajor 10}|Should -Throw
     }
 }
 

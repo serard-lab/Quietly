@@ -56,7 +56,7 @@ Internal background entry point; use the normal launcher locally.
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$Image,
     [Parameter(Mandatory)][ValidatePattern('\Alinux-(musl-)?(x64|arm64)\z')][string]$ExpectedRuntimeIdentifier,
-    [string[]]$RuntimeRoots=@('/usr/lib/dotnet','/usr/share/dotnet'),[ValidateRange(10,99)][int]$ExpectedRuntimeMajor=11,
+    [string[]]$RuntimeRoots=@('/usr/lib/dotnet','/usr/share/dotnet'),[ValidateRange(11,99)][int]$ExpectedRuntimeMajor=11,
     [string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[string]$RunDirectory,[switch]$Headless,[switch]$Worker)
 if(!$PSCmdlet.ShouldProcess(([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../Invoke-ContainerRuntimeDiagnosis.ps1'))),'Execute automation: Invoke-ContainerRuntimeDiagnosis')){return}
 $ErrorActionPreference='Stop'

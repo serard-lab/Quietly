@@ -30,7 +30,7 @@ BeforeAll {
     function New-TestWorkspaceProjects {
         param([string]$Root)
         New-TestProjectManifest $Root 'Core' 'Quietly' -Quiet "Publishable = `$true; PackageName = 'Quietly'; TestsModule = 'Quietly.Tests'"
-        New-TestProjectManifest $Root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = @{ 'net10.0' = 'out' } })"
+        New-TestProjectManifest $Root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = @{ 'net11.0' = 'out' } })"
         New-TestProjectManifest $Root 'Git' 'Quietly.Git' -Required @('Quietly') -Quiet "Publishable = `$false; TestsModule = 'Quietly.Git.Tests'"
         New-TestProjectManifest $Root 'Git' 'Quietly.Git.Tests' -Required @('Quietly.Git') -Functions @('Invoke-QuietGitTests')
     }
@@ -78,7 +78,7 @@ Describe 'Get-QuietWorkspaceDotNetHost' {
     BeforeEach {
         $script:root = New-TestRoot
         New-TestWorkspaceProjects $script:root
-        [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'global.json'),'{"sdk":{"version":"10.0.100"}}',[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'global.json'),'{"sdk":{"version":"11.0.100"}}',[Text.UTF8Encoding]::new($false))
     }
 
     It 'returns nothing without a global.json pin' {
@@ -92,31 +92,31 @@ Describe 'Get-QuietWorkspaceDotNetHost' {
     }
 
     It 'returns nothing when the pinned SDK has no installation receipt' {
-        $sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','10.0.100')
+        $sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','11.0.100')
         [void][IO.Directory]::CreateDirectory($sdkDirectory)
         [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,'dotnet'),'')
         @(& $projectsModule { param($r) Get-QuietWorkspaceDotNetHost $r } $script:root).Count | Should -Be 0
     }
 
     It 'returns the host when the receipt, runtime and fixture framework match' {
-        $sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','10.0.100')
-        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($sdkDirectory,'shared','Microsoft.NETCore.App','10.0.0'))
+        $sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','11.0.100')
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($sdkDirectory,'shared','Microsoft.NETCore.App','11.0.0'))
         $hostName = if ($IsWindows) { 'dotnet.exe' } else { 'dotnet' }
         [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,$hostName),'')
         $rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-        [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,'frenchexdev-install.json'),(@{SdkVersion='10.0.100';Rid=$rid}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,'frenchexdev-install.json'),(@{SdkVersion='11.0.100';Rid=$rid}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 
         $selected = & $projectsModule { param($r) Get-QuietWorkspaceDotNetHost $r } $script:root
-        $selected.SdkVersion | Should -BeExactly '10.0.100'
-        $selected.FixtureFramework | Should -BeExactly 'net10.0'
+        $selected.SdkVersion | Should -BeExactly '11.0.100'
+        $selected.FixtureFramework | Should -BeExactly 'net11.0'
         [IO.Path]::GetFullPath($selected.Path) | Should -BeExactly ([IO.Path]::GetFullPath([IO.Path]::Combine($sdkDirectory,$hostName)))
     }
 
     It 'returns nothing when the receipt was made for another runtime identifier' {
-        $sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','10.0.100')
-        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($sdkDirectory,'shared','Microsoft.NETCore.App','10.0.0'))
+        $sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','11.0.100')
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($sdkDirectory,'shared','Microsoft.NETCore.App','11.0.0'))
         [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,'dotnet'),'')
-        [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,'frenchexdev-install.json'),(@{SdkVersion='10.0.100';Rid='other-rid'}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($sdkDirectory,'frenchexdev-install.json'),(@{SdkVersion='11.0.100';Rid='other-rid'}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
         @(& $projectsModule { param($r) Get-QuietWorkspaceDotNetHost $r } $script:root).Count | Should -Be 0
     }
 }
@@ -367,30 +367,30 @@ Describe 'Get-QuietWorkspaceBuildProjects' {
             }
             $root
         }
-        $script:csproj = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net10.0;net8.0</TargetFrameworks></PropertyGroup></Project>'
+        $script:csproj = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net11.0;net8.0</TargetFrameworks></PropertyGroup></Project>'
     }
 
     It 'returns each declared output and skips a manifest without private data' {
-        $root = New-TestBuildWorkspace "@{ Project = 'a/A.csproj'; Outputs = @{ 'net10.0' = 'lib/net10.0'; 'net8.0' = 'lib/net8.0' } }" @{ 'a/A.csproj' = $script:csproj }
+        $root = New-TestBuildWorkspace "@{ Project = 'a/A.csproj'; Outputs = @{ 'net11.0' = 'lib/net11.0'; 'net8.0' = 'lib/net8.0' } }" @{ 'a/A.csproj' = $script:csproj }
         $bare = [IO.Path]::Combine($root,'src','Bare','src','Quietly.Bare')
         [void][IO.Directory]::CreateDirectory($bare)
         [IO.File]::WriteAllText([IO.Path]::Combine($bare,'Quietly.Bare.psd1'),"@{ ModuleVersion = '1.0.0' }")
         $outputs = @(& $projectsModule { param($r) Get-QuietWorkspaceBuildProjects $r } $root)
-        $outputs.TargetFramework | Should -Be @('net10.0','net8.0')
-        $outputs[0].Output | Should -BeExactly 'src/Tool/src/Quietly.Tool/lib/net10.0'
+        $outputs.TargetFramework | Should -Be @('net11.0','net8.0')
+        $outputs[0].Output | Should -BeExactly 'src/Tool/src/Quietly.Tool/lib/net11.0'
         $outputs[0].Project | Should -BeExactly 'src/Tool/src/Quietly.Tool/a/A.csproj'
     }
 
     It 'refuses <Name>' -ForEach @(
         @{ Name='a declaration without outputs'; Declarations="@{ Project = 'A.csproj' }"; Expected='WorkspaceBuildDeclarationInvalid*' }
-        @{ Name='a project path that climbs'; Declarations="@{ Project = '../A.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } }"; Expected='WorkspaceBuildProjectPathInvalid*' }
-        @{ Name='a missing project'; Declarations="@{ Project = 'Missing.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } }"; Expected='WorkspaceBuildProjectMissing: Missing.csproj' }
-        @{ Name='a document type declaration'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } }"; Text='<!DOCTYPE x><Project />'; Expected='WorkspaceBuildDtdRejected' }
+        @{ Name='a project path that climbs'; Declarations="@{ Project = '../A.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } }"; Expected='WorkspaceBuildProjectPathInvalid*' }
+        @{ Name='a missing project'; Declarations="@{ Project = 'Missing.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } }"; Expected='WorkspaceBuildProjectMissing: Missing.csproj' }
+        @{ Name='a document type declaration'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } }"; Text='<!DOCTYPE x><Project />'; Expected='WorkspaceBuildDtdRejected' }
         @{ Name='a framework that is not netN.N'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'netstandard2.0' = 'lib/x' } }"; Expected='WorkspaceBuildFrameworkInvalid*' }
         @{ Name='a framework the project does not target'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net9.0' = 'lib/x' } }"; Expected='WorkspaceBuildFrameworkNotDeclared*' }
-        @{ Name='an output outside lib'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net10.0' = 'out' } }"; Expected='WorkspaceBuildOutputPathInvalid*' }
-        @{ Name='one output for two projects'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } },@{ Project = 'B.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } }"; Expected='WorkspaceBuildOutputCollision*' }
-        @{ Name='nested outputs'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } },@{ Project = 'B.csproj'; Outputs = @{ 'net10.0' = 'lib/x/y' } }"; Expected='WorkspaceBuildOutputCollision*' }
+        @{ Name='an output outside lib'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net11.0' = 'out' } }"; Expected='WorkspaceBuildOutputPathInvalid*' }
+        @{ Name='one output for two projects'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } },@{ Project = 'B.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } }"; Expected='WorkspaceBuildOutputCollision*' }
+        @{ Name='nested outputs'; Declarations="@{ Project = 'A.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } },@{ Project = 'B.csproj'; Outputs = @{ 'net11.0' = 'lib/x/y' } }"; Expected='WorkspaceBuildOutputCollision*' }
     ) {
         $text = if ($Text) { $Text } else { $script:csproj }
         $root = New-TestBuildWorkspace $Declarations @{ 'A.csproj' = $text; 'B.csproj' = $script:csproj }
@@ -398,13 +398,13 @@ Describe 'Get-QuietWorkspaceBuildProjects' {
     }
 
     It 'refuses <Name>' -ForEach @(
-        @{ Name='a framework in another case'; Outputs="@{ 'NET10.0' = 'lib/x' }" }
-        @{ Name='an output that climbs out of lib'; Outputs="@{ 'net10.0' = 'lib/../escape' }" }
-        @{ Name='an absolute output'; Outputs="@{ 'net10.0' = 'C:/escape' }" }
+        @{ Name='a framework in another case'; Outputs="@{ 'NET11.0' = 'lib/x' }" }
+        @{ Name='an output that climbs out of lib'; Outputs="@{ 'net11.0' = 'lib/../escape' }" }
+        @{ Name='an absolute output'; Outputs="@{ 'net11.0' = 'C:/escape' }" }
         @{ Name='an empty output table'; Outputs='@{}' }
-        @{ Name='an unexpected key'; Outputs="@{ 'net10.0' = 'lib/x' }; Unexpected = 1" }
-        @{ Name='one output for two frameworks'; Outputs="@{ 'net10.0' = 'lib/same'; 'net8.0' = 'lib/same' }" }
-        @{ Name='nested outputs of one project'; Outputs="@{ 'net10.0' = 'lib/parent'; 'net8.0' = 'lib/parent/child' }" }
+        @{ Name='an unexpected key'; Outputs="@{ 'net11.0' = 'lib/x' }; Unexpected = 1" }
+        @{ Name='one output for two frameworks'; Outputs="@{ 'net11.0' = 'lib/same'; 'net8.0' = 'lib/same' }" }
+        @{ Name='nested outputs of one project'; Outputs="@{ 'net11.0' = 'lib/parent'; 'net8.0' = 'lib/parent/child' }" }
     ) {
         $root = New-TestBuildWorkspace "@{ Project = 'A.csproj'; Outputs = $Outputs }" @{ 'A.csproj' = $script:csproj }
         { & $projectsModule { param($r) Get-QuietWorkspaceBuildProjects $r } $root } | Should -Throw '*WorkspaceBuild*'
@@ -416,7 +416,7 @@ Describe 'Get-QuietWorkspaceBuildProjects' {
     }
 
     It 'refuses a linked project file and a path that leaves the package' {
-        $root = New-TestBuildWorkspace "@{ Project = 'A.csproj'; Outputs = @{ 'net10.0' = 'lib/x' } }" @{ 'A.csproj' = $script:csproj }
+        $root = New-TestBuildWorkspace "@{ Project = 'A.csproj'; Outputs = @{ 'net11.0' = 'lib/x' } }" @{ 'A.csproj' = $script:csproj }
         $linked = @{ 'Get-Item' = { param([string]$LiteralPath)
             if ($LiteralPath.EndsWith('.csproj')) { return [pscustomobject]@{ FullName = $LiteralPath; Attributes = [IO.FileAttributes]::ReparsePoint } }
             Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath } }
@@ -437,12 +437,12 @@ Describe 'Get-QuietWorkspaceDotNetHost fixture declarations' {
     BeforeEach {
         $script:root = New-TestRoot
         New-TestWorkspaceProjects $script:root
-        [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'global.json'),'{"sdk":{"version":"10.0.100"}}',[Text.UTF8Encoding]::new($false))
-        $script:sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','10.0.100')
-        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:sdkDirectory,'shared','Microsoft.NETCore.App','10.0.1'))
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:root,'global.json'),'{"sdk":{"version":"11.0.100"}}',[Text.UTF8Encoding]::new($false))
+        $script:sdkDirectory = [IO.Path]::Combine($script:root,'.dotnet','11.0.100')
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:sdkDirectory,'shared','Microsoft.NETCore.App','11.0.1'))
         foreach ($name in 'dotnet','dotnet.exe') { [IO.File]::WriteAllText([IO.Path]::Combine($script:sdkDirectory,$name),'') }
         $rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-        [IO.File]::WriteAllText([IO.Path]::Combine($script:sdkDirectory,'frenchexdev-install.json'),(@{SdkVersion='10.0.100';Rid=$rid}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:sdkDirectory,'frenchexdev-install.json'),(@{SdkVersion='11.0.100';Rid=$rid}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
     }
 
     It 'names the host dotnet outside Windows' {
@@ -451,7 +451,7 @@ Describe 'Get-QuietWorkspaceDotNetHost fixture declarations' {
     }
 
     It 'rejects a fixture with <Name>' -ForEach @(
-        @{ Name='two output frameworks'; Outputs="@{ 'net10.0' = 'lib/a'; 'net8.0' = 'lib/b' }"; Expected='WorkspaceFixtureFrameworkAmbiguous' }
+        @{ Name='two output frameworks'; Outputs="@{ 'net11.0' = 'lib/a'; 'net8.0' = 'lib/b' }"; Expected='WorkspaceFixtureFrameworkAmbiguous' }
         @{ Name='a framework that is not netN.N'; Outputs="@{ 'netstandard2.0' = 'lib/a' }"; Expected='WorkspaceFixtureFrameworkInvalid' }
     ) {
         New-TestProjectManifest $script:root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = $Outputs })"

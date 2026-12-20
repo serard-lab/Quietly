@@ -1,6 +1,6 @@
 # Second PowerShell-to-C# pass
 
-This pass reviews production code in Core and Git after integrated .NET 10/11 hosting. File size is not a runtime-cost measurement. The changes target repeated scans and event-row transfers, with comparative samples in the companion suite.
+This pass reviews production code in Core and Git after integrated hosting. File size is not a runtime-cost measurement. The changes target repeated scans and event-row transfers, with comparative samples in the companion suite.
 
 ## Moved in this pass
 

@@ -20,7 +20,7 @@ to run anything at all. It is called directly by `Verify-Distribution.ps1` (a th
 wrapper around it) and is the subject under test of the fuzz/mutation-style
 `Quietly.Tests\audit\Package.Tests.ps1` (via
 `Quietly.Tests\audit\Probe-Package.ps1`, confirmed at line 20:
-`& (Join-Path $WorkspaceRoot 'scripts/Test-WorkspacePackage.ps1') -PackageDirectory ... -ExtractionDirectory ...`).
+`& ([IO.Path]::Combine($WorkspaceRoot,'scripts/Test-WorkspacePackage.ps1')) -PackageDirectory ... -ExtractionDirectory ...`).
 
 ## Usage
 
@@ -38,7 +38,7 @@ wrapper around it) and is the subject under test of the fuzz/mutation-style
 - `PackageDirectory` (string, mandatory) — directory holding the trusted-source archives and
   manifests. The doc comment explicitly warns: "Hashes alone do not authenticate their author."
 - `ExtractionDirectory` (string, mandatory) — new destination this run will create and own; the script
-  refuses to run if it already exists (line 95).
+  refuses to run if it already exists (line 75).
 - `TestImport` (switch, optional) — explicitly executes the verified Core and Git modules (via
   `Import-Module`) after every archive passes verification. Without it, nothing is imported or run.
 - `MaxFiles` (int, optional, range 1-100000, default `10000`) — maximum file count across the whole
@@ -56,24 +56,24 @@ Example:
 
 ## Dependencies
 
-- Dot-sources `WorkspaceProjects.ps1` (line 96) for `Get-QuietWorkspaceProjects`, used to compute the
+- Imports `WorkspaceProjects.psm1` (line 76) for `Get-QuietWorkspaceProjects`, used to compute the
   expected module-name catalogue.
 - No external process is shelled out to; uses only `System.IO.Compression.ZipFile`,
   `System.IO.FileStream`, and `System.Security.Cryptography.IncrementalHash`.
-- `-TestImport` temporarily prepends `ExtractionDirectory` to `$env:PSModulePath` (line 171) and calls
+- `-TestImport` temporarily prepends `ExtractionDirectory` to `$env:PSModulePath` (line 156) and calls
   `Import-Module` on every non-test project's `.psd1`/`.psm1` from the *just-verified, just-extracted*
   copy — i.e. it does execute PowerShell module code from the package when explicitly asked to.
 - Filesystem assumption: the number of `*.manifest.json` and `*.zip` files in `PackageDirectory` must
   exactly equal the number of projects `Get-QuietWorkspaceProjects` discovers in the *current, live*
-  workspace (line 101) — the verifier's catalogue of "expected modules" comes from the live source
+  workspace (line 81) — the verifier's catalogue of "expected modules" comes from the live source
   tree next to the script, not from anything inside the package set itself.
 
 ## Side effects
 
-- Phase one (lines 106-144): purely read-only validation and hashing of every ZIP member — no
-  extraction yet, as the inline comment at line 105 states.
-- Phase two (lines 146-166): creates `ExtractionDirectory` via an atomically-renamed temp directory
-  (lines 147-149, with POSIX permission bits set via `UnixFileMode` on non-Windows), then copies only
+- Phase one (lines 86-125): purely read-only validation and hashing of every ZIP member — no
+  extraction yet, as the inline comment at line 85 states.
+- Phase two (lines 127-151): creates `ExtractionDirectory` via an atomically-renamed temp directory
+  (lines 131-133, with POSIX permission bits set via `UnixFileMode` on non-Windows), then copies only
   the already-validated entries into it, re-hashing each file during the copy to catch a
   "replacement race" (a file changed on disk between phase one and phase two) — this is a genuine
   TOCTOU mitigation, not decorative.
@@ -87,10 +87,10 @@ Example:
 ## Findings
 
 - No bugs found in the core ZIP-bomb and path-traversal defenses after close reading:
-  `Assert-PackageRelativePath` (lines 30-42) rejects backslashes, drive letters, leading `/`, NUL
+  `Assert-PackageRelativePath` (lines 31-45) rejects backslashes, drive letters, leading `/`, NUL
   bytes, `.`/`..` segments, trailing dot/space (Windows short-name tricks), reserved device names
   (`CON`, `PRN`, `NUL`, `COM1-9`, `LPT1-9`), and control/`<>"|?*` characters — a thorough allowlist-style
-  check, not a naive blacklist. `Assert-PackageDirectoryBounds` (lines 43-69) manually parses the ZIP
+  check, not a naive blacklist. `Assert-PackageDirectoryBounds` (lines 46-74) manually parses the ZIP
   End-Of-Central-Directory record to bound entry count/size *before* `ZipArchive` ever materializes
   entries, specifically to avoid `ZipFile.OpenRead` itself being a zip-bomb vector — a genuinely careful
   design.
@@ -99,7 +99,7 @@ Example:
   enforcing the *declared* size strictly during the read loop (throwing `ArchiveActualSizeLimit` the
   moment actual bytes exceed the declared count), which defeats a manifest that under-declares a file's
   true size to sneak past per-file quotas.
-- DESIGN: the "expected module set" is derived from the live workspace next to the script (line 97-98),
+- DESIGN: the "expected module set" is derived from the live workspace next to the script (lines 76-77),
   not from any signed/pinned list embedded in the package set itself. This means if someone runs this
   verifier against a package built from a different (older/newer) commit than the checkout it's run
   from, a legitimately-structured older package could be rejected as "PackageSetIncompleteOrUnexpected"
@@ -107,7 +107,7 @@ Example:
   source worth being aware of operationally; the verifier's notion of "expected" is coupled to whatever
   checkout happens to be sitting next to it when it runs.
 - CONVENTION: uses `.ReadAsync(...).GetAwaiter().GetResult()` and `.WriteAsync(...).GetAwaiter().GetResult()`
-  consistently throughout (lines 59, 85, 89, 90) — this script actually follows the async-even-in-sync
+  consistently throughout (lines 64, 182, 186) — this script actually follows the async-even-in-sync
   convention well, unlike several of its siblings in this review batch.
 - Testability: well covered — `Quietly.Tests\audit\Package.Tests.ps1` /
   `Probe-Package.ps1` drive this exact script through synthetic fixtures covering `foreign` (module
@@ -154,7 +154,7 @@ Example:
 - No other security concerns beyond the above: the comment "Hashes alone do not authenticate their
   author" (doc comment, `PackageDirectory`) correctly sets expectations that this script verifies
   integrity, not provenance/signing — consistent with the `Authenticated=$false` field always present
-  in its return object (line 178).
+  in its return object (line 163).
 
 ## Verdict
 

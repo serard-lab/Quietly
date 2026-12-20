@@ -471,7 +471,7 @@ Describe 'Test-QuietGalleryPackageSet' {
         }
 
         It 'checks every declared build output against its receipt' {
-            $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{net10='lib'}})
+            $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{'net11.0'='lib'}})
             $script:entries['lib/build-manifest.json']=($script:receipt|ConvertTo-Json -Depth 5).PadRight(1MB)
             Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)|Should -Not -BeNullOrEmpty
             $script:receipt.Binaries[0].SHA256='0'*64
@@ -488,7 +488,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='with an escaping binary path';Error='GalleryBusinessBinaryPathInvalid';Edit={$script:receipt.Binaries[0].Path='../x.dll';$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
             @{Case='whose binary size differs';Error='GalleryBusinessBinaryMissing';Edit={$script:receipt.Binaries[0].Bytes=1;$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
         ) {
-            $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{net10='lib'}})
+            $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{'net11.0'='lib'}})
             & $Edit
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)}|Should -Throw -ExpectedMessage $Error
         }

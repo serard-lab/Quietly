@@ -7,8 +7,8 @@ BeforeAll {
     $null=Import-QuietTestLibrary -Name New-CorePerformanceReport
     $scripts=Get-QuietTestScriptsRoot
     $revision='d'*40
-    # Explicitly synthetic: the runtimes mirror the hosted matrix (musl on 7.6.10/.NET 10.0.14, others on 7.7.0/.NET 11.0.0).
-    $targets=@(@('linux-musl-x64','7.6.10','InProcess','10.0.14'),@('linux-x64','7.7.0','InProcess','11.0.0'),@('win-x64','7.7.0','Process','11.0.0'))
+    # Explicitly synthetic: two runtime groups (musl on 7.7.1/.NET 11.0.1, the others on 7.7.0/.NET 11.0.0), so the runtime note names both.
+    $targets=@(@('linux-musl-x64','7.7.1','InProcess','11.0.1'),@('linux-x64','7.7.0','InProcess','11.0.0'),@('win-x64','7.7.0','Process','11.0.0'))
     $newBundle={param([string]$Root,[scriptblock]$Edit={param($Index,$Summary,$Lines)})
         $random=[Random]::new(7)
         $n={param([double]$Base,[double]$Spread)[Math]::Round($Base+$random.NextDouble()*$Spread,3)}
@@ -216,7 +216,7 @@ Describe 'Invoke-QuietScriptNewCorePerformanceReport' {
 
     It 'refuses an operating-system ranking and a causal reading across different runtimes' {
         $data.RuntimeNote|Should -BeLike 'Environments use different runtimes: *'
-        $data.RuntimeNote|Should -Match 'PowerShell 7\.6\.10 on 10\.0\.14 \(linux-musl-x64\)'
+        $data.RuntimeNote|Should -Match 'PowerShell 7\.7\.1 on 11\.0\.1 \(linux-musl-x64\)'
         $data.RuntimeNote|Should -Match 'PowerShell 7\.7\.0 on 11\.0\.0 \(linux-x64, win-x64\)'
         $data.RuntimeNote|Should -Match 'not causal'
         $md.Contains($data.RuntimeNote)|Should -BeTrue
@@ -267,7 +267,7 @@ Describe 'Invoke-QuietScriptNewCorePerformanceReport' {
         $output=[IO.Path]::Combine($badRoot,'out')
         {& $render $badBundle $output}|Should -Throw 'PerformanceReportEvidenceIncomplete'
         $badData=Get-Content ([IO.Path]::Combine($output,'PERFORMANCES_RESULTS.json')) -Raw -Encoding utf8|ConvertFrom-Json
-        @($badData.EvidenceGaps)|Should -Contain 'Workload values that are not finite numbers: 1 in linux-musl-x64 / 7.6.10 / InProcess'
+        @($badData.EvidenceGaps)|Should -Contain 'Workload values that are not finite numbers: 1 in linux-musl-x64 / 7.7.1 / InProcess'
         (& $readText ([IO.Path]::Combine($output,'PERFORMANCES_RESULTS.md')))|Should -Match 'INCOMPLETE or FAILED'
     }
 
@@ -284,12 +284,12 @@ Describe 'Invoke-QuietScriptNewCorePerformanceReport' {
 
     # A deliberate wording or layout change updates these digests after reviewing the rendered report.
     It 'renders exactly the reviewed <Name>' -ForEach @(
-        @{Name='complete Markdown';File={$result.Markdown};Digest='1E9AEC681C71A56B219EA00E2740288432211B6BF008FBBB9FEA82A012499D3B'}
-        @{Name='complete JSON';File={$result.Json};Digest='75D7A830E07F9604398B0DC3D90BEBDF3111117C32E1DCC6B9385426474A166D'}
-        @{Name='Git-only Markdown';File={$gitGolden.Markdown};Digest='C98F4751FE72D14971A5FC5D3699DBB70F153192D05C8C4B6831A00E43FD1293'}
-        @{Name='Git-only JSON';File={$gitGolden.Json};Digest='4CD20895BA7A47FF337DC6AE820B624F380A01B8FE02265F51D39BE55D8C0277'}
-        @{Name='incomplete Markdown';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.md')};Digest='926AA7784CED9F75AFF142616D4D9BA6F5014D255DD95B64E1D6E120A62D110F'}
-        @{Name='incomplete JSON';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.json')};Digest='4CE308574C074D4B90BA5CA01CFAE977B5F0B0EB3714A288448394819A357F0C'}
+        @{Name='complete Markdown';File={$result.Markdown};Digest='69068E60C47BF0913B1BABFF2E23BE8AFB9F0AF827A347E0C7F3C0F82358B43D'}
+        @{Name='complete JSON';File={$result.Json};Digest='F41261EF635FF4AF60C52F78814529535711D7533AEDF56FE608E7B937E27765'}
+        @{Name='Git-only Markdown';File={$gitGolden.Markdown};Digest='9F7316A787B65F014F77087CAC8F8608D23339B772A8112B4484E336A9B453FA'}
+        @{Name='Git-only JSON';File={$gitGolden.Json};Digest='4F7448A5A8537A8F25B4DEE524FD528CE386205532F18393089D132002398D12'}
+        @{Name='incomplete Markdown';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.md')};Digest='A66AA1D74CFCABF56F176A89CFB27BC18810D2BC13AD06AF4F8A9F822F72B8BA'}
+        @{Name='incomplete JSON';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.json')};Digest='7C4808D34B8A1BE43C6FD3B7BF826A6DF73C414F0AFBCA3E6D446E1AF3DBF009'}
     ) {
         $gapsError|Should -BeExactly 'PerformanceReportEvidenceIncomplete'
         & $fingerprint (& $File)|Should -BeExactly $Digest

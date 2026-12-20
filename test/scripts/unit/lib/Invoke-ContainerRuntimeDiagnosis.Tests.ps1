@@ -46,7 +46,7 @@ BeforeAll {
 
     function Invoke-DiagnosisWorker {
         param([hashtable]$Request = @{}, [string]$Rid = 'linux-x64')
-        $values = @{ Image = 'local/image:tag'; ExpectedRuntimeIdentifier = $Rid; RuntimeRoots = @('/usr/lib/dotnet', '/usr/share/dotnet'); ExpectedRuntimeMajor = 10 }
+        $values = @{ Image = 'local/image:tag'; ExpectedRuntimeIdentifier = $Rid; RuntimeRoots = @('/usr/lib/dotnet', '/usr/share/dotnet'); ExpectedRuntimeMajor = 11 }
         foreach ($key in $Request.Keys) { $values[$key] = $Request[$key] }
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($run, 'request.json')) -Text ($values | ConvertTo-Json)
         Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'local/image:tag' -ExpectedRuntimeIdentifier $Rid -WorkspaceRoot $workspace -RunDirectory $run -Worker -Confirm:$false
@@ -99,11 +99,11 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             { Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier $Rid -Confirm:$false } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptInvokeContainerRuntimeDiagnosis'
         }
 
-        It 'rejects the CLR major <Major>' -ForEach @(@{ Major = 9 }, @{ Major = 100 }) {
+        It 'rejects the CLR major <Major>' -ForEach @(@{ Major = 10 }, @{ Major = 100 }) {
             { Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -ExpectedRuntimeMajor $Major -Confirm:$false } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptInvokeContainerRuntimeDiagnosis'
         }
 
-        It 'accepts the CLR major <Major> at the edge of the range' -ForEach @(@{ Major = 10 }, @{ Major = 99 }) {
+        It 'accepts the CLR major <Major> at the edge of the range' -ForEach @(@{ Major = 11 }, @{ Major = 99 }) {
             $null = @(Invoke-QuietScriptInvokeContainerRuntimeDiagnosis -Image 'x' -ExpectedRuntimeIdentifier linux-x64 -ExpectedRuntimeMajor $Major -WorkspaceRoot $workspace -RunDirectory $run -Headless -Confirm:$false)
             (Read-DiagnosisJson ([IO.Path]::Combine($run, 'request.json'))).ExpectedRuntimeMajor | Should -Be $Major
         }

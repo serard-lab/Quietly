@@ -35,8 +35,8 @@ facets: dependencies, security
 
 | Package | Version | Referenced by | How |
 | --- | --- | --- | --- |
-| `System.Management.Automation` | `7.6.9` | `Core/engine`, `Git/engine` | compile-only: `PrivateAssets="all" ExcludeAssets="runtime"`; the host supplies it |
-| `System.Management.Automation` | `7.6.9` | `Core.Tests/engine-tests` | loaded normally; the tests run against it |
+| `System.Management.Automation` | `7.7.1` | `Core/engine`, `Git/engine` | compile-only: `PrivateAssets="all" ExcludeAssets="runtime"`; the host supplies it |
+| `System.Management.Automation` | `7.7.1` | `Core.Tests/engine-tests` | loaded normally; the tests run against it |
 | `Spectre.Console` | `0.57.2` | `Core/engine` only | copied to the module output; renders the `-UI` and `-MaxLines` live frame (`QuietUiRenderer`) |
 
 ```xml
