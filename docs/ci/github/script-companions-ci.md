@@ -1,6 +1,6 @@
 # companions-ci.yml
 
-<!-- workflow-source-sha256: 5560B392B003CF93395027FB9A692B9E906F0E0F474D1A4C3923183E71E01786 -->
+<!-- workflow-source-sha256: E0C5251A53B4C95D5C700FF6BDBC96E28EEA6CCF6CFE93A3A0ECB33515253DAB -->
 
 ## Purpose
 
@@ -48,6 +48,8 @@ When the plan selects products, ReadyToRun or image cache renewal, the `images` 
 When the plan selects a compiled consumer (`run_shared_build`), on a pull request, a push to develop or a manual run alike, the `build` job calls [shared-build.yml](script-shared-build.md) once. It compiles the Release solution on Windows x64, or restores it from the content-addressed cache, and uploads one verified archive for the run. Product and benchmark plans request the six ReadyToRun RIDs (`products`); benchmarks also request the six IL apphost publications (`baseline`). A pull request reads the caches of its own scope and of develop, so the first run of a pull request whose compile inputs match develop compiles nothing. The job passes the immutable artifact ID to product, smoke, tooling and companion campaign consumers, mutation included; a consumer selected for compiled outputs runs only when the artifact exists. Plans containing only source checks skip the build job.
 
 The PR planner publishes plan.json and impact.md with the affected project paths and test scopes. Test runners still qualify the planned suites, host modes and native RIDs. Standalone calls of the reusable workflows retain their own build/cache path. With the shared build, the Git-absent Core copy and the Alpine script tests install and verify it instead of compiling; a mutation campaign compiles only its mutants, in their isolated source copies.
+
+The `ci-status` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

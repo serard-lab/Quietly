@@ -149,6 +149,39 @@ Describe 'Scripts and expressions' {
     }
 }
 
+Describe 'Pinned PowerShell host' {
+    BeforeAll {
+        # A step that prepares the pinned host. The host script alone declares an older version, the runner's own.
+        $prepares={param($Step)([string]$Step['uses']) -cin './.github/actions/setup-powershell','./.github/actions/bootstrap' -or ([string]$Step['run']) -match 'Initialize-PowerShellHost\.ps1'}
+        # A PowerShell step that runs or imports a script, a module or a manifest of the repository.
+        $runs={param($Step)
+            $text=[string]$Step['run']
+            (([string]$Step['shell']) -ceq 'pwsh' -or $text -match '\bpwsh\b') -and $text -match 'scripts/|\.ps1\b|\.psm1\b|\.psd1\b|Import-Module'
+        }
+        # The local actions that run such a step before preparing a host of their own.
+        $early=@(foreach($action in $actions){
+            foreach($step in @($action.Document['runs']['steps'])){
+                if(& $prepares $step){break}
+                if(& $runs $step){'./.github/actions/'+$action.Name;break}
+            }
+        })
+    }
+
+    It 'runs no repository PowerShell in a job before the pinned host' {
+        # The runner's pwsh is older than the PowerShell 7.7 that the scripts require, and #requires refuses them.
+        $early|Should -Contain './.github/actions/result-cache-use'
+        $found=@(foreach($entry in $jobs){
+            $index=0
+            foreach($step in @($entry.Job['steps'])){
+                $index++
+                if(& $prepares $step){break}
+                if((& $runs $step) -or ([string]$step['uses']) -cin $early){'{0} step {1}' -f $entry.Owner,$index}
+            }
+        })
+        $found -join ', '|Should -BeNullOrEmpty
+    }
+}
+
 Describe 'PowerShell host archive cache' {
     BeforeAll {
         $setup=(@($actions|Where-Object Name -CEQ 'setup-powershell')[0]).Document['runs']['steps']
@@ -185,7 +218,8 @@ Describe 'PowerShell host archive cache' {
             if($prepares -and $uses -cnotcontains './.github/actions/setup-powershell'){$direct+=$entry.Owner}
         }
         ($named|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'ci.yml/windows,publish-psgallery.yml/package,publish-psgallery.yml/publish'
-        ($direct|Sort-Object -CaseSensitive) -join ','|Should -BeExactly (($named|Sort-Object -CaseSensitive) -join ',')
+        # The cache cleanup prepares its host without any cache: one it saved would land in the scope it has just emptied.
+        ($direct|Sort-Object -CaseSensitive) -join ','|Should -BeExactly ((@($named)+'pr-cache-cleanup.yml/cleanup'|Sort-Object -CaseSensitive) -join ',')
     }
 }
 
@@ -264,12 +298,15 @@ Describe 'pr-cache-cleanup.yml' {
 
     It 'deletes the caches of the closed pull request and saves none of its own' {
         $steps=@($job['steps'])
-        $steps.Count|Should -Be 2
-        @($steps|Where-Object {([string]$_['uses']) -match 'cache|setup-powershell'}).Count|Should -Be 0 -Because 'a cache saved here lands in the scope the job has just emptied'
-        $steps[1]['run']|Should -BeExactly './scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -Apply -Confirm:$false'
-        $steps[1]['env']['PULL_REQUEST']|Should -BeExactly '${{ github.event.pull_request.number }}'
-        $steps[1]['env']['GH_TOKEN']|Should -BeExactly '${{ github.token }}'
-        (@($steps[1]['env'].Keys)|Sort-Object) -join ','|Should -BeExactly 'GH_TOKEN,PULL_REQUEST'
+        $steps.Count|Should -Be 3
+        @($steps|Where-Object {([string]$_['uses']) -match 'cache|setup-powershell|bootstrap'}).Count|Should -Be 0 -Because 'a cache saved here lands in the scope the job has just emptied'
+        # The runner's pwsh is older than the PowerShell 7.7 that the script requires: the host comes first, uncached.
+        [string]$steps[1]['run']|Should -Match '\A\$hostInfo=\./scripts/Initialize-PowerShellHost\.ps1 -Channel stable '
+        [string]$steps[1]['run']|Should -Match '\$env:GITHUB_PATH'
+        $steps[2]['run']|Should -BeExactly './scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -Apply -Confirm:$false'
+        $steps[2]['env']['PULL_REQUEST']|Should -BeExactly '${{ github.event.pull_request.number }}'
+        $steps[2]['env']['GH_TOKEN']|Should -BeExactly '${{ github.token }}'
+        (@($steps[2]['env'].Keys)|Sort-Object) -join ','|Should -BeExactly 'GH_TOKEN,PULL_REQUEST'
     }
 }
 
@@ -289,12 +326,13 @@ Describe 'Job bootstrap' {
         }
     }
 
-    It 'selects the container runtime first, then restores the resources and prepares the stable host' {
+    It 'prepares the stable host first, then selects the container runtime and restores the resources' {
+        # The runner's pwsh is older than the PowerShell 7.7 that the container runtime script requires.
         $bootstrap.Count|Should -Be 3
-        [string]$bootstrap[0]['run']|Should -BeExactly $command
-        [string]$bootstrap[0]['shell']|Should -BeExactly 'pwsh'
-        [string]$bootstrap[1]['uses']|Should -BeExactly './.github/actions/cache-resources'
-        [string]$bootstrap[2]['uses']|Should -BeExactly './.github/actions/setup-powershell'
+        [string]$bootstrap[0]['uses']|Should -BeExactly './.github/actions/setup-powershell'
+        [string]$bootstrap[1]['run']|Should -BeExactly $command
+        [string]$bootstrap[1]['shell']|Should -BeExactly 'pwsh'
+        [string]$bootstrap[2]['uses']|Should -BeExactly './.github/actions/cache-resources'
         foreach($step in $bootstrap){
             $step.ContainsKey('if')|Should -BeFalse
             $step.ContainsKey('with')|Should -BeFalse -Because 'a job that prepares its own host channel does not use the bootstrap'
@@ -304,7 +342,7 @@ Describe 'Job bootstrap' {
 
     It 'is used by exactly the jobs that need its three steps' {
         $users=@($jobs|Where-Object {(& $parts $_.Job).Bootstrap}|ForEach-Object Owner|Sort-Object -CaseSensitive)
-        $users -join ','|Should -BeExactly 'ci.yml/core-independence,ci.yml/linux-result,ci.yml/validate,quietcli2-readytorun.yml/readytorun,quietcli2-readytorun.yml/readytorun-linux,tooling-ci.yml/script-mutation,tooling-ci.yml/script-tests,workspace-component-ci.yml/component,workspace-component-ci.yml/validate'
+        $users -join ','|Should -BeExactly 'ci.yml/core-independence,ci.yml/linux-matrix,ci.yml/linux-result,ci.yml/validate,quietcli2-readytorun.yml/readytorun,quietcli2-readytorun.yml/readytorun-linux,tooling-ci.yml/script-mutation,tooling-ci.yml/script-tests,workspace-component-ci.yml/component,workspace-component-ci.yml/validate'
     }
 
     It 'replaces its three steps in a job, once, before the first script of that job' {

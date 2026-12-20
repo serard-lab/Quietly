@@ -25,7 +25,7 @@ The optional campaign input runs the requested companion mutation, PowerShell pr
 
 A `performance` campaign times the companion test pass after the build and emits `component-performance.json`. Selected campaigns publish measurement tables in `report.md` and standalone `report.html` alongside the JSON evidence. When both mutation and profiling run, the report includes both measurements. The renderer keeps the campaign outcome visible in the job summary, including on failure. [Export-CampaignReport](../../scripts/Export-CampaignReport.md)
 
-Before build-cache restoration and execution, the `bootstrap` action runs Initialize-CiEnvironment, which selects the checkout's GitHub Docker preset, restores the resource archives and prepares the stable host; Initialize-Workspace then restores checksum-pinned runtime resources. A cold cache therefore has the same dependency prerequisites as a product job.
+Before build-cache restoration and execution, the `bootstrap` action prepares the stable host, runs Initialize-CiEnvironment, which selects the checkout's GitHub Docker preset, and restores the resource archives; Initialize-Workspace then restores checksum-pinned runtime resources. A cold cache therefore has the same dependency prerequisites as a product job.
 
 Uses profile validation, source-bound build preparation, explicit selected qualification/smoke entry points and private artifacts. The PR planner publishes plan.json and impact.md; build_projects_json passes affected CSharp paths to Build-Workspace. GitHub may prepare pinned SDK/PowerShell resources and verified image caches. No module publication or repository setting change is performed here.
 

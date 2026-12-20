@@ -1,6 +1,6 @@
 # sync-credits-check.yml
 
-<!-- workflow-source-sha256: 978AAA47661725983AF21C85F10850A1CFBA44F8DC79D989A45C8923033D3CC6 -->
+<!-- workflow-source-sha256: 7AF5DC248EB090BD282157D32CF337D79680C31BBF39317BCCF3F5AF127C04D7 -->
 
 ## Purpose
 
@@ -34,6 +34,8 @@ flowchart TD
 ## Scripts and effects
 
 The check job calls Sync-Credits and Sync-DocsCredits without Apply, using contents:read and no persisted checkout credentials.
+
+The `check` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

@@ -1,6 +1,6 @@
 # sync-credits-apply.yml
 
-<!-- workflow-source-sha256: A48C02A9200CCC53230E111F0FA03DF57B9E8E965932779ECBF543251A64C869 -->
+<!-- workflow-source-sha256: 95A93B676E8EAA1778FF19934F03A1973EF9EC1B9614FD33D0DFD93BE9E272C3 -->
 
 ## Purpose
 
@@ -36,6 +36,8 @@ flowchart TD
 `Sync-Credits -Apply` writes CREDITS.md. `Sync-DocsCredits -Apply` updates credits blocks in docs and root READMEs. The final bot step stages these paths, commits if changed and pushes to the dispatched branch using contents:write and persisted credentials.
 
 The push names its branch through `GITHUB_REF`, read from the environment by the shell. No workflow expression is pasted into the script text.
+
+The `apply` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

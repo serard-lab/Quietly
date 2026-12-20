@@ -85,6 +85,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Initialize deterministic GitHub environment
         shell: pwsh
         run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
@@ -132,14 +134,15 @@ jobs:
       - uses: ./.github/actions/cache-resources
         with:
           host-channel: stable
-      - name: Verify the qualified workspace and external resources
-        shell: pwsh
-        run: ./scripts/Initialize-Workspace.ps1 -Restore
+      # Before the first repository script: the runner's pwsh is older than the PowerShell 7.7 that the scripts require.
       - name: Select the checksum-pinned stable PowerShell host
         shell: pwsh
         run: |
           $selected=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-package-host')
           [void][IO.File]::AppendAllTextAsync($env:GITHUB_PATH,($selected.Directory+"`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+      - name: Verify the qualified workspace and external resources
+        shell: pwsh
+        run: ./scripts/Initialize-Workspace.ps1 -Restore
       - uses: ./.github/actions/load-ci-build
         with:
           artifact: ${{ needs.build.outputs.artifact }}
@@ -231,6 +234,7 @@ jobs:
       - uses: ./.github/actions/cache-resources
         with:
           host-channel: stable
+      # Before the first repository script: the runner's pwsh is older than the PowerShell 7.7 that the scripts require.
       - name: Select the checksum-pinned stable PowerShell host
         shell: pwsh
         run: |

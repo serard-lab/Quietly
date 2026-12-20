@@ -1,6 +1,6 @@
 # release-tags.yml
 
-<!-- workflow-source-sha256: 74C526234D03DAF19D77B29E884F1F3BC41DC4E4D3A2B26863AF11B282CBE2A6 -->
+<!-- workflow-source-sha256: EF4937B68DF48E5CD38F7D23B23DA384C12ED7159B933A8068963BF7FA7BE57C -->
 
 ## Purpose
 
@@ -55,6 +55,8 @@ Operator-created annotations declare one batch and exact commit. Every tag run v
 After the entire called Gallery workflow succeeds, github-release runs only for the batch leader. It downloads the exact package and publication-receipt artifact names exported by that workflow, retaining the publishing attempt's identity on a GitHub-only retry. Publish-QuietGitHubRelease checks all local packages and successful Gallery receipts, original repository/push/tag/SHA context and each remote tag's peeled commit. Drafts receive the unchanged nupkg, package-set.json and publication.json; uploaded sizes/SHA-256 are checked before publishing. Preview versions become prereleases and make_latest=false preserves the global latest pointer. Only this separate job requests contents:write with github.token; the called reusable workflow, packaging and Gallery jobs keep contents read-only. The Gallery key is unavailable here. Manual artifact workflows never invoke this tag-only path.
 
 Existing drafts/releases are refused without deletion or replacement. Interrupted uploads leave a draft for deliberate recovery. Partial batch GitHub success has no rollback; Gallery publication is already complete. Inspect remote state before retrying only this job, without repeating Gallery publication. Offline lifecycle/property/malformed-response/mutation fixtures do not establish actual hosted transport or artifact extraction.
+
+The `plan` and `github-release` jobs prepare the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

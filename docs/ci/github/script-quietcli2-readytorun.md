@@ -1,6 +1,6 @@
 # quietcli2-readytorun.yml
 
-<!-- workflow-source-sha256: 175C135B525966DCE979165D2050BC8154A076F507FCEB3FA1C6E3F9A2D2D9AE -->
+<!-- workflow-source-sha256: 3070B20EA48DBF769091364B7C8F21C8ED40AB9859CDA7561C3A307A67A07BC5 -->
 
 ## Purpose
 
@@ -58,7 +58,7 @@ flowchart TD
 
 ## Scripts and effects
 
-Both checkout paths run `Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker`, as the first step of the `bootstrap` action that also restores the resource archives and prepares the stable host.
+Both checkout paths run `Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker` through the `bootstrap` action, which prepares the stable host first, then selects the container runtime and restores the resource archives.
 The `linux-matrix` job writes the four native targets with `Select-GitHubCiMatrix.ps1 -TargetsOnly`; the image call receives
 them as `matrix_json` and the Linux report job fans out over the same output.
 Workspace initialization validates manifests and restores pinned external resources without an
@@ -70,6 +70,8 @@ dependency is added. See [environment resolution](../environment.md).
 Both preparation paths can reuse resource archives through the shared cache action. Initialization extracts and verifies the pinned files even when the archive cache hits.
 
 Windows runs the comparison directly. Linux rows use native Ubuntu CPU runners and the prepared Docker image. The Linux worker stages the IL baseline at its grouped checkout-relative location. Each candidate is built in a fresh RUNNER_TEMP directory and offers ReadyToRun for .NET 10 and .NET 11 on the selected RID. Report uploads run after the comparison is attempted, so partial reports can be retained. A strict PR run still requires a complete A/B report. Job failures also export bounded redacted diagnostics for 14 days.
+
+The `linux-matrix` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

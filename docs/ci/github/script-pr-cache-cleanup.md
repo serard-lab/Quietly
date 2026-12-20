@@ -1,6 +1,6 @@
 # pr-cache-cleanup.yml
 
-<!-- workflow-source-sha256: 5F80FDFA1B0C25DB22E7AB94C38FF2CE79FEC75253B08055BA109C89F188BEFB -->
+<!-- workflow-source-sha256: 8CD291D1082DBF4405FA35A3EDD2A4405F039EB285BF230612116CFD0C150A2C -->
 
 ## Purpose
 
@@ -27,7 +27,7 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| cleanup | runner ubuntu-26.04 |  | <code>github.event.pull&#95;request.head.repo.full&#95;name == github.repository</code> | [`./scripts/Remove-PullRequestCaches.ps1`](../../scripts/Remove-PullRequestCaches.md) |
+| cleanup | runner ubuntu-26.04 |  | <code>github.event.pull&#95;request.head.repo.full&#95;name == github.repository</code> | [`./scripts/Initialize-PowerShellHost.ps1`](../../scripts/Initialize-PowerShellHost.md), [`./scripts/Remove-PullRequestCaches.ps1`](../../scripts/Remove-PullRequestCaches.md) |
 
 <!-- workflow-generated:end -->
 
@@ -36,6 +36,8 @@ flowchart TD
 The `cleanup` job checks out the base branch, not the pull request, so the script that deletes is never one the pull request proposed. It then runs `Remove-PullRequestCaches.ps1 -Apply -Confirm:$false` for the closed pull request. The job holds `contents: read` and `actions: write`; the GitHub CLI reads the run token from `GH_TOKEN`.
 
 The job is skipped for a pull request from a fork: its token is read-only and cannot delete a cache. The job has no cache step of its own, because a cache it saved would land in the scope it has just emptied.
+
+Right after checkout, the `cleanup` job prepares the pinned stable PowerShell host with `Initialize-PowerShellHost.ps1`, before any other repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require. It does not use `./.github/actions/setup-powershell`, whose host archive cache it would save in the scope it has just emptied, so it downloads the checksum-pinned archive each time.
 
 ## Validation and limits
 

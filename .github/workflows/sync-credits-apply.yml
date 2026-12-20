@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Regenerate CREDITS.md from every module's LICENSE_CREDITS.md
         shell: pwsh
         run: ./scripts/Sync-Credits.ps1 -Apply

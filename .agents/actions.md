@@ -11,7 +11,7 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 
 | Action | Does | Never |
 | --- | --- | --- |
-| `bootstrap` | selects the GitHub container runtime, then runs `cache-resources` and `setup-powershell` | takes an input: a job that prepares its own host channel spells its steps out |
+| `bootstrap` | runs `setup-powershell`, then selects the GitHub container runtime and runs `cache-resources` | takes an input: a job that prepares its own host channel spells its steps out |
 | `setup-powershell` | restores the stable host archive on every OS, then prepares the exact native host | changes a profile or the machine installation |
 | `cache-resources` | reuses downloaded archives; the host archive only for a job that passes `host-channel` | replaces the hash check of each consumer |
 | `cache-test-tools` | reuses the pinned Pester, PSScriptAnalyzer and PSMutant archives | skips the SHA-256 check before extraction |
@@ -24,6 +24,7 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 
 ## Rules
 
+- A runner job prepares the pinned host before its first repository PowerShell, which the runner's older pwsh refuses: `setup-powershell` or `bootstrap` after checkout, or its own `Initialize-PowerShellHost.ps1` step. `WorkflowHygiene.Tests.ps1` checks it.
 - A cache is an accelerator, never a trust boundary. The consumer verifies the payload again after a restore.
 - Every cache key and artifact name starts with `serard-lab-quietcli-`: see [workflows](workflows.md).
 - Pin every remote action by commit SHA, with the release in a trailing comment: see [security](security.md).

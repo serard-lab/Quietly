@@ -1,6 +1,6 @@
 # scripts-docs-apply.yml
 
-<!-- workflow-source-sha256: 58B55E3D39794F3A5EF26D1A749B1A3BA5C5D52A29C39FE3AA11FA0FDC743140 -->
+<!-- workflow-source-sha256: 4776CDB4FC086F91BD390A3CBC5ACD71D8236A32D0C5E46DA700965F3CE5C09C -->
 
 ## Purpose
 
@@ -36,6 +36,8 @@ flowchart TD
 `Sync-ScriptsReadme -Apply` checks that every script has a document, then updates stale source links and the index. The final step stages `docs/scripts` and uses the GitHub bot identity to commit and push any changes. The workflow uses `contents: write` and persisted checkout credentials for that step.
 
 The push names its branch through `GITHUB_REF`, read from the environment by the shell. No workflow expression is pasted into the script text.
+
+The `apply` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

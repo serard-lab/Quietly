@@ -537,7 +537,8 @@ Describe 'companions-ci.yml script-only plans' {
 Describe 'ci.yml Linux matrix resources' {
     It 'restores the pinned resource archives before resolving the companion catalogue' {
         $job=$engine['jobs']['linux-matrix']
-        $cacheIndex=& $stepIndex $job {param($step)$step['uses'] -ceq './.github/actions/cache-resources'}
+        # The bootstrap action restores the archives, after the pinned host and the container runtime.
+        $cacheIndex=& $stepIndex $job {param($step)$step['uses'] -ceq './.github/actions/bootstrap'}
         $matrixIndex=& $stepIndex $job {param($step)$step['id'] -ceq 'matrix'}
         $cacheIndex|Should -BeGreaterOrEqual 0
         $cacheIndex|Should -BeLessThan $matrixIndex

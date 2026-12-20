@@ -163,6 +163,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Initialize deterministic GitHub environment
         shell: pwsh
         run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
@@ -291,15 +293,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, reviewed upstream reference
         with:
           persist-credentials: false
+      - uses: ./.github/actions/cache-resources
+        with:
+          host-channel: ${{ matrix.channel }}
+      # First after checkout and the archive cache, even on a reused row: the runner's pwsh is older than the
+      # PowerShell 7.7 that repository scripts require.
+      - name: Prepare the pinned PowerShell host without installing or changing profiles
+        shell: pwsh
+        env:
+          HOST_CHANNEL: ${{ matrix.channel }}
+          HOST_RID: ${{ matrix.rid }}
+        run: |
+          # Objective: Select the checksum-verified host for every subsequent PowerShell step and child.
+          $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel $env:HOST_CHANNEL -RuntimeIdentifier $env:HOST_RID -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-powershell-host')
+          [void][IO.File]::AppendAllTextAsync($env:GITHUB_PATH,($hostInfo.Directory+"`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
       - name: Initialize deterministic GitHub environment
         shell: pwsh
         run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-resources
-        with:
-          host-channel: ${{ matrix.channel }}
       # Before the NuGet cache: a reused row restores no package, and its post step would save an empty folder.
       - uses: ./.github/actions/result-cache-use
         id: reuse
@@ -319,16 +332,6 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Prepare the pinned PowerShell host without installing or changing profiles
-        if: steps.reuse.outputs.reused != 'true'
-        shell: pwsh
-        env:
-          HOST_CHANNEL: ${{ matrix.channel }}
-          HOST_RID: ${{ matrix.rid }}
-        run: |
-          # Objective: Select the checksum-verified host for every subsequent PowerShell step and child.
-          $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel $env:HOST_CHANNEL -RuntimeIdentifier $env:HOST_RID -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-powershell-host')
-          [void][IO.File]::AppendAllTextAsync($env:GITHUB_PATH,($hostInfo.Directory+"`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
       - name: Fingerprint the selected build closure
         if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
         id: build_key
@@ -454,9 +457,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Initialize deterministic GitHub environment
-        shell: pwsh
-        run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
+      - uses: ./.github/actions/bootstrap
       - name: Select locked production hosts and optional next-version preview
         id: windows_matrix
         if: ${{ !inputs.images_only }}
@@ -464,7 +465,6 @@ jobs:
         env:
           INCLUDE_PREVIEW: ${{ inputs.run_preview }}
         run: ./scripts/Select-PowerShellCiMatrix.ps1 -IncludePreview:($env:INCLUDE_PREVIEW -ceq 'true') -OutputPath $env:GITHUB_OUTPUT
-      - uses: ./.github/actions/cache-resources
       - name: Define the native Linux platform/RID/runner matrix once for every consumer job
         id: matrix
         shell: pwsh
@@ -655,6 +655,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Initialize deterministic GitHub environment
         shell: pwsh
         run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false

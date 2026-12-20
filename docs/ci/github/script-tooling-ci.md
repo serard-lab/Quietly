@@ -1,6 +1,6 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: 27EA4AC147646A55448FBEAC81D951013406E45C21A78DACE92E413DC1ABDD57 -->
+<!-- workflow-source-sha256: A020596D67390DEA67CB6DC2DC8451C43A4DFB175E5DD541656177FABE5DBFFE -->
 
 ## Purpose
 
@@ -133,6 +133,8 @@ Reusable workflow_call from CI or the tooling-only entry point; no independent p
 Script tests with coverage run one worker per group of files and merge the commands the groups executed: see [Invoke-ScriptsTests](../../scripts/Invoke-ScriptsTests.md). The mutation_parallel input limits the batches and the PSMutant workers of each. Full tooling still requires the script mutation evidence of every module.
 
 Uses the shared scripts/ entry points, discovered manifests, selected source-bound builds and private artifacts described above. Git identifies committed internal sources; generated execution receipts retain actual source hashes and dirty state. Pinned external resources retain their dedicated locks. Network access is limited to pinned dependency preparation, verified image caches and explicit GitHub evidence reads. No module publication occurs here.
+
+The `results`, `script-tests-alpine` and `script-mutation-complete` jobs prepare the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Mutation completion and artifact flow
 

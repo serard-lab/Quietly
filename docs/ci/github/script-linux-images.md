@@ -1,6 +1,6 @@
 # linux-images.yml
 
-<!-- workflow-source-sha256: 51C004731F6BC27151BAE31EA0100BDDB1308BAE6269E7822C077596FF169399 -->
+<!-- workflow-source-sha256: 775B6E244A811D6F3379B2BDA1AF9FE13193A94504F6DC343F53B8B9B691A8D2 -->
 
 ## Purpose
 
@@ -15,6 +15,8 @@ Reusable `workflow_call` from companion CI, standalone qualification or ReadyToR
 For test runs, the producer fingerprints the exact image recipes selected per RID. A verified Actions archive supplies a current-run receipt and cache key. On a miss, the producer supplies GHCR digests if every required image came from GHCR. It uploads an archive only after a local build. [Export-CiImageBundle](../../scripts/Export-CiImageBundle.md) prepares the handoff. A PR renewal skips all cache reads and saves a new archive key scoped to the run and attempt. Cache-only preparation checks GHCR and uploads receipts without exporting the test archive.
 
 Trusted runs publish an image to GHCR when its fingerprint tag is missing. The workflow reuses the original restore key to save intermediate BuildKit layers after successful preparation, when the exact key missed and the local cache indexes changed.
+
+The `prepare` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 

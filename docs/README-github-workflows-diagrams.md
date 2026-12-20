@@ -199,6 +199,9 @@ flowchart TD
     j2 -. depends on .-> j9
     j2 -. depends on .-> j4
     j2 -. depends on .-> j3
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j2 -. uses .-> n9
     j3 -. calls .-> cj3["./.github/workflows/tooling-ci.yml"]
     click cj3 href "#workflow-tooling-ci-yml-25" "Open section" _self
     j4 -. depends on .-> j6
@@ -224,7 +227,7 @@ flowchart TD
     j5 -. uses .-> n5
     j5 -. uses .-> n7
     j6 -. depends on .-> j0
-    j6 -. uses .-> n3
+    j6 -. uses .-> n0
     j7 -. depends on .-> j6
     j7 -. calls .-> cj7["./.github/workflows/linux-images.yml"]
     click cj7 href "#workflow-linux-images-yml-12" "Open section" _self
@@ -240,6 +243,7 @@ flowchart TD
     j9 -. depends on .-> j6
     j9 -. depends on .-> j5
     j9 -. depends on .-> j8
+    j9 -. uses .-> n9
 ~~~
 
 Jobs · [validate](#workflow-ci-yml-10-job-j0) · [component-check](#workflow-ci-yml-10-job-j1) · [qualification-gate](#workflow-ci-yml-10-job-j2) · [tooling](#workflow-ci-yml-10-job-j3) · [core-independence](#workflow-ci-yml-10-job-j4) · [windows](#workflow-ci-yml-10-job-j5) · [linux-matrix](#workflow-ci-yml-10-job-j6) · [linux-images](#workflow-ci-yml-10-job-j7) · [linux-result](#workflow-ci-yml-10-job-j8) · [performance-results](#workflow-ci-yml-10-job-j9)
@@ -273,10 +277,11 @@ Condition · <code>&#36;{{ always() &#38;&#38; !inputs.images&#95;only &#38;&#38
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>inputs.reuse&#95;results</code> |
-| 4 | Require successful qualification of this exact revision | [scripts/Assert-QualificationGate.ps1](scripts/Assert-QualificationGate.md) |  |
-| 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>inputs.reuse&#95;results</code> |
+| 5 | Require successful qualification of this exact revision | [scripts/Assert-QualificationGate.ps1](scripts/Assert-QualificationGate.md) |  |
+| 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-ci-yml-10-job-j3"></a>
 
@@ -316,13 +321,13 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 4 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
-| 5 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETCLI&#95;RESULT&#95;REUSE == 'true'</code> |
-| 6 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 7 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 8 | Prepare the pinned PowerShell host without installing or changing profiles | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 2 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
+| 3 | Prepare the pinned PowerShell host without installing or changing profiles | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
+| 4 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 5 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
+| 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETCLI&#95;RESULT&#95;REUSE == 'true'</code> |
+| 7 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 8 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 9 | Fingerprint the selected build closure | [scripts/Get-CompanionBuildKey.ps1](scripts/Get-CompanionBuildKey.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 10 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 11 | Build all required distributions in Release | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
@@ -346,10 +351,9 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'su
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 2 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 3 | Select locked production hosts and optional next-version preview | [scripts/Select-PowerShellCiMatrix.ps1](scripts/Select-PowerShellCiMatrix.md) | <code>&#36;{{ !inputs.images&#95;only }}</code> |
-| 4 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
-| 5 | Define the native Linux platform/RID/runner matrix once for every consumer job | [scripts/lib/GitHubCi.psm1](scripts/lib/GitHubCi.md), [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md), [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
+| 4 | Define the native Linux platform/RID/runner matrix once for every consumer job | [scripts/lib/GitHubCi.psm1](scripts/lib/GitHubCi.md), [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md), [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
 
 <a name="workflow-ci-yml-10-job-j7"></a>
 
@@ -399,10 +403,11 @@ Condition · <code>&#36;{{ always() &#38;&#38; !inputs.images&#95;only &#38;&#38
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>always()</code> |
-| 4 | Render readable results and expose missing matrix evidence | [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always()</code> |
-| 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>always()</code> |
+| 5 | Render readable results and expose missing matrix evidence | [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always()</code> |
+| 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-companions-ci-yml-11"></a>
 
@@ -505,6 +510,7 @@ flowchart TD
     j9 -. depends on .-> j6
     j9 -. depends on .-> j7
     j9 -. depends on .-> j8
+    j9 -. uses .-> n9
 ~~~
 
 Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build](#workflow-companions-ci-yml-11-job-j2) · [images](#workflow-companions-ci-yml-11-job-j3) · [products](#workflow-companions-ci-yml-11-job-j4) · [smokes](#workflow-companions-ci-yml-11-job-j5) · [tooling-only](#workflow-companions-ci-yml-11-job-j6) · [companion-checks](#workflow-companions-ci-yml-11-job-j7) · [readytorun](#workflow-companions-ci-yml-11-job-j8) · [ci-status](#workflow-companions-ci-yml-11-job-j9)
@@ -611,8 +617,9 @@ Condition · <code>&#36;{{ always() &#38;&#38; !(github.event.action == 'edited'
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Require selected scopes and preserve the release check name | [scripts/Assert-CiPlanResults.ps1](scripts/Assert-CiPlanResults.md) |  |
-| 3 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Require selected scopes and preserve the release check name | [scripts/Assert-CiPlanResults.ps1](scripts/Assert-CiPlanResults.md) |  |
+| 4 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
 
 <a name="workflow-linux-images-yml-12"></a>
 
@@ -650,8 +657,8 @@ Declared matrix · <code>&#36;{{ fromJson(inputs.matrix&#95;json) }}</code>
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 4 | Fingerprint the selected image chains | [scripts/Export-CiImageBundle.ps1](scripts/Export-CiImageBundle.md) | <code>&#36;{{ !inputs.images&#95;only }}</code> |
 | 5 | Restore the exact final image archive | actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>&#36;{{ !inputs.images&#95;only &#38;&#38; !inputs.renew&#95;cache }}</code> |
 | 6 | layer&#95;cache | [./.github/actions/cache-ci-layers](#action-cache-ci-layers-1) | <code>&#36;{{ !inputs.renew&#95;cache &#38;&#38; (inputs.images&#95;only &#124;&#124; !steps.image&#95;cache.outputs.cache-matched-key) }}</code> |
@@ -747,7 +754,8 @@ Condition · <code>github.event.pull&#95;request.head.repo.full&#95;name == gith
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Delete every cache saved in the scope of this pull request | [scripts/Remove-PullRequestCaches.ps1](scripts/Remove-PullRequestCaches.md) |  |
+| 2 | Prepare the pinned PowerShell host without any cache | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
+| 3 | Delete every cache saved in the scope of this pull request | [scripts/Remove-PullRequestCaches.ps1](scripts/Remove-PullRequestCaches.md) |  |
 
 <a name="workflow-preview-psgallery-yml-15"></a>
 
@@ -818,6 +826,9 @@ flowchart TD
     j1 -. depends on .-> j0
     j1 -. calls .-> cj1["./.github/workflows/ci.yml"]
     click cj1 href "#workflow-ci-yml-10" "Open section" _self
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j2 -. uses .-> n9
     j3 -. depends on .-> j1
     j3 -. depends on .-> j2
     j4 -. depends on .-> j3
@@ -861,9 +872,10 @@ Condition · <code>inputs.qualified&#95;sha != '' &#38;&#38; inputs.qualified&#9
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
-| 4 | Require All qualification from this exact run, attempt and revision | [scripts/Assert-QualificationReceipt.ps1](scripts/Assert-QualificationReceipt.md) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
+| 5 | Require All qualification from this exact run, attempt and revision | [scripts/Assert-QualificationReceipt.ps1](scripts/Assert-QualificationReceipt.md) |  |
 
 <a name="workflow-publish-psgallery-yml-16-job-j3"></a>
 
@@ -887,8 +899,8 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.checkpoint.result == 's
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) |  |
 | 4 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
-| 5 | Verify the qualified workspace and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Select the checksum-pinned stable PowerShell host | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
+| 5 | Select the checksum-pinned stable PowerShell host | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
+| 6 | Verify the qualified workspace and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
 | 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
 | 8 | Install the shared build of every embedded engine distribution and restore its packages | [scripts/lib/RuntimeTargets.psm1](scripts/lib/RuntimeTargets.md), [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) |  |
 | 9 | Verify the exact build being packaged | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) |  |
@@ -991,6 +1003,9 @@ flowchart TD
     n5["load-ci-build"]
     click n5 href "#action-load-ci-build-5" "Open section" _self
     j0 -. uses .-> n5
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j1 -. uses .-> n9
     j2 -. depends on .-> j1
     j2 -. calls .-> cj2["./.github/workflows/linux-images.yml"]
     click cj2 href "#workflow-linux-images-yml-12" "Open section" _self
@@ -1033,8 +1048,9 @@ Jobs · [readytorun](#workflow-quietcli2-readytorun-yml-18-job-j0) · [linux-mat
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 | Name the native Linux targets once for the image and report jobs | [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 4 | Name the native Linux targets once for the image and report jobs | [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
 
 <a name="workflow-quietcli2-readytorun-yml-18-job-j2"></a>
 
@@ -1092,13 +1108,14 @@ flowchart TD
     j2["github-release"]
     click j2 href "#workflow-release-tags-yml-19-job-j2" "Open section" _self
     entry -->|declares| j2
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j0 -. uses .-> n9
     j1 -. depends on .-> j0
     j1 -. calls .-> cj1["./.github/workflows/publish-psgallery.yml"]
     click cj1 href "#workflow-publish-psgallery-yml-16" "Open section" _self
     j2 -. depends on .-> j0
     j2 -. depends on .-> j1
-    n9["setup-powershell"]
-    click n9 href "#action-setup-powershell-9" "Open section" _self
     j2 -. uses .-> n9
 ~~~
 
@@ -1113,7 +1130,8 @@ Condition · <code>github.repository == 'FrenchExDev2/Quietly'</code>
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Validate the tag, manifest version and publication capability | [scripts/Get-QuietReleasePlan.ps1](scripts/Get-QuietReleasePlan.md) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Validate the tag, manifest version and publication capability | [scripts/Get-QuietReleasePlan.ps1](scripts/Get-QuietReleasePlan.md) |  |
 
 <a name="workflow-release-tags-yml-19-job-j1"></a>
 
@@ -1132,8 +1150,8 @@ Condition · <code>needs.release.result == 'success' &#38;&#38; needs.plan.outpu
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 3 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
 | 5 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
 | 6 | Publish GitHub releases with the exact Gallery packages | [scripts/Publish-QuietGitHubRelease.ps1](scripts/Publish-QuietGitHubRelease.md) |  |
@@ -1155,6 +1173,9 @@ flowchart TD
     j0["apply"]
     click j0 href "#workflow-scripts-docs-apply-yml-20-job-j0" "Open section" _self
     entry -->|declares| j0
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j0 -. uses .-> n9
 ~~~
 
 Jobs · [apply](#workflow-scripts-docs-apply-yml-20-job-j0)
@@ -1166,8 +1187,9 @@ Jobs · [apply](#workflow-scripts-docs-apply-yml-20-job-j0)
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Regenerate scripts index and source links | [scripts/Sync-ScriptsReadme.ps1](scripts/Sync-ScriptsReadme.md) |  |
-| 3 | Commit and push the result, if anything changed | `run` |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Regenerate scripts index and source links | [scripts/Sync-ScriptsReadme.ps1](scripts/Sync-ScriptsReadme.md) |  |
+| 4 | Commit and push the result, if anything changed | `run` |  |
 
 <a name="workflow-scripts-docs-check-yml-21"></a>
 
@@ -1200,6 +1222,7 @@ flowchart TD
     n4["cache-test-tools"]
     click n4 href "#action-cache-test-tools-4" "Open section" _self
     j0 -. uses .-> n4
+    j1 -. uses .-> n9
     j1 -. uses .-> n3
 ~~~
 
@@ -1225,10 +1248,11 @@ Jobs · [check](#workflow-scripts-docs-check-yml-21-job-j0) · [diagrams](#workf
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
-| 3 | Generate the workflow map | [scripts/Export-GitHubWorkflowMap.ps1](scripts/Export-GitHubWorkflowMap.md) |  |
-| 4 | Upload the generated workflow map | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
-| 5 | Check that the tracked workflow map is current | [scripts/Export-GitHubWorkflowMap.ps1](scripts/Export-GitHubWorkflowMap.md) | <code>steps.generate.outputs.matches != 'true'</code> |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
+| 4 | Generate the workflow map | [scripts/Export-GitHubWorkflowMap.ps1](scripts/Export-GitHubWorkflowMap.md) |  |
+| 5 | Upload the generated workflow map | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
+| 6 | Check that the tracked workflow map is current | [scripts/Export-GitHubWorkflowMap.ps1](scripts/Export-GitHubWorkflowMap.md) | <code>steps.generate.outputs.matches != 'true'</code> |
 
 <a name="workflow-shared-build-yml-22"></a>
 
@@ -1295,6 +1319,9 @@ flowchart TD
     j0["apply"]
     click j0 href "#workflow-sync-credits-apply-yml-23-job-j0" "Open section" _self
     entry -->|declares| j0
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j0 -. uses .-> n9
 ~~~
 
 Jobs · [apply](#workflow-sync-credits-apply-yml-23-job-j0)
@@ -1306,9 +1333,10 @@ Jobs · [apply](#workflow-sync-credits-apply-yml-23-job-j0)
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Regenerate CREDITS.md from every module's LICENSE&#95;CREDITS.md | [scripts/Sync-Credits.ps1](scripts/Sync-Credits.md) |  |
-| 3 | Update docs and README credits footers | [scripts/Sync-DocsCredits.ps1](scripts/Sync-DocsCredits.md) |  |
-| 4 | Commit and push the result, if anything changed | `run` |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Regenerate CREDITS.md from every module's LICENSE&#95;CREDITS.md | [scripts/Sync-Credits.ps1](scripts/Sync-Credits.md) |  |
+| 4 | Update docs and README credits footers | [scripts/Sync-DocsCredits.ps1](scripts/Sync-DocsCredits.md) |  |
+| 5 | Commit and push the result, if anything changed | `run` |  |
 
 <a name="workflow-sync-credits-check-yml-24"></a>
 
@@ -1329,6 +1357,9 @@ flowchart TD
     j0["check"]
     click j0 href "#workflow-sync-credits-check-yml-24-job-j0" "Open section" _self
     entry -->|declares| j0
+    n9["setup-powershell"]
+    click n9 href "#action-setup-powershell-9" "Open section" _self
+    j0 -. uses .-> n9
 ~~~
 
 Jobs · [check](#workflow-sync-credits-check-yml-24-job-j0)
@@ -1340,8 +1371,9 @@ Jobs · [check](#workflow-sync-credits-check-yml-24-job-j0)
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Check module credits aggregation (CREDITS.md) | [scripts/Sync-Credits.ps1](scripts/Sync-Credits.md) |  |
-| 3 | Check docs and README credits footers | [scripts/Sync-DocsCredits.ps1](scripts/Sync-DocsCredits.md) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Check module credits aggregation (CREDITS.md) | [scripts/Sync-Credits.ps1](scripts/Sync-Credits.md) |  |
+| 4 | Check docs and README credits footers | [scripts/Sync-DocsCredits.ps1](scripts/Sync-DocsCredits.md) |  |
 
 <a name="workflow-tooling-ci-yml-25"></a>
 
@@ -1381,6 +1413,7 @@ flowchart TD
     j0 -. depends on .-> j5
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
+    j0 -. uses .-> n9
     j1 -. uses .-> n9
     j2 -. depends on .-> j1
     n0["bootstrap"]
@@ -1414,6 +1447,7 @@ flowchart TD
     j4 -. uses .-> n4
     j5 -. depends on .-> j1
     j5 -. depends on .-> j4
+    j5 -. uses .-> n9
 ~~~
 
 Jobs · [results](#workflow-tooling-ci-yml-25-job-j0) · [script-selection](#workflow-tooling-ci-yml-25-job-j1) · [script-tests](#workflow-tooling-ci-yml-25-job-j2) · [script-tests-alpine](#workflow-tooling-ci-yml-25-job-j3) · [script-mutation](#workflow-tooling-ci-yml-25-job-j4) · [script-mutation-complete](#workflow-tooling-ci-yml-25-job-j5)
@@ -1427,7 +1461,8 @@ Condition · <code>&#36;{{ always() }}</code>
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 | Export authoritative prerequisite results even after failure | [scripts/Write-ToolingResults.ps1](scripts/Write-ToolingResults.md) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Export authoritative prerequisite results even after failure | [scripts/Write-ToolingResults.ps1](scripts/Write-ToolingResults.md) |  |
 
 <a name="workflow-tooling-ci-yml-25-job-j1"></a>
 
@@ -1474,9 +1509,9 @@ Declared matrix · <code>{"workers"&#58;"&#36;{{ fromJson(needs.script-selection
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 4 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
+| 4 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 5 | Restore the pinned YAML parser that the reuse decision loads | [scripts/Restore-CoreResources.ps1](scripts/Restore-CoreResources.md) | <code>inputs.reuse&#95;results</code> |
 | 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results</code> |
 | 7 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) | <code>steps.reuse.outputs.reused != 'true'</code> |
@@ -1517,9 +1552,10 @@ Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.scr
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
-| 3 | Verify every selected module from this revision and attempt | [scripts/Assert-ScriptMutationShards.ps1](scripts/Assert-ScriptMutationShards.md) |  |
-| 4 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
+| 4 | Verify every selected module from this revision and attempt | [scripts/Assert-ScriptMutationShards.ps1](scripts/Assert-ScriptMutationShards.md) |  |
+| 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
 
 <a name="workflow-workspace-component-ci-yml-26"></a>
 
@@ -1597,16 +1633,16 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'su
 ~~~mermaid
 sequenceDiagram
     participant A as bootstrap
+    A->>A: uses · ./.github/actions/setup-powershell
     A->>A: runs · Initialize deterministic GitHub environment
     A->>A: uses · ./.github/actions/cache-resources
-    A->>A: uses · ./.github/actions/setup-powershell
 ~~~
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
-| 1 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 2 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
-| 3 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 1 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 2 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 3 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
 
 <a name="action-cache-ci-layers-1"></a>
 

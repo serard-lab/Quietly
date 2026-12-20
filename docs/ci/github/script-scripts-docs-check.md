@@ -1,6 +1,6 @@
 # scripts-docs-check.yml
 
-<!-- workflow-source-sha256: D317D76B80318435522EFD7E64E6742F51E8570ECCAFA01B8F5C77C1C81D1348 -->
+<!-- workflow-source-sha256: BD4AF068C9D811118915468C4E6FD7EC3BF0A994C4E285279153D29A923D3734 -->
 
 ## Purpose
 
@@ -59,6 +59,8 @@ The `source-checks` job of [companions-ci.yml](script-companions-ci.md) runs the
 The shared registry also enforces RAC-PS-004: Verb-Noun entry points, no functions in scripts, libraries under scripts/lib, explicit quiet imports and System.IO.Path composition. AGENTS.md, `.agents/**` and the automation contract are included in the workflow path filters. The registry check `AgentInstructions` ([Test-AgentInstructions](../../scripts/Test-AgentInstructions.md)) validates the decomposition and the size limits of those agent instruction files.
 
 The `diagrams` job restores the resource cache and runs the exporter against the checked-out workflow and action YAML. It writes `docs/README-github-workflows-diagrams.md` in the job checkout and uploads it as `serard-lab-quietcli-github-workflows-diagrams`. The job fails when the newly generated file differs from the checked-in copy or the copy was missing. [Exporter documentation](../../scripts/Export-GitHubWorkflowMap.md)
+
+The `diagrams` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 
