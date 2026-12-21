@@ -83,7 +83,9 @@ Describe 'Measure-EngineQualification entry point' {
         $text|Should -Match 'Selection: every engine source, merged from 2 batches\. Process: Success\.'
         [IO.Directory]::Exists($script:tools)|Should -BeFalse -Because 'a merge downloads no tool'
         if($Gate){$text.EndsWith("`n"+$Gate+"`n")|Should -BeTrue -Because $text}else{$text|Should -Not -Match 'Target'}
-        if($ExitCode){$result.Text|Should -Match ([regex]::Escape('EngineQualificationBelowTarget: '+$Gate))}else{$result.Text|Should -Not -Match 'EngineQualificationBelowTarget'}
+        # The error view wraps a long message to the console width, with a '| ' prefix on each line: compare without them.
+        $compact=$result.Text -replace '[\s|]',''
+        if($ExitCode){$compact|Should -Match ([regex]::Escape((('EngineQualificationBelowTarget: '+$Gate) -replace '\s','')))}else{$compact|Should -Not -Match 'EngineQualificationBelowTarget'}
     }
 
     It 'refuses a run directory that already holds a file' {

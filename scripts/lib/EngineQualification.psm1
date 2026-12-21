@@ -232,11 +232,15 @@ function Invoke-QuietEngineCoverage {
         if(![IO.File]::Exists($previous)){throw ('EngineCoverageReportMissing: '+$mode.Name)}
     }
     $cobertura=[IO.Path]::Combine($directory,$modes[$modes.Count-1].Name,'coverage.cobertura.xml')
+    $coverage=ConvertFrom-QuietCoberturaReport -Path $cobertura -WorkspaceRoot $WorkspaceRoot
+    # coverlet skips a module whose symbols name sources this host does not have, such as a build compiled on another
+    # host: its report is then empty and measures nothing, which is never a pass.
+    if($coverage.LinesValid -lt 1){throw 'EngineCoverageEmpty: coverlet instrumented no line of QuietCli.Engine; build the engine on this host'}
     $failed=@($modes|Where-Object {$_.Outcome -cne 'Success' -or !$_.Summary -or $_.Failed -gt 0})
     [pscustomobject]@{
         Outcome=if($failed.Count){'Failed'}else{'Success'}
         Modes=$modes.ToArray()
-        Coverage=ConvertFrom-QuietCoberturaReport -Path $cobertura -WorkspaceRoot $WorkspaceRoot
+        Coverage=$coverage
         Cobertura=$cobertura
         Json=$previous
     }

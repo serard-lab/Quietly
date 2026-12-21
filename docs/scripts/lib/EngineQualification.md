@@ -28,7 +28,7 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-mutation-
 | `Get-QuietEngineCoverageArguments` | the coverlet vector of one mode: `--include [QuietCli.Engine]*`, `--exclude-by-file **/obj/**`, JSON and Cobertura, `--merge-with` the previous mode |
 | `ConvertFrom-QuietCoberturaReport` | distinct lines and branch conditions per file, totals, the header's own totals apart; refuses a DTD |
 | `Invoke-QuietEngineEnvironment` | sets process variables for one block and restores them, an absent one included |
-| `Invoke-QuietEngineCoverage` | copies `lib/engine-tests`, runs the four modes, chains the merges, reads the last report |
+| `Invoke-QuietEngineCoverage` | copies `lib/engine-tests`, runs the four modes, chains the merges, reads the last report; refuses a report without any line (`EngineCoverageEmpty`) |
 | `Copy-QuietEngineMutationSources` | copies the Git-listed sources of the engine, the runner, the adapter and `recall-tools`, and points `global.json` SDK paths at the checkout |
 | `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, optional mutate globs |
 | `ConvertFrom-QuietStrykerReport` | counts by status, scores, undetected mutants; drops what the mutate filter removed, and with `-Selected` counts exactly the named files |

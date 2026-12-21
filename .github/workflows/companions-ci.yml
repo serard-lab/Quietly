@@ -252,10 +252,16 @@ jobs:
       - name: Initialize checkout and restore pinned resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      # The runner the coverage instruments is the one the shared build compiled: this job compiles nothing.
+      # coverlet instruments only a module whose symbols name sources present on this host. The shared build is
+      # compiled on windows-2025 at the same checkout path, so Windows instruments it; Linux compiles Core itself.
       - uses: ./.github/actions/load-ci-build
+        if: runner.os == 'Windows'
         with:
           artifact: ${{ needs.build.outputs.artifact }}
+      - name: Compile Core on this host, whose sources the symbols must name
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./scripts/Build-Workspace.ps1 -Configuration Release -Suite Core
       - name: Measure the line and branch coverage of the engine
         shell: pwsh
         run: ./scripts/Measure-EngineQualification.ps1 -RunDirectory artifacts/engine-coverage -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100

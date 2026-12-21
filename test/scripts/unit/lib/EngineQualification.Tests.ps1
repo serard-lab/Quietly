@@ -329,13 +329,15 @@ Describe 'Invoke-QuietEngineCoverage' {
         $script:run=[IO.Path]::Combine($script:workspace,'run')
         $script:calls=[Collections.Generic.List[object]]::new()
         $script:failMode=$null;$script:silentMode=$null;$script:noReportMode=$null;$script:caseFailMode=$null;$script:lowerMode=$null
+        # The report every mode writes: two lines of one file, one of them covered.
+        $script:coberturaXml='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class></classes></package></packages></coverage>'
         Mock Invoke-CiProcess -ModuleName EngineQualification {
             $output=$ArgumentList[[array]::IndexOf($ArgumentList,'--output')+1]
             $mode=[IO.Path]::GetFileName($output.TrimEnd('\','/'))
             $script:calls.Add([pscustomobject]@{Mode=$mode;Arguments=$ArgumentList;WorkingDirectory=$WorkingDirectory;Timeout=$TimeoutSeconds;RecallRoot=$env:QUIETCLI_RECALL_TEST_ROOT})
             if($mode -cne $script:noReportMode){
                 $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.json')) '{}'
-                $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.cobertura.xml')) '<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class></classes></package></packages></coverage>'
+                $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.cobertura.xml')) $script:coberturaXml
             }
             if($mode -cne $script:silentMode){
                 $failed=if($mode -ceq $script:failMode -or $mode -ceq $script:caseFailMode){1}else{0}
@@ -392,6 +394,15 @@ Describe 'Invoke-QuietEngineCoverage' {
         [IO.File]::Delete([IO.Path]::Combine($script:built,'QuietCli.Engine.Tests.dll'))
         {Invoke-QuietEngineCoverage -WorkspaceRoot $script:workspace -RunDirectory $script:run -Coverlet 'c'}|Should -Throw -ExpectedMessage 'EngineCasesNotBuilt*'
         $script:calls.Count|Should -Be 0
+    }
+
+    It 'fails with EngineCoverageEmpty when coverlet instrumented no line, and accepts a single line' {
+        $script:coberturaXml='<coverage line-rate="0" lines-covered="0" lines-valid="0"><sources /><packages /></coverage>'
+        {Invoke-QuietEngineCoverage -WorkspaceRoot $script:workspace -RunDirectory $script:run -Coverlet 'c'}|Should -Throw -ExpectedMessage 'EngineCoverageEmpty: coverlet instrumented no line of QuietCli.Engine; build the engine on this host'
+        $script:coberturaXml='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="0"/></lines></class></classes></package></packages></coverage>'
+        $single=Invoke-QuietEngineCoverage -WorkspaceRoot $script:workspace -RunDirectory ([IO.Path]::Combine($script:workspace,'run-single')) -Coverlet 'c'
+        $single.Coverage.LinesValid|Should -Be 1
+        $single.Outcome|Should -BeExactly 'Success'
     }
 
     It 'fails with EngineCoverageReportMissing when a mode writes no report' {
