@@ -636,7 +636,7 @@ Describe 'Update-Packages tool discovery' {
 
     Context 'project files' {
         BeforeEach {
-            foreach ($relative in 'src/B/B.csproj', 'src/A/A.csproj', 'tools/binary/K.csproj', 'bin/X.csproj', 'src/obj/Y.csproj', 'artifacts/Z.csproj', '.dotnet/D.csproj', '.git/G.csproj', 'src/A/readme.md') {
+            foreach ($relative in 'src/B/B.csproj', 'src/A/A.csproj', 'tools/binary/K.csproj', 'bin/X.csproj', 'src/obj/Y.csproj', 'artifacts/Z.csproj', '.dotnet/D.csproj', '.git/G.csproj', '.claude_tmp/C.csproj', 'src/A/readme.md') {
                 $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, $relative)) -Text 'x'
             }
             $script:scanned = @('src/A/A.csproj', 'src/B/B.csproj', 'tools/binary/K.csproj' | ForEach-Object { [IO.Path]::GetFullPath([IO.Path]::Combine($root, $_)) })
@@ -662,10 +662,23 @@ Describe 'Update-Packages tool discovery' {
             Invoke-Private 'Get-QuietCsprojFiles' @{ WorkspaceRoot = $root } | Should -BeExactly $scanned
         }
 
+        It 'never lists the content of an ignored directory, whatever the case of its name' {
+            # A scratch tree such as .claude_tmp can hold thousands of files: the walk must not enter it at all.
+            $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'src', 'OBJ', 'O.csproj')) -Text 'x'
+            $script:entered = [Collections.Generic.List[string]]::new()
+            # Records each listing of an ignored directory, then lists for real.
+            Mock Get-ChildItem -ModuleName 'Update-Packages' {
+                foreach ($path in @($LiteralPath)) { if ([IO.Path]::GetFileName($path) -in @('.claude_tmp', '.dotnet', '.git', 'artifacts', 'bin', 'obj')) { $script:entered.Add($path) } }
+                Microsoft.PowerShell.Management\Get-ChildItem @PesterBoundParameters
+            }
+            Invoke-Private 'Get-QuietCsprojFiles' @{ WorkspaceRoot = $root } | Should -BeExactly $scanned
+            $entered | Should -BeNullOrEmpty
+        }
+
         It 'scans a checkout that itself lies under directories named like the ignored ones' {
             # A CI run keeps its temporary checkouts under <workspace>/artifacts.
             $nested = [IO.Path]::Combine($root, 'artifacts', 'obj', '.git', 'checkout')
-            foreach ($relative in 'src/A/A.csproj', 'bin/X.csproj', 'src/obj/Y.csproj', 'artifacts/Z.csproj', '.dotnet/D.csproj', '.git/G.csproj') {
+            foreach ($relative in 'src/A/A.csproj', 'bin/X.csproj', 'src/obj/Y.csproj', 'artifacts/Z.csproj', '.dotnet/D.csproj', '.git/G.csproj', '.claude_tmp/C.csproj') {
                 $null = New-QuietTestFile -Path ([IO.Path]::Combine($nested, $relative)) -Text 'x'
             }
             Invoke-Private 'Get-QuietCsprojFiles' @{ WorkspaceRoot = $nested } | Should -BeExactly @([IO.Path]::GetFullPath([IO.Path]::Combine($nested, 'src/A/A.csproj')))

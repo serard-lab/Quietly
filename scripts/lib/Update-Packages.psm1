@@ -205,7 +205,8 @@ function Resolve-QuietDotNet {
 function Get-QuietCsprojFiles {
     <#
     .SYNOPSIS
-    Lists the tracked .csproj files of the repository, ignoring build copies under artifacts, bin or obj.
+    Lists the tracked .csproj files of the repository; without Git, walks the tree but never enters .claude_tmp,
+    .dotnet, .git, artifacts, bin or obj.
     .PARAMETER WorkspaceRoot
     Repository root.
     #>
@@ -218,11 +219,20 @@ function Get-QuietCsprojFiles {
                 Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Sort-Object)
         }
     }
-    # Matched on the path inside the checkout: a checkout that itself lies under artifacts, as a CI run directory does,
-    # still has projects.
-    return @(Get-ChildItem -LiteralPath $WorkspaceRoot -Recurse -File -Filter '*.csproj' |
-        Where-Object { [IO.Path]::GetRelativePath($WorkspaceRoot, $_.FullName) -notmatch '(?:\A|[\\/])(\.dotnet|\.git|artifacts|bin|obj)[\\/]' } |
-        ForEach-Object { $_.FullName } | Sort-Object)
+    # The walk never enters an ignored directory, such as the scratch tree .claude_tmp, so its files cost nothing. Names
+    # are matched below the root only: a checkout that itself lies under artifacts, as a CI run directory does, still
+    # has projects. Like -Recurse, it follows no directory link.
+    $ignored = @('.claude_tmp', '.dotnet', '.git', 'artifacts', 'bin', 'obj')
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push($WorkspaceRoot)
+    $projects = while ($pending.Count) {
+        $directory = $pending.Pop()
+        foreach ($child in Get-ChildItem -LiteralPath $directory -Directory -Attributes '!ReparsePoint') {
+            if ($child.Name -notin $ignored) { $pending.Push($child.FullName) }
+        }
+        foreach ($project in Get-ChildItem -LiteralPath $directory -File -Filter '*.csproj') { $project.FullName }
+    }
+    return @($projects | Sort-Object)
 }
 
 function Get-QuietPackageInventory {
