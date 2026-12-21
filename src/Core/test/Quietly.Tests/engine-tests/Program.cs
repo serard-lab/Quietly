@@ -9,7 +9,7 @@ internal static class Program
     /// <param name="arguments">Exact invocation arguments without shell expansion.</param>
     private static async Task<int> Main(string[] arguments)
     {
-        if (arguments.Length is 2 or 3 && arguments[0] == EngineDiagnosticsCases.StubArgument) return await EngineDiagnosticsCases.StubAsync(arguments[1], arguments.ElementAtOrDefault(2));
+        if (arguments.Length >= 2 && arguments[0] == EngineDiagnosticsCases.StubArgument) return await EngineDiagnosticsCases.StubAsync(arguments[1], arguments[2..]);
         return await RunAsync(arguments, Console.Out);
     }
 
@@ -60,6 +60,8 @@ internal static class Program
             await DeliveryCmdletCases.RunAsync(Case, moduleRoot);
             await UiRendererCases.RunAsync(Case);
             await QuietProjectionCases.RunAsync(Case);
+            await RecallCmdletCases.RunAsync(Case);
+            await EngineCmdletCases.RunAsync(Case, moduleRoot);
             await SqlitePersistenceCases.RunAsync(Case);
             return WriteSummary();
         }
@@ -206,6 +208,9 @@ internal static class Program
         await TelemetryCases.RunAsync(Case, store);
         await SqlitePersistenceCases.RunAsync(Case);
         await CoreMigrationCases.RunAsync(Case, directory, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
+        await InProcessEngineCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
+        await EngineClientCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
+        await EngineLifecycleCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await FacadeOptionCases.RunAsync(Case);
         await PathIdentityCases.RunAsync(Case);
         await ProtocolDeadlineCases.RunAsync(Case);
@@ -214,6 +219,9 @@ internal static class Program
         await MeasurementProjectionCases.RunAsync(Case);
         await MeasurementStoreCases.RunAsync(Case);
         await GainAccumulatorCases.RunAsync(Case);
+        await NativeRequestCases.RunAsync(Case);
+        await ProcessChannelCases.RunAsync(Case);
+        await TerminalBridgeCases.RunAsync(Case);
         await ProtocolClientCases.RunAsync(Case);
         await EngineDiagnosticsCases.RunAsync(Case);
         await ConfigurationSchemaCases.RunAsync(Case);

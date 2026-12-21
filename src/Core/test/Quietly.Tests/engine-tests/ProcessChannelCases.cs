@@ -1,0 +1,145 @@
+using System.Collections;
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Quietly;
+
+/// <summary>Real native channels over short-lived children of this assembly: pipes everywhere, the console terminal on Windows.</summary>
+internal static partial class ProcessChannelCases
+{
+    /// <summary>Bound of every wait, so a lost child fails the case instead of hanging it.</summary>
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
+    /// <summary>Registers the cases of this platform.</summary>
+    /// <param name="run">Existing companion assertion runner.</param>
+    internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "quiet-channel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string? dropped = Environment.GetEnvironmentVariable("QUIET_CHANNEL_DROP");
+        Environment.SetEnvironmentVariable("QUIET_CHANNEL_DROP", "inherited");
+        try
+        {
+            await run("a pipe channel passes arguments, directory and environment overrides, closes input and reports the exit code", async () =>
+            {
+                using var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pipe", "echo", "a b", "q\"x", ""), CancellationToken.None);
+                Require(channel.Id > 0 && channel is ITerminalChannel { SupportsResize: false }, "A pipe channel claimed a terminal");
+                try { ((ITerminalChannel)channel).Resize(80, 24); throw new Exception("A pipe channel was resized"); }
+                catch (InvalidOperationException refusal) when (refusal.Message == "Resize requires a terminal.") { }
+                var output = new StreamReader(channel.Output).ReadToEndAsync();
+                var error = new StreamReader(channel.Error).ReadToEndAsync();
+                await channel.Input.WriteAsync("hello"u8.ToArray());
+                channel.CloseInput();
+                await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                Require(channel.HasExited && channel.ExitCode == 7, "Exit code " + channel.ExitCode);
+                Require(await error.WaitAsync(Bound) == "err", "The error stream changed");
+                Expect(await output.WaitAsync(Bound), "hello", directory, ["a b", "q\"x", ""]);
+            });
+
+            await run("a pipe channel kills its child, ignores a second kill and refuses a cancelled or missing start", async () =>
+            {
+                using (var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pipe", "hang"), CancellationToken.None))
+                {
+                    byte[] ready = new byte[1];
+                    await channel.Output.ReadExactlyAsync(ready).AsTask().WaitAsync(Bound);
+                    Require(!channel.HasExited && channel.ExitCode is null, "A running child reported an exit");
+                    channel.Kill();
+                    await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                    Require(channel.HasExited, "A killed child kept running");
+                    channel.Kill();
+                }
+                using var cancelled = new CancellationTokenSource();
+                cancelled.Cancel();
+                try { await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pipe", "echo"), cancelled.Token); throw new Exception("A cancelled start ran"); }
+                catch (OperationCanceledException) { }
+                var missing = Request(directory, "Pipe", "echo") with { FilePath = Path.Combine(directory, "missing-executable") };
+                try { await new ProcessChannelFactory("").CreateAsync(missing, CancellationToken.None); throw new Exception("A missing executable started"); }
+                catch (Win32Exception) { }
+            });
+
+            if (OperatingSystem.IsWindows())
+            {
+                await run("a Windows terminal channel quotes arguments, merges its output, resizes and reports the exit code", async () =>
+                {
+                    string[] arguments = ["a b", "q\"x", "s\\\\", "", "t\\\"u", "plain", "tab\tx"];
+                    using var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "env", arguments), CancellationToken.None);
+                    Require(channel is ConPtyChannel && channel.Id > 0 && channel.Error == Stream.Null && channel is ITerminalChannel { SupportsResize: true }, "Not a console terminal");
+                    var output = ReadAllAsync(channel.Output);
+                    ((ITerminalChannel)channel).Resize(999, 40);
+                    await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                    Require(channel.HasExited && channel.ExitCode == 7, "Exit code " + channel.ExitCode);
+                    string text = Ansi().Replace(Encoding.UTF8.GetString(await output.WaitAsync(Bound)), "");
+                    int start = text.IndexOf('{'), end = text.LastIndexOf('}');
+                    Require(start >= 0 && end > start, "No report in the terminal output: " + text);
+                    Expect(text[start..(end + 1)], "", directory, arguments);
+                    Require(text.Contains("err", StringComparison.Ordinal), "The terminal did not merge the error stream");
+                });
+
+                await run("a Windows terminal channel sends an end-of-input key, kills its child and ignores a second kill", async () =>
+                {
+                    using var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "hang"), CancellationToken.None);
+                    var output = ReadAllAsync(channel.Output);
+                    channel.CloseInput();
+                    Require(!channel.HasExited && channel.ExitCode is null, "A running child reported an exit");
+                    channel.Kill();
+                    await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                    Require(channel.HasExited, "A killed child kept running");
+                    channel.Kill();
+                    await output.WaitAsync(Bound);
+                });
+            }
+            else
+            {
+                await run("a console terminal channel is refused outside Windows", () =>
+                {
+                    try { using var channel = new ConPtyChannel("x", [], directory, new Hashtable(), 80, 24); throw new Exception("A console terminal started"); }
+                    catch (PlatformNotSupportedException) { }
+                    return Task.CompletedTask;
+                });
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("QUIET_CHANNEL_DROP", dropped);
+            try { Directory.Delete(directory, true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>A start request of the stub child in one stub mode.</summary>
+    private static InvocationRequest Request(string directory, string transport, string mode, params string[] arguments) =>
+        new("channel", EngineCaseHost.FileName, [.. EngineCaseHost.PrefixArguments, EngineDiagnosticsCases.StubArgument, mode, .. arguments], directory,
+            new Hashtable { ["QUIET_CHANNEL_SET"] = "v", ["QUIET_CHANNEL_DROP"] = null }, transport, 1000, 24, 30, 30, 16384, [0], false, null);
+
+    /// <summary>Checks the JSON report of an "echo" or "env" child.</summary>
+    private static void Expect(string json, string input, string directory, string[] arguments)
+    {
+        using var report = JsonDocument.Parse(json);
+        var root = report.RootElement;
+        string Text(string name) => root.GetProperty(name).ValueKind == JsonValueKind.Null ? "<none>" : root.GetProperty(name).GetString()!;
+        string actual = string.Join("|", Text("Input"), Text("Set"), Text("Drop"), Text("Tracking"), Text("Recall"));
+        Require(actual == $"{input}|v|<none>|0|0", "Environment or input: " + actual);
+        Require(Path.GetFullPath(Text("Directory")).TrimEnd(Path.DirectorySeparatorChar) == Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar), "Directory: " + Text("Directory"));
+        string[] received = root.GetProperty("Arguments").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Require(received.SequenceEqual(arguments), "Arguments: " + string.Join(" / ", received));
+    }
+
+    /// <summary>Reads a stream to its end in the background.</summary>
+    private static async Task<byte[]> ReadAllAsync(Stream stream)
+    {
+        using var copy = new MemoryStream();
+        try { await stream.CopyToAsync(copy); }
+        catch (IOException) { }
+        return copy.ToArray();
+    }
+
+    /// <summary>Terminal control sequences of the console host.</summary>
+    [GeneratedRegex(@"\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07]*\x07|[@-Z\\-_])")]
+    private static partial Regex Ansi();
+
+    /// <summary>Fails the case with a message.</summary>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+}

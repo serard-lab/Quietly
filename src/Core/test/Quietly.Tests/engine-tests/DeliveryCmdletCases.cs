@@ -34,6 +34,7 @@ internal static class DeliveryCmdletCases
         runspace.Open();
         ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values["telemetry.enabled"] = false;
         await InvocationCmdletCases.RunAsync(run, runspace);
+        await WatchCmdletCases.RunAsync(run, runspace);
         await ScriptCmdletCases.RunAsync(run, runspace);
         await RecallReplayCases.RunAsync(run, runspace);
         await GainCmdletCases.RunAsync(run, runspace);

@@ -19,17 +19,16 @@ internal sealed class TerminalBridge : IAsyncDisposable
         string bundled = Path.Combine(moduleRoot, "resources", "transport", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, "quietcli-pty");
         if (!File.Exists(bundled)) throw new PlatformNotSupportedException("TransportUnavailable");
         string expected = (await File.ReadAllTextAsync(bundled + ".sha256", System.Text.Encoding.UTF8)).Trim();
-        await using var source = File.OpenRead(bundled);
-        if (!Convert.ToHexString(await SHA256.HashDataAsync(source)).Equals(expected, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("TransportIntegrityFailed");
         directory ??= PrivateDirectory.Create("quietcli2-code-");
         string destination = Path.Combine(directory, "quietcli-pty");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite };
-        source.Position = 0;
+        await using (var source = File.OpenRead(bundled))
         await using (var output = new FileStream(destination, options)) await source.CopyToAsync(output);
+        // Only the private copy runs, so only the copy is verified; a mismatch leaves nothing behind.
+        bool intact;
         await using (var copied = File.OpenRead(destination))
-            if (!Convert.ToHexString(await SHA256.HashDataAsync(copied)).Equals(expected, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("TransportCopyIntegrityFailed");
+            intact = Convert.ToHexString(await SHA256.HashDataAsync(copied)).Equals(expected, StringComparison.OrdinalIgnoreCase);
+        if (!intact) { File.Delete(destination); throw new InvalidDataException("TransportIntegrityFailed"); }
         File.SetUnixFileMode(destination, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         executable = destination;
         return executable;

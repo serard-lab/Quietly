@@ -1,0 +1,268 @@
+using System.Collections;
+using System.Text;
+using System.Text.Json;
+using Quietly;
+
+/// <summary>The in-process engine over its JSON and typed entry points, with short-lived children of this assembly.</summary>
+internal static class InProcessEngineCases
+{
+    /// <summary>Bound of every engine call, so a lost child fails the case instead of hanging it.</summary>
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
+    /// <summary>Registers the cases; each one owns its engine and database.</summary>
+    /// <param name="run">Existing companion assertion runner.</param>
+    /// <param name="moduleRoot">Core module root holding the native resources.</param>
+    internal static async Task RunAsync(Func<string, Func<Task>, Task> run, string moduleRoot)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "quiet-inprocess-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            await run("the engine runs a child through JSON requests: input, end of input, blocks, exit code, release", async () =>
+            {
+                await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "json.sqlite"), moduleRoot);
+                var hello = Data(await Send(engine, new { Action = "hello" }));
+                Require(hello.GetProperty("ProtocolVersion").GetInt32() == 1 && !hello.GetProperty("Capture").GetBoolean() && hello.GetProperty("SourceSHA256").GetString()!.Length > 0, "Hello: " + hello);
+                Require(Data(await Send(engine, Start("e1", "echo", true, 7))).GetProperty("ProcessId").GetInt32() > 0, "No process identity");
+                var accepted = Data(await Send(engine, new { Action = "input", InvocationId = "e1" }, "hello"u8.ToArray()));
+                Require(accepted.GetProperty("Accepted").GetBoolean() && !accepted.GetProperty("Closed").GetBoolean(), "Input refused: " + accepted);
+                Ok(await Send(engine, new { Action = "eof", InvocationId = "e1" }));
+                var (stdout, stderr, execution) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "e1");
+                Require(stdout.Contains("\"Input\":\"hello\"", StringComparison.Ordinal) && stderr == "err", "Streams: " + stdout + " / " + stderr);
+                Require(Fields(execution, "Outcome", "ExitCode", "StdinBytesWritten", "StderrBytesRead") == "\"Success\",7,5,3", "Execution: " + execution);
+                Require(execution.GetProperty("StdoutBytesRead").GetInt64() == Encoding.UTF8.GetByteCount(stdout), "Stdout count: " + execution);
+                var closed = Data(await Send(engine, new { Action = "input", InvocationId = "e1" }, "late"u8.ToArray()));
+                Require(!closed.GetProperty("Accepted").GetBoolean() && closed.GetProperty("Closed").GetBoolean(), "Input after its end: " + closed);
+                Fails(await Send(engine, new { Action = "resize", InvocationId = "e1", Columns = 100, Rows = 30 }), "TerminalResizeUnavailable");
+                Ok(await Send(engine, new { Action = "release", InvocationId = "e1" }));
+                Fails(await Send(engine, new { Action = "next", InvocationId = "e1" }), null, "KeyNotFoundException");
+                Fails(await Send(engine, new { Action = "drop" }), "UnknownAction");
+            });
+
+            await run("the engine ends a child on request with the requested status, or cancels it, and refuses a duplicate start", async () =>
+            {
+                await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "stop.sqlite"), moduleRoot);
+                Ok(await Send(engine, Start("e2", "hang", false, 0)));
+                Fails(await Send(engine, Start("e2", "hang", false, 0)), "DuplicateInvocation");
+                Ok(await Send(engine, new { Action = "exit", InvocationId = "e2", ExitCode = 0 }));
+                var (_, _, exited) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "e2");
+                Require(Fields(exited, "Outcome", "RequestedExitCode") == "\"Success\",0", "Exit: " + exited);
+                Ok(await Send(engine, new { Action = "release", InvocationId = "e2" }));
+                Ok(await Send(engine, Start("e3", "hang", false, 0)));
+                Ok(await Send(engine, new { Action = "cancel", InvocationId = "e3" }));
+                var (_, _, cancelled) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "e3");
+                Require(Fields(cancelled, "Outcome") == "\"Cancelled\"", "Cancel: " + cancelled);
+                Ok(await Send(engine, new { Action = "release", InvocationId = "e3" }));
+            });
+
+            await run("the engine feeds an input file, reports an unreadable one, times out a silent child and ignores a second exit request", async () =>
+            {
+                await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "inputs.sqlite"), moduleRoot);
+                string file = Path.Combine(directory, "input.txt");
+                await File.WriteAllTextAsync(file, "from file");
+                Ok(await Send(engine, With(Start("f1", "echo", false, 7), ("InputPath", file))));
+                var (fed, _, feeding) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "f1");
+                Require(fed.Contains("\"Input\":\"from file\"", StringComparison.Ordinal) && Fields(feeding, "StdinBytesWritten", "Outcome") == "9,\"Success\"", "File input: " + fed + " " + feeding);
+                var refused = Data(await Send(engine, new { Action = "input", InvocationId = "f1" }, "x"u8.ToArray()));
+                Require(!refused.GetProperty("Accepted").GetBoolean() && refused.GetProperty("Closed").GetBoolean(), "A file-fed child took caller input");
+                Ok(await Send(engine, new { Action = "release", InvocationId = "f1" }));
+                Ok(await Send(engine, With(Start("f2", "echo", false, 7), ("InputPath", Path.Combine(directory, "missing.txt")))));
+                var (_, _, unreadable) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "f2");
+                Require(Fields(unreadable, "Outcome", "Error") == "\"Failed\",\"InputReadFailed\"", "Missing input file: " + unreadable);
+                Ok(await Send(engine, new { Action = "release", InvocationId = "f2" }));
+                Ok(await Send(engine, With(Start("f3", "hang", false, 0), ("TimeoutSeconds", 0.5))));
+                var (_, _, timedOut) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "f3");
+                Require(Fields(timedOut, "Outcome") == "\"Timeout\"", "Timeout: " + timedOut);
+                Ok(await Send(engine, new { Action = "exit", InvocationId = "f3", ExitCode = 0 }));
+                Require(Fields(Data(await Send(engine, new { Action = "next", InvocationId = "f3" })).GetProperty("Execution"), "Outcome", "RequestedExitCode") == "\"Timeout\",null", "An exit request rewrote a timeout");
+                Ok(await Send(engine, new { Action = "release", InvocationId = "f3" }));
+                Ok(await Send(engine, Start("f4", "hang", false, 0)));
+                Ok(await Send(engine, new { Action = "exit", InvocationId = "f4", ExitCode = 0 }));
+                Ok(await Send(engine, new { Action = "exit", InvocationId = "f4", ExitCode = 9 }));
+                var (_, _, first) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "f4");
+                Require(Fields(first, "RequestedExitCode", "Outcome") == "0,\"Success\"", "A second exit request won: " + first);
+                Ok(await Send(engine, new { Action = "release", InvocationId = "f4" }));
+            });
+
+            if (OperatingSystem.IsWindows())
+            {
+                await run("the engine runs a Windows terminal child, resizes it, cancels it and counts terminal bytes only", async () =>
+                {
+                    await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "terminal.sqlite"), moduleRoot);
+                    // A child that stays alive, so the terminal still exists when it is resized.
+                    Ok(await Send(engine, With(Start("p1", "hang", false, 0), ("Transport", "Pty"))));
+                    var first = Data(await Send(engine, new { Action = "next", InvocationId = "p1" }));
+                    Require(first.GetProperty("Stream").GetString() == "terminal", "The first block is not terminal output: " + first);
+                    Ok(await Send(engine, new { Action = "resize", InvocationId = "p1", Columns = 999, Rows = 30 }));
+                    Fails(await Send(engine, new { Action = "resize", InvocationId = "p1", Columns = 0, Rows = 30 }), null, "ArgumentOutOfRangeException");
+                    Ok(await Send(engine, new { Action = "cancel", InvocationId = "p1" }));
+                    var (_, stderr, execution) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "p1", "terminal");
+                    Require(stderr.Length == 0, "A terminal child had a separate error stream");
+                    Require(Fields(execution, "Outcome", "StdoutBytesRead", "StderrBytesRead") == "\"Cancelled\",null,null" && execution.GetProperty("TerminalBytesRead").GetInt64() > 0, "Terminal counters: " + execution);
+                    Ok(await Send(engine, new { Action = "release", InvocationId = "p1" }));
+                });
+            }
+
+            await run("the engine stores, queries, aggregates and scrubs metadata through JSON requests and refuses a bad frame", async () =>
+            {
+                await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "metadata.sqlite"), moduleRoot);
+                Require(Data(await Send(engine, new { Action = "save", Kind = "invocation", MeasurePhases = true, Metadata = new { InvocationId = "m1", Context = "c" } })).ValueKind == JsonValueKind.Object, "No save timings");
+                Ok(await Send(engine, new { Action = "save", Kind = "invocation", Metadata = new { InvocationId = "m2", Context = "c" } }));
+                Require(Data(await Send(engine, new { Action = "query", From = 0L, To = long.MaxValue, Context = "c" })).GetProperty("Rows").GetArrayLength() == 2, "Query lost a row");
+                var gain = Data(await Send(engine, new { Action = "gain", From = 0L, To = long.MaxValue }));
+                for (int attempt = 0; gain.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                    gain = Data(await Send(engine, new { Action = "gain-poll", ReportId = gain.GetProperty("ReportId").GetString() }));
+                Require(gain.TryGetProperty("Report", out var summary) && summary.GetProperty("Invocations").GetInt32() == 2 && gain.GetProperty("GroupsComplete").GetBoolean(), "Gain: " + gain);
+                Fails(await Send(engine, new { Action = "gain-next", ReportId = "missing", After = 0 }), null, "KeyNotFoundException");
+                Ok(await Send(engine, new { Action = "gain-release", ReportId = "missing" }));
+                Require(Data(await Send(engine, new { Action = "allocations", Precise = false })).ValueKind == JsonValueKind.Object, "No allocation snapshot");
+                Require(Data(await Send(engine, new { Action = "scrub", Confirmed = true })).GetProperty("ChangedEvents").GetInt32() == 0, "A scrub changed safe rows");
+                Ok(await Send(engine, new { Action = "shutdown" }));
+                await Throws("ProtocolMismatch", () => engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(new { Version = 2, RequestId = "r", Action = "hello" }), []));
+                await Throws("InvalidFrameLength", () => engine.RequestAsync("{"u8.ToArray(), []));
+                await Throws("InvalidFrameLength", () => engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(new { Version = 1, RequestId = "r", Action = "hello" }), new byte[16385]));
+            });
+
+            await run("the engine runs a child through typed calls and refuses oversized identities, blocks and calls after disposal", async () =>
+            {
+                var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "typed.sqlite"), moduleRoot);
+                Func<object, IDictionary> adapt = _ => throw new Exception("Unexpected adaptation");
+                var start = new Hashtable
+                {
+                    ["Version"] = 1, ["RequestId"] = "s", ["Action"] = "start", ["InvocationId"] = "t1", ["FilePath"] = EngineCaseHost.FileName,
+                    ["ArgumentList"] = Arguments("echo"), ["WorkingDirectory"] = Path.GetTempPath(), ["Environment"] = new Hashtable(), ["Transport"] = "Pipe",
+                    ["Columns"] = 80, ["Rows"] = 24, ["TimeoutSeconds"] = 30.0, ["SuccessExitCodes"] = new object[] { 7 }, ["KeepInputOpen"] = true,
+                };
+                Require(Header(await engine.MetadataAsync(start, adapt)).GetProperty("Ok").GetBoolean(), "Typed start failed");
+                Ok(await engine.ControlAsync(LocalControl.Input, "t1", "c1", "typed"u8.ToArray()).WaitAsync(Bound));
+                Ok(await engine.ControlAsync(LocalControl.Eof, "t1", "c2", []).WaitAsync(Bound));
+                var (stdout, _, execution) = await DrainAsync(id => engine.ReadAsync(id, "r"), "t1");
+                Require(stdout.Contains("\"Input\":\"typed\"", StringComparison.Ordinal) && Fields(execution, "ExitCode") == "7", "Typed run: " + stdout);
+                Ok(await engine.ControlAsync(LocalControl.Release, "t1", "c3", []));
+                Fails(await engine.ReadAsync("t1", "r"), null, "KeyNotFoundException");
+                Fails(await engine.ControlAsync(LocalControl.Resize, "missing", "c4", [], 80, 24), null, "KeyNotFoundException");
+                string wide = new('x', 129);
+                await Throws("ControlIdentityTooLarge", () => engine.ReadAsync(wide, "r"));
+                await Throws("ControlIdentityTooLarge", () => engine.ReadAsync("t1", wide));
+                await Throws("ControlIdentityTooLarge", () => engine.ControlAsync(LocalControl.Eof, wide, "c", []));
+                await Throws("ControlIdentityTooLarge", () => engine.ControlAsync(LocalControl.Eof, "t1", wide, []));
+                await Throws("InputBlockTooLarge", () => engine.ControlAsync(LocalControl.Input, "t1", "c", new byte[16385]));
+                Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 2, ["RequestId"] = "v", ["Action"] = "hello" }, adapt), "ProtocolMismatch");
+                Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = wide, ["Action"] = "hello" }, adapt), "ProtocolMismatch");
+                var anonymous = Header(await engine.MetadataAsync(new Hashtable { ["Version"] = 2, ["Action"] = "hello" }, adapt));
+                Require(anonymous.GetProperty("RequestId").GetString() == "", "A missing request identity was invented");
+                Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "u", ["Action"] = "drop" }, adapt), "UnknownMetadataAction");
+                Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "g", ["Action"] = "gain-poll", ["ReportId"] = "missing" }, adapt), null, "KeyNotFoundException");
+                // Disposal ends a child that is still running.
+                start["InvocationId"] = "t2"; start["ArgumentList"] = Arguments("hang");
+                Require(Header(await engine.MetadataAsync(start, adapt)).GetProperty("Ok").GetBoolean(), "Second typed start failed");
+                await engine.DisposeAsync().AsTask().WaitAsync(Bound);
+                await engine.DisposeAsync();
+                await Disposed(() => engine.ReadAsync("t1", "r"));
+                await Disposed(() => engine.ControlAsync(LocalControl.Eof, "t1", "c", []));
+                await Disposed(() => engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "h", ["Action"] = "hello" }, adapt));
+                await Disposed(() => engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(new { Version = 1, RequestId = "r", Action = "hello" }), []));
+            });
+        }
+        finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
+    }
+
+    /// <summary>The arguments that start this assembly in one stub mode.</summary>
+    private static object[] Arguments(string mode) => [.. EngineCaseHost.PrefixArguments, EngineDiagnosticsCases.StubArgument, mode];
+
+    /// <summary>A JSON start request of the stub child.</summary>
+    private static object Start(string id, string mode, bool keepInputOpen, int success) => new
+    {
+        Action = "start", InvocationId = id, FilePath = EngineCaseHost.FileName, ArgumentList = Arguments(mode), WorkingDirectory = Path.GetTempPath(),
+        Environment = new Dictionary<string, string?>(), Transport = "Pipe", Columns = 80, Rows = 24, TimeoutSeconds = 30.0, SuccessExitCodes = new[] { success },
+        KeepInputOpen = keepInputOpen,
+    };
+
+    /// <summary>Sends one JSON request with the protocol version and a request identity.</summary>
+    private static Task<LocalEngineReply> Send(InProcessEngine engine, object request, byte[]? payload = null)
+    {
+        var header = JsonSerializer.SerializeToElement(request).EnumerateObject().ToDictionary(property => property.Name, property => (object)property.Value);
+        header["Version"] = 1; header["RequestId"] = "q";
+        return engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(header), payload ?? []).WaitAsync(Bound);
+    }
+
+    /// <summary>A JSON request with some fields replaced or added.</summary>
+    private static Dictionary<string, object?> With(object request, params (string Name, object? Value)[] changes)
+    {
+        var fields = JsonSerializer.SerializeToElement(request).EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value);
+        foreach (var (name, value) in changes) fields[name] = value;
+        return fields;
+    }
+
+    /// <summary>Reads blocks until the child completed; returns both streams and the last execution snapshot.</summary>
+    /// <param name="next">Reads the next block of an invocation.</param>
+    /// <param name="id">Invocation identity.</param>
+    /// <param name="primary">Name of the main output stream.</param>
+    private static async Task<(string Stdout, string Stderr, JsonElement Execution)> DrainAsync(Func<string, Task<LocalEngineReply>> next, string id, string primary = "stdout")
+    {
+        var stdout = new MemoryStream(); var stderr = new MemoryStream();
+        for (int read = 0; read < 10000; read++)
+        {
+            var reply = await next(id).WaitAsync(Bound);
+            var data = Data(reply);
+            string? stream = data.GetProperty("Stream").GetString();
+            if (stream == primary) stdout.Write(reply.Payload); else if (stream == "stderr") stderr.Write(reply.Payload);
+            if (data.GetProperty("Completed").GetBoolean())
+                return (Encoding.UTF8.GetString(stdout.ToArray()), Encoding.UTF8.GetString(stderr.ToArray()), data.GetProperty("Execution").Clone());
+        }
+        throw new Exception("The child never completed");
+    }
+
+    /// <summary>The reply header, whether the engine serialized it or kept it as an object.</summary>
+    private static JsonElement Header(LocalEngineReply reply) =>
+        reply.HeaderJson is { } json ? JsonDocument.Parse(json).RootElement.Clone() : JsonSerializer.SerializeToElement(reply.Header);
+
+    /// <summary>The data of a successful reply.</summary>
+    private static JsonElement Data(LocalEngineReply reply)
+    {
+        var header = Ok(reply);
+        return header.TryGetProperty("Data", out var data) ? data : default;
+    }
+
+    /// <summary>Requires a successful reply.</summary>
+    private static JsonElement Ok(LocalEngineReply reply)
+    {
+        var header = Header(reply);
+        Require(header.GetProperty("Ok").GetBoolean(), "Refused: " + header);
+        return header;
+    }
+
+    /// <summary>Requires a refusal with a message, an exception type, or both.</summary>
+    private static void Fails(LocalEngineReply reply, string? message, string? code = null)
+    {
+        var header = Header(reply);
+        Require(!header.GetProperty("Ok").GetBoolean(), "Accepted: " + header);
+        var error = header.GetProperty("Error");
+        Require((message is null || error.GetProperty("Message").GetString() == message) && (code is null || error.GetProperty("Code").GetString() == code), "Error: " + error);
+    }
+
+    /// <summary>Renders named properties as raw JSON, comma-separated.</summary>
+    private static string Fields(JsonElement element, params string[] names) => string.Join(",", names.Select(name => element.GetProperty(name).GetRawText()));
+
+    /// <summary>Requires a call to throw an invalid-data error with one stable message.</summary>
+    private static async Task Throws(string message, Func<Task> action)
+    {
+        try { await action(); }
+        catch (InvalidDataException error) when (error.Message == message) { return; }
+        throw new Exception("Expected " + message);
+    }
+
+    /// <summary>Requires a call on a disposed engine to throw.</summary>
+    private static async Task Disposed(Func<Task> action)
+    {
+        try { await action(); }
+        catch (ObjectDisposedException) { return; }
+        throw new Exception("A disposed engine answered");
+    }
+
+    /// <summary>Fails the case with a message.</summary>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+}

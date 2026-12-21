@@ -12,11 +12,28 @@ internal static class EngineDiagnosticsCases
     private const int FrameworkMissing = unchecked((int)0x80008096);
 
     /// <summary>Plays one engine failure: "crash" leaves after a request arrived, "hang" never answers, "exit" ends by
-    /// itself half a second after its ready byte, "tree" hangs over a "marker" child that writes a file a second later.</summary>
+    /// itself half a second after its ready byte, "tree" hangs over a "marker" child that writes a file a second later.
+    /// For the channel cases, "echo" reports its input, environment, directory and arguments as JSON on stdout, writes "err" on
+    /// stderr and exits with 7; "env" does the same without reading its input.</summary>
     /// <param name="mode">Failure to play.</param>
-    /// <param name="path">Marker file of the "tree" and "marker" modes.</param>
-    internal static async Task<int> StubAsync(string mode, string? path)
+    /// <param name="rest">Marker file of the "tree" and "marker" modes, or the arguments reported by "echo" and "env".</param>
+    internal static async Task<int> StubAsync(string mode, string[] rest)
     {
+        string? path = rest.FirstOrDefault();
+        if (mode is "echo" or "env")
+        {
+            string received = mode == "echo" ? await Console.In.ReadToEndAsync() : "";
+            Console.Out.Write(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Input = received, Set = Environment.GetEnvironmentVariable("QUIET_CHANNEL_SET"), Drop = Environment.GetEnvironmentVariable("QUIET_CHANNEL_DROP"),
+                Tracking = Environment.GetEnvironmentVariable("QUIETCLI_TRACKING"), Recall = Environment.GetEnvironmentVariable("QUIETCLI_RECALL"),
+                Directory = Environment.CurrentDirectory, Arguments = rest,
+            }));
+            Console.Out.Flush();
+            Console.Error.Write("err");
+            Console.Error.Flush();
+            return 7;
+        }
         if (mode == "marker") { await Task.Delay(TimeSpan.FromSeconds(1)); await File.WriteAllTextAsync(path!, "alive"); return 0; }
         if (mode == "exit") { await Ready(); await Task.Delay(TimeSpan.FromMilliseconds(500)); return 3; }
         if (mode == "tree")
