@@ -608,8 +608,8 @@ function Invoke-QuietCiImageBuild {
     if($RegistryCache) {$digest=Resolve-QuietCiImageCacheDigest -Plan $Plan -Token $token -Actor $env:GITHUB_ACTOR -PublishCache:$PublishCache}
     if($CacheOnly -and !$digest) {return}
     if($token -and ($digest -or $PublishCache)) {
-      $authDirectory=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli2-registry-'+[guid]::NewGuid().ToString('N')))
-      if($IsWindows) {[void][IO.Directory]::CreateDirectory($authDirectory)}else {[void][IO.Directory]::CreateDirectory($authDirectory,[IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute)}
+      # A new uniquely named directory, private to the user on Unix (mode 700) on every host.
+      $authDirectory=[IO.Directory]::CreateTempSubdirectory('quietcli2-registry-').FullName
       if($ContainerRuntime -eq 'podman') {$auth=@('--authfile',([IO.Path]::Combine($authDirectory,'auth.json')))}else {$env:DOCKER_CONFIG=$authDirectory}
       $loginState=@{Token=$token;Actor=$env:GITHUB_ACTOR;Lines=[Collections.Generic.Queue[object]]::new()}
       $login=Invoke-CiProcess -FilePath $ContainerRuntime -ArgumentList (@('login')+$auth+@('--username',$env:GITHUB_ACTOR,'--password-stdin','ghcr.io')) -InputText $token -TimeoutSeconds 45 -State $loginState -OnOutput {

@@ -327,6 +327,12 @@ Describe 'Podman owned resources' {
             { Get-WorkstationPodmanIdentity } | Should -Throw -ExpectedMessage 'WorkstationPodmanIdentityIncomplete'
         }
 
+        It 'fails as incomplete without reading a member of a missing section' {
+            Set-PodmanResponse 'info --format json' '{"host":{"hostname":"box"}}'
+            # Stop makes a strict-mode read of a member of null terminating, so only the completeness check may fail.
+            { & (Get-Module WorkstationResources) { $ErrorActionPreference = 'Stop'; Get-WorkstationPodmanIdentity } } | Should -Throw -ExpectedMessage 'WorkstationPodmanIdentityIncomplete'
+        }
+
         It 'verifies an identity only on an exact match' {
             Set-PodmanResponse 'info --format json' '{"host":{"hostname":"box"},"store":{"graphRoot":"/store"}}'
             Test-WorkstationPodmanIdentity -Expected @{ Hostname = 'box'; GraphRoot = '/store' } | Should -BeTrue

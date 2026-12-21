@@ -511,6 +511,15 @@ Describe 'Read-QuietContainerScriptsTestsReport' {
         $report.Coverage | Should -BeNullOrEmpty
     }
 
+    It 'reads a null report as empty, without an error' {
+        $path = New-QuietTestFile -Path ([IO.Path]::Combine($TestDrive, 'null-report', 'report.json')) -Text 'null'
+        $output = @(Read-QuietContainerScriptsTestsReport -Path $path 2>&1)
+        @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty
+        $output[0].State | Should -BeNullOrEmpty
+        $output[0].Passed | Should -BeNullOrEmpty
+        $output[0].Coverage | Should -BeNullOrEmpty
+    }
+
     It 'turns a missing report into a crash' {
         $report = Read-QuietContainerScriptsTestsReport -Path ([IO.Path]::Combine($TestDrive, 'absent', 'report.json'))
         $report.State | Should -BeExactly 'Crash'

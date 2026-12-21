@@ -72,7 +72,8 @@ function Test-WorkstationOwnerActive {
     #>
     param($Owner)
     # A persisted identity may lack any field: strict mode refuses an absent member, so fields are read by name and a gap stays protected.
-    $field={param([string]$Name) if($Owner -is [Collections.IDictionary]){$Owner[$Name]}elseif($null -ne $Owner){$Owner.PSObject.Properties[$Name]?.Value}}
+    # The check below returns for a missing owner before any field is read.
+    $field={param([string]$Name) if($Owner -is [Collections.IDictionary]){$Owner[$Name]}else{$Owner.PSObject.Properties[$Name]?.Value}}
     if(!$Owner -or (& $field 'Host') -cne (Get-WorkstationHostName)){return $true}
     $processId=& $field 'ProcessId';$started=& $field 'ProcessStartedUtc'
     if(!$processId -or !$started){return $true}

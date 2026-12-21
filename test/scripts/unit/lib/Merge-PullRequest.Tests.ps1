@@ -488,6 +488,17 @@ Describe 'Workspace pull request delivery' {
         }
     }
 
+    It 'refuses a revision that matches the pushed head in another case only' {
+        # The revision pattern ignores case, as ValidatePattern does: the comparison with the pushed head must not.
+        # GitHub reports the pushed head in lower case, whatever the case of the expected head.
+        $script:pushChangesHead=$false
+        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head.ToUpperInvariant() -DiscoverySeconds 0 -Confirm:$false} |
+            Should -Throw '*PullRequestCheckpointChanged*'
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Exactly -Times 0 -ParameterFilter {
+            $FilePath -ceq 'gh' -and $ArgumentList -contains 'event=pull_request'
+        }
+    }
+
     It 'requires a stable <Field> when reading view <ReadNumber>' -ForEach @(
         @{ReadNumber=2;Field='headRefOid';Value='A'*40}
         @{ReadNumber=3;Field='headRefOid';Value='A'*40}

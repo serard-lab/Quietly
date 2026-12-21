@@ -42,6 +42,14 @@ Describe 'Expandable companion task list' {
         (New-QuietPullRequestBody -Body $body -Template $template -CiOption preview)|Should -BeExactly ($body.Replace('- [ ] Preview','- [x] Preview')+"`n")
     }
 
+    It 'preserves a single line on each side of the original block' {
+        $body="First`n$template`nLast"
+        $expanded=Expand-QuietPullRequestTemplate -Template $body -Configuration @{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true}}}
+        $expanded.StartsWith("First`n<!-- quietcli-ci:begin -->")|Should -BeTrue
+        $expanded.EndsWith("<!-- quietcli-ci:end -->`nLast")|Should -BeTrue
+        (New-QuietPullRequestBody -Body $body -Template $template -CiOption preview)|Should -BeExactly ($body.Replace('- [ ] Preview','- [x] Preview')+"`n")
+    }
+
     It 'reserves the exact target names and renders each shared effect with its link' {
         $config=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};scripts=@{Name='scripts';Mutation=$false}}}
         $lines=(Expand-QuietPullRequestTemplate -Template $template -Configuration $config).Split("`n")

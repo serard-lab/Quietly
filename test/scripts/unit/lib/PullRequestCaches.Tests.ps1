@@ -161,6 +161,12 @@ Describe 'Get-QuietPullRequestCaches' {
         {Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'
     }
 
+    It 'refuses a null cache without reading a member of it' {
+        $script:pages=@('{"actions_caches":[null]}')
+        # Stop makes a strict-mode read of a member of null terminating, so only the shape check may fail.
+        {Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command -ErrorAction Stop}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'
+    }
+
     It 'checks the shape of a cache before its ref' {
         $script:pages=@((ConvertTo-Json -Depth 5 -Compress -InputObject @{actions_caches=@(,@{id=0;ref='refs/heads/develop';key='k';size_in_bytes=1})}))
         {Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'

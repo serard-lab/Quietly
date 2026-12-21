@@ -316,13 +316,10 @@ function Add-QuietPerformanceSummary {
     try{$summary=Get-Content $SummaryPath -Raw -Encoding utf8|ConvertFrom-Json}catch{$Evidence.Gaps.Add('Unreadable result JSON: '+$EntryPath);return}
     if(!$summary.PSObject.Properties['Suites'] -or $summary.State -is [string]){return}
     $core=@($summary.Suites|Where-Object Project -EQ 'Quietly')|Select-Object -First 1
-    $import=$null;$controlled=$null
-    # A Git-only result has no Core suite: its records must not be filtered at all.
-    if($core){
-        # A suite may lack either record list, and a record its Kind: strict mode refuses an absent member, so they are read by name.
-        $import=@(Get-QuietPerformanceMember $core 'Performance'|Where-Object {(Get-QuietPerformanceMember $_ 'Kind') -eq 'FreshSessionImport'})|Select-Object -First 1
-        $controlled=@(Get-QuietPerformanceMember $core 'Integration'|Where-Object {(Get-QuietPerformanceMember $_ 'Kind') -eq 'ControlledGitStatus'})|Select-Object -First 1
-    }
+    # A Git-only result has no Core suite, which reads as no record. A suite may lack either record list, and a record
+    # its Kind: strict mode refuses an absent member, so they are read by name.
+    $import=@(Get-QuietPerformanceMember $core 'Performance'|Where-Object {(Get-QuietPerformanceMember $_ 'Kind') -eq 'FreshSessionImport'})|Select-Object -First 1
+    $controlled=@(Get-QuietPerformanceMember $core 'Integration'|Where-Object {(Get-QuietPerformanceMember $_ 'Kind') -eq 'ControlledGitStatus'})|Select-Object -First 1
     $mode=Get-QuietPerformanceHostMode -Summary $summary
     $label=$summary.State.Platform+' / '+$summary.PowerShellVersion+' / '+$mode
     if(!$Evidence.Identities.Add($label)){$Evidence.Gaps.Add('Duplicate matrix environment: '+$label)}

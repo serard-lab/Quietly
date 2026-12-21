@@ -160,11 +160,8 @@ function Resolve-QuietCiCompanions {
     $selected=@(
         if($Suite -ieq 'All'){$suites.Keys}
         elseif($Suite -iin $map.Keys){$suites.Keys|Where-Object {$suites[$_].Group -ieq $Suite}}
-        else{
-            $canonical=$suites.Keys|Where-Object {$_ -ieq $Suite}
-            if(@($canonical).Count -ne 1){throw ('CiCompanionSuiteUnknown: '+$Suite)}
-            $canonical
-        }
+        # Suite names are the keys of a case-insensitive dictionary: at most one matches, and an unknown name, matching none, is refused below.
+        else{$suites.Keys|Where-Object {$_ -ieq $Suite}}
     )
     if(!$selected.Count){throw ('CiCompanionSuiteUnknown: '+$Suite)}
     $roots=@(foreach($name in $selected){$suites[$name].Requires})

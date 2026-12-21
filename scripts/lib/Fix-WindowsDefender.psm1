@@ -103,8 +103,9 @@ function New-QuietProcessWaitHandle {
     Running process.
     #>
     param([Parameter(Mandatory)][Diagnostics.Process]$Process)
-    # PSMutant-Equivalent: $false -> $true: the next line replaces the event's handle with the process handle, so nothing ever waits on the initial state of the event created here.
-    $wait = [Threading.ManualResetEvent]::new($false)
+    # Any wait handle serves as the container: the next line replaces its handle with the process handle. A Mutex is the
+    # one built without an initial state, which nothing would ever wait on.
+    $wait = [Threading.Mutex]::new()
     $wait.SafeWaitHandle = [Microsoft.Win32.SafeHandles.SafeWaitHandle]::new($Process.Handle, $false)
     $wait
 }

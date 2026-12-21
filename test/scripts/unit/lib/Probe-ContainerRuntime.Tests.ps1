@@ -68,6 +68,7 @@ Describe 'Get-QuietRuntimeLibc' {
         @{ Case = 'glibc and musl together'; Libc = 'Musl'; Paths = @('/usr/lib/libc.so.6', '/lib/ld-musl-x86_64.so.1'); Lines = @('a-b r-xp 0 08:01 1 /usr/lib/libc.so.6', 'a-b r-xp 0 08:01 2 /lib/ld-musl-x86_64.so.1') }
         @{ Case = 'a replaced glibc file'; Libc = 'Gnu'; Paths = @('/usr/lib/libc.so.6'); Lines = @('a-b r-xp 0 08:01 1 /usr/lib/libc.so.6 (deleted)') }
         @{ Case = 'a pathname with spaces'; Libc = 'Gnu'; Paths = @('/opt/my libs/libc.so.6'); Lines = @('a-b r-xp 0 08:01 1 /opt/my libs/libc.so.6') }
+        @{ Case = 'a pathname with consecutive spaces'; Libc = 'Gnu'; Paths = @('/opt/my  libs/libc.so.6'); Lines = @('a-b r-xp 0 08:01 1      /opt/my  libs/libc.so.6') }
         @{ Case = 'glibc under a musl directory'; Libc = 'Gnu'; Paths = @('/opt/musl/libc.so.6'); Lines = @('a-b r-xp 0 08:01 1 /opt/musl/libc.so.6') }
         @{ Case = 'look-alike libraries'; Libc = 'Unknown'; Paths = @(); Lines = @('a-b r-xp 0 08:01 1 /usr/lib/libc.so.6.1', 'a-b r-xp 0 08:01 1 /usr/lib/xlibc.so.6', 'a-b r-xp 0 08:01 1 /usr/lib/LIBC.SO.6', 'a-b r-xp 0 08:01 1 libc.so.6', 'a-b r-xp 0 08:01 /usr/lib/libc.so.6', 'a-b r-xp 0 08:01 1 /usr/lib/libc.so.6 (gone)', 'a-b r-xp 0 08:01 1 /lib/ld-musl-x86_64.so.1/x') }
         @{ Case = 'a deletion mark in another case'; Libc = 'Unknown'; Paths = @(); Lines = @('a-b r-xp 0 08:01 1 /usr/lib/libc.so.6 (DELETED)') }

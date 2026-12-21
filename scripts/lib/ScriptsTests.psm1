@@ -251,15 +251,15 @@ function ConvertTo-QuietScriptsTestReport {
     if($passed+$failed+$skipped -eq 0){$incomplete=$true}
     $cases=[Collections.Generic.List[object]]::new()
     $failures=[Collections.Generic.List[object]]::new()
-    # Adds one entry per error record of a failed test, block or container, and returns how many it added.
+    # Adds one entry per error record of a failed test, block or container, and returns whether it added any.
     $addFailures={param([string]$Name,[string]$File,$Owner)
-        $added=0
+        $added=$false
         foreach($record in @(Get-QuietScriptsTestValue $Owner 'ErrorRecord')){
             if($null -eq $record){continue}
             $message=[string](Get-QuietScriptsTestValue $record 'DisplayErrorMessage')
             if([string]::IsNullOrWhiteSpace($message)){$message=[string]$record}
             $failures.Add([ordered]@{Name=$Name;File=$File;Message=$message;StackTrace=[string](Get-QuietScriptsTestValue $record 'DisplayStackTrace')})
-            $added++
+            $added=$true
         }
         $added
     }

@@ -25,6 +25,8 @@ Describe 'Get-QuietReleaseCheckState' {
         @{Label='a successful and a running run';Rollup={@((& $script:run $script:check),(& $script:run $script:check 'QUEUED' ''))};Expected='Pending'}
         @{Label='a running and a failed run';Rollup={@((& $script:run $script:check 'QUEUED' ''),(& $script:run $script:check 'COMPLETED' 'CANCELLED'))};Expected='Failure'}
         @{Label='a successful status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='SUCCESS'})};Expected='Success'}
+        @{Label='a run read as a dictionary';Rollup={@(@{__typename='CheckRun';name=$script:check;status='COMPLETED';conclusion='FAILURE'})};Expected='Failure'}
+        @{Label='a status read as a dictionary';Rollup={@(@{__typename='StatusContext';context=$script:check;state='SUCCESS'})};Expected='Success'}
         @{Label='an expected status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='EXPECTED'})};Expected='Pending'}
         @{Label='a pending status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='PENDING'})};Expected='Pending'}
         @{Label='an errored status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='ERROR'})};Expected='Failure'}

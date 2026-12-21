@@ -125,8 +125,11 @@ function Get-QuietSqliteCheckConstraint {
             }
         }
         # A trailing CHECK has no next token: strict mode refuses an index past the end, so the bound is checked first.
-        # PSMutant-Equivalent: -ceq -> -eq: an opening parenthesis holds no letter, so ignoring case cannot change the comparison.
-        elseif ($token.Value -ieq 'CHECK' -and $index + 1 -lt $tokens.Count -and $tokens[$index + 1].Value -ceq '(') {
+        elseif ($token.Value -ieq 'CHECK' -and
+            # PSMutant-Equivalent: 1 -> 2: a CHECK whose parenthesis is the last token opens a clause that never closes, which yields nothing, as skipping it does.
+            $index + 1 -lt $tokens.Count -and
+            # PSMutant-Equivalent: -ceq -> -eq: an opening parenthesis holds no letter, so ignoring case cannot change the comparison.
+            $tokens[$index + 1].Value -ceq '(') {
             $start = $token.Index
             $depth = 1
             $index++

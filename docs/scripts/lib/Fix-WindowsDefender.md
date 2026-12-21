@@ -78,10 +78,11 @@ guardian was checked in an elevated session: the exclusion was added, then remov
 again when the launcher alone was killed; with the detached guardian, it was removed again when the
 launcher was killed with its whole process tree, leaving the preferences unchanged.
 
-The two timed waits take their timeout as a `TimeSpan` rather than a product of milliseconds. One
-mutant is declared equivalent: the initial state of the event that
-[`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L106-L109) creates, whose
-handle the next line replaces with the process handle, so nothing ever waits on that state. The guardian
+The two timed waits take their timeout as a `TimeSpan` rather than a product of milliseconds. The wait
+handle that [`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L106-L110)
+creates is a `Mutex`, the one wait handle built without an initial state: the next line replaces its
+handle with the process handle, so an initial state would be a value that nothing waits on, and a
+mutant that no test can kill. The module declares no equivalent mutant. The guardian
 protocol sits in a `# coverage: windows-only` block: only a mutation campaign run on Windows judges it.
 
 <!-- script-contract:begin -->

@@ -188,23 +188,20 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
             [IO.File]::SetAttributes($object, [IO.FileAttributes]::ReadOnly)
             throw 'FixtureWorkerFailed'
         }
-        if (!$IsWindows -and !$Headless) { Set-ItResult -Skipped -Because 'only Windows runs have a visible monitor'; return }
+        # Defender exists only on Windows: the host check is a double, so every host runs the Windows flow.
+        Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -RunDirectory $fixture.Run } | Should -Throw -ExpectedMessage 'FixtureWorkerFailed'
         $temporary = [IO.Path]::Combine([IO.Path]::GetFullPath($fixture.Run), 'tmp')
         [IO.Directory]::Exists($temporary) | Should -Be $false
-        if ($IsWindows) {
-            $script:existedAtExit | Should -Be $false
-            Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Path -ceq $temporary -and $StaleRoot -ceq [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($script:fixture.Run)) -and $AllowElevationPrompt -eq !$Headless -and $null -ne $Confirm -and !$Confirm.IsPresent }
-            Should -Invoke Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Exclusion.Path -ceq $temporary -and $Exclusion.Guardian -eq $Guardian -and $null -ne $Confirm -and !$Confirm.IsPresent }
-            Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Defender exclusion: $temporary until the run ends (elevated guardian)" }
-            Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq 'Defender exclusion: removed' }
-        } else {
-            Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
-        }
+        $script:existedAtExit | Should -Be $false
+        Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Path -ceq $temporary -and $StaleRoot -ceq [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($script:fixture.Run)) -and $AllowElevationPrompt -eq !$Headless -and $null -ne $Confirm -and !$Confirm.IsPresent }
+        Should -Invoke Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Exclusion.Path -ceq $temporary -and $Exclusion.Guardian -eq $Guardian -and $null -ne $Confirm -and !$Confirm.IsPresent }
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Defender exclusion: $temporary until the run ends (elevated guardian)" }
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq 'Defender exclusion: removed' }
     }
 
     It 'reports an exclusion that could not be applied or removed, and a directory it could not delete, and runs anyway' {
-        if (!$IsWindows) { Set-ItResult -Skipped -Because 'Defender exclusions exist only on Windows'; return }
+        Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { throw 'FixtureDenied' }
         $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
         $result.State | Should -BeExactly 'Success'
@@ -225,13 +222,14 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         @{ Case = 'unelevated Headless run'; Headless = $true; Reason = 'needs an elevated session' }
         @{ Case = 'interactive run without Defender'; Headless = $false; Reason = 'needs Microsoft Defender and its PowerShell cmdlets' }
     ) {
-        if (!$IsWindows) { Set-ItResult -Skipped -Because 'Defender exclusions exist only on Windows'; return }
+        Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         Mock Invoke-QuietScriptsSupervisedWorker -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ State = [pscustomobject]@{ State = 'Success' } } }
         $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -RunDirectory $fixture.Run
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Defender exclusion: not applied ($Reason)" }
         Should -Invoke Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
     }
     It 'leaves Defender alone with -NoDefenderExclusion and still deletes the temporary directory' {
+        Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -NoDefenderExclusion
         [IO.Directory]::Exists([IO.Path]::Combine($fixture.Run, 'tmp')) | Should -Be $false
         Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
@@ -251,7 +249,8 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
     It 'reports a run without report as incomplete' {
         $script:workerState = 'Timeout'
         $script:workerReport = $null
-        $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
+        # Stop turns an attempt to read the missing report into a failure.
+        $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -ErrorAction Stop
         $result.State | Should -BeExactly 'Timeout'
         $result.Incomplete | Should -Be $true
         $result.ExitCode | Should -Be 1
@@ -261,6 +260,21 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Headless -RunDirectory $fixture.Run
         $result.Seed | Should -BeGreaterThan 0
         (Get-Content -LiteralPath ([IO.Path]::Combine($fixture.Run, 'request.json')) -Raw | ConvertFrom-Json).Seed | Should -Be $result.Seed
+    }
+
+    It 'draws the seed from 1 and the run directory name from six hexadecimal digits' {
+        # Returns the lowest value of a range and the highest below a bound.
+        if (-not ('QuietEdgeRandom' -as [type])) { Add-Type -TypeDefinition 'public sealed class QuietEdgeRandom : System.Random { public override int Next(int minValue, int maxValue) { return minValue; } public override int Next(int maxValue) { return maxValue - 1; } }' }
+        $reports = [IO.Path]::Combine($fixture.Root, 'reports')
+        Mock Get-QuietReportRoot -ModuleName 'Invoke-ScriptsTests' { $reports }
+        Mock Get-QuietScriptsTestRandom -ModuleName 'Invoke-ScriptsTests' { [QuietEdgeRandom]::new() }
+        $result = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Headless
+        $result.Seed | Should -Be 1
+        [IO.Path]::GetFileName($result.RunDirectory) | Should -Match '\A\d{8}-\d{6}-ffffff\z'
+    }
+
+    It 'draws from the shared random source' {
+        [object]::ReferenceEquals((& $script:runnerModule { Get-QuietScriptsTestRandom }), [Random]::Shared) | Should -BeTrue
     }
 
     It 'creates a unique run directory under the scripts-tests report root by default' {
@@ -332,6 +346,12 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a QuietCli setting' {
         Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Manifest = $null; Reason = 'StaleBuild: engine' } }
         $null = & $invokeRun 'auto'
         (& $readRequest).EngineManifest | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a setting in another case, which would otherwise bypass on' {
+        Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Manifest = $null; Reason = 'StaleBuild: engine' } }
+        { & $invokeRun 'ON' } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptInvokeScriptsTests'
+        [IO.Directory]::Exists($fixture.Run) | Should -BeFalse
     }
 
     It 'fails before any effect when on finds no engine' {
@@ -1295,6 +1315,8 @@ Describe 'Get-QuietScriptsTestSkippedSelection' {
                         [ordered]@{ Name = 'C.outside'; Result = 'Skipped'; File = '/elsewhere/C.Tests.ps1' }
                         [ordered]@{ Name = ''; Result = 'Skipped'; File = '/workspace/test/scripts/unit/D.Tests.ps1' }
                         [ordered]@{ Name = 'E.at the root'; Result = 'Skipped'; File = '/test/scripts/unit/E.Tests.ps1' }
+                        # Pester writes Skipped exactly: another case is no result of its own.
+                        [ordered]@{ Name = 'F.lowercase'; Result = 'skipped'; File = '/workspace/test/scripts/unit/F.Tests.ps1' }
                         'not a case'
                     ) })))
         $selection = Get-QuietScriptsTestSkippedSelection -ReportPath $report

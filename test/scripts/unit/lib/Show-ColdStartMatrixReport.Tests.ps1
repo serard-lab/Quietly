@@ -105,6 +105,16 @@ Describe 'Invoke-QuietScriptShowColdStartMatrixReport' {
         $footprint.Rows[1] | Should -BeExactly @('alpine-x64', (Format-Size 0), '-', (Format-Size 10))
     }
 
+    It 'renders a report without any section as dashes, not as unreadable' {
+        $empty = [IO.Path]::Combine($local, 'ab-empty.json')
+        [IO.File]::WriteAllText($empty, '{}')
+        [IO.File]::SetLastWriteTimeUtc($empty, $t1)
+        $output = @(Invoke-QuietScriptShowColdStartMatrixReport -ArtifactsDirectory $local -ContainersDirectory $containers)
+        $output[-1] | Should -BeExactly '1 report(s) found.'
+        $tables[0].Rows[0] | Should -BeExactly @('2026-11-08 09:52', 'windows (local)', ' vs. ', '-', '-', '-', '-')
+        $tables[1].Rows[0] | Should -BeExactly @('windows (local)', '-', '-', '-')
+    }
+
     It 'keeps an unreadable report as a row-level error' {
         $null = New-MatrixReport ([IO.Path]::Combine($local, 'ab-good.json')) $t1 'win-x64' @{ Import = @('Faster', -2) }
         $broken = [IO.Path]::Combine($local, 'ab-broken.json')

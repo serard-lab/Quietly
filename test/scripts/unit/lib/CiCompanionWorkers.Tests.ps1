@@ -378,6 +378,13 @@ Describe 'Read-QuietCiCompanionProgress' {
         {& $progress $worker}|Should -Throw -ExpectedMessage 'CompanionCaseReceiptInvalid: Git'
     }
 
+    It 'rejects a null receipt without reading a member of it' {
+        $worker=& $newProgressWorker
+        & $writeReceipt $worker 'a' 'null'
+        # Stop makes a strict-mode read of a member of null terminating, so only the receipt check may fail.
+        {& $workersModule {param($Worker) $ErrorActionPreference='Stop'; Read-QuietCiCompanionProgress -Worker $Worker} $worker}|Should -Throw -ExpectedMessage 'CompanionCaseReceiptInvalid: Git'
+    }
+
     It 'rejects two receipts naming the same case' {
         $worker=& $newProgressWorker
         & $writeReceipt $worker 'a' '{"Name":"one","State":"Passed"}'

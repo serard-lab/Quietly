@@ -50,8 +50,8 @@ function Resolve-DevelopmentEditorWindowsCli {
         if(!$cli){
             $candidates=@(Get-ChildItem -LiteralPath $base -Directory|ForEach-Object {[IO.Path]::Combine($_.FullName,'resources/app/out/cli.js')}|Where-Object {Test-Path -LiteralPath $_})
             if($candidates.Count -ne 1){throw 'EditorCliLayoutAmbiguous: cannot select the current versioned CLI.'}
-            # PSMutant-Equivalent: 0 -> (-1): the ambiguity refusal above leaves exactly one candidate, which is both the first and the last.
-            $cli=$candidates[0]
+            # The ambiguity refusal above leaves exactly one candidate, which the cast takes whole.
+            $cli=[string]$candidates
         }
     }
     $cli

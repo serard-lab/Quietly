@@ -426,13 +426,20 @@ Describe 'Performance evidence reading' {
         $twoSuites=& $script:gitSummary 'two-suites';$twoSuites.Suites=@((& $core @() @()),(& $core @((& $import 4)) @()))
         $twoImports=& $script:gitSummary 'two-imports';$twoImports.Suites=@((& $core @((& $import 4),(& $import 99)) @()))
         $twoControlled=& $script:gitSummary 'two-controlled';$twoControlled.Suites=@((& $core @() @([ordered]@{Kind='ControlledGitStatus';Scenarios=@()},[ordered]@{Kind='ControlledGitStatus';Scenarios=@($scenario)})))
-        $report=& $script:renderSmall (& $script:newSmallBundle ([IO.Path]::Combine($TestDrive,'firsts')) ([ordered]@{'a/summary.json'=$twoSuites;'b/summary.json'=$twoImports;'c/summary.json'=$twoControlled}))
+        # The same, with the data in the first item only: two items read together would hold no member at all.
+        $firstSuite=& $script:gitSummary 'first-suite';$firstSuite.Suites=@((& $core @((& $import 4)) @()),(& $core @() @()))
+        $firstControlled=& $script:gitSummary 'first-controlled';$firstControlled.Suites=@((& $core @() @([ordered]@{Kind='ControlledGitStatus';Scenarios=@($scenario)},[ordered]@{Kind='ControlledGitStatus';Scenarios=@()})))
+        $oneControlled=& $script:gitSummary 'one-controlled';$oneControlled.Suites=@((& $core @() @([ordered]@{Kind='ControlledGitStatus';Scenarios=@($scenario)})))
+        $report=& $script:renderSmall (& $script:newSmallBundle ([IO.Path]::Combine($TestDrive,'firsts')) ([ordered]@{'a/summary.json'=$twoSuites;'b/summary.json'=$twoImports;'c/summary.json'=$twoControlled;'d/summary.json'=$firstSuite;'e/summary.json'=$firstControlled;'f/summary.json'=$oneControlled}))
         $report.Failure|Should -BeNullOrEmpty
         $rows=@{};foreach($row in $report.Data.Rows){$rows[$row.RID]=$row}
         $rows['two-suites'].ImportMedianMs|Should -BeNullOrEmpty -Because 'the first Core suite holds no fresh import'
         $rows['two-imports'].ImportMedianMs|Should -Be 4
         @($rows['two-imports'].ImportMedianMs)|Should -HaveCount 1
         $rows['two-controlled'].ControlledStates|Should -Be 0 -Because 'the first controlled record holds no scenario'
+        $rows['first-suite'].ImportMedianMs|Should -Be 4 -Because 'the first Core suite holds the fresh import'
+        $rows['one-controlled'].ControlledStates|Should -BeGreaterThan 0
+        $rows['first-controlled'].ControlledStates|Should -Be $rows['one-controlled'].ControlledStates -Because 'the first controlled record holds the scenario'
     }
 
     It 'ignores a manifest nested deeper than one bundle directory' {

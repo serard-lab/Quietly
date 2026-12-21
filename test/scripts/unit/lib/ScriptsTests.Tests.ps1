@@ -784,6 +784,9 @@ Describe 'Scripts test status transitions' {
         $crash.Case|Should -BeExactly 'Worker failed before a complete report'
         $crash.ProcessId|Should -Be 1
         $crash.FinishedUtc|Should -Match '^\d{4}-\d{2}-\d{2}T'
+        $status=New-QuietScriptsTestStatus -WorkspaceRoot $TestDrive -Plan $plan -ProcessId 1
+        $status.Failed=2
+        (Update-QuietScriptsTestStatus -Status $status -ErrorMessage 'boom').Failed|Should -Be 3 -Because 'the crash adds to the failures already counted'
     }
     It 'requires exact case at both ends of a status transition' {
         {Update-QuietScriptsTestStatus -Status @{State='running'} -ErrorMessage 'boom'}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'

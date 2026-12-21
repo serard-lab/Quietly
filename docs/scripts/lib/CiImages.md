@@ -89,7 +89,7 @@ Four mutants are declared equivalent beside their code:
 
 Fixed test defect: two refusal cases (`context`, `context-case`) gave the BuildKit cache the relative paths `s` and `d`. A mutant that let such a build continue exported and rotated the cache in the current directory of the test process: a full campaign left a stray `s/index.json` at the repository root. Both cases now use the test drive, as the export cases do.
 
-Remaining gap: the owner-only mode of the private credential directory ([CiImages.psm1:612](../../../scripts/lib/CiImages.psm1#L612)) is asserted only on a Unix host. On Windows the test runs that branch under a simulated platform, where .NET refuses every Unix mode. A Windows mutation run therefore keeps its two `-bor -> -band` mutants alive, and only a Linux run judges them.
+The private credential directory ([CiImages.psm1:612](../../../scripts/lib/CiImages.psm1#L612)) comes from `CreateTempSubdirectory`, which gives it a unique name and, on Unix, the owner-only mode 700, on every host without a platform branch. The test asserts that mode on a Unix host only.
 
 
 

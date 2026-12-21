@@ -35,6 +35,16 @@ function Test-QuietScriptsTestsWindowsHost {
     $IsWindows
 }
 
+function Get-QuietScriptsTestRandom {
+    <#
+    .SYNOPSIS
+    Returns the random source of a run's seed and directory name (adapter replaced by test doubles).
+    #>
+    [OutputType([Random])]
+    param()
+    [Random]::Shared
+}
+
 function Invoke-QuietScriptInvokeScriptsTests {
     <#
     .SYNOPSIS
@@ -76,24 +86,28 @@ function Invoke-QuietScriptInvokeScriptsTests {
     .PARAMETER QuietCli
     auto (default) runs each work item through Invoke-QuietCli when this checkout's Core engine is built and current,
     and starts the workers directly otherwise; on requires that engine and fails before any effect without it; off
-    always starts the workers directly.
+    always starts the workers directly. Only these lowercase values are accepted, as in scriptsTests.quietCli: a
+    case-insensitive 'ON' would otherwise pass validation and silently skip the engine requirement.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off')][string]$QuietCli='auto')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$QuietCli='auto')
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);$ScriptsRoot=[IO.Path]::GetFullPath($ScriptsRoot)
     $Path=[string[]]@(Split-QuietScriptsTestPath $Path)
     if(![IO.Directory]::Exists($ScriptsRoot)){throw 'ScriptsTestPathInvalid: scripts-root'}
     # The run dogfoods QuietCli when this checkout's engine is built and current; otherwise it starts its workers itself.
     # An explicit 'on' is never bypassed: a missing or stale engine fails the run before it starts.
+    # PSMutant-Equivalent: -ceq -> -eq: the parameter takes only lowercase auto, on or off.
     $engine=if($QuietCli -ceq 'off'){[pscustomobject]@{Manifest=$null;Reason='quietCli: off'}}else{Resolve-QuietScriptsTestEngine -WorkspaceRoot $WorkspaceRoot}
+    # PSMutant-Equivalent: -ceq -> -eq: the parameter takes only lowercase auto, on or off.
     if($QuietCli -ceq 'on' -and !$engine.Manifest){throw ('ScriptsTestQuietCliUnavailable: '+$engine.Reason)}
     $plan=Get-QuietScriptsTestPlan -TestsRoot $TestsRoot -Kind $Kind -Path $Path -FullNameFilter $FullNameFilter -Tag $Tag -ExcludeTag $ExcludeTag
     $targets=if($Coverage){Get-QuietScriptsCoverageTargets -TestsRoot $plan.TestsRoot -ScriptsRoot $ScriptsRoot}
     $workers=Get-QuietScriptsTestWorkerCount -ThrottleLimit $ThrottleLimit -FileCount $plan.Files.Count
-    if($Seed -eq 0){$Seed=[Random]::Shared.Next(1,[int]::MaxValue)}
+    $random=Get-QuietScriptsTestRandom
+    if($Seed -eq 0){$Seed=$random.Next(1,[int]::MaxValue)}
     $windows=Test-QuietScriptsTestsWindowsHost
     if(!$Headless -and !$windows){throw 'Use the Windows host launcher for a visible local monitor; Headless is reserved for CI.'}
     $tools=Initialize-QuietTestTools -WorkspaceRoot $WorkspaceRoot -Tool pester -Offline:$Offline
-    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'scripts-tests'),([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+('{0:x6}' -f [Random]::Shared.Next(0x1000000))))}
+    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'scripts-tests'),([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+('{0:x6}' -f $random.Next(0x1000000))))}
     # Against the PowerShell location, not the process directory: an editor terminal starts with a lower-case drive
     # letter there, and TestDrive would then differ in case from every path a test resolves from its location.
     $RunDirectory=[IO.Path]::GetFullPath($RunDirectory,$PWD.ProviderPath)
@@ -175,19 +189,24 @@ function Resolve-QuietScriptsTestLocation {
     param([Parameter(Mandatory)]$Configuration,[AllowEmptyString()][ValidateSet('','auto','host','container')][string]$Location='',[Parameter(Mandatory)][string]$WorkspaceRoot,[switch]$Headless,[AllowEmptyString()][string]$HostOnly='')
     $wanted=if($Location){$Location.ToLowerInvariant()}else{[string]$Configuration.ScriptsTestsLocation}
     $onHost={param([string]$Reason)[pscustomobject]@{Engine=$null;Image=$null;Pull=$false;Reason=$Reason}}
+    # The location is lowercased above, and the configuration takes only lowercase auto, host or container.
+    # PSMutant-Equivalent: -ceq -> -eq: the wanted location is lowercase.
     if($wanted -ceq 'host'){return & $onHost 'location: host'}
+    # PSMutant-Equivalent: -ceq -> -eq: the wanted location is lowercase.
+    $container=$wanted -ceq 'container'
     if($HostOnly){
-        if($wanted -ceq 'container'){throw ('ScriptsTestContainerUnsupported: '+$HostOnly)}
+        if($container){throw ('ScriptsTestContainerUnsupported: '+$HostOnly)}
         return & $onHost $HostOnly
     }
+    # PSMutant-Equivalent: -ceq -> -eq: the wanted location is lowercase.
     if($wanted -ceq 'auto' -and $Headless){return & $onHost 'a -Headless run stays on its host'}
     $runtime=Resolve-QuietContainerRuntime -Runtime $Configuration.Runtime -WorkspaceRoot $WorkspaceRoot
     $image=if($Configuration.ScriptsTestsImage){[string]$Configuration.ScriptsTestsImage}else{Get-QuietContainerScriptsTestsImage -WorkspaceRoot $WorkspaceRoot}
     if(!$runtime.Engine){
-        if($wanted -ceq 'container'){throw ('ScriptsTestContainerUnavailable: '+$runtime.Reason)}
+        if($container){throw ('ScriptsTestContainerUnavailable: '+$runtime.Reason)}
         return & $onHost $runtime.Reason
     }
-    if($wanted -ceq 'container'){return [pscustomobject]@{Engine=$runtime.Engine;Image=$image;Pull=$true;Reason=$null}}
+    if($container){return [pscustomobject]@{Engine=$runtime.Engine;Image=$image;Pull=$true;Reason=$null}}
     # auto never downloads an image: a run that would wait for a pull stays on the host.
     $found=Invoke-QuietContainerScriptsTestsProcess -FilePath $runtime.Engine -Arguments @('image','inspect','--format','{{.Id}}',$image) -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 30
     if($found.Outcome -ne 'Success'){return & $onHost ('image not local: '+$image)}
@@ -264,9 +283,10 @@ function Invoke-QuietScriptsTestsInContainer {
     .PARAMETER QuietCli
     QuietCli runner setting of the host run.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off')][string]$QuietCli='auto')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$QuietCli='auto')
     $relative=[string[]]@(Split-QuietScriptsTestPath $Path|ForEach-Object {$_.Replace('\','/').TrimEnd('/')})
     Write-Host ('Location: container ({0}, {1})' -f $Placement.Engine,$Placement.Image)
+    # PSMutant-Equivalent: -ceq -> -eq: the parameter takes only lowercase auto, on or off.
     $build=$QuietCli -ceq 'on' -or (Test-QuietScriptsTestsRequireBuild -TestsRoot $TestsRoot -Kind $Kind -Path $relative)
     if(!$build){Write-Host 'Build: skipped, no selected test requires the engine'}
     $guest=Invoke-QuietContainerScriptsTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Image $Placement.Image -ContainerRuntime $Placement.Engine -Pull:$Placement.Pull -Kind $Kind -Path $relative -Seed $Seed -Coverage:$Coverage -SkipBuild:(!$build) -TimeoutSeconds ([Math]::Min($TimeoutSeconds,6600)) -ThrottleLimit $ThrottleLimit -Monitor:(!$Headless) -Confirm:$false

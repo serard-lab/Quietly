@@ -52,7 +52,8 @@ function Convert-RunTraceRows {
     param($Rows)
     foreach ($row in @($Rows)) {
         # Line rows and function rows carry different members: strict mode refuses an absent one, so fields are read by name.
-        $field = { param([string]$Name) if ($null -ne $row) { $row.PSObject.Properties[$Name]?.Value } }
+        # Profiler rows are never null.
+        $field = { param([string]$Name) $row.PSObject.Properties[$Name]?.Value }
         $text = [string](& $field 'Text')
         [pscustomobject][ordered]@{
             File       = [string](& $field 'File')

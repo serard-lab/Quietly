@@ -1239,7 +1239,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $script:archs.Clear();$script:archs.Enqueue('arm64');$script:archs.Enqueue('amd64')
       $receipt=& $script:build @{RegistryCache=$true;PublishCache=$true;ContainerRuntime='podman'}
       $private=[IO.Path]::GetDirectoryName($script:storedCredential)
-      [IO.Path]::GetFileName($private) | Should -MatchExactly '^quietcli2-registry-[a-f0-9]{32}$'
+      [IO.Path]::GetFileName($private) | Should -MatchExactly '^quietcli2-registry-[^\\/]+$'
       [IO.Path]::GetFileName($script:storedCredential) | Should -BeExactly 'auth.json'
       $script:loginArguments | Should -BeExactly @('login','--authfile',$script:storedCredential,'--username','fixture-actor','--password-stdin','ghcr.io')
       $script:nativeTimeouts.ToArray() | Should -Be @(300,60,300,1800,600)
@@ -1313,11 +1313,10 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $receipt.Published|Should -BeFalse
     }
 
-    It 'creates the credential directory with the file mode of the platform it believes it runs on' {
+    It 'creates the credential directory whatever platform it believes it runs on' {
       $script:otherPlatform=if($IsWindows){'Linux'}else{'Windows'}
-      $run={Invoke-QuietTestAsPlatform -Module $script:images -Platform $script:otherPlatform -ScriptBlock {& $script:build @{RegistryCache=$true;PublishCache=$true;ContainerRuntime='podman'}}}
-      # Windows refuses a Unix file mode, which the build then reports; elsewhere the Windows branch simply succeeds.
-      if($IsWindows){$run|Should -Throw}else{(& $run).Published|Should -BeTrue}
+      # The directory comes from the runtime, which knows the real host: no platform branch can pick a mode the host refuses.
+      (Invoke-QuietTestAsPlatform -Module $script:images -Platform $script:otherPlatform -ScriptBlock {& $script:build @{RegistryCache=$true;PublishCache=$true;ContainerRuntime='podman'}}).Published|Should -BeTrue
     }
 
     It 'uses a cached image after logging in to read it, and returns nothing for an unavailable cache-only image' {

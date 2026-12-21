@@ -189,6 +189,21 @@ jobs:
         $generated | Should -Match ([regex]::Escape('`./scripts/Undocumented.ps1` |'))
     }
 
+    It 'keeps the run blocks of a job apart whatever the output field separator' {
+        & $writeWorkflow 'steps.yml' @'
+on: push
+jobs:
+  two:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pwsh ./scripts/First.ps1
+      - run: ./scripts/Second.ps1
+'@
+        # An empty $OFS would glue the blocks into ./scripts/First.ps1./scripts/Second.ps1, which names no first script.
+        $generated = @(& $script:library {param($r) $OFS=''; Get-QuietWorkflowDocumentation -WorkspaceRoot $r -Confirm:$false} $root)[0].Generated
+        $generated | Should -Match ([regex]::Escape('`./scripts/First.ps1`, `./scripts/Second.ps1` |'))
+    }
+
     It 'refuses <Case>' -ForEach @(
         @{ Case = 'two workflows with one base name'; Files = @(@('a.yml', "on: push`njobs: {x: {runs-on: ubuntu-latest}}`n"), @('a.yaml', "on: push`njobs: {x: {runs-on: ubuntu-latest}}`n")); Code = 'WorkflowDocBasenameCollision' }
         @{ Case = 'a workflow without jobs'; Files = @(, @('b.yml', "on: push`n")); Code = 'WorkflowStructureInvalid: b.yml' }

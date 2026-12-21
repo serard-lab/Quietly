@@ -306,6 +306,19 @@ Describe 'ConvertTo-QuietScriptsMutationMarkdown' {
         $text | Should -Match '\| Alpha \| no mutant \| 0 \| 0 \| 0 \| 0 \|'
     }
 
+    It 'renders a null module row and a null survivor as empty cells, without an error' {
+        $alpha = [pscustomobject]@{ Name = 'Alpha'; Score = 100; Total = 1; Killed = 1; TimedOut = 0; Survived = 0 }
+        $survivor = [pscustomobject]@{ File = 'f'; Line = 1; Description = 'd' }
+        $outcome = [pscustomobject]@{ Passed = $false; Reasons = @(); Files = @($null, $alpha); Survivors = @($null, $survivor) }
+        $output = @(ConvertTo-QuietScriptsMutationMarkdown -Outcome $outcome -State 'Failed' 2>&1)
+        @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty
+        $lines = ([string]$output[0]).Split("`n")
+        $lines | Should -Contain '|  | no mutant | 0 | 0 | 0 | 0 |'
+        $lines | Should -Contain '| Alpha | 100 % | 1 | 1 | 0 | 0 |'
+        $lines | Should -Contain '- :: ``'
+        $lines | Should -Contain '- f:1: `d`'
+    }
+
     It 'formats a fractional score with a dot whatever the culture' {
         $culture = [Globalization.CultureInfo]::CurrentCulture
         try {

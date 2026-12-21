@@ -88,7 +88,12 @@ Describe 'Invoke-QuietScriptUpdateGitHubActions' {
         $result.Skipped|Should -Be 3
         $result.Rows.Count|Should -Be 2
         @($result.Rows|ForEach-Object {$_.Count}|Sort-Object)|Should -Be @(1,2)
-        foreach($row in $result.Rows){$row.To|Should -BeExactly ''}
+        foreach($row in $result.Rows){
+            $row.To|Should -BeExactly ''
+            # A row describes its group by the first decision only, whatever the group's size.
+            $row.Action|Should -BeExactly 'actions/checkout'
+            @($row.Status).Count|Should -Be 1
+        }
         Should -Invoke Write-Host -ModuleName Update-GitHubActions -ParameterFilter {"$Object" -like 'Nothing written*'} -Times 0 -Exactly
     }
 

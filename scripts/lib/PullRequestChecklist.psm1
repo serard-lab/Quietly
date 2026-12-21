@@ -113,6 +113,7 @@ function New-QuietPullRequestBody {
     if ($standard.StartLine -lt 0 -or $standard.Selected.Count) {throw 'PullRequestCiChecklistTemplateInvalid'}
     if ((Read-QuietPullRequestChecklist $Footer).StartLine -ge 0) {throw 'PullRequestCiChecklistFooterDuplicate'}
     $selection = if ($PSBoundParameters.ContainsKey('CiOption')) {$CiOption} else {$source.Selected}
+    # PSMutant-Equivalent: -cin -> -in: another casing of mutation stays in the selection either way, and the unknown-option check below refuses it.
     if ('mutation' -cin $selection) {
         # PSMutant-Equivalent: -cin -> -in: Available is a subset of the parser's canonical lowercase option list.
         if ('script-mutation' -cin $standard.Available) {

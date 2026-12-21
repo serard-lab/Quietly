@@ -313,10 +313,11 @@ Describe 'Wait-WorkspaceWorker' {
             $parameters = @{ Worker = $Worker; RunDirectory = $Run; WorkspaceRoot = $Run; Runner = 'fixture-pwsh'; TimeoutSeconds = 30 }
             foreach ($key in $Extra.Keys) { $parameters[$key] = $Extra[$key] }
             $clock = [Diagnostics.Stopwatch]::StartNew()
-            $output = @(& $commonModule { param($parameters, $verbose) if ($verbose) { $VerbosePreference = 'Continue' }; Wait-WorkspaceWorker @parameters 4>&1 } $parameters ([bool]$Verbose))
+            $output = @(& $commonModule { param($parameters, $verbose) if ($verbose) { $VerbosePreference = 'Continue' }; Wait-WorkspaceWorker @parameters 2>&1 4>&1 } $parameters ([bool]$Verbose))
             [pscustomobject]@{
-                Summary = @($output | Where-Object { $_ -isnot [Management.Automation.VerboseRecord] })[0]
+                Summary = @($output | Where-Object { $_ -isnot [Management.Automation.VerboseRecord] -and $_ -isnot [Management.Automation.ErrorRecord] })[0]
                 Verbose = @($output | Where-Object { $_ -is [Management.Automation.VerboseRecord] } | ForEach-Object {$_.Message})
+                Errors = @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object {$_.Exception.Message})
                 Hosted = @($hosted); Polls = $polls.Count; Starts = @($starts); Seconds = $clock.Elapsed.TotalSeconds
             }
         }
@@ -433,6 +434,22 @@ Describe 'Wait-WorkspaceWorker' {
         } finally { if(!$worker.HasExited){$worker.Kill($true)} }
     }
 
+    It 'does not refresh jobs at nine seconds' {
+        $run = & $newRun
+        & $write $run 'status.json' '{"State":"Running","Case":"Job case","Runs":[]}'
+        # Start, the refresh at 0, then a poll at nine seconds before the deadline passes at eleven.
+        $script:samples = [Collections.Generic.Queue[int]]::new([int[]]@(0, 0,0,0, 9,11))
+        Mock Get-QuietWorkspacePollTime -ModuleName Common {
+            [DateTimeOffset]::UnixEpoch.AddSeconds($(if($script:samples.Count){$script:samples.Dequeue()}else{11}))
+        }
+        $worker = & $startWorker $run 60
+        try {
+            $outcome = & $supervise $worker $run @{ ShowRemoteJobs = $true; TimeoutSeconds = 10 }
+            @($outcome.Hosted | Where-Object { $_ -ceq 'Job case' }) | Should -HaveCount 1 -Because 'the next refresh is due at ten seconds'
+            $outcome.Summary.State.State | Should -BeExactly 'Timeout'
+        } finally { if(!$worker.HasExited){$worker.Kill($true)} }
+    }
+
     It 'shows the remote jobs of the saved status only when asked' {
         $status = '{"State":"Running","Case":"Job case","Runs":[{"State":"success"},{"State":"failure"},{"State":"success"}]}'
         $run = & $newRun
@@ -463,6 +480,7 @@ Describe 'Wait-WorkspaceWorker' {
         & $write $run 'summary.json' $saved
         $outcome = & $supervise (& $startWorker $run 1) $run @{ ShowRemoteJobs = $true }
         $outcome.Hosted.Count | Should -Be 1
+        $outcome.Errors | Should -BeNullOrEmpty -Because 'a missing status is read as nothing, not as an error'
     }
 
     It 'leaves a running monitor alone' {
@@ -665,6 +683,14 @@ Describe 'Stop-WorkspaceWorker' {
         $result.Stopped | Should -BeFalse
         $result.RunDirectory | Should -BeExactly $run
         Test-Path -LiteralPath ([IO.Path]::Combine($run, 'summary.json')) | Should -BeFalse
+    }
+
+    It 'checks the ownership of a run that has not ended, on any host' {
+        Mock Test-QuietWorkspaceWindowsHost -ModuleName Common { $true }
+        $run = [IO.Path]::Combine($TestDrive, 'running-' + [guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($run)
+        Set-Content -LiteralPath ([IO.Path]::Combine($run, 'status.json')) -Encoding utf8 -Value ('{"State":"Running","Workspace":"' + ([IO.Path]::Combine($TestDrive, 'other').Replace('\', '\\')) + '","ProcessId":1,"StartedUtc":"2026-12-12T00:00:00Z"}')
+        { & $commonModule { param($r, $d) Stop-WorkspaceWorker -WorkspaceRoot $r -RunDirectory $d } $TestDrive $run } | Should -Throw -ExpectedMessage 'WorkspaceWorkerOwnershipMismatch'
     }
 
     It 'saves the cancellation and stops the whole worker tree' -Skip:(-not $IsWindows) {

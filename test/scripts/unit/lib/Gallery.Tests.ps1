@@ -302,6 +302,7 @@ Describe 'Get-QuietGalleryRemoteIdentity' {
         {Get-QuietGalleryRemoteIdentity -Module 'Quietly.core' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
         {Get-QuietGalleryRemoteIdentity -Module 'Quietly.Vagrant' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
         {Get-QuietGalleryRemoteIdentity -Module "Quietly',Version='1" -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
+        {Get-QuietGalleryRemoteIdentity -Module 'quietly' -Version '1.0.0'}|Should -Throw -ExpectedMessage 'InvalidGalleryRemoteIdentity'
     }
 
     It 'refuses an invalid version before any request' {
@@ -335,6 +336,12 @@ Describe 'Package dependency rules' {
         $embedded=@{ModuleName='Lib';ModuleVersion=$Minimum}
         $xml=[xml]('<dependency id="Lib" version="'+$Range+'"/>')
         {& $script:gallery {param($d,$e,$n) Assert-QuietGalleryDependencies @($d) @($e) @($n)} $declared $embedded $xml.DocumentElement}|Should -Throw -ExpectedMessage 'GalleryDependencyMismatch'
+    }
+
+    It 'requires the exact case of a dependency id in the nuspec' {
+        $declared=@{ModuleName='Lib';ModuleVersion='1.0.0'}
+        $xml=[xml]'<dependency id="lib" version="1.0.0"/>'
+        {& $script:gallery {param($d,$n) Assert-QuietGalleryDependencies @($d) @($d) @($n)} $declared $xml.DocumentElement}|Should -Throw -ExpectedMessage 'GalleryDependencyMismatch'
     }
 
     It 'normalizes <Case>' -ForEach @(

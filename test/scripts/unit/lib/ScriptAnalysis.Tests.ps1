@@ -236,7 +236,8 @@ b")
     }
     It 'separates the four parts of a key with the unit separator, which none of them holds' {
         $key=Get-QuietScriptAnalysisFindingKey ([pscustomobject]@{Rule='R';Path='scripts/a.ps1';Function='F';ExtentSHA256='H'})
-        $key|Should -BeExactly ('R'+[char]31+'scripts/a.ps1'+[char]31+'F'+[char]31+'H')
+        # Ordinal: a culture comparison, as -BeExactly makes, ignores control characters and cannot tell one separator from another.
+        [string]::Equals($key,('R'+[char]31+'scripts/a.ps1'+[char]31+'F'+[char]31+'H'),[StringComparison]::Ordinal)|Should -BeTrue
     }
     It 'names the function enclosing a record extent' {
         $ast=[Management.Automation.Language.Parser]::ParseInput('function F { Join-Path a b }',[ref]$null,[ref]$null)

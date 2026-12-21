@@ -666,10 +666,11 @@ Describe 'Update-Packages tool discovery' {
             # A scratch tree such as .claude_tmp can hold thousands of files: the walk must not enter it at all.
             $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'src', 'OBJ', 'O.csproj')) -Text 'x'
             $script:entered = [Collections.Generic.List[string]]::new()
-            # Records each listing of an ignored directory, then lists for real.
+            # Records each listing of an ignored directory, then lists for real. Force lists the dot directories, which
+            # Linux hides, so the walk meets every ignored name on every host, as on Windows.
             Mock Get-ChildItem -ModuleName 'Update-Packages' {
                 foreach ($path in @($LiteralPath)) { if ([IO.Path]::GetFileName($path) -in @('.claude_tmp', '.dotnet', '.git', 'artifacts', 'bin', 'obj')) { $script:entered.Add($path) } }
-                Microsoft.PowerShell.Management\Get-ChildItem @PesterBoundParameters
+                Microsoft.PowerShell.Management\Get-ChildItem @PesterBoundParameters -Force
             }
             Invoke-Private 'Get-QuietCsprojFiles' @{ WorkspaceRoot = $root } | Should -BeExactly $scanned
             $entered | Should -BeNullOrEmpty

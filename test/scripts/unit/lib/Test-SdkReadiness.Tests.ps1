@@ -379,6 +379,24 @@ Describe 'Invoke-QuietScriptTestSdkReadiness' {
             @(& $readinessModule { Invoke-QuietDotnetQuery 'C:\root' @('--version') }).Count | Should -Be 0
         }
 
+        It 'reads a global.json without an sdk section as an empty pin, without an error' {
+            $root = New-ReadinessWorkspace '{}'
+            $output = @(& $readinessModule { param($r) Get-QuietPinnedSdk $r 2>&1 } $root)
+            @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty
+            $output.Version | Should -BeNullOrEmpty
+            $output.RollForward | Should -BeNullOrEmpty
+            $output.AllowPrerelease | Should -BeExactly $false
+        }
+
+        It 'parses each installed runtime with its name, version and path' {
+            Mock Invoke-QuietDotnetQuery -ModuleName 'Test-SdkReadiness' { 'Microsoft.NETCore.App 9.0.5 [C:\dotnet\shared\Microsoft.NETCore.App]'; 'not a runtime line' }
+            $runtimes = @(& $readinessModule { Get-QuietInstalledRuntimes 'C:\root' })
+            $runtimes.Count | Should -Be 1
+            $runtimes[0].Name | Should -BeExactly 'Microsoft.NETCore.App'
+            $runtimes[0].Version | Should -BeExactly '9.0.5'
+            $runtimes[0].Path | Should -BeExactly 'C:\dotnet\shared\Microsoft.NETCore.App'
+        }
+
         It 'picks the highest runtime of the framework major for <Framework>' -ForEach @(
             @{ Framework = 'net9.0-windows'; Expected = '9.0.12' }
             @{ Framework = 'net11.0'; Expected = '11.0.0-preview.3.25' }
