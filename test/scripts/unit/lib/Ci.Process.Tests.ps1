@@ -51,6 +51,15 @@ Describe 'Initialize-CiConsoleEncoding' {
         $LASTEXITCODE | Should -Be 0
         $output | Should -Be @('utf-8','0')
     }
+
+    It 'leaves the code page of a session whose profile applies' {
+        $modulePath=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'lib','Ci.Process.psm1').Replace("'","''")
+        # The child runs without its profile; the module is told that one applies, as in a normal interactive session.
+        $command="[Console]::OutputEncoding=[Text.Encoding]::ASCII; Import-Module '$modulePath' -DisableNameChecking -ErrorAction Stop; & (Get-Module Ci.Process) { function script:Test-CiConsoleEncodingRequired { `$false } }; Initialize-CiConsoleEncoding; [Console]::OutputEncoding.WebName"
+        $output=@(& ([Environment]::ProcessPath) -NoProfile -NonInteractive -Command $command)
+        $LASTEXITCODE | Should -Be 0
+        $output | Should -Be @('us-ascii')
+    }
 }
 
 Describe 'Start-CiProcess' {
@@ -214,6 +223,30 @@ Describe 'Owned CI process streams' {
         $script:child.StandardOutput=[IO.StringReader]::new(('a'*1024)+[char]10+('b'*1024))
         $null=& $script:invokeChild @{MaxRecordChars=1024}
         $script:records.Text|Should -BeExactly @(('a'*1024),('b'*1024))
+    }
+
+    It 'keeps the trailing spaces and tabs of a record and drops only its carriage return' {
+        $script:child.StandardOutput=[IO.StringReader]::new("spaced  "+[char]13+[char]10+"tabbed"+[char]9+[char]10)
+        $null=& $script:invokeChild
+        $script:records.Text|Should -BeExactly @("spaced  ",("tabbed"+[char]9))
+    }
+
+    It 'times out a child that keeps writing past the deadline, without stopping one that has exited' {
+        # Each read takes 100 ms and returns one character, never the end of the stream before 40 reads.
+        $chatty=[pscustomobject]@{Calls=0}
+        $chatty|Add-Member -MemberType ScriptMethod -Name ReadAsync -Value {
+            param($Buffer,$Index,$Count)
+            $this.Calls++
+            if($this.Calls -gt 40){return [Threading.Tasks.Task]::FromResult([int]0)}
+            Start-Sleep -Milliseconds 100
+            $Buffer[$Index]='x'
+            [Threading.Tasks.Task]::FromResult([int]1)
+        }
+        $script:child.StandardOutput=$chatty
+        $result=& $script:invokeChild @{TimeoutSeconds=1}
+        $result.Outcome|Should -BeExactly 'Timeout'
+        $chatty.Calls|Should -BeLessThan 40
+        $script:child.Stops|Should -Be 0
     }
 
     It 'disposes an unstarted process without attempting termination' {

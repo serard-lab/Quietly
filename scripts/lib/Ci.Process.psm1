@@ -195,6 +195,8 @@ function Invoke-CiProcess {
             while($tasks.Count){
                 # Wait for either stream, then drain both ready readers before waiting again.
                 $remaining=$deadline-$watch.Elapsed
+                # PSMutant-Equivalent: -le -> -lt: at exactly zero WaitAny waits no time; the next pass finds the deadline negative and reports the same timeout.
+                # PSMutant-Equivalent: 0 -> (-1): WaitAny returns -1 only after waiting out the remaining time, so the next pass finds the deadline past and reports the same timeout.
                 if($remaining -le [TimeSpan]::Zero -or [Threading.Tasks.Task]::WaitAny([Threading.Tasks.Task[]]$tasks.Values,$remaining) -lt 0){
                     $outcome='Timeout'
                     if(!$process.HasExited){Stop-CiProcessTree -Process $process}
