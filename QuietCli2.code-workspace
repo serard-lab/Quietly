@@ -58,7 +58,7 @@
     "dockerPodmanStudio.composePath": "",
     "dockerPodmanStudio.composeCommandStyle": "auto",
     "dockerPodmanStudio.inPod": "default",
-    "dockerPodmanStudio.machineName": "podman-machine-default",
+    "dockerPodmanStudio.machineName": "serard-lab",
     "dockerPodmanStudio.pollingInterval": 500,
     "dockerPodmanStudio.logBufferSize": 5000,
     "dockerPodmanStudio.longOperationTimeoutMinutes": 60,
