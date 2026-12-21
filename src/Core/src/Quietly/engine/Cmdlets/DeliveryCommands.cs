@@ -78,9 +78,6 @@ internal static class DeliveryTokenizers
     /// <summary>Serializes first loads.</summary>
     private static readonly object Sync = new();
 
-    /// <summary>Forgets loaded tokenizers; used when the session is re-initialized.</summary>
-    internal static void Reset() { lock (Sync) Cache.Clear(); }
-
     /// <summary>Returns the token counter and version label of an encoding.</summary>
     /// <param name="encoding">o200k_base or cl100k_base.</param>
     public static (Func<string, int> Count, string Version) Get(string encoding)

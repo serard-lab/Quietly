@@ -40,6 +40,7 @@ internal static class DeliveryCmdletCases
         await ResultHandlerCases.RunAsync(run, runspace);
         await ArgumentParseCases.RunAsync(run);
         await DeliveryEdgeCases.RunAsync(run, runspace);
+        await DeliveryEdgeCases.RunMoreAsync(run, runspace);
         await ScriptCmdletCases.RunAsync(run, runspace);
         await RecallReplayCases.RunAsync(run, runspace);
         await GainCmdletCases.RunAsync(run, runspace);

@@ -60,6 +60,53 @@ internal static class DeliveryEdgeCases
         });
     }
 
+    /// <summary>Runs the projection, budget and receipt cases on the shared runspace.</summary>
+    /// <param name="run">Existing companion assertion runner.</param>
+    /// <param name="runspace">Runspace exposing the delivery cmdlets.</param>
+    internal static async Task RunMoreAsync(Func<string, Func<Task>, Task> run, Runspace runspace)
+    {
+        // An offline result whose projection, outcome and sources the caller chooses.
+        const string Shaped = "param($projection, $outcome, $sources) [pscustomobject][ordered]@{SchemaVersion=1;Outcome=$outcome;Data=@(1,2);InvocationId='t';Context='c';Error=$null;"
+            + "Completeness=[pscustomobject]@{Source=$true;Analysis=$true};Measurement=[pscustomobject]@{Status='CountersOnly';OutputBytes=$null;OutputTokens=$null;ReductionBytes=$null;StorageError=$null};"
+            + "Deliveries=[Collections.Generic.List[object]]::new();Internal=@{Sources=$sources;Request=@{Projection=$projection};Offline=$true}}";
+        object Result(string projection, string outcome = "'Success'", string sources = "[ordered]@{}") =>
+            DeliveryCmdletCases.Script(runspace, "& {" + Shaped + "} (" + projection + ") (" + outcome + ") (" + sources + ")").Single();
+        string Json(object result) => (string)DeliveryCmdletCases.Script(runspace, "param($r) ConvertTo-QuietJson $r -Tokenizer off", result).Single().BaseObject;
+
+        await run("a delivery projection collapses nothing, one value or several values the way a script block returns them", () =>
+        {
+            foreach (var (projection, data) in new[]
+            {
+                ("{}", "null"), ("{ $null }", "null"), ("{ 'one' }", "\"one\""), ("{ [pscustomobject]@{ A = 1 } }", "{\"A\":1}"),
+                ("{ 1; [pscustomobject]@{ B = 2 }; $null }", "[1,{\"B\":2},null]"),
+            })
+            {
+                using var parsed = JsonDocument.Parse(Json(Result(projection)));
+                Require(parsed.RootElement.GetProperty("Data").GetRawText() == data, projection + ": " + parsed.RootElement.GetProperty("Data").GetRawText());
+            }
+            foreach (string sources in new[] { "$null", "@()" })
+                Require(Json(Result("$null", sources: sources)).Contains("\"Outcome\":\"Success\"", StringComparison.Ordinal), "Sources " + sources + " were not delivered");
+            return Task.CompletedTask;
+        });
+
+        await run("a reduction that still exceeds the budget fails, and a result accepts only its tracked number of representations", () =>
+        {
+            DeliveryCmdletCases.Expect(runspace, "OutputBudgetTooSmall", "param($r) ConvertTo-QuietJson $r -MaxOutputBytes 256 -Tokenizer off", Result("$null", "'" + new string('O', 300) + "'"));
+            System.Collections.IDictionary values = Quietly.ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values;
+            object? limit = values["delivery.maxTrackedRepresentations"];
+            values["delivery.maxTrackedRepresentations"] = 1;
+            try
+            {
+                object result = Result("$null");
+                Json(result);
+                Json(result);
+                DeliveryCmdletCases.Expect(runspace, "DeliveryRepresentationLimit", "param($r) ConvertTo-QuietYaml $r -Tokenizer off", result);
+            }
+            finally { values["delivery.maxTrackedRepresentations"] = limit; }
+            return Task.CompletedTask;
+        });
+    }
+
     /// <summary>Throws when an independently known invariant fails.</summary>
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 }

@@ -122,6 +122,44 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("an engine that fails mid-call leaves the child cancelled and drained, or its effect unknown, and a failed start unconfirmed", () =>
+            {
+                Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                Require(QuietSession.Engine is not null, "No engine to forward to");
+                // The seam forwards to the live engine and fails the chosen actions.
+                PSObject Seamed(string failing, bool drain) => DeliveryCmdletCases.Script(runspace, "param($command, $failing, $drain) & { $global:seamFail = $false; "
+                    + "function Send-QuietRequest { param($header, $payload) "
+                    + "if ($header.Action -eq $failing) { throw 'seam start failed' }; if ($header.Action -eq 'start') { $global:seamFail = $true }; "
+                    + "if ($header.Action -eq 'next' -and $global:seamFail) { throw 'seam read failed' }; if ($header.Action -eq 'cancel' -and $drain) { $global:seamFail = $false }; "
+                    + "[Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $command); Invoke-QuietCall $o }", [StubCommand("hang"), failing, drain]).Single();
+                string Read(PSObject result, string path) => Convert.ToString(DeliveryCmdletCases.Script(runspace, "param($r) $r." + path, result).SingleOrDefault()?.BaseObject, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                PSObject drained = Seamed("none", true);
+                Require(Text(drained, "Outcome") == "Cancelled" && Dump(drained).Contains("InvocationFailed:seam read failed", StringComparison.Ordinal)
+                    && Text(drained, "ExitCode") == "-1", "Drained: " + Dump(drained) + " " + Read(drained, "Execution.EffectStatus"));
+                PSObject unknown = Seamed("none", false);
+                Require(Text(unknown, "Outcome") == "Failed" && Text(unknown, "ExitCode") == "" && Read(unknown, "Execution.EffectStatus") == "Unknown", "Undrained: " + Dump(unknown) + " " + Read(unknown, "Execution.EffectStatus"));
+                PSObject unstarted = Seamed("start", false);
+                Require(Text(unstarted, "Outcome") == "Failed" && Read(unstarted, "Execution.Native.EffectStatus") == "Unknown" && Read(unstarted, "Execution.Native.Error") == "NativeStartUnconfirmed",
+                    "Unstarted: " + Dump(unstarted) + " " + Read(unstarted, "Execution.Native.Error"));
+                return Task.CompletedTask;
+            });
+
+            await run("stopping the pipeline cancels the running native Watch cycle and starts no other", () =>
+            {
+                using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                using var shell = PowerShell.Create(runspace);
+                shell.AddScript("param($command, $token) $global:watchStarts = 0; $o = Read-QuietArguments -Arguments (@('-AsObject','-Output',{param($e) $global:watchStarts++},'--') + $command); "
+                    + "$o.Watch = [timespan]::FromMilliseconds(10); $o.CancellationToken = $token; Invoke-QuietCall $o").AddArgument(StubCommand("hang")).AddArgument(bound.Token);
+                IAsyncResult pending = shell.BeginInvoke();
+                Thread.Sleep(1500);
+                shell.Stop();
+                Require(pending.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(30)) && !bound.IsCancellationRequested, "The stopped Watch did not end on its own");
+                Require(shell.InvocationStateInfo.State is PSInvocationState.Stopped or PSInvocationState.Completed, "Watch state: " + shell.InvocationStateInfo.State);
+                Require(shell.Streams.Error.Count == 0, "Stopping reported an error: " + string.Join("; ", shell.Streams.Error));
+                return Task.CompletedTask;
+            });
+
             await run("a native call keeps an in-memory recall and saves a durable archive", () =>
             {
                 PSObject memory = Native(runspace, "echo", "'-AsObject','-Recall','-InputText','m','-SuccessExitCodes',@(7),'-StdOut',{}");
@@ -241,6 +279,12 @@ internal static class NativeCmdletCases
                     string first = (string)DeliveryCmdletCases.Script(runspace, "param($r) Out-QuietResult $r", healthy).Single().BaseObject;
                     string again = (string)DeliveryCmdletCases.Script(runspace, "param($r) Out-QuietResult $r", healthy).Single().BaseObject;
                     Require(first == again && Text(DeliveryCmdletCases.Member(healthy, "Measurement"), "StorageError") == "", "A healthy delivery save failed: " + Text(DeliveryCmdletCases.Member(healthy, "Measurement"), "StorageError"));
+                    // A .NET failure inside the seam reports its own message, not PowerShell's wrapper.
+                    PSObject wrapped = DeliveryCmdletCases.Script(runspace, Call, EngineCaseHost.FileName).Single();
+                    DeliveryCmdletCases.Script(runspace, "param($r) & { function Send-QuietRequest { param($header) [void][int]::Parse('x') }; $null = Out-QuietResult $r }", wrapped);
+                    string inner = Text(DeliveryCmdletCases.Member(wrapped, "Measurement"), "StorageError");
+                    Require(Text(DeliveryCmdletCases.Member(wrapped, "Measurement"), "Status") == "StorageUnavailable" && inner.Length > 0 && !inner.Contains("Exception calling", StringComparison.Ordinal),
+                        "A wrapped seam failure: " + inner);
                     // A directory is no SQLite database: the restarted engine cannot store anything.
                     EngineLifecycle.Stop(30);
                     values["telemetry.database"] = directory;

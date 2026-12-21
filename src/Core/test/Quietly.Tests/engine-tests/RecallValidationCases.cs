@@ -86,6 +86,11 @@ internal static class RecallValidationCases
                 try { RecallStore.Validate(malformed); } catch (InvalidDataException error) { observed = error.Message; }
                 Require(observed == "RecallManifestInvalid", "A malformed manifest was accepted: " + malformed);
             }
+            Require(RecallStore.RootFrom("data", "home") == Path.Combine("data", "QuietCli2", "recalls")
+                && RecallStore.RootFrom("", "home") == Path.Combine("home", ".local", "share", "QuietCli2", "recalls"), "The default root moved");
+            string unavailable = "";
+            try { RecallStore.RootFrom("", ""); } catch (IOException error) { unavailable = error.Message; }
+            Require(unavailable == "RecallUserDataDirectoryUnavailable", "A host without a home directory got a root");
             return Task.CompletedTask;
         });
     }

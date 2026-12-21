@@ -11,19 +11,19 @@ public static class RecallStore
     private const int ManifestPublishAttempts = 4;
     internal static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 16 };
     /// <summary>Durable user data location; the facade passes any configured root explicitly.</summary>
-    public static string DefaultRoot
+    public static string DefaultRoot => RootFrom(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>Places the store under the local application data, or under the home directory when a host has none.</summary>
+    /// <param name="data">Local application data directory, possibly empty.</param>
+    /// <param name="home">User profile directory, possibly empty.</param>
+    internal static string RootFrom(string data, string home)
     {
-        get
+        if (string.IsNullOrEmpty(data))
         {
-            string data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrEmpty(data))
-            {
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                if (string.IsNullOrEmpty(home)) throw new IOException("RecallUserDataDirectoryUnavailable");
-                data = Path.Combine(home, ".local", "share");
-            }
-            return Path.Combine(data, "QuietCli2", "recalls");
+            if (string.IsNullOrEmpty(home)) throw new IOException("RecallUserDataDirectoryUnavailable");
+            data = Path.Combine(home, ".local", "share");
         }
+        return Path.Combine(data, "QuietCli2", "recalls");
     }
 
     /// <summary>Normalizes an identifier without permitting path traversal or name-based ambiguity.</summary>
@@ -31,23 +31,23 @@ public static class RecallStore
     public static string NormalizeId(string id) => Guid.TryParseExact(id, "N", out var parsed) || Guid.TryParseExact(id, "D", out parsed) ? parsed.ToString("N") : throw new ArgumentException("InvalidRecallId");
 
     /// <summary>Creates a writer in an explicitly selected durable root.</summary>
-    /// <param name="root">Store root; null selects the user data location.</param>
+    /// <param name="root">Resolved store root.</param>
     /// <param name="name">Optional label.</param>
     /// <param name="settings">Inert analysis settings.</param>
     /// <param name="argvString">Optional original display command.</param>
-    public static Task<RecallJournalWriter> CreateAsync(string? root, string? name, RecallAnalysisSettings settings, string? argvString = null)
+    public static Task<RecallJournalWriter> CreateAsync(string root, string? name, RecallAnalysisSettings settings, string? argvString = null)
     {
         string id = Guid.NewGuid().ToString("N");
-        return RecallJournalWriter.CreateAsync(Path.Combine(Path.GetFullPath(root ?? DefaultRoot), id), id, name, settings, argvString);
+        return RecallJournalWriter.CreateAsync(Path.Combine(Path.GetFullPath(root), id), id, name, settings, argvString);
     }
 
     /// <summary>Opens a stored identity without executing a native process.</summary>
-    /// <param name="root">Store root or null.</param>
+    /// <param name="root">Resolved store root.</param>
     /// <param name="id">Canonical identity, never a display name.</param>
-    public static async Task<RecallCapture> OpenAsync(string? root, string id)
+    public static async Task<RecallCapture> OpenAsync(string root, string id)
     {
         string expected = NormalizeId(id);
-        var capture = await OpenDirectoryAsync(Path.Combine(Path.GetFullPath(root ?? DefaultRoot), expected));
+        var capture = await OpenDirectoryAsync(Path.Combine(Path.GetFullPath(root), expected));
         if (capture.RecallId != expected) throw new InvalidDataException("RecallStoreIdentityMismatch");
         return capture;
     }
@@ -74,10 +74,10 @@ public static class RecallStore
     }
 
     /// <summary>Lists metadata only, never replays or scans business output.</summary>
-    /// <param name="root">Explicit root or null.</param>
-    public static async Task<IReadOnlyList<RecallSavedInfo>> ListAsync(string? root)
+    /// <param name="root">Resolved store root.</param>
+    public static async Task<IReadOnlyList<RecallSavedInfo>> ListAsync(string root)
     {
-        string path = Path.GetFullPath(root ?? DefaultRoot);
+        string path = Path.GetFullPath(root);
         if (!Directory.Exists(path)) return Array.Empty<RecallSavedInfo>();
         var result = new List<RecallSavedInfo>();
         foreach (string directory in Directory.EnumerateDirectories(path))

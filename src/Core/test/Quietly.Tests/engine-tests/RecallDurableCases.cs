@@ -26,7 +26,7 @@ internal static class RecallDurableCases
             var reopened = await RecallStore.OpenAsync(root, capture.RecallId); Require(reopened.EventCount == 2 && reopened.SourceComplete, "restart");
             await RejectAsync(() => RecallStore.OpenAsync(root, "../escape"));
             await RejectAsync(() => RecallStore.SaveDirectoryAsync(capture, capture.StoragePath!));
-            await RejectAsync(() => RecallArchive.ImportAsync(capture.StoragePath!, 5));
+            await RejectAsync(() => RecallArchive.ImportAsync(capture.StoragePath!, 5, root));
             string wrongId = Guid.NewGuid().ToString("N"), wrongDirectory = Path.Combine(root, wrongId);
             Directory.CreateDirectory(wrongDirectory);
             File.Copy(Path.Combine(capture.StoragePath!, "manifest.json"), Path.Combine(wrongDirectory, "manifest.json"));
@@ -191,7 +191,7 @@ internal static class RecallDurableCases
             Require((await RecallStore.OpenDirectoryAsync(directory)).ArgvString == argv, "Reopened command missing");
             string zip = Path.Combine(root, "saved.zip");
             await RecallArchive.ExportAsync(saved, zip, zip: true);
-            var imported = await RecallArchive.ImportAsync(zip, root: Path.Combine(root, "import"));
+            var imported = await RecallArchive.ImportAsync(zip, null, Path.Combine(root, "import"));
             Require(imported.ArgvString == argv && imported.Events.Single().Bytes.SequenceEqual(new byte[] { 42 }), "ZIP command or payload changed");
 
             string legacy = Path.Combine(root, "legacy");

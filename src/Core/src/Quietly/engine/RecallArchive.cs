@@ -38,8 +38,8 @@ public static class RecallArchive
     /// <summary>Opens a directory lazily or imports two inert ZIP entries into a durable store.</summary>
     /// <param name="path">Capture directory or ZIP path.</param>
     /// <param name="maximumBytes">Optional native-byte ceiling; null allows all disk-backed bytes.</param>
-    /// <param name="root">Destination root for imported ZIPs; null selects durable user storage.</param>
-    public static async Task<RecallCapture> ImportAsync(string path, long? maximumBytes = null, string? root = null)
+    /// <param name="root">Resolved destination root for imported ZIPs.</param>
+    public static async Task<RecallCapture> ImportAsync(string path, long? maximumBytes, string root)
     {
         if (maximumBytes is < 1) throw new ArgumentOutOfRangeException(nameof(maximumBytes));
         if (Directory.Exists(path))
@@ -60,7 +60,7 @@ public static class RecallArchive
         var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(json, RecallStore.JsonOptions) ?? throw new InvalidDataException("RecallManifestInvalid");
         RecallStore.Validate(metadata);
         if (metadata.State != "Completed" || data.Length != metadata.JournalLength || maximumBytes != null && metadata.StoredBytes > maximumBytes) throw new InvalidDataException("RecallImportBudgetOrState");
-        string destination = Path.Combine(Path.GetFullPath(root ?? RecallStore.DefaultRoot), metadata.RecallId);
+        string destination = Path.Combine(Path.GetFullPath(root), metadata.RecallId);
         if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("RecallDestinationExists");
         // The capture is built in a hidden sibling and renamed once complete, so a failure never leaves a half-imported identity.
         string staging = RecallZipWriter.PartialPath(destination);

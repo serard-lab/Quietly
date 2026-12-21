@@ -226,6 +226,7 @@ internal static class Program
         await MeasurementValidationCases.RunAsync(Case);
         await RecallValidationCases.RunAsync(Case);
         await RecallValidationCases.RunManifestAsync(Case);
+        await InvocationUnitCases.RunAsync(Case);
         await EngineServerCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await ProtocolClientCases.RunAsync(Case);
         await EngineDiagnosticsCases.RunAsync(Case);
