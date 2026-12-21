@@ -121,6 +121,19 @@ Describe 'Find-QuietMutationSeed' {
         (& $script:find).Id|Should -Be 2
     }
 
+    It 'accepts an empty seed and a run numbered 1' {
+        $script:pages=@((& $script:page @(,(& $script:artifact 1 -RunId 1 -Bytes 0))))
+        $seed=& $script:find
+        $seed.Id|Should -Be 1
+        $seed.RunId|Should -Be 1
+    }
+
+    It 'stops after a page of 99 seeds, one short of full' {
+        $script:pages=@((& $script:page (& $script:range 1 99)),(& $script:page @(,(& $script:artifact 100))))
+        @(& $script:find).Count|Should -Be 0
+        $script:calls.Count|Should -Be 1
+    }
+
     It 'skips <Label>' -ForEach @(
         @{Label='an expired seed';Changes=@{Expired=$true}}
         @{Label='a seed that names no run';Changes=@{RunId=$null}}
@@ -207,6 +220,8 @@ Describe 'Find-QuietMutationSeed' {
         @{Label='with a creation date preceded by a space';Set=@{created_at=' 2026-12-01T10:00:00Z'}}
         @{Label='with an impossible creation date';Set=@{created_at='2026-02-30T10:00:00Z'}}
         @{Label='with eight fraction digits';Set=@{created_at='2026-12-01T10:00:00.12345678Z'}}
+        # The date parser reads this date: only the exact-case pattern refuses it.
+        @{Label='with a lowercase separator and zone';Set=@{created_at='2026-12-01t10:00:00z'}}
         @{Label='with a run that is text';Set=@{workflow_run='500'}}
         @{Label='with a run that is a list';Set=@{workflow_run=@(1)}}
         @{Label='with a run without id';Run=@{id=$null}}
@@ -225,6 +240,15 @@ Describe 'Find-QuietMutationSeed' {
         $script:pages=@((ConvertTo-Json -Depth 6 -Compress -InputObject ([ordered]@{artifacts=@(,$entry)})))
         # Stop makes a strict-mode read of a member of null terminating, so only the shape check may fail.
         {& $script:find -ErrorAction Stop}|Should -Throw -ExpectedMessage 'MutationSeedListingInvalid'
+    }
+
+    It 'reads a listing nested eight levels deep and refuses one level more' {
+        $nested={param([int]$Levels)$inner='1';foreach($level in 1..$Levels){$inner='{"x":'+$inner+'}'};$inner}
+        $entry=(& $script:page @(,(& $script:artifact 1))) -replace '\A\{"total_count":1,"artifacts":\[\{',''
+        $script:pages=@('{"artifacts":[{"extra":'+(& $nested 5)+','+$entry)
+        (& $script:find).Id|Should -Be 1
+        $script:pages=@('{"artifacts":[{"extra":'+(& $nested 6)+','+$entry)
+        {& $script:find}|Should -Throw -ExpectedMessage 'MutationSeedListingInvalid'
     }
 
     It 'reads a run whose head branch and head repository are null' {
@@ -375,6 +399,18 @@ Describe 'Remove-QuietMutationSeeds' {
         $script:calls[19]|Should -BeExactly (& $script:runListing 20)
     }
 
+    It 'stops after a page of 99 runs, and after a page of 99 artifacts of a run' {
+        $script:runPages=@((& $script:runPage @(1..99|ForEach-Object {& $script:run $_})),(& $script:runPage @(,(& $script:run 9999))))
+        $script:runArtifacts=@{}
+        (& $script:remove).Runs|Should -Be 99
+        @($script:calls|Where-Object {$_ -clike '*/actions/runs -f *'}).Count|Should -Be 1
+        $script:calls.Clear()
+        $script:runPages=@((& $script:runPage @(,(& $script:run 501))))
+        $script:runArtifacts=@{501=@((& $script:page @(1..99|ForEach-Object {& $script:artifact $_})),(& $script:page @(,(& $script:artifact 100))))}
+        (& $script:remove).Found|Should -Be 99
+        $script:calls[-1]|Should -BeExactly (& $script:artifactsOf 501)
+    }
+
     It 'accepts a short twentieth page of runs' {
         $full=& $script:runPage @(1..100|ForEach-Object {& $script:run $_})
         $script:runPages=@(1..19|ForEach-Object {$full})+@((& $script:runPage @(,(& $script:run 9999))))
@@ -424,6 +460,7 @@ Describe 'Remove-QuietMutationSeeds' {
         @{Label='a run without branch';Run=@{head_branch=$null};Code='MutationSeedListingUnfiltered'}
         @{Label='a push run';Run=@{event='push'};Code='MutationSeedListingUnfiltered'}
         @{Label='a pull_request_target run';Run=@{event='pull_request_target'};Code='MutationSeedListingUnfiltered'}
+        @{Label='a run of the event in another case';Run=@{event='Pull_Request'};Code='MutationSeedListingUnfiltered'}
         @{Label='a run without id';Run=@{id=$null};Code='MutationSeedListingInvalid'}
         @{Label='a run id of zero';Run=@{id=0};Code='MutationSeedListingInvalid'}
         @{Label='a text run id';Run=@{id='501'};Code='MutationSeedListingInvalid'}

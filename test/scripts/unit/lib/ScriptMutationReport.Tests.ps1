@@ -412,8 +412,9 @@ Describe 'Read-QuietScriptMutationResults' {
         (@($results.Batch) -join ',') | Should -BeExactly '1,2'
     }
 
-    It 'reads nothing from a missing root' {
-        @(Read-QuietScriptMutationResults -ReportRoot ([IO.Path]::Combine($resultsRoot, 'missing'))).Count | Should -Be 0
+    It 'reads nothing from a missing root, without an error' {
+        # Stop turns the error of a listing of the missing root into a failure: the root is checked before it is listed.
+        @(Read-QuietScriptMutationResults -ReportRoot ([IO.Path]::Combine($resultsRoot, 'missing')) -ErrorAction Stop).Count | Should -Be 0
     }
 
     It 'reads a result of exactly 4 MiB and refuses one byte more' {
@@ -478,6 +479,14 @@ Describe 'Get-QuietScriptMutationSurvivors' {
         $counted[0].Line | Should -BeOfType [int]
         $counted[0].Function | Should -BeExactly 'Get-Alpha'
         $counted[0].Operator | Should -BeExactly 'NumberLiteral'
+    }
+
+    It 'counts a survivor of another function whose description a configuration key of the module declares' {
+        $other = & $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 3'
+        $other.Function = 'Get-Beta'
+        $declared = & $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 3'
+        $counted = @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -Results @([pscustomobject]@{ Survivors = @($other, $declared) }) -WorkspaceRoot $survivorRoot)
+        @($counted | ForEach-Object { '{0}:{1}' -f $_.Function, $_.Description }) | Should -Be @('Get-Beta:2 -> 3')
     }
 
     It 'reads no member of a null result, a result without survivors or a null survivor' {

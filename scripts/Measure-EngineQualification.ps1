@@ -9,7 +9,7 @@ campaign can be split into batches (-Batch, -BatchCount) run by separate jobs, w
 report of the whole engine. Each writes engine-qualification.json and report.md; none builds, commits or publishes
 anything.
 .PARAMETER Measure
-Coverage (default), Mutation, or both.
+Coverage (default), Mutation, or both, in exactly that case: another case is refused.
 .PARAMETER Mutate
 Stryker mutate globs that bound a mutation run, for example '**/RecallOptions.cs'; the result is then partial.
 .PARAMETER Batch

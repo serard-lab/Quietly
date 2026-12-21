@@ -26,8 +26,8 @@ function ConvertFrom-QuietMutationSeedArtifact {
     .SYNOPSIS
     Checks one artifact of a GitHub listing and returns its id, name, size, expiry, creation and run.
     .DESCRIPTION
-    Run is null when the artifact names no run, or a run without a head branch or a head repository: such an artifact
-    can never be trusted as a seed.
+    Run is null when the artifact names no run. A run's head branch and head repository may be null: such a run matches
+    no branch and no repository, so Find-QuietMutationSeed never trusts its artifact as a seed.
     .PARAMETER Entry
     One parsed entry of an artifacts array.
     #>
@@ -43,10 +43,10 @@ function ConvertFrom-QuietMutationSeedArtifact {
     $run=$null
     $workflowRun=& $field $Entry 'workflow_run'
     if($null -ne $workflowRun){
-        if($workflowRun -isnot [Management.Automation.PSCustomObject]){throw 'MutationSeedListingInvalid'}
+        # A run that is not an object has no id member, so the id check refuses it.
         $runId=& $field $workflowRun 'id';$branch=& $field $workflowRun 'head_branch';$head=& $field $workflowRun 'head_repository_id'
         if($runId -isnot [long] -or $runId -lt 1 -or ($null -ne $branch -and $branch -isnot [string]) -or ($null -ne $head -and $head -isnot [long])){throw 'MutationSeedListingInvalid'}
-        if($branch -and $null -ne $head){$run=[pscustomobject]@{Id=$runId;Branch=$branch;HeadRepositoryId=$head}}
+        $run=[pscustomobject]@{Id=$runId;Branch=$branch;HeadRepositoryId=$head}
     }
     [pscustomobject]@{Id=$id;Name=$name;Bytes=$bytes;Expired=$expired;Created=$moment;Run=$run}
 }

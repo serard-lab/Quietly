@@ -39,6 +39,8 @@ BeforeAll {
         if($Reason){$value['statusReason']=$Reason}
         $value
     }
+    # JSON of Levels objects nested in one another around the number 1: each is one level of a ConvertFrom-Json depth.
+    $script:nested={param([int]$Levels)$inner='1';foreach($level in 1..$Levels){$inner='{"x":'+$inner+'}'};$inner}
     $script:writeReport={param([string]$Path,[hashtable]$Files,[string]$ProjectRoot)
         $report=[ordered]@{schemaVersion='1';thresholds=@{high=100;low=100};files=$Files}
         if($ProjectRoot){$report['projectRoot']=$ProjectRoot}
@@ -128,10 +130,23 @@ Describe 'ConvertFrom-QuietEngineCaseSummary' {
         @{Case='a missing count';Lines=@('{"Passed":1,"Partial":false,"Incomplete":false,"Cases":[]}');Code='EngineCasesSummaryMalformed: Failed'}
         @{Case='missing cases';Lines=@('{"Passed":1,"Failed":0,"Partial":false,"Incomplete":false}');Code='EngineCasesSummaryMalformed: Cases'}
         @{Case='a negative count';Lines=@('{"Passed":-1,"Failed":0,"Partial":false,"Incomplete":false,"Cases":[]}');Code='EngineCasesSummaryMalformed: counts'}
+        @{Case='a negative failed count';Lines=@('{"Passed":1,"Failed":-1,"Partial":false,"Incomplete":false,"Cases":[]}');Code='EngineCasesSummaryMalformed: counts'}
         @{Case='a text count';Lines=@('{"Passed":"1","Failed":0,"Partial":false,"Incomplete":false,"Cases":[]}');Code='EngineCasesSummaryMalformed: counts'}
         @{Case='a fractional count';Lines=@('{"Passed":1.5,"Failed":0,"Partial":false,"Incomplete":false,"Cases":[]}');Code='EngineCasesSummaryMalformed: counts'}
     ) {
         {ConvertFrom-QuietEngineCaseSummary -Lines $Lines}|Should -Throw -ExpectedMessage $Code
+    }
+
+    It 'lists a case whose state is passed in another case as not passed' {
+        $summary=ConvertFrom-QuietEngineCaseSummary -Lines @(& $script:summaryLine 1 0 @(@{Name='a';State='passed'},@{Name='b';State='Passed'}))
+        $summary.FailedCases|Should -Be @('a')
+    }
+
+    It 'reads a summary nested 16 levels deep and refuses one level more' {
+        # The summary object is the first level.
+        $line={param([int]$Levels)'{"Passed":1,"Failed":0,"Partial":false,"Incomplete":false,"Cases":[],"Extra":'+(& $script:nested $Levels)+'}'}
+        (ConvertFrom-QuietEngineCaseSummary -Lines @(& $line 15)).Passed|Should -Be 1
+        {ConvertFrom-QuietEngineCaseSummary -Lines @(& $line 16)}|Should -Throw -ExpectedMessage 'EngineCasesSummaryMalformed'
     }
 
     It 'raises only coded errors on malformed output (generated)' {
@@ -212,10 +227,33 @@ Describe 'ConvertFrom-QuietCoberturaReport' {
         $report.ToolTotals['lines-valid']|Should -Be 0
     }
 
+    It 'resolves a relative file against the first source, with slashes for its backslashes' {
+        $other=[IO.Path]::Combine($TestDrive,'ws','other')
+        $text=(& $script:cobertura $script:sourceRoot '<class name="C" filename="Sub\C.cs"><lines><line number="1" hits="1"/></lines></class>') -replace '</source></sources>',"</source><source>$other</source></sources>"
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'sources.xml')) $text
+        (ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot ([IO.Path]::Combine($TestDrive,'ws'))).Files[0].File|Should -BeExactly 'src/engine/Sub/C.cs'
+    }
+
+    It 'accepts a rooted file name in a report without sources' {
+        $rooted=[IO.Path]::Combine($TestDrive,'elsewhere','R.cs')
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'no-sources.xml')) "<coverage><packages><package><classes><class name=`"R`" filename=`"$rooted`"><lines><line number=`"1`" hits=`"1`"/></lines></class></classes></package></packages></coverage>"
+        $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive
+        $report.Files[0].File|Should -BeExactly 'elsewhere/R.cs'
+        $report.LinesCovered|Should -Be 1
+    }
+
+    It 'counts a line as a branch only when its flag is True in that case' {
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'flag.xml')) (& $script:cobertura $script:sourceRoot '<class name="A" filename="A.cs"><lines><line number="1" hits="1" branch="true"/></lines></class>')
+        $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive
+        $report.LinesValid|Should -Be 1
+        $report.BranchesValid|Should -Be 0
+    }
+
     It 'fails with <Code> for <Case>' -ForEach @(
         @{Case='a DTD';Text='<?xml version="1.0"?><!DOCTYPE coverage [<!ENTITY x "y">]><coverage/>';Code='CoberturaReportMalformed: *'}
         @{Case='broken XML';Text='<coverage><packages>';Code='CoberturaReportMalformed: *'}
         @{Case='another root';Text='<report/>';Code='CoberturaReportMalformed: root'}
+        @{Case='a root in another case';Text='<Coverage/>';Code='CoberturaReportMalformed: root'}
         @{Case='a class without a file';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A"/></classes></package></packages></coverage>';Code='CoberturaReportMalformed: filename'}
         @{Case='a relative file without a source';Text='<coverage><packages><package><classes><class name="A" filename="A.cs"/></classes></package></packages></coverage>';Code='CoberturaReportMalformed: sources'}
         @{Case='a line number of zero';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="0" hits="1"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: line'}
@@ -290,7 +328,7 @@ Describe 'Invoke-QuietEngineCoverage' {
         $null=New-QuietTestFile ([IO.Path]::Combine($script:built,'nested','x.json')) '{}'
         $script:run=[IO.Path]::Combine($script:workspace,'run')
         $script:calls=[Collections.Generic.List[object]]::new()
-        $script:failMode=$null;$script:silentMode=$null;$script:noReportMode=$null
+        $script:failMode=$null;$script:silentMode=$null;$script:noReportMode=$null;$script:caseFailMode=$null;$script:lowerMode=$null
         Mock Invoke-CiProcess -ModuleName EngineQualification {
             $output=$ArgumentList[[array]::IndexOf($ArgumentList,'--output')+1]
             $mode=[IO.Path]::GetFileName($output.TrimEnd('\','/'))
@@ -300,12 +338,13 @@ Describe 'Invoke-QuietEngineCoverage' {
                 $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.cobertura.xml')) '<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class></classes></package></packages></coverage>'
             }
             if($mode -cne $script:silentMode){
-                $failed=if($mode -ceq $script:failMode){1}else{0}
+                $failed=if($mode -ceq $script:failMode -or $mode -ceq $script:caseFailMode){1}else{0}
                 $null=& $OnOutput ([pscustomobject]@{Stream='stdout';Text='Calculating coverage'}) $State
-                $null=& $OnOutput ([pscustomobject]@{Stream='stderr';Text='{"Passed":99,"Failed":0,"Partial":false,"Incomplete":false,"Cases":[]}'}) $State
                 $null=& $OnOutput ([pscustomobject]@{Stream='stdout';Text=('{"Passed":3,"Failed":'+$failed+',"Partial":false,"Incomplete":false,"Cases":[{"Name":"x","State":"'+$(if($failed){'Failed'}else{'Passed'})+'"}]}')}) $State
+                # The last summary line of standard error is never the runner's.
+                $null=& $OnOutput ([pscustomobject]@{Stream='stderr';Text='{"Passed":99,"Failed":0,"Partial":false,"Incomplete":false,"Cases":[]}'}) $State
             }
-            [pscustomobject]@{Outcome=$(if($mode -ceq $script:failMode){'Failed'}else{'Success'});ExitCode=0}
+            [pscustomobject]@{Outcome=$(if($mode -ceq $script:failMode){'Failed'}elseif($mode -ceq $script:lowerMode){'success'}else{'Success'});ExitCode=0}
         }
     }
 
@@ -332,18 +371,21 @@ Describe 'Invoke-QuietEngineCoverage' {
         $result.Json|Should -BeExactly ([IO.Path]::Combine($script:run,'coverage','telemetry','coverage.json'))
     }
 
-    It 'fails the measurement when a mode fails or reports no summary, and keeps measuring' -ForEach @(
-        @{Case='a failing case';Fail='recall';Silent=$null;Mode='recall';Failed=1;Summary=$true}
-        @{Case='no summary';Fail=$null;Silent='configuration';Mode='configuration';Failed=0;Summary=$false}
+    It 'fails the measurement when a mode <Case>, and keeps measuring' -ForEach @(
+        @{Case='fails a case and its process';Fail='recall';Mode='recall';Failed=1;Summary=$true;Outcome='Failed'}
+        @{Case='fails a case under a successful process';CaseFail='recall';Mode='recall';Failed=1;Summary=$true;Outcome='Success'}
+        @{Case='reports no summary';Silent='configuration';Mode='configuration';Failed=0;Summary=$false;Outcome='Success'}
+        @{Case='ends with an outcome in another case';Lower='telemetry';Mode='telemetry';Failed=0;Summary=$true;Outcome='success'}
     ) {
-        $script:failMode=$Fail;$script:silentMode=$Silent
+        $script:failMode=$_['Fail'];$script:silentMode=$_['Silent'];$script:caseFailMode=$_['CaseFail'];$script:lowerMode=$_['Lower']
         $result=Invoke-QuietEngineCoverage -WorkspaceRoot $script:workspace -RunDirectory $script:run -Coverlet 'c'
         $result.Outcome|Should -BeExactly 'Failed'
         $script:calls.Count|Should -Be 4
         $entry=@($result.Modes|Where-Object {$_.Name -ceq $Mode})[0]
         $entry.Failed|Should -Be $Failed
         $entry.Summary|Should -Be $Summary
-        if($Failed){$entry.FailedCases|Should -Be @('x');$entry.Outcome|Should -BeExactly 'Failed'}else{$entry.Passed|Should -Be 0}
+        $entry.Outcome|Should -BeExactly $Outcome
+        if($Failed){$entry.FailedCases|Should -Be @('x')}elseif(!$Summary){$entry.Passed|Should -Be 0}
     }
 
     It 'refuses an unbuilt runner before any process' {
@@ -362,7 +404,7 @@ Describe 'Invoke-QuietEngineCoverage' {
 Describe 'Copy-QuietEngineMutationSources' {
     BeforeEach {
         $script:workspace=[IO.Path]::Combine($TestDrive,'copy-'+[guid]::NewGuid().ToString('N'))
-        foreach($file in @('src/Core/src/Quietly/engine/QuietCli.Engine.csproj','src/Core/src/Quietly/engine/A.cs','src/Core/src/Quietly/engine/Cmdlets/B.cs','src/Core/src/Quietly/engine/notes.md','src/Core/src/Quietly/engine/bin/Release/x.cs','src/Core/test/Quietly.Tests/engine-tests/Program.cs','src/Core/test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj','src/Core/test/Quietly.Tests/engine-case-tests/adapter-build-manifest.json','src/Core/test/Quietly.Tests/recall-tools/RecallDevelopment.cs','src/Core/src/Quietly/protocol.json','Directory.Build.props','Directory.Packages.props','src/Core/src/Quietly/Quietly.psm1')){
+        foreach($file in @('src/Core/src/Quietly/engine/QuietCli.Engine.csproj','src/Core/src/Quietly/engine/A.cs','src/Core/src/Quietly/engine/Upper.CS','src/Core/src/Quietly/engine/Cmdlets/B.cs','src/Core/src/Quietly/engine/notes.md','src/Core/src/Quietly/engine/bin/Release/x.cs','src/Core/test/Quietly.Tests/engine-tests/Program.cs','src/Core/test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj','src/Core/test/Quietly.Tests/engine-case-tests/adapter-build-manifest.json','src/Core/test/Quietly.Tests/recall-tools/RecallDevelopment.cs','src/Core/src/Quietly/protocol.json','Directory.Build.props','Directory.Packages.props','src/Core/src/Quietly/Quietly.psm1')){
             $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$file)) ('content of '+$file)
         }
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'global.json')) '{"sdk":{"version":"11.0.100","paths":[".dotnet/11.0.100","$host$","/opt/dotnet"]},"other":1}'
@@ -400,10 +442,38 @@ Describe 'Copy-QuietEngineMutationSources' {
         @($files|ForEach-Object {$_.Path})|Should -Not -Contain 'src/Core/src/Quietly/engine/Cmdlets/B.cs'
     }
 
-    It 'fails with EngineCaseAdapterMissing without the adapter project' {
+    It 'fails with EngineCaseAdapterMissing without the adapter project<Case>' -ForEach @(@{Case='';Other=$null},@{Case=', even one named in another case';Other='quietcli.engine.casetests.csproj'}) {
         [IO.File]::Delete([IO.Path]::Combine($script:workspace,'src/Core/test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj'))
+        if($Other){$null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src/Core/test/Quietly.Tests/engine-case-tests',$Other)) 'adapter'}
         {Copy-QuietEngineMutationSources -WorkspaceRoot $script:workspace -Destination $script:destination}|Should -Throw -ExpectedMessage 'EngineCaseAdapterMissing'
         [IO.Directory]::Exists($script:destination)|Should -BeFalse
+    }
+
+    It 'replaces a stale copy in the scratch tree' {
+        $stale=New-QuietTestFile ([IO.Path]::Combine($script:destination,'src/Core/src/Quietly/engine/A.cs')) 'stale'
+        $null=Copy-QuietEngineMutationSources -WorkspaceRoot $script:workspace -Destination $script:destination
+        [IO.File]::ReadAllText($stale)|Should -BeExactly 'content of src/Core/src/Quietly/engine/A.cs'
+    }
+
+    It 'copies a checkout without global.json' {
+        [IO.File]::Delete([IO.Path]::Combine($script:workspace,'global.json'))
+        @(Copy-QuietEngineMutationSources -WorkspaceRoot $script:workspace -Destination $script:destination|ForEach-Object {$_.Path})|Should -Not -Contain 'global.json'
+        [IO.File]::Exists([IO.Path]::Combine($script:destination,'global.json'))|Should -BeFalse
+    }
+
+    It 'keeps only the exact $host$ token, and rewrites global.json whole, nested 101 levels deep, with a final line break' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'global.json')) ('{"sdk":{"paths":["$host$","$HOST$"]},"deep":'+(& $script:nested 100)+'}')
+        $null=Copy-QuietEngineMutationSources -WorkspaceRoot $script:workspace -Destination $script:destination
+        $text=[IO.File]::ReadAllText([IO.Path]::Combine($script:destination,'global.json'))
+        $text.EndsWith("}`n")|Should -BeTrue
+        $text.EndsWith("`n`n")|Should -BeFalse
+        $json=$text|ConvertFrom-Json -AsHashtable -Depth 1024
+        $json['sdk']['paths']|Should -Be @('$host$',[IO.Path]::GetFullPath([IO.Path]::Combine($script:workspace,'$HOST$')))
+        # The document itself is the first level.
+        $value=$json['deep'];$levels=0
+        while($value -is [hashtable]){$levels++;$value=$value['x']}
+        $levels|Should -Be 100
+        $value|Should -Be 1
     }
 }
 
@@ -514,6 +584,28 @@ Describe 'ConvertFrom-QuietStrykerReport' {
         $none.OutOfSelection|Should -Be 5
     }
 
+    It 'keeps in the selection an ignored mutant whose reason names the mutate filter in another case' {
+        $path=& $script:writeReport ([IO.Path]::Combine($TestDrive,'r6.json')) @{'X.cs'=@{mutants=@((& $script:mutant '1' 'Killed'),(& $script:mutant '2' 'Ignored' 1 'removed by Mutate filter'))}} $script:project
+        $report=ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root
+        $report.Total|Should -Be 2
+        $report.Counts.Ignored|Should -Be 1
+        $report.OutOfSelection|Should -Be 0
+    }
+
+    It 'writes a file named with backslashes with slashes' {
+        $path=& $script:writeReport ([IO.Path]::Combine($TestDrive,'r7.json')) @{'Sub\A.cs'=@{mutants=@(,(& $script:mutant '1' 'Killed'))}} $script:project
+        (ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root).Files|Should -Be @('src/engine/Sub/A.cs')
+    }
+
+    It 'reads a report nested 64 levels deep and refuses one level more' {
+        # The report, files and the file entry are the first three levels.
+        $text={param([int]$Levels)'{"files":{"A.cs":{"mutants":[],"x":'+(& $script:nested $Levels)+'}}}'}
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'deep-64.json')) (& $text 61)
+        (ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root).Total|Should -Be 0
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'deep-65.json')) (& $text 62)
+        {ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root}|Should -Throw -ExpectedMessage 'StrykerReportMalformed: *'
+    }
+
     It 'scores a run with only runtime errors as no kill and no Stryker score' {
         $path=& $script:writeReport ([IO.Path]::Combine($TestDrive,'r4.json')) @{'X.cs'=@{mutants=@((& $script:mutant '1' 'RuntimeError'))}} $script:project
         $report=ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root
@@ -603,6 +695,7 @@ Describe 'Invoke-QuietEngineMutation' {
         $result.SourceFiles[0].Path|Should -BeExactly 'src/Core/src/Quietly/engine/A.cs'
         $result.Mutation.Counts.Killed|Should -Be 1
         $result.Mutation.Undetected[0].File|Should -BeExactly 'src/Core/src/Quietly/engine/A.cs'
+        $result.Report|Should -BeExactly ([IO.Path]::Combine($script:run,'mutation','stryker','2026-12-21','reports','mutation-report.json'))
         $result.Tail.Count|Should -Be 40
         $result.Tail[-1]|Should -BeExactly 'line 45'
         Should -Invoke Write-Host -ModuleName EngineQualification -ParameterFilter {$Object -ceq 'line 45'} -Times 1 -Exactly
@@ -632,6 +725,32 @@ Describe 'Invoke-QuietEngineMutation' {
         $result.Report|Should -BeNullOrEmpty
     }
 
+    It 'reads the newest mutation report, whatever other file Stryker wrote later' {
+        Mock Invoke-CiProcess -ModuleName EngineQualification {
+            $output=$ArgumentList[[array]::IndexOf($ArgumentList,'--output')+1]
+            $older=New-QuietTestFile ([IO.Path]::Combine($output,'b-older','reports','mutation-report.json')) '{"files":{"src/Core/src/Quietly/engine/A.cs":{"mutants":[{"id":"1","status":"Survived"}]}}}'
+            $newer=New-QuietTestFile ([IO.Path]::Combine($output,'a-newer','reports','mutation-report.json')) '{"files":{"src/Core/src/Quietly/engine/A.cs":{"mutants":[{"id":"1","status":"Killed"}]}}}'
+            $html=New-QuietTestFile ([IO.Path]::Combine($output,'a-newer','reports','mutation-report.html')) '<html></html>'
+            [IO.File]::SetLastWriteTimeUtc($older,[datetime]::new(2026,12,21,1,0,0,[DateTimeKind]::Utc))
+            [IO.File]::SetLastWriteTimeUtc($newer,[datetime]::new(2026,12,21,2,0,0,[DateTimeKind]::Utc))
+            [IO.File]::SetLastWriteTimeUtc($html,[datetime]::new(2026,12,21,3,0,0,[DateTimeKind]::Utc))
+            [pscustomobject]@{Outcome='Success';ExitCode=0}
+        }
+        $result=Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's'
+        $result.Report|Should -BeExactly ([IO.Path]::Combine($script:run,'mutation','stryker','a-newer','reports','mutation-report.json'))
+        $result.Mutation.Counts.Killed|Should -Be 1
+        $result.Mutation.Counts.Survived|Should -Be 0
+    }
+
+    It 'fails when Stryker ends with an outcome in another case' {
+        Mock Invoke-CiProcess -ModuleName EngineQualification {
+            $output=$ArgumentList[[array]::IndexOf($ArgumentList,'--output')+1]
+            $null=New-QuietTestFile ([IO.Path]::Combine($output,'reports','mutation-report.json')) '{"files":{}}'
+            [pscustomobject]@{Outcome='success';ExitCode=0}
+        }
+        (Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's').Outcome|Should -BeExactly 'Failed'
+    }
+
     It 'fails when Stryker fails, even with a report' {
         Mock Invoke-CiProcess -ModuleName EngineQualification {
             $output=$ArgumentList[[array]::IndexOf($ArgumentList,'--output')+1]
@@ -655,7 +774,7 @@ Describe 'Get-QuietEngineMutationBatches' {
 
     It 'gives each source, largest first, to the batch with the fewest bytes, with globs anchored at the engine folder' {
         & $script:source 'A.cs' 50;& $script:source 'B.cs' 40;& $script:source 'Sub/C.cs' 30;& $script:source 'D.cs' 30
-        & $script:source 'notes.md' 500;& $script:source 'bin/Release/E.cs' 500
+        & $script:source 'notes.md' 500;& $script:source 'bin/Release/E.cs' 500;& $script:source 'Upper.CS' 500
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','Other.cs')) ('x'*900)
         $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 2)
         $batches.Count|Should -Be 2
@@ -673,6 +792,14 @@ Describe 'Get-QuietEngineMutationBatches' {
         & $script:source 'A.cs' 0;& $script:source 'B.cs' 0;& $script:source 'C.cs' 0;& $script:source 'D.cs' 10
         $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 3)
         @($batches|ForEach-Object {($_.Files|ForEach-Object {[IO.Path]::GetFileName($_)}) -join '+'})|Should -Be @('D.cs','A.cs+C.cs','B.cs')
+    }
+
+    It 'orders sources of one size by path, whatever the order of the listing' {
+        Mock Get-QuietSourceFiles -ModuleName EngineQualification {
+            foreach($name in 'D.cs','C.cs','B.cs','A.cs'){[pscustomobject]@{Path='src/Core/src/Quietly/engine/'+$name;Bytes=5;SHA256='x'}}
+        }
+        $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 4)
+        @($batches|ForEach-Object {[IO.Path]::GetFileName($_.Files[0])})|Should -Be @('A.cs','B.cs','C.cs','D.cs')
     }
 
     It 'splits only the sources Git lists in a repository' {
@@ -739,6 +866,137 @@ Describe 'Get-QuietEngineQualificationBlockers and Format-QuietEngineQualificati
         $blockers|Should -Be @('Coverage not measured.','Mutation not measured.','The PowerShell Core suite and native PTY paths are outside this scope.')
         $failed=Get-QuietEngineQualificationBlockers -Result ([pscustomobject]@{Coverage=(& $script:coverage 10 4 'Failed');Mutation=[pscustomobject]@{Outcome='Failed';ProcessOutcome='TimedOut';Partial=$false;Mutation=$null}})
         $failed|Should -Be @('A runner mode failed under coverage: default, recall.','Stryker.NET did not complete: TimedOut.','The PowerShell Core suite and native PTY paths are outside this scope.')
+    }
+
+    It 'names each runner mode that failed, failed a case, reported no summary or ended in another case, and an outcome in another case' {
+        $coverage=& $script:coverage 10 4 'success'
+        $coverage.Modes=@(
+            [pscustomobject]@{Name='a';Outcome='Failed';Passed=1;Failed=0;Summary=$true}
+            [pscustomobject]@{Name='b';Outcome='Success';Passed=1;Failed=1;Summary=$true}
+            [pscustomobject]@{Name='c';Outcome='Success';Passed=0;Failed=0;Summary=$false}
+            [pscustomobject]@{Name='d';Outcome='Success';Passed=1;Failed=0;Summary=$true}
+            [pscustomobject]@{Name='e';Outcome='success';Passed=1;Failed=0;Summary=$true}
+        )
+        $blockers=Get-QuietEngineQualificationBlockers -Result ([pscustomobject]@{Coverage=$coverage;Mutation=[pscustomobject]@{Outcome='success';ProcessOutcome='Success';Partial=$false;Mutation=$null}})
+        $blockers|Should -Be @('A runner mode failed under coverage: a, b, c, e.','Stryker.NET did not complete: Success.','The PowerShell Core suite and native PTY paths are outside this scope.')
+    }
+
+    It 'writes a coverage and a bounded mutation measurement exactly' {
+        $value=[pscustomobject]@{
+            Revision='abc';Dirty=$true;Host='linux-x64';StartedUtc='2026-12-21T00:00:00Z'
+            Tools=[pscustomobject]@{Coverlet='coverlet.console 10.1.1';Stryker='dotnet-stryker 5.2.0'}
+            Coverage=[pscustomobject]@{Outcome='Success';Modes=@([pscustomobject]@{Name='default';Outcome='Success';Passed=3;Failed=0;Summary=$true})
+                Coverage=[pscustomobject]@{LinesCovered=2;LinesValid=3;LinePercent=66.6666;BranchesCovered=1;BranchesValid=2;BranchPercent=$null
+                    Files=@([pscustomobject]@{File='src/A.cs';Lines=2;LinesMissed=1;Branches=0;BranchesMissed=0},[pscustomobject]@{File='src/B.cs';Lines=1;LinesMissed=0;Branches=2;BranchesMissed=1},[pscustomobject]@{File='src/C.cs';Lines=1;LinesMissed=0;Branches=0;BranchesMissed=0})}}
+            Mutation=[pscustomobject]@{Outcome='Success';ProcessOutcome='Success';Partial=$true;Mutate=@('**/A.cs','**/B.cs')
+                Mutation=[pscustomobject]@{Counts=[pscustomobject][ordered]@{Killed=1;Survived=1};Total=2;OutOfSelection=3;Files=@('src/A.cs','src/B.cs');StrykerScore=50;KilledPercent=$null
+                    Undetected=@([pscustomobject]@{File='src/A.cs';Line=4;Column=1;Status='Survived';Mutator='String mutation';Replacement="a|b``c`r`nd";Id='1'})}}
+            Blockers=@('First blocker.','Second blocker.')
+        }
+        $expected=@(
+            '# Engine coverage and mutation'
+            ''
+            'Revision `abc` with uncommitted changes, linux-x64, 2026-12-21T00:00:00Z.'
+            ''
+            'Scope: `QuietCli.Engine` as the C# engine case runner exercises it, in its four modes. Not measured here: the PowerShell Core suite, the isolated engine process it starts, native PTY. Excluded: compiler-generated sources under `obj/`.'
+            ''
+            '## Coverage (coverlet.console 10.1.1)'
+            ''
+            '| Measure | Covered | Valid | Percent |'
+            '| --- | ---: | ---: | ---: |'
+            '| Lines | 2 | 3 | 66.67 % |'
+            '| Branches | 1 | 2 | n/a % |'
+            ''
+            '| Mode | Outcome | Passed | Failed |'
+            '| --- | --- | ---: | ---: |'
+            '| default | Success | 3 | 0 |'
+            ''
+            'Files below 100 %: 2 of 3.'
+            ''
+            '| File | Lines missed | Branches missed |'
+            '| --- | ---: | ---: |'
+            '| `src/A.cs` | 1 of 2 | 0 of 0 |'
+            '| `src/B.cs` | 0 of 1 | 1 of 2 |'
+            ''
+            '## Mutation (dotnet-stryker 5.2.0, VSTest runner)'
+            ''
+            'Selection: `**/A.cs`, `**/B.cs` (partial). Process: Success.'
+            ''
+            'Files in the selection: 2. Mutants outside it, not counted: 3.'
+            ''
+            '| Status | Mutants |'
+            '| --- | ---: |'
+            '| Killed | 1 |'
+            '| Survived | 1 |'
+            '| Total | 2 |'
+            ''
+            'Stryker score (timeouts as detected): 50 %. Killed over valid mutants (timeouts and runtime errors not killed): n/a %.'
+            ''
+            '| File | Line | Status | Mutator | Replacement |'
+            '| --- | ---: | --- | --- | --- |'
+            '| `src/A.cs` | 4 | Survived | String mutation | `a\|b''c d` |'
+            ''
+            '## Qualification'
+            ''
+            '- First blocker.'
+            '- Second blocker.'
+            '- A local measurement is a checkpoint, never qualification evidence.'
+        ) -join "`n"
+        Format-QuietEngineQualificationMarkdown -Result $value|Should -BeExactly ($expected+"`n")
+    }
+
+    It 'writes a merged mutation measurement without coverage exactly' {
+        $value=[pscustomobject]@{
+            Revision='def';Dirty=$false;Host='win-x64, linux-x64';StartedUtc='2026-12-21T01:00:00Z'
+            Tools=[pscustomobject]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'};Batch=$null;Coverage=$null
+            Mutation=[pscustomobject]@{Outcome='Failed';ProcessOutcome='Failed in batch 2';Partial=$true;Mutate=@()
+                Batches=@([pscustomobject]@{Index=1;Outcome='Success';Sources=2;Total=8;Host='win-x64'},[pscustomobject]@{Index=2;Outcome='Failed';Sources=1;Total=$null;Host='linux-x64'})
+                Mutation=[pscustomobject]@{Counts=[pscustomobject][ordered]@{Killed=8};Total=8;OutOfSelection=0;Files=@('src/A.cs');StrykerScore=100;KilledPercent=100;Undetected=@()}}
+            Blockers=@()
+        }
+        $expected=@(
+            '# Engine coverage and mutation'
+            ''
+            'Revision `def`, win-x64, linux-x64, 2026-12-21T01:00:00Z.'
+            ''
+            'Scope: `QuietCli.Engine` as the C# engine case runner exercises it, in its four modes. Not measured here: the PowerShell Core suite, the isolated engine process it starts, native PTY. Excluded: compiler-generated sources under `obj/`.'
+            ''
+            '## Coverage'
+            ''
+            'Not run.'
+            ''
+            '## Mutation (dotnet-stryker 5.2.0, VSTest runner)'
+            ''
+            'Selection: every engine source, merged from 2 batches (partial: a batch failed). Process: Failed in batch 2.'
+            ''
+            '| Batch | Outcome | Sources | Mutants | Host |'
+            '| ---: | --- | ---: | ---: | --- |'
+            '| 1 | Success | 2 | 8 | win-x64 |'
+            '| 2 | Failed | 1 | n/a | linux-x64 |'
+            ''
+            'Files in the selection: 1. Mutants outside it, not counted: 0.'
+            ''
+            '| Status | Mutants |'
+            '| --- | ---: |'
+            '| Killed | 8 |'
+            '| Total | 8 |'
+            ''
+            'Stryker score (timeouts as detected): 100 %. Killed over valid mutants (timeouts and runtime errors not killed): 100 %.'
+            ''
+            '## Qualification'
+            ''
+            '- Nothing blocks within the measured scope.'
+            '- A local measurement is a checkpoint, never qualification evidence.'
+        ) -join "`n"
+        Format-QuietEngineQualificationMarkdown -Result $value|Should -BeExactly ($expected+"`n")
+    }
+
+    It 'lists every file and mutant when they number exactly the limit' {
+        $coverage=& $script:coverage 7 1
+        $coverage.Coverage.Files=@(1..2|ForEach-Object {[pscustomobject]@{File="src/F$_.cs";Lines=2;LinesMissed=1;Branches=0;BranchesMissed=0}})
+        $text=Format-QuietEngineQualificationMarkdown -Result (& $script:result $coverage (& $script:mutation -Survived 2)) -Limit 2
+        $text|Should -Match 'src/F2\.cs'
+        $text|Should -Not -Match 'more in engine-qualification\.json'
     }
 
     It 'writes the coverage and mutation sections with invariant percentages and escaped replacements' {
@@ -813,7 +1071,8 @@ Describe 'Invoke-QuietEngineQualification' {
             $paths=@{};foreach($package in $Packages){$paths[$package.Name]='/tools/'+$package.Name}
             [pscustomobject]@{Paths=$paths}
         }
-        Mock Read-QuietRepositoryValue -ModuleName EngineQualification {if($Arguments[0] -ceq 'rev-parse'){'abc123'}else{' M file'}}
+        # Only the two exact Git questions are answered.
+        Mock Read-QuietRepositoryValue -ModuleName EngineQualification {switch -CaseSensitive ($Arguments -join ' '){'rev-parse --verify HEAD'{'abc123'} 'status --porcelain=v1'{' M file'} default{throw ('unexpected git '+($Arguments -join ' '))}}}
         Mock Invoke-QuietEngineCoverage -ModuleName EngineQualification {
             [pscustomobject]@{Outcome='Success';Modes=@();Coverage=[pscustomobject]@{LinesCovered=1;LinesValid=2;LinePercent=50;BranchesCovered=0;BranchesValid=0;BranchPercent=$null;Files=@()};Cobertura='c';Json='j';Coverlet=$Coverlet;Timeout=$TimeoutSeconds}
         }
@@ -847,6 +1106,8 @@ Describe 'Invoke-QuietEngineQualification' {
         $json.Mutation|Should -BeNullOrEmpty
         $json.Blockers|Should -Contain 'Mutation not measured.'
         $json.RunDirectory|Should -BeExactly $run
+        # ConvertFrom-Json reads a date as a date: the round-trip format is checked in the text.
+        [IO.File]::ReadAllText($summary.Json)|Should -Match '"StartedUtc":\s*"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z"'
         [IO.File]::ReadAllText($summary.Markdown)|Should -Match '(?m)^\| Lines \| 1 \| 2 \| 50 % \|$'
     }
 
@@ -871,13 +1132,16 @@ Describe 'Invoke-QuietEngineQualification' {
         $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -RunDirectory $run
         $script:tools.Names|Should -Be @('dotnet-stryker')
         Should -Invoke Invoke-QuietEngineCoverage -ModuleName EngineQualification -Times 0 -Exactly
+        Should -Invoke Invoke-QuietEngineMutation -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Concurrency -eq 2 -and $TimeoutSeconds -eq 7200}
         $summary.LinePercent|Should -BeNullOrEmpty
         $summary.Partial|Should -BeFalse
+        ([IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json).Tools.Coverlet|Should -BeNullOrEmpty
     }
 
-    It 'reports a failed coverage or mutation as failed' -ForEach @(@{Which='coverage'},@{Which='mutation'}) {
-        if($Which -ceq 'coverage'){Mock Invoke-QuietEngineCoverage -ModuleName EngineQualification {[pscustomobject]@{Outcome='Failed';Modes=@();Coverage=[pscustomobject]@{LinesCovered=0;LinesValid=0;LinePercent=$null;BranchesCovered=0;BranchesValid=0;BranchPercent=$null;Files=@()}}}}
-        else{Mock Invoke-QuietEngineMutation -ModuleName EngineQualification {[pscustomobject]@{Outcome='Failed';ProcessOutcome='TimedOut';Partial=$false;Mutate=@();Mutation=$null}}}
+    It 'reports a coverage or mutation that ended <Outcome> as failed' -ForEach @(@{Which='coverage';Outcome='Failed'},@{Which='mutation';Outcome='Failed'},@{Which='coverage';Outcome='success'},@{Which='mutation';Outcome='success'}) {
+        $script:outcome=$Outcome
+        if($Which -ceq 'coverage'){Mock Invoke-QuietEngineCoverage -ModuleName EngineQualification {[pscustomobject]@{Outcome=$script:outcome;Modes=@();Coverage=[pscustomobject]@{LinesCovered=0;LinesValid=0;LinePercent=$null;BranchesCovered=0;BranchesValid=0;BranchPercent=$null;Files=@()}}}}
+        else{Mock Invoke-QuietEngineMutation -ModuleName EngineQualification {[pscustomobject]@{Outcome=$script:outcome;ProcessOutcome='TimedOut';Partial=$false;Mutate=@();Mutation=$null}}}
         $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Coverage,Mutation -RunDirectory ([IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N')))
         $summary.Failed|Should -BeTrue
         if($Which -ceq 'mutation'){$summary.MutationScore|Should -BeNullOrEmpty;$summary.Survivors|Should -BeNullOrEmpty}
@@ -926,6 +1190,26 @@ Describe 'Invoke-QuietEngineQualification' {
         [IO.Directory]::Exists([IO.Path]::Combine($TestDrive,'never'))|Should -BeFalse
     }
 
+    It 'binds <Parameter> <Value>, at its bound' -ForEach @(
+        @{Parameter='Batch';Value=1},@{Parameter='Batch';Value=64},@{Parameter='BatchCount';Value=1},@{Parameter='BatchCount';Value=64}
+        @{Parameter='Concurrency';Value=1},@{Parameter='Concurrency';Value=64},@{Parameter='TimeoutSeconds';Value=60},@{Parameter='TimeoutSeconds';Value=7200}
+    ) {
+        # A bound value passes binding and reaches the first coded refusal: globs without mutation.
+        $arguments=@{$Parameter=$Value;Mutate=@('**/A.cs')}
+        {Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -RunDirectory ([IO.Path]::Combine($TestDrive,'never')) @arguments}|Should -Throw -ExpectedMessage 'EngineMutateRequiresMutation'
+    }
+
+    It 'refuses <Case> when binding' -ForEach @(
+        @{Case='batch 0';Arguments=@{Batch=0}},@{Case='batch 65';Arguments=@{Batch=65}},@{Case='batch count 0';Arguments=@{BatchCount=0}},@{Case='batch count 65';Arguments=@{BatchCount=65}}
+        @{Case='concurrency 0';Arguments=@{Concurrency=0}},@{Case='concurrency 65';Arguments=@{Concurrency=65}},@{Case='a timeout of 59 s';Arguments=@{TimeoutSeconds=59}},@{Case='a timeout of 7201 s';Arguments=@{TimeoutSeconds=7201}}
+        @{Case='no measure';Arguments=@{Measure=[string[]]@()}},@{Case='three measures';Arguments=@{Measure=@('Coverage','Mutation','Coverage')}}
+        @{Case='a measure in another case';Arguments=@{Measure=@('coverage')}}
+    ) {
+        {Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -RunDirectory ([IO.Path]::Combine($TestDrive,'never')) @Arguments}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietEngineQualification'
+        $script:tools|Should -BeNullOrEmpty
+        [IO.Directory]::Exists([IO.Path]::Combine($TestDrive,'never'))|Should -BeFalse
+    }
+
     It 'refuses a run directory that already holds files, and accepts an empty one' {
         $run=[IO.Path]::Combine($TestDrive,'used-'+[guid]::NewGuid().ToString('N'))
         $null=New-QuietTestFile ([IO.Path]::Combine($run,'old.txt')) 'x'
@@ -958,7 +1242,13 @@ Describe 'Merge-QuietEngineQualification' {
         $script:writeBatches={param([object[]]$Reports)
             $root=[IO.Path]::Combine($TestDrive,'batches-'+[guid]::NewGuid().ToString('N'))
             $index=0
-            foreach($report in $Reports){$index++;$null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-engine-mutation-Windows-batch'+$index,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 12)}
+            foreach($report in $Reports){
+                $index++
+                $directory=[IO.Path]::Combine($root,'serard-lab-quietcli-engine-mutation-Windows-batch'+$index)
+                $null=New-QuietTestFile ([IO.Path]::Combine($directory,'engine-qualification.json')) $(if($report -is [string]){$report}else{ConvertTo-Json -InputObject $report -Depth 12})
+                # A measurement writes its Markdown beside its JSON: only the JSON is read.
+                $null=New-QuietTestFile ([IO.Path]::Combine($directory,'report.md')) '# Engine coverage and mutation'
+            }
             $root
         }
         $script:survivor={param([string]$File,[int]$Line)[ordered]@{File=$File;Line=$Line;Column=1;Status='Survived';Mutator='String mutation';Replacement='""';Id=[string]$Line}}
@@ -968,7 +1258,7 @@ Describe 'Merge-QuietEngineQualification' {
         $script:workspace=[IO.Path]::Combine($TestDrive,'merge-'+[guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory($script:workspace)
         $script:out=[IO.Path]::Combine($TestDrive,'merged-'+[guid]::NewGuid().ToString('N'))
-        Mock Read-QuietRepositoryValue -ModuleName EngineQualification {'abc123'}
+        Mock Read-QuietRepositoryValue -ModuleName EngineQualification {if(($Arguments -join ' ') -ceq 'rev-parse --verify HEAD'){'abc123'}else{throw ('unexpected git '+($Arguments -join ' '))}}
         Mock Get-QuietEngineMutationBatches -ModuleName EngineQualification {
             [pscustomobject]@{Index=1;Count=$Count;Bytes=9;Files=[string[]]@($script:fileA,$script:fileB);Mutate=[string[]]@('**/engine/A.cs','**/engine/B.cs')}
             [pscustomobject]@{Index=2;Count=$Count;Bytes=8;Files=[string[]]@($script:fileC);Mutate=[string[]]@('**/engine/Sub/C.cs')}
@@ -978,6 +1268,9 @@ Describe 'Merge-QuietEngineQualification' {
     }
 
     It 'sums the batches of the checkout into one whole report, scored again, and writes it like a measurement' {
+        # The tools and the concurrency are those of batch 1.
+        $script:second.Tools.Stryker='dotnet-stryker 9.9.9'
+        $script:second.Mutation.Concurrency=9
         $root=& $script:writeBatches @($script:second,$script:first)
         $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $root -RunDirectory $script:out
         Should -Invoke Get-QuietEngineMutationBatches -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Count -eq 2}
@@ -989,7 +1282,9 @@ Describe 'Merge-QuietEngineQualification' {
         $summary.LinePercent|Should -BeNullOrEmpty
         $summary.Json|Should -BeExactly ([IO.Path]::Combine($script:out,'engine-qualification.json'))
         $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.SchemaVersion|Should -Be 1
         $json.Revision|Should -BeExactly 'abc123'
+        [IO.File]::ReadAllText($summary.Json)|Should -Match '"StartedUtc":\s*"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z"'
         $json.Batch|Should -BeNullOrEmpty
         $json.Tools.Stryker|Should -BeExactly 'dotnet-stryker 5.2.0'
         $json.Host|Should -BeExactly 'win-x64'
@@ -1020,6 +1315,7 @@ Describe 'Merge-QuietEngineQualification' {
         $summary.Failed|Should -BeTrue
         $summary.Partial|Should -BeTrue
         $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Mutation.Outcome|Should -BeExactly 'Failed'
         $json.Mutation.ProcessOutcome|Should -BeExactly 'Failed in batch 2'
         $json.Mutation.Mutation.Total|Should -Be 8
         $json.Dirty|Should -BeTrue
@@ -1030,9 +1326,33 @@ Describe 'Merge-QuietEngineQualification' {
         $markdown|Should -Match '(?m)^\| 2 \| Failed \| 1 \| n/a \| linux-x64 \|$'
     }
 
+    It 'counts no mutant of a batch that ended <Outcome>, even with its tally' -ForEach @(@{Outcome='Failed'},@{Outcome='success'}) {
+        $script:second.Mutation.Outcome=$Outcome
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first,$script:second)) -RunDirectory $script:out
+        $summary.Failed|Should -BeTrue
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Mutation.ProcessOutcome|Should -BeExactly 'Failed in batch 2'
+        $json.Mutation.Mutation.Total|Should -Be 8
+    }
+
+    It 'names every failed batch' {
+        $script:first.Mutation.Outcome='Failed'
+        $script:second.Mutation.Outcome='Failed'
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first,$script:second)) -RunDirectory $script:out
+        ([IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json).Mutation.ProcessOutcome|Should -BeExactly 'Failed in batch 1, 2'
+    }
+
+    It 'reads a report nested 64 levels deep and refuses one level more' {
+        # The report object is the first level.
+        $text={param([int]$Levels)(ConvertTo-Json -InputObject $script:second -Depth 12) -replace '\A\{',('{"Extra":'+(& $script:nested $Levels)+',')}
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first,(& $text 63))) -RunDirectory $script:out
+        $summary.Failed|Should -BeFalse
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first,(& $text 64))) -RunDirectory ([IO.Path]::Combine($TestDrive,'merged-'+[guid]::NewGuid().ToString('N')))}|Should -Throw -ExpectedMessage 'EngineMergeInputMalformed: *'
+    }
+
     It 'reads the reports named one by one, and defaults its run directory beside the measurements' {
         $root=& $script:writeBatches @($script:first,$script:second)
-        $paths=@(Get-ChildItem -LiteralPath $root -Recurse -File|ForEach-Object {$_.FullName})
+        $paths=@(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'engine-qualification.json'|ForEach-Object {$_.FullName})
         $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $paths
         [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($summary.Json))|Should -BeExactly ([IO.Path]::Combine($script:workspace,'artifacts','engine-qualification'))
         [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($summary.Json))|Should -Match '\A\d{8}-\d{6}-merged\z'
@@ -1040,12 +1360,15 @@ Describe 'Merge-QuietEngineQualification' {
 
     It 'refuses <Case> before writing anything' -ForEach @(
         @{Case='a batch of another revision';Change={param($first,$second)$second.Revision='def456'};Code='EngineMergeRevisionMismatch: *'}
+        @{Case='a batch of the revision in another case';Change={param($first,$second)$second.Revision='ABC123'};Code='EngineMergeRevisionMismatch: *'}
+        @{Case='a batch of other files in another case';Change={param($first,$second)$first.Batch.Files=@($script:fileA.ToLowerInvariant(),$script:fileB.ToLowerInvariant())};Code='EngineMergeBatchFilesMismatch: 1'}
         @{Case='a report of another schema';Change={param($first,$second)$second.SchemaVersion=2};Code='EngineMergeInputMalformed: *'}
         @{Case='a report without mutation';Change={param($first,$second)$second.Mutation=$null};Code='EngineMergeInputMalformed: *'}
         @{Case='a report of no batch';Change={param($first,$second)$second.Batch=$null};Code='EngineMergeNotBatch: *'}
         @{Case='a batch index written as text';Change={param($first,$second)$second.Batch.Index='2'};Code='EngineMergeNotBatch: *'}
         @{Case='a batch count written as text';Change={param($first,$second)$second.Batch.Count='2'};Code='EngineMergeNotBatch: *'}
-        @{Case='batches of two splits';Change={param($first,$second)$second.Batch.Count=3};Code='EngineMergeBatchCountMismatch: *'}
+        # The count of the first report read is the reference: the second one differs.
+        @{Case='batches of two splits';Change={param($first,$second)$second.Batch.Count=3};Code='EngineMergeBatchCountMismatch: *batch2[\/]engine-qualification.json'}
         @{Case='a batch numbered from zero';Change={param($first,$second)$second.Batch.Index=0};Code='EngineMergeBatchOutOfRange: *'}
         @{Case='a batch past the count';Change={param($first,$second)$second.Batch.Index=3};Code='EngineMergeBatchOutOfRange: *'}
         @{Case='a repeated batch';Change={param($first,$second)$second.Batch.Index=1};Code='EngineMergeBatchDuplicate: 1'}

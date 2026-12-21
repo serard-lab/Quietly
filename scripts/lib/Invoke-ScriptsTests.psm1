@@ -341,7 +341,7 @@ function Invoke-QuietScriptsTestWorker {
         # pinned Pester; otherwise PowerShell autoloads another Pester from PSModulePath, which starts its own run.
         Import-Module $request.PesterModulePath -Force -Global -DisableNameChecking -ErrorAction Stop
         $loaded=@(Get-Module Pester -All)
-        if($loaded.Count -ne 1 -or $loaded[0].Version -ne [version]'6.3.0'){throw 'ScriptsTestPesterVersionMismatch'}
+        if($loaded.Count -ne 1 -or $loaded.Version -ne [version]'6.3.0'){throw 'ScriptsTestPesterVersionMismatch'}
         Write-Host ("Seed: $($request.Seed) (replay with -Seed $($request.Seed))")
         $configuration=New-PesterConfiguration -Hashtable $request.Configuration
         # The JUnit report is written below, once its texts are XML-safe: Pester's own export fails the whole run on
@@ -473,6 +473,7 @@ function Invoke-QuietScriptsTestQuietLauncher {
         $result=Invoke-QuietCli -Mode Script -AsObject -Context 'scripts-tests' -WorkingDirectory $request.WorkspaceRoot -TimeoutSeconds ([int]$request.TimeoutSeconds) -RecordDelimiter "`n" -MaxRecordBytes 1048576 -Data @{State=(New-QuietScriptsTestRelayState)} -Output {
             param($record,$runtime)
             $line=([string]$record.Text).TrimEnd("`r","`n")
+            # PSMutant-Equivalent: -cne -> -ne: the engine names a record's stream stdout, stderr or terminal, in lowercase only.
             if([string]$record.Stream -cne 'stdout'){[Console]::Error.WriteLine($line);return}
             $found=Add-QuietScriptsTestLiveLine -State $runtime.Data.State -Line $line
             if($null -ne $found){[Console]::Out.WriteLine($found)}
@@ -564,7 +565,7 @@ function Write-QuietScriptsTestFailureSummary {
     foreach($failure in ($failures|Select-Object -First $Limit)){
         $file=[string](& $field $failure 'File')
         Write-Host ('[FAILED] {0}{1}' -f (& $field $failure 'Name'),$(if(![string]::IsNullOrWhiteSpace($file)){' ('+[IO.Path]::GetFileName($file)+')'}))
-        $message=(([string](& $field $failure 'Message')) -split '\r?\n',2)[0].Trim()
+        $message=(([string](& $field $failure 'Message')) -split '\r?\n')[0].Trim()
         if($message.Length -gt 200){$message=$message.Substring(0,200)+'…'}
         if($message){Write-Host ('  '+$message)}
     }
@@ -679,16 +680,16 @@ function Invoke-QuietScriptsParallelTestWorker {
         Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'report.json')) $report
         $byFile=@{};foreach($shard in $shards){if(!$byFile.ContainsKey($shard.File)){$byFile[$shard.File]=[Collections.Generic.List[object]]::new()};$byFile[$shard.File].Add($shard)}
         # Every planned file ran as at least one work item; a coverage group is listed under its first file, and its other files read nothing.
-        # A file without an item of its own sends no null down the pipeline: strict mode refuses a member read on it.
-        $junit=Merge-QuietScriptsJUnitDocuments -Shards @(foreach($file in $files){if($byFile.ContainsKey($file)){$byFile[$file]|Sort-Object {$_.Item.Part}}})
+        # A file without an item of its own reads no entry, and Sort-Object drops the null it pipes.
+        $junit=Merge-QuietScriptsJUnitDocuments -Shards @(foreach($file in $files){$byFile[$file]|Sort-Object {$_.Item.Part}})
         $junit.Save([string]$request.Configuration.TestResult.OutputPath)
         # A file's recorded duration is the worker time of all its parts, so the next run plans from the whole file.
         # A coverage group times its files together: it records none.
         if(!$measured){
             $durations=[Collections.Generic.List[object]]::new()
-            # Measure-Object outputs nothing for a file without an item, so the sum is taken here.
+            # Measure-Object outputs nothing for a file without an item, so the sum is taken here; a loop over its absent entry runs no pass.
             foreach($file in $files){
-                $seconds=0.0;if($byFile.ContainsKey($file)){foreach($shard in $byFile[$file]){$seconds+=[double]$shard.Seconds}}
+                $seconds=0.0;foreach($shard in $byFile[$file]){$seconds+=[double]$shard.Seconds}
                 $durations.Add([ordered]@{Path=(ConvertTo-QuietScriptsTestKey -Path $file -TestsRoot $plan.TestsRoot);Seconds=[Math]::Round($seconds,3)})
             }
             Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'durations.json')) ([ordered]@{Files=$durations.ToArray()})

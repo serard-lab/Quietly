@@ -22,7 +22,7 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Merge artifacts/e
 
 | Options | Behavior |
 | --- | --- |
-| `Measure` | `Coverage` (default), `Mutation`, or both, as an array or a comma list. Mutation never runs unless named. |
+| `Measure` | `Coverage` (default), `Mutation`, or both, as an array or a comma list, in exactly that case: another case is refused. Mutation never runs unless named. |
 | `Mutate` | Stryker mutate globs, for example `**/RecallOptions.cs` or `!**/Cmdlets/**`. A bounded selection is reported as partial. Requires `Mutation`. |
 | `Batch`, `BatchCount` | Mutate only batch `Batch` (from 1) of the engine sources split into `BatchCount` batches. Both or neither; requires `Mutation`, excludes `Mutate`. The split is the same for every job of one revision: files go, largest first, to the batch with the fewest bytes so far (then the fewest files, so none is left empty), and each batch is selected by globs anchored at the engine folder (`**/engine/Cmdlets/RuntimeCommands.cs`). A batch counts exactly its files, compile errors included, and is reported as partial. |
 | `Merge` | `engine-qualification.json` files of every batch, or directories searched for them, merged into one report of the whole engine instead of measuring. It refuses a report of another revision than the checkout, a missing, repeated or out-of-range batch, a batch whose files differ from the split of the checkout, and a file counted by two batches. A failed batch is listed, its mutants are not counted, and the merged result is partial and failed. Excludes every option of a measurement. |

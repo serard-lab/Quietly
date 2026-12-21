@@ -377,7 +377,7 @@ Describe 'Invoke-QuietScriptsTestWorker in process' {
             'Protect-QuietScriptsTestResult' = { param($Result) $Result }
             'Export-JUnitReport' = { param($Result, $Path) $script:junitPath = $Path; $script:junitExports++ }
             'ConvertTo-QuietScriptsCoverageCommands' = { param($Result, $ScriptsRoot) [ordered]@{ Executed = @('lib/Target.psm1:1'); Missed = @() } }
-            'ConvertTo-QuietScriptsTestReport' = { param($Result, $Plan, $Seed, $CoverageTarget, $CoverageCommands) $script:reportCommands = $CoverageCommands; & $script:report 'Failed' 1 1 }
+            'ConvertTo-QuietScriptsTestReport' = { param($Result, $Plan, $Seed, $CoverageTarget, $CoverageCommands) $script:reportCommands = $CoverageCommands; $script:reportTarget = $CoverageTarget; & $script:report 'Failed' 1 1 }
         }
     }
 
@@ -399,6 +399,7 @@ Describe 'Invoke-QuietScriptsTestWorker in process' {
     It 'computes the percentage of a measured single process from its command lists' {
         $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsTestWorker' @{ CoverageTarget = 100 } $single
         @($script:reportCommands.Executed) | Should -Be @('lib/Target.psm1:1')
+        $script:reportTarget | Should -Be 100 -Because 'the report measures against the target the request names'
         $run.Report | Should -Not -BeNullOrEmpty
     }
 
@@ -463,6 +464,10 @@ Describe 'Invoke-QuietScriptsTestCountWorker in process' {
 Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
     BeforeEach {
         $script:shardRequests = @()
+        # The first item's live output, its saved report and every item's worker time.
+        $script:firstLog = "Tests expected: 2`nDescribing Live`n  [+] one 5ms`n  [-] two 3ms (2ms|1ms)`n  [?] three 1ms`n"
+        $script:firstReport = { & $script:report 'Success' 2 0 }
+        $script:shardSeconds = 1.25
         $script:discoveryStart = $null; $script:discoveryKilled = $null
         # The whole-run discovery: by default its process has already exited without a count.
         $script:newDiscovery = { param([bool]$Exited)
@@ -480,7 +485,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
                 $running = @(for ($index = 0; $index -lt $Items.Count; $index++) {
                     $directory = [IO.Path]::Combine($root, [string]$index)
                     # The first item announces its tests and reports them; the second announces later and dies.
-                    $log = if ($index -eq 0) { "Tests expected: 2`nDescribing Live`n  [+] one 5ms`n  [-] two 3ms (2ms|1ms)`n  [?] three 1ms`n" } else { "Pester v6.3.0`n" }
+                    $log = if ($index -eq 0) { $script:firstLog } else { "Pester v6.3.0`n" }
                     $null = New-QuietTestFile -Path ([IO.Path]::Combine($directory, 'output.log')) -Text $log
                     [pscustomobject]@{ Item = $Items[$index]; Index = $index; Directory = $directory }
                 })
@@ -490,14 +495,14 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
                 $script:liveFirst = [IO.File]::ReadAllText($statusPath) | ConvertFrom-Json
                 $null = & $OnTick $running
                 $script:liveStarted = [IO.File]::ReadAllText($statusPath) | ConvertFrom-Json
-                [IO.File]::AppendAllText([IO.Path]::Combine($running[1].Directory, 'output.log'), "Tests expected: 0`n")
+                if ($running.Count -gt 1) { [IO.File]::AppendAllText([IO.Path]::Combine($running[1].Directory, 'output.log'), "Tests expected: 0`n") }
                 $null = & $OnTick $running
                 $script:liveAll = [IO.File]::ReadAllText($statusPath) | ConvertFrom-Json
                 $shards = @(for ($index = 0; $index -lt $Items.Count; $index++) {
                     $item = $Items[$index]
                     $file = if ($item.Files) { @($item.Files)[0] } else { $item.File }
-                    $result = if ($index -eq 0) { & $script:report 'Success' 2 0 } else { $null }
-                    [pscustomobject]@{ File = $file; Item = $item; Directory = $running[$index].Directory; Report = $result; Error = $(if ($null -eq $result) { 'worker exited with 3' }); Seconds = 1.25 }
+                    $result = if ($index -eq 0) { & $script:firstReport } else { $null }
+                    [pscustomobject]@{ File = $file; Item = $item; Directory = $running[$index].Directory; Report = $result; Error = $(if ($null -eq $result) { 'worker exited with 3' }); Seconds = $script:shardSeconds }
                 })
                 $done = 0
                 foreach ($shard in $shards) {
@@ -609,6 +614,30 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
             $script:planned.Sizes[$file] | Should -Be ([IO.FileInfo]::new($file).Length)
             @($script:planned.TestLines[$file]) | Should -Be @(1) -Because 'its only test is on the first line'
         }
+    }
+
+    It 'counts the skipped tests of a running item and the failed and skipped tests of a finished one' {
+        $script:firstLog = "Tests expected: 2`nDescribing Live`n  [+] one 5ms`n  [-] two 3ms (2ms|1ms)`n  [!] three is skipped`n"
+        $script:firstReport = { $saved = & $script:report 'Failed' 3 2; $saved['Skipped'] = 4; $saved }
+        $null = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' @{} $parallel
+        @($liveFirst.Counters.PSObject.Properties.Value) | Should -Be @(1, 1, 1, 0, '0/2')
+        $liveFirst.Case | Should -BeExactly '3/2+ test(s) run; 0/2 work item(s) finished'
+        @($liveFinished.Counters.PSObject.Properties.Value) | Should -Be @(3, 2, 4, 0, '1/2') -Because 'the saved report of a finished item counts its failed and skipped tests'
+        $liveFinished.Case | Should -BeExactly '9/2 test(s) run; 1/2 work item(s) finished'
+    }
+
+    It 'records each file''s duration to the millisecond' {
+        $script:shardSeconds = 1.23456
+        $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' @{} $parallel
+        @($run.Durations.Files.Seconds) | Should -Be @(1.235, 1.235)
+    }
+
+    It 'sends no entry to the JUnit merge for a file whose coverage group is listed under another' {
+        $parallel['Get-QuietScriptsCoverageGroups'] = { param($Files, $TestsRoot, $Durations, $Sizes, $Workers)
+            [pscustomobject]@{ File = $Files[0]; Files = $Files; Part = 1; Parts = 1 } }
+        $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' @{ CoverageTarget = 100 } $parallel
+        $script:junitShards.Count | Should -Be 1 -Because 'the second file has no item of its own'
+        $script:junitShards[0].File | Should -BeExactly $run.Plan.Files[0]
     }
 
     It 'names a coverage group after its first file and counts the others' {
@@ -1205,6 +1234,17 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         (Get-Content -LiteralPath $result.Status -Raw | ConvertFrom-Json).Error | Should -BeExactly 'Invoke-QuietCli outcome: TimedOut'
     }
 
+    It 'reports an outcome that names Success in another case' {
+        [AppDomain]::CurrentDomain.SetData('QuietLauncherOutcome', 'success')
+        [AppDomain]::CurrentDomain.SetData('QuietLauncherRecords', @())
+        $result = Invoke-Launcher 'lowercase-outcome'
+        $result.Error | Should -Be @('Invoke-QuietCli outcome: success')
+    }
+
+    It 'stops at the request it cannot read' {
+        & $script:unreadable 'Invoke-QuietScriptsTestQuietLauncher' | Should -BeExactly 'PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand'
+    }
+
     It 'reports an engine that cannot load and saves the reason' {
         $result = Invoke-Launcher 'no-engine' -EngineManifest ([IO.Path]::Combine($TestDrive, 'absent', 'Engine.psd1'))
         $result.Error.Count | Should -Be 1
@@ -1419,6 +1459,14 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
         $result = & $invokeContainer
         $result.Incomplete | Should -BeTrue
         $result.State | Should -BeExactly 'Timeout'
+    }
+
+    It 'keeps a guest state that names Success in another case over a failed host run' {
+        $script:guestState = 'success'
+        $script:hostState = 'Failed'
+        $result = & $invokeContainer
+        $result.State | Should -BeExactly 'success'
+        $result.ExitCode | Should -Be 1
     }
 
     It 'keeps the container failure first when both runs fail' {

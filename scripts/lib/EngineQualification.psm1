@@ -38,12 +38,15 @@ function ConvertTo-QuietEngineCommandLine {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Arguments)
     $parts=foreach($argument in $Arguments){
+        # PSMutant-Equivalent: -cnotmatch -> -notmatch: the class holds white space and a quote, which have no case.
         if($argument.Length -and $argument -cnotmatch '[\s"]'){$argument;continue}
         $builder=[Text.StringBuilder]::new('"')
         $slashes=0
         foreach($character in $argument.ToCharArray()){
+            # PSMutant-Equivalent: -ceq -> -eq: a backslash has no case.
             if($character -ceq '\'){$slashes++;continue}
-            if($character -ceq '"'){[void]$builder.Append('\',2*$slashes+1)}elseif($slashes){[void]$builder.Append('\',$slashes)}
+            # PSMutant-Equivalent: -ceq -> -eq: a double quote has no case.
+            if($character -ceq '"'){[void]$builder.Append('\',2*$slashes+1)}else{[void]$builder.Append('\',$slashes)}
             $slashes=0
             [void]$builder.Append($character)
         }
@@ -128,13 +131,16 @@ function ConvertFrom-QuietCoberturaReport {
         if(!$files.ContainsKey($relative)){$files[$relative]=@{Lines=[Collections.Generic.Dictionary[int,long]]::new();Branches=[Collections.Generic.Dictionary[int,int[]]]::new()}}
         $entry=$files[$relative]
         foreach($line in $class.SelectNodes('lines/line')){
-            $number=0;$hits=0L
+            # TryParse and TryGetValue always write their out argument, so the variables need no first value.
+            $number=$null;$hits=$null
             if(![int]::TryParse($line.GetAttribute('number'),[ref]$number) -or $number -lt 1 -or ![long]::TryParse($line.GetAttribute('hits'),[ref]$hits) -or $hits -lt 0){throw 'CoberturaReportMalformed: line'}
-            $previous=0L
-            if(!$entry.Lines.TryGetValue($number,[ref]$previous) -or $hits -gt $previous){$entry.Lines[$number]=$hits}
+            # A line listed by several methods keeps its highest count; an absent line reads as zero hits.
+            $previous=$null
+            [void]$entry.Lines.TryGetValue($number,[ref]$previous)
+            $entry.Lines[$number]=[math]::Max($hits,$previous)
             if($line.GetAttribute('branch') -ceq 'True'){
+                # Without a match both groups read as empty, a total of zero that the check below refuses.
                 $match=[regex]::Match($line.GetAttribute('condition-coverage'),'\((\d+)/(\d+)\)\z')
-                if(!$match.Success){throw 'CoberturaReportMalformed: condition-coverage'}
                 $covered=[int]$match.Groups[1].Value;$total=[int]$match.Groups[2].Value
                 if($total -lt 1 -or $covered -gt $total){throw 'CoberturaReportMalformed: condition-coverage'}
                 $known=$null
@@ -151,7 +157,7 @@ function ConvertFrom-QuietCoberturaReport {
         [pscustomobject]@{File=$key;Lines=$entry.Lines.Count;LinesMissed=$entry.Lines.Count-$covered;Branches=$branchTotal;BranchesMissed=$branchTotal-$branchCovered}
     }
     $toolTotals=[ordered]@{}
-    foreach($name in 'lines-covered','lines-valid','branches-covered','branches-valid'){$value=0L;if([long]::TryParse($coverage.GetAttribute($name),[ref]$value)){$toolTotals[$name]=$value}}
+    foreach($name in 'lines-covered','lines-valid','branches-covered','branches-valid'){$value=$null;if([long]::TryParse($coverage.GetAttribute($name),[ref]$value)){$toolTotals[$name]=$value}}
     [pscustomobject]@{
         LinesCovered=$linesCovered;LinesValid=$linesValid;LinePercent=if($linesValid){[math]::Round(100.0*$linesCovered/$linesValid,2)}else{$null}
         BranchesCovered=$branchesCovered;BranchesValid=$branchesValid;BranchPercent=if($branchesValid){[math]::Round(100.0*$branchesCovered/$branchesValid,2)}else{$null}
@@ -217,6 +223,7 @@ function Invoke-QuietEngineCoverage {
         $state=@{Lines=[Collections.Generic.List[string]]::new();Timeout=$TimeoutSeconds}
         Write-Host ('Coverage: mode '+$mode.Name)
         $execution=Invoke-QuietEngineEnvironment -Values @{QUIETCLI_RECALL_TEST_ROOT=$recallRoot} -ScriptBlock {
+            # PSMutant-Equivalent: -ceq -> -eq: Invoke-CiProcess names its streams stdout and stderr, in lowercase only.
             Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -WorkingDirectory $directory -TimeoutSeconds $state.Timeout -State $state -OnOutput {param($e,$s)if($e.Stream -ceq 'stdout'){$s.Lines.Add($e.Text)}}
         }
         $summary=try{ConvertFrom-QuietEngineCaseSummary -Lines $state.Lines.ToArray()}catch{$null}
@@ -269,7 +276,8 @@ function Copy-QuietEngineMutationSources {
         $json=[IO.File]::ReadAllText($globalJson)|ConvertFrom-Json -AsHashtable
         if($json['sdk'] -and $json['sdk']['paths']){
             $json['sdk']['paths']=@(foreach($entry in $json['sdk']['paths']){if($entry -ceq '$host$' -or [IO.Path]::IsPathRooted($entry)){$entry}else{[IO.Path]::GetFullPath([IO.Path]::Combine($root,$entry))}})
-            Write-RunTextFile -Path $globalJson -Text ((ConvertTo-Json -InputObject $json -Depth 8)+"`n")
+            # The largest depth ConvertTo-Json takes: every other member is written back as it was read.
+            Write-RunTextFile -Path $globalJson -Text ((ConvertTo-Json -InputObject $json -Depth 100)+"`n")
         }
     }
     @($files)
@@ -341,23 +349,25 @@ function ConvertFrom-QuietStrykerReport {
     foreach($name in @($report['files'].Keys|Sort-Object)){
         $file=$report['files'][$name]
         if($file -isnot [hashtable] -or $file['mutants'] -isnot [Collections.IList]){throw ('StrykerReportMalformed: '+$name)}
-        $mutants=@($file['mutants'])
-        foreach($mutant in $mutants){
+        $kept=[Collections.Generic.List[object]]::new()
+        foreach($mutant in @($file['mutants'])){
             if($mutant -isnot [hashtable] -or [string]$mutant['status'] -cnotin $known){throw ('StrykerReportMalformed: status in '+$name)}
+            # PSMutant-Equivalent: -ceq -> -eq: the check above refused every status outside the exact-case list, so only Ignored itself matches.
+            $ignored=$mutant['status'] -ceq 'Ignored'
+            if($ignored -and [string]$mutant['statusReason'] -ceq 'Removed by mutate filter'){$outOfSelection++}else{$kept.Add($mutant)}
         }
-        $filtered=@($mutants|Where-Object {$_['status'] -ceq 'Ignored' -and [string]$_['statusReason'] -ceq 'Removed by mutate filter'})
-        $outOfSelection+=$filtered.Count
-        $kept=@($mutants|Where-Object {!($_['status'] -ceq 'Ignored' -and [string]$_['statusReason'] -ceq 'Removed by mutate filter')})
-        $full=if([IO.Path]::IsPathRooted($name)){$name}else{[IO.Path]::Combine($projectRoot,$name)}
-        $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($full)).Replace('\','/')
+        # Combine keeps a rooted name as it is.
+        $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath([IO.Path]::Combine($projectRoot,$name))).Replace('\','/')
         # An empty set is false in PowerShell: an empty selection still selects, nothing.
         if($null -ne $chosen){if(!$chosen.Contains($relative)){$outOfSelection+=$kept.Count;continue}}
+        # PSMutant-Equivalent: -cne -> -ne: every kept status is one of the exact-case list, so only CompileError itself matches.
         elseif($Partial -and !@($kept|Where-Object {$_['status'] -cne 'CompileError'}).Count){$outOfSelection+=$kept.Count;continue}
         if(!$kept.Count){continue}
         $selectedFiles.Add($relative)
         foreach($mutant in $kept){
             $status=[string]$mutant['status']
             $counts[$status]++
+            # PSMutant-Equivalent: -cin -> -in: every kept status is one of the exact-case list, so only these four match.
             if($status -cin 'Survived','NoCoverage','Timeout','RuntimeError'){
                 $start=$mutant['location']?['start']
                 $undetected.Add([pscustomobject]@{File=$relative;Line=${start}?['line'];Column=${start}?['column'];Status=$status;Mutator=[string]$mutant['mutatorName'];Replacement=[string]$mutant['replacement'];Id=[string]$mutant['id']})
@@ -760,13 +770,17 @@ function Invoke-QuietEngineQualification {
     Number of batches the campaign is split into.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation')][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation',IgnoreCase=$false)][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
-    if($Mutate.Count -and $Measure -cnotcontains 'Mutation'){throw 'EngineMutateRequiresMutation'}
+    # PSMutant-Equivalent: -ccontains -> -contains: the ValidateSet of Measure refuses a name in another case.
+    $withCoverage=$Measure -ccontains 'Coverage'
+    # PSMutant-Equivalent: -ccontains -> -contains: the ValidateSet of Measure refuses a name in another case.
+    $withMutation=$Measure -ccontains 'Mutation'
+    if($Mutate.Count -and !$withMutation){throw 'EngineMutateRequiresMutation'}
     $selection=$null
     if($PSBoundParameters.ContainsKey('Batch') -or $PSBoundParameters.ContainsKey('BatchCount')){
         if(!$PSBoundParameters.ContainsKey('Batch') -or !$PSBoundParameters.ContainsKey('BatchCount')){throw 'EngineBatchIncomplete: name both -Batch and -BatchCount'}
-        if($Measure -cnotcontains 'Mutation'){throw 'EngineBatchRequiresMutation'}
+        if(!$withMutation){throw 'EngineBatchRequiresMutation'}
         if($Mutate.Count){throw 'EngineBatchConflictsWithMutate'}
         if($Batch -gt $BatchCount){throw ('EngineBatchOutOfRange: '+$Batch+' of '+$BatchCount)}
         $selection=@(Get-QuietEngineMutationBatches -WorkspaceRoot $WorkspaceRoot -Count $BatchCount)[$Batch-1]
@@ -776,8 +790,8 @@ function Invoke-QuietEngineQualification {
     $RunDirectory=Initialize-QuietEngineRunDirectory -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Started $started
     if([string]::IsNullOrWhiteSpace($ToolsDirectory)){$ToolsDirectory=[IO.Path]::Combine($WorkspaceRoot,'.cache','engine-tools')}
     $tools=@()
-    if($Measure -ccontains 'Coverage'){$tools+='coverlet'}
-    if($Measure -ccontains 'Mutation'){$tools+='stryker'}
+    if($withCoverage){$tools+='coverlet'}
+    if($withMutation){$tools+='stryker'}
     $packages=@(Get-RunEngineQualificationPackages -Tool $tools)
     $cache=Initialize-RunToolCache -OutputDirectory $ToolsDirectory -Packages $packages -Offline:$Offline
     $result=[ordered]@{
@@ -786,15 +800,15 @@ function Invoke-QuietEngineQualification {
         Dirty=![string]::IsNullOrWhiteSpace((Read-QuietRepositoryValue $WorkspaceRoot @('status','--porcelain=v1')))
         Host=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
         StartedUtc=$started.ToString('o')
-        Tools=[ordered]@{Coverlet=$(if($tools -ccontains 'coverlet'){'coverlet.console 10.1.1'}else{$null});Stryker=$(if($tools -ccontains 'stryker'){'dotnet-stryker 5.2.0'}else{$null})}
+        Tools=[ordered]@{Coverlet=$(if($withCoverage){'coverlet.console 10.1.1'}else{$null});Stryker=$(if($withMutation){'dotnet-stryker 5.2.0'}else{$null})}
         Batch=if($selection){[pscustomobject]@{Index=$selection.Index;Count=$selection.Count;Files=$selection.Files}}else{$null}
         Coverage=$null
         Mutation=$null
         Blockers=@()
         RunDirectory=$RunDirectory
     }
-    if($Measure -ccontains 'Coverage'){$result.Coverage=Invoke-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Coverlet $cache.Paths['coverlet.console'] -TimeoutSeconds ([math]::Min($TimeoutSeconds,3600))}
-    if($Measure -ccontains 'Mutation'){
+    if($withCoverage){$result.Coverage=Invoke-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Coverlet $cache.Paths['coverlet.console'] -TimeoutSeconds ([math]::Min($TimeoutSeconds,3600))}
+    if($withMutation){
         $mutation=@{WorkspaceRoot=$WorkspaceRoot;RunDirectory=$RunDirectory;Stryker=$cache.Paths['dotnet-stryker'];Mutate=$Mutate;Concurrency=$Concurrency;TimeoutSeconds=$TimeoutSeconds}
         if($selection){$mutation.Selected=$selection.Files}
         $result.Mutation=Invoke-QuietEngineMutation @mutation

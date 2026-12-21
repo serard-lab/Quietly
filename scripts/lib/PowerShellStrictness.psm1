@@ -409,7 +409,8 @@ function Edit-QuietRequiresLine {
     # A raise alone keeps the first line and its spelling; anything else rewrites the line. An exact first line
     # comes back unchanged, with no change named.
     if($token.Extent.StartOffset -ne 0 -or $token.Text -cne ('#requires -Version '+$declared) -or (!$raised -and !$kept)){$Changes.Add('RequiresLineRewritten')}
-    if($token.Extent.StartOffset -eq 0){return $line+$Text.Substring($token.Extent.EndOffset)}
+    # The requirement's line is replaced by the new one; a requirement that ends the text gains a line break, which the
+    # strict mode line that always follows it needs.
     $lineEnd=$Text.IndexOf([char]10,$token.Extent.EndOffset)+1
     if(!$lineEnd){$lineEnd=$Text.Length}
     $line+$Newline+$Text.Remove($lineStart,$lineEnd-$lineStart)

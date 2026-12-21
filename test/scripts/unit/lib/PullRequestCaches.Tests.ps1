@@ -168,6 +168,8 @@ Describe 'Get-QuietPullRequestCaches' {
         @{Label='with a creation date preceded by a space';Entry=@{id=1;ref='refs/pull/7/merge';key='k';size_in_bytes=1;created_at=' 2026-12-01T10:00:00Z'}}
         @{Label='with an impossible creation date';Entry=@{id=1;ref='refs/pull/7/merge';key='k';size_in_bytes=1;created_at='2026-02-30T10:00:00Z'}}
         @{Label='with eight fraction digits';Entry=@{id=1;ref='refs/pull/7/merge';key='k';size_in_bytes=1;created_at='2026-12-01T10:00:00.12345678Z'}}
+        # The date parser reads this date: only the exact-case pattern refuses it.
+        @{Label='with a lowercase separator and zone';Entry=@{id=1;ref='refs/pull/7/merge';key='k';size_in_bytes=1;created_at='2026-12-01t10:00:00z'}}
     ) {
         $script:pages=@((ConvertTo-Json -Depth 5 -Compress -InputObject @{actions_caches=@(,$Entry)}))
         {Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command}|Should -Throw -ExpectedMessage 'PullRequestCacheListingInvalid'

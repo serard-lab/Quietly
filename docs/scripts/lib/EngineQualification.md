@@ -37,7 +37,7 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-mutation-
 | `Merge-QuietEngineQualification` | one report from the reports of every batch: same revision, every batch once, the split of the checkout, no file counted twice |
 | `Get-QuietEngineQualificationBlockers` | what keeps the measurement from the 100 % requirements |
 | `Format-QuietEngineQualificationMarkdown` | `report.md`, with invariant percentages |
-| `Invoke-QuietEngineQualification` | prepares the pinned tools, measures the whole engine, a glob selection or one batch, writes `engine-qualification.json` and `report.md` |
+| `Invoke-QuietEngineQualification` | prepares the pinned tools, measures the whole engine, a glob selection or one batch, writes `engine-qualification.json` and `report.md`; `-Measure` takes `Coverage` and `Mutation` in that exact case |
 
 ## Dependencies
 

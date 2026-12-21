@@ -76,21 +76,25 @@ function Test-QuietScriptsMutationEquivalent {
     .SYNOPSIS
     Says whether a surviving mutant of a journal is declared equivalent, in the configuration or right above its line.
     .DESCRIPTION
-    A configuration key names the file, the function and the description of the mutant; the journal holds no function,
-    so a key of the module that ends with the description declares it. Otherwise the comment and blank lines right above
+    A configuration key names the file, the function and the description of the mutant. A record that names its
+    function, as a batch result does, is declared by that exact key only, as PSMutant counts it; the journal holds no
+    function, so a key of the module that ends with the description declares it. Otherwise the comment and blank lines right above
     the mutated line are read as PSMutant reads them: a PSMutant-Equivalent comment, in any case, whose description is
     the mutant's declares it.
     .PARAMETER Module
     Selected module of the mutant: Path and Equivalents.
     .PARAMETER Record
-    Journal record of the mutant: Line and Description.
+    Record of the mutant: Line and Description, and Function when it is known.
     .PARAMETER WorkspaceRoot
     Repository root that the module path is relative to.
     #>
     [OutputType([bool])]
     param([Parameter(Mandatory)]$Module,[Parameter(Mandatory)]$Record,[Parameter(Mandatory)][string]$WorkspaceRoot)
+    # A journal record has no Function member: strict mode refuses the read of an absent one.
+    $function=[string]$Record.PSObject.Properties['Function']?.Value
     $suffix=':'+$Record.Description
-    foreach($key in @($Module.Equivalents.Keys)){if(([string]$key).EndsWith($suffix,[StringComparison]::Ordinal)){return $true}}
+    $exact=$Module.Path+':'+$function+$suffix
+    foreach($key in @($Module.Equivalents.Keys)){if($(if($function){([string]$key) -ceq $exact}else{([string]$key).EndsWith($suffix,[StringComparison]::Ordinal)})){return $true}}
     $source=[IO.File]::ReadAllLines([IO.Path]::Combine($WorkspaceRoot,$Module.Path))
     # A declaration applies to the next line of code: only comments and blank lines may stand between them.
     for($index=[int]$Record.Line-2;$index -ge 0 -and $source[$index] -cmatch '\A\s*(#|\z)';$index--){
@@ -261,6 +265,7 @@ function Read-QuietScriptMutationResults {
     if(![IO.Directory]::Exists($ReportRoot)){return}
     foreach($file in @(Get-ChildItem -LiteralPath $ReportRoot -Recurse -File -Filter result.json|Sort-Object FullName)){
         if($file.Length -gt 4194304 -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'ScriptMutationShardReportInvalid'}
+        # PSMutant-Equivalent: $false -> $true: the first argument asks for a byte order mark when encoding; this encoding only decodes, and decoding skips a leading one either way.
         try{[IO.File]::ReadAllText($file.FullName,[Text.UTF8Encoding]::new($false,$true))|ConvertFrom-Json}catch{throw 'ScriptMutationShardReportInvalid'}
     }
 }
