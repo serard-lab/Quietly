@@ -39,6 +39,20 @@ foreach($file in Get-QuietSourceFiles $WorkspaceRoot -Listed (Get-QuietListedSou
     Copy-Item -LiteralPath ((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $file.Path)) -Destination $target
 }
 if(Test-Path -LiteralPath (Resolve-QuietWorkspacePath $directory 'Quietly.Git')){throw 'CoreIndependenceGitSourcePresent'}
+# Core's pinned third-party resources are ignored by Git, so the listed copy lacks them. The copy takes the checkout's
+# ones, then its own restore script checks each against its pinned digest and fetches only a missing or mismatched one.
+# The source-built quietcli-pty files are tracked: the copy already holds them.
+$coreRoot=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'
+$copyRoot=Resolve-QuietWorkspacePath -WorkspaceRoot $directory -RelativePath 'Quietly'
+$resourceLock=Get-Content -LiteralPath ([IO.Path]::Combine($copyRoot,'resources/dependencies.lock.json')) -Raw -Encoding utf8|ConvertFrom-Json
+foreach($resource in @($resourceLock.Files|Where-Object Package -CNE 'quietcli-pty')){
+    $source=[IO.Path]::Combine($coreRoot,$resource.Path)
+    if(![IO.File]::Exists($source)){continue}
+    $target=[IO.Path]::Combine($copyRoot,$resource.Path)
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+    Copy-Item -LiteralPath $source -Destination $target
+}
+$null=& ([IO.Path]::Combine($directory,'scripts/Restore-CoreResources.ps1')) -WorkspaceRoot $directory -Confirm:$false
 
 if($env:GITHUB_ACTIONS -ceq 'true'){& ([IO.Path]::Combine($directory,'scripts/Initialize-CiEnvironment.ps1')) -Target GitHub -ContainerRuntime docker -Confirm:$false|Out-Null}
 $previousPath=$env:PATH;$previousDotnetRoot=$env:DOTNET_ROOT

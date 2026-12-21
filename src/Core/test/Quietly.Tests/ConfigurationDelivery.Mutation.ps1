@@ -20,19 +20,22 @@ function Invoke-QuietConfigurationDeliveryEngine {
     $yaml=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll')
     $runCases={
         param($assembly,[string]$caseName)
-        $capture=@{Report=$null}
+        # The last stderr lines say why a process that crashes before its report ended, such as an unhandled exception.
+        $capture=@{Report=$null;Stderr=[Collections.Generic.Queue[string]]::new()}
         $arguments=@($assembly,$native,'--configuration-delivery-only',$yaml)
         if($caseName){$arguments+=@('--case',$caseName)}
         $execution=Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -TimeoutSeconds 60 -State $capture -OnOutput {
             param($line,$state)
             if($line.Stream -eq 'stdout' -and $line.Text.StartsWith('{"Passed":')){$state.Report=$line.Text|ConvertFrom-Json}
+            elseif($line.Stream -eq 'stderr'){$state.Stderr.Enqueue($line.Text);if($state.Stderr.Count -gt 20){[void]$state.Stderr.Dequeue()}}
         }
-        return [pscustomobject]@{Execution=$execution;Report=$capture.Report}
+        return [pscustomobject]@{Execution=$execution;Report=$capture.Report;Stderr=@($capture.Stderr)}
     }
     $baseline=& $runCases ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/QuietCli.Engine.Tests.dll'))
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'compiled-baseline.json')) $baseline
     if($baseline.Execution.Outcome -ne 'Success' -or !$baseline.Report -or $baseline.Report.Failed){
-        throw ('ConfigurationDeliveryEngineBaselineFailed: outcome='+$baseline.Execution.Outcome+'; exit='+$baseline.Execution.ExitCode)
+        $reason=@($baseline.Stderr|Where-Object {$_.Trim()})|Select-Object -First 3
+        throw ('ConfigurationDeliveryEngineBaselineFailed: outcome='+$baseline.Execution.Outcome+'; exit='+$baseline.Execution.ExitCode+$(if($reason){'; stderr: '+($reason -join ' | ')}))
     }
     $outcomes=[Collections.Generic.List[object]]::new();$passed=$baseline.Report.Passed;$failed=0;$catalogueCount=0
     if($Mutation){

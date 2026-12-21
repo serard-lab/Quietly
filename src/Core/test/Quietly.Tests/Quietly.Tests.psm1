@@ -136,9 +136,17 @@ Executes independent native byte and object invariants in a companion module.
     $cases['managed target follows the actual CLR including preview and future hosts']={
         $core=Get-Module Quietly
         & $core {
+            # A build that lists a ReadyToRun slot for this host, as CI builds do, selects lib/engine/<rid>; a platform
+            # without a slot always gets the portable lib/engine.
+            $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+            $manifestPath=[IO.Path]::Combine($script:QuietRoot,'lib/engine/build-manifest.json')
+            $slots=if([IO.File]::Exists($manifestPath)){@((Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8|ConvertFrom-Json).PSObject.Properties['ReadyToRunTargets']?.Value)}else{@()}
+            $expected=if($rid -cin $slots){'lib/engine/'+$rid}else{'lib/engine'}
             foreach($major in @(11,12)){
                 $target=Resolve-QuietManagedTarget -RuntimeMajor $major
-                if($target.Framework -cne 'net11.0' -or $target.Directory -cne 'lib/engine'){throw 'ManagedRuntimeSelectionMismatch'}
+                if($target.Framework -cne 'net11.0' -or $target.Directory -cne $expected){throw ('ManagedRuntimeSelectionMismatch: '+$target.Directory+' instead of '+$expected)}
+                $portable=Resolve-QuietManagedTarget -RuntimeMajor $major -RuntimeIdentifier 'linux-unslotted'
+                if($portable.Framework -cne 'net11.0' -or $portable.Directory -cne 'lib/engine'){throw 'ManagedRuntimeSelectionMismatch'}
             }
             foreach($major in @(9,10)){
                 $refusal=$null;try{$null=Resolve-QuietManagedTarget -RuntimeMajor $major}catch{$refusal=$_.Exception.Message}
