@@ -32,6 +32,36 @@ internal static class SecondPassCases
             Check(chunks.Decode(Encoding.UTF8.GetBytes("é漢🙂")) == "é漢🙂" && chunks.Finish() == "", "Chunk mode duplicated text or applied a record limit");
             return Task.CompletedTask;
         });
+        await run("text framing falls back inside self-overlapping delimiters and validates its arguments", () =>
+        {
+            using var fallback = new TextStreamState("aab", 32);
+            Check(fallback.Frame("xaaabYaab").SequenceEqual(new[] { "xa", "Y" }) && fallback.Finish() == "", "A delimiter whose prefix repeats lost its fallback");
+            using var repeated = new TextStreamState("aaa", 32);
+            Check(repeated.Frame("aaaaXaaa").SequenceEqual(new[] { "", "aX" }) && repeated.Finish() == "", "A delimiter of one repeated character split wrongly");
+            foreach (var (delimiter, maximum) in new (string?, int)[] { ("", 8), (null, 0), ("|", 0), ("|", -1) })
+            {
+                bool rejected = false;
+                try { using var invalid = new TextStreamState(delimiter, maximum); } catch (ArgumentOutOfRangeException error) when (error.ParamName == "maximum") { rejected = true; }
+                Check(rejected, $"Invalid framing arguments accepted: '{delimiter}' {maximum}");
+            }
+            using var single = new TextStreamState("|", 1);
+            Check(single.Frame("x|").Single() == "x", "A one-byte record was refused");
+            using var chunks = new TextStreamState(null, 8);
+            bool missing = false;
+            try { _ = chunks.Frame("x").ToArray(); } catch (InvalidOperationException error) when (error.Message == "RecordDelimiterMissing") { missing = true; }
+            Check(missing, "Chunk text was framed without a delimiter");
+            return Task.CompletedTask;
+        });
+        await run("text record limits count a lone low surrogate as three UTF8 bytes", () =>
+        {
+            using var fits = new TextStreamState("|", 3);
+            Check(fits.Frame("\uDC00").ToArray().Length == 0, "A lone low surrogate counted more than three bytes");
+            using var exceeds = new TextStreamState("|", 2);
+            bool rejected = false;
+            try { _ = exceeds.Frame("\uDC00").ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
+            Check(rejected, "A lone low surrogate counted fewer than three bytes");
+            return Task.CompletedTask;
+        });
         await run("text record limits count UTF8 bytes and exclude only complete delimiters", () =>
         {
             using var exact = new TextStreamState("|", 4);

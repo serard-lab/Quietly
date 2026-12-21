@@ -18,7 +18,7 @@ public static class ProbeIdentity
         var key = new StringBuilder();
         void Add(string? value) { if (value == null) key.Append("-1:"); else key.Append(value.Length).Append(':').Append(value); }
         Add(handlerId); Add(file.FullName); Add(file.Length.ToString(CultureInfo.InvariantCulture)); Add(file.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture));
-        var entries = new SortedDictionary<string, string?>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var entries = new SortedDictionary<string, string?>(PathKeys.Comparer);
         foreach (DictionaryEntry entry in environment)
         {
             object? value = CallerMetadata.Unwrap(entry.Value);

@@ -107,6 +107,13 @@ internal static class FacadeOptionCases
             }
             return Task.CompletedTask;
         });
+        await run("native requests accept exactly the Pipe and Pty transports", () =>
+        {
+            Require(RequestLimits.IsValidTransport("Pipe") && RequestLimits.IsValidTransport("Pty"), "A native transport was rejected");
+            foreach (string? transport in new[] { null, "", "pipe", "PTY", "Pty ", "Socket" })
+                Require(!RequestLimits.IsValidTransport(transport), $"Transport accepted: {transport ?? "<null>"}");
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>Builds a fully valid option set, overriding only the requested fields.</summary>

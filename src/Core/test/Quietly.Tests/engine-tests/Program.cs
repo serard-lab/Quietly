@@ -74,7 +74,7 @@ internal static class Program
             for (int split = 0; split <= bytes.Length; split++)
             {
                 using var framer = new ByteRecordFramer(0, 3);
-                var records = framer.Push(bytes[..split]).Concat(framer.Push(bytes[split..])).ToArray();
+                var records = Bounded(framer.Push(bytes[..split])).Concat(Bounded(framer.Push(bytes[split..]))).ToArray();
                 Require(records.Length == 3 && records[0].Length == 0 && records[1].SequenceEqual(new byte[] { 195, 169, 255 }) && records[2].Length == 0, "Empty or fragmented binary record changed");
                 Require(framer.Finish()!.SequenceEqual(new byte[] { 120 }) && framer.Finish() == null, "Final record repeated or lost");
             }
@@ -85,13 +85,48 @@ internal static class Program
             foreach (byte[] block in new byte[][] { [1, 2, 3, 4], [1, 2, 3, 4, 0] })
             {
                 using var framer = new ByteRecordFramer(0, 3);
-                try { _ = framer.Push(block).ToArray(); throw new Exception("Oversized record accepted"); }
+                try { _ = Bounded(framer.Push(block)); throw new Exception("Oversized record accepted"); }
                 catch (InvalidDataException error) when (error.Message == "GitRecordTooLarge") { }
             }
             using var fragmented = new ByteRecordFramer(0, 3);
-            _ = fragmented.Push([1, 2]).ToArray();
-            try { _ = fragmented.Push([3, 4]).ToArray(); throw new Exception("Oversized fragmented record accepted"); }
+            _ = Bounded(fragmented.Push([1, 2]));
+            try { _ = Bounded(fragmented.Push([3, 4])); throw new Exception("Oversized fragmented record accepted"); }
             catch (InvalidDataException error) when (error.Message == "GitRecordTooLarge") { }
+            return Task.CompletedTask;
+        });
+        await Case("New-QuietByteRecordFramer builds a framer with its defaults or its parameters", () =>
+        {
+            var state = System.Management.Automation.Runspaces.InitialSessionState.CreateDefault2();
+            state.Commands.Add(new System.Management.Automation.Runspaces.SessionStateCmdletEntry("New-QuietByteRecordFramer", typeof(Quietly.Cmdlets.NewQuietByteRecordFramerCommand), null));
+            using var runspace = System.Management.Automation.Runspaces.RunspaceFactory.CreateRunspace(state);
+            runspace.Open();
+            ByteRecordFramer Create(params (string Name, object Value)[] parameters)
+            {
+                using var shell = System.Management.Automation.PowerShell.Create(runspace);
+                shell.AddCommand("New-QuietByteRecordFramer");
+                foreach (var (name, value) in parameters) shell.AddParameter(name, value);
+                return (ByteRecordFramer)shell.Invoke().Single().BaseObject;
+            }
+            using var defaults = Create();
+            var lines = Bounded(defaults.Push("a\nbc\n"u8.ToArray()));
+            Require(lines.Length == 2 && lines[0].SequenceEqual("a"u8.ToArray()) && lines[1].SequenceEqual("bc"u8.ToArray()), "The default framer does not split on LF");
+            _ = Bounded(defaults.Push(new byte[1048576]));
+            try { _ = Bounded(defaults.Push([0])); throw new Exception("The default framer exceeded 1 MiB"); }
+            catch (InvalidDataException error) when (error.Message == "GitRecordTooLarge") { }
+            using var custom = Create(("Delimiter", (byte)0), ("MaxRecordBytes", 2));
+            var records = Bounded(custom.Push([1, 2, 0, 10, 0]));
+            Require(records.Length == 2 && records[0].SequenceEqual(new byte[] { 1, 2 }) && records[1].SequenceEqual(new byte[] { 10 }), "The parameters were not applied");
+            try { _ = Create(("MaxRecordBytes", 0)); throw new Exception("A zero record bound was accepted"); }
+            catch (System.Management.Automation.ParameterBindingException) { }
+            return Task.CompletedTask;
+        });
+        await Case("compiled framing needs a record of one byte at least", () =>
+        {
+            try { using var empty = new ByteRecordFramer(0, 0); throw new Exception("A zero record bound was accepted"); }
+            catch (ArgumentOutOfRangeException error) when (error.ParamName == "maximum") { }
+            using var single = new ByteRecordFramer(0, 1);
+            var records = Bounded(single.Push([7, 0]));
+            Require(records.Length == 1 && records[0].SequenceEqual(new byte[] { 7 }), "A one-byte record was refused");
             return Task.CompletedTask;
         });
         await Case("binary frame identity", async () =>
@@ -113,6 +148,36 @@ internal static class Program
             byte[] lengths = new byte[8]; BinaryPrimitives.WriteInt32LittleEndian(lengths, 12);
             try { await new Protocol(new MemoryStream(lengths), Stream.Null).ReadAsync(CancellationToken.None); throw new Exception("Truncated frame accepted"); }
             catch (EndOfStreamException) { }
+        });
+        await Case("a frame of another protocol version is refused", async () =>
+        {
+            var memory = new MemoryStream();
+            await new Protocol(Stream.Null, memory).WriteAsync(new { Version = ProtocolSpecification.Version + 1, RequestId = "future" }, null, CancellationToken.None);
+            memory.Position = 0;
+            try { await new Protocol(memory, Stream.Null).ReadAsync(CancellationToken.None); throw new Exception("A frame of another version was accepted"); }
+            catch (InvalidDataException error) when (error.Message == "ProtocolVersionMismatch") { }
+        });
+        await Case("responses without a payload carry an empty block and oversized responses are refused before writing", async () =>
+        {
+            var memory = new MemoryStream();
+            await new Protocol(Stream.Null, memory).WriteAsync(new { Version = ProtocolSpecification.Version, RequestId = "empty" }, null, CancellationToken.None);
+            memory.Position = 0;
+            var packet = await new Protocol(memory, Stream.Null).ReadAsync(CancellationToken.None);
+            Require(packet != null && packet.Payload.Length == 0, "A missing payload was not an empty block");
+            var boundary = new MemoryStream();
+            await new Protocol(Stream.Null, boundary).WriteAsync(new { Version = ProtocolSpecification.Version }, new byte[Protocol.BlockSize], CancellationToken.None);
+            Require(boundary.Length == 8 + JsonSerializer.SerializeToUtf8Bytes(new { Version = ProtocolSpecification.Version }).Length + Protocol.BlockSize, "A full block was not written whole");
+            string pad = new('h', Protocol.HeaderLimit - JsonSerializer.SerializeToUtf8Bytes(new { Pad = "" }).Length);
+            var exact = new MemoryStream();
+            await new Protocol(Stream.Null, exact).WriteAsync(new { Pad = pad }, null, CancellationToken.None);
+            Require(exact.Length == 8 + Protocol.HeaderLimit, "A header at the limit was refused");
+            foreach (var (metadata, payload) in new (object, byte[]?)[] { (new { Pad = pad + "h" }, null), (new { Version = ProtocolSpecification.Version }, new byte[Protocol.BlockSize + 1]) })
+            {
+                var refused = new MemoryStream();
+                try { await new Protocol(Stream.Null, refused).WriteAsync(metadata, payload, CancellationToken.None); throw new Exception("An oversized response was written"); }
+                catch (InvalidDataException error) when (error.Message == "ResponseTooLarge") { }
+                Require(refused.Length == 0, "An oversized response wrote bytes");
+            }
         });
         await Case("clean EOF distinguished from corruption", async () => Require(await new Protocol(Stream.Null, Stream.Null).ReadAsync(CancellationToken.None) == null, "EOF was not clean"));
         await Case("invalid timeout rejected before native launch", () =>
@@ -137,6 +202,7 @@ internal static class Program
         await SqlitePersistenceCases.RunAsync(Case);
         await CoreMigrationCases.RunAsync(Case, directory, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await FacadeOptionCases.RunAsync(Case);
+        await PathIdentityCases.RunAsync(Case);
         await ProtocolClientCases.RunAsync(Case);
         await EngineDiagnosticsCases.RunAsync(Case);
         await ConfigurationSchemaCases.RunAsync(Case);
@@ -245,4 +311,8 @@ internal static class Program
     /// <param name="condition">Expected true condition.</param>
     /// <param name="message">Failure description.</param>
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+
+    /// <summary>Takes at most sixteen records, so a framer that never ends fails its case instead of hanging it.</summary>
+    /// <param name="records">Lazy records of one block.</param>
+    private static byte[][] Bounded(IEnumerable<byte[]> records) => records.Take(16).ToArray();
 }

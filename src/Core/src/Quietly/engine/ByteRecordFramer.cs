@@ -23,8 +23,9 @@ public sealed class ByteRecordFramer : IDisposable
     /// <param name="bytes">One transient block, not retained after enumeration.</param>
     public IEnumerable<byte[]> Push(byte[] bytes)
     {
+        // A block that ends with a delimiter ends with an empty search, which yields nothing more.
         int start = 0;
-        while (start < bytes.Length)
+        while (true)
         {
             int end = Array.IndexOf(bytes, delimiter, start);
             int count = (end < 0 ? bytes.Length : end) - start;

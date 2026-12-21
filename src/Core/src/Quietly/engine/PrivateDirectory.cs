@@ -8,8 +8,7 @@ internal static class PrivateDirectory
     internal static string Create(string prefix)
     {
         string path = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
-        else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RecallPrivateFiles.CreateDirectory(path);
         return path;
     }
 }

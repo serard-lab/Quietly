@@ -15,14 +15,10 @@ public static class CallerMetadata
     /// <param name="value">Possibly wrapped metadata or normalized scalar.</param>
     internal static object? Unwrap(object? value)
     {
-        while (value?.GetType().FullName == "System.Management.Automation.PSObject")
-        {
-            var item = value.GetType().GetProperty("BaseObject")!.GetValue(value);
-            if (item?.GetType().FullName == "System.Management.Automation.PSCustomObject") return value;
-            if (ReferenceEquals(item, value)) break;
-            value = item;
-        }
-        return value;
+        if (value?.GetType().FullName != "System.Management.Automation.PSObject") return value;
+        // BaseObject is never null and never another PSObject: PowerShell unwraps nested wrappers itself.
+        object item = value.GetType().GetProperty("BaseObject")!.GetValue(value)!;
+        return item.GetType().FullName == "System.Management.Automation.PSCustomObject" ? value : item;
     }
 
     /// <summary>Recurses through owned metadata containers and rejects cycles explicitly.</summary>

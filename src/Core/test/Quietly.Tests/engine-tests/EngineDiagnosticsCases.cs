@@ -58,6 +58,24 @@ internal static class EngineDiagnosticsCases
             Require(exact == "; stderr=" + new string('a', 4096), "A tail that fits was cut");
             return Task.CompletedTask;
         });
+        await run("exit codes are decimal for a Unix status and hexadecimal otherwise", () =>
+        {
+            foreach (var (code, text) in new[] { (0, "0"), (1, "1"), (255, "255"), (256, "0x00000100"), (-1, "0xFFFFFFFF"), (FrameworkMissing, "0x80008096"), (int.MinValue, "0x80000000") })
+                Require(EngineDiagnostics.FormatExitCode(code) == text, $"Exit code {code} was written {EngineDiagnostics.FormatExitCode(code)}");
+            return Task.CompletedTask;
+        });
+        await run("a diagnostics stream that ends in a transport error keeps its tail and ends the pump cleanly", () =>
+        {
+            foreach (Exception failure in new Exception[] { new IOException("broken"), new ObjectDisposedException("stderr"), new OperationCanceledException() })
+            {
+                var diagnostics = new EngineDiagnostics(new FailingStream("partial"u8.ToArray(), failure));
+                Require(EngineDiagnostics.Describe(null, diagnostics, new EndOfStreamException()) == "; stderr=partial", "The tail read before a " + failure.GetType().Name + " was lost");
+                Require(Pump(diagnostics).IsCompletedSuccessfully, "A " + failure.GetType().Name + " escaped the pump");
+            }
+            var unexpected = new EngineDiagnostics(new FailingStream("partial"u8.ToArray(), new InvalidOperationException("bug")));
+            Require(EngineDiagnostics.Describe(null, unexpected, new EndOfStreamException()) == "; stderr=partial" && Pump(unexpected).IsFaulted, "An unexpected pump failure was swallowed");
+            return Task.CompletedTask;
+        });
         await run("missing or blank diagnostics leave the transport error unchanged", () =>
         {
             Require(EngineDiagnostics.Describe(null, null, new EndOfStreamException()) == "", "A detail was invented");
@@ -98,4 +116,50 @@ internal static class EngineDiagnosticsCases
     }
 
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+
+    /// <summary>Observes the drain task, which only its outcome distinguishes, without a timing assertion.</summary>
+    /// <param name="diagnostics">Diagnostics whose stream has ended.</param>
+    private static Task Pump(EngineDiagnostics diagnostics)
+    {
+        var pump = (Task)typeof(EngineDiagnostics).GetField("pump", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(diagnostics)!;
+        _ = Task.WaitAny([pump], TimeSpan.FromSeconds(5));
+        return pump;
+    }
+
+    /// <summary>Returns its bytes, then fails every later read with the given exception.</summary>
+    /// <param name="bytes">Bytes read before the failure.</param>
+    /// <param name="failure">Exception of the read after them.</param>
+    private sealed class FailingStream(byte[] bytes, Exception failure) : Stream
+    {
+        /// <summary>Whether the bytes were already read.</summary>
+        private bool served;
+        /// <inheritdoc />
+        public override bool CanRead => true;
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        /// <inheritdoc />
+        public override int Read(Span<byte> buffer)
+        {
+            if (served) throw failure;
+            served = true; bytes.CopyTo(buffer); return bytes.Length;
+        }
+        /// <inheritdoc />
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(Read(buffer.Span));
+        /// <inheritdoc />
+        public override void Flush() { }
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }

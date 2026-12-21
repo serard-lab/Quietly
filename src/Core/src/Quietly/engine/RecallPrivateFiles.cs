@@ -1,6 +1,6 @@
 namespace Quietly;
 
-/// <summary>Creates Recall capture files and directories readable only by their owner; captures hold native output.</summary>
+/// <summary>Creates files and directories readable only by their owner: Recall captures, which hold native output, and terminal-control directories.</summary>
 internal static class RecallPrivateFiles
 {
     private const UnixFileMode OwnerFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;

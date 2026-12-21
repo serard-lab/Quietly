@@ -41,7 +41,7 @@ public sealed class RecallOptions
     public static long? ParseSize(string value)
     {
         if (string.Equals(value, "All", StringComparison.OrdinalIgnoreCase)) return null;
-        var match = Regex.Match(value ?? "", @"\A([0-9]+)\s*(B|KiB|MiB|GiB)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var match = value is null ? Match.Empty : Regex.Match(value, @"\A([0-9]+)\s*(B|KiB|MiB|GiB)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         if (!match.Success || !long.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long count) || count < 1)
             throw new ArgumentException("InvalidRecallSize");
         long factor = match.Groups[2].Value.ToUpperInvariant() switch { "KIB" => 1024L, "MIB" => 1048576L, "GIB" => 1073741824L, _ => 1L };

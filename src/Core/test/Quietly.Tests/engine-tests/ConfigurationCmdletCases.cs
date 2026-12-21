@@ -157,6 +157,39 @@ internal static class ConfigurationCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("configuration cmdlets without a path use the default file under the current location", () =>
+        {
+            Reset();
+            string location = Path.Combine(work, "default-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(location);
+            string expected = Path.Combine(location, "settings", "config.yaml");
+            string? before = Environment.GetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY");
+            string previous = runspace.SessionStateProxy.Path.CurrentFileSystemLocation.ProviderPath;
+            Environment.SetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY", "settings");
+            try
+            {
+                runspace.SessionStateProxy.Path.SetLocation(WildcardPattern.Escape(location));
+                var missing = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration").Single().BaseObject;
+                Require(missing.Path == expected && !missing.Exists, "Test did not resolve the default path against the location");
+                var created = Invoke(runspace, "New-QuietCliConfiguration").Single();
+                Require(created.BaseObject is FileInfo info && info.FullName == expected && File.Exists(expected), "New did not write the default file");
+                File.WriteAllText(expected, "schemaVersion: 1\ndelivery:\n  maxItems: 6\n");
+                Invoke(runspace, "Import-QuietCliConfiguration");
+                Require(Setting(runspace, "delivery.maxItems") is 6, "Import did not read the default file");
+                Require(ReferenceEquals(Invoke(runspace, "Get-QuietConfigurationSnapshot").Single().BaseObject, QuietSession.Configuration), "The snapshot cmdlet did not return the live session snapshot");
+                Reset();
+                File.WriteAllText(expected, "schemaVersion: 99\n");
+                foreach (string command in new[] { "Get-QuietCliConfiguration", "Get-QuietConfigurationSnapshot" }) ExpectFailure(runspace, "InvalidQuietConfiguration", command);
+                ExpectFailure(runspace, "InvalidQuietConfiguration", "Get-QuietSetting", ("Name", "delivery.maxItems"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY", before);
+                runspace.SessionStateProxy.Path.SetLocation(WildcardPattern.Escape(previous));
+                Reset();
+            }
+            return Task.CompletedTask;
+        });
+
         await run("Get-QuietCliConfiguration returns a detached view", () =>
         {
             Reset();
@@ -166,6 +199,14 @@ internal static class ConfigurationCmdletCases
             var second = Invoke(runspace, "Get-QuietCliConfiguration").Single();
             var delivery = (PSObject)((PSObject)second.Properties["Configuration"].Value).Properties["delivery"].Value;
             Require((int)delivery.Properties["maxItems"].Value == 4, "Public view mutated the snapshot");
+            return Task.CompletedTask;
+        });
+
+        await run("Assert-QuietResources passes an inventoried resource and fails an unknown one with its code", () =>
+        {
+            QuietSession.Initialize(root);
+            Require(Invoke(runspace, "Assert-QuietResources", ("RelativePath", "resources/yaml/YamlDotNet.dll")).Count == 0, "A verified resource wrote output");
+            ExpectFailure(runspace, "DependencyNotInventoried", "Assert-QuietResources", ("RelativePath", "resources/yaml/Missing.dll"));
             return Task.CompletedTask;
         });
 
@@ -201,7 +242,8 @@ internal static class ConfigurationCmdletCases
         foreach (var (name, type) in new (string, Type)[] {
             ("Test-QuietCliConfiguration", typeof(TestQuietCliConfigurationCommand)), ("Import-QuietCliConfiguration", typeof(ImportQuietCliConfigurationCommand)),
             ("Get-QuietCliConfiguration", typeof(GetQuietCliConfigurationCommand)), ("New-QuietCliConfiguration", typeof(NewQuietCliConfigurationCommand)),
-            ("Get-QuietSetting", typeof(GetQuietSettingCommand)) })
+            ("Get-QuietSetting", typeof(GetQuietSettingCommand)), ("Get-QuietConfigurationSnapshot", typeof(GetQuietConfigurationSnapshotCommand)),
+            ("Assert-QuietResources", typeof(AssertQuietResourcesCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));
         return state;
     }

@@ -38,10 +38,14 @@ public sealed class EngineDiagnostics
         // Only a closed pipe announces an exit: a deadline or an invalid frame must not wait for a live engine.
         int? exitCode = ExitCode(process, error is IOException ? ExitGrace : TimeSpan.Zero);
         Kill(process);
-        string exit = exitCode is int code ? "; exit=" + (code is >= 0 and <= 255 ? code.ToString(CultureInfo.InvariantCulture) : "0x" + code.ToString("X8", CultureInfo.InvariantCulture)) : "";
+        string exit = exitCode is int code ? "; exit=" + FormatExitCode(code) : "";
         string text = diagnostics?.Read() ?? "";
         return exit + (text.Length == 0 ? "" : "; stderr=" + text);
     }
+
+    /// <summary>Writes a Unix exit status in decimal and any other code, such as a Windows HRESULT, in hexadecimal.</summary>
+    /// <param name="code">Process exit code.</param>
+    internal static string FormatExitCode(int code) => code is >= 0 and <= 255 ? code.ToString(CultureInfo.InvariantCulture) : "0x" + code.ToString("X8", CultureInfo.InvariantCulture);
 
     /// <summary>Returns the exit code of an engine that ended without being killed.</summary>
     private static int? ExitCode(Process? process, TimeSpan grace)

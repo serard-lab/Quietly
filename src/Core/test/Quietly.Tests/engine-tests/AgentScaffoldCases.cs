@@ -63,6 +63,17 @@ internal static class AgentScaffoldCases
                 return Task.CompletedTask;
             });
 
+            await run("agent reference block appends to classic Mac text in its own newline style", () =>
+            {
+                foreach (string text in new[] { "# mac\r", "# mac\rsecond" })
+                {
+                    string appended = AgentReferenceBlock.Apply(text, "AGENTS.md", false);
+                    string separator = text.EndsWith('\r') ? "" : "\r";
+                    Require(appended.StartsWith(text + separator + Begin + "\r## QuietCli\r", StringComparison.Ordinal) && appended.EndsWith(End + "\r", StringComparison.Ordinal) && !appended.Contains('\n'), "A CR-only text was not kept in its style");
+                }
+                return Task.CompletedTask;
+            });
+
             await run("agent installation preserves BOM and rules, is idempotent and honours WhatIf (generated)", () =>
             {
                 for (int index = 1; index <= 24; index++)
@@ -127,6 +138,30 @@ internal static class AgentScaffoldCases
                     RequireFailure("AgentInstructionLinkedPath", () => AgentInstaller.Plan(linked, true, false, false, ".skills", "Auto", () => sources));
                     Require(Directory.GetFileSystemEntries(outside).Length == 0, "A link redirected a write");
                 }
+                return Task.CompletedTask;
+            });
+
+            await run("agent installation honours an explicit document, reports updated copies and simulates declined references", () =>
+            {
+                string project = Path.Combine(root, "explicit-" + Guid.NewGuid().ToString("N")[..8]);
+                Directory.CreateDirectory(project);
+                InstallPlan plan = AgentInstaller.Plan(project, true, false, false, ".skills", "Skill", () => sources);
+                Require(plan.References.Single().Document == "Skill" && plan.References.Single().ReferencePath == "./.skills/SKILL.md", "An explicit document was replaced by the target's own");
+                var (documents, files) = AgentInstaller.Apply(plan, (_, action) => action.StartsWith("Copy", StringComparison.Ordinal), true);
+                Require(documents.All(item => item.Status == "Created") && files.Single().Status == "Simulated" && !File.Exists(Path.Combine(project, "AGENTS.md")), "A declined reference after approved copies was not simulated");
+                var (_, refused) = AgentInstaller.Apply(AgentInstaller.Plan(project, true, false, false, ".skills", "Skill", () => sources), (_, action) => action.StartsWith("Copy", StringComparison.Ordinal), false);
+                Require(refused.Single().Status == "Skipped" && !File.Exists(Path.Combine(project, "AGENTS.md")), "A declined reference after approved copies was not skipped");
+                string copy = Path.Combine(project, ".skills", "AGENTS.md");
+                File.WriteAllText(copy, "stale");
+                var (again, _) = AgentInstaller.Apply(AgentInstaller.Plan(project, true, false, false, ".skills", "Agents", () => sources), (_, _) => true, false);
+                Require(again.Single(item => item.Path == copy).Status == "Updated" && again.Single(item => item.Path != copy).Status == "Unchanged", "A changed copy was not reported as updated");
+                Require(File.ReadAllBytes(copy).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(sources, "AGENTS.md"))), "The stale copy was not replaced");
+                try { AgentInstaller.Plan(Path.Combine(project, "absent"), true, false, false, ".skills", "Auto", () => sources); throw new InvalidOperationException("A missing project was accepted"); }
+                catch (DirectoryNotFoundException error) when (error.Message == Path.Combine(project, "absent")) { }
+                RequireFailure("AgentInstructionNonportableDirectory", () => AgentInstaller.Plan(project, true, false, false, "bad\rname", "Auto", () => sources));
+                // Only Windows has several roots: a copy on another drive has no relative reference.
+                if (OperatingSystem.IsWindows())
+                    RequireFailure("AgentInstructionNonportableDirectory", () => AgentInstaller.Plan(project, true, false, false, (char.ToUpperInvariant(project[0]) == 'Z' ? "Y" : "Z") + ":\\instructions", "Auto", () => sources));
                 return Task.CompletedTask;
             });
 

@@ -26,7 +26,7 @@ public abstract class QuietCmdlet : PSCmdlet
     {
         string path = "function:" + name;
         if (!SessionState.InvokeProvider.Item.Exists(path)) return null;
-        return SessionState.InvokeProvider.Item.Get(path).FirstOrDefault()?.BaseObject as FunctionInfo;
+        return SessionState.InvokeProvider.Item.Get(path).Single().BaseObject as FunctionInfo;
     }
 
     /// <summary>Raises a terminating error that carries the original exception, so callers can inspect its Data.</summary>

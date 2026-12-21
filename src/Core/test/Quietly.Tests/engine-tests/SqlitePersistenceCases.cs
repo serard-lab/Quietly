@@ -158,7 +158,7 @@ internal static class SqlitePersistenceCases
                         using var independent = await MeasurementWriteGate.EnterAsync(file + ".other").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
                         Require(!File.Exists(file), "Coordination created a database");
                     }
-                    finally { owner.Dispose(); owner.Dispose(); using var successor = await waiting.WaitAsync(TimeSpan.FromSeconds(5)); }
+                    finally { owner.Dispose(); owner.Dispose(); using var successor = await waiting.WaitAsync(TimeSpan.FromSeconds(2)); }
                 }
                 foreach (string? malformed in new[] { null, "", "\0", "bad\0.sqlite" })
                 {

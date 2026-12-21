@@ -14,9 +14,47 @@ internal static class RecallCases
         await test("Recall sizes use checked IEC arithmetic", () =>
         {
             Check(RecallOptions.ParseSize("90KiB") == 92160 && RecallOptions.ParseSize("92160") == 92160 && RecallOptions.ParseSize("2mib") == 2097152 && RecallOptions.ParseSize("All") == null, "size conversion");
-            foreach (string value in new[] { "0", "-1", "1.5KiB", "1KB", "1e3", "9223372036854775807GiB", "All ", "" }) Reject(() => RecallOptions.ParseSize(value));
-            Reject(() => new RecallOptions("All", "Tail")); Reject(() => new RecallOptions("1", "unknown")); Reject(() => new RecallOptions("1", "0"));
+            Check(RecallOptions.ParseSize("1") == 1 && RecallOptions.ParseSize("3 B") == 3 && RecallOptions.ParseSize("1GiB") == 1073741824 && RecallOptions.ParseSize("all") == null, "size boundaries");
+            foreach (string? value in new[] { "0", "-1", "1.5KiB", "1KB", "1e3", "99999999999999999999", "All ", "", null }) RejectCode("InvalidRecallSize", () => RecallOptions.ParseSize(value!));
+            Reject(() => RecallOptions.ParseSize("9223372036854775807GiB"));
+            foreach (string policy in new[] { "Tail", "HeadAndTail" }) RejectCode("UnlimitedRecallRequiresHead", () => new RecallOptions("All", policy));
+            foreach (string policy in new[] { "unknown", "0", "99", "" }) RejectCode("InvalidRecallPolicy", () => new RecallOptions("1", policy));
+            var unlimited = new RecallOptions("All", "head");
+            Check(unlimited.MaximumBytes == null && unlimited.Policy == RecallPolicy.Head, "unlimited head");
+            var bounded = new RecallOptions("2KiB", "headandtail");
+            Check(bounded.MaximumBytes == 2048 && bounded.Policy == RecallPolicy.HeadAndTail, "bounded policy");
             return Task.CompletedTask;
+        });
+        await test("Recall transports accept zlib levels zero through nine and leave nothing behind a failure", async () =>
+        {
+            string work = Path.Combine(Path.GetTempPath(), "quiet-recall-zip-" + Guid.NewGuid().ToString("N"));
+            string capture = Path.Combine(work, "capture"); Directory.CreateDirectory(capture);
+            try
+            {
+                byte[] manifest = "{\"Version\":1}"u8.ToArray(), events = Enumerable.Range(0, 70000).Select(index => (byte)(index * 7)).ToArray();
+                File.WriteAllBytes(Path.Combine(capture, "manifest.json"), manifest); File.WriteAllBytes(Path.Combine(capture, "events.bin"), events);
+                foreach (int level in new[] { 0, 9 })
+                {
+                    string destination = Path.Combine(work, $"level-{level}.zip");
+                    var report = await RecallZipWriter.WriteAsync(capture, destination, level);
+                    using var archive = ZipFile.OpenRead(destination);
+                    var member = archive.GetEntry("events.bin")!;
+                    Check(report.Path == destination && report.CompressionLevel == level && archive.Entries.Count == 2 && Read(archive.GetEntry("manifest.json")!).SequenceEqual(manifest) && Read(member).SequenceEqual(events), $"Level {level} changed the members");
+                    Check(level == 0 ? member.CompressedLength == events.Length : member.CompressedLength < events.Length / 10, $"Level {level} did not choose its method");
+                }
+                foreach (int level in new[] { -1, 10 })
+                {
+                    string destination = Path.Combine(work, $"invalid-{level}.zip");
+                    bool rejected = false;
+                    try { await RecallZipWriter.WriteAsync(capture, destination, level); } catch (ArgumentOutOfRangeException error) when (error.ParamName == "compression") { rejected = true; }
+                    Check(rejected && !File.Exists(destination), $"Compression level {level} was accepted");
+                }
+                string empty = Path.Combine(work, "empty"); Directory.CreateDirectory(empty);
+                bool failed = false;
+                try { await RecallZipWriter.WriteAsync(empty, Path.Combine(work, "failed.zip"), 0); } catch (FileNotFoundException) { failed = true; }
+                Check(failed && Directory.GetFiles(work).Select(Path.GetFileName).Order(StringComparer.Ordinal).SequenceEqual(new[] { "level-0.zip", "level-9.zip" }), "A failed transport left a file behind");
+            }
+            finally { Directory.Delete(work, true); }
         });
         await test("Recall generated retention matches independent flattened byte oracle seed 620611", () =>
         {
@@ -92,6 +130,13 @@ internal static class RecallCases
 
     /// <summary>Throws when an independently stated invariant is false.</summary>
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+    /// <summary>Reads one archive member whole.</summary>
+    /// <param name="entry">Member of a small test archive.</param>
+    private static byte[] Read(ZipArchiveEntry entry) { using var stream = entry.Open(); using var copy = new MemoryStream(); stream.CopyTo(copy); return copy.ToArray(); }
+    /// <summary>Requires an argument failure whose message is exactly the stable code.</summary>
+    /// <param name="code">Expected code.</param>
+    /// <param name="operation">Operation that must fail.</param>
+    private static void RejectCode(string code, Action operation) { bool rejected = false; try { operation(); } catch (ArgumentException e) when (e.Message == code) { rejected = true; } Check(rejected, "invalid input not refused with " + code); }
     /// <summary>Requires a validation failure without swallowing its own assertion.</summary>
     private static void Reject(Action operation) { bool rejected = false; try { operation(); } catch (Exception e) when (e is ArgumentException or InvalidOperationException or InvalidDataException or OverflowException) { rejected = true; } Check(rejected, "invalid input accepted"); }
     /// <summary>Requires archive or budget rejection.</summary>

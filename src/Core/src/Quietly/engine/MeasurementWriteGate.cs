@@ -6,7 +6,7 @@ internal static class MeasurementWriteGate
     /// <summary>Protects registration and removal of owners and asynchronous waiters.</summary>
     private static readonly object sync = new();
     /// <summary>Retains entries only while an operation owns or awaits them.</summary>
-    private static readonly Dictionary<string, Entry> entries = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private static readonly Dictionary<string, Entry> entries = new(PathKeys.Comparer);
 
     /// <summary>Waits without blocking a worker thread; different database paths remain independent.</summary>
     /// <param name="path">Database path, normalized without creating or opening a file.</param>

@@ -29,6 +29,17 @@ internal static class CoreMigrationCases
             Require(rejected, "Metadata cycle accepted");
             return Task.CompletedTask;
         });
+        await run("compiled metadata removes only the PowerShell wrapper and keeps custom property bags wrapped", () =>
+        {
+            Require(CallerMetadata.Unwrap(null) == null && CallerMetadata.Unwrap(5) is 5, "A plain value was changed");
+            var plain = new Hashtable { ["Code"] = "x" };
+            Require(ReferenceEquals(CallerMetadata.Unwrap(new System.Management.Automation.PSObject(plain)), plain), "A wrapped value was not unwrapped");
+            Require(CallerMetadata.Unwrap(new System.Management.Automation.PSObject(new System.Management.Automation.PSObject("nested"))) is "nested", "A nested wrapper was not unwrapped");
+            var bag = new System.Management.Automation.PSObject();
+            bag.Properties.Add(new System.Management.Automation.PSNoteProperty("Code", "x"));
+            Require(ReferenceEquals(CallerMetadata.Unwrap(bag), bag), "A custom property bag lost its wrapper");
+            return Task.CompletedTask;
+        });
         await run("YamlDotNet preserves quoted strings Unicode scalar types and nested collections", () =>
         {
             var graph = new Hashtable { ["truth"] = true, ["zero"] = 0, ["empty"] = Array.Empty<object>(), ["none"] = null, ["values"] = new object[] { "true", "001", "null", "yes", "é漢🙂\ntext", new Hashtable { ["key: value"] = "# text" } } };
