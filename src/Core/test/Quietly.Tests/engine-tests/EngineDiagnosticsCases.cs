@@ -11,16 +11,32 @@ internal static class EngineDiagnosticsCases
     /// <summary>Exit code of the .NET host when the required framework is missing.</summary>
     private const int FrameworkMissing = unchecked((int)0x80008096);
 
-    /// <summary>Plays one engine failure: "crash" leaves after a request arrived, "hang" never answers.</summary>
+    /// <summary>Plays one engine failure: "crash" leaves after a request arrived, "hang" never answers, "exit" ends by
+    /// itself half a second after its ready byte, "tree" hangs over a "marker" child that writes a file a second later.</summary>
     /// <param name="mode">Failure to play.</param>
-    internal static async Task<int> StubAsync(string mode)
+    /// <param name="path">Marker file of the "tree" and "marker" modes.</param>
+    internal static async Task<int> StubAsync(string mode, string? path)
     {
+        if (mode == "marker") { await Task.Delay(TimeSpan.FromSeconds(1)); await File.WriteAllTextAsync(path!, "alive"); return 0; }
+        if (mode == "exit") { await Ready(); await Task.Delay(TimeSpan.FromMilliseconds(500)); return 3; }
+        if (mode == "tree")
+        {
+            using Process child = Process.Start(Start("marker", path))!;
+            await Ready(); await Task.Delay(TimeSpan.FromMinutes(5)); return 0;
+        }
         await using Stream input = Console.OpenStandardInput(), output = Console.OpenStandardOutput(), error = Console.OpenStandardError();
         await error.WriteAsync("\r\nYou must install .NET.\r\n\r\n\tFramework: 'é'\n"u8.ToArray());
         await error.FlushAsync();
         if (mode == "hang") { await output.WriteAsync(new byte[] { 1 }); await output.FlushAsync(); await Task.Delay(TimeSpan.FromMinutes(5)); }
         await input.ReadExactlyAsync(new byte[8]);
         return FrameworkMissing;
+    }
+
+    /// <summary>Writes the ready byte that a case waits for before it reports a failure.</summary>
+    private static async Task Ready()
+    {
+        await using Stream output = Console.OpenStandardOutput();
+        await output.WriteAsync(new byte[] { 1 }); await output.FlushAsync();
     }
 
     /// <summary>Runs the cases with short-lived children of this assembly and in-memory streams.</summary>
@@ -41,9 +57,43 @@ internal static class EngineDiagnosticsCases
             EngineConnection engine = Connect(process);
             // The ready byte follows the diagnostics, so the deadline cannot race with the child start.
             await engine.Output!.ReadExactlyAsync(new byte[1]);
-            string message = Failure(engine, 0.2);
-            Require(message.StartsWith("EngineCommunicationFailed: ", StringComparison.Ordinal) && message.EndsWith("CanceledException; stderr=You must install .NET. Framework: 'é'", StringComparison.Ordinal), "Unexpected deadline report: " + message);
-            Require(process.WaitForExit(TimeSpan.FromSeconds(10)), "The silent engine survived");
+            try
+            {
+                string message = Failure(engine, 0.2);
+                Require(message.StartsWith("EngineCommunicationFailed: ", StringComparison.Ordinal) && message.EndsWith("CanceledException; stderr=You must install .NET. Framework: 'é'", StringComparison.Ordinal), "Unexpected deadline report: " + message);
+                // The kill is synchronous: a short bound fails a missing kill fast instead of waiting for a timeout.
+                Require(process.WaitForExit(TimeSpan.FromSeconds(2)), "The silent engine survived");
+            }
+            finally { Stop(process); }
+        });
+        await run("only a closed pipe waits for the engine to end by itself", async () =>
+        {
+            foreach (var (failure, expected) in new (Exception, string)[] { (new IOException("closed"), "; exit=3"), (new TimeoutException(), "") })
+            {
+                using Process process = StartStub("exit");
+                try
+                {
+                    await process.StandardOutput.BaseStream.ReadExactlyAsync(new byte[1]);
+                    string detail = EngineDiagnostics.Describe(process, null, failure);
+                    Require(detail == expected, $"A {failure.GetType().Name} reported '{detail}' instead of '{expected}'");
+                    Require(process.WaitForExit(TimeSpan.FromSeconds(2)), "The engine survived its report");
+                }
+                finally { Stop(process); }
+            }
+        });
+        await run("a lost engine is killed with the processes it started", async () =>
+        {
+            string marker = Path.Combine(Path.GetTempPath(), "quiet-engine-tree-" + Guid.NewGuid().ToString("N"));
+            using Process process = StartStub("tree", marker);
+            try
+            {
+                await process.StandardOutput.BaseStream.ReadExactlyAsync(new byte[1]);
+                Require(EngineDiagnostics.Describe(process, null, new TimeoutException()) == "", "A killed engine reported an exit");
+                // The child writes its marker one second after it started, unless the kill took it too.
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                Require(!File.Exists(marker), "The engine's child outlived the kill");
+            }
+            finally { Stop(process); File.Delete(marker); }
         });
         await run("engine diagnostics keep only the last bytes and never a split character", () =>
         {
@@ -56,6 +106,22 @@ internal static class EngineDiagnosticsCases
             }
             string exact = Detail(new MemoryStream(Encoding.UTF8.GetBytes(new string('a', 4096))));
             Require(exact == "; stderr=" + new string('a', 4096), "A tail that fits was cut");
+            // Only a dropped prefix splits a character: a stream that starts with a stray continuation byte keeps it.
+            Require(Detail(new MemoryStream([0x80, (byte)'a'])) == "; stderr=\uFFFDa", "A complete stream lost its first byte");
+            Require(Detail(new MemoryStream(Enumerable.Repeat((byte)0x80, 5000).ToArray())) == "", "A tail of continuation bytes only was not skipped whole");
+            Require(Detail(new MemoryStream([.. Enumerable.Repeat((byte)'b', 4095), 0x80, 0x80, (byte)'c'])) == "; stderr=" + new string('b', 4093) + "\uFFFD\uFFFDc", "Continuation bytes after the first character were skipped");
+            return Task.CompletedTask;
+        });
+        await run("the diagnostics pump never resumes on the caller's synchronization context", () =>
+        {
+            // A host thread may own a context that runs nothing while it waits for the report: the pump must not need it.
+            SynchronizationContext? previous = SynchronizationContext.Current;
+            EngineDiagnostics diagnostics;
+            SynchronizationContext.SetSynchronizationContext(new DeadContext());
+            try { diagnostics = new EngineDiagnostics(new LateStream("late"u8.ToArray())); }
+            finally { SynchronizationContext.SetSynchronizationContext(previous); }
+            string detail = EngineDiagnostics.Describe(null, diagnostics, new EndOfStreamException());
+            Require(detail == "; stderr=late", "The pump waited for the caller's context: '" + detail + "'");
             return Task.CompletedTask;
         });
         await run("exit codes are decimal for a Unix status and hexadecimal otherwise", () =>
@@ -88,6 +154,12 @@ internal static class EngineDiagnosticsCases
         });
     }
 
+    /// <summary>Stops a stand-in engine that a failed case left running.</summary>
+    private static void Stop(Process process)
+    {
+        try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { }
+    }
+
     /// <summary>Describes a closed transport that has diagnostics but no process.</summary>
     private static string Detail(Stream source) => EngineDiagnostics.Describe(null, new EngineDiagnostics(source), new EndOfStreamException());
 
@@ -107,12 +179,16 @@ internal static class EngineDiagnosticsCases
     };
 
     /// <summary>Starts this assembly as a stand-in engine.</summary>
-    private static Process StartStub(string mode)
+    private static Process StartStub(string mode, string? path = null) => Process.Start(Start(mode, path))!;
+
+    /// <summary>Start information of a stand-in engine with redirected streams.</summary>
+    private static ProcessStartInfo Start(string mode, string? path)
     {
         var start = new ProcessStartInfo(EngineCaseHost.FileName) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string argument in EngineCaseHost.PrefixArguments) start.ArgumentList.Add(argument);
         start.ArgumentList.Add(StubArgument); start.ArgumentList.Add(mode);
-        return Process.Start(start)!;
+        if (path != null) start.ArgumentList.Add(path);
+        return start;
     }
 
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
@@ -124,6 +200,48 @@ internal static class EngineDiagnosticsCases
         var pump = (Task)typeof(EngineDiagnostics).GetField("pump", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(diagnostics)!;
         _ = Task.WaitAny([pump], TimeSpan.FromSeconds(5));
         return pump;
+    }
+
+    /// <summary>A synchronization context that drops every continuation posted to it.</summary>
+    private sealed class DeadContext : SynchronizationContext
+    {
+        /// <inheritdoc />
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    /// <summary>Completes its only read asynchronously, after a short delay, then ends.</summary>
+    /// <param name="bytes">Bytes of the only read.</param>
+    private sealed class LateStream(byte[] bytes) : Stream
+    {
+        /// <summary>Whether the bytes were already read.</summary>
+        private bool served;
+        /// <inheritdoc />
+        public override bool CanRead => true;
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            if (served) return 0;
+            served = true; bytes.CopyTo(buffer); return bytes.Length;
+        }
+        /// <inheritdoc />
+        public override void Flush() { }
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     /// <summary>Returns its bytes, then fails every later read with the given exception.</summary>

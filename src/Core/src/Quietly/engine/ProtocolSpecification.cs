@@ -24,6 +24,18 @@ internal static class ProtocolSpecification
         var root = document.RootElement;
         Version = root.GetProperty("Version").GetInt32(); HeaderLimit = root.GetProperty("HeaderLimit").GetInt32(); BlockSize = root.GetProperty("BlockSize").GetInt32(); QueueBlocks = root.GetProperty("QueueBlocks").GetInt32();
         ReadFrameTimeoutSeconds = root.GetProperty("ReadFrameTimeoutSeconds").GetDouble(); WriteFrameTimeoutSeconds = root.GetProperty("WriteFrameTimeoutSeconds").GetDouble();
-        if (Version != 1 || HeaderLimit < 65536 || HeaderLimit > 1048576 || BlockSize < 1024 || BlockSize > 16384 || QueueBlocks < 1 || QueueBlocks > 16 || ReadFrameTimeoutSeconds <= 0 || ReadFrameTimeoutSeconds > 30 || WriteFrameTimeoutSeconds <= 0 || WriteFrameTimeoutSeconds > 60) throw new InvalidDataException("UnsafeProtocolSpecification");
+        Check(Version, HeaderLimit, BlockSize, QueueBlocks, ReadFrameTimeoutSeconds, WriteFrameTimeoutSeconds);
+    }
+
+    /// <summary>Refuses a specification outside the hard safety ceilings, each bound inclusive.</summary>
+    /// <param name="version">Wire version, exactly 1.</param>
+    /// <param name="headerLimit">Header bytes, 64 KiB to 1 MiB.</param>
+    /// <param name="blockSize">Payload block bytes, 1 KiB to 16 KiB.</param>
+    /// <param name="queueBlocks">Queued blocks, 1 to 16.</param>
+    /// <param name="readSeconds">Frame read deadline, above 0 and at most 30 s.</param>
+    /// <param name="writeSeconds">Frame write deadline, above 0 and at most 60 s.</param>
+    internal static void Check(int version, int headerLimit, int blockSize, int queueBlocks, double readSeconds, double writeSeconds)
+    {
+        if (version != 1 || headerLimit < 65536 || headerLimit > 1048576 || blockSize < 1024 || blockSize > 16384 || queueBlocks < 1 || queueBlocks > 16 || readSeconds <= 0 || readSeconds > 30 || writeSeconds <= 0 || writeSeconds > 60) throw new InvalidDataException("UnsafeProtocolSpecification");
     }
 }

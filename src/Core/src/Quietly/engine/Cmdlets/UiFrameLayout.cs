@@ -6,9 +6,11 @@ using Spectre.Console;
 namespace Quietly.Cmdlets;
 
 /// <summary>Fits a live frame to the current viewport without wrapping or hiding its project/task heading.</summary>
-internal static class UiFrameLayout
+internal static partial class UiFrameLayout
 {
-    private static readonly Regex Ansi = new(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))", RegexOptions.CultureInvariant);
+    /// <summary>ANSI control and operating-system command sequences.</summary>
+    [GeneratedRegex(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))", RegexOptions.CultureInvariant)]
+    private static partial Regex Ansi();
 
     /// <summary>Creates bounded plain-text rows; callers remeasure the viewport for every draw.</summary>
     /// <param name="glyph">Current animation frame.</param><param name="header">Project/task and path lines.</param>
@@ -69,14 +71,14 @@ internal static class UiFrameLayout
             if ((text.ToString() + element).GetCellWidth() > width - 1) break;
             text.Append(element);
         }
-        return text + "…";
+        return text.Append('…').ToString();
     }
 
     /// <summary>Removes ANSI commands and converts control characters or malformed UTF-16 into inert text.</summary>
     private static string Clean(string value)
     {
         var text = new StringBuilder();
-        foreach (Rune rune in Ansi.Replace(value, "").EnumerateRunes())
+        foreach (Rune rune in Ansi().Replace(value, "").EnumerateRunes())
             text.Append(Rune.GetUnicodeCategory(rune) == UnicodeCategory.Control ? " " : rune.ToString());
         return text.ToString();
     }

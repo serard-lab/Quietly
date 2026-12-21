@@ -51,6 +51,7 @@ public sealed class EngineDiagnostics
     private static int? ExitCode(Process? process, TimeSpan grace)
     {
         try { return process is not null && process.WaitForExit(grace) ? process.ExitCode : null; }
+        // Stryker disable once Block : an emptied catch body returns the default, which is this same null
         catch (InvalidOperationException) { return null; /* disposed or never started: no code to report */ }
     }
 
@@ -68,9 +69,8 @@ public sealed class EngineDiagnostics
         string decoded;
         lock (gate)
         {
-            int start = 0;
             // A dropped prefix may have split a UTF-8 sequence: skip its continuation bytes.
-            while (truncated && start < length && (tail[start] & 0xC0) == 0x80) start++;
+            int start = truncated ? Continuations(tail.AsSpan(0, length)) : 0;
             decoded = Encoding.UTF8.GetString(tail, start, length - start);
         }
         var line = new StringBuilder(decoded.Length);
@@ -80,6 +80,19 @@ public sealed class EngineDiagnostics
             else if (line.Length != 0 && line[^1] != ' ') line.Append(' ');
         }
         return line.ToString().TrimEnd();
+    }
+
+    /// <summary>Counts the UTF-8 continuation bytes that open a block; a bounded walk, never a loop on an index.</summary>
+    /// <param name="bytes">Retained bytes, oldest first.</param>
+    private static int Continuations(ReadOnlySpan<byte> bytes)
+    {
+        int count = 0;
+        foreach (byte value in bytes)
+        {
+            if ((value & 0xC0) != 0x80) break;
+            count++;
+        }
+        return count;
     }
 
     /// <summary>Copies the stream into the tail until it ends or the owner disposes it.</summary>

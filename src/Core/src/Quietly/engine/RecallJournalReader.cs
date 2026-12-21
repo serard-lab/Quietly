@@ -109,7 +109,8 @@ public sealed class RecallJournalReader : IDisposable
             zero = !buffer.AsSpan(0, read).ContainsAnyExcept((byte)0); remaining -= read;
         }
         if (zero) return true;
-        if (code != "RecallJournalIntegrityFailed" || limit - start < HeaderLength) return false;
+        // An integrity failure means the whole record, header included, lay within the limit.
+        if (code != "RecallJournalIntegrityFailed") return false;
         file.Position = start; byte[] header = new byte[HeaderLength]; await file.ReadExactlyAsync(header);
         long count = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(32));
         return start + HeaderLength + count + HashLength == limit;

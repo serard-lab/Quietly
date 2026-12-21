@@ -9,7 +9,7 @@ internal static class Program
     /// <param name="arguments">Exact invocation arguments without shell expansion.</param>
     private static async Task<int> Main(string[] arguments)
     {
-        if (arguments.Length == 2 && arguments[0] == EngineDiagnosticsCases.StubArgument) return await EngineDiagnosticsCases.StubAsync(arguments[1]);
+        if (arguments.Length is 2 or 3 && arguments[0] == EngineDiagnosticsCases.StubArgument) return await EngineDiagnosticsCases.StubAsync(arguments[1], arguments.ElementAtOrDefault(2));
         return await RunAsync(arguments, Console.Out);
     }
 
@@ -59,12 +59,15 @@ internal static class Program
             await ConfigurationCmdletCases.RunAsync(Case, moduleRoot);
             await DeliveryCmdletCases.RunAsync(Case, moduleRoot);
             await UiRendererCases.RunAsync(Case);
+            await QuietProjectionCases.RunAsync(Case);
             await SqlitePersistenceCases.RunAsync(Case);
             return WriteSummary();
         }
         if (arguments.Contains("--recall-only"))
         {
             await RecallCases.RunAsync(Case);
+            await RecallZipCases.RunAsync(Case);
+            await RecallJournalCases.RunAsync(Case);
             await RuntimeCases.RunAsync(Case);
             return WriteSummary();
         }
@@ -198,12 +201,19 @@ internal static class Program
         }
         await SecondPassCases.RunAsync(Case, store, directory);
         await RecallCases.RunAsync(Case);
+        await RecallZipCases.RunAsync(Case);
+        await RecallJournalCases.RunAsync(Case);
         await TelemetryCases.RunAsync(Case, store);
         await SqlitePersistenceCases.RunAsync(Case);
         await CoreMigrationCases.RunAsync(Case, directory, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await FacadeOptionCases.RunAsync(Case);
         await PathIdentityCases.RunAsync(Case);
         await ProtocolDeadlineCases.RunAsync(Case);
+        await ConfigurationYamlReaderCases.RunAsync(Case);
+        await ResourceVerifierCases.RunAsync(Case);
+        await MeasurementProjectionCases.RunAsync(Case);
+        await MeasurementStoreCases.RunAsync(Case);
+        await GainAccumulatorCases.RunAsync(Case);
         await ProtocolClientCases.RunAsync(Case);
         await EngineDiagnosticsCases.RunAsync(Case);
         await ConfigurationSchemaCases.RunAsync(Case);

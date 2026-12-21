@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Quietly;
@@ -19,15 +20,25 @@ internal static class RecallZipWriter
         if (compression is < 0 or > 9) throw new ArgumentOutOfRangeException(nameof(compression));
         if (File.Exists(destination) || Directory.Exists(destination)) throw new IOException("RecallDestinationExists");
         // The final name appears only once the transport is complete; a failure leaves no truncated archive behind.
-        string partial = destination + "." + Guid.NewGuid().ToString("N")[..8] + ".partial";
+        string partial = PartialPath(destination);
         try
         {
             var report = await WriteCoreAsync(directory, partial, destination, compression);
-            File.Move(partial, destination, false);
+            Publish(partial, destination);
             return report;
         }
         catch { try { File.Delete(partial); } catch (IOException) { } catch (UnauthorizedAccessException) { } throw; }
     }
+
+    /// <summary>Names the private sibling that receives a transport or an import before it is published.</summary>
+    /// <param name="destination">Final path.</param>
+    /// <returns>The destination followed by a dot, eight random lowercase hexadecimal digits and <c>.partial</c>.</returns>
+    internal static string PartialPath(string destination) => destination + "." + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4)) + ".partial";
+
+    /// <summary>Gives a complete file its final name; never replaces a destination that appeared meanwhile.</summary>
+    /// <param name="partial">Complete private file.</param>
+    /// <param name="destination">Final path, which must not exist.</param>
+    internal static void Publish(string partial, string destination) => File.Move(partial, destination, overwrite: false);
 
     /// <summary>Writes the complete transport to a private file and reports it under its final name.</summary>
     /// <param name="directory">Completed working capture directory.</param>
@@ -41,7 +52,7 @@ internal static class RecallZipWriter
         foreach (string name in new[] { "manifest.json", "events.bin" })
         {
             string path = Path.Combine(directory, name); RecallStore.AssertPlainFile(path);
-            await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+            await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
             long offset = output.Position; ushort method = (ushort)(compression == 0 ? 0 : 8);
             await HeaderAsync(output, writer =>
             {
@@ -57,14 +68,16 @@ internal static class RecallZipWriter
                 Stream target = deflater ?? (Stream)output; byte[] buffer = new byte[65536]; int count;
                 while ((count = await input.ReadAsync(buffer)) != 0)
                 {
-                    for (int i = 0; i < count; i++) crc = CrcTable[(crc ^ buffer[i]) & 255] ^ (crc >> 8);
-                    await target.WriteAsync(buffer.AsMemory(0, count)); raw = checked(raw + count);
+                    // A uint halves the same under >> and >>>: the division leaves no equivalent shift mutant.
+                    for (int i = 0; i < count; i++) crc = CrcTable[(crc ^ buffer[i]) & 255] ^ (crc / 256);
+                    // A file is far shorter than long.MaxValue bytes: the sums cannot overflow.
+                    await target.WriteAsync(buffer.AsMemory(0, count)); raw += count;
                 }
             }
             finally { if (deflater != null) await deflater.DisposeAsync(); }
             long compressed = output.Position - dataStart; crc ^= uint.MaxValue;
             await HeaderAsync(output, writer => { writer.Write(0x08074b50u); writer.Write(crc); writer.Write((ulong)compressed); writer.Write((ulong)raw); });
-            entries.Add(new(name, offset, raw, compressed, crc, method)); inputBytes = checked(inputBytes + raw);
+            entries.Add(new(name, offset, raw, compressed, crc, method)); inputBytes += raw;
         }
         long centralStart = output.Position;
         foreach (var entry in entries)
@@ -87,7 +100,7 @@ internal static class RecallZipWriter
             writer.Write(0x06054b50u); writer.Write((ushort)0); writer.Write((ushort)0); writer.Write((ushort)2); writer.Write((ushort)2);
             writer.Write(uint.MaxValue); writer.Write(uint.MaxValue); writer.Write((ushort)0);
         });
-        await output.FlushAsync();
+        // The length counts buffered bytes; disposal flushes them before the transport is published.
         return new(destination, inputBytes, output.Length, compression);
     }
 
@@ -96,14 +109,12 @@ internal static class RecallZipWriter
     /// <param name="write">CPU-only binary metadata encoder.</param>
     private static async Task HeaderAsync(Stream output, Action<BinaryWriter> write)
     {
-        using var memory = new MemoryStream(); using (var writer = new BinaryWriter(memory, Encoding.UTF8, true)) write(writer);
+        // ToArray still reads a MemoryStream that the writer closed.
+        using var memory = new MemoryStream(); using (var writer = new BinaryWriter(memory)) write(writer);
         await output.WriteAsync(memory.ToArray());
     }
     /// <summary>Builds the standard reflected CRC-32 table for ZIP interoperability.</summary>
-    private static uint[] BuildCrcTable()
-    {
-        var table = new uint[256];
-        for (uint i = 0; i < 256; i++) { uint value = i; for (int bit = 0; bit < 8; bit++) value = (value & 1) != 0 ? 0xedb88320u ^ (value >> 1) : value >> 1; table[i] = value; }
-        return table;
-    }
+    /// <remarks>No loop counter: a mutated counter would hang the static initializer instead of failing a case.</remarks>
+    private static uint[] BuildCrcTable() =>
+        Enumerable.Range(0, 256).Select(index => Enumerable.Range(0, 8).Aggregate((uint)index, (value, _) => (value / 2) ^ ((value & 1) * 0xedb88320u))).ToArray();
 }

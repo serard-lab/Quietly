@@ -12,6 +12,26 @@ internal static class ProtocolDeadlineCases
     /// <param name="run">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
+        await run("protocol specification bounds are inclusive and each one is enforced", () =>
+        {
+            // Every bound is accepted, then each value just outside one bound alone is refused.
+            ProtocolSpecification.Check(1, 65536, 1024, 1, 0.001, 0.001);
+            ProtocolSpecification.Check(1, 1048576, 16384, 16, 30, 60);
+            (int Version, int Header, int Block, int Queue, double Read, double Write)[] refused =
+            [
+                (0, 65536, 1024, 1, 1, 1), (2, 65536, 1024, 1, 1, 1), (1, 65535, 1024, 1, 1, 1), (1, 1048577, 1024, 1, 1, 1),
+                (1, 65536, 1023, 1, 1, 1), (1, 65536, 16385, 1, 1, 1), (1, 65536, 1024, 0, 1, 1), (1, 65536, 1024, 17, 1, 1),
+                (1, 65536, 1024, 1, 0, 1), (1, 65536, 1024, 1, 30.001, 1), (1, 65536, 1024, 1, 1, 0), (1, 65536, 1024, 1, 1, 60.001),
+            ];
+            foreach (var value in refused)
+            {
+                bool rejected = false;
+                try { ProtocolSpecification.Check(value.Version, value.Header, value.Block, value.Queue, value.Read, value.Write); }
+                catch (InvalidDataException error) when (error.Message == "UnsafeProtocolSpecification") { rejected = true; }
+                if (!rejected) throw new InvalidOperationException("An unsafe specification was accepted: " + value);
+            }
+            return Task.CompletedTask;
+        });
         await run("a frame whose rest never arrives fails at the read deadline", async () =>
         {
             var read = new Protocol(new StalledStream([12], 0), Stream.Null, Deadline, Bound).ReadAsync(CancellationToken.None);

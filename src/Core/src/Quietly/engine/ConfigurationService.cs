@@ -67,7 +67,7 @@ public static class ConfigurationService
                         errors.Add(new("UnknownOrInvalidConfigurationSection", section, node.Line, node.Column)); continue;
                     }
                     foreach (DictionaryEntry child in children) {
-                        string key = section + "." + child.Key; var leaf = (ConfigurationValue)child.Value!;
+                        string key = section + "." + (string)child.Key; var leaf = (ConfigurationValue)child.Value!;
                         try {
                             ConfigurationRule rule = ConfigurationSchema.Find(key) ?? throw new InvalidDataException("UnknownConfigurationKey");
                             values[key] = ConfigurationSchema.Convert(rule, leaf.Value, directory);
@@ -124,8 +124,13 @@ public static class ConfigurationService
         if (current != null) return current;
         ConfigurationSnapshot candidate = ValidateAsync(DefaultPath(baseDirectory), QuietSession.Root).GetAwaiter().GetResult();
         if (!candidate.IsValid) throw new InvalidDataException(InvalidMessage(candidate.Errors));
-        return QuietSession.Configuration ??= candidate;
+        return Adopt(candidate);
     }
+
+    /// <summary>Makes a snapshot of the default file the session's, unless another one was imported meanwhile.</summary>
+    /// <param name="candidate">Snapshot read from the default file.</param>
+    /// <returns>The session snapshot that won.</returns>
+    internal static ConfigurationSnapshot Adopt(ConfigurationSnapshot candidate) => QuietSession.Configuration ??= candidate;
 
     /// <summary>Walks to the innermost exception, whose message is the stable code.</summary>
     /// <param name="error">Outer exception.</param>

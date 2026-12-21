@@ -28,8 +28,13 @@ public static class ConfigurationYaml
                 libraries.Add(libraryPath, library);
             }
         }
-        return new Reader(library, text).Read();
+        return Parse(library, text);
     }
+
+    /// <summary>Parses one bounded configuration text with the parser of a loaded YAML library.</summary>
+    /// <param name="library">Assembly that defines <c>YamlDotNet.Core.Parser</c>.</param>
+    /// <param name="text">Decoded configuration text.</param>
+    internal static Dictionary<string, ConfigurationValue> Parse(Assembly library, string text) => new Reader(library, text).Read();
 
     /// <summary>Event parser rejects aliases, anchors, tags and sequences before building a small mapping.</summary>
     private sealed class Reader
@@ -61,7 +66,8 @@ public static class ConfigurationYaml
             try {
                 if (!(bool)move.Invoke(parser, null)! || ++count > 256) Fail("ConfigurationStructureLimit", "");
             } catch (TargetInvocationException error) {
-                var start = error.InnerException?.GetType().GetProperty("Start")?.GetValue(error.InnerException);
+                // Invoke always wraps the parser's exception; only a YamlException carries a Start mark.
+                var start = error.InnerException!.GetType().GetProperty("Start")?.GetValue(error.InnerException);
                 throw new ConfigurationYamlException("InvalidYaml", "", Coordinate(start, "Line"), Coordinate(start, "Column"));
             }
             foreach (string property in new[] { "Tag", "Anchor" }) {

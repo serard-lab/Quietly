@@ -63,7 +63,7 @@ public static class RecallArchive
         string destination = Path.Combine(Path.GetFullPath(root ?? RecallStore.DefaultRoot), metadata.RecallId);
         if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("RecallDestinationExists");
         // The capture is built in a hidden sibling and renamed once complete, so a failure never leaves a half-imported identity.
-        string staging = destination + "." + Guid.NewGuid().ToString("N")[..8] + ".partial";
+        string staging = RecallZipWriter.PartialPath(destination);
         try
         {
             RecallPrivateFiles.CreateDirectory(staging);

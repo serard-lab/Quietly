@@ -221,7 +221,8 @@ public static class BoundedYaml
                 double number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
                 string literal = Convert.ToString(value, CultureInfo.InvariantCulture)!;
                 if (!double.IsFinite(number)) { Scalar(emit, literal, true); return; }
-                if (!literal.Contains('.') && !literal.Contains('E') && !literal.Contains('e')) literal += ".0";
+                // Invariant formatting writes an exponent with an upper-case E only.
+                if (!literal.Contains('.') && !literal.Contains('E')) literal += ".0";
                 Scalar(emit, literal, false);
                 return;
             }

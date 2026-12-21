@@ -127,7 +127,8 @@ public static class ConfigurationSchema
     }
 
     /// <summary>Renders a default as a compact JSON scalar, which is also a valid YAML flow scalar.</summary>
-    private static string Scalar(object? value) => value switch
+    /// <param name="value">Default value of a rule.</param>
+    internal static string Scalar(object? value) => value switch
     {
         null => "null",
         bool flag => flag ? "true" : "false",

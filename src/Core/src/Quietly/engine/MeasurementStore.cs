@@ -139,8 +139,8 @@ internal sealed class MeasurementStore : IAsyncDisposable
         var metadata = validate();
         if (System.Text.Encoding.UTF8.GetByteCount(metadata.GetRawText()) > Protocol.HeaderLimit - 4096) throw new InvalidDataException("MeasurementRowTooLarge");
         if (timer is not null) timer.ValidationMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        // Reads one nullable scalar metadata field, never business Data.
-        string? Value(string name) => metadata.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetString() : null;
+        // Reads one nullable scalar metadata field, never business Data; validation writes every declared property, null included.
+        string? Value(string name) => metadata.GetProperty(name).GetString();
         string id = kind == "delivery" ? Value("DeliveryId")! : Value("InvocationId")!;
         if (timer is not null) { timer.WriterAlreadyPrepared = writer is not null; started = System.Diagnostics.Stopwatch.GetTimestamp(); }
         var database = Writer();
@@ -183,9 +183,10 @@ internal sealed class MeasurementStore : IAsyncDisposable
         var rows = database.Query(sql, values.ToArray());
         var selected = new List<JsonElement>(); int bytes = 1024; object? after = null;
         foreach (var row in rows) {
-            string payload = (string)row["payload"]; int size = System.Text.Encoding.UTF8.GetByteCount(payload) + 2;
+            // The row limit is the one a save enforces; the two separator bytes count only towards the page.
+            string payload = (string)row["payload"]; int payloadBytes = System.Text.Encoding.UTF8.GetByteCount(payload), size = payloadBytes + 2;
             if (selected.Count >= pageRows || selected.Count > 0 && bytes + size > pageBytes) break;
-            if (size > Protocol.HeaderLimit - 4096) throw new InvalidDataException("MeasurementRowTooLarge");
+            if (payloadBytes > Protocol.HeaderLimit - 4096) throw new InvalidDataException("MeasurementRowTooLarge");
             selected.Add(MeasurementProjection.Read(payload)); bytes += size;
             after = new { Timestamp = (long)row["timestamp_ms"], Id = (string)row["id"] };
         }

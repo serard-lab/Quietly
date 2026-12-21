@@ -61,6 +61,15 @@ internal static class ConfigurationCmdletCases
                 ("schemaVersion: 1\nengine:\n  hosting: Bad\n", "InvalidConfigurationEnum", "engine.hosting", 3, 3),
                 ("schemaVersion: 1\ntelemetry:\n  enabled: maybe\n", "InvalidConfigurationBoolean", "telemetry.enabled", 3, 3),
                 ("schemaVersion: &a 1\n", "YamlTagsAndAnchorsForbidden", "", 1, 16),
+                ("schemaVersion: !!int 1\n", "YamlTagsAndAnchorsForbidden", "", 1, 16),
+                ("schemaVersion: 1\ndelivery: *missing\n", "YamlAliasesForbidden", "", 2, 11),
+                ("schemaVersion: 1\nschemaVersion: 1\n", "DuplicateOrInvalidConfigurationKey", "schemaVersion", 2, 1),
+                ("schemaVersion: 1\n\"\": 1\n", "DuplicateOrInvalidConfigurationKey", "", 2, 1),
+                ("schemaVersion: 1\n<<: 1\n", "DuplicateOrInvalidConfigurationKey", "<<", 2, 1),
+                ("schemaVersion: 1\na:\n b:\n  c:\n   d:\n    e:\n     f:\n      g:\n       h:\n        i:\n         j: 1\n", "ConfigurationDepthLimit", "a.b.c.d.e.f.g.h.i", 11, 10),
+                ("schemaVersion: [1]\n", "UnexpectedYamlStructure", "", 1, 16),
+                ("schemaVersion: 'x\n", "InvalidYaml", "", 1, 16),
+                (string.Concat(Enumerable.Range(0, 130).Select(index => $"k{index}: 1\n")), "ConfigurationStructureLimit", "", 127, 7),
             ];
             foreach (var (body, code, key, line, column) in cases) {
                 Reset();
@@ -72,6 +81,22 @@ internal static class ConfigurationCmdletCases
             string directory = Path.Combine(work, "a-directory.yaml"); Directory.CreateDirectory(directory);
             var folder = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", directory)).Single().BaseObject;
             Require(folder.Errors.Single().Code == "ConfigurationPathIsDirectory", "Directory path code changed");
+            return Task.CompletedTask;
+        });
+
+        await run("a snapshot of the default file never replaces a configuration imported meanwhile", () =>
+        {
+            Reset();
+            var imported = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Write(work, "imported", "schemaVersion: 1\n"))).Single().BaseObject;
+            var fromDefault = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Write(work, "default", "schemaVersion: 1\n"))).Single().BaseObject;
+            try
+            {
+                QuietSession.Configuration = imported;
+                Require(ReferenceEquals(ConfigurationService.Adopt(fromDefault), imported) && ReferenceEquals(QuietSession.Configuration, imported), "The default file replaced an imported configuration");
+                Reset();
+                Require(ReferenceEquals(ConfigurationService.Adopt(fromDefault), fromDefault) && ReferenceEquals(QuietSession.Configuration, fromDefault), "The default file was not adopted by an empty session");
+            }
+            finally { Reset(); }
             return Task.CompletedTask;
         });
 

@@ -55,6 +55,35 @@ internal static class CoreMigrationCases
             Require(!AssemblyLoadContext.Default.Assemblies.Any(item => item.GetName().Name == "YamlDotNet"), "YAML dependency escaped its private context");
             return Task.CompletedTask;
         });
+        await run("bounded YAML renders typed scalars, indentation and its bounds as literal text", () =>
+        {
+            string Yaml(object? value, int indent = 0) => BoundedYaml.Render(value, moduleRoot, indent, item => JsonSerializer.Serialize(item));
+            (object? Value, string Expected)[] scalars =
+            [
+                (1f, "1.0"), (1.5, "1.5"), (1e20, "1E+20"), (2.5e-7, "2.5E-07"), ('x', "x"), (DayOfWeek.Monday, "1"), (System.Numerics.BigInteger.Parse("123456789012345678901234567890"), "123456789012345678901234567890"),
+                (1.50m, "1.50"), ((byte)7, "7"), (-3L, "-3"), (double.NaN, "NaN"), (float.NegativeInfinity, "-Infinity"), (Guid.Empty, "\"00000000-0000-0000-0000-000000000000\""),
+            ];
+            foreach (var (value, expected) in scalars)
+                Require(Yaml(value) == expected, $"YAML scalar of {value}: {Yaml(value)}");
+            var map = new System.Collections.Specialized.OrderedDictionary { ["a"] = 1, ["b"] = new System.Collections.Specialized.OrderedDictionary { ["c"] = 2 }, ["d"] = new object[] { new object[] { 3 } } };
+            Require(Yaml(map, 2) == "  a: 1\n  b: {c: 2}\n  d:\n  - [3]", "YAML indentation changed: " + Yaml(map, 2));
+            Require(Yaml(map, 64).Split('\n').All(line => line.StartsWith(new string(' ', 64), StringComparison.Ordinal)), "The widest indentation was refused");
+            foreach (int indent in new[] { -1, 65 })
+            {
+                try { Yaml(1, indent); throw new InvalidOperationException("Indentation accepted: " + indent); }
+                catch (ArgumentOutOfRangeException) { }
+            }
+            static object Nest(int levels) { object value = Array.Empty<object>(); for (int level = 1; level < levels; level++) value = new[] { value }; return value; }
+            Yaml(Nest(49)); Yaml(Enumerable.Repeat<object>(1, 4095).ToArray());
+            foreach (object deep in new[] { Nest(50), Enumerable.Repeat<object>(1, 4096).ToArray() })
+            {
+                try { Yaml(deep); throw new InvalidOperationException("A YAML structure over its bounds was rendered"); }
+                catch (InvalidDataException error) when (error.Message == "YamlStructureLimit") { }
+            }
+            try { Yaml(new object()); throw new InvalidOperationException("An object was rendered"); }
+            catch (InvalidDataException error) when (error.Message == "UnsupportedYamlValue") { }
+            return Task.CompletedTask;
+        });
         await run("compact YAML keeps typed-looking and indicator strings in block and flow contexts", () =>
         {
             string[] tricky =

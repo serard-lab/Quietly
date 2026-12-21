@@ -120,6 +120,34 @@ internal static class ConfigurationSchemaCases
             Require(lines.Any(line => line.StartsWith("  database: \"", StringComparison.Ordinal) && line.EndsWith("gains.sqlite\"", StringComparison.Ordinal)), "Database default missing");
             return Task.CompletedTask;
         });
+        await run("configuration template scalars match literal JSON for every kind of default", () =>
+        {
+            (object? Value, string Expected)[] table =
+            [
+                (null, "null"), (true, "true"), (false, "false"), (7, "7"), (7L, "7"), (1.5, "1.5"), (2.0, "2.0"), (1e300, "1E+300"), (1e-7, "1E-07"),
+                ("q\"b\\s\bf\fn\nr\rt\tu\u0001\u001fé", "\"q\\\"b\\\\s\\bf\\fn\\nr\\rt\\tu\\u0001\\u001fé\""), (" ~", "\" ~\""),
+            ];
+            foreach (var (value, expected) in table)
+                Require(ConfigurationSchema.Scalar(value) == expected, $"Scalar of {value}: {ConfigurationSchema.Scalar(value)}");
+            return Task.CompletedTask;
+        });
+        await run("configuration numbers accept every numeric CLR type, integers only from Int32 or Int64, and other types pass unchanged", () =>
+        {
+            var number = new ConfigurationRule("x.n", "number", 0.0, 0, 10);
+            var integer = new ConfigurationRule("x.i", "integer", 0, 0, 10);
+            object[] numerics = [(sbyte)3, (byte)3, (short)3, (ushort)3, 3, 3u, 3L, 3ul, 3f, 3.0, 3m];
+            foreach (object value in numerics)
+            {
+                Require(Convert(number, value) is double result && result == 3, "Number rejected " + value.GetType().Name);
+                if (value is int or long) Require(Convert(integer, value) is int whole && whole == 3, "Integer rejected " + value.GetType().Name);
+                else Expect("InvalidConfigurationInteger", integer, value, value.GetType().Name);
+            }
+            foreach (object? bad in new object?[] { '3', TimeSpan.Zero, DateTime.MinValue }) Expect("InvalidConfigurationNumber", number, bad, bad?.GetType().Name ?? "null");
+            var other = new ConfigurationRule("x.o", "other", null);
+            var kept = new object();
+            Require(ReferenceEquals(Convert(other, kept), kept) && Convert(other, null) is null, "An unknown rule type changed its value");
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>Parses the generated template with the product YAML reader and validates every value as a configuration file.</summary>

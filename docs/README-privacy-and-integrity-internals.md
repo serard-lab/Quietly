@@ -40,10 +40,10 @@ The practical effect: `Repair-QuietCliMeasurementPrivacy` does not add new redac
 
 `ResourceVerifier.VerifyAsync` (`engine\ResourceVerifier.cs:39`) runs before the engine starts and before a managed resource (YAML, tokenizer) loads:
 
-- The inventory comes from `resources/dependencies.lock.json`, parsed once and re-parsed only if the file's length/mtime stamp changes (`LoadInventory`).
+- The inventory comes from `resources/dependencies.lock.json`, parsed once and re-parsed only if the manifest's full path, length or mtime changes (`LoadInventory`), so the manifest of another module root is always parsed on its own.
 - Every path is checked against `^resources/[A-Za-z0-9_./-]+$` and rejected if it contains a `..` segment (`SafePath`) — the manifest cannot be used to point outside `resources/`.
 - For a platform-specific check (no explicit `relativePath`), entries are filtered to the current `RuntimeIdentifier` via the `PlatformPath` regex (`^resources/(?:runtime/runtimes|transport)/<RID>/`); an unrecognized platform falls back to verifying *everything* rather than silently skipping the check.
-- Each file is SHA-256 hashed and compared byte-for-byte against the manifest's expected digest (`ResourceVerifier.cs:49-51`); a mismatch throws `InvalidDataException("DependencyIntegrityFailed: <path>")`. A `(length, mtime, expectedHash)` stamp is memoized per process so a file that already passed in this process is not re-hashed on every call.
+- Each file is SHA-256 hashed and compared byte-for-byte against the manifest's expected digest (`ResourceVerifier.cs:50-52`); a mismatch throws `InvalidDataException("DependencyIntegrityFailed: <path>")`. A `(length, mtime, expectedHash)` stamp is memoized per process, keyed by the file's full path, so a file that already passed in this process is not re-hashed on every call, while a copy under another root with the same length and mtime is still hashed. `Reset` forgets the memo and the inventory.
 
 The explicit caveat in the README — "a checksum proves neither an author's identity nor the absence of known vulnerabilities" — is the honest boundary of what this buys you: tamper/corruption detection against the pinned manifest, not supply-chain attestation.
 

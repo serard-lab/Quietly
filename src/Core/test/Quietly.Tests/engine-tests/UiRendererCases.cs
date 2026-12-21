@@ -57,6 +57,23 @@ internal static class UiRendererCases
             }
             return Task.CompletedTask;
         });
+        await run("live layout rows match a literal oracle at the edges of the viewport", () =>
+        {
+            LaneSnapshot Lane(string key, params string[] lines) => new(key, lines);
+            void Rows(string name, string[] header, LaneSnapshot[] lanes, int width, int height, int minimum, string[] expected)
+            {
+                string[] rows = UiFrameLayout.Create("*", header, lanes, width, height, minimum);
+                Require(rows.SequenceEqual(expected), name + ": [" + string.Join("|", rows) + "]");
+            }
+            Rows("an empty frame shows its glyph", [], [], 10, 3, 0, ["*"]);
+            Rows("one row of room shows one lane and no overflow row", ["H"], [Lane("a", "x1", "x2"), Lane("b", "y")], 20, 2, 1, ["H", "* [a] x2"]);
+            Rows("the default lane without lines shows its bare glyph", [], [Lane("")], 10, 2, 0, ["* "]);
+            Rows("hidden lanes are counted on a row of their own", ["H"], [Lane("a", "a1"), Lane("b", "b1"), Lane("c", "c1")], 30, 3, 1, ["H", "* [a] a1", "… 2 more lanes"]);
+            Rows("a narrow heading is clipped, not compacted", ["Project: A | Task: B"], [], 10, 1, 1, ["Project: …"]);
+            Rows("a heading without a task is clipped", ["abcdefghijkl"], [], 5, 1, 1, ["abcd…"]);
+            Rows("a wide enough heading compacts both parts", ["Project: QuietCli Core | Task: smoke-test-long"], [], 20, 1, 1, ["P:QC Core T:smoke-t…"]);
+            return Task.CompletedTask;
+        });
         await run("append-only output retains a late header and emits changed lane text without escape sequences", () =>
         {
             var lines = new List<string>();

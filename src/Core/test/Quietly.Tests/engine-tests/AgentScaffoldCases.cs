@@ -63,6 +63,17 @@ internal static class AgentScaffoldCases
                 return Task.CompletedTask;
             });
 
+            await run("agent reference block replaces an empty block and refuses an end marker before its begin", () =>
+            {
+                Require(AgentReferenceBlock.Apply("a" + Begin + End + "z", "AGENTS.md", false) == "a" + AgentReferenceBlock.Apply("", "AGENTS.md", false).TrimEnd('\n') + "z", "An empty block was not replaced in place");
+                foreach (string bad in new[] { End + Begin, End + "x" + Begin, "a" + End + Begin + "z" })
+                    RequireFailure("AgentInstructionMalformedBlock", () => AgentReferenceBlock.Apply(bad, "AGENTS.md", false));
+                // Literal blocks of both styles, so each of their lines is pinned.
+                Require(AgentReferenceBlock.Apply("", "docs/my agents/A#?.md", true) == Begin + "\n## QuietCli\nBefore running commands, read and apply the QuietCli instructions at the following path:\n@docs/my\\ agents/A#?.md\n" + End + "\n", "The Claude import block changed");
+                Require(AgentReferenceBlock.Apply("", "d%\\<>#?.md", false) == Begin + "\n## QuietCli\nBefore running commands, read and apply the [QuietCli instructions](<d%25%5C%3C%3E%23%3F.md>).\n" + End + "\n", "The Markdown link block changed");
+                return Task.CompletedTask;
+            });
+
             await run("agent reference block appends to classic Mac text in its own newline style", () =>
             {
                 foreach (string text in new[] { "# mac\r", "# mac\rsecond" })
@@ -165,6 +176,36 @@ internal static class AgentScaffoldCases
                 return Task.CompletedTask;
             });
 
+            await run("agent installation gives each target its own document, its exact text and status, and asks with fixed actions", () =>
+            {
+                string project = Path.Combine(root, "statuses-" + Guid.NewGuid().ToString("N")[..8]);
+                Directory.CreateDirectory(project);
+                File.WriteAllText(Path.Combine(project, "AGENTS.md"), "# rules\n");
+                InstallPlan plan = AgentInstaller.Plan(project, true, true, true, ".skills", "Auto", () => sources);
+                Require(plan.References.Select(item => item.Document + ":" + item.ReferencePath).SequenceEqual(["Agents:./.skills/AGENTS.md", "Agents:./.skills/AGENTS.md", "Skill:./.skills/SKILL.md"]), "Auto chose another document for a target");
+                var asked = new List<string>();
+                var (documents, files) = AgentInstaller.Apply(plan, (path, action) => { asked.Add(Path.GetFileName(path) + "|" + action); return true; }, false);
+                Require(asked.SequenceEqual(["AGENTS.md|Copy production QuietCli instructions", "SKILL.md|Copy production QuietCli instructions",
+                    "AGENTS.md|Add production QuietCli instruction reference", "CLAUDE.md|Add production QuietCli instruction reference", "SKILL.md|Add production QuietCli instruction reference"]), "Unexpected approvals: " + string.Join(", ", asked));
+                Require(documents.All(item => item.Status == "Created") && files.Select(item => item.Status).SequenceEqual(["Updated", "Created", "Created"]), "Unexpected statuses: " + string.Join(", ", files.Select(item => item.Status)));
+                Require(File.ReadAllText(Path.Combine(project, "AGENTS.md")) == AgentReferenceBlock.Apply("# rules\n", "./.skills/AGENTS.md", false), "An existing target did not receive its block");
+                Require(File.ReadAllText(Path.Combine(project, "CLAUDE.md")) == AgentReferenceBlock.Apply("", "./.skills/AGENTS.md", true)
+                    && File.ReadAllText(Path.Combine(project, "SKILL.md")) == AgentReferenceBlock.Apply("", "./.skills/SKILL.md", false), "A new target holds more than its block");
+
+                // One copy already current and the other declined: the references still wait for the declined copy.
+                string partial = Path.Combine(root, "partial-" + Guid.NewGuid().ToString("N")[..8]);
+                Directory.CreateDirectory(Path.Combine(partial, ".skills"));
+                File.Copy(Path.Combine(sources, "AGENTS.md"), Path.Combine(partial, ".skills", "AGENTS.md"));
+                var (partialDocuments, partialFiles) = AgentInstaller.Apply(AgentInstaller.Plan(partial, true, false, false, ".skills", "Auto", () => sources), (_, action) => !action.StartsWith("Copy", StringComparison.Ordinal), false);
+                Require(partialDocuments.Select(item => item.Status).SequenceEqual(["Unchanged", "Skipped"]) && partialFiles.Single().Status == "Skipped" && !File.Exists(Path.Combine(partial, "AGENTS.md")), "A declined copy beside a current one let the references through");
+
+                // A copy may be neither a target nor a source, and a target may not be a source.
+                RequireFailure("AgentInstructionPathConflict", () => AgentInstaller.Plan(project, false, false, true, ".", "Auto", () => sources));
+                RequireFailure("AgentInstructionPathConflict", () => AgentInstaller.Plan(project, true, false, false, Path.GetRelativePath(project, sources), "Auto", () => sources));
+                RequireFailure("AgentInstructionPathConflict", () => AgentInstaller.Plan(sources, true, false, false, ".skills", "Auto", () => sources));
+                return Task.CompletedTask;
+            });
+
             await run("agent documents prefer packaged resources, never fall back from an incomplete package, and fail when absent", () =>
             {
                 string module = Path.Combine(root, "module", "Core");
@@ -240,14 +281,16 @@ internal static class AgentScaffoldCases
         (System.Collections.Hashtable)DeliveryCmdletCases.Script(runspace, "param($text) & ([scriptblock]::Create($text))", File.ReadAllText(path)).Single().BaseObject;
 
     /// <summary>Creates a directory link, returning false when the platform or privileges forbid it.</summary>
-    private static bool TryLink(string link, string target)
+    /// <param name="link">New link path.</param>
+    /// <param name="target">Existing directory.</param>
+    internal static bool TryLink(string link, string target)
     {
         try
         {
             if (OperatingSystem.IsWindows())
             {
                 using Process? process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
-                process?.WaitForExit();
+                process?.WaitForExit(TimeSpan.FromSeconds(30));
                 return Directory.Exists(link);
             }
             Directory.CreateSymbolicLink(link, target);

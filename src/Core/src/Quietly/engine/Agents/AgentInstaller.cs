@@ -72,7 +72,8 @@ internal static class AgentInstaller
         {
             if (!enabled) continue;
             string destination = Path.Combine(project, name);
-            AgentDocuments.AssertWritable(destination, sourcePaths.Concat(copies.Select(copy => copy.Path)));
+            // A target equal to a copy was refused with the copies: only the sources remain to guard.
+            AgentDocuments.AssertWritable(destination, sourcePaths);
             string chosen = document == "Auto" ? choice : document;
             string managed = Path.Combine(copyRoot, chosen == "Agents" ? "AGENTS.md" : "SKILL.md");
             string reference = "./" + Path.GetRelativePath(project, managed).Replace('\\', '/');

@@ -29,7 +29,8 @@ public static partial class AgentReferenceBlock
         if (UnsafeReference().IsMatch(reference)) throw new InvalidOperationException("AgentInstructionReferenceInvalid");
         int startCount = Count(text, Begin), endCount = Count(text, End);
         int start = text.IndexOf(Begin, StringComparison.Ordinal), end = text.IndexOf(End, StringComparison.Ordinal);
-        if ((startCount > 0 || endCount > 0) && (startCount != 1 || endCount != 1 || start >= end)) throw new InvalidOperationException("AgentInstructionMalformedBlock");
+        // The end marker must follow the whole begin marker; it may follow it at once, an empty block.
+        if ((startCount > 0 || endCount > 0) && (startCount != 1 || endCount != 1 || end < start + Begin.Length)) throw new InvalidOperationException("AgentInstructionMalformedBlock");
         Match first = Newline().Match(text);
         string newline = first.Success ? first.Value : "\n";
         var lines = new List<string> { Begin, "## QuietCli" };

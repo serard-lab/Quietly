@@ -13,7 +13,7 @@ public static partial class ResourceVerifier
     /// <param name="Sha256">Expected upper-case hexadecimal digest.</param>
     private sealed record Entry(string Path, string Sha256);
 
-    /// <summary>Files whose length, write time and digest already matched in this process.</summary>
+    /// <summary>Files, by full path, whose length, write time and digest already matched in this process.</summary>
     private static readonly Dictionary<string, string> verified = new(StringComparer.Ordinal);
     /// <summary>Guards the memo and the parsed inventory.</summary>
     private static readonly object gate = new();
@@ -44,12 +44,13 @@ public static partial class ResourceVerifier
             var info = new FileInfo(Path.Combine(root, file.Path));
             if (!info.Exists) throw new InvalidDataException("DependencyIntegrityFailed: " + file.Path);
             string stamp = $"{info.Length}:{info.LastWriteTimeUtc.Ticks}:{file.Sha256}";
-            lock (gate) { if (verified.TryGetValue(file.Path, out string? known) && known == stamp) continue; }
+            // The full path keys the memo: a copy under another root with the same length and write time is hashed on its own.
+            lock (gate) { if (verified.TryGetValue(info.FullName, out string? known) && known == stamp) continue; }
             string hash;
             await using (var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true))
                 hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
             if (!string.Equals(hash, file.Sha256, StringComparison.Ordinal)) throw new InvalidDataException("DependencyIntegrityFailed: " + file.Path);
-            lock (gate) verified[file.Path] = stamp;
+            lock (gate) verified[info.FullName] = stamp;
         }
     }
 
@@ -66,8 +67,8 @@ public static partial class ResourceVerifier
     {
         Entry[] files = string.IsNullOrEmpty(relativePath) ? all : all.Where(entry => entry.Path == relativePath).ToArray();
         if (files.Length == 0) throw new InvalidDataException("DependencyNotInventoried");
-        if (!string.IsNullOrEmpty(relativePath)) return files;
-        // An unknown platform keeps the complete check rather than silently verifying nothing.
+        // An unknown platform keeps the complete check rather than silently verifying nothing. A single path selects entries that
+        // all share it, so the platform filter keeps them all or none, and either way that path is checked.
         Entry[] platform = files.Where(entry => PlatformPath().Match(entry.Path) is { Success: true } match && match.Groups[1].Value == runtimeIdentifier).ToArray();
         return platform.Length > 0 ? platform : files;
     }
@@ -78,7 +79,8 @@ public static partial class ResourceVerifier
     {
         var info = new FileInfo(Path.Combine(root, "resources", "dependencies.lock.json"));
         if (!info.Exists) throw new InvalidDataException("DependencyManifestMissing");
-        string stamp = $"{info.Length}:{info.LastWriteTimeUtc.Ticks}";
+        // The manifest of another root with the same length and write time is parsed on its own.
+        string stamp = $"{info.FullName}:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
         lock (gate) { if (inventory != null && inventoryStamp == stamp) return inventory; }
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(info.FullName, System.Text.Encoding.UTF8));
         Entry[] parsed = document.RootElement.GetProperty("Files").EnumerateArray()
