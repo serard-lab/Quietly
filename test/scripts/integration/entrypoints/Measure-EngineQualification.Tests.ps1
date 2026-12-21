@@ -49,7 +49,11 @@ Describe 'Measure-EngineQualification entry point' {
         [IO.File]::Exists([IO.Path]::Combine($script:tools,'coverlet.console','coverlet.console.10.1.1.nupkg'))|Should -BeFalse
     }
 
-    It 'merges the batch reports of the checkout into one report, and appends it to the summary file' {
+    It 'merges the batch reports of the checkout into one report, and appends it to the summary file, <Case>' -ForEach @(
+        @{Case='without a target';Survived=0;Target=@();ExitCode=0;Gate=$null}
+        @{Case='with a target it meets';Survived=0;Target=@('-Target','100');ExitCode=0;Gate='Target 100 %: met.'}
+        @{Case='with a target it misses, then fails';Survived=1;Target=@('-Target','99.5');ExitCode=1;Gate='Target 99.5 %: not met: killed mutants 80 %.'}
+    ) {
         $git={param([string[]]$Arguments)$output=& git -C $script:workspace -c user.name=fixture -c user.email=fixture@example.invalid -c core.autocrlf=false @Arguments 2>&1;if($LASTEXITCODE){throw ($output -join "`n")};$output}
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','A.cs')) ('x'*20)
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','Sub','B.cs')) ('x'*10)
@@ -61,22 +65,25 @@ Describe 'Measure-EngineQualification entry point' {
         $index=0
         foreach($file in 'src/Core/src/Quietly/engine/A.cs','src/Core/src/Quietly/engine/Sub/B.cs'){
             $index++
+            $survivors=if($index -eq 2){$Survived}else{0}
             $report=[ordered]@{SchemaVersion=1;Revision=$revision;Dirty=$false;Host='win-x64';Tools=[ordered]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'}
                 Batch=[ordered]@{Index=$index;Count=2;Files=@($file)};Coverage=$null
-                Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Concurrency=4;Mutation=[ordered]@{Counts=[ordered]@{Killed=2;Survived=0;NoCoverage=0;Timeout=0;CompileError=0;RuntimeError=0;Ignored=0;Pending=0};Total=2;Files=@($file);Undetected=@()}}}
+                Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Concurrency=4;Mutation=[ordered]@{Counts=[ordered]@{Killed=2;Survived=$survivors;NoCoverage=0;Timeout=0;CompileError=0;RuntimeError=0;Ignored=0;Pending=0};Total=2+$survivors;Files=@($file);Undetected=@()}}}
             $null=New-QuietTestFile ([IO.Path]::Combine($batches,'batch'+$index,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 10)
         }
         $summary=[IO.Path]::Combine($TestDrive,'summary-'+[guid]::NewGuid().ToString('N')+'.md')
         $null=New-QuietTestFile $summary "previous`n"
-        $result=& $script:run @('-WorkspaceRoot',$script:workspace,'-Merge',$batches,'-RunDirectory',$script:out,'-SummaryPath',$summary)
-        $result.ExitCode|Should -Be 0 -Because $result.Text
+        $result=& $script:run (@('-WorkspaceRoot',$script:workspace,'-Merge',$batches,'-RunDirectory',$script:out,'-SummaryPath',$summary)+$Target)
+        $result.ExitCode|Should -Be $ExitCode -Because $result.Text
         $json=[IO.File]::ReadAllText([IO.Path]::Combine($script:out,'engine-qualification.json'))|ConvertFrom-Json
-        $json.Mutation.Mutation.Total|Should -Be 4
-        $json.Mutation.Mutation.StrykerScore|Should -Be 100
+        $json.Mutation.Mutation.Total|Should -Be (4+$Survived)
+        $json.Mutation.Mutation.StrykerScore|Should -Be $(if($Survived){80}else{100})
         $text=[IO.File]::ReadAllText($summary)
         $text|Should -Match '\Aprevious\n# Engine coverage and mutation\n'
         $text|Should -Match 'Selection: every engine source, merged from 2 batches\. Process: Success\.'
         [IO.Directory]::Exists($script:tools)|Should -BeFalse -Because 'a merge downloads no tool'
+        if($Gate){$text.EndsWith("`n"+$Gate+"`n")|Should -BeTrue -Because $text}else{$text|Should -Not -Match 'Target'}
+        if($ExitCode){$result.Text|Should -Match ([regex]::Escape('EngineQualificationBelowTarget: '+$Gate))}else{$result.Text|Should -Not -Match 'EngineQualificationBelowTarget'}
     }
 
     It 'refuses a run directory that already holds a file' {

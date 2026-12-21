@@ -18,6 +18,7 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation 
 pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Coverage,Mutation -Concurrency 4         # full campaign: ask first, hours
 pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch 3 -BatchCount 8 -Concurrency 4   # one batch of a split campaign
 pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches           # one report from every batch
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Target 100                                       # fails when a figure is under 100 %
 ```
 
 | Options | Behavior |
@@ -32,8 +33,9 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Merge artifacts/e
 | `Offline` | Requires the pinned archives in the cache; a miss fails with `ProfilerOfflineCacheMiss` before any process. |
 | `TimeoutSeconds` | Deadline of each coverage mode (capped at 3600) and of the whole mutation campaign, 60 to 7200, 7200 by default. A full campaign is split with `-Batch` or `-Mutate`. |
 | `SummaryPath` | Markdown file the report is also appended to, such as `$env:GITHUB_STEP_SUMMARY`. |
+| `Target` | Percentage, 0 to 100, that the measured lines, branches and killed mutants must each reach. A figure the run did not measure counts for nothing. The script writes its report and appends `Target <n> %: met.` or `Target <n> %: not met: <figures>.` to the summary file, then throws `EngineQualificationBelowTarget` when a figure falls short. Killed mutants, not the Stryker score, because the qualification blocks on timeouts and runtime errors; the score is never under them. Without it, no figure fails the run. |
 
-The run directory receives `engine-qualification.json` (every figure, the per-file gaps, every undetected mutant, the copied source files and their SHA-256) and `report.md`, plus `coverage/<mode>/coverage.json|coverage.cobertura.xml` and `mutation/stryker/reports/mutation-report.json|html`. The script returns `LinePercent`, `BranchPercent`, `MutationScore`, `KilledPercent`, `Survivors`, `Partial`, `Failed`, `Json` and `Markdown`, and throws when a coverage mode or Stryker failed.
+The run directory receives `engine-qualification.json` (every figure, the per-file gaps, every undetected mutant, the copied source files and their SHA-256) and `report.md`, plus `coverage/<mode>/coverage.json|coverage.cobertura.xml` and `mutation/stryker/reports/mutation-report.json|html`. The script returns `LinePercent`, `BranchPercent`, `MutationScore`, `KilledPercent`, `Survivors`, `Partial`, `Failed`, `Json` and `Markdown`, and throws when a coverage mode or Stryker failed, and with `-Target` when a figure is under the target.
 
 How each figure is counted:
 
@@ -44,7 +46,7 @@ How each figure is counted:
 | Killed percent | Killed / (Killed + Timeout + Survived + NoCoverage + RuntimeError): the qualification blocks on timeouts and crashes |
 | Compile errors, ignored | counted apart, never as kills; out-of-selection mutants are not counted at all |
 
-Errors: `EngineCasesNotBuilt`, `EngineCasesSummaryMissing`, `EngineCasesSummaryMalformed`, `EngineCoverageReportMissing`, `CoberturaReportMalformed`, `EngineCaseAdapterMissing`, `StrykerReportMalformed`, `EngineMutateRequiresMutation`, `EngineBatchIncomplete`, `EngineBatchRequiresMutation`, `EngineBatchConflictsWithMutate`, `EngineBatchOutOfRange`, `EngineMutationBatchesExceedSources`, `EngineMergeConflictsWithMeasure`, `EngineMergeInputMissing`, `EngineMergeInputMalformed`, `EngineMergeNotBatch`, `EngineMergeRevisionMismatch`, `EngineMergeBatchCountMismatch`, `EngineMergeBatchOutOfRange`, `EngineMergeBatchDuplicate`, `EngineMergeBatchMissing`, `EngineMergeBatchFilesMismatch`, `EngineMergeFileOutsideBatch`, `EngineMergeFileOverlap`, `EngineRunDirectoryNotEmpty`, and the tool cache codes of [RunToolCache.psm1](lib/RunToolCache.md).
+Errors: `EngineCasesNotBuilt`, `EngineCasesSummaryMissing`, `EngineCasesSummaryMalformed`, `EngineCoverageReportMissing`, `CoberturaReportMalformed`, `EngineCaseAdapterMissing`, `StrykerReportMalformed`, `EngineMutateRequiresMutation`, `EngineBatchIncomplete`, `EngineBatchRequiresMutation`, `EngineBatchConflictsWithMutate`, `EngineBatchOutOfRange`, `EngineMutationBatchesExceedSources`, `EngineMergeConflictsWithMeasure`, `EngineMergeInputMissing`, `EngineMergeInputMalformed`, `EngineMergeNotBatch`, `EngineMergeRevisionMismatch`, `EngineMergeBatchCountMismatch`, `EngineMergeBatchOutOfRange`, `EngineMergeBatchDuplicate`, `EngineMergeBatchMissing`, `EngineMergeBatchFilesMismatch`, `EngineMergeFileOutsideBatch`, `EngineMergeFileOverlap`, `EngineRunDirectoryNotEmpty`, `EngineQualificationBelowTarget`, and the tool cache codes of [RunToolCache.psm1](lib/RunToolCache.md).
 
 ## Dependencies and side effects
 
@@ -54,9 +56,9 @@ Imports [EngineQualification.psm1](lib/EngineQualification.md). Downloads, on a 
 
 [companions-ci.yml](../ci/github/script-companions-ci.md) runs this script whenever its plan qualifies Core in full:
 
-1. **Coverage, every run**: `engine-coverage` measures on `windows-2025` and `ubuntu-26.04` from the shared build, appends `report.md` to the job summary and uploads the run directory, without the instrumented runner, as `serard-lab-quietcli-engine-coverage-<os>-attempt<n>`. Platform branches (`OperatingSystem.IsWindows()`) need both reports; the script does not merge hosts yet.
-2. **Mutation, develop and manual runs only**: `engine-mutation` runs `-Batch <n> -BatchCount 8 -Concurrency 4` on eight `windows-2025` runners, each uploading `serard-lab-quietcli-engine-mutation-<os>-batch<n>` (a rerun replaces it). `engine-mutation-report` merges them with `-Merge` and uploads `serard-lab-quietcli-engine-mutation-report-attempt<n>`. A pull request can get the campaign through a manual run of its branch with `suites: Core`.
-3. **Gate**: none yet. `ci-status` does not wait for these jobs: they report the figures until the survivors and the known blind spots below are resolved; then they become part of `QuietCli required CI`.
+1. **Coverage, every run**: `engine-coverage` measures with `-Target 100` on `windows-2025` and `ubuntu-26.04` from the shared build, appends `report.md` to the job summary and uploads the run directory, without the instrumented runner, as `serard-lab-quietcli-engine-coverage-<os>-attempt<n>`. Platform branches (`OperatingSystem.IsWindows()`) need both reports; the script does not merge hosts yet.
+2. **Mutation, develop and manual runs only**: `engine-mutation` runs `-Batch <n> -BatchCount 8 -Concurrency 4 -Target 100` on eight `windows-2025` runners, each uploading `serard-lab-quietcli-engine-mutation-<os>-batch<n>` (a rerun replaces it). `engine-mutation-report` merges them with `-Merge -Target 100` and uploads `serard-lab-quietcli-engine-mutation-report-attempt<n>`. A pull request can get the campaign through a manual run of its branch with `suites: Core`.
+3. **Gate**: each of the three jobs fails when a figure it measured is under 100 %: lines or branches for `engine-coverage`, the killed mutants of its batch for `engine-mutation`, those of the whole engine for `engine-mutation-report`. Each uploads its report first. `ci-status` does not wait for them yet, so a red one blocks no merge: they become part of `QuietCli required CI` once the survivors and the known blind spots below are resolved.
 
 The tools are downloaded each run and verified by SHA-256: no cache entry is added to the 10 GiB of the repository.
 

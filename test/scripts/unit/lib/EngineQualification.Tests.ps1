@@ -837,6 +837,36 @@ Describe 'Get-QuietEngineMutationBatches' {
     }
 }
 
+Describe 'Get-QuietEngineQualificationShortfall' {
+    BeforeAll {
+        $script:outcome={param($Lines,$Branches,$Killed)[pscustomobject]@{LinePercent=$Lines;BranchPercent=$Branches;MutationScore=$null;KilledPercent=$Killed}}
+    }
+
+    It 'lists every figure under the target in order, with an invariant decimal point' {
+        $culture=[Globalization.CultureInfo]::CurrentCulture
+        try{
+            [Globalization.CultureInfo]::CurrentCulture=[Globalization.CultureInfo]::GetCultureInfo('fr-FR')
+            $short=@(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome 75.64 61.82 83.33) -Target 100)
+        }finally{[Globalization.CultureInfo]::CurrentCulture=$culture}
+        $short|Should -BeExactly @('lines 75.64 %','branches 61.82 %','killed mutants 83.33 %')
+    }
+
+    It 'counts a figure at the target as met and one just under it as short' {
+        @(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome 100 100 100) -Target 100)|Should -BeNullOrEmpty
+        @(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome 99.99 99.98 99.99) -Target 99.99)|Should -BeExactly @('branches 99.98 %')
+        @(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome 0 0 0) -Target 0)|Should -BeNullOrEmpty
+    }
+
+    It 'skips a figure the run did not measure' {
+        @(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome $null $null $null) -Target 100)|Should -BeNullOrEmpty
+        @(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome $null $null 80) -Target 100)|Should -BeExactly @('killed mutants 80 %') -Because 'a merge measures mutants only'
+        @(Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome 50 $null $null) -Target 100)|Should -BeExactly @('lines 50 %')
+    }
+
+    It 'refuses a target of <Target> %' -ForEach @(@{Target=-1},@{Target=101}) {
+        {Get-QuietEngineQualificationShortfall -Outcome (& $script:outcome 1 1 1) -Target $Target}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Get-QuietEngineQualificationShortfall'
+    }
+}
 Describe 'Get-QuietEngineQualificationBlockers and Format-QuietEngineQualificationMarkdown' {
     BeforeAll {
         $script:coverage={param([int]$Covered=8,[int]$BranchCovered=2,[string]$Outcome='Success')

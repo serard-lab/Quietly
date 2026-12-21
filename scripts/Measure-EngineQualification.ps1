@@ -32,6 +32,9 @@ Requires the pinned tools to be cached already.
 Deadline of each coverage mode (at most 3600) and of the mutation campaign (default 7200).
 .PARAMETER SummaryPath
 Markdown file the report is appended to as well, such as $env:GITHUB_STEP_SUMMARY.
+.PARAMETER Target
+Percentage, 0 to 100, that the measured lines, branches and killed mutants must each reach; the script throws after
+its report when one falls short. Without it, no figure fails the run.
 .PARAMETER WorkspaceRoot
 Repository root; defaults to the parent of this scripts directory.
 .EXAMPLE
@@ -41,10 +44,10 @@ Repository root; defaults to the parent of this scripts directory.
 .EXAMPLE
 ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch 3 -BatchCount 8 -Concurrency 4
 .EXAMPLE
-./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches
+./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -Target 100
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
+param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Measure-EngineQualification')){return}
 $ErrorActionPreference='Stop'
@@ -64,6 +67,15 @@ $outcome=if($Merge.Count){
     foreach($name in 'Batch','BatchCount'){if($PSBoundParameters.ContainsKey($name)){$batching[$name]=$PSBoundParameters[$name]}}
     Invoke-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Measure $Measure -Mutate $Mutate @batching -Concurrency $Concurrency -RunDirectory $RunDirectory -ToolsDirectory $ToolsDirectory -Offline:$Offline -TimeoutSeconds $TimeoutSeconds
 }
-if(![string]::IsNullOrWhiteSpace($SummaryPath)){[IO.File]::AppendAllText([IO.Path]::GetFullPath($SummaryPath),[IO.File]::ReadAllText($outcome.Markdown)+"`n",[Text.UTF8Encoding]::new($false))}
+# The gate line follows the report in the summary, so a job that fails on the target shows why.
+$shortfall=@()
+$gate=$null
+if($PSBoundParameters.ContainsKey('Target')){
+    $shortfall=@(Get-QuietEngineQualificationShortfall -Outcome $outcome -Target $Target)
+    $percent=$Target.ToString([Globalization.CultureInfo]::InvariantCulture)
+    $gate=if($shortfall.Count){'Target {0} %: not met: {1}.' -f $percent,($shortfall -join ', ')}else{'Target {0} %: met.' -f $percent}
+}
+if(![string]::IsNullOrWhiteSpace($SummaryPath)){[IO.File]::AppendAllText([IO.Path]::GetFullPath($SummaryPath),[IO.File]::ReadAllText($outcome.Markdown)+"`n"+$(if($gate){$gate+"`n"}),[Text.UTF8Encoding]::new($false))}
 $outcome
 if($outcome.Failed){throw "Engine measurement failed. See $($outcome.Markdown)"}
+if($shortfall.Count){throw ('EngineQualificationBelowTarget: '+$gate)}

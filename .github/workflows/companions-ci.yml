@@ -231,8 +231,8 @@ jobs:
       build_artifact: ${{ needs.build.outputs.artifact }}
   engine-coverage:
     # Line and branch coverage of the C# engine under its case runner (Measure-EngineQualification.ps1), on both
-    # hosts: the platform branches of the engine need both reports. It reports and blocks nothing yet: ci-status does
-    # not wait for it until the gaps are closed (docs/scripts/Measure-EngineQualification.md).
+    # hosts: the platform branches of the engine need both reports. It fails when lines or branches are under 100 %, but
+    # ci-status does not wait for it until the gaps are closed (docs/scripts/Measure-EngineQualification.md).
     name: Engine coverage (${{ matrix.runner }})
     needs: [plan, source-checks, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_coverage == 'true' && needs.build.outputs.artifact != '' }}
@@ -258,7 +258,7 @@ jobs:
           artifact: ${{ needs.build.outputs.artifact }}
       - name: Measure the line and branch coverage of the engine
         shell: pwsh
-        run: ./scripts/Measure-EngineQualification.ps1 -RunDirectory artifacts/engine-coverage -SummaryPath $env:GITHUB_STEP_SUMMARY
+        run: ./scripts/Measure-EngineQualification.ps1 -RunDirectory artifacts/engine-coverage -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -273,7 +273,8 @@ jobs:
   engine-mutation:
     # The Stryker.NET campaign of the engine, about three hours of runner time, split by Measure-EngineQualification.ps1
     # into eight batches of similar size; only develop and manual runs plan it. Each batch compiles its own mutants from
-    # the sources, so it needs no shared build. A rerun batch replaces its report, which the merge reads by name.
+    # the sources, so it needs no shared build. A rerun batch replaces its report, which the merge reads by name. A batch
+    # whose killed mutants are under 100 % fails after uploading its report.
     name: Engine mutation (batch ${{ matrix.batch }} of 8)
     needs: [plan, source-checks]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' }}
@@ -298,7 +299,7 @@ jobs:
         shell: pwsh
         env:
           BATCH: ${{ matrix.batch }}
-        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 8 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY
+        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 8 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -312,7 +313,8 @@ jobs:
           retention-days: 14
   engine-mutation-report:
     # One report of the whole engine from the eight batches: the merge refuses a batch of another revision, a missing
-    # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed.
+    # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed. The job fails when
+    # the killed mutants of the whole engine are under 100 %.
     name: Engine mutation report
     needs: [plan, engine-mutation]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.engine-mutation.result != 'skipped' }}
@@ -329,7 +331,7 @@ jobs:
           path: artifacts/engine-mutation-batches
       - name: Merge the batch reports into one report of the engine
         shell: pwsh
-        run: ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -RunDirectory artifacts/engine-mutation-report -SummaryPath $env:GITHUB_STEP_SUMMARY
+        run: ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -RunDirectory artifacts/engine-mutation-report -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

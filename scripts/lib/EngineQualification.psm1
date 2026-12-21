@@ -816,4 +816,26 @@ function Invoke-QuietEngineQualification {
     Complete-QuietEngineQualification -Result $result
 }
 
-Export-ModuleMember -Function Get-QuietEngineCaseModes, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoberturaReport, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
+function Get-QuietEngineQualificationShortfall {
+    <#
+    .SYNOPSIS
+    Lists the measured figures of one engine measurement that are under a target percentage.
+    .DESCRIPTION
+    Reads LinePercent, BranchPercent and KilledPercent, in that order, and returns '<figure> <value> %' for each one
+    under -Target, with an invariant decimal point. KilledPercent is the mutation figure because the qualification
+    blocks on a timeout or a runtime error as on a survivor; it is never above the Stryker score, so a run that meets
+    the target on it meets it on the score as well. A figure the run did not measure is null and falls short of
+    nothing.
+    .PARAMETER Outcome
+    Summary returned by Invoke-QuietEngineQualification or Merge-QuietEngineQualification.
+    .PARAMETER Target
+    Percentage, 0 to 100, that every measured figure must reach.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Outcome,[Parameter(Mandatory)][ValidateRange(0,100)][double]$Target)
+    foreach($figure in @([pscustomobject]@{Name='lines';Value=$Outcome.LinePercent},[pscustomobject]@{Name='branches';Value=$Outcome.BranchPercent},[pscustomobject]@{Name='killed mutants';Value=$Outcome.KilledPercent})){
+        if($null -ne $figure.Value -and [double]$figure.Value -lt $Target){'{0} {1} %' -f $figure.Name,([double]$figure.Value).ToString([Globalization.CultureInfo]::InvariantCulture)}
+    }
+}
+Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoberturaReport, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
