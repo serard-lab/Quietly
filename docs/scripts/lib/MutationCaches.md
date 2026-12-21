@@ -22,7 +22,7 @@ Two key forms are read. Both end with the run and the attempt:
 | current | `serard-lab-quietcli-script-mutation-Linux-batch-03-48991936662-1` |
 | before the repository prefix | `Linux-quietcli-script-mutation-CiImpact-48991936662-1` |
 
-`tooling-ci.yml` saves one cache per batch of targets, so `Target` holds the batch name (`batch-01` to `batch-12`) for the caches it saves now. It holds a target name for the caches saved while each target had its own job.
+`tooling-ci.yml` saved one cache per batch of targets, so `Target` holds the batch name (`batch-01` to `batch-12`) for the last caches it saved; it now uploads seed artifacts instead. It holds a target name for the caches saved while each target had its own job.
 
 The match is case-sensitive and covers the whole key. The run has at most 18 digits and the attempt at most 9, without a leading zero. The target is everything between the operating system and the run, so a target name may contain dashes and dots.
 

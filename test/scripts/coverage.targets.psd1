@@ -57,6 +57,7 @@
         'lib/ModuleWorkstation.psm1'
         'lib/Monitor.Time.psm1'
         'lib/MutationCaches.psm1'
+        'lib/MutationSeeds.psm1'
         'lib/New-CorePerformanceReport.psm1'
         'lib/New-QuietCompanion.psm1'
         'lib/New-QuietPreviewTag.psm1'

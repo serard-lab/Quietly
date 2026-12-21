@@ -801,3 +801,47 @@ Describe 'ReadyToRun builds in the workflows' {
         $text|Should -Match 'Invoke-ContainerColdStartWorker\.ps1[^\r\n]+-ContainerRuntime docker'
     }
 }
+
+Describe 'companions-ci.yml superseded image caches' {
+    BeforeAll {
+        $prune=$companions['jobs']['image-caches']
+    }
+
+    It 'runs after the image preparation of a pull request of this repository, whatever its outcome' {
+        @($prune['needs']) -join ','|Should -BeExactly 'plan,images'
+        [string]$prune['if']|Should -BeExactly '${{ !cancelled() && needs.plan.result == ''success'' && needs.images.result != ''skipped'' && github.event_name == ''pull_request'' && github.event.pull_request.head.repo.full_name == github.repository }}' -Because 'a failed image job may still have saved a cache, and the token of a fork cannot delete'
+        [string]$prune['runs-on']|Should -BeExactly 'ubuntu-26.04'
+        [int]$prune['timeout-minutes']|Should -Be 10
+    }
+
+    It 'may delete caches, and holds nothing else' {
+        (@($prune['permissions'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'actions,contents'
+        $prune['permissions']['actions']|Should -BeExactly 'write'
+        $prune['permissions']['contents']|Should -BeExactly 'read'
+        @($companions['permissions'].Keys|Where-Object {[string]$companions['permissions'][$_] -ceq 'write'}).Count|Should -Be 0 -Because 'no other job of the workflow may delete'
+    }
+
+    It 'keeps the newest BuildKit cache and image archive of each target, and deletes the older ones of the pull request' {
+        $steps=@($prune['steps'])
+        $steps.Count|Should -Be 3
+        [string]$steps[0]['uses']|Should -BeLike 'actions/checkout@*'
+        [string]$steps[0]['with']['persist-credentials']|Should -BeExactly 'false'
+        $steps[0]['with'].ContainsKey('ref')|Should -BeFalse -Because 'a pull request of this repository runs its own version of the workflow anyway'
+        [string]$steps[1]['uses']|Should -BeExactly './.github/actions/setup-powershell'
+        [string]$steps[2]['run']|Should -BeExactly './scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -SupersededFamily serard-lab-quietcli-buildkit-v2,serard-lab-quietcli-ci-archive-v1 -Apply -Confirm:$false'
+        (@($steps[2]['env'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'GH_TOKEN,PULL_REQUEST'
+        [string]$steps[2]['env']['GH_TOKEN']|Should -BeExactly '${{ github.token }}'
+        [string]$steps[2]['env']['PULL_REQUEST']|Should -BeExactly '${{ github.event.pull_request.number }}'
+    }
+
+    It 'names the two families under which linux-images.yml saves, each followed by its target and content hash' {
+        $images=[IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows','linux-images.yml'),[Text.Encoding]::UTF8)
+        $images|Should -Match ([regex]::Escape("key: serard-lab-quietcli-buildkit-v2-`${{ matrix.rid }}-`${{ hashFiles("))
+        $images|Should -Match ([regex]::Escape('"key=serard-lab-quietcli-ci-archive-v1-$env:IMAGE_RID-$key'))
+        $images|Should -Match ([regex]::Escape("format('{0}-renew-{1}-{2}', steps.image_key.outputs.key, github.run_id, github.run_attempt)")) -Because 'a renewed archive keeps its family, target and hash before the suffix'
+    }
+
+    It 'leaves the required check to the qualification: a failed cleanup blocks no merge' {
+        @($companions['jobs']['ci-status']['needs'])|Should -Not -Contain 'image-caches'
+    }
+}

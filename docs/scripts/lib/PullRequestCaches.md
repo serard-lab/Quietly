@@ -10,14 +10,16 @@ Lists and deletes the GitHub Actions caches saved in the scope of one pull reque
 
 | Export | Contract |
 | --- | --- |
-| `Get-QuietPullRequestCaches -Repository -Number [-GitHubCommand]` | `{Id, Key, Bytes}` of each cache of the pull request, in listing order, each id once. |
-| `Remove-QuietPullRequestCaches -Repository -Number [-Apply] [-GitHubCommand]` | The report `{Repository, Ref, Found, Bytes, Deleted, Failed}`. Deletes only with `-Apply`, behind `ShouldProcess` with a high confirm impact. |
+| `Get-QuietPullRequestCaches -Repository -Number [-GitHubCommand]` | `{Id, Key, Bytes, Created}` of each cache of the pull request, in listing order, each id once. |
+| `Remove-QuietPullRequestCaches -Repository -Number [-SupersededFamily] [-Apply] [-GitHubCommand]` | The report `{Repository, Ref, Found, Bytes, Kept, Deleted, Failed}`. Deletes only with `-Apply`, behind `ShouldProcess` with a high confirm impact. |
 
 The listing asks GitHub for pages of 100 caches filtered by ref, one bounded request per page, and stops at the first page with fewer than 100. The whole list is read before the first deletion, so pages never shift under the reader. Each cache is then deleted by id.
 
+With `-SupersededFamily` only superseded caches are selected. A key `<family>-<scope>-<64 lowercase hex>[-<suffix>]` belongs to the group of the text before its hash, such as `serard-lab-quietcli-buildkit-v2-linux-x64`; the `-renew-<run>-<attempt>` suffix of a renewed cache stays in the same group. Each group keeps its newest cache by creation instant, then by id, counted in `Kept`; the others are selected. A key of another shape, such as a hash in capitals, stays. A family is text, never a pattern: it must start and end with a letter or digit and hold only letters, digits, `.`, `_` and `-`.
+
 | Error | Cause |
 | --- | --- |
-| `PullRequestCacheListingInvalid` | A page is not a JSON object with an `actions_caches` array, or a cache has no integer `id` of at least 1, no integer `size_in_bytes` of at least 0, or no text `key`. |
+| `PullRequestCacheListingInvalid` | A page is not a JSON object with an `actions_caches` array, or a cache has no integer `id` of at least 1, no integer `size_in_bytes` of at least 0, no text `key`, or no UTC `created_at` such as `2026-12-20T10:00:00Z`. |
 | `PullRequestCacheListingUnfiltered` | A listed cache has a `ref` other than the scope of the pull request, compared with exact case. Nothing is deleted. |
 | `PullRequestCacheListingTooLong` | One hundred full pages were read (10000 caches). Nothing is deleted. |
 | `PullRequestCacheDeleteFailed: <failed> of <found>` | At least one deletion failed. Every other cache was still tried. |
@@ -31,15 +33,17 @@ Imports `PullRequestUpdates.psm1` for `Invoke-QuietPullRequestTool`, the bounded
 
 ## Critical review and verdict
 
-- `scripts/lib/PullRequestCaches.psm1:37` fails closed on a cache of another ref. The ref filter is applied by GitHub; if it were ignored, an unchecked loop would delete every cache of the repository.
-- `scripts/lib/PullRequestCaches.psm1:72` counts a failed deletion and continues. A cache evicted between the listing and its deletion fails this way, so the run reports a failure that needs no action; a second run confirms it.
+- `scripts/lib/PullRequestCaches.psm1:40` fails closed on a cache of another ref. The ref filter is applied by GitHub; if it were ignored, an unchecked loop would delete every cache of the repository.
+- `scripts/lib/PullRequestCaches.psm1:86` reads the group from the key alone, so the job that saves a new image needs no list of targets. A family whose name is the start of another, such as `a` and `a-b`, groups a key under the first that matches; each key is grouped once.
+- `scripts/lib/PullRequestCaches.psm1:105` counts a failed deletion and continues. A cache evicted between the listing and its deletion fails this way, so the run reports a failure that needs no action; a second run confirms it.
 - The page size and the page limit are literals. A pull request with more than 10000 caches needs several runs.
 
 Tests: `test/scripts/unit/lib/PullRequestCaches.Tests.ps1`, with a GitHub CLI double.
-- Listing: exact request arguments, the 99, 100 and 203 cache boundaries, a repeated cache, the hundred-page limit, five foreign refs, ten malformed pages and eleven malformed caches.
+- Listing: exact request arguments, the 99, 100 and 203 cache boundaries, a repeated cache, the hundred-page limit, five foreign refs, ten malformed pages, eleven malformed caches, eight refused creation dates and the instants of accepted ones.
 - Arguments: seven rejected repositories and two rejected numbers, before any request.
 - Deletion: report only, deletion in listing order, `-WhatIf`, an empty pull request, failures that do not stop the loop, and no deletion after a refused listing.
-- A 40-case property: the deletions are exactly the listed caches, whatever the page count and the failing ids.
+- Superseded families: the newest of each group kept, keys of another shape left alone, renewed caches, id ties, instants, a key matched by two families, report only and `-WhatIf`, rejected and accepted families.
+- Two 40-case properties: the deletions are exactly the listed caches, whatever the page count and the failing ids, and exactly the superseded ones of a reference grouping.
 
 Verdict: a small, fail-closed deletion, covered by its mutation target.
 

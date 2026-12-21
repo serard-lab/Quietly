@@ -121,6 +121,31 @@ jobs:
       artifact_scope: workspace
       renew_cache: ${{ needs.plan.outputs.renew_image_caches == 'true' }}
       publish_cache: ${{ github.repository == 'FrenchExDev2/Quietly' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+  image-caches:
+    # An image change saves a BuildKit cache and an image archive under new keys, about 1.5 GB per native Linux
+    # target, and the older ones of the pull request stay. Left in place they push the 10 GiB of the repository over,
+    # and GitHub evicts the least recently used caches first: the small ones, such as the NuGet and resource caches.
+    # Each target keeps its newest cache of each family. The token of a fork cannot delete, so its pull request
+    # keeps its caches until it closes. The job runs the pull request's own script: a pull request of this
+    # repository runs its own version of this workflow anyway, so a checkout of the base branch would protect nothing.
+    name: Delete the superseded image caches of the pull request
+    needs: [plan, images]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.images.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions: {contents: read, actions: write}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
+      - name: Delete the image caches that a newer one of the same target replaces
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -SupersededFamily serard-lab-quietcli-buildkit-v2,serard-lab-quietcli-ci-archive-v1 -Apply -Confirm:$false
   products:
     name: Qualify ${{ matrix.suite }}
     needs: [plan, source-checks, images, build]
@@ -129,7 +154,8 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    permissions: {contents: read, packages: write}
+    # actions: read is what the script mutation job of ci.yml's tooling call asks for, even when that call is skipped.
+    permissions: {contents: read, actions: read, packages: write}
     uses: ./.github/workflows/ci.yml
     with:
       suite: ${{ matrix.suite }}

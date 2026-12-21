@@ -1,6 +1,6 @@
 # release-tags.yml
 
-<!-- workflow-source-sha256: EF4937B68DF48E5CD38F7D23B23DA384C12ED7159B933A8068963BF7FA7BE57C -->
+<!-- workflow-source-sha256: F3FBBDCBCDE3D1BDD45DCFCB84714B395F2049F6B5EAD2BC1A8FB763BEF0E580 -->
 
 ## Purpose
 
@@ -57,6 +57,8 @@ After the entire called Gallery workflow succeeds, github-release runs only for 
 Existing drafts/releases are refused without deletion or replacement. Interrupted uploads leave a draft for deliberate recovery. Partial batch GitHub success has no rollback; Gallery publication is already complete. Inspect remote state before retrying only this job, without repeating Gallery publication. Offline lifecycle/property/malformed-response/mutation fixtures do not establish actual hosted transport or artifact extraction.
 
 The `plan` and `github-release` jobs prepare the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
+
+The release job also grants `actions: read`, which reaches the script mutation batches of [tooling-ci.yml](script-tooling-ci.md) in the qualification: they list the seed artifacts of earlier runs. GitHub refuses a whole run at startup when a called job asks for more than its caller grants.
 
 ## Validation and limits
 

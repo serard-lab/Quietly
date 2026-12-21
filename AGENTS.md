@@ -71,6 +71,7 @@ What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](
 | review a change | [review](.agents/review.md) |
 | branch, commit, push, merge | [git](.agents/git.md) |
 | plan or follow CI | [ci](.agents/ci.md) |
+| name a cache or an artifact, mind the 10 GiB | [caches](.agents/caches.md) |
 | version, tag, release | [release](.agents/release.md) |
 | package or publish | [publication](.agents/publication.md) |
 | undo or report an incident | [incident](.agents/incident.md) |

@@ -6,7 +6,9 @@ Source file: [`Measure-MutationCaches.ps1`](../../scripts/Measure-MutationCaches
 
 ## Purpose and usage
 
-Answers one question about the hosted script mutation caches: does each run save a cache that differs from the previous one, or does it store the same content again? Each shard of [tooling-ci.yml](../ci/github/script-tooling-ci.md) saves its cache under a key unique to the run and attempt, so the key cannot tell. The size can: two caches of different sizes hold different content.
+Answers one question about the hosted script mutation caches: does each run save a cache that differs from the previous one, or does it store the same content again? Each shard of [tooling-ci.yml](../ci/github/script-tooling-ci.md) saved its cache under a key unique to the run and attempt, so the key cannot tell. The size can: two caches of different sizes hold different content.
+
+The workflow no longer saves these caches: a batch now carries its report as an artifact, a seed that [Select-MutationSeed.ps1](Select-MutationSeed.md) selects. The script still reads listings saved before.
 
 The script reads a saved listing of the repository caches. It never calls GitHub. Save the listing first:
 

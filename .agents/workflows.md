@@ -35,7 +35,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 | `release-tags.yml` | validates independent module versions and annotated batches |
 | `publish-psgallery.yml` | packages after All; publishes only on a module tag |
 | `quietcli2-readytorun.yml` | ReadyToRun A/B benchmark, outside develop qualification |
-| `pr-cache-cleanup.yml` | deletes the caches of a pull request when it closes |
+| `pr-cache-cleanup.yml` | deletes the caches of a pull request, and the mutation seeds of its runs, when it closes |
 
 ## Execution
 
@@ -47,16 +47,14 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 - Name a runner image by version (`ubuntu-26.04`, `windows-2025`), never `-latest`. A new image is a reviewed change.
 - A job that may be skipped by design skips every job that needs it, directly or not. Each of those jobs names the results it accepts: `!cancelled()`, then the result of every job it needs.
 - Every job with a runner sets `timeout-minutes`. A pull request workflow sets `concurrency` and cancels only its own older pull request runs.
+- A job of a reusable workflow asks for no permission that a caller does not grant, even a skipped job: GitHub fails the run before it starts. `WorkflowHygiene.Tests.ps1` checks every call.
 - A script reads a context value from an `env:` variable, never from a `${{ }}` expression inside `run:`.
 - `a && b || c` yields `c` when `b` is falsy (`false`, `0`, `''`, `null`): negate the condition, as in `!inputs.mutation_parallel && 1 || 0`. `WorkflowHygiene.Tests.ps1` checks it.
 - `setup-dotnet` jobs read `global.json`; never duplicate an SDK literal. They never set `cache`: NuGet packages go through the `cache-nuget` action.
 
 ## Cache keys and artifact names
 
-- Every cache key, restore key, artifact name and artifact pattern starts with `serard-lab-quietcli-`. `CompanionsCi.Tests.ps1` checks every workflow and action.
-- A key names its content, never a commit or a run, unless each run really produces new content (incremental mutation and analysis caches, and the job result caches of `result-cache-use` and `result-cache-save`).
-- The shared build is keyed by `hashFiles` alone. Its patterns must cover every compile input the build manifests verify; the same test compares them with the real closure.
-- Before changing a cache key to save space, measure what the runs really store: `Measure-MutationCaches.ps1` reads a saved cache listing and counts the script mutation caches that repeat the previous size ([doc](../docs/scripts/Measure-MutationCaches.md)).
+Names, the 10 GiB of the repository and what goes into an artifact instead: [caches](caches.md).
 
 ## Qualification gate
 

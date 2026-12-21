@@ -10,7 +10,7 @@ Run PSMutant on every module of `test/scripts/psmutant.config.json`. PSMutant ch
 
 ## Refresh the script mutation cache
 
-Run every mutant of the selected modules again, without the verdicts of the previous report, and save the new report. This applies to the modules the diff selects, or to every module when repository script mutation is checked.
+Run every mutant of the selected modules again, without the verdicts of the previous report, and upload the new report as the seed of the next run. This applies to the modules the diff selects, or to every module when repository script mutation is checked.
 
 ## Script test workers
 

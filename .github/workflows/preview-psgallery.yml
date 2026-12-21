@@ -1,8 +1,10 @@
 name: QuietCli2 manual preview artifacts
 on:
   workflow_dispatch:
+# actions: read reaches the script mutation batches of the qualification, which read a seed artifact.
 permissions:
   contents: read
+  actions: read
   packages: write
 jobs:
   preview:

@@ -67,8 +67,10 @@ jobs:
   qualification:
     needs: build
     if: inputs.qualified_sha == ''
+    # actions: read reaches the script mutation batches of ci.yml's tooling call, which read a seed artifact.
     permissions:
       contents: read
+      actions: read
       packages: write
     uses: ./.github/workflows/ci.yml
     with:

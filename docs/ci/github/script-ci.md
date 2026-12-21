@@ -1,6 +1,6 @@
 # ci.yml
 
-<!-- workflow-source-sha256: 21C905D6A25D4A7926BECB2323C2E71AFBA3700653C3BEED57E070706DA33F54 -->
+<!-- workflow-source-sha256: 0B3741D2820A7D50E87DAFBB74D4AB47E172B363D36F30D511BE3A00640C4152 -->
 
 ## Purpose
 
@@ -68,6 +68,8 @@ receipt is `serard-lab-quietcli-result-reuse-<suite>-core-independence-…`, and
 The gate downloads the reuse receipts of its suite when `reuse_results` is set and passes them as `-ReuseDirectory`.
 The receipt lists them as `ReusedResults`, and the gate then withholds `qualified_sha`: publication and develop
 evidence reject such a receipt.
+
+The `tooling` job grants `contents: read` and `actions: read` to [tooling-ci.yml](script-tooling-ci.md): its script mutation batches list the seed artifacts of earlier runs. GitHub refuses a whole run at startup when a called job asks for more than its caller grants, even a job that would be skipped.
 
 ## Validation and limits
 

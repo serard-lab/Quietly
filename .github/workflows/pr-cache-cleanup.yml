@@ -1,7 +1,8 @@
 name: QuietCli2 PR cache cleanup
 
 # A closed pull request leaves its caches in a scope that nothing reads again. They count against the 10 GiB of the
-# repository until GitHub evicts them, and may push out the caches of develop first.
+# repository until GitHub evicts them, and may push out the caches of develop first. The script mutation seeds of its
+# runs are artifacts that only a later run of its branch would restore: they go too.
 on:
   pull_request:
     types: [closed]
@@ -31,9 +32,10 @@ jobs:
         run: |
           $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-powershell-host') -Confirm:$false
           [IO.File]::AppendAllText($env:GITHUB_PATH,$hostInfo.Directory+"`n",[Text.UTF8Encoding]::new($false))
-      - name: Delete every cache saved in the scope of this pull request
+      - name: Delete every cache saved in the scope of this pull request, and the mutation seeds of its runs
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
-        run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -Apply -Confirm:$false
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -HeadBranch $env:HEAD_BRANCH -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -Apply -Confirm:$false

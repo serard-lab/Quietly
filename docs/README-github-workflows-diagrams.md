@@ -437,24 +437,27 @@ flowchart TD
     j3["images"]
     click j3 href "#workflow-companions-ci-yml-11-job-j3" "Open section" _self
     entry -->|declares| j3
-    j4["products"]
+    j4["image-caches"]
     click j4 href "#workflow-companions-ci-yml-11-job-j4" "Open section" _self
     entry -->|declares| j4
-    j5["smokes"]
+    j5["products"]
     click j5 href "#workflow-companions-ci-yml-11-job-j5" "Open section" _self
     entry -->|declares| j5
-    j6["tooling-only"]
+    j6["smokes"]
     click j6 href "#workflow-companions-ci-yml-11-job-j6" "Open section" _self
     entry -->|declares| j6
-    j7["companion-checks"]
+    j7["tooling-only"]
     click j7 href "#workflow-companions-ci-yml-11-job-j7" "Open section" _self
     entry -->|declares| j7
-    j8["readytorun"]
+    j8["companion-checks"]
     click j8 href "#workflow-companions-ci-yml-11-job-j8" "Open section" _self
     entry -->|declares| j8
-    j9["ci-status"]
+    j9["readytorun"]
     click j9 href "#workflow-companions-ci-yml-11-job-j9" "Open section" _self
     entry -->|declares| j9
+    j10["ci-status"]
+    click j10 href "#workflow-companions-ci-yml-11-job-j10" "Open section" _self
+    entry -->|declares| j10
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
     j0 -. uses .-> n9
@@ -475,45 +478,48 @@ flowchart TD
     j3 -. calls .-> cj3["./.github/workflows/linux-images.yml"]
     click cj3 href "#workflow-linux-images-yml-12" "Open section" _self
     j4 -. depends on .-> j1
-    j4 -. depends on .-> j0
     j4 -. depends on .-> j3
-    j4 -. depends on .-> j2
-    j4 -. calls .-> cj4["./.github/workflows/ci.yml"]
-    click cj4 href "#workflow-ci-yml-10" "Open section" _self
+    j4 -. uses .-> n9
     j5 -. depends on .-> j1
     j5 -. depends on .-> j0
+    j5 -. depends on .-> j3
     j5 -. depends on .-> j2
-    j5 -. calls .-> cj5["./.github/workflows/workspace-component-ci.yml"]
-    click cj5 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
+    j5 -. calls .-> cj5["./.github/workflows/ci.yml"]
+    click cj5 href "#workflow-ci-yml-10" "Open section" _self
     j6 -. depends on .-> j1
     j6 -. depends on .-> j0
     j6 -. depends on .-> j2
-    j6 -. calls .-> cj6["./.github/workflows/tooling-ci.yml"]
-    click cj6 href "#workflow-tooling-ci-yml-25" "Open section" _self
+    j6 -. calls .-> cj6["./.github/workflows/workspace-component-ci.yml"]
+    click cj6 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
     j7 -. depends on .-> j1
     j7 -. depends on .-> j0
     j7 -. depends on .-> j2
-    j7 -. calls .-> cj7["./.github/workflows/workspace-component-ci.yml"]
-    click cj7 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
+    j7 -. calls .-> cj7["./.github/workflows/tooling-ci.yml"]
+    click cj7 href "#workflow-tooling-ci-yml-25" "Open section" _self
     j8 -. depends on .-> j1
     j8 -. depends on .-> j0
-    j8 -. depends on .-> j3
     j8 -. depends on .-> j2
-    j8 -. calls .-> cj8["./.github/workflows/quietcli2-readytorun.yml"]
-    click cj8 href "#workflow-quietcli2-readytorun-yml-18" "Open section" _self
+    j8 -. calls .-> cj8["./.github/workflows/workspace-component-ci.yml"]
+    click cj8 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
     j9 -. depends on .-> j1
     j9 -. depends on .-> j0
-    j9 -. depends on .-> j2
     j9 -. depends on .-> j3
-    j9 -. depends on .-> j4
-    j9 -. depends on .-> j5
-    j9 -. depends on .-> j6
-    j9 -. depends on .-> j7
-    j9 -. depends on .-> j8
-    j9 -. uses .-> n9
+    j9 -. depends on .-> j2
+    j9 -. calls .-> cj9["./.github/workflows/quietcli2-readytorun.yml"]
+    click cj9 href "#workflow-quietcli2-readytorun-yml-18" "Open section" _self
+    j10 -. depends on .-> j1
+    j10 -. depends on .-> j0
+    j10 -. depends on .-> j2
+    j10 -. depends on .-> j3
+    j10 -. depends on .-> j5
+    j10 -. depends on .-> j6
+    j10 -. depends on .-> j7
+    j10 -. depends on .-> j8
+    j10 -. depends on .-> j9
+    j10 -. uses .-> n9
 ~~~
 
-Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build](#workflow-companions-ci-yml-11-job-j2) · [images](#workflow-companions-ci-yml-11-job-j3) · [products](#workflow-companions-ci-yml-11-job-j4) · [smokes](#workflow-companions-ci-yml-11-job-j5) · [tooling-only](#workflow-companions-ci-yml-11-job-j6) · [companion-checks](#workflow-companions-ci-yml-11-job-j7) · [readytorun](#workflow-companions-ci-yml-11-job-j8) · [ci-status](#workflow-companions-ci-yml-11-job-j9)
+Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build](#workflow-companions-ci-yml-11-job-j2) · [images](#workflow-companions-ci-yml-11-job-j3) · [image-caches](#workflow-companions-ci-yml-11-job-j4) · [products](#workflow-companions-ci-yml-11-job-j5) · [smokes](#workflow-companions-ci-yml-11-job-j6) · [tooling-only](#workflow-companions-ci-yml-11-job-j7) · [companion-checks](#workflow-companions-ci-yml-11-job-j8) · [readytorun](#workflow-companions-ci-yml-11-job-j9) · [ci-status](#workflow-companions-ci-yml-11-job-j10)
 
 <a name="workflow-companions-ci-yml-11-job-j0"></a>
 
@@ -564,6 +570,18 @@ Calls [./.github/workflows/linux-images.yml](#workflow-linux-images-yml-12).
 
 <a name="workflow-companions-ci-yml-11-job-j4"></a>
 
+### image-caches
+
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.images.result != 'skipped' &#38;&#38; github.event&#95;name == 'pull&#95;request' &#38;&#38; github.event.pull&#95;request.head.repo.full&#95;name == github.repository }}</code>
+
+| Order | Step | Action or script | Condition |
+| ---: | --- | --- | --- |
+| 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 | Delete the image caches that a newer one of the same target replaces | [scripts/Remove-PullRequestCaches.ps1](scripts/Remove-PullRequestCaches.md) |  |
+
+<a name="workflow-companions-ci-yml-11-job-j5"></a>
+
 ### products
 
 Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;products == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code>
@@ -572,7 +590,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.plan.outputs.matrix) }}</code>
 
 Calls [./.github/workflows/ci.yml](#workflow-ci-yml-10).
 
-<a name="workflow-companions-ci-yml-11-job-j5"></a>
+<a name="workflow-companions-ci-yml-11-job-j6"></a>
 
 ### smokes
 
@@ -582,7 +600,7 @@ Declared matrix · <code>{"runner"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;}<
 
 Calls [./.github/workflows/workspace-component-ci.yml](#workflow-workspace-component-ci-yml-26).
 
-<a name="workflow-companions-ci-yml-11-job-j6"></a>
+<a name="workflow-companions-ci-yml-11-job-j7"></a>
 
 ### tooling-only
 
@@ -590,7 +608,7 @@ Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.pla
 
 Calls [./.github/workflows/tooling-ci.yml](#workflow-tooling-ci-yml-25).
 
-<a name="workflow-companions-ci-yml-11-job-j7"></a>
+<a name="workflow-companions-ci-yml-11-job-j8"></a>
 
 ### companion-checks
 
@@ -600,7 +618,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.plan.outputs.companion&#95;check
 
 Calls [./.github/workflows/workspace-component-ci.yml](#workflow-workspace-component-ci-yml-26).
 
-<a name="workflow-companions-ci-yml-11-job-j8"></a>
+<a name="workflow-companions-ci-yml-11-job-j9"></a>
 
 ### readytorun
 
@@ -608,7 +626,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 
 Calls [./.github/workflows/quietcli2-readytorun.yml](#workflow-quietcli2-readytorun-yml-18).
 
-<a name="workflow-companions-ci-yml-11-job-j9"></a>
+<a name="workflow-companions-ci-yml-11-job-j10"></a>
 
 ### ci-status
 
@@ -755,7 +773,7 @@ Condition · <code>github.event.pull&#95;request.head.repo.full&#95;name == gith
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 | Prepare the pinned PowerShell host without any cache | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
-| 3 | Delete every cache saved in the scope of this pull request | [scripts/Remove-PullRequestCaches.ps1](scripts/Remove-PullRequestCaches.md) |  |
+| 3 | Delete every cache saved in the scope of this pull request, and the mutation seeds of its runs | [scripts/Remove-PullRequestCaches.ps1](scripts/Remove-PullRequestCaches.md) |  |
 
 <a name="workflow-preview-psgallery-yml-15"></a>
 
@@ -1537,11 +1555,12 @@ Declared matrix · <code>{"batch"&#58;"&#36;{{ fromJson(needs.script-selection.o
 | 4 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) |  |
 | 5 | Initialize the checkout and the pinned test tools | [scripts/Initialize-TestTools.ps1](scripts/Initialize-TestTools.md) |  |
 | 6 | Restore the pinned YAML parser that the workflow-map tests load | [scripts/Restore-CoreResources.ps1](scripts/Restore-CoreResources.md) |  |
-| 7 | Restore the batch's previous PSMutant report | actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>&#36;{{ !inputs.script&#95;mutation&#95;no&#95;input&#95;cache }}</code> |
-| 8 | Require 100 % on every module of the batch | [scripts/Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md) |  |
-| 9 | Render script mutation results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
-| 10 | Save the batch's PSMutant report | actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
+| 7 | Select the batch's previous PSMutant report | [scripts/Select-MutationSeed.ps1](scripts/Select-MutationSeed.md) | <code>&#36;{{ !inputs.script&#95;mutation&#95;no&#95;input&#95;cache }}</code> |
+| 8 | Download the batch's previous PSMutant report | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>&#36;{{ steps.seed.outputs.run-id != '' }}</code> |
+| 9 | Require 100 % on every module of the batch | [scripts/Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md) |  |
+| 10 | Render script mutation results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
 | 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
+| 12 | Upload the batch's PSMutant report for the next run | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
 
 <a name="workflow-tooling-ci-yml-25-job-j5"></a>
 

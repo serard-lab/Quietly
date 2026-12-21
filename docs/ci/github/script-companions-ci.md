@@ -1,6 +1,6 @@
 # companions-ci.yml
 
-<!-- workflow-source-sha256: E0C5251A53B4C95D5C700FF6BDBC96E28EEA6CCF6CFE93A3A0ECB33515253DAB -->
+<!-- workflow-source-sha256: 21A58CBF558275047C6A04A4F35FCEC8F84040CC6B3AF156623661B584A8A8F0 -->
 
 ## Purpose
 
@@ -45,6 +45,10 @@ The `plan` job also names the four native Linux targets, through `Select-GitHubC
 
 When the plan selects products, ReadyToRun or image cache renewal, the `images` job calls the shared image workflow once for the run. Four native jobs prepare the selected chains and upload one handoff per RID. `products` and `readytorun` restore or load the identified images. Checking **Renew images caches** forces fresh images and records the option in the CI plan. Registry publication is restricted to upstream develop pushes and dispatches. A failed producer blocks its consumers and fails the required status.
 
+On a pull request from this repository, the `image-caches` job runs after `images`, whatever its result, and deletes the image caches that a newer one replaces: [Remove-PullRequestCaches.ps1](../../scripts/Remove-PullRequestCaches.md) `-SupersededFamily serard-lab-quietcli-buildkit-v2,serard-lab-quietcli-ci-archive-v1 -Apply`. Each new image of a target saves a BuildKit cache of about 1.5 GB and an archive of about 400 MB under a new content key; without the job, a few image changes fill the 10 GiB of the repository and GitHub evicts the caches other runs still need, such as the script tests' tools. The job holds `actions: write` and checks out the pull request, the only checkout that holds the script before it is merged; a fork's pull request never runs it, since its token cannot delete. It is not a need of `ci-status`: a failed cleanup costs space, not qualification.
+
+The `products` job grants `actions: read` to [ci.yml](script-ci.md), whose tooling call lists the script mutation seed artifacts, besides `contents: read` and `packages: write`.
+
 When the plan selects a compiled consumer (`run_shared_build`), on a pull request, a push to develop or a manual run alike, the `build` job calls [shared-build.yml](script-shared-build.md) once. It compiles the Release solution on Windows x64, or restores it from the content-addressed cache, and uploads one verified archive for the run. Product and benchmark plans request the six ReadyToRun RIDs (`products`); benchmarks also request the six IL apphost publications (`baseline`). A pull request reads the caches of its own scope and of develop, so the first run of a pull request whose compile inputs match develop compiles nothing. The job passes the immutable artifact ID to product, smoke, tooling and companion campaign consumers, mutation included; a consumer selected for compiled outputs runs only when the artifact exists. Plans containing only source checks skip the build job.
 
 The PR planner publishes plan.json and impact.md with the affected project paths and test scopes. Test runners still qualify the planned suites, host modes and native RIDs. Standalone calls of the reusable workflows retain their own build/cache path. With the shared build, the Git-absent Core copy and the Alpine script tests install and verify it instead of compiling; a mutation campaign compiles only its mutants, in their isolated source copies.
@@ -71,6 +75,7 @@ flowchart TD
     job_build["build"]
     job_ci_status["ci-status"]
     job_companion_checks["companion-checks"]
+    job_image_caches["image-caches"]
     job_images["images"]
     job_plan["plan"]
     job_products["products"]
@@ -92,6 +97,8 @@ flowchart TD
     job_plan --> job_companion_checks
     job_source_checks --> job_companion_checks
     job_build --> job_companion_checks
+    job_plan --> job_image_caches
+    job_images --> job_image_caches
     job_plan --> job_images
     job_source_checks --> job_images
     event --> job_plan
@@ -117,6 +124,7 @@ flowchart TD
 | build | reuses ./.github/workflows/shared-build.yml | plan, source-checks | <code>needs.plan.outputs.run&#95;shared&#95;build == 'true'</code> |  |
 | ci-status | runner ubuntu-26.04 | plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun | <code>&#36;{{ always() &#38;&#38; !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) }}</code> | [`./scripts/Assert-CiPlanResults.ps1`](../../scripts/Assert-CiPlanResults.md) |
 | companion-checks | reuses ./.github/workflows/workspace-component-ci.yml | plan, source-checks, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;companion&#95;checks == 'true' &#38;&#38; (needs.plan.outputs.run&#95;shared&#95;build == 'false' &#124;&#124; needs.build.outputs.artifact != '') }}</code> |  |
+| image-caches | runner ubuntu-26.04 | plan, images | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.images.result != 'skipped' &#38;&#38; github.event&#95;name == 'pull&#95;request' &#38;&#38; github.event.pull&#95;request.head.repo.full&#95;name == github.repository }}</code> | [`./scripts/Remove-PullRequestCaches.ps1`](../../scripts/Remove-PullRequestCaches.md) |
 | images | reuses ./.github/workflows/linux-images.yml | plan, source-checks | <code>needs.plan.outputs.run&#95;products == 'true' &#124;&#124; needs.plan.outputs.run&#95;readytorun == 'true' &#124;&#124; needs.plan.outputs.renew&#95;image&#95;caches == 'true'</code> |  |
 | plan | runner ubuntu-26.04 |  | <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) }}</code> | [`./scripts/Invoke-GitHubCiPlan.ps1`](../../scripts/Invoke-GitHubCiPlan.md), [`./scripts/Select-GitHubCiMatrix.ps1`](../../scripts/Select-GitHubCiMatrix.md) |
 | products | reuses ./.github/workflows/ci.yml | plan, source-checks, images, build | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;products == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code> |  |

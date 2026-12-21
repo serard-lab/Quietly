@@ -296,17 +296,84 @@ Describe 'pr-cache-cleanup.yml' {
         [string]$checkout[0]['with']['persist-credentials']|Should -BeExactly 'false'
     }
 
-    It 'deletes the caches of the closed pull request and saves none of its own' {
+    It 'deletes the caches of the closed pull request and the mutation seeds of its runs, and saves no cache of its own' {
         $steps=@($job['steps'])
         $steps.Count|Should -Be 3
         @($steps|Where-Object {([string]$_['uses']) -match 'cache|setup-powershell|bootstrap'}).Count|Should -Be 0 -Because 'a cache saved here lands in the scope the job has just emptied'
         # The runner's pwsh is older than the PowerShell 7.7 that the script requires: the host comes first, uncached.
         [string]$steps[1]['run']|Should -Match '\A\$hostInfo=\./scripts/Initialize-PowerShellHost\.ps1 -Channel stable '
         [string]$steps[1]['run']|Should -Match '\$env:GITHUB_PATH'
-        $steps[2]['run']|Should -BeExactly './scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -Apply -Confirm:$false'
+        $steps[2]['run']|Should -BeExactly './scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -HeadBranch $env:HEAD_BRANCH -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -Apply -Confirm:$false'
         $steps[2]['env']['PULL_REQUEST']|Should -BeExactly '${{ github.event.pull_request.number }}'
+        $steps[2]['env']['HEAD_BRANCH']|Should -BeExactly '${{ github.event.pull_request.head.ref }}'
         $steps[2]['env']['GH_TOKEN']|Should -BeExactly '${{ github.token }}'
-        (@($steps[2]['env'].Keys)|Sort-Object) -join ','|Should -BeExactly 'GH_TOKEN,PULL_REQUEST'
+        (@($steps[2]['env'].Keys)|Sort-Object) -join ','|Should -BeExactly 'GH_TOKEN,HEAD_BRANCH,PULL_REQUEST'
+    }
+}
+
+Describe 'Permissions of a reusable workflow' {
+    BeforeAll {
+        $rank=@{none=0;read=1;write=2}
+        # A permissions value as scope -> level; read-all and write-all grant every scope named anywhere.
+        $scopes=@('actions','attestations','checks','contents','deployments','id-token','issues','models','discussions','packages','pages','pull-requests','repository-projects','security-events','statuses')
+        $levels={param($Value)
+            $map=@{}
+            if($Value -is [string]){$level=$Value -creplace '-all\z','';foreach($scope in $scopes){$map[$scope]=$level};return $map}
+            foreach($scope in @($Value.Keys)){$map[[string]$scope]=[string]$Value[$scope]}
+            $map
+        }
+        $byName=@{};foreach($workflow in $workflows){$byName[$workflow.Name]=$workflow}
+        # What one job of a workflow holds: its own permissions, else those of its workflow, else nothing declared.
+        $held={param($Workflow,$Job)
+            if($Job.ContainsKey('permissions')){return ,(& $levels $Job['permissions'])}
+            if($Workflow.Document.ContainsKey('permissions')){return ,(& $levels $Workflow.Document['permissions'])}
+            $null
+        }
+        # Every job that calls a reusable workflow of this repository, with what it grants and what the callee asks.
+        $calls=@(foreach($workflow in $workflows){foreach($name in @($workflow.Document['jobs'].Keys)){
+            $job=$workflow.Document['jobs'][$name]
+            if(([string]$job['uses']) -cnotmatch '\A\./\.github/workflows/(?<callee>[^/]+\.yml)\z'){continue}
+            $callee=$byName[$Matches['callee']]
+            $asked=@{}
+            $sources=@(if($callee.Document.ContainsKey('permissions')){,(& $levels $callee.Document['permissions'])})
+            foreach($inner in @($callee.Document['jobs'].Keys)){$own=& $held $callee $callee.Document['jobs'][$inner];if($own){$sources+=,$own}}
+            foreach($source in $sources){foreach($scope in @($source.Keys)){if(!$asked.ContainsKey($scope) -or $rank[$source[$scope]] -gt $rank[$asked[$scope]]){$asked[$scope]=$source[$scope]}}}
+            [pscustomobject]@{Owner=$workflow.Name+'/'+$name;Callee=$callee.Name;Granted=(& $held $workflow $job);Asked=$asked}
+        }})
+    }
+
+    It 'is granted by every caller what any of its jobs asks for, which GitHub checks before the run starts' {
+        # A nested job that asks for more than its caller grants fails the whole run at startup, even when it would be skipped.
+        $calls.Count|Should -BeGreaterThan 10
+        $checked=0
+        foreach($call in $calls){
+            if($null -eq $call.Granted){continue}
+            $checked++
+            foreach($scope in @($call.Asked.Keys)){
+                $granted=if($call.Granted.ContainsKey($scope)){$call.Granted[$scope]}else{'none'}
+                $rank[$granted]|Should -BeGreaterOrEqual $rank[$call.Asked[$scope]] -Because "$($call.Owner) calls $($call.Callee), whose jobs ask for $scope`: $($call.Asked[$scope])"
+            }
+        }
+        $checked|Should -BeGreaterThan 8
+    }
+
+    It 'grants actions: read down to the script mutation batches from every caller of ci.yml and tooling-ci.yml' {
+        foreach($owner in 'ci.yml/tooling','companions-ci.yml/products','publish-psgallery.yml/qualification','release-tags.yml/release','preview-psgallery.yml/preview'){
+            $call=@($calls|Where-Object Owner -CEQ $owner)
+            $call.Count|Should -Be 1 -Because $owner
+            $call[0].Granted['actions']|Should -BeExactly 'read' -Because $owner
+            $call[0].Granted.ContainsKey('actions')|Should -BeTrue
+        }
+        (@($calls|Where-Object Owner -CEQ 'ci.yml/tooling')[0]).Asked['actions']|Should -BeExactly 'read'
+    }
+
+    It 'refuses a call that grants less than its callee asks for' {
+        $short=@{contents='read'}
+        $asked=@{contents='read';actions='read'}
+        $missing=@(foreach($scope in $asked.Keys){$granted=if($short.ContainsKey($scope)){$short[$scope]}else{'none'};if($rank[$granted] -lt $rank[$asked[$scope]]){$scope}})
+        $missing -join ','|Should -BeExactly 'actions'
+        (& $levels 'read-all')['actions']|Should -BeExactly 'read'
+        (& $levels 'write-all')['packages']|Should -BeExactly 'write'
     }
 }
 

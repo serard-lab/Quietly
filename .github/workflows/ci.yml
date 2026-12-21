@@ -199,6 +199,8 @@ jobs:
           path: artifacts/qualification-gate
   tooling:
     if: inputs.run_tooling && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full')
+    # The script mutation batches read the seed artifact of an earlier run.
+    permissions: {contents: read, actions: read}
     uses: ./.github/workflows/tooling-ci.yml
     with:
       build_artifact: ${{ inputs.build_artifact }}

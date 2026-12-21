@@ -1,6 +1,6 @@
 # publish-psgallery.yml
 
-<!-- workflow-source-sha256: 9E9D4BBA53B31961F3CF0B63A94527167D7F1ABFC4D6F5746A821D5AFFEF891C -->
+<!-- workflow-source-sha256: 8D69F97A71B9E15F3CDB902FAF0B6E5A8DFC8D86FA554F4074985C0FE81A8943 -->
 
 ## Purpose
 
@@ -75,6 +75,8 @@ The reusable workflow exports the exact package artifact name and the publicatio
 Existing releases/drafts are refused without replacement. Interrupted uploads leave a draft and fail the GitHub job; Gallery remains published. Inspect existing remote state before retrying only the GitHub job. Partial multi-module GitHub success has no rollback. Offline lifecycle/property/malformed-response/mutation fixtures do not establish real transport or hosted artifact layout.
 
 The `reuse-qualification` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require. For the same reason, the `package` and `publish` jobs select their own stable host right after its archive cache, before their first repository script.
+
+The qualification job also grants `actions: read`, which reaches the script mutation batches of [tooling-ci.yml](script-tooling-ci.md) through `ci.yml`: they list the seed artifacts of earlier runs. GitHub refuses a whole run at startup when a called job asks for more than its caller grants.
 
 ## Validation and limits
 

@@ -106,7 +106,8 @@
     "scripts/lib/GitHubRelease.psm1",
     "scripts/lib/CiResultReuse.psm1",
     "scripts/lib/PowerShellStrictness.psm1",
-    "scripts/lib/AstSearch.psm1"
+    "scripts/lib/AstSearch.psm1",
+    "scripts/lib/MutationSeeds.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -232,6 +233,9 @@
     ],
     "scripts/lib/MutationCaches.psm1": [
       "test/scripts/unit/lib/MutationCaches.Tests.ps1"
+    ],
+    "scripts/lib/MutationSeeds.psm1": [
+      "test/scripts/unit/lib/MutationSeeds.Tests.ps1"
     ],
     "scripts/lib/New-CorePerformanceReport.psm1": [
       "test/scripts/unit/lib/New-CorePerformanceReport.Tests.ps1"

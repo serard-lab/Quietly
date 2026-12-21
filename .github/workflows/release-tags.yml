@@ -34,8 +34,10 @@ jobs:
   release:
     needs: plan
     if: needs.plan.outputs.is_leader == 'true'
+    # actions: read reaches the script mutation batches of the qualification, which read a seed artifact.
     permissions:
       contents: read
+      actions: read
       packages: write
     uses: ./.github/workflows/publish-psgallery.yml
     with:

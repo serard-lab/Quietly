@@ -1,10 +1,12 @@
 # pr-cache-cleanup.yml
 
-<!-- workflow-source-sha256: 8CD291D1082DBF4405FA35A3EDD2A4405F039EB285BF230612116CFD0C150A2C -->
+<!-- workflow-source-sha256: D34178D7AAC58D09DD08C7DB26D3370FF920EB8EF4FBD902C346D27441716CC9 -->
 
 ## Purpose
 
 Deletes the GitHub Actions caches of a pull request when it closes. A pull request saves its caches in its own scope, `refs/pull/<number>/merge`. Nothing reads that scope after the close, but its caches still count against the 10 GiB of the repository, and GitHub evicts the least recently used caches first, which can be those of `develop`.
+
+It also deletes the script mutation seeds of the pull request runs: the artifacts `serard-lab-quietcli-script-mutation-seed-*` that the batches of [tooling-ci.yml](script-tooling-ci.md) upload for the next run of the branch. No other run trusts them once the pull request is closed.
 
 ## Triggers
 
@@ -33,7 +35,7 @@ flowchart TD
 
 ## Scripts and effects
 
-The `cleanup` job checks out the base branch, not the pull request, so the script that deletes is never one the pull request proposed. It then runs `Remove-PullRequestCaches.ps1 -Apply -Confirm:$false` for the closed pull request. The job holds `contents: read` and `actions: write`; the GitHub CLI reads the run token from `GH_TOKEN`.
+The `cleanup` job checks out the base branch, not the pull request, so the script that deletes is never one the pull request proposed. It then runs `Remove-PullRequestCaches.ps1 -HeadBranch <head branch> -RepositoryId <id> -Apply -Confirm:$false` for the closed pull request: the caches of its scope, then the seeds of the `pull_request` runs of its head branch whose head repository is this one. The job holds `contents: read` and `actions: write`; the GitHub CLI reads the run token from `GH_TOKEN`.
 
 The job is skipped for a pull request from a fork: its token is read-only and cannot delete a cache. The job has no cache step of its own, because a cache it saved would land in the scope it has just emptied.
 
@@ -42,9 +44,10 @@ Right after checkout, the `cleanup` job prepares the pinned stable PowerShell ho
 ## Validation and limits
 
 - The script deletes only caches whose `ref` is exactly the scope of the pull request, and stops before the first deletion if the listing holds any other ref.
-- A run of the pull request that is still saving caches at the close can add caches after the cleanup. They stay until GitHub evicts them.
-- A base branch that does not hold the script yet fails the job; nothing is deleted.
-- Hosted execution is the only proof that the token may delete caches: the local tests use a GitHub CLI double.
+- A run of the pull request that is still saving caches or seeds at the close can add them after the cleanup. Caches stay until GitHub evicts them, seeds until their 30 days of retention end.
+- A seed of a branch reused by a later pull request is deleted with the first one; the later pull request saves its own again.
+- A base branch that does not hold the script yet fails the job; nothing is deleted. A base branch whose script predates `-HeadBranch` fails the same way until it is merged.
+- Hosted execution is the only proof that the token may delete caches and artifacts: the local tests use a GitHub CLI double.
 
 <!-- credits:begin -->
 ## Credits

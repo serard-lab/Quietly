@@ -246,28 +246,67 @@ Describe 'tooling-ci.yml script mutation' {
         ($loads|Measure-Object -Maximum).Maximum|Should -BeLessOrEqual ([Math]::Max($longest,($loads|Measure-Object -Average).Average+1)) -Because 'no batch may wait for another one longer than a single target lasts'
     }
 
-    It 'restores the newest cache of its own batch and saves it even after a failed campaign' {
+    It 'restores the newest seed artifact a run may trust and uploads its own, even after a failed campaign' {
         $job=$jobs['script-mutation']
         $campaign=@($job['steps']|Where-Object {$_['id'] -ceq 'script_mutation'})[0]
-        $restore=@(& $uses $job 'actions/cache/restore@')
-        $save=@(& $uses $job 'actions/cache/save@')
-        $restore.Count|Should -Be 1
-        $save.Count|Should -Be 1
-        $restore[0]['if']|Should -BeExactly '${{ !inputs.script_mutation_no_input_cache }}'
+        @(& $uses $job 'actions/cache').Count|Should -Be 0 -Because 'GitHub evicts a cache of the repository once the image caches fill its 10 GiB'
+        $name='serard-lab-quietcli-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}'
+        $select=@($job['steps']|Where-Object {$_['id'] -ceq 'seed'})
+        $select.Count|Should -Be 1
+        [string]$select[0]['if']|Should -BeExactly '${{ !inputs.script_mutation_no_input_cache }}'
+        [string]$select[0]['continue-on-error']|Should -BeExactly 'true' -Because 'a failed lookup only costs time: every mutant then runs'
+        [string]$select[0]['run']|Should -BeExactly './scripts/Select-MutationSeed.ps1 -Repository $env:GITHUB_REPOSITORY -Name $env:SEED_NAME -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -HeadRepositoryId ([long]$env:HEAD_REPOSITORY_ID) -Branch $env:HEAD_BRANCH -TrustedBranch $env:BASE_BRANCH,$env:DEFAULT_BRANCH -OutputPath $env:GITHUB_OUTPUT -Confirm:$false'
+        $environment=$select[0]['env']
+        (@($environment.Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'BASE_BRANCH,DEFAULT_BRANCH,GH_TOKEN,HEAD_BRANCH,HEAD_REPOSITORY_ID,SEED_NAME'
+        [string]$environment['SEED_NAME']|Should -BeExactly $name
+        [string]$environment['GH_TOKEN']|Should -BeExactly '${{ github.token }}'
+        # The scopes in which the run could restore a cache: its own branch, the base branch and the default branch.
+        [string]$environment['HEAD_REPOSITORY_ID']|Should -BeExactly '${{ github.event.pull_request.head.repo.id || github.repository_id }}'
+        [string]$environment['HEAD_BRANCH']|Should -BeExactly '${{ github.head_ref || github.ref_name }}'
+        [string]$environment['BASE_BRANCH']|Should -BeExactly '${{ github.base_ref }}'
+        [string]$environment['DEFAULT_BRANCH']|Should -BeExactly '${{ github.event.repository.default_branch }}'
+        $download=@(& $uses $job 'actions/download-artifact@')
+        $download.Count|Should -Be 1
+        [string]$download[0]['if']|Should -BeExactly '${{ steps.seed.outputs.run-id != '''' }}'
+        [string]$download[0]['continue-on-error']|Should -BeExactly 'true'
+        (@($download[0]['with'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'github-token,name,path,run-id'
+        [string]$download[0]['with']['name']|Should -BeExactly $name -Because 'a name, unlike an artifact id, extracts the seed into the path itself'
+        [string]$download[0]['with']['run-id']|Should -BeExactly '${{ steps.seed.outputs.run-id }}'
+        [string]$download[0]['with']['github-token']|Should -BeExactly '${{ github.token }}'
+        [string]$download[0]['with']['path']|Should -BeExactly '.cache/script-mutation' -Because 'the campaign reads its previous report there'
         $campaign['env']['SCRIPT_MUTATION_NO_INPUT_CACHE']|Should -BeExactly '${{ inputs.script_mutation_no_input_cache }}'
-        $save[0]['if']|Should -Not -Match 'script_mutation_no_input_cache'
-        @(& $uses $job 'actions/cache@').Count|Should -Be 0 -Because 'the implicit post-job save of actions/cache skips failed jobs'
-        $key='serard-lab-quietcli-script-mutation-${{ runner.os }}-${{ matrix.batch.name }}-${{ github.run_id }}-${{ github.run_attempt }}'
-        foreach($step in $restore[0],$save[0]){
-            [string]$step['with']['path']|Should -BeExactly '.cache/script-mutation' -Because 'it holds the slot of the batch'
-            [string]$step['with']['key']|Should -BeExactly $key
-        }
-        ([string]$restore[0]['with']['restore-keys']).Trim()|Should -BeExactly 'serard-lab-quietcli-script-mutation-${{ runner.os }}-${{ matrix.batch.name }}-' -Because 'a batch never reads the report of another batch'
-        [string]$save[0]['if']|Should -Match '^always\(\)'
-        (& $indexOf $job $restore[0])|Should -BeLessThan (& $indexOf $job $campaign)
-        (& $indexOf $job $save[0])|Should -BeGreaterThan (& $indexOf $job $campaign)
-        [string]$restore[0]['uses']|Should -BeExactly ([string]$save[0]['uses']).Replace('/save@','/restore@') -Because 'both halves pin the same release'
+        $upload=@(& $uses $job 'actions/upload-artifact@'|Where-Object {[string]$_['with']['name'] -ceq $name})
+        $upload.Count|Should -Be 1
+        [string]$upload[0]['if']|Should -BeExactly 'always() && steps.script_mutation.outcome != '''' && steps.script_mutation.outcome != ''skipped''' -Because 'the driver writes only a complete report into the seed directory'
+        [string]$upload[0]['if']|Should -Not -Match 'script_mutation_no_input_cache' -Because 'a refreshed report seeds the next run'
+        [string]$upload[0]['with']['path']|Should -BeExactly '.cache/script-mutation'
+        [string]$upload[0]['with']['include-hidden-files']|Should -BeExactly 'true' -Because 'upload-artifact leaves out what sits under a dot folder'
+        [string]$upload[0]['with']['if-no-files-found']|Should -BeExactly 'ignore' -Because 'a batch stopped before its first complete report has no seed'
+        [string]$upload[0]['with']['overwrite']|Should -BeExactly 'true' -Because 'a rerun replaces the seed of its run'
+        [int]$upload[0]['with']['retention-days']|Should -Be 30
+        (& $indexOf $job $select[0])|Should -BeLessThan (& $indexOf $job $download[0])
+        (& $indexOf $job $download[0])|Should -BeLessThan (& $indexOf $job $campaign)
+        (& $indexOf $job $upload[0])|Should -BeGreaterThan (& $indexOf $job $campaign)
+        $bootstrap=@(& $uses $job './.github/actions/bootstrap')[0]
+        (& $indexOf $job $bootstrap)|Should -BeLessThan (& $indexOf $job $select[0]) -Because 'the selection is a repository script'
     }
+
+    It 'may read the artifacts of earlier runs, and nothing more' {
+        $job=$jobs['script-mutation']
+        (@($job['permissions'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'actions,contents'
+        $job['permissions']['actions']|Should -BeExactly 'read'
+        $job['permissions']['contents']|Should -BeExactly 'read'
+        @($workflow['permissions'].Keys) -join ','|Should -BeExactly 'contents' -Because 'only the mutation batches read other runs'
+    }
+
+    It 'names its seed with the prefix the pull request cleanup deletes' {
+        $seeds=[IO.File]::ReadAllText([IO.Path]::Combine($root,'scripts','lib','MutationSeeds.psm1'))
+        $seeds|Should -Match ([regex]::Escape("`$artifact.Name.StartsWith('serard-lab-quietcli-script-mutation-seed-',[StringComparison]::Ordinal)"))
+        $names=@($jobs['script-mutation']['steps']|Where-Object {$_.ContainsKey('with') -and ([string]$_['with']['name']).Contains('-seed-')}|ForEach-Object {[string]$_['with']['name']})
+        $names.Count|Should -Be 2
+        foreach($value in $names){$value|Should -BeLike 'serard-lab-quietcli-script-mutation-seed-*'}
+    }
+
     It 'requires every module of this revision and attempt before accepting the campaign' {
         $complete=$jobs['script-mutation-complete']
         @($complete['needs'])|Should -Be @('script-selection','script-mutation')

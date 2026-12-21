@@ -1,6 +1,6 @@
 # preview-psgallery.yml
 
-<!-- workflow-source-sha256: 23D0135CC56DD15A5A948DB2115CB043166237AF7DCD353EDBE3C8945420A66F -->
+<!-- workflow-source-sha256: 29BD997E7EF4DAF3532E4EFE73727F6953653BA8B464DAE2E2B8608A7740681D -->
 
 ## Purpose
 
@@ -38,6 +38,8 @@ flowchart TD
 ## Scripts and effects
 
 The preview job reuses publish-psgallery.yml with preview_build=true and publish=false. There is no publication input. This wrapper supplies no reusable qualification, so the manual path executes All with matrix profiling. It contains no API key and only prepares artifacts.
+
+The workflow also grants `actions: read`, which reaches the script mutation batches of [tooling-ci.yml](script-tooling-ci.md) in the qualification: they list the seed artifacts of earlier runs. GitHub refuses a whole run at startup when a called job asks for more than its caller grants.
 
 ## Validation and limits
 
