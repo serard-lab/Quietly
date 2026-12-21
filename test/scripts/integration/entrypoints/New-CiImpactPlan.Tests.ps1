@@ -604,13 +604,30 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
         $draft=& $plan $revision @('-Draft') 'pull_request'
         $draft.Run.ExitCode|Should -Be 0 -Because ($draft.Run.Output+$draft.Run.Error)
         $draft.Values['draft']|Should -BeExactly 'true'
-        foreach($key in 'run_products','run_tooling','run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build'){
+        foreach($key in 'run_products','run_tooling','run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build','run_engine_coverage','run_engine_mutation'){
             $draft.Values[$key]|Should -BeExactly 'false' -Because $key
         }
         (& $suites $draft.Values) -join ','|Should -BeExactly 'Git' -Because 'the plan still explains what the ready pull request will run'
         foreach($key in @($ready.Values.Keys|Where-Object {$_ -cnotmatch '\A(draft|run_|renew_image_caches)'})){$draft.Values[$key]|Should -BeExactly $ready.Values[$key] -Because $key}
         (@($draft.Values.Keys) -join ',')|Should -BeExactly (@($ready.Values.Keys) -join ',')
         [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match 'Draft pull request: no campaign below starts until it is ready for review\. This run qualifies nothing\.'
+    }
+
+    It 'measures the engine with Core: its coverage on every event, its mutation campaign never on a pull request' {
+        $revision=& $commit 'src/Core/src/Quietly/Private/EngineMeasureFixture.ps1'
+        $pull=& $plan $revision @() 'pull_request'
+        $pull.Run.ExitCode|Should -Be 0 -Because ($pull.Run.Output+$pull.Run.Error)
+        $pull.Values['run_engine_coverage']|Should -BeExactly 'true'
+        $pull.Values['run_engine_mutation']|Should -BeExactly 'false'
+        $push=& $plan $revision @() 'push'
+        $push.Values['run_engine_coverage']|Should -BeExactly 'true'
+        $push.Values['run_engine_mutation']|Should -BeExactly 'true'
+        $draft=& $plan $revision @('-Draft') 'pull_request'
+        $draft.Values['run_engine_coverage']|Should -BeExactly 'false'
+        $git=& $plan (& $commit 'src/Git/src/Quietly.Git/Private/EngineMeasureFixture.ps1') @() 'push'
+        $git.Run.ExitCode|Should -Be 0 -Because ($git.Run.Output+$git.Run.Error)
+        $git.Values['run_engine_coverage']|Should -BeExactly 'false' -Because 'Core is not qualified in full'
+        $git.Values['run_engine_mutation']|Should -BeExactly 'false'
     }
 
     It 'starts no script campaign for a draft pull request that only changes a script library' {
@@ -628,7 +645,7 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
     It 'writes every output key once, in a stable order' {
         $observed=& $plan (& $commit 'docs/README-impact-keys.md')
         $observed.Values['script_mutation_no_input_cache']|Should -BeExactly 'false'
-        @($observed.Values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
+        @($observed.Values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
     }
 
     It 'qualifies <Expected> in full on a manual dispatch of <Suite>, without reading a diff' -ForEach @(
@@ -651,7 +668,10 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
         $values['script_tests']|Should -BeExactly $(if($Tooling -ceq 'full'){'all'}else{'[]'})
         $values['script_mutation_targets']|Should -BeExactly $(if($Tooling -ceq 'full'){'all'}else{'[]'})
         $values['script_test_workers']|Should -BeExactly '[]'
-        @($values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
+        $engine=$(if(','+$full+',' -clike '*,Core,*'){'true'}else{'false'})
+        $values['run_engine_coverage']|Should -BeExactly $engine
+        $values['run_engine_mutation']|Should -BeExactly $engine -Because 'a manual run measures the whole engine'
+        @($values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
         $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
         $report|Should -Match 'Base: manual-dispatch;'
         $report|Should -Match '\| workflow_dispatch \|.*\| full \| ManualDispatch \|'

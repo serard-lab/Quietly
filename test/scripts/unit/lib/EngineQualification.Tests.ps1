@@ -495,6 +495,25 @@ Describe 'ConvertFrom-QuietStrykerReport' {
         $report.Files|Should -Be @('X.cs')
     }
 
+    It 'counts exactly the selected files of a batch, their compile errors included, and nothing of the others' {
+        $files=@{
+            'In.cs'=@{mutants=@((& $script:mutant '1' 'Killed'),(& $script:mutant '2' 'CompileError'))}
+            'Broken.cs'=@{mutants=@((& $script:mutant '3' 'CompileError'))}
+            'Out.cs'=@{mutants=@((& $script:mutant '4' 'CompileError'),(& $script:mutant '5' 'Ignored' 1 'Removed by mutate filter'))}
+        }
+        $path=& $script:writeReport ([IO.Path]::Combine($TestDrive,'r5.json')) $files $script:project
+        $batch=ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root -Partial -Selected 'src/engine/In.cs','src/engine/Broken.cs'
+        $batch.Files|Should -Be @('src/engine/Broken.cs','src/engine/In.cs')
+        $batch.Counts.CompileError|Should -Be 2 -Because 'a selected file whose every mutant failed to compile still counts'
+        $batch.Counts.Killed|Should -Be 1
+        $batch.Total|Should -Be 3
+        $batch.OutOfSelection|Should -Be 2
+        $none=ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root -Selected @()
+        @($none.Files).Count|Should -Be 0
+        $none.Total|Should -Be 0
+        $none.OutOfSelection|Should -Be 5
+    }
+
     It 'scores a run with only runtime errors as no kill and no Stryker score' {
         $path=& $script:writeReport ([IO.Path]::Combine($TestDrive,'r4.json')) @{'X.cs'=@{mutants=@((& $script:mutant '1' 'RuntimeError'))}} $script:project
         $report=ConvertFrom-QuietStrykerReport -Path $path -SourceRoot $script:root
@@ -589,6 +608,14 @@ Describe 'Invoke-QuietEngineMutation' {
         Should -Invoke Write-Host -ModuleName EngineQualification -ParameterFilter {$Object -ceq 'line 45'} -Times 1 -Exactly
     }
 
+    It 'reads the report with the batch selection when one is given' {
+        $counted=Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's' -Mutate '**/engine/A.cs' -Selected 'src/Core/src/Quietly/engine/A.cs'
+        $counted.Mutation.Total|Should -Be 2
+        $other=Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory ([IO.Path]::Combine($script:workspace,'run2')) -Stryker 's' -Mutate '**/engine/B.cs' -Selected 'src/Core/src/Quietly/engine/B.cs'
+        $other.Mutation.Total|Should -Be 0
+        $other.Mutation.OutOfSelection|Should -Be 2
+    }
+
     It 'reports a whole selection when no glob bounds it' {
         $result=Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's'
         $result.Partial|Should -BeFalse
@@ -615,6 +642,71 @@ Describe 'Invoke-QuietEngineMutation' {
         $result.Outcome|Should -BeExactly 'Failed'
         $result.ExitCode|Should -Be 3
         $result.Mutation.Total|Should -Be 0
+    }
+}
+
+Describe 'Get-QuietEngineMutationBatches' {
+    BeforeEach {
+        $script:workspace=[IO.Path]::Combine($TestDrive,'batches-'+[guid]::NewGuid().ToString('N'))
+        $script:engine=[IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine')
+        $script:source={param([string]$Relative,[int]$Bytes)$null=New-QuietTestFile ([IO.Path]::Combine($script:engine,$Relative)) ('x'*$Bytes)}
+        Mock Get-QuietListedSourcePaths -ModuleName EngineQualification {$null}
+    }
+
+    It 'gives each source, largest first, to the batch with the fewest bytes, with globs anchored at the engine folder' {
+        & $script:source 'A.cs' 50;& $script:source 'B.cs' 40;& $script:source 'Sub/C.cs' 30;& $script:source 'D.cs' 30
+        & $script:source 'notes.md' 500;& $script:source 'bin/Release/E.cs' 500
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','Other.cs')) ('x'*900)
+        $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 2)
+        $batches.Count|Should -Be 2
+        $batches[0].Index|Should -Be 1
+        $batches[0].Count|Should -Be 2
+        $batches[0].Files|Should -Be @('src/Core/src/Quietly/engine/A.cs','src/Core/src/Quietly/engine/Sub/C.cs')
+        $batches[0].Mutate|Should -Be @('**/engine/A.cs','**/engine/Sub/C.cs')
+        $batches[0].Bytes|Should -Be 80
+        $batches[1].Index|Should -Be 2
+        $batches[1].Files|Should -Be @('src/Core/src/Quietly/engine/B.cs','src/Core/src/Quietly/engine/D.cs')
+        $batches[1].Bytes|Should -Be 70
+    }
+
+    It 'breaks a tie by the fewest files, then the lowest index, and leaves no batch empty' {
+        & $script:source 'A.cs' 0;& $script:source 'B.cs' 0;& $script:source 'C.cs' 0;& $script:source 'D.cs' 10
+        $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 3)
+        @($batches|ForEach-Object {($_.Files|ForEach-Object {[IO.Path]::GetFileName($_)}) -join '+'})|Should -Be @('D.cs','A.cs+C.cs','B.cs')
+    }
+
+    It 'splits only the sources Git lists in a repository' {
+        & $script:source 'A.cs' 5;& $script:source 'B.cs' 5
+        Mock Get-QuietListedSourcePaths -ModuleName EngineQualification {
+            $set=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);[void]$set.Add('src/Core/src/Quietly/engine/B.cs');,$set
+        }
+        $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 1)
+        $batches[0].Files|Should -Be @('src/Core/src/Quietly/engine/B.cs')
+    }
+
+    It 'refuses more batches than sources' {
+        & $script:source 'A.cs' 5
+        {Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 2}|Should -Throw -ExpectedMessage 'EngineMutationBatchesExceedSources: 2 batches for 1 sources'
+    }
+
+    It 'puts every source in exactly one non-empty batch, within one source of the lightest (generated)' {
+        $null=Invoke-QuietProperty -Name 'engine mutation batches' -Seed (Get-QuietTestSeed) -Count 30 -Generator {
+            param($random)
+            $sizes=[ordered]@{};foreach($index in 1..$random.Next(1,12)){$sizes[('Dir'+$random.Next(0,3)+'/F'+$index+'.cs')]=$random.Next(0,40)}
+            @{Sizes=$sizes;Count=$random.Next(1,$sizes.Count+1)}
+        } -Property {
+            param($case)
+            $root=[IO.Path]::Combine($TestDrive,'g-'+[guid]::NewGuid().ToString('N'))
+            foreach($name in $case.Sizes.Keys){$null=New-QuietTestFile ([IO.Path]::Combine($root,'src','Core','src','Quietly','engine',$name)) ('x'*$case.Sizes[$name])}
+            $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $root -Count $case.Count)
+            $files=@($batches|ForEach-Object {$_.Files})
+            $expected=@($case.Sizes.Keys|ForEach-Object {'src/Core/src/Quietly/engine/'+$_}|Sort-Object -CaseSensitive)
+            $largest=0;foreach($size in $case.Sizes.Values){if($size -gt $largest){$largest=$size}}
+            $bytes=@($batches|ForEach-Object {$_.Bytes}|Sort-Object)
+            ($batches.Count -eq $case.Count) -and (@($batches|Where-Object {!$_.Files.Count}).Count -eq 0) -and
+                ((@($files|Sort-Object -CaseSensitive) -join "`n") -ceq ($expected -join "`n")) -and
+                ($bytes[-1]-$bytes[0] -le $largest)
+        }
     }
 }
 
@@ -791,6 +883,29 @@ Describe 'Invoke-QuietEngineQualification' {
         if($Which -ceq 'mutation'){$summary.MutationScore|Should -BeNullOrEmpty;$summary.Survivors|Should -BeNullOrEmpty}
     }
 
+    It 'mutates one batch with its globs, counts exactly its files and records the batch' {
+        Mock Get-QuietEngineMutationBatches -ModuleName EngineQualification {
+            [pscustomobject]@{Index=1;Count=2;Bytes=9;Files=[string[]]@('src/Core/src/Quietly/engine/A.cs');Mutate=[string[]]@('**/engine/A.cs')}
+            [pscustomobject]@{Index=2;Count=2;Bytes=8;Files=[string[]]@('src/Core/src/Quietly/engine/B.cs','src/Core/src/Quietly/engine/Sub/C.cs');Mutate=[string[]]@('**/engine/B.cs','**/engine/Sub/C.cs')}
+        }
+        $run=[IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N'))
+        $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -Batch 2 -BatchCount 2 -RunDirectory $run
+        Should -Invoke Get-QuietEngineMutationBatches -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Count -eq 2}
+        Should -Invoke Invoke-QuietEngineMutation -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {($Mutate -join ',') -ceq '**/engine/B.cs,**/engine/Sub/C.cs' -and ($Selected -join ',') -ceq 'src/Core/src/Quietly/engine/B.cs,src/Core/src/Quietly/engine/Sub/C.cs'}
+        $summary.Partial|Should -BeTrue
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Batch.Index|Should -Be 2
+        $json.Batch.Count|Should -Be 2
+        $json.Batch.Files|Should -Be @('src/Core/src/Quietly/engine/B.cs','src/Core/src/Quietly/engine/Sub/C.cs')
+        [IO.File]::ReadAllText($summary.Markdown)|Should -Match '(?m)^Selection: batch 2 of 2, 2 engine sources \(partial\)\. Process: Success\.$'
+    }
+
+    It 'passes no selection and records no batch without one' {
+        $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -Mutate '**/A.cs' -RunDirectory ([IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N')))
+        Should -Invoke Invoke-QuietEngineMutation -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {!$PSBoundParameters.ContainsKey('Selected')}
+        ([IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json).Batch|Should -BeNullOrEmpty
+    }
+
     It 'defaults the run directory under artifacts/engine-qualification' {
         $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace
         [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($summary.Json))|Should -BeExactly ([IO.Path]::Combine($script:workspace,'artifacts','engine-qualification'))
@@ -800,6 +915,11 @@ Describe 'Invoke-QuietEngineQualification' {
     It 'refuses <Case> before any tool or process' -ForEach @(
         @{Case='a selection without mutation';Arguments=@{Mutate=@('**/A.cs')};Code='EngineMutateRequiresMutation'}
         @{Case='an unknown measure';Arguments=@{Measure=@('Speed')};Code='*Speed*'}
+        @{Case='a batch without its count';Arguments=@{Measure=@('Mutation');Batch=1};Code='EngineBatchIncomplete: *'}
+        @{Case='a count without its batch';Arguments=@{Measure=@('Mutation');BatchCount=2};Code='EngineBatchIncomplete: *'}
+        @{Case='a batch without mutation';Arguments=@{Batch=1;BatchCount=2};Code='EngineBatchRequiresMutation'}
+        @{Case='a batch beside globs';Arguments=@{Measure=@('Mutation');Mutate=@('**/A.cs');Batch=1;BatchCount=2};Code='EngineBatchConflictsWithMutate'}
+        @{Case='a batch past the count';Arguments=@{Measure=@('Mutation');Batch=3;BatchCount=2};Code='EngineBatchOutOfRange: 3 of 2'}
     ) {
         {Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -RunDirectory ([IO.Path]::Combine($TestDrive,'never')) @Arguments}|Should -Throw -ExpectedMessage $Code
         $script:tools|Should -BeNullOrEmpty
@@ -813,5 +933,143 @@ Describe 'Invoke-QuietEngineQualification' {
         $script:tools|Should -BeNullOrEmpty
         $empty=[IO.Path]::Combine($TestDrive,'empty-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($empty)
         (Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -RunDirectory $empty).Json|Should -BeExactly ([IO.Path]::Combine($empty,'engine-qualification.json'))
+    }
+}
+
+Describe 'Merge-QuietEngineQualification' {
+    BeforeAll {
+        $script:fileA='src/Core/src/Quietly/engine/A.cs'
+        $script:fileB='src/Core/src/Quietly/engine/B.cs'
+        $script:fileC='src/Core/src/Quietly/engine/Sub/C.cs'
+        # One batch report as Invoke-QuietEngineQualification writes it; Change edits the ordered tree before it is written.
+        $script:batchReport={param([int]$Index,[string[]]$Files,[hashtable]$Counts=@{},[object[]]$Undetected=@(),[string[]]$Counted=$Files,[scriptblock]$Change)
+            $all=[ordered]@{};foreach($status in 'Killed','Survived','NoCoverage','Timeout','CompileError','RuntimeError','Ignored','Pending'){$all[$status]=[int]$Counts[$status]}
+            $total=0;foreach($value in $all.Values){$total+=$value}
+            $report=[ordered]@{
+                SchemaVersion=1;Revision='abc123';Dirty=$false;Host='win-x64';StartedUtc='2026-12-21T00:00:00Z'
+                Tools=[ordered]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'}
+                Batch=[ordered]@{Index=$Index;Count=2;Files=$Files}
+                Coverage=$null
+                Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Partial=$true;Concurrency=4;Mutation=[ordered]@{Counts=$all;Total=$total;OutOfSelection=7;Files=$Counted;Undetected=$Undetected}}
+            }
+            if($Change){& $Change $report}
+            $report
+        }
+        $script:writeBatches={param([object[]]$Reports)
+            $root=[IO.Path]::Combine($TestDrive,'batches-'+[guid]::NewGuid().ToString('N'))
+            $index=0
+            foreach($report in $Reports){$index++;$null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-engine-mutation-Windows-batch'+$index,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 12)}
+            $root
+        }
+        $script:survivor={param([string]$File,[int]$Line)[ordered]@{File=$File;Line=$Line;Column=1;Status='Survived';Mutator='String mutation';Replacement='""';Id=[string]$Line}}
+    }
+
+    BeforeEach {
+        $script:workspace=[IO.Path]::Combine($TestDrive,'merge-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($script:workspace)
+        $script:out=[IO.Path]::Combine($TestDrive,'merged-'+[guid]::NewGuid().ToString('N'))
+        Mock Read-QuietRepositoryValue -ModuleName EngineQualification {'abc123'}
+        Mock Get-QuietEngineMutationBatches -ModuleName EngineQualification {
+            [pscustomobject]@{Index=1;Count=$Count;Bytes=9;Files=[string[]]@($script:fileA,$script:fileB);Mutate=[string[]]@('**/engine/A.cs','**/engine/B.cs')}
+            [pscustomobject]@{Index=2;Count=$Count;Bytes=8;Files=[string[]]@($script:fileC);Mutate=[string[]]@('**/engine/Sub/C.cs')}
+        }
+        $script:first=& $script:batchReport 1 @($script:fileA,$script:fileB) @{Killed=5;Survived=1;CompileError=2} @((& $script:survivor $script:fileB 9))
+        $script:second=& $script:batchReport 2 @($script:fileC) @{Killed=3;NoCoverage=1;Timeout=1} @((& $script:survivor $script:fileC 4),(& $script:survivor $script:fileC 2))
+    }
+
+    It 'sums the batches of the checkout into one whole report, scored again, and writes it like a measurement' {
+        $root=& $script:writeBatches @($script:second,$script:first)
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $root -RunDirectory $script:out
+        Should -Invoke Get-QuietEngineMutationBatches -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Count -eq 2}
+        $summary.Failed|Should -BeFalse
+        $summary.Partial|Should -BeFalse
+        $summary.MutationScore|Should -Be 81.82
+        $summary.KilledPercent|Should -Be 72.73
+        $summary.Survivors|Should -Be 2
+        $summary.LinePercent|Should -BeNullOrEmpty
+        $summary.Json|Should -BeExactly ([IO.Path]::Combine($script:out,'engine-qualification.json'))
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Revision|Should -BeExactly 'abc123'
+        $json.Batch|Should -BeNullOrEmpty
+        $json.Tools.Stryker|Should -BeExactly 'dotnet-stryker 5.2.0'
+        $json.Host|Should -BeExactly 'win-x64'
+        $json.Dirty|Should -BeFalse
+        $json.Mutation.Outcome|Should -BeExactly 'Success'
+        $json.Mutation.ProcessOutcome|Should -BeExactly 'Success'
+        $json.Mutation.Concurrency|Should -Be 4
+        $json.Mutation.Mutation.Counts.Killed|Should -Be 8
+        $json.Mutation.Mutation.Counts.CompileError|Should -Be 2
+        $json.Mutation.Mutation.Total|Should -Be 13
+        $json.Mutation.Mutation.OutOfSelection|Should -Be 0
+        $json.Mutation.Mutation.Files|Should -Be @($script:fileA,$script:fileB,$script:fileC)
+        @($json.Mutation.Mutation.Undetected|ForEach-Object {$_.File+':'+$_.Line})|Should -Be @(($script:fileB+':9'),($script:fileC+':2'),($script:fileC+':4'))
+        @($json.Mutation.Batches|ForEach-Object {'{0}:{1}:{2}:{3}' -f $_.Index,$_.Outcome,$_.Sources,$_.Total})|Should -Be @('1:Success:2:8','2:Success:1:5')
+        $json.Blockers|Should -Contain 'Coverage not measured.'
+        $json.Blockers|Should -Not -Contain 'Mutation selection is partial.'
+        $markdown=[IO.File]::ReadAllText($summary.Markdown)
+        $markdown|Should -Match '(?m)^Selection: every engine source, merged from 2 batches\. Process: Success\.$'
+        $markdown|Should -Match '(?m)^\| 1 \| Success \| 2 \| 8 \| win-x64 \|$'
+    }
+
+    It 'keeps a failed batch as a failure: listed, not counted, the result partial' {
+        $script:second.Mutation.Outcome='Failed'
+        $script:second.Mutation.Mutation=$null
+        $script:second.Dirty=$true
+        $script:second.Host='linux-x64'
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first,$script:second)) -RunDirectory $script:out
+        $summary.Failed|Should -BeTrue
+        $summary.Partial|Should -BeTrue
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Mutation.ProcessOutcome|Should -BeExactly 'Failed in batch 2'
+        $json.Mutation.Mutation.Total|Should -Be 8
+        $json.Dirty|Should -BeTrue
+        $json.Host|Should -BeExactly 'win-x64, linux-x64'
+        $json.Blockers|Should -Contain 'Stryker.NET did not complete: Failed in batch 2.'
+        $markdown=[IO.File]::ReadAllText($summary.Markdown)
+        $markdown|Should -Match 'merged from 2 batches \(partial: a batch failed\)\.'
+        $markdown|Should -Match '(?m)^\| 2 \| Failed \| 1 \| n/a \| linux-x64 \|$'
+    }
+
+    It 'reads the reports named one by one, and defaults its run directory beside the measurements' {
+        $root=& $script:writeBatches @($script:first,$script:second)
+        $paths=@(Get-ChildItem -LiteralPath $root -Recurse -File|ForEach-Object {$_.FullName})
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $paths
+        [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($summary.Json))|Should -BeExactly ([IO.Path]::Combine($script:workspace,'artifacts','engine-qualification'))
+        [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($summary.Json))|Should -Match '\A\d{8}-\d{6}-merged\z'
+    }
+
+    It 'refuses <Case> before writing anything' -ForEach @(
+        @{Case='a batch of another revision';Change={param($first,$second)$second.Revision='def456'};Code='EngineMergeRevisionMismatch: *'}
+        @{Case='a report of another schema';Change={param($first,$second)$second.SchemaVersion=2};Code='EngineMergeInputMalformed: *'}
+        @{Case='a report without mutation';Change={param($first,$second)$second.Mutation=$null};Code='EngineMergeInputMalformed: *'}
+        @{Case='a report of no batch';Change={param($first,$second)$second.Batch=$null};Code='EngineMergeNotBatch: *'}
+        @{Case='a batch index written as text';Change={param($first,$second)$second.Batch.Index='2'};Code='EngineMergeNotBatch: *'}
+        @{Case='a batch count written as text';Change={param($first,$second)$second.Batch.Count='2'};Code='EngineMergeNotBatch: *'}
+        @{Case='batches of two splits';Change={param($first,$second)$second.Batch.Count=3};Code='EngineMergeBatchCountMismatch: *'}
+        @{Case='a batch numbered from zero';Change={param($first,$second)$second.Batch.Index=0};Code='EngineMergeBatchOutOfRange: *'}
+        @{Case='a batch past the count';Change={param($first,$second)$second.Batch.Index=3};Code='EngineMergeBatchOutOfRange: *'}
+        @{Case='a repeated batch';Change={param($first,$second)$second.Batch.Index=1};Code='EngineMergeBatchDuplicate: 1'}
+        @{Case='a batch of other files';Change={param($first,$second)$first.Batch.Files=@($script:fileA)};Code='EngineMergeBatchFilesMismatch: 1'}
+        @{Case='a counted file outside its batch';Change={param($first,$second)$second.Mutation.Mutation.Files=@($script:fileA)};Code="EngineMergeFileOutsideBatch: src/Core/src/Quietly/engine/A.cs"}
+        @{Case='a file counted twice';Change={param($first,$second)$first.Mutation.Mutation.Files=@($script:fileA,$script:fileA)};Code="EngineMergeFileOverlap: src/Core/src/Quietly/engine/A.cs"}
+    ) {
+        & $Change $script:first $script:second
+        $root=& $script:writeBatches @($script:first,$script:second)
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $root -RunDirectory $script:out}|Should -Throw -ExpectedMessage $Code
+        [IO.Directory]::Exists($script:out)|Should -BeFalse
+    }
+
+    It 'refuses a missing batch' {
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first)) -RunDirectory $script:out}|Should -Throw -ExpectedMessage 'EngineMergeBatchMissing: 2 of 2'
+        [IO.Directory]::Exists($script:out)|Should -BeFalse
+    }
+
+    It 'fails with <Code> for <Case>' -ForEach @(
+        @{Case='a path that does not exist';Make={[IO.Path]::Combine($TestDrive,'absent')};Code='EngineMergeInputMissing: *absent'}
+        @{Case='a directory without reports';Make={$directory=[IO.Path]::Combine($TestDrive,'empty-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($directory);$directory};Code='EngineMergeInputMissing: no engine-qualification.json'}
+        @{Case='a report that is not JSON';Make={New-QuietTestFile ([IO.Path]::Combine($TestDrive,'bad-'+[guid]::NewGuid().ToString('N'),'engine-qualification.json')) '{"Batch":'};Code='EngineMergeInputMalformed: *'}
+    ) {
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $Make) -RunDirectory $script:out}|Should -Throw -ExpectedMessage $Code
+        [IO.Directory]::Exists($script:out)|Should -BeFalse
     }
 }

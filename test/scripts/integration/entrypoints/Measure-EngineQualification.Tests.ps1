@@ -31,6 +31,8 @@ Describe 'Measure-EngineQualification entry point' {
     It 'refuses <Case> before any tool, process or write' -ForEach @(
         @{Case='a selection without mutation';Arguments=@('-Mutate','**/A.cs');Pattern='EngineMutateRequiresMutation'}
         @{Case='an unknown measure in a comma list';Arguments=@('-Measure','Coverage,Speed');Pattern='Speed'}
+        @{Case='a batch without its count';Arguments=@('-Measure','Mutation','-Batch','1');Pattern='EngineBatchIncomplete'}
+        @{Case='a merge beside a measurement option';Arguments=@('-Merge','batches','-Measure','Mutation','-Offline');Pattern='EngineMergeConflictsWithMeasure: Measure, ToolsDirectory, Offline'}
     ) {
         $before=& $script:snapshot $script:workspace
         $result=& $script:run (@('-WorkspaceRoot',$script:workspace,'-RunDirectory',$script:out,'-ToolsDirectory',$script:tools)+$Arguments)
@@ -45,6 +47,36 @@ Describe 'Measure-EngineQualification entry point' {
         $result.Text|Should -Match 'ProfilerOfflineCacheMiss'
         @(Get-ChildItem -LiteralPath $script:out -Force).Count|Should -Be 0
         [IO.File]::Exists([IO.Path]::Combine($script:tools,'coverlet.console','coverlet.console.10.1.1.nupkg'))|Should -BeFalse
+    }
+
+    It 'merges the batch reports of the checkout into one report, and appends it to the summary file' {
+        $git={param([string[]]$Arguments)$output=& git -C $script:workspace -c user.name=fixture -c user.email=fixture@example.invalid -c core.autocrlf=false @Arguments 2>&1;if($LASTEXITCODE){throw ($output -join "`n")};$output}
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','A.cs')) ('x'*20)
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','Sub','B.cs')) ('x'*10)
+        $null=& $git @('init','-q')
+        $null=& $git @('add','-A')
+        $null=& $git @('commit','-q','-m','fixture')
+        $revision=[string](& $git @('rev-parse','HEAD'))
+        $batches=[IO.Path]::Combine($TestDrive,'batches-'+[guid]::NewGuid().ToString('N'))
+        $index=0
+        foreach($file in 'src/Core/src/Quietly/engine/A.cs','src/Core/src/Quietly/engine/Sub/B.cs'){
+            $index++
+            $report=[ordered]@{SchemaVersion=1;Revision=$revision;Dirty=$false;Host='win-x64';Tools=[ordered]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'}
+                Batch=[ordered]@{Index=$index;Count=2;Files=@($file)};Coverage=$null
+                Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Concurrency=4;Mutation=[ordered]@{Counts=[ordered]@{Killed=2;Survived=0;NoCoverage=0;Timeout=0;CompileError=0;RuntimeError=0;Ignored=0;Pending=0};Total=2;Files=@($file);Undetected=@()}}}
+            $null=New-QuietTestFile ([IO.Path]::Combine($batches,'batch'+$index,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 10)
+        }
+        $summary=[IO.Path]::Combine($TestDrive,'summary-'+[guid]::NewGuid().ToString('N')+'.md')
+        $null=New-QuietTestFile $summary "previous`n"
+        $result=& $script:run @('-WorkspaceRoot',$script:workspace,'-Merge',$batches,'-RunDirectory',$script:out,'-SummaryPath',$summary)
+        $result.ExitCode|Should -Be 0 -Because $result.Text
+        $json=[IO.File]::ReadAllText([IO.Path]::Combine($script:out,'engine-qualification.json'))|ConvertFrom-Json
+        $json.Mutation.Mutation.Total|Should -Be 4
+        $json.Mutation.Mutation.StrykerScore|Should -Be 100
+        $text=[IO.File]::ReadAllText($summary)
+        $text|Should -Match '\Aprevious\n# Engine coverage and mutation\n'
+        $text|Should -Match 'Selection: every engine source, merged from 2 batches\. Process: Success\.'
+        [IO.Directory]::Exists($script:tools)|Should -BeFalse -Because 'a merge downloads no tool'
     }
 
     It 'refuses a run directory that already holds a file' {

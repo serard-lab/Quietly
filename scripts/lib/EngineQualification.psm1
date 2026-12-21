@@ -311,17 +311,21 @@ function ConvertFrom-QuietStrykerReport {
     KilledPercent counts only kills over every valid mutant, timeouts and runtime errors included, because the
     qualification blocks on them. Compile errors and ignored mutants are counted apart, never as kills.
     A mutant that the mutate filter removed is outside the selection and counted only as OutOfSelection. Stryker
-    reports compile errors in every file, selected or not: with -Partial, a file counts only when Stryker selected at
-    least one of its mutants that compiled, so a selected file whose every mutant failed to compile is not counted.
+    reports compile errors in every file, selected or not. -Selected names the selected files exactly, so their
+    compile errors count and those of every other file do not. Without it, -Partial counts a file only when Stryker
+    selected at least one of its mutants that compiled, so a selected file whose every mutant failed to compile is
+    not counted.
     .PARAMETER Path
     mutation-report.json.
     .PARAMETER SourceRoot
     Scratch root whose prefix is removed from file paths so that they read as workspace paths.
     .PARAMETER Partial
     The run had a mutate filter.
+    .PARAMETER Selected
+    Workspace paths of the selected files, when the selection is known file by file (a batch).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$SourceRoot,[switch]$Partial)
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$SourceRoot,[switch]$Partial,[AllowEmptyCollection()][string[]]$Selected)
     try{$report=[IO.File]::ReadAllText($Path)|ConvertFrom-Json -AsHashtable -Depth 64}catch{throw ('StrykerReportMalformed: '+$_.Exception.Message)}
     if($report -isnot [hashtable] -or $report['files'] -isnot [hashtable]){throw 'StrykerReportMalformed: files'}
     $known=@('Killed','Survived','NoCoverage','Timeout','CompileError','RuntimeError','Ignored','Pending')
@@ -329,6 +333,9 @@ function ConvertFrom-QuietStrykerReport {
     $outOfSelection=0
     $selectedFiles=[Collections.Generic.List[string]]::new()
     $undetected=[Collections.Generic.List[object]]::new()
+    # Built outside an if: its output would enumerate the set, to nothing when empty and to a string for one file.
+    $chosen=$null
+    if($PSBoundParameters.ContainsKey('Selected')){$chosen=[Collections.Generic.HashSet[string]]::new([string[]]@($Selected),[StringComparer]::Ordinal)}
     $root=[IO.Path]::GetFullPath($SourceRoot)
     $projectRoot=if($report['projectRoot'] -is [string]){$report['projectRoot']}else{$root}
     foreach($name in @($report['files'].Keys|Sort-Object)){
@@ -341,10 +348,12 @@ function ConvertFrom-QuietStrykerReport {
         $filtered=@($mutants|Where-Object {$_['status'] -ceq 'Ignored' -and [string]$_['statusReason'] -ceq 'Removed by mutate filter'})
         $outOfSelection+=$filtered.Count
         $kept=@($mutants|Where-Object {!($_['status'] -ceq 'Ignored' -and [string]$_['statusReason'] -ceq 'Removed by mutate filter')})
-        if($Partial -and !@($kept|Where-Object {$_['status'] -cne 'CompileError'}).Count){$outOfSelection+=$kept.Count;continue}
-        if(!$kept.Count){continue}
         $full=if([IO.Path]::IsPathRooted($name)){$name}else{[IO.Path]::Combine($projectRoot,$name)}
         $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($full)).Replace('\','/')
+        # An empty set is false in PowerShell: an empty selection still selects, nothing.
+        if($null -ne $chosen){if(!$chosen.Contains($relative)){$outOfSelection+=$kept.Count;continue}}
+        elseif($Partial -and !@($kept|Where-Object {$_['status'] -cne 'CompileError'}).Count){$outOfSelection+=$kept.Count;continue}
+        if(!$kept.Count){continue}
         $selectedFiles.Add($relative)
         foreach($mutant in $kept){
             $status=[string]$mutant['status']
@@ -355,18 +364,25 @@ function ConvertFrom-QuietStrykerReport {
             }
         }
     }
-    $detected=$counts['Killed']+$counts['Timeout']
-    $scored=$detected+$counts['Survived']+$counts['NoCoverage']
-    $valid=$scored+$counts['RuntimeError']
-    $total=0;foreach($value in $counts.Values){$total+=$value}
+    ConvertTo-QuietMutationTally -Counts $counts -OutOfSelection $outOfSelection -Files $selectedFiles.ToArray() -Undetected $undetected.ToArray()
+}
+
+function ConvertTo-QuietMutationTally {
+    # Scores one count per status the same way for a Stryker report and for the merge of several batches.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Collections.Specialized.OrderedDictionary]$Counts,[int]$OutOfSelection,[AllowEmptyCollection()][string[]]$Files=@(),[AllowEmptyCollection()][object[]]$Undetected=@())
+    $detected=$Counts['Killed']+$Counts['Timeout']
+    $scored=$detected+$Counts['Survived']+$Counts['NoCoverage']
+    $valid=$scored+$Counts['RuntimeError']
+    $total=0;foreach($value in $Counts.Values){$total+=$value}
     [pscustomobject]@{
-        Counts=[pscustomobject]$counts
+        Counts=[pscustomobject]$Counts
         Total=$total
-        OutOfSelection=$outOfSelection
-        Files=$selectedFiles.ToArray()
+        OutOfSelection=$OutOfSelection
+        Files=@($Files)
         StrykerScore=if($scored){[math]::Round(100.0*$detected/$scored,2)}else{$null}
-        KilledPercent=if($valid){[math]::Round(100.0*$counts['Killed']/$valid,2)}else{$null}
-        Undetected=@($undetected|Sort-Object File,Line,Column)
+        KilledPercent=if($valid){[math]::Round(100.0*$Counts['Killed']/$valid,2)}else{$null}
+        Undetected=@($Undetected|Sort-Object File,Line,Column)
     }
 }
 
@@ -386,9 +402,11 @@ function Invoke-QuietEngineMutation {
     Stryker workers.
     .PARAMETER TimeoutSeconds
     Deadline of the whole campaign.
+    .PARAMETER Selected
+    Workspace paths of the files the globs select, when known file by file: the report then counts exactly them.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Stryker,[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Stryker,[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[AllowEmptyCollection()][string[]]$Selected)
     $directory=[IO.Path]::Combine($RunDirectory,'mutation')
     $sourceRoot=[IO.Path]::Combine($directory,'src')
     $files=Copy-QuietEngineMutationSources -WorkspaceRoot $WorkspaceRoot -Destination $sourceRoot
@@ -408,6 +426,8 @@ function Invoke-QuietEngineMutation {
         }
     }
     $report=@(Get-ChildItem -LiteralPath $output -Filter 'mutation-report.json' -Recurse -File -ErrorAction SilentlyContinue|Sort-Object LastWriteTimeUtc)
+    $reading=@{SourceRoot=$sourceRoot;Partial=[bool]$Mutate.Count}
+    if($PSBoundParameters.ContainsKey('Selected')){$reading.Selected=@($Selected)}
     [pscustomobject]@{
         Outcome=if($execution.Outcome -ceq 'Success' -and $report.Count){'Success'}else{'Failed'}
         ExitCode=$execution.ExitCode
@@ -416,9 +436,178 @@ function Invoke-QuietEngineMutation {
         Partial=[bool]$Mutate.Count
         Concurrency=$Concurrency
         SourceFiles=@($files)
-        Mutation=if($report.Count){ConvertFrom-QuietStrykerReport -Path $report[-1].FullName -SourceRoot $sourceRoot -Partial:([bool]$Mutate.Count)}else{$null}
+        Mutation=if($report.Count){ConvertFrom-QuietStrykerReport -Path $report[-1].FullName @reading}else{$null}
         Report=if($report.Count){$report[-1].FullName}else{$null}
         Tail=@($state.Tail)
+    }
+}
+
+function Get-QuietEngineMutationBatches {
+    <#
+    .SYNOPSIS
+    Splits the engine sources Git lists into batches of similar size, to spread one mutation campaign over several jobs.
+    .DESCRIPTION
+    Every caller of one revision gets the same batches: the files go, largest first and then in ordinal path order,
+    to the batch with the fewest bytes so far, then the fewest files, then the lowest index. No batch is left empty,
+    where no glob would mean the whole engine. Each batch names its files and the Stryker mutate globs that select
+    exactly them, anchored at the engine folder. Sizes are those of the checkout, the same on every host because
+    .gitattributes checks text out with LF.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER Count
+    Number of batches; at most the number of engine sources.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][ValidateRange(1,64)][int]$Count)
+    $root=[IO.Path]::GetFullPath($WorkspaceRoot)
+    $engine='src/Core/src/Quietly/engine'
+    $files=[Collections.Generic.List[object]]::new()
+    foreach($file in @(Get-QuietSourceFiles -Root $root -Directory @($engine) -Listed (Get-QuietListedSourcePaths $root))){if($file.Path -cmatch '\.cs\z'){$files.Add($file)}}
+    if($files.Count -lt $Count){throw ('EngineMutationBatchesExceedSources: '+$Count+' batches for '+$files.Count+' sources')}
+    $files.Sort([Comparison[object]]{param($left,$right)$order=([long]$right.Bytes).CompareTo([long]$left.Bytes);if($order){$order}else{[string]::CompareOrdinal($left.Path,$right.Path)}})
+    $bins=@(for($index=1;$index -le $Count;$index++){[pscustomobject]@{Index=$index;Bytes=[long]0;Files=[Collections.Generic.List[string]]::new()}})
+    foreach($file in $files){
+        $target=$bins[0]
+        foreach($bin in $bins){if($bin.Bytes -lt $target.Bytes -or ($bin.Bytes -eq $target.Bytes -and $bin.Files.Count -lt $target.Files.Count)){$target=$bin}}
+        $target.Bytes+=[long]$file.Bytes
+        $target.Files.Add($file.Path)
+    }
+    foreach($bin in $bins){
+        $paths=$bin.Files.ToArray();[Array]::Sort($paths,[StringComparer]::Ordinal)
+        [pscustomobject]@{Index=$bin.Index;Count=$Count;Bytes=$bin.Bytes;Files=[string[]]$paths;Mutate=[string[]]@($paths|ForEach-Object {'**/engine/'+$_.Substring($engine.Length+1)})}
+    }
+}
+
+function Merge-QuietEngineQualification {
+    <#
+    .SYNOPSIS
+    Merges the engine-qualification.json of every batch of one mutation campaign into one report of the whole engine.
+    .DESCRIPTION
+    Refuses a report of another revision, a missing or repeated batch, a batch whose files differ from the batches of
+    this checkout, and a file counted by two batches. A failed batch stays a failure: its mutants are not counted,
+    the merged mutation is partial and failed. Writes engine-qualification.json and report.md like a measurement.
+    .PARAMETER WorkspaceRoot
+    Checkout of the measured revision.
+    .PARAMETER Path
+    engine-qualification.json of each batch, or directories searched for it.
+    .PARAMETER RunDirectory
+    New output directory; defaults to artifacts/engine-qualification/<UTC stamp>-merged.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string[]]$Path,[string]$RunDirectory)
+    $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
+    $started=[DateTime]::UtcNow
+    # A report is read as written: strict mode refuses a missing member, so every member is read through this.
+    $field={param($Object,[string]$Name)if($null -ne $Object -and $Object.PSObject.Properties[$Name]){$Object.$Name}}
+    $inputs=[Collections.Generic.List[object]]::new()
+    foreach($entry in $Path){
+        $full=[IO.Path]::GetFullPath($entry)
+        $found=if([IO.Directory]::Exists($full)){@(Get-ChildItem -LiteralPath $full -Filter 'engine-qualification.json' -Recurse -File|ForEach-Object {$_.FullName}|Sort-Object)}elseif([IO.File]::Exists($full)){@($full)}else{throw ('EngineMergeInputMissing: '+$entry)}
+        foreach($file in $found){
+            try{$document=[IO.File]::ReadAllText($file)|ConvertFrom-Json -Depth 64}catch{throw ('EngineMergeInputMalformed: '+$file)}
+            $batch=& $field $document 'Batch'
+            if((& $field $document 'SchemaVersion') -ne 1 -or $null -eq (& $field $document 'Mutation')){throw ('EngineMergeInputMalformed: '+$file)}
+            if($null -eq $batch -or (& $field $batch 'Index') -isnot [long] -or (& $field $batch 'Count') -isnot [long]){throw ('EngineMergeNotBatch: '+$file)}
+            $inputs.Add([pscustomobject]@{Path=$file;Document=$document;Index=[int]$batch.Index;Count=[int]$batch.Count;Files=[string[]]@(& $field $batch 'Files')})
+        }
+    }
+    if(!$inputs.Count){throw 'EngineMergeInputMissing: no engine-qualification.json'}
+    $revision=Read-QuietRepositoryValue $WorkspaceRoot @('rev-parse','--verify','HEAD')
+    foreach($item in $inputs){if([string](& $field $item.Document 'Revision') -cne $revision){throw ('EngineMergeRevisionMismatch: '+$item.Path)}}
+    $count=$inputs[0].Count
+    foreach($item in $inputs){if($item.Count -ne $count){throw ('EngineMergeBatchCountMismatch: '+$item.Path)}}
+    $byIndex=@{}
+    foreach($item in $inputs){
+        if($item.Index -lt 1 -or $item.Index -gt $count){throw ('EngineMergeBatchOutOfRange: '+$item.Path)}
+        if($byIndex.ContainsKey($item.Index)){throw ('EngineMergeBatchDuplicate: '+$item.Index)}
+        $byIndex[$item.Index]=$item
+    }
+    $expected=@(Get-QuietEngineMutationBatches -WorkspaceRoot $WorkspaceRoot -Count $count)
+    foreach($batch in $expected){
+        if(!$byIndex.ContainsKey($batch.Index)){throw ('EngineMergeBatchMissing: '+$batch.Index+' of '+$count)}
+        if(($byIndex[$batch.Index].Files -join "`n") -cne ($batch.Files -join "`n")){throw ('EngineMergeBatchFilesMismatch: '+$batch.Index)}
+    }
+    $known=@('Killed','Survived','NoCoverage','Timeout','CompileError','RuntimeError','Ignored','Pending')
+    $counts=[ordered]@{};foreach($status in $known){$counts[$status]=0}
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $undetected=[Collections.Generic.List[object]]::new()
+    $failed=[Collections.Generic.List[int]]::new()
+    $rows=[Collections.Generic.List[object]]::new()
+    foreach($batch in $expected){
+        $item=$byIndex[$batch.Index]
+        $mutation=$item.Document.Mutation
+        $tally=& $field $mutation 'Mutation'
+        $outcome=[string](& $field $mutation 'Outcome')
+        $rows.Add([pscustomobject]@{Index=$batch.Index;Outcome=$outcome;Sources=$batch.Files.Count;Total=& $field $tally 'Total';Host=[string](& $field $item.Document 'Host')})
+        if($outcome -cne 'Success' -or $null -eq $tally){$failed.Add($batch.Index);continue}
+        $allowed=[Collections.Generic.HashSet[string]]::new([string[]]$batch.Files,[StringComparer]::Ordinal)
+        foreach($status in $known){$counts[$status]+=[int](& $field $tally.Counts $status)}
+        foreach($file in @(& $field $tally 'Files')){
+            if(!$allowed.Contains($file)){throw ('EngineMergeFileOutsideBatch: '+$file)}
+            if(!$seen.Add($file)){throw ('EngineMergeFileOverlap: '+$file)}
+        }
+        foreach($mutant in @(& $field $tally 'Undetected')){$undetected.Add($mutant)}
+    }
+    $files=[string[]]@($seen);[Array]::Sort($files,[StringComparer]::Ordinal)
+    $first=$byIndex[1].Document
+    $result=[ordered]@{
+        SchemaVersion=1
+        Revision=$revision
+        Dirty=[bool]@($inputs|Where-Object {& $field $_.Document 'Dirty'}).Count
+        Host=(@($rows|ForEach-Object {$_.Host}|Select-Object -Unique) -join ', ')
+        StartedUtc=$started.ToString('o')
+        Tools=[ordered]@{Coverlet=$null;Stryker=& $field (& $field $first 'Tools') 'Stryker'}
+        Batch=$null
+        Coverage=$null
+        Mutation=[pscustomobject]@{
+            Outcome=if($failed.Count){'Failed'}else{'Success'}
+            ExitCode=$null
+            ProcessOutcome=if($failed.Count){'Failed in batch '+($failed -join ', ')}else{'Success'}
+            Mutate=@()
+            Partial=[bool]$failed.Count
+            Concurrency=& $field $first.Mutation 'Concurrency'
+            SourceFiles=@()
+            Mutation=ConvertTo-QuietMutationTally -Counts $counts -OutOfSelection 0 -Files $files -Undetected $undetected.ToArray()
+            Report=$null
+            Tail=@()
+            Batches=$rows.ToArray()
+        }
+        Blockers=@()
+        RunDirectory=Initialize-QuietEngineRunDirectory -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Started $started -Suffix '-merged'
+    }
+    Complete-QuietEngineQualification -Result $result
+}
+
+function Initialize-QuietEngineRunDirectory {
+    # Creates the new, empty output directory of one measurement; refuses one that already holds files.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[string]$RunDirectory,[Parameter(Mandatory)][DateTime]$Started,[string]$Suffix='')
+    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine($WorkspaceRoot,'artifacts','engine-qualification',$Started.ToString('yyyyMMdd-HHmmss')+$Suffix)}
+    $RunDirectory=[IO.Path]::GetFullPath($RunDirectory)
+    if([IO.Directory]::Exists($RunDirectory) -and @([IO.Directory]::EnumerateFileSystemEntries($RunDirectory)).Count){throw ('EngineRunDirectoryNotEmpty: '+$RunDirectory)}
+    [void][IO.Directory]::CreateDirectory($RunDirectory)
+    $RunDirectory
+}
+
+function Complete-QuietEngineQualification {
+    # Lists the blockers of one result, writes its JSON and Markdown into its run directory and returns its summary.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Collections.IDictionary]$Result)
+    $Result.Blockers=Get-QuietEngineQualificationBlockers -Result ([pscustomobject]$Result)
+    $json=[IO.Path]::Combine($Result.RunDirectory,'engine-qualification.json')
+    $markdown=[IO.Path]::Combine($Result.RunDirectory,'report.md')
+    Write-WorkspaceJson $json $Result
+    Write-RunTextFile -Path $markdown -Text (Format-QuietEngineQualificationMarkdown -Result ([pscustomobject]$Result))
+    [pscustomobject]@{
+        LinePercent=$Result.Coverage?.Coverage?.LinePercent
+        BranchPercent=$Result.Coverage?.Coverage?.BranchPercent
+        MutationScore=$Result.Mutation?.Mutation?.StrykerScore
+        KilledPercent=$Result.Mutation?.Mutation?.KilledPercent
+        Survivors=if($Result.Mutation -and $Result.Mutation.Mutation){$Result.Mutation.Mutation.Counts.Survived+$Result.Mutation.Mutation.Counts.NoCoverage}else{$null}
+        Partial=[bool]($Result.Mutation -and $Result.Mutation.Partial)
+        Failed=[bool](($Result.Coverage -and $Result.Coverage.Outcome -cne 'Success') -or ($Result.Mutation -and $Result.Mutation.Outcome -cne 'Success'))
+        Json=$json
+        Markdown=$markdown
     }
 }
 
@@ -471,8 +660,21 @@ function Format-QuietEngineQualificationMarkdown {
     if($mutation){
         $lines.Add('## Mutation ('+$Result.Tools.Stryker+', VSTest runner)')
         $lines.Add('')
-        $lines.Add('Selection: '+$(if($mutation.Partial){'`'+(@($mutation.Mutate) -join '`, `')+'` (partial)'}else{'every engine source'})+'. Process: '+$mutation.ProcessOutcome+'.')
+        # A batch, or a merge of batches, names its selection by count: the globs of a batch list every file.
+        $batch=if($Result.PSObject.Properties['Batch']){$Result.Batch}
+        $batches=@(if($mutation.PSObject.Properties['Batches']){$mutation.Batches})
+        $selection=if($batch){'batch {0} of {1}, {2} engine sources (partial)' -f $batch.Index,$batch.Count,@($batch.Files).Count}
+            elseif($batches.Count){'every engine source, merged from {0} batches{1}' -f $batches.Count,$(if($mutation.Partial){' (partial: a batch failed)'}else{''})}
+            elseif($mutation.Partial){'`'+(@($mutation.Mutate) -join '`, `')+'` (partial)'}
+            else{'every engine source'}
+        $lines.Add('Selection: '+$selection+'. Process: '+$mutation.ProcessOutcome+'.')
         $lines.Add('')
+        if($batches.Count){
+            $lines.Add('| Batch | Outcome | Sources | Mutants | Host |')
+            $lines.Add('| ---: | --- | ---: | ---: | --- |')
+            foreach($row in $batches){$lines.Add(('| {0} | {1} | {2} | {3} | {4} |' -f $row.Index,$row.Outcome,$row.Sources,$(if($null -eq $row.Total){'n/a'}else{$row.Total}),$row.Host))}
+            $lines.Add('')
+        }
         if($mutation.Mutation){
             $m=$mutation.Mutation
             $lines.Add(('Files in the selection: {0}. Mutants outside it, not counted: {1}.' -f @($m.Files).Count,$m.OutOfSelection))
@@ -552,16 +754,26 @@ function Invoke-QuietEngineQualification {
     Requires the pinned tools in the cache.
     .PARAMETER TimeoutSeconds
     Deadline of each coverage mode and of the mutation campaign.
+    .PARAMETER Batch
+    Mutates only this batch (from 1) of Get-QuietEngineMutationBatches; requires BatchCount and Mutation, not Mutate.
+    .PARAMETER BatchCount
+    Number of batches the campaign is split into.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation')][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation')][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
     if($Mutate.Count -and $Measure -cnotcontains 'Mutation'){throw 'EngineMutateRequiresMutation'}
+    $selection=$null
+    if($PSBoundParameters.ContainsKey('Batch') -or $PSBoundParameters.ContainsKey('BatchCount')){
+        if(!$PSBoundParameters.ContainsKey('Batch') -or !$PSBoundParameters.ContainsKey('BatchCount')){throw 'EngineBatchIncomplete: name both -Batch and -BatchCount'}
+        if($Measure -cnotcontains 'Mutation'){throw 'EngineBatchRequiresMutation'}
+        if($Mutate.Count){throw 'EngineBatchConflictsWithMutate'}
+        if($Batch -gt $BatchCount){throw ('EngineBatchOutOfRange: '+$Batch+' of '+$BatchCount)}
+        $selection=@(Get-QuietEngineMutationBatches -WorkspaceRoot $WorkspaceRoot -Count $BatchCount)[$Batch-1]
+        $Mutate=$selection.Mutate
+    }
     $started=[DateTime]::UtcNow
-    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine($WorkspaceRoot,'artifacts','engine-qualification',$started.ToString('yyyyMMdd-HHmmss'))}
-    $RunDirectory=[IO.Path]::GetFullPath($RunDirectory)
-    if([IO.Directory]::Exists($RunDirectory) -and @([IO.Directory]::EnumerateFileSystemEntries($RunDirectory)).Count){throw ('EngineRunDirectoryNotEmpty: '+$RunDirectory)}
-    [void][IO.Directory]::CreateDirectory($RunDirectory)
+    $RunDirectory=Initialize-QuietEngineRunDirectory -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Started $started
     if([string]::IsNullOrWhiteSpace($ToolsDirectory)){$ToolsDirectory=[IO.Path]::Combine($WorkspaceRoot,'.cache','engine-tools')}
     $tools=@()
     if($Measure -ccontains 'Coverage'){$tools+='coverlet'}
@@ -575,29 +787,19 @@ function Invoke-QuietEngineQualification {
         Host=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
         StartedUtc=$started.ToString('o')
         Tools=[ordered]@{Coverlet=$(if($tools -ccontains 'coverlet'){'coverlet.console 10.1.1'}else{$null});Stryker=$(if($tools -ccontains 'stryker'){'dotnet-stryker 5.2.0'}else{$null})}
+        Batch=if($selection){[pscustomobject]@{Index=$selection.Index;Count=$selection.Count;Files=$selection.Files}}else{$null}
         Coverage=$null
         Mutation=$null
         Blockers=@()
         RunDirectory=$RunDirectory
     }
     if($Measure -ccontains 'Coverage'){$result.Coverage=Invoke-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Coverlet $cache.Paths['coverlet.console'] -TimeoutSeconds ([math]::Min($TimeoutSeconds,3600))}
-    if($Measure -ccontains 'Mutation'){$result.Mutation=Invoke-QuietEngineMutation -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Stryker $cache.Paths['dotnet-stryker'] -Mutate $Mutate -Concurrency $Concurrency -TimeoutSeconds $TimeoutSeconds}
-    $result.Blockers=Get-QuietEngineQualificationBlockers -Result ([pscustomobject]$result)
-    $json=[IO.Path]::Combine($RunDirectory,'engine-qualification.json')
-    $markdown=[IO.Path]::Combine($RunDirectory,'report.md')
-    Write-WorkspaceJson $json $result
-    Write-RunTextFile -Path $markdown -Text (Format-QuietEngineQualificationMarkdown -Result ([pscustomobject]$result))
-    [pscustomobject]@{
-        LinePercent=$result.Coverage?.Coverage?.LinePercent
-        BranchPercent=$result.Coverage?.Coverage?.BranchPercent
-        MutationScore=$result.Mutation?.Mutation?.StrykerScore
-        KilledPercent=$result.Mutation?.Mutation?.KilledPercent
-        Survivors=if($result.Mutation -and $result.Mutation.Mutation){$result.Mutation.Mutation.Counts.Survived+$result.Mutation.Mutation.Counts.NoCoverage}else{$null}
-        Partial=[bool]($result.Mutation -and $result.Mutation.Partial)
-        Failed=[bool](($result.Coverage -and $result.Coverage.Outcome -cne 'Success') -or ($result.Mutation -and $result.Mutation.Outcome -cne 'Success'))
-        Json=$json
-        Markdown=$markdown
+    if($Measure -ccontains 'Mutation'){
+        $mutation=@{WorkspaceRoot=$WorkspaceRoot;RunDirectory=$RunDirectory;Stryker=$cache.Paths['dotnet-stryker'];Mutate=$Mutate;Concurrency=$Concurrency;TimeoutSeconds=$TimeoutSeconds}
+        if($selection){$mutation.Selected=$selection.Files}
+        $result.Mutation=Invoke-QuietEngineMutation @mutation
     }
+    Complete-QuietEngineQualification -Result $result
 }
 
-Export-ModuleMember -Function Get-QuietEngineCaseModes, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoberturaReport, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
+Export-ModuleMember -Function Get-QuietEngineCaseModes, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoberturaReport, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification

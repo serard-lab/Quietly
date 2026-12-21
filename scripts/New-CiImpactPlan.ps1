@@ -137,6 +137,7 @@ if($plan.RenewImageCaches -and !$imageSuites.Count){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
     $imageSuites=@((Read-QuietCiCompanions $sourceTree).Companions.Keys | Sort-Object -Unique)
 }
+$engineCoverage=[bool]($plan.RunProducts -and 'Core' -cin @($plan.FullSuites))
 $outputs=@{
     image_suites=(ConvertTo-Json -InputObject $imageSuites -Compress)
     renew_image_caches=$plan.RenewImageCaches.ToString().ToLowerInvariant()
@@ -144,6 +145,10 @@ $outputs=@{
     smoke_suites=(ConvertTo-Json -InputObject @($plan.SmokeSuites) -Compress)
     run_smokes=($plan.SmokeSuites.Count -gt 0).ToString().ToLowerInvariant()
     run_readytorun=$plan.RunReadyToRun.ToString().ToLowerInvariant()
+    # The C# engine is measured with Core: its coverage on every run that qualifies Core, its mutation campaign, about
+    # three hours of runner time, only on develop and manual runs. Neither blocks the required check yet.
+    run_engine_coverage=$engineCoverage.ToString().ToLowerInvariant()
+    run_engine_mutation=($engineCoverage -and $processEvent -cne 'pull_request').ToString().ToLowerInvariant()
     companion_checks=(@{include=$plan.CompanionChecks}|ConvertTo-Json -Depth 4 -Compress)
     run_companion_checks=($plan.CompanionChecks.Count -gt 0).ToString().ToLowerInvariant()
     mutation_parallel=$plan.MutationParallel.ToString().ToLowerInvariant()
@@ -171,7 +176,7 @@ $plan|Add-Member -NotePropertyName Draft -NotePropertyValue ([bool]$Draft)
 if($Draft){
     # A draft still gets its plan and its source checks. Every campaign waits until the pull request
     # is ready for review: the selection above stays in the report, only the outputs that start a job are turned off.
-    foreach($key in @('run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build')){$outputs[$key]='false'}
+    foreach($key in @('run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build','run_engine_coverage','run_engine_mutation')){$outputs[$key]='false'}
     $values="suite=$($plan.Suite)`nrun_products=false`nrun_tooling=false`n"
 }
 if($localPreview -or $MarkdownPath){

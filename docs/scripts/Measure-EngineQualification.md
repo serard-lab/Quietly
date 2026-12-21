@@ -16,17 +16,22 @@ pwsh -NoProfile -File scripts/Build-Workspace.ps1                               
 pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1                                       # coverage only, about one minute
 pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Mutate '**/RecallOptions.cs'   # bounded mutation, partial
 pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Coverage,Mutation -Concurrency 4         # full campaign: ask first, hours
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch 3 -BatchCount 8 -Concurrency 4   # one batch of a split campaign
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches           # one report from every batch
 ```
 
 | Options | Behavior |
 | --- | --- |
 | `Measure` | `Coverage` (default), `Mutation`, or both, as an array or a comma list. Mutation never runs unless named. |
 | `Mutate` | Stryker mutate globs, for example `**/RecallOptions.cs` or `!**/Cmdlets/**`. A bounded selection is reported as partial. Requires `Mutation`. |
+| `Batch`, `BatchCount` | Mutate only batch `Batch` (from 1) of the engine sources split into `BatchCount` batches. Both or neither; requires `Mutation`, excludes `Mutate`. The split is the same for every job of one revision: files go, largest first, to the batch with the fewest bytes so far (then the fewest files, so none is left empty), and each batch is selected by globs anchored at the engine folder (`**/engine/Cmdlets/RuntimeCommands.cs`). A batch counts exactly its files, compile errors included, and is reported as partial. |
+| `Merge` | `engine-qualification.json` files of every batch, or directories searched for them, merged into one report of the whole engine instead of measuring. It refuses a report of another revision than the checkout, a missing, repeated or out-of-range batch, a batch whose files differ from the split of the checkout, and a file counted by two batches. A failed batch is listed, its mutants are not counted, and the merged result is partial and failed. Excludes every option of a measurement. |
 | `Concurrency` | Stryker workers, 1 to 64, 2 by default. |
 | `RunDirectory` | New or empty output directory; `artifacts/engine-qualification/<UTC stamp>` by default. |
 | `ToolsDirectory` | Cache of the pinned tools; `.cache/engine-tools` by default. |
 | `Offline` | Requires the pinned archives in the cache; a miss fails with `ProfilerOfflineCacheMiss` before any process. |
-| `TimeoutSeconds` | Deadline of each coverage mode (capped at 3600) and of the whole mutation campaign, 60 to 7200, 7200 by default. A full campaign is split with `-Mutate`. |
+| `TimeoutSeconds` | Deadline of each coverage mode (capped at 3600) and of the whole mutation campaign, 60 to 7200, 7200 by default. A full campaign is split with `-Batch` or `-Mutate`. |
+| `SummaryPath` | Markdown file the report is also appended to, such as `$env:GITHUB_STEP_SUMMARY`. |
 
 The run directory receives `engine-qualification.json` (every figure, the per-file gaps, every undetected mutant, the copied source files and their SHA-256) and `report.md`, plus `coverage/<mode>/coverage.json|coverage.cobertura.xml` and `mutation/stryker/reports/mutation-report.json|html`. The script returns `LinePercent`, `BranchPercent`, `MutationScore`, `KilledPercent`, `Survivors`, `Partial`, `Failed`, `Json` and `Markdown`, and throws when a coverage mode or Stryker failed.
 
@@ -39,31 +44,34 @@ How each figure is counted:
 | Killed percent | Killed / (Killed + Timeout + Survived + NoCoverage + RuntimeError): the qualification blocks on timeouts and crashes |
 | Compile errors, ignored | counted apart, never as kills; out-of-selection mutants are not counted at all |
 
-Errors: `EngineCasesNotBuilt`, `EngineCasesSummaryMissing`, `EngineCasesSummaryMalformed`, `EngineCoverageReportMissing`, `CoberturaReportMalformed`, `EngineCaseAdapterMissing`, `StrykerReportMalformed`, `EngineMutateRequiresMutation`, `EngineRunDirectoryNotEmpty`, and the tool cache codes of [RunToolCache.psm1](lib/RunToolCache.md).
+Errors: `EngineCasesNotBuilt`, `EngineCasesSummaryMissing`, `EngineCasesSummaryMalformed`, `EngineCoverageReportMissing`, `CoberturaReportMalformed`, `EngineCaseAdapterMissing`, `StrykerReportMalformed`, `EngineMutateRequiresMutation`, `EngineBatchIncomplete`, `EngineBatchRequiresMutation`, `EngineBatchConflictsWithMutate`, `EngineBatchOutOfRange`, `EngineMutationBatchesExceedSources`, `EngineMergeConflictsWithMeasure`, `EngineMergeInputMissing`, `EngineMergeInputMalformed`, `EngineMergeNotBatch`, `EngineMergeRevisionMismatch`, `EngineMergeBatchCountMismatch`, `EngineMergeBatchOutOfRange`, `EngineMergeBatchDuplicate`, `EngineMergeBatchMissing`, `EngineMergeBatchFilesMismatch`, `EngineMergeFileOutsideBatch`, `EngineMergeFileOverlap`, `EngineRunDirectoryNotEmpty`, and the tool cache codes of [RunToolCache.psm1](lib/RunToolCache.md).
 
 ## Dependencies and side effects
 
-Imports [EngineQualification.psm1](lib/EngineQualification.md). Downloads, on a cache miss, the pinned `coverlet.console` 10.1.1 and `dotnet-stryker` 5.2.0 archives from nuget.org into the tool cache, verified by SHA-256 before extraction; nothing is installed globally. Runs `dotnet` and `git` (read-only) through `Ci.Process.psm1`. Mutation runs `dotnet build` and `dotnet test` on the scratch copy only, which restores NuGet packages; the checkout's sources and binaries are never built, instrumented or mutated. Writes only into the run directory and the tool cache. `-WhatIf` returns before any import, download, process or write.
+Imports [EngineQualification.psm1](lib/EngineQualification.md). Downloads, on a cache miss, the pinned `coverlet.console` 10.1.1 and `dotnet-stryker` 5.2.0 archives from nuget.org into the tool cache, verified by SHA-256 before extraction; nothing is installed globally. Runs `dotnet` and `git` (read-only) through `Ci.Process.psm1`. Mutation runs `dotnet build` and `dotnet test` on the scratch copy only, which restores NuGet packages; the checkout's sources and binaries are never built, instrumented or mutated. Writes only into the run directory, the tool cache and the `-SummaryPath` file. A merge reads the batch reports and runs only `git` (read-only). `-WhatIf` returns before any import, download, process or write.
 
-## Proposed CI wiring
+## CI wiring
 
-Not wired yet: a proposal to review before a workflow change.
+[companions-ci.yml](../ci/github/script-companions-ci.md) runs this script whenever its plan qualifies Core in full:
 
-1. **Coverage on every PR that touches Core**: a job of the Core group in `companions-ci.yml`, after the shared build, on `ubuntu-latest` and `windows-latest`, running `Measure-EngineQualification.ps1 -Offline` with the tool cache restored by key `serard-lab-quietcli-engine-tools-<hash of RunToolCache.psm1>`. Upload `engine-qualification.json` and `report.md` as `serard-lab-quietcli-engine-coverage-<os>`. Platform branches (`OperatingSystem.IsWindows()`) need both reports: a later step can merge the two Cobertura files before the 100 % gate.
-2. **Mutation in batches, like the script mutation**: a matrix of `-Measure Mutation -Mutate <globs>` jobs whose globs partition `src/Core/src/Quietly/engine/**/*.cs` by measured minutes (about 9,400 mutants at Standard level, about 1,000 of them compile errors). Each batch uploads its report as `serard-lab-quietcli-engine-mutation-<os>-<batch>`, and a final job merges the batches, refuses a missing one and applies the 100 % gate. Stryker's `--with-baseline` can later make a PR batch incremental.
-3. **Gate**: report the figures first, without blocking, until the survivors and the known blind spots below are resolved; then make the jobs part of `QuietCli required CI`.
+1. **Coverage, every run**: `engine-coverage` measures on `windows-2025` and `ubuntu-26.04` from the shared build, appends `report.md` to the job summary and uploads the run directory, without the instrumented runner, as `serard-lab-quietcli-engine-coverage-<os>-attempt<n>`. Platform branches (`OperatingSystem.IsWindows()`) need both reports; the script does not merge hosts yet.
+2. **Mutation, develop and manual runs only**: `engine-mutation` runs `-Batch <n> -BatchCount 8 -Concurrency 4` on eight `windows-2025` runners, each uploading `serard-lab-quietcli-engine-mutation-<os>-batch<n>` (a rerun replaces it). `engine-mutation-report` merges them with `-Merge` and uploads `serard-lab-quietcli-engine-mutation-report-attempt<n>`. A pull request can get the campaign through a manual run of its branch with `suites: Core`.
+3. **Gate**: none yet. `ci-status` does not wait for these jobs: they report the figures until the survivors and the known blind spots below are resolved; then they become part of `QuietCli required CI`.
+
+The tools are downloaded each run and verified by SHA-256: no cache entry is added to the 10 GiB of the repository.
 
 ## Critical review and verdict
 
 - Scope gap: coverage counts only what the C# runner reaches. The PowerShell Core suite drives the same assembly in-process and through the isolated engine process, so `Cmdlets/RecallCommands.cs`, `Cmdlets/WatchCommands.cs`, `EngineLifecycle.cs` and `ProcessChannels.cs` read as nearly uncovered here. Measuring them needs coverlet around the Core suite, a full companion campaign ([EngineQualification.psm1:184](../../scripts/lib/EngineQualification.psm1#L184)).
-- Platform gap: one run measures one host. `ConPtyChannel.cs` and Unix-only branches need a Windows and a Linux run merged; the script does not merge hosts yet.
+- Platform gap: one run measures one host. `ConPtyChannel.cs` and Unix-only branches need a Windows and a Linux run merged; the script does not merge hosts yet, and the CI mutation batches run on Windows only.
+- The batches are split by bytes, not by measured minutes: a batch of a few large, heavily tested files can take longer than the others. Sizes are those of the checkout, the same on every host because `.gitattributes` checks text out with LF.
 - Stryker.NET has no numeric literal mutator: it never produces mutants such as `1024L` to `1000L` that the hand-written catalogues (`Recall.Mutation.ps1`, `ConfigurationDelivery.Mutation.ps1`) do. Keep those catalogues until each of their mutants has a Stryker counterpart or a test that pins the value.
 - Stryker's safe mode turns every mutant of a method into a compile error when one mutant breaks definite assignment (CS0165): `ConfigurationYaml.ReadAsync`, `ArgumentCommands.Parse` and `ConfigurationService.ValidateAsync` in the first run. They are blind spots, reported as `CompileError`, never as kills.
-- The MTP runner of Stryker 5.2 is a preview; the adapter uses the stable VSTest runner ([EngineQualification.psm1:277](../../scripts/lib/EngineQualification.psm1#L277)).
-- In a partial run a file counts only when Stryker selected one of its mutants that compiled, because Stryker reports compile errors for every file ([EngineQualification.psm1:343](../../scripts/lib/EngineQualification.psm1#L343)). A selected file whose every mutant failed to compile is therefore left out.
-- A campaign longer than 7200 s, the limit of `Invoke-CiProcess`, must be split with `-Mutate`.
+- The MTP runner of Stryker 5.2 is a preview; the adapter uses the stable VSTest runner ([EngineQualification.psm1:293](../../scripts/lib/EngineQualification.psm1#L293)).
+- In a partial run a file counts only when Stryker selected one of its mutants that compiled, because Stryker reports compile errors for every file ([EngineQualification.psm1:355](../../scripts/lib/EngineQualification.psm1#L355)). A selected file whose every mutant failed to compile is therefore left out.
+- A campaign longer than 7200 s, the limit of `Invoke-CiProcess`, must be split with `-Batch` or `-Mutate`.
 
-Tests: `test/scripts/unit/lib/EngineQualification.Tests.ps1` covers every function with doubles, including generated round trips of the command line, generated Cobertura and Stryker reports, and malformed-input fuzzing. `test/scripts/integration/entrypoints/Measure-EngineQualification.Tests.ps1` runs the entry point in a child process: `-WhatIf` writes nothing, a selection without mutation and an unknown measure fail before any write, an empty offline cache and a used run directory fail with their codes. No test runs the real tools: that is the measurement itself.
+Tests: `test/scripts/unit/lib/EngineQualification.Tests.ps1` covers every function with doubles, including generated round trips of the command line, generated Cobertura and Stryker reports, and malformed-input fuzzing. `test/scripts/integration/entrypoints/Measure-EngineQualification.Tests.ps1` runs the entry point in a child process: `-WhatIf` writes nothing, a selection without mutation, an unknown measure, an incomplete batch and a merge beside a measurement option fail before any write, an empty offline cache and a used run directory fail with their codes, and a merge of two batch reports writes one report and appends it to the summary file. No test runs the real tools: that is the measurement itself.
 
 Verdict: a bounded, honest measurement with coded errors. It is development evidence for the measured scope, not qualification.
 
