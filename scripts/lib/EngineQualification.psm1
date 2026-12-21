@@ -99,71 +99,216 @@ function Get-QuietEngineCoverageArguments {
     ,$vector.ToArray()
 }
 
-function ConvertFrom-QuietCoberturaReport {
+function Add-QuietCoverageHits {
+    # Keeps the highest count of one line or branch arm; a key not seen yet reads as zero hits. A count that is not a
+    # whole number of zero or more fails with Code: ConvertFrom-Json reads every whole JSON number as a long.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Collections.IDictionary]$Table,[Parameter(Mandatory)]$Key,[AllowNull()]$Hits,[Parameter(Mandatory)][string]$Code)
+    if($Hits -isnot [long] -or $Hits -lt 0){throw ($Code+': hits of '+$Key)}
+    $previous=$null
+    [void]$Table.TryGetValue($Key,[ref]$previous)
+    $Table[$Key]=[math]::Max([long]$Hits,[long]$previous)
+}
+
+function ConvertTo-QuietCoverageLine {
+    # Reads a line number written as a JSON name; anything but a positive whole number fails with Code.
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$Code)
+    $number=0
+    if(![int]::TryParse($Text,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$number) -or $number -lt 1){throw ($Code+': line '+$Text)}
+    $number
+}
+
+function New-QuietCoverageFile {
+    # The points of one source file: hits by line number, and by branch arm key.
+    [CmdletBinding()]
+    param()
+    [pscustomobject]@{Lines=[Collections.Generic.SortedDictionary[int,long]]::new();Branches=[Collections.Generic.SortedDictionary[string,long]]::new([StringComparer]::Ordinal)}
+}
+
+function ConvertFrom-QuietCoverletReport {
     <#
     .SYNOPSIS
-    Reads line and branch totals, and per-file gaps, from a Cobertura report without trusting its header rates.
+    Reads every line and branch arm of a coverlet JSON report, keyed so that the reports of two hosts can be joined.
     .DESCRIPTION
-    Counts each source line once per file (the highest hit count and the best condition coverage when several methods
-    list it) and reports totals from those counts. The header's own totals are kept apart as ToolTotals. A DTD, an
-    unreadable condition coverage or a file outside every source root is rejected with a coded error.
+    Source paths become relative to the workspace, with forward slashes. A line listed by several methods keeps its
+    highest count. A branch arm is keyed by its class, method, line, IL offsets, path and ordinal: a deterministic
+    build gives every host the same keys, and a key that only one host has only adds an arm to cover. A source outside
+    the workspace, a report that is not JSON and a method without its Lines and Branches are rejected with a coded error.
     .PARAMETER Path
-    Cobertura XML file.
+    coverage.json written by coverlet.
     .PARAMETER WorkspaceRoot
-    Root that the reported file paths are made relative to.
+    Root that the source paths are made relative to.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$WorkspaceRoot)
-    $settings=[Xml.XmlReaderSettings]::new();$settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit;$settings.XmlResolver=$null
-    $document=[Xml.XmlDocument]::new();$document.XmlResolver=$null
-    $reader=[Xml.XmlReader]::Create($Path,$settings)
-    try{$document.Load($reader)}catch [Xml.XmlException]{throw ('CoberturaReportMalformed: '+$_.Exception.Message)}finally{$reader.Dispose()}
-    $coverage=$document.DocumentElement
-    if($null -eq $coverage -or $coverage.LocalName -cne 'coverage'){throw 'CoberturaReportMalformed: root'}
-    $sources=@($coverage.SelectNodes('sources/source')|ForEach-Object {$_.InnerText.Trim()}|Where-Object {$_})
+    try{$report=[IO.File]::ReadAllText($Path)|ConvertFrom-Json -AsHashtable -Depth 16}catch{throw ('CoverletReportMalformed: '+$Path)}
+    if($report -isnot [Collections.IDictionary]){throw ('CoverletReportMalformed: '+$Path)}
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
-    $files=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
-    foreach($class in $coverage.SelectNodes('packages/package/classes/class')){
-        $name=$class.GetAttribute('filename')
-        if(!$name){throw 'CoberturaReportMalformed: filename'}
-        $full=if([IO.Path]::IsPathRooted($name)){$name}elseif($sources.Count){[IO.Path]::Combine($sources[0],$name)}else{throw 'CoberturaReportMalformed: sources'}
-        $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($full)).Replace('\','/')
-        if(!$files.ContainsKey($relative)){$files[$relative]=@{Lines=[Collections.Generic.Dictionary[int,long]]::new();Branches=[Collections.Generic.Dictionary[int,int[]]]::new()}}
-        $entry=$files[$relative]
-        foreach($line in $class.SelectNodes('lines/line')){
-            # TryParse and TryGetValue always write their out argument, so the variables need no first value.
-            $number=$null;$hits=$null
-            if(![int]::TryParse($line.GetAttribute('number'),[ref]$number) -or $number -lt 1 -or ![long]::TryParse($line.GetAttribute('hits'),[ref]$hits) -or $hits -lt 0){throw 'CoberturaReportMalformed: line'}
-            # A line listed by several methods keeps its highest count; an absent line reads as zero hits.
-            $previous=$null
-            [void]$entry.Lines.TryGetValue($number,[ref]$previous)
-            $entry.Lines[$number]=[math]::Max($hits,$previous)
-            if($line.GetAttribute('branch') -ceq 'True'){
-                # Without a match both groups read as empty, a total of zero that the check below refuses.
-                $match=[regex]::Match($line.GetAttribute('condition-coverage'),'\((\d+)/(\d+)\)\z')
-                $covered=[int]$match.Groups[1].Value;$total=[int]$match.Groups[2].Value
-                if($total -lt 1 -or $covered -gt $total){throw 'CoberturaReportMalformed: condition-coverage'}
-                $known=$null
-                if(!$entry.Branches.TryGetValue($number,[ref]$known) -or $covered -gt $known[0]){$entry.Branches[$number]=[int[]]@($covered,$total)}
+    $files=[Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach($module in $report.Values){
+        if($module -isnot [Collections.IDictionary]){throw ('CoverletReportMalformed: '+$Path)}
+        foreach($source in $module.Keys){
+            $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($source)).Replace('\','/')
+            if([IO.Path]::IsPathRooted($relative) -or $relative -ceq '..' -or $relative.StartsWith('../',[StringComparison]::Ordinal)){throw ('CoverletReportOutsideWorkspace: '+$source)}
+            if(!$files.ContainsKey($relative)){$files[$relative]=New-QuietCoverageFile}
+            $entry=$files[$relative]
+            if($module[$source] -isnot [Collections.IDictionary]){throw ('CoverletReportMalformed: '+$source)}
+            foreach($class in $module[$source].Keys){
+                if($module[$source][$class] -isnot [Collections.IDictionary]){throw ('CoverletReportMalformed: '+$class)}
+                foreach($method in $module[$source][$class].Keys){
+                    $body=$module[$source][$class][$method]
+                    if($body -isnot [Collections.IDictionary] -or $body['Lines'] -isnot [Collections.IDictionary] -or $body['Branches'] -isnot [Collections.IList]){throw ('CoverletReportMalformed: '+$method)}
+                    foreach($number in $body['Lines'].Keys){Add-QuietCoverageHits -Table $entry.Lines -Key (ConvertTo-QuietCoverageLine -Text $number -Code 'CoverletReportMalformed') -Hits $body['Lines'][$number] -Code 'CoverletReportMalformed'}
+                    foreach($arm in $body['Branches']){
+                        if($arm -isnot [Collections.IDictionary]){throw ('CoverletReportMalformed: '+$method)}
+                        Add-QuietCoverageHits -Table $entry.Branches -Key (@($class,$method,$arm['Line'],$arm['Offset'],$arm['EndOffset'],$arm['Path'],$arm['Ordinal']) -join '|') -Hits $arm['Hits'] -Code 'CoverletReportMalformed'
+                    }
+                }
             }
         }
     }
-    $linesValid=0;$linesCovered=0;$branchesValid=0;$branchesCovered=0
-    $perFile=foreach($key in $files.Keys){
-        $entry=$files[$key]
-        $covered=0;foreach($hits in $entry.Lines.Values){if($hits -gt 0){$covered++}}
-        $branchTotal=0;$branchCovered=0;foreach($pair in $entry.Branches.Values){$branchCovered+=$pair[0];$branchTotal+=$pair[1]}
-        $linesValid+=$entry.Lines.Count;$linesCovered+=$covered;$branchesValid+=$branchTotal;$branchesCovered+=$branchCovered
-        [pscustomobject]@{File=$key;Lines=$entry.Lines.Count;LinesMissed=$entry.Lines.Count-$covered;Branches=$branchTotal;BranchesMissed=$branchTotal-$branchCovered}
+    ,$files
+}
+
+function Read-QuietCoveragePoints {
+    <#
+    .SYNOPSIS
+    Reads the points.json that one coverage measurement writes, as ConvertFrom-QuietCoverletReport returns them.
+    .PARAMETER Path
+    points.json of a measurement.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    try{$document=[IO.File]::ReadAllText($Path)|ConvertFrom-Json -AsHashtable -Depth 8}catch{throw ('CoveragePointsMalformed: '+$Path)}
+    if($document -isnot [Collections.IDictionary] -or $document['SchemaVersion'] -ne 1 -or $document['Files'] -isnot [Collections.IDictionary]){throw ('CoveragePointsMalformed: '+$Path)}
+    $files=[Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach($name in $document['Files'].Keys){
+        $source=$document['Files'][$name]
+        if($source -isnot [Collections.IDictionary] -or $source['Lines'] -isnot [Collections.IDictionary] -or $source['Branches'] -isnot [Collections.IDictionary]){throw ('CoveragePointsMalformed: '+$name)}
+        $entry=New-QuietCoverageFile
+        foreach($number in $source['Lines'].Keys){Add-QuietCoverageHits -Table $entry.Lines -Key (ConvertTo-QuietCoverageLine -Text $number -Code 'CoveragePointsMalformed') -Hits $source['Lines'][$number] -Code 'CoveragePointsMalformed'}
+        foreach($key in $source['Branches'].Keys){Add-QuietCoverageHits -Table $entry.Branches -Key $key -Hits $source['Branches'][$key] -Code 'CoveragePointsMalformed'}
+        $files[$name]=$entry
     }
-    $toolTotals=[ordered]@{}
-    foreach($name in 'lines-covered','lines-valid','branches-covered','branches-valid'){$value=$null;if([long]::TryParse($coverage.GetAttribute($name),[ref]$value)){$toolTotals[$name]=$value}}
+    ,$files
+}
+
+function Merge-QuietCoveragePoints {
+    <#
+    .SYNOPSIS
+    Joins the points of several hosts: a line or a branch arm is covered when one host covered it.
+    .PARAMETER Points
+    Points of each host, as ConvertFrom-QuietCoverletReport or Read-QuietCoveragePoints return them.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object[]]$Points)
+    $files=[Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach($point in $Points){
+        foreach($name in $point.Keys){
+            if(!$files.ContainsKey($name)){$files[$name]=New-QuietCoverageFile}
+            foreach($line in $point[$name].Lines.GetEnumerator()){Add-QuietCoverageHits -Table $files[$name].Lines -Key $line.Key -Hits $line.Value -Code 'CoveragePointsMalformed'}
+            foreach($arm in $point[$name].Branches.GetEnumerator()){Add-QuietCoverageHits -Table $files[$name].Branches -Key $arm.Key -Hits $arm.Value -Code 'CoveragePointsMalformed'}
+        }
+    }
+    ,$files
+}
+
+function ConvertTo-QuietCoverageTotals {
+    <#
+    .SYNOPSIS
+    Counts covered lines and branch arms, in total and by file; a line or an arm is covered when its count is above zero.
+    .PARAMETER Points
+    Points of one host or of a merge.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][Collections.IDictionary]$Points)
+    $linesValid=0;$linesCovered=0;$branchesValid=0;$branchesCovered=0
+    $perFile=foreach($name in $Points.Keys){
+        $entry=$Points[$name]
+        $lines=@($entry.Lines.Values|Where-Object {$_ -gt 0}).Count
+        $arms=@($entry.Branches.Values|Where-Object {$_ -gt 0}).Count
+        $linesValid+=$entry.Lines.Count;$linesCovered+=$lines;$branchesValid+=$entry.Branches.Count;$branchesCovered+=$arms
+        [pscustomobject]@{File=$name;Lines=$entry.Lines.Count;LinesMissed=$entry.Lines.Count-$lines;Branches=$entry.Branches.Count;BranchesMissed=$entry.Branches.Count-$arms}
+    }
     [pscustomobject]@{
         LinesCovered=$linesCovered;LinesValid=$linesValid;LinePercent=if($linesValid){[math]::Round(100.0*$linesCovered/$linesValid,2)}else{$null}
         BranchesCovered=$branchesCovered;BranchesValid=$branchesValid;BranchPercent=if($branchesValid){[math]::Round(100.0*$branchesCovered/$branchesValid,2)}else{$null}
         Files=@($perFile|Sort-Object -Property @{Expression='LinesMissed';Descending=$true},@{Expression='BranchesMissed';Descending=$true},@{Expression='File';Descending=$false})
-        ToolTotals=$toolTotals
     }
+}
+
+function Write-QuietCoveragePoints {
+    # Writes points as points.json: line numbers and arm keys become JSON names, read back by Read-QuietCoveragePoints.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][AllowEmptyCollection()][Collections.IDictionary]$Points)
+    $files=[ordered]@{}
+    foreach($name in $Points.Keys){
+        $lines=[ordered]@{};foreach($line in $Points[$name].Lines.GetEnumerator()){$lines[[string]$line.Key]=$line.Value}
+        $arms=[ordered]@{};foreach($arm in $Points[$name].Branches.GetEnumerator()){$arms[$arm.Key]=$arm.Value}
+        $files[$name]=[ordered]@{Lines=$lines;Branches=$arms}
+    }
+    Write-WorkspaceJson $Path ([ordered]@{SchemaVersion=1;Files=$files})
+}
+
+function Merge-QuietEngineCoverage {
+    <#
+    .SYNOPSIS
+    Joins the engine coverage measured on several hosts into one report, the only one that can reach 100 %.
+    .DESCRIPTION
+    Each host covers its own platform branches only, such as the owner-only Unix file modes or the Windows path rules,
+    so no single host reaches every line. The merge reads the points.json of each report, counts a line or a branch arm
+    covered when one host covered it, and lists every runner mode of every host. It refuses a host measured twice, a
+    report without its points and fewer than two hosts; a host whose runner modes failed fails the merge.
+    .PARAMETER WorkspaceRoot
+    Checkout of the measured revision.
+    .PARAMETER Inputs
+    Coverage reports already read and checked by Merge-QuietEngineQualification: Path and Document of each.
+    .PARAMETER Revision
+    Revision that every report measured.
+    .PARAMETER RunDirectory
+    New output directory; defaults to artifacts/engine-qualification/<UTC stamp>-merged.
+    .PARAMETER Started
+    Start of the merge.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][object[]]$Inputs,[Parameter(Mandatory)][string]$Revision,[string]$RunDirectory,[Parameter(Mandatory)][DateTime]$Started)
+    $field={param($Object,[string]$Name)if($null -ne $Object -and $Object.PSObject.Properties[$Name]){$Object.$Name}}
+    $hosts=[Collections.Generic.List[string]]::new()
+    $points=[Collections.Generic.List[object]]::new()
+    $modes=[Collections.Generic.List[object]]::new()
+    $failed=$false
+    foreach($item in $Inputs){
+        $name=[string](& $field $item.Document 'Host')
+        if($hosts.Contains($name)){throw ('EngineCoverageMergeHostRepeated: '+$name)}
+        $hosts.Add($name)
+        $coverage=$item.Document.Coverage
+        $relative=[string](& $field $coverage 'Points')
+        $file=if($relative){[IO.Path]::Combine([IO.Path]::GetDirectoryName($item.Path),$relative)}
+        if(!$file -or ![IO.File]::Exists($file)){throw ('EngineCoveragePointsMissing: '+$item.Path)}
+        $points.Add((Read-QuietCoveragePoints -Path $file))
+        foreach($mode in @(& $field $coverage 'Modes')){$modes.Add([pscustomobject]@{Name=$name+' '+$mode.Name;Outcome=[string]$mode.Outcome;Passed=$mode.Passed;Failed=$mode.Failed;FailedCases=@(& $field $mode 'FailedCases');Summary=[bool]$mode.Summary})}
+        if([string](& $field $coverage 'Outcome') -cne 'Success'){$failed=$true}
+    }
+    if($hosts.Count -lt 2){throw ('EngineCoverageMergeNeedsTwoHosts: '+($hosts -join ', '))}
+    $merged=Merge-QuietCoveragePoints -Points $points.ToArray()
+    $result=[ordered]@{
+        SchemaVersion=1
+        Revision=$Revision
+        Dirty=[bool]@($Inputs|Where-Object {& $field $_.Document 'Dirty'}).Count
+        Host=$hosts -join ', '
+        StartedUtc=$Started.ToString('o')
+        Tools=[ordered]@{Coverlet=& $field (& $field $Inputs[0].Document 'Tools') 'Coverlet';Stryker=$null}
+        Batch=$null
+        Coverage=$null
+        Mutation=$null
+        Blockers=@()
+        RunDirectory=Initialize-QuietEngineRunDirectory -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Started $Started -Suffix '-merged'
+    }
+    Write-QuietCoveragePoints -Path ([IO.Path]::Combine($result.RunDirectory,'coverage','points.json')) -Points $merged
+    $result.Coverage=[pscustomobject]@{Outcome=if($failed){'Failed'}else{'Success'};Modes=$modes.ToArray();Coverage=ConvertTo-QuietCoverageTotals -Points $merged;Cobertura=$null;Json=$null;Points='coverage/points.json'}
+    Complete-QuietEngineQualification -Result $result
 }
 
 function Invoke-QuietEngineEnvironment {
@@ -193,7 +338,8 @@ function Invoke-QuietEngineCoverage {
     Runs the four modes of the C# engine case runner under coverlet.console on a scratch copy and merges their coverage.
     .DESCRIPTION
     Copies the built runner (lib/engine-tests) into the run directory so that the checkout's binaries are never
-    instrumented, runs each mode with the previous mode's result merged in, and reads the last Cobertura report.
+    instrumented, runs each mode with the previous mode's result merged in, and counts the last coverage.json, whose
+    points it writes to coverage/points.json for a merge of hosts.
     The runner must be built and current: Build-Workspace.ps1 owns that, this function never builds.
     .PARAMETER WorkspaceRoot
     Repository root.
@@ -232,10 +378,14 @@ function Invoke-QuietEngineCoverage {
         if(![IO.File]::Exists($previous)){throw ('EngineCoverageReportMissing: '+$mode.Name)}
     }
     $cobertura=[IO.Path]::Combine($directory,$modes[$modes.Count-1].Name,'coverage.cobertura.xml')
-    $coverage=ConvertFrom-QuietCoberturaReport -Path $cobertura -WorkspaceRoot $WorkspaceRoot
+    # The counts come from coverlet's JSON, as in a merge of hosts: every branch arm of every method, keyed
+    # independently of this host's paths. Cobertura keeps one method per line and cannot say which arm a host covered.
+    $points=ConvertFrom-QuietCoverletReport -Path $previous -WorkspaceRoot $WorkspaceRoot
+    $coverage=ConvertTo-QuietCoverageTotals -Points $points
     # coverlet skips a module whose symbols name sources this host does not have, such as a build compiled on another
     # host: its report is then empty and measures nothing, which is never a pass.
     if($coverage.LinesValid -lt 1){throw 'EngineCoverageEmpty: coverlet instrumented no line of QuietCli.Engine; build the engine on this host'}
+    Write-QuietCoveragePoints -Path ([IO.Path]::Combine($directory,'points.json')) -Points $points
     $failed=@($modes|Where-Object {$_.Outcome -cne 'Success' -or !$_.Summary -or $_.Failed -gt 0})
     [pscustomobject]@{
         Outcome=if($failed.Count){'Failed'}else{'Success'}
@@ -243,6 +393,7 @@ function Invoke-QuietEngineCoverage {
         Coverage=$coverage
         Cobertura=$cobertura
         Json=$previous
+        Points='coverage/points.json'
     }
 }
 
@@ -495,8 +646,10 @@ function Get-QuietEngineMutationBatches {
 function Merge-QuietEngineQualification {
     <#
     .SYNOPSIS
-    Merges the engine-qualification.json of every batch of one mutation campaign into one report of the whole engine.
+    Merges the engine-qualification.json of every batch of one mutation campaign into one report of the whole engine,
+    or the coverage reports of several hosts into one coverage report (Merge-QuietEngineCoverage).
     .DESCRIPTION
+    Coverage reports are recognised when every input has coverage and neither a batch nor a mutation.
     Refuses a report of another revision, a missing or repeated batch, a batch whose files differ from the batches of
     this checkout, and a file counted by two batches. A failed batch stays a failure: its mutants are not counted,
     the merged mutation is partial and failed. Writes engine-qualification.json and report.md like a measurement.
@@ -519,15 +672,23 @@ function Merge-QuietEngineQualification {
         $found=if([IO.Directory]::Exists($full)){@(Get-ChildItem -LiteralPath $full -Filter 'engine-qualification.json' -Recurse -File|ForEach-Object {$_.FullName}|Sort-Object)}elseif([IO.File]::Exists($full)){@($full)}else{throw ('EngineMergeInputMissing: '+$entry)}
         foreach($file in $found){
             try{$document=[IO.File]::ReadAllText($file)|ConvertFrom-Json -Depth 64}catch{throw ('EngineMergeInputMalformed: '+$file)}
-            $batch=& $field $document 'Batch'
-            if((& $field $document 'SchemaVersion') -ne 1 -or $null -eq (& $field $document 'Mutation')){throw ('EngineMergeInputMalformed: '+$file)}
-            if($null -eq $batch -or (& $field $batch 'Index') -isnot [long] -or (& $field $batch 'Count') -isnot [long]){throw ('EngineMergeNotBatch: '+$file)}
-            $inputs.Add([pscustomobject]@{Path=$file;Document=$document;Index=[int]$batch.Index;Count=[int]$batch.Count;Files=[string[]]@(& $field $batch 'Files')})
+            if((& $field $document 'SchemaVersion') -ne 1){throw ('EngineMergeInputMalformed: '+$file)}
+            $inputs.Add([pscustomobject]@{Path=$file;Document=$document})
         }
     }
     if(!$inputs.Count){throw 'EngineMergeInputMissing: no engine-qualification.json'}
     $revision=Read-QuietRepositoryValue $WorkspaceRoot @('rev-parse','--verify','HEAD')
     foreach($item in $inputs){if([string](& $field $item.Document 'Revision') -cne $revision){throw ('EngineMergeRevisionMismatch: '+$item.Path)}}
+    # Coverage reports, one per host, join into one coverage report; anything else must be the batches of a campaign.
+    $hostReports=@($inputs|Where-Object {$null -eq (& $field $_.Document 'Batch') -and $null -eq (& $field $_.Document 'Mutation') -and $null -ne (& $field $_.Document 'Coverage')})
+    if($hostReports.Count -eq $inputs.Count){return Merge-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -Inputs $inputs.ToArray() -Revision $revision -RunDirectory $RunDirectory -Started $started}
+    $batches=foreach($item in $inputs){
+        $batch=& $field $item.Document 'Batch'
+        if($null -eq (& $field $item.Document 'Mutation')){throw ('EngineMergeInputMalformed: '+$item.Path)}
+        if($null -eq $batch -or (& $field $batch 'Index') -isnot [long] -or (& $field $batch 'Count') -isnot [long]){throw ('EngineMergeNotBatch: '+$item.Path)}
+        [pscustomobject]@{Path=$item.Path;Document=$item.Document;Index=[int]$batch.Index;Count=[int]$batch.Count;Files=[string[]]@(& $field $batch 'Files')}
+    }
+    $inputs=@($batches)
     $count=$inputs[0].Count
     foreach($item in $inputs){if($item.Count -ne $count){throw ('EngineMergeBatchCountMismatch: '+$item.Path)}}
     $byIndex=@{}
@@ -842,4 +1003,4 @@ function Get-QuietEngineQualificationShortfall {
         if($null -ne $figure.Value -and [double]$figure.Value -lt $Target){'{0} {1} %' -f $figure.Name,([double]$figure.Value).ToString([Globalization.CultureInfo]::InvariantCulture)}
     }
 }
-Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoberturaReport, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
+Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification

@@ -14,10 +14,11 @@ Every function of [Measure-EngineQualification.ps1](../Measure-EngineQualificati
 Import-Module ./scripts/lib/EngineQualification.psm1 -DisableNameChecking -ErrorAction Stop
 Invoke-QuietEngineQualification -WorkspaceRoot . -Measure Coverage
 Invoke-QuietEngineQualification -WorkspaceRoot . -Measure Mutation -Mutate '**/RecallOptions.cs' -Concurrency 2
-ConvertFrom-QuietCoberturaReport -Path coverage.cobertura.xml -WorkspaceRoot .
+ConvertFrom-QuietCoverletReport -Path coverage.json -WorkspaceRoot .
 ConvertFrom-QuietStrykerReport -Path mutation-report.json -SourceRoot <scratch root> -Partial
 Invoke-QuietEngineQualification -WorkspaceRoot . -Measure Mutation -Batch 2 -BatchCount 8 -Concurrency 4
 Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-mutation-batches
+Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-coverage-hosts
 ```
 
 | Function | Role |
@@ -26,15 +27,18 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-mutation-
 | `ConvertTo-QuietEngineCommandLine` | joins a vector into the one string that coverlet's `--targetargs` takes, quoted by the Windows and .NET rules |
 | `ConvertFrom-QuietEngineCaseSummary` | reads the runner's last `{"Passed":...}` line among a tool's lines |
 | `Get-QuietEngineCoverageArguments` | the coverlet vector of one mode: `--include [QuietCli.Engine]*`, `--exclude-by-file **/obj/**`, JSON and Cobertura, `--merge-with` the previous mode |
-| `ConvertFrom-QuietCoberturaReport` | distinct lines and branch conditions per file, totals, the header's own totals apart; refuses a DTD |
+| `ConvertFrom-QuietCoverletReport` | every line and branch arm of a coverlet JSON report by source relative to the workspace, a line of several methods at its highest count, each arm keyed by class, method, line, IL offsets, path and ordinal; refuses a source outside the workspace |
+| `Read-QuietCoveragePoints`, `Write-QuietCoveragePoints` | `coverage/points.json`, schema 1: hits by line number and by arm key, per source |
+| `Merge-QuietCoveragePoints` | the union of the points of several hosts, each line and arm at its highest count |
+| `ConvertTo-QuietCoverageTotals` | covered and valid lines and arms, in total and by file, the most missed first |
 | `Invoke-QuietEngineEnvironment` | sets process variables for one block and restores them, an absent one included |
-| `Invoke-QuietEngineCoverage` | copies `lib/engine-tests`, runs the four modes, chains the merges, reads the last report; refuses a report without any line (`EngineCoverageEmpty`) |
+| `Invoke-QuietEngineCoverage` | copies `lib/engine-tests`, runs the four modes, chains the merges, counts the last JSON report and writes its points; refuses a report without any line (`EngineCoverageEmpty`) |
 | `Copy-QuietEngineMutationSources` | copies the Git-listed sources of the engine, the runner, the adapter and `recall-tools`, and points `global.json` SDK paths at the checkout |
 | `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, optional mutate globs |
 | `ConvertFrom-QuietStrykerReport` | counts by status, scores, undetected mutants; drops what the mutate filter removed, and with `-Selected` counts exactly the named files |
 | `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETCLI_ENGINE_CASES_MODULE_ROOT` and `QUIETCLI_RECALL_TEST_ROOT` |
 | `Get-QuietEngineMutationBatches` | splits the Git-listed engine sources into batches of similar size, the same for every job of one revision, with globs anchored at `engine/` |
-| `Merge-QuietEngineQualification` | one report from the reports of every batch: same revision, every batch once, the split of the checkout, no file counted twice |
+| `Merge-QuietEngineQualification` | one report from the coverage reports of several hosts (every host once, each with its points, at least two; modes named `<host> <mode>`), or from the reports of every batch (every batch once, the split of the checkout, no file counted twice); every report of the checkout's revision |
 | `Get-QuietEngineQualificationBlockers` | what keeps the measurement from the 100 % requirements |
 | `Get-QuietEngineQualificationShortfall` | the measured lines, branches and killed mutants under a target, in that order, as `<figure> <value> %` with an invariant decimal point; an unmeasured figure falls short of nothing |
 | `Format-QuietEngineQualificationMarkdown` | `report.md`, with invariant percentages |
@@ -50,10 +54,10 @@ Writes only into the run directory and the tool cache; a merge only into its run
 
 ## Findings
 
-- SCOPE: coverage is that of the C# runner only; the Core suite's PowerShell paths and the native PTY path are reported as outside the scope ([EngineQualification.psm1:733](../../../scripts/lib/EngineQualification.psm1#L733)).
-- DESIGN: the partial-run rule of `ConvertFrom-QuietStrykerReport` relies on Stryker's status reason text `Removed by mutate filter` ([EngineQualification.psm1:348](../../../scripts/lib/EngineQualification.psm1#L348)); a Stryker release that renames it would count out-of-selection mutants as ignored. The pin to 5.2.0 holds it.
+- SCOPE: coverage is that of the C# runner only; the Core suite's PowerShell paths and the native PTY path are reported as outside the scope ([EngineQualification.psm1:908](../../../scripts/lib/EngineQualification.psm1#L908)).
+- DESIGN: the partial-run rule of `ConvertFrom-QuietStrykerReport` relies on Stryker's status reason text `Removed by mutate filter` ([EngineQualification.psm1:512](../../../scripts/lib/EngineQualification.psm1#L512)); a Stryker release that renames it would count out-of-selection mutants as ignored. The pin to 5.2.0 holds it.
 - DESIGN: tool versions in the report text are literal strings beside the catalogue of `RunToolCache.psm1`; a bump changes both.
-- LIMIT: one host per run; merging a Windows and a Linux Cobertura report is not implemented.
+- LIMIT: one host per measurement; a coverage merge joins hosts by source path and branch arm key. The keys hold IL offsets, so they match only when the hosts compile the same sources with the same SDK; a mismatch adds arms to cover and never hides one.
 - DESIGN: batches are balanced by bytes, a proxy for mutants; a merge recomputes the split from the checkout, so it must run on the measured revision.
 
 ## Verdict

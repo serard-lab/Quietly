@@ -6,7 +6,8 @@ Measures the line and branch coverage (coverlet.console) and, on request, the mu
 Coverage runs the four modes of the built C# engine case runner on a scratch copy. Mutation is a campaign: it runs
 only with -Measure Mutation, on a scratch copy of the engine sources, through the MSTest adapter of the cases. A
 campaign can be split into batches (-Batch, -BatchCount) run by separate jobs, whose reports -Merge combines into one
-report of the whole engine. Each writes engine-qualification.json and report.md; none builds, commits or publishes
+report of the whole engine; -Merge also joins the coverage reports of several hosts, each of which covers only its own
+platform branches. Each writes engine-qualification.json and report.md; none builds, commits or publishes
 anything.
 .PARAMETER Measure
 Coverage (default), Mutation, or both, in exactly that case: another case is refused.
@@ -18,8 +19,9 @@ Mutates only this batch, from 1, of the engine sources split by size into -Batch
 .PARAMETER BatchCount
 Number of batches the mutation campaign is split into.
 .PARAMETER Merge
-engine-qualification.json files of every batch, or directories that hold them, to merge into one report instead of
-measuring; it checks that they are the batches of this revision, all present, each once.
+engine-qualification.json files, or directories that hold them, to merge into one report instead of measuring: the
+coverage reports of several hosts, joined line by line and arm by arm, or the batches of one mutation campaign, all
+present, each once. Every report must be of this revision.
 .PARAMETER Concurrency
 Stryker workers (default 2).
 .PARAMETER RunDirectory
@@ -45,6 +47,8 @@ Repository root; defaults to the parent of this scripts directory.
 ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch 3 -BatchCount 8 -Concurrency 4
 .EXAMPLE
 ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -Target 100
+.EXAMPLE
+./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-coverage-hosts -Target 100
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))

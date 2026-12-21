@@ -31,9 +31,6 @@ BeforeAll {
     $script:summaryLine={param([int]$Passed,[int]$Failed,[object[]]$Cases=@())
         ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{Passed=$Passed;Failed=$Failed;Partial=$false;Incomplete=$false;StoppedAt=$null;Skipped=0;Cases=$Cases})
     }
-    $script:cobertura={param([string]$Source,[string]$Classes,[string]$Header='lines-covered="0" lines-valid="0" branches-covered="0" branches-valid="0"')
-        "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<coverage line-rate=`"0`" branch-rate=`"0`" $Header version=`"1.9`" timestamp=`"1`"><sources><source>$Source</source></sources><packages><package name=`"QuietCli.Engine`"><classes>$Classes</classes></package></packages></coverage>"
-    }
     $script:mutant={param([string]$Id,[string]$Status,[int]$Line=1,[string]$Reason=$null,[string]$Mutator='String mutation',[string]$Replacement='""')
         $value=[ordered]@{id=$Id;mutatorName=$Mutator;replacement=$Replacement;location=[ordered]@{start=[ordered]@{line=$Line;column=3};end=[ordered]@{line=$Line;column=9}};status=$Status}
         if($Reason){$value['statusReason']=$Reason}
@@ -179,129 +176,6 @@ Describe 'Get-QuietEngineCoverageArguments' {
     }
 }
 
-Describe 'ConvertFrom-QuietCoberturaReport' {
-    BeforeAll {
-        $script:sourceRoot=[IO.Path]::Combine($TestDrive,'ws','src','engine')
-    }
-
-    It 'counts each line once per file, keeps the best branch coverage and sorts the gaps' {
-        $classes=@'
-<class name="A" filename="A.cs"><lines><line number="1" hits="0"/><line number="2" hits="3" branch="True" condition-coverage="50% (1/2)"/></lines></class>
-<class name="A+B" filename="A.cs"><lines><line number="2" hits="0" branch="True" condition-coverage="100% (2/2)"/><line number="3" hits="1"/></lines></class>
-<class name="C" filename="Sub/C.cs"><lines><line number="5" hits="2"/><line number="6" hits="0" branch="True" condition-coverage="0% (0/4)"/></lines></class>
-<class name="D" filename="D.cs"><lines><line number="1" hits="9"/></lines></class>
-'@
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'one.xml')) (& $script:cobertura ($script:sourceRoot+[IO.Path]::DirectorySeparatorChar) $classes 'lines-covered="4" lines-valid="6" branches-covered="2" branches-valid="6"')
-        $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot ([IO.Path]::Combine($TestDrive,'ws'))
-        $report.LinesValid|Should -Be 6
-        $report.LinesCovered|Should -Be 4
-        $report.LinePercent|Should -Be 66.67
-        $report.BranchesValid|Should -Be 6
-        $report.BranchesCovered|Should -Be 2
-        $report.BranchPercent|Should -Be 33.33
-        # Equal missed lines: the file with more missed branches comes first.
-        @($report.Files|ForEach-Object {$_.File})|Should -Be @('src/engine/Sub/C.cs','src/engine/A.cs','src/engine/D.cs')
-        $report.Files[1].Lines|Should -Be 3
-        $report.Files[1].LinesMissed|Should -Be 1
-        $report.Files[1].Branches|Should -Be 2
-        $report.Files[1].BranchesMissed|Should -Be 0
-        $report.Files[0].BranchesMissed|Should -Be 4
-        $report.Files[2].LinesMissed|Should -Be 0
-        $report.ToolTotals['lines-valid']|Should -Be 6
-        $report.ToolTotals['branches-covered']|Should -Be 2
-    }
-
-    It 'orders files with equal missed lines by missed branches, then by name' {
-        $classes='<class name="Z" filename="Z.cs"><lines><line number="1" hits="0"/></lines></class><class name="Y" filename="Y.cs"><lines><line number="1" hits="0" branch="True" condition-coverage="0% (0/2)"/></lines></class><class name="X" filename="X.cs"><lines><line number="1" hits="0"/></lines></class>'
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'order.xml')) (& $script:cobertura $script:sourceRoot $classes)
-        @((ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive).Files|ForEach-Object {$_.File -replace '\A.*/',''})|Should -Be @('Y.cs','X.cs','Z.cs')
-    }
-
-    It 'accepts a rooted file name and reports no percentage for an empty scope' {
-        $rooted=[IO.Path]::Combine($TestDrive,'elsewhere','R.cs')
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'rooted.xml')) (& $script:cobertura $script:sourceRoot "<class name=`"R`" filename=`"$rooted`"><lines/></class>")
-        $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive
-        $report.Files[0].File|Should -BeExactly 'elsewhere/R.cs'
-        $report.LinePercent|Should -BeNullOrEmpty
-        $report.BranchPercent|Should -BeNullOrEmpty
-        $report.ToolTotals['lines-valid']|Should -Be 0
-    }
-
-    It 'resolves a relative file against the first source, with slashes for its backslashes' {
-        $other=[IO.Path]::Combine($TestDrive,'ws','other')
-        $text=(& $script:cobertura $script:sourceRoot '<class name="C" filename="Sub\C.cs"><lines><line number="1" hits="1"/></lines></class>') -replace '</source></sources>',"</source><source>$other</source></sources>"
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'sources.xml')) $text
-        (ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot ([IO.Path]::Combine($TestDrive,'ws'))).Files[0].File|Should -BeExactly 'src/engine/Sub/C.cs'
-    }
-
-    It 'accepts a rooted file name in a report without sources' {
-        $rooted=[IO.Path]::Combine($TestDrive,'elsewhere','R.cs')
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'no-sources.xml')) "<coverage><packages><package><classes><class name=`"R`" filename=`"$rooted`"><lines><line number=`"1`" hits=`"1`"/></lines></class></classes></package></packages></coverage>"
-        $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive
-        $report.Files[0].File|Should -BeExactly 'elsewhere/R.cs'
-        $report.LinesCovered|Should -Be 1
-    }
-
-    It 'counts a line as a branch only when its flag is True in that case' {
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'flag.xml')) (& $script:cobertura $script:sourceRoot '<class name="A" filename="A.cs"><lines><line number="1" hits="1" branch="true"/></lines></class>')
-        $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive
-        $report.LinesValid|Should -Be 1
-        $report.BranchesValid|Should -Be 0
-    }
-
-    It 'fails with <Code> for <Case>' -ForEach @(
-        @{Case='a DTD';Text='<?xml version="1.0"?><!DOCTYPE coverage [<!ENTITY x "y">]><coverage/>';Code='CoberturaReportMalformed: *'}
-        @{Case='broken XML';Text='<coverage><packages>';Code='CoberturaReportMalformed: *'}
-        @{Case='another root';Text='<report/>';Code='CoberturaReportMalformed: root'}
-        @{Case='a root in another case';Text='<Coverage/>';Code='CoberturaReportMalformed: root'}
-        @{Case='a class without a file';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A"/></classes></package></packages></coverage>';Code='CoberturaReportMalformed: filename'}
-        @{Case='a relative file without a source';Text='<coverage><packages><package><classes><class name="A" filename="A.cs"/></classes></package></packages></coverage>';Code='CoberturaReportMalformed: sources'}
-        @{Case='a line number of zero';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="0" hits="1"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: line'}
-        @{Case='negative hits';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="-1"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: line'}
-        @{Case='text hits';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="x"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: line'}
-        @{Case='a branch without its coverage';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1" branch="True"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: condition-coverage'}
-        @{Case='more branches covered than exist';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1" branch="True" condition-coverage="100% (3/2)"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: condition-coverage'}
-        @{Case='a branch line of no branch';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1" branch="True" condition-coverage="0% (0/0)"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: condition-coverage'}
-        @{Case='trailing text after the coverage';Text='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1" branch="True" condition-coverage="50% (1/2) x"/></lines></class></classes></package></packages></coverage>';Code='CoberturaReportMalformed: condition-coverage'}
-    ) {
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'bad-'+[guid]::NewGuid().ToString('N')+'.xml')) $Text
-        {ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive}|Should -Throw -ExpectedMessage $Code
-    }
-
-    It 'totals equal the distinct lines and branches of the generated classes (generated)' {
-        $null=Invoke-QuietProperty -Name 'cobertura totals' -Seed (Get-QuietTestSeed) -Count 60 -Generator {
-            param($random)
-            $classes=@(1..$random.Next(1,6)|ForEach-Object {
-                [pscustomobject]@{File='F'+$random.Next(0,3)+'.cs';Lines=@(1..$random.Next(0,6)|ForEach-Object {
-                    $total=$random.Next(0,4)
-                    [pscustomobject]@{Number=$random.Next(1,9);Hits=$random.Next(0,3);Total=$total;Covered=if($total){$random.Next(0,$total+1)}else{0}}
-                })}
-            })
-            ,$classes
-        } -Property {
-            param($classes)
-            $xml=foreach($class in $classes){
-                '<class name="C" filename="'+$class.File+'"><lines>'+(@($class.Lines|ForEach-Object {
-                    if($_.Total){'<line number="{0}" hits="{1}" branch="True" condition-coverage="0% ({2}/{3})"/>' -f $_.Number,$_.Hits,$_.Covered,$_.Total}else{'<line number="{0}" hits="{1}"/>' -f $_.Number,$_.Hits}
-                }) -join '')+'</lines></class>'
-            }
-            $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'p-'+[guid]::NewGuid().ToString('N')+'.xml')) (& $script:cobertura $script:sourceRoot (@($xml) -join ''))
-            $report=ConvertFrom-QuietCoberturaReport -Path $path -WorkspaceRoot $TestDrive
-            # Oracle: one entry per file and line, the highest hits, the branch pair of the most covered conditions.
-            $lines=@{};$branches=@{}
-            foreach($class in $classes){foreach($line in $class.Lines){
-                $key=$class.File+':'+$line.Number
-                if(!$lines.ContainsKey($key) -or $line.Hits -gt $lines[$key]){$lines[$key]=$line.Hits}
-                if($line.Total -and (!$branches.ContainsKey($key) -or $line.Covered -gt $branches[$key][0])){$branches[$key]=@($line.Covered,$line.Total)}
-            }}
-            $covered=@($lines.Values|Where-Object {$_ -gt 0}).Count
-            $branchValid=0;$branchCovered=0;foreach($pair in $branches.Values){$branchCovered+=$pair[0];$branchValid+=$pair[1]}
-            $sumLines=0;foreach($file in $report.Files){$sumLines+=$file.Lines}
-            $report.LinesValid -eq $lines.Count -and $report.LinesCovered -eq $covered -and $report.BranchesValid -eq $branchValid -and $report.BranchesCovered -eq $branchCovered -and $sumLines -eq $report.LinesValid -and $report.LinesCovered -le $report.LinesValid
-        }
-    }
-}
-
 Describe 'Invoke-QuietEngineEnvironment' {
     It 'sets the variables for the block and restores both a value and an absence' {
         $env:QUIET_ENGINE_TEST_SET='before'
@@ -320,6 +194,218 @@ Describe 'Invoke-QuietEngineEnvironment' {
     }
 }
 
+Describe 'ConvertFrom-QuietCoverletReport' {
+    BeforeEach {
+        $script:workspace=[IO.Path]::Combine($TestDrive,'points-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($script:workspace)
+        $script:report=[IO.Path]::Combine($script:workspace,'coverage.json')
+        $script:source={param([string[]]$Parts)[IO.Path]::Combine([string[]](@($script:workspace)+$Parts))}
+    }
+
+    It 'reads lines and arms of every module, relative with forward slashes, and keeps the highest count' {
+        $a=& $script:source 'src','A.cs'
+        $b=& $script:source 'src','Sub','B.cs'
+        $text=ConvertTo-Json -Depth 8 -InputObject ([ordered]@{
+            'One.dll'=[ordered]@{$a=[ordered]@{'A'=[ordered]@{
+                'M1'=@{Lines=[ordered]@{'3'=0;'1'=2};Branches=@(@{Line=3;Offset=4;EndOffset=6;Path=0;Ordinal=0;Hits=0})}
+                'M2'=@{Lines=@{'3'=5};Branches=@()}
+            }}}
+            'Two.dll'=[ordered]@{$b=@{'B'=@{'M'=@{Lines=@{'7'=0};Branches=@(@{Line=7;Offset=1;EndOffset=2;Path=1;Ordinal=3;Hits=4})}}};$a=@{'A'=@{'M1'=@{Lines=@{'3'=1};Branches=@(@{Line=3;Offset=4;EndOffset=6;Path=0;Ordinal=0;Hits=9})}}}}
+        })
+        $null=New-QuietTestFile $script:report $text
+        $points=ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot ($script:workspace+[IO.Path]::DirectorySeparatorChar)
+        @($points.Keys)|Should -Be @('src/A.cs','src/Sub/B.cs')
+        @($points['src/A.cs'].Lines.Keys)|Should -Be @(1,3)
+        @($points['src/A.cs'].Lines.Values)|Should -Be @(2,5)
+        @($points['src/A.cs'].Branches.Keys)|Should -Be @('A|M1|3|4|6|0|0')
+        $points['src/A.cs'].Branches['A|M1|3|4|6|0|0']|Should -Be 9
+        @($points['src/Sub/B.cs'].Branches.Keys)|Should -Be @('B|M|7|1|2|1|3')
+        $points['src/Sub/B.cs'].Lines[7]|Should -Be 0
+    }
+
+    It 'refuses a source <Case>' -ForEach @(
+        @{Case='in a sibling directory';Source={[IO.Path]::Combine($TestDrive,'other','A.cs')}}
+        @{Case='that is the parent directory';Source={$TestDrive}}
+        @{Case='on another root';Source={if($IsWindows){'Q:\elsewhere\A.cs'}else{'/elsewhere/A.cs'}}}
+    ) {
+        $path=& $Source
+        $null=New-QuietTestFile $script:report (ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{$path=@{'A'=@{'M'=@{Lines=@{'1'=1};Branches=@()}}}}})
+        {ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace}|Should -Throw -ExpectedMessage ('CoverletReportOutsideWorkspace: '+$path)
+    }
+
+    It 'accepts a source whose name starts with two dots' {
+        $null=New-QuietTestFile $script:report (ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source '..A.cs')=@{'A'=@{'M'=@{Lines=@{'1'=1};Branches=@()}}}}})
+        @((ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace).Keys)|Should -Be @('..A.cs')
+    }
+
+    It 'fails with <Code> for <Case>' -ForEach @(
+        @{Case='text that is not JSON';Body={'{"One.dll":'};Code='CoverletReportMalformed: *coverage.json'}
+        @{Case='a JSON value that is not an object';Body={'1'};Code='CoverletReportMalformed: *coverage.json'}
+        @{Case='a module that is not an object';Body={'{"One.dll":1}'};Code='CoverletReportMalformed: *coverage.json'}
+        @{Case='a source that is not an object';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=1}}};Code='CoverletReportMalformed: *A.cs'}
+        @{Case='a class that is not an object';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'Klass'=1}}}};Code='CoverletReportMalformed: Klass'}
+        @{Case='a method that is not an object';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'Meth'=1}}}}};Code='CoverletReportMalformed: Meth'}
+        @{Case='a method without lines';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'Meth'=@{Branches=@()}}}}}};Code='CoverletReportMalformed: Meth'}
+        @{Case='branches that are not a list';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'Meth'=@{Lines=@{};Branches=@{}}}}}}};Code='CoverletReportMalformed: Meth'}
+        @{Case='an arm that is not an object';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'Meth'=@{Lines=@{};Branches=@(1)}}}}}};Code='CoverletReportMalformed: Meth'}
+        @{Case='an arm without hits';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{};Branches=@(@{Line=1})}}}}}};Code='CoverletReportMalformed: hits of A|M|1||||'}
+        @{Case='negative hits';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{'2'=-1};Branches=@()}}}}}};Code='CoverletReportMalformed: hits of 2'}
+        @{Case='hits written as text';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{'2'='1'};Branches=@()}}}}}};Code='CoverletReportMalformed: hits of 2'}
+        @{Case='fractional hits';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{'2'=1.5};Branches=@()}}}}}};Code='CoverletReportMalformed: hits of 2'}
+        @{Case='line zero';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{'0'=1};Branches=@()}}}}}};Code='CoverletReportMalformed: line 0'}
+        @{Case='a signed line';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{'+1'=1};Branches=@()}}}}}};Code='CoverletReportMalformed: line +1'}
+        @{Case='a line that is not a number';Body={ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{'x'=1};Branches=@()}}}}}};Code='CoverletReportMalformed: line x'}
+    ) {
+        $null=New-QuietTestFile $script:report (& $Body)
+        {ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace}|Should -Throw -ExpectedMessage $Code
+    }
+
+    It 'refuses a missing report with CoverletReportMalformed' {
+        {ConvertFrom-QuietCoverletReport -Path ([IO.Path]::Combine($script:workspace,'absent.json')) -WorkspaceRoot $script:workspace}|Should -Throw -ExpectedMessage 'CoverletReportMalformed: *absent.json'
+    }
+
+    It 'reads a report nested 16 levels deep and refuses one level more' {
+        # Report, module, source, class, method, branch list and arm are the first seven levels.
+        $text={param([int]$Levels)ConvertTo-Json -Depth 8 -Compress -InputObject @{'One.dll'=@{(& $script:source 'A.cs')=@{'A'=@{'M'=@{Lines=@{};Branches=@(@{Line=1;Hits=1;Extra='EXTRA'})}}}}} |ForEach-Object {$_.Replace('"EXTRA"',(& $script:nested $Levels))}}
+        $null=New-QuietTestFile $script:report (& $text 9)
+        (ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace)['A.cs'].Branches.Count|Should -Be 1
+        $null=New-QuietTestFile $script:report (& $text 10)
+        {ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace}|Should -Throw -ExpectedMessage 'CoverletReportMalformed: *coverage.json'
+    }
+}
+
+Describe 'Coverage points' {
+    BeforeAll {
+        # Points of one file, as the readers return them.
+        $script:pointsOf={param([hashtable]$Files)
+            $points=[Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+            foreach($name in $Files.Keys){
+                $entry=[pscustomobject]@{Lines=[Collections.Generic.SortedDictionary[int,long]]::new();Branches=[Collections.Generic.SortedDictionary[string,long]]::new([StringComparer]::Ordinal)}
+                foreach($line in $Files[$name].Lines.GetEnumerator()){$entry.Lines[[int]$line.Key]=[long]$line.Value}
+                foreach($arm in $Files[$name].Branches.GetEnumerator()){$entry.Branches[[string]$arm.Key]=[long]$arm.Value}
+                $points[$name]=$entry
+            }
+            ,$points
+        }
+    }
+
+    BeforeEach {$script:file=[IO.Path]::Combine($TestDrive,'p-'+[guid]::NewGuid().ToString('N'),'points.json')}
+
+    It 'writes points that read back the same, line numbers and arm keys as JSON names' {
+        $points=& $script:pointsOf @{'src/B.cs'=@{Lines=@{10=0;2=3};Branches=@{'b|2'=1;'a|1'=0}};'src/A.cs'=@{Lines=@{};Branches=@{}}}
+        Write-QuietCoveragePoints -Path $script:file -Points $points
+        $document=[IO.File]::ReadAllText($script:file)|ConvertFrom-Json -AsHashtable
+        $document['SchemaVersion']|Should -Be 1
+        @($document['Files'].Keys)|Should -Be @('src/A.cs','src/B.cs')
+        @($document['Files']['src/B.cs']['Lines'].Keys)|Should -Be @('2','10')
+        @($document['Files']['src/B.cs']['Branches'].Keys)|Should -Be @('a|1','b|2')
+        $back=Read-QuietCoveragePoints -Path $script:file
+        @($back.Keys)|Should -Be @('src/A.cs','src/B.cs')
+        @($back['src/B.cs'].Lines.Keys)|Should -Be @(2,10)
+        @($back['src/B.cs'].Lines.Values)|Should -Be @(3,0)
+        $back['src/B.cs'].Branches['b|2']|Should -Be 1
+        $back['src/A.cs'].Lines.Count|Should -Be 0
+    }
+
+    It 'reads points nested 8 levels deep and refuses one level more' {
+        # Document, Files and a file are the first three levels.
+        $text={param([int]$Levels)'{"SchemaVersion":1,"Files":{"a.cs":{"Lines":{},"Branches":{},"Extra":'+(& $script:nested $Levels)+'}}}'}
+        $null=New-QuietTestFile $script:file (& $text 5)
+        @((Read-QuietCoveragePoints -Path $script:file).Keys)|Should -Be @('a.cs')
+        $null=New-QuietTestFile $script:file (& $text 6)
+        {Read-QuietCoveragePoints -Path $script:file}|Should -Throw -ExpectedMessage 'CoveragePointsMalformed: *points.json'
+    }
+
+    It 'writes and reads back any points, and a join with itself changes nothing (generated)' {
+        $null=Invoke-QuietProperty -Name 'coverage points round trip' -Seed (Get-QuietTestSeed) -Count 100 -Generator {
+            param($random)
+            $files=@{}
+            foreach($index in 1..$random.Next(0,4)){
+                $lines=@{};foreach($n in 1..$random.Next(0,5)){$lines[$random.Next(1,40)]=$random.Next(0,3)}
+                $arms=@{};foreach($n in 1..$random.Next(0,5)){$arms[(New-QuietRandomString $random -Alphabet 'ab|:. é' -MinLength 1 -MaxLength 6)]=$random.Next(0,3)}
+                $files['src/'+(New-QuietRandomString $random -Alphabet 'abAB_' -MinLength 1 -MaxLength 5)+'.cs']=@{Lines=$lines;Branches=$arms}
+            }
+            ,(& $script:pointsOf $files)
+        } -Property {
+            param($points)
+            $file=[IO.Path]::Combine($TestDrive,'gen-'+[guid]::NewGuid().ToString('N'),'points.json')
+            Write-QuietCoveragePoints -Path $file -Points $points
+            $render={param($p)@(foreach($name in $p.Keys){$name+'='+(@($p[$name].Lines.GetEnumerator()|ForEach-Object {[string]$_.Key+':'+$_.Value}) -join ',')+'/'+(@($p[$name].Branches.GetEnumerator()|ForEach-Object {$_.Key+':'+$_.Value}) -join ',')}) -join ';'}
+            $expected=& $render $points
+            if((& $render (Read-QuietCoveragePoints -Path $file)) -cne $expected){throw ('round trip of '+$expected)}
+            if((& $render (Merge-QuietCoveragePoints -Points @($points,$points))) -cne $expected){throw ('self join of '+$expected)}
+            $true
+        }
+    }
+
+    It 'reads no file at all from an empty Files object' {
+        $null=New-QuietTestFile $script:file '{"SchemaVersion":1,"Files":{}}'
+        (Read-QuietCoveragePoints -Path $script:file).Count|Should -Be 0
+    }
+
+    It 'fails with <Code> for <Case>' -ForEach @(
+        @{Case='a missing file';Text=$null;Code='CoveragePointsMalformed: *points.json'}
+        @{Case='text that is not JSON';Text='{"SchemaVersion":';Code='CoveragePointsMalformed: *points.json'}
+        @{Case='a JSON value that is not an object';Text='1';Code='CoveragePointsMalformed: *points.json'}
+        @{Case='another schema';Text='{"SchemaVersion":2,"Files":{}}';Code='CoveragePointsMalformed: *points.json'}
+        @{Case='no files';Text='{"SchemaVersion":1}';Code='CoveragePointsMalformed: *points.json'}
+        @{Case='a file that is not an object';Text='{"SchemaVersion":1,"Files":{"a.cs":1}}';Code='CoveragePointsMalformed: a.cs'}
+        @{Case='a file without lines';Text='{"SchemaVersion":1,"Files":{"a.cs":{"Branches":{}}}}';Code='CoveragePointsMalformed: a.cs'}
+        @{Case='branches written as a list';Text='{"SchemaVersion":1,"Files":{"a.cs":{"Lines":{},"Branches":[]}}}';Code='CoveragePointsMalformed: a.cs'}
+        @{Case='a line that is not a number';Text='{"SchemaVersion":1,"Files":{"a.cs":{"Lines":{"x":1},"Branches":{}}}}';Code='CoveragePointsMalformed: line x'}
+        @{Case='negative line hits';Text='{"SchemaVersion":1,"Files":{"a.cs":{"Lines":{"4":-1},"Branches":{}}}}';Code='CoveragePointsMalformed: hits of 4'}
+        @{Case='arm hits written as text';Text='{"SchemaVersion":1,"Files":{"a.cs":{"Lines":{},"Branches":{"k":"1"}}}}';Code='CoveragePointsMalformed: hits of k'}
+    ) {
+        if($null -ne $Text){$null=New-QuietTestFile $script:file $Text}
+        {Read-QuietCoveragePoints -Path $script:file}|Should -Throw -ExpectedMessage $Code
+    }
+
+    It 'joins hosts: a file of either host, and a line or an arm covered by either' {
+        $windows=& $script:pointsOf @{'src/A.cs'=@{Lines=@{1=2;2=0};Branches=@{'k1'=1;'k2'=0}};'src/W.cs'=@{Lines=@{1=0};Branches=@{}}}
+        $linux=& $script:pointsOf @{'src/A.cs'=@{Lines=@{2=4;3=0};Branches=@{'k2'=0;'k3'=7}};'src/L.cs'=@{Lines=@{5=1};Branches=@{}}}
+        $merged=Merge-QuietCoveragePoints -Points @($windows,$linux)
+        @($merged.Keys)|Should -Be @('src/A.cs','src/L.cs','src/W.cs')
+        @($merged['src/A.cs'].Lines.Keys)|Should -Be @(1,2,3)
+        @($merged['src/A.cs'].Lines.Values)|Should -Be @(2,4,0)
+        @($merged['src/A.cs'].Branches.Values)|Should -Be @(1,0,7)
+        $merged['src/L.cs'].Lines[5]|Should -Be 1
+        # The inputs are left as they were.
+        $windows['src/A.cs'].Lines.Count|Should -Be 2
+    }
+
+    It 'refuses to join negative hits' {
+        $bad=& $script:pointsOf @{'a.cs'=@{Lines=@{1=-1};Branches=@{}}}
+        {Merge-QuietCoveragePoints -Points @($bad)}|Should -Throw -ExpectedMessage 'CoveragePointsMalformed: hits of 1'
+        $arm=& $script:pointsOf @{'a.cs'=@{Lines=@{};Branches=@{'k'=-2}}}
+        {Merge-QuietCoveragePoints -Points @($arm)}|Should -Throw -ExpectedMessage 'CoveragePointsMalformed: hits of k'
+    }
+
+    It 'counts covered lines and arms in total and by file, the most missed first' {
+        $points=& $script:pointsOf @{
+            'b.cs'=@{Lines=@{1=0;2=1};Branches=@{'x'=0}}
+            'a.cs'=@{Lines=@{1=0;2=1};Branches=@{'x'=0}}
+            'c.cs'=@{Lines=@{1=1};Branches=@{'x'=0;'y'=0;'z'=3}}
+            'd.cs'=@{Lines=@{1=0;2=0};Branches=@{}}
+        }
+        $totals=ConvertTo-QuietCoverageTotals -Points $points
+        $totals.LinesCovered|Should -Be 3
+        $totals.LinesValid|Should -Be 7
+        $totals.LinePercent|Should -Be 42.86
+        $totals.BranchesCovered|Should -Be 1
+        $totals.BranchesValid|Should -Be 5
+        $totals.BranchPercent|Should -Be 20
+        @($totals.Files|ForEach-Object {'{0}:{1}/{2}:{3}/{4}' -f $_.File,$_.LinesMissed,$_.Lines,$_.BranchesMissed,$_.Branches})|Should -Be @('d.cs:2/2:0/0','a.cs:1/2:1/1','b.cs:1/2:1/1','c.cs:0/1:2/3')
+    }
+
+    It 'counts nothing, with no percentage, for empty points' {
+        $totals=ConvertTo-QuietCoverageTotals -Points (& $script:pointsOf @{})
+        $totals.LinesValid|Should -Be 0
+        $totals.LinePercent|Should -BeNullOrEmpty
+        $totals.BranchPercent|Should -BeNullOrEmpty
+        @($totals.Files).Count|Should -Be 0
+    }
+}
+
 Describe 'Invoke-QuietEngineCoverage' {
     BeforeEach {
         $script:workspace=[IO.Path]::Combine($TestDrive,'cov-'+[guid]::NewGuid().ToString('N'))
@@ -329,15 +415,17 @@ Describe 'Invoke-QuietEngineCoverage' {
         $script:run=[IO.Path]::Combine($script:workspace,'run')
         $script:calls=[Collections.Generic.List[object]]::new()
         $script:failMode=$null;$script:silentMode=$null;$script:noReportMode=$null;$script:caseFailMode=$null;$script:lowerMode=$null
-        # The report every mode writes: two lines of one file, one of them covered.
-        $script:coberturaXml='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class></classes></package></packages></coverage>'
+        # The coverlet report every mode writes: two lines of one file, one of them covered, and one arm of two covered.
+        $script:coverletReport={param([hashtable]$Lines,[object[]]$Branches=@())
+            ConvertTo-Json -Depth 8 -InputObject @{'QuietCli.Engine.dll'=@{([IO.Path]::Combine($script:workspace,'src','A.cs'))=@{'A'=@{'System.Void A::M()'=@{Lines=$Lines;Branches=$Branches}}}}}
+        }
+        $script:coverageJson=& $script:coverletReport @{'1'=1;'2'=0} @(@{Line=1;Offset=4;EndOffset=6;Path=0;Ordinal=0;Hits=2},@{Line=1;Offset=4;EndOffset=9;Path=1;Ordinal=1;Hits=0})
         Mock Invoke-CiProcess -ModuleName EngineQualification {
             $output=$ArgumentList[[array]::IndexOf($ArgumentList,'--output')+1]
             $mode=[IO.Path]::GetFileName($output.TrimEnd('\','/'))
             $script:calls.Add([pscustomobject]@{Mode=$mode;Arguments=$ArgumentList;WorkingDirectory=$WorkingDirectory;Timeout=$TimeoutSeconds;RecallRoot=$env:QUIETCLI_RECALL_TEST_ROOT})
             if($mode -cne $script:noReportMode){
-                $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.json')) '{}'
-                $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.cobertura.xml')) $script:coberturaXml
+                $null=New-QuietTestFile ([IO.Path]::Combine($output,'coverage.json')) $script:coverageJson
             }
             if($mode -cne $script:silentMode){
                 $failed=if($mode -ceq $script:failMode -or $mode -ceq $script:caseFailMode){1}else{0}
@@ -369,6 +457,13 @@ Describe 'Invoke-QuietEngineCoverage' {
         @($result.Modes|ForEach-Object {$_.Passed})|Should -Be @(3,3,3,3)
         $result.Coverage.LinesValid|Should -Be 2
         $result.Coverage.LinesCovered|Should -Be 1
+        $result.Coverage.BranchesValid|Should -Be 2
+        $result.Coverage.BranchesCovered|Should -Be 1
+        $result.Points|Should -BeExactly 'coverage/points.json'
+        $points=Read-QuietCoveragePoints -Path ([IO.Path]::Combine($script:run,'coverage','points.json'))
+        @($points.Keys)|Should -Be @('src/A.cs')
+        @($points['src/A.cs'].Lines.Keys)|Should -Be @(1,2)
+        @($points['src/A.cs'].Branches.Values)|Should -Be @(2,0)
         $result.Cobertura|Should -BeExactly ([IO.Path]::Combine($script:run,'coverage','telemetry','coverage.cobertura.xml'))
         $result.Json|Should -BeExactly ([IO.Path]::Combine($script:run,'coverage','telemetry','coverage.json'))
     }
@@ -397,9 +492,10 @@ Describe 'Invoke-QuietEngineCoverage' {
     }
 
     It 'fails with EngineCoverageEmpty when coverlet instrumented no line, and accepts a single line' {
-        $script:coberturaXml='<coverage line-rate="0" lines-covered="0" lines-valid="0"><sources /><packages /></coverage>'
+        $script:coverageJson='{}'
         {Invoke-QuietEngineCoverage -WorkspaceRoot $script:workspace -RunDirectory $script:run -Coverlet 'c'}|Should -Throw -ExpectedMessage 'EngineCoverageEmpty: coverlet instrumented no line of QuietCli.Engine; build the engine on this host'
-        $script:coberturaXml='<coverage><sources><source>/s</source></sources><packages><package><classes><class name="A" filename="A.cs"><lines><line number="1" hits="0"/></lines></class></classes></package></packages></coverage>'
+        [IO.File]::Exists([IO.Path]::Combine($script:run,'coverage','points.json'))|Should -BeFalse
+        $script:coverageJson=& $script:coverletReport @{'1'=0}
         $single=Invoke-QuietEngineCoverage -WorkspaceRoot $script:workspace -RunDirectory ([IO.Path]::Combine($script:workspace,'run-single')) -Coverlet 'c'
         $single.Coverage.LinesValid|Should -Be 1
         $single.Outcome|Should -BeExactly 'Success'
@@ -1435,5 +1531,119 @@ Describe 'Merge-QuietEngineQualification' {
     ) {
         {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $Make) -RunDirectory $script:out}|Should -Throw -ExpectedMessage $Code
         [IO.Directory]::Exists($script:out)|Should -BeFalse
+    }
+}
+
+Describe 'Merge-QuietEngineQualification of coverage reports' {
+    BeforeAll {
+        # One coverage report as Invoke-QuietEngineQualification writes it on Name, with the points.json beside it.
+        $script:hostReport={param([string]$Name,[hashtable]$Files,[string]$Outcome='Success',[scriptblock]$Change)
+            $report=[ordered]@{
+                SchemaVersion=1;Revision='abc123';Dirty=$false;Host=$Name;StartedUtc='2026-12-21T00:00:00Z'
+                Tools=[ordered]@{Coverlet='coverlet.console 10.1.1';Stryker=$null}
+                Batch=$null
+                Coverage=[ordered]@{Outcome=$Outcome;Modes=@([ordered]@{Name='default';Outcome=$Outcome;Passed=3;Failed=[int]($Outcome -cne 'Success');FailedCases=@(if($Outcome -cne 'Success'){'x'});Summary=$true});Coverage=$null;Cobertura='c.xml';Json='c.json';Points='coverage/points.json'}
+                Mutation=$null
+            }
+            $points=[ordered]@{}
+            foreach($file in $Files.Keys){$points[$file]=[ordered]@{Lines=$Files[$file].Lines;Branches=$Files[$file].Branches}}
+            [pscustomobject]@{Report=$report;Points=[ordered]@{SchemaVersion=1;Files=$points};Change=$Change}
+        }
+        $script:writeHosts={param([object[]]$Hosts)
+            $root=[IO.Path]::Combine($TestDrive,'hosts-'+[guid]::NewGuid().ToString('N'))
+            $index=0
+            foreach($item in $Hosts){
+                $index++
+                $directory=[IO.Path]::Combine($root,'serard-lab-quietcli-engine-coverage-'+$index)
+                if($item.Change){& $item.Change $item.Report $directory}
+                $null=New-QuietTestFile ([IO.Path]::Combine($directory,'engine-qualification.json')) (ConvertTo-Json -InputObject $item.Report -Depth 12)
+                if($null -ne $item.Points){$null=New-QuietTestFile ([IO.Path]::Combine($directory,'coverage','points.json')) (ConvertTo-Json -InputObject $item.Points -Depth 12)}
+            }
+            $root
+        }
+    }
+
+    BeforeEach {
+        $script:workspace=[IO.Path]::Combine($TestDrive,'merge-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($script:workspace)
+        $script:out=[IO.Path]::Combine($TestDrive,'merged-'+[guid]::NewGuid().ToString('N'))
+        Mock Read-QuietRepositoryValue -ModuleName EngineQualification {'abc123'}
+        Mock Get-QuietEngineMutationBatches -ModuleName EngineQualification {throw 'a coverage merge splits no batch'}
+        $script:windows=& $script:hostReport 'win-x64' @{'src/A.cs'=@{Lines=[ordered]@{'1'=2;'2'=0};Branches=[ordered]@{'k1'=1;'k2'=0}};'src/W.cs'=@{Lines=@{'1'=1};Branches=@{}}}
+        $script:linux=& $script:hostReport 'linux-x64' @{'src/A.cs'=@{Lines=[ordered]@{'2'=4};Branches=[ordered]@{'k2'=0}};'src/L.cs'=@{Lines=@{'1'=0};Branches=@{}}}
+    }
+
+    It 'joins the points of every host and lists the runner modes of each, without a target of its own' {
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out
+        $summary.Failed|Should -BeFalse
+        $summary.LinePercent|Should -Be 75
+        $summary.BranchPercent|Should -Be 50
+        $summary.KilledPercent|Should -BeNullOrEmpty
+        $summary.Survivors|Should -BeNullOrEmpty
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Revision|Should -BeExactly 'abc123'
+        $json.Dirty|Should -BeFalse
+        $json.Host|Should -BeExactly 'win-x64, linux-x64'
+        $json.Tools.Coverlet|Should -BeExactly 'coverlet.console 10.1.1'
+        $json.Tools.Stryker|Should -BeNullOrEmpty
+        $json.Batch|Should -BeNullOrEmpty
+        $json.Mutation|Should -BeNullOrEmpty
+        $json.Coverage.Outcome|Should -BeExactly 'Success'
+        $json.Coverage.Cobertura|Should -BeNullOrEmpty
+        $json.Coverage.Json|Should -BeNullOrEmpty
+        $json.Coverage.Points|Should -BeExactly 'coverage/points.json'
+        @($json.Coverage.Modes|ForEach-Object {'{0}:{1}:{2}:{3}:{4}' -f $_.Name,$_.Outcome,$_.Passed,$_.Failed,$_.Summary})|Should -Be @('win-x64 default:Success:3:0:True','linux-x64 default:Success:3:0:True')
+        $json.Coverage.Coverage.LinesCovered|Should -Be 3
+        $json.Coverage.Coverage.LinesValid|Should -Be 4
+        $json.Coverage.Coverage.BranchesValid|Should -Be 2
+        @($json.Coverage.Coverage.Files|ForEach-Object {$_.File})|Should -Be @('src/L.cs','src/A.cs','src/W.cs')
+        $json.Blockers|Should -Contain 'Mutation not measured.'
+        $json.Blockers|Should -Contain '1 of 4 lines not covered.'
+        $points=Read-QuietCoveragePoints -Path ([IO.Path]::Combine($script:out,'coverage','points.json'))
+        @($points['src/A.cs'].Lines.Values)|Should -Be @(2,4)
+        [IO.File]::ReadAllText($summary.Markdown)|Should -Match '(?m)^\| win-x64 default \| Success \| 3 \| 0 \|$'
+    }
+
+    It 'keeps a failed host as a failure, its failed cases listed, and a dirty host as dirty' {
+        $script:linux=& $script:hostReport 'linux-x64' @{'src/A.cs'=@{Lines=@{'2'=4};Branches=@{}}} 'Failed' {param($report)$report.Dirty=$true}
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out
+        $summary.Failed|Should -BeTrue
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Dirty|Should -BeTrue
+        $json.Coverage.Outcome|Should -BeExactly 'Failed'
+        @($json.Coverage.Modes[0].FailedCases).Count|Should -Be 0
+        @($json.Coverage.Modes[1].FailedCases)|Should -Be @('x')
+        $json.Blockers|Should -Contain 'A runner mode failed under coverage: linux-x64 default.'
+    }
+
+    It 'fails a host whose outcome is written in another case' {
+        $script:windows.Report.Coverage.Outcome='success'
+        (Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out).Failed|Should -BeTrue
+    }
+
+    It 'refuses <Case> before writing anything' -ForEach @(
+        @{Case='a host measured twice';Change={param($windows,$linux)$linux.Report.Host='win-x64'};Code='EngineCoverageMergeHostRepeated: win-x64'}
+        @{Case='a report without its points file';Change={param($windows,$linux)$linux.Points=$null};Code='EngineCoveragePointsMissing: *coverage-2?engine-qualification.json'}
+        @{Case='a report that names no points';Change={param($windows,$linux)$linux.Report.Coverage.Remove('Points')};Code='EngineCoveragePointsMissing: *coverage-2?engine-qualification.json'}
+        @{Case='points of another schema';Change={param($windows,$linux)$linux.Points.SchemaVersion=2};Code='CoveragePointsMalformed: *points.json'}
+        @{Case='a host of another revision';Change={param($windows,$linux)$linux.Report.Revision='def456'};Code='EngineMergeRevisionMismatch: *'}
+        @{Case='a coverage report beside a batch';Change={param($windows,$linux)$linux.Report.Batch=[ordered]@{Index=1;Count=1;Files=@()}};Code='EngineMergeInputMalformed: *coverage-1?engine-qualification.json'}
+        @{Case='a report that measured nothing';Change={param($windows,$linux)$linux.Report.Coverage=$null};Code='EngineMergeInputMalformed: *'}
+    ) {
+        & $Change $script:windows $script:linux
+        $root=& $script:writeHosts @($script:windows,$script:linux)
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $root -RunDirectory $script:out}|Should -Throw -ExpectedMessage $Code
+        [IO.Directory]::Exists($script:out)|Should -BeFalse
+    }
+
+    It 'refuses a single host: the merge exists to join hosts' {
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows)) -RunDirectory $script:out}|Should -Throw -ExpectedMessage 'EngineCoverageMergeNeedsTwoHosts: win-x64'
+        [IO.Directory]::Exists($script:out)|Should -BeFalse
+    }
+
+    It 'defaults its run directory beside the measurements' {
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux))
+        [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($summary.Json))|Should -BeExactly ([IO.Path]::Combine($script:workspace,'artifacts','engine-qualification'))
+        [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($summary.Json))|Should -Match '\A\d{8}-\d{6}-merged\z'
     }
 }

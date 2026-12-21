@@ -458,15 +458,18 @@ flowchart TD
     j10["engine-coverage"]
     click j10 href "#workflow-companions-ci-yml-11-job-j10" "Open section" _self
     entry -->|declares| j10
-    j11["engine-mutation"]
+    j11["engine-coverage-report"]
     click j11 href "#workflow-companions-ci-yml-11-job-j11" "Open section" _self
     entry -->|declares| j11
-    j12["engine-mutation-report"]
+    j12["engine-mutation"]
     click j12 href "#workflow-companions-ci-yml-11-job-j12" "Open section" _self
     entry -->|declares| j12
-    j13["ci-status"]
+    j13["engine-mutation-report"]
     click j13 href "#workflow-companions-ci-yml-11-job-j13" "Open section" _self
     entry -->|declares| j13
+    j14["ci-status"]
+    click j14 href "#workflow-companions-ci-yml-11-job-j14" "Open section" _self
+    entry -->|declares| j14
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
     j0 -. uses .-> n9
@@ -526,27 +529,30 @@ flowchart TD
     click n5 href "#action-load-ci-build-5" "Open section" _self
     j10 -. uses .-> n5
     j11 -. depends on .-> j1
-    j11 -. depends on .-> j0
+    j11 -. depends on .-> j10
+    j11 -. uses .-> n9
+    j12 -. depends on .-> j1
+    j12 -. depends on .-> j0
     n2["cache-nuget"]
     click n2 href "#action-cache-nuget-2" "Open section" _self
-    j11 -. uses .-> n2
-    j11 -. uses .-> n0
-    j12 -. depends on .-> j1
-    j12 -. depends on .-> j11
-    j12 -. uses .-> n9
+    j12 -. uses .-> n2
+    j12 -. uses .-> n0
     j13 -. depends on .-> j1
-    j13 -. depends on .-> j0
-    j13 -. depends on .-> j2
-    j13 -. depends on .-> j3
-    j13 -. depends on .-> j5
-    j13 -. depends on .-> j6
-    j13 -. depends on .-> j7
-    j13 -. depends on .-> j8
-    j13 -. depends on .-> j9
+    j13 -. depends on .-> j12
     j13 -. uses .-> n9
+    j14 -. depends on .-> j1
+    j14 -. depends on .-> j0
+    j14 -. depends on .-> j2
+    j14 -. depends on .-> j3
+    j14 -. depends on .-> j5
+    j14 -. depends on .-> j6
+    j14 -. depends on .-> j7
+    j14 -. depends on .-> j8
+    j14 -. depends on .-> j9
+    j14 -. uses .-> n9
 ~~~
 
-Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build](#workflow-companions-ci-yml-11-job-j2) · [images](#workflow-companions-ci-yml-11-job-j3) · [image-caches](#workflow-companions-ci-yml-11-job-j4) · [products](#workflow-companions-ci-yml-11-job-j5) · [smokes](#workflow-companions-ci-yml-11-job-j6) · [tooling-only](#workflow-companions-ci-yml-11-job-j7) · [companion-checks](#workflow-companions-ci-yml-11-job-j8) · [readytorun](#workflow-companions-ci-yml-11-job-j9) · [engine-coverage](#workflow-companions-ci-yml-11-job-j10) · [engine-mutation](#workflow-companions-ci-yml-11-job-j11) · [engine-mutation-report](#workflow-companions-ci-yml-11-job-j12) · [ci-status](#workflow-companions-ci-yml-11-job-j13)
+Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build](#workflow-companions-ci-yml-11-job-j2) · [images](#workflow-companions-ci-yml-11-job-j3) · [image-caches](#workflow-companions-ci-yml-11-job-j4) · [products](#workflow-companions-ci-yml-11-job-j5) · [smokes](#workflow-companions-ci-yml-11-job-j6) · [tooling-only](#workflow-companions-ci-yml-11-job-j7) · [companion-checks](#workflow-companions-ci-yml-11-job-j8) · [readytorun](#workflow-companions-ci-yml-11-job-j9) · [engine-coverage](#workflow-companions-ci-yml-11-job-j10) · [engine-coverage-report](#workflow-companions-ci-yml-11-job-j11) · [engine-mutation](#workflow-companions-ci-yml-11-job-j12) · [engine-mutation-report](#workflow-companions-ci-yml-11-job-j13) · [ci-status](#workflow-companions-ci-yml-11-job-j14)
 
 <a name="workflow-companions-ci-yml-11-job-j0"></a>
 
@@ -674,6 +680,20 @@ Declared matrix · <code>{"runner"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;}<
 
 <a name="workflow-companions-ci-yml-11-job-j11"></a>
 
+### engine-coverage-report
+
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.engine-coverage.result != 'skipped' }}</code>
+
+| Order | Step | Action or script | Condition |
+| ---: | --- | --- | --- |
+| 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
+| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
+| 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
+| 4 | Merge the coverage of both hosts into one report of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
+| 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+
+<a name="workflow-companions-ci-yml-11-job-j12"></a>
+
 ### engine-mutation
 
 Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' }}</code>
@@ -690,7 +710,7 @@ Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8"&#93;}
 | 6 | Mutate one batch of the engine sources | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
 | 7 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-companions-ci-yml-11-job-j12"></a>
+<a name="workflow-companions-ci-yml-11-job-j13"></a>
 
 ### engine-mutation-report
 
@@ -704,7 +724,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 | 4 | Merge the batch reports into one report of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
 | 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-companions-ci-yml-11-job-j13"></a>
+<a name="workflow-companions-ci-yml-11-job-j14"></a>
 
 ### ci-status
 

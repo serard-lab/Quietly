@@ -88,6 +88,38 @@ Describe 'Measure-EngineQualification entry point' {
         if($ExitCode){$compact|Should -Match ([regex]::Escape((('EngineQualificationBelowTarget: '+$Gate) -replace '\s','')))}else{$compact|Should -Not -Match 'EngineQualificationBelowTarget'}
     }
 
+    It 'joins the coverage of two hosts into one report, <Case>' -ForEach @(
+        @{Case='covered in full by the union, with a target it meets';LinuxHits=1;ExitCode=0;Gate='Target 100 %: met.'}
+        @{Case='with a line no host covered, then fails its target';LinuxHits=0;ExitCode=1;Gate='Target 100 %: not met: lines 66.67 %.'}
+    ) {
+        $git={param([string[]]$Arguments)$output=& git -C $script:workspace -c user.name=fixture -c user.email=fixture@example.invalid -c core.autocrlf=false @Arguments 2>&1;if($LASTEXITCODE){throw ($output -join "`n")};$output}
+        $null=& $git @('init','-q')
+        $null=& $git @('add','-A')
+        $null=& $git @('commit','-q','-m','fixture')
+        $revision=[string](& $git @('rev-parse','HEAD'))
+        $hosts=[IO.Path]::Combine($TestDrive,'hosts-'+[guid]::NewGuid().ToString('N'))
+        # Each host covers its own platform line; line 1 runs on both.
+        foreach($entry in @(@{Name='win-x64';Lines=[ordered]@{'1'=1;'2'=1;'3'=0}},@{Name='linux-x64';Lines=[ordered]@{'1'=1;'2'=0;'3'=$LinuxHits}})){
+            $directory=[IO.Path]::Combine($hosts,'serard-lab-quietcli-engine-coverage-host-'+$entry.Name)
+            $report=[ordered]@{SchemaVersion=1;Revision=$revision;Dirty=$false;Host=$entry.Name;Tools=[ordered]@{Coverlet='coverlet.console 10.1.1';Stryker=$null};Batch=$null;Mutation=$null
+                Coverage=[ordered]@{Outcome='Success';Modes=@([ordered]@{Name='default';Outcome='Success';Passed=1;Failed=0;FailedCases=@();Summary=$true});Points='coverage/points.json'}}
+            $null=New-QuietTestFile ([IO.Path]::Combine($directory,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 10)
+            $points=[ordered]@{SchemaVersion=1;Files=[ordered]@{'src/Core/src/Quietly/engine/A.cs'=[ordered]@{Lines=$entry.Lines;Branches=[ordered]@{}}}}
+            $null=New-QuietTestFile ([IO.Path]::Combine($directory,'coverage','points.json')) (ConvertTo-Json -InputObject $points -Depth 10)
+        }
+        $summary=[IO.Path]::Combine($TestDrive,'summary-'+[guid]::NewGuid().ToString('N')+'.md')
+        $result=& $script:run @('-WorkspaceRoot',$script:workspace,'-Merge',$hosts,'-RunDirectory',$script:out,'-SummaryPath',$summary,'-Target','100')
+        $result.ExitCode|Should -Be $ExitCode -Because $result.Text
+        $json=[IO.File]::ReadAllText([IO.Path]::Combine($script:out,'engine-qualification.json'))|ConvertFrom-Json
+        $json.Coverage.Coverage.LinesValid|Should -Be 3
+        $json.Coverage.Coverage.LinesCovered|Should -Be (2+$LinuxHits)
+        [IO.File]::Exists([IO.Path]::Combine($script:out,'coverage','points.json'))|Should -BeTrue
+        $text=[IO.File]::ReadAllText($summary)
+        $text|Should -Match '(?m)^\| linux-x64 default \| Success \| 1 \| 0 \|$'
+        $text.EndsWith("`n"+$Gate+"`n")|Should -BeTrue -Because $text
+        [IO.Directory]::Exists($script:tools)|Should -BeFalse -Because 'a merge downloads no tool'
+    }
+
     It 'refuses a run directory that already holds a file' {
         $null=New-QuietTestFile ([IO.Path]::Combine($script:out,'previous.json')) '{}'
         $result=& $script:run @('-WorkspaceRoot',$script:workspace,'-RunDirectory',$script:out,'-ToolsDirectory',$script:tools,'-Offline')
