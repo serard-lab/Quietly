@@ -32,7 +32,7 @@ written. Changed files receive original-byte backups and atomic per-file replace
 
 ## Findings
 
-- scripts/Update-DotNetCiLock.ps1:26 guards orchestration; scripts/lib/DotNetLocks.psm1:156
+- scripts/Update-DotNetCiLock.ps1:26 guards orchestration; scripts/lib/DotNetLocks.psm1:155
   independently guards direct use.
 - Canonical URLs and unique RID/format SHA-512 entries are required. Registry index bytes
   must match their reported digest and contain Linux amd64/arm64. This verifies metadata,

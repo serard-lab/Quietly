@@ -32,7 +32,7 @@ atomically replaces changed files. No compilation or image build occurs.
 ## Findings
 
 - scripts/Update-DotNetRuntimeFrameworkVersion.ps1:26 guards delegation. The planner at
-  scripts/lib/DotNetLocks.psm1:246 rejects outside-root paths, links, DTDs, unsupported
+  scripts/lib/DotNetLocks.psm1:245 rejects outside-root paths, links, DTDs, unsupported
   XML forms and ambiguous multi-target/condition semantics.
 - Explicit target-framework property/group conditions and single-target project pins
   are supported. Literal property values are changed by source spans, preserving XML
