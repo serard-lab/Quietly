@@ -47,7 +47,7 @@ param(
 
 Example output (`-WhatIf`, for the conditional pins above):
 
-```
+```powershell
   Version  Status              Package [tfm]
   ───────  ──────────────────  ──────────────────────────────────────────
   0.57.2   ✓                   Spectre.Console [net11.0]
@@ -66,7 +66,7 @@ The gray note says that a newer version exists, but only for the listed framewor
    under such a directory, as a CI run directory does, is still scanned). It then evaluates each project once per
    target framework:
 
-   ```
+   ```powershell
    dotnet msbuild <proj> -nologo -getItem:PackageVersion -getItem:PackageReference -getProperty:TargetFramework -p:TargetFramework=<tfm>
    ```
 
