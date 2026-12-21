@@ -110,6 +110,7 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
         @{Case='an empty source';Text='';Expected=@('RequiresVersionMissing','StrictModeMissing')}
         @{Case='no requirement';Text="Set-StrictMode -Version Latest`n`$a=1";Expected=@('RequiresVersionMissing','StrictModeLate')}
         @{Case='a requirement on the second line';Text="# Objective: x`n#requires -Version 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced','StrictModeLate')}
+        @{Case='a requirement after a leading space';Text=" #requires -Version 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
         @{Case='a capitalized requirement';Text="#Requires -Version 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
         @{Case='a short requirement';Text="#requires -v 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
         @{Case='a requirement with another one on its line';Text="#requires -Version 7.7 -PSEdition Core`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
@@ -205,6 +206,12 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
         @{Case='a foreach statement';Command='foreach($item in $x){$item.Name}'}
     ) {
         (Get-QuietPowerShellSourceStrictness -Text ($strict+$Command) -LatestVersion $latest).Count|Should -Be 0
+    }
+
+    It 'leaves alone a command of another name that binds MemberName' {
+        $text=$strict+'Update-TypeData -TypeName T -MemberName Name -MemberType NoteProperty -Value 1'
+        (Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest).Count|Should -Be 0
+        (ConvertTo-QuietStrictPowerShellSource -Text $text -LatestVersion $latest).Text|Should -BeExactly $text
     }
 
     It 'reports every member ForEach-Object at any depth, in source order, after the error preference' {
@@ -377,6 +384,22 @@ Describe 'Get-QuietPowerShellStrictness' {
     }
 }
 
+Describe 'Test-QuietStrictModePlaced' {
+    It 'answers <Expected> as a boolean for <Case>' -ForEach @(
+        @{Case='a source without statements';Text='';Expected=$false}
+        @{Case='another first statement';Text="#requires -Version 7.7`n`$a=1`nSet-StrictMode -Version Latest";Expected=$false}
+        @{Case='the declaration on the second line';Text=$strict;Expected=$true}
+    ) {
+        $placed=& (Get-Module PowerShellStrictness) {
+            param($text)
+            $tokens=$null;$errors=$null
+            Test-QuietStrictModePlaced -Ast ([Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors))
+        } $Text
+        ($placed -is [bool])|Should -BeTrue
+        $placed|Should -Be $Expected
+    }
+}
+
 Describe 'Get-QuietPowerShellSourceVersion' {
     It 'returns <Expected> for <Path>' -ForEach @(
         @{Path='scripts/Initialize-PowerShellHost.ps1';Expected='7.6.0'}
@@ -405,6 +428,10 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='a requirement with a trailing space';Text="#requires -Version 7.7.0 `nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7.0`nSet-StrictMode -Version Latest`n";Changes='RequiresLineRewritten'}
         @{Case='a requirement spelled with two spaces';Text="#requires  -Version 7.7`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresLineRewritten'}
         @{Case='a requirement after another comment';Text="# Objective: x`n#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n# Objective: x`n`$a=1`n";Changes='RequiresLineRewritten,StrictModeMoved'}
+        @{Case='an indented older requirement on the first line';Text="  #requires -Version 7.6`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionRaised,RequiresLineRewritten,StrictModeAdded'}
+        @{Case='an older requirement after code on its line, raised in place';Text="`$a=1 #requires -Version 7.6`n`$b=2`n";Expected="`$a=1 #requires -Version 7.7`n`$b=2`n";Changes='RequiresVersionRaised'}
+        @{Case='a repeated older requirement, raised in place';Text="#requires -Version 7.6`n#requires -Version 7.6`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n#requires -Version 7.7`n";Changes='RequiresVersionRaised,StrictModeMoved'}
+        @{Case='a blank first line before a requirement among other ones';Text="`n#requires -Version 7.7 -Modules Pester`n";Expected="`nSet-StrictMode -Version Latest`n#requires -Version 7.7 -Modules Pester`n";Changes='StrictModeAdded'}
         @{Case='an older requirement on the last line, without a line break';Text="`$a=1`n  #requires -Version 7.6";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionRaised,RequiresLineRewritten,StrictModeAdded'}
         @{Case='a requirement with CRLF after a comment';Text="# x`r`n#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n";Expected="#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n# x`r`n";Changes='RequiresLineRewritten,StrictModeMoved'}
         @{Case='a param block';Text="[CmdletBinding()]`nparam([string]`$Path)`n`$a=1`n";Expected="#requires -Version 7.7`n[CmdletBinding()]`nparam([string]`$Path)`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionAdded,StrictModeAdded'}
@@ -453,6 +480,7 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='a #! line, CRLF and a later declaration';Text="#!/usr/bin/env pwsh`r`n`$a=1`r`nSet-StrictMode -Version Latest`r`n"}
         @{Case='a newer requirement after a first line of code';Text="`$a=1`n#requires -Version 7.8`n"}
         @{Case='a current requirement among other ones';Text="#requires -Version 7.7 -Modules Pester`nSet-StrictMode -Version Latest`n"}
+        @{Case='a first line of one token before a requirement among other ones';Text="`$a`n#requires -Version 7.7 -Modules Pester`n"}
         # A declaration after a named block would not parse.
         @{Case='a clean block without a statement elsewhere';Text="#requires -Version 7.7`nparam()`nclean { `$a=1 }`n"}
         @{Case='a dynamicparam block without a statement elsewhere';Text="#requires -Version 7.7`nparam()`ndynamicparam { `$a=1 }`n"}
@@ -466,6 +494,12 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         $result.Changes.Count|Should -Be 0
     }
 
+    It 'writes a current requirement of one number with its minor version' {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text "#requires -Version 8`nSet-StrictMode -Version Latest`n" -LatestVersion ([version]'8.0.0')
+        $result.Text|Should -BeExactly "#requires -Version 8.0`nSet-StrictMode -Version Latest`n"
+        ($result.Changes -join ',')|Should -BeExactly 'RequiresLineRewritten'
+    }
+
     It 'makes an entry point stop on errors: <Case>' -ForEach @(
         @{Case='after its declaration';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1`n";Changes='ErrorActionAdded'}
         @{Case='after a declaration that ends the text';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'";Changes='ErrorActionAdded'}
@@ -476,6 +510,7 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='with an indented declaration it lacked';Text="#requires -Version 7.7`nparam()`n  `$a=1`n";Expected="#requires -Version 7.7`nparam()`n  Set-StrictMode -Version Latest`n  `$ErrorActionPreference='Stop'`n  `$a=1`n";Changes='StrictModeAdded,ErrorActionAdded'}
         @{Case='with a param block only';Text="#requires -Version 7.7`nparam()";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n";Changes='StrictModeAdded,ErrorActionAdded'}
         @{Case='with a moved declaration';Text="#requires -Version 7.7`nparam()`n`$a=1`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$a=1`n";Changes='StrictModeMoved,ErrorActionAdded'}
+        @{Case='with the indentation of its declaration, not of its last statement';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n  `$a=1`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n  `$a=1`n";Changes='ErrorActionAdded'}
         @{Case='that continued on errors';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Continue'`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$ErrorActionPreference='Continue'`n";Changes='ErrorActionAdded'}
     ) {
         $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest -EntryPoint
@@ -518,6 +553,13 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         $result.Text|Should -BeExactly ($strict+$Expected)
         ($result.Changes -join ',')|Should -BeExactly 'MemberForEachReplaced'
         (Get-QuietPowerShellSourceStrictness -Text $result.Text -LatestVersion $latest).Count|Should -Be 0
+    }
+
+    It 'replaces only the -MemberName that holds the bound name' {
+        # The command fails when it runs; the rewrite still edits the parameter that the binder chose, and that one only.
+        $result=ConvertTo-QuietStrictPowerShellSource -Text ($strict+'$x|ForEach-Object -MemberName A -MemberName B') -LatestVersion $latest
+        $result.Text|Should -BeExactly ($strict+'$x|ForEach-Object {$_.A} -MemberName B')
+        ($result.Changes -join ',')|Should -BeExactly 'MemberForEachReplaced'
     }
 
     It 'keeps what ForEach-Object <Name> returns' -ForEach @(

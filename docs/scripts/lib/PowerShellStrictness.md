@@ -64,7 +64,7 @@ keeping its byte order mark and its line breaks.
 
 ## Critical review and tests
 
-- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:246`).
+- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:245`).
   That keeps the check free of processes, but a new ignored directory holding PowerShell files
   shows up as violations until it is added here. It fails closed: it never hides a tracked file.
 - Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:119`).
@@ -104,7 +104,10 @@ keeping its byte order mark and its line breaks.
   placement (a header after any body is misplaced) and a 300-case fuzz over hostile text that only documented
   codes come out. The rewrite has a case table (empty text, CRLF, `param` and `using`, indentation, moved and kept
   declarations, a declaration at the end of a module or behind a blank or comment line, every requirement form,
-  a requirement moved up from a later line, the error preference after or with the declaration, every member form),
+  a requirement moved up from a later line or indented on the first one, a requirement after code on its line or repeated,
+  which are raised in place, a one-number requirement of a latest X.0, the error preference after or with the
+  declaration and with its indentation, every member form, a repeated `-MemberName`, another command that binds
+  `MemberName`),
   the `#!` sources and the named blocks without a statement it leaves alone, and two 200-case properties, whose
   generator also puts a comment above the requirement: a rewritten source, entry point or not, passes the check,
   keeps its line breaks and does not change on a second pass. The fuzz runs in both modes. The sync tests cover
@@ -115,8 +118,9 @@ keeping its byte order mark and its line breaks.
 ## Verdict
 
 Sound. The check is read-only; the rewrite is previewable and never touches a source it cannot parse. The
-two-line header rule and the four-pass rewrite are covered by the unit and integration tests above, but have
-not been through a PSMutant campaign yet.
+two-line header rule and the four-pass rewrite are covered by the unit and integration tests above. Their first PSMutant
+campaign (run 50720626353, batch 15) left 38 survivors: tests now kill them, the guards no input reaches are gone,
+and three true equivalents are declared above their lines.
 
 <!-- script-contract:begin -->
 ## Execution contract

@@ -166,9 +166,9 @@ function Test-QuietStrictModePlaced {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][Management.Automation.Language.ScriptBlockAst]$Ast)
-    $first=@(Get-QuietTopLevelStatement -Ast $Ast|Select-Object -First 1)
-    if(!$first.Count -or $first[0].Extent.Text -cne 'Set-StrictMode -Version Latest'){return $false}
-    !(Test-QuietStrictModeOnSecondLine -Ast $Ast) -or ($first[0].Extent.StartLineNumber -eq 2 -and $first[0].Extent.StartColumnNumber -eq 1)
+    $first=Get-QuietTopLevelStatement -Ast $Ast|Select-Object -First 1
+    if($null -eq $first -or $first.Extent.Text -cne 'Set-StrictMode -Version Latest'){return $false}
+    !(Test-QuietStrictModeOnSecondLine -Ast $Ast) -or ($first.Extent.StartLineNumber -eq 2 -and $first.Extent.StartColumnNumber -eq 1)
 }
 
 function Test-QuietRequiresFirstLine {
@@ -181,10 +181,9 @@ function Test-QuietRequiresFirstLine {
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)][AllowEmptyCollection()][Management.Automation.Language.Token[]]$Tokens)
-    $Tokens.Count -gt 1 -and $Tokens[0].Kind -eq [Management.Automation.Language.TokenKind]::Comment -and
-        $Tokens[0].Extent.StartOffset -eq 0 -and $Tokens[0].Text -cmatch '\A#requires -Version \d+\.\d+(?:\.\d+)?\z' -and
-        $Tokens[1].Kind -in @([Management.Automation.Language.TokenKind]::NewLine,[Management.Automation.Language.TokenKind]::EndOfInput)
+    param([Parameter(Mandatory)][Management.Automation.Language.Token[]]$Tokens)
+    # Only a comment starts with #, and a # comment runs to the end of its line.
+    $Tokens[0].Extent.StartOffset -eq 0 -and $Tokens[0].Text -cmatch '\A#requires -Version \d+\.\d+(?:\.\d+)?\z'
 }
 
 function Test-QuietErrorActionStop {
@@ -379,15 +378,18 @@ function Edit-QuietRequiresLine {
     if($required -gt $LatestVersion){return $Text}
     $raised=$required -lt $minimum
     # The parser takes any prefix of -Version and a colon; a quoted number or one followed by a ; is left as is.
+    # Only a comment starts with #.
     $found=@(foreach($token in $tokens){
-        if($token.Kind -ne [Management.Automation.Language.TokenKind]::Comment){continue}
         $match=[regex]::Match($token.Text,'\A#requires\b.*?\s-v[a-z]*(?::\s*|\s+)(\d+(?:\.\d+){0,3})(?!\S)',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
         if($match.Success){[pscustomobject]@{Token=$token;Version=$match.Groups[1]}}
     })
-    $lone=$found.Count -eq 1 -and $found[0].Token.Text -match '\A#requires\s+-v[a-z]*(?::\s*|\s+)\d+(?:\.\d+){0,3}\s*\z'
+    # PSMutant-Equivalent: 0 -> (-1): the list holds exactly one requirement here, so its last item is its first.
+    $item=if($found.Count -eq 1){$found[0]}
+    $lone=$null -ne $item -and $item.Token.Text -match '\A#requires\s+-v[a-z]*(?::\s*|\s+)\d+(?:\.\d+){0,3}\s*\z'
     if($lone){
-        $start=$found[0].Token.Extent.StartOffset
-        $lineStart=if($start){$Text.LastIndexOf([char]10,$start-1)+1}else{0}
+        $start=$item.Token.Extent.StartOffset
+        # The comment starts with #, so the search for the line break before it may start on its first character.
+        $lineStart=$Text.LastIndexOf([char]10,$start)+1
         $lone=!$Text.Substring($lineStart,$start-$lineStart).Trim().Length
     }
     if(!$lone){
@@ -396,16 +398,18 @@ function Edit-QuietRequiresLine {
         if($edits.Count){$Changes.Add('RequiresVersionRaised')}
         return Edit-QuietSourceText -Text $Text -Edits $edits
     }
-    $token=$found[0].Token
-    $declared=$found[0].Version.Value
-    $version=if(!$raised -and $declared -cmatch '\A\d+\.\d+(?:\.\d+)?\z'){$declared}else{[string]$minimum}
+    $token=$item.Token
+    $declared=$item.Version.Value
+    # A current version of two or three numbers is kept as written.
+    # PSMutant-Equivalent: -cmatch -> -match: the pattern holds digits and dots only, which have no case.
+    $kept=!$raised -and $declared -cmatch '\A\d+\.\d+(?:\.\d+)?\z'
+    $version=if($kept){$declared}else{[string]$minimum}
     $line='#requires -Version '+$version
-    if($token.Extent.StartOffset -eq 0 -and $token.Text -ceq $line){return $Text}
     if($raised){$Changes.Add('RequiresVersionRaised')}
-    # A raise alone keeps the first line and its spelling; anything else rewrites the line.
-    if($token.Extent.StartOffset -ne 0 -or $token.Text -cne ('#requires -Version '+$declared) -or (!$raised -and $version -cne $declared)){$Changes.Add('RequiresLineRewritten')}
+    # A raise alone keeps the first line and its spelling; anything else rewrites the line. An exact first line
+    # comes back unchanged, with no change named.
+    if($token.Extent.StartOffset -ne 0 -or $token.Text -cne ('#requires -Version '+$declared) -or (!$raised -and !$kept)){$Changes.Add('RequiresLineRewritten')}
     if($token.Extent.StartOffset -eq 0){return $line+$Text.Substring($token.Extent.EndOffset)}
-    $lineStart=$Text.LastIndexOf([char]10,$token.Extent.StartOffset-1)+1
     $lineEnd=$Text.IndexOf([char]10,$token.Extent.EndOffset)+1
     if(!$lineEnd){$lineEnd=$Text.Length}
     $line+$Newline+$Text.Remove($lineStart,$lineEnd-$lineStart)
@@ -518,12 +522,14 @@ function Edit-QuietMemberForEach {
         $bound=$member.Binding.BoundParameters
         $value=$bound['MemberName'].Value
         if($bound.ContainsKey('ArgumentList') -or $value -isnot [Management.Automation.Language.StringConstantExpressionAst] -or [WildcardPattern]::ContainsWildcardCharacters($value.Value)){continue}
+        # PSMutant-Equivalent: -cmatch -> -match: the classes list both cases of every letter, so ignoring case accepts the same names.
         $access=if($value.Value -cmatch '\A[A-Za-z_][A-Za-z0-9_]*\z'){$value.Value}else{"'"+$value.Value.Replace("'","''")+"'"}
         # ForEach-Object calls a method of that name; every object has the public methods of System.Object.
         if($value.Value -in @('ToString','GetType','GetHashCode','Equals')){$access+='()'}
         # An explicit -MemberName goes away with its value, which a colon may join to it.
         $start=$value.Extent.StartOffset
         $elements=@($member.Command.CommandElements)
+        # PSMutant-Equivalent: 1 -> 0: the first element names the command and is never a parameter, so the loop skips it either way.
         for($index=1;$index -lt $elements.Count;$index++){
             $element=$elements[$index]
             if($element -isnot [Management.Automation.Language.CommandParameterAst] -or !$element.ParameterName -or !'MemberName'.StartsWith($element.ParameterName,[StringComparison]::OrdinalIgnoreCase)){continue}
