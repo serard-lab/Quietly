@@ -61,7 +61,7 @@ internal static class AgentInstaller
         foreach (string source in sourcePaths)
         {
             byte[] bytes = File.ReadAllBytesAsync(source).GetAwaiter().GetResult();
-            _ = AgentDocuments.StrictUtf8.GetString(bytes);
+            _ = StrictUtf8.Instance.GetString(bytes);
             string destination = Path.Combine(copyRoot, Path.GetFileName(source));
             AgentDocuments.AssertWritable(destination, sourcePaths.Concat(targets));
             bool exists = File.Exists(destination);
@@ -77,7 +77,7 @@ internal static class AgentInstaller
             string managed = Path.Combine(copyRoot, chosen == "Agents" ? "AGENTS.md" : "SKILL.md");
             string reference = "./" + Path.GetRelativePath(project, managed).Replace('\\', '/');
             bool exists = File.Exists(destination);
-            string text = exists ? AgentDocuments.StrictUtf8.GetString(File.ReadAllBytesAsync(destination).GetAwaiter().GetResult()) : "";
+            string text = exists ? StrictUtf8.Instance.GetString(File.ReadAllBytesAsync(destination).GetAwaiter().GetResult()) : "";
             string content = AgentReferenceBlock.Apply(text, reference, name == "CLAUDE.md");
             references.Add(new ReferenceUpdate(destination, managed, reference, chosen, exists, exists && content == text, content));
         }
@@ -114,7 +114,7 @@ internal static class AgentInstaller
             else if (declined) status = "Skipped";
             else if (approve(item.Path, "Add production QuietCli instruction reference"))
             {
-                File.WriteAllTextAsync(item.Path, item.Content, AgentDocuments.StrictUtf8).GetAwaiter().GetResult();
+                File.WriteAllTextAsync(item.Path, item.Content, StrictUtf8.Instance).GetAwaiter().GetResult();
                 status = item.Exists ? "Updated" : "Created";
             }
             else status = whatIf ? "Simulated" : "Skipped";

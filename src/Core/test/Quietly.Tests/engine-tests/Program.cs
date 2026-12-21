@@ -203,6 +203,7 @@ internal static class Program
         await CoreMigrationCases.RunAsync(Case, directory, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await FacadeOptionCases.RunAsync(Case);
         await PathIdentityCases.RunAsync(Case);
+        await ProtocolDeadlineCases.RunAsync(Case);
         await ProtocolClientCases.RunAsync(Case);
         await EngineDiagnosticsCases.RunAsync(Case);
         await ConfigurationSchemaCases.RunAsync(Case);

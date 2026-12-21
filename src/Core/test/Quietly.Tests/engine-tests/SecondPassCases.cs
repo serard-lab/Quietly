@@ -52,6 +52,55 @@ internal static class SecondPassCases
             Check(missing, "Chunk text was framed without a delimiter");
             return Task.CompletedTask;
         });
+        await run("text record limits count each UTF-16 character class at its exact UTF-8 size", () =>
+        {
+            foreach (var (character, bytes) in new[] { ("\u007f", 1), ("\u0080", 2), ("\u07ff", 2), ("\u0800", 3), ("\uffff", 3), ("🙂", 4), ("\uDC00", 3), ("\uD83D", 3) })
+            {
+                string text = character + character;
+                using var fits = new TextStreamState("|", 2 * bytes);
+                Check(fits.Frame(text).ToArray().Length == 0 && fits.Finish() == text, $"U+{(int)character[0]:X4} counted more than {bytes} bytes");
+                using var exceeds = new TextStreamState("|", 2 * bytes - 1);
+                bool rejected = false;
+                try { _ = exceeds.Frame(text).ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
+                Check(rejected, $"U+{(int)character[0]:X4} counted fewer than {bytes} bytes");
+            }
+            return Task.CompletedTask;
+        });
+        await run("text framing stops consuming a chunk once a record cannot fit with its delimiter", () =>
+        {
+            foreach (var (delimiter, consumed) in new[] { ("|", 6), ("abc", 8) })
+            {
+                using var state = new TextStreamState(delimiter, 1);
+                bool rejected = false;
+                try { _ = state.Frame(new string('x', consumed) + "tail").ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
+                Check(rejected && state.Finish() == new string('x', consumed), $"The bound with '{delimiter}' did not stop after {consumed} characters");
+            }
+            return Task.CompletedTask;
+        });
+        await run("a record that ends in a high surrogate delimiter resets the surrogate pair", () =>
+        {
+            using var state = new TextStreamState("\uD83D", 2);
+            var records = new List<string>();
+            bool rejected = false;
+            try { foreach (string record in state.Frame("\uD83D\uDE42")) records.Add(record); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
+            Check(records.SequenceEqual(new[] { "" }) && rejected, "A low surrogate after a completed record was counted as the end of a pair");
+            return Task.CompletedTask;
+        });
+        await run("finished or disposed text state refuses every later use", () =>
+        {
+            foreach (bool finish in new[] { true, false })
+            {
+                var state = new TextStreamState("|", 8);
+                if (finish) Check(state.Finish() == "", "An empty stream did not finish empty"); else state.Dispose();
+                foreach (Action use in new Action[] { () => state.Decode([65]), () => _ = state.Frame("a").ToArray(), () => state.Finish() })
+                {
+                    bool refused = false;
+                    try { use(); } catch (ObjectDisposedException) { refused = true; }
+                    Check(refused, (finish ? "Finished" : "Disposed") + " text state was used again");
+                }
+            }
+            return Task.CompletedTask;
+        });
         await run("text record limits count a lone low surrogate as three UTF8 bytes", () =>
         {
             using var fits = new TextStreamState("|", 3);

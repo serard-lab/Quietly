@@ -6,7 +6,7 @@ namespace Quietly.Scaffolding;
 internal static class ModuleScaffold
 {
     /// <summary>UTF-8 without BOM, LF line endings, as every generated text file.</summary>
-    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly UTF8Encoding Utf8 = StrictUtf8.Instance;
 
     /// <summary>Companion module name: the PoSh suffix becomes Tests.PoSh, anything else gets a Tests suffix.</summary>
     /// <param name="name">Business module name.</param>

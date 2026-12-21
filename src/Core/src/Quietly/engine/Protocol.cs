@@ -10,8 +10,15 @@ internal sealed record Packet(JsonElement Header, byte[] Payload);
 /// <summary>Length-prefixed UTF-8 headers and binary payloads on private standard pipes.</summary>
 /// <param name="input">input for this native operation.</param>
 /// <param name="output">output for this native operation.</param>
-internal sealed class Protocol(Stream input, Stream output)
+/// <param name="readTimeout">Longest wait for the rest of a frame once its first byte arrived.</param>
+/// <param name="writeTimeout">Longest wait to write one response.</param>
+internal sealed class Protocol(Stream input, Stream output, TimeSpan readTimeout, TimeSpan writeTimeout)
 {
+    /// <summary>Uses the frame deadlines of the protocol specification.</summary>
+    /// <param name="input">input for this native operation.</param>
+    /// <param name="output">output for this native operation.</param>
+    internal Protocol(Stream input, Stream output) : this(input, output, TimeSpan.FromSeconds(ProtocolSpecification.ReadFrameTimeoutSeconds), TimeSpan.FromSeconds(ProtocolSpecification.WriteFrameTimeoutSeconds)) { }
+
     /// <summary>Native writer contract used by the isolated runtime.</summary>
     private readonly SemaphoreSlim writer = new(1);
     /// <summary>Native block size contract used by the isolated runtime.</summary>
@@ -27,7 +34,7 @@ internal sealed class Protocol(Stream input, Stream output)
         int first = await input.ReadAsync(lengths.AsMemory(0, 1), token);
         if (first == 0) return null;
         using var frame = CancellationTokenSource.CreateLinkedTokenSource(token);
-        frame.CancelAfter(TimeSpan.FromSeconds(ProtocolSpecification.ReadFrameTimeoutSeconds));
+        frame.CancelAfter(readTimeout);
         await input.ReadExactlyAsync(lengths.AsMemory(1), frame.Token).AsTask().WaitAsync(frame.Token);
         (int headerSize, int payloadSize) = FrameCodec.ParseLengths(lengths);
         (byte[] header, byte[] payload) = await FrameCodec.ReadBodyAsync(input, headerSize, payloadSize, frame.Token);
@@ -44,7 +51,7 @@ internal sealed class Protocol(Stream input, Stream output)
     internal async Task WriteAsync(object metadata, byte[]? payload, CancellationToken token)
     {
         using var response = CancellationTokenSource.CreateLinkedTokenSource(token);
-        response.CancelAfter(TimeSpan.FromSeconds(ProtocolSpecification.WriteFrameTimeoutSeconds));
+        response.CancelAfter(writeTimeout);
         token = response.Token;
         byte[] header = JsonSerializer.SerializeToUtf8Bytes(metadata);
         payload ??= [];

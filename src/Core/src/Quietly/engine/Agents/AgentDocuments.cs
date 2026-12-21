@@ -5,9 +5,6 @@ namespace Quietly.Agents;
 /// <summary>Locates the distributed instruction documents and guards the paths written for them.</summary>
 internal static class AgentDocuments
 {
-    /// <summary>Strict UTF-8: invalid bytes fail instead of being replaced.</summary>
-    internal static readonly UTF8Encoding StrictUtf8 = new(false, true);
-
     /// <summary>Selects packaged production documents, or their canonical source when running from the repository.</summary>
     /// <param name="moduleRoot">Directory of the imported module.</param>
     /// <returns>Directory that holds AGENTS.md and SKILL.md.</returns>
@@ -29,7 +26,7 @@ internal static class AgentDocuments
     /// <summary>Reads the distributed AGENTS.md as strict UTF-8.</summary>
     /// <param name="moduleRoot">Directory of the imported module.</param>
     internal static string ReadInstructions(string moduleRoot) =>
-        StrictUtf8.GetString(File.ReadAllBytesAsync(Path.Combine(Directory(moduleRoot), "AGENTS.md")).GetAwaiter().GetResult());
+        StrictUtf8.Instance.GetString(File.ReadAllBytesAsync(Path.Combine(Directory(moduleRoot), "AGENTS.md")).GetAwaiter().GetResult());
 
     /// <summary>Rejects linked ancestors and managed document/target collisions before a write.</summary>
     /// <param name="path">Absolute write destination.</param>

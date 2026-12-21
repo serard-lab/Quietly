@@ -136,6 +136,34 @@ internal static class ConfigurationCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("New-QuietCliConfiguration announces its write and its template writer creates new or replaces only on request", async () =>
+        {
+            Reset();
+            string announced = Path.Combine(work, "announced-" + Guid.NewGuid().ToString("N")[..8], "config.yaml");
+            using (var shell = PowerShell.Create(runspace))
+            {
+                shell.AddCommand("New-QuietCliConfiguration").AddParameter("Path", announced).AddParameter("Verbose");
+                shell.Invoke();
+                Require(File.Exists(announced) && shell.Streams.Verbose.Any(record => record.Message.Contains("Write QuietCli configuration", StringComparison.Ordinal) && record.Message.Contains(announced, StringComparison.Ordinal)), "The write was not announced with its action and target");
+            }
+            string existing = Path.Combine(Path.GetDirectoryName(announced)!, "existing.yaml");
+            File.WriteAllText(existing, "a longer original body");
+            bool refused = false;
+            try { await NewQuietCliConfigurationCommand.WriteTemplateAsync(existing, "new", false); } catch (IOException) { refused = true; }
+            Require(refused && File.ReadAllText(existing) == "a longer original body", "The template writer replaced a file without a request");
+            await NewQuietCliConfigurationCommand.WriteTemplateAsync(existing, "new", true);
+            Require(File.ReadAllText(existing) == "new", "A requested replacement kept old bytes");
+            return;
+        });
+
+        await run("Test-QuietCliConfiguration turns an unusable path into its stable error record", () =>
+        {
+            Reset();
+            try { Invoke(runspace, "Test-QuietCliConfiguration", ("Path", "bad\0.yaml")); throw new InvalidOperationException("A path with a null character was validated"); }
+            catch (Exception error) when (error is IContainsErrorRecord { ErrorRecord: var record } && record.Exception is InvalidOperationException && record.FullyQualifiedErrorId.EndsWith("," + typeof(TestQuietCliConfigurationCommand).FullName, StringComparison.Ordinal)) { }
+            return Task.CompletedTask;
+        });
+
         await run("Import-QuietCliConfiguration replaces the snapshot only when valid and refuses engine-changing reloads", () =>
         {
             Reset();
@@ -193,8 +221,14 @@ internal static class ConfigurationCmdletCases
         await run("Get-QuietCliConfiguration returns a detached view", () =>
         {
             Reset();
-            Invoke(runspace, "Import-QuietCliConfiguration", ("Path", Write(work, "detached", "schemaVersion: 1\ndelivery:\n  maxItems: 4\n")));
+            string path = Write(work, "detached", "schemaVersion: 1\ndelivery:\n  maxItems: 4\n");
+            var imported = Invoke(runspace, "Import-QuietCliConfiguration", ("Path", path)).Single();
             var first = Invoke(runspace, "Get-QuietCliConfiguration").Single();
+            foreach (PSObject report in new[] { imported, first })
+            {
+                var origins = (PSObject)report.Properties["Origins"].Value;
+                Require((string)report.Properties["Path"].Value == path && (string)origins.Properties["delivery.maxItems"].Value == "Yaml" && (string)origins.Properties["delivery.maxOutputBytes"].Value == "Default", "The report lost its path or origins");
+            }
             ((PSObject)first.Properties["Configuration"].Value).Properties["delivery"].Value = null;
             var second = Invoke(runspace, "Get-QuietCliConfiguration").Single();
             var delivery = (PSObject)((PSObject)second.Properties["Configuration"].Value).Properties["delivery"].Value;
@@ -276,7 +310,13 @@ internal static class ConfigurationCmdletCases
     private static void ExpectFailure(Runspace runspace, string code, string command, params (string Name, object Value)[] parameters)
     {
         try { Invoke(runspace, command, parameters); }
-        catch (Exception error) when (ConfigurationService.Innermost(error).Message.StartsWith(code, StringComparison.Ordinal)) { return; }
+        catch (Exception error) when (ConfigurationService.Innermost(error).Message.StartsWith(code, StringComparison.Ordinal))
+        {
+            // Fail raises the code as the error id of an InvalidOperationException; an escaped exception carries neither.
+            var record = (error as IContainsErrorRecord)?.ErrorRecord;
+            Require(record?.Exception is InvalidOperationException && record.FullyQualifiedErrorId.StartsWith(code.Split(':')[0] + ",", StringComparison.Ordinal), $"{command} let {code} escape without its stable error record");
+            return;
+        }
         throw new Exception($"{command} did not fail with {code}");
     }
 

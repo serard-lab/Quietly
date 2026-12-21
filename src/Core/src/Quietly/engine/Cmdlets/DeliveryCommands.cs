@@ -153,7 +153,7 @@ internal static class ResultMetadata
 public abstract class DeliveryCmdlet : RuntimeCmdlet
 {
     /// <summary>Strict UTF-8 used for byte accounting.</summary>
-    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private static readonly UTF8Encoding Utf8 = StrictUtf8.Instance;
     /// <summary>Produces and measures one actual bounded delivery.</summary>
     /// <param name="result">Local QuietCli result.</param>
     /// <param name="maxItemsOverride">Presented entries per container, or null for the configuration.</param>

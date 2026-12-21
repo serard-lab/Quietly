@@ -34,9 +34,9 @@ public sealed class NewQuietCliConfigurationCommand : QuietCmdlet
     /// <param name="path">Absolute destination.</param>
     /// <param name="template">Rendered LF template.</param>
     /// <param name="replace">True to replace an existing file.</param>
-    private static async Task WriteTemplateAsync(string path, string template, bool replace)
+    internal static async Task WriteTemplateAsync(string path, string template, bool replace)
     {
-        await using var stream = new FileStream(path, replace ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true);
-        await stream.WriteAsync(new UTF8Encoding(false, true).GetBytes(template));
+        await using var stream = new FileStream(path, new FileStreamOptions { Mode = replace ? FileMode.Create : FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous });
+        await stream.WriteAsync(StrictUtf8.Instance.GetBytes(template));
     }
 }

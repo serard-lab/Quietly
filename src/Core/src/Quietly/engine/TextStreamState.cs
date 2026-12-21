@@ -2,23 +2,19 @@ using System.Text;
 
 namespace Quietly;
 
-/// <summary>Caller-local strict UTF-8 decoding and linear delimiter framing, without IPC or callbacks.</summary>
+/// <summary>Caller-local strict UTF-8 decoding and delimiter framing, without IPC or callbacks.</summary>
 public sealed class TextStreamState : IDisposable
 {
     /// <summary>Incremental strict decoder for exactly one native stream.</summary>
-    private readonly Decoder decoder = new UTF8Encoding(false, true).GetDecoder();
+    private readonly Decoder decoder = StrictUtf8.Instance.GetDecoder();
     /// <summary>Optional exact UTF-16 delimiter.</summary>
     private readonly string? delimiter;
-    /// <summary>KMP fallback positions for overlapping delimiters.</summary>
-    private readonly int[] prefixes;
     /// <summary>Maximum UTF-8 bytes in a record or unfinished fragment.</summary>
     private readonly int maximum;
     /// <summary>Maximum extra bytes temporarily needed to recognize a delimiter.</summary>
     private readonly long delimiterBytes;
     /// <summary>Only the current unfinished record, never the complete native document.</summary>
     private StringBuilder pending = new();
-    /// <summary>Matched delimiter prefix length.</summary>
-    private int matched;
     /// <summary>UTF-8 replacement-compatible byte count of the unfinished record.</summary>
     private long pendingBytes;
     /// <summary>Whether the last pending UTF-16 character is a high surrogate.</summary>
@@ -33,15 +29,7 @@ public sealed class TextStreamState : IDisposable
     {
         if (maximum < 1 || delimiter?.Length == 0) throw new ArgumentOutOfRangeException(nameof(maximum));
         this.delimiter = delimiter; this.maximum = maximum;
-        prefixes = new int[delimiter?.Length ?? 0];
-        if (delimiter == null) return;
-        delimiterBytes = Encoding.UTF8.GetByteCount(delimiter);
-        for (int i = 1, prefix = 0; i < delimiter.Length; i++)
-        {
-            while (prefix > 0 && delimiter[i] != delimiter[prefix]) prefix = prefixes[prefix - 1];
-            if (delimiter[i] == delimiter[prefix]) prefix++;
-            prefixes[i] = prefix;
-        }
+        if (delimiter != null) delimiterBytes = Encoding.UTF8.GetByteCount(delimiter);
     }
 
     /// <summary>Decodes one transient block; incomplete code points remain in the strict decoder.</summary>
@@ -65,13 +53,11 @@ public sealed class TextStreamState : IDisposable
             pending.Append(character);
             pendingBytes += char.IsLowSurrogate(character) ? (highSurrogate ? 1 : 3) : character <= 0x7f ? 1 : character <= 0x7ff ? 2 : 3;
             highSurrogate = char.IsHighSurrogate(character);
-            while (matched > 0 && character != delimiter[matched]) matched = prefixes[matched - 1];
-            if (character == delimiter[matched]) matched++;
-            if (matched == delimiter.Length)
+            if (EndsWith(pending, delimiter))
             {
                 string record = pending.ToString(0, pending.Length - delimiter.Length);
                 if (Encoding.UTF8.GetByteCount(record) > maximum) throw new InvalidDataException("RecordTooLarge");
-                pending.Clear(); pendingBytes = 0; matched = 0; highSurrogate = false;
+                pending.Clear(); pendingBytes = 0; highSurrogate = false;
                 yield return record;
             }
             // A complete delimiter is excluded from the record limit. The three-byte margin
@@ -96,5 +82,16 @@ public sealed class TextStreamState : IDisposable
     }
 
     /// <summary>Releases the unfinished buffer, including after analysis failure.</summary>
-    public void Dispose() { finished = true; pending = new StringBuilder(); decoder.Reset(); }
+    public void Dispose() { finished = true; pending = new StringBuilder(); }
+
+    /// <summary>Compares the end of the unfinished record with the delimiter; a record ends at the first complete delimiter.</summary>
+    /// <param name="text">Unfinished record.</param>
+    /// <param name="suffix">Exact delimiter.</param>
+    private static bool EndsWith(StringBuilder text, string suffix)
+    {
+        int offset = text.Length - suffix.Length;
+        if (offset < 0) return false;
+        for (int index = 0; index < suffix.Length; index++) if (text[offset + index] != suffix[index]) return false;
+        return true;
+    }
 }

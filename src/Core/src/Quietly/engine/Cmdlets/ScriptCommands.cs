@@ -228,7 +228,7 @@ public sealed class ExportQuietCallScriptCommand : QuietCmdlet
     internal static FileInfo Write(Hashtable request, string currentDirectory)
     {
         string source = ScriptDefinitionBuilder.Build(request, currentDirectory, out string path);
-        byte[] bytes = new UTF8Encoding(false, true).GetBytes(source);
+        byte[] bytes = StrictUtf8.Instance.GetBytes(source);
         FileStream? stream = null;
         try
         {

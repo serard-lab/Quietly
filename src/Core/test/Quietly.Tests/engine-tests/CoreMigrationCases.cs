@@ -24,6 +24,9 @@ internal static class CoreMigrationCases
             Require((int)((IDictionary)frozen["Native"]!)["ProcessId"]! == 17, "Native metadata lost");
             bool rejected = false; try { frozen["Source"] = false; } catch (NotSupportedException) { rejected = true; }
             Require(rejected, "Snapshot map is writable");
+            var shared = new Hashtable { ["Code"] = "Shared" };
+            var twice = (IDictionary)CallerMetadata.Freeze(new Hashtable { ["First"] = shared, ["Second"] = new object[] { shared } }, _ => throw new Exception("Unexpected property adaptation"))!;
+            Require((string)((IDictionary)twice["First"]!)["Code"]! == "Shared" && (string)((IDictionary)((IList)twice["Second"]!)[0]!)["Code"]! == "Shared", "A value shared by two branches was taken for a cycle");
             map["Cycle"] = map;
             rejected = false; try { CallerMetadata.Freeze(map, _ => throw new Exception()); } catch (InvalidDataException error) when (error.Message == "MetadataSnapshotCycle") { rejected = true; }
             Require(rejected, "Metadata cycle accepted");

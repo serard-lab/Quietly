@@ -20,7 +20,7 @@ public static class ConfigurationYaml
         var bytes = new byte[65537]; int count = 0, read;
         while (count < bytes.Length && (read = await stream.ReadAsync(bytes.AsMemory(count))) != 0) count += read;
         if (count > 65536) throw new ConfigurationYamlException("ConfigurationSizeLimit", "", 0, 0);
-        string text = new System.Text.UTF8Encoding(false, true).GetString(bytes, 0, count).TrimStart('\uFEFF');
+        string text = StrictUtf8.Instance.GetString(bytes, 0, count).TrimStart('\uFEFF');
         Assembly library;
         lock (libraries) {
             if (!libraries.TryGetValue(libraryPath, out library!)) {
