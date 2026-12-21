@@ -159,7 +159,7 @@ internal static class ScriptDefinitionBuilder
     {
         if (!QuietRuntime.HasAnalysisCallback(request)) throw new InvalidOperationException("QuietScriptCallbackRequired");
         foreach (object key in request.Keys)
-            if (Unsupported.IsMatch(Convert.ToString(key, CultureInfo.InvariantCulture) ?? "")) throw new InvalidOperationException($"QuietScriptUnsupportedOption: {key}");
+            if (Unsupported.IsMatch(InvariantText.Of(key))) throw new InvalidOperationException($"QuietScriptUnsupportedOption: {key}");
         path = Path.GetFullPath(Text(request["Script"]), currentDirectory);
         if (!string.Equals(Path.GetExtension(path), ".ps1", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("QuietScriptExtensionRequired");
         if (!Directory.Exists(Path.GetDirectoryName(path))) throw new InvalidOperationException("QuietScriptParentMissing");
@@ -176,7 +176,7 @@ internal static class ScriptDefinitionBuilder
             $"param([string]$FilePath = {binary}, [string[]]$ArgumentList = {arguments}, [string]$WorkingDirectory = {working})",
             Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal),
         };
-        foreach (string key in request.Keys.Cast<object>().Select(k => Convert.ToString(k, CultureInfo.InvariantCulture) ?? "").OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+        foreach (string key in request.Keys.Cast<object>().Select(k => InvariantText.Of(k)).OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
         {
             if (Derived.Contains(key, StringComparer.OrdinalIgnoreCase)) continue;
             object? value = QuietRuntime.Unwrap(request[key]);
@@ -203,7 +203,7 @@ internal static class ScriptDefinitionBuilder
         return source;
     }
 
-    private static string Text(object? value) => Convert.ToString(QuietRuntime.Unwrap(value), CultureInfo.InvariantCulture) ?? "";
+    private static string Text(object? value) => InvariantText.Of(QuietRuntime.Unwrap(value));
 
 }
 

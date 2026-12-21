@@ -93,7 +93,7 @@ internal static class NativeCommandLine
         return string.Join(" ", Arguments(request["ArgumentList"]).Prepend(Text(request["FilePath"])).Select(Quote));
     }
 
-    private static string Text(object? value) => Convert.ToString(QuietRuntime.Unwrap(value), CultureInfo.InvariantCulture) ?? "";
+    private static string Text(object? value) => InvariantText.Of(QuietRuntime.Unwrap(value));
 
     private static string Quote(string value) =>
         value.Length > 0 && value.All(character => char.IsLetterOrDigit(character) || "_./:\\-".Contains(character))

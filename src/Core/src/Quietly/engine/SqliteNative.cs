@@ -18,14 +18,27 @@ namespace Quietly.Storage {
         /// <summary>Installs the resolver for the native SQLite library.</summary>
         /// <remarks>One-time static assembly initialization; loads the binary only on the first native import.</remarks>
         static Sqlite() { NativeLibrary.SetDllImportResolver(typeof(Sqlite).Assembly, Resolve); }
+        /// <summary>Guards the one library every SQLite import of the process binds to.</summary>
+        static readonly object LoadGate = new();
+        /// <summary>The first SQLite library loaded; later imports reuse it.</summary>
+        /// <remarks>.NET calls the resolver once per imported function. A handle opened by one SQLite library must never reach another, so a later change of Database.NativeDirectory cannot switch libraries.</remarks>
+        static IntPtr loaded;
         /// <summary>Resolves the SQLite alias to a bundled or system binary.</summary>
-        /// <remarks>Tries Database.NativeDirectory first, then platform system names. Returns zero for another alias and throws DllNotFoundException if SQLite cannot be loaded.</remarks>
+        /// <remarks>The first call tries Database.NativeDirectory, then platform system names, and keeps the library it loads for every later import. Returns zero for another alias and throws DllNotFoundException if SQLite cannot be loaded.</remarks>
         /// <param name="name">Library alias requested by the .NET runtime.</param>
         /// <param name="assembly">Requesting assembly supplied by .NET; unused by this resolver.</param>
         /// <param name="path">Search policy supplied by .NET; unused by this resolver.</param>
         /// <returns>Native library handle, or IntPtr.Zero for another name.</returns>
         static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path) {
             if (name != Library) return IntPtr.Zero;
+            lock (LoadGate) {
+                if (loaded == IntPtr.Zero) loaded = Load();
+                return loaded;
+            }
+        }
+        /// <summary>Loads the bundled SQLite library when Database.NativeDirectory holds one, otherwise the system library.</summary>
+        /// <returns>Native library handle.</returns>
+        static IntPtr Load() {
             string architecture = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "aarch64" : "x86_64";
             string[] candidates = OperatingSystem.IsWindows() ? new[] { Path.Combine(Environment.SystemDirectory, "winsqlite3.dll") } :
                 OperatingSystem.IsMacOS() ? new[] { "/usr/lib/libsqlite3.dylib" } :

@@ -100,7 +100,7 @@ public static class HeaderJson
             case double or float or decimal: writer.WriteNumberValue(Convert.ToDouble(value, CultureInfo.InvariantCulture)); return;
             case IDictionary map:
                 writer.WriteStartObject();
-                foreach (DictionaryEntry entry in map) { writer.WritePropertyName(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? ""); Write(writer, entry.Value, depth + 1); }
+                foreach (DictionaryEntry entry in map) { writer.WritePropertyName(InvariantText.Of(entry.Key)); Write(writer, entry.Value, depth + 1); }
                 writer.WriteEndObject(); return;
             case IEnumerable items:
                 writer.WriteStartArray();
@@ -166,7 +166,7 @@ public static class EngineClient
         string requestId = Guid.NewGuid().ToString("N");
         header["Version"] = ProtocolSpecification.Version;
         header["RequestId"] = requestId;
-        string action = System.Convert.ToString(header["Action"], CultureInfo.InvariantCulture) ?? "";
+        string action = InvariantText.Of(header["Action"]);
         bool inProcess = engine.Mode == "InProcess";
         bool directRead = inProcess && action == "next";
         bool directControl = inProcess && ControlActions.Contains(action);
@@ -182,7 +182,7 @@ public static class EngineClient
         {
             if (inProcess)
             {
-                string invocation = System.Convert.ToString(header["InvocationId"], CultureInfo.InvariantCulture) ?? "";
+                string invocation = InvariantText.Of(header["InvocationId"]);
                 Task<LocalEngineReply> pending;
                 if (directRead) pending = engine.Host!.ReadAsync(invocation, requestId);
                 else if (directControl) pending = engine.Host!.ControlAsync(Enum.Parse<LocalControl>(action, true), invocation, requestId, payload, ToInt(header["Columns"]), ToInt(header["Rows"]), ToInt(header["ExitCode"]));

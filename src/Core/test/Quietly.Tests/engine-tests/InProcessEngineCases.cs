@@ -123,6 +123,48 @@ internal static class InProcessEngineCases
                 await Throws("InvalidFrameLength", () => engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(new { Version = 1, RequestId = "r", Action = "hello" }), new byte[16385]));
             });
 
+            await run("the engine pages a gain of 130 contexts through typed requests, caps open reports at eight and serves typed maintenance", async () =>
+            {
+                await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "paged.sqlite"), moduleRoot);
+                Func<object, IDictionary> adapt = MetadataAdapter.Instance;
+                IDictionary Typed(string action, params (string Name, object? Value)[] fields)
+                {
+                    var header = new Hashtable { ["Version"] = 1, ["RequestId"] = action, ["Action"] = action };
+                    foreach (var (name, value) in fields) header[name] = value;
+                    return header;
+                }
+                for (int index = 0; index < 130; index++)
+                    Ok(await engine.MetadataAsync(Typed("save", ("Kind", "invocation"), ("Metadata", new Hashtable { ["InvocationId"] = "g" + index, ["Context"] = "context-" + index })), adapt));
+                var first = Data(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt));
+                for (int attempt = 0; first.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                    first = Data(await engine.MetadataAsync(Typed("gain-poll", ("ReportId", first.GetProperty("ReportId").GetString())), adapt));
+                Require(Fields(first, "GroupsComplete", "After") == "false,128" && first.GetProperty("Groups").GetArrayLength() == 128, "First page: " + Fields(first, "GroupsComplete", "After"));
+                string id = first.GetProperty("ReportId").GetString()!;
+                var polled = Data(await Send(engine, new { Action = "gain-poll", ReportId = id }));
+                Require(Fields(polled, "After") == "128", "A JSON poll did not restart at the first page");
+                Fails(await engine.MetadataAsync(Typed("gain-next", ("ReportId", id), ("After", 999)), adapt), "InvalidGainGroupCursor");
+                var reopened = Data(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt));
+                for (int attempt = 0; reopened.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                    reopened = Data(await engine.MetadataAsync(Typed("gain-poll", ("ReportId", reopened.GetProperty("ReportId").GetString())), adapt));
+                var last = Data(await engine.MetadataAsync(Typed("gain-next", ("ReportId", reopened.GetProperty("ReportId").GetString()), ("After", 128)), adapt));
+                Require(Fields(last, "GroupsComplete", "ReportId", "After") == "true,null,null" && last.GetProperty("Groups").GetArrayLength() == 2, "Last page: " + last);
+                var open = new List<string>();
+                for (int index = 0; index < 8; index++)
+                {
+                    var page = Data(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt));
+                    for (int attempt = 0; page.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                        page = Data(await engine.MetadataAsync(Typed("gain-poll", ("ReportId", page.GetProperty("ReportId").GetString())), adapt));
+                    open.Add(page.GetProperty("ReportId").GetString()!);
+                }
+                Fails(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt), "GainReportCapacityExceeded");
+                foreach (string report in open) Ok(await engine.MetadataAsync(Typed("gain-release", ("ReportId", report)), adapt));
+                Ok(await engine.MetadataAsync(Typed("gain-release", ("ReportId", id)), adapt));
+                Require(Data(await engine.MetadataAsync(Typed("allocations", ("Precise", true)), adapt)).ValueKind == JsonValueKind.Object, "No typed allocation snapshot");
+                Fails(await engine.MetadataAsync(Typed("scrub", ("Confirmed", false)), adapt), "ExplicitPrivacyScrubConfirmationRequired");
+                Require(Data(await engine.MetadataAsync(Typed("scrub", ("Confirmed", true)), adapt)).GetProperty("ChangedEvents").GetInt32() == 0, "A scrub changed safe rows");
+                Ok(await engine.MetadataAsync(Typed("shutdown"), adapt));
+            });
+
             await run("the engine runs a child through typed calls and refuses oversized identities, blocks and calls after disposal", async () =>
             {
                 var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "typed.sqlite"), moduleRoot);

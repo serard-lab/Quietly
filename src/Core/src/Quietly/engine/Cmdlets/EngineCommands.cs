@@ -14,7 +14,7 @@ public abstract class EngineCmdlet : QuietCmdlet
     {
         EngineConnection? engine = QuietSession.Engine;
         if (EngineLifecycle.IsRunning(engine)) return engine!;
-        return EngineLifecycle.Start(Convert.ToString(Setting("engine.hosting"), System.Globalization.CultureInfo.InvariantCulture) ?? "", Convert.ToString(Setting("telemetry.database"), System.Globalization.CultureInfo.InvariantCulture) ?? "", IpcTimeout);
+        return EngineLifecycle.Start(InvariantText.Of(Setting("engine.hosting")), InvariantText.Of(Setting("telemetry.database")), IpcTimeout);
     }
 }
 

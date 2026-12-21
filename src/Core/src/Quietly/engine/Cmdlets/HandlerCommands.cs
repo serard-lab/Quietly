@@ -99,7 +99,7 @@ public static class HandlerRegistry
     private static ScriptBlock Block(object? value) => QuietRuntime.Unwrap(value) as ScriptBlock ?? throw new InvalidOperationException("HandlerCallbackMustBeScriptBlock");
 
     /// <summary>Converts a definition scalar to text.</summary>
-    private static string Text(object? value) => Convert.ToString(QuietRuntime.Unwrap(value), CultureInfo.InvariantCulture) ?? "";
+    private static string Text(object? value) => InvariantText.Of(QuietRuntime.Unwrap(value));
 }
 
 /// <summary>Registers inert handler metadata; import never launches a binary.</summary>

@@ -222,6 +222,7 @@ internal static class Program
         await NativeRequestCases.RunAsync(Case);
         await ProcessChannelCases.RunAsync(Case);
         await TerminalBridgeCases.RunAsync(Case);
+        await TelemetryProjectionCases.RunAsync(Case);
         await ProtocolClientCases.RunAsync(Case);
         await EngineDiagnosticsCases.RunAsync(Case);
         await ConfigurationSchemaCases.RunAsync(Case);

@@ -27,6 +27,7 @@ internal static class DeliveryCmdletCases
             ("ConvertTo-QuietYaml", typeof(ConvertToQuietYamlCommand)), ("Get-QuietSetting", typeof(GetQuietSettingCommand)),
             ("Read-QuietArguments", typeof(ReadQuietArgumentsCommand)),
             ("Invoke-QuietCall", typeof(InvokeQuietCallCommand)), ("Export-QuietCallScript", typeof(ExportQuietCallScriptCommand)), ("Invoke-QuietRecall", typeof(InvokeQuietRecallCommand)),("Register-QuietHandler", typeof(RegisterQuietHandlerCommand)), ("Unregister-QuietHandler", typeof(UnregisterQuietHandlerCommand)),
+            ("Get-QuietHandler", typeof(GetQuietHandlerCommand)), ("Resolve-QuietHandler", typeof(ResolveQuietHandlerCommand)),
             ("Get-QuietCliGain", typeof(GetQuietCliGainCommand)), ("Repair-QuietCliMeasurementPrivacy", typeof(RepairQuietCliMeasurementPrivacyCommand)),
             ("Add-QuietAgentInstruction", typeof(AddQuietAgentInstructionCommand)), ("Get-QuietAgentInstruction", typeof(GetQuietAgentInstructionCommand)), ("New-QuietModule", typeof(NewQuietModuleCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));
@@ -35,6 +36,10 @@ internal static class DeliveryCmdletCases
         ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values["telemetry.enabled"] = false;
         await InvocationCmdletCases.RunAsync(run, runspace);
         await WatchCmdletCases.RunAsync(run, runspace);
+        await NativeCmdletCases.RunAsync(run, runspace);
+        await ResultHandlerCases.RunAsync(run, runspace);
+        await ArgumentParseCases.RunAsync(run);
+        await DeliveryEdgeCases.RunAsync(run, runspace);
         await ScriptCmdletCases.RunAsync(run, runspace);
         await RecallReplayCases.RunAsync(run, runspace);
         await GainCmdletCases.RunAsync(run, runspace);

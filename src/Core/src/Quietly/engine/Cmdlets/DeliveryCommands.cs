@@ -51,7 +51,7 @@ internal static class JsonText
         if (value is IDictionary map)
         {
             writer.WriteStartObject();
-            foreach (DictionaryEntry entry in map) { writer.WritePropertyName(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? ""); Write(writer, entry.Value, depth - 1); }
+            foreach (DictionaryEntry entry in map) { writer.WritePropertyName(InvariantText.Of(entry.Key)); Write(writer, entry.Value, depth - 1); }
             writer.WriteEndObject();
         }
         else if (value is IEnumerable sequence)
@@ -129,7 +129,7 @@ internal static class ResultMetadata
             ["RootId"] = Members.Get(result, "RootId"),
             ["SessionId"] = Members.Get(result, "SessionId"),
             ["Context"] = Members.Get(result, "Context"),
-            ["Command"] = Path.GetFileName(Convert.ToString(Members.Get(request, "FilePath"), CultureInfo.InvariantCulture) ?? ""),
+            ["Command"] = Path.GetFileName(InvariantText.Of(Members.Get(request, "FilePath"))),
             ["Role"] = Members.Get(request, "Role"),
             ["Outcome"] = Members.Get(result, "Outcome"),
             ["Completeness"] = Members.Get(result, "Completeness"),
@@ -168,7 +168,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
         var values = ConfigurationService.Snapshot(CurrentDirectory).Values;
         int maxItems = maxItemsOverride ?? Convert.ToInt32(values["delivery.maxItems"], CultureInfo.InvariantCulture);
         int maxBytes = maxBytesOverride ?? Convert.ToInt32(values["delivery.maxOutputBytes"], CultureInfo.InvariantCulture);
-        string tokenizer = tokenizerOverride ?? Convert.ToString(values["tokenization.tokenizer"], CultureInfo.InvariantCulture) ?? "off";
+        string tokenizer = tokenizerOverride ?? InvariantText.Of(values["tokenization.tokenizer"]);
         if (maxBytes < 256 || maxItems < 0) throw new InvalidOperationException("InvalidDeliveryBudget");
         var watch = Stopwatch.StartNew();
         var state = new ProjectionState();
@@ -206,7 +206,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
             if (error is not null && LanguagePrimitives.IsTrue(error))
             {
                 object? first = error is IEnumerable sequence and not string ? sequence.Cast<object?>().FirstOrDefault() : error;
-                string code = Convert.ToString(Members.Get(first, "Code"), CultureInfo.InvariantCulture) ?? "";
+                string code = InvariantText.Of(Members.Get(first, "Code"));
                 if (code.Length > 64) code = code.Substring(0, 64);
                 reduced["Error"] = new OrderedDictionary { ["Code"] = code };
             }

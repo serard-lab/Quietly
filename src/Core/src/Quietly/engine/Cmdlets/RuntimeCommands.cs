@@ -202,7 +202,7 @@ public sealed class QuietRuntime
         Execution = PropertyReader.Get(data, "Execution");
         if (LanguagePrimitives.IsTrue(PropertyReader.Get(data, "Completed"))) { Completed = true; Transition("Draining"); return null; }
         if (packet.Payload.Length == 0) return null;
-        string stream = Convert.ToString(Unwrap(PropertyReader.Get(data, "Stream")), CultureInfo.InvariantCulture) ?? "";
+        string stream = InvariantText.Of(Unwrap(PropertyReader.Get(data, "Stream")));
         if (RecallWriter is not null && !RecallSaveFailed)
         {
             try { RecallWriter.AppendAsync(stream, packet.Payload).GetAwaiter().GetResult(); }
@@ -217,7 +217,7 @@ public sealed class QuietRuntime
     /// <param name="bytes">One transient native block.</param>
     public object? StreamBlock(string stream, byte[] bytes)
     {
-        string mode = Convert.ToString(Unwrap(Request[stream == "stderr" ? "StderrMode" : "StdoutMode"]), CultureInfo.InvariantCulture) ?? "";
+        string mode = InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StderrMode" : "StdoutMode"]));
         PSObject evt = NewEvent(stream, mode, bytes, null, bytes.Length);
         if (mode == "Text" && AnalysisComplete)
         {
@@ -306,7 +306,7 @@ public sealed class QuietRuntime
         NativeStarted = true;
         StartState = "StartAcknowledged";
         if (request.ContainsKey("InputBytes")) { WriteBytes(LanguagePrimitives.ConvertTo<byte[]>(request["InputBytes"])); CompleteInput(); }
-        else if (request.ContainsKey("InputText")) { WriteText(Convert.ToString(QuietRuntime.Unwrap(request["InputText"]), CultureInfo.InvariantCulture) ?? ""); CompleteInput(); }
+        else if (request.ContainsKey("InputText")) { WriteText(InvariantText.Of(QuietRuntime.Unwrap(request["InputText"]))); CompleteInput(); }
         else if (request.ContainsKey("Interaction"))
         {
             try
@@ -499,8 +499,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
                 surface = new AppendOnlySurface();
             }
             runtime.Ui = new QuietUiRenderer(maxLines, surface, runtime.AddError);
-            string directory = Convert.ToString(QuietRuntime.Unwrap(request["WorkingDirectory"]), CultureInfo.InvariantCulture) ?? CurrentDirectory;
-            string tool = Path.GetFileName(Convert.ToString(QuietRuntime.Unwrap(request["FilePath"]), CultureInfo.InvariantCulture) ?? "native");
+            string directory = InvariantText.Of(QuietRuntime.Unwrap(request["WorkingDirectory"]));
+            string tool = Path.GetFileName(InvariantText.Of(QuietRuntime.Unwrap(request["FilePath"])));
             runtime.Ui.SetHeader([$"Project: {Path.GetFileName(directory)} | Task: {tool}", directory]);
         }
         return runtime;
@@ -525,48 +525,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
                 return new EngineReply(PropertyReader.Get(reply, "Header")!, LanguagePrimitives.ConvertTo<byte[]>(PropertyReader.Get(reply, "Payload") ?? Array.Empty<byte>()));
             };
         double timeout = IpcTimeout;
-        string hosting = Convert.ToString(QuietRuntime.Unwrap(Setting("engine.hosting")), CultureInfo.InvariantCulture) ?? "";
-        string database = Convert.ToString(QuietRuntime.Unwrap(Setting("telemetry.database")), CultureInfo.InvariantCulture) ?? "";
+        string hosting = InvariantText.Of(QuietRuntime.Unwrap(Setting("engine.hosting")));
+        string database = InvariantText.Of(QuietRuntime.Unwrap(Setting("telemetry.database")));
         return (header, payload) => EngineClient.Send(QuietSession.Engine ?? EngineLifecycle.Start(hosting, database, timeout), header, payload, timeout);
-    }
-}
-
-/// <summary>Creates one fresh caller-local runtime and attaches the engine exchange; internal to the module.</summary>
-[Cmdlet(VerbsCommon.New, "QuietRuntime")]
-[OutputType(typeof(QuietRuntime))]
-public sealed class NewQuietRuntimeCommand : RuntimeCmdlet
-{
-    /// <summary>Explicit call options and native argument vector.</summary>
-    [Parameter(Position = 0, Mandatory = true)]
-    public Hashtable Request { get; set; } = new();
-
-    /// <summary>Enclosing runtime, if the call is nested.</summary>
-    [Parameter(Position = 1)]
-    public QuietRuntime? Parent { get; set; }
-
-    /// <summary>Identity of the PowerShell session.</summary>
-    [Parameter(Position = 2)]
-    public object? SessionId { get; set; }
-
-    /// <inheritdoc />
-    protected override void EndProcessing()
-    {
-        try { WriteObject(CreateRuntime(Request, Parent, SessionId)); }
-        catch (Exception error) when (error is not PipelineStoppedException) { FailWith(error); }
-    }
-}
-/// <summary>Runs the native event loop of a prepared runtime; internal to the module.</summary>
-[Cmdlet(VerbsLifecycle.Invoke, "QuietNative")]
-public sealed class InvokeQuietNativeCommand : QuietCmdlet
-{
-    /// <summary>Runtime created by New-QuietRuntime.</summary>
-    [Parameter(Position = 0, Mandatory = true)]
-    public QuietRuntime Runtime { get; set; } = null!;
-
-    /// <inheritdoc />
-    protected override void EndProcessing()
-    {
-        try { Runtime.RunNative(); }
-        catch (Exception error) when (error is not PipelineStoppedException) { FailWith(error); }
     }
 }

@@ -151,7 +151,7 @@ public sealed class ImportQuietRecallCommand : RecallCmdlet
     protected override void EndProcessing()
     {
         try {
-            long? budget = RecallOptions.ParseSize(Convert.ToString(MaxBytes is PSObject wrapped ? wrapped.BaseObject : MaxBytes, System.Globalization.CultureInfo.InvariantCulture) ?? "All");
+            long? budget = RecallOptions.ParseSize(InvariantText.Of(MaxBytes is PSObject wrapped ? wrapped.BaseObject : MaxBytes));
             WriteObject(RecallArchive.ImportAsync(Unresolved(Path), budget, Root(RecallRoot)).GetAwaiter().GetResult(), false);
         } catch (Exception error) when (error is not PipelineStoppedException) { Fail(error); }
     }

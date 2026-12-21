@@ -218,6 +218,87 @@ internal static class UiRendererCases
             return Task.CompletedTask;
         });
 
+        await run("the Spectre live surface draws into the console, refuses a nested session and ignores draws after disposal", () =>
+        {
+            var previous = Spectre.Console.AnsiConsole.Console;
+            var buffer = new StringWriter();
+            try
+            {
+                Spectre.Console.AnsiConsole.Console = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
+                {
+                    Ansi = Spectre.Console.AnsiSupport.Yes,
+                    Interactive = Spectre.Console.InteractionSupport.Yes,
+                    Out = new Spectre.Console.AnsiConsoleOutput(buffer),
+                });
+                var surface = new SpectreLiveSurface();
+                try
+                {
+                    surface.Draw("*", ["live heading"], [new LaneSnapshot("web", ["live lane"])]);
+                    string nested = "";
+                    try { using var second = new SpectreLiveSurface(); }
+                    catch (InvalidOperationException error) { nested = error.Message; }
+                    Require(nested.Length != 0, "A nested Live session was not refused");
+                }
+                finally { surface.Dispose(); }
+                surface.Draw("*", ["after disposal"], []);
+                string written = buffer.ToString();
+                Require(written.Contains("live heading") && written.Contains("[web] live lane"), "The live frame was not drawn: " + written);
+                Require(!written.Contains("after disposal"), "A draw after disposal reached the console");
+                buffer.GetStringBuilder().Clear();
+                using (var plain = new AppendOnlySurface()) plain.Draw("*", [], [new LaneSnapshot("", ["bare line"])]);
+                Require(buffer.ToString().Contains("bare line") && !buffer.ToString().Contains("[]"), "The default sink did not print the bare default lane: " + buffer);
+            }
+            finally { Spectre.Console.AnsiConsole.Console = previous; }
+            return Task.CompletedTask;
+        });
+
+        await run("the renderer refuses no history, falls back to a preview, trims a full tail and formats every tolerated event shape", () =>
+        {
+            string refused = "";
+            try { using var invalid = new QuietUiRenderer(0, new RecordingSurface(), (_, _, _) => { }); }
+            catch (ArgumentOutOfRangeException error) { refused = error.Message; }
+            Require(refused.StartsWith("MaxLinesMustBePositive", StringComparison.Ordinal), "A zero history depth was accepted: " + refused);
+
+            var watchSurface = new RecordingSurface();
+            using (var watch = new QuietUiRenderer(1, watchSurface, (_, _, _) => { }, ["Watch"]))
+                watch.PublishWatchFrame("empty pass", () => ["preview line"]);
+            Require(Last(watchSurface.DrawCalls).Header.SequenceEqual(["Watch", "empty pass", "preview line"]), "An empty Watch cycle did not show its preview");
+
+            var (surface, renderer) = NewRenderer(2);
+            renderer.Write(Marker(1)); renderer.NewLine();
+            renderer.Write(Marker(2)); renderer.NewLine();
+            renderer.Write(System.Management.Automation.PSObject.AsPSObject(Marker(3)));
+            renderer.NewLine("blank");
+            renderer.Write(new { Timestamp = new DateTime(2026, 1, 2, 3, 4, 5), Text = "dated" }, "local");
+            renderer.Write(new { Provisioner = new NullText() }, "provisioner");
+            renderer.Write(new { Type = "ui" }, "type-only");
+            renderer.Write(new { Type = new NullText(), Fields = "not a list" }, "fields-text");
+            renderer.Write(new { Type = "ui", Fields = 5 }, "fields-scalar");
+            renderer.Write(new { Stream = "stdout" }, "stream-only");
+            renderer.Write(new { Stream = new NullText(), Text = new NullText() }, "null-text");
+            renderer.Dispose();
+            var lanes = Last(surface.DrawCalls).Lanes.ToDictionary(lane => lane.Key, lane => lane.Lines.ToArray());
+            Require(lanes[""].Select(MarkerSuffix).SequenceEqual(["m2", "m3"]), "A full tail plus the current line was not trimmed to two lines: " + string.Join(",", lanes[""]));
+            Require(lanes["blank"].SequenceEqual([""]), "A line committed without a write was not blank");
+            Require(lanes["local"].Single().StartsWith("[03:04:05]", StringComparison.Ordinal), "A DateTime timestamp was not used: " + lanes["local"].Single());
+            Require(lanes["provisioner"].Single().EndsWith("[provision] Running provisioner:", StringComparison.Ordinal), "A null provisioner text was not empty: " + lanes["provisioner"].Single());
+            Require(lanes["type-only"].Single().EndsWith("{ Type = ui }", StringComparison.Ordinal), "A type without fields was not the fallback: " + lanes["type-only"].Single());
+            Require(lanes["fields-text"].Single().EndsWith("[]", StringComparison.Ordinal), "Text fields were not dropped: " + lanes["fields-text"].Single());
+            Require(lanes["fields-scalar"].Single().EndsWith("[ui]", StringComparison.Ordinal), "Scalar fields were not dropped: " + lanes["fields-scalar"].Single());
+            Require(lanes["stream-only"].Single().EndsWith("{ Stream = stdout }", StringComparison.Ordinal), "A stream without text was not the fallback: " + lanes["stream-only"].Single());
+            Require(lanes["null-text"].Single().EndsWith("[]", StringComparison.Ordinal), "A null stream and text were not empty: " + lanes["null-text"].Single());
+            return Task.CompletedTask;
+        });
+
+        await run("a surface that fails to dispose is reported, never thrown", () =>
+        {
+            var failures = new List<string>();
+            var renderer = new QuietUiRenderer(1, new RecordingSurface { ThrowOnDispose = true }, (code, _, message) => failures.Add(code + ":" + message));
+            renderer.Dispose();
+            Require(failures.SequenceEqual(["UiRenderFailed:SyntheticDisposeFailure"]), "A dispose failure was not reported: " + string.Join(",", failures));
+            return Task.CompletedTask;
+        });
+
         await run("property: for randomly interleaved writes across randomly named lanes, every lane's final line reflects only its own latest write, independent of write order on other lanes", () =>
         {
             var random = new Random(Seed);
@@ -298,6 +379,7 @@ internal static class UiRendererCases
         public List<(string Glyph, string[] Header, LaneSnapshot[] Lanes)> DrawCalls { get { lock (sync) return calls.ToList(); } }
         public int DisposeCount;
         public bool ThrowOnDraw;
+        public bool ThrowOnDispose;
 
         public void Draw(string spinnerGlyph, IReadOnlyList<string> header, IReadOnlyList<LaneSnapshot> lanes)
         {
@@ -305,8 +387,15 @@ internal static class UiRendererCases
             lock (sync) calls.Add((spinnerGlyph, header.ToArray(), lanes.ToArray()));
         }
 
-        public void Dispose() => DisposeCount++;
+        public void Dispose()
+        {
+            DisposeCount++;
+            if (ThrowOnDispose) throw new InvalidOperationException("SyntheticDisposeFailure");
+        }
     }
+
+    /// <summary>A value whose text is null, so every <c>?? ""</c> fallback of the formatter is taken.</summary>
+    private sealed class NullText { public override string? ToString() => null; }
 
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 }

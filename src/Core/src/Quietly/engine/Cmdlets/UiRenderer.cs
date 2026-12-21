@@ -88,9 +88,10 @@ public sealed class SpectreLiveSurface : IUiSurface
         return new Rows(UiFrameLayout.Create(spinnerGlyph, header, lanes, width, height, minimumHeaderLines).Select(line => new Text(line)));
     }
 
-    /// <inheritdoc />
+    /// <summary>Ends the Live session; a later <see cref="Draw"/> is ignored instead of updating a finished session.</summary>
     public void Dispose()
     {
+        lock (sync) context = null;
         stop.Set();
         thread.Join(TimeSpan.FromSeconds(2));
     }
@@ -331,20 +332,20 @@ public sealed class QuietUiRenderer : IDisposable
             string machinePart = machine is { Length: > 0 } && !string.Equals(machine, laneKey, StringComparison.Ordinal) ? $"[{machine}]" : "";
             if (evt.Properties["Provisioner"]?.Value is { } provisionerValue)
             {
-                string provisioner = Convert.ToString(Unwrap(provisionerValue), CultureInfo.InvariantCulture) ?? "";
+                string provisioner = InvariantText.Of(Unwrap(provisionerValue));
                 return $"[{date}][provision]{machinePart} Running provisioner: {provisioner}".TrimEnd();
             }
             if (evt.Properties["Type"]?.Value is { } typeValue && evt.Properties["Fields"]?.Value is { } fieldsValue)
             {
-                string type = Convert.ToString(Unwrap(typeValue), CultureInfo.InvariantCulture) ?? "";
+                string type = InvariantText.Of(Unwrap(typeValue));
                 object?[] values = Unwrap(fieldsValue) is IEnumerable sequence and not string ? sequence.Cast<object?>().ToArray() : [];
                 string content = string.Join(" ", values.Select(v => Convert.ToString(Unwrap(v), CultureInfo.InvariantCulture)));
                 return $"[{date}][{type}]{machinePart} {content}".TrimEnd();
             }
             if (evt.Properties["Stream"]?.Value is { } streamValue && evt.Properties["Text"]?.Value is { } textValue)
             {
-                string stream = Convert.ToString(Unwrap(streamValue), CultureInfo.InvariantCulture) ?? "";
-                string text = Convert.ToString(Unwrap(textValue), CultureInfo.InvariantCulture) ?? "";
+                string stream = InvariantText.Of(Unwrap(streamValue));
+                string text = InvariantText.Of(Unwrap(textValue));
                 return $"[{date}][{stream}]{machinePart} {text}".TrimEnd();
             }
             return $"[{date}]{machinePart} {Convert.ToString(evt.BaseObject, CultureInfo.InvariantCulture)}".TrimEnd();

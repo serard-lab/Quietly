@@ -52,7 +52,7 @@ public static class QuietProjection
             foreach (object key in map.Keys)
             {
                 if (count++ >= maxItems) { state.Omitted += map.Count - maxItems; break; }
-                copy[Convert.ToString(key, CultureInfo.InvariantCulture) ?? ""] = Project(map[key], state, maxItems, maxCharacters, depth - 1);
+                copy[InvariantText.Of(key)] = Project(map[key], state, maxItems, maxCharacters, depth - 1);
             }
             return copy;
         }

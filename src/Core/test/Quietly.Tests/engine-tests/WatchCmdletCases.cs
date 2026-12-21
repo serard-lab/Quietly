@@ -56,8 +56,79 @@ internal static class WatchCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("Watch draws its dashboard on an interactive console, follows keypresses and falls back when the dashboard fails", () =>
+            {
+                var saved = (WatchConsole.InputRedirected, WatchConsole.OutputRedirected, WatchConsole.KeyAvailable, WatchConsole.ReadKey);
+                var console = Spectre.Console.AnsiConsole.Console;
+                string fail = Path.Combine(directory, "fail");
+                var output = new FailingWriter(fail);
+                int keys = 0;
+                try
+                {
+                    WatchConsole.InputRedirected = () => false;
+                    WatchConsole.OutputRedirected = () => false;
+                    WatchConsole.KeyAvailable = () => true;
+                    WatchConsole.ReadKey = () => keys++;
+                    Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: true);
+                    Register();
+                    try
+                    {
+                        List<PSObject> drawn = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Require(drawn.Count == 0, "A dashboard Watch also wrote its results: " + drawn.Count);
+                        Require(output.Text.Contains("| every 30 ms | Ctrl+C to stop") && output.Text.Contains("| Success"), "The dashboard heading or status was not drawn: " + output.Text);
+                        File.Delete(stop);
+                        output.Clear();
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromSeconds(30);WatchOnKeypress=$true;CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Require(output.Text.Contains("| every 30000 ms or press any key |") && keys == 2, "A keypress did not trigger the next cycle: " + keys);
+                        File.Delete(stop);
+                        output.Clear();
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems='many';CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Require(output.Text.Contains("| press any key |") && output.Text.Contains("Watch preview unavailable:"), "A failing preview was not shown: " + output.Text);
+                        File.Delete(stop);
+
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        using (var held = new SpectreLiveSurface())
+                        {
+                            List<PSObject> plain = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                            Require(plain.Count(item => item.BaseObject is WarningRecord warning && warning.Message.StartsWith("Watch UI unavailable: ", StringComparison.Ordinal)) == 1
+                                && plain.Count(item => item.BaseObject is not WarningRecord) == 3, "A refused dashboard did not fall back to pipeline output: " + plain.Count);
+                        }
+                        File.Delete(stop);
+
+                        Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: false);
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        List<PSObject> redirected = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Require(redirected.Count == 3 && redirected.All(item => item.BaseObject is not WarningRecord), "A non-interactive console did not write plain results: " + redirected.Count);
+                        File.Delete(stop);
+                    }
+                    finally { Unregister(); File.Delete(stop); }
+
+                    Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: true);
+                    DeliveryCmdletCases.Script(runspace, "param($stop, $fail) $global:failCycles = 0; Register-QuietHandler 'probe-watch-fail' @{Binary='" + binary
+                        + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $global:failCycles++; if ($global:failCycles -eq 1) { [IO.File]::WriteAllText($fail, '') }; if ($global:failCycles -ge 3) { [IO.File]::WriteAllText($stop, '') }; $global:failCycles}}", stop, fail);
+                    try
+                    {
+                        List<PSObject> stopped = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(400);CancellationFile=$args[2];HandlerId='probe-watch-fail'}", stop);
+                        Require(stopped.Count(item => item.BaseObject is WarningRecord warning && warning.Message.StartsWith("Watch UI stopped: ", StringComparison.Ordinal)) == 1
+                            && stopped.Count(item => item.BaseObject is not WarningRecord) >= 1, "A failing dashboard did not fall back to pipeline output: " + stopped.Count);
+                    }
+                    finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-watch-fail; $global:failCycles = $null"); File.Delete(stop); File.Delete(fail); }
+                }
+                finally
+                {
+                    (WatchConsole.InputRedirected, WatchConsole.OutputRedirected, WatchConsole.KeyAvailable, WatchConsole.ReadKey) = saved;
+                    Spectre.Console.AnsiConsole.Console = console;
+                }
+                return Task.CompletedTask;
+            });
+
             await run("Watch is refused inside a call, during a recall and for keypresses without console input", () =>
             {
+                QuietCallState.Push(new QuietRuntime());
+                try { DeliveryCmdletCases.Expect(runspace, "WatchRequiresTopLevelInvocation", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Watch=[timespan]::FromSeconds(1)}", path); }
+                finally { QuietCallState.Pop(); }
                 QuietCallState.RecallDepth++;
                 try { DeliveryCmdletCases.Expect(runspace, "WatchRequiresTopLevelInvocation", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Watch=[timespan]::FromSeconds(1)}", path); }
                 finally { QuietCallState.RecallDepth--; }
@@ -78,6 +149,46 @@ internal static class WatchCmdletCases
         using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         return DeliveryCmdletCases.Script(runspace, "$o = " + options + "; $o.FilePath = $args[0]; $o.Environment = @{}; $o.AsObject = $true; if (-not $o.ContainsKey('CancellationToken')) { $o.CancellationToken = $args[1] }; Invoke-QuietCall $o",
             [path, bound.Token, .. extra]);
+    }
+
+    /// <summary>Runs one dashboard Watch call without an output format, bounded to a minute; warnings join the output.</summary>
+    private static List<PSObject> Dashboard(Runspace runspace, string path, string options, params object[] extra)
+    {
+        using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        return DeliveryCmdletCases.Script(runspace, "$o = " + options + "; $o.FilePath = $args[0]; $o.Environment = @{}; $o.CancellationToken = $args[1]; Invoke-QuietCall $o 3>&1",
+            [path, bound.Token, .. extra]);
+    }
+
+    /// <summary>Creates a Spectre console that writes into the given writer.</summary>
+    private static Spectre.Console.IAnsiConsole SpectreConsole(TextWriter writer, bool interactive)
+    {
+        var console = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
+        {
+            Ansi = Spectre.Console.AnsiSupport.Yes,
+            Interactive = interactive ? Spectre.Console.InteractionSupport.Yes : Spectre.Console.InteractionSupport.No,
+            Out = new Spectre.Console.AnsiConsoleOutput(writer),
+        });
+        // The heading names the full runner path: a wide viewport keeps the trigger text unclipped.
+        console.Profile.Width = 1000;
+        console.Profile.Height = 60;
+        return console;
+    }
+
+    /// <summary>Collects console text and fails every write once its flag file exists.</summary>
+    private sealed class FailingWriter(string flag) : StringWriter
+    {
+        private readonly object sync = new();
+        /// <summary>Text written so far.</summary>
+        internal string Text { get { lock (sync) return ToString(); } }
+        /// <summary>Forgets the text written so far.</summary>
+        internal void Clear() { lock (sync) GetStringBuilder().Clear(); }
+        /// <inheritdoc />
+        public override void Write(char value) { lock (sync) { Fail(); base.Write(value); } }
+        /// <inheritdoc />
+        public override void Write(string? value) { lock (sync) { Fail(); base.Write(value); } }
+        /// <inheritdoc />
+        public override void Write(char[] buffer, int index, int count) { lock (sync) { Fail(); base.Write(buffer, index, count); } }
+        private void Fail() { if (File.Exists(flag)) throw new IOException("SyntheticConsoleFailure"); }
     }
 
     /// <summary>Throws when an independently known invariant fails.</summary>

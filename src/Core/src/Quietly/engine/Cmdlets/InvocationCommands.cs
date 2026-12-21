@@ -160,7 +160,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         return copy;
     }
 
-    private static string Text(object? value) => Convert.ToString(QuietRuntime.Unwrap(value), CultureInfo.InvariantCulture) ?? "";
+    private static string Text(object? value) => InvariantText.Of(QuietRuntime.Unwrap(value));
 
     private static bool Flag(object? execution, string name) => execution is not null && LanguagePrimitives.IsTrue(PropertyReader.Get(execution, name));
 

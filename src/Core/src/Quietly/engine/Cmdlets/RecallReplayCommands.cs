@@ -47,7 +47,7 @@ internal sealed class RecallReplayOptions
         string? Mode(string name)
         {
             if (Raw(name) is not { } value) return null;
-            string text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+            string text = InvariantText.Of(value);
             return Modes.FirstOrDefault(mode => string.Equals(mode, text, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("RecallModeInvalid: " + name);
         }
         int? budget = null;

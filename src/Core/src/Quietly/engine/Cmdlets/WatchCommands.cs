@@ -6,6 +6,20 @@ using Spectre.Console;
 
 namespace Quietly.Cmdlets;
 
+/// <summary>The console that Watch reads; tests replace it to drive the dashboard and the keypress trigger without a terminal.</summary>
+internal static class WatchConsole
+{
+    /// <summary>True when standard input does not come from a console.</summary>
+    internal static Func<bool> InputRedirected = () => Console.IsInputRedirected;
+    /// <summary>True when standard output does not go to a console.</summary>
+    internal static Func<bool> OutputRedirected = () => Console.IsOutputRedirected;
+    /// <summary>True when a key waits in the console input buffer.</summary>
+    internal static Func<bool> KeyAvailable = () => Console.KeyAvailable;
+    /// <summary>Consumes one waiting key without echoing it.</summary>
+    // Stryker disable once Boolean : echoing the consumed key is not observable without a real console
+    internal static Action ReadKey = () => Console.ReadKey(intercept: true);
+}
+
 public sealed partial class InvokeQuietCallCommand
 {
     /// <summary>Schedules the shared invocation closure and owns the optional Spectre session.</summary>
@@ -17,7 +31,7 @@ public sealed partial class InvokeQuietCallCommand
         if (QuietCallState.Depth > 0 || QuietCallState.RecallDepth > 0)
             throw new InvalidOperationException("WatchRequiresTopLevelInvocation");
         bool onKeypress = LanguagePrimitives.IsTrue(request["WatchOnKeypress"]);
-        if (onKeypress && Console.IsInputRedirected)
+        if (onKeypress && WatchConsole.InputRedirected())
             throw new InvalidOperationException("WatchOnKeypressRequiresConsoleInput");
 
         bool Cancelled() => stopping || QuietRuntime.CancellationRequested(request);
@@ -28,7 +42,7 @@ public sealed partial class InvokeQuietCallCommand
         string? renderError = null;
         try
         {
-            if (maxLines is { } lines && !Console.IsInputRedirected && !Console.IsOutputRedirected)
+            if (maxLines is { } lines && !WatchConsole.InputRedirected() && !WatchConsole.OutputRedirected())
             {
                 try
                 {
@@ -71,9 +85,9 @@ public sealed partial class InvokeQuietCallCommand
         TimeSpan poll = TimeSpan.FromMilliseconds(25);
         while (!cancelled())
         {
-            if (onKeypress && Console.KeyAvailable)
+            if (onKeypress && WatchConsole.KeyAvailable())
             {
-                Console.ReadKey(intercept: true);
+                WatchConsole.ReadKey();
                 return true;
             }
             TimeSpan remaining = interval is { } timeout ? timeout - delay.Elapsed : poll;
