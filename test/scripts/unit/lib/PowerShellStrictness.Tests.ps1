@@ -418,6 +418,8 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='a comment line before the declaration';Text="#requires -Version 7.7`n#ScriptsImpact: AllScripts`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n#ScriptsImpact: AllScripts`n";Changes='StrictModeMoved'}
         @{Case='an indented declaration on the second line';Text="#requires -Version 7.7`n  Set-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='StrictModeMoved'}
         @{Case='a function between the param block and the declaration';Text="#requires -Version 7.7`nparam()`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }`n";Changes='StrictModeMoved'}
+        @{Case='a param block only, with a final line break';Text="#requires -Version 7.7`nparam()`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n";Changes='StrictModeAdded'}
+        @{Case='a statement that shares its line with its begin block';Text="#requires -Version 7.7`nbegin { `$a=1 }`n";Expected="#requires -Version 7.7`nbegin { Set-StrictMode -Version Latest`n`$a=1 }`n";Changes='StrictModeAdded'}
         @{Case='an indented statement of a begin block';Text="#requires -Version 7.7`nbegin {`n    `$a=1`n}`n";Expected="#requires -Version 7.7`nbegin {`n    Set-StrictMode -Version Latest`n    `$a=1`n}`n";Changes='StrictModeAdded'}
         @{Case='a statement indented by a tab';Text="#requires -Version 7.7`n`t`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`t`$a=1`n";Changes='StrictModeAdded'}
         @{Case='a statement of a param script indented by a tab';Text="#requires -Version 7.7`nparam()`n`t`$a=1`n";Expected="#requires -Version 7.7`nparam()`n`tSet-StrictMode -Version Latest`n`t`$a=1`n";Changes='StrictModeAdded'}
@@ -450,6 +452,13 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='a #! line alone, without a line break';Text='#!/usr/bin/env pwsh'}
         @{Case='a #! line, CRLF and a later declaration';Text="#!/usr/bin/env pwsh`r`n`$a=1`r`nSet-StrictMode -Version Latest`r`n"}
         @{Case='a newer requirement after a first line of code';Text="`$a=1`n#requires -Version 7.8`n"}
+        @{Case='a current requirement among other ones';Text="#requires -Version 7.7 -Modules Pester`nSet-StrictMode -Version Latest`n"}
+        # A declaration after a named block would not parse.
+        @{Case='a clean block without a statement elsewhere';Text="#requires -Version 7.7`nparam()`nclean { `$a=1 }`n"}
+        @{Case='a dynamicparam block without a statement elsewhere';Text="#requires -Version 7.7`nparam()`ndynamicparam { `$a=1 }`n"}
+        @{Case='an empty begin block';Text="#requires -Version 7.7`nbegin {}`n"}
+        @{Case='an empty process block';Text="#requires -Version 7.7`nprocess {}`n"}
+        @{Case='an empty end block';Text="#requires -Version 7.7`nend {}`n"}
     ) {
         $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest
         $result.Text|Should -BeExactly $Text
@@ -479,6 +488,7 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
     It 'leaves an entry point that <Case> without a new error preference' -ForEach @(
         @{Case='stops on errors already';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1`n`$ErrorActionPreference='Stop'`n"}
         @{Case='has no param block';Text=$strict}
+        @{Case='has no statement to declare strict mode before';Text="#requires -Version 7.7`nparam()`nclean { `$a=1 }`n"}
     ) {
         $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest -EntryPoint
         $result.Text|Should -BeExactly $Text

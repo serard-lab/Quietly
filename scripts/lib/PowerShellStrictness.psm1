@@ -293,8 +293,8 @@ function ConvertTo-QuietStrictPowerShellSource {
        older requirement among other ones, or repeated, is raised in place; its line is left to a person.
     2. Strict mode. Set-StrictMode -Version Latest goes on the second line, when the first line is blank or one comment,
        or, in a source with a param block, a using statement or a named block, before its first statement, with that
-       statement's indentation, or at the end when there is none. A canonical declaration elsewhere, alone on its line,
-       is removed (StrictModeMoved).
+       statement's indentation, or at the end when there is none and no named block. A canonical declaration elsewhere,
+       alone on its line, is removed (StrictModeMoved).
     3. Error preference. An entry point with a param block and no top-level $ErrorActionPreference='Stop' gets that
        assignment on the line after the declaration.
     4. ForEach-Object. Each one that binds MemberName alone, to one name without wildcards, becomes
@@ -303,7 +303,8 @@ function ConvertTo-QuietStrictPowerShellSource {
        as a property: review the rewrite of a method that only some types have.
     Inserted line breaks follow the source: CRLF when it holds one, LF otherwise.
     Left unchanged: a text that does not parse, a text that starts with #! (its first line cannot hold the
-    requirement), a requirement newer than LatestVersion, an older one whose number is quoted or followed by a
+    requirement), the strict mode of a source whose named blocks (dynamicparam, begin, process, end, clean) hold no
+    statement, a requirement newer than LatestVersion, an older one whose number is quoted or followed by a
     semicolon, every other Set-StrictMode command, and a ForEach-Object with an ArgumentList, a wildcard or a name that
     is not a constant. Edits fall on line, statement and argument boundaries and inside #requires comments only, so a
     parsed source still parses.
@@ -417,7 +418,7 @@ function Edit-QuietStrictModeLine {
     .DESCRIPTION
     On the second line when the first line is blank or one comment; a source whose first line holds anything else is
     left as it is. Before the first statement, with its indentation, or at the end, in a source with a param block, a
-    using statement or a named block.
+    using statement or a named block; a source whose named blocks hold no statement is left as it is.
     .PARAMETER Text
     Source text that parses.
     .PARAMETER Newline
@@ -449,6 +450,8 @@ function Edit-QuietStrictModeLine {
         $indent=if($prefix.Trim().Length){''}else{$prefix}
         $edits.Add([pscustomobject]@{Offset=$start;Length=0;Text=$canonical+$Newline+$indent})
     }else{
+        # Statements after a named block do not parse: a source whose named blocks hold no statement is left to a person.
+        if(@($ast.DynamicParamBlock,$ast.BeginBlock,$ast.ProcessBlock,$ast.EndBlock,$ast.CleanBlock).Where({$_ -and !$_.Unnamed}).Count){return $Text}
         # The last line has no line break yet.
         $tail=if($Text.Length -and !$Text.EndsWith("`n")){$Newline}else{''}
         $edits.Add([pscustomobject]@{Offset=$Text.Length;Length=0;Text=$tail+$canonical+$Newline})
@@ -486,8 +489,8 @@ function Edit-QuietErrorActionLine {
     $ast=[Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
     $statements=@(Get-QuietTopLevelStatement -Ast $ast)
     if(!$ast.ParamBlock -or @($statements|Where-Object {Test-QuietErrorActionStop $_}).Count){return $Text}
-    # The second pass declared strict mode first; a source it left alone stays as it is.
-    if(!$statements.Count -or $statements[0].Extent.Text -cne 'Set-StrictMode -Version Latest'){return $Text}
+    # With a param block, the second pass declared strict mode first, unless it left a source without statements alone.
+    if(!$statements.Count){return $Text}
     $start=$statements[0].Extent.StartOffset
     $lineStart=$Text.LastIndexOf([char]10,$start)+1
     $prefix=$Text.Substring($lineStart,$start-$lineStart)

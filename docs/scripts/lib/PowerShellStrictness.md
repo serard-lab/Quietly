@@ -85,6 +85,10 @@ keeping its byte order mark and its line breaks.
   whose block describes the file and is never asked for through `Get-Help`.
 - A source that starts with `#!` cannot comply and is never rewritten; none exists in the repository.
 - Statements of the `clean` block are not read: one there could not come first anyway.
+- The rewrite gives no declaration to a source whose named blocks (`dynamicparam`, `begin`, `process`, `end`,
+  `clean`) hold no statement: one after the blocks would not parse, and which block should hold it is a person's
+  call. Such a source stays in `Remaining` as `StrictModeMissing`. Before this rule, the rewrite appended the
+  declaration after a `clean` or `dynamicparam` block and broke the source.
 - A `.ps1` file without a `param` block is taken for a part that another source dot-sources, such as a
   module's `src/*.ps1`: an error preference there would leak into the caller, so the rule skips it. An
   entry point that sets `'Continue'` after `'Stop'` passes; the check reads the first decision, not the last.
@@ -101,10 +105,11 @@ keeping its byte order mark and its line breaks.
   codes come out. The rewrite has a case table (empty text, CRLF, `param` and `using`, indentation, moved and kept
   declarations, a declaration at the end of a module or behind a blank or comment line, every requirement form,
   a requirement moved up from a later line, the error preference after or with the declaration, every member form),
-  the `#!` sources it leaves alone, and two 200-case properties, whose generator also puts a comment above the
-  requirement: a rewritten source, entry point or not, passes the check, keeps its line breaks and does not change
-  on a second pass. The fuzz runs in both modes. The sync tests cover `Apply`, `-WhatIf`, the preview error,
-  exclusions, a byte order mark alone or before CRLF text, an empty file and every source it never rewrites.
+  the `#!` sources and the named blocks without a statement it leaves alone, and two 200-case properties, whose
+  generator also puts a comment above the requirement: a rewritten source, entry point or not, passes the check,
+  keeps its line breaks and does not change on a second pass. The fuzz runs in both modes. The sync tests cover
+  `Apply`, `-WhatIf`, the preview error, exclusions, a byte order mark alone or before CRLF text, an empty file and
+  every source it never rewrites.
   The integration tests run both entry points in a child process and prove what they write.
 
 ## Verdict
