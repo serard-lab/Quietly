@@ -36,14 +36,33 @@ namespace Quietly.Storage {
                 return loaded;
             }
         }
-        /// <summary>Loads the bundled SQLite library when Database.NativeDirectory holds one, otherwise the system library.</summary>
+        /// <summary>Loads the bundled SQLite library of this platform when Database.NativeDirectory holds one, otherwise the system library.</summary>
         /// <returns>Native library handle.</returns>
-        static IntPtr Load() {
-            string architecture = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "aarch64" : "x86_64";
-            string[] candidates = OperatingSystem.IsWindows() ? new[] { Path.Combine(Environment.SystemDirectory, "winsqlite3.dll") } :
-                OperatingSystem.IsMacOS() ? new[] { "/usr/lib/libsqlite3.dylib" } :
-                new[] { "/usr/lib/" + architecture + "-linux-gnu/libsqlite3.so.0", "/lib/" + architecture + "-linux-gnu/libsqlite3.so.0", "/usr/lib/libsqlite3.so.0", "/lib/libsqlite3.so.0", "/usr/lib64/libsqlite3.so.0" };
-            string bundled = Path.Combine(Database.NativeDirectory, OperatingSystem.IsWindows() ? "e_sqlite3.dll" : OperatingSystem.IsMacOS() ? "libe_sqlite3.dylib" : "libe_sqlite3.so");
+        static IntPtr Load() => Load(Database.NativeDirectory, BundledName(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS()),
+            SystemCandidates(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), RuntimeInformation.ProcessArchitecture));
+        /// <summary>File name of the bundled SQLite library of a platform.</summary>
+        /// <param name="windows">True on Windows.</param>
+        /// <param name="macOS">True on macOS.</param>
+        internal static string BundledName(bool windows, bool macOS) => windows ? "e_sqlite3.dll" : macOS ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
+        /// <summary>System SQLite libraries of a platform, in the order they are tried.</summary>
+        /// <param name="windows">True on Windows.</param>
+        /// <param name="macOS">True on macOS.</param>
+        /// <param name="architecture">Process architecture; selects the Linux multiarch directory.</param>
+        internal static string[] SystemCandidates(bool windows, bool macOS, Architecture architecture) {
+            if (windows) return [Path.Combine(Environment.SystemDirectory, "winsqlite3.dll")];
+            if (macOS) return ["/usr/lib/libsqlite3.dylib"];
+            string multiarch = (architecture == Architecture.Arm64 ? "aarch64" : "x86_64") + "-linux-gnu";
+            return ["/usr/lib/" + multiarch + "/libsqlite3.so.0", "/lib/" + multiarch + "/libsqlite3.so.0", "/usr/lib/libsqlite3.so.0", "/lib/libsqlite3.so.0", "/usr/lib64/libsqlite3.so.0"];
+        }
+        /// <summary>Loads a bundled library from a fully qualified directory, otherwise the first system candidate that loads.</summary>
+        /// <param name="nativeDirectory">Directory of the bundled library; a relative one is ignored.</param>
+        /// <param name="bundledName">File name of the bundled library.</param>
+        /// <param name="candidates">System libraries tried in order.</param>
+        /// <returns>Native library handle.</returns>
+        /// <exception cref="BadImageFormatException">BundledSQLiteInvalid when the bundled file exists but does not load.</exception>
+        /// <exception cref="DllNotFoundException">When no candidate loads.</exception>
+        internal static IntPtr Load(string nativeDirectory, string bundledName, string[] candidates) {
+            string bundled = Path.Combine(nativeDirectory, bundledName);
             if (Path.IsPathFullyQualified(bundled) && File.Exists(bundled)) {
                 if (NativeLibrary.TryLoad(bundled, out IntPtr bundledHandle)) return bundledHandle;
                 throw new BadImageFormatException("BundledSQLiteInvalid");
@@ -232,22 +251,20 @@ namespace Quietly.Storage {
             catch (IOException) when (File.Exists(path)) { }
         }
         /// <summary>Converts a SQLite error code to a .NET exception.</summary>
-        /// <remarks>Accepts code zero. Other codes throw InvalidOperationException with the handle message when available.</remarks>
+        /// <remarks>Accepts code zero. Other codes throw InvalidOperationException with the message of the handle.</remarks>
         /// <param name="code">SQLite result code to check.</param>
         void Check(int code) {
-            if (code != 0) throw new InvalidOperationException("SQLite " + code + ": " +
-                (db == IntPtr.Zero ? "cannot open database" : Marshal.PtrToStringUTF8(Sqlite.sqlite3_errmsg(db))));
+            // sqlite3_errmsg accepts the NULL handle of an open that could not allocate one, and then reports "out of memory".
+            if (code != 0) throw new InvalidOperationException("SQLite " + code + ": " + Marshal.PtrToStringUTF8(Sqlite.sqlite3_errmsg(db)));
         }
         /// <summary>Compiles one statement or obtains its connection-owned cached handle.</summary>
         /// <param name="sql">Constant SQL text, never an interpolated business value.</param>
         internal IntPtr PrepareCached(string sql) {
             ObjectDisposedException.ThrowIf(db == IntPtr.Zero, this);
             if (statements.TryGetValue(sql, out var cached)) return cached;
-            IntPtr statement = IntPtr.Zero;
-            try {
-                Check(Sqlite.sqlite3_prepare_v2(db, sql, -1, out statement, IntPtr.Zero));
-                if (statement == IntPtr.Zero) throw new InvalidOperationException("EmptySqlStatement");
-            } catch { if (statement != IntPtr.Zero) Sqlite.sqlite3_finalize(statement); throw; }
+            // A failed prepare leaves the statement NULL, so there is nothing to finalize on either refusal.
+            Check(Sqlite.sqlite3_prepare_v2(db, sql, -1, out IntPtr statement, IntPtr.Zero));
+            if (statement == IntPtr.Zero) throw new InvalidOperationException("EmptySqlStatement");
             if (statements.Count < statementCapacity) statements.Add(sql, statement);
             return statement;
         }

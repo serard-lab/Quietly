@@ -4,13 +4,21 @@ using Quietly;
 /// <summary>Private protocol server for the isolated .NET engine.</summary>
 internal static class Program
 {
+    /// <summary>Serves the protocol on the standard streams.</summary>
+    /// <param name="arguments">Exact arguments without shell expansion.</param>
+    private static Task<int> Main(string[] arguments) => RunAsync(arguments, Console.OpenStandardInput(), Console.OpenStandardOutput(), Console.Error);
+
     /// <summary>Runs until EOF, then cancels owned processes and flushes measurements.</summary>
     /// <param name="arguments">Exact arguments without shell expansion.</param>
-    private static async Task<int> Main(string[] arguments)
+    /// <param name="input">Request frames.</param>
+    /// <param name="output">Reply frames.</param>
+    /// <param name="diagnostics">Receives the reason when the protocol stops on a failure.</param>
+    /// <returns>0 after shutdown or EOF, 2 for invalid arguments, 3 when the protocol stopped.</returns>
+    internal static async Task<int> RunAsync(string[] arguments, Stream input, Stream output, TextWriter diagnostics)
     {
         if (arguments.Length != 4 || arguments[0] != "--database" || arguments[2] != "--module-root" || !Path.IsPathFullyQualified(arguments[3])) return 2;
         await using var session = await EngineSession.CreateAsync(arguments[1], Path.GetFullPath(arguments[3]));
-        var protocol = new Protocol(Console.OpenStandardInput(), Console.OpenStandardOutput());
+        var protocol = new Protocol(input, output);
         try
         {
             Packet? packet;
@@ -31,7 +39,7 @@ internal static class Program
                 }
             }
         }
-        catch (Exception error) { await Console.Error.WriteLineAsync("QuietCli2 protocol stopped: " + error.GetType().Name); return 3; }
+        catch (Exception error) { await diagnostics.WriteLineAsync("QuietCli2 protocol stopped: " + error.GetType().Name); return 3; }
         return 0;
     }
 }

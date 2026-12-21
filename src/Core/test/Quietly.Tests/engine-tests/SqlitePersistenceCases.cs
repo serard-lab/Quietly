@@ -125,6 +125,85 @@ internal static class SqlitePersistenceCases
                 Require(rows.Count == 2 && (string)rows[0]["value"] == "initial" && rows[1]["value"] is null, "Failed reuse changed committed rows");
                 return Task.CompletedTask;
             });
+            await run("SQLite binds and reads every value kind, refuses empty statements and keeps a failed step or rollback contained", () =>
+            {
+                using var database = new Database(Path.Combine(directory, "kinds.sqlite"), true);
+                database.Execute("CREATE TABLE kinds(d REAL,f REAL,m REAL,w TEXT)", []);
+                database.Execute("INSERT INTO kinds(d,f,m,w) VALUES(?,?,?,?)", [1.5d, 2.5f, 3.5m, System.Management.Automation.PSObject.AsPSObject("wrapped")]);
+                var row = database.Query("SELECT d,f,m,w,1 AS i,NULL AS n FROM kinds", []).Single();
+                Require(Equals(row["d"], 1.5d) && Equals(row["f"], 2.5d) && Equals(row["m"], 3.5d) && Equals(row["w"], "wrapped") && Equals(row["i"], 1L) && row["n"] is null,
+                    "A value kind changed: " + string.Join(",", row.Select(pair => pair.Key + "=" + pair.Value)));
+                foreach (string empty in new[] { "", "  -- comment only" })
+                {
+                    string refused = "";
+                    try { database.Execute(empty, []); } catch (InvalidOperationException error) { refused = error.Message; }
+                    Require(refused == "EmptySqlStatement", "An empty statement was accepted: " + refused);
+                }
+                string overflow = "";
+                try { database.Query("SELECT abs(-9223372036854775807 - 1) AS v", []); } catch (InvalidOperationException error) { overflow = error.Message; }
+                Require(overflow.StartsWith("SQLite 1: integer overflow", StringComparison.Ordinal), "A failed step was not reported: " + overflow);
+                database.TryRollback();
+                Require(database.Query("SELECT COUNT(*) AS n FROM kinds", [])[0]["n"] is 1L, "A rollback without a transaction changed the rows");
+                return Task.CompletedTask;
+            });
+
+            await run("SQLite refuses a newer, foreign or uninitialized database and joins a schema another writer finished first", async () =>
+            {
+                string Refusal(string path, bool create)
+                {
+                    try { using var opened = new Database(path, create); return ""; }
+                    catch (InvalidOperationException error) { return error.Message; }
+                }
+                string newer = Path.Combine(directory, "newer.sqlite");
+                using (var database = new Database(newer, true)) database.Execute("PRAGMA user_version=2", []);
+                Require(Refusal(newer, true) == "Unsupported QuietCli2 schema.", "A newer schema was accepted");
+                string foreign = Path.Combine(directory, "foreign.sqlite");
+                using (var database = new Database(foreign, true)) database.Execute("PRAGMA user_version=0", []);
+                Require(Refusal(foreign, true) == "Foreign database.", "A foreign database was adopted");
+                string empty = Path.Combine(directory, "empty.sqlite");
+                File.WriteAllBytes(empty, []);
+                Require(Refusal(empty, false) == "Not a QuietCli2 database.", "An uninitialized database was read");
+
+                string raced = Path.Combine(directory, "raced.sqlite");
+                using (var holder = new Database(raced, true))
+                {
+                    holder.Execute("DROP TABLE quiet2_events", []);
+                    holder.Execute("PRAGMA user_version=0", []);
+                    holder.Execute("BEGIN IMMEDIATE", []);
+                    // The contender reads version 0, then waits on the write lock while the holder completes the schema.
+                    Task<Database> contender = Task.Run(() => new Database(raced, true));
+                    await Task.Delay(500);
+                    holder.Execute("CREATE TABLE quiet2_events(id TEXT PRIMARY KEY)", []);
+                    holder.Execute("PRAGMA user_version=1", []);
+                    holder.Execute("COMMIT", []);
+                    using Database joined = await contender.WaitAsync(TimeSpan.FromSeconds(30));
+                    Require(joined.Query("PRAGMA user_version", [])[0]["user_version"] is 1L, "The contender did not join the finished schema");
+                }
+            });
+
+            await run("SQLite loads the bundled library, falls back to a system candidate and refuses an invalid or missing one", () =>
+            {
+                Require(Sqlite.BundledName(true, false) == "e_sqlite3.dll" && Sqlite.BundledName(false, true) == "libe_sqlite3.dylib" && Sqlite.BundledName(false, false) == "libe_sqlite3.so", "Bundled names changed");
+                Require(Sqlite.SystemCandidates(true, false, System.Runtime.InteropServices.Architecture.X64).Single().EndsWith("winsqlite3.dll", StringComparison.Ordinal), "Windows candidate changed");
+                Require(Sqlite.SystemCandidates(false, true, System.Runtime.InteropServices.Architecture.Arm64).SequenceEqual(["/usr/lib/libsqlite3.dylib"]), "macOS candidate changed");
+                Require(Sqlite.SystemCandidates(false, false, System.Runtime.InteropServices.Architecture.Arm64)[0] == "/usr/lib/aarch64-linux-gnu/libsqlite3.so.0"
+                    && Sqlite.SystemCandidates(false, false, System.Runtime.InteropServices.Architecture.X64)[1] == "/lib/x86_64-linux-gnu/libsqlite3.so.0"
+                    && Sqlite.SystemCandidates(false, false, System.Runtime.InteropServices.Architecture.X64).Length == 5, "Linux candidates changed");
+                string name = Sqlite.BundledName(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS());
+                string bundled = Path.GetFullPath(Database.NativeDirectory);
+                Require(Sqlite.Load(bundled, name, []) != IntPtr.Zero, "The bundled library did not load");
+                Require(Sqlite.Load("relative", name, ["missing-sqlite-library", Path.Combine(bundled, name)]) != IntPtr.Zero, "A later candidate was not tried");
+                Require(Sqlite.Load(directory, name, [Path.Combine(bundled, name)]) != IntPtr.Zero, "A directory without the bundled file did not fall back");
+                string invalid = Path.Combine(directory, "invalid");
+                Directory.CreateDirectory(invalid);
+                File.WriteAllText(Path.Combine(invalid, name), "not a library");
+                string bad = "", missing = "";
+                try { Sqlite.Load(invalid, name, []); } catch (BadImageFormatException error) { bad = error.Message; }
+                try { Sqlite.Load("relative", name, ["missing-sqlite-library"]); } catch (DllNotFoundException error) { missing = error.Message; }
+                Require(bad == "BundledSQLiteInvalid" && missing.StartsWith("QuietCli requires the system SQLite library", StringComparison.Ordinal), "Refusals: " + bad + " | " + missing);
+                return Task.CompletedTask;
+            });
+
             await run("SQLite statement cache is bounded and connection disposal releases every handle", () =>
             {
                 var database = new Database(Path.Combine(directory, "bounded.sqlite"), true, cacheStatements: true);
