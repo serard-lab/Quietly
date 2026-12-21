@@ -247,4 +247,53 @@ function Assert-QuietScriptMutationShards {
     [pscustomobject][ordered]@{SchemaVersion=1;Passed=$true;Targets=@($rows)}
 }
 
-Export-ModuleMember -Function Format-QuietScriptsMutationScore, Get-QuietScriptsMutationOutcome, Get-QuietScriptsMutationJournalOutcome, ConvertTo-QuietScriptsMutationMarkdown, Assert-QuietScriptMutationShards
+function Read-QuietScriptMutationResults {
+    <#
+    .SYNOPSIS
+    Reads every result.json below a directory of downloaded CI batch artifacts, sorted by full path.
+    .DESCRIPTION
+    A missing directory holds none. A result larger than 4 MiB, a link, or a file that is not strict UTF-8 JSON throws
+    ScriptMutationShardReportInvalid. Every other file of an artifact, PSMutant's report.json included, is ignored.
+    .PARAMETER ReportRoot
+    Directory that holds the downloaded batch artifacts.
+    #>
+    param([Parameter(Mandatory)][string]$ReportRoot)
+    if(![IO.Directory]::Exists($ReportRoot)){return}
+    foreach($file in @(Get-ChildItem -LiteralPath $ReportRoot -Recurse -File -Filter result.json|Sort-Object FullName)){
+        if($file.Length -gt 4194304 -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'ScriptMutationShardReportInvalid'}
+        try{[IO.File]::ReadAllText($file.FullName,[Text.UTF8Encoding]::new($false,$true))|ConvertFrom-Json}catch{throw 'ScriptMutationShardReportInvalid'}
+    }
+}
+
+function Get-QuietScriptMutationSurvivors {
+    <#
+    .SYNOPSIS
+    Lists the surviving mutants of CI batch results that the mutation gate counts: every survivor not declared equivalent.
+    .DESCRIPTION
+    A batch result lists every surviving mutant, the declared equivalents included. A survivor of a configured module is
+    left out when Test-QuietScriptsMutationEquivalent declares it, by a configuration key or by a PSMutant-Equivalent
+    comment right above its line. Those comments are read from WorkspaceRoot, which must therefore hold the revision the
+    batches tested: a later edit that moves a line makes the answer wrong. A survivor of a file outside the configuration
+    is kept. Returns {File, Line, Function, Operator, Description}, sorted by file, then line.
+    .PARAMETER Modules
+    Configured modules, from Read-QuietScriptMutationConfig: Path and Equivalents.
+    .PARAMETER Results
+    Parsed result.json documents, one per batch.
+    .PARAMETER WorkspaceRoot
+    Checkout at the tested revision, which the module paths are relative to.
+    #>
+    param([Parameter(Mandatory)][object[]]$Modules,[AllowEmptyCollection()][AllowNull()][object[]]$Results=@(),[Parameter(Mandatory)][string]$WorkspaceRoot)
+    $byPath=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach($module in $Modules){$byPath[[string]$module.Path]=$module}
+    $counted=foreach($result in @($Results|Where-Object {$null -ne $_})){
+        # A result without survivors may omit the list: strict mode refuses a read of an absent member.
+        foreach($survivor in @($result.PSObject.Properties['Survivors']?.Value|Where-Object {$null -ne $_})){
+            $record=[pscustomobject][ordered]@{File=[string]$survivor.File;Line=[int]$survivor.Line;Function=[string]$survivor.Function;Operator=[string]$survivor.Operator;Description=[string]$survivor.Description}
+            if($byPath.ContainsKey($record.File) -and (Test-QuietScriptsMutationEquivalent -Module $byPath[$record.File] -Record $record -WorkspaceRoot $WorkspaceRoot)){continue}
+            $record
+        }
+    }
+    @($counted)|Sort-Object -Property File,Line -CaseSensitive
+}
+
+Export-ModuleMember -Function Format-QuietScriptsMutationScore, Get-QuietScriptsMutationOutcome, Get-QuietScriptsMutationJournalOutcome, ConvertTo-QuietScriptsMutationMarkdown, Assert-QuietScriptMutationShards, Read-QuietScriptMutationResults, Get-QuietScriptMutationSurvivors

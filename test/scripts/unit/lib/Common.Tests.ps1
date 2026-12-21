@@ -483,6 +483,16 @@ Describe 'Wait-WorkspaceWorker' {
         $outcome.Errors | Should -BeNullOrEmpty -Because 'a missing status is read as nothing, not as an error'
     }
 
+    It 'shows no remote jobs for a status that holds null, without reading a member of it' {
+        # A missing status reads as no value at all; a null document reads as $null, whose members strict mode refuses.
+        $run = & $newRun
+        & $write $run 'summary.json' $saved
+        & $write $run 'status.json' 'null'
+        $outcome = & $supervise (& $startWorker $run 1) $run @{ ShowRemoteJobs = $true }
+        $outcome.Hosted.Count | Should -Be 1
+        $outcome.Errors | Should -BeNullOrEmpty
+    }
+
     It 'leaves a running monitor alone' {
         $run = & $newRun
         & $write $run 'summary.json' $saved
@@ -691,6 +701,16 @@ Describe 'Stop-WorkspaceWorker' {
         [void][IO.Directory]::CreateDirectory($run)
         Set-Content -LiteralPath ([IO.Path]::Combine($run, 'status.json')) -Encoding utf8 -Value ('{"State":"Running","Workspace":"' + ([IO.Path]::Combine($TestDrive, 'other').Replace('\', '\\')) + '","ProcessId":1,"StartedUtc":"2026-12-12T00:00:00Z"}')
         { & $commonModule { param($r, $d) Stop-WorkspaceWorker -WorkspaceRoot $r -RunDirectory $d } $TestDrive $run } | Should -Throw -ExpectedMessage 'WorkspaceWorkerOwnershipMismatch'
+    }
+
+    It 'accepts the ownership of its workspace recorded in another case, then looks for the worker, on any host' {
+        Mock Test-QuietWorkspaceWindowsHost -ModuleName Common { $true }
+        $run = [IO.Path]::Combine($TestDrive, 'running-' + [guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($run)
+        # Windows paths ignore case. No process has the highest identifier, so the lookup after the ownership check fails.
+        $recorded = $TestDrive.ToUpperInvariant().Replace('\', '\\')
+        Set-Content -LiteralPath ([IO.Path]::Combine($run, 'status.json')) -Encoding utf8 -Value ('{"State":"Running","Workspace":"' + $recorded + '","ProcessId":' + [int]::MaxValue + ',"StartedUtc":"2026-12-12T00:00:00Z"}')
+        { & $commonModule { param($r, $d) Stop-WorkspaceWorker -WorkspaceRoot $r -RunDirectory $d } $TestDrive $run } | Should -Throw -ErrorId 'NoProcessFoundForGivenId,Microsoft.PowerShell.Commands.GetProcessCommand'
     }
 
     It 'saves the cancellation and stops the whole worker tree' -Skip:(-not $IsWindows) {

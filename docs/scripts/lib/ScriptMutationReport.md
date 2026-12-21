@@ -6,7 +6,7 @@ Source file: [`lib/ScriptMutationReport.psm1`](../../../scripts/lib/ScriptMutati
 
 ## Purpose
 
-Judges a PSMutant `report.json` against the 100 % gate, or the `mutants.jsonl` journal of a run stopped without one. It renders the outcome as Markdown, and checks that the `result.json` files of the CI batches together cover every selected module, each passing. Used by [Invoke-ScriptsMutation.psm1](Invoke-ScriptsMutation.md), [Assert-ScriptMutationShards.ps1](../Assert-ScriptMutationShards.md) and [CampaignReports.psm1](CampaignReports.md).
+Judges a PSMutant `report.json` against the 100 % gate, or the `mutants.jsonl` journal of a run stopped without one. It renders the outcome as Markdown, and checks that the `result.json` files of the CI batches together cover every selected module, each passing. It also reads those files and lists the survivors that the gate counts. Used by [Invoke-ScriptsMutation.psm1](Invoke-ScriptsMutation.md), [Assert-ScriptMutationShards.ps1](../Assert-ScriptMutationShards.md), [Get-ScriptMutationSurvivors.ps1](../Get-ScriptMutationSurvivors.md) and [CampaignReports.psm1](CampaignReports.md).
 
 ## Usage
 
@@ -15,6 +15,7 @@ Import-Module ./scripts/lib/ScriptMutationReport.psm1 -DisableNameChecking
 $outcome = Get-QuietScriptsMutationOutcome -Report (Get-Content <run>/report.json -Raw | ConvertFrom-Json) -Modules $modules
 ConvertTo-QuietScriptsMutationMarkdown -Outcome $outcome -State Success
 Assert-QuietScriptMutationShards -Modules $config.Modules -Results $results
+Get-QuietScriptMutationSurvivors -Modules $config.Modules -Results @(Read-QuietScriptMutationResults -ReportRoot <downloads>) -WorkspaceRoot .
 ```
 
 | Function | Behavior |
@@ -24,6 +25,8 @@ Assert-QuietScriptMutationShards -Modules $config.Modules -Results $results
 | `Get-QuietScriptsMutationJournalOutcome` | The same shape, from the lines of `mutants.jsonl` when PSMutant wrote no report: a partial outcome that never passes. See below. |
 | `ConvertTo-QuietScriptsMutationMarkdown` | The `report.md` of a run, from an outcome or a `result.json`: the verdict and the counts, one bullet per reason, a table of the modules, then the survivors. A missing count reads 0, and `|` and line breaks in a cell are escaped. |
 | `Assert-QuietScriptMutationShards` | The completion receipt `{SchemaVersion = 1, Passed = true, Targets}` of the CI batches, or one exception that lists every issue. |
+| `Read-QuietScriptMutationResults` | Every `result.json` below a directory, parsed, in path order; the other files are ignored and a missing directory holds none. A file over 4 MiB, a link, or a file that is not strict UTF-8 JSON throws `ScriptMutationShardReportInvalid`. |
+| `Get-QuietScriptMutationSurvivors` | `{File, Line, Function, Operator, Description}` for each survivor of the results that `Test-QuietScriptsMutationEquivalent` does not declare, sorted by file, then line. A survivor of a file outside the configuration is kept. The inline declarations are read from `WorkspaceRoot`, which must hold the tested revision. |
 
 `ConvertTo-QuietScriptsMutationMarkdown` shows `partial` instead of a score in the rows of an outcome whose `Expected` is set, and leaves out of a survivor's line the function and operator a journal does not know.
 
@@ -64,7 +67,7 @@ A selected module with no row passes with a null score: none of its mutants is o
 
 ## Dependencies
 
-PowerShell and .NET only. It reads the parsed documents it is given.
+PowerShell and .NET only. It reads the parsed documents it is given, the `result.json` files below the directory given to `Read-QuietScriptMutationResults`, and the mutated sources whose inline declarations it checks.
 
 ## Side effects
 
@@ -75,7 +78,8 @@ None.
 - `scripts/lib/ScriptMutationReport.psm1:57`: a score below 100 % with no survivor still fails. PSMutant cannot produce that today, since a timed-out mutant counts as killed. If a future version scores another status, the gate fails rather than passes.
 - `scripts/lib/ScriptMutationReport.psm1:51`: the per-file row is matched on the exact path. A report produced on a case-insensitive file system with another casing fails as `unselected file`, which is the safe side.
 - `scripts/lib/ScriptMutationReport.psm1:240`: `Missing` is suppressed when another issue names the module, so one bad batch does not report each of its modules twice.
-- Test-coverage gap: none known. `test/scripts/unit/lib/ScriptMutationReport.Tests.ps1` covers every reason alone and together, the rounded score that hides a survivor, the module without mutants, the Markdown escapes and missing counts in any culture, and every issue of the shard check.
+- `Get-QuietScriptMutationSurvivors` trusts `WorkspaceRoot` to hold the tested revision: a `result.json` records none. After an edit that moves a line, an inline declaration no longer sits above the line that the result names, and the list is wrong.
+- Test-coverage gap: none known. `test/scripts/unit/lib/ScriptMutationReport.Tests.ps1` covers every reason alone and together, the rounded score that hides a survivor, the module without mutants, the Markdown escapes and missing counts in any culture, every issue of the shard check, the bounds of the result reader, and every survivor the listing keeps or leaves out.
 
 ## Verdict
 

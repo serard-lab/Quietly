@@ -13,6 +13,10 @@
       "path": "scripts"
     },
     {
+      "name": "Scripts.Tests",
+      "path": "test/scripts"
+    },
+    {
       "name": "Core",
       "path": "src/Core/src/Quietly"
     },

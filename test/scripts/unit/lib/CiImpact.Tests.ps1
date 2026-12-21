@@ -933,6 +933,11 @@ Describe 'Test-QuietDevelopReceipt' {
         Test-QuietDevelopReceipt -Receipt $receipt -Tree $tree -RunId '17' -RunAttempt '2'|Should -BeFalse
     }
 
+    It 'rejects a null receipt without reading a member of it' {
+        # Stop turns a member read of $null, which strict mode refuses, into a failure instead of a passing error record.
+        & (Get-Module CiImpact) {param($tree) $ErrorActionPreference='Stop'; Test-QuietDevelopReceipt -Receipt $null -Tree $tree -RunId '17' -RunAttempt '2'} $tree|Should -BeFalse
+    }
+
     It 'accepts every consistent receipt for the exact tree and attempt' -ForEach @(
         foreach($p in $false,$true){foreach($t in $false,$true){foreach($m in $false,$true){@{P=$p;T=$t;M=$m}}}}
     ) {

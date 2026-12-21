@@ -38,6 +38,7 @@ file by hand, run:
 - [`Get-DotNetBaseImages.ps1`](../../scripts/Get-DotNetBaseImages.ps1) -> [documentation](Get-DotNetBaseImages.md)
 - [`Get-ModulePackageName.ps1`](../../scripts/Get-ModulePackageName.ps1) -> [documentation](Get-ModulePackageName.md)
 - [`Get-QuietReleasePlan.ps1`](../../scripts/Get-QuietReleasePlan.ps1) -> [documentation](Get-QuietReleasePlan.md)
+- [`Get-ScriptMutationSurvivors.ps1`](../../scripts/Get-ScriptMutationSurvivors.ps1) -> [documentation](Get-ScriptMutationSurvivors.md)
 - [`Import-CiImageBundle.ps1`](../../scripts/Import-CiImageBundle.ps1) -> [documentation](Import-CiImageBundle.md)
 - [`Import-DotNetTooling.ps1`](../../scripts/Import-DotNetTooling.ps1) -> [documentation](Import-DotNetTooling.md)
 - [`Initialize-CiCompanions.ps1`](../../scripts/Initialize-CiCompanions.ps1) -> [documentation](Initialize-CiCompanions.md)

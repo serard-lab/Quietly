@@ -400,3 +400,92 @@ Describe 'Assert-QuietScriptMutationShards' {
         { Assert-QuietScriptMutationShards -Modules $script:required -Results (& $Results) } | Should -Throw -ExpectedMessage $Expected
     }
 }
+
+Describe 'Read-QuietScriptMutationResults' {
+    BeforeEach { $script:resultsRoot = [IO.Path]::Combine($TestDrive, 'results-' + [guid]::NewGuid().ToString('N')) }
+
+    It 'reads every result.json below the root, sorted by path, and ignores the other files' {
+        $null = New-QuietTestFile ([IO.Path]::Combine($resultsRoot, 'batch-02', 'result.json')) '{"Batch":2}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($resultsRoot, 'batch-01', 'nested', 'result.json')) '{"Batch":1}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($resultsRoot, 'batch-01', 'report.json')) 'not json'
+        $results = @(Read-QuietScriptMutationResults -ReportRoot $resultsRoot)
+        (@($results.Batch) -join ',') | Should -BeExactly '1,2'
+    }
+
+    It 'reads nothing from a missing root' {
+        @(Read-QuietScriptMutationResults -ReportRoot ([IO.Path]::Combine($resultsRoot, 'missing'))).Count | Should -Be 0
+    }
+
+    It 'reads a result of exactly 4 MiB and refuses one byte more' {
+        $path = [IO.Path]::Combine($resultsRoot, 'batch-01', 'result.json')
+        $null = New-QuietTestFile $path ('{"Batch":1}' + (' ' * (4194304 - 11)))
+        (Read-QuietScriptMutationResults -ReportRoot $resultsRoot).Batch | Should -Be 1
+        [IO.File]::AppendAllText($path, ' ')
+        { Read-QuietScriptMutationResults -ReportRoot $resultsRoot } | Should -Throw -ExpectedMessage 'ScriptMutationShardReportInvalid'
+    }
+
+    It 'refuses a result that is <Case>' -ForEach @(
+        @{ Case = 'not JSON'; Bytes = [byte[]][char[]]'{' }
+        @{ Case = 'not UTF-8'; Bytes = [byte[]](0x22, 0xFF, 0x22) }
+    ) {
+        $path = [IO.Path]::Combine($resultsRoot, 'batch-01', 'result.json')
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+        [IO.File]::WriteAllBytes($path, $Bytes)
+        { Read-QuietScriptMutationResults -ReportRoot $resultsRoot } | Should -Throw -ExpectedMessage 'ScriptMutationShardReportInvalid'
+    }
+
+    It 'refuses a result that is a link' {
+        $target = New-QuietTestFile ([IO.Path]::Combine($resultsRoot, 'elsewhere', 'target.json')) '{"Batch":1}'
+        $link = [IO.Path]::Combine($resultsRoot, 'batch-01', 'result.json')
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($link))
+        try { $null = New-Item -ItemType SymbolicLink -Path $link -Target $target -ErrorAction Stop }
+        catch { Set-ItResult -Skipped -Because 'this session may not create a file link (Windows without the privilege)'; return }
+        { Read-QuietScriptMutationResults -ReportRoot $resultsRoot } | Should -Throw -ExpectedMessage 'ScriptMutationShardReportInvalid'
+    }
+}
+
+Describe 'Get-QuietScriptMutationSurvivors' {
+    BeforeAll {
+        $script:survivorRoot = [IO.Path]::Combine($TestDrive, 'survivors-' + [guid]::NewGuid().ToString('N'))
+        # Alpha declares its line 2 inline; its configuration declares '2 -> 3' in any function.
+        $null = New-QuietTestFile ([IO.Path]::Combine($survivorRoot, 'scripts', 'lib', 'Alpha.psm1')) (@(
+            '# PSMutant-Equivalent: 1 -> 0: declared inline.'
+            '$a = 1'
+            '$b = 2'
+        ) -join "`n")
+        $script:survivorModules = @([pscustomobject]@{ Name = 'Alpha'; Path = 'scripts/lib/Alpha.psm1'; Equivalents = [ordered]@{ 'scripts/lib/Alpha.psm1:Get-Alpha:2 -> 3' = 'proof' } })
+        $script:survivor = { param([string]$File, [int]$Line, [string]$Description) [pscustomobject]@{ File = $File; Line = $Line; Function = 'Get-Alpha'; Operator = 'NumberLiteral'; Description = $Description } }
+    }
+
+    It 'keeps the survivors not declared equivalent, those of an unconfigured file included, sorted by file and line' {
+        $results = @(
+            [pscustomobject]@{ Survivors = @(
+                    (& $survivor 'scripts/lib/Zeta.psm1' 4 '1 -> 0')
+                    (& $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 1')
+                ) }
+            [pscustomobject]@{ Survivors = @(
+                    (& $survivor 'scripts/lib/Alpha.psm1' 2 '1 -> 0')
+                    (& $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 3')
+                    (& $survivor 'scripts/lib/Alpha.psm1' 2 '1 -> 2')
+                ) }
+        )
+        $counted = @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -Results $results -WorkspaceRoot $survivorRoot)
+        @($counted | ForEach-Object { '{0}:{1}:{2}' -f $_.File, $_.Line, $_.Description }) | Should -Be @(
+            'scripts/lib/Alpha.psm1:2:1 -> 2'
+            'scripts/lib/Alpha.psm1:3:2 -> 1'
+            'scripts/lib/Zeta.psm1:4:1 -> 0'
+        )
+        $counted[0].Line | Should -BeOfType [int]
+        $counted[0].Function | Should -BeExactly 'Get-Alpha'
+        $counted[0].Operator | Should -BeExactly 'NumberLiteral'
+    }
+
+    It 'reads no member of a null result, a result without survivors or a null survivor' {
+        $results = @($null, [pscustomobject]@{ State = 'Success' }, [pscustomobject]@{ Survivors = @($null) })
+        @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -Results $results -WorkspaceRoot $survivorRoot -ErrorAction Stop).Count | Should -Be 0
+    }
+
+    It 'lists nothing without results' {
+        @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -WorkspaceRoot $survivorRoot).Count | Should -Be 0
+    }
+}

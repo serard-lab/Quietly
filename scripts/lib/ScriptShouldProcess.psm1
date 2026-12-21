@@ -58,7 +58,8 @@ function Get-QuietScriptShouldProcess {
     # optionally after making every error terminating.
     if($statements.Count -eq 3 -and $statements[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $statements[0].Extent.Text -cmatch '\A\$ErrorActionPreference\s*=\s*''Stop''\z'){$statements=@($statements[1],$statements[2])}
     if($supported -and $statements.Count -eq 2 -and [IO.Path]::GetExtension($Path) -eq '.ps1'){
-        $import=$(foreach($command in Find-QuietAst -Ast $statements[0] -Type ([Management.Automation.Language.CommandAst]) -TopLevel){if($command.GetCommandName() -eq 'Import-Module'){$command}})
+        # Like the call, the import is the only command of its statement: a pipeline yields several and is refused.
+        $import=$(Find-QuietAst -Ast $statements[0] -Type ([Management.Automation.Language.CommandAst]) -TopLevel)
         $call=$(Find-QuietAst -Ast $statements[1] -Type ([Management.Automation.Language.CommandAst]) -TopLevel)
         if($import -is [Management.Automation.Language.CommandAst] -and $call -is [Management.Automation.Language.CommandAst] -and $import.Extent.Text -match '^Import-Module \(\[IO\.Path\]::Combine\(\$PSScriptRoot,''lib/([A-Za-z0-9-]+\.psm1)''\)\) -DisableNameChecking -ErrorAction Stop$' -and $call.Extent.Text -cmatch '^Invoke-QuietScript[A-Za-z]+ @PSBoundParameters$'){
             # Resolve only the literal local dependency, without importing the inspected code.

@@ -141,7 +141,8 @@ function Get-QuietScriptsTestShardPlan {
         $isKnown=$known.ContainsKey($file)
         # A file absent from TestLines reads one line 0, and a file without a duration reads 0 seconds: neither is split.
         $lines=[int[]]@($TestLines[$file])
-        $parts=if(!$NoSplit -and $lines.Count -ge 2){[int][Math]::Min($lines.Count,[Math]::Max(1,[Math]::Ceiling([double]$known[$file]/$target)))}else{1}
+        # At least one part, at most one per test line: a file with fewer than two lines stays whole.
+        $parts=if($NoSplit){1}else{[int][Math]::Max(1,[Math]::Min($lines.Count,[Math]::Ceiling([double]$known[$file]/$target)))}
         for($part=0;$part -lt $parts;$part++){
             $selected=[string[]]@(if($parts -gt 1){for($index=$part;$index -lt $lines.Count;$index+=$parts){$file+':'+$lines[$index]}})
             # One part excludes nothing: every index modulo 1 is its own part.

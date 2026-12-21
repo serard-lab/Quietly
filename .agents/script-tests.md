@@ -64,6 +64,7 @@ A header sits on a line of its own near the top of the test file.
 - A new or changed library is a module of `test/scripts/psmutant.config.json`, mutated by PSMutant with all 14 operators against its unit tests. Every module scores 100 % with no survivor (`thresholds.break`).
 - A new module goes at the end of `mutate`. `tooling-ci.yml` runs the modules in batches balanced by `_minutes` (`Get-QuietScriptMutationBatches`), one incremental report cache per batch. Declare `_minutes` only for a module measured at two minutes or more on GitHub.
 - Kill a surviving mutant with a test. Prove a true equivalent once, under `equivalents` or with an [inline PSMutant-Equivalent comment](../docs/scripts/Invoke-ScriptsMutation.md#configuration). PSMutant rejects stale declarations.
+- List the survivors a CI run counts from its downloaded batch artifacts, on a checkout of the tested revision: `scripts/Get-ScriptMutationSurvivors.ps1 -ReportRoot <dir>`. The job log names only a few of them.
 - Mutation judges the unit and integration tests, it does not replace them: a module's `tests` are its unit tests only.
 - `ScriptAnalyzer` blocks new PSScriptAnalyzer findings and stale baseline entries.
 

@@ -20,7 +20,7 @@ Accepts the script mutation campaign only when the CI batches together cover eve
 | `ConfigPath` | PSMutant configuration, validated by [ScriptMutationConfig.psm1](lib/ScriptMutationConfig.md). Defaults to `<workspace>/test/scripts/psmutant.config.json`. |
 | `Target` | Selected module names, as a list or comma-separated. Only their batches are required, and a result for any other module is `ScriptMutationShardUnknown`. An empty selection fails with `ScriptMutationTargetSelectionEmpty`, and a name outside the configuration (case-sensitive) with `ScriptMutationTargetUnknown: <name>`. Omitted, every configured module is required. |
 
-A `result.json` over 4 MiB, a reparse point, or a file that is not UTF-8 JSON fails with `ScriptMutationShardReportInvalid`. The results are then checked by `Assert-QuietScriptMutationShards` ([ScriptMutationReport.psm1](lib/ScriptMutationReport.md)). It reports every issue together in one error, separated by semicolons: no result, an invalid result, an unknown, duplicate, stale, failed or missing module.
+`Read-QuietScriptMutationResults` reads them: a `result.json` over 4 MiB, a reparse point, or a file that is not UTF-8 JSON fails with `ScriptMutationShardReportInvalid`. The results are then checked by `Assert-QuietScriptMutationShards` ([ScriptMutationReport.psm1](lib/ScriptMutationReport.md)). It reports every issue together in one error, separated by semicolons: no result, an invalid result, an unknown, duplicate, stale, failed or missing module.
 
 The receipt is `{SchemaVersion=1, Passed=true, Targets=[{Name, File, Score, Total, Killed, Survived, TimedOut}]}`, in configuration order.
 

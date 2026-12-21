@@ -26,12 +26,7 @@ $Target=@($Target|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Wher
 # A selective run qualifies only the modules its changes reach; each one must still be complete.
 if($PSBoundParameters.ContainsKey('Target') -and !$Target.Count){throw 'ScriptMutationTargetSelectionEmpty'}
 $modules=@(Select-QuietScriptMutationModules -Config $config -Name $Target)
-$results=@(if([IO.Directory]::Exists($ReportRoot)){
-    Get-ChildItem -LiteralPath $ReportRoot -Recurse -File -Filter result.json|Sort-Object FullName|ForEach-Object {
-        if($_.Length -gt 4194304 -or $_.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'ScriptMutationShardReportInvalid'}
-        try{[IO.File]::ReadAllText($_.FullName,[Text.UTF8Encoding]::new($false,$true))|ConvertFrom-Json}catch{throw 'ScriptMutationShardReportInvalid'}
-    }
-})
+$results=@(Read-QuietScriptMutationResults -ReportRoot $ReportRoot)
 $receipt=Assert-QuietScriptMutationShards -Modules $modules -Results $results
 $destination=[IO.Path]::GetFullPath($OutputPath,$PWD.ProviderPath)
 if([IO.File]::Exists($destination)){throw 'ScriptMutationCompletionReceiptExists'}
