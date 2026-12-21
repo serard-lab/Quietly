@@ -280,6 +280,14 @@ if ($platform -ceq 'alpine') {
     $ciStage.Run += 'pwsh -NoProfile -Command "Get-Command Compress-PSResource -ErrorAction Stop | Out-Null"'
 }
 
+if ($powershellStage -ceq 'powershell-source') {
+    # The System.Management.Automation package ships no libpsl-native for this RID, so a plain dotnet process that
+    # loads it, such as the engine tests, finds the source-built one on the loader path. The folder holds that file
+    # alone: /opt/powershell itself carries a whole runtime whose libraries must not shadow the SDK's.
+    $ciStage.Run += 'mkdir -p /opt/psl-native && cp /opt/powershell/libpsl-native.so /opt/psl-native/libpsl-native.so'
+    $ciStage.Env['LD_LIBRARY_PATH'] = '/opt/psl-native'
+}
+
 # ---------------------------------------------------------------------------
 # Containerfile contract and cache inputs.
 # ---------------------------------------------------------------------------

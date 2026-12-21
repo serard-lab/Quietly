@@ -82,6 +82,19 @@ Describe 'Core image recipe' {
         $rendered.IndexOf('COPY --from=powershell-source /opt/powershell /opt/powershell')|Should -BeGreaterThan $rendered.IndexOf('sh /tmp/build-powershell.sh')
     }
 
+    It 'puts the source-built libpsl-native alone on the loader path of linux-musl-arm64 only' {
+        # The System.Management.Automation package ships no libpsl-native for linux-musl-arm64: plain dotnet processes
+        # need the one that build-powershell.sh compiles, and nothing else from /opt/powershell.
+        $stage=& $final (& $run (& $newCase) 'linux-musl-arm64')
+        $stage.Env['LD_LIBRARY_PATH']|Should -BeExactly '/opt/psl-native'
+        @($stage.Run)[-1]|Should -BeExactly 'mkdir -p /opt/psl-native && cp /opt/powershell/libpsl-native.so /opt/psl-native/libpsl-native.so'
+        foreach($rid in 'linux-x64','linux-arm64','linux-musl-x64'){
+            $other=& $final (& $run (& $newCase) $rid)
+            $other.Env.Contains('LD_LIBRARY_PATH')|Should -BeFalse -Because "the package ships libpsl-native for $rid"
+            @($other.Run)|Should -Not -Match 'psl-native'
+        }
+    }
+
     It 'checks on <Rid> that PSResourceGet ships with PowerShell' -ForEach @(@{Rid='linux-musl-x64'},@{Rid='linux-musl-arm64'}) {
         $stage=& $final (& $run (& $newCase) $Rid)
         @($stage.Run)[1]|Should -BeExactly 'pwsh -NoProfile -Command "Get-Command Compress-PSResource -ErrorAction Stop | Out-Null"'

@@ -45,6 +45,7 @@ Every image runs GA PowerShell 7.7.1 on its own CLR 11. Debian x64/ARM64 and Alp
 - [build-powershell.sh](../../.github/containers/build-powershell.sh) downloads the PowerShell-Native tag (`PowerShellNative`) and the PowerShell GA tag. Each archive must match its SHA-512 in the image lock (`PowerShellNative_SHA512`, `PowerShellSource_SHA512`).
 - It compiles libpsl-native, then replicates `Start-PSBuild` as Alpine's own package does. Packages are restored from nuget.org with NuGet audit disabled: the source is pinned, the advisory database is not.
 - It adds the gallery modules that the official archive ships, at the versions that `src/Modules` restores. Only `/opt/powershell` reaches the final stage.
+- The System.Management.Automation package ships no libpsl-native for `linux-musl-arm64`, so plain `dotnet` processes such as the Core engine tests could not load it. The final stage copies the source-built `libpsl-native.so` alone into `/opt/psl-native` and sets `LD_LIBRARY_PATH` to that folder; `/opt/powershell` itself stays off the loader path, because its runtime libraries must not shadow the SDK's.
 
 A local x64 trial of that stage took about eleven minutes; the image registry cache keeps it to one build per fingerprint. Only the hosted ARM64 runner validates it natively. Recheck with Test-PowerShellReleaseAvailability.ps1. Update-PowerShellCiLock.ps1 takes the archive and drops the source pins as soon as Microsoft publishes one.
 
