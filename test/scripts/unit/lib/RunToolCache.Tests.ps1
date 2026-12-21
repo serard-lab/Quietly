@@ -32,6 +32,22 @@ Describe 'Get-RunTestToolPackages' {
     }
 }
 
+Describe 'Get-RunEngineQualificationPackages' {
+    It 'pins coverlet.console and dotnet-stryker to nuget.org archives by SHA-256' {
+        $packages=@(Get-RunEngineQualificationPackages)
+        @($packages|ForEach-Object {$_.Name+'@'+$_.Version})|Should -Be @('coverlet.console@10.1.1','dotnet-stryker@5.2.0')
+        @($packages|ForEach-Object {$_.SHA256})|Should -Be @('8B24BA7E593AA85E155A016460AF950CAB5AF3E434B6B6F979516923AFAD7F54','A5085504E781020F9F9096321C4D79AED586714BEF4DF7879526DF90F07846B2')
+        @($packages|ForEach-Object {$_.Entrypoint})|Should -Be @('tools/net10.0/any/coverlet.console.dll','tools/net10.0/any/Stryker.CLI.dll')
+        $packages|ForEach-Object {$_.Url|Should -BeExactly ('https://api.nuget.org/v3-flatcontainer/'+$_.Name+'/'+$_.Version+'/'+$_.Name+'.'+$_.Version+'.nupkg')}
+    }
+    It 'selects <Tool> once' -ForEach @(@{Tool=@('coverlet');Names=@('coverlet.console')};@{Tool=@('stryker');Names=@('dotnet-stryker')};@{Tool=@('stryker','coverlet');Names=@('coverlet.console','dotnet-stryker')}) {
+        @(Get-RunEngineQualificationPackages -Tool $Tool|ForEach-Object {$_.Name})|Should -Be $Names
+    }
+    It 'rejects <Case>' -ForEach @(@{Case='an unknown tool';Tool=@('nunit')};@{Case='three names';Tool=@('coverlet','stryker','coverlet')};@{Case='no name';Tool=@()}) {
+        {Get-RunEngineQualificationPackages -Tool $Tool}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Get-RunEngineQualificationPackages'
+    }
+}
+
 Describe 'Get-RunProfilerPackages' {
     It 'pins both diagnostic packages by SHA-256 in catalogue order' {
         $packages=@(Get-RunProfilerPackages)

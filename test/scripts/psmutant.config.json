@@ -107,7 +107,8 @@
     "scripts/lib/CiResultReuse.psm1",
     "scripts/lib/PowerShellStrictness.psm1",
     "scripts/lib/AstSearch.psm1",
-    "scripts/lib/MutationSeeds.psm1"
+    "scripts/lib/MutationSeeds.psm1",
+    "scripts/lib/EngineQualification.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -178,6 +179,9 @@
     ],
     "scripts/lib/Enable-WindowsPerformanceMode.psm1": [
       "test/scripts/unit/lib/Enable-WindowsPerformanceMode.Tests.ps1"
+    ],
+    "scripts/lib/EngineQualification.psm1": [
+      "test/scripts/unit/lib/EngineQualification.Tests.ps1"
     ],
     "scripts/lib/EnvFile.psm1": [
       "test/scripts/unit/lib/EnvFile.Tests.ps1"

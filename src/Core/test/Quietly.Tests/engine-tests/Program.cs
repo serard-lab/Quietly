@@ -10,14 +10,25 @@ internal static class Program
     private static async Task<int> Main(string[] arguments)
     {
         if (arguments.Length == 2 && arguments[0] == EngineDiagnosticsCases.StubArgument) return await EngineDiagnosticsCases.StubAsync(arguments[1]);
+        return await RunAsync(arguments, Console.Out);
+    }
+
+    /// <summary>Runs, or lists, the cases of one mode in this process and writes the one-line JSON summary.</summary>
+    /// <param name="arguments">Runner arguments: the native directory, a mode switch and its inputs, then the options.</param>
+    /// <param name="output">Receives the summary line; the console for the runner, a buffer for an in-process adapter.</param>
+    /// <returns>0 when no selected case failed, 1 otherwise.</returns>
+    internal static async Task<int> RunAsync(string[] arguments, TextWriter output)
+    {
         // Development-only selection: --case <wildcard> (partial run) and --stop-on-first-failure (incomplete run).
         // The unfiltered run remains the pre-commit gate; the summary reports Partial/Stopped so it is never mistaken for it.
-        string? casePattern = null; bool stopOnFirstFailure = false;
+        // --list names the selected cases without running them: the summary is partial and passes none.
+        string? casePattern = null; bool stopOnFirstFailure = false, list = false;
         var positional = new List<string>();
         for (int index = 0; index < arguments.Length; index++)
         {
             if (arguments[index] == "--case" && index + 1 < arguments.Length) casePattern = arguments[++index];
             else if (arguments[index] == "--stop-on-first-failure") stopOnFirstFailure = true;
+            else if (arguments[index] == "--list") list = true;
             else positional.Add(arguments[index]);
         }
         arguments = positional.ToArray();
@@ -25,10 +36,16 @@ internal static class Program
         int skipped = 0; string? stoppedAt = null;
         if (arguments.Length != 0) Quietly.Storage.Database.NativeDirectory = arguments[0];
         var results = new List<object>(); int passed = 0, failed = 0;
+        int WriteSummary()
+        {
+            output.WriteLine(JsonSerializer.Serialize(new { Passed = passed, Failed = failed, Partial = caseFilter is not null || list, Incomplete = stoppedAt is not null, StoppedAt = stoppedAt, Skipped = skipped, Cases = results }));
+            return failed == 0 ? 0 : 1;
+        }
         // Each assertion is independent; a fixture failure remains a failing case.
         async Task Case(string name, Func<Task> assertion)
         {
             if (stoppedAt is not null || (caseFilter is not null && !caseFilter.IsMatch(name))) { skipped++; return; }
+            if (list) { results.Add(new { Name = name, State = "Listed" }); return; }
             try { await assertion(); passed++; results.Add(new { Name = name, State = "Passed" }); }
             catch (Exception error) { failed++; results.Add(new { Name = name, State = "Failed", Error = error.Message }); if (stopOnFirstFailure) stoppedAt = name; }
         }
@@ -43,15 +60,13 @@ internal static class Program
             await DeliveryCmdletCases.RunAsync(Case, moduleRoot);
             await UiRendererCases.RunAsync(Case);
             await SqlitePersistenceCases.RunAsync(Case);
-            Console.WriteLine(JsonSerializer.Serialize(new { Passed = passed, Failed = failed, Partial = caseFilter is not null, Incomplete = stoppedAt is not null, StoppedAt = stoppedAt, Skipped = skipped, Cases = results }));
-            return failed == 0 ? 0 : 1;
+            return WriteSummary();
         }
         if (arguments.Contains("--recall-only"))
         {
             await RecallCases.RunAsync(Case);
             await RuntimeCases.RunAsync(Case);
-            Console.WriteLine(JsonSerializer.Serialize(new { Passed = passed, Failed = failed, Partial = caseFilter is not null, Incomplete = stoppedAt is not null, StoppedAt = stoppedAt, Skipped = skipped, Cases = results }));
-            return failed == 0 ? 0 : 1;
+            return WriteSummary();
         }
         await Case("compiled records preserve every byte at every fragment boundary", () =>
         {
@@ -114,8 +129,7 @@ internal static class Program
         {
             await TelemetryCases.RunAsync(Case, store);
             await SqlitePersistenceCases.RunAsync(Case);
-            Console.WriteLine(JsonSerializer.Serialize(new { Passed = passed, Failed = failed, Partial = caseFilter is not null, Incomplete = stoppedAt is not null, StoppedAt = stoppedAt, Skipped = skipped, Cases = results }));
-            return failed == 0 ? 0 : 1;
+            return WriteSummary();
         }
         await SecondPassCases.RunAsync(Case, store, directory);
         await RecallCases.RunAsync(Case);
@@ -224,8 +238,7 @@ internal static class Program
             Require(snapshot.GetProperty("StdoutBytesRead").GetInt64() == (hold ? 0 : 3), "Source byte count changed");
             if (hold) Require(snapshot.GetProperty("Error").GetString() == "OutputDrainInterrupted", "Interrupted drain lost its diagnostic code");
         });
-        Console.WriteLine(JsonSerializer.Serialize(new { Passed = passed, Failed = failed, Partial = caseFilter is not null, Incomplete = stoppedAt is not null, StoppedAt = stoppedAt, Skipped = skipped, Cases = results }));
-        return failed == 0 ? 0 : 1;
+        return WriteSummary();
     }
 
     /// <summary>Throws when an independently known invariant fails.</summary>

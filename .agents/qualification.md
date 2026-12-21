@@ -57,6 +57,7 @@ Focused suites give development evidence for one component. They keep the shared
 | `Recall`, `RecallMutation`, `ConfigurationDelivery` | see [engine](engine.md) |
 | `DotNet` | see [dotnet](dotnet.md) |
 | `Integration -Profiler` | see [performance](performance.md) |
+| `Measure-EngineQualification.ps1` | C# engine line, branch and mutation figures: see [engine](engine.md) |
 
 - The run-profile tooling is a set of `scripts/` modules: the script tests and the PSMutant campaign qualify it, see [script-tests](script-tests.md).
 - Benchmark properties and malformed samples, native-boundary fixtures, profiler and cache unit cases and actual-process smoke tests are distinct evidence.

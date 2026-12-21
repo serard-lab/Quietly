@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Diagnostics;
-using System.Reflection;
 using System.Text;
 using Quietly;
 
@@ -92,9 +91,8 @@ internal static class EngineDiagnosticsCases
     /// <summary>Starts this assembly as a stand-in engine.</summary>
     private static Process StartStub(string mode)
     {
-        string host = Environment.ProcessPath!;
-        var start = new ProcessStartInfo(host) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        if (Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+        var start = new ProcessStartInfo(EngineCaseHost.FileName) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in EngineCaseHost.PrefixArguments) start.ArgumentList.Add(argument);
         start.ArgumentList.Add(StubArgument); start.ArgumentList.Add(mode);
         return Process.Start(start)!;
     }

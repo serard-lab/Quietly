@@ -93,6 +93,25 @@ function Get-RunTestToolPackages {
     }
 }
 
+function Get-RunEngineQualificationPackages {
+    <#
+    .SYNOPSIS
+    Returns the checksum-pinned engine qualification tools (coverlet.console 10.1.1, dotnet-stryker 5.2.0) and their entrypoints.
+    .PARAMETER Tool
+    Selects coverlet and/or stryker, once each in catalogue order. Defaults to both.
+    #>
+    param([ValidateNotNullOrEmpty()][ValidateCount(1,2)][ValidateSet('coverlet','stryker')][string[]]$Tool=@('coverlet','stryker'))
+    # Each SHA-256 is that of the nuget.org archive whose SHA-512 equals the packageHash of its catalog entry.
+    $catalogue=@(
+        @{ Name = 'coverlet.console'; Version = '10.1.1'; Url = 'https://api.nuget.org/v3-flatcontainer/coverlet.console/10.1.1/coverlet.console.10.1.1.nupkg'; SHA256 = '8B24BA7E593AA85E155A016460AF950CAB5AF3E434B6B6F979516923AFAD7F54'; Entrypoint = 'tools/net10.0/any/coverlet.console.dll' }
+        @{ Name = 'dotnet-stryker'; Version = '5.2.0'; Url = 'https://api.nuget.org/v3-flatcontainer/dotnet-stryker/5.2.0/dotnet-stryker.5.2.0.nupkg'; SHA256 = 'A5085504E781020F9F9096321C4D79AED586714BEF4DF7879526DF90F07846B2'; Entrypoint = 'tools/net10.0/any/Stryker.CLI.dll' }
+    )
+    $keys=@{ 'coverlet.console' = 'coverlet'; 'dotnet-stryker' = 'stryker' }
+    foreach($package in $catalogue){
+        if($Tool -contains $keys[$package.Name]){$package}
+    }
+}
+
 function Get-QuietTestToolDirectory {
     <#
     .SYNOPSIS
@@ -231,4 +250,4 @@ function Initialize-RunToolCache {
     }
     finally { Exit-QuietRunToolCacheLock -Path $lockPath -Stream $lockStream }
 }
-Export-ModuleMember -Function Get-RunProfilerPackages, Get-RunTestToolPackages, Get-QuietTestToolDirectory, Initialize-QuietTestTools, Test-RunToolTransientDownloadError, Invoke-RunToolDownload, Initialize-RunToolCache
+Export-ModuleMember -Function Get-RunProfilerPackages, Get-RunTestToolPackages, Get-RunEngineQualificationPackages, Get-QuietTestToolDirectory, Initialize-QuietTestTools, Test-RunToolTransientDownloadError, Invoke-RunToolDownload, Initialize-RunToolCache

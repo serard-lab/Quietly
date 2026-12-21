@@ -21,6 +21,11 @@ internal static class AgentScaffoldCases
     {
         string root = Path.Combine(Path.GetTempPath(), "quiet-agent-cases-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
+        // Shared fixture: every installation case reads these sources, so each one also passes when it runs alone.
+        string sources = Path.Combine(root, "sources");
+        Directory.CreateDirectory(sources);
+        File.WriteAllText(Path.Combine(sources, "AGENTS.md"), "# agents é\n");
+        File.WriteAllText(Path.Combine(sources, "SKILL.md"), "# skill 漢\n");
         try
         {
             await run("agent reference block preserves text, escaping, LF and idempotence; malformed markers fail (generated)", () =>
@@ -60,10 +65,6 @@ internal static class AgentScaffoldCases
 
             await run("agent installation preserves BOM and rules, is idempotent and honours WhatIf (generated)", () =>
             {
-                string sources = Path.Combine(root, "sources");
-                Directory.CreateDirectory(sources);
-                File.WriteAllText(Path.Combine(sources, "AGENTS.md"), "# agents é\n");
-                File.WriteAllText(Path.Combine(sources, "SKILL.md"), "# skill 漢\n");
                 for (int index = 1; index <= 24; index++)
                 {
                     string project = Path.Combine(root, $"project-{index}-é漢 # space");
@@ -98,7 +99,6 @@ internal static class AgentScaffoldCases
 
             await run("agent installation rejects malformed targets, directories and links before any write", () =>
             {
-                string sources = Path.Combine(root, "sources");
                 string project = Path.Combine(root, "preflight");
                 Directory.CreateDirectory(project);
                 string agents = Path.Combine(project, "AGENTS.md");

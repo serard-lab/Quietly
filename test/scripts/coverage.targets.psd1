@@ -32,6 +32,7 @@
         'lib/Enable-WindowsHibernation.psm1'
         'lib/Enable-WindowsLongPaths.psm1'
         'lib/Enable-WindowsPerformanceMode.psm1'
+        'lib/EngineQualification.psm1'
         'lib/EnvFile.psm1'
         'lib/Fix-WindowsDefender.psm1'
         'lib/Gallery.psm1'

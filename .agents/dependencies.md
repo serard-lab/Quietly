@@ -23,6 +23,7 @@ facets: dependencies, security
 | CI images | `build/ci-images.lock.json` |
 | PowerShell hosts | `build/powershell-hosts.lock.json` |
 | native resources | each module's `resources/dependencies.lock.json` |
+| test and measurement tools (Pester, PSMutant, coverlet.console, dotnet-stryker, dotnet-trace) | the catalogues of `scripts/lib/RunToolCache.psm1`, by SHA-256 |
 
 - GitHub actions are pinned by commit SHA in the workflows themselves: see [actions](actions.md). Dependabot proposes their updates; NuGet packages stay with `packages-update.yml`.
 - Keep reviewed versions, origins and hashes there.
@@ -38,6 +39,8 @@ facets: dependencies, security
 | `System.Management.Automation` | `7.7.1` | `Core/engine`, `Git/engine` | compile-only: `PrivateAssets="all" ExcludeAssets="runtime"`; the host supplies it |
 | `System.Management.Automation` | `7.7.1` | `Core.Tests/engine-tests` | loaded normally; the tests run against it |
 | `Spectre.Console` | `0.57.2` | `Core/engine` only | copied to the module output; renders the `-UI` and `-MaxLines` live frame (`QuietUiRenderer`) |
+| `MSTest.TestFramework`, `MSTest.TestAdapter` | `4.5.3` | `Core.Tests/engine-case-tests` only | test-only: the adapter that Stryker.NET drives |
+| `Microsoft.NET.Test.Sdk` | `18.13.0` | `Core.Tests/engine-case-tests` only | test-only: VSTest host of that adapter |
 
 ```xml
 <!-- Directory.Packages.props -->

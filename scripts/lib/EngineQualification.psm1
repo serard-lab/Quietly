@@ -1,0 +1,603 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'SourceIdentity.psm1')) -DisableNameChecking -ErrorAction Stop
+
+function Get-QuietEngineCaseModes {
+    <#
+    .SYNOPSIS
+    Returns the four modes of the C# engine case runner and the runner arguments of each, in run order.
+    .PARAMETER ModuleRoot
+    Core module root (src/Core/src/Quietly) that holds the native SQLite library and YamlDotNet.
+    .PARAMETER RuntimeIdentifier
+    Runtime identifier of the native directory; the host's by default.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ModuleRoot,[ValidateNotNullOrEmpty()][string]$RuntimeIdentifier=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
+    $native=[IO.Path]::Combine($ModuleRoot,'resources','runtime','runtimes',$RuntimeIdentifier,'native')
+    $yaml=[IO.Path]::Combine($ModuleRoot,'resources','yaml','YamlDotNet.dll')
+    [pscustomobject]@{Name='default';Arguments=[string[]]@($native)}
+    [pscustomobject]@{Name='configuration';Arguments=[string[]]@($native,'--configuration-delivery-only',$yaml)}
+    [pscustomobject]@{Name='recall';Arguments=[string[]]@('--recall-only')}
+    [pscustomobject]@{Name='telemetry';Arguments=[string[]]@($native,'--telemetry-only')}
+}
+
+function ConvertTo-QuietEngineCommandLine {
+    <#
+    .SYNOPSIS
+    Joins an argument vector into one command line that the .NET argument parser splits back into the same vector.
+    .DESCRIPTION
+    coverlet.console passes --targetargs as one string. An argument with a space, a tab or a double quote is quoted;
+    backslashes before a quote are doubled, as the Windows and .NET rules require. An empty argument becomes "".
+    .PARAMETER Arguments
+    Exact argument vector.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Arguments)
+    $parts=foreach($argument in $Arguments){
+        if($argument.Length -and $argument -cnotmatch '[\s"]'){$argument;continue}
+        $builder=[Text.StringBuilder]::new('"')
+        $slashes=0
+        foreach($character in $argument.ToCharArray()){
+            if($character -ceq '\'){$slashes++;continue}
+            if($character -ceq '"'){[void]$builder.Append('\',2*$slashes+1)}elseif($slashes){[void]$builder.Append('\',$slashes)}
+            $slashes=0
+            [void]$builder.Append($character)
+        }
+        [void]$builder.Append('\',2*$slashes).Append('"')
+        $builder.ToString()
+    }
+    @($parts) -join ' '
+}
+
+function ConvertFrom-QuietEngineCaseSummary {
+    <#
+    .SYNOPSIS
+    Reads the runner's one-line JSON summary out of its output lines: the last line that starts with {"Passed":.
+    .PARAMETER Lines
+    Output lines of the runner, possibly mixed with the lines of a wrapping tool.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines)
+    $line=$null
+    foreach($candidate in $Lines){if($candidate.StartsWith('{"Passed":',[StringComparison]::Ordinal)){$line=$candidate}}
+    if($null -eq $line){throw 'EngineCasesSummaryMissing'}
+    try{$summary=$line|ConvertFrom-Json -Depth 16}catch{throw 'EngineCasesSummaryMalformed'}
+    foreach($name in 'Passed','Failed','Partial','Incomplete','Cases'){if($null -eq $summary.PSObject.Properties[$name]){throw ('EngineCasesSummaryMalformed: '+$name)}}
+    if($summary.Passed -isnot [long] -or $summary.Failed -isnot [long] -or $summary.Passed -lt 0 -or $summary.Failed -lt 0){throw 'EngineCasesSummaryMalformed: counts'}
+    [pscustomobject]@{Passed=[int]$summary.Passed;Failed=[int]$summary.Failed;Partial=[bool]$summary.Partial;Incomplete=[bool]$summary.Incomplete;FailedCases=@(@($summary.Cases)|Where-Object {$_.State -cne 'Passed'}|ForEach-Object {[string]$_.Name})}
+}
+
+function Get-QuietEngineCoverageArguments {
+    <#
+    .SYNOPSIS
+    Builds the coverlet.console argument vector of one runner mode, merged with the previous mode's JSON result.
+    .PARAMETER Coverlet
+    Pinned coverlet.console.dll.
+    .PARAMETER Assembly
+    Runner assembly in the scratch copy that coverlet instruments.
+    .PARAMETER RunnerArguments
+    Runner arguments of the mode, after the assembly.
+    .PARAMETER OutputDirectory
+    Directory of the mode's coverage.json and coverage.cobertura.xml.
+    .PARAMETER MergeWith
+    coverage.json of the previous mode; empty for the first.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Coverlet,[Parameter(Mandatory)][string]$Assembly,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$RunnerArguments,[Parameter(Mandatory)][string]$OutputDirectory,[string]$MergeWith)
+    $vector=[Collections.Generic.List[string]]::new()
+    $vector.AddRange([string[]]@($Coverlet,$Assembly,'--target','dotnet','--targetargs',(ConvertTo-QuietEngineCommandLine -Arguments (@($Assembly)+$RunnerArguments))))
+    # Only the engine is the subject; the regex source generator's output under obj/ is not first-party code.
+    $vector.AddRange([string[]]@('--include','[QuietCli.Engine]*','--exclude-by-file','**/obj/**','--format','json','--format','cobertura','--output',($OutputDirectory.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar)))
+    if($MergeWith){$vector.AddRange([string[]]@('--merge-with',$MergeWith))}
+    ,$vector.ToArray()
+}
+
+function ConvertFrom-QuietCoberturaReport {
+    <#
+    .SYNOPSIS
+    Reads line and branch totals, and per-file gaps, from a Cobertura report without trusting its header rates.
+    .DESCRIPTION
+    Counts each source line once per file (the highest hit count and the best condition coverage when several methods
+    list it) and reports totals from those counts. The header's own totals are kept apart as ToolTotals. A DTD, an
+    unreadable condition coverage or a file outside every source root is rejected with a coded error.
+    .PARAMETER Path
+    Cobertura XML file.
+    .PARAMETER WorkspaceRoot
+    Root that the reported file paths are made relative to.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$WorkspaceRoot)
+    $settings=[Xml.XmlReaderSettings]::new();$settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit;$settings.XmlResolver=$null
+    $document=[Xml.XmlDocument]::new();$document.XmlResolver=$null
+    $reader=[Xml.XmlReader]::Create($Path,$settings)
+    try{$document.Load($reader)}catch [Xml.XmlException]{throw ('CoberturaReportMalformed: '+$_.Exception.Message)}finally{$reader.Dispose()}
+    $coverage=$document.DocumentElement
+    if($null -eq $coverage -or $coverage.LocalName -cne 'coverage'){throw 'CoberturaReportMalformed: root'}
+    $sources=@($coverage.SelectNodes('sources/source')|ForEach-Object {$_.InnerText.Trim()}|Where-Object {$_})
+    $root=[IO.Path]::GetFullPath($WorkspaceRoot)
+    $files=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach($class in $coverage.SelectNodes('packages/package/classes/class')){
+        $name=$class.GetAttribute('filename')
+        if(!$name){throw 'CoberturaReportMalformed: filename'}
+        $full=if([IO.Path]::IsPathRooted($name)){$name}elseif($sources.Count){[IO.Path]::Combine($sources[0],$name)}else{throw 'CoberturaReportMalformed: sources'}
+        $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($full)).Replace('\','/')
+        if(!$files.ContainsKey($relative)){$files[$relative]=@{Lines=[Collections.Generic.Dictionary[int,long]]::new();Branches=[Collections.Generic.Dictionary[int,int[]]]::new()}}
+        $entry=$files[$relative]
+        foreach($line in $class.SelectNodes('lines/line')){
+            $number=0;$hits=0L
+            if(![int]::TryParse($line.GetAttribute('number'),[ref]$number) -or $number -lt 1 -or ![long]::TryParse($line.GetAttribute('hits'),[ref]$hits) -or $hits -lt 0){throw 'CoberturaReportMalformed: line'}
+            $previous=0L
+            if(!$entry.Lines.TryGetValue($number,[ref]$previous) -or $hits -gt $previous){$entry.Lines[$number]=$hits}
+            if($line.GetAttribute('branch') -ceq 'True'){
+                $match=[regex]::Match($line.GetAttribute('condition-coverage'),'\((\d+)/(\d+)\)\z')
+                if(!$match.Success){throw 'CoberturaReportMalformed: condition-coverage'}
+                $covered=[int]$match.Groups[1].Value;$total=[int]$match.Groups[2].Value
+                if($total -lt 1 -or $covered -gt $total){throw 'CoberturaReportMalformed: condition-coverage'}
+                $known=$null
+                if(!$entry.Branches.TryGetValue($number,[ref]$known) -or $covered -gt $known[0]){$entry.Branches[$number]=[int[]]@($covered,$total)}
+            }
+        }
+    }
+    $linesValid=0;$linesCovered=0;$branchesValid=0;$branchesCovered=0
+    $perFile=foreach($key in $files.Keys){
+        $entry=$files[$key]
+        $covered=0;foreach($hits in $entry.Lines.Values){if($hits -gt 0){$covered++}}
+        $branchTotal=0;$branchCovered=0;foreach($pair in $entry.Branches.Values){$branchCovered+=$pair[0];$branchTotal+=$pair[1]}
+        $linesValid+=$entry.Lines.Count;$linesCovered+=$covered;$branchesValid+=$branchTotal;$branchesCovered+=$branchCovered
+        [pscustomobject]@{File=$key;Lines=$entry.Lines.Count;LinesMissed=$entry.Lines.Count-$covered;Branches=$branchTotal;BranchesMissed=$branchTotal-$branchCovered}
+    }
+    $toolTotals=[ordered]@{}
+    foreach($name in 'lines-covered','lines-valid','branches-covered','branches-valid'){$value=0L;if([long]::TryParse($coverage.GetAttribute($name),[ref]$value)){$toolTotals[$name]=$value}}
+    [pscustomobject]@{
+        LinesCovered=$linesCovered;LinesValid=$linesValid;LinePercent=if($linesValid){[math]::Round(100.0*$linesCovered/$linesValid,2)}else{$null}
+        BranchesCovered=$branchesCovered;BranchesValid=$branchesValid;BranchPercent=if($branchesValid){[math]::Round(100.0*$branchesCovered/$branchesValid,2)}else{$null}
+        Files=@($perFile|Sort-Object -Property @{Expression='LinesMissed';Descending=$true},@{Expression='BranchesMissed';Descending=$true},@{Expression='File';Descending=$false})
+        ToolTotals=$toolTotals
+    }
+}
+
+function Invoke-QuietEngineEnvironment {
+    <#
+    .SYNOPSIS
+    Runs a script block with process environment variables set, then restores each one, absent ones included.
+    .PARAMETER Values
+    Variables to set for the duration of the block.
+    .PARAMETER ScriptBlock
+    Block to run; its output is returned.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Values,[Parameter(Mandatory)][scriptblock]$ScriptBlock)
+    $saved=@{}
+    foreach($name in $Values.Keys){$saved[$name]=[Environment]::GetEnvironmentVariable($name)}
+    try{
+        foreach($name in $Values.Keys){[Environment]::SetEnvironmentVariable($name,[string]$Values[$name])}
+        & $ScriptBlock
+    }
+    # PowerShell passes $null to a .NET string as an empty string: NullString removes a variable that was absent.
+    finally{foreach($name in $saved.Keys){[Environment]::SetEnvironmentVariable($name,$(if($null -eq $saved[$name]){[NullString]::Value}else{$saved[$name]}))}}
+}
+
+function Invoke-QuietEngineCoverage {
+    <#
+    .SYNOPSIS
+    Runs the four modes of the C# engine case runner under coverlet.console on a scratch copy and merges their coverage.
+    .DESCRIPTION
+    Copies the built runner (lib/engine-tests) into the run directory so that the checkout's binaries are never
+    instrumented, runs each mode with the previous mode's result merged in, and reads the last Cobertura report.
+    The runner must be built and current: Build-Workspace.ps1 owns that, this function never builds.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER RunDirectory
+    New directory of this measurement.
+    .PARAMETER Coverlet
+    Pinned coverlet.console.dll.
+    .PARAMETER TimeoutSeconds
+    Deadline of each mode.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Coverlet,[ValidateRange(30,7200)][int]$TimeoutSeconds=900)
+    $built=[IO.Path]::Combine($WorkspaceRoot,'src','Core','test','Quietly.Tests','lib','engine-tests')
+    if(![IO.File]::Exists([IO.Path]::Combine($built,'QuietCli.Engine.Tests.dll'))){throw 'EngineCasesNotBuilt: run scripts/Build-Workspace.ps1'}
+    $directory=[IO.Path]::Combine($RunDirectory,'coverage')
+    $bin=[IO.Path]::Combine($directory,'bin')
+    [void][IO.Directory]::CreateDirectory($bin)
+    Copy-Item -Path ([IO.Path]::Combine($built,'*')) -Destination $bin -Recurse -Force
+    $assembly=[IO.Path]::Combine($bin,'QuietCli.Engine.Tests.dll')
+    $recallRoot=[IO.Path]::Combine($directory,'recall-root');[void][IO.Directory]::CreateDirectory($recallRoot)
+    $modes=[Collections.Generic.List[object]]::new()
+    $previous=$null
+    foreach($mode in Get-QuietEngineCaseModes -ModuleRoot ([IO.Path]::Combine($WorkspaceRoot,'src','Core','src','Quietly'))){
+        $output=[IO.Path]::Combine($directory,$mode.Name)
+        $arguments=Get-QuietEngineCoverageArguments -Coverlet $Coverlet -Assembly $assembly -RunnerArguments $mode.Arguments -OutputDirectory $output -MergeWith $previous
+        # The block reads locals: the analyzer does not follow a parameter into a script block passed as an argument.
+        $state=@{Lines=[Collections.Generic.List[string]]::new();Timeout=$TimeoutSeconds}
+        Write-Host ('Coverage: mode '+$mode.Name)
+        $execution=Invoke-QuietEngineEnvironment -Values @{QUIETCLI_RECALL_TEST_ROOT=$recallRoot} -ScriptBlock {
+            Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -WorkingDirectory $directory -TimeoutSeconds $state.Timeout -State $state -OnOutput {param($e,$s)if($e.Stream -ceq 'stdout'){$s.Lines.Add($e.Text)}}
+        }
+        $summary=try{ConvertFrom-QuietEngineCaseSummary -Lines $state.Lines.ToArray()}catch{$null}
+        $modes.Add([pscustomobject]@{Name=$mode.Name;Outcome=[string]$execution.Outcome;Passed=if($summary){$summary.Passed}else{0};Failed=if($summary){$summary.Failed}else{0};FailedCases=if($summary){$summary.FailedCases}else{@()};Summary=[bool]$summary})
+        $previous=[IO.Path]::Combine($output,'coverage.json')
+        if(![IO.File]::Exists($previous)){throw ('EngineCoverageReportMissing: '+$mode.Name)}
+    }
+    $cobertura=[IO.Path]::Combine($directory,$modes[$modes.Count-1].Name,'coverage.cobertura.xml')
+    $failed=@($modes|Where-Object {$_.Outcome -cne 'Success' -or !$_.Summary -or $_.Failed -gt 0})
+    [pscustomobject]@{
+        Outcome=if($failed.Count){'Failed'}else{'Success'}
+        Modes=$modes.ToArray()
+        Coverage=ConvertFrom-QuietCoberturaReport -Path $cobertura -WorkspaceRoot $WorkspaceRoot
+        Cobertura=$cobertura
+        Json=$previous
+    }
+}
+
+function Copy-QuietEngineMutationSources {
+    <#
+    .SYNOPSIS
+    Copies the source closure of the engine, its case runner and the MSTest adapter into a scratch tree for Stryker.NET.
+    .DESCRIPTION
+    Copies only the files Git lists (C# sources, projects, JSON and props) so that the checkout is never built or
+    mutated by the campaign, and points the copied global.json SDK paths back at the checkout's absolute paths.
+    Returns the copied files with their SHA-256, the source identity of the campaign.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER Destination
+    Empty scratch root.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Destination)
+    $root=[IO.Path]::GetFullPath($WorkspaceRoot)
+    $listed=Get-QuietListedSourcePaths $root
+    $directories=@('src/Core/src/Quietly/engine','src/Core/test/Quietly.Tests/engine-tests','src/Core/test/Quietly.Tests/engine-case-tests','src/Core/test/Quietly.Tests/recall-tools')
+    $files=@(Get-QuietSourceFiles -Root $root -Directory $directories -Listed $listed|Where-Object {$_.Path -cmatch '\.(cs|csproj|json)\z'})
+    foreach($single in 'src/Core/src/Quietly/protocol.json','global.json','Directory.Build.props','Directory.Packages.props','NuGet.config','nuget.config'){
+        $path=[IO.Path]::Combine($root,$single)
+        if([IO.File]::Exists($path)){$files+=[pscustomobject]@{Path=$single;Bytes=([IO.FileInfo]::new($path)).Length;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
+    }
+    if(!@($files|Where-Object {$_.Path -ceq 'src/Core/test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj'}).Count){throw 'EngineCaseAdapterMissing'}
+    foreach($file in $files){
+        $target=[IO.Path]::Combine($Destination,$file.Path)
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+        [IO.File]::Copy([IO.Path]::Combine($root,$file.Path),$target,$true)
+    }
+    $globalJson=[IO.Path]::Combine($Destination,'global.json')
+    if([IO.File]::Exists($globalJson)){
+        $json=[IO.File]::ReadAllText($globalJson)|ConvertFrom-Json -AsHashtable
+        if($json['sdk'] -and $json['sdk']['paths']){
+            $json['sdk']['paths']=@(foreach($entry in $json['sdk']['paths']){if($entry -ceq '$host$' -or [IO.Path]::IsPathRooted($entry)){$entry}else{[IO.Path]::GetFullPath([IO.Path]::Combine($root,$entry))}})
+            Write-RunTextFile -Path $globalJson -Text ((ConvertTo-Json -InputObject $json -Depth 8)+"`n")
+        }
+    }
+    @($files)
+}
+
+function New-QuietEngineStrykerConfig {
+    <#
+    .SYNOPSIS
+    Returns the Stryker.NET configuration of an engine mutation campaign, as the stryker-config.json object.
+    .PARAMETER Mutate
+    Stryker mutate globs; empty means every engine source.
+    .PARAMETER Concurrency
+    Stryker workers.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2)
+    $config=[ordered]@{
+        project='QuietCli.Engine.csproj'
+        'test-projects'=@('QuietCli.Engine.CaseTests.csproj')
+        configuration='Release'
+        'test-runner'='vstest'
+        'mutation-level'='Standard'
+        'coverage-analysis'='perTest'
+        concurrency=$Concurrency
+        'additional-timeout'=5000
+        reporters=@('json','html','cleartext')
+        thresholds=[ordered]@{high=100;low=100;break=0}
+    }
+    if($Mutate.Count){$config['mutate']=@($Mutate)}
+    [ordered]@{'stryker-config'=$config}
+}
+
+function ConvertFrom-QuietStrykerReport {
+    <#
+    .SYNOPSIS
+    Counts the mutants of a Stryker.NET mutation-testing-elements JSON report by status and lists the undetected ones.
+    .DESCRIPTION
+    The Stryker score counts a timeout as detected: (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage).
+    KilledPercent counts only kills over every valid mutant, timeouts and runtime errors included, because the
+    qualification blocks on them. Compile errors and ignored mutants are counted apart, never as kills.
+    A mutant that the mutate filter removed is outside the selection and counted only as OutOfSelection. Stryker
+    reports compile errors in every file, selected or not: with -Partial, a file counts only when Stryker selected at
+    least one of its mutants that compiled, so a selected file whose every mutant failed to compile is not counted.
+    .PARAMETER Path
+    mutation-report.json.
+    .PARAMETER SourceRoot
+    Scratch root whose prefix is removed from file paths so that they read as workspace paths.
+    .PARAMETER Partial
+    The run had a mutate filter.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$SourceRoot,[switch]$Partial)
+    try{$report=[IO.File]::ReadAllText($Path)|ConvertFrom-Json -AsHashtable -Depth 64}catch{throw ('StrykerReportMalformed: '+$_.Exception.Message)}
+    if($report -isnot [hashtable] -or $report['files'] -isnot [hashtable]){throw 'StrykerReportMalformed: files'}
+    $known=@('Killed','Survived','NoCoverage','Timeout','CompileError','RuntimeError','Ignored','Pending')
+    $counts=[ordered]@{};foreach($status in $known){$counts[$status]=0}
+    $outOfSelection=0
+    $selectedFiles=[Collections.Generic.List[string]]::new()
+    $undetected=[Collections.Generic.List[object]]::new()
+    $root=[IO.Path]::GetFullPath($SourceRoot)
+    $projectRoot=if($report['projectRoot'] -is [string]){$report['projectRoot']}else{$root}
+    foreach($name in @($report['files'].Keys|Sort-Object)){
+        $file=$report['files'][$name]
+        if($file -isnot [hashtable] -or $file['mutants'] -isnot [Collections.IList]){throw ('StrykerReportMalformed: '+$name)}
+        $mutants=@($file['mutants'])
+        foreach($mutant in $mutants){
+            if($mutant -isnot [hashtable] -or [string]$mutant['status'] -cnotin $known){throw ('StrykerReportMalformed: status in '+$name)}
+        }
+        $filtered=@($mutants|Where-Object {$_['status'] -ceq 'Ignored' -and [string]$_['statusReason'] -ceq 'Removed by mutate filter'})
+        $outOfSelection+=$filtered.Count
+        $kept=@($mutants|Where-Object {!($_['status'] -ceq 'Ignored' -and [string]$_['statusReason'] -ceq 'Removed by mutate filter')})
+        if($Partial -and !@($kept|Where-Object {$_['status'] -cne 'CompileError'}).Count){$outOfSelection+=$kept.Count;continue}
+        if(!$kept.Count){continue}
+        $full=if([IO.Path]::IsPathRooted($name)){$name}else{[IO.Path]::Combine($projectRoot,$name)}
+        $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($full)).Replace('\','/')
+        $selectedFiles.Add($relative)
+        foreach($mutant in $kept){
+            $status=[string]$mutant['status']
+            $counts[$status]++
+            if($status -cin 'Survived','NoCoverage','Timeout','RuntimeError'){
+                $start=$mutant['location']?['start']
+                $undetected.Add([pscustomobject]@{File=$relative;Line=${start}?['line'];Column=${start}?['column'];Status=$status;Mutator=[string]$mutant['mutatorName'];Replacement=[string]$mutant['replacement'];Id=[string]$mutant['id']})
+            }
+        }
+    }
+    $detected=$counts['Killed']+$counts['Timeout']
+    $scored=$detected+$counts['Survived']+$counts['NoCoverage']
+    $valid=$scored+$counts['RuntimeError']
+    $total=0;foreach($value in $counts.Values){$total+=$value}
+    [pscustomobject]@{
+        Counts=[pscustomobject]$counts
+        Total=$total
+        OutOfSelection=$outOfSelection
+        Files=$selectedFiles.ToArray()
+        StrykerScore=if($scored){[math]::Round(100.0*$detected/$scored,2)}else{$null}
+        KilledPercent=if($valid){[math]::Round(100.0*$counts['Killed']/$valid,2)}else{$null}
+        Undetected=@($undetected|Sort-Object File,Line,Column)
+    }
+}
+
+function Invoke-QuietEngineMutation {
+    <#
+    .SYNOPSIS
+    Runs Stryker.NET over QuietCli.Engine on a scratch copy, through the MSTest adapter of the engine cases.
+    .PARAMETER WorkspaceRoot
+    Repository root; never built or mutated.
+    .PARAMETER RunDirectory
+    New directory of this measurement.
+    .PARAMETER Stryker
+    Pinned Stryker.CLI.dll.
+    .PARAMETER Mutate
+    Stryker mutate globs; empty mutates every engine source.
+    .PARAMETER Concurrency
+    Stryker workers.
+    .PARAMETER TimeoutSeconds
+    Deadline of the whole campaign.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Stryker,[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
+    $directory=[IO.Path]::Combine($RunDirectory,'mutation')
+    $sourceRoot=[IO.Path]::Combine($directory,'src')
+    $files=Copy-QuietEngineMutationSources -WorkspaceRoot $WorkspaceRoot -Destination $sourceRoot
+    $adapter=[IO.Path]::Combine($sourceRoot,'src','Core','test','Quietly.Tests','engine-case-tests')
+    Write-WorkspaceJson ([IO.Path]::Combine($adapter,'stryker-config.json')) (New-QuietEngineStrykerConfig -Mutate $Mutate -Concurrency $Concurrency)
+    $output=[IO.Path]::Combine($directory,'stryker')
+    $recallRoot=[IO.Path]::Combine($directory,'recall-root');[void][IO.Directory]::CreateDirectory($recallRoot)
+    $state=@{Tail=[Collections.Generic.Queue[string]]::new();Timeout=$TimeoutSeconds}
+    $arguments=@($Stryker,'--output',$output,'--skip-version-check')
+    Write-Host ('Mutation: Stryker.NET in '+$adapter)
+    $execution=Invoke-QuietEngineEnvironment -Values @{QUIETCLI_RECALL_TEST_ROOT=$recallRoot;QUIETCLI_ENGINE_CASES_MODULE_ROOT=[IO.Path]::Combine($WorkspaceRoot,'src','Core','src','Quietly');DOTNET_CLI_TELEMETRY_OPTOUT='1'} -ScriptBlock {
+        Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -WorkingDirectory $adapter -TimeoutSeconds $state.Timeout -State $state -OnOutput {
+            param($e,$s)
+            # Progress stays visible; only the last lines are kept to explain a failure.
+            Write-Host $e.Text
+            $s.Tail.Enqueue($e.Text);if($s.Tail.Count -gt 40){[void]$s.Tail.Dequeue()}
+        }
+    }
+    $report=@(Get-ChildItem -LiteralPath $output -Filter 'mutation-report.json' -Recurse -File -ErrorAction SilentlyContinue|Sort-Object LastWriteTimeUtc)
+    [pscustomobject]@{
+        Outcome=if($execution.Outcome -ceq 'Success' -and $report.Count){'Success'}else{'Failed'}
+        ExitCode=$execution.ExitCode
+        ProcessOutcome=[string]$execution.Outcome
+        Mutate=@($Mutate)
+        Partial=[bool]$Mutate.Count
+        Concurrency=$Concurrency
+        SourceFiles=@($files)
+        Mutation=if($report.Count){ConvertFrom-QuietStrykerReport -Path $report[-1].FullName -SourceRoot $sourceRoot -Partial:([bool]$Mutate.Count)}else{$null}
+        Report=if($report.Count){$report[-1].FullName}else{$null}
+        Tail=@($state.Tail)
+    }
+}
+
+function Format-QuietEngineQualificationMarkdown {
+    <#
+    .SYNOPSIS
+    Renders one engine measurement as Markdown: scope, line and branch coverage, mutation, and what blocks qualification.
+    .PARAMETER Result
+    Result of Invoke-QuietEngineQualification.
+    .PARAMETER Limit
+    Most files and undetected mutants listed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Result,[ValidateRange(1,10000)][int]$Limit=60)
+    # Percentages read the same in every locale: a dot, at most two decimals, n/a when nothing was measured.
+    $percent={param($value)if($null -eq $value){'n/a'}else{([double]$value).ToString('0.##',[Globalization.CultureInfo]::InvariantCulture)}}
+    $lines=[Collections.Generic.List[string]]::new()
+    $lines.Add('# Engine coverage and mutation')
+    $lines.Add('')
+    $lines.Add(('Revision `{0}`{1}, {2}, {3}.' -f $Result.Revision,$(if($Result.Dirty){' with uncommitted changes'}else{''}),$Result.Host,$Result.StartedUtc))
+    $lines.Add('')
+    $lines.Add('Scope: `QuietCli.Engine` as the C# engine case runner exercises it, in its four modes. Not measured here: the PowerShell Core suite, the isolated engine process it starts, native PTY. Excluded: compiler-generated sources under `obj/`.')
+    $lines.Add('')
+    $coverage=$Result.Coverage
+    if($coverage){
+        $lines.Add('## Coverage ('+$Result.Tools.Coverlet+')')
+        $lines.Add('')
+        $lines.Add('| Measure | Covered | Valid | Percent |')
+        $lines.Add('| --- | ---: | ---: | ---: |')
+        $lines.Add(('| Lines | {0} | {1} | {2} % |' -f $coverage.Coverage.LinesCovered,$coverage.Coverage.LinesValid,(& $percent $coverage.Coverage.LinePercent)))
+        $lines.Add(('| Branches | {0} | {1} | {2} % |' -f $coverage.Coverage.BranchesCovered,$coverage.Coverage.BranchesValid,(& $percent $coverage.Coverage.BranchPercent)))
+        $lines.Add('')
+        $lines.Add('| Mode | Outcome | Passed | Failed |')
+        $lines.Add('| --- | --- | ---: | ---: |')
+        foreach($mode in $coverage.Modes){$lines.Add(('| {0} | {1} | {2} | {3} |' -f $mode.Name,$mode.Outcome,$mode.Passed,$mode.Failed))}
+        $lines.Add('')
+        $gaps=@($coverage.Coverage.Files|Where-Object {$_.LinesMissed -gt 0 -or $_.BranchesMissed -gt 0})
+        $lines.Add(('Files below 100 %: {0} of {1}.' -f $gaps.Count,@($coverage.Coverage.Files).Count))
+        if($gaps.Count){
+            $lines.Add('')
+            $lines.Add('| File | Lines missed | Branches missed |')
+            $lines.Add('| --- | ---: | ---: |')
+            foreach($file in @($gaps|Select-Object -First $Limit)){$lines.Add(('| `{0}` | {1} of {2} | {3} of {4} |' -f $file.File,$file.LinesMissed,$file.Lines,$file.BranchesMissed,$file.Branches))}
+            if($gaps.Count -gt $Limit){$lines.Add(('| {0} more in engine-qualification.json | | |' -f ($gaps.Count-$Limit)))}
+        }
+        $lines.Add('')
+    }
+    else{$lines.Add('## Coverage');$lines.Add('');$lines.Add('Not run.');$lines.Add('')}
+    $mutation=$Result.Mutation
+    if($mutation){
+        $lines.Add('## Mutation ('+$Result.Tools.Stryker+', VSTest runner)')
+        $lines.Add('')
+        $lines.Add('Selection: '+$(if($mutation.Partial){'`'+(@($mutation.Mutate) -join '`, `')+'` (partial)'}else{'every engine source'})+'. Process: '+$mutation.ProcessOutcome+'.')
+        $lines.Add('')
+        if($mutation.Mutation){
+            $m=$mutation.Mutation
+            $lines.Add(('Files in the selection: {0}. Mutants outside it, not counted: {1}.' -f @($m.Files).Count,$m.OutOfSelection))
+            $lines.Add('')
+            $lines.Add('| Status | Mutants |')
+            $lines.Add('| --- | ---: |')
+            foreach($property in $m.Counts.PSObject.Properties){$lines.Add(('| {0} | {1} |' -f $property.Name,$property.Value))}
+            $lines.Add(('| Total | {0} |' -f $m.Total))
+            $lines.Add('')
+            $lines.Add(('Stryker score (timeouts as detected): {0} %. Killed over valid mutants (timeouts and runtime errors not killed): {1} %.' -f (& $percent $m.StrykerScore),(& $percent $m.KilledPercent)))
+            if($m.Undetected.Count){
+                $lines.Add('')
+                $lines.Add('| File | Line | Status | Mutator | Replacement |')
+                $lines.Add('| --- | ---: | --- | --- | --- |')
+                foreach($item in @($m.Undetected|Select-Object -First $Limit)){$lines.Add(('| `{0}` | {1} | {2} | {3} | `{4}` |' -f $item.File,$item.Line,$item.Status,$item.Mutator,($item.Replacement -replace '\|','\|' -replace '`',"'" -replace '\r?\n',' ')))}
+                if($m.Undetected.Count -gt $Limit){$lines.Add(('| {0} more in engine-qualification.json | | | | |' -f ($m.Undetected.Count-$Limit)))}
+            }
+        }
+        else{$lines.Add('No Stryker report was produced.')}
+        $lines.Add('')
+    }
+    else{$lines.Add('## Mutation');$lines.Add('');$lines.Add('Not run: mutation is an explicit campaign (`-Measure Mutation`).');$lines.Add('')}
+    $lines.Add('## Qualification')
+    $lines.Add('')
+    if($Result.Blockers.Count){foreach($blocker in $Result.Blockers){$lines.Add('- '+$blocker)}}else{$lines.Add('- Nothing blocks within the measured scope.')}
+    $lines.Add('- A local measurement is a checkpoint, never qualification evidence.')
+    ($lines -join "`n")+"`n"
+}
+
+function Get-QuietEngineQualificationBlockers {
+    <#
+    .SYNOPSIS
+    Lists what keeps one measurement from the 100 % line, branch and mutation requirements of the qualification.
+    .PARAMETER Result
+    Result with Coverage and Mutation, either possibly null.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Result)
+    $blockers=[Collections.Generic.List[string]]::new()
+    if(!$Result.Coverage){$blockers.Add('Coverage not measured.')}
+    else{
+        if($Result.Coverage.Outcome -cne 'Success'){$blockers.Add('A runner mode failed under coverage: '+(@($Result.Coverage.Modes|Where-Object {$_.Outcome -cne 'Success' -or $_.Failed -gt 0 -or !$_.Summary}|ForEach-Object {$_.Name}) -join ', ')+'.')}
+        $c=$Result.Coverage.Coverage
+        if($c.LinesCovered -lt $c.LinesValid){$blockers.Add(('{0} of {1} lines not covered.' -f ($c.LinesValid-$c.LinesCovered),$c.LinesValid))}
+        if($c.BranchesCovered -lt $c.BranchesValid){$blockers.Add(('{0} of {1} branches not covered.' -f ($c.BranchesValid-$c.BranchesCovered),$c.BranchesValid))}
+    }
+    if(!$Result.Mutation){$blockers.Add('Mutation not measured.')}
+    else{
+        if($Result.Mutation.Outcome -cne 'Success'){$blockers.Add('Stryker.NET did not complete: '+$Result.Mutation.ProcessOutcome+'.')}
+        if($Result.Mutation.Partial){$blockers.Add('Mutation selection is partial.')}
+        $m=$Result.Mutation.Mutation
+        if($m){
+            foreach($status in 'Survived','NoCoverage','Timeout','RuntimeError','CompileError'){if($m.Counts.$status){$blockers.Add(('{0} {1} mutants.' -f $m.Counts.$status,$status))}}
+        }
+    }
+    $blockers.Add('The PowerShell Core suite and native PTY paths are outside this scope.')
+    ,$blockers.ToArray()
+}
+
+function Invoke-QuietEngineQualification {
+    <#
+    .SYNOPSIS
+    Measures line and branch coverage, and optionally the mutation score, of the C# engine; writes JSON and Markdown.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER Measure
+    Coverage, Mutation, or both. Mutation is a campaign and never runs unless named.
+    .PARAMETER Mutate
+    Stryker mutate globs that bound a mutation run; the result is then partial.
+    .PARAMETER Concurrency
+    Stryker workers.
+    .PARAMETER RunDirectory
+    New output directory; defaults to artifacts/engine-qualification/<UTC stamp>.
+    .PARAMETER ToolsDirectory
+    Pinned tool cache; defaults to .cache/engine-tools.
+    .PARAMETER Offline
+    Requires the pinned tools in the cache.
+    .PARAMETER TimeoutSeconds
+    Deadline of each coverage mode and of the mutation campaign.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation')][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
+    $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
+    if($Mutate.Count -and $Measure -cnotcontains 'Mutation'){throw 'EngineMutateRequiresMutation'}
+    $started=[DateTime]::UtcNow
+    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine($WorkspaceRoot,'artifacts','engine-qualification',$started.ToString('yyyyMMdd-HHmmss'))}
+    $RunDirectory=[IO.Path]::GetFullPath($RunDirectory)
+    if([IO.Directory]::Exists($RunDirectory) -and @([IO.Directory]::EnumerateFileSystemEntries($RunDirectory)).Count){throw ('EngineRunDirectoryNotEmpty: '+$RunDirectory)}
+    [void][IO.Directory]::CreateDirectory($RunDirectory)
+    if([string]::IsNullOrWhiteSpace($ToolsDirectory)){$ToolsDirectory=[IO.Path]::Combine($WorkspaceRoot,'.cache','engine-tools')}
+    $tools=@()
+    if($Measure -ccontains 'Coverage'){$tools+='coverlet'}
+    if($Measure -ccontains 'Mutation'){$tools+='stryker'}
+    $packages=@(Get-RunEngineQualificationPackages -Tool $tools)
+    $cache=Initialize-RunToolCache -OutputDirectory $ToolsDirectory -Packages $packages -Offline:$Offline
+    $result=[ordered]@{
+        SchemaVersion=1
+        Revision=Read-QuietRepositoryValue $WorkspaceRoot @('rev-parse','--verify','HEAD')
+        Dirty=![string]::IsNullOrWhiteSpace((Read-QuietRepositoryValue $WorkspaceRoot @('status','--porcelain=v1')))
+        Host=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        StartedUtc=$started.ToString('o')
+        Tools=[ordered]@{Coverlet=$(if($tools -ccontains 'coverlet'){'coverlet.console 10.1.1'}else{$null});Stryker=$(if($tools -ccontains 'stryker'){'dotnet-stryker 5.2.0'}else{$null})}
+        Coverage=$null
+        Mutation=$null
+        Blockers=@()
+        RunDirectory=$RunDirectory
+    }
+    if($Measure -ccontains 'Coverage'){$result.Coverage=Invoke-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Coverlet $cache.Paths['coverlet.console'] -TimeoutSeconds ([math]::Min($TimeoutSeconds,3600))}
+    if($Measure -ccontains 'Mutation'){$result.Mutation=Invoke-QuietEngineMutation -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Stryker $cache.Paths['dotnet-stryker'] -Mutate $Mutate -Concurrency $Concurrency -TimeoutSeconds $TimeoutSeconds}
+    $result.Blockers=Get-QuietEngineQualificationBlockers -Result ([pscustomobject]$result)
+    $json=[IO.Path]::Combine($RunDirectory,'engine-qualification.json')
+    $markdown=[IO.Path]::Combine($RunDirectory,'report.md')
+    Write-WorkspaceJson $json $result
+    Write-RunTextFile -Path $markdown -Text (Format-QuietEngineQualificationMarkdown -Result ([pscustomobject]$result))
+    [pscustomobject]@{
+        LinePercent=$result.Coverage?.Coverage?.LinePercent
+        BranchPercent=$result.Coverage?.Coverage?.BranchPercent
+        MutationScore=$result.Mutation?.Mutation?.StrykerScore
+        KilledPercent=$result.Mutation?.Mutation?.KilledPercent
+        Survivors=if($result.Mutation -and $result.Mutation.Mutation){$result.Mutation.Mutation.Counts.Survived+$result.Mutation.Mutation.Counts.NoCoverage}else{$null}
+        Partial=[bool]($result.Mutation -and $result.Mutation.Partial)
+        Failed=[bool](($result.Coverage -and $result.Coverage.Outcome -cne 'Success') -or ($result.Mutation -and $result.Mutation.Outcome -cne 'Success'))
+        Json=$json
+        Markdown=$markdown
+    }
+}
+
+Export-ModuleMember -Function Get-QuietEngineCaseModes, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoberturaReport, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification

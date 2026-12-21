@@ -75,6 +75,7 @@
     <File Path="test/Quietly.Tests/audit/Probe-Package.ps1" />
     <File Path="test/Quietly.Tests/audit/Probe-PublishedGallery.ps1" />
     <File Path="test/Quietly.Tests/audit/README.md" />
+    <Project Path="test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj" />
     <Project Path="test/Quietly.Tests/engine-tests/QuietCli.Engine.Tests.csproj" />
     <Project Path="test/Quietly.Tests/fixture/QuietCli.Fixture.csproj" />
     <File Path="test/Quietly.Tests/native-tests/Fuzz.ps1" />

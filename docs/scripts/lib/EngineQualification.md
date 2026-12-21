@@ -1,0 +1,71 @@
+# EngineQualification.psm1
+
+<!-- script-source:begin -->
+Source file: [`lib/EngineQualification.psm1`](../../../scripts/lib/EngineQualification.psm1)
+<!-- script-source:end -->
+
+## Purpose
+
+Every function of [Measure-EngineQualification.ps1](../Measure-EngineQualification.md): coverage of the C# engine with coverlet.console over the built engine case runner, mutation with Stryker.NET through the MSTest adapter, and the JSON and Markdown report that keeps line, branch and mutation figures apart.
+
+## Usage
+
+```powershell
+Import-Module ./scripts/lib/EngineQualification.psm1 -DisableNameChecking -ErrorAction Stop
+Invoke-QuietEngineQualification -WorkspaceRoot . -Measure Coverage
+Invoke-QuietEngineQualification -WorkspaceRoot . -Measure Mutation -Mutate '**/RecallOptions.cs' -Concurrency 2
+ConvertFrom-QuietCoberturaReport -Path coverage.cobertura.xml -WorkspaceRoot .
+ConvertFrom-QuietStrykerReport -Path mutation-report.json -SourceRoot <scratch root> -Partial
+```
+
+| Function | Role |
+| --- | --- |
+| `Get-QuietEngineCaseModes` | the four runner modes and their arguments, built from the Core module root and a runtime identifier |
+| `ConvertTo-QuietEngineCommandLine` | joins a vector into the one string that coverlet's `--targetargs` takes, quoted by the Windows and .NET rules |
+| `ConvertFrom-QuietEngineCaseSummary` | reads the runner's last `{"Passed":...}` line among a tool's lines |
+| `Get-QuietEngineCoverageArguments` | the coverlet vector of one mode: `--include [QuietCli.Engine]*`, `--exclude-by-file **/obj/**`, JSON and Cobertura, `--merge-with` the previous mode |
+| `ConvertFrom-QuietCoberturaReport` | distinct lines and branch conditions per file, totals, the header's own totals apart; refuses a DTD |
+| `Invoke-QuietEngineEnvironment` | sets process variables for one block and restores them, an absent one included |
+| `Invoke-QuietEngineCoverage` | copies `lib/engine-tests`, runs the four modes, chains the merges, reads the last report |
+| `Copy-QuietEngineMutationSources` | copies the Git-listed sources of the engine, the runner, the adapter and `recall-tools`, and points `global.json` SDK paths at the checkout |
+| `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, optional mutate globs |
+| `ConvertFrom-QuietStrykerReport` | counts by status, scores, undetected mutants; drops what the mutate filter removed |
+| `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETCLI_ENGINE_CASES_MODULE_ROOT` and `QUIETCLI_RECALL_TEST_ROOT` |
+| `Get-QuietEngineQualificationBlockers` | what keeps the measurement from the 100 % requirements |
+| `Format-QuietEngineQualificationMarkdown` | `report.md`, with invariant percentages |
+| `Invoke-QuietEngineQualification` | prepares the pinned tools, measures, writes `engine-qualification.json` and `report.md` |
+
+## Dependencies
+
+`Ci.Process.psm1` (processes), `RunToolCache.psm1` (pinned tools, `Get-RunEngineQualificationPackages`), `WorkspaceJson.psm1`, `RunEncoding.psm1`, `SourceIdentity.psm1` (Git listing and revision). Native: `dotnet` and `git`. Network: nuget.org on a tool cache miss, and NuGet restore of the scratch copy during mutation.
+
+## Side effects
+
+Writes only into the run directory and the tool cache. Sets process environment variables for the duration of one tool call and restores them. Never builds, instruments or mutates the checkout: coverage instruments a copy of `lib/engine-tests`, mutation builds a copy of the sources.
+
+## Findings
+
+- SCOPE: coverage is that of the C# runner only; the Core suite's PowerShell paths and the native PTY path are reported as outside the scope ([EngineQualification.psm1:503](../../../scripts/lib/EngineQualification.psm1#L503)).
+- DESIGN: the partial-run rule of `ConvertFrom-QuietStrykerReport` relies on Stryker's status reason text `Removed by mutate filter` ([EngineQualification.psm1:343](../../../scripts/lib/EngineQualification.psm1#L343)); a Stryker release that renames it would count out-of-selection mutants as ignored. The pin to 5.2.0 holds it.
+- DESIGN: tool versions in the report text are literal strings beside the catalogue of `RunToolCache.psm1`; a bump changes both.
+- LIMIT: one host per run; merging a Windows and a Linux Cobertura report is not implemented.
+
+## Verdict
+
+Small orchestration over two pinned tools, with parsers that reject malformed input by code and are tested with generated and malformed reports. Ready for local and hosted use within its stated scope.
+
+<!-- script-contract:begin -->
+## Execution contract
+
+Purpose: Returns the four modes of the C# engine case runner and the runner arguments of each, in run order.
+
+Boundary: **Library**. Preview API: **Library**. Guarded functions: 0.
+
+See [the complete review](../preview-support.md) for orchestration guards, delegated effects and static-analysis limits.
+<!-- script-contract:end -->
+
+<!-- credits:begin -->
+## Credits
+
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+<!-- credits:end -->

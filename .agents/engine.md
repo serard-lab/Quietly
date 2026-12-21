@@ -47,6 +47,19 @@ pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite RecallMutation   # f
 
 Core includes the Recall regressions. Both suites are monitored development runs, not release qualification.
 
+## Measured coverage and mutation
+
+```powershell
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1                                          # line and branch coverage
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Mutate '**/RecallOptions.cs'   # bounded, partial
+```
+
+- Coverage runs coverlet over the four modes of the built C# runner. Mutation runs Stryker.NET through `engine-case-tests`, an MSTest adapter that runs one runner case per test: the runner stays the only definition of the cases.
+- Every case passes alone (`--case`). A case never relies on a fixture that an earlier case created.
+- The scope is the C# runner: the Core suite's PowerShell paths and native PTY are outside it, and reported so. See [the script](../docs/scripts/Measure-EngineQualification.md).
+- Ask before a full mutation campaign: about 9,400 mutants, hours. Split it with `-Mutate`.
+- Keep `Recall.Mutation.ps1` and `ConfigurationDelivery.Mutation.ps1`: Stryker.NET has no numeric literal mutator, so it does not yet cover their mutants.
+
 ## Configuration
 
 - `QUIETCLI_CONFIG_DIRECTORY` is the only product configuration environment override.
