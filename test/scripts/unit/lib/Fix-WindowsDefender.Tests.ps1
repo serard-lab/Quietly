@@ -61,12 +61,13 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
             [IO.Path]::Combine($env:LOCALAPPDATA, 'npm-cache')
             [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs', 'Microsoft VS Code Insiders')
             [IO.Path]::Combine($env:APPDATA, 'Code - Insiders')
+            [IO.Path]::Combine([IO.Path]::GetTempPath(), 'QuietCli2')
         )
         Mock -ModuleName Fix-WindowsDefender Test-Path { $true } -ParameterFilter { $LiteralPath -in $expectedPaths }
 
         $result = Invoke-QuietScriptFixWindowsDefender -Confirm:$false
 
-        Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 8
+        Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 9
         Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 1 -ParameterFilter {
             $LiteralPath -ceq 'C:\Program Files\dotnet'
         }
@@ -89,7 +90,7 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
 
         $null = Invoke-QuietScriptFixWindowsDefender -Confirm:$false
 
-        Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 2
+        Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 3
         Should -Invoke -ModuleName Fix-WindowsDefender Add-MpPreference -Exactly -Times 1 -ParameterFilter {
             $null -eq $ExclusionPath -and $ExclusionExtension -ceq 'vhdx' -and $ExclusionProcess.Count -eq 9
         }
