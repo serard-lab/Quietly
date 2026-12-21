@@ -23,8 +23,11 @@ BeforeAll {
         $root
     }
     $survivor={param([string]$Name,[int]$Line)[ordered]@{File="scripts/lib/$Name.psm1";Line=$Line;Function="Get-$Name";Operator='StringLiteral';Description="'zero' -> ''"}}
+    # A child pwsh colours its list formatting even when its output is redirected: compare the text without the escapes.
     $list={param([string]$ReportRoot,[string[]]$Extra=@())
-        Invoke-QuietTestScript -ScriptPath $entry -ArgumentList (@('-ReportRoot',$ReportRoot,'-WorkspaceRoot',$workspace)+$Extra) -TimeoutSeconds 120
+        $run=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList (@('-ReportRoot',$ReportRoot,'-WorkspaceRoot',$workspace)+$Extra) -TimeoutSeconds 120
+        $run.Output=$run.Output -replace '\x1b\[[0-9;]*m',''
+        $run
     }
     # Every file below the fixture with its size and write time: a read-only run leaves it equal.
     $snapshot={(Get-ChildItem -LiteralPath $TestDrive -Recurse -File|ForEach-Object {'{0}|{1}|{2}' -f $_.FullName,$_.Length,$_.LastWriteTimeUtc.Ticks}|Sort-Object) -join "`n"}
