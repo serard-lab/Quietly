@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Format-QuietWorkflowLiteral {
     <#
     .SYNOPSIS
@@ -156,5 +157,4 @@ function Get-QuietWorkflowReadme {
     return (($lines -join "`n")+"`n")
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-QuietWorkflowDocumentation','Get-QuietWorkflowReadme','Get-QuietWorkflowYamlParser','Get-QuietWorkflowScriptPaths','Format-QuietWorkflowLiteral'

@@ -1,6 +1,6 @@
-#Objective: Runs the pinned PSScriptAnalyzer on scripts/ and test/scripts/ through a per-file cache and enforces the baseline.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Runs the pinned PSScriptAnalyzer on scripts/ and test/scripts/ through a per-file cache and enforces the baseline.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptAnalysis.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop

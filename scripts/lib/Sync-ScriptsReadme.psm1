@@ -1,9 +1,9 @@
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Invoke-QuietScriptSyncScriptsReadme {
-#requires -Version 7.7
 <#
 .SYNOPSIS
 Documentation gate: checks or writes docs/scripts/README.md, the table of contents that links every

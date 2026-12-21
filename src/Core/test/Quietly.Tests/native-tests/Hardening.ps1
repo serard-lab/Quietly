@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Objective: Verify actual ELF hardening rather than relying on compiler flags alone.
 function Assert-PtyHardening {
     <#
@@ -40,4 +41,3 @@ function Assert-PtyHardening {
         [pscustomobject]@{Runtime=$rid;PIE=$pie;RELRO=$relro;NonExecutableStack=$stack;BindNow=$now;Static=(!$interpreter)}
     }
 }
-Set-StrictMode -Version Latest

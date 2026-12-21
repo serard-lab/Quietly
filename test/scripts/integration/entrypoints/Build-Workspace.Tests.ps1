@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Build-Workspace.ps1 on a copied scripts folder whose Common and WorkspacePublication libraries are stubs: each native
 # call, publication, manifest and runtime check is appended to FIXTURE_LOG, and no dotnet process starts.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $source=Get-QuietTestScriptsRoot

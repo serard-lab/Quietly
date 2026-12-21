@@ -1,5 +1,6 @@
-function Invoke-QuietScriptGetQuietReleasePlan {
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+function Invoke-QuietScriptGetQuietReleasePlan {
 <#
 .SYNOPSIS
 Validates a module-specific publication tag and optionally writes bounded GitHub job outputs.
@@ -62,5 +63,4 @@ if($OutputPath -and $PSCmdlet.ShouldProcess($OutputPath,'Append validated Galler
 $plan
 
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptGetQuietReleasePlan'

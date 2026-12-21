@@ -15,12 +15,14 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellStrict
 Checks that every `.ps1` and `.psm1` file of the workspace is strict and requires the latest
 stable PowerShell, using [PowerShellStrictness.psm1](lib/PowerShellStrictness.md):
 
-- `#requires -Version <Major.Minor>`, where `<Major.Minor>` comes from the `StableVersion` of
+- Line 1 is exactly `#requires -Version <Major.Minor>`, where `<Major.Minor>` comes from the `StableVersion` of
   `build/powershell-hosts.lock.json` (7.7 for the lock `7.7.1`). A patch up to that version is accepted.
   `scripts/Initialize-PowerShellHost.ps1` is the one exception and requires 7.6: it runs on the
   preinstalled pwsh of a runner to install the locked one.
-- `Set-StrictMode -Version Latest`, written exactly so, as the first top-level statement once
-  function definitions are set aside: after the `param` block, before any assignment or import.
+- Line 2 is exactly `Set-StrictMode -Version Latest`, the first statement: no function definition, comment or
+  blank line before it, so a module never declares it at its end. PowerShell wants a `param` block, `using`
+  statements and named blocks (`begin`, `process`, `end`) before any statement, so a source that has one keeps
+  its help and attributes after line 1 and declares strict mode as its first statement after them.
 - No other `Set-StrictMode` command anywhere in the file, since it may lower or turn off strict mode.
 - An entry point, a `.ps1` file with a `param` block other than a `*.Tests.ps1` one, assigns `'Stop'` to
   `$ErrorActionPreference` in a top-level statement.
@@ -51,7 +53,7 @@ so [Commit-Workspace.ps1](Commit-Workspace.md) runs it on the staged snapshot of
 
 ## Critical review
 
-- The guard `scripts/Test-PowerShellStrictness.ps1:21` lets `-WhatIf` through. The registry calls
+- The guard `scripts/Test-PowerShellStrictness.ps1:22` lets `-WhatIf` through. The registry calls
   each check in the same session, so a commit preview passes `WhatIfPreference` on; a guard that
   returned early would report `Success` without inspecting anything.
 - The rule follows the lock: when `Update-PowerShellCiLock.ps1` moves `StableVersion` to a new minor

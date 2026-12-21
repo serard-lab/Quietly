@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Assert-QuietGitIndexObservationScope {
     <#
     .SYNOPSIS
@@ -53,4 +54,3 @@ function Invoke-QuietGitIndexMutation {
     $available=$after.Outcome -eq 'Success' -and $after.Completeness.Source -and $after.Completeness.Analysis
     return @{Command=$Request.Name;GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;OperationOutcome=$native.Outcome;Before=$before.Data.Files;After=$after.Data.Files;Observation=@{BeforeAvailable=$true;AfterAvailable=$available;Scope='Non-atomic active-index stage/mode/object/path tuples only. No claim about stat cache, assume-unchanged/skip-worktree flags, index extensions, created file contents, hooks or submodule effects.'}}
 }
-Set-StrictMode -Version Latest

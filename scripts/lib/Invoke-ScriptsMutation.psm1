@@ -1,6 +1,6 @@
-#Objective: Runs PSMutant over scripts/lib modules: pinned tools, isolated temporary directory, incremental report cache and the 100 % gate.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Runs PSMutant over scripts/lib modules: pinned tools, isolated temporary directory, incremental report cache and the 100 % gate.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationConfig.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop

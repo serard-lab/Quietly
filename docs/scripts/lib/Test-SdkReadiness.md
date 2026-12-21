@@ -18,7 +18,7 @@ confusingly if the matching `Microsoft.NETCore.App.Crossgen2.<Rid>` package isn'
 locally installed runtime version, or if the installed SDK has silently drifted from the pin. Running
 this first turns that failure into an actionable, itemized report. It is referenced directly from
 [README-agents-sdk-readiness.md](../../README-agents-sdk-readiness.md) and cross-referenced by name
-inside its own `-Update` gap-remediation output (`scripts/lib/Test-SdkReadiness.psm1:155`: "recheck
+inside its own `-Update` gap-remediation output (`scripts/lib/Test-SdkReadiness.psm1:156`: "recheck
 with ./scripts/Test-SdkReadiness.ps1 after updating"), i.e. it is meant to be re-run after any attempt
 to close a reported gap. It is a diagnostic entry point, not something other
 scripts call programmatically — no other `scripts/*.ps1` file in this folder invokes it.
@@ -54,18 +54,18 @@ Example:
 
 ## Dependencies
 
-- Imports `Common.psm1` (`scripts/lib/Test-SdkReadiness.psm1:210`), which transitively loads
+- Imports `Common.psm1` (`scripts/lib/Test-SdkReadiness.psm1:211`), which transitively loads
   `ReportPaths.psm1`, `Ci.Process.psm1`, `SourceIdentity.psm1`, `RuntimeTargets.psm1` — though this
   module itself only actually uses `Invoke-CiProcess` (via its own `Invoke-QuietDotnetQuery` wrapper,
-  `scripts/lib/Test-SdkReadiness.psm1:30`).
+  `scripts/lib/Test-SdkReadiness.psm1:31`).
 - Shells out to `dotnet --list-sdks`, `dotnet --list-runtimes`, `dotnet --version` via
   `Invoke-CiProcess` (never through `quiet`, consistent with the Ci.Process.psm1 contract of running CI
   tools "independently of the product engine").
 - Network calls (skipped entirely under `-Offline`): `Invoke-RestMethod` against
-  `dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json` (`scripts/lib/Test-SdkReadiness.psm1:77`) and
-  `api.nuget.org/v3-flatcontainer/microsoft.netcore.app.crossgen2.<rid>/index.json` (`scripts/lib/Test-SdkReadiness.psm1:93`), each
+  `dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json` (`scripts/lib/Test-SdkReadiness.psm1:78`) and
+  `api.nuget.org/v3-flatcontainer/microsoft.netcore.app.crossgen2.<rid>/index.json` (`scripts/lib/Test-SdkReadiness.psm1:94`), each
   with a 15-second timeout.
-- Filesystem assumption: `global.json` must exist at `WorkspaceRoot` (explicit throw at `scripts/lib/Test-SdkReadiness.psm1:11` if
+- Filesystem assumption: `global.json` must exist at `WorkspaceRoot` (explicit throw at `scripts/lib/Test-SdkReadiness.psm1:12` if
   missing).
 
 ## Side effects
@@ -75,20 +75,20 @@ Example:
   never calls `dotnet install`, `dotnet publish`, or any mutating command — this is explicitly called
   out twice in the doc comment ("This never installs an SDK or calls dotnet publish").
 - Writes to the console: in interactive sessions (or always under `-Update`), renders a UTF-8
-  box-drawing summary table (`Write-QuietReadinessTable`, `scripts/lib/Test-SdkReadiness.psm1:110-138`) and, under `-Update`, a list
-  of suggested remediation commands (`Write-QuietReadinessProposals`, `scripts/lib/Test-SdkReadiness.psm1:139-163`) — but these are
+  box-drawing summary table (`Write-QuietReadinessTable`, `scripts/lib/Test-SdkReadiness.psm1:111-139`) and, under `-Update`, a list
+  of suggested remediation commands (`Write-QuietReadinessProposals`, `scripts/lib/Test-SdkReadiness.psm1:140-164`) — but these are
   pure `Write-Host` calls with no retry or installation performed.
 - Returns a `[pscustomobject]` (SchemaVersion 1) to the pipeline unconditionally (`scripts/lib/Test-SdkReadiness.psm1:261`), intended
   for callers to branch on without re-parsing text (per the `.OUTPUTS` doc comment).
 
 ## Findings
 
-- No bugs found in the core comparison logic: pinned-vs-installed (`scripts/lib/Test-SdkReadiness.psm1:222`),
+- No bugs found in the core comparison logic: pinned-vs-installed (`scripts/lib/Test-SdkReadiness.psm1:223`),
   pinned-vs-effective (`:223`), pinned-vs-channel (`:224`), and per-RID Crossgen2 availability
-  (`scripts/lib/Test-SdkReadiness.psm1:226-235`) are all
+  (`scripts/lib/Test-SdkReadiness.psm1:227-236`) are all
   simple, correctly-scoped string/version comparisons with explicit `Unknown`/`RuntimeNotInstalled`/
   `Published`/`NotPublished` status states.
-- DESIGN: `Write-QuietReadinessTable`'s box-drawing table (`scripts/lib/Test-SdkReadiness.psm1:118-131`)
+- DESIGN: `Write-QuietReadinessTable`'s box-drawing table (`scripts/lib/Test-SdkReadiness.psm1:119-132`)
   is a fixed-width table (hardcoded `78`, `18`, `24`, `21` column widths) that does not adapt to the
   actual terminal width. This script's table is a one-shot diagnostic printout rather than a persistent
   monitor, so the "redraw on resize" rule for monitors does not apply, but a one-shot table could still

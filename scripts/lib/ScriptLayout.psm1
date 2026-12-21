@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietScriptLayout {
     <#
     .SYNOPSIS
@@ -44,5 +45,4 @@ function Test-QuietScriptLayout {
     if($violations.Count){throw ('ScriptLayoutInvalid: '+($violations -join '; '))}
     [pscustomobject]@{Check='ScriptLayout';Files=$checked;State='Success'}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Test-QuietScriptLayout

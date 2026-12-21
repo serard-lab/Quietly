@@ -1,6 +1,6 @@
-#Objective: Selects the script test files and PSMutant mutation targets that a change under scripts/ or test/scripts/ can affect.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Selects the script test files and PSMutant mutation targets that a change under scripts/ or test/scripts/ can affect.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptReferences.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationConfig.psm1')) -DisableNameChecking -ErrorAction Stop
 

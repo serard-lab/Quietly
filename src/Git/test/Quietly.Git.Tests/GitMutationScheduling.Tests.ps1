@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietGitMutationScheduling {
     <#
     .SYNOPSIS
@@ -63,4 +64,3 @@ function Invoke-CiProcess {
     Assert-QuietEqual $report.ForcedCompilation $true
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'git-mutation-scheduling.json')) @{IsolatedCatalogues=10;WorkerCap=2;PristineBuilds=$report.BuildCount;Restores=$report.RestoreCount;NativeBuildExecuted=$false}
 }
-Set-StrictMode -Version Latest

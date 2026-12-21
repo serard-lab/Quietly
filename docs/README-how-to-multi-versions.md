@@ -13,7 +13,7 @@ $newer = quiet -AsObject -FilePath $git245 -ArgumentList @('status')
 
 Run those calls from a Git working tree or supply `-WorkingDirectory`. Inspect each result's `Outcome`, `Error`, `Execution` and both `Completeness` flags before consuming `Data`. With `-FilePath git`, QuietCli uses the first executable found in the host's `PATH`. The path you pass should retain the registered executable name. On Windows, `git.exe` matches `Binary = 'git'`.
 
-The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L24) · [Git status probe](../src/Git/src/Quietly.Git/src/StatusState.ps1#L62) · [Vagrant registrations](../src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psm1#L31)
+The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L24) · [Git status probe](../src/Git/src/Quietly.Git/src/StatusState.ps1#L63) · [Vagrant registrations](../src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psm1#L31)
 
 ## How the resolver decides
 

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function Invoke-QuietScriptFixWindowsDefender {
     <#
@@ -292,5 +293,4 @@ function Exit-QuietDefenderTemporaryExclusion {
 }
 # coverage: windows-only end
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptFixWindowsDefender', 'Test-QuietDefenderExclusionSupported', 'Enter-QuietDefenderTemporaryExclusion', 'Invoke-QuietDefenderExclusionGuardian', 'Invoke-QuietDefenderGuardianStarter', 'Exit-QuietDefenderTemporaryExclusion'

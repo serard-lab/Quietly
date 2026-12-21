@@ -1,4 +1,4 @@
-#Requires -Version 7.7
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks .NET SDK publication, downloads, container platforms and local readiness.

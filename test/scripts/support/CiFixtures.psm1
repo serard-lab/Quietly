@@ -1,6 +1,6 @@
-#Objective: Seeded in-memory companion catalogues and workspace projects shared by the CI library tests.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Seeded in-memory companion catalogues and workspace projects shared by the CI library tests.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Generators.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function New-QuietCiProject {

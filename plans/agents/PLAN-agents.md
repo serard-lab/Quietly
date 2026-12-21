@@ -59,7 +59,7 @@ L'analyse initiale comptait 53 fiches. Il y en a 52. Les fiches les plus proches
 3. **« Compléter les scopes » n'a pas de critère.** 47 fiches citent des scripts, à environ 290 endroits. Tout déclarer ferait exploser les empreintes et brouillerait le routage par chemin.
 4. **Les empreintes coûtent du contexte.** Une ligne d'empreinte pèse environ 31 tokens estimés. Les 31 scopes de scripts ciblés déjà déclarés ajoutent environ 1 000 tokens. `dotnet.md` passerait à 97 % du plafond.
 5. **Les objectifs chiffrés se contredisent.** Six procédures, 58 descriptions et les empreintes ajoutent environ 7 000 tokens. Une baisse globale de 25 % imposerait de retirer environ 40 % du contenu existant. À la racine, l'index pèse 886 tokens pour 52 lignes, donc près de 990 pour 58. Avec une cible de 1 200, il reste 210 tokens pour les invariants, contre 534 aujourd'hui.
-6. **`description` casse l'analyse actuelle.** [AgentInstructions.psm1:50](../../scripts/lib/AgentInstructions.psm1#L50) n'accepte que `kind`, `scopes` et `facets`, et découpe chaque valeur sur les virgules.
+6. **`description` casse l'analyse actuelle.** [AgentInstructions.psm1:50](../../scripts/lib/AgentInstructions.psm1#L51) n'accepte que `kind`, `scopes` et `facets`, et découpe chaque valeur sur les virgules.
 7. **Aucun découpage en lots.** Un contrôle qui exige `description` doit arriver dans le même commit que les 52 descriptions, sinon le registre est rouge.
 8. **Les liens du plan étaient cassés** depuis son déplacement dans `plans/agents/`. Ils sont corrigés ici et dans l'archive 00.
 

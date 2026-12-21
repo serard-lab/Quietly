@@ -1,5 +1,6 @@
-function Invoke-QuietScriptSyncDocsCredits {
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+function Invoke-QuietScriptSyncDocsCredits {
 <#
 .SYNOPSIS
 Checks or writes the mandatory CREDITS.md paragraph in docs and root READMEs.
@@ -162,5 +163,4 @@ function Format-QuietDocsCreditsBlock {
     ) -join "`n"
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptSyncDocsCredits','Format-QuietDocsCreditsBlock'

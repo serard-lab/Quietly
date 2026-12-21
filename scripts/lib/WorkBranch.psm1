@@ -1,5 +1,6 @@
-#Objective: Work branch policy: kinds, names, base, repository state, remote heads and shelf comparison, without effects.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Work branch policy: kinds, names, base, repository state, remote heads and shelf comparison, without effects.
 
 function Resolve-QuietWorkBranchName {
     <#
@@ -157,5 +158,4 @@ function Compare-QuietWorkBranchShelf {
     [string[]]@($changed)
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietWorkBranchKinds,Resolve-QuietWorkBranchName,Assert-QuietWorkBranchBase,Get-QuietWorkBranchStatusProblems,ConvertFrom-QuietWorkBranchLsRemote,Compare-QuietWorkBranchShelf

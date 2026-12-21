@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Initialize-QuietTestConfiguration {
     <#
     .SYNOPSIS
@@ -21,5 +22,4 @@ function Initialize-QuietTestConfiguration {
     $env:QUIETCLI_CONFIG_DIRECTORY=$directory
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Initialize-QuietTestConfiguration'

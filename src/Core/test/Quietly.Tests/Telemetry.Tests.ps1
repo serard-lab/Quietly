@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietSqlitePreparation {
     <#
     .SYNOPSIS
@@ -156,4 +157,3 @@ function Measure-QuietProcessAllocations {
         }
     }finally{Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$previousMode}
 }
-Set-StrictMode -Version Latest

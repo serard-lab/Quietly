@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietRecallTests {
     <#
     .SYNOPSIS
@@ -319,4 +320,3 @@ throw 'CrashCallbackNotExecuted'
     }
     [pscustomobject]@{Project='Quietly';Passed=$passed;Failed=$failed;TtyExcluded=$ttyExcluded;Cases=$results.ToArray();Performance=$metrics.ToArray()}
 }
-Set-StrictMode -Version Latest

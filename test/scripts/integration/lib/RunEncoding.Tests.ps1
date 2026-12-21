@@ -1,6 +1,6 @@
 #requires -Version 7.7
-#ScriptsImpact: RequiresBuild
 Set-StrictMode -Version Latest
+#ScriptsImpact: RequiresBuild
 BeforeDiscovery {
     # A UTF-8 OEM code page leaves nothing to tell apart; such a host skips the case and reports it.
     $script:oemIsUtf8 = [Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage -eq 65001

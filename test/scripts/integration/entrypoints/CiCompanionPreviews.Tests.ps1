@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs the companion entry points under WhatIf in a child pwsh against a checkout that does not exist: a preview
 # reads nothing it would have to create and leaves no file behind.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:scripts=Get-QuietTestScriptsRoot

@@ -1,8 +1,8 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Contracts of ci.yml, the per-suite engine: a cache-only run qualifies nothing, the Linux job saves the NuGet
 # packages it restored under the key it resolved before the build, the Windows job prepares the profilers only when a
 # Core run collects performance, no job runs a native TTY campaign, and performance evidence gates the qualification.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot

@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Contracts between companions-ci.yml (one call of ci.yml per selected suite) and ci.yml (the per-suite engine):
 # a develop run has exactly one image producer per RID, and qualification never races it.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name CiCompanions

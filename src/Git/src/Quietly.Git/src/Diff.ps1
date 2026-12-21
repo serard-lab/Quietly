@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function New-QuietGitPatch {
     <#
 .SYNOPSIS
@@ -59,4 +60,3 @@ Routes patch and explicit raw formats separately, preserving exit-code semantics
     if($Prepare){return $r}
     return $r.Data
 }
-Set-StrictMode -Version Latest

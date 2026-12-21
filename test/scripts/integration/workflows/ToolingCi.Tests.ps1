@@ -1,6 +1,6 @@
 #requires -Version 7.7
-# Contracts between tooling-ci.yml and the script test platform: every script test host, every mutation module, one completion gate.
 Set-StrictMode -Version Latest
+# Contracts between tooling-ci.yml and the script test platform: every script test host, every mutation module, one completion gate.
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name CiCompanions

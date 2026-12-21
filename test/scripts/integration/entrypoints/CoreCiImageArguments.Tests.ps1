@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # The Core image recipe, src/Core/src/Quietly/ci/Get-CiImageArguments.ps1, on a copy of the
 # committed locks: the final stage of each RID, where its PowerShell comes from, and every refusal.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:images=Import-QuietTestLibrary -Name 'CiImages'

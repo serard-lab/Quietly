@@ -1,8 +1,8 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: RequiresBuild
 # The companion test modules load the orchestration helpers of scripts/lib privately: importing one in a clean process
 # emits no warning and leaves the caller without those helpers, and inside Core.Tests they come from scripts/lib.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot

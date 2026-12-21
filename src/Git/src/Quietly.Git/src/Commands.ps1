@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietGitNative {
     <#
 .SYNOPSIS
@@ -159,4 +160,3 @@ function Invoke-QuietGitPush {
         return $result.Data
 
 }
-Set-StrictMode -Version Latest

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Copy-QuietProductionAgentDocuments {
     <#
     .SYNOPSIS
@@ -36,5 +37,4 @@ function New-QuietSkillDocumentText {
     return "---`nname: quiet-cli`ndescription: $description`n---`n$AgentsText"
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Copy-QuietProductionAgentDocuments','New-QuietSkillDocumentText'

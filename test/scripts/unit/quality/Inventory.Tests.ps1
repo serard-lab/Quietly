@@ -1,6 +1,6 @@
 #requires -Version 7.7
-#ScriptsImpact: AllScripts
 Set-StrictMode -Version Latest
+#ScriptsImpact: AllScripts
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name ScriptsInventory

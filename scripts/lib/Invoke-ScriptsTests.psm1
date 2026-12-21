@@ -1,6 +1,6 @@
-#Objective: Runs the scripts Pester suites in a supervised worker with a monitor, pinned tools and saved reports.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Runs the scripts Pester suites in a supervised worker with a monitor, pinned tools and saved reports.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop

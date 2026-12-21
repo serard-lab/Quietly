@@ -1,5 +1,6 @@
-#Objective: PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
 <#
 .SYNOPSIS
 PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
@@ -9,7 +10,6 @@ Only the checksum-pinned Profiler 4.3.0 installed by scripts/Initialize-Profiler
 PowerShell code only; native child processes appear as the PowerShell line that waits for them.
 #>
 
-Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $script:PinnedVersion = '4.3.0'

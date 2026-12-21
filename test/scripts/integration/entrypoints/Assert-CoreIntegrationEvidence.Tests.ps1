@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # The Core/All evidence gate accepts only complete import, startup and Core-only controlled Git receipts, and names
 # the first missing or damaged part. All receipts run through one child pwsh to keep the gate's strict mode isolated.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -DisableNameChecking -ErrorAction Stop

@@ -1,8 +1,8 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Contracts of the Gallery workflows: a module tag pushed on the canonical repository publishes to the Gallery through
 # publish-psgallery.yml, only for a qualified revision, then the batch leader alone attaches the exact published
 # packages to GitHub releases. A manual preview builds packages and publishes nothing.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=Get-QuietTestWorkspaceRoot

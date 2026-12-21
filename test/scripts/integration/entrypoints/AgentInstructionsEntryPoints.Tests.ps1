@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs Test-AgentInstructions.ps1, Get-AgentInstructions.ps1 and the Invoke-WorkspaceChecks.ps1 registry entry in a
 # child pwsh against fixture workspaces, and proves that none of them writes to the inspected workspace.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $scriptsRoot=Get-QuietTestScriptsRoot

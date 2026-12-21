@@ -1,6 +1,6 @@
 #requires -Version 7.7
-# Contracts between the workflows that run ScriptAnalyzer and the caches its pinned tools and findings live in.
 Set-StrictMode -Version Latest
+# Contracts between the workflows that run ScriptAnalyzer and the caches its pinned tools and findings live in.
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name CiCompanions

@@ -1,8 +1,8 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Sync-GitHubWorkflowsReadme.ps1 in a fresh pwsh on a workspace holding one workflow and its contract: it previews
 # without writing, renders the job graph from needs, and refuses any drift between the workflow, its contract and the
 # index. It parses the workflows with the pinned YAML parser of this checkout and refuses malformed YAML.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $scripts=Get-QuietTestScriptsRoot

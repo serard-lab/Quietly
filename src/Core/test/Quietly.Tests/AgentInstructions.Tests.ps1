@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietAgentHostileReferences {
     <#
     .SYNOPSIS
@@ -230,4 +231,3 @@ function Invoke-QuietAgentInstructionTests {
     }
     [pscustomobject]@{Project='Quietly';Passed=$passed;Failed=$failed;Cases=$results.ToArray();Campaign=$campaign;Mutations=$mutations.ToArray();Limits='Focused PowerShell/reference and installed-layout resource qualification; no publication or full release matrix. Staged import exercises the packaged resource layout, not a Gallery download.'}
 }
-Set-StrictMode -Version Latest

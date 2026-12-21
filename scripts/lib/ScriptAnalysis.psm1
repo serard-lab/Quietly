@@ -1,7 +1,7 @@
-#Objective: Pure settings, finding, cache-key and baseline logic behind Test-ScriptAnalysis.ps1.
 #requires -Version 7.7
-
 Set-StrictMode -Version Latest
+#Objective: Pure settings, finding, cache-key and baseline logic behind Test-ScriptAnalysis.ps1.
+
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 function Compare-QuietScriptAnalysisBaseline {
     <#

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietGitBlame {
     <#
     .SYNOPSIS
@@ -60,4 +61,3 @@ function Invoke-QuietGitReflog {
     }
     return $r.Data
 }
-Set-StrictMode -Version Latest

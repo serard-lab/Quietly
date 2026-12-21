@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietSecondPassChecks {
     <#
     .SYNOPSIS
@@ -85,4 +86,3 @@ function Invoke-QuietSecondPassChecks {
         }
     }
 }
-Set-StrictMode -Version Latest

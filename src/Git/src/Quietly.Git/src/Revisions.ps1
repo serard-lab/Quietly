@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietGitRevision {
     <#
     .SYNOPSIS
@@ -100,4 +101,3 @@ function Invoke-QuietGitShortlog {
     $r=Invoke-QuietGitRecords $Runtime ($Prefix+@('shortlog')+@($Request.Arguments)) $data -Parser {param($record,$data)[Quietly.Git.GitShortlogRecords]::Receive($record,$data)}
     return $r.Data
 }
-Set-StrictMode -Version Latest

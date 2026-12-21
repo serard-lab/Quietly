@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function ConvertTo-QuietGitTestCanonical {
     <#
     .SYNOPSIS
@@ -84,4 +85,3 @@ function Measure-QuietGitMigration {
         }
     } ([IO.Path]::Combine($PSScriptRoot,'Migration.Baseline.ps1')) $canonical
 }
-Set-StrictMode -Version Latest

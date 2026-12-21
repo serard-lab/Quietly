@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietReadyToRunRouting {
     <#
     .SYNOPSIS
@@ -58,4 +59,3 @@ function Test-QuietReadyToRunRouting {
     if(Test-QuietReadyToRunImage $portable){throw 'ReadyToRunPortableFallbackContaminated'}
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'readytorun-routing.json')) @{RoutingProperties=$properties;MalformedManifests=$malformed;MutantsKilled=2}
 }
-Set-StrictMode -Version Latest

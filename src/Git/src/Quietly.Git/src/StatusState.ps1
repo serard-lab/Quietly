@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietGitVersionAtLeast {
     <#
     .SYNOPSIS
@@ -340,4 +341,3 @@ function Write-QuietGitStatusPresentation {
         foreach($item in $view.Items){$Runtime.Ui.Write($item.Text,$item.Lane)}
     }
 }
-Set-StrictMode -Version Latest

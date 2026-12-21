@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietGalleryReleaseTargets {
     <#
     .SYNOPSIS
@@ -106,5 +107,4 @@ function Resolve-QuietGalleryReleaseBatch {
     $ordered=@(Select-QuietGalleryReleaseTargets -WorkspaceRoot $WorkspaceRoot -Module $plans.Module|ForEach-Object {$module=$_.Module;$plans|Where-Object Module -CEQ $module})
     [pscustomobject]@{Revision=$Revision;LeaderTag=$ordered[0].Tag;IsLeader=($Tag -ceq $ordered[0].Tag);Tags=@($ordered.Tag);Releases=$ordered}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietGalleryReleaseTargets,Select-QuietGalleryReleaseTargets,Resolve-QuietGalleryReleaseTag,Resolve-QuietGalleryReleaseBatch

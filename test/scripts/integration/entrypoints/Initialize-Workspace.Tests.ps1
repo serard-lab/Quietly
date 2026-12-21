@@ -1,8 +1,8 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Initialize-Workspace.ps1 in a fresh pwsh on copies of a repository whose projects are complete: it verifies the
 # monorepo, restores Core's pinned resources on request (none are pinned here, so nothing is downloaded), refuses a
 # checkout without Git metadata or with a nested repository, and does nothing under -WhatIf.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','CommitWorkspaceFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop

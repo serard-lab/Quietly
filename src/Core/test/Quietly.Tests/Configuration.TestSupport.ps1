@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function global:Get-QuietTestConfiguration {
     <#
     .SYNOPSIS
@@ -8,4 +9,3 @@ function global:Get-QuietTestConfiguration {
     if(!$core){throw 'TestCoreNotImported'}
     return & $core {Get-QuietConfigurationSnapshot}
 }
-Set-StrictMode -Version Latest

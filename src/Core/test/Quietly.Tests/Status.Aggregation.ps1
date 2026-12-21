@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function New-QuietStatusAccumulator {
     <#
     .SYNOPSIS
@@ -77,4 +78,3 @@ function Test-QuietStatusAggregation {
     })
     [pscustomobject]@{Seed=73592;Properties=65;BoundaryCases=6;Mutations=$outcomes}
 }
-Set-StrictMode -Version Latest

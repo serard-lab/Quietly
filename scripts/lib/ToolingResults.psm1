@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietToolingResults {
     <#
     .SYNOPSIS
@@ -32,5 +33,4 @@ function Get-QuietToolingResults {
         CompletionResult=(& $worst @('script-mutation-complete'))
     }
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietToolingResults

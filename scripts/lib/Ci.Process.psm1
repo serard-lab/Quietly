@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-CiConsoleEncodingRequired {
     <#
     .SYNOPSIS
@@ -237,5 +238,4 @@ function Invoke-CiProcess {
     }finally{Invoke-DisposeCiProcessInstance -Process $process}
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Initialize-CiConsoleEncoding','ConvertTo-CiArgument','Start-CiProcess','Invoke-CiProcess'

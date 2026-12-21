@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function ConvertTo-QuietSnapshotBaseline {
     <#
     .SYNOPSIS
@@ -84,4 +85,3 @@ Resolves a versioned handler, caching successful probes by binary identity.
     if($matches.Count){return $matches[0]}
     return $null
 }
-Set-StrictMode -Version Latest

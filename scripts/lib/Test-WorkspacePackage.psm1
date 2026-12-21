@@ -1,5 +1,6 @@
-function Invoke-QuietScriptTestWorkspacePackage {
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+function Invoke-QuietScriptTestWorkspacePackage {
 <#
 .SYNOPSIS
 Verifies a complete package set without executing it; TestImport explicitly enables an import smoke check afterwards.
@@ -189,5 +190,4 @@ function Copy-PackageEntryBounded {
         return [Convert]::ToHexString($hash.GetHashAndReset())
     }finally{$hash.Dispose()}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptTestWorkspacePackage'

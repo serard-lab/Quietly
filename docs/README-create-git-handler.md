@@ -136,7 +136,7 @@ See [handler selection and diagnostics](README-companion-handler-selection.md) i
 
 ## Show live updates using the Vagrant pattern
 
-The [Vagrant handler](../src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1#L90) parses each machine-readable stdout line in a nested call. It sends events and renders UI through the **parent** runtime, which owns the caller's listeners and dashboard. This is the event and UI portion of its output callback.
+The [Vagrant handler](../src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1#L91) parses each machine-readable stdout line in a nested call. It sends events and renders UI through the **parent** runtime, which owns the caller's listeners and dashboard. This is the event and UI portion of its output callback.
 
 ```powershell
 param($event, $childRuntime)

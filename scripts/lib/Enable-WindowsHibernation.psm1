@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function Assert-QuietWindowsHibernationHost {
     if (-not $IsWindows) {
@@ -31,5 +32,4 @@ function Invoke-QuietScriptEnableWindowsHibernation {
     'Windows hibernation is enabled.'
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptEnableWindowsHibernation'

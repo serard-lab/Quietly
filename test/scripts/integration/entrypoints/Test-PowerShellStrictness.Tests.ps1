@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs the real entry point, and its Invoke-WorkspaceChecks.ps1 registry entry, in a child pwsh on fixture workspaces:
 # it reports success, fails with the coded error, still inspects under WhatIf and never writes to the workspace it checks.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Test-PowerShellStrictness.ps1')

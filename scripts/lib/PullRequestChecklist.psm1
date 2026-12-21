@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 
 
@@ -224,5 +225,4 @@ function Get-QuietPullRequestEffectOption {
     }
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Read-QuietPullRequestChecklist,New-QuietPullRequestBody,Expand-QuietPullRequestTemplate

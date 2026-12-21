@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Send-QuietGitHubReleaseRequest {
     <#
     .SYNOPSIS
@@ -108,5 +109,4 @@ function Assert-QuietGalleryPublicationReceipt {
     $receipt=Get-Content -LiteralPath $Path -Encoding utf8 -Raw|ConvertFrom-Json
     if($receipt.SchemaVersion -ne 1 -or $receipt.Repository -cne 'PSGallery' -or $receipt.State -cne 'Published' -or $receipt.Version -cne $Version -or @($receipt.Modules).Count -ne 1 -or @($receipt.Modules|Where-Object {$_.Module -cne $Module -or $_.State -cne 'Published' -or $_.SHA256 -cne $SHA256}).Count){throw 'GitHubReleasePublicationReceiptInvalid'}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Publish-QuietGitHubRelease,Assert-QuietGitHubReleaseContext,Assert-QuietGalleryPublicationReceipt

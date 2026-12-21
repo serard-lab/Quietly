@@ -1,6 +1,6 @@
-#Objective: Export and synchronize an explicit extension inventory through the selected editor CLI.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Export and synchronize an explicit extension inventory through the selected editor CLI.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 

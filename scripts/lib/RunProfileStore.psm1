@@ -1,5 +1,6 @@
-#Objective: Standard for run profiles: named, data-only PowerShell files that bind a script to a set of default arguments.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Standard for run profiles: named, data-only PowerShell files that bind a script to a set of default arguments.
 <#
 .SYNOPSIS
 Standard for run profiles: named, data-only PowerShell files that bind a script to a set of default arguments.
@@ -10,7 +11,6 @@ Files are parsed in restricted language mode (no commands, no variables other th
 can never run code. Creating a profile means writing that file; running one means merging caller arguments over its
 parameters and invoking the target script.
 #>
-Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunFormat.psm1')), ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $script:SchemaVersion = 1

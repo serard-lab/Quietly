@@ -31,16 +31,16 @@ BeforeAll {
         @($Results|ForEach-Object {$_.Path+' = '+($_.Violations -join ',')}) -join "`n"
     }
     $script:fragments=@(
-        @{Text='$value=1';Executable=$true}
-        @{Text="Write-Output 'x'";Executable=$true}
-        @{Text='function Get-A { param($p) $p }';Executable=$false}
-        @{Text='filter Get-B { $_ }';Executable=$false}
-        @{Text='if($true){ 1 }';Executable=$true}
-        @{Text='# a comment';Executable=$false}
-        @{Text='<# a block comment #>';Executable=$false}
-        @{Text='"$env:PATH é"';Executable=$true}
-        @{Text='class C { [int]$x }';Executable=$true}
-        @{Text='& { Set-StrictMode -Version Latest }';Executable=$true}
+        @{Text='$value=1'}
+        @{Text="Write-Output 'x'"}
+        @{Text='function Get-A { param($p) $p }'}
+        @{Text='filter Get-B { $_ }'}
+        @{Text='if($true){ 1 }'}
+        @{Text='# a comment'}
+        @{Text='<# a block comment #>'}
+        @{Text='"$env:PATH é"'}
+        @{Text='class C { [int]$x }'}
+        @{Text='& { Set-StrictMode -Version Latest }'}
     )
 }
 
@@ -90,9 +90,12 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
     It 'accepts <Case>' -ForEach @(
         @{Case='the header before the statements';Text=$strict}
         @{Case='the full latest version';Text="#requires -Version 7.7.0`nSet-StrictMode -Version Latest`n`$a=1`n`$b=2"}
-        @{Case='a capitalized requirement next to another one';Text="#Requires -Version 7.7`n#requires -PSEdition Core`nSet-StrictMode -Version Latest`n`$a=1`n`$b=2"}
-        @{Case='functions before the declaration';Text="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n`$a=1`n`$b=2"}
+        @{Case='another requirement after the declaration';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest`n#requires -PSEdition Core`n`$a=1`n`$b=2"}
+        @{Case='functions after the declaration';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }`nExport-ModuleMember -Function Get-A"}
+        @{Case='CRLF line breaks';Text="#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n`$a=1`r`n"}
         @{Case='a param block before the declaration';Text="#requires -Version 7.7`nparam([string]`$Path)`nSet-StrictMode -Version Latest`n`$a=1`n`$b=2"}
+        @{Case='help, attributes and a param block before the declaration';Text="#requires -Version 7.7`n<#`n.SYNOPSIS`nx`n#>`n[CmdletBinding()]`nparam()`n`nSet-StrictMode -Version Latest`n`$a=1"}
+        @{Case='a using statement before the declaration';Text="#requires -Version 7.7`nusing namespace System.IO`nSet-StrictMode -Version Latest`n`$a=1"}
         @{Case='a comment after the declaration';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest # strict`n`$a=1`n`$b=2"}
         @{Case='a repeated declaration';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`nSet-StrictMode -Version Latest`n`$b=2"}
         @{Case='a nested canonical declaration';Text="#requires -Version 7.7`nSet-StrictMode -Version Latest`n& { Set-StrictMode -Version Latest; 1 }`n`$b=2"}
@@ -105,7 +108,20 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
 
     It 'reports <Case>' -ForEach @(
         @{Case='an empty source';Text='';Expected=@('RequiresVersionMissing','StrictModeMissing')}
-        @{Case='no requirement';Text="Set-StrictMode -Version Latest`n`$a=1";Expected=@('RequiresVersionMissing')}
+        @{Case='no requirement';Text="Set-StrictMode -Version Latest`n`$a=1";Expected=@('RequiresVersionMissing','StrictModeLate')}
+        @{Case='a requirement on the second line';Text="# Objective: x`n#requires -Version 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced','StrictModeLate')}
+        @{Case='a capitalized requirement';Text="#Requires -Version 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
+        @{Case='a short requirement';Text="#requires -v 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
+        @{Case='a requirement with another one on its line';Text="#requires -Version 7.7 -PSEdition Core`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
+        @{Case='a requirement with a trailing space';Text="#requires -Version 7.7 `nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
+        @{Case='a four-part requirement, which is newer than the three-part latest';Text="#requires -Version 7.7.0.0`nSet-StrictMode -Version Latest";Expected=@('RequiresVersionAhead 7.7.0.0 > 7.7.0','RequiresLineMisplaced')}
+        @{Case='a requirement spelled with two spaces';Text="#requires  -Version 7.7`nSet-StrictMode -Version Latest";Expected=@('RequiresLineMisplaced')}
+        @{Case='functions before the declaration';Text="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n`$a=1";Expected=@('StrictModeLate')}
+        @{Case='a declaration that ends a module';Text="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function Get-A";Expected=@('StrictModeLate')}
+        @{Case='a blank line before the declaration';Text="#requires -Version 7.7`n`nSet-StrictMode -Version Latest";Expected=@('StrictModeLate')}
+        @{Case='a comment line before the declaration';Text="#requires -Version 7.7`n#ScriptsImpact: AllScripts`nSet-StrictMode -Version Latest";Expected=@('StrictModeLate')}
+        @{Case='an indented declaration on the second line';Text="#requires -Version 7.7`n  Set-StrictMode -Version Latest";Expected=@('StrictModeLate')}
+        @{Case='a function between the param block and the declaration';Text="#requires -Version 7.7`nparam()`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest";Expected=@('StrictModeLate')}
         @{Case='a module requirement only';Text="#requires -Modules Pester`nSet-StrictMode -Version Latest";Expected=@('RequiresVersionMissing')}
         @{Case='an older minor version';Text="#requires -Version 7.6`nSet-StrictMode -Version Latest";Expected=@('RequiresVersionOutdated 7.6 < 7.7')}
         @{Case='an older patch of an older minor version';Text="#requires -Version 7.6.99`nSet-StrictMode -Version Latest";Expected=@('RequiresVersionOutdated 7.6.99 < 7.7')}
@@ -152,7 +168,7 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
     It 'reports an entry point that <Case>' -ForEach @(
         @{Case='never sets the error preference';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$a=1"}
         @{Case='continues on errors';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Continue'"}
-        @{Case='stops on errors in a function only';Text="#requires -Version 7.7`nparam()`nfunction Get-A { `$ErrorActionPreference='Stop' }`nSet-StrictMode -Version Latest"}
+        @{Case='stops on errors in a function only';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nfunction Get-A { `$ErrorActionPreference='Stop' }"}
         @{Case='stops on errors in a condition only';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nif(`$x){`$ErrorActionPreference='Stop'}"}
         @{Case='stops on errors in another scope';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$global:ErrorActionPreference='Stop'"}
         @{Case='stops on errors with a computed value';Text="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'+''"}
@@ -202,26 +218,25 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
         [IO.File]::Exists($marker)|Should -BeFalse
     }
 
-    It 'accepts any body behind the header, and places a trailing header by the statements of the body' {
+    It 'accepts any body behind the header, and reports a header that does not open the source' {
         $null=Invoke-QuietProperty -Name 'strictness-header' -Seed $seed -Count 200 -Generator {
             param($random)
             ,[object[]](Get-QuietShuffle -Random $random -Items (Get-QuietRandomSubset -Random $random -Items $fragments))
         } -Property {
             param($parts)
             $body=@($parts|ForEach-Object {$_.Text}) -join "`n"
-            $executable=@($parts|Where-Object {$_.Executable}).Count -gt 0
             $headed=Get-QuietPowerShellSourceStrictness -Text ($header+$body) -LatestVersion $latest
             $bare=Get-QuietPowerShellSourceStrictness -Text $body -LatestVersion $latest
             $trailing=Get-QuietPowerShellSourceStrictness -Text ($body+"`n"+$header) -LatestVersion $latest
             ($headed -join '|') -ceq '' -and
             ($bare -join '|') -ceq 'RequiresVersionMissing|StrictModeMissing' -and
-            ($trailing -join '|') -ceq $(if($executable){'StrictModeLate'}else{''})
+            ($trailing -join '|') -ceq 'RequiresLineMisplaced|StrictModeLate'
         }
     }
 
     It 'returns only documented violations for hostile text' {
         $pieces=@('#requires -Version 7.7',"`n#requires -Version 9.9`n",'#requires','Set-StrictMode',' -Version',' Latest',' -Off','{','}','(',')',"'",'"',"`n",' ','function F','<#','#>','$x','=','1','é',[string][char]0,'|',';','@(','begin','end','&','\','param()','ForEach-Object',' Name','%',' -MemberName','$ErrorActionPreference','''Stop''')
-        $grammar='\A(?:SyntaxInvalid|RequiresVersionMissing|RequiresVersionOutdated \d+(?:\.\d+){1,3} < \d+\.\d+|RequiresVersionAhead \d+(?:\.\d+){1,3} > 7\.7\.0|StrictModeMissing|StrictModeLate|StrictModeOverridden line \d+|ErrorActionNotStopped|MemberForEach line \d+)\z'
+        $grammar='\A(?:SyntaxInvalid|RequiresVersionMissing|RequiresVersionOutdated \d+(?:\.\d+){1,3} < \d+\.\d+|RequiresVersionAhead \d+(?:\.\d+){1,3} > 7\.7\.0|RequiresLineMisplaced|StrictModeMissing|StrictModeLate|StrictModeOverridden line \d+|ErrorActionNotStopped|MemberForEach line \d+)\z'
         $null=Invoke-QuietProperty -Name 'strictness-fuzz' -Seed $seed -Count 300 -Generator {
             param($random)
             -join @(1..$random.Next(1,30)|ForEach-Object {Get-QuietRandomItem -Random $random -Items $pieces})
@@ -257,7 +272,7 @@ Describe 'Get-QuietPowerShellStrictness' {
             'scripts/Folder.ps1/Inner.ps1 = '
             'scripts/a.ps1 = RequiresVersionMissing,StrictModeMissing'
             'scripts/lib/Thing.psm1 = '
-            'src/M/src/M/M.psm1 = RequiresVersionMissing'
+            'src/M/src/M/M.psm1 = RequiresVersionMissing,StrictModeLate'
             'src/M/test/Upper.PS1 = RequiresVersionMissing,StrictModeMissing'
         ) -join "`n")
     }
@@ -382,21 +397,32 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='statements';Text="`$a=1`n`$b=2`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n`$b=2`n";Changes='RequiresVersionAdded,StrictModeAdded'}
         @{Case='a first statement at offset zero, without a final line break';Text='$a=1';Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1";Changes='RequiresVersionAdded,StrictModeAdded'}
         @{Case='CRLF line breaks';Text="`$a=1`r`n`$b=2`r`n";Expected="#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n`$a=1`r`n`$b=2`r`n";Changes='RequiresVersionAdded,StrictModeAdded'}
-        @{Case='a #! line';Text="#!/usr/bin/env pwsh`n`$a=1`n";Expected="#!/usr/bin/env pwsh`n#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionAdded,StrictModeAdded'}
-        @{Case='a #! line alone, without a line break';Text='#!/usr/bin/env pwsh';Expected="#!/usr/bin/env pwsh`n#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresVersionAdded,StrictModeAdded'}
-        @{Case='a #! line alone, with CRLF';Text="#!/usr/bin/env pwsh`r`n";Expected="#!/usr/bin/env pwsh`r`n#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n";Changes='RequiresVersionAdded,StrictModeAdded'}
         @{Case='an older requirement';Text="#requires -Version 7.6`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionRaised,StrictModeAdded'}
         @{Case='an older requirement among other ones, in mixed case';Text="#Requires -PSEdition Core -VERSION 7.4.1 -Modules Pester`nSet-StrictMode -Version Latest`n";Expected="#Requires -PSEdition Core -VERSION 7.7 -Modules Pester`nSet-StrictMode -Version Latest`n";Changes='RequiresVersionRaised'}
-        @{Case='a short requirement of one number';Text="#requires -v 6`nSet-StrictMode -Version Latest`n";Expected="#requires -v 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresVersionRaised'}
-        @{Case='a requirement with a colon';Text="#requires -Version:7.6`nSet-StrictMode -Version Latest`n";Expected="#requires -Version:7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresVersionRaised'}
+        @{Case='a short requirement of one number';Text="#requires -v 6`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresVersionRaised,RequiresLineRewritten'}
+        @{Case='a requirement with a colon';Text="#requires -Version:7.6`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresVersionRaised,RequiresLineRewritten'}
+        @{Case='a capitalized requirement';Text="#Requires -Version 7.7`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresLineRewritten'}
+        @{Case='a requirement with a trailing space';Text="#requires -Version 7.7.0 `nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7.0`nSet-StrictMode -Version Latest`n";Changes='RequiresLineRewritten'}
+        @{Case='a requirement spelled with two spaces';Text="#requires  -Version 7.7`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='RequiresLineRewritten'}
+        @{Case='a requirement after another comment';Text="# Objective: x`n#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n# Objective: x`n`$a=1`n";Changes='RequiresLineRewritten,StrictModeMoved'}
+        @{Case='an older requirement on the last line, without a line break';Text="`$a=1`n  #requires -Version 7.6";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionRaised,RequiresLineRewritten,StrictModeAdded'}
+        @{Case='a requirement with CRLF after a comment';Text="# x`r`n#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n";Expected="#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n# x`r`n";Changes='RequiresLineRewritten,StrictModeMoved'}
         @{Case='a param block';Text="[CmdletBinding()]`nparam([string]`$Path)`n`$a=1`n";Expected="#requires -Version 7.7`n[CmdletBinding()]`nparam([string]`$Path)`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionAdded,StrictModeAdded'}
         @{Case='help and a using statement';Text="<#`n.SYNOPSIS`nx`n#>`nusing namespace System`n`$a=1`n";Expected="#requires -Version 7.7`n<#`n.SYNOPSIS`nx`n#>`nusing namespace System`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionAdded,StrictModeAdded'}
-        @{Case='functions before the first statement';Text="#requires -Version 7.7`nfunction Get-A { 1 }`n`$a=1`n";Expected="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='StrictModeAdded'}
-        @{Case='functions only';Text="#requires -Version 7.7`nfunction Get-A { 1 }`n";Expected="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n";Changes='StrictModeAdded'}
-        @{Case='functions only, without a final line break';Text="#requires -Version 7.7`nfunction Get-A { 1 }";Expected="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n";Changes='StrictModeAdded'}
+        @{Case='functions before the first statement';Text="#requires -Version 7.7`nfunction Get-A { 1 }`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }`n`$a=1`n";Changes='StrictModeAdded'}
+        @{Case='functions only';Text="#requires -Version 7.7`nfunction Get-A { 1 }`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }`n";Changes='StrictModeAdded'}
+        @{Case='functions only, without a final line break';Text="#requires -Version 7.7`nfunction Get-A { 1 }";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }";Changes='StrictModeAdded'}
+        @{Case='a requirement alone, without a line break';Text='#requires -Version 7.7';Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n";Changes='StrictModeAdded'}
+        @{Case='a declaration that ends a module';Text="#requires -Version 7.7`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function Get-A`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }`nExport-ModuleMember -Function Get-A`n";Changes='StrictModeMoved'}
+        @{Case='a blank line before the declaration';Text="#requires -Version 7.7`n`nSet-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`n`$a=1`n";Changes='StrictModeMoved'}
+        @{Case='a comment line before the declaration';Text="#requires -Version 7.7`n#ScriptsImpact: AllScripts`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n#ScriptsImpact: AllScripts`n";Changes='StrictModeMoved'}
+        @{Case='an indented declaration on the second line';Text="#requires -Version 7.7`n  Set-StrictMode -Version Latest`n`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='StrictModeMoved'}
+        @{Case='a function between the param block and the declaration';Text="#requires -Version 7.7`nparam()`nfunction Get-A { 1 }`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nfunction Get-A { 1 }`n";Changes='StrictModeMoved'}
         @{Case='an indented statement of a begin block';Text="#requires -Version 7.7`nbegin {`n    `$a=1`n}`n";Expected="#requires -Version 7.7`nbegin {`n    Set-StrictMode -Version Latest`n    `$a=1`n}`n";Changes='StrictModeAdded'}
-        @{Case='a statement indented by a tab';Text="#requires -Version 7.7`n`t`$a=1`n";Expected="#requires -Version 7.7`n`tSet-StrictMode -Version Latest`n`t`$a=1`n";Changes='StrictModeAdded'}
-        @{Case='a statement after a function on its line';Text="#requires -Version 7.7`nfunction Get-A {}; `$a=1`n";Expected="#requires -Version 7.7`nfunction Get-A {}; Set-StrictMode -Version Latest`n`$a=1`n";Changes='StrictModeAdded'}
+        @{Case='a statement indented by a tab';Text="#requires -Version 7.7`n`t`$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`t`$a=1`n";Changes='StrictModeAdded'}
+        @{Case='a statement of a param script indented by a tab';Text="#requires -Version 7.7`nparam()`n`t`$a=1`n";Expected="#requires -Version 7.7`nparam()`n`tSet-StrictMode -Version Latest`n`t`$a=1`n";Changes='StrictModeAdded'}
+        @{Case='a statement after a function on its line';Text="#requires -Version 7.7`nfunction Get-A {}; `$a=1`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nfunction Get-A {}; `$a=1`n";Changes='StrictModeAdded'}
+        @{Case='a statement after a function on its line, in a param script';Text="#requires -Version 7.7`nparam()`nfunction Get-A {}; `$a=1`n";Expected="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`nfunction Get-A {}; `$a=1`n";Changes='StrictModeAdded'}
         @{Case='a later declaration alone on its line';Text="#requires -Version 7.7`n`$a=1`n  Set-StrictMode -Version Latest  `n`$b=2`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n`$b=2`n";Changes='StrictModeMoved'}
         @{Case='a later declaration on the last line, without a line break';Text="#requires -Version 7.7`n`$a=1`nSet-StrictMode -Version Latest";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='StrictModeMoved'}
         @{Case='a later declaration with CRLF';Text="#requires -Version 7.7`r`n`$a=1`r`nSet-StrictMode -Version Latest`r`n";Expected="#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n`$a=1`r`n";Changes='StrictModeMoved'}
@@ -405,7 +431,6 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='a lowercase first declaration';Text="#requires -Version 7.7`nset-strictmode -version latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nset-strictmode -version latest`n";Changes='StrictModeAdded'}
         @{Case='a later lowercase declaration';Text="#requires -Version 7.7`n`$a=1`nset-strictmode -version latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`nset-strictmode -version latest`n";Changes='StrictModeAdded'}
         @{Case='strict mode turned off first';Text="#requires -Version 7.7`nSet-StrictMode -Off`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`nSet-StrictMode -Off`n";Changes='StrictModeAdded'}
-        @{Case='a #! line, CRLF and a later declaration';Text="#!/usr/bin/env pwsh`r`n`$a=1`r`nSet-StrictMode -Version Latest`r`n";Expected="#!/usr/bin/env pwsh`r`n#requires -Version 7.7`r`nSet-StrictMode -Version Latest`r`n`$a=1`r`n";Changes='RequiresVersionAdded,StrictModeMoved'}
         @{Case='an older requirement and a later declaration';Text="#requires -Version 7.6`n`$a=1`nSet-StrictMode -Version Latest`n";Expected="#requires -Version 7.7`nSet-StrictMode -Version Latest`n`$a=1`n";Changes='RequiresVersionRaised,StrictModeMoved'}
     ) {
         $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest
@@ -421,6 +446,10 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='an older requirement followed by a semicolon';Text="#requires -Version 7.6;`nSet-StrictMode -Version Latest`n"}
         @{Case='strict mode turned off later';Text=$strict+"Set-StrictMode -Off`n"}
         @{Case='a source that does not parse';Text="`$a=1`nif ("}
+        @{Case='a #! line, whose first line cannot hold the requirement';Text="#!/usr/bin/env pwsh`n`$a=1`n"}
+        @{Case='a #! line alone, without a line break';Text='#!/usr/bin/env pwsh'}
+        @{Case='a #! line, CRLF and a later declaration';Text="#!/usr/bin/env pwsh`r`n`$a=1`r`nSet-StrictMode -Version Latest`r`n"}
+        @{Case='a newer requirement after a first line of code';Text="`$a=1`n#requires -Version 7.8`n"}
     ) {
         $result=ConvertTo-QuietStrictPowerShellSource -Text $Text -LatestVersion $latest
         $result.Text|Should -BeExactly $Text
@@ -525,7 +554,7 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
             param($random)
             $newline=Get-QuietRandomItem -Random $random -Items @("`n","`r`n")
             $lines=@(
-                if($random.Next(2)){'#!/usr/bin/env pwsh'}
+                if($random.Next(2)){'# a comment'}
                 Get-QuietRandomItem -Random $random -Items @('','#requires -Version 7.4','#Requires -version 6','#requires -Version 7.7')
                 Get-QuietShuffle -Random $random -Items (Get-QuietRandomSubset -Random $random -Items $parts)
             )
@@ -704,6 +733,7 @@ Describe 'Invoke-QuietScriptSyncPowerShellStrictness' {
             'scripts/Latin.ps1: EncodingInvalid'
             'scripts/Off.ps1: StrictModeOverridden line 4'
             'scripts/Quoted.ps1: RequiresVersionOutdated 7.6 < 7.7'
+            'scripts/Quoted.ps1: RequiresLineMisplaced'
             'scripts/linked: LinkRejected'
         ) -join "`n")
         $result.State|Should -BeExactly 'Updated'

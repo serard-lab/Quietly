@@ -1,10 +1,10 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: RequiresBuild
 # Gallery packaging against the built checkout: a Core preview is prepared offline without touching the source
 # manifests, each package installs and runs outside the checkout, and publication sends only validated archives, in
 # dependency order, to PSGallery. Every remote command is a double: no credential or network request is used.
 # Gallery.Tests.ps1 and GalleryRelease.Tests.ps1 cover the library rules; this file covers the entry points.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'Common'

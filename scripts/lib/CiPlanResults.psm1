@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Assert-QuietCiPlanResults {
     <#
     .SYNOPSIS
@@ -47,5 +48,4 @@ function Assert-QuietCiPlanResults {
     if($issues.Count){throw ($issues -join "`n")}
     [pscustomobject]@{SchemaVersion=2;Ready=!$isDraft;QualificationMode=$(if($isDraft){'draft'}else{'selected'});Jobs=$Needs}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Assert-QuietCiPlanResults

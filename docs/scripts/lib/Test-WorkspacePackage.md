@@ -137,7 +137,7 @@ Example:
 
   The `WorkspacePackageVerification` mutation target holds the command to `Break = 100`. A campaign
   run on Windows cannot judge the two `-bor` → `-band` mutants of the staging directory's owner-only
-  Unix mode ([line 132](../../../scripts/lib/Test-WorkspacePackage.psm1#L132)): Windows takes the
+  Unix mode ([line 132](../../../scripts/lib/Test-WorkspacePackage.psm1#L133)): Windows takes the
   other branch, and a Unix mode throws there whatever its value. The tests assert mode `0700` on Unix
   only, so only a campaign run on Linux judges them. Fixes made while writing them:
   - The file hash pattern `^[A-F0-9]{64}$` accepted a trailing newline; it is now anchored with

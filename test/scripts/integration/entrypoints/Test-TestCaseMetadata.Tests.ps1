@@ -1,8 +1,8 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs the real entry point in a child pwsh, on this checkout and on a fixture catalogue whose module throws when
 # loaded: the check reads the classifications statically, propagates every catalogue failure, under WhatIf too,
 # and never rewrites or executes what it checks.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'TestCaseMetadata'

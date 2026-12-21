@@ -1,5 +1,5 @@
-# Objective: Prove native qualification works before any product engine or module is built.
 #requires -Version 7.7
+# Objective: Prove native qualification works before any product engine or module is built.
 <#
 .SYNOPSIS
 Runs mandatory C validation in a source-only stage with forbidden AI commands trapped.

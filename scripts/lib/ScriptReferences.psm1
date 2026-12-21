@@ -1,5 +1,6 @@
-#Objective: Finds the script files that a script or a test names, so a change selects the tests and mutation targets it reaches.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Finds the script files that a script or a test names, so a change selects the tests and mutation targets it reaches.
 
 function Get-QuietScriptTreeFiles {
     <#
@@ -51,5 +52,4 @@ function Get-QuietScriptReferences {
     $found
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietScriptTreeFiles, Get-QuietScriptReferences

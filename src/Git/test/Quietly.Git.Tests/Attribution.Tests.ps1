@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietGitAttributionCases {
     <#
     .SYNOPSIS
@@ -57,4 +58,3 @@ function Get-QuietGitAttributionCases {
     }.GetNewClosure()
     return $cases
 }
-Set-StrictMode -Version Latest

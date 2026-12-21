@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Shared local report locations; explicit run paths remain authoritative.
 function Get-QuietReportRoot {
     <#
@@ -19,5 +20,4 @@ function Get-QuietReportRoot {
     return [IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2',$hash,$Category)
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-QuietReportRoot'

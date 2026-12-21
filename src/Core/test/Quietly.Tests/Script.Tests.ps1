@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietScriptTests {
     <#
     .SYNOPSIS
@@ -345,4 +346,3 @@ try {
     }
     [pscustomobject]@{ Project='Quietly'; Passed=$passed; Failed=$failed; Cases=$results.ToArray(); Mutations=$mutations.ToArray(); Limits='Focused PowerShell script-generation qualification; no C# or native behavior changes and no release matrix.' }
 }
-Set-StrictMode -Version Latest

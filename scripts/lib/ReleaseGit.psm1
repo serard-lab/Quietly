@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietReleaseGitOperation {
     <#
     .SYNOPSIS
@@ -63,5 +64,4 @@ function Add-QuietReleaseCommitPaths {
     $null = & $GitCommand (@('add', '--') + $allowed)
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietReleaseGitOperation', 'Add-QuietReleaseCommitPaths'

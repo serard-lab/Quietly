@@ -16,7 +16,7 @@ $cases['an escaped comma in Vagrant data is correctly un-escaped'] = {
 }
 ```
 
-The case and oracle live in [VagrantLine.Tests.ps1](../src/Vagrant/test/Quietly.Vagrant.Tests/VagrantLine.Tests.ps1#L151). The runner collects the cases from this helper. For a new companion, write the expected value from the documented format or use an independent observation of the native effect. For a mutating handler, assert the resulting state in a disposable fixture independently of the returned object.
+The case and oracle live in [VagrantLine.Tests.ps1](../src/Vagrant/test/Quietly.Vagrant.Tests/VagrantLine.Tests.ps1#L152). The runner collects the cases from this helper. For a new companion, write the expected value from the documented format or use an independent observation of the native effect. For a mutating handler, assert the resulting state in a disposable fixture independently of the returned object.
 
 ## Register the case and declare its dependencies
 

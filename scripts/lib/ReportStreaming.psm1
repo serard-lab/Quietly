@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function New-QuietReportStream {
     <#
     .SYNOPSIS
@@ -65,5 +66,4 @@ function Format-QuietReportMarks {
     $Line
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks'

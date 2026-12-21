@@ -45,8 +45,8 @@ PowerShell and .NET only. `Read-QuietMutationCacheListing` reads one file. Nothi
 
 ## Critical review and verdict
 
-- `scripts/lib/MutationCaches.psm1:13` accepts any text as a target. A target whose name ends with `-<digits>` is read back correctly only because the run and the attempt are the last two numbers of the key.
-- `scripts/lib/MutationCaches.psm1:44` keeps dates as text and parses them with the invariant culture, so the host culture and time zone cannot change a creation time.
+- `scripts/lib/MutationCaches.psm1:14` accepts any text as a target. A target whose name ends with `-<digits>` is read back correctly only because the run and the attempt are the last two numbers of the key.
+- `scripts/lib/MutationCaches.psm1:45` keeps dates as text and parses them with the invariant culture, so the host culture and time zone cannot change a creation time.
 - The prefix `serard-lab-quietcli-script-mutation-` is written here and in `tooling-ci.yml`. A change of the workflow key needs the same change here; `ToolingCi.Tests.ps1` pins the workflow side.
 - Size equality is a heuristic: see the [entry point review](../Measure-MutationCaches.md).
 

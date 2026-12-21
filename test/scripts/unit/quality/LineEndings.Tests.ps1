@@ -1,9 +1,9 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: AllScripts
 # Repository text is UTF-8 with LF. .gitattributes normalizes what Git detects as text, but a file holding a lone
 # carriage return is not detected as text and keeps it, so this reads every tracked file of the working tree. A file
 # with a NUL byte, or that is not valid UTF-8, is binary and is not read as text.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:root=Get-QuietTestWorkspaceRoot

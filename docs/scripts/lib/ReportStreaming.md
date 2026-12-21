@@ -25,7 +25,7 @@ Reads at most 64 KiB per poll with incremental strict UTF-8 decoding; keeps a bo
 
 ## Critical review and verdict
 
-Source: [ReportStreaming.psm1:22](../../../scripts/lib/ReportStreaming.psm1#L22). The bounded tail can omit earlier lines between polls; complete evidence stays in the run's existing log. Activity bytes/lines are not test counts. This helper never enables product event collection or raw business-output capture.
+Source: [ReportStreaming.psm1:22](../../../scripts/lib/ReportStreaming.psm1#L23). The bounded tail can omit earlier lines between polls; complete evidence stays in the run's existing log. Activity bytes/lines are not test counts. This helper never enables product event collection or raw business-output capture.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 

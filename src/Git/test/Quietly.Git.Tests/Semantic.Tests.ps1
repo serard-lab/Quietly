@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 <#
 .SYNOPSIS
 Checks the semantic handlers and their regression cases in the companion module alone.
@@ -273,4 +274,3 @@ Builds independent awkward-path, patch, history, blob and repository scenarios.
     }.GetNewClosure()
     return $cases
 }
-Set-StrictMode -Version Latest

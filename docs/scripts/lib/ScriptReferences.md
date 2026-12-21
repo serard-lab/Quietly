@@ -32,9 +32,9 @@ None. It reads files and writes nothing.
 
 ## Critical findings review
 
-- `scripts/lib/ScriptReferences.psm1:46`: the scan is textual. A dependency whose name is built at run time is not seen, and its change would not select the tests. Scripts therefore import each other by literal file name.
-- `scripts/lib/ScriptReferences.psm1:42`: the cache holds results only while no file changes. A caller shares it within one computation, never across.
-- `scripts/lib/ScriptReferences.psm1:17`: links are skipped, so a linked directory under the tests is never walked.
+- `scripts/lib/ScriptReferences.psm1:47`: the scan is textual. A dependency whose name is built at run time is not seen, and its change would not select the tests. Scripts therefore import each other by literal file name.
+- `scripts/lib/ScriptReferences.psm1:43`: the cache holds results only while no file changes. A caller shares it within one computation, never across.
+- `scripts/lib/ScriptReferences.psm1:18`: links are skipped, so a linked directory under the tests is never walked.
 - Test-coverage gap: none known. `test/scripts/unit/lib/ScriptReferences.Tests.ps1` covers nested and linked directories, the quoted forms and `Import-QuietTestLibrary`, a name under `lib/` and at the root, and the shared cache, an empty result included.
 
 ## Verdict

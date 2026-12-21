@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietCiCompanionOrder {
     <# .SYNOPSIS
     Topologically orders product dependencies and rejects cycles or unknown references.
@@ -402,5 +403,4 @@ function Get-QuietCompanions {
     $eligible | Where-Object Name -In $Name | ForEach-Object {$_.Name}
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietCiCompanionCataloguePath,Read-QuietCiCompanions,Resolve-QuietCiCompanions,Get-QuietCompanions,Get-QuietCiSuiteImagePlan,Invoke-QuietCiSuiteImage,Invoke-QuietCiSuiteImages,Assert-QuietCiCompanionImages

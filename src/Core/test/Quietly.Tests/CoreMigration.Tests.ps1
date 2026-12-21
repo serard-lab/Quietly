@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Measure-QuietCoreMigration {
     <#
     .SYNOPSIS
@@ -84,4 +85,3 @@ function Measure-QuietCoreMigration {
         }finally{Unregister-QuietHandler $id;foreach($key in @([Quietly.Cmdlets.HandlerRegistry]::ProbeCache.Keys)){if($key -cnotin $existingKeys){[Quietly.Cmdlets.HandlerRegistry]::ProbeCache.Remove($key)}}}
     } ([IO.Path]::Combine($PSScriptRoot,'CoreMigration.Baseline.ps1')) $Dotnet
 }
-Set-StrictMode -Version Latest

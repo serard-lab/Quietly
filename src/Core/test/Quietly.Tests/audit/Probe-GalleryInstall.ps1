@@ -1,5 +1,5 @@
-# Objective: Install the Core nupkg in an isolated path and execute its embedded engine.
 #requires -Version 7.7
+# Objective: Install the Core nupkg in an isolated path and execute its embedded engine.
 <#
 .SYNOPSIS
 Checks the installed public Core nupkg layout and native execution in an isolated profile-free child.

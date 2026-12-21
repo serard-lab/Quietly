@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietGitGrepMode {
     <#
     .SYNOPSIS
@@ -145,4 +146,3 @@ function Invoke-QuietGitRawDiff {
     $r.Data.ExitCode=$r.Execution.Native.ExitCode
     return $r.Data
 }
-Set-StrictMode -Version Latest

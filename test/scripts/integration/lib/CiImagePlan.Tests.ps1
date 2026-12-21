@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # The reviewed recipes and locks of this checkout plan one native CI image per Linux RID, and the plan's cache
 # identity follows every recipe change. Mutations apply to a copy of the inputs under TestDrive.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name CiImages

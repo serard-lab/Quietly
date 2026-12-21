@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietVagrantParserMutation {
     <#
     .SYNOPSIS
@@ -80,4 +81,3 @@ function Invoke-QuietVagrantParserMutation {
     }
     [pscustomobject]@{ Passed = $passed; Failed = $failed; Cases = $results.ToArray() }
 }
-Set-StrictMode -Version Latest

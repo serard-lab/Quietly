@@ -1,6 +1,6 @@
-#Objective: Track owned temporary workstations and release only their inactive resources.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Track owned temporary workstations and release only their inactive resources.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 

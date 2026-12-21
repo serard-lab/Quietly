@@ -1,5 +1,6 @@
-#Objective: Pure planning, Pester configuration, report and status functions for the scripts test runner.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Pure planning, Pester configuration, report and status functions for the scripts test runner.
 
 function Get-QuietScriptsTestPlan {
     <#
@@ -511,5 +512,4 @@ function Test-QuietScriptsTestsApplicable {
     return $false
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietScriptsCoverageExclusions,ConvertTo-QuietScriptsCoverageCommands,ConvertTo-QuietScriptsXmlText,Protect-QuietScriptsTestResult,Get-QuietScriptsTestPlan,Resolve-QuietScriptsTestPath,Get-QuietScriptsCoverageTargets,New-QuietScriptsPesterConfiguration,ConvertTo-QuietScriptsTestReport,New-QuietScriptsTestStatus,Update-QuietScriptsTestStatus,Get-QuietScriptsTestExitCode,Test-QuietScriptsTestsApplicable

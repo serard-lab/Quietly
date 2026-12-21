@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Resolve-QuietGitParserTarget {
     <#
     .SYNOPSIS
@@ -32,4 +33,3 @@ function Import-QuietGitParser {
     if($actual -cne ('.NETCoreApp,Version=v'+$framework.Substring(3))){throw 'GitParserTargetMismatch'}
     [AppDomain]::CurrentDomain.SetData('QuietCli2.Git.ParserIdentity',$hash)
 }
-Set-StrictMode -Version Latest

@@ -1,7 +1,7 @@
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptShowColdStartMatrixReport {
-#requires -Version 7.7
 <#
 .SYNOPSIS
 Renders every cold-start A/B report found on disk (Windows and every Linux container run) as one table, without

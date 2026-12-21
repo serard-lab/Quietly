@@ -28,7 +28,7 @@ Invoke-QuietScriptSyncPowerShellStrictness -WorkspaceRoot . -Apply -WhatIf      
 | `Get-QuietPowerShellSourceStrictness` | the violations of one source text, in a fixed order; `EntryPoint` adds the error preference rule | none: every input gives a list |
 | `Get-QuietPowerShellStrictness` | one `{Path, Violations}` per `.ps1` and `.psm1` file, in ordinal path order | `PowerShellStrictnessRootMissing: <root>` |
 | `Test-QuietPowerShellStrictness` | `{Check, Files, LatestVersion, State}`, `Success` or `NotApplicable` | the above, and `PowerShellStrictnessInvalid: <path>: <violation>; ...` |
-| `ConvertTo-QuietStrictPowerShellSource` | `{Text, Changes}`: the rewritten text and `RequiresVersionAdded\|RequiresVersionRaised`, then `StrictModeAdded\|StrictModeMoved`, then `ErrorActionAdded`, then `MemberForEachReplaced` | none: a text that does not parse comes back unchanged |
+| `ConvertTo-QuietStrictPowerShellSource` | `{Text, Changes}`: the rewritten text and `RequiresVersionAdded\|RequiresVersionRaised`, then `RequiresLineRewritten`, then `StrictModeAdded\|StrictModeMoved`, then `ErrorActionAdded`, then `MemberForEachReplaced` | none: a text that does not parse, or that starts with `#!`, comes back unchanged |
 | `Invoke-QuietScriptSyncPowerShellStrictness` | `{Check, Files, Updated, Pending, Excluded, Remaining, State}`, `State` being `Updated`, `Preview` or `UpToDate` | the lock errors, `PowerShellStrictnessExcludeUnknown: <path>; ...`, and `PowerShellStrictnessNonCompliant: <path>; ...` without `Apply` |
 
 Violations of one file:
@@ -39,8 +39,9 @@ Violations of one file:
 | `RequiresVersionMissing` | no `#requires -Version` |
 | `RequiresVersionOutdated <declared> < <Major.Minor>` | the declared version is older than the latest minor version |
 | `RequiresVersionAhead <declared> > <latest>` | the declared version is newer than the locked stable version |
+| `RequiresLineMisplaced` | a requirement exists, but the first line is not exactly `#requires -Version <Major.Minor[.Patch]>` alone |
 | `StrictModeMissing` | no top-level statement is exactly `Set-StrictMode -Version Latest` |
-| `StrictModeLate` | a top-level statement other than a function definition comes before it |
+| `StrictModeLate` | it is not the first statement starting at line 2, column 1; or, in a source with a `param` block, a `using` statement or a named block, not the first statement after them |
 | `StrictModeOverridden line <n>` | any other `Set-StrictMode` command, at any depth, module-qualified or not |
 | `ErrorActionNotStopped` | an entry point, a `.ps1` file other than a `*.Tests.ps1` one, declares a `param` block but no top-level statement assigns `'Stop'` to `$ErrorActionPreference` |
 | `MemberForEach line <n>` | a `ForEach-Object`, `%` or `foreach` command, at any depth, binds `MemberName`: under `-WhatIf`, `ForEach-Object Name` outputs nothing |
@@ -63,14 +64,26 @@ keeping its byte order mark and its line breaks.
 
 ## Critical review and tests
 
-- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:183`).
+- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:246`).
   That keeps the check free of processes, but a new ignored directory holding PowerShell files
   shows up as violations until it is added here. It fails closed: it never hides a tracked file.
-- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:115`).
+- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:119`).
   `-Version:Latest` or another case is reported, as the repository rules ask for one spelling.
-- A `#requires` anywhere in the file counts, as PowerShell applies it wherever it appears. The rewrite
-  raises it in place; a number in quotes or followed by `;`, which the parser also takes, is left to a
-  hand edit and stays in `Remaining`.
+- The header is read from the parser, not from text lines: the first token must be the `#requires` comment,
+  alone on line 1 (`scripts/lib/PowerShellStrictness.psm1:186`), and the first statement of the AST must start
+  at line 2, column 1. Before this rule, a declaration placed after every function, at the end of a module,
+  passed: the check set function definitions aside. Applying the rule moved it in 233 sources.
+- PowerShell takes a `#requires` anywhere in the file, so a misplaced one is a separate violation from a missing
+  one. The rewrite moves a requirement that holds only the version to line 1. One among other requirements on its
+  line is raised in place but not moved, and a number in quotes or followed by `;`, which the parser also takes,
+  is not touched: both stay in `Remaining` for a hand edit.
+- A source with a `param` block, a `using` statement or a named block cannot declare strict mode on line 2:
+  PowerShell refuses a statement before them. Its help and attributes stay between the two.
+- A `.ps1` file without a `param` block whose script help sat on line 2 now has it on line 3, behind the
+  declaration, where `Get-Help` no longer reads it. Applying the rule did this to two Pester files only
+  (`src/Core/test/Quietly.Tests/audit/Package.Tests.ps1`, `src/Git/test/Quietly.Git.Tests/Semantic.Tests.ps1`),
+  whose block describes the file and is never asked for through `Get-Help`.
+- A source that starts with `#!` cannot comply and is never rewritten; none exists in the repository.
 - Statements of the `clean` block are not read: one there could not come first anyway.
 - A `.ps1` file without a `param` block is taken for a part that another source dot-sources, such as a
   module's `src/*.ps1`: an error preference there would leak into the caller, so the rule skips it. An
@@ -84,18 +97,21 @@ keeping its byte order mark and its line breaks.
 - `PowerShellStrictness.Tests.ps1` covers every code with exact messages, every skipped directory and
   its case variant, a linked directory (a junction on Windows), the `MaxBytes` boundary, invalid UTF-8,
   a byte order mark, the applicability rules, the bootstrap exception, a 200-case property on header
-  placement and a 300-case fuzz over hostile text that only documented codes come out. The rewrite has a
-  case table (empty text, CRLF, `#!` lines, `param` and `using`, indentation, moved and kept declarations,
-  every requirement form, the error preference after or with the declaration, every member form) and two
-  200-case properties: a rewritten source, entry point or not, passes the check, keeps its line breaks and does
-  not change on a second pass. The fuzz runs in both modes. The sync tests cover `Apply`, `-WhatIf`, the preview error,
+  placement (a header after any body is misplaced) and a 300-case fuzz over hostile text that only documented
+  codes come out. The rewrite has a case table (empty text, CRLF, `param` and `using`, indentation, moved and kept
+  declarations, a declaration at the end of a module or behind a blank or comment line, every requirement form,
+  a requirement moved up from a later line, the error preference after or with the declaration, every member form),
+  the `#!` sources it leaves alone, and two 200-case properties, whose generator also puts a comment above the
+  requirement: a rewritten source, entry point or not, passes the check, keeps its line breaks and does not change
+  on a second pass. The fuzz runs in both modes. The sync tests cover `Apply`, `-WhatIf`, the preview error,
   exclusions, a byte order mark alone or before CRLF text, an empty file and every source it never rewrites.
   The integration tests run both entry points in a child process and prove what they write.
 
 ## Verdict
 
-Sound and fully covered. The check is read-only; the rewrite is previewable and never touches a source it
-cannot parse.
+Sound. The check is read-only; the rewrite is previewable and never touches a source it cannot parse. The
+two-line header rule and the four-pass rewrite are covered by the unit and integration tests above, but have
+not been through a PSMutant campaign yet.
 
 <!-- script-contract:begin -->
 ## Execution contract

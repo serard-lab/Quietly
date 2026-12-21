@@ -1,6 +1,6 @@
 #requires -Version 7.7
-
 Set-StrictMode -Version Latest
+
 Describe 'Get-QuietCompanions' {
     BeforeAll {
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop

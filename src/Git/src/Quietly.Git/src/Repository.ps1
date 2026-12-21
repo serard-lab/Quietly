@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Read-QuietGitReferences {
     <#
 .SYNOPSIS
@@ -123,4 +124,3 @@ Distinguishes list and mutation using the bound first subcommand.
     $after=Read-QuietGitWorktrees $Runtime $Prefix -Role Observation
     return @{Command='worktree';Subcommand=$sub;ExitCode=$native.Execution.Native.ExitCode;Before=$before.Data.Worktrees;After=$after.Data.Worktrees;Observation='Independent non-atomic local worktree observations.'}
 }
-Set-StrictMode -Version Latest

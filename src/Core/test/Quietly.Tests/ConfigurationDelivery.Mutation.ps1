@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietConfigurationDeliveryEngine {
     <#
     .SYNOPSIS
@@ -222,4 +223,3 @@ function Invoke-QuietConfigurationDeliveryEngine {
     }
     return [pscustomobject]@{Passed=$passed;Failed=$failed;Baseline=$baseline.Report;CatalogueCount=$catalogueCount;FullCatalogue=([bool]$Mutation -and !$MutationName.Count);Mutations=$outcomes.ToArray()}
 }
-Set-StrictMode -Version Latest

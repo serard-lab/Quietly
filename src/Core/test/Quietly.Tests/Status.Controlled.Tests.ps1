@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietControlledStatusIntegration {
     <#
     .SYNOPSIS
@@ -34,4 +35,3 @@ function Invoke-QuietControlledStatusIntegration {
     if($result.Data.RuntimeIdentifier -cne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -or $result.Data.PowerShellVersion -cne $PSVersionTable.PSVersion.ToString()){throw 'ControlledStatusHostMismatch'}
     return $result.Data
 }
-Set-StrictMode -Version Latest

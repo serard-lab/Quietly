@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Read-QuietGitWorkingState {
     <#
     .SYNOPSIS
@@ -178,4 +179,3 @@ function Invoke-QuietGitCreate {
     }
     return @{Command=$Request.Name;GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;Destination=$destination;Repository=$identity;DestinationObserved=($null -ne $identity -and $identity.Available);Scope='Requested native creation only; implicit clone destinations and recursive submodule state are not inferred.'}
 }
-Set-StrictMode -Version Latest

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietDiagnosisValue {
     <# .SYNOPSIS
     Reads optional diagnostic data without treating malformed input as established evidence.
@@ -138,5 +139,4 @@ function Copy-QuietRuntimeProbeInputs {
     }
     [pscustomobject]@{Destination=$Destination;Files=$files.Count}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietRuntimeDiagnosis,Copy-QuietRuntimeProbeInputs

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietGitHistory {
     <#
 .SYNOPSIS
@@ -111,4 +112,3 @@ Removes only an explicitly supplied business artifact owned by this module sessi
     if(@(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0){Remove-Item -LiteralPath $directory -ErrorAction Stop}
     $script:GitArtifacts.Remove($path)
 }
-Set-StrictMode -Version Latest

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietGitIndexOperationCases {
     <#
     .SYNOPSIS
@@ -72,4 +73,3 @@ function Get-QuietGitIndexOperationCases {
     }.GetNewClosure()
     return $cases
 }
-Set-StrictMode -Version Latest

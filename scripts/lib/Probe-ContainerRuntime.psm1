@@ -1,8 +1,8 @@
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'BinaryHeaders.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptProbeContainerRuntime {
-#requires -Version 7.7
 <#
 .SYNOPSIS
 Collects Linux host identity and explicitly loads verified SQLite assets inside an owned diagnostic container.

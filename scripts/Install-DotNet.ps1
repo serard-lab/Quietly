@@ -1,4 +1,4 @@
-#Requires -Version 7.7
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Installs the SDK with its runtimes, optionally pulls images and updates SDK pins.

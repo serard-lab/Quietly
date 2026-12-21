@@ -26,7 +26,7 @@ function Get-QuietReportPath {
 }
 ```
 
-- Every `.ps1` and `.psm1` requires the latest stable PowerShell, the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, with `#requires -Version`, and its first statement after the function definitions and the `param` block is exactly `Set-StrictMode -Version Latest`. No other `Set-StrictMode` command. The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
+- Every `.ps1` and `.psm1` opens with the two lines above: `#requires -Version` of the latest stable PowerShell, the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, then `Set-StrictMode -Version Latest`. PowerShell wants a `param` block, `using` statements and named blocks before any statement, so a source that has one keeps help and attributes after line 1 and declares strict mode as its first statement after them. No other `Set-StrictMode` command. The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
 - Comment-based help in English: a synopsis that states the purpose, and one entry per parameter. No objective header.
 - `[CmdletBinding()]` and typed, validated parameters. An entry point, a `.ps1` with a `param` block, sets `$ErrorActionPreference='Stop'`; a dot-sourced part never does.
 

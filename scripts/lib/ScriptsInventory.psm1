@@ -1,6 +1,6 @@
-#Objective: Inventories scripts/lib exports against the script tests that reference them and enforces a shrink-only list of untested exports.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Inventories scripts/lib exports against the script tests that reference them and enforces a shrink-only list of untested exports.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'AstSearch.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-QuietScriptsLibraryExports {

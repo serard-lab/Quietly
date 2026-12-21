@@ -33,7 +33,7 @@ Requires the checksum-verified YamlDotNet assembly, prepared on demand through R
 
 ## Critical review
 
-- `scripts/lib/WorkflowDocumentation.psm1:93` derives job IDs and `needs` edges from parsed YAML. Basename and diagram ID collisions and missing dependencies fail explicitly.
+- `scripts/lib/WorkflowDocumentation.psm1:94` derives job IDs and `needs` edges from parsed YAML. Basename and diagram ID collisions and missing dependencies fail explicitly.
 - Workflow conditions and dynamic runners render as literal inline code. Encoding `$` prevents Markdown math parsing, while encoding `|` keeps logical OR within its table cell.
 - Generated edges describe declared needs, not unconditional runtime execution: job conditions may skip nodes. Matrix expansion, expressions and scripts require their own semantic review and actual GitHub qualification.
 - `test/scripts/integration/entrypoints/Sync-GitHubWorkflowsReadme.Tests.ps1` verifies a literal build-to-verify edge and rejects graph drift. Source receipts bind the reviewed prose to the YAML bytes; a hash is not proof of prose accuracy.

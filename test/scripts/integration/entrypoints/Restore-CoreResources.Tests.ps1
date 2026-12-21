@@ -1,9 +1,9 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Restore-CoreResources.ps1 in a fresh pwsh, offline: the package is already in the workspace's NuGet cache, so no
 # source is contacted. It previews without writing, refuses an unknown package before any effect, restores only the
 # selected package (its id case-insensitively) and verifies the bytes against the lock. Ensure-QuietResource then
 # reuses a verified resource and repairs a damaged one from that cache, after a preview that writes nothing.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'WorkspaceJson'

@@ -1,5 +1,6 @@
-function Invoke-QuietScriptWatchTests {
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+function Invoke-QuietScriptWatchTests {
 <#
 .SYNOPSIS
 Read-only resizing monitor; closes automatically after a saved terminal result.
@@ -175,5 +176,4 @@ function Write-QuietWatchFrame {
     $Console::SetCursorPosition(0,0)
     for($row=0;$row -lt $Height;$row++){$Console::WriteLine($(if($row -lt $Lines.Count){$Lines[$row]}else{' '*$Width}))}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptWatchTests'

@@ -1,6 +1,6 @@
-#Objective: A real Git repository that already satisfies the commit checks of Commit-Workspace.ps1, and a child run of that entry point.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: A real Git repository that already satisfies the commit checks of Commit-Workspace.ps1, and a child run of that entry point.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function New-QuietCommitWorkspaceTemplate {

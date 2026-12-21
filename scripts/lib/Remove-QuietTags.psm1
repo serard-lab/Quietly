@@ -1,9 +1,9 @@
-
+#requires -Version 7.7
 Set-StrictMode -Version Latest
+
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptRemoveQuietTags {
-#requires -Version 7.7
 <#
 .SYNOPSIS
 Removes all local and GitHub tags from one verified checkout, preserving a metadata receipt.

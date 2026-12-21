@@ -15,11 +15,13 @@ pwsh -NoProfile -File scripts/Sync-PowerShellStrictness.ps1 -Apply          # re
 Rewrites every `.ps1` and `.psm1` file that [Test-PowerShellStrictness.ps1](Test-PowerShellStrictness.md)
 rejects, using [PowerShellStrictness.psm1](lib/PowerShellStrictness.md):
 
-- a missing `#requires -Version` becomes the first line (after a `#!` line); an older one is raised to the
-  `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, or to 7.6 for
-  `scripts/Initialize-PowerShellHost.ps1`;
-- `Set-StrictMode -Version Latest` goes on its own line before the first top-level statement that is not a
-  function definition, with its indentation; a canonical declaration that came later, alone on its line, is removed;
+- a missing `#requires -Version` becomes the first line; a requirement that holds only the version, alone on its
+  line, becomes exactly `#requires -Version <version>` on the first line, moved there from any other line; an
+  older one is raised to the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, or to 7.6
+  for `scripts/Initialize-PowerShellHost.ps1`. A source that starts with `#!` is left as it is;
+- `Set-StrictMode -Version Latest` goes on the second line, or, in a source with a `param` block, a `using`
+  statement or a named block, on its own line before the first statement, with its indentation; a canonical
+  declaration elsewhere, alone on its line, is removed;
 - in an entry point that does not stop on errors, `$ErrorActionPreference='Stop'` follows that declaration;
 - `ForEach-Object Name`, through any alias or `-MemberName`, becomes `ForEach-Object {$_.Name}`. A public method
   of `System.Object` (`ToString`, `GetType`, `GetHashCode`, `Equals`) becomes a call, `{$_.ToString()}`, since
@@ -45,8 +47,12 @@ a requirement newer than the lock, an older one whose number is quoted or follow
   throws. So does stopping on errors: a non-terminating error of the script's own statements then ends it. The rewrite is syntactic; only the test suites of the touched code prove the result.
 - A rewritten file loses its hash-bound read-only exception in `build/script-shouldprocess.json` until the
   exception is reviewed again.
-- Every edit falls on a statement boundary or inside the `#requires` comment, so a source that parsed still
-  parses; the unit tests check that a rewritten source passes the check and that a second pass changes nothing.
+- Every edit falls on a line or statement boundary or inside the `#requires` comment, so a source that parsed
+  still parses; the unit tests check that a rewritten source passes the check and that a second pass changes nothing.
+- Moving the declaration shifts the lines of a source, so the `#L` and `path:line` references of the docs to it
+  must move with them.
+- A requirement among other ones on its line (`#requires -PSEdition Core -Version 7.7`) is raised in place but
+  not moved: split it by hand, and it stays in `Remaining` until then.
 
 ## Verdict
 

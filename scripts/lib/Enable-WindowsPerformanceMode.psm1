@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function Assert-QuietWindowsPerformanceModeHost {
     if (-not $IsWindows) {
@@ -31,5 +32,4 @@ function Invoke-QuietScriptEnableWindowsPerformanceMode {
     'Windows High performance power plan is active.'
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptEnableWindowsPerformanceMode'

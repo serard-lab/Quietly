@@ -1,9 +1,9 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # The release facade end to end against an owned repository, a private bare remote and a scripted GitHub double:
 # real release commits, a real merge commit with two parents, annotated tags peeled on it, and real runspace stops.
 # The unit tests cover every decision with doubles; this file proves the same flow against Git itself. Each case runs
 # on its own repository.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:library=(Import-QuietTestLibrary -Name 'ReleaseFlow').Path

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietGitObjectQuery {
     <#
     .SYNOPSIS
@@ -191,4 +192,3 @@ function Invoke-QuietGitVersion {
     if($r.Outcome -eq 'Success' -and !$r.Data.Version){throw 'MissingGitVersion'}
     return $r.Data
 }
-Set-StrictMode -Version Latest

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function ConvertFrom-QuietGitBytesBaseline {
     <#
 .SYNOPSIS
@@ -532,4 +533,3 @@ function Get-GitArgumentTokenBaseline {
         PolicyScope                 ='Curated token binding; not exhaustive argument or value validation'
     }
 }
-Set-StrictMode -Version Latest

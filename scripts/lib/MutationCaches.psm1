@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function ConvertFrom-QuietMutationCacheKey {
     <#
@@ -120,5 +121,4 @@ function Measure-QuietMutationCaches {
     }
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function ConvertFrom-QuietMutationCacheKey,ConvertFrom-QuietMutationCacheListing,Read-QuietMutationCacheListing,Measure-QuietMutationCaches

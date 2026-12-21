@@ -72,9 +72,9 @@ None.
 
 ## Critical findings review
 
-- `scripts/lib/ScriptMutationReport.psm1:56`: a score below 100 % with no survivor still fails. PSMutant cannot produce that today, since a timed-out mutant counts as killed. If a future version scores another status, the gate fails rather than passes.
-- `scripts/lib/ScriptMutationReport.psm1:50`: the per-file row is matched on the exact path. A report produced on a case-insensitive file system with another casing fails as `unselected file`, which is the safe side.
-- `scripts/lib/ScriptMutationReport.psm1:239`: `Missing` is suppressed when another issue names the module, so one bad batch does not report each of its modules twice.
+- `scripts/lib/ScriptMutationReport.psm1:57`: a score below 100 % with no survivor still fails. PSMutant cannot produce that today, since a timed-out mutant counts as killed. If a future version scores another status, the gate fails rather than passes.
+- `scripts/lib/ScriptMutationReport.psm1:51`: the per-file row is matched on the exact path. A report produced on a case-insensitive file system with another casing fails as `unselected file`, which is the safe side.
+- `scripts/lib/ScriptMutationReport.psm1:240`: `Missing` is suppressed when another issue names the module, so one bad batch does not report each of its modules twice.
 - Test-coverage gap: none known. `test/scripts/unit/lib/ScriptMutationReport.Tests.ps1` covers every reason alone and together, the rounded score that hides a survivor, the module without mutants, the Markdown escapes and missing counts in any culture, and every issue of the shard check.
 
 ## Verdict

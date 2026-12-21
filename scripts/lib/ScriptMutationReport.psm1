@@ -1,5 +1,6 @@
-#Objective: Judges PSMutant reports against the 100 % gate, renders them as Markdown and checks that CI batches cover every selected module.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Judges PSMutant reports against the 100 % gate, renders them as Markdown and checks that CI batches cover every selected module.
 
 function Format-QuietScriptsMutationScore {
     <#
@@ -246,5 +247,4 @@ function Assert-QuietScriptMutationShards {
     [pscustomobject][ordered]@{SchemaVersion=1;Passed=$true;Targets=@($rows)}
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Format-QuietScriptsMutationScore, Get-QuietScriptsMutationOutcome, Get-QuietScriptsMutationJournalOutcome, ConvertTo-QuietScriptsMutationMarkdown, Assert-QuietScriptMutationShards

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietModulePackageIdentity {
     <#
     .SYNOPSIS
@@ -49,5 +50,4 @@ function Get-QuietModulePackageIdentity {
     }
     [pscustomobject]@{Name=$name;Version=$version;GUID=$guid;ModulePath=$modulePath;ManifestPath=$(if($hasManifest){$manifestPath}else{$null});HasManifest=[bool]$hasManifest;Publishable=$publishable;Dependencies=$dependencies}
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietModulePackageIdentity

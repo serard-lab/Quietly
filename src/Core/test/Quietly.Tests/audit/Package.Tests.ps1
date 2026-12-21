@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 <#
 .SYNOPSIS
 Builds small packaging attacks and one positive control without external code.
@@ -66,4 +67,3 @@ function Invoke-AuditPackageChecks {
         [pscustomobject]@{Id=('SEC-01-'+$case.Name);Resolved=($safe -and $markers.Count -eq 0);Evidence=@{ExpectedReason=$case.Reason;Decision=$r.Data;Markers=$markers.Count}}
     }
 }
-Set-StrictMode -Version Latest

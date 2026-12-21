@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # New-CiModuleImage on a copied script whose image library, Core image entry point and native adapter are stubs. The
 # Core entry point consumes the ephemeral registry credential; the module overlay built after it must still receive it.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $source=Get-QuietTestScriptsRoot

@@ -1,5 +1,6 @@
-function Invoke-QuietScriptUnblockPowerShellHost {
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+function Invoke-QuietScriptUnblockPowerShellHost {
 <#
 .SYNOPSIS
 Removes the downloaded-from-Internet mark (Zone.Identifier) from every file of one extracted PowerShell directory.
@@ -82,5 +83,4 @@ function Clear-QuietDownloadMark {
     Remove-Item -LiteralPath $Path -Stream 'Zone.Identifier' -Confirm:$false -ErrorAction Stop # coverage: windows-only
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptUnblockPowerShellHost'

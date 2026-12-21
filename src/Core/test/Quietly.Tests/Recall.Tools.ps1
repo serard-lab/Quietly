@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Import-QuietRecallDevelopment {
     <#
     .SYNOPSIS
@@ -100,4 +101,3 @@ function Reduce-QuietRecall {
     }.GetNewClosure()
     return [Quietly.RecallDevelopment]::ReduceAsync($capture,$callback,$MaxAttempts,$MaxSeconds).GetAwaiter().GetResult()
 }
-Set-StrictMode -Version Latest

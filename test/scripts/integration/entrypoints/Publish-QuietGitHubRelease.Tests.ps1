@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs the real entry point in a child pwsh against the checkout's manifests. No run reaches GitHub: each one stops at
 # the preview or at the workflow-context guard, before any package is read or any request is sent.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name GalleryRelease

@@ -1,9 +1,9 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: RequiresBuild
 # The six embedded engine publications of the built checkout: one per release RID, each with a matching build receipt,
 # managed and native architectures that match the catalogue, and the runtime pinned by the engine project.
 # RuntimeTargets.Tests.ps1 covers the architecture rules on synthetic images.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'Common'

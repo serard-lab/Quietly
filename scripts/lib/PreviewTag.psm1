@@ -1,5 +1,6 @@
-#Objective: Creates a deterministic preview tag from a numeric module version and a UTC instant.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Creates a deterministic preview tag from a numeric module version and a UTC instant.
 function New-QuietPreviewTagName {
     <#
     .SYNOPSIS
@@ -17,5 +18,4 @@ function New-QuietPreviewTagName {
     $stamp = $Timestamp.ToUniversalTime().ToString("yyyyMMdd'T'HHmmssfffffff'Z'", [Globalization.CultureInfo]::InvariantCulture)
     return "v$Version-preview$stamp"
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function New-QuietPreviewTagName

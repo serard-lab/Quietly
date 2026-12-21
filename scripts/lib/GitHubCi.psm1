@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-GitHubCiLinuxMatrix {
     <#
     .SYNOPSIS
@@ -112,5 +113,4 @@ function Get-GitHubCiWindowsMatrix {
     [pscustomobject]@{Matrix=@{include=$rows.ToArray()};WindowsTargets=$rows.Count;ExpectedReports=($rows.Count+4);PreviewRequested=$IncludePreview}
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-GitHubCiLinuxMatrix','Get-GitHubCiExecutionMatrix','Assert-GitHubCiLinuxResults','Assert-GitHubCiImagePreparationContext','Get-GitHubCiWindowsMatrix'

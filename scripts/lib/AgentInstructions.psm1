@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function Get-QuietAgentInstructionLimits {
     <#
@@ -170,5 +171,4 @@ function Format-QuietAgentInstructionTable {
     }
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietAgentInstructionLimits,Get-QuietAgentInstructionFiles,Test-QuietAgentInstructionFiles,Format-QuietAgentInstructionTable

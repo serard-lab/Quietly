@@ -1,9 +1,9 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: RequiresBuild
 # The local tag modes of New-QuietPreviewTag.ps1 against a real repository, in a fresh pwsh that loads the built Core and
 # Git modules: a timestamp tag and a -Release tag are annotated, point at HEAD, are never created twice, and leave the
 # manifest unchanged. A dirty checkout or a nested root is refused. Unit tests cover the decisions with a Git double.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','CommitWorkspaceFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Assert-QuietControlledStatus {
     <#
     .SYNOPSIS
@@ -67,4 +68,3 @@ function Test-QuietControlledStatusAssertions {
     })
     [pscustomobject]@{Seed=73595;ValidCases=32;DamagedCases=448;Mutations=$outcomes}
 }
-Set-StrictMode -Version Latest

@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietGitMutation {
     <#
 .SYNOPSIS
@@ -94,4 +95,3 @@ Preserves stash subcommand and separator semantics without mistaking option valu
     }
     return Invoke-QuietGitObservedMutation $Runtime $Request $Prefix
 }
-Set-StrictMode -Version Latest

@@ -1,4 +1,4 @@
-#Requires -Version 7.7
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Verifies an SDK, backs up global.json and updates its SDK selection settings.

@@ -1,6 +1,6 @@
 #requires -Version 7.7
-#requires -PSEdition Core
 Set-StrictMode -Version Latest
+#requires -PSEdition Core
 $script:QuietRoot=$PSScriptRoot
 $script:QuietSession=[guid]::NewGuid().ToString('N')
 $script:QuietManagedAssembly=$null

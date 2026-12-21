@@ -1,6 +1,6 @@
-#Objective: Enforces the shrink-only list of scripts/lib exports that no script test references yet.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Enforces the shrink-only list of scripts/lib exports that no script test references yet.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsInventory.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop

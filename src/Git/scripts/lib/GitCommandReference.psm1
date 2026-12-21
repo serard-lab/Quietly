@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function Get-QuietGitCommandReference {
     <#
@@ -159,5 +160,4 @@ function Get-QuietGitCommandReference {
     return $lines -join "`n"
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Get-QuietGitCommandReference'

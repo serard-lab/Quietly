@@ -48,14 +48,14 @@ Invoke-QuietScriptFixWindowsDefender -WhatIf
 
 ## Review and verdict
 
-The [path selection](../../../scripts/lib/Fix-WindowsDefender.psm1#L13-L33) checks the
+The [path selection](../../../scripts/lib/Fix-WindowsDefender.psm1#L14-L34) checks the
 fixed repository, .NET, package-cache and VS Code Insiders paths, and the local report root
 `<temp>/QuietCli2`, literally and only submits the ones it finds. It skips profile-relative
 candidates when their environment variable is empty. The report root holds every local
 scripts-tests and mutation run directory ([ReportPaths](ReportPaths.md)). The temporary
 exclusion covers only a run's `tmp` directory; Defender then still scans the worker and shard
 logs beside it, rescanning a growing log at each open. A Defender performance recording of a
-scripts-tests run put about half of the scan time on those files. The [add operation](../../../scripts/lib/Fix-WindowsDefender.psm1#L35-L42)
+scripts-tests run put about half of the scan time on those files. The [add operation](../../../scripts/lib/Fix-WindowsDefender.psm1#L36-L43)
 submits these paths, the fixed development process names and the `vhdx` extension together
 through `Add-MpPreference`. It adds to the existing preferences. Exclusions reduce
 scanning coverage. A failed readback can follow a successful write.
@@ -80,7 +80,7 @@ launcher was killed with its whole process tree, leaving the preferences unchang
 
 The two timed waits take their timeout as a `TimeSpan` rather than a product of milliseconds. One
 mutant is declared equivalent: the initial state of the event that
-[`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L105-L108) creates, whose
+[`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L106-L109) creates, whose
 handle the next line replaces with the process handle, so nothing ever waits on that state. The guardian
 protocol sits in a `# coverage: windows-only` block: only a mutation campaign run on Windows judges it.
 

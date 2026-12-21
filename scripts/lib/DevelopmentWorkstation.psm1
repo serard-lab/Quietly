@@ -1,6 +1,6 @@
-#Objective: Detect, plan and provision an independently bootstrappable development workstation.
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+#Objective: Detect, plan and provision an independently bootstrappable development workstation.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-DevelopmentHost {
     <#

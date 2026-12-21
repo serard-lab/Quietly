@@ -1,4 +1,5 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietPinnedSdk {
     <#
     .SYNOPSIS
@@ -257,5 +258,4 @@ if($Update){Write-QuietReadinessTable $report;Write-QuietReadinessProposals $rep
 elseif(Test-QuietReadinessInteractive){Write-QuietReadinessTable $report}
 $report
 }
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function 'Invoke-QuietScriptTestSdkReadiness'

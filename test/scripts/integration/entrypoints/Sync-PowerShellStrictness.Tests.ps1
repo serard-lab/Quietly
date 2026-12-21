@@ -1,7 +1,7 @@
 #requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs the real entry point in a child pwsh on fixture workspaces: a preview fails with the coded error and writes
 # nothing, Apply rewrites, Apply under WhatIf writes nothing, and an excluded path is left as it is.
-Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Sync-PowerShellStrictness.ps1')
