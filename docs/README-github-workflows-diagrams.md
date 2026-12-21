@@ -667,9 +667,10 @@ Declared matrix · <code>{"runner"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;}<
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 3 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 4 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
-| 6 | Measure the line and branch coverage of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
-| 7 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>runner.os == 'Windows'</code> |
+| 6 | Compile Core on this host, whose sources the symbols must name | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>runner.os == 'Linux'</code> |
+| 7 | Measure the line and branch coverage of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
+| 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-companions-ci-yml-11-job-j11"></a>
 
