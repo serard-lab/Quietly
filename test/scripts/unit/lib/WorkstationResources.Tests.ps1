@@ -85,6 +85,7 @@ Describe 'Test-WorkstationOwnerActive' {
         @{ Case = 'another host'; Owner = @{ Host = 'another-host'; ProcessId = 1; ProcessStartedUtc = '2020-01-01T00:00:00Z' } }
         @{ Case = 'a missing process id'; Owner = @{ Host = [Environment]::MachineName; ProcessStartedUtc = '2020-01-01T00:00:00Z' } }
         @{ Case = 'a missing start time'; Owner = @{ Host = [Environment]::MachineName; ProcessId = $PID } }
+        @{ Case = 'an owner that is text, not an object'; Owner = 'worker' }
     ) {
         Test-WorkstationOwnerActive -Owner $Owner | Should -BeTrue
     }
@@ -121,6 +122,11 @@ Describe 'Test-WorkstationOwnerActive' {
     It 'reports a reused process id or an exited process as inactive' {
         Test-WorkstationOwnerActive -Owner @{ Host = [Environment]::MachineName; ProcessId = $PID; ProcessStartedUtc = $started.AddSeconds(-1).ToString('o') } | Should -Be $false
         Test-WorkstationOwnerActive -Owner @{ Host = [Environment]::MachineName; ProcessId = $missingProcessId; ProcessStartedUtc = $started.ToString('o') } | Should -Be $false
+    }
+
+    It 'reads an owner given as an object as it reads a dictionary' {
+        Test-WorkstationOwnerActive -Owner ([pscustomobject]@{ Host = [Environment]::MachineName; ProcessId = $PID; ProcessStartedUtc = $started.ToString('o') }) | Should -BeTrue
+        Test-WorkstationOwnerActive -Owner ([pscustomobject]@{ Host = [Environment]::MachineName; ProcessId = $missingProcessId; ProcessStartedUtc = $started.ToString('o') }) | Should -Be $false
     }
 }
 

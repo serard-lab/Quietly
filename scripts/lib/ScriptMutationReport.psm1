@@ -171,7 +171,7 @@ function ConvertTo-QuietScriptsMutationMarkdown {
     param([Parameter(Mandatory)]$Outcome,[Parameter(Mandatory)][string]$State)
     $cell={param($Text) ([string]$Text).Replace('|','\|').Replace("`r",' ').Replace("`n",' ')}
     # The outcome shapes differ and a journal survivor has no Function or Operator: strict mode refuses an absent member, so fields are read by name.
-    $field={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     $lines=[Collections.Generic.List[string]]::new()
     $lines.Add('# Script mutation (PSMutant)')
     $lines.Add('')

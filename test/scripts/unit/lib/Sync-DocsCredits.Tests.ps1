@@ -4,7 +4,9 @@ BeforeAll {
     foreach ($helper in @('TestWorkspace', 'Generators', 'Property')) {
         Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', "$helper.psm1")) -DisableNameChecking -ErrorAction Stop
     }
-    $null = Import-QuietTestLibrary -Name Sync-DocsCredits
+    # The instance this file imported: another copy, which a checkout script run by an earlier file in this process
+    # loaded from a workspace copy, may be the one that Get-Module finds by name.
+    $script:docsCreditsModule = Import-QuietTestLibrary -Name Sync-DocsCredits
 }
 
 Describe 'Invoke-QuietScriptSyncDocsCredits' {
@@ -32,7 +34,7 @@ Describe 'Invoke-QuietScriptSyncDocsCredits' {
     }
 
     It 'stops at the first step that fails' {
-        { Use-QuietTestNonTerminatingError -Module (Get-Module Sync-DocsCredits) -Command 'Test-Path' -Action { Invoke-QuietScriptSyncDocsCredits @arguments } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        { Use-QuietTestNonTerminatingError -Module $script:docsCreditsModule -Command 'Test-Path' -Action { Invoke-QuietScriptSyncDocsCredits @arguments } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
     }
 
     It 'links a nested document through each parent directory' {

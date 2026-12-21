@@ -138,13 +138,12 @@ function Read-DotNetLockJson {
 }
 
 function Get-DotNetArchiveHash {
-    <# .SYNOPSIS Requires one archive for the exact RID, format and canonical versioned URL. #>
-    param($Files,[string]$Rid,[string]$Version,[ValidateSet('Sdk','Runtime')][string]$Kind,[string]$Extension='tar.gz')
-    $prefix=if($Kind -eq 'Sdk'){'dotnet-sdk'}else{'dotnet-runtime'}
-    $entry=$Files|Where-Object {$_.rid -eq $Rid -and $_.name -eq "$prefix-$Rid.$Extension"}
+    <# .SYNOPSIS Requires one SDK archive for the exact RID, format and canonical versioned URL. #>
+    param($Files,[string]$Rid,[string]$Version,[string]$Extension='tar.gz')
+    $entry=$Files|Where-Object {$_.rid -eq $Rid -and $_.name -eq "dotnet-sdk-$Rid.$Extension"}
     # PSMutant-Equivalent: -cnotmatch -> -notmatch: the class names both cases of each letter, and none of a to f has another caseless form.
-    if(@($entry).Count -ne 1 -or $entry.hash -cnotmatch '^[a-fA-F0-9]{128}$'){throw "No unique valid $Kind archive hash for $Rid."}
-    $expected="https://builds.dotnet.microsoft.com/dotnet/$Kind/$Version/$prefix-$Version-$Rid.$Extension"
+    if(@($entry).Count -ne 1 -or $entry.hash -cnotmatch '^[a-fA-F0-9]{128}$'){throw "No unique valid Sdk archive hash for $Rid."}
+    $expected="https://builds.dotnet.microsoft.com/dotnet/Sdk/$Version/dotnet-sdk-$Version-$Rid.$Extension"
     if($entry.url -cne $expected){throw "Archive metadata URL does not match the CI consumer: $Rid"}
     ([string]$entry.hash).ToLowerInvariant()
 }
@@ -209,7 +208,7 @@ function Update-DotNetCiLock {
         $image=if($entry.Rid.StartsWith('linux-musl-')){'alpine'}else{'debian'}
         $arch=if($entry.Rid.EndsWith('arm64')){'arm64'}else{'x64'}
         if($entry.Platform -cne $image -or $entry.Architecture -cne $arch){throw 'CI platform/RID mismatch.'}
-        $entry.SDK_SHA512=Get-DotNetArchiveHash -Files $release.Files -Rid $entry.Rid -Version $version -Kind Sdk
+        $entry.SDK_SHA512=Get-DotNetArchiveHash -Files $release.Files -Rid $entry.Rid -Version $version
         if($entry.Base -cnotmatch '^docker\.io/library/(?<image>debian|alpine):(?<tag>[A-Za-z0-9_.-]+)@sha256:[a-f0-9]{64}$'){throw 'Invalid pinned base-image reference.'}
         # PSMutant-Equivalent: -cne -> -ne: both names are lowercase, one captured by the case-sensitive pattern above and one written by this function.
         if($Matches['image'] -cne $image){throw 'CI base-image repository does not match its platform.'}
@@ -233,7 +232,7 @@ function Update-DotNetCiLock {
         $seenWindows=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach($entry in $dev.WindowsSdks){
             if($entry.Rid -notin @('win-x64','win-arm64') -or !$seenWindows.Add($entry.Rid)){throw 'Unsupported or duplicate Windows SDK RID.'}
-            $entry.SHA512=Get-DotNetArchiveHash -Files $release.Files -Rid $entry.Rid -Version $version -Kind Sdk -Extension zip
+            $entry.SHA512=Get-DotNetArchiveHash -Files $release.Files -Rid $entry.Rid -Version $version -Extension zip
         }
         if($seenWindows.Count -ne 2){throw 'Both Windows SDK architectures are required.'}
         $dev.SdkVersion=$version

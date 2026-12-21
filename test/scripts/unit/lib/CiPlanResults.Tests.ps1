@@ -66,6 +66,18 @@ Describe 'Assert-QuietCiPlanResults' {
         (Assert-QuietCiPlanResults -Needs $needs).Ready|Should -BeTrue
     }
 
+    It 'reads the jobs as the dictionaries that Assert-CiPlanResults.ps1 parses from JSON' {
+        $flag=@{};$result=@{}
+        foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
+        $flag['products']='true';$result['products']='success'
+        $json=(& $newNeeds @{plan='success';'source-checks'='success'} $flag $result @{images='skipped'})|ConvertTo-Json -Depth 5
+        $needs=$json|ConvertFrom-Json -AsHashtable
+        $needs['products']|Should -BeOfType [Collections.IDictionary]
+        (Assert-QuietCiPlanResults -Needs $needs).Ready|Should -BeTrue
+        $needs['products']['result']='failure'
+        {Assert-QuietCiPlanResults -Needs $needs}|Should -Throw -ExpectedMessage 'CiPlanScopeResultMismatch: products expected success; observed failure'
+    }
+
     It 'accepts the plan of a draft that runs nothing, with a receipt that is never ready' {
         $flag=@{draft='true'};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}

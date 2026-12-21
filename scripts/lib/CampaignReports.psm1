@@ -25,7 +25,7 @@ function Get-QuietCampaignCharts {
     #>
     param([string]$Directory,[string]$Kind)
     # Evidence may be absent or partial: strict mode refuses an absent member, so every evidence field is read by name.
-    $member={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $member={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     if($Kind -eq 'ScriptMutation'){
         # The judged result.json of Invoke-ScriptsMutation; PSMutant counts a timed-out mutant as killed.
         $evidence=Read-QuietCampaignEvidence ([IO.Path]::Combine($Directory,'result.json'))

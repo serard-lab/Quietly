@@ -114,6 +114,20 @@ Describe 'Unavailable GHCR cache during image preparation' {
     }
   }
 
+  It 'records no base for a module image plan, which has no Base member' {
+    # Get-QuietCiModuleImagePlan builds on a parent image: its plan names ParentReference and Core, never Base.
+    $plan=[pscustomobject]@{
+      Architecture='amd64'; Rid='linux-musl-x64'; RegistryPath='fixture/git-musl-x64'
+      Fingerprint=('b'*64); Source='https://example.invalid/source'; Arguments=@{}
+      ParentReference='localhost/parent:fixture'; ContainerfileText='FROM scratch'
+    }
+    $receipt=Invoke-QuietCiImageBuild -Plan $plan -ContextDirectory $TestDrive -WorkspaceRoot $TestDrive -ArtifactPrefix module -RegistryCache -ContainerRuntime docker
+
+    $receipt.Image | Should -BeExactly 'local-image-id'
+    $receipt.Base | Should -BeNullOrEmpty
+    Should -Invoke -ModuleName CiImages Invoke-WorkspaceNative -Times 1 -Exactly -ParameterFilter { $Arguments[0] -ceq 'build' }
+  }
+
   It 'returns a cache miss without building when the caller owns parent preparation' {
     $plan=[pscustomobject]@{
       Architecture='arm64'; Rid='linux-musl-arm64'; RegistryPath='fixture/alpine-arm64'

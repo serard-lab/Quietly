@@ -703,7 +703,7 @@ function Invoke-QuietCiImageBuild {
       if($digest -cnotmatch '^sha256:[a-f0-9]{64}$') {throw 'CiImagePushReceiptInvalid'}
     }
     if(!$dockerfilePath) {$dockerfilePath=$Plan.PSObject.Properties['Dockerfile']?.Value}
-    $receipt=[pscustomobject]@{Image=$info.Id;RuntimeIdentifier=$Plan.Rid;Fingerprint=$Plan.Fingerprint;Base=$Plan.Base;Registry=$tag;RegistryDigest=$digest;CacheHit=$cacheHit;Published=([bool]$PublishCache -and !$cacheHit);RunnerArchitecture=[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString();Dockerfile=$dockerfilePath;LogPath=$logPath}
+    $receipt=[pscustomobject]@{Image=$info.Id;RuntimeIdentifier=$Plan.Rid;Fingerprint=$Plan.Fingerprint;Base=$Plan.PSObject.Properties['Base']?.Value;Registry=$tag;RegistryDigest=$digest;CacheHit=$cacheHit;Published=([bool]$PublishCache -and !$cacheHit);RunnerArchitecture=[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString();Dockerfile=$dockerfilePath;LogPath=$logPath}
     Write-WorkspaceJson ([IO.Path]::Combine($directory,'image.json')) $receipt
     Write-Host ('CI image selection: '+($receipt|Select-Object Image,RuntimeIdentifier,Fingerprint,RegistryDigest,CacheHit,Published|ConvertTo-Json -Compress))
     return $receipt
