@@ -1,5 +1,7 @@
 #Objective: Inventories scripts/lib exports against the script tests that reference them and enforces a shrink-only list of untested exports.
 #requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'AstSearch.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-QuietScriptsLibraryExports {
     <#
@@ -16,7 +18,7 @@ function Get-QuietScriptsLibraryExports {
         $tokens=$null;$errors=$null
         $ast=[Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
         if($errors.Count){throw ('ScriptsInventoryExportsInvalid: '+$library+' does not parse')}
-        $exports=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Export-ModuleMember'},$true))
+        $exports=@(foreach($command in Find-QuietAst -Ast $ast -Type ([Management.Automation.Language.CommandAst])){if($command.GetCommandName() -ceq 'Export-ModuleMember'){$command}})
         if($exports.Count -ne 1){throw ('ScriptsInventoryExportsInvalid: '+$library+' has '+$exports.Count+' Export-ModuleMember')}
         $elements=$exports.CommandElements
         # The last -Function parameter wins, as in the binder; its list is the next element (absent when it ends the command).
@@ -35,7 +37,12 @@ function Get-QuietScriptsLibraryExports {
 function Get-QuietScriptsTestInventory {
     <#
     .SYNOPSIS
-    Returns {Key, Library, Name, Tests} for every export; Tests lists the *.Tests.ps1 files (relative to TestsRoot) that name it as a command word.
+    Returns {Key, Library, Name, Tests} for every export; Tests lists the *.Tests.ps1 files (relative to TestsRoot) that name it.
+    .DESCRIPTION
+    A test names an export when its parsed source holds the name, case ignored, as a string constant at any depth:
+    a command or a bare argument such as Mock Get-Foo, or a whole quoted string such as -CommandName 'Get-Foo'. A
+    comment, a longer string such as an It title, or a longer word does not count. Each file is parsed once, and a
+    file that does not parse is read from the partial tree the parser returns.
     .PARAMETER ScriptsRoot
     Scripts directory under inventory.
     .PARAMETER TestsRoot
@@ -44,13 +51,30 @@ function Get-QuietScriptsTestInventory {
     param([Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)][string]$TestsRoot)
     $TestsRoot=[IO.Path]::GetFullPath($TestsRoot)
     if(![IO.Directory]::Exists($TestsRoot)){throw 'ScriptsInventoryPathInvalid: tests-root'}
-    $files=@(Get-ChildItem -LiteralPath $TestsRoot -Filter '*.Tests.ps1' -File -Recurse|Sort-Object FullName|ForEach-Object {
-        [pscustomobject]@{Path=[IO.Path]::GetRelativePath($TestsRoot,$_.FullName).Replace([IO.Path]::DirectorySeparatorChar,[char]'/');Text=[IO.File]::ReadAllText($_.FullName)}
-    })
-    foreach($export in @(Get-QuietScriptsLibraryExports -ScriptsRoot $ScriptsRoot)){
-        $pattern='(?<![A-Za-z0-9_-])'+[regex]::Escape($export.Name)+'(?![A-Za-z0-9_-])'
-        $tests=@($files|Where-Object {[regex]::IsMatch($_.Text,$pattern,[Text.RegularExpressions.RegexOptions]::IgnoreCase)}|ForEach-Object {$_.Path})
-        [pscustomobject]@{Key=$export.Key;Library=$export.Library;Name=$export.Name;Tests=[string[]]$tests}
+    $exports=@(Get-QuietScriptsLibraryExports -ScriptsRoot $ScriptsRoot)
+    $names=[Collections.Generic.HashSet[string]]::new([string[]]@($exports|ForEach-Object {$_.Name}),[StringComparer]::OrdinalIgnoreCase)
+    $constant=Get-QuietAstTypePredicate -Type ([Management.Automation.Language.StringConstantExpressionAst])
+    # Every export that a test names, case ignored, maps to the test files that name it, in path order.
+    $index=[Collections.Generic.Dictionary[string,Collections.Generic.List[string]]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach($file in @(Get-ChildItem -LiteralPath $TestsRoot -Filter '*.Tests.ps1' -File -Recurse|Sort-Object FullName)){
+        $path=[IO.Path]::GetRelativePath($TestsRoot,$file.FullName).Replace([IO.Path]::DirectorySeparatorChar,[char]'/')
+        $tokens=$null;$errors=$null
+        $ast=[Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
+        # A test file holds about a thousand constants: the set operations keep them out of a PowerShell loop.
+        $constants=[Collections.Generic.List[Management.Automation.Language.Ast]]::new($ast.FindAll($constant,$true))
+        if(!$constants.Count){continue}
+        $words=[Collections.Generic.HashSet[string]]::new([string[]]$constants.Value,[StringComparer]::OrdinalIgnoreCase)
+        $words.IntersectWith($names)
+        foreach($word in $words){
+            $paths=$null
+            if(!$index.TryGetValue($word,[ref]$paths)){$paths=[Collections.Generic.List[string]]::new();$index.Add($word,$paths)}
+            $paths.Add($path)
+        }
+    }
+    foreach($export in $exports){
+        $paths=$null
+        [void]$index.TryGetValue($export.Name,[ref]$paths)
+        [pscustomobject]@{Key=$export.Key;Library=$export.Library;Name=$export.Name;Tests=[string[]]@(if($null -ne $paths){$paths})}
     }
 }
 
@@ -94,5 +118,4 @@ function Compare-QuietScriptsTestInventory {
     }
 }
 
-Set-StrictMode -Version Latest
 Export-ModuleMember -Function Get-QuietScriptsLibraryExports,Get-QuietScriptsTestInventory,Read-QuietScriptsTestInventoryBaseline,Compare-QuietScriptsTestInventory

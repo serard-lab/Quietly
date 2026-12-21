@@ -18,6 +18,17 @@ Describe 'Invoke-WorkspaceChecks.ps1' {
         $run.Results[0].State|Should -BeExactly 'Skipped'
     }
 
+    It 'reports the seconds each check took, and the total' {
+        $run=Invoke-QuietTestEntryPoint -ScriptPath $script:registry -Arguments @{WorkspaceRoot=$script:root;Check=@('AgentInstructions')} -Directory $TestDrive
+        $run.Error|Should -BeNullOrEmpty -Because $run.Text
+        @($run.Results).Count|Should -Be 1
+        $run.Results[0].State|Should -BeExactly 'Success'
+        $run.Results[0].Seconds|Should -BeOfType ([double])
+        $run.Results[0].Seconds|Should -BeGreaterOrEqual 0
+        $run.Text|Should -Match 'Summary: AgentInstructions = Success in \d+(\.\d)? s'
+        $run.Text|Should -Match 'Summary: workspace checks took \d+(\.\d)? s'
+    }
+
     It 'refuses an unknown check name' {
         $run=Invoke-QuietTestEntryPoint -ScriptPath $script:registry -Arguments @{WorkspaceRoot=$script:root;Check=@('unknown')} -Directory $TestDrive
         $run.Error|Should -Not -BeNullOrEmpty

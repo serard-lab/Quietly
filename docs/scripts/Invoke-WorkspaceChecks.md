@@ -14,6 +14,8 @@ Read-only by default. The ordered registry is used by standalone checks, Commit-
 ./scripts/Invoke-WorkspaceChecks.ps1 -SkipCheck Credits
 ```
 
+Each check reports its duration: `Summary: <Name> = <State> in <seconds> s`, or `Summary: <Name> = Failed in <seconds> s` before the `Workspace check failed: <Name>; <message>` line, and each result object carries `Seconds`. The run ends with `Summary: workspace checks took <seconds> s`. A skipped check has no duration.
+
 WorkspaceRoot selects the exact working tree or exported index snapshot. Check limits the registry selection; omitted runs all. SkipCheck reports an explicit Skipped result and never a successful check. Unknown names fail. Add future checks in the single registry, without duplicating their sequence in Commit-Workspace or YAML.
 
 Use `-SyncGitHubWorkflowDocs` to regenerate the Mermaid graphs, workflow index and tracked map during the GitHubWorkflowDocs check. The check still requires the authored workflow documents and their source receipts to be current. `-WhatIf` reports `Preview` for this operation and leaves the generated files untouched.

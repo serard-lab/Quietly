@@ -1,5 +1,6 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'AstSearch.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Test-QuietPowerShellStrictness {
     <#
@@ -115,9 +116,8 @@ function Get-QuietPowerShellSourceStrictness {
     $executable=@($statements|Where-Object {$_ -isnot [Management.Automation.Language.FunctionDefinitionAst]})
     if(!$declarations.Count){$violations.Add('StrictModeMissing')}
     elseif(![object]::ReferenceEquals($executable[0],$declarations[0])){$violations.Add('StrictModeLate')}
-    $commands=$ast.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '(?:\A|\\)Set-StrictMode\z'},$true)
-    foreach($command in $commands){
-        if($command.Extent.Text -cnotmatch '\ASet-StrictMode -Version Latest\z'){$violations.Add('StrictModeOverridden line '+$command.Extent.StartLineNumber)}
+    foreach($command in Find-QuietAst -Ast $ast -Type ([Management.Automation.Language.CommandAst])){
+        if($command.GetCommandName() -match '(?:\A|\\)Set-StrictMode\z' -and $command.Extent.Text -cnotmatch '\ASet-StrictMode -Version Latest\z'){$violations.Add('StrictModeOverridden line '+$command.Extent.StartLineNumber)}
     }
     if($EntryPoint -and $ast.ParamBlock -and !@($statements|Where-Object {Test-QuietErrorActionStop $_}).Count){$violations.Add('ErrorActionNotStopped')}
     foreach($member in @(Get-QuietMemberForEach $ast)){$violations.Add('MemberForEach line '+$member.Command.Extent.StartLineNumber)}
@@ -149,8 +149,8 @@ function Get-QuietMemberForEach {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Ast)
-    $commands=$Ast.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '(?:\A|\\)(?:ForEach-Object|%|foreach)\z'},$true)
-    foreach($command in $commands){
+    foreach($command in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.CommandAst])){
+        if($command.GetCommandName() -notmatch '(?:\A|\\)(?:ForEach-Object|%|foreach)\z'){continue}
         $binding=[Management.Automation.Language.StaticParameterBinder]::BindCommand($command,$true)
         if($binding.BoundParameters.ContainsKey('MemberName')){[pscustomobject]@{Command=$command;Binding=$binding}}
     }

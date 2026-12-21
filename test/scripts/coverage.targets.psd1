@@ -6,6 +6,7 @@
         'lib/AgentDocuments.psm1'
         'lib/AgentInstructions.psm1'
         'lib/Assert-PtyQualification.psm1'
+        'lib/AstSearch.psm1'
         'lib/BinaryHeaders.psm1'
         'lib/CampaignReports.psm1'
         'lib/Ci.Process.psm1'

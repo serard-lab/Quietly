@@ -36,11 +36,13 @@ $registry=@(
     @{Name='Credits';Script='Sync-Credits.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot;CreditsPath=([IO.Path]::Combine($WorkspaceRoot,'CREDITS.md'))}}
 )
 foreach($name in @($Check)+@($SkipCheck)){if($name -cnotin $registry.Name){throw ('WorkspaceCheckUnknown: '+$name)}}
+$total=[Diagnostics.Stopwatch]::StartNew()
 foreach($entry in $registry){
     if($Check.Count -and $entry.Name -cnotin $Check){continue}
     if($entry.Name -cin $SkipCheck){[pscustomobject]@{Check=$entry.Name;State='Skipped';Reason='Explicit SkipCheck'};continue}
     $arguments=$entry.Arguments
     Write-Host ('Progress: Validate workspace contract '+$entry.Name+'.')
+    $timer=[Diagnostics.Stopwatch]::StartNew()
     try{
         $state = 'Success'
         $apply = $false
@@ -57,10 +59,13 @@ foreach($entry in $registry){
         } else {
             $null = & ([IO.Path]::Combine($PSScriptRoot,$entry.Script)) @arguments
         }
-        Write-Host ('Summary: '+$entry.Name+' = '+$state)
-        [pscustomobject]@{Check=$entry.Name;State=$state}
+        $seconds=[Math]::Round($timer.Elapsed.TotalSeconds,1)
+        Write-Host ('Summary: '+$entry.Name+' = '+$state+' in '+$seconds.ToString([Globalization.CultureInfo]::InvariantCulture)+' s')
+        [pscustomobject]@{Check=$entry.Name;State=$state;Seconds=$seconds}
     }catch{
+        Write-Host ('Summary: '+$entry.Name+' = Failed in '+[Math]::Round($timer.Elapsed.TotalSeconds,1).ToString([Globalization.CultureInfo]::InvariantCulture)+' s')
         Write-Host ('Workspace check failed: '+$entry.Name+'; '+$_.Exception.Message)
         throw
     }
 }
+Write-Host ('Summary: workspace checks took '+[Math]::Round($total.Elapsed.TotalSeconds,1).ToString([Globalization.CultureInfo]::InvariantCulture)+' s')

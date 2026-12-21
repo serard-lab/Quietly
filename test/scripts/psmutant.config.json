@@ -105,7 +105,8 @@
     "scripts/lib/WslConfiguration.psm1",
     "scripts/lib/GitHubRelease.psm1",
     "scripts/lib/CiResultReuse.psm1",
-    "scripts/lib/PowerShellStrictness.psm1"
+    "scripts/lib/PowerShellStrictness.psm1",
+    "scripts/lib/AstSearch.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -426,6 +427,9 @@
     ],
     "scripts/lib/PowerShellStrictness.psm1": [
       "test/scripts/unit/lib/PowerShellStrictness.Tests.ps1"
+    ],
+    "scripts/lib/AstSearch.psm1": [
+      "test/scripts/unit/lib/AstSearch.Tests.ps1"
     ]
   },
   "operators": [

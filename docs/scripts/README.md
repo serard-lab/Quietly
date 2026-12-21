@@ -169,6 +169,7 @@ file by hand, run:
 - [`lib/AgentDocuments.psm1`](../../scripts/lib/AgentDocuments.psm1) -> [documentation](lib/AgentDocuments.md)
 - [`lib/AgentInstructions.psm1`](../../scripts/lib/AgentInstructions.psm1) -> [documentation](lib/AgentInstructions.md)
 - [`lib/Assert-PtyQualification.psm1`](../../scripts/lib/Assert-PtyQualification.psm1) -> [documentation](lib/Assert-PtyQualification.md)
+- [`lib/AstSearch.psm1`](../../scripts/lib/AstSearch.psm1) -> [documentation](lib/AstSearch.md)
 - [`lib/BinaryHeaders.psm1`](../../scripts/lib/BinaryHeaders.psm1) -> [documentation](lib/BinaryHeaders.md)
 - [`lib/CampaignReports.psm1`](../../scripts/lib/CampaignReports.psm1) -> [documentation](lib/CampaignReports.md)
 - [`lib/Ci.Process.psm1`](../../scripts/lib/Ci.Process.psm1) -> [documentation](lib/Ci.Process.md)

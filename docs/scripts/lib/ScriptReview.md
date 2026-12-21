@@ -17,15 +17,15 @@ Export-ModuleMember -Function 'Get-QuietScriptReview','Get-QuietScriptReviewRead
 
 ## Usage
 
-imported and call `Get-QuietScriptReview -WorkspaceRoot <root>`.
+imported and call `Get-QuietScriptReview -WorkspaceRoot <root>`. `Get-QuietScriptReviewReadme -WorkspaceRoot <root> -Entries <rows>` renders rows that a review already returned; without `-Entries` it runs the review itself.
 
 ## Dependencies and effects
 
-Inspects every scripts/**/*.ps1 and *.psm1 with the PowerShell AST; classifies executable, library, profile and read-only boundaries. Returns purpose from comment-based help and declared preview APIs without executing inspected code.
+Inspects every scripts/**/*.ps1 and *.psm1 with the PowerShell AST, searched through [AstSearch.psm1](AstSearch.md); classifies executable, library, profile and read-only boundaries. Returns purpose from comment-based help and declared preview APIs without executing inspected code.
 
 ## Critical review and verdict
 
-Source: [ScriptReview.psm1:14](../../../scripts/lib/ScriptReview.psm1#L14). Static guard presence is not behavioral qualification. Library functions retain their own effect boundaries; an unguarded internal function is not independently qualified for direct mutating use.
+Source: [ScriptReview.psm1:16](../../../scripts/lib/ScriptReview.psm1#L16). Static guard presence is not behavioral qualification. Library functions retain their own effect boundaries; an unguarded internal function is not independently qualified for direct mutating use.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 

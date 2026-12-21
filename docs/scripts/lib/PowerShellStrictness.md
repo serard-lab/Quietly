@@ -50,7 +50,7 @@ Violations of one file:
 
 ## Dependencies and boundaries
 
-No module import. The walk starts at the workspace root and skips what Git ignores or does not own:
+One module import, [AstSearch.psm1](AstSearch.md), which finds the commands of a source without a PowerShell call per node: the check went from about 17 s to about 6 s on the repository. The walk starts at the workspace root and skips what Git ignores or does not own:
 `.git`, `.cache`, `.claude_tmp`, `.dotnet`, `.vs`, `.vagrant`, `.artifacts`, `artifacts`, `shards`,
 `bin`, `obj`, `node_modules` and `third_party` at any depth, and every `lib` directory but the
 versioned `scripts/lib`, `src/<name>/scripts/lib`, `test/scripts/unit/lib` and
@@ -66,7 +66,7 @@ keeping its byte order mark and its line breaks.
 - The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:183`).
   That keeps the check free of processes, but a new ignored directory holding PowerShell files
   shows up as violations until it is added here. It fails closed: it never hides a tracked file.
-- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:114`).
+- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:115`).
   `-Version:Latest` or another case is reported, as the repository rules ask for one spelling.
 - A `#requires` anywhere in the file counts, as PowerShell applies it wherever it appears. The rewrite
   raises it in place; a number in quotes or followed by `;`, which the parser also takes, is left to a

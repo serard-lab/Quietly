@@ -1,6 +1,7 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'AstSearch.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietScriptShouldProcess {
     <#
     .SYNOPSIS
@@ -35,7 +36,7 @@ function Get-QuietScriptShouldProcess {
             $command=Get-QuietScriptPipelineElements -Statement $statement
             if($command -isnot [Management.Automation.Language.CommandAst]){$declarative=$false;break}
             $name=$command.GetCommandName()
-            $nested=@($statement.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst]},$true))
+            $nested=@(Find-QuietAst -Ast $statement -Type ([Management.Automation.Language.CommandAst]))
             if($name -in @('Set-StrictMode','Export-ModuleMember') -and $nested.Count -eq 1){continue}
             # The anchored alias/import patterns already require the named command as the statement's only command.
             if($statement.Extent.Text -cmatch '^Set-Alias -Name [A-Za-z][A-Za-z0-9-]* -Value [A-Za-z][A-Za-z0-9-]*( -WhatIf:\$false)?$'){continue}
@@ -51,20 +52,14 @@ function Get-QuietScriptShouldProcess {
             if($argument.ArgumentName -ieq 'SupportsShouldProcess' -and ($argument.ExpressionOmitted -or $argument.Argument.SafeGetValue() -eq $true)){$supported=$true}
         }
     }
-    $guard=$ast.FindAll({param($node)
-        $node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
-        $node.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
-        $node.Member.Value -ieq 'ShouldProcess' -and
-        $node.Expression -is [Management.Automation.Language.VariableExpressionAst] -and
-        $node.Expression.VariablePath.UserPath -ieq 'PSCmdlet'
-    },$false).Count -gt 0
+    $guard=@(Find-QuietShouldProcessCall -Ast $ast).Count -gt 0
     if($supported -and $guard){return 'ShouldProcess'}
     # A thin entry point forwards its standard parameters to one statically selected local command,
     # optionally after making every error terminating.
     if($statements.Count -eq 3 -and $statements[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $statements[0].Extent.Text -cmatch '\A\$ErrorActionPreference\s*=\s*''Stop''\z'){$statements=@($statements[1],$statements[2])}
     if($supported -and $statements.Count -eq 2 -and [IO.Path]::GetExtension($Path) -eq '.ps1'){
-        $import=$($statements[0].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Import-Module'},$false))
-        $call=$($statements[1].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst]},$false))
+        $import=$(foreach($command in Find-QuietAst -Ast $statements[0] -Type ([Management.Automation.Language.CommandAst]) -TopLevel){if($command.GetCommandName() -eq 'Import-Module'){$command}})
+        $call=$(Find-QuietAst -Ast $statements[1] -Type ([Management.Automation.Language.CommandAst]) -TopLevel)
         if($import -is [Management.Automation.Language.CommandAst] -and $call -is [Management.Automation.Language.CommandAst] -and $import.Extent.Text -match '^Import-Module \(\[IO\.Path\]::Combine\(\$PSScriptRoot,''lib/([A-Za-z0-9-]+\.psm1)''\)\) -DisableNameChecking -ErrorAction Stop$' -and $call.Extent.Text -cmatch '^Invoke-QuietScript[A-Za-z]+ @PSBoundParameters$'){
             # Resolve only the literal local dependency, without importing the inspected code.
             $literal=[regex]::Match($import.Extent.Text,"'lib/([A-Za-z0-9-]+\.psm1)'")
@@ -74,18 +69,27 @@ function Get-QuietScriptShouldProcess {
             $target=$libAst.EndBlock.Statements | Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $call.GetCommandName()}
             if(!$libErrors.Count -and $target -is [Management.Automation.Language.FunctionDefinitionAst]){
                 $declared=@($target.Body.ParamBlock.Attributes | Where-Object {$_.TypeName.Name -ieq 'CmdletBinding'} | ForEach-Object {$_.NamedArguments} | Where-Object {$_.ArgumentName -ieq 'SupportsShouldProcess' -and ($_.ExpressionOmitted -or $_.Argument.SafeGetValue() -eq $true)})
-                $targetGuard=@($target.Body.FindAll({param($n)
-                    $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
-                    $n.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
-                    $n.Member.Value -ieq 'ShouldProcess' -and
-                    $n.Expression -is [Management.Automation.Language.VariableExpressionAst] -and
-                    $n.Expression.VariablePath.UserPath -ieq 'PSCmdlet'
-                },$false))
+                $targetGuard=@(Find-QuietShouldProcessCall -Ast $target.Body)
                 if($declared.Count -eq 1 -and $targetGuard.Count){return 'ShouldProcess'}
             }
         }
     }
     return 'Unclassified'
+}
+function Find-QuietShouldProcessCall {
+    <#
+    .SYNOPSIS
+    Returns the $PSCmdlet.ShouldProcess calls of a parsed source or function body, outside nested script blocks and functions.
+    .PARAMETER Ast
+    Parsed source or function body.
+    #>
+    param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Ast)
+    foreach($node in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.InvokeMemberExpressionAst]) -TopLevel){
+        if($node.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
+            $node.Member.Value -ieq 'ShouldProcess' -and
+            $node.Expression -is [Management.Automation.Language.VariableExpressionAst] -and
+            $node.Expression.VariablePath.UserPath -ieq 'PSCmdlet'){$node}
+    }
 }
 function Get-QuietScriptPipelineElements {
     <#

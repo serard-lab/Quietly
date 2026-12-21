@@ -58,4 +58,18 @@ Describe 'Get-QuietScriptReview and Get-QuietScriptReviewReadme' {
         @($readme -split "`n"|Where-Object {$_ -like '| scripts/*'})|Should -HaveCount 5
         $readme|Should -Match 'Static guard presence cannot prove'
     }
+
+    It 'renders the rows it is given, without reviewing the scripts again' {
+        $row=[pscustomobject]@{Path='scripts/Given.ps1';Mode='ReadOnly';PreviewContract='Unclassified';GuardedFunctions=2;Purpose='Given.'}
+        $readme=Get-QuietScriptReviewReadme $root -Entries @($row)
+        @($readme -split "`n"|Where-Object {$_ -like '| scripts/*'})|Should -Be @('| scripts/Given.ps1 | ReadOnly | Unclassified | 2 | Given. |')
+        $empty=Get-QuietScriptReviewReadme $root -Entries @()
+        @($empty -split "`n"|Where-Object {$_ -like '| scripts/*'})|Should -HaveCount 0
+    }
+
+    It 'counts the guarded functions of a module, nested ones included' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','lib','Nested.psm1')) ("function Get-Outer {`n    function Set-Nested {`n        [CmdletBinding(SupportsShouldProcess)]param()`n    }`n}`nExport-ModuleMember -Function Get-Outer`n")
+        $entry=@(Get-QuietScriptReview $root|Where-Object Path -EQ 'scripts/lib/Nested.psm1')[0]
+        $entry.GuardedFunctions|Should -Be 2
+    }
 }
