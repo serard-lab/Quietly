@@ -184,6 +184,13 @@ Describe 'Get-QuietScriptsMutationJournalOutcome' {
         }
     }
 
+    It 'leaves out a journal survivor whose description a configuration key declares in another case, as PSMutant does' {
+        $modules = @([pscustomobject]@{ Name = 'Alpha'; Path = 'scripts/lib/Alpha.psm1'; Equivalents = [ordered]@{ 'scripts/lib/Alpha.psm1:Get-Alpha:$X -> $NULL' = 'proof' } })
+        $outcome = Get-QuietScriptsMutationJournalOutcome -Journal @(& $script:record 1 'Survived' 'Alpha.psm1' 2 '$x -> $null') -Modules $modules -WorkspaceRoot $script:journalRoot
+        $outcome.Reasons | Should -Not -Contain 'Alpha, 1 survived'
+        @($outcome.Survivors).Count | Should -Be 0
+    }
+
     It 'counts the verdicts of each module, leaves out the declared equivalents and never passes' {
         $journal = @(
             & $script:record 1 'Killed' 'Alpha.psm1' 2 '$a -> $null'
@@ -487,6 +494,12 @@ Describe 'Get-QuietScriptMutationSurvivors' {
         $declared = & $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 3'
         $counted = @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -Results @([pscustomobject]@{ Survivors = @($other, $declared) }) -WorkspaceRoot $survivorRoot)
         @($counted | ForEach-Object { '{0}:{1}' -f $_.Function, $_.Description }) | Should -Be @('Get-Beta:2 -> 3')
+    }
+
+    It 'leaves out a survivor whose key the configuration declares in another case, as PSMutant does' {
+        $cased = & $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 3'
+        $cased.Function = 'GET-ALPHA'
+        @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -Results @([pscustomobject]@{ Survivors = @($cased) }) -WorkspaceRoot $survivorRoot).Count | Should -Be 0
     }
 
     It 'reads no member of a null result, a result without survivors or a null survivor' {

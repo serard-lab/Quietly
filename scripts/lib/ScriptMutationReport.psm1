@@ -77,7 +77,7 @@ function Test-QuietScriptsMutationEquivalent {
     Says whether a surviving mutant of a journal is declared equivalent, in the configuration or right above its line.
     .DESCRIPTION
     A configuration key names the file, the function and the description of the mutant. A record that names its
-    function, as a batch result does, is declared by that exact key only, as PSMutant counts it; the journal holds no
+    function, as a batch result does, is declared by that exact key only, in any case, as PSMutant counts it; the journal holds no
     function, so a key of the module that ends with the description declares it. Otherwise the comment and blank lines right above
     the mutated line are read as PSMutant reads them: a PSMutant-Equivalent comment, in any case, whose description is
     the mutant's declares it.
@@ -94,7 +94,8 @@ function Test-QuietScriptsMutationEquivalent {
     $function=[string]$Record.PSObject.Properties['Function']?.Value
     $suffix=':'+$Record.Description
     $exact=$Module.Path+':'+$function+$suffix
-    foreach($key in @($Module.Equivalents.Keys)){if($(if($function){([string]$key) -ceq $exact}else{([string]$key).EndsWith($suffix,[StringComparison]::Ordinal)})){return $true}}
+    # PSMutant looks a key up in a PowerShell hashtable, which ignores case: so does this match.
+    foreach($key in @($Module.Equivalents.Keys)){if($(if($function){[string]::Equals([string]$key,$exact,[StringComparison]::OrdinalIgnoreCase)}else{([string]$key).EndsWith($suffix,[StringComparison]::OrdinalIgnoreCase)})){return $true}}
     $source=[IO.File]::ReadAllLines([IO.Path]::Combine($WorkspaceRoot,$Module.Path))
     # A declaration applies to the next line of code: only comments and blank lines may stand between them.
     for($index=[int]$Record.Line-2;$index -ge 0 -and $source[$index] -cmatch '\A\s*(#|\z)';$index--){
