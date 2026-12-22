@@ -172,6 +172,39 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("a durable recall that cannot be published or zipped fails the call, and calls that never start still save their recall", () =>
+            {
+                string root = Path.Combine(directory, "failing-recalls");
+                // The completion callback replaces the manifest with a directory, so the final checkpoint cannot publish it.
+                PSObject unpublished = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-InputText','s','-SuccessExitCodes',@(7),'-Complete',{param($r) $d = $r.RecallWriter.DirectoryPath; [IO.File]::Delete($d + '/manifest.json'); $null = [IO.Directory]::CreateDirectory($d + '/manifest.json')}", root);
+                var failedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(unpublished, "Recall")!).BaseObject;
+                Require(Text(unpublished, "Outcome") == "Failed" && Dump(unpublished).Contains("RecallSaveFailed:", StringComparison.Ordinal) && failedRecall.State == "Failed", "An unpublished recall: " + Dump(unpublished));
+                // A directory already holds the archive name, so the export fails after the recall was completed.
+                PSObject unzipped = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-Zip','-InputText','s','-SuccessExitCodes',@(7),'-Complete',{param($r) $null = [IO.Directory]::CreateDirectory($r.RecallWriter.DirectoryPath + '.zip')}", root);
+                var completedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(unzipped, "Recall")!).BaseObject;
+                Require(Text(unzipped, "Outcome") == "Failed" && Dump(unzipped).Contains("RecallSaveFailed:", StringComparison.Ordinal) && completedRecall.State == "Completed", "An unzipped recall: " + Dump(unzipped));
+                PSObject unresolved = DeliveryCmdletCases.Script(runspace, "param($root) $o = Read-QuietArguments -Arguments @('-AsObject','-SaveRecall','-RecallRoot',$root,'-Complete',{},'--','no-such-tool-" + Guid.NewGuid().ToString("N") + "'); Invoke-QuietCall $o", root).Single();
+                var unresolvedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(unresolved, "Recall")!).BaseObject;
+                Require(Text(unresolved, "Outcome") == "Failed" && unresolvedRecall.State == "Completed" && unresolvedRecall.SourceStatus is null && !unresolvedRecall.SourceComplete, "An unresolved call: " + Dump(unresolved));
+                // The engine refuses a start whose transport the seam corrupted: nothing was started.
+                PSObject refused = DeliveryCmdletCases.Script(runspace, "param($command, $root) & { function Send-QuietRequest { param($header, $payload) if ($header.Action -eq 'start') { $header.Transport = 'Bogus' }; "
+                    + "[Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-SaveRecall','-RecallRoot',$root,'-StdOut',{},'--') + $command); Invoke-QuietCall $o }", StubCommand("echo"), root).Single();
+                var refusedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(refused, "Recall")!).BaseObject;
+                Require(Text(refused, "Outcome") == "Failed" && refusedRecall.SourceStatus is { EffectStatus: "NotStarted", ExitCode: null }, "A refused start: " + Dump(refused) + " " + refusedRecall.SourceStatus);
+                return Task.CompletedTask;
+            });
+
+            await run("a root call replaces a broken engine before it starts", () =>
+            {
+                Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                EngineConnection broken = QuietSession.Engine ?? throw new Exception("No engine to break");
+                broken.Broken = true;
+                PSObject fresh = Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                Require(Text(fresh, "Outcome") == "Success" && QuietSession.Engine is { Broken: false } && !ReferenceEquals(QuietSession.Engine, broken), "A broken engine was reused: " + Dump(fresh));
+                return Task.CompletedTask;
+            });
+
             await run("handler plans run the stub through Core, finish, clean up and refuse malformed plans", () =>
             {
                 (string Factory, string Expected)[] plans =

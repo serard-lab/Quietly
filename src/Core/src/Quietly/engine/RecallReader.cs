@@ -51,8 +51,8 @@ public static class RecallReader
             int count = matches ? (int)Math.Min(item.ByteCount - start, rangeEnd - item.Offset - start) : item.ByteCount;
             if (count > budget) complete = false;
             count = (int)Math.Min(count, budget);
-            if (count > 0 && result.Count < maximumEvents) { result.Add(item.Slice(start, count)); budget -= count; }
-            else complete = false;
+            // Callers add only while bytes and event room remain, and every added range holds at least one byte.
+            result.Add(item.Slice(start, count)); budget -= count;
         }
         foreach (var item in capture.Events)
         {

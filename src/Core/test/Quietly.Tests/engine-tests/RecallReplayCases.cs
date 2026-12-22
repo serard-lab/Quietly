@@ -152,6 +152,39 @@ internal static class RecallReplayCases
                 string delivered = Script("param($q) Invoke-QuietCall $q", request);
                 using (var document = System.Text.Json.JsonDocument.Parse(delivered)) Require(document.RootElement.GetProperty("Data").GetInt32() == 42, "Replay delivery lost the data");
                 Expect("InvalidRecallId", "param($r) $null=Invoke-QuietRecall -RecallId 'not-an-id' -RecallRoot $r -Output {}", root);
+                // Without options the route replays from the configured root and still needs an analysis callback.
+                var configuration = QuietSession.Configuration ?? throw new Exception("The session configuration is not loaded");
+                object? configuredRoot = configuration.Values["recall.root"];
+                configuration.Values["recall.root"] = root;
+                try { Expect("RecallAnalysisCallbackRequired", "param($i) $null = Invoke-QuietCall @{RecallId=$i;AsObject=$true}", saved.RecallId); }
+                finally { configuration.Values["recall.root"] = configuredRoot; }
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        });
+
+        await run("replay forwards stream options through a native wrapper and reports a journal that fails mid-read", async () =>
+        {
+            string root = Path.Combine(Path.GetTempPath(), "quietcli-replay-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var writer = await RecallStore.CreateAsync(root, null, BytesSettings);
+                await writer.AppendAsync("stdout", "ab"u8.ToArray());
+                await writer.AppendAsync("stderr", "c"u8.ToArray());
+                RecallCapture saved = await writer.CompleteAsync(true, new RecallSourceStatus("Success", 0, "Observed"));
+                await writer.DisposeAsync();
+                var wrapper = new PSObject();
+                wrapper.Properties.Add(new PSNoteProperty("Recall", saved));
+                object forwarded = Replay(runspace, "param($c) Invoke-QuietRecall $c -StdoutMode Text -StderrMode Text -RecordDelimiter ';' -StdOut {param($e,$r) $r.Data.Add('o:' + $e.Text)} -StdErr {param($e,$r) $r.Data.Add('e:' + $e.Text)} -Data ([Collections.Generic.List[string]]::new()) -Complete {param($r) $r.Data -join ','}", wrapper);
+                Require(Script("param($r) $r.Data", forwarded) == "o:ab,e:c" && Script("param($r) $r.Execution.Original.Outcome", forwarded) == "Success", "Forwarded options: " + Script("param($r) $r.Data", forwarded));
+                string journal = Path.Combine(saved.StoragePath!, "events.bin");
+                byte[] bytes = File.ReadAllBytes(journal);
+                bytes[^1] ^= 0xFF;
+                File.WriteAllBytes(journal, bytes);
+                RecallCapture damaged = await RecallStore.OpenAsync(root, saved.RecallId);
+                object failed = Replay(runspace, "param($c) Invoke-QuietRecall $c -Data 0 -Output {} -Complete {param($r) $r.Data + 1}", damaged);
+                Require(Script("param($r) ($r.Error | ForEach-Object Code) -join ','", failed) == "RecallReadFailed" && Script("param($r) $r.Data", failed) == "1", "A failed read did not complete once: " + Script("param($r) ($r.Error | ForEach-Object Code) -join ','", failed));
+                object early = Replay(runspace, "param($c) Invoke-QuietRecall $c -Data 0 -Output {param($e,$r) $r.CompleteAnalysis()} -Complete {param($r) 5}", damaged);
+                Require(Script("param($r) ($r.Error | ForEach-Object Code) -join ','", early) == "RecallReadFailed" && Script("param($r) $r.Data", early) == "5", "A completed analysis ran again after a failed read: " + Script("param($r) ($r.Error | ForEach-Object Code) -join ','", early));
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         });
@@ -166,6 +199,9 @@ internal static class RecallReplayCases
             RecallReplayOptions parsed = RecallReplayOptions.Parse(new Hashtable { ["StdoutMode"] = "bytes", ["RecordDelimiter"] = null, ["MaxRecordBytes"] = 7L, ["AllowPartial"] = true });
             Require(parsed.StdoutMode == "Bytes" && parsed.RecordDelimiterBound && parsed.RecordDelimiter is null && parsed.MaxRecordBytes == 7 && parsed.AllowPartial, "ReplayOptionsParsed");
             Require(!RecallReplayOptions.Parse(new Hashtable()).RecordDelimiterBound && !RecallReplayOptions.Parse(new Hashtable()).AllowPartial, "ReplayDefaultsBound");
+            var state = new Hashtable { ["a"] = 1 };
+            RecallReplayOptions given = RecallReplayOptions.Parse(new Hashtable { ["Data"] = 3, ["State"] = state, ["RecordDelimiter"] = ";", ["AllowPartial"] = false });
+            Require(Equals(given.Data, 3) && ReferenceEquals(given.State, state) && given.RecordDelimiter == ";" && !given.AllowPartial, "ReplayOptionsGiven");
             return Task.CompletedTask;
         });
     }

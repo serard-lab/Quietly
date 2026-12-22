@@ -35,7 +35,17 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <param name="name">Optional label.</param>
     /// <param name="settings">Inert decoding settings.</param>
     /// <param name="argvString">Optional original display command carried by a version-3 manifest.</param>
-    public static async Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString = null)
+    public static Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString = null) =>
+        CreateAsync(directory, id, name, settings, argvString, RecallStore.WriteManifestAsync);
+
+    /// <summary>Creates the journal and publishes its first manifest through one step, releasing both files if a step fails.</summary>
+    /// <param name="directory">New capture directory; it must not exist.</param>
+    /// <param name="id">Capture identity.</param>
+    /// <param name="name">Optional capture name.</param>
+    /// <param name="settings">Analysis settings stored with the capture.</param>
+    /// <param name="argvString">Optional original command line; it selects manifest version 3.</param>
+    /// <param name="publish">Writes the manifest of a directory.</param>
+    internal static async Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString, Func<string, RecallJournalMetadata, Task> publish)
     {
         directory = Path.GetFullPath(directory);
         if (System.IO.Directory.Exists(directory) || File.Exists(directory)) throw new IOException("RecallDestinationExists");
@@ -48,17 +58,20 @@ public sealed class RecallJournalWriter : IAsyncDisposable
         RecallStore.EnsureManifestCapacity(metadata);
         RecallPrivateFiles.CreateDirectory(directory);
         var ownership = RecallPrivateFiles.CreateNew(Path.Combine(directory, "writer.lock"), FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.None);
-        FileStream? journal = null;
         try
         {
-            journal = RecallPrivateFiles.CreateNew(Path.Combine(directory, "events.bin"), FileAccess.ReadWrite, FileShare.Read, 65536, FileOptions.Asynchronous);
-            byte[] preamble = new byte[RecallJournalReader.PreambleLength];
-            RecallJournalReader.Magic.CopyTo(preamble); Guid.ParseExact(metadata.RecallId, "N").TryWriteBytes(preamble.AsSpan(8));
-            await journal.WriteAsync(preamble); await journal.FlushAsync(); journal.Flush(true);
-            await RecallStore.WriteManifestAsync(directory, metadata);
-            return new(directory, metadata, journal, ownership);
+            var journal = RecallPrivateFiles.CreateNew(Path.Combine(directory, "events.bin"), FileAccess.ReadWrite, FileShare.Read, 65536, FileOptions.Asynchronous);
+            try
+            {
+                byte[] preamble = new byte[RecallJournalReader.PreambleLength];
+                RecallJournalReader.Magic.CopyTo(preamble); Guid.ParseExact(metadata.RecallId, "N").TryWriteBytes(preamble.AsSpan(8));
+                await journal.WriteAsync(preamble); await journal.FlushAsync(); journal.Flush(true);
+                await publish(directory, metadata);
+                return new(directory, metadata, journal, ownership);
+            }
+            catch { await journal.DisposeAsync(); throw; }
         }
-        catch { if (journal != null) await journal.DisposeAsync(); await ownership.DisposeAsync(); throw; }
+        catch { await ownership.DisposeAsync(); throw; }
     }
 
     /// <summary>Appends a native block in its caller-observed order without retaining prior content.</summary>
@@ -86,7 +99,8 @@ public sealed class RecallJournalWriter : IAsyncDisposable
                 int count = Math.Min(RecallJournalReader.MaximumBlock, item.ByteCount - at);
                 byte[] frame = new byte[RecallJournalReader.HeaderLength + count + RecallJournalReader.HashLength];
                 BinaryPrimitives.WriteUInt32LittleEndian(frame, 0x32564551);
-                frame[4] = item.Stream switch { "stdout" => 1, "stderr" => 2, "terminal" => 3, _ => throw new InvalidDataException("RecallJournalStreamInvalid") };
+                // A RecallEvent admits only stdout, stderr and terminal.
+                frame[4] = item.Stream switch { "stdout" => 1, "stderr" => 2, _ => 3 };
                 BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(8), item.Sequence);
                 BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(16), checked(item.Offset + at));
                 BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(24), checked(item.ObservedOffset + at));

@@ -169,6 +169,9 @@ internal static class InProcessEngineCases
                 Require(Data(await engine.MetadataAsync(Typed("allocations", ("Precise", true)), adapt)).ValueKind == JsonValueKind.Object, "No typed allocation snapshot");
                 Fails(await engine.MetadataAsync(Typed("scrub", ("Confirmed", false)), adapt), "ExplicitPrivacyScrubConfirmationRequired");
                 Require(Data(await engine.MetadataAsync(Typed("scrub", ("Confirmed", true)), adapt)).GetProperty("ChangedEvents").GetInt32() == 0, "A scrub changed safe rows");
+                // An unfinished report stays open until the engine is disposed, which releases it.
+                var unfinished = Data(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt));
+                Require(unfinished.TryGetProperty("ReportId", out _), "No report was left open");
                 Ok(await engine.MetadataAsync(Typed("shutdown"), adapt));
             });
 

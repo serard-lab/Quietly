@@ -55,8 +55,6 @@ internal sealed class Invocation : IAsyncDisposable
     private int? ExitCode => Volatile.Read(ref exitCodeValue) is var value && value != NoExitCode ? (int)value : null;
     /// <summary>First recorded failure code, or null.</summary>
     private string? Error => Volatile.Read(ref error);
-    /// <summary>Identity of the owned native process.</summary>
-    internal string Id { get; }
     /// <summary>Native transport contract used by the isolated runtime.</summary>
     internal string Transport { get; }
     /// <summary>Native started contract used by the isolated runtime.</summary>
@@ -85,7 +83,7 @@ internal sealed class Invocation : IAsyncDisposable
     /// <param name="owned">Already created process whose lifetime is transferred to this invocation.</param>
     private Invocation(InvocationRequest request, IProcessChannel owned)
     {
-        Id = request.Id; readBlockBytes = request.ReadBlockBytes; Transport = request.Transport;
+        readBlockBytes = request.ReadBlockBytes; Transport = request.Transport;
         successCodes = request.SuccessCodes; drainTimeoutSeconds = request.DrainTimeoutSeconds;
         deadline = new CancellationTokenSource(TimeSpan.FromSeconds(request.TimeoutSeconds));
         process = owned;

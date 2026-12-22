@@ -420,7 +420,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         foreach (DictionaryEntry option in options)
         {
             if (option.Key is not string name || !HandlerPlanOptions.Contains(name))
-                throw new InvalidOperationException("InvalidQuietHandlerPlanOption: " + option.Key);
+                throw new InvalidOperationException("InvalidQuietHandlerPlanOption: " + Text(option.Key));
             tokens.Add("-" + name);
             tokens.Add(option.Value);
         }
