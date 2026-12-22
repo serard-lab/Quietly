@@ -41,7 +41,8 @@ internal static class ResultHandlerCases
                 Require(cached == "2", "The decision was not cached until a rule changed: " + cached);
                 DeliveryCmdletCases.Expect(runspace, "QuietResultPredicateMustReturnBoolean: AsSuccessWhen", "param($r) $r.AsSuccessWhen({param($x) 'yes'}).OnSuccess({})", success);
                 DeliveryCmdletCases.Expect(runspace, "QuietResultPredicateMustReturnBoolean: AsFailureWhen", "param($r) $r.AsSuccessWhen({param($x) $true}).AsFailureWhen({param($x) $true; $true}).OnSuccess({})", success);
-                DeliveryCmdletCases.Expect(runspace, "QuietResultPredicateReentry", "param($r) $r.AsFailureWhen({param($x) $null = $x.OnSuccess({}); $false}).OnSuccess({})", success);
+                // The predicate re-enters once only, so a missing guard lets the case end instead of recursing without bound.
+                DeliveryCmdletCases.Expect(runspace, "QuietResultPredicateReentry", "param($r) $global:quietReentered = $false; $r.AsFailureWhen({param($x) if (-not $global:quietReentered) { $global:quietReentered = $true; $null = $x.OnSuccess({}) }; $false}).OnSuccess({})", success);
                 DeliveryCmdletCases.Expect(runspace, "Value cannot be null", "param($r) $r.AsSuccessWhen($null)", success);
                 DeliveryCmdletCases.Expect(runspace, "Value cannot be null", "param($r) $r.OnFailure($null)", success);
                 // A successful, complete result that still carries an error, or no error list at all, is not a default success.
@@ -127,26 +128,33 @@ internal static class ResultHandlerCases
             Directory.CreateDirectory(project);
             try
             {
+                static PSObject[] Entries(PSObject result, string name) => ((object[])result.Properties[name].Value).Select(PSObject.AsPSObject).ToArray();
+                static bool All(PSObject result, string status) => Entries(result, "Files").Concat(Entries(result, "Documents")).All(entry => Equals(entry.Properties["Status"].Value, status));
                 PSObject preview = DeliveryCmdletCases.Script(runspace, "param($p) Add-QuietAgentInstruction $p -Agents -Claude -WhatIf", project).Single();
-                Require(((object[])preview.Properties["Files"].Value).Length > 0 && Directory.GetFileSystemEntries(project).Length == 0, "WhatIf changed the project");
+                Require(Entries(preview, "Files").Length > 0 && All(preview, "Simulated") && Directory.GetFileSystemEntries(project).Length == 0, "WhatIf changed the project or was not reported as simulated");
                 PSObject applied = DeliveryCmdletCases.Script(runspace, "param($p) Add-QuietAgentInstruction $p -Agents -Claude -Skill", project).Single();
-                var files = ((object[])applied.Properties["Files"].Value).Select(PSObject.AsPSObject).ToArray();
-                var documents = ((object[])applied.Properties["Documents"].Value).Select(item => (string)PSObject.AsPSObject(item).Properties["Path"].Value).ToArray();
-                Require(files.Length > 0 && files.All(entry => File.Exists((string)entry.Properties["Path"].Value) && entry.Properties["Document"].Value is string && entry.Properties["SourcePath"].Value is string)
-                    && documents.Length > 0 && documents.All(File.Exists), "The installation lost a file or a document entry");
+                var files = Entries(applied, "Files");
+                var documents = Entries(applied, "Documents").Select(item => (string)item.Properties["Path"].Value).ToArray();
+                Require(files.Length > 0 && files.All(entry => File.Exists((string)entry.Properties["Path"].Value) && entry.Properties["Document"].Value is string && entry.Properties["SourcePath"].Value is string
+                    && entry.Properties["ReferencePath"].Value is string { Length: > 0 }) && All(applied, "Created")
+                    && documents.Length > 0 && documents.All(File.Exists) && documents.All(path => path.StartsWith(Path.Combine(project, ".skills") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)),
+                    "The installation lost a file, a document, a reference, a status or the default document directory");
+                Require(files.Any(entry => Path.GetFileName((string)entry.Properties["Path"].Value) == "AGENTS.md" && Equals(entry.Properties["Document"].Value, "Agents")), "The default document choice did not give AGENTS.md its Agents document");
                 Require(DeliveryCmdletCases.Script(runspace, "param($p) & { $WhatIfPreference = $true; Add-QuietAgentInstruction $p -Agents }", project).Count == 1, "The WhatIf preference was not honoured");
                 string current = Path.Combine(project, "current");
                 Directory.CreateDirectory(current);
                 PSObject located = DeliveryCmdletCases.Script(runspace, "param($p) $paths = $ExecutionContext.SessionState.Path; $saved = $paths.CurrentLocation.Path; $null = $paths.SetLocation($p); try { Add-QuietAgentInstruction -Agents -WhatIf } finally { $null = $paths.SetLocation($saved) }", current).Single();
-                Require(((object[])located.Properties["Files"].Value).Length > 0 && Directory.GetFileSystemEntries(current).Length == 0, "A default location preview changed the project");
-                DeliveryCmdletCases.Script(runspace, "param($p) Add-QuietAgentInstruction $p -Agents -WhatIf:$false", current);
-                Require(Directory.GetFileSystemEntries(current).Length > 0, "An explicit WhatIf:$false installed nothing");
+                Require(Entries(located, "Files").Length > 0 && All(located, "Simulated") && Directory.GetFileSystemEntries(current).Length == 0, "A default location preview changed the project");
+                PSObject preferred = DeliveryCmdletCases.Script(runspace, "param($p) & { $WhatIfPreference = $true; Add-QuietAgentInstruction $p -Agents }", current).Single();
+                Require(All(preferred, "Simulated") && Directory.GetFileSystemEntries(current).Length == 0, "The WhatIf preference was not reported as simulated");
+                PSObject forced = DeliveryCmdletCases.Script(runspace, "param($p) & { $WhatIfPreference = $true; Add-QuietAgentInstruction $p -Agents -WhatIf:$false }", current).Single();
+                Require(All(forced, "Created") && Directory.GetFileSystemEntries(current).Length > 0, "An explicit WhatIf:$false did not override the preference");
                 var root = typeof(QuietSession).GetProperty(nameof(QuietSession.Root))!;
                 string savedRoot = QuietSession.Root;
                 try
                 {
                     root.SetValue(null, Path.Combine(project, "missing-module"));
-                    DeliveryCmdletCases.Expect(runspace, "", "Get-QuietAgentInstruction");
+                    DeliveryCmdletCases.ExpectReported(runspace, typeof(Quietly.Cmdlets.GetQuietAgentInstructionCommand), "Get-QuietAgentInstruction");
                 }
                 finally { root.SetValue(null, savedRoot); }
             }

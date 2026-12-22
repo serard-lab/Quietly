@@ -395,7 +395,6 @@ public sealed class QuietRuntime
         value.Properties.Add(new PSNoteProperty("Type", kind));
         value.Properties.Add(new PSNoteProperty("Data", Normalize(data)));
         if (CollectEvents) Events.Add(value);
-        if (Listeners.Length == 0) return;
         for (int i = 0; i < Listeners.Length; i++)
         {
             if (disabledListeners?.Contains(i) == true) continue;
@@ -473,7 +472,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
             PrepareMeasurements = LanguagePrimitives.IsTrue(Setting("telemetry.enabled")),
             Mode = policy.Mode, ArgvString = recall?.ArgvString ?? NativeCommandLine.Display(request),
             IsRecall = recall is not null, Recall = recall, Ui = watchUi,
-            WatchCancellation = watchCancellation ?? parent?.WatchCancellation,
+            // A Watch is refused inside a call: a cycle has no parent and a nested call has no check of its own.
+            WatchCancellation = parent is null ? watchCancellation : parent.WatchCancellation,
         };
         if (request.ContainsKey("Data")) runtime.Data = request["Data"];
         runtime.CollectEvents = request.ContainsKey("CollectEvents") && LanguagePrimitives.IsTrue(request["CollectEvents"]);
@@ -482,7 +482,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
         string? name = request.ContainsKey("RecallName") ? Convert.ToString(QuietRuntime.Unwrap(request["RecallName"]), CultureInfo.InvariantCulture) : null;
         if (request.ContainsKey("SaveRecall") && LanguagePrimitives.IsTrue(request["SaveRecall"]))
         {
-            string root = RecallCommandSupport.ResolveRoot(request.ContainsKey("RecallRoot") ? Convert.ToString(QuietRuntime.Unwrap(request["RecallRoot"]), CultureInfo.InvariantCulture) : "", CurrentDirectory);
+            // A missing root reads as null, which converts to the empty text that selects the configured root.
+            string root = RecallCommandSupport.ResolveRoot(Convert.ToString(QuietRuntime.Unwrap(request["RecallRoot"]), CultureInfo.InvariantCulture)!, CurrentDirectory);
             runtime.RecallWriter = RecallStore.CreateAsync(root, name, RecallSettings(request), runtime.ArgvString).GetAwaiter().GetResult();
         }
         if (request.ContainsKey("RecallOptions"))

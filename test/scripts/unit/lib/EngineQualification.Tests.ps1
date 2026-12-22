@@ -594,8 +594,9 @@ Describe 'New-QuietEngineStrykerConfig' {
         $config['mutation-level']|Should -BeExactly 'Standard'
         $config['coverage-analysis']|Should -BeExactly 'perTest'
         $config['concurrency']|Should -Be 3
-        $config['additional-timeout']|Should -Be 5000
-        $config['reporters']|Should -Be @('json','html','cleartext')
+        $config['additional-timeout']|Should -Be 180000
+        $config['verbosity']|Should -BeExactly 'info'
+        $config['reporters']|Should -Be @('progress','json','html','cleartext')
         $config['thresholds']['high']|Should -Be 100
         $config['thresholds']['low']|Should -Be 100
         $config['thresholds']['break']|Should -Be 0
@@ -609,6 +610,14 @@ Describe 'New-QuietEngineStrykerConfig' {
 
     It 'rejects a concurrency of <Value>' -ForEach @(@{Value=0},@{Value=65}) {
         {New-QuietEngineStrykerConfig -Concurrency $Value}|Should -Throw -ErrorId 'ParameterArgumentValidationError,New-QuietEngineStrykerConfig'
+    }
+
+    It 'logs at the <Value> level' -ForEach @(@{Value='debug'},@{Value='trace'}) {
+        (New-QuietEngineStrykerConfig -Verbosity $Value)['stryker-config']['verbosity']|Should -BeExactly $Value
+    }
+
+    It 'rejects the verbosity <Value>' -ForEach @(@{Value='Debug'},@{Value='warning'},@{Value=''}) {
+        {New-QuietEngineStrykerConfig -Verbosity $Value}|Should -Throw -ErrorId 'ParameterArgumentValidationError,New-QuietEngineStrykerConfig'
     }
 }
 

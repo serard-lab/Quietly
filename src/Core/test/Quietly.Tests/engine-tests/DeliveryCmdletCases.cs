@@ -37,6 +37,8 @@ internal static class DeliveryCmdletCases
         await InvocationCmdletCases.RunAsync(run, runspace);
         await WatchCmdletCases.RunAsync(run, runspace);
         await NativeCmdletCases.RunAsync(run, runspace);
+        await InvocationResultCases.RunAsync(run, runspace);
+        await InvocationResultCases.RunUnitsAsync(run, runspace);
         await ResultHandlerCases.RunAsync(run, runspace);
         await ArgumentParseCases.RunAsync(run);
         await DeliveryEdgeCases.RunAsync(run, runspace);
@@ -157,6 +159,24 @@ internal static class DeliveryCmdletCases
         // A statement-terminating cmdlet error inside a script is recorded, not thrown.
         if (shell.Streams.Error.Count > 0) throw shell.Streams.Error[0].Exception ?? new InvalidOperationException(shell.Streams.Error[0].ToString());
         return output;
+    }
+
+    /// <summary>Requires a failure reported by the cmdlet itself, whose error identifier is the code of its message.</summary>
+    /// <param name="runspace">Runspace exposing the cmdlet.</param>
+    /// <param name="cmdlet">Cmdlet class expected to report the failure.</param>
+    /// <param name="script">Script that fails.</param>
+    /// <param name="arguments">Positional script arguments.</param>
+    internal static void ExpectReported(Runspace runspace, Type cmdlet, string script, params object[] arguments)
+    {
+        using var shell = PowerShell.Create(runspace);
+        shell.AddScript(script);
+        foreach (object argument in arguments) shell.AddArgument(argument);
+        ErrorRecord? record = null;
+        try { shell.Invoke(); if (shell.Streams.Error.Count > 0) record = shell.Streams.Error[0]; }
+        catch (RuntimeException error) { record = error.ErrorRecord; }
+        if (record is null) throw new InvalidOperationException(script + " did not fail");
+        string expected = record.Exception.Message.Split(':')[0] + "," + cmdlet.FullName;
+        if (record.FullyQualifiedErrorId != expected) throw new InvalidOperationException(script + " failed as " + record.FullyQualifiedErrorId + ", not " + expected);
     }
 
     /// <summary>Requires a terminating error whose innermost message is the code.</summary>

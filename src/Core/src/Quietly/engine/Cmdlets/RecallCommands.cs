@@ -74,7 +74,8 @@ public sealed class GetQuietRecallCommand : RecallCmdlet
     {
         try {
             RecallCapture capture = Capture(InputObject);
-            string? stream = string.IsNullOrEmpty(Stream) ? null : Stream;
+            // ValidateSet refuses null and empty values, so an unbound Stream is the only null.
+            string? stream = Stream;
             long offset = Offset, count = ByteCount;
             if (Reference != null) {
                 PSObject reference = PSObject.AsPSObject(Reference);
@@ -96,7 +97,7 @@ public sealed class NewQuietRecallReferenceCommand : RecallCmdlet
     /// <summary>Native result or capture.</summary>
     [Parameter(Mandatory = true, Position = 0)] public object? InputObject { get; set; }
     /// <summary>Native stream.</summary>
-    [Parameter(Mandatory = true, Position = 1)] [ValidateSet("stdout", "stderr", "terminal")] public string Stream { get; set; } = "";
+    [Parameter(Mandatory = true, Position = 1)] [ValidateSet("stdout", "stderr", "terminal")] public string Stream { get; set; } = null!;
     /// <summary>First evidence byte offset.</summary>
     [Parameter(Mandatory = true, Position = 2)] public long Offset { get; set; }
     /// <summary>Positive evidence byte length.</summary>
@@ -105,7 +106,7 @@ public sealed class NewQuietRecallReferenceCommand : RecallCmdlet
     /// <inheritdoc />
     protected override void EndProcessing()
     {
-        try { WriteObject(RecallReader.Reference(Capture(InputObject), Stream, Offset, ByteCount), false); }
+        try { WriteObject(RecallReader.Reference(Capture(InputObject), Stream, Offset, ByteCount)); }
         catch (Exception error) when (error is not PipelineStoppedException) { Fail(error); }
     }
 }
@@ -117,7 +118,7 @@ public sealed class ExportQuietRecallCommand : RecallCmdlet
     /// <summary>Native result or immutable capture.</summary>
     [Parameter(Mandatory = true, Position = 0)] public object? InputObject { get; set; }
     /// <summary>New directory or explicit ZIP path; existing files are never overwritten.</summary>
-    [Parameter(Mandatory = true, Position = 1)] public string Path { get; set; } = "";
+    [Parameter(Mandatory = true, Position = 1)] public string Path { get; set; } = null!;
     /// <summary>Writes a ZIP64 transport instead of a working directory.</summary>
     [Parameter] public SwitchParameter Zip { get; set; }
     /// <summary>Exact zlib level from zero to nine; requires Zip.</summary>
@@ -131,7 +132,7 @@ public sealed class ExportQuietRecallCommand : RecallCmdlet
         try {
             if (Bound(nameof(Compress)) && !Zip) throw new InvalidOperationException("CompressRequiresZip");
             RecallTransportResult transport = RecallArchive.ExportAsync(Capture(InputObject), Unresolved(Path), Zip, Compress).GetAwaiter().GetResult();
-            if (PassThru) WriteObject(transport, false);
+            if (PassThru) WriteObject(transport);
         } catch (Exception error) when (error is not PipelineStoppedException) { Fail(error); }
     }
 }
@@ -141,7 +142,7 @@ public sealed class ExportQuietRecallCommand : RecallCmdlet
 public sealed class ImportQuietRecallCommand : RecallCmdlet
 {
     /// <summary>Archive path.</summary>
-    [Parameter(Mandatory = true, Position = 0)] public string Path { get; set; } = "";
+    [Parameter(Mandatory = true, Position = 0)] public string Path { get; set; } = null!;
     /// <summary>Optional native-byte ceiling; All uses bounded-memory disk streaming.</summary>
     [Parameter(Position = 1)] public object MaxBytes { get; set; } = "All";
     /// <summary>Destination store for a ZIP import; a directory is opened in place.</summary>
@@ -152,7 +153,7 @@ public sealed class ImportQuietRecallCommand : RecallCmdlet
     {
         try {
             long? budget = RecallOptions.ParseSize(InvariantText.Of(MaxBytes is PSObject wrapped ? wrapped.BaseObject : MaxBytes));
-            WriteObject(RecallArchive.ImportAsync(Unresolved(Path), budget, Root(RecallRoot)).GetAwaiter().GetResult(), false);
+            WriteObject(RecallArchive.ImportAsync(Unresolved(Path), budget, Root(RecallRoot)).GetAwaiter().GetResult());
         } catch (Exception error) when (error is not PipelineStoppedException) { Fail(error); }
     }
 }
@@ -179,10 +180,10 @@ public sealed class SaveQuietRecallCommand : RecallCmdlet
             if (Bound(nameof(Compress)) && !Zip) throw new InvalidOperationException("CompressRequiresZip");
             RecallCapture capture = Capture(InputObject);
             string root = Root(RecallRoot);
-            string? name = Bound(nameof(RecallName)) ? RecallName : capture.RecallName;
-            RecallCapture saved = RecallStore.SaveDirectoryAsync(capture, System.IO.Path.Combine(root, capture.RecallId), name).GetAwaiter().GetResult();
+            // Without a name the store keeps the capture's own.
+            RecallCapture saved = RecallStore.SaveDirectoryAsync(capture, System.IO.Path.Combine(root, capture.RecallId), RecallName).GetAwaiter().GetResult();
             if (Zip) RecallArchive.ExportAsync(saved, saved.StoragePath + ".zip", true, Compress).GetAwaiter().GetResult();
-            WriteObject(saved, false);
+            WriteObject(saved);
         } catch (Exception error) when (error is not PipelineStoppedException) { Fail(error); }
     }
 }

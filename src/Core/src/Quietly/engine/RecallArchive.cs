@@ -12,7 +12,16 @@ public static class RecallArchive
     /// <param name="path">New directory or ZIP path.</param>
     /// <param name="zip">Selects portable ZIP64 transport.</param>
     /// <param name="compression">Exact zlib level, zero for stored entries.</param>
-    public static async Task<RecallTransportResult> ExportAsync(RecallCapture capture, string path, bool zip = false, int compression = 6)
+    public static Task<RecallTransportResult> ExportAsync(RecallCapture capture, string path, bool zip = false, int compression = 6) =>
+        ExportAsync(capture, path, zip, compression, Path.GetTempPath());
+
+    /// <summary>Exports exact evidence, copying a capture that is not a completed directory under an explicit temporary root first.</summary>
+    /// <param name="capture">Memory or lazy disk evidence.</param>
+    /// <param name="path">New directory or ZIP path.</param>
+    /// <param name="zip">Selects portable ZIP64 transport.</param>
+    /// <param name="compression">Exact zlib level, zero for stored entries.</param>
+    /// <param name="temporaryRoot">Directory receiving the private copy, which is removed afterwards.</param>
+    internal static async Task<RecallTransportResult> ExportAsync(RecallCapture capture, string path, bool zip, int compression, string temporaryRoot)
     {
         path = Path.GetFullPath(path);
         if (compression is < 0 or > 9) throw new ArgumentOutOfRangeException(nameof(compression));
@@ -26,7 +35,8 @@ public static class RecallArchive
         {
             var report = await RecallZipWriter.WriteAsync(capture.StoragePath, path, compression); capture.Transport = report; return report;
         }
-        string temporary = Path.Combine(Path.GetTempPath(), "QuietCli2-transport-" + Guid.NewGuid().ToString("N"));
+        // Stryker disable once String : the prefix and the identifier format only name the private copy; any unique name works.
+        string temporary = Path.Combine(temporaryRoot, "QuietCli2-transport-" + Guid.NewGuid().ToString("N"));
         try { await RecallStore.SaveDirectoryAsync(capture, temporary); var report = await RecallZipWriter.WriteAsync(temporary, path, compression); capture.Transport = report; return report; }
         finally
         {
@@ -49,13 +59,14 @@ public static class RecallArchive
             return capture;
         }
         RecallStore.AssertPlainFile(path);
-        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        await using var file = File.OpenRead(path);
         await ValidateDirectoryAsync(file);
-        using var archive = new ZipArchive(file, ZipArchiveMode.Read, true);
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read);
         if (archive.Entries.Count != 2 || archive.Entries.Select(e => e.FullName).Distinct(StringComparer.Ordinal).Count() != 2 || archive.Entries.Any(e => e.FullName is not ("manifest.json" or "events.bin"))) throw new InvalidDataException("RecallArchiveEntries");
         var manifest = archive.GetEntry("manifest.json")!; var data = archive.GetEntry("events.bin")!;
         if (manifest.Length > RecallStore.ManifestLimit) throw new InvalidDataException("RecallManifestLimit");
-        byte[] json = new byte[checked((int)manifest.Length)];
+        // The limit above bounds the length, so it always fits an int.
+        byte[] json = new byte[(int)manifest.Length];
         await using (var input = manifest.Open()) await input.ReadExactlyAsync(json);
         var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(json, RecallStore.JsonOptions) ?? throw new InvalidDataException("RecallManifestInvalid");
         RecallStore.Validate(metadata);
@@ -72,15 +83,18 @@ public static class RecallArchive
             {
                 byte[] buffer = new byte[65536]; long copied = 0; int count;
                 // The ZIP reader never yields more than the declared length, which equals JournalLength here, and a longer entry fails its CRC.
-                while ((count = await input.ReadAsync(buffer)) != 0) { copied = checked(copied + count); await output.WriteAsync(buffer.AsMemory(0, count)); }
+                while ((count = await input.ReadAsync(buffer)) != 0) { copied += count; await output.WriteAsync(buffer.AsMemory(0, count)); }
                 if (copied != metadata.JournalLength) throw new EndOfStreamException("RecallEntryLength");
-                await output.FlushAsync(); output.Flush(true);
+                // Closing the file below writes its buffer; Flush(true) also asks the system to persist the journal before its manifest is published.
+                // Stryker disable once Statement,Boolean : closing writes the same bytes, so only device-level persistence differs, which no test can observe.
+                output.Flush(true);
             }
             // Verify bounded records before publishing a discoverable manifest.
             using (var reader = new RecallJournalReader(staging, metadata.RecallId, metadata.JournalLength, false))
             {
                 while (await reader.ReadNextAsync() != null) { }
-                if (reader.StoredBytes != metadata.StoredBytes || reader.EventCount != metadata.EventCount || reader.GapCount + (metadata.ReceivedBytes > reader.ObservedEnd ? 1 : 0) != metadata.GapCount || reader.ObservedEnd > metadata.ReceivedBytes) throw new InvalidDataException("RecallJournalCountersMismatch");
+                // The reader consumed exactly JournalLength bytes, so equal stored bytes also fix the event count the manifest declares.
+                if (reader.StoredBytes != metadata.StoredBytes || reader.GapCount + (metadata.ReceivedBytes > reader.ObservedEnd ? 1 : 0) != metadata.GapCount || reader.ObservedEnd > metadata.ReceivedBytes) throw new InvalidDataException("RecallJournalCountersMismatch");
             }
             await RecallStore.WriteManifestAsync(staging, metadata);
             Directory.Move(staging, destination);

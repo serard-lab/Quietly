@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Quietly;
 
@@ -106,19 +107,162 @@ internal static class InvocationFakeCases
                 while (invocation.TryWrite([1]) && accepted < 1024) accepted++;
                 Require(accepted is > 0 and < 1024, outcome + ": the input never filled");
                 if (outcome == "closed") invocation.CompleteInput();
+                var waited = Stopwatch.StartNew();
                 Task<OutputBlock?> next = invocation.NextAsync();
                 if (outcome == "output") output.Open.TrySetResult();
                 if (outcome == "room") input.Open.TrySetResult();
                 OutputBlock? block = await next.WaitAsync(Bound);
                 Require(outcome == "output" ? block is { Stream: "stdout" } : block is null, outcome + ": " + block?.Stream);
+                // A closed input is not room, so the read keeps its whole 100 ms output wait.
+                if (outcome == "closed") Require(waited.ElapsedMilliseconds >= 50, "A closed input ended the output wait early: " + waited.ElapsedMilliseconds);
+                if (outcome == "room")
+                {
+                    // Reported room clears the backpressure, so the next read waits for output again.
+                    waited.Restart();
+                    Require(await invocation.NextAsync().WaitAsync(Bound) is null && waited.ElapsedMilliseconds >= 50, "A read after reported room skipped its output wait: " + waited.ElapsedMilliseconds);
+                }
                 output.Open.TrySetResult(); input.Open.TrySetResult(); process.Wait.SetResult();
             }
         });
+
+        await run("an invocation reports a running state, then its effect, its transport counters and a stopped clock once finalized", async () =>
+        {
+            var held = new ScriptedProcess { Output = new MemoryStream([1, 2, 3]), Wait = new TaskCompletionSource() };
+            await using (var pipe = await Invocation.StartAsync(Request(), new Factory(held)))
+            {
+                var running = Snap(pipe);
+                Require(Text(running, "State") == "Running" && !running.GetProperty("SourceComplete").GetBoolean() && Text(running, "EffectStatus") == "Unknown", "A running snapshot: " + running);
+                held.Wait.SetResult();
+                var done = await DrainAsync(pipe);
+                Require(Text(done, "State") == "Finalized" && done.GetProperty("SourceComplete").GetBoolean() && Text(done, "EffectStatus") == "Executed" && Text(done, "Outcome") == "Success", "A finalized snapshot: " + done);
+                Require(done.GetProperty("StdoutBytesRead").GetInt64() == 3 && done.GetProperty("TerminalBytesRead").ValueKind == JsonValueKind.Null, "Pipe counters: " + done);
+                double elapsed = done.GetProperty("ElapsedMs").GetDouble();
+                await Task.Delay(50);
+                Require(Snap(pipe).GetProperty("ElapsedMs").GetDouble() == elapsed, "The clock kept running after completion");
+                // A completed output ends each read at once instead of waiting 100 ms for a block that cannot come.
+                var reads = Stopwatch.StartNew();
+                for (int index = 0; index < 10; index++) Require(await pipe.NextAsync() is null, "A drained invocation produced a block");
+                Require(reads.ElapsedMilliseconds < 500, "Reads after completion waited: " + reads.ElapsedMilliseconds);
+            }
+            await using (var terminal = await Invocation.StartAsync(Request(transport: "Pty"), new Factory(new ScriptedProcess { Output = new MemoryStream([1, 2]) })))
+            {
+                OutputBlock? block = null;
+                for (var deadline = DateTime.UtcNow + Bound; block is null; block = await terminal.NextAsync())
+                    Require(DateTime.UtcNow < deadline, "A terminal produced no block");
+                var snapshot = await DrainAsync(terminal);
+                Require(block.Stream == "terminal" && snapshot.GetProperty("TerminalBytesRead").GetInt64() == 2 && snapshot.GetProperty("StdoutBytesRead").ValueKind == JsonValueKind.Null && snapshot.GetProperty("StderrBytesRead").ValueKind == JsonValueKind.Null, "Terminal counters: " + snapshot);
+            }
+        });
+
+        await run("an invocation keeps its first exit request, resizes a resizable terminal and fails an unknown exit outside its success codes", async () =>
+        {
+            var held = new ScriptedProcess { Wait = new TaskCompletionSource(), Resizable = true };
+            await using (var exiting = await Invocation.StartAsync(Request(), new Factory(held)))
+            {
+                exiting.Exit(3);
+                exiting.Exit(5);
+                Require(held.Kills == 1 && Snap(exiting).GetProperty("RequestedExitCode").GetInt32() == 3, $"A second exit request was applied: kills={held.Kills}");
+                exiting.Resize(100, 30);
+                Require(held.Resized == (100, 30), "A resizable terminal was not resized: " + held.Resized);
+                held.Wait.SetResult();
+            }
+            await using (var unknown = await Invocation.StartAsync(Request(successCodes: [1]), new Factory(new ScriptedProcess { ExitCode = null })))
+            {
+                var snapshot = await DrainAsync(unknown);
+                Require(Text(snapshot, "Outcome") == "Failed", "An unknown exit matched a success code: " + snapshot);
+            }
+        });
+
+        await run("an invocation counts its run deadline from the start request and disarms it once the process exited", async () =>
+        {
+            var late = new ScriptedProcess { Wait = new TaskCompletionSource() };
+            var started = Stopwatch.StartNew();
+            await using (var invocation = await Invocation.StartAsync(Request(timeoutSeconds: 1.2), new LateFactory(late, TimeSpan.FromMilliseconds(600))))
+            {
+                while (Text(Snap(invocation), "Outcome") != "Timeout")
+                {
+                    Require(started.Elapsed < TimeSpan.FromSeconds(1.8), "The run deadline did not subtract the start time");
+                    await Task.Delay(10);
+                }
+            }
+            // The output ends after the deadline but within the drain bound: an exited process is not timed out, and its readers finish.
+            await using (var draining = await Invocation.StartAsync(Request(timeoutSeconds: 0.3, drainSeconds: 5), new Factory(new ScriptedProcess { Output = new SlowStream(TimeSpan.FromMilliseconds(600)) })))
+            {
+                var snapshot = await DrainAsync(draining);
+                Require(Text(snapshot, "Outcome") == "Success" && snapshot.GetProperty("Error").ValueKind == JsonValueKind.Null && snapshot.GetProperty("StdoutBytesRead").GetInt64() == 1, "A slow drain after exit: " + snapshot);
+            }
+        });
+
+        await run("an invocation ends a blocked input writer at exit, refuses later input and records failures its readers and writer did not expect", async () =>
+        {
+            var gate = new GateStream();
+            var blocked = new ScriptedProcess { Input = gate, Wait = new TaskCompletionSource() };
+            await using (var invocation = await Invocation.StartAsync(Request(keepInputOpen: true, drainSeconds: 10), new Factory(blocked)))
+            {
+                Require(invocation.TryWrite([1]), "The first block was refused");
+                await Task.Delay(100);
+                var ended = Stopwatch.StartNew();
+                blocked.Wait.SetResult();
+                while (!invocation.IsCompleted)
+                {
+                    Require(ended.Elapsed < TimeSpan.FromSeconds(3), "A blocked writer held the completion until the drain deadline");
+                    await Task.Delay(10);
+                }
+                Require(!invocation.TryWrite([2]), "Input was accepted after completion");
+                gate.Open.TrySetResult();
+            }
+            await using (var reading = await Invocation.StartAsync(Request(), new Factory(new ScriptedProcess { Output = new FailingStream { Failure = () => new InvalidOperationException("ReadRefused") } })))
+                Require(Text(await DrainAsync(reading), "Error") == "InvalidOperationException", "An unexpected read failure was not recorded");
+            var refused = new FailingStream { Failure = () => new InvalidOperationException("WriteRefused") };
+            var refusing = new ScriptedProcess { Input = refused, Wait = new TaskCompletionSource() };
+            await using (var writing = await Invocation.StartAsync(Request(keepInputOpen: true), new Factory(refusing)))
+            {
+                Require(writing.TryWrite([1]), "The first block was refused");
+                for (var deadline = DateTime.UtcNow + Bound; refused.Calls < 1; await Task.Delay(10))
+                    Require(DateTime.UtcNow < deadline, "The writer never wrote");
+                refusing.Wait.SetResult();
+                Require(Text(await DrainAsync(writing), "Error") == "InvalidOperationException", "An unexpected write failure was not recorded");
+            }
+        });
+
+        await run("an invocation feeds and flushes an input file, and its disposal waits for a run that is slow to stop", async () =>
+        {
+            string file = Path.Combine(Path.GetTempPath(), "quiet-invocation-input-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllBytes(file, [1, 2, 3]);
+            try
+            {
+                var recording = new RecordingStream();
+                var feeding = new ScriptedProcess { Input = recording, Wait = new TaskCompletionSource() };
+                await using (var invocation = await Invocation.StartAsync(Request(inputPath: file), new Factory(feeding)))
+                {
+                    Require(invocation.InputClosed && !invocation.TryWrite([4]), "A file-fed invocation accepted input");
+                    for (var deadline = DateTime.UtcNow + Bound; recording.Flushes < 1; await Task.Delay(10))
+                        Require(DateTime.UtcNow < deadline, "A fed block was never flushed");
+                    feeding.Wait.SetResult();
+                    var snapshot = await DrainAsync(invocation);
+                    Require(snapshot.GetProperty("StdinBytesWritten").GetInt64() == 3 && recording.ToArray().SequenceEqual(new byte[] { 1, 2, 3 }), "A fed file: " + snapshot);
+                }
+            }
+            finally { File.Delete(file); }
+            var slow = new ScriptedProcess { Wait = new TaskCompletionSource(), CancelDelay = TimeSpan.FromMilliseconds(300) };
+            var stopping = await Invocation.StartAsync(Request(), new Factory(slow));
+            await stopping.DisposeAsync().AsTask().WaitAsync(Bound);
+            Require(stopping.IsCompleted && slow.Disposed, "Disposal returned before the run finished");
+        });
     }
 
-    /// <summary>A pipe request with a short drain bound.</summary>
-    private static InvocationRequest Request(double timeoutSeconds = 30, bool keepInputOpen = false) =>
-        new("fake", "not-executed", [], Path.GetTempPath(), new System.Collections.Hashtable(), "Pipe", 80, 24, timeoutSeconds, 0.2, 1024, [0], keepInputOpen, null);
+    /// <summary>A request, by default a pipe with a short drain bound that succeeds on exit code 0.</summary>
+    /// <param name="timeoutSeconds">Run deadline.</param>
+    /// <param name="keepInputOpen">Whether input stays open after the start.</param>
+    /// <param name="drainSeconds">Post-exit drain bound.</param>
+    /// <param name="transport">Pipe or Pty.</param>
+    /// <param name="successCodes">Exit codes reported as success; [0] when null.</param>
+    /// <param name="inputPath">File fed as input, or null.</param>
+    private static InvocationRequest Request(double timeoutSeconds = 30, bool keepInputOpen = false, double drainSeconds = 0.2, string transport = "Pipe", int[]? successCodes = null, string? inputPath = null) =>
+        new("fake", "not-executed", [], Path.GetTempPath(), new System.Collections.Hashtable(), transport, 80, 24, timeoutSeconds, drainSeconds, 1024, successCodes ?? [0], keepInputOpen, inputPath);
+
+    /// <summary>The current snapshot as JSON.</summary>
+    private static JsonElement Snap(Invocation invocation) => JsonSerializer.SerializeToElement(invocation.Snapshot());
 
     /// <summary>Reads until the invocation completed and returns its last snapshot.</summary>
     private static async Task<JsonElement> DrainAsync(Invocation invocation)
@@ -172,17 +316,28 @@ internal static class InvocationFakeCases
         public int Kills;
         /// <summary>Whether the process was released.</summary>
         public bool Disposed;
-        /// <summary>Never resizable, although it is a terminal-capable channel.</summary>
-        public bool SupportsResize => false;
+        /// <summary>Whether the terminal accepts a resize; false by default, although it is a terminal-capable channel.</summary>
+        public bool Resizable { get; init; }
+        /// <summary>The last applied size.</summary>
+        public (int Columns, int Rows)? Resized;
+        /// <summary>Delay before a cancelled wait reports its cancellation.</summary>
+        public TimeSpan CancelDelay { get; init; }
+        /// <inheritdoc />
+        public bool SupportsResize => Resizable;
 
         /// <inheritdoc />
-        public Task WaitAsync(CancellationToken token) => Wait is null ? Task.CompletedTask : Wait.Task.WaitAsync(token);
+        public async Task WaitAsync(CancellationToken token)
+        {
+            if (Wait is null) return;
+            try { await Wait.Task.WaitAsync(token); }
+            catch (OperationCanceledException) when (CancelDelay > TimeSpan.Zero) { await Task.Delay(CancelDelay, CancellationToken.None); throw; }
+        }
         /// <inheritdoc />
         public void CloseInput() { }
         /// <inheritdoc />
         public void Kill() { Interlocked.Increment(ref Kills); if (KillFailure) throw new InvalidOperationException("KillRefused"); }
         /// <inheritdoc />
-        public void Resize(int columns, int rows) => throw new NotSupportedException();
+        public void Resize(int columns, int rows) { if (!Resizable) throw new NotSupportedException(); Resized = (columns, rows); }
         /// <inheritdoc />
         public void Dispose() => Disposed = true;
     }
@@ -215,6 +370,13 @@ internal static class InvocationFakeCases
     /// <summary>A stream that fails every read and write.</summary>
     private sealed class FailingStream : Stream
     {
+        /// <summary>The failure to raise; an <see cref="IOException"/> when null.</summary>
+        public Func<Exception>? Failure { get; init; }
+        /// <summary>Number of failed reads and writes.</summary>
+        public int Calls;
+        /// <summary>Counts one call and returns its failure.</summary>
+        /// <param name="message">Message of the default failure.</param>
+        private Exception Fail(string message) { Interlocked.Increment(ref Calls); return Failure?.Invoke() ?? new IOException(message); }
         /// <inheritdoc />
         public override bool CanRead => true;
         /// <inheritdoc />
@@ -226,13 +388,13 @@ internal static class InvocationFakeCases
         /// <inheritdoc />
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         /// <inheritdoc />
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromException<int>(new IOException("ReadFailed"));
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromException<int>(Fail("ReadFailed"));
         /// <inheritdoc />
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromException(new IOException("WriteFailed"));
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromException(Fail("WriteFailed"));
         /// <inheritdoc />
-        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("ReadFailed");
+        public override int Read(byte[] buffer, int offset, int count) => throw Fail("ReadFailed");
         /// <inheritdoc />
-        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("WriteFailed");
+        public override void Write(byte[] buffer, int offset, int count) => throw Fail("WriteFailed");
         /// <inheritdoc />
         public override void Flush() { }
         /// <inheritdoc />
@@ -280,5 +442,52 @@ internal static class InvocationFakeCases
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         /// <inheritdoc />
         public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    /// <summary>A stream that yields one byte after a delay, then its end.</summary>
+    /// <param name="delay">Delay before the byte.</param>
+    private sealed class SlowStream(TimeSpan delay) : Stream
+    {
+        /// <summary>Reads served so far.</summary>
+        private int reads;
+        /// <inheritdoc />
+        public override bool CanRead => true;
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc />
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref reads) > 1) return 0;
+            await Task.Delay(delay, cancellationToken);
+            buffer.Span[0] = 1;
+            return 1;
+        }
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Flush() { }
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    /// <summary>A memory stream that counts its asynchronous flushes.</summary>
+    private sealed class RecordingStream : MemoryStream
+    {
+        /// <summary>Counter behind <see cref="Flushes"/>.</summary>
+        private int flushes;
+        /// <summary>Number of asynchronous flushes.</summary>
+        public int Flushes => Volatile.Read(ref flushes);
+        /// <inheritdoc />
+        public override Task FlushAsync(CancellationToken cancellationToken) { Interlocked.Increment(ref flushes); return Task.CompletedTask; }
     }
 }

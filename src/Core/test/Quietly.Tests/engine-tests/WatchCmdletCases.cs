@@ -95,8 +95,23 @@ internal static class WatchCmdletCases
                         File.Delete(stop);
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
-                        Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems=5;MaxOutputBytes=4096;CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
-                        Require(output.Text.Contains("Outcome", StringComparison.Ordinal) && !output.Text.Contains("Watch preview unavailable:"), "A bounded preview was not drawn: " + output.Text);
+                        // The preview is YAML within the caller's item budget and is never measured, even with telemetry on.
+                        System.Collections.IDictionary values = Quietly.ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values;
+                        object? telemetry = values["telemetry.enabled"];
+                        values["telemetry.enabled"] = true;
+                        try
+                        {
+                            DeliveryCmdletCases.Script(runspace, "$global:previewSaves = 0; function global:Send-QuietRequest { param($h) if ($h.Kind -eq 'delivery') { $global:previewSaves++ } }");
+                            Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems=5;MaxOutputBytes=4096;Projection={param($d) 1..8};CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                            int saves = Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$global:previewSaves").Single().BaseObject);
+                            Require(output.Text.Contains("Outcome: ", StringComparison.Ordinal) && output.Text.Contains("Omitted: 3", StringComparison.Ordinal)
+                                && !output.Text.Contains("Watch preview unavailable:") && saves == 0, "A bounded preview was not drawn or was measured: saves=" + saves + " " + output.Text);
+                        }
+                        finally
+                        {
+                            values["telemetry.enabled"] = telemetry;
+                            runspace.SessionStateProxy.InvokeProvider.Item.Remove("function:Send-QuietRequest", false);
+                        }
                         File.Delete(stop);
 
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
@@ -126,12 +141,30 @@ internal static class WatchCmdletCases
                             && stopped.Count(item => item.BaseObject is not WarningRecord) >= 1, "A failing dashboard did not fall back to pipeline output: " + stopped.Count);
                     }
                     finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-watch-fail; $global:failCycles = $null"); File.Delete(stop); File.Delete(fail); }
+                    // The failed dashboard ended its live session, so a new one can start.
+                    using (new SpectreLiveSurface()) { }
                 }
                 finally
                 {
                     (WatchConsole.InputRedirected, WatchConsole.OutputRedirected, WatchConsole.KeyAvailable, WatchConsole.ReadKey) = saved;
                     Spectre.Console.AnsiConsole.Console = console;
                 }
+                return Task.CompletedTask;
+            });
+
+            await run("a call nested in a Watch cycle is cancelled with the cycle", () =>
+            {
+                // The inner call would run until its own deadline unless it inherits the cycle's cancellation check.
+                string[] hang = [EngineCaseHost.FileName, .. EngineCaseHost.PrefixArguments, EngineDiagnosticsCases.StubArgument, "hang"];
+                DeliveryCmdletCases.Script(runspace, "param($hang) $global:watchHang = $hang; Register-QuietHandler 'probe-nested' @{Binary='" + binary
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $o = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',20,'-StdOut',{},'--') + $global:watchHang); (Invoke-QuietCall $o).Outcome}}", [hang]);
+                try
+                {
+                    using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+                    List<PSObject> results = Watch(runspace, path, "@{Watch=[timespan]::FromSeconds(30);CancellationToken=$args[2];HandlerId='probe-nested'}", source.Token);
+                    Require(results.Count == 1 && Equals(DeliveryCmdletCases.Member(results[0], "Data"), "Cancelled"), "The nested call outlived its Watch: " + string.Join(",", results.Select(result => DeliveryCmdletCases.Member(result, "Data"))));
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-nested; $global:watchHang = $null"); }
                 return Task.CompletedTask;
             });
 

@@ -78,6 +78,8 @@ internal static class RecallCmdletCases
                 var selection = (RecallSelection)DeliveryCmdletCases.Script(runspace, "param($c) Get-QuietRecall $c -Stream stdout -Offset 5 -ByteCount 4", capture).Single().BaseObject;
                 Require(Render(selection) == "3:stdout:5:ccc,5:stdout:8:e;True", "Get-QuietRecall: " + Render(selection));
                 Require(((RecallSelection)DeliveryCmdletCases.Script(runspace, "param($c) Get-QuietRecall $c", wrapper).Single().BaseObject).Count == 5, "A wrapped capture was not read");
+                var errors = (RecallSelection)DeliveryCmdletCases.Script(runspace, "param($c) Get-QuietRecall $c -Stream stderr", capture).Single().BaseObject;
+                Require(Render(errors) == "2:stderr:0:bb,4:stderr:2:dd;True", "The stream filter was ignored: " + Render(errors));
                 var reference = DeliveryCmdletCases.Script(runspace, "param($c) New-QuietRecallReference $c stderr 0 4", capture).Single();
                 var referenced = (RecallSelection)DeliveryCmdletCases.Script(runspace, "param($c, $r) Get-QuietRecall $c -Stream stdout -Reference $r", capture, reference).Single().BaseObject;
                 Require(Render(referenced) == "2:stderr:0:bb,4:stderr:2:dd;True", "A reference did not select its range: " + Render(referenced));
@@ -94,6 +96,11 @@ internal static class RecallCmdletCases
                 {
                     configuration.Values["recall.root"] = Path.Combine(directory, "configured");
                     Require(RecallCommandSupport.ResolveRoot(null, directory) == Path.Combine(directory, "configured"), "The configured recall root was ignored");
+                    foreach (object? unset in new object?[] { null, "" })
+                    {
+                        configuration.Values["recall.root"] = unset;
+                        Require(RecallCommandSupport.ResolveRoot(null, directory) == RecallStore.DefaultRoot, "An unset recall root did not fall back to the default: " + unset);
+                    }
                 }
                 finally { configuration.Values["recall.root"] = configuredRoot; }
                 DeliveryCmdletCases.Expect(runspace, "RecallEvidenceNotRetained", "param($c) New-QuietRecallReference $c terminal 0 1", capture);
@@ -121,6 +128,13 @@ internal static class RecallCmdletCases
                 Require(Listed("-RecallName 'NAM*'") == "named", "Name filter: " + Listed("-RecallName 'NAM*'"));
                 Require(Listed("-RecallId " + saved.RecallId.ToUpperInvariant()) == "named", "Identity filter: " + Listed("-RecallId " + saved.RecallId.ToUpperInvariant()));
                 Require(DeliveryCmdletCases.Script(runspace, "param($r) Get-QuietSavedRecall -RecallRoot $r -MaxItems 1", root).Count == 1, "MaxItems was ignored");
+                // Each cmdlet reports a failure as its own terminating error, never as an escaped exception.
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietRecallCommand), "Get-QuietRecall 'text'");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(NewQuietRecallReferenceCommand), "param($c) New-QuietRecallReference $c terminal 0 1", capture);
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(ExportQuietRecallCommand), "param($c, $p) Export-QuietRecall $c $p -Compress 1", capture, exported);
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(ImportQuietRecallCommand), "param($p) Import-QuietRecall $p 13", exported);
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(SaveQuietRecallCommand), "param($c, $r) Save-QuietRecall $c -RecallRoot $r -Compress 1", capture, root);
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietSavedRecallCommand), "param($r) Get-QuietSavedRecall 'not-an-identity' -RecallRoot $r", root);
                 return Task.CompletedTask;
             });
         }

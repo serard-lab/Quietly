@@ -100,12 +100,12 @@ public sealed class GetQuietCliGainCommand : AdminRequestCmdlet
     private void Report()
     {
         var bound = MyInvocation.BoundParameters;
-        if ((AsObject ? 1 : 0) + (AsYaml ? 1 : 0) + (AsJson ? 1 : 0) > 1) { Fail("OutputFormatsAreExclusive"); return; }
-        if (bound.ContainsKey("Compress") && !AsJson) { Fail("CompressRequiresAsJson"); return; }
-        if (Generic && bound.ContainsKey("Context")) { Fail("ContextAndGenericAreExclusive"); return; }
+        if ((AsObject ? 1 : 0) + (AsYaml ? 1 : 0) + (AsJson ? 1 : 0) > 1) Fail("OutputFormatsAreExclusive");
+        if (bound.ContainsKey("Compress") && !AsJson) Fail("CompressRequiresAsJson");
+        if (Generic && bound.ContainsKey("Context")) Fail("ContextAndGenericAreExclusive");
         int maxEvents = bound.ContainsKey("MaxEvents") ? MaxEvents : Convert.ToInt32(QuietRuntime.Unwrap(Setting("gain.maxEvents")), CultureInfo.InvariantCulture);
         (DateTimeOffset? lower, DateTimeOffset? upper) = Window(bound.ContainsKey("Days") ? Days : (int?)null, From, To, DateTimeOffset.UtcNow);
-        if (lower is { } low && upper is { } high && low >= high) { Fail("InvalidTimeRange"); return; }
+        if (lower is { } low && upper is { } high && low >= high) Fail("InvalidTimeRange");
         var query = new Hashtable
         {
             ["Action"] = "gain", ["From"] = lower?.ToUnixTimeMilliseconds() ?? MinimumMilliseconds, ["To"] = upper?.ToUnixTimeMilliseconds() ?? MaximumMilliseconds,
@@ -210,8 +210,8 @@ public sealed class GetQuietCliGainCommand : AdminRequestCmdlet
         return map;
     }
 
-    /// <summary>Converts an identifier to text.</summary>
-    private static string? Text(object? value) => value is null ? null : Convert.ToString(QuietRuntime.Unwrap(value), CultureInfo.InvariantCulture);
+    /// <summary>Converts an identifier to text; a missing one becomes the empty text, which every caller refuses like null.</summary>
+    private static string? Text(object? value) => Convert.ToString(QuietRuntime.Unwrap(value), CultureInfo.InvariantCulture);
 }
 
 /// <summary>Explicitly expunges legacy persisted diagnostic text; irreversible for the selected engine database.</summary>

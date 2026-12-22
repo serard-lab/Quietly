@@ -24,6 +24,21 @@ internal static class FacadeOptionCases
             Require(Valid(maxOutput: 256, maxRecord: 1, maxItems: 0) == null, "Minimum delivery limits rejected");
             return Task.CompletedTask;
         });
+        await run("facade options accept every documented choice in any case and refuse an unknown one", () =>
+        {
+            foreach (string tokenizer in new[] { "off", "o200k_base", "cl100k_base", "CL100K_BASE" })
+                Require(Valid(tokenizer: tokenizer) == null, "Tokenizer rejected: " + tokenizer);
+            foreach (string transport in new[] { "Pipe", "Pty", "pty" })
+                Require(Valid(transport: transport) == null, "Transport rejected: " + transport);
+            foreach (string mode in new[] { "Text", "Bytes", "bytes" })
+                Require(Valid(stdout: mode) == null && Valid(stderr: mode) == null, "Stream mode rejected: " + mode);
+            foreach (string role in new[] { "Business", "Probe", "Observation", "Infrastructure", "probe" })
+                Require(Valid(role: role) == null, "Role rejected: " + role);
+            Expect("InvalidTokenizer", Valid(tokenizer: "p50k_base"));
+            Expect("InvalidTransportOrStreamMode", Valid(transport: "Socket"));
+            Expect("InvalidSourceRole", Valid(role: "Other"));
+            return Task.CompletedTask;
+        });
         await run("facade limits reject each value just outside its boundary with a stable code", () =>
         {
             Expect("InvalidLimits", Valid(timeout: 0));

@@ -110,7 +110,8 @@ internal static class NativeCmdletCases
                     using (var held = new SpectreLiveSurface())
                     {
                         PSObject fallback = Native(runspace, "echo", "'-UI','-InputText','ui','-SuccessExitCodes',@(7),'-StdOut',{}");
-                        Require(Dump(fallback).Contains("UiRenderUnavailable:", StringComparison.Ordinal), "A second live session did not fall back: " + Dump(fallback));
+                        Require(Dump(fallback).Contains("UiRenderUnavailable:", StringComparison.Ordinal) && Phases(fallback).Contains("UiRenderUnavailable/Ui", StringComparison.Ordinal),
+                            "A second live session did not fall back: " + Dump(fallback));
                     }
                     Require(buffer.ToString().Contains("Task: " + tool), "The fallback surface printed nothing: " + buffer);
                     Spectre.Console.AnsiConsole.Console = Create(interactive: false);
@@ -153,8 +154,10 @@ internal static class NativeCmdletCases
                     + "$o.Watch = [timespan]::FromMilliseconds(10); $o.CancellationToken = $token; Invoke-QuietCall $o").AddArgument(StubCommand("hang")).AddArgument(bound.Token);
                 IAsyncResult pending = shell.BeginInvoke();
                 Thread.Sleep(1500);
+                // The stop cancels the running cycle, so the Watch ends long before the hanging child would exit by itself.
+                var stopping = System.Diagnostics.Stopwatch.StartNew();
                 shell.Stop();
-                Require(pending.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(30)) && !bound.IsCancellationRequested, "The stopped Watch did not end on its own");
+                Require(pending.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(20)) && stopping.Elapsed < TimeSpan.FromSeconds(20) && !bound.IsCancellationRequested, "The stopped Watch did not end promptly: " + stopping.Elapsed);
                 Require(shell.InvocationStateInfo.State is PSInvocationState.Stopped or PSInvocationState.Completed, "Watch state: " + shell.InvocationStateInfo.State);
                 Require(shell.Streams.Error.Count == 0, "Stopping reported an error: " + string.Join("; ", shell.Streams.Error));
                 return Task.CompletedTask;
@@ -262,6 +265,12 @@ internal static class NativeCmdletCases
                         PSObject replayed = DeliveryCmdletCases.Script(runspace, "param($c, $r) Invoke-QuietRecall " + input + " -StdOut {}", capture, saved).Single();
                         Require(Text(replayed, "Outcome") == "Success", "A replay of " + input + ": " + Dump(replayed));
                     }
+                    // A replay runs under the saved command line, not under the display of its own request.
+                    object? replayedArgv = DeliveryCmdletCases.Script(runspace, "param($c) (Invoke-QuietRecall $c -Complete {param($r) $r.ArgvString}).Data", capture).Single().BaseObject;
+                    Require(Equals(replayedArgv, capture.ArgvString), "A replay lost the saved command line: " + replayedArgv);
+                    string chosen = Path.Combine(directory, "chosen-recall");
+                    PSObject rooted = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-SuccessExitCodes',@(7),'-StdOut',{}", chosen);
+                    Require(Text(rooted, "Outcome") == "Success" && Directory.GetDirectories(chosen).Length == 1 && Directory.GetDirectories(configured).Length == 1, "An explicit recall root was not used: " + Dump(rooted));
                 }
                 finally { configuration.Values["recall.root"] = configuredRoot; }
                 return Task.CompletedTask;
@@ -437,6 +446,10 @@ internal static class NativeCmdletCases
 
     /// <summary>Converts a member to invariant text.</summary>
     private static string Text(object? container, string name) => Convert.ToString(DeliveryCmdletCases.Member(container!, name), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    /// <summary>Comma-joined code/phase pairs of a result's errors.</summary>
+    private static string Phases(object result) => DeliveryCmdletCases.Member(result, "Error") is IEnumerable list
+        ? string.Join(",", list.Cast<object>().Select(item => item is IDictionary map ? $"{map["Code"]}/{map["Phase"]}" : Convert.ToString(item))) : "";
 
     /// <summary>Summarises a result and its errors for a failure message.</summary>
     private static string Dump(object result)

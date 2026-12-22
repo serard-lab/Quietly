@@ -31,6 +31,7 @@ internal static class FrameCodec
             await stream.WriteAsync(buffer.AsMemory(0, total), token).AsTask().WaitAsync(token);
             return total;
         }
+        // Stryker disable once Statement : returning the buffer only lets the pool reuse it; one never returned is collected like any array
         finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 

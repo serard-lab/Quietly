@@ -37,6 +37,13 @@ internal static class QuietProjectionCases
             Expect(new Four(), null, 2, 10, "{A:1,B:2}", 2, false, 3);
             Expect(new object[] { new object[] { 1 } }, 2, 5, 5, "[[\"[StructureLimit]\"]]", 1, true, 3);
             Expect(new object[] { 1 }, 0, 5, 5, "\"[StructureLimit]\"", 1, true, 1);
+            // Maps and property bags spend one level per nesting, as lists do.
+            Expect(new OrderedDictionary { ["a"] = new OrderedDictionary { ["b"] = 1 } }, 2, 5, 5, "{a:{b:\"[StructureLimit]\"}}", 1, true, 3);
+            var inner = new PSObject();
+            inner.Properties.Add(new PSNoteProperty("b", 1));
+            var outer = new PSObject();
+            outer.Properties.Add(new PSNoteProperty("a", inner));
+            Expect(outer, 2, 5, 5, "{a:{b:\"[StructureLimit]\"}}", 1, true, 3);
             return Task.CompletedTask;
         });
 
@@ -59,8 +66,9 @@ internal static class QuietProjectionCases
             [
                 Members.Get(null, "a"), Members.Get(new PSObject(table), "a"), Members.Get(table, "b"),
                 Members.Get(custom, "a"), Members.Get(custom, "zz"), Members.Get(new Four(), "C"), Members.Get(new PSObject(new Four()), "D"),
+                Members.Get(new Dictionary<string, object> { ["a"] = 5 }, "a"), Members.Get(new Dictionary<string, object> { ["a"] = 5 }, "b"), Members.Get(new OrderedDictionary { ["a"] = 6 }, "b"),
             ];
-            if (Render(actual) != "[null,1,null,2,null,3,4]") throw new InvalidOperationException("Members: " + Render(actual));
+            if (Render(actual) != "[null,1,null,2,null,3,4,5,null,null]") throw new InvalidOperationException("Members: " + Render(actual));
             var bag = new PSObject();
             Members.SetNote(bag, "n", 1);
             Members.SetNote(bag, "n", 2);

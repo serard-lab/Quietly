@@ -97,6 +97,11 @@ internal static class ArgumentParseCases
             var bare = new PSObject("-tail:");
             Hashtable native = ReadQuietArgumentsCommand.Parse(["exe", new object?[] { "a", null, 2 }, colon, "value", null, bare], directory, directory);
             Require(string.Join("|", (string[])native["ArgumentList"]!) == "a|2|-name:value|-tail:", "Native forms: " + string.Join("|", (string[])native["ArgumentList"]!));
+            var last = new PSObject("-last:");
+            last.Properties.Add(new PSNoteProperty("<CommandParameterName>", "last"));
+            Require(string.Join("|", (string[])ReadQuietArgumentsCommand.Parse(["exe", last], directory, directory)["ArgumentList"]!) == "-last:", "A final colon form looked past the arguments");
+            Hashtable unsaved = ReadQuietArgumentsCommand.Parse(["-SaveRecall:false", "-Zip:false", "exe"], directory, directory);
+            Require(unsaved["SaveRecall"] is false && unsaved["Zip"] is false, "A switch set to false was read as set");
             Hashtable listed = ReadQuietArgumentsCommand.Parse(["-ArgumentList", new object[] { "x", 1 }, "exe"], directory, directory);
             Require(string.Join("|", (string[])listed["ArgumentList"]!) == "x|1", "An explicit argument list changed");
             Hashtable named = ReadQuietArgumentsCommand.Parse(["-FilePath", "named", "-ArgumentList", new object[] { "y" }], directory, directory);
@@ -105,6 +110,28 @@ internal static class ArgumentParseCases
             Require(ReadQuietArgumentsCommand.InteractiveConsole(true, "ConsoleHost", false, false), "An attached console was not interactive");
             foreach (var (topLevel, host, input, output) in new[] { (false, "ConsoleHost", false, false), (true, "Default Host", false, false), (true, "ConsoleHost", true, false), (true, "ConsoleHost", false, true) })
                 Require(!ReadQuietArgumentsCommand.InteractiveConsole(topLevel, host, input, output), $"Interactive console: {topLevel} {host} {input} {output}");
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads every value option by name, keeps each replay option and forwards only the analysis ones", () =>
+        {
+            Hashtable values = ReadQuietArgumentsCommand.Parse(["-drainTIMEOUTseconds", 2, "-handlerid", "h", "-projection", "p", "-terminalsize", new object[] { 100, 30 },
+                "-readblockbytes", 8192, "-handlerarguments", new Hashtable(), "exe"], directory, directory);
+            string[] keys = values.Keys.Cast<string>().ToArray();
+            foreach (string name in new[] { "DrainTimeoutSeconds", "HandlerId", "Projection", "TerminalSize", "ReadBlockBytes", "HandlerArguments" })
+                Require(keys.Contains(name, StringComparer.Ordinal), "A value option lost its canonical name: " + name);
+            Require(Equals(values["DrainTimeoutSeconds"], 2) && Equals(values["HandlerId"], "h") && Equals(values["Projection"], "p") && Equals(values["ReadBlockBytes"], 8192)
+                && values["HandlerArguments"] is Hashtable && values["TerminalSize"] is object[] { Length: 2 }, "A value option changed its value");
+            // The colon form matches across a line break, so its value is still the following argument.
+            Require(Equals(ReadQuietArgumentsCommand.Parse(["-Context:a\nb", "ctx", "exe"], directory, directory)["Context"], "ctx"), "A colon form spanning lines was not read");
+
+            Hashtable yaml = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsYaml", "-StdOut", block, "-StdErr", block, "-Complete", block, "-Data", 1, "-StdoutMode", "Text",
+                "-StderrMode", "Bytes", "-RecordDelimiter", ";", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
+            var forwarded = new HashSet<string>(((Hashtable)yaml["ReplayOptions"]!).Keys.Cast<string>(), StringComparer.Ordinal);
+            Require(forwarded.SetEquals(["StdOut", "StdErr", "Complete", "Data", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial"]),
+                "Forwarded replay options: " + string.Join(",", forwarded.Order(StringComparer.Ordinal)));
+            Hashtable objects = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsObject", "-Complete", block], directory, directory);
+            Require(objects["AsObject"] is true && ((Hashtable)objects["ReplayOptions"]!).Count == 1, "An object replay was refused or forwarded its format");
             return Task.CompletedTask;
         });
     }

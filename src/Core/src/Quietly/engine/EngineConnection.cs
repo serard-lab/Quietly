@@ -202,7 +202,8 @@ public static class EngineClient
                 throw new InvalidDataException("ProtocolMismatch");
             engine.Requests++;
             if (direct) engine.DirectRequests++; else engine.MetadataJsonRequests++;
-            if (!inProcess && packet is not null) { engine.InputBytes += packet.InputBytes; engine.OutputBytes += packet.OutputBytes; }
+            // Only the framed transport of an isolated engine produces a packet with byte counts.
+            if (packet is not null) { engine.InputBytes += packet.InputBytes; engine.OutputBytes += packet.OutputBytes; }
         }
         catch (Exception error)
         {
@@ -225,5 +226,5 @@ public static class EngineClient
     }
 
     /// <summary>Converts an optional numeric header value; absent means zero.</summary>
-    private static int ToInt(object? value) => value is null ? 0 : System.Convert.ToInt32(value is PSObject wrapped ? wrapped.BaseObject : value, CultureInfo.InvariantCulture);
+    private static int ToInt(object? value) => System.Convert.ToInt32(value is PSObject wrapped ? wrapped.BaseObject : value, CultureInfo.InvariantCulture);
 }

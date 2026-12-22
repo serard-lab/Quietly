@@ -7,9 +7,8 @@ namespace Quietly.Cmdlets;
 public sealed class GetQuietSettingCommand : QuietCmdlet
 {
     /// <summary>Closed section.key setting name.</summary>
-    // Stryker disable once String : a mandatory parameter is always bound before EndProcessing reads it, so the initial value is never observed
     [Parameter(Position = 0, Mandatory = true)]
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = null!;
 
     /// <inheritdoc />
     protected override void EndProcessing()

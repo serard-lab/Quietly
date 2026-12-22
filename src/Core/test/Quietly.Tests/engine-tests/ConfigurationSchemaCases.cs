@@ -21,6 +21,17 @@ internal static class ConfigurationSchemaCases
         ("gain.maxEvents", 1, 1000000, true),
     ];
 
+    // Enumerations, their defaults and their allowed values, also written literally.
+    private static readonly (string Key, string Default, string[] Values)[] Enumerations =
+    [
+        ("tokenization.tokenizer", "o200k_base", ["off", "o200k_base", "cl100k_base"]),
+        ("engine.hosting", "Auto", ["Auto", "Process", "InProcess"]),
+        ("streams.transport", "Pipe", ["Pipe", "Pty"]),
+        ("streams.stdoutMode", "Text", ["Text", "Bytes"]),
+        ("streams.stderrMode", "Text", ["Text", "Bytes"]),
+        ("recall.policy", "Head", ["Head", "Tail", "HeadAndTail"]),
+    ];
+
     /// <summary>Runs the schema cases that need no external library.</summary>
     /// <param name="run">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
@@ -29,6 +40,14 @@ internal static class ConfigurationSchemaCases
         {
             var keys = ConfigurationSchema.Rules().Select(rule => rule.Key).ToArray();
             Require(keys.Length == 19 && keys.Distinct().Count() == 19, "Schema key count changed");
+            Require(string.Join(",", keys) == "tokenization.tokenizer,delivery.maxOutputBytes,delivery.maxItems,delivery.maxTrackedRepresentations,execution.timeoutSeconds,execution.drainTimeoutSeconds,telemetry.enabled,telemetry.database,engine.hosting,engine.ipcTimeoutSeconds,streams.transport,streams.stdoutMode,streams.stderrMode,streams.maxRecordBytes,streams.readBlockBytes,recall.maxBytes,recall.policy,recall.root,gain.maxEvents", "Schema keys changed");
+            foreach (var (key, fallback, values) in Enumerations)
+            {
+                var rule = ConfigurationSchema.Find(key)!;
+                Require(rule.Type == "enum" && Equals(rule.Default, fallback) && rule.Values!.SequenceEqual(values), $"Enumeration changed: {key}");
+            }
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Require(Equals(ConfigurationSchema.Find("telemetry.database")!.Default, Path.Combine(home, ".quietcli2", "gains.sqlite")), "Database default changed");
             Require(string.Join(",", ConfigurationSchema.Sections) == "tokenization,delivery,execution,telemetry,engine,streams,recall,gain", "Section list changed");
             Require(keys.All(key => ConfigurationSchema.Sections.Contains(key[..key.IndexOf('.')])), "A key lies outside the sections");
             foreach (var (key, min, max, integer) in Numeric)
@@ -36,6 +55,10 @@ internal static class ConfigurationSchemaCases
                 var rule = ConfigurationSchema.Find(key)!;
                 Require(rule.Min == min && rule.Max == max && rule.Type == (integer ? "integer" : "number"), $"Range or type changed: {key}");
             }
+            Require(new ConfigurationSnapshot().Path == "", "A snapshot without a file has no path");
+            var view = ConfigurationService.BuildView(new System.Collections.Specialized.OrderedDictionary { ["delivery.maxItems"] = 5 });
+            Require(view.Properties.First() is { Name: "schemaVersion", Value: 1 } && view.Properties["delivery"].Value is System.Management.Automation.PSObject delivery && delivery.Properties["maxItems"].Value is 5, "The configuration view lost its version or a section");
+            Require(new ConfigurationYamlException("InvalidYaml", "a.b", 3, 7).Message == "InvalidYaml: a.b (3:7)", "YAML error text changed");
             Require(ConfigurationSchema.Find("Delivery.maxItems") == null && ConfigurationSchema.Find("delivery.unknown") == null, "Lookup is not exact");
             return Task.CompletedTask;
         });

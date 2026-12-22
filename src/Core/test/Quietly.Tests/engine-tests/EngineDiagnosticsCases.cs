@@ -10,15 +10,25 @@ internal static class EngineDiagnosticsCases
     internal const string StubArgument = "--engine-stub";
     /// <summary>Exit code of the .NET host when the required framework is missing.</summary>
     private const int FrameworkMissing = unchecked((int)0x80008096);
+    /// <summary>Exit code of a stub that outlived its lifetime.</summary>
+    private const int StubExpired = 124;
+    /// <summary>Longest life of a stub child, far longer than any case that uses one.</summary>
+    /// <remarks>
+    /// A child inherits the inheritable handles of the test host. A mutant that leaves one running, for example with its
+    /// input never closed, would otherwise hold them and keep the mutation run from ending after its case failed.
+    /// </remarks>
+    private static readonly TimeSpan StubLifetime = TimeSpan.FromSeconds(30);
 
     /// <summary>Plays one engine failure: "crash" leaves after a request arrived, "hang" never answers, "exit" ends by
     /// itself half a second after its ready byte, "tree" hangs over a "marker" child that writes a file a second later.
     /// For the channel cases, "echo" reports its input, environment, directory and arguments as JSON on stdout, writes "err" on
-    /// stderr and exits with 7; "env" does the same without reading its input.</summary>
+    /// stderr and exits with 7; "env" does the same without reading its input. "console" writes whether it has a console window,
+    /// "size" reads one line and then writes its terminal size, and "announced" is "tree" that writes "ready" as text.</summary>
     /// <param name="mode">Failure to play.</param>
     /// <param name="rest">Marker file of the "tree" and "marker" modes, or the arguments reported by "echo" and "env".</param>
     internal static async Task<int> StubAsync(string mode, string[] rest)
     {
+        _ = Task.Delay(StubLifetime).ContinueWith(_ => Environment.Exit(StubExpired), TaskScheduler.Default);
         string? path = rest.FirstOrDefault();
         if (mode is "echo" or "env")
         {
@@ -34,6 +44,14 @@ internal static class EngineDiagnosticsCases
             Console.Error.Flush();
             return 7;
         }
+        if (mode == "console") { Console.Out.Write(OperatingSystem.IsWindows() && ConsoleWindow() != IntPtr.Zero ? "window" : "hidden"); Console.Out.Flush(); return 0; }
+        if (mode == "size") { Console.In.ReadLine(); Console.Out.Write($"size={Console.WindowWidth}x{Console.WindowHeight};"); Console.Out.Flush(); return 0; }
+        if (mode == "announced")
+        {
+            using Process child = Process.Start(Start("marker", path))!;
+            Console.Out.Write("ready"); Console.Out.Flush();
+            await Task.Delay(TimeSpan.FromMinutes(5)); return 0;
+        }
         if (mode == "marker") { await Task.Delay(TimeSpan.FromSeconds(1)); await File.WriteAllTextAsync(path!, "alive"); return 0; }
         if (mode == "exit") { await Ready(); await Task.Delay(TimeSpan.FromMilliseconds(500)); return 3; }
         if (mode == "tree")
@@ -48,6 +66,10 @@ internal static class EngineDiagnosticsCases
         await input.ReadExactlyAsync(new byte[8]);
         return FrameworkMissing;
     }
+
+    /// <summary>The console window of this process, or zero when it has none.</summary>
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetConsoleWindow")]
+    private static extern IntPtr ConsoleWindow();
 
     /// <summary>Writes the ready byte that a case waits for before it reports a failure.</summary>
     private static async Task Ready()

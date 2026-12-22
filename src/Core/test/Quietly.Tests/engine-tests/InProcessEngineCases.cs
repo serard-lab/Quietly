@@ -70,9 +70,11 @@ internal static class InProcessEngineCases
                 var (_, _, unreadable) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "f2");
                 Require(Fields(unreadable, "Outcome", "Error") == "\"Failed\",\"InputReadFailed\"", "Missing input file: " + unreadable);
                 Ok(await Send(engine, new { Action = "release", InvocationId = "f2" }));
+                // The deadline kills the hanging child, so the drain ends long before the child would exit by itself.
+                var timing = System.Diagnostics.Stopwatch.StartNew();
                 Ok(await Send(engine, With(Start("f3", "hang", false, 0), ("TimeoutSeconds", 0.5))));
                 var (_, _, timedOut) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "f3");
-                Require(Fields(timedOut, "Outcome") == "\"Timeout\"", "Timeout: " + timedOut);
+                Require(Fields(timedOut, "Outcome") == "\"Timeout\"" && timing.Elapsed < TimeSpan.FromSeconds(20), "Timeout: " + timedOut + " after " + timing.Elapsed);
                 Ok(await Send(engine, new { Action = "exit", InvocationId = "f3", ExitCode = 0 }));
                 Require(Fields(Data(await Send(engine, new { Action = "next", InvocationId = "f3" })).GetProperty("Execution"), "Outcome", "RequestedExitCode") == "\"Timeout\",null", "An exit request rewrote a timeout");
                 Ok(await Send(engine, new { Action = "release", InvocationId = "f3" }));
@@ -149,6 +151,19 @@ internal static class InProcessEngineCases
                     reopened = Data(await engine.MetadataAsync(Typed("gain-poll", ("ReportId", reopened.GetProperty("ReportId").GetString())), adapt));
                 var last = Data(await engine.MetadataAsync(Typed("gain-next", ("ReportId", reopened.GetProperty("ReportId").GetString()), ("After", 128)), adapt));
                 Require(Fields(last, "GroupsComplete", "ReportId", "After") == "true,null,null" && last.GetProperty("Groups").GetArrayLength() == 2, "Last page: " + last);
+                // The JSON requests page and release a report the same way.
+                async Task<string> OpenJsonAsync()
+                {
+                    var page = Data(await Send(engine, new { Action = "gain", From = 0L, To = long.MaxValue }));
+                    for (int attempt = 0; page.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                        page = Data(await Send(engine, new { Action = "gain-poll", ReportId = page.GetProperty("ReportId").GetString() }));
+                    return page.GetProperty("ReportId").GetString()!;
+                }
+                var jsonLast = Data(await Send(engine, new { Action = "gain-next", ReportId = await OpenJsonAsync(), After = 128 }));
+                Require(Fields(jsonLast, "GroupsComplete", "After") == "true,null" && jsonLast.GetProperty("Groups").GetArrayLength() == 2, "JSON last page: " + jsonLast);
+                string dropped = await OpenJsonAsync();
+                Ok(await Send(engine, new { Action = "gain-release", ReportId = dropped }));
+                Fails(await Send(engine, new { Action = "gain-poll", ReportId = dropped }), null, "KeyNotFoundException");
                 var open = new List<string>();
                 for (int index = 0; index < 8; index++)
                 {
@@ -207,10 +222,28 @@ internal static class InProcessEngineCases
                 Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "u", ["Action"] = "drop" }, adapt), "UnknownMetadataAction");
                 Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "u", ["Action"] = "drop", ["Extra"] = 1 }, adapt), "MeasurementSchemaRejected");
                 Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "g", ["Action"] = "gain-poll", ["ReportId"] = "missing" }, adapt), null, "KeyNotFoundException");
+                // Identities, frames and replies are bounded inclusively.
+                string exact = new('x', 128);
+                Fails(await engine.ReadAsync(exact, "r"), null, "KeyNotFoundException");
+                Fails(await engine.ReadAsync("t1", exact), null, "KeyNotFoundException");
+                Fails(await engine.ControlAsync(LocalControl.Eof, exact, "c", []), null, "KeyNotFoundException");
+                Fails(await engine.ControlAsync(LocalControl.Eof, "t1", exact, []), null, "KeyNotFoundException");
+                Require(Header(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = exact, ["Action"] = "hello" }, adapt)).GetProperty("Ok").GetBoolean(), "A 128-character request identity was refused");
+                try { await engine.RequestAsync("{}"u8.ToArray(), []); throw new Exception("A frame without a version was read"); }
+                catch (KeyNotFoundException) { }
+                string prefix = "{\"Version\":1,\"RequestId\":\"x\",\"Action\":\"hello\",\"Pad\":\"";
+                byte[] largest = Encoding.UTF8.GetBytes(prefix + new string('p', ProtocolSpecification.HeaderLimit - prefix.Length - 2) + "\"}");
+                Require(largest.Length == ProtocolSpecification.HeaderLimit, "The largest frame was built wrong");
+                Ok(await engine.RequestAsync(largest, new byte[ProtocolSpecification.BlockSize]).WaitAsync(Bound));
+                var widest = InProcessEngine.Reply(new { P = new string('x', ProtocolSpecification.HeaderLimit - 8) }, new byte[ProtocolSpecification.BlockSize]);
+                Require(widest.HeaderJson!.Length == ProtocolSpecification.HeaderLimit && widest.Payload.Length == ProtocolSpecification.BlockSize, "A reply at the limits was refused or cut");
                 // Disposal ends a child that is still running.
                 start["InvocationId"] = "t2"; start["ArgumentList"] = Arguments("hang");
-                Require(Header(await engine.MetadataAsync(start, adapt)).GetProperty("Ok").GetBoolean(), "Second typed start failed");
+                var running = Header(await engine.MetadataAsync(start, adapt));
+                Require(running.GetProperty("Ok").GetBoolean(), "Second typed start failed");
+                using var hanging = System.Diagnostics.Process.GetProcessById(running.GetProperty("Data").GetProperty("ProcessId").GetInt32());
                 await engine.DisposeAsync().AsTask().WaitAsync(Bound);
+                Require(hanging.WaitForExit(10000), "Disposal left a child running");
                 await engine.DisposeAsync();
                 await Disposed(() => engine.ReadAsync("t1", "r"));
                 await Disposed(() => engine.ControlAsync(LocalControl.Eof, "t1", "c", []));
@@ -235,6 +268,67 @@ internal static class InProcessEngineCases
                 for (int attempt = 0; gain.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
                     gain = Data(await Send(engine, new { Action = "gain-poll", ReportId = gain.GetProperty("ReportId").GetString() }));
                 Require(Fields(gain, "GroupsComplete") == "true", "The gain never completed: " + gain);
+            });
+
+            await run("the engine session refuses input to a full child, ends the children it releases or disposes and cancels released and abandoned scans", async () =>
+            {
+                string database = Path.Combine(directory, "session.sqlite");
+                var session = await EngineSession.CreateAsync(database, moduleRoot);
+                string native = Path.Combine(moduleRoot, "resources", "runtime", "runtimes", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, "native");
+                Require(Quietly.Storage.Database.NativeDirectory == native, "Native directory: " + Quietly.Storage.Database.NativeDirectory);
+                async Task<JsonElement> Execute(object request, byte[]? input = null) =>
+                    JsonSerializer.SerializeToElement((await session.ExecuteAsync(JsonSerializer.SerializeToElement(request), input ?? []).WaitAsync(Bound)).Data);
+                // A child that never reads fills its pipe, then the bounded queue: a write is refused while input stays open.
+                using var full = System.Diagnostics.Process.GetProcessById((await Execute(Start("s1", "hang", true, 0))).GetProperty("ProcessId").GetInt32());
+                JsonElement refused = default;
+                for (int attempt = 0; attempt < 256; attempt++)
+                {
+                    refused = await Execute(new { Action = "input", InvocationId = "s1" }, new byte[ProtocolSpecification.BlockSize]);
+                    if (!refused.GetProperty("Accepted").GetBoolean()) break;
+                }
+                Require(Fields(refused, "Accepted", "Closed") == "false,false", "A full queue was never refused, or was reported closed: " + refused);
+                await Execute(new { Action = "release", InvocationId = "s1" });
+                Require(full.WaitForExit(10000), "A released child kept running");
+
+                // The held write gate stalls the queued preparation, and every scan waits behind it on the storage worker.
+                var lease = await MeasurementWriteGate.EnterAsync(database);
+                Task disposing = Task.CompletedTask;
+                System.Diagnostics.Process? last = null;
+                try
+                {
+                    await Execute(With(Start("s2", "echo", false, 0), ("PrepareMeasurements", true)));
+                    string released = (await Execute(new { Action = "gain", From = 0L, To = long.MaxValue })).GetProperty("ReportId").GetString()!;
+                    var job = session.GainReports[released];
+                    await Execute(new { Action = "gain-release", ReportId = released });
+                    Require(job.Cancellation.IsCancellationRequested && !session.GainReports.ContainsKey(released), "A released scan was not cancelled");
+                    var abandoned = session.GainReports[(await Execute(new { Action = "gain", From = 0L, To = long.MaxValue })).GetProperty("ReportId").GetString()!];
+                    last = System.Diagnostics.Process.GetProcessById((await Execute(Start("s3", "hang", false, 0))).GetProperty("ProcessId").GetInt32());
+                    disposing = session.DisposeAsync().AsTask();
+                    for (int wait = 0; !abandoned.Cancellation.IsCancellationRequested && wait < 1000; wait++) await Task.Delay(10);
+                    Require(abandoned.Cancellation.IsCancellationRequested, "Disposal left a scan running");
+                }
+                finally { lease.Dispose(); }
+                await disposing.WaitAsync(Bound);
+                using (last) Require(last!.WaitForExit(10000), "Disposal left a child running");
+                // Disposal waits for the storage worker, so the preparation queued behind the gate has run.
+                Require(File.Exists(database), "Disposal did not wait for the queued preparation");
+            });
+
+            await run("a released scan that fails later keeps its failure from the unobserved-task handler", async () =>
+            {
+                string foreign = Path.Combine(directory, "foreign.sqlite");
+                using (var database = new Quietly.Storage.Database(foreign, true)) database.Execute("PRAGMA user_version=0", []);
+                await using var store = new MeasurementStore(foreign);
+                AggregateException? unobserved = null;
+                void Watch(object? sender, UnobservedTaskExceptionEventArgs failure) { if (failure.Exception.InnerExceptions.Any(error => error.Message == "Not a QuietCli2 database.")) unobserved = failure.Exception; }
+                TaskScheduler.UnobservedTaskException += Watch;
+                try
+                {
+                    AbandonFailingScan(store);
+                    for (int round = 0; round < 3; round++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+                    Require(unobserved is null, "A released scan's failure reached the unobserved-task handler: " + unobserved);
+                }
+                finally { TaskScheduler.UnobservedTaskException -= Watch; }
             });
 
             await run("the engine session releases every owner past a failure, pages gain groups within a byte budget and reads a portable manifest", async () =>
@@ -274,6 +368,16 @@ internal static class InProcessEngineCases
             });
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
+    }
+
+    /// <summary>Releases a scan of a foreign file and waits for its failure without observing it; nothing keeps the scan alive afterwards.</summary>
+    /// <param name="store">Store over a file that is not a QuietCli2 database.</param>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void AbandonFailingScan(MeasurementStore store)
+    {
+        var job = new EngineSession.GainJob(store, new GainSelection(0, long.MaxValue));
+        job.Dispose();
+        Require(((IAsyncResult)job.Task).AsyncWaitHandle.WaitOne(Bound) && job.Task.IsFaulted, "The scan of a foreign file did not fail");
     }
 
     /// <summary>The arguments that start this assembly in one stub mode.</summary>

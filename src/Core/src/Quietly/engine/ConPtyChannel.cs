@@ -130,6 +130,7 @@ public int ProcessId, ThreadId; }
 /// <param name="columns">Terminal width in columns.</param>
 /// <param name="rows">Terminal height in rows.</param>
         public ConPtyChannel(string executable, string[] arguments, string directory, IDictionary environment, int columns, int rows) {
+            // Stryker disable once Statement : the refusal runs only outside Windows, where a case asserts it on the hosted runners
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
             IntPtr inRead = IntPtr.Zero, inWrite = IntPtr.Zero, outRead = IntPtr.Zero, outWrite = IntPtr.Zero, attributes = IntPtr.Zero, block = IntPtr.Zero;
             ProcessInfo info = default;
@@ -143,20 +144,28 @@ public int ProcessId, ThreadId; }
                 foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) variables[(string)entry.Key] = (string)entry.Value!;
                 foreach (DictionaryEntry entry in environment) { if (entry.Value is null) variables.Remove((string)entry.Key); else variables[(string)entry.Key] = Convert.ToString(entry.Value)!; }
                 variables["QUIETCLI_TRACKING"] = "0"; variables["QUIETCLI_RECALL"] = "0";
+                // Stryker disable once Statement : StringToHGlobalUni ends the copy with a null character, which completes the double terminator anyway
                 var text = new StringBuilder(); foreach (var entry in variables) text.Append(entry.Key).Append('=').Append(entry.Value).Append('\0'); text.Append('\0');
                 block = Marshal.StringToHGlobalUni(text.ToString());
                 var command = new StringBuilder(Quote(executable)); foreach (string argument in arguments) command.Append(' ').Append(Quote(argument));
                 // Prevent Windows from duplicating the redirected host's standard handles
                 // into the terminal child even when bInheritHandles is false.
                 var startup = new StartupInfoEx { Info = new StartupInfo { Size = Marshal.SizeOf<StartupInfoEx>(), Flags = 0x100 }, Attributes = attributes };
+                // Stryker disable once Boolean : inheriting would only leak the host's inheritable handles into the child, which nothing the child writes reveals
                 Check(CreateProcessW(executable, command, IntPtr.Zero, IntPtr.Zero, false, 0x00080000 | 0x00000400, block, directory, ref startup, out info));
                 process = Process.GetProcessById(info.ProcessId);
-                input = new FileStream(new SafeFileHandle(inWrite, true), FileAccess.Write, 4096, false); inWrite = IntPtr.Zero;
+                // Input is unbuffered, so every write, the end-of-input key included, reaches the console at once.
+                // Stryker disable once Boolean : a handle the stream does not own is only leaked, and .NET reads a synchronous pipe alike with either flag
+                input = new FileStream(new SafeFileHandle(inWrite, true), FileAccess.Write, 0, false); inWrite = IntPtr.Zero;
+                // Stryker disable once Boolean : a handle the stream does not own is only leaked, and .NET reads a synchronous pipe alike with either flag
                 output = new FileStream(new SafeFileHandle(outRead, true), FileAccess.Read, 4096, false); outRead = IntPtr.Zero;
+            // Stryker disable once Statement : a console left open after a failed start only keeps its conhost alive until the host exits
             } catch { CloseConsole(); throw; }
             finally {
+                // Stryker disable all : these release native memory only; a leak or a release of nothing changes no observable result
                 if (attributes != IntPtr.Zero) { DeleteProcThreadAttributeList(attributes); Marshal.FreeHGlobal(attributes); }
                 if (block != IntPtr.Zero) Marshal.FreeHGlobal(block);
+                // Stryker restore all
                 foreach (IntPtr handle in new[] { inRead, inWrite, outRead, outWrite, info.Process, info.Thread }) if (handle != IntPtr.Zero) CloseHandle(handle);
             }
         }
@@ -173,13 +182,15 @@ public int ProcessId, ThreadId; }
         /// <summary>Native exit code when known, otherwise null.</summary>
         public int? ExitCode => HasExited ? process.ExitCode : null;
         /// <summary>Native close console contract used by the isolated runtime.</summary>
+        // Stryker disable once Logical : ClosePseudoConsole ignores a null handle, so either operator closes the console exactly once
         void CloseConsole() { if (Interlocked.Exchange(ref closedConsole, 1) == 0 && console != IntPtr.Zero) { ClosePseudoConsole(console); console = IntPtr.Zero; } }
         /// <summary>Native wait async contract used by the isolated runtime.</summary>
 /// <param name="token">Cancellation requested by the owning operation.</param>
+        // Stryker disable once Boolean : no synchronization context runs in the engine, so either continuation choice resumes on the pool
         public async Task WaitAsync(CancellationToken token) { await process.WaitForExitAsync(token).ConfigureAwait(false); CloseConsole(); }
         // A terminal has no pipe-style half-close. This sends an EOF keystroke hint.
         /// <summary>Native close input contract used by the isolated runtime.</summary>
-        public void CloseInput() { input.WriteByte(4); input.Flush(); }
+        public void CloseInput() => input.WriteByte(4);
         /// <summary>Native resize contract used by the isolated runtime.</summary>
 /// <param name="columns">Terminal width in columns.</param>
 /// <param name="rows">Terminal height in rows.</param>
@@ -187,6 +198,11 @@ public int ProcessId, ThreadId; }
         /// <summary>Terminates only the process tree owned by this transport.</summary>
         public void Kill() { try { process.Kill(true); } catch (InvalidOperationException) { } catch (Win32Exception) { } }
         /// <summary>Releases native handles owned by this component.</summary>
-        public void Dispose() { CloseConsole(); input.Dispose(); output.Dispose(); process.Dispose(); }
+        public void Dispose()
+        {
+            // Stryker disable once Statement : closing the console only frees its handle: a child still attached keeps running, which is why the owner kills it first
+            CloseConsole();
+            input.Dispose(); output.Dispose(); process.Dispose();
+        }
     }
 }

@@ -32,7 +32,7 @@ internal static class RuntimeUnitCases
             draining.NativeStarted = true; draining.Completed = true; draining.Lifecycle = "Draining";
             draining.Exit(3);
             Require(drainingSent.Count == 0, "A draining call sent an exit");
-            foreach (var (started, completed, lifecycle) in new[] { (true, true, "Completing"), (false, false, "Created"), (true, false, "Running") })
+            foreach (var (started, completed, lifecycle) in new[] { (true, true, "Completing"), (false, false, "Created"), (true, false, "Running"), (true, false, "Draining"), (false, true, "Draining") })
             {
                 var (runtime, sent) = Scripted([Reply(new { })]);
                 runtime.NativeStarted = started; runtime.Completed = completed; runtime.Lifecycle = lifecycle;
@@ -53,7 +53,7 @@ internal static class RuntimeUnitCases
                 var (recording, _) = Scripted([new EngineReply(new { Data = new { Completed = false, Stream = "stdout", Execution = (object?)null } }, [7])]);
                 recording.Request = new Hashtable { ["StdoutMode"] = "Bytes" };
                 recording.RecallWriter = writer;
-                Require(recording.ReadEvent() is not null && recording.RecallSaveFailed && Codes(recording) == "RecallWriteFailed", "A failed recall write was hidden: " + Codes(recording));
+                Require(recording.ReadEvent() is not null && recording.RecallSaveFailed && Phases(recording) == "RecallWriteFailed/SaveRecall", "A failed recall write was hidden: " + Phases(recording));
                 await writer.DisposeAsync();
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -67,7 +67,7 @@ internal static class RuntimeUnitCases
                 var twice = new QuietRuntime { Request = new Hashtable { ["Complete"] = ScriptBlock.Create("param($r) 1") } };
                 twice.CompleteAnalysis();
                 twice.CompleteAnalysis();
-                Require(Equals(twice.Data, 1) && !twice.AnalysisComplete && Codes(twice) == "CompleteCallbackFailed", "A second completion ran: " + Codes(twice));
+                Require(Equals(twice.Data, 1) && !twice.AnalysisComplete && Phases(twice) == "CompleteCallbackFailed/Complete" && Message(twice) == "CompleteAlreadyInvoked", "A second completion ran: " + Phases(twice));
             });
         });
 
@@ -83,7 +83,7 @@ internal static class RuntimeUnitCases
                 custom.Properties.Add(new PSNoteProperty("A", 1));
                 emitting.Emit("custom", custom);
                 emitting.Emit("number", PSObject.AsPSObject(5));
-                Require(ReferenceEquals(PropertyReader.Get(emitting.Events[0], "Data"), custom) && Equals(PropertyReader.Get(emitting.Events[1], "Data"), 5), "An event value was not normalized");
+                Require(ReferenceEquals(PropertyReader.Get(emitting.Events[0], "Data"), custom) && PropertyReader.Get(emitting.Events[1], "Data") is 5, "An event value was not normalized");
                 Require(Code(() => QuietRuntime.Callback("text", [], false)) == "CallbackMustBeScriptBlock", "A text callback was run");
                 Require(Code(() => QuietRuntime.NormalizeListeners(5)) == "ListenerMustBeScriptBlock" && Code(() => QuietRuntime.NormalizeListeners("text")) == "ListenerMustBeScriptBlock"
                     && Code(() => QuietRuntime.NormalizeListeners(new object[] { 1 })) == "ListenerMustBeScriptBlock", "A listener that is no block was accepted");
@@ -97,6 +97,98 @@ internal static class RuntimeUnitCases
             var settings = RuntimeCmdlet.RecallSettings(new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Bytes", ["RecordDelimiter"] = ";", ["MaxRecordBytes"] = 5 });
             Require(settings == new RecallAnalysisSettings("Text", "Bytes", ";", 5), "Recall settings: " + settings);
             Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdoutMode"] = "Bytes", ["StderrMode"] = "Other", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Bytes", "Text", null, 1), "Default recall settings");
+            return Task.CompletedTask;
+        });
+
+        await run("a runtime starts empty, names a refused transition, guards its input and sends each control under its own name", () =>
+        {
+            var fresh = new QuietRuntime();
+            Require(fresh.InvocationId == "" && fresh.RootId == "" && fresh.Mode == "Script", "Runtime defaults: " + fresh.InvocationId + "|" + fresh.RootId + "|" + fresh.Mode);
+            Require(Code(() => fresh.Transition("Finalized")) == "InvalidLifecycleTransition: Created -> Finalized", "Refused transition: " + Code(() => fresh.Transition("Finalized")));
+            var (closed, closedSent) = Scripted([]);
+            closed.InputClosed = true;
+            Require(Code(() => closed.WriteBytes([1])) == "InputAlreadyClosed" && closedSent.Count == 0, "A closed input was written");
+            var (controlled, sent) = Scripted([Reply(new { }), Reply(new { })]);
+            controlled.NativeStarted = true;
+            controlled.CompleteInput();
+            controlled.Cancel();
+            Require(controlled.InputClosed && string.Join(",", sent) == "eof,cancel", "Controls: " + string.Join(",", sent));
+            Require(QuietRuntime.HasAnalysisCallback(new Hashtable { ["StdErr"] = null }) && !QuietRuntime.HasAnalysisCallback(new Hashtable { ["Data"] = null }), "An error-stream callback was not an analysis");
+            return Task.CompletedTask;
+        });
+
+        await run("runtime text streams report their phase, stop at the first failure and dispose the decoders they skip; callbacks add their time", () =>
+        {
+            WithRunspace(() =>
+            {
+                var broken = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                Require(broken.StreamBlock("stdout", [0xFF]) is null && Phases(broken) == "DecodeOrFramingFailed/Output", "An invalid block: " + Phases(broken));
+                var terminal = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                terminal.StreamBlock("terminal", [0xE2, 0x82]);
+                terminal.CompleteStreams();
+                Require(Phases(terminal) == "DecodeIncomplete/Drain", "A truncated terminal: " + Phases(terminal));
+                var both = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                both.StreamBlock("stdout", [0xE2, 0x82]);
+                both.StreamBlock("stderr", [0xE2, 0x82]);
+                both.CompleteStreams();
+                Require(Phases(both) == "DecodeIncomplete/Drain", "Draining went on after a failure: " + Phases(both));
+                try { both.TextStreams["stderr"].Decode([0x41]); throw new Exception("A skipped decoder was not disposed"); }
+                catch (ObjectDisposedException) { }
+
+                var output = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["Output"] = ScriptBlock.Create("param($e,$r) throw 'plain'") } };
+                output.StreamBlock("stdout", [1]);
+                Require(Message(output) == "plain", "The general callback was prefixed: " + Message(output));
+                var slow = new QuietRuntime { Request = new Hashtable { ["Complete"] = ScriptBlock.Create("param($r) [Threading.Thread]::Sleep(30)") } };
+                slow.CompleteAnalysis();
+                Require(slow.CallbackMs >= 20, "The completion time was not added: " + slow.CallbackMs);
+                var listened = new QuietRuntime { Listeners = [ScriptBlock.Create("param($e,$r) [Threading.Thread]::Sleep(30)"), ScriptBlock.Create("param($e,$r) 1")] };
+                listened.Emit("tick", null);
+                Require(listened.CallbackMs >= 20, "The listener time was not added: " + listened.CallbackMs);
+                Require(Phases(listened) == "ListenerFailed/Emit" && Message(listened) == "Listener[1]: CallbackUnexpectedOutput", "A listener with output: " + Message(listened));
+                new QuietRuntime().Emit("alone", null);
+            });
+            return Task.CompletedTask;
+        });
+
+        await run("a scripted native run acknowledges its start, closes written input, cancels a failed interaction or a watch once and ends completing", () =>
+        {
+            Hashtable Request(params (string Key, object Value)[] extra)
+            {
+                var request = new Hashtable
+                {
+                    ["StdoutMode"] = "Bytes", ["WorkingDirectory"] = Directory.GetCurrentDirectory(), ["TerminalSize"] = new object[] { 80, 24 }, ["FilePath"] = "tool",
+                    ["ArgumentList"] = Array.Empty<string>(), ["Environment"] = new Hashtable(), ["Transport"] = "Pipe", ["TimeoutSeconds"] = 5.0, ["SuccessExitCodes"] = new object[] { 0 },
+                    ["ReadBlockBytes"] = 4096, ["DrainTimeoutSeconds"] = 1.0, ["Role"] = "Business",
+                };
+                foreach (var (key, value) in extra) request[key] = value;
+                return request;
+            }
+            EngineReply Done() => Reply(new { Completed = true, Execution = new { SourceComplete = true } });
+            EngineReply Idle() => Reply(new { Completed = false, Execution = (object?)null });
+
+            var (plain, plainSent) = Scripted([Reply(new { }), Reply(new { Accepted = true }), Reply(new { }), Done()]);
+            plain.Request = Request(("InputBytes", new byte[] { 7 }));
+            plain.Lifecycle = "Running";
+            plain.RunNative();
+            Require(string.Join(",", plainSent) == "start,input,eof,next" && plain.InputClosed && plain.StartState == "StartAcknowledged" && plain.Lifecycle == "Completing",
+                "Plain run: " + string.Join(",", plainSent) + " " + plain.StartState + " " + plain.Lifecycle);
+
+            var (interacting, interactingSent) = Scripted([Reply(new { }), Reply(new { }), Done()]);
+            interacting.Request = Request(("Interaction", "not a block"));
+            interacting.Lifecycle = "Running";
+            interacting.RunNative();
+            Require(!interacting.AnalysisComplete && Phases(interacting) == "InteractionFailed/Interaction" && string.Join(",", interactingSent) == "start,cancel,next",
+                "Failed interaction: " + Phases(interacting) + " " + string.Join(",", interactingSent));
+
+            var queue = new Queue<EngineReply>([Reply(new { }), Reply(new { }), Idle(), Idle(), Done()]);
+            var watchedSent = new List<string>();
+            var watched = new QuietRuntime
+            {
+                InvocationId = "w", Request = Request(), Lifecycle = "Running", WatchCancellation = () => true,
+                Exchange = (header, _) => { watchedSent.Add((string)header["Action"]!); return queue.Dequeue(); },
+            };
+            watched.RunNative();
+            Require(string.Join(",", watchedSent) == "start,cancel,next,next,next", "A watch cancellation: " + string.Join(",", watchedSent));
             return Task.CompletedTask;
         });
 
@@ -137,6 +229,9 @@ internal static class RuntimeUnitCases
         try { action(); return ""; }
         catch (Exception error) when (error is InvalidOperationException or InvalidDataException) { return error.Message; }
     }
+
+    /// <summary>Comma-joined code/phase pairs of the runtime errors.</summary>
+    private static string Phases(QuietRuntime runtime) => string.Join(",", runtime.Errors.Select(error => ((Hashtable)error)["Code"] + "/" + ((Hashtable)error)["Phase"]));
 
     /// <summary>Comma-joined error codes of a runtime.</summary>
     private static string Codes(QuietRuntime runtime) => string.Join(",", runtime.Errors.Select(error => ((Hashtable)error)["Code"]));

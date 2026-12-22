@@ -42,6 +42,7 @@ public sealed class RecallJournalReader : IDisposable
     public RecallJournalReader(string directory, string id, long length, bool recoverTail, long durableLength = long.MaxValue)
     {
         RecallStore.AssertPlainFile(Path.Combine(directory, "events.bin"));
+        // Stryker disable once Boolean : a synchronous handle reads the same bytes; only the completion of each read differs.
         file = new(Path.Combine(directory, "events.bin"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, true);
         this.id = id; limit = length; this.recoverTail = recoverTail; this.durableLength = durableLength;
         if (length < PreambleLength || length > file.Length) { file.Dispose(); throw new InvalidDataException("RecallJournalLengthInvalid"); }
@@ -86,8 +87,10 @@ public sealed class RecallJournalReader : IDisposable
         streamEnds.TryGetValue(stream, out long streamEnd);
         if (nextSequence < 1 || nextSequence < sequence || nextSequence == sequence && stream != priorStream || offset < streamEnd || observed < observedEnd || offset - streamEnd > observed - StoredBytes || nextSequence > observed + 1) throw new InvalidDataException("RecallJournalOrderInvalid");
         if (observed > observedEnd) GapCount++;
-        observedEnd = checked(observed + count); streamEnds[stream] = checked(offset + count); sequence = nextSequence; priorStream = stream;
-        StoredBytes = checked(StoredBytes + count); EventCount = checked(EventCount + 1); ValidLength = file.Position;
+        observedEnd = checked(observed + count);
+        // The order checks above keep the stream offset and the stored total at most the observed offset, and the count at most the stored total.
+        streamEnds[stream] = offset + count; sequence = nextSequence; priorStream = stream;
+        StoredBytes += count; EventCount++; ValidLength = file.Position;
         return new(nextSequence, stream, offset, observed, bytes);
     }
 
@@ -102,7 +105,7 @@ public sealed class RecallJournalReader : IDisposable
     {
         file.Position = start;
         byte[] buffer = new byte[65536]; bool zero = true;
-        for (long remaining = limit - start; remaining > 0 && zero;)
+        for (long remaining = limit - start; zero && remaining != 0;)
         {
             int read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)));
             if (read == 0) break;

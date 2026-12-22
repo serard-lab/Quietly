@@ -34,7 +34,7 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-coverage-
 | `Invoke-QuietEngineEnvironment` | sets process variables for one block and restores them, an absent one included |
 | `Invoke-QuietEngineCoverage` | copies `lib/engine-tests`, runs the four modes, chains the merges, counts the last JSON report and writes its points; refuses a report without any line (`EngineCoverageEmpty`) |
 | `Copy-QuietEngineMutationSources` | copies the Git-listed sources of the engine, the runner, the adapter and `recall-tools`, and points `global.json` SDK paths at the checkout |
-| `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, optional mutate globs |
+| `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, progress, JSON, HTML and clear-text reporters, console verbosity (`info`, `debug` or `trace`), optional mutate globs |
 | `ConvertFrom-QuietStrykerReport` | counts by status, scores, undetected mutants; drops what the mutate filter removed, and with `-Selected` counts exactly the named files |
 | `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETCLI_ENGINE_CASES_MODULE_ROOT` and `QUIETCLI_RECALL_TEST_ROOT` |
 | `Get-QuietEngineMutationBatches` | splits the Git-listed engine sources into batches of similar size, the same for every job of one revision, with globs anchored at `engine/` |

@@ -67,8 +67,8 @@ internal static class ScriptLiteralEncoder
         if (Numbers.Contains(type))
         {
             if (value is double d && !double.IsFinite(d) || value is float f && !float.IsFinite(f)) throw new InvalidOperationException("QuietScriptNonFiniteNumber");
-            string? format = type == typeof(float) || type == typeof(double) ? "R" : null;
-            string text = ((IFormattable)value).ToString(format, CultureInfo.InvariantCulture);
+            // Since .NET Core 3.0 the default format of a float or a double is already its shortest round-trip text.
+            string text = ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture);
             return $"[{type.FullName}]::Parse('{text}', [Globalization.CultureInfo]::InvariantCulture)";
         }
         if (value is not Array && type != typeof(Hashtable) && type != typeof(OrderedDictionary))
@@ -76,6 +76,7 @@ internal static class ScriptLiteralEncoder
         foreach (object ancestor in budget.Ancestors)
             if (ReferenceEquals(ancestor, value)) throw new InvalidOperationException("QuietScriptCyclicValue");
         budget.Ancestors.Add(value);
+        int inner = depth + 1;
         try
         {
             var parts = new List<string>();
@@ -84,12 +85,12 @@ internal static class ScriptLiteralEncoder
                 if (array.Rank != 1) throw new InvalidOperationException("QuietScriptMultidimensionalArray");
                 Type element = type.GetElementType()!;
                 if (!ElementTypes.Contains(element)) throw new InvalidOperationException("QuietScriptUnsupportedArrayType");
-                foreach (object? item in array) parts.Add(Encode(item, budget, depth + 1));
+                foreach (object? item in array) parts.Add(Encode(item, budget, inner));
                 return $"[{element.FullName}[]]@(" + string.Join(", ", parts) + ")";
             }
             var dictionary = (IDictionary)value;
             foreach (object key in dictionary.Keys)
-                parts.Add(Encode(key, budget, depth + 1) + " = " + Encode(dictionary[key], budget, depth + 1));
+                parts.Add(Encode(key, budget, inner) + " = " + Encode(dictionary[key], budget, inner));
             return (type == typeof(Hashtable) ? "@{" : "[ordered]@{") + string.Join("; ", parts) + "}";
         }
         finally { budget.Ancestors.RemoveAt(budget.Ancestors.Count - 1); }
@@ -168,7 +169,8 @@ internal static class ScriptDefinitionBuilder
         var budget = new ScriptLiteralEncoder.Budget();
         string binary = ScriptLiteralEncoder.Encode(request["FilePath"], budget);
         string arguments = ScriptLiteralEncoder.Encode(NativeCommandLine.Arguments(request["ArgumentList"]), budget);
-        string directory = request.ContainsKey("WorkingDirectory") ? Path.GetFullPath(Text(request["WorkingDirectory"]), currentDirectory) : currentDirectory;
+        // A missing directory reads as the empty text, which resolves to the current directory itself.
+        string directory = Path.GetFullPath(Text(request["WorkingDirectory"]), currentDirectory);
         string working = ScriptLiteralEncoder.Encode(directory, budget);
         var lines = new List<string>
         {
@@ -236,7 +238,7 @@ public sealed class ExportQuietCallScriptCommand : QuietCmdlet
         string source = ScriptDefinitionBuilder.Build(request, currentDirectory, out string path);
         byte[] bytes = StrictUtf8.Instance.GetBytes(source);
         // A file that cannot be created throws before anything exists to remove.
-        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             try { write(stream, bytes).AsTask().GetAwaiter().GetResult(); }
             catch

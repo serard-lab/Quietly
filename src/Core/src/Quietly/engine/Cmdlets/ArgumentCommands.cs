@@ -79,7 +79,9 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         int index = 0;
         while (index < args.Length)
         {
-            if (QuietRuntime.Unwrap(args[index]) is not string argument || !argument.StartsWith('-') || argument == "--") break;
+            // Read before the test, so a mutated condition never leaves the argument unassigned.
+            var argument = QuietRuntime.Unwrap(args[index]) as string;
+            if (argument is null || !argument.StartsWith('-') || argument == "--") break;
             string name = argument.TrimStart('-');
             bool switchValue = true;
             Match match = Colon.Match(name);

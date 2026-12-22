@@ -41,7 +41,7 @@ public static class FinalProperties
     internal static void Set(PSObject target, string name, object? value)
     {
         Values.GetOrCreateValue(target)[name] = value;
-        target.Properties.Remove(name);
+        // Properties.Add replaces an instance member of the same name.
         string method = "Get" + name;
         target.Properties.Add(new PSCodeProperty(name, typeof(FinalProperties).GetMethod(method)!));
     }
@@ -72,8 +72,9 @@ internal static class ApplicationResolver
         if (name.Length > 0)
         {
             bool hasDirectory = name.Contains('/') || name.Contains(Path.DirectorySeparatorChar) || Path.IsPathRooted(name);
-            IEnumerable<string> roots = hasDirectory ? [Path.GetDirectoryName(Path.GetFullPath(name, directory)) ?? directory] : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            string leaf = hasDirectory ? Path.GetFileName(name) : name;
+            IEnumerable<string> roots = hasDirectory ? [Path.GetDirectoryName(Path.GetFullPath(name, directory)) ?? directory] : Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [];
+            // A bare name is its own file name.
+            string leaf = Path.GetFileName(name);
             foreach (string root in roots)
             {
                 foreach (string candidate in Candidates(root, leaf))
@@ -85,13 +86,15 @@ internal static class ApplicationResolver
 
     private static IEnumerable<string> Candidates(string root, string leaf)
     {
+        // Stryker disable once all : Unix only; the mutation campaign runs on Windows, and the Linux coverage run executes this line.
         if (!OperatingSystem.IsWindows()) { yield return Path.Combine(root, leaf); yield break; }
         string[] extensions = (Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries);
-        string extension = Path.GetExtension(leaf);
-        if (extension.Length > 0 && extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) yield return Path.Combine(root, leaf);
+        // An empty extension never matches, since the list drops empty entries.
+        if (extensions.Contains(Path.GetExtension(leaf), StringComparer.OrdinalIgnoreCase)) yield return Path.Combine(root, leaf);
         foreach (string suffix in extensions) yield return Path.Combine(root, leaf + suffix);
     }
 
+    // Stryker disable once all : the mode test runs on Unix only; the mutation campaign runs on Windows, and the Linux coverage run executes it.
     private static bool IsExecutable(string path) =>
         OperatingSystem.IsWindows() || (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 }
@@ -122,13 +125,16 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             bool Execute(QuietUiRenderer? ui, Func<bool>? cancelled)
             {
                 PSObject result = RunInvocation(Request, ui, cancelled);
-                if (stopping) return false;
                 var call = (Hashtable)Members.Get(Members.Get(result, "Internal"), "Request")!;
                 string outcome = Text(Members.Get(result, "Outcome"));
-                if (ui is null)
-                    WriteObject(DeliverInvocation(result, call, policy.Delivery, yamlDocumentStart: watching));
-                else
-                    ui.PublishWatchFrame($"{DateTime.Now:HH:mm:ss} | {outcome}", () => WatchPreview(result, call));
+                // A stopped pipeline takes no output; the Watch loop sees the stop through its own cancellation check.
+                if (!stopping)
+                {
+                    if (ui is null)
+                        WriteObject(DeliverInvocation(result, call, policy.Delivery, yamlDocumentStart: watching));
+                    else
+                        ui.PublishWatchFrame($"{DateTime.Now:HH:mm:ss} | {outcome}", () => WatchPreview(result, call));
+                }
                 return outcome != "Unsupported";
             }
 
@@ -230,11 +236,9 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
                 outcome = "Failed";
                 runtime.AnalysisComplete = false;
                 runtime.Errors.Add(new Hashtable { ["Code"] = "InvocationFailed", ["Phase"] = runtime.Lifecycle, ["Message"] = error.Message });
+                // An unconfirmed start is released in the finally below, which disposes the invocation and kills any process it started.
                 if (!runtime.NativeStarted && runtime.StartState == "StartRequested")
-                {
                     runtime.Execution = Execution("Failed", false, Rejected(error) ? "NotStarted" : "Unknown", "Finalized", "NativeStartUnconfirmed");
-                    try { runtime.Send(new Hashtable { ["Action"] = "cancel", ["InvocationId"] = runtime.InvocationId }, []); } catch (Exception) { }
-                }
                 if (runtime.NativeStarted && !runtime.Completed)
                 {
                     try
@@ -246,7 +250,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
                 }
             }
             finally { if (watchUi is null) runtime.Ui?.Dispose(); }
-            if (runtime.Execution is not null && Text(PropertyReader.Get(runtime.Execution, "Outcome")) != "Success") outcome = Text(PropertyReader.Get(runtime.Execution, "Outcome"));
+            // The native outcome decides; a failure caught above also cleared AnalysisComplete, so it stays a failure below even after a native success.
+            if (runtime.Execution is not null) outcome = Text(PropertyReader.Get(runtime.Execution, "Outcome"));
             RecallCapture? diskRecall = null;
             if (runtime.RecallWriter is { } writer)
             {
@@ -273,7 +278,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             foreach (object child in runtime.Children)
                 if (Members.Get(Members.Get(child, "Internal"), "Sources") is IDictionary sources)
                     foreach (object key in sources.Keys) runtime.Sources[key] = sources[key];
-            long constructionStarted = measurePhases ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            long constructionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             bool sourceComplete = (runtime.Execution is null || Flag(runtime.Execution, "SourceComplete")) && runtime.Children.All(child => LanguagePrimitives.IsTrue(Members.Get(Members.Get(child, "Completeness"), "Source")));
             bool analysisComplete = runtime.AnalysisComplete && runtime.Children.All(child => LanguagePrimitives.IsTrue(Members.Get(Members.Get(child, "Completeness"), "Analysis")));
             if (runtime.Lifecycle == "Running") runtime.Transition("Draining");
@@ -284,7 +289,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
                 : runtime.Children.Any(child => Text(Members.Get(Members.Get(child, "Execution"), "EffectStatus")) == "Unknown") ? "Unknown" : "Observed";
             object? execution = CallerMetadata.Freeze(new Hashtable
             {
-                ["State"] = "Finalized", ["Native"] = runtime.Execution, ["ElapsedMs"] = watch.Elapsed.TotalMilliseconds, ["CallbackMs"] = runtime.CallbackMs,
+                ["State"] = runtime.Lifecycle, ["Native"] = runtime.Execution, ["ElapsedMs"] = watch.Elapsed.TotalMilliseconds, ["CallbackMs"] = runtime.CallbackMs,
                 ["Children"] = runtime.Children.Count, ["EffectStatus"] = effect,
                 ["Issues"] = issues.Select(issue => new Hashtable
                 {
@@ -370,6 +375,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             }
             return "Success";
         }
+        // Stryker disable once Block,Statement : once the call returns its runtime is no longer current, which InvokeCompanionCommand refuses already; clearing only frees the closure sooner.
         finally { runtime.CompanionCommandRunner = null; }
     }
 
@@ -448,7 +454,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
     private object RunSavedRecall(Hashtable request)
     {
         var replay = request["ReplayOptions"] as Hashtable ?? new Hashtable(StringComparer.OrdinalIgnoreCase);
-        string root = request.ContainsKey("RecallRoot") ? Text(request["RecallRoot"]) : "";
+        // A missing root reads as empty text, which selects the configured root.
+        string root = Text(request["RecallRoot"]);
         RecallCapture capture = RecallStore.OpenAsync(RecallCommandSupport.ResolveRoot(root, CurrentDirectory), Text(request["RecallId"])).GetAwaiter().GetResult();
         PSObject result = RecallReplayer.Replay(this, capture, null, RecallReplayOptions.Parse(replay));
         return DeliverInvocation(result, request, InvocationPolicy.ExplicitDelivery(request) ?? InvocationDelivery.Json);
@@ -472,7 +479,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         if (!LanguagePrimitives.IsTrue(Setting("telemetry.enabled"))) return;
         try
         {
-            long started = phases is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             IDictionary metadata = ResultMetadata.Get(result);
             if (phases is not null) phases["MetadataProjectionMs"] = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var header = new Hashtable { ["Action"] = "save", ["Kind"] = "invocation", ["Metadata"] = metadata };

@@ -1,6 +1,6 @@
 # scripts-docs-check.yml
 
-<!-- workflow-source-sha256: BD4AF068C9D811118915468C4E6FD7EC3BF0A994C4E285279153D29A923D3734 -->
+<!-- workflow-source-sha256: 4FEA8ADF9A1BDCAA492ACA37189191359EB6EAF4E81CEF0AF90A9B8C89CD8D3D -->
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Shared automation-contract pipeline for Core test classifications, script docs, 
 
 ## Triggers
 
-Pull requests and pushes to `develop` use the same path filters. They cover `scripts/`, `test/scripts/`, every `.ps1` and `.psm1` of the tree with `build/powershell-hosts.lock.json` for the `PowerShellStrictness` check, the workflow guide, generated map and resource guide, workflow and local action YAML, and the other documentation and automation inputs declared in the workflow. Manual dispatch is also available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
+Pull requests and pushes to `develop` use the same path filters. They cover `scripts/`, `test/scripts/`, every `.ps1` and `.psm1` of the tree with `build/powershell-hosts.lock.json` for the `PowerShellStrictness` check, the workflow guide, generated map and resource guide, workflow and local action YAML, and the other documentation and automation inputs declared in the workflow. A draft pull request runs no job; marking it **Ready for review** starts the check. Manual dispatch is also available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
 
 ## Checked scope
 
@@ -41,8 +41,8 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| check | runner ubuntu-26.04 |  | default success condition | [`./scripts/Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks.md) |
-| diagrams | runner ubuntu-26.04 |  | default success condition | [`./scripts/Export-GitHubWorkflowMap.ps1`](../../scripts/Export-GitHubWorkflowMap.md) |
+| check | runner ubuntu-26.04 |  | <code>&#36;{{ !github.event.pull&#95;request.draft }}</code> | [`./scripts/Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks.md) |
+| diagrams | runner ubuntu-26.04 |  | <code>&#36;{{ !github.event.pull&#95;request.draft }}</code> | [`./scripts/Export-GitHubWorkflowMap.ps1`](../../scripts/Export-GitHubWorkflowMap.md) |
 
 <!-- workflow-generated:end -->
 

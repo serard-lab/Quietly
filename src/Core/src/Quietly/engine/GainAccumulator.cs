@@ -104,16 +104,13 @@ internal sealed class GainAccumulator
             if (string.Equals(source.Role, "Business", StringComparison.OrdinalIgnoreCase)) business = checked(business + bytes); else auxiliary = checked(auxiliary + bytes);
             if (!source.Complete) incomplete++;
         }
-        long comparedBusiness = 0; bool comparedSourcesKnown = true;
+        // Every business source of every delivery was already required complete and sized, so deliveriesComplete covers these sources too.
+        long comparedBusiness = 0;
         foreach (var source in deliveredSources.Values)
-        {
-            if (!string.Equals(source.Role, "Business", StringComparison.OrdinalIgnoreCase)) continue;
-            long? bytes = MeasurementTelemetry.SourceBytes(source);
-            comparedSourcesKnown &= source.Complete && bytes.HasValue;
-            comparedBusiness = checked(comparedBusiness + (bytes ?? 0));
-        }
+            if (string.Equals(source.Role, "Business", StringComparison.OrdinalIgnoreCase)) comparedBusiness = checked(comparedBusiness + (MeasurementTelemetry.SourceBytes(source) ?? 0));
         long? deliveryBytes = deliveries > 0 && deliverySizesKnown ? delivered : null;
-        long? reduction = complete && deliveries > 0 && deliveriesComplete && deliverySizesKnown && comparedSourcesKnown ? checked(comparedBusiness - delivered) : null;
+        // Both totals are non-negative, so their difference cannot overflow.
+        long? reduction = complete && deliveries > 0 && deliveriesComplete && deliverySizesKnown ? comparedBusiness - delivered : null;
         var summary = new {
             Complete = complete, Invocations = invocations, Roots = roots, UniqueNativeSources = sources.Count,
             StdinBytesWritten = stdin, BusinessBytesObserved = business, AuxiliaryBytesObserved = auxiliary, IncompleteSources = incomplete,

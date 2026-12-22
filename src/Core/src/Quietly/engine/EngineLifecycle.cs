@@ -69,6 +69,7 @@ public static class EngineLifecycle
         if (!File.Exists(buildPath)) throw new InvalidOperationException("EngineBuildIdentityMissing");
         VerifyBuild(directory, buildPath, rid);
         string? dotnet = FindOnPath("dotnet");
+        // Stryker disable once all : Windows starts the apphost; the dotnet arm runs only on Unix, which this host cannot run
         string executable = OperatingSystem.IsWindows() ? Path.Combine(directory, "QuietCli.Engine.exe") : dotnet ?? throw new InvalidOperationException("dotnet was not found on PATH.");
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (OperatingSystem.IsWindows())
@@ -76,6 +77,7 @@ public static class EngineLifecycle
             string dotnetDirectory = Path.GetDirectoryName(dotnet ?? throw new InvalidOperationException("dotnet was not found on PATH."))!;
             start.Environment["DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant()] = dotnetDirectory;
         }
+        // Stryker disable once Statement : only Unix passes the assembly to dotnet; the Windows apphost carries it
         else start.ArgumentList.Add(assembly);
         foreach (string argument in new[] { "--database", Path.GetFullPath(database), "--module-root", root }) start.ArgumentList.Add(argument);
         var process = new Process { StartInfo = start };
@@ -116,8 +118,9 @@ public static class EngineLifecycle
     /// <param name="name">Command name without extension.</param>
     public static string? FindOnPath(string name)
     {
-        string[] extensions = OperatingSystem.IsWindows() ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries) : [""];
-        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        // Stryker disable once Conditional : Unix finds the bare name; only a Unix host can tell the two arms apart
+        string[] extensions = OperatingSystem.IsWindows() ? WindowsExtensions() : UnixExtensions;
+        foreach (string directory in Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries) ?? [])
             foreach (string extension in extensions)
             {
                 string candidate = Path.Combine(directory.Trim('"'), name + extension);
@@ -126,29 +129,33 @@ public static class EngineLifecycle
         return null;
     }
 
+    /// <summary>Extensions Windows tries for an application name, from PATHEXT or its default.</summary>
+    private static string[] WindowsExtensions() => (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries);
+
+    // Stryker disable once String : read only on Unix, which this host cannot run
+    /// <summary>Unix runs a file by its bare name.</summary>
+    private static readonly string[] UnixExtensions = [""];
+
     /// <summary>Closes the owned engine normally and flushes accepted measurement writes.</summary>
     /// <param name="timeoutSeconds">Value of engine.ipcTimeoutSeconds for the shutdown exchange.</param>
     public static void Stop(double timeoutSeconds)
     {
         EngineConnection? engine = QuietSession.Engine;
         if (engine is null) return;
-        if (engine.Mode == "InProcess")
-        {
-            try { engine.Host!.DisposeAsync().AsTask().WaitAsync(ShutdownTimeout).GetAwaiter().GetResult(); }
-            finally { QuietSession.Engine = null; }
-            return;
-        }
         try
         {
-            if (engine.Process is { HasExited: false } && !engine.Broken)
+            if (engine.Mode == "InProcess") engine.Host!.DisposeAsync().AsTask().WaitAsync(ShutdownTimeout).GetAwaiter().GetResult();
+            else if (engine.Process is { HasExited: false } && !engine.Broken)
             {
                 _ = EngineClient.Send(engine, new System.Collections.Hashtable { ["Action"] = "shutdown" }, [], timeoutSeconds);
+                // Stryker disable once Statement : the server ends on its own after acknowledging shutdown; closing its input only helps one that does not
                 engine.Input!.Close();
                 engine.Process.WaitForExitAsync().WaitAsync(ShutdownTimeout).GetAwaiter().GetResult();
             }
         }
         finally
         {
+            // An in-process engine has no process, so this releases nothing for it.
             try { if (engine.Process is { HasExited: false }) engine.Process.Kill(true); } catch (Exception) { /* already gone */ }
             engine.Process?.Dispose();
             QuietSession.Engine = null;

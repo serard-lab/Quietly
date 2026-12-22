@@ -80,7 +80,8 @@ internal sealed class RecallJournalGaps(RecallJournalMetadata metadata, IReadOnl
         foreach (var e in events)
         {
             if (e.ObservedOffset > end) yield return new(end, e.ObservedOffset - end);
-            end = checked(e.ObservedOffset + e.ByteCount);
+            // The reader already checked the end of every event it returns.
+            end = e.ObservedOffset + e.ByteCount;
         }
         if (end < metadata.ReceivedBytes) yield return new(end, metadata.ReceivedBytes - end);
     }

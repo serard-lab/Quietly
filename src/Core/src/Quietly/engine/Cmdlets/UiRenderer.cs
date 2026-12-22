@@ -46,6 +46,7 @@ public sealed class SpectreLiveSurface : IUiSurface
     internal SpectreLiveSurface(int minimumHeaderLines)
     {
         this.minimumHeaderLines = minimumHeaderLines;
+        // Stryker disable once all : the name only labels the thread in a debugger and the background flag only lets a process end with a surface never disposed; no frame depends on them
         thread = new Thread(Run) { IsBackground = true, Name = "QuietUiLive" };
         thread.Start();
         started.Wait();
@@ -200,7 +201,7 @@ public sealed class QuietUiRenderer : IDisposable
         this.surface = surface;
         this.logFailure = logFailure;
         this.watchHeader = watchHeader;
-        watchFrame = (watchHeader ?? [], []);
+        if (watchHeader is not null) watchFrame = (watchHeader, []);
         tickTimer = new System.Threading.Timer(_ => Tick(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(100));
     }
 
@@ -283,8 +284,7 @@ public sealed class QuietUiRenderer : IDisposable
         IReadOnlyList<LaneSnapshot> snapshotLanes;
         lock (sync)
         {
-            int frame = (int)((clock.ElapsedMilliseconds / Math.Max(1, (long)AnimatedGlyph.Interval.TotalMilliseconds)) % AnimatedGlyph.Frames.Count);
-            glyph = AnimatedGlyph.Frames[frame];
+            glyph = AnimatedGlyph.Frames[FrameAt(clock.ElapsedMilliseconds)];
             (snapshotHeader, snapshotLanes) = watchHeader is null ? (header, SnapshotLanes()) : watchFrame;
         }
         var watch = Stopwatch.StartNew();
@@ -292,6 +292,11 @@ public sealed class QuietUiRenderer : IDisposable
         catch (Exception error) { failed = true; logFailure("UiRenderFailed", "Ui", error.Message); }
         finally { RenderMs += watch.Elapsed.TotalMilliseconds; }
     }
+
+    /// <summary>Picks the spinner frame shown after the given running time.</summary>
+    /// <param name="elapsedMs">Milliseconds since the renderer started.</param>
+    /// <returns>The index of the frame, which advances once per spinner interval and wraps after the last frame.</returns>
+    internal static int FrameAt(long elapsedMs) => (int)(elapsedMs / (long)AnimatedGlyph.Interval.TotalMilliseconds % AnimatedGlyph.Frames.Count);
 
     /// <summary>Copies the current lane histories into a frame. The caller holds the state lock.</summary>
     private IReadOnlyList<LaneSnapshot> SnapshotLanes()
@@ -302,13 +307,13 @@ public sealed class QuietUiRenderer : IDisposable
             Lane lane = lanes[key];
             var lines = new List<string>(ReadTail(lane));
             if (lane.Current is not null) lines.Add(Format(lane.Current, key));
-            if (lines.Count > maxLines) lines = lines.GetRange(lines.Count - maxLines, maxLines);
+            lines.RemoveRange(0, Math.Max(0, lines.Count - maxLines));
             snapshot.Add(new LaneSnapshot(key, lines));
         }
         return snapshot;
     }
 
-    private static PSObject? AsPSObject(object? value) => value is null ? null : value as PSObject ?? PSObject.AsPSObject(value);
+    private static PSObject? AsPSObject(object? value) => value is null ? null : PSObject.AsPSObject(value);
 
     private static object? Unwrap(object? value) => value is PSObject wrapped ? wrapped.BaseObject : value;
 
@@ -361,6 +366,7 @@ public sealed class QuietUiRenderer : IDisposable
             if (disposed) return;
             disposed = true;
         }
+        // Stryker disable once Statement : a tick that still fires after disposal returns at once on the disposed flag, so stopping the timer only saves those wake-ups
         tickTimer.DisposeAsync().AsTask().GetAwaiter().GetResult();
         lock (renderSync)
         {

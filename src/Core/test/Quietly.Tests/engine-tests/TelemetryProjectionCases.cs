@@ -26,6 +26,13 @@ internal static class TelemetryProjectionCases
             IDictionary projected = MeasurementTelemetry.Project(fields, MetadataAdapter.Instance);
             Require(Render(projected) == "CallbackMs=2;Error=[Code=E;Phase=Q];Execution=CallbackMs=2;Children=1;EffectStatus=Observed;ElapsedMs=1.5;Issues=[EffectStatus=Unknown;Error=[Code=X;Phase=P];InvocationId=c;Outcome=Failed];Native=Outcome=Success;ProcessId=9;State=Finalized;Other=kept",
                 "Projection: " + Render(projected));
+            string[] native = ["ProcessId", "Transport", "ReadBlockBytes", "ExitCode", "Outcome", "StdinBytesWritten", "StdoutBytesRead", "StderrBytesRead", "TerminalBytesRead", "ElapsedMs", "SourceComplete", "Error", "State", "EffectStatus"];
+            var every = new Hashtable { ["Unlisted"] = "dropped" };
+            foreach (string name in native) every[name] = name + "-value";
+            var full = (IDictionary)((IDictionary)MeasurementTelemetry.Project(new Hashtable { ["Error"] = null, ["Execution"] = new Hashtable { ["State"] = "Finalized", ["Issues"] = Array.Empty<object>(), ["Native"] = every } }, MetadataAdapter.Instance)["Execution"]!)["Native"]!;
+            Require(full.Count == native.Length && native.All(name => (string)full[name]! == name + "-value"), "Native fields were not all kept: " + Render(full));
+            var fresh = new NativeExecutionSnapshot();
+            Require(fresh.Transport == "" && fresh.Outcome == "" && fresh.State == "" && fresh.EffectStatus == "", "A new native snapshot has empty text fields");
             var bare = new Hashtable { ["Error"] = null, ["Execution"] = Bag(("State", "Finalized"), ("Issues", Array.Empty<object>())) };
             Require(Render(MeasurementTelemetry.Project(bare, MetadataAdapter.Instance)) == "CallbackMs=;Error=[];Execution=Issues=[];Native=;State=Finalized", "Bare: " + Render(MeasurementTelemetry.Project(bare, MetadataAdapter.Instance)));
             return Task.CompletedTask;
@@ -54,6 +61,14 @@ internal static class TelemetryProjectionCases
             {
                 long? actual = MeasurementTelemetry.Reduction(sources, completeness, output, MetadataAdapter.Instance);
                 Require(actual == expected, label + ": " + actual);
+            }
+            // Counters taken from caller metadata may be absurd; their sum is refused rather than wrapped.
+            foreach (object[] huge in new[] { new object[] { Source("a", "Business", true, long.MaxValue, 1, null) }, new object[] { Source("a", "Business", true, null, null, long.MaxValue), Source("b", "Business", true, null, null, 1) } })
+            {
+                bool refused = false;
+                try { MeasurementTelemetry.Reduction(huge, complete, 0, MetadataAdapter.Instance); }
+                catch (OverflowException) { refused = true; }
+                Require(refused, "An overflowing source total was accepted");
             }
             try { MeasurementTelemetry.Reduction(Array.Empty<object>(), complete, -1, MetadataAdapter.Instance); throw new Exception("A negative delivery size was accepted"); }
             catch (ArgumentOutOfRangeException error) when (error.ParamName == "outputBytes") { }

@@ -14,8 +14,8 @@ internal sealed class EngineSession : IAsyncDisposable
     private readonly TerminalBridge terminalBridge = new();
     /// <summary>Owned native invocations, never raw captures.</summary>
     private readonly Dictionary<string, Invocation> invocations = new();
-    /// <summary>Bounded number of unfinished aggregate group deliveries; no original events.</summary>
-    private readonly Dictionary<string, GainJob> gainReports = new();
+    /// <summary>Bounded number of unfinished aggregate group deliveries; no original events. Internal so a case can see a scan cancelled.</summary>
+    internal readonly Dictionary<string, GainJob> GainReports = new();
     /// <summary>Verified module resource directory.</summary>
     private readonly string moduleRoot;
     /// <summary>Actual assembly digest.</summary>
@@ -62,20 +62,21 @@ internal sealed class EngineSession : IAsyncDisposable
     {
         object? data = null; byte[]? payload = null;
         string action = request.GetProperty("Action").GetString()!;
-        string invocationId = request.TryGetProperty("InvocationId", out var identifier) ? identifier.GetString()! : "";
+        // Only the native actions name an invocation; a missing one fails like an unknown one.
+        string InvocationId() => request.GetProperty("InvocationId").GetString()!;
         switch (action)
         {
             case "hello": data = Information(); break;
             case "allocations": data = ProcessAllocationSnapshot.Capture(request.GetProperty("Precise").GetBoolean()); break;
             case "start": data = await StartAsync(InvocationRequest.Parse(request)); break;
             case "next":
-                (data, payload) = await ReadAsync(invocationId); break;
-            case "input": data = await ControlAsync(LocalControl.Input, invocationId, input); break;
-            case "eof": data = await ControlAsync(LocalControl.Eof, invocationId, input); break;
-            case "cancel": data = await ControlAsync(LocalControl.Cancel, invocationId, input); break;
-            case "exit": data = await ControlAsync(LocalControl.Exit, invocationId, input, exitCode: request.GetProperty("ExitCode").GetInt32()); break;
-            case "resize": data = await ControlAsync(LocalControl.Resize, invocationId, input, request.GetProperty("Columns").GetInt32(), request.GetProperty("Rows").GetInt32()); break;
-            case "release": data = await ControlAsync(LocalControl.Release, invocationId, input); break;
+                (data, payload) = await ReadAsync(InvocationId()); break;
+            case "input": data = await ControlAsync(LocalControl.Input, InvocationId(), input); break;
+            case "eof": data = await ControlAsync(LocalControl.Eof, InvocationId(), input); break;
+            case "cancel": data = await ControlAsync(LocalControl.Cancel, InvocationId(), input); break;
+            case "exit": data = await ControlAsync(LocalControl.Exit, InvocationId(), input, exitCode: request.GetProperty("ExitCode").GetInt32()); break;
+            case "resize": data = await ControlAsync(LocalControl.Resize, InvocationId(), input, request.GetProperty("Columns").GetInt32(), request.GetProperty("Rows").GetInt32()); break;
+            case "release": data = await ControlAsync(LocalControl.Release, InvocationId(), input); break;
             case "save":
                 if (request.TryGetProperty("MeasurePhases", out var measured) && measured.GetBoolean())
                     data = await store.MeasureSaveAsync(request.GetProperty("Metadata"), request.GetProperty("Kind").GetString()!);
@@ -95,14 +96,14 @@ internal sealed class EngineSession : IAsyncDisposable
     }
 
     /// <summary>Returns fixed engine identity without transport serialization.</summary>
-    private object Information() => new { ProtocolVersion = ProtocolSpecification.Version, Runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, TargetFramework = typeof(EngineSession).Assembly.GetCustomAttributes(typeof(System.Runtime.Versioning.TargetFrameworkAttribute), false).Cast<System.Runtime.Versioning.TargetFrameworkAttribute>().Single().FrameworkName, ProcessId = Environment.ProcessId, RuntimeIdentifier = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, BuildRuntimeIdentifier = buildRuntime, BlockSize = Protocol.BlockSize, QueueBlocks = ProtocolSpecification.QueueBlocks, AssemblySHA256 = assemblyHash, SourceSHA256 = sourceHash, Capture = false };
+    private object Information() => new { ProtocolVersion = ProtocolSpecification.Version, Runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, TargetFramework = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>(typeof(EngineSession).Assembly)!.FrameworkName, ProcessId = Environment.ProcessId, RuntimeIdentifier = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, BuildRuntimeIdentifier = buildRuntime, BlockSize = Protocol.BlockSize, QueueBlocks = ProtocolSpecification.QueueBlocks, AssemblySHA256 = assemblyHash, SourceSHA256 = sourceHash, Capture = false };
 
     /// <summary>Validates and starts exactly one owned native operation in either host.</summary>
-    /// <param name="request">Detached start options.</param>
+    /// <param name="request">Detached start options, already validated by InvocationRequest.Parse or LocalMetadataRequest.</param>
     private async Task<object> StartAsync(InvocationRequest request)
     {
-        request.Validated();
         if (invocations.ContainsKey(request.Id)) throw new InvalidOperationException("DuplicateInvocation");
+        // Stryker disable once all : Windows serves a terminal through ConPTY and never fetches the Unix bridge, so only a Unix host can tell these apart
         string bridge = request.Transport == "Pty" && !OperatingSystem.IsWindows() ? await terminalBridge.GetAsync(moduleRoot) : "";
         var invocation = await Invocation.StartAsync(request, new ProcessChannelFactory(bridge));
         invocations.Add(request.Id, invocation);
@@ -114,9 +115,9 @@ internal sealed class EngineSession : IAsyncDisposable
     /// <param name="selection">Closed report selection.</param>
     private async Task<object> StartGainAsync(GainSelection selection)
     {
-        if (gainReports.Count >= 8) throw new InvalidOperationException("GainReportCapacityExceeded");
+        if (GainReports.Count >= 8) throw new InvalidOperationException("GainReportCapacityExceeded");
         string id = Guid.NewGuid().ToString("N");
-        gainReports.Add(id, new GainJob(store, selection));
+        GainReports.Add(id, new GainJob(store, selection));
         return await ReadGainAsync(id, 0);
     }
 
@@ -182,12 +183,13 @@ internal sealed class EngineSession : IAsyncDisposable
     /// <param name="offset">Next group offset after aggregation completes.</param>
     private async Task<object> ReadGainAsync(string id, int offset)
     {
-        var job = gainReports[id];
+        var job = GainReports[id];
         try
         {
             if (!job.Task.IsCompleted && await Task.WhenAny(job.Task, Task.Delay(20)) != job.Task)
                 return new { Pending = true, ReportId = id };
             var report = await job.Task;
+            // Stryker disable once Arithmetic : 128 groups with keys of at most 256 characters stay far below either budget under the shipped 1 MiB header; GainPage is tested with small budgets directly
             object page = GainPage(report, id, offset, Protocol.HeaderLimit / 2, out bool complete);
             if (complete) ReleaseGain(id);
             return page;
@@ -197,24 +199,27 @@ internal sealed class EngineSession : IAsyncDisposable
 
     /// <summary>Releases completed reports and cooperatively cancels abandoned database scans.</summary>
     /// <param name="id">Session-local report identity.</param>
-    private void ReleaseGain(string id) { if (gainReports.Remove(id, out var job)) job.Dispose(); }
+    private void ReleaseGain(string id) { if (GainReports.Remove(id, out var job)) job.Dispose(); }
 
     /// <summary>Owns one background metadata scan without retaining event payloads.</summary>
-    private sealed class GainJob : IDisposable
+    internal sealed class GainJob : IDisposable
     {
         /// <summary>Cancellation for an abandoned scan.</summary>
-        private readonly CancellationTokenSource cancellation = new();
+        internal readonly CancellationTokenSource Cancellation = new();
         /// <summary>Final aggregate, with no original telemetry rows.</summary>
         internal Task<GainReport> Task { get; }
         /// <summary>Starts a scan on the existing SQLite worker.</summary>
         /// <param name="store">Session measurement store.</param>
         /// <param name="request">Detached filters whose lifetime is independent of any transport packet.</param>
-        internal GainJob(MeasurementStore store, GainSelection request) => Task = store.GainAsync(request, cancellation.Token);
+        internal GainJob(MeasurementStore store, GainSelection request) => Task = store.GainAsync(request, Cancellation.Token);
         /// <summary>Cancels the scan and observes faults even when the caller has disconnected.</summary>
         public void Dispose()
         {
-            cancellation.Cancel(); cancellation.Dispose();
-            _ = Task.ContinueWith(static task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+            Cancellation.Cancel();
+            // Stryker disable once Statement : a source with no timer holds no resource, so its disposal changes nothing a caller can see
+            Cancellation.Dispose();
+            // Reading the exception of a scan nobody awaits any more keeps it from reaching the unobserved-task handler.
+            _ = Task.ContinueWith(static task => { _ = task.Exception; }, TaskContinuationOptions.ExecuteSynchronously);
         }
     }
     /// <summary>Bounds aggregate groups by row count and encoded bytes, without truncating the report.</summary>
@@ -242,7 +247,8 @@ internal sealed class EngineSession : IAsyncDisposable
     {
         var steps = new List<Func<ValueTask>>();
         foreach (var invocation in invocations.Values) steps.Add(invocation.DisposeAsync);
-        foreach (var job in gainReports.Values) steps.Add(() => { job.Dispose(); return ValueTask.CompletedTask; });
+        foreach (var job in GainReports.Values) steps.Add(() => { job.Dispose(); return ValueTask.CompletedTask; });
+        // Stryker disable once Statement : the bridge creates its directory only on Unix, so on Windows its release has nothing to remove
         steps.Add(terminalBridge.DisposeAsync);
         steps.Add(store.DisposeAsync);
         await ReleaseAllAsync(steps);
@@ -257,7 +263,7 @@ internal sealed class EngineSession : IAsyncDisposable
         {
             try { await step(); } catch (Exception exception) { failures.Add(exception); }
         }
-        if (failures.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
         if (failures.Count > 1) throw new AggregateException(failures);
+        if (failures.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
     }
 }

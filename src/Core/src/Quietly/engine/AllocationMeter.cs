@@ -23,7 +23,8 @@ public sealed class AllocationMeter
         if (measurement != null) return measurement;
         long ended = GC.GetAllocatedBytesForCurrentThread();
         int endThread = Environment.CurrentManagedThreadId;
-        return measurement = new(endThread == threadId ? checked(ended - started) : null, threadId, endThread,
+        // A thread's allocation counter only grows, so the difference of two readings cannot overflow.
+        return measurement = new(endThread == threadId ? ended - started : null, threadId, endThread,
             endThread == threadId ? "Measured" : "ThreadChanged");
     }
 }

@@ -8,6 +8,7 @@ internal static class PathGuard
     internal static FileAttributes? TryAttributes(string path)
     {
         try { return File.GetAttributes(path); }
+        // Stryker disable once Block : an emptied catch body returns the default, which is this same null
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 

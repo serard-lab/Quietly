@@ -31,7 +31,8 @@ internal static partial class UiFrameLayout
         for (int i = 0; i < visible; i++)
         {
             LaneSnapshot lane = lanes[i];
-            int budget = Math.Max(1, (available - (hidden && available > 1 ? 1 : 0)) / visible);
+            // Hidden lanes keep one row for the overflow line; with a single row of room the lane still gets that row.
+            int budget = Math.Max(1, (available - (hidden ? 1 : 0)) / visible);
             int take = Math.Min(Math.Max(1, lane.Lines.Count), budget);
             for (int line = take; line > 0; line--)
             {

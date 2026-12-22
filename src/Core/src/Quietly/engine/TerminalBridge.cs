@@ -15,6 +15,7 @@ internal sealed class TerminalBridge : IAsyncDisposable
     internal async Task<string> GetAsync(string moduleRoot)
     {
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("UnixBridgeOnly");
+        // Stryker disable all : everything past the Windows guard runs only on Unix, which this host cannot run
         if (executable != null) return executable;
         string bundled = Path.Combine(moduleRoot, "resources", "transport", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, "quietcli-pty");
         if (!File.Exists(bundled)) throw new PlatformNotSupportedException("TransportUnavailable");
@@ -32,11 +33,13 @@ internal sealed class TerminalBridge : IAsyncDisposable
         File.SetUnixFileMode(destination, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         executable = destination;
         return executable;
+        // Stryker restore all
     }
 
     /// <summary>Removes only this engine's private executable directory after its invocations have stopped.</summary>
     public ValueTask DisposeAsync()
     {
+        // Stryker disable once all : only Unix creates the directory, so on Windows it is always null here
         if (directory != null && Directory.Exists(directory)) Directory.Delete(directory, true);
         executable = null; directory = null;
         return ValueTask.CompletedTask;

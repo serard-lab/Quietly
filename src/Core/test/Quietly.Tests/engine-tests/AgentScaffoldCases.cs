@@ -226,6 +226,18 @@ internal static class AgentScaffoldCases
                 string groupedModule = Path.Combine(repository, "src", "Core", "src", "Core");
                 Directory.CreateDirectory(groupedModule);
                 Require(AgentDocuments.Directory(groupedModule) == Path.Combine(repository, "docs", "agents"), "Grouped repository source not selected");
+                // A grouped layout needs src at both levels.
+                foreach (string misplaced in new[] { Path.Combine(repository, "lib", "Core", "src", "Core"), Path.Combine(repository, "src", "Core", "lib", "Core") })
+                {
+                    Directory.CreateDirectory(misplaced);
+                    RequireFailure("AgentInstructionResourcesMissing", () => AgentDocuments.Directory(misplaced));
+                }
+                // Protected paths compare as the host's file system does: a change of case names the same file on Windows only.
+                string guarded = Path.Combine(root, "Guarded.md");
+                bool conflict = false;
+                try { AgentDocuments.AssertWritable(guarded.ToUpperInvariant(), [guarded]); }
+                catch (InvalidOperationException error) when (error.Message == "AgentInstructionPathConflict") { conflict = true; }
+                Require(conflict == OperatingSystem.IsWindows(), "A protected path compared with the wrong case rules");
                 return Task.CompletedTask;
             });
 
@@ -247,6 +259,14 @@ internal static class AgentScaffoldCases
                     var testManifest = Manifest(runspace, Path.Combine(tests, testName + ".psd1"));
                     var testRequired = ((object[])testManifest["RequiredModules"]!).Cast<System.Collections.Hashtable>().Select(item => (string)item["ModuleName"]!).ToArray();
                     Require(testRequired.SequenceEqual([name, "Quietly.Tests"]) && Guid.TryParse((string)testManifest["GUID"]!, out _), "Test manifest wrong");
+                    static bool Empty(object? value) => value is object[] { Length: 0 };
+                    foreach (var (generated, functions) in new[] { (manifest, (object?)Array.Empty<object>()), (testManifest, "Invoke-ModuleTests") })
+                        Require((string)generated["ModuleVersion"]! == "0.1.0" && (string)generated["PowerShellVersion"]! == "7.7" && Empty(generated["CmdletsToExport"]) && Empty(generated["VariablesToExport"]) && Empty(generated["AliasesToExport"])
+                            && (functions is string export ? (string)generated["FunctionsToExport"]! == export : Empty(generated["FunctionsToExport"])), "Manifest keys wrong");
+                    Require(((object[])testManifest["RequiredModules"]!).Cast<System.Collections.Hashtable>().All(item => (string)item["ModuleVersion"]! == "0.1.0") && (string)testManifest["RootModule"]! == testName + ".psm1", "Test manifest requirements wrong");
+                    Require(File.ReadAllText(Path.Combine(tests, testName + ".psm1")).StartsWith("function Invoke-ModuleTests {\n", StringComparison.Ordinal), "Test module not written");
+                    Require(File.ReadAllText(Path.Combine(module, "README.md")).StartsWith($"# {name}\n\nHandler for {binary}. Qualification: not implemented.", StringComparison.Ordinal)
+                        && File.ReadAllText(Path.Combine(tests, "README.md")).StartsWith($"# {testName}\n\nIndependent tests for {name}. An empty generated suite fails explicitly.", StringComparison.Ordinal), "README text wrong");
                     string handler = File.ReadAllText(Path.Combine(module, "src", "Handler.ps1"));
                     Require(handler.Contains($"-Id '{name}'") && handler.Contains($"Binary='{binary}'") && !handler.Contains("__"), "Handler placeholders not replaced");
                     Require(File.ReadAllText(Path.Combine(module, name + ".psm1")).Contains($"Unregister-QuietHandler -Id '{name}'"), "Module cleanup missing");
@@ -266,6 +286,11 @@ internal static class AgentScaffoldCases
             {
                 DeliveryCmdletCases.Expect(runspace, "AgentInstructionTargetRequired", "param($p) Add-QuietAgentInstruction -Path $p", root);
                 DeliveryCmdletCases.Expect(runspace, "ModuleDestinationExists", "param($p) New-QuietModule -Name 'Dup.Mod' -Binary b -OutputPath $p; New-QuietModule -Name 'Dup.Mod' -Binary b -OutputPath $p", root);
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(Quietly.Cmdlets.AddQuietAgentInstructionCommand), "param($p) Add-QuietAgentInstruction -Path $p", root);
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(Quietly.Cmdlets.NewQuietModuleCommand), "param($p) New-QuietModule -Name 'Dup.Mod' -Binary b -OutputPath $p", root);
+                PSObject created = DeliveryCmdletCases.Script(runspace, "param($p) New-QuietModule -Name 'Fresh.Mod' -Binary b -OutputPath $p", root).Single();
+                Require(Directory.Exists((string)created.Properties["Module"].Value) && Directory.Exists((string)created.Properties["Tests"].Value)
+                    && Equals(created.Properties["Qualification"].Value, "NotImplemented"), "A generated module was not described");
                 foreach (string bad in new[] { "1bad", "a", "bad name", "bad\n" })
                     try { DeliveryCmdletCases.Script(runspace, "param($n,$p) New-QuietModule -Name $n -Binary b -OutputPath $p", bad, root); throw new InvalidOperationException("Name accepted: " + bad); }
                     catch (InvalidOperationException error) when (error.Message.StartsWith("Name accepted")) { throw; }

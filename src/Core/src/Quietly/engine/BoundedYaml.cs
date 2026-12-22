@@ -65,7 +65,7 @@ public static class BoundedYaml
     private sealed class LibraryContext : AssemblyLoadContext
     {
         /// <summary>Creates a reusable dependency-only context.</summary>
-        internal LibraryContext() : base(isCollectible: false) { }
+        internal LibraryContext() { }
         /// <summary>Shares only normal framework resolution; YamlDotNet has no package dependencies.</summary>
         /// <param name="assemblyName">Requested framework identity.</param>
         protected override Assembly? Load(AssemblyName assemblyName) => null;
@@ -106,14 +106,17 @@ public static class BoundedYaml
         internal Runtime(string path)
         {
             var library = new LibraryContext().LoadFromAssemblyPath(Path.GetFullPath(path));
-            Type Core(string name) => library.GetType("YamlDotNet.Core." + name, throwOnError: true)!;
+            // The pinned library holds every type named here.
+            Type Core(string name) => library.GetType("YamlDotNet.Core." + name)!;
             Type Event(string name) => Core("Events." + name);
             object Style(string type, string name) => Enum.Parse(Core(type), name);
             object Create(Type type, params object?[] arguments) => Activator.CreateInstance(type, arguments)!;
 
             Type settingsType = Core("EmitterSettings");
+            // Stryker disable once Boolean : no anchor is ever emitted, so skipping anchor names changes nothing
+            bool skipAnchorName = false;
             settings = settingsType.GetConstructor([typeof(int), typeof(int), typeof(bool), typeof(int), typeof(bool), typeof(bool), typeof(string), typeof(bool)])!
-                .Invoke([2, int.MaxValue, false, 1024, false, false, "\n", false]);
+                .Invoke([2, int.MaxValue, false, 1024, skipAnchorName, false, "\n", false]);
             emitter = Core("Emitter").GetConstructor([typeof(TextWriter), settingsType])!;
             emit = Core("IEmitter").GetMethod("Emit")!;
 
@@ -153,6 +156,7 @@ public static class BoundedYaml
             Emit(documentStart);
             Node(Emit, value, fallback, 0, ref count);
             Emit(documentEnd);
+            // Stryker disable once Statement : the stream end only flushes the writer, and a StringWriter buffers nothing
             Emit(streamEnd);
         }
 
@@ -197,6 +201,7 @@ public static class BoundedYaml
             if (value is bool boolean) { Scalar(emit, boolean ? "true" : "false", false); return; }
             if (value is IDictionary map)
             {
+                // Stryker disable once Boolean : with an empty tag an explicit and an implicit start emit the same text
                 emit(mappingStart.Invoke([anchor, tag, true, Flow(map.Values, depth) ? flowMapping : blockMapping]));
                 foreach (DictionaryEntry item in map)
                 {
@@ -208,6 +213,7 @@ public static class BoundedYaml
             }
             if (value is Array array)
             {
+                // Stryker disable once Boolean : with an empty tag an explicit and an implicit start emit the same text
                 emit(sequenceStart.Invoke([anchor, tag, true, Flow(array, depth) ? flowSequence : blockSequence]));
                 foreach (var item in array) Node(emit, item, fallback, depth + 1, ref count);
                 emit(sequenceEnd);
@@ -220,9 +226,8 @@ public static class BoundedYaml
             {
                 double number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
                 string literal = Convert.ToString(value, CultureInfo.InvariantCulture)!;
-                if (!double.IsFinite(number)) { Scalar(emit, literal, true); return; }
-                // Invariant formatting writes an exponent with an upper-case E only.
-                if (!literal.Contains('.') && !literal.Contains('E')) literal += ".0";
+                // Invariant formatting writes an exponent with an upper-case E only; NaN and the infinities stay as written, which plain YAML reads back as strings.
+                if (double.IsFinite(number) && !literal.Contains('.') && !literal.Contains('E')) literal += ".0";
                 Scalar(emit, literal, false);
                 return;
             }

@@ -613,7 +613,7 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
         [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match 'Draft pull request: no campaign below starts until it is ready for review\. This run qualifies nothing\.'
     }
 
-    It 'measures the engine with Core: its coverage on every event, its mutation campaign never on a pull request' {
+    It 'measures the engine with Core: its coverage on every event, its mutation campaign on a pull request only when checked' {
         $revision=& $commit 'src/Core/src/Quietly/Private/EngineMeasureFixture.ps1'
         $pull=& $plan $revision @() 'pull_request'
         $pull.Run.ExitCode|Should -Be 0 -Because ($pull.Run.Output+$pull.Run.Error)
@@ -628,6 +628,13 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
         $git.Run.ExitCode|Should -Be 0 -Because ($git.Run.Output+$git.Run.Error)
         $git.Values['run_engine_coverage']|Should -BeExactly 'false' -Because 'Core is not qualified in full'
         $git.Values['run_engine_mutation']|Should -BeExactly 'false'
+        $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
+        $body=$body -creplace '(?m)^- \[ \](?= .*<!-- ci:engine-mutation -->)', '- [x]'
+        $checked=& $plan $revision @('-PullRequestBody',$body) 'pull_request'
+        $checked.Run.ExitCode|Should -Be 0 -Because ($checked.Run.Output+$checked.Run.Error)
+        $checked.Values['run_engine_mutation']|Should -BeExactly 'true'
+        $checkedDraft=& $plan $revision @('-PullRequestBody',$body,'-Draft') 'pull_request'
+        $checkedDraft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
     }
 
     It 'starts no script campaign for a draft pull request that only changes a script library' {

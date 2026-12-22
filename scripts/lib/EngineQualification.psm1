@@ -446,9 +446,11 @@ function New-QuietEngineStrykerConfig {
     Stryker mutate globs; empty means every engine source.
     .PARAMETER Concurrency
     Stryker workers.
+    .PARAMETER Verbosity
+    Console log level of Stryker: info, the default, or debug and trace to follow each test session.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2)
+    param([AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$Verbosity='info')
     $config=[ordered]@{
         project='QuietCli.Engine.csproj'
         'test-projects'=@('QuietCli.Engine.CaseTests.csproj')
@@ -457,8 +459,10 @@ function New-QuietEngineStrykerConfig {
         'mutation-level'='Standard'
         'coverage-analysis'='perTest'
         concurrency=$Concurrency
-        'additional-timeout'=5000
-        reporters=@('json','html','cleartext')
+        'additional-timeout'=180000
+        verbosity=$Verbosity
+        # The progress reporter shows how many mutants are tested while a long campaign runs.
+        reporters=@('progress','json','html','cleartext')
         thresholds=[ordered]@{high=100;low=100;break=0}
     }
     if($Mutate.Count){$config['mutate']=@($Mutate)}
@@ -569,14 +573,16 @@ function Invoke-QuietEngineMutation {
     Deadline of the whole campaign.
     .PARAMETER Selected
     Workspace paths of the files the globs select, when known file by file: the report then counts exactly them.
+    .PARAMETER Verbosity
+    Console log level of Stryker: info, debug or trace.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Stryker,[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[AllowEmptyCollection()][string[]]$Selected)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Stryker,[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[AllowEmptyCollection()][string[]]$Selected,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$Verbosity='info')
     $directory=[IO.Path]::Combine($RunDirectory,'mutation')
     $sourceRoot=[IO.Path]::Combine($directory,'src')
     $files=Copy-QuietEngineMutationSources -WorkspaceRoot $WorkspaceRoot -Destination $sourceRoot
     $adapter=[IO.Path]::Combine($sourceRoot,'src','Core','test','Quietly.Tests','engine-case-tests')
-    Write-WorkspaceJson ([IO.Path]::Combine($adapter,'stryker-config.json')) (New-QuietEngineStrykerConfig -Mutate $Mutate -Concurrency $Concurrency)
+    Write-WorkspaceJson ([IO.Path]::Combine($adapter,'stryker-config.json')) (New-QuietEngineStrykerConfig -Mutate $Mutate -Concurrency $Concurrency -Verbosity $Verbosity)
     $output=[IO.Path]::Combine($directory,'stryker')
     $recallRoot=[IO.Path]::Combine($directory,'recall-root');[void][IO.Directory]::CreateDirectory($recallRoot)
     $state=@{Tail=[Collections.Generic.Queue[string]]::new();Timeout=$TimeoutSeconds}
@@ -933,9 +939,11 @@ function Invoke-QuietEngineQualification {
     Mutates only this batch (from 1) of Get-QuietEngineMutationBatches; requires BatchCount and Mutation, not Mutate.
     .PARAMETER BatchCount
     Number of batches the campaign is split into.
+    .PARAMETER StrykerVerbosity
+    Console log level of Stryker during a mutation campaign: info, debug or trace.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation',IgnoreCase=$false)][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Coverage','Mutation',IgnoreCase=$false)][ValidateCount(1,2)][string[]]$Measure=@('Coverage'),[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$StrykerVerbosity='info')
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
     # PSMutant-Equivalent: -ccontains -> -contains: the ValidateSet of Measure refuses a name in another case.
     $withCoverage=$Measure -ccontains 'Coverage'
@@ -974,7 +982,7 @@ function Invoke-QuietEngineQualification {
     }
     if($withCoverage){$result.Coverage=Invoke-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Coverlet $cache.Paths['coverlet.console'] -TimeoutSeconds ([math]::Min($TimeoutSeconds,3600))}
     if($withMutation){
-        $mutation=@{WorkspaceRoot=$WorkspaceRoot;RunDirectory=$RunDirectory;Stryker=$cache.Paths['dotnet-stryker'];Mutate=$Mutate;Concurrency=$Concurrency;TimeoutSeconds=$TimeoutSeconds}
+        $mutation=@{WorkspaceRoot=$WorkspaceRoot;RunDirectory=$RunDirectory;Stryker=$cache.Paths['dotnet-stryker'];Mutate=$Mutate;Concurrency=$Concurrency;TimeoutSeconds=$TimeoutSeconds;Verbosity=$StrykerVerbosity}
         if($selection){$mutation.Selected=$selection.Files}
         $result.Mutation=Invoke-QuietEngineMutation @mutation
     }

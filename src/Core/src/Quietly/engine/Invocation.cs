@@ -14,9 +14,9 @@ internal sealed record OutputBlock(string Stream, byte[] Bytes);
 internal sealed class Invocation : IAsyncDisposable
 {
     /// <summary>Native output contract used by the isolated runtime.</summary>
-    private readonly Channel<OutputBlock> output = Channel.CreateBounded<OutputBlock>(new BoundedChannelOptions(ProtocolSpecification.QueueBlocks) { FullMode = BoundedChannelFullMode.Wait });
+    private readonly Channel<OutputBlock> output = Channel.CreateBounded<OutputBlock>(ProtocolSpecification.QueueBlocks);
     /// <summary>Native input contract used by the isolated runtime.</summary>
-    private readonly Channel<byte[]> input = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(ProtocolSpecification.QueueBlocks) { FullMode = BoundedChannelFullMode.Wait });
+    private readonly Channel<byte[]> input = Channel.CreateBounded<byte[]>(ProtocolSpecification.QueueBlocks);
     /// <summary>Whether the serialized caller must retry a full input queue after draining.</summary>
     private bool inputBackpressured;
     /// <summary>Set once no further input can be accepted, so a full queue is never confused with a closed one.</summary>
@@ -57,8 +57,6 @@ internal sealed class Invocation : IAsyncDisposable
     private string? Error => Volatile.Read(ref error);
     /// <summary>Native transport contract used by the isolated runtime.</summary>
     internal string Transport { get; }
-    /// <summary>Native started contract used by the isolated runtime.</summary>
-    internal bool Started { get; } = true;
     /// <summary>Native is completed contract used by the isolated runtime.</summary>
     internal bool IsCompleted => completion.IsCompleted;
     /// <summary>Native process id contract used by the isolated runtime.</summary>
@@ -141,7 +139,7 @@ internal sealed class Invocation : IAsyncDisposable
     {
         try
         {
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, Protocol.BlockSize, true);
+            await using var file = File.OpenRead(path);
             byte[] buffer = new byte[Protocol.BlockSize]; int count;
             while ((count = await file.ReadAsync(buffer, disconnected.Token)) != 0)
             {
@@ -209,9 +207,13 @@ internal sealed class Invocation : IAsyncDisposable
         finally
         {
             // End and observe both waits; never accumulate abandoned readers or writers.
+            // Stryker disable once Statement : without it both waits still end at the 100 ms deadline; only this call's latency changes.
             timeout.Cancel();
             // Both waits end only by a result or by this cancellation, so their outcome carries nothing to report.
-            await (writable != null ? Task.WhenAll(readable, writable) : (Task)readable).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // Stryker disable once Statement : the cancellation above already ended this wait; awaiting it only observes it.
+            await ((Task)readable).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // Stryker disable once Statement,Block : the cancellation above already ended this wait; awaiting it only observes it.
+            if (writable != null) await ((Task)writable).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         return null;
     }
@@ -268,6 +270,13 @@ internal sealed class Invocation : IAsyncDisposable
         // Disposal must always release the process and tokens; a faulted run is reported through the snapshot error instead.
         try { process.Kill(); disconnected.Cancel(); await completion; }
         catch (Exception exception) when (exception is OperationCanceledException or IOException or InvalidOperationException or ObjectDisposedException) { }
-        finally { deadline.Dispose(); disconnected.Dispose(); process.Dispose(); }
+        finally
+        {
+            // Stryker disable once Statement : the completed run already disarmed the deadline, so no registration can still fire.
+            deadline.Dispose();
+            // Stryker disable once Statement : every wait on the disconnection has ended with the run; disposing it releases nothing observable.
+            disconnected.Dispose();
+            process.Dispose();
+        }
     }
 }

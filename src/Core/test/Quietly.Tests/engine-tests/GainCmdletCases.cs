@@ -61,6 +61,10 @@ internal static class GainCmdletCases
                     Require(Convert.ToInt32(DeliveryCmdletCases.Member(report, "Invocations")) == 7, "Report of the first page lost");
                     string expected = "gain" + string.Concat(Enumerable.Repeat(",gain-poll", polls)) + string.Concat(Enumerable.Repeat(",gain-next", pages - 1));
                     Require(Actions(runspace) == expected, $"Request sequence {Actions(runspace)} differs from {expected}");
+                    // Each poll carries the pending identity, and each next page carries it with the cursor of the page before.
+                    string cursors = Convert.ToString(DeliveryCmdletCases.Script(runspace, "(@(for ($i = 1; $i -lt $GainLog.Count; $i++) { [string]$GainLog[$i].ReportId + ':' + [string]$GainLog[$i].After })) -join ','").Single().BaseObject) ?? "";
+                    string expectedCursors = string.Join(",", Enumerable.Repeat("rid:", polls).Concat(Enumerable.Range(0, pages - 1).Select(page => "rid:" + page)));
+                    Require(cursors == expectedCursors, $"Cursors {cursors} differ from {expectedCursors}");
                 }
                 return Task.CompletedTask;
             });
@@ -197,6 +201,48 @@ internal static class GainCmdletCases
                 Require(Equals(GetQuietCliGainCommand.YamlGraph(PSObject.AsPSObject(5)), 5), "A wrapped scalar was not unwrapped");
                 DeliveryCmdletCases.Expect(runspace, "EmptyEngineReply", "& { function Send-QuietRequest { param($Request) }; Get-QuietCliGain }");
                 DeliveryCmdletCases.Expect(runspace, "ScrubSeamFailed", "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietCliMeasurementPrivacy -Confirm:$false }");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietCliGainCommand), "& { function Send-QuietRequest { param($Request) }; Get-QuietCliGain }");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(RepairQuietCliMeasurementPrivacyCommand), "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietCliMeasurementPrivacy -Confirm:$false }");
+                return Task.CompletedTask;
+            });
+
+            await run("gain reads its event budget from the configuration and verifies the YAML library before rendering", () =>
+            {
+                var values = QuietSession.Configuration!.Values;
+                object? budget = values["gain.maxEvents"];
+                values["gain.maxEvents"] = 7;
+                try
+                {
+                    Reset(runspace, OnePage());
+                    DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain");
+                    Require(Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$GainLog[0].MaxEvents").Single().BaseObject) == 7, "The configured event budget was not sent");
+                }
+                finally { values["gain.maxEvents"] = budget; }
+                // A tampered YAML library in a staged module root is refused before it is loaded.
+                string original = QuietSession.Root;
+                string staged = Path.Combine(Path.GetTempPath(), "quiet-gain-yaml-" + Guid.NewGuid().ToString("N"));
+                foreach (string name in new[] { "resources/dependencies.lock.json", "resources/yaml/YamlDotNet.dll" })
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(staged, name))!);
+                    File.Copy(Path.Combine(original, name), Path.Combine(staged, name));
+                }
+                using (var stream = new FileStream(Path.Combine(staged, "resources/yaml/YamlDotNet.dll"), FileMode.Open, FileAccess.Write)) { stream.Seek(100, SeekOrigin.Begin); stream.WriteByte(0x7F); }
+                var configuration = QuietSession.Configuration;
+                EngineConnection? engine = QuietSession.Engine;
+                QuietSession.Initialize(staged);
+                QuietSession.Configuration = configuration;
+                try
+                {
+                    Reset(runspace, OnePage());
+                    DeliveryCmdletCases.Expect(runspace, "DependencyIntegrityFailed: resources/yaml/YamlDotNet.dll", "Get-QuietCliGain -AsYaml");
+                }
+                finally
+                {
+                    QuietSession.Initialize(original);
+                    QuietSession.Configuration = configuration;
+                    QuietSession.Engine = engine;
+                    try { Directory.Delete(staged, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
                 return Task.CompletedTask;
             });
 
@@ -216,6 +262,21 @@ internal static class GainCmdletCases
                     DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -WhatIf");
                     var scrub = DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -Confirm:$false").Single();
                     Require(Convert.ToInt32(DeliveryCmdletCases.Member(scrub, "ChangedEvents")) == 0, "The engine scrub reply was lost");
+                    // The repair names the database of the running engine, and the configured one only when no engine runs.
+                    string Verbose()
+                    {
+                        using var shell = PowerShell.Create(runspace);
+                        shell.AddScript("Repair-QuietCliMeasurementPrivacy -Confirm:$false -Verbose");
+                        shell.Invoke();
+                        return string.Join("|", shell.Streams.Verbose.Select(record => record.Message));
+                    }
+                    values["telemetry.database"] = Path.Combine(directory, "other.sqlite");
+                    string running = Verbose();
+                    Require(running.Contains("Permanently scrub non-compliant historical diagnostics", StringComparison.Ordinal) && running.Contains(Path.Combine(directory, "gain.sqlite"), StringComparison.Ordinal)
+                        && !running.Contains("other.sqlite", StringComparison.Ordinal), "The repair target was not the running engine's database: " + running);
+                    EngineLifecycle.Stop(1);
+                    string configured = Verbose();
+                    Require(configured.Contains(Path.Combine(directory, "other.sqlite"), StringComparison.Ordinal), "The repair target was not the configured database: " + configured);
                 }
                 finally
                 {

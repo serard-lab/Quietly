@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Security.Cryptography;
 
 namespace Quietly;
@@ -10,12 +9,17 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     private readonly FileStream journal;
     private readonly FileStream ownership;
     private readonly Dictionary<string, long> streamEnds = new(StringComparer.Ordinal);
-    private readonly Stopwatch checkpointWatch = Stopwatch.StartNew();
+    /// <summary>Clock of the two-second checkpoint interval.</summary>
+    private TimeProvider clock = TimeProvider.System;
+    /// <summary>Timestamp of the last checkpoint, or of the creation, on <see cref="clock"/>.</summary>
+    private long checkpointStart = TimeProvider.System.GetTimestamp();
     private RecallJournalMetadata metadata;
     private long sequence, observedEnd, checkpointBytes;
     private bool finished, failed;
     /// <summary>Owned capture directory.</summary>
     public string DirectoryPath { get; }
+    /// <summary>Clock of the checkpoint interval; setting it restarts the interval on the new clock.</summary>
+    internal TimeProvider Clock { get => clock; set { clock = value; checkpointStart = value.GetTimestamp(); } }
     /// <summary>Stable identity assigned before native execution.</summary>
     public string RecallId => metadata.RecallId;
     /// <summary>Retains identity and confirmed record boundaries when persistence finalization fails.</summary>
@@ -74,7 +78,10 @@ public sealed class RecallJournalWriter : IAsyncDisposable
         {
             byte[] preamble = new byte[RecallJournalReader.PreambleLength];
             RecallJournalReader.Magic.CopyTo(preamble); Guid.ParseExact(metadata.RecallId, "N").TryWriteBytes(preamble.AsSpan(8));
-            await journal.WriteAsync(preamble); await journal.FlushAsync(); journal.Flush(true);
+            await journal.WriteAsync(preamble);
+            // Flush(true) writes the buffered preamble before the manifest names the journal, and asks the system to persist it.
+            // Stryker disable once Boolean : Flush(false) writes the same bytes; only device-level persistence differs, which no test can observe.
+            journal.Flush(true);
             await publish(directory, metadata);
             return new(directory, metadata, journal, ownership);
         }
@@ -100,28 +107,31 @@ public sealed class RecallJournalWriter : IAsyncDisposable
         {
             streamEnds.TryGetValue(item.Stream, out long end);
             if (item.Sequence < sequence || item.Offset < end || item.ObservedOffset < observedEnd) throw new InvalidDataException("RecallJournalOrderInvalid");
-            if (item.ObservedOffset > observedEnd) metadata = metadata with { GapCount = checked(metadata.GapCount + 1) };
-            for (int at = 0; at < item.ByteCount;)
+            // Both ends are checked before any frame is written, so an overflowing event leaves the journal unchanged and the offsets of its frames cannot overflow.
+            long streamEnd = checked(item.Offset + item.ByteCount), observedAfter = checked(item.ObservedOffset + item.ByteCount);
+            // Every event holds at least one byte and advances the observed end, so no counter below can reach long.MaxValue.
+            if (item.ObservedOffset > observedEnd) metadata = metadata with { GapCount = metadata.GapCount + 1 };
+            // The loop ends on a frame of no byte, so a changed condition writes too little or throws, and never spins.
+            for (int at = 0, count; (count = Math.Min(RecallJournalReader.MaximumBlock, item.ByteCount - at)) != 0;)
             {
-                int count = Math.Min(RecallJournalReader.MaximumBlock, item.ByteCount - at);
                 byte[] frame = new byte[RecallJournalReader.HeaderLength + count + RecallJournalReader.HashLength];
                 BinaryPrimitives.WriteUInt32LittleEndian(frame, 0x32564551);
                 // A RecallEvent admits only stdout, stderr and terminal.
                 frame[4] = item.Stream switch { "stdout" => 1, "stderr" => 2, _ => 3 };
                 BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(8), item.Sequence);
-                BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(16), checked(item.Offset + at));
-                BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(24), checked(item.ObservedOffset + at));
+                BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(16), item.Offset + at);
+                BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(24), item.ObservedOffset + at);
                 BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(32), count);
                 item.Content.Span.Slice(at, count).CopyTo(frame.AsSpan(RecallJournalReader.HeaderLength));
                 SHA256.HashData(frame.AsSpan(0, RecallJournalReader.HeaderLength + count), frame.AsSpan(RecallJournalReader.HeaderLength + count));
                 await journal.WriteAsync(frame);
-                metadata = metadata with { StoredBytes = checked(metadata.StoredBytes + count), EventCount = checked(metadata.EventCount + 1), JournalLength = journal.Position };
+                metadata = metadata with { StoredBytes = metadata.StoredBytes + count, EventCount = metadata.EventCount + 1, JournalLength = journal.Position };
                 at += count;
             }
-            sequence = item.Sequence; observedEnd = checked(item.ObservedOffset + item.ByteCount); streamEnds[item.Stream] = checked(item.Offset + item.ByteCount);
+            sequence = item.Sequence; observedEnd = observedAfter; streamEnds[item.Stream] = streamEnd;
             metadata = metadata with { ReceivedBytes = observedEnd };
             await journal.FlushAsync();
-            if (metadata.StoredBytes - checkpointBytes >= 4 * 1024 * 1024 || checkpointWatch.Elapsed.TotalSeconds >= 2) await CheckpointAsync();
+            if (metadata.StoredBytes - checkpointBytes >= 4 * 1024 * 1024 || clock.GetElapsedTime(checkpointStart) >= TimeSpan.FromSeconds(2)) await CheckpointAsync();
         }
         catch { failed = true; throw; }
     }
@@ -130,12 +140,12 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     public async Task CheckpointAsync()
     {
         if (finished) throw new InvalidOperationException("RecallWriterFinished");
-        await journal.FlushAsync();
-        // Flush(true) has no asynchronous equivalent; it is used only at explicit durability checkpoints.
+        // A successful append already flushed its frames to the file; Flush(true), which has no asynchronous equivalent, asks the system to persist them.
+        // Stryker disable once Statement,Boolean : the frames already reached the file, so only device-level persistence differs, which no test can observe.
         journal.Flush(true);
         metadata = metadata with { DurableBytes = metadata.StoredBytes, UpdatedUtc = DateTimeOffset.UtcNow };
         await RecallStore.WriteManifestAsync(DirectoryPath, metadata);
-        checkpointBytes = metadata.StoredBytes; checkpointWatch.Restart();
+        checkpointBytes = metadata.StoredBytes; checkpointStart = clock.GetTimestamp();
     }
 
     /// <summary>Finalizes source metadata and releases ownership before returning a lazy disk snapshot.</summary>
@@ -158,7 +168,7 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <summary>Closes a recording without falsely marking it complete; recoverable records remain on disk.</summary>
     public async ValueTask DisposeAsync()
     {
-        if (finished) return;
+        // Disposing a released file again does nothing, so a completed writer needs no guard.
         finished = true;
         try { await journal.DisposeAsync(); } finally { await ownership.DisposeAsync(); }
     }

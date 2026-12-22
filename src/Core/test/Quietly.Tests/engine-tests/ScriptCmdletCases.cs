@@ -104,6 +104,66 @@ internal static class ScriptCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("script literals accept the exact depth, repeat a shared sibling and keep the dictionary kind", () =>
+        {
+            static object NestedMaps(int levels) { object value = new Hashtable(); for (int i = 0; i < levels; i++) value = new Hashtable { ["Next"] = value }; return value; }
+            static object NestedArrays(int levels) { object value = Array.Empty<object>(); for (int i = 0; i < levels; i++) value = new object[] { value }; return value; }
+            _ = ScriptLiteralEncoder.Encode(NestedMaps(ScriptLiteralEncoder.MaximumDepth), new());
+            _ = ScriptLiteralEncoder.Encode(NestedArrays(ScriptLiteralEncoder.MaximumDepth), new());
+            ExpectRejected(NestedMaps(ScriptLiteralEncoder.MaximumDepth + 1), "QuietScriptLiteralLimit");
+            ExpectRejected(NestedArrays(ScriptLiteralEncoder.MaximumDepth + 1), "QuietScriptLiteralLimit");
+            var shared = new object[] { 1 };
+            Require(ScriptLiteralEncoder.Encode(new object[] { shared, shared }, new()).Split("[System.Object[]]@(").Length == 4, "A repeated sibling was taken for a cycle");
+            Require(ScriptLiteralEncoder.Encode(new Hashtable { ["a"] = 1 }, new()).StartsWith("@{", StringComparison.Ordinal)
+                && ScriptLiteralEncoder.Encode(new OrderedDictionary { ["a"] = 1 }, new()).StartsWith("[ordered]@{", StringComparison.Ordinal), "A dictionary changed its kind");
+            return Task.CompletedTask;
+        });
+
+        await run("a call definition names every switch, callback and derived option, sorts the options, joins lines with LF and fills its size exactly", () =>
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "quiet-script-names-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var request = Request(Path.Combine(directory, "names.ps1"));
+                request["AsObject"] = false; request["AsJson"] = true; request["AsYaml"] = false; request["UI"] = true; request["CollectEvents"] = true; request["MeasurePhases"] = false;
+                request["WorkingDirectory"] = directory; request["Context"] = "ctx";
+                foreach (string callback in new[] { "Output", "StdOut", "StdErr", "DataFactory", "StateFactory", "Interaction" }) request[callback] = ScriptBlock.Create("'" + callback + "'");
+                request["Complete"] = ScriptBlock.Create("1\r\n2\r3");
+                string source = ScriptDefinitionBuilder.Build(request, directory, out _);
+                foreach (string line in new[] { "-AsObject:False", "-AsJson:True", "-AsYaml:False", "-UI:True", "-CollectEvents:True", "-MeasurePhases:False" })
+                    Require(source.Contains("$quietArguments.Add('" + line + "')", StringComparison.Ordinal), "A switch was not written: " + line);
+                foreach (string callback in new[] { "Output", "StdOut", "StdErr", "DataFactory", "StateFactory", "Interaction" })
+                    Require(source.Contains("$quietArguments.Add('-" + callback + "')\n$quietArguments.Add(({\n'" + callback + "'\n}))", StringComparison.Ordinal), "A callback was not copied: " + callback);
+                Require(source.Contains("({\n1\n2\n3\n})", StringComparison.Ordinal) && !source.Contains('\r'), "Line breaks were not normalized");
+                foreach (string derived in new[] { "FilePath", "ArgumentList", "WorkingDirectory" })
+                    Require(source.Split("$quietArguments.Add('-" + derived + "')").Length == 2, "A derived option was stored: " + derived);
+                Require(!source.Contains("-Script'", StringComparison.Ordinal), "The destination was stored as an option");
+                int asJson = source.IndexOf("'-AsJson:", StringComparison.Ordinal), complete = source.IndexOf("'-Complete'", StringComparison.Ordinal), context = source.IndexOf("'-Context'", StringComparison.Ordinal);
+                Require(asJson < complete && complete < context, "Options were not sorted");
+                foreach (string callback in new[] { "Output", "StdOut", "StdErr", "Complete", "DataFactory", "StateFactory", "Interaction" })
+                {
+                    var plain = Request(Path.Combine(directory, "plain.ps1"));
+                    plain[callback] = "text";
+                    if (callback == "Complete") plain["Output"] = ScriptBlock.Create("1");
+                    try { _ = ScriptDefinitionBuilder.Build(plain, directory, out _); throw new Exception("A text callback was copied: " + callback); }
+                    catch (InvalidOperationException error) when (error.Message == "QuietScriptCallbackMustBeScriptBlock: " + callback) { }
+                }
+
+                // An explicit working directory keeps the length independent of the directory each caller runs in.
+                Hashtable Sized(string filler) { var sized = Request(Path.Combine(directory, "sized.ps1")); sized["Data"] = filler; sized["WorkingDirectory"] = directory; return sized; }
+                int room = ScriptDefinitionBuilder.MaximumSourceCharacters - ScriptDefinitionBuilder.Build(Sized(""), directory, out _).Length;
+                // Each single quote is doubled in the literal, so the filler reaches the limit exactly.
+                string full = new string('\'', room / 2) + (room % 2 == 1 ? "a" : "");
+                Require(ScriptDefinitionBuilder.Build(Sized(full), directory, out _).Length == ScriptDefinitionBuilder.MaximumSourceCharacters, "The size boundary was not reached");
+                try { _ = ScriptDefinitionBuilder.Build(Sized(full + "a"), directory, out _); throw new Exception("An oversized definition was built"); }
+                catch (InvalidOperationException error) when (error.Message == "QuietScriptSourceLimit") { }
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(ExportQuietCallScriptCommand), "param($r) Export-QuietCallScript $r", Sized(full + "a"));
+            }
+            finally { Directory.Delete(directory, true); }
+            return Task.CompletedTask;
+        });
+
         await run("factories give each call fresh values and reject missing, multiple and invalid returns", () =>
         {
             Runspace? previous = Runspace.DefaultRunspace;

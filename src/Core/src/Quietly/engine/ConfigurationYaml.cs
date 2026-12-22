@@ -17,8 +17,9 @@ public static class ConfigurationYaml
     public static async Task<Dictionary<string, ConfigurationValue>> ReadAsync(string path, string libraryPath)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
+        // A full buffer reads into an empty slice, which returns 0 and ends the loop one byte past the limit.
         var bytes = new byte[65537]; int count = 0, read;
-        while (count < bytes.Length && (read = await stream.ReadAsync(bytes.AsMemory(count))) != 0) count += read;
+        while ((read = await stream.ReadAsync(bytes.AsMemory(count))) != 0) count += read;
         if (count > 65536) throw new ConfigurationYamlException("ConfigurationSizeLimit", "", 0, 0);
         string text = StrictUtf8.Instance.GetString(bytes, 0, count).TrimStart('\uFEFF');
         Assembly library;
@@ -56,7 +57,8 @@ public static class ConfigurationYaml
         /// <param name="text">Bounded configuration input.</param>
         internal Reader(Assembly library, string text)
         {
-            Type type = library.GetType("YamlDotNet.Core.Parser", true)!;
+            // The pinned library holds the parser.
+            Type type = library.GetType("YamlDotNet.Core.Parser")!;
             parser = Activator.CreateInstance(type, new StringReader(text))!;
             move = type.GetMethod("MoveNext")!; current = type.GetProperty("Current")!;
         }

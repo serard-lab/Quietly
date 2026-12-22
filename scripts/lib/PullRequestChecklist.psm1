@@ -22,6 +22,7 @@ function Read-QuietPullRequestChecklist {
     # Older PR descriptions can omit these optional rows.
     $options['script-mutation-no-input-cache']=$false
     $options['renew-images-caches']=$false
+    $options['engine-mutation']=$false
     $workerOptions=[string[]]@(Get-QuietPullRequestScriptTestWorkers|ForEach-Object {'script-tests-workers-'+$_})
     foreach($id in $workerOptions){$options[$id]=$false}
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -66,7 +67,7 @@ function Read-QuietPullRequestChecklist {
     if ($start -ne -1 -and $end -eq -1) {throw 'PullRequestCiChecklistIncomplete'}
     $companionOptions=$companions.ToArray()
     [Array]::Sort($companionOptions,[StringComparer]::Ordinal)
-    $canonical=@('mutation','script-mutation')+$companionOptions+@('script-mutation-no-input-cache')+$workerOptions+@('mutation-serial','readytorun','preview','renew-images-caches')
+    $canonical=@('mutation','script-mutation')+$companionOptions+@('script-mutation-no-input-cache')+$workerOptions+@('mutation-serial','readytorun','preview','engine-mutation','renew-images-caches')
     [pscustomobject]@{
         StartLine = $start
         EndLine = $end
@@ -182,6 +183,7 @@ function Expand-QuietPullRequestTemplate {
                 }
             }
         }
+        "- [ ] **Core** — [Engine mutation testing]($helpUrl#engine-mutation) <!-- ci:engine-mutation -->"
         "- [ ] [Renew images caches]($helpUrl#renew-images-caches) <!-- ci:renew-images-caches -->"
         "- [ ] Run mutation workers sequentially for all targets [Details]($helpUrl#sequential-mutation-workers) <!-- ci:mutation-serial -->"
         '<!-- quietcli-ci:end -->'

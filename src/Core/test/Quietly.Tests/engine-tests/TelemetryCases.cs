@@ -20,11 +20,42 @@ internal static class TelemetryCases
                 byte[] payload = new byte[length];
                 var sample = inner.Stop();
                 var enclosing = outer.Stop();
-                Check(sample.Status == "Measured" && sample.AllocatedBytes >= length, "Payload allocations were not counted");
+                Check(sample.Status == "Measured" && sample.AllocatedBytes >= length && sample.AllocatedBytes < length + 4096, "Payload allocations were not counted exactly: " + sample.AllocatedBytes);
                 Check(sample.StartThreadId == sample.EndThreadId && enclosing.AllocatedBytes >= sample.AllocatedBytes, "Nested allocation intervals changed scope");
                 Check(ReferenceEquals(sample, inner.Stop()), "Stopping again remeasured the interval");
                 GC.KeepAlive(payload);
             }
+            return Task.CompletedTask;
+        });
+        await run("a privacy scrub rewrites every legacy page, overwrites the freed text and rolls back a failure", () =>
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "quiet-scrub-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(directory, "scrub.sqlite");
+            try
+            {
+                using (var database = new Quietly.Storage.Database(path, true))
+                {
+                    // Twenty rows span two pages of sixteen, and identifiers starting with a digit sort before any letter.
+                    for (int index = 0; index < 20; index++)
+                        database.Execute("INSERT INTO quiet2_events(id,kind,timestamp_ms,payload) VALUES(?,?,?,?)", [index.ToString("D2") + "-row", "invocation", 1L, "{\"InvocationId\":\"i\",\"Error\":{\"Code\":\"E\",\"Message\":\"legacy-secret-" + index.ToString("D2") + "\"}}"]);
+                    Check(MeasurementProjection.Scrub(database) == 20, "Not every legacy row was scrubbed");
+                    Check(database.Query("SELECT payload FROM quiet2_events", []).All(row => !((string)row["payload"]).Contains("secret", StringComparison.Ordinal)), "A scrubbed payload kept its message");
+
+                    database.Execute("INSERT INTO quiet2_events(id,kind,timestamp_ms,payload) VALUES(?,?,?,?)", ["50-row", "invocation", 1L, "{\"InvocationId\":\"j\",\"Error\":{\"Code\":\"E\",\"Message\":\"kept-until-commit\"}}"]);
+                    database.Execute("INSERT INTO quiet2_events(id,kind,timestamp_ms,payload) VALUES(?,?,?,?)", ["99-row", "invocation", 1L, "not json"]);
+                    bool failed = false;
+                    try { MeasurementProjection.Scrub(database); }
+                    catch (JsonException) { failed = true; }
+                    Check(failed, "A failing scrub did not report its failure");
+                    Check(((string)database.Query("SELECT payload FROM quiet2_events WHERE id=?", ["50-row"])[0]["payload"]).Contains("kept-until-commit", StringComparison.Ordinal), "A failed scrub kept part of its changes");
+                    // The failed scrub left no transaction open.
+                    database.Execute("BEGIN IMMEDIATE", []);
+                    database.Execute("ROLLBACK", []);
+                }
+                // Secure deletion overwrites the replaced payloads instead of leaving them in free space.
+                Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("legacy-secret-", StringComparison.Ordinal), "Scrubbed text stayed in the database file");
+            }
+            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
             return Task.CompletedTask;
         });
         await run("allocation thread changes never subtract unrelated counters", async () =>

@@ -46,8 +46,9 @@ internal static class Program
         {
             if (stoppedAt is not null || (caseFilter is not null && !caseFilter.IsMatch(name))) { skipped++; return; }
             if (list) { results.Add(new { Name = name, State = "Listed" }); return; }
-            try { await assertion(); passed++; results.Add(new { Name = name, State = "Passed" }); }
-            catch (Exception error) { failed++; results.Add(new { Name = name, State = "Failed", Error = error.Message }); if (stopOnFirstFailure) stoppedAt = name; }
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { await assertion(); passed++; results.Add(new { Name = name, State = "Passed", Milliseconds = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds }); }
+            catch (Exception error) { failed++; results.Add(new { Name = name, State = "Failed", Error = error.Message, Milliseconds = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds }); if (stopOnFirstFailure) stoppedAt = name; }
         }
         if (arguments.Contains("--configuration-delivery-only"))
         {
@@ -218,6 +219,7 @@ internal static class Program
         await ResourceVerifierCases.RunAsync(Case);
         await MeasurementProjectionCases.RunAsync(Case);
         await MeasurementStoreCases.RunAsync(Case);
+        await StorageBoundaryCases.RunAsync(Case);
         await GainAccumulatorCases.RunAsync(Case);
         await NativeRequestCases.RunAsync(Case);
         await ProcessChannelCases.RunAsync(Case);

@@ -28,9 +28,12 @@ internal static class EngineClientCases
             string json = Encoding.UTF8.GetString(HeaderJson.Encode(header));
             const string expected = """{"s":"t","b":true,"i":1,"l":5000000000,"h":-2,"y":3,"u":18446744073709551615,"ui":4,"d":1.5,"f":0.5,"m":2.25,"n":null,"a":[1,"x",null],"e":"Monday","g":"00000000-0000-0000-0000-000000000000","ts":"00:00:01","dt":"01/02/2026 03:04:05","o":{"k":1},"p":{"x":1},"w":"wrapped","c":{"X":1,"Y":2},"":0}""";
             Require(json == expected, "Encoded: " + json);
-            HeaderJson.Encode(Nest(33));
-            try { HeaderJson.Encode(Nest(34)); throw new Exception("A header deeper than 32 levels was encoded"); }
-            catch (InvalidOperationException error) when (error.Message == "HeaderTooDeep") { }
+            foreach (string kind in new[] { "map", "array", "object" })
+            {
+                HeaderJson.Encode(Nest(33, kind));
+                try { HeaderJson.Encode(Nest(34, kind)); throw new Exception("A header of " + kind + "s deeper than 32 levels was encoded"); }
+                catch (InvalidOperationException error) when (error.Message == "HeaderTooDeep") { }
+            }
             return Task.CompletedTask;
         });
 
@@ -99,6 +102,42 @@ internal static class EngineClientCases
             throw new Exception("A pipe child was resized");
         });
 
+        await run("the engine client sends every in-process control and metadata action directly, without encoding its header", async () =>
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "quiet-client-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var engine = new EngineConnection { Mode = "InProcess", Host = await InProcessEngine.CreateAsync(Path.Combine(directory, "direct.sqlite"), moduleRoot) };
+            try
+            {
+                Require(new EngineConnection().Mode == "" && new EngineConnection().Database == "", "A new connection has a mode or a database");
+                object? Send(Hashtable header)
+                {
+                    try { return PropertyReader.Get(EngineClient.Send(engine, header, [], 30).Header, "Data"); }
+                    catch (InvalidOperationException error) when (error.Message.StartsWith("EngineRequestRejected", StringComparison.Ordinal)) { return null; }
+                }
+                // A header too deep for JSON travels directly, since a direct request is never encoded.
+                var cancel = new Hashtable { ["Action"] = "cancel", ["InvocationId"] = "missing", ["Pad"] = Nest(34) };
+                Send(cancel);
+                Require(cancel["RequestId"] is string { Length: 32 } id && id.All(Uri.IsHexDigit), "The request identity is not 32 hexadecimal digits: " + cancel["RequestId"]);
+                Send(new Hashtable { ["Action"] = "exit", ["InvocationId"] = "missing", ["ExitCode"] = 1 });
+                Send(new Hashtable { ["Action"] = "allocations", ["Precise"] = false });
+                object? report = PropertyReader.Get(Send(new Hashtable { ["Action"] = "gain", ["From"] = 0L, ["To"] = long.MaxValue, ["Generic"] = false, ["GroupBy"] = "Context", ["MaxEvents"] = 5 }), "ReportId");
+                string reportId = report as string ?? "missing";
+                Send(new Hashtable { ["Action"] = "gain-poll", ["ReportId"] = reportId });
+                Send(new Hashtable { ["Action"] = "gain-next", ["ReportId"] = reportId, ["After"] = 0 });
+                Send(new Hashtable { ["Action"] = "gain-release", ["ReportId"] = reportId });
+                Send(new Hashtable { ["Action"] = "scrub", ["Confirmed"] = false });
+                Send(new Hashtable { ["Action"] = "shutdown" });
+                Require(engine.Requests == 9 && engine.DirectRequests == 9 && engine.MetadataJsonRequests == 0 && engine.InputBytes == 0 && !engine.Broken,
+                    $"Counters {engine.Requests}/{engine.DirectRequests}/{engine.MetadataJsonRequests}/{engine.InputBytes} broken={engine.Broken}");
+            }
+            finally
+            {
+                if (!engine.Broken) await engine.Host!.DisposeAsync();
+                try { Directory.Delete(directory, true); } catch (IOException) { }
+            }
+        });
+
         await run("the engine client refuses an oversized block, a bad deadline and a broken connection, and breaks on a failed exchange", async () =>
         {
             string directory = Path.Combine(Path.GetTempPath(), "quiet-client-" + Guid.NewGuid().ToString("N"));
@@ -129,19 +168,26 @@ internal static class EngineClientCases
             try { EngineClient.Send(engine, new Hashtable { ["Action"] = "reject" }, [], 30); throw new Exception("A rejection was accepted"); }
             catch (InvalidOperationException error) when (error.Message == "EngineRequestRejected: no" && error.Data["Code"] is "X") { }
             try { EngineClient.Send(engine, new Hashtable { ["Action"] = "stray" }, [], 30); throw new Exception("A stray reply was accepted"); }
-            catch (IOException error) when (error.Message.StartsWith("EngineCommunicationFailed: InvalidDataException", StringComparison.Ordinal)) { }
+            catch (IOException error) when (error.Message.StartsWith("EngineCommunicationFailed: InvalidDataException", StringComparison.Ordinal) && error.InnerException?.Message == "ProtocolMismatch") { }
             Require(engine.Broken && engine.Requests == 2, "A stray reply left the connection usable");
             await standIn.StopAsync();
         });
     }
 
-    /// <summary>A chain of nested dictionaries, the innermost empty.</summary>
-    /// <param name="levels">Dictionaries in the chain, the root included.</param>
-    private static Hashtable Nest(int levels)
+    /// <summary>A header whose root dictionary holds a chain of nested containers of one kind, the innermost empty.</summary>
+    /// <param name="levels">Levels in the chain, the root dictionary included.</param>
+    /// <param name="kind">map, array or object.</param>
+    private static Hashtable Nest(int levels, string kind = "map")
     {
+        object? inner = null;
+        for (int level = 1; level < levels; level++)
+        {
+            if (kind == "map") { var map = new Hashtable(); if (inner is not null) map["a"] = inner; inner = map; }
+            else if (kind == "array") inner = inner is null ? Array.Empty<object>() : new[] { inner };
+            else { var custom = new PSObject(); if (inner is not null) custom.Properties.Add(new PSNoteProperty("a", inner)); inner = custom; }
+        }
         var root = new Hashtable();
-        var current = root;
-        for (int level = 1; level < levels; level++) { var child = new Hashtable(); current["a"] = child; current = child; }
+        if (inner is not null) root["a"] = inner;
         return root;
     }
 

@@ -88,6 +88,26 @@ internal static class CoreMigrationCases
             catch (InvalidDataException error) when (error.Message == "UnsupportedYamlValue") { }
             return Task.CompletedTask;
         });
+        await run("bounded YAML builds its emitter on first use, frames documents implicitly and quotes every reserved word", () =>
+        {
+            // A module root no earlier render used, so this case always builds the private emitter runtime itself.
+            string fresh = Path.Combine(directory, "yaml-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(fresh, "resources", "yaml"));
+            File.Copy(Path.Combine(moduleRoot, "resources", "yaml", "YamlDotNet.dll"), Path.Combine(fresh, "resources", "yaml", "YamlDotNet.dll"));
+            // Integral values never reach the compatibility conversion.
+            string Yaml(object? value) => BoundedYaml.Render(value, fresh, 0, item => item is Guid ? JsonSerializer.Serialize(item) : throw new InvalidOperationException("Converted " + item.GetType().Name));
+            var map = new System.Collections.Specialized.OrderedDictionary { ["a"] = 1, ["b"] = new System.Collections.Specialized.OrderedDictionary { ["c"] = 2 }, ["d"] = new object[] { new object[] { 3 } }, ["e"] = "yes", ["f"] = "🙂\n" };
+            // An escaped character outside the BMP keeps its single 32-bit escape rather than a surrogate pair.
+            Require(Yaml(map) == "a: 1\nb: {c: 2}\nd:\n- [3]\ne: \"yes\"\nf: \"\\U0001F642\\n\"", "YAML framing, sequence indentation or escapes changed: " + Yaml(map));
+            Require(Yaml(new System.Collections.Specialized.OrderedDictionary()) == "{}", "An empty document was not completed: " + Yaml(new System.Collections.Specialized.OrderedDictionary()));
+            Require(Yaml(Guid.Empty) == "\"00000000-0000-0000-0000-000000000000\"", "The compatibility conversion was not parsed");
+            foreach (object integral in new object[] { (byte)1, (sbyte)-2, (short)-3, (ushort)4, 5, 6u, -7L, 8UL, 9.5m })
+                Require(Yaml(integral) == Convert.ToString(integral, System.Globalization.CultureInfo.InvariantCulture), "Integral scalar changed: " + integral);
+            foreach (string word in new[] { "true", "false", "yes", "no", "on", "off", "y", "n", "null", "~", "<<", "=", ".inf", "+.inf", "-.inf", ".nan", "YES", "Off", "N" })
+                Require(!BoundedYaml.PlainKeepsString(word), "A reserved word stayed plain: " + word);
+            Require(BoundedYaml.PlainKeepsString("a b") && BoundedYaml.PlainKeepsString("yes please"), "A printable string was quoted");
+            return Task.CompletedTask;
+        });
         await run("compact YAML keeps typed-looking and indicator strings in block and flow contexts", () =>
         {
             string[] tricky =

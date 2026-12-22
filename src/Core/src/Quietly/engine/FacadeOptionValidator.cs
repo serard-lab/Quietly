@@ -3,10 +3,11 @@ namespace Quietly;
 /// <summary>Validates the resolved facade options of one call and reports the first stable error code.</summary>
 public static class FacadeOptionValidator
 {
-    private static readonly string[] Tokenizers = ["off", "o200k_base", "cl100k_base"];
-    private static readonly string[] Transports = ["Pipe", "Pty"];
-    private static readonly string[] StreamModes = ["Text", "Bytes"];
-    private static readonly string[] Roles = ["Business", "Probe", "Observation", "Infrastructure"];
+    // Built per call, so a mutation of a choice is tested by the cases that cover it, not by the whole suite at type initialization.
+    private static string[] Tokenizers => ["off", "o200k_base", "cl100k_base"];
+    private static string[] Transports => ["Pipe", "Pty"];
+    private static string[] StreamModes => ["Text", "Bytes"];
+    private static string[] Roles => ["Business", "Probe", "Observation", "Infrastructure"];
 
     // PowerShell -in/-notin comparisons were case-insensitive; keep that facade behavior unchanged.
     private static bool Contains(string[] allowed, string? value) => value is not null && Array.Exists(allowed, x => string.Equals(x, value, StringComparison.OrdinalIgnoreCase));

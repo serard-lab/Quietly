@@ -16,6 +16,7 @@ internal static class NativeRequestCases
             var explicitValues = InvocationRequest.Parse(Json(new() { ["DrainTimeoutSeconds"] = 0.05, ["ReadBlockBytes"] = 1024, ["InputPath"] = "in", ["PrepareMeasurements"] = true, ["Transport"] = "Pty", ["KeepInputOpen"] = true, ["Columns"] = 1000, ["Rows"] = 1 }));
             Require(Render(explicitValues) == "i|f|a,b|d|A=1,B=|Pty|1000x1|5|0.05|1024|0|True|in|True", "Explicit: " + Render(explicitValues));
             Require(InvocationRequest.Parse(Json(new() { ["InputPath"] = null, ["InvocationId"] = new string('x', 128) })).InputPath is null, "A null input path was kept");
+            Require(InvocationRequest.Parse(Json(new() { ["InputPath"] = 5 })).InputPath is null, "A numeric input path was read");
             (string Field, object? Value, string Code)[] refused =
             [
                 ("TimeoutSeconds", 0, "TimeoutSeconds"), ("DrainTimeoutSeconds", 0.04, "DrainTimeoutSeconds"), ("DrainTimeoutSeconds", 300.5, "DrainTimeoutSeconds"),
@@ -51,6 +52,10 @@ internal static class NativeRequestCases
         await run("metadata requests read each action's closed fields and refuse anything else", () =>
         {
             Require(Code(() => Metadata(Enumerable.Range(0, 32).ToDictionary(index => (object)("k" + index), index => (object?)index).Append(new("Action", "hello")).ToHashtable())) == "ControlFrameTooLarge", "33 fields were read");
+            Require(Code(() => Metadata(Enumerable.Range(0, 31).ToDictionary(index => (object)("k" + index), index => (object?)index).Append(new("Action", "hello")).ToHashtable())) == "MeasurementSchemaRejected", "32 fields were refused by count");
+            Require(Code(() => Metadata(new Hashtable { ["Action"] = "allocations", ["Precise"] = true, ["Extra"] = 1 })) == "MeasurementSchemaRejected", "An allocation request read an unknown field");
+            Require(Code(() => Metadata(new Hashtable { ["Action"] = "save", ["Kind"] = "invocation", ["Metadata"] = new Hashtable { ["InvocationId"] = "m" }, ["Extra"] = 1 })) == "MeasurementSchemaRejected", "A save read an unknown field");
+            Require(Code(() => Metadata(new Hashtable { ["Action"] = "scrub", ["Confirmed"] = true, ["Extra"] = 1 })) == "MeasurementSchemaRejected", "A scrub read an unknown field");
             Require(Metadata(new Hashtable { ["Action"] = "hello", ["Version"] = 1, ["RequestId"] = "r" }).Action == "hello", "Version or RequestId was refused");
             Require(Code(() => Metadata(new Hashtable { ["Action"] = "shutdown", ["Data"] = 1 })) == "MeasurementSchemaRejected", "An unknown field was read");
             Require(Metadata(new Hashtable { ["Action"] = "allocations", ["Precise"] = true }).Precise, "Precise was lost");

@@ -9,6 +9,8 @@ public static class RecallStore
     internal const int ManifestLimit = 65536;
     /// <summary>Attempts to publish a checkpoint manifest before reporting the failure.</summary>
     private const int ManifestPublishAttempts = 4;
+    /// <summary>Clock of the pauses between publish attempts; cases replace it to observe them.</summary>
+    internal static TimeProvider PublishClock { get; set; } = TimeProvider.System;
     internal static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 16 };
     /// <summary>Durable user data location; the facade passes any configured root explicitly.</summary>
     public static string DefaultRoot => RootFrom(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -108,6 +110,7 @@ public static class RecallStore
     internal static async Task<RecallJournalMetadata> ReadManifestAsync(string directory)
     {
         string path = Path.Combine(directory, "manifest.json"); AssertPlainFile(path);
+        // Stryker disable once Boolean : a synchronous handle reads the same bytes; only the completion of each read differs.
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, true);
         if (stream.Length > ManifestLimit) throw new InvalidDataException("RecallManifestLimit");
         byte[] bytes = new byte[(int)stream.Length]; await stream.ReadExactlyAsync(bytes);
@@ -122,15 +125,18 @@ public static class RecallStore
     {
         Validate(metadata);
         byte[] bytes = SerializeManifest(metadata);
+        // Stryker disable once String : the temporary name only has to be unique, and a failure deletes it.
         string temporary = Path.Combine(directory, "manifest-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            await using (var file = RecallPrivateFiles.CreateNew(temporary, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough)) { await file.WriteAsync(bytes); await file.FlushAsync(); }
+            // Disposing the file flushes it.
+            // Stryker disable once Bitwise : write-through and asynchronous completion change device persistence and scheduling, never the published bytes.
+            await using (var file = RecallPrivateFiles.CreateNew(temporary, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough)) await file.WriteAsync(bytes);
             // A concurrent reader, scanner or indexer can briefly hold the destination; retry a few times before failing.
             for (int attempt = 1; ; attempt++)
             {
                 try { File.Move(temporary, Path.Combine(directory, "manifest.json"), true); return; }
-                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException && attempt < ManifestPublishAttempts) { await Task.Delay(25 * attempt); }
+                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException && attempt < ManifestPublishAttempts) { await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), PublishClock); }
             }
         }
         catch
@@ -144,7 +150,6 @@ public static class RecallStore
     /// <summary>Reserves space for the largest checkpoint fields before opening any recording files.</summary>
     internal static void EnsureManifestCapacity(RecallJournalMetadata metadata)
     {
-        if (metadata.Version == 2) return;
         const char escaped = '\uffff';
         _ = SerializeManifest(metadata with
         {

@@ -16,7 +16,7 @@ internal static class EngineCmdletCases
         var state = InitialSessionState.CreateDefault2();
         foreach (var (name, type) in new (string, Type)[] {
             ("Start-QuietEngine", typeof(StartQuietEngineCommand)), ("Send-QuietRequest", typeof(SendQuietRequestCommand)),
-            ("Stop-QuietEngine", typeof(StopQuietEngineCommand)), ("Get-QuietEngine", typeof(GetQuietEngineCommand)) })
+            ("Stop-QuietEngine", typeof(StopQuietEngineCommand)), ("Get-QuietEngine", typeof(GetQuietEngineCommand)), ("Get-QuietCliGain", typeof(GetQuietCliGainCommand)), ("ConvertTo-QuietJson", typeof(ConvertToQuietJsonCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));
         using Runspace runspace = RunspaceFactory.CreateRunspace(state);
         runspace.Open();
@@ -52,6 +52,8 @@ internal static class EngineCmdletCases
                 Require(DeliveryCmdletCases.Script(runspace, "Send-QuietRequest @{Action='hello'} ([byte[]]@())").Count == 1 && QuietSession.Engine is not null,
                     "A request without an engine did not start one");
                 Require(DeliveryCmdletCases.Script(runspace, "Send-QuietRequest @{Action='hello'} $null").Count == 1, "A request with a null payload was refused");
+                // The payload is sent as given: one byte more than a block is refused before the exchange.
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(SendQuietRequestCommand), "param($p) Send-QuietRequest @{Action='hello'} $p", new byte[ProtocolSpecification.BlockSize + 1]);
                 DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
                 return Task.CompletedTask;
             });
@@ -72,8 +74,30 @@ internal static class EngineCmdletCases
                     // A shutdown that cannot be written fails the stop, which still releases the engine.
                     engine.Broken = false;
                     engine.Input!.Dispose();
-                    DeliveryCmdletCases.Expect(runspace, "", "Stop-QuietEngine");
+                    DeliveryCmdletCases.ExpectReported(runspace, typeof(StopQuietEngineCommand), "Stop-QuietEngine");
                     Require(QuietSession.Engine is null, "A failed stop kept the engine");
+                    // A registered engine whose process ended is used as is: the request fails instead of starting another engine.
+                    DeliveryCmdletCases.Script(runspace, "Start-QuietEngine");
+                    EngineConnection dead = QuietSession.Engine ?? throw new InvalidOperationException("Start registered no engine");
+                    dead.Process!.Kill();
+                    dead.Process.WaitForExit();
+                    DeliveryCmdletCases.Expect(runspace, "", "Send-QuietRequest @{Action='hello'}");
+                    Require(ReferenceEquals(QuietSession.Engine, dead), "A request replaced an engine whose process ended");
+                    dead.Broken = false;
+                    DeliveryCmdletCases.Expect(runspace, "", "Get-QuietCliGain");
+                    Require(ReferenceEquals(QuietSession.Engine, dead), "A gain report replaced an engine whose process ended");
+                    dead.Broken = false;
+                    object? telemetry = values["telemetry.enabled"];
+                    values["telemetry.enabled"] = true;
+                    try
+                    {
+                        string status = (string)DeliveryCmdletCases.Script(runspace, "$r = [pscustomobject][ordered]@{SchemaVersion=1;Outcome='Success';Data=1;InvocationId='t';Context='c';Error=@();"
+                            + "Execution=@{State='Finalized';ElapsedMs=0;CallbackMs=0;Children=0;EffectStatus='Observed';Native=$null;Issues=@()};Completeness=[pscustomobject]@{Source=$true;Analysis=$true};"
+                            + "Measurement=[pscustomobject]@{Status='CountersOnly'};Deliveries=[Collections.Generic.List[object]]::new();Internal=@{Sources=[ordered]@{};Request=@{};Offline=$false}}; "
+                            + "$null = ConvertTo-QuietJson $r -Tokenizer off; $r.Measurement.Status").Single().BaseObject;
+                        Require(status == "StorageUnavailable" && ReferenceEquals(QuietSession.Engine, dead), "A delivery measurement replaced an engine whose process ended: " + status);
+                    }
+                    finally { values["telemetry.enabled"] = telemetry; }
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine"); }
                 Require(QuietSession.Engine is null, "Stop left the process engine registered");
@@ -83,11 +107,18 @@ internal static class EngineCmdletCases
             await run("the engine cmdlets report an unknown hosting mode with its stable code", () =>
             {
                 values["engine.hosting"] = "Elsewhere";
-                DeliveryCmdletCases.Expect(runspace, "InvalidEngineMode", "Start-QuietEngine");
-                DeliveryCmdletCases.Expect(runspace, "InvalidEngineMode", "Get-QuietEngine");
-                DeliveryCmdletCases.Expect(runspace, "InvalidEngineMode", "Send-QuietRequest @{Action='hello'}");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(StartQuietEngineCommand), "Start-QuietEngine");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietEngineCommand), "Get-QuietEngine");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(SendQuietRequestCommand), "Send-QuietRequest @{Action='hello'}");
+                foreach (string command in new[] { "Start-QuietEngine", "Get-QuietEngine", "Send-QuietRequest @{Action='hello'}" })
+                    DeliveryCmdletCases.Expect(runspace, "InvalidEngineMode", command);
                 values["engine.ipcTimeoutSeconds"] = "not a number";
-                try { DeliveryCmdletCases.Expect(runspace, "The input string", "Stop-QuietEngine; Start-QuietEngine"); }
+                try
+                {
+                    // Without an engine the stop never reads the timeout.
+                    DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
+                    DeliveryCmdletCases.Expect(runspace, "The input string", "Start-QuietEngine");
+                }
                 finally { values["engine.ipcTimeoutSeconds"] = 30.0; }
                 Require(QuietSession.Engine is null, "A refused start registered an engine");
                 return Task.CompletedTask;

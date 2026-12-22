@@ -40,6 +40,13 @@ internal static class EngineCaseCatalog
     /// <summary>Runner modes, in the order that decides which mode owns a case declared by several.</summary>
     internal static readonly string[] Modes = ["default", "configuration", "recall", "telemetry"];
 
+    /// <summary>Longest run of one case or one listing.</summary>
+    /// <remarks>
+    /// It stays well below the 180 seconds that Stryker.NET adds to the measured duration of a test, so a mutant that stalls a
+    /// case fails that case, and counts as killed, before the run is stopped as a timeout.
+    /// </remarks>
+    internal static readonly TimeSpan CaseBound = TimeSpan.FromSeconds(40);
+
     /// <summary>Lists the distinct cases of every mode.</summary>
     /// <returns>Rows of mode and name, each name once.</returns>
     internal static IEnumerable<object[]> List()
@@ -101,7 +108,10 @@ internal static class EngineCaseCatalog
     private static async Task<JsonDocument> Run(string[] arguments)
     {
         using var output = new StringWriter();
-        _ = await Program.RunAsync(arguments, output);
+        // A case runs on the pool, so a stall that never yields still ends at the bound.
+        Task<int> run = Task.Run(() => Program.RunAsync(arguments, output));
+        try { _ = await run.WaitAsync(CaseBound); }
+        catch (TimeoutException) { throw new AssertFailedException("EngineCaseTimedOut: " + string.Join(' ', arguments)); }
         string line = output.ToString().Trim();
         return JsonDocument.Parse(line);
     }

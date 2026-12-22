@@ -86,7 +86,7 @@ Describe 'Expandable companion task list' {
         $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true}}}
         $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
         $parsed=Read-QuietPullRequestChecklist $expanded
-        $parsed.Available|Should -BeExactly @('script-mutation','performance-box2','performance-core','profiling-box2','profiling-core','run-profile-mutation-box2','run-profile-mutation-core','script-mutation-no-input-cache','script-tests-workers-1','script-tests-workers-3','script-tests-workers-5','script-tests-workers-8','script-tests-workers-11','mutation-serial','readytorun','preview','renew-images-caches')
+        $parsed.Available|Should -BeExactly @('script-mutation','performance-box2','performance-core','profiling-box2','profiling-core','run-profile-mutation-box2','run-profile-mutation-core','script-mutation-no-input-cache','script-tests-workers-1','script-tests-workers-3','script-tests-workers-5','script-tests-workers-8','script-tests-workers-11','mutation-serial','readytorun','preview','engine-mutation','renew-images-caches')
         foreach($id in 'script-mutation','mutation-serial','readytorun','preview'){
             $incomplete=$template -creplace ("(?m)^- .* ci:$id -->\r?\n"),''
             {Read-QuietPullRequestChecklist $incomplete}|Should -Throw '*PullRequestCiChecklistIncomplete*'
@@ -101,6 +101,16 @@ Describe 'Expandable companion task list' {
         $body=New-QuietPullRequestBody -Body 'Description' -Template $expanded -CiOption @('renew-images-caches')
         (Read-QuietPullRequestChecklist $body).Selected|Should -BeExactly @('renew-images-caches')
         (Read-QuietPullRequestChecklist $template).Available|Should -Not -Contain 'renew-images-caches'
+    }
+
+    It 'renders the optional engine mutation box once, on the Core row, and retains a checked selection' {
+        $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true};Box2=@{Name='Box2';Mutation=$true}}}
+        $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
+        $rows=@($expanded -split "`n"|Where-Object {$_ -cmatch 'ci:engine-mutation'})
+        $rows|Should -BeExactly @('- [ ] **Core** — [Engine mutation testing](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#engine-mutation) <!-- ci:engine-mutation -->')
+        $body=New-QuietPullRequestBody -Body 'Description' -Template $expanded -CiOption @('engine-mutation')
+        (Read-QuietPullRequestChecklist $body).Selected|Should -BeExactly @('engine-mutation')
+        (Read-QuietPullRequestChecklist $template).Available|Should -Not -Contain 'engine-mutation'
     }
 
     It 'renders one script test box per worker count, for Scripts alone, and retains the checked ones' {
@@ -154,7 +164,7 @@ Describe 'Expandable companion task list' {
         $body|Should -Not -Match '(?m)^\|'
         $body|Should -Match '(?m)^- \[x\] \*\*Git\*\* .+ <!-- ci:performance-git -->$'
         $body|Should -Match '(?m)^- \[ \] \*\*Core\*\* .+ <!-- ci:performance-core -->$'
-        ([regex]::Matches($body,'(?m)^- \[[ x]\] .+ <!-- ci:[a-z0-9-]+ -->$')).Count|Should -Be 20
+        ([regex]::Matches($body,'(?m)^- \[[ x]\] .+ <!-- ci:[a-z0-9-]+ -->$')).Count|Should -Be 21
         (Read-QuietPullRequestChecklist $body).Selected|Should -BeExactly @('script-mutation','performance-git','profiling-vagrant','mutation-serial')
         (Read-QuietPullRequestChecklist ($body.Replace('[x]','[X]').Replace("`n","`r`n"))).Selected|Should -BeExactly @('script-mutation','performance-git','profiling-vagrant','mutation-serial')
         $cleared=New-QuietPullRequestBody -Body $body -Template $expanded -CiOption @()

@@ -113,6 +113,26 @@ Describe 'Pull request concurrency' {
         foreach($workflow in $started){$workflow.Document.ContainsKey('concurrency')|Should -BeTrue -Because "$($workflow.Name) piles up runs on quick pushes"}
     }
 
+    It 'runs no job for a draft and starts again when the pull request is ready for review' {
+        foreach($workflow in $workflows){
+            $on=& $triggers $workflow.Document
+            if($on -isnot [Collections.IDictionary] -or !$on.ContainsKey('pull_request')){continue}
+            $types=@($on['pull_request']['types'])
+            # Closing a draft cleans up after it like any other pull request.
+            if(($types -join ',') -ceq 'closed'){continue}
+            $types|Should -Contain 'ready_for_review' -Because "$($workflow.Name) must start once the draft is ready"
+            $jobs=$workflow.Document['jobs']
+            # A job without needs starts on its own, so it reads the draft state; a needing job stops on a skipped one,
+            # unless a status function makes it run anyway without requiring a job that succeeded.
+            foreach($name in @($jobs.Keys)){
+                $condition=[string]$jobs[$name]['if']
+                if(!$jobs[$name].ContainsKey('needs') -or ($condition -cmatch 'always\(\)' -and $condition -cnotmatch "needs\.[a-z-]+\.result == 'success'")){
+                    $condition|Should -Match ([regex]::Escape('!github.event.pull_request.draft')) -Because "$($workflow.Name)/$name must skip a draft"
+                }
+            }
+        }
+    }
+
     It 'gives every concurrency group its own name' {
         $groups=@($workflows|Where-Object {$_.Document.ContainsKey('concurrency')}|ForEach-Object {([string]$_.Document['concurrency']['group']) -creplace '\$\{\{.*\z',''})
         $groups.Count|Should -BeGreaterThan 3

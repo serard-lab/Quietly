@@ -90,6 +90,64 @@ internal static class GainAccumulatorCases
             Require(Fields(Summary(true, terminal), "SerializedBusinessBytesObserved", "ReductionBytes") == "SerializedBusinessBytesObserved=23,ReductionBytes=12", "A terminal source was not compared");
             return Task.CompletedTask;
         });
+        await RunBoundsAsync(run);
+    }
+
+    /// <summary>Registers the cases on totals, overflow and unknown values.</summary>
+    /// <param name="run">Existing companion assertion runner.</param>
+    internal static async Task RunBoundsAsync(Func<string, Func<Task>, Task> run)
+    {
+        await run("gain totals refuse overflow, stay unknown without samples or a complete scan, and describe their scope", () =>
+        {
+            const long Max = long.MaxValue;
+            JsonElement Build(bool complete, params MeasurementRecord[] rows)
+            {
+                var accumulator = new GainAccumulator("Context");
+                foreach (var row in rows) accumulator.Add(row);
+                return JsonSerializer.SerializeToElement(accumulator.Build(complete).Summary);
+            }
+            string Fields(JsonElement summary, params string[] names) => string.Join(",", names.Select(name => name + "=" + summary.GetProperty(name).GetRawText()));
+            string[] unknown = ["RootDeliveryBytes", "ReductionBytes", "RootInvocationAllocatedBytes", "RootCompleteAllocatedBytes"];
+            Require(Fields(Build(true), unknown) == "RootDeliveryBytes=null,ReductionBytes=null,RootInvocationAllocatedBytes=null,RootCompleteAllocatedBytes=null", "An empty scan reported totals");
+
+            var sampled = new MeasurementRecord("r", Allocation: new AllocationMeasurement(10, 1, 1, "Measured"), CompleteAllocation: new AllocationMeasurement(4, 1, 1, "Measured"));
+            Require(Fields(Build(true, sampled), "RootInvocationAllocatedBytes", "RootCompleteAllocatedBytes") == "RootInvocationAllocatedBytes=10,RootCompleteAllocatedBytes=4", "Allocation totals were not reported");
+            Require(Fields(Build(false, sampled), "RootInvocationAllocatedBytes", "RootCompleteAllocatedBytes") == "RootInvocationAllocatedBytes=null,RootCompleteAllocatedBytes=null", "A partial scan reported allocation totals");
+
+            var sources = new MeasurementRecord("r", Sources: [new("a", "Business", Complete: true), new("b", "Business", Complete: false), new("c", "Probe", Complete: true)]);
+            Require(Fields(Build(true, sources), "IncompleteSources") == "IncompleteSources=1", "Incomplete sources were miscounted");
+
+            // A profile without a count adds nothing, and the second encoding is totalled like the first.
+            var tokens = Build(true, new MeasurementRecord("d1", DeliveryId: "d1", TokenProfile: "o200k_base", TokenVersion: "v"), new MeasurementRecord("d2", DeliveryId: "d2", OutputTokens: 5, TokenProfile: "cl100k_base", TokenVersion: "v"));
+            Require(tokens.GetProperty("DeliveredTokensByProfile").GetRawText() == """[{"TokenProfile":"cl100k_base","TokenVersion":"v","OutputTokens":5,"MeasuredDeliveries":1,"UnmeasuredDeliveries":1,"CoverageComplete":false}]""",
+                "Token totals: " + tokens.GetProperty("DeliveredTokensByProfile").GetRawText());
+
+            var summary = Build(true);
+            Require(summary.GetProperty("AllocationScope").GetString() == "CallerThread; Complete is included in invocation allocations; nested invocations are not added again. Not retained object size."
+                && summary.GetProperty("Comparability").GetString() == "Root business delivery records only; associated native sources deduplicated once. Identical representations reuse their delivery identity; historical records are not retroactively deduplicated. Object-only work is observed separately. Context subtotals are not additive.",
+                "The scope descriptions changed");
+
+            // Validated counters have no upper bound, so every total refuses to wrap.
+            foreach (var (label, rows) in new (string, MeasurementRecord[])[]
+            {
+                ("tokens", [new("d1", DeliveryId: "d1", OutputTokens: Max, TokenProfile: "o200k_base", TokenVersion: "v"), new("d2", DeliveryId: "d2", OutputTokens: 1, TokenProfile: "o200k_base", TokenVersion: "v")]),
+                ("delivered", [new("d1", DeliveryId: "d1", OutputBytes: Max), new("d2", DeliveryId: "d2", OutputBytes: 1)]),
+                ("allocated", [new("r1", Allocation: new AllocationMeasurement(Max, 1, 1, "Measured")), new("r2", Allocation: new AllocationMeasurement(1, 1, 1, "Measured"))]),
+                ("complete", [new("r1", CompleteAllocation: new AllocationMeasurement(Max, 1, 1, "Measured")), new("r2", CompleteAllocation: new AllocationMeasurement(1, 1, 1, "Measured"))]),
+                ("pipes", [new("r", Sources: [new("a", "Business", StdoutBytesRead: Max, StderrBytesRead: 1)])]),
+                ("stdin", [new("r", Sources: [new("a", "Business", StdinBytesWritten: Max), new("b", "Business", StdinBytesWritten: 1)])]),
+                ("business", [new("r", Sources: [new("a", "Business", TerminalBytesRead: Max), new("b", "Business", TerminalBytesRead: 1)])]),
+                ("auxiliary", [new("r", Sources: [new("a", "Probe", TerminalBytesRead: Max), new("b", "Probe", TerminalBytesRead: 1)])]),
+                ("compared", [new("d1", DeliveryId: "d1", Sources: [new("a", "Business", TerminalBytesRead: Max)]), new("d2", DeliveryId: "d2", Sources: [new("b", "Business", TerminalBytesRead: 1)])]),
+            })
+            {
+                bool refused = false;
+                try { Build(true, rows); }
+                catch (OverflowException) { refused = true; }
+                Require(refused, "An overflowing total was accepted: " + label);
+            }
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>Fails the case with a message.</summary>

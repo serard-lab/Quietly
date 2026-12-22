@@ -35,6 +35,11 @@ internal static class EngineLifecycleCases
                     Require(ended.WaitForExit(30000), "The stub did not exit");
                     Require(!EngineLifecycle.IsRunning(new EngineConnection { Mode = "Process", Process = ended }), "An exited engine process counted as running");
                 }
+                // A fresh session forgets the engine of the previous one and takes the package name by default.
+                QuietSession.Initialize(moduleRoot, "Other.Module");
+                QuietSession.Engine = new EngineConnection { Mode = "Process" };
+                QuietSession.Initialize(moduleRoot);
+                Require(QuietSession.Engine is null && QuietSession.ModuleName == "QuietCli", "A fresh session kept the engine or the module name");
                 // A process engine without a child is released without a shutdown exchange.
                 QuietSession.Engine = new EngineConnection { Mode = "Process" };
                 EngineLifecycle.Stop(1);
@@ -56,6 +61,13 @@ internal static class EngineLifecycleCases
                     string expected = Path.Combine(tools, OperatingSystem.IsWindows() ? "probe-tool.CMD" : "probe-tool");
                     Require(string.Equals(found, expected, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal), "Found " + found);
                     Require(EngineLifecycle.FindOnPath("missing-probe-tool") is null, "A missing tool was found");
+                    if (OperatingSystem.IsWindows())
+                    {
+                        // PATHEXT, when set, replaces the default extensions.
+                        File.WriteAllText(Path.Combine(tools, "probe-tool.qcx"), "");
+                        Environment.SetEnvironmentVariable("PATHEXT", ".QCX");
+                        Require(string.Equals(EngineLifecycle.FindOnPath("probe-tool"), Path.Combine(tools, "probe-tool.QCX"), StringComparison.OrdinalIgnoreCase), "PATHEXT was ignored");
+                    }
                     Environment.SetEnvironmentVariable("PATH", null);
                     Require(EngineLifecycle.FindOnPath("probe-tool") is null, "A tool was found without PATH");
                 }
@@ -72,6 +84,8 @@ internal static class EngineLifecycleCases
                     Require(QuietSession.Engine == engine && engine.Mode == "InProcess" && PropertyReader.Get(engine.Info, "ProtocolVersion") is 1, "The in-process engine did not start");
                     EngineLifecycle.Stop(30);
                     Require(QuietSession.Engine is null, "The engine stayed registered");
+                    try { await engine.Host!.ReadAsync("x", "r"); throw new Exception("A stopped in-process host still served"); }
+                    catch (ObjectDisposedException) { }
                     EngineLifecycle.Stop(30);
                 }
                 finally { await StopAsync(moduleRoot); }
@@ -85,16 +99,36 @@ internal static class EngineLifecycleCases
                     var engine = EngineLifecycle.Start("Process", Path.Combine(directory, "process.sqlite"), 30);
                     var process = engine.Process!;
                     Require(QuietSession.Engine == engine && engine.Mode == "Process" && !process.HasExited && PropertyReader.Get(engine.Info, "ProtocolVersion") is 1, "The engine process did not start");
+                    if (OperatingSystem.IsWindows())
+                    {
+                        string variable = "DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant();
+                        Require(process.StartInfo.Environment[variable] == Path.GetDirectoryName(EngineLifecycle.FindOnPath("dotnet")), "The apphost was not told where dotnet is");
+                    }
                     using var first = System.Diagnostics.Process.GetProcessById(process.Id);
+                    // Holding a handle keeps the exit code readable after the engine releases its own.
+                    _ = first.Handle;
                     EngineLifecycle.Stop(30);
                     Require(first.WaitForExit(10000), "The stopped engine process kept running");
+                    Require(first.ExitCode == 0, "The engine was killed instead of shutting down: " + first.ExitCode);
                     Require(QuietSession.Engine is null, "The engine stayed registered");
+                    try { _ = process.Id; throw new Exception("The stopped engine process was not released"); }
+                    catch (InvalidOperationException) { }
                     var broken = EngineLifecycle.Start("Process", Path.Combine(directory, "process.sqlite"), 30);
                     using var watcher = System.Diagnostics.Process.GetProcessById(broken.Process!.Id);
+                    // A broken engine is killed with its whole tree, the native child it started included.
+                    var started = EngineClient.Send(broken, new System.Collections.Hashtable
+                    {
+                        ["Action"] = "start", ["InvocationId"] = "orphan", ["FilePath"] = EngineCaseHost.FileName,
+                        ["ArgumentList"] = EngineCaseHost.PrefixArguments.Append(EngineDiagnosticsCases.StubArgument).Append("hang").ToArray(), ["WorkingDirectory"] = Path.GetTempPath(),
+                        ["Environment"] = new System.Collections.Hashtable(), ["Transport"] = "Pipe", ["Columns"] = 80, ["Rows"] = 24, ["TimeoutSeconds"] = 30.0,
+                        ["SuccessExitCodes"] = new object[] { 0 }, ["KeepInputOpen"] = false,
+                    }, [], 30);
+                    using var orphan = System.Diagnostics.Process.GetProcessById(Convert.ToInt32(PropertyReader.Get(PropertyReader.Get(started.Header, "Data"), "ProcessId"), System.Globalization.CultureInfo.InvariantCulture));
                     broken.Broken = true;
                     EngineLifecycle.Stop(30);
                     Require(QuietSession.Engine is null, "A broken engine stayed registered");
                     Require(watcher.WaitForExit(10000), "A broken engine process kept running");
+                    Require(orphan.WaitForExit(10000), "The child of a killed engine kept running");
                 }
                 finally { await StopAsync(moduleRoot); }
             });
@@ -127,6 +161,12 @@ internal static class EngineLifecycleCases
                     catch (InvalidOperationException error) { throw new Exception($"{label}: {error.Message}"); }
                     Require(QuietSession.Engine is null, label + " registered an engine");
                 }
+                // Resources are verified before anything else is read.
+                string empty = Path.Combine(directory, "fake-empty");
+                Directory.CreateDirectory(empty);
+                QuietSession.Initialize(empty);
+                try { EngineLifecycle.Start("Process", Path.Combine(empty, "x.sqlite"), 30); throw new Exception("Started without a resource inventory"); }
+                catch (InvalidDataException error) when (error.Message == "DependencyManifestMissing") { }
                 // A verified build still needs dotnet on PATH.
                 string bare = FakeRoot(Path.Combine(directory, "fake-no-dotnet"));
                 Build(bare, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b"));

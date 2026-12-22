@@ -58,11 +58,32 @@ internal static partial class ProcessChannelCases
                 catch (Win32Exception) { }
             });
 
+            await run("a pipe channel kills its child's whole tree, releases the process on disposal and hides the console window", async () =>
+            {
+                string marker = Path.Combine(directory, "pipe-tree-" + Guid.NewGuid().ToString("N"));
+                var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pipe", "tree", marker), CancellationToken.None);
+                await channel.Output.ReadExactlyAsync(new byte[1]).AsTask().WaitAsync(Bound);
+                channel.Kill();
+                await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                // The grandchild writes its marker one second after it started, unless the kill took it too.
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                Require(!File.Exists(marker), "The grandchild outlived the kill");
+                channel.Dispose();
+                try { _ = channel.Id; throw new Exception("A disposed pipe channel kept its process"); }
+                catch (InvalidOperationException) { }
+                if (OperatingSystem.IsWindows())
+                {
+                    using var hidden = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pipe", "console"), CancellationToken.None);
+                    string seen = await new StreamReader(hidden.Output).ReadToEndAsync().WaitAsync(Bound);
+                    Require(seen == "hidden", "The child got a console window: " + seen);
+                }
+            });
+
             if (OperatingSystem.IsWindows())
             {
                 await run("a Windows terminal channel quotes arguments, merges its output, resizes and reports the exit code", async () =>
                 {
-                    string[] arguments = ["a b", "q\"x", "s\\\\", "", "t\\\"u", "plain", "tab\tx"];
+                    string[] arguments = ["a b", "q\"x", "s\\\\", "", "t\\\"u", "plain", "tab\tx", "d\\e f", "g h\\", " lead"];
                     using var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "env", arguments), CancellationToken.None);
                     Require(channel is ConPtyChannel && channel.Id > 0 && channel.Error == Stream.Null && channel is ITerminalChannel { SupportsResize: true }, "Not a console terminal");
                     var output = ReadAllAsync(channel.Output);
@@ -87,6 +108,48 @@ internal static partial class ProcessChannelCases
                     Require(channel.HasExited, "A killed child kept running");
                     channel.Kill();
                     await output.WaitAsync(Bound);
+                });
+
+                await run("a Windows terminal channel resizes its console, kills its child's whole tree and releases its streams and process on disposal", async () =>
+                {
+                    using (var sized = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "size") with { Columns = 80 }, CancellationToken.None))
+                    {
+                        var output = ReadAllAsync(sized.Output);
+                        ((ITerminalChannel)sized).Resize(120, 40);
+                        await sized.Input.WriteAsync("go\r"u8.ToArray());
+                        await sized.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                        string text = Ansi().Replace(Encoding.UTF8.GetString(await output.WaitAsync(Bound)), "");
+                        Require(text.Contains("size=120x40;", StringComparison.Ordinal), "The console was not resized: " + text);
+                    }
+                    string marker = Path.Combine(directory, "terminal-tree-" + Guid.NewGuid().ToString("N"));
+                    using (var tree = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "announced", marker), CancellationToken.None))
+                    {
+                        var seen = new MemoryStream();
+                        byte[] buffer = new byte[4096];
+                        while (!Encoding.UTF8.GetString(seen.ToArray()).Contains("ready", StringComparison.Ordinal))
+                        {
+                            int count = await tree.Output.ReadAsync(buffer).AsTask().WaitAsync(Bound);
+                            Require(count > 0, "The terminal ended before the child was ready");
+                            seen.Write(buffer, 0, count);
+                        }
+                        var rest = ReadAllAsync(tree.Output);
+                        tree.Kill();
+                        await tree.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                        await Task.Delay(TimeSpan.FromSeconds(2));
+                        Require(!File.Exists(marker), "The grandchild outlived the kill");
+                        await rest.WaitAsync(Bound);
+                    }
+                    // Disposal releases every stream and the process; it does not end a child still attached, which its owner kills first.
+                    var disposed = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "hang"), CancellationToken.None);
+                    using var attached = System.Diagnostics.Process.GetProcessById(disposed.Id);
+                    var drained = ReadAllAsync(disposed.Output);
+                    disposed.Dispose();
+                    attached.Kill(true);
+                    Require(attached.WaitForExit(10000), "The attached child did not end");
+                    Require(!disposed.Input.CanWrite && !disposed.Output.CanRead, "Disposal kept a console stream open");
+                    try { _ = disposed.Id; throw new Exception("A disposed terminal channel kept its process"); }
+                    catch (InvalidOperationException) { }
+                    try { await drained.WaitAsync(Bound); } catch (ObjectDisposedException) { }
                 });
 
                 await run("a Windows terminal channel writes its input and releases the console when a native step fails", async () =>

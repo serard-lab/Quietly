@@ -56,9 +56,9 @@ public sealed class AddQuietAgentInstructionCommand : QuietCmdlet
         {
             string project = System.IO.Path.GetFullPath(Path ?? CurrentDirectory, CurrentDirectory);
             InstallPlan plan = AgentInstaller.Plan(project, Agents, Claude, Skill, DocumentDirectory, Document, () => AgentDocuments.Directory(QuietSession.Root));
-            // The common -WhatIf switch is only visible through the bound parameters; the preference variable covers $WhatIfPreference.
-            bool whatIf = (MyInvocation.BoundParameters.TryGetValue("WhatIf", out object? bound) && bound is SwitchParameter { IsPresent: true })
-                || LanguagePrimitives.IsTrue(GetVariableValue("WhatIfPreference"));
+            // The common -WhatIf switch is only visible through the bound parameters; an explicit value overrides $WhatIfPreference.
+            bool whatIf = MyInvocation.BoundParameters.TryGetValue("WhatIf", out object? bound)
+                ? ((SwitchParameter)bound!).IsPresent : LanguagePrimitives.IsTrue(GetVariableValue("WhatIfPreference"));
             var (documents, files) = AgentInstaller.Apply(plan, ShouldProcess, whatIf);
             var result = new PSObject();
             result.Properties.Add(new PSNoteProperty("Files", files.Select(File).ToArray()));
@@ -98,16 +98,16 @@ public sealed class NewQuietModuleCommand : QuietCmdlet
     /// <summary>Full module name without the Tests component.</summary>
     [Parameter(Mandatory = true, Position = 0)]
     [ValidatePattern(@"^[A-Za-z][A-Za-z0-9.]+\z")]
-    public string Name { get; set; } = "";
+    public string Name { get; set; } = null!;
 
     /// <summary>Executable name handled by the module.</summary>
     [Parameter(Mandatory = true, Position = 1)]
     [ValidatePattern(@"^[A-Za-z0-9_][A-Za-z0-9_.-]*\z")]
-    public string Binary { get; set; } = "";
+    public string Binary { get; set; } = null!;
 
     /// <summary>Parent workspace directory; existing destinations are never overwritten.</summary>
     [Parameter(Mandatory = true, Position = 2)]
-    public string OutputPath { get; set; } = "";
+    public string OutputPath { get; set; } = null!;
 
     /// <inheritdoc />
     protected override void EndProcessing()

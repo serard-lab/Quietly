@@ -1,8 +1,9 @@
 name: QuietCli2 Companions
 on:
   pull_request:
-    # A draft is planned and explained, and starts no campaign; ready_for_review starts the selected campaigns.
-    # edited replans a changed body (its CI options) or a changed base; a title-only edit skips every job below.
+    # A draft runs no job at all, so its CI options can be checked first; ready_for_review plans the pull request and
+    # starts the selected campaigns. edited replans a changed body (its CI options) or a changed base of a ready pull
+    # request; a title-only edit skips every job below.
     types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [develop]
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   source-checks:
     name: Check sources and automation contracts before expensive campaigns
-    if: ${{ !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) }}
+    if: ${{ !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -48,7 +49,7 @@ jobs:
         run: ./scripts/Invoke-WorkspaceChecks.ps1
   plan:
     name: Explain affected projects and select companion work
-    if: ${{ !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) }}
+    if: ${{ !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
@@ -307,17 +308,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   engine-mutation:
-    # The Stryker.NET campaign of the engine, about three hours of runner time, split by Measure-EngineQualification.ps1
-    # into eight batches of similar size; only develop and manual runs plan it. Each batch compiles its own mutants from
-    # the sources, so it needs no shared build. A rerun batch replaces its report, which the merge reads by name. A batch
-    # whose killed mutants are under 100 % fails after uploading its report.
-    name: Engine mutation (batch ${{ matrix.batch }} of 8)
+    # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
+    # into sixteen batches of similar size, so that each fits its deadline on a four-core runner. Develop and manual
+    # runs that qualify Core plan it, and so does a pull request that checks Engine mutation testing. Each batch
+    # compiles its own mutants from the sources, so it needs no shared build. A rerun batch replaces its report, which
+    # the merge reads by name. A batch whose killed mutants are under 100 % fails after uploading its report.
+    name: Engine mutation (batch ${{ matrix.batch }} of 16)
     needs: [plan, source-checks]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        batch: [1, 2, 3, 4, 5, 6, 7, 8]
+        batch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: windows-2025
     timeout-minutes: 150
     steps:
@@ -335,7 +337,7 @@ jobs:
         shell: pwsh
         env:
           BATCH: ${{ matrix.batch }}
-        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 8 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 16 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -348,7 +350,7 @@ jobs:
           overwrite: true
           retention-days: 14
   engine-mutation-report:
-    # One report of the whole engine from the eight batches: the merge refuses a batch of another revision, a missing
+    # One report of the whole engine from the sixteen batches: the merge refuses a batch of another revision, a missing
     # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed. The job fails when
     # the killed mutants of the whole engine are under 100 %.
     name: Engine mutation report
@@ -376,12 +378,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   ci-status:
-    # A draft run starts no campaign and qualifies nothing, so it never reports the required check: a green
-    # required check left on the revision would otherwise allow a merge before the ready-for-review run finishes.
-    # A title-only edit skips this job under a third name: a skipped required check would count as a passed one.
-    name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'QuietCli unchanged CI' || needs.plan.outputs.draft == 'true' && 'QuietCli draft CI' || 'QuietCli required CI' }}
+    # A draft runs nothing and qualifies nothing, so it never reports the required check: a green required check
+    # left on the revision would otherwise allow a merge before the ready-for-review run finishes. A draft and a
+    # title-only edit skip this job under names of their own: a skipped required check would count as a passed one.
+    name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'QuietCli unchanged CI' || (github.event.pull_request.draft || needs.plan.outputs.draft == 'true') && 'QuietCli draft CI' || 'QuietCli required CI' }}
     needs: [plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun]
-    if: ${{ always() && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) }}
+    if: ${{ always() && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

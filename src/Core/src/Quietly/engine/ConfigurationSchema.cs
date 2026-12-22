@@ -104,7 +104,7 @@ public static class ConfigurationSchema
     public static string RenderTemplate()
     {
         var text = new StringBuilder("schemaVersion: 1\n");
-        string section = "";
+        string? section = null;
         foreach (var rule in Rules())
         {
             int dot = rule.Key.IndexOf('.');
@@ -139,7 +139,8 @@ public static class ConfigurationSchema
 
     private static string Number(double number)
     {
-        string text = number.ToString("R", CultureInfo.InvariantCulture);
+        // Since .NET Core 3.0 the default format is the shortest text that round-trips.
+        string text = number.ToString(CultureInfo.InvariantCulture);
         return text.Contains('.') || text.Contains('E') ? text : text + ".0";
     }
 

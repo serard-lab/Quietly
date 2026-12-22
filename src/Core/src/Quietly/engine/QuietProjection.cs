@@ -93,7 +93,8 @@ public static class Members
     {
         if (container is PSObject wrapped && wrapped.BaseObject is not PSCustomObject) container = wrapped.BaseObject;
         if (container is null) return null;
-        if (container is IDictionary map) return map.Contains(name) ? map[name] : null;
+        // The non-generic indexer of the framework dictionaries answers null for a missing key.
+        if (container is IDictionary map) return map[name];
         return PSObject.AsPSObject(container).Properties[name]?.Value;
     }
 

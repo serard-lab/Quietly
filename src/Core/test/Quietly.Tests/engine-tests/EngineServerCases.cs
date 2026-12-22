@@ -65,6 +65,21 @@ internal static class EngineServerCases
                         && diagnostics.ToString().Contains("QuietCli2 protocol stopped: " + failure.GetType().Name, StringComparison.Ordinal), "An unwritable reply: " + diagnostics);
                 }
             });
+
+            await run("the engine server stops with code 3 when the session cancels a request, without answering it", async () =>
+            {
+                // A deadline too short to measure cancels the start before any process exists.
+                var start = new
+                {
+                    Action = "start", InvocationId = "c1", FilePath = EngineCaseHost.FileName, ArgumentList = new[] { "unused" }, WorkingDirectory = Path.GetTempPath(),
+                    Environment = new Dictionary<string, string?>(), Transport = "Pipe", Columns = 80, Rows = 24, TimeoutSeconds = 1e-9, SuccessExitCodes = new[] { 0 }, KeepInputOpen = false,
+                };
+                var diagnostics = new StringWriter();
+                var output = new MemoryStream();
+                int code = await Serve(Arguments("cancelled.sqlite"), await Frames(start, new { Action = "hello" }), output, diagnostics);
+                Require(code == 3 && (await Replies(output)).Count == 0 && diagnostics.ToString().Contains("QuietCli2 protocol stopped: OperationCanceledException", StringComparison.Ordinal),
+                    "A cancelled request: " + code + " " + diagnostics);
+            });
         }
         finally
         {

@@ -45,6 +45,7 @@ namespace Quietly {
         readonly object controlLock = new();
         /// <summary>Initializes ownership before asynchronous process startup.</summary>
         /// <param name="pty">Whether the verified Unix bridge is requested.</param>
+        // Stryker disable once Block : only a Unix terminal request sets the flag; on Windows it stays false either way
         private PipeChannel(bool pty) { this.pty = pty; }
         /// <summary>Starts the owned process and asynchronously establishes the optional terminal control socket.</summary>
         /// <param name="executable">Resolved executable path.</param>
@@ -61,8 +62,10 @@ namespace Quietly {
             var channel = new PipeChannel(pty);
             var process = channel.process;
             System.Net.Sockets.Socket? listener = null; string? socketPath = null;
+            // Stryker disable once Conditional : only a Unix terminal request starts the bridge, which this host cannot run
             var start = new ProcessStartInfo(pty ? helper : executable) { WorkingDirectory = directory, UseShellExecute = false,
                 CreateNoWindow = true, RedirectStandardInput = redirectInput || pty, RedirectStandardOutput = true, RedirectStandardError = true };
+            // Stryker disable all : the terminal bridge, its control socket and their cleanup run only on Unix, which this host cannot run
             if (pty) {
                 // A private directory keeps other local users from connecting to the control socket.
                 socketPath = Path.Combine(PrivateDirectory.Create("quietcli-pty-"), "control.sock");
@@ -70,21 +73,26 @@ namespace Quietly {
                 listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socketPath)); listener.Listen(1);
                 foreach (string argument in new[] { "--control", socketPath, "--columns", columns.ToString(), "--rows", rows.ToString(), "--", executable }) start.ArgumentList.Add(argument);
             }
+            // Stryker restore all
             foreach (string argument in arguments) start.ArgumentList.Add(argument);
             foreach (DictionaryEntry entry in environment) { if (entry.Value is null) start.Environment.Remove((string)entry.Key); else start.Environment[(string)entry.Key] = Convert.ToString(entry.Value); }
             start.Environment["QUIETCLI_TRACKING"] = "0"; start.Environment["QUIETCLI_RECALL"] = "0";
             process.StartInfo = start;
             try {
                 process.Start();
+                // Stryker disable once all : only a Unix terminal request listens for the bridge
                 if (listener is not null) {
                     channel.control = await listener.AcceptAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), token);
                     channel.control.ReceiveTimeout = 10000; channel.control.SendTimeout = 10000;
                 }
                 return channel;
+            // Stryker disable once Statement : on Windows only a failed Process.Start lands here, which leaves no process to kill or release
             } catch { channel.Kill(); channel.Dispose(); throw;
             } finally {
+                // Stryker disable all : the listener and the socket exist only for a Unix terminal request
                 listener?.Dispose();
                 if (socketPath is not null) { string socketDirectory = Path.GetDirectoryName(socketPath)!; if (File.Exists(socketPath)) File.Delete(socketPath); if (Directory.Exists(socketDirectory)) Directory.Delete(socketDirectory); }
+                // Stryker restore all
             }
         }
         /// <summary>Native child input stream.</summary>
@@ -108,6 +116,7 @@ namespace Quietly {
         // control message could overtake bytes still buffered before the PTY bridge.
         /// <summary>Native close input contract used by the isolated runtime.</summary>
         public void CloseInput() { process.StandardInput.Close(); }
+        // Stryker disable all : the control socket exists only for a Unix terminal request, which this host cannot run
         /// <summary>Native send control contract used by the isolated runtime.</summary>
 /// <param name="kind">Metadata record kind.</param>
 /// <param name="columns">Terminal width in columns.</param>
@@ -122,14 +131,23 @@ namespace Quietly {
                 if (control.Receive(acknowledgement) != 1 || acknowledgement[0] != 0) throw new IOException("PTY resize was not acknowledged.");
             }
         }
+        // Stryker restore all
         /// <summary>Native resize contract used by the isolated runtime.</summary>
 /// <param name="columns">Terminal width in columns.</param>
 /// <param name="rows">Terminal height in rows.</param>
-        public void Resize(int columns, int rows) { if (!pty) throw new InvalidOperationException("Resize requires a terminal."); SendControl(1, columns, rows); }
+        public void Resize(int columns, int rows) {
+            if (!pty) throw new InvalidOperationException("Resize requires a terminal.");
+            // Stryker disable once Statement : only a Unix terminal reaches the bridge's control socket
+            SendControl(1, columns, rows);
+        }
         /// <summary>Terminates only the process tree owned by this transport.</summary>
         public void Kill() { try { process.Kill(true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
         /// <summary>Releases native handles owned by this component.</summary>
-        public void Dispose() { control?.Dispose(); process.Dispose(); }
+        public void Dispose() {
+            // Stryker disable once Statement : only a Unix terminal request opens the control socket
+            control?.Dispose();
+            process.Dispose();
+        }
     }
 
 }

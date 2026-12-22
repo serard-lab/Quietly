@@ -39,12 +39,15 @@ internal static class ProtocolClientCases
                 Require(reply.Header.SequenceEqual(header) && reply.Payload.SequenceEqual(payload) && reply.OutputBytes == frame.Length, $"Reply changed: seed={Seed + 1} iteration={iteration}");
             }
         });
-        await run("protocol client rejects oversized requests before writing anything", async () =>
+        await run("protocol client rejects oversized requests before writing anything and sends one at the limits", async () =>
         {
             var sent = new MemoryStream();
             await Rejected("InputBlockTooLarge", () => Client(sent, ReplyFrame([], []), new Random(1), "{\"Version\":1}"u8.ToArray(), new byte[16385]));
             await Rejected("ControlFrameTooLarge", () => Client(sent, ReplyFrame([], []), new Random(1), new byte[1048577], []));
             Require(sent.Length == 0, "Rejected request still wrote bytes");
+            // Each limit is inclusive: a request of exactly the largest header and block is sent.
+            var exact = await Client(sent, ReplyFrame("{\"Version\":1}"u8.ToArray(), []), new Random(1), new byte[1048576], new byte[16384]);
+            Require(exact.InputBytes == 8 + 1048576 + 16384 && sent.Length == exact.InputBytes, "A request at the limits was refused or cut: " + exact.InputBytes);
         });
         await run("protocol client rejects every invalid reply length before allocating", async () =>
         {

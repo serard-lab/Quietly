@@ -65,6 +65,52 @@ internal static class MeasurementValidationCases
             })
                 Refuse(() => MeasurementModels.Validate(record, kind), code);
 
+            // Every bounded text accepts its limit and refuses one character more.
+            ExecutionMeasurement Native(NativeMeasurement native) => new(Native: native);
+            foreach (var (make, limit) in new (Func<string, MeasurementRecord>, int)[]
+            {
+                (v => basic with { InvocationId = v }, 128), (v => basic with { RootId = v }, 128), (v => basic with { ParentId = v }, 128), (v => basic with { SessionId = v }, 128),
+                (v => basic with { Context = v }, 256), (v => basic with { Command = v }, 256), (v => basic with { HandlerId = v }, 256), (v => basic with { ModuleVersion = v }, 64),
+                (v => basic with { ModuleHash = v }, 128), (v => basic with { DeliveryId = v }, 128), (v => basic with { TokenVersion = v }, 128), (v => basic with { TokenProfile = v }, 64),
+                (v => basic with { Sources = [new SourceMeasurement(v, "Business")] }, 128), (v => basic with { Sources = [new SourceMeasurement("s", v)] }, 32),
+                (v => basic with { Execution = new ExecutionMeasurement(Issues: [new ChildIssue("c", v)]) }, 32), (v => basic with { Execution = new ExecutionMeasurement(Issues: [new ChildIssue("c", null, v)]) }, 32),
+                (v => basic with { TokenMeasurements = [new TokenMeasurement("o200k_base", v, 1)] }, 128),
+                (v => basic with { Execution = new ExecutionMeasurement(State: v) }, 32), (v => basic with { Execution = new ExecutionMeasurement(EffectStatus: v) }, 32),
+                (v => basic with { Execution = Native(new NativeMeasurement(State: v)) }, 32), (v => basic with { Execution = Native(new NativeMeasurement(Transport: v)) }, 16),
+                (v => basic with { Execution = Native(new NativeMeasurement(Outcome: v)) }, 32), (v => basic with { Execution = Native(new NativeMeasurement(EffectStatus: v)) }, 32),
+                (v => basic with { Execution = new ExecutionMeasurement(Issues: [new ChildIssue("c", Error: [new DiagnosticCode("C", v)])]) }, 64),
+            })
+            {
+                Accept(make(Long(limit)), "invocation");
+                Refuse(() => MeasurementModels.Validate(make(Long(limit + 1)), "invocation"), "MeasurementTextLimit");
+            }
+            // Required identities refuse an empty value.
+            Refuse(() => MeasurementModels.Validate(basic with { Sources = [new SourceMeasurement("", "Business")] }, "invocation"), "MeasurementTextLimit");
+            Refuse(() => MeasurementModels.Validate(basic with { TokenMeasurements = [new TokenMeasurement("o200k_base", "", 1)] }, "invocation"), "MeasurementTextLimit");
+            // Every counter refuses a negative value, and every duration a negative or non-finite one.
+            foreach (var (record, code) in new (MeasurementRecord, string)[]
+            {
+                (basic with { Sources = [new SourceMeasurement("s", "Business", StdoutBytesRead: -1)] }, "NegativeMeasurement"),
+                (basic with { Sources = [new SourceMeasurement("s", "Business", StderrBytesRead: -1)] }, "NegativeMeasurement"),
+                (basic with { Sources = [new SourceMeasurement("s", "Business", TerminalBytesRead: -1)] }, "NegativeMeasurement"),
+                (basic with { OutputBytes = -1 }, "NegativeMeasurement"),
+                (basic with { TokenMeasurements = [new TokenMeasurement("o200k_base", "1", -1)] }, "NegativeMeasurement"),
+                (basic with { Execution = Native(new NativeMeasurement(StdinBytesWritten: -1)) }, "NegativeMeasurement"),
+                (basic with { Execution = Native(new NativeMeasurement(StdoutBytesRead: -1)) }, "NegativeMeasurement"),
+                (basic with { Execution = Native(new NativeMeasurement(StderrBytesRead: -1)) }, "NegativeMeasurement"),
+                (basic with { Execution = Native(new NativeMeasurement(TerminalBytesRead: -1)) }, "NegativeMeasurement"),
+                (basic with { Execution = Native(new NativeMeasurement(ElapsedMs: -1)) }, "InvalidMeasurementDuration"),
+                (basic with { Execution = new ExecutionMeasurement(ElapsedMs: double.PositiveInfinity) }, "InvalidMeasurementDuration"),
+                (basic with { Execution = new ExecutionMeasurement(CallbackMs: -1) }, "InvalidMeasurementDuration"),
+            })
+                Refuse(() => MeasurementModels.Validate(record, "invocation"), code);
+            // Each collection accepts its limit.
+            Accept(basic with { Sources = Enumerable.Repeat(new SourceMeasurement("s", "Business"), 4096).ToArray(), Error = Enumerable.Repeat(new DiagnosticCode("C"), 128).ToArray(),
+                Execution = new ExecutionMeasurement(Issues: Enumerable.Repeat(new ChildIssue("c"), 128).ToArray()),
+                TokenMeasurements = Enumerable.Range(0, 16).Select(i => new TokenMeasurement("o200k_base", i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1)).ToArray() }, "invocation");
+            // The JSON form checks the kind before it reads the document, and accepts a delivery.
+            Refuse(() => MeasurementModels.Validate(JsonDocument.Parse("null").RootElement, "other"), "InvalidMeasurementKind");
+            Require(MeasurementModels.Validate(JsonDocument.Parse("{\"InvocationId\":\"i\",\"DeliveryId\":\"d\"}").RootElement, "delivery").GetProperty("DeliveryId").GetString() == "d", "A delivery record was refused");
             Refuse(() => MeasurementModels.Validate(JsonDocument.Parse("{}").RootElement, "other"), "InvalidMeasurementKind");
             Refuse(() => MeasurementModels.Validate(JsonDocument.Parse("null").RootElement, "invocation"), "MeasurementSchemaRejected");
             Refuse(() => MeasurementModels.Validate(JsonDocument.Parse("{\"InvocationId\":\"i\",\"Message\":\"secret\"}").RootElement, "invocation"), "MeasurementSchemaRejected");

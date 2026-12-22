@@ -1,6 +1,6 @@
 # sync-credits-check.yml
 
-<!-- workflow-source-sha256: 7AF5DC248EB090BD282157D32CF337D79680C31BBF39317BCCF3F5AF127C04D7 -->
+<!-- workflow-source-sha256: 947C8F5BDB9666FBD66E0FF8D7957873AF2496223EA7970C47BA68E84A4AF230 -->
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Read-only validation of aggregate credits and mandatory documentation footers.
 
 ## Triggers
 
-PR/develop path filters cover documentation, root READMEs, module license credits, CREDITS.md, the relevant generator/project scripts and these credits workflows. Manual dispatch is available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
+PR/develop path filters cover documentation, root READMEs, module license credits, CREDITS.md, the relevant generator/project scripts and these credits workflows. A draft pull request runs no job; marking it **Ready for review** starts the check. Manual dispatch is available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
 
 <!-- workflow-generated:begin -->
 
@@ -27,7 +27,7 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| check | runner ubuntu-26.04 |  | default success condition | [`./scripts/Sync-Credits.ps1`](../../scripts/Sync-Credits.md), [`./scripts/Sync-DocsCredits.ps1`](../../scripts/Sync-DocsCredits.md) |
+| check | runner ubuntu-26.04 |  | <code>&#36;{{ !github.event.pull&#95;request.draft }}</code> | [`./scripts/Sync-Credits.ps1`](../../scripts/Sync-Credits.md), [`./scripts/Sync-DocsCredits.ps1`](../../scripts/Sync-DocsCredits.md) |
 
 <!-- workflow-generated:end -->
 

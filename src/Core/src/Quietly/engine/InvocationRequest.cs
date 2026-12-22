@@ -25,23 +25,17 @@ internal sealed record InvocationRequest(string Id, string FilePath, string[] Ar
     /// <param name="request">Control header; contains no caller business object.</param>
     internal static InvocationRequest Parse(JsonElement request)
     {
-        double timeout = request.GetProperty("TimeoutSeconds").GetDouble();
-        if (!RequestLimits.IsValidTimeout(timeout)) throw new ArgumentOutOfRangeException("TimeoutSeconds");
-        double drain = request.TryGetProperty("DrainTimeoutSeconds", out var drainValue) ? drainValue.GetDouble() : 30;
-        if (!RequestLimits.IsValidDrainTimeout(drain)) throw new ArgumentOutOfRangeException("DrainTimeoutSeconds");
-        int size = request.TryGetProperty("ReadBlockBytes", out var block) ? block.GetInt32() : Protocol.BlockSize;
-        if (!RequestLimits.IsValidReadBlock(size)) throw new ArgumentOutOfRangeException("ReadBlockBytes");
-        int columns = request.GetProperty("Columns").GetInt32(), rows = request.GetProperty("Rows").GetInt32();
-        ValidateDimensions(columns, rows);
-        string transport = request.GetProperty("Transport").GetString()!;
-        if (!RequestLimits.IsValidTransport(transport)) throw new ArgumentException("InvalidTransport");
-        string id = request.GetProperty("InvocationId").GetString()!;
-        if (string.IsNullOrEmpty(id) || id.Length > 128) throw new ArgumentException("InvalidInvocationId");
         var environment = new Hashtable();
-        foreach (var entry in request.GetProperty("Environment").EnumerateObject()) environment[entry.Name] = entry.Value.ValueKind == JsonValueKind.Null ? null : entry.Value.GetString();
+        foreach (var entry in request.GetProperty("Environment").EnumerateObject()) environment[entry.Name] = entry.Value.GetString();
         string? input = request.TryGetProperty("InputPath", out var inputValue) && inputValue.ValueKind == JsonValueKind.String ? inputValue.GetString() : null;
-        bool prepare = request.TryGetProperty("PrepareMeasurements", out var preparation) && preparation.GetBoolean();
-        return new(id, request.GetProperty("FilePath").GetString()!, request.GetProperty("ArgumentList").EnumerateArray().Select(x => x.GetString()!).ToArray(), request.GetProperty("WorkingDirectory").GetString()!, environment, transport, columns, rows, timeout, drain, size, request.GetProperty("SuccessExitCodes").EnumerateArray().Select(x => x.GetInt32()).ToArray(), request.GetProperty("KeepInputOpen").GetBoolean(), input, prepare);
+        return new InvocationRequest(
+            request.GetProperty("InvocationId").GetString()!, request.GetProperty("FilePath").GetString()!,
+            request.GetProperty("ArgumentList").EnumerateArray().Select(x => x.GetString()!).ToArray(), request.GetProperty("WorkingDirectory").GetString()!,
+            environment, request.GetProperty("Transport").GetString()!, request.GetProperty("Columns").GetInt32(), request.GetProperty("Rows").GetInt32(),
+            request.GetProperty("TimeoutSeconds").GetDouble(), request.TryGetProperty("DrainTimeoutSeconds", out var drain) ? drain.GetDouble() : 30,
+            request.TryGetProperty("ReadBlockBytes", out var block) ? block.GetInt32() : Protocol.BlockSize,
+            request.GetProperty("SuccessExitCodes").EnumerateArray().Select(x => x.GetInt32()).ToArray(), request.GetProperty("KeepInputOpen").GetBoolean(), input,
+            request.TryGetProperty("PrepareMeasurements", out var preparation) && preparation.GetBoolean()).Validated();
     }
 
     /// <summary>Validates direct and isolated launch options before any side effect.</summary>
@@ -83,6 +77,7 @@ internal sealed class ProcessChannelFactory(string bridge) : IProcessChannelFact
     {
         token.ThrowIfCancellationRequested();
         if (request.Transport == "Pty" && OperatingSystem.IsWindows()) return new ConPtyChannel(request.FilePath, request.Arguments, request.Directory, request.Environment, request.Columns, request.Rows);
+        // Stryker disable once all : on Windows a terminal request has already returned ConPTY above, so only a Unix host reaches the bridge arm
         return await PipeChannel.StartAsync(request.FilePath, request.Arguments, request.Directory, request.Environment, true, request.Transport == "Pty" ? bridge : "", request.Columns, request.Rows, token);
     }
 }

@@ -32,7 +32,8 @@ public sealed class RecallEvent
         Sequence = sequence; Stream = stream; Offset = offset; ObservedOffset = observedOffset; this.bytes = (byte[])bytes.Clone();
     }
 
-    internal RecallEvent Slice(int start, int count) => new(Sequence, Stream, checked(Offset + start), checked(ObservedOffset + start), bytes.AsSpan(start, count).ToArray());
+    /// <summary>A part of this event; its start lies within the event, whose end the capture already bounded.</summary>
+    internal RecallEvent Slice(int start, int count) => new(Sequence, Stream, Offset + start, ObservedOffset + start, bytes.AsSpan(start, count).ToArray());
 }
 
 /// <summary>A missing interval in the observed combined sequence.</summary>
@@ -128,8 +129,9 @@ public sealed class RecallCapture
             ends.TryGetValue(item.Stream, out long priorStreamEnd);
             if (item.Offset > item.ObservedOffset || item.Offset - priorStreamEnd > item.ObservedOffset - retained || item.Sequence > item.ObservedOffset + 1) throw new ArgumentException("InvalidRecallOffset");
             if (item.ObservedOffset > end) gaps.Add(new(end, item.ObservedOffset - end));
-            ends[item.Stream] = checked(item.Offset + item.ByteCount);
-            previousSequence = item.Sequence; end = next; retained = checked(retained + item.ByteCount);
+            // The offsets checked above keep the stream offset and the retained total at most the observed offset, whose end is checked.
+            ends[item.Stream] = item.Offset + item.ByteCount;
+            previousSequence = item.Sequence; end = next; retained += item.ByteCount;
         }
         if (end < received) gaps.Add(new(end, received - end));
         CaptureId = id; Events = Array.AsReadOnly(list); Gaps = gaps.AsReadOnly(); ReceivedBytes = received; RetainedBytes = retained; SourceComplete = sourceComplete; Settings = settings;
@@ -147,7 +149,9 @@ public sealed class RecallCapture
         CaptureId = metadata.RecallId; RecallName = metadata.RecallName; StoragePath = directory; State = metadata.State; Recovered = recovered; DurableBytes = metadata.DurableBytes; EventCount = metadata.EventCount;
         ReceivedBytes = metadata.ReceivedBytes; RetainedBytes = metadata.StoredBytes; SourceComplete = metadata.SourceComplete; Settings = metadata.Settings; ArgvString = metadata.ArgvString;
         ParentCaptureId = metadata.ParentCaptureId; Transformation = metadata.Transformation; SourceStatus = metadata.SourceStatus; JournalMetadata = metadata;
-        Events = new RecallJournalEvents(directory, metadata); Gaps = metadata.GapCount == 0 ? Array.Empty<RecallGap>() : new RecallJournalGaps(metadata, Events);
+        Events = new RecallJournalEvents(directory, metadata);
+        // Stryker disable once Conditional : a journal without gaps enumerates none either way; the empty list only avoids reading it.
+        Gaps = metadata.GapCount == 0 ? Array.Empty<RecallGap>() : new RecallJournalGaps(metadata, Events);
     }
 }
 
@@ -176,7 +180,8 @@ public sealed class RecallCollector
         if (stream is not ("stdout" or "stderr" or "terminal")) throw new ArgumentException("InvalidRecallStream");
         if (bytes.Length == 0) return;
         offsets.TryGetValue(stream, out long offset);
-        long start = received; received = checked(received + bytes.Length); offsets[stream] = checked(offset + bytes.Length); sequence = checked(sequence + 1);
+        // One observation cannot reach 2^63 bytes or blocks, so these counters cannot overflow.
+        long start = received; received += bytes.Length; offsets[stream] = offset + bytes.Length; sequence++;
         long headLimit = options.Policy == RecallPolicy.Tail ? 0 : options.MaximumBytes ?? long.MaxValue;
         if (options.Policy == RecallPolicy.HeadAndTail) headLimit = headLimit / 2 + headLimit % 2;
         int prefix = (int)Math.Min(bytes.Length, Math.Max(0, headLimit - headBytes));

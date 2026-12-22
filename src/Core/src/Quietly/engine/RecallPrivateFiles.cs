@@ -11,6 +11,7 @@ internal static class RecallPrivateFiles
     internal static void CreateDirectory(string path)
     {
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
+        // Stryker disable once all : Unix only; the Windows mutation run cannot reach it, and the Linux tests cover it.
         else Directory.CreateDirectory(path, OwnerDirectory);
     }
 

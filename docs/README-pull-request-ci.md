@@ -27,6 +27,10 @@ Checking a count runs every test, even when the diff selects a few: a partial ru
 
 Check **Renew images caches** to rebuild the selected Linux image chains. The run skips the existing Actions archive, BuildKit cache and GHCR images. It saves the new archive under a key for this PR run and attempt when the workflow has cache write access. Later runs prefer the newest renewed cache for the same recipe fingerprint when it is visible to them. A renewal-only PR prepares all declared Linux image chains without adding product suites. PRs have no GHCR publication path. Clear the checkbox to resume normal cache reuse. The publish script also accepts `-RenewImageCaches`.
 
+## Engine mutation
+
+Check **Engine mutation testing** on a **Core** row to run the Stryker.NET campaign of the C# engine on this pull request. It runs in sixteen `windows-2025` batches of similar size, then merges their reports into one report of the whole engine, as on develop. Each batch compiles its own mutants and needs no build of the run. The campaign takes hours of runner time; a batch and the merged report fail when the killed mutants are under 100 %. No engine mutation job is a required check yet. The publish script also accepts `-EngineMutation`. Details: [Measure-EngineQualification](scripts/Measure-EngineQualification.md).
+
 ## Companion mutation
 
 Run the selected companion's mutation campaign as declared in `build/companions.yaml`. The campaign checks whether the tests detect changes to the companion's behavior. The **Scripts** mutation checkbox selects all repository script mutation targets.
@@ -54,7 +58,7 @@ Qualify Core with the locked Windows Preview hosts alongside the production matr
 
 ## Draft pull requests
 
-A draft is planned, not qualified. Its run publishes the usual plan, with the campaigns that the ready pull request will start, and runs only the source checks. It reports `QuietCli draft CI`, never the required check, and its receipt records `QualificationMode: draft`. Marking the pull request **Ready for review** starts the selected campaigns on the same revision and reports `QuietCli required CI`. Converting a pull request back to a draft starts nothing; its next update is planned as a draft. The scripted merge refuses a draft and a draft receipt.
+A draft runs nothing: no workflow starts a job for it, so you can check the CI options of its description first. Its companions run reports `QuietCli draft CI`, skipped, never the required check. Marking the pull request **Ready for review** plans it, starts the selected campaigns on the same revision and reports `QuietCli required CI`; the docs and credits checks start then too. Converting a pull request back to a draft starts nothing, and its next updates run nothing until it is ready again. The scripted merge refuses a draft and a draft receipt.
 
 ## Reused results
 

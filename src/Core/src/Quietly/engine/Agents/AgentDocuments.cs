@@ -33,12 +33,11 @@ internal static class AgentDocuments
     /// <param name="protectedPaths">Distributed sources and selected project instruction files that must not be overwritten.</param>
     internal static void AssertWritable(string path, IEnumerable<string> protectedPaths)
     {
-        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach (string guarded in protectedPaths)
-            if (string.Equals(path, guarded, comparison)) throw new InvalidOperationException("AgentInstructionPathConflict");
+            if (PathKeys.Comparer.Equals(path, guarded)) throw new InvalidOperationException("AgentInstructionPathConflict");
         for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
         {
-            FileAttributes? attributes = TryAttributes(current);
+            FileAttributes? attributes = PathGuard.TryAttributes(current);
             if (attributes is { } found)
             {
                 if ((found & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("AgentInstructionLinkedPath");
@@ -46,12 +45,5 @@ internal static class AgentDocuments
             }
         }
         if (System.IO.Directory.Exists(path)) throw new InvalidOperationException("AgentInstructionTargetIsDirectory");
-    }
-
-    /// <summary>Reads attributes without following a missing path into an exception.</summary>
-    private static FileAttributes? TryAttributes(string path)
-    {
-        try { return File.GetAttributes(path); }
-        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 }

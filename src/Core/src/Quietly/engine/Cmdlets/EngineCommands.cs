@@ -90,7 +90,7 @@ public sealed class GetQuietEngineCommand : EngineCmdlet
     {
         try
         {
-            if (Precise && !IncludeAllocations) { Fail("AllocationPrecisionRequiresIncludeAllocations"); return; }
+            if (Precise && !IncludeAllocations) Fail("AllocationPrecisionRequiresIncludeAllocations");
             EngineConnection engine = EnsureEngine();
             PSObject? allocations = null;
             if (IncludeAllocations)

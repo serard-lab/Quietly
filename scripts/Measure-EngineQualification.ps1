@@ -24,6 +24,9 @@ coverage reports of several hosts, joined line by line and arm by arm, or the ba
 present, each once. Every report must be of this revision.
 .PARAMETER Concurrency
 Stryker workers (default 2).
+.PARAMETER StrykerVerbosity
+Console log level of Stryker during a mutation run: info (default), or debug and trace, which log each test
+session so a long run shows where it is.
 .PARAMETER RunDirectory
 New output directory; defaults to artifacts/engine-qualification/<UTC stamp>.
 .PARAMETER ToolsDirectory
@@ -51,7 +54,7 @@ Repository root; defaults to the parent of this scripts directory.
 ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-coverage-hosts -Target 100
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[ValidateRange(1,64)][int]$Concurrency=2,[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
+param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$StrykerVerbosity='info',[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Measure-EngineQualification')){return}
 $ErrorActionPreference='Stop'
@@ -63,13 +66,13 @@ $Merge=@($Merge|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-
 $outcome=if($Merge.Count){
     # A merge measures nothing: an option of a measurement beside it would be silently ignored.
     $bound=$PSBoundParameters
-    $measuring=@('Measure','Mutate','Batch','BatchCount','Concurrency','ToolsDirectory','Offline','TimeoutSeconds'|Where-Object {$bound.ContainsKey($_)})
+    $measuring=@('Measure','Mutate','Batch','BatchCount','Concurrency','StrykerVerbosity','ToolsDirectory','Offline','TimeoutSeconds'|Where-Object {$bound.ContainsKey($_)})
     if($measuring.Count){throw ('EngineMergeConflictsWithMeasure: '+($measuring -join ', '))}
     Merge-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Path $Merge -RunDirectory $RunDirectory
 }else{
     $batching=@{}
     foreach($name in 'Batch','BatchCount'){if($PSBoundParameters.ContainsKey($name)){$batching[$name]=$PSBoundParameters[$name]}}
-    Invoke-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Measure $Measure -Mutate $Mutate @batching -Concurrency $Concurrency -RunDirectory $RunDirectory -ToolsDirectory $ToolsDirectory -Offline:$Offline -TimeoutSeconds $TimeoutSeconds
+    Invoke-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Measure $Measure -Mutate $Mutate @batching -Concurrency $Concurrency -StrykerVerbosity $StrykerVerbosity -RunDirectory $RunDirectory -ToolsDirectory $ToolsDirectory -Offline:$Offline -TimeoutSeconds $TimeoutSeconds
 }
 # The gate line follows the report in the summary, so a job that fails on the target shows why.
 $shortfall=@()

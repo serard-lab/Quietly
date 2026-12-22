@@ -19,6 +19,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.RunAllScriptMutations|Should -BeTrue
         $plan.ScriptMutationNoInputCache|Should -BeFalse
         $plan.RenewImageCaches|Should -BeFalse
+        $plan.RunEngineMutation|Should -BeFalse
         $plan.CompanionChecks.suite|Should -BeExactly @('Box2','Demo')
         $plan.CompanionChecks.campaign|Should -BeExactly @('mutation','profiling')
         $plan.FullSuites.Count|Should -Be 0
@@ -39,6 +40,18 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.Reasons.Count|Should -Be 1
         $plan.Reasons[0].Companion|Should -BeExactly 'Linux images'
         $plan.Reasons[0].Action|Should -BeExactly 'renew-images-caches'
+    }
+
+    It 'selects the engine mutation campaign without adding product or tooling qualification' {
+        $plan=[pscustomobject]@{RunProducts=$false;RunTooling=$false;FullSuites=@();Reasons=@()}
+        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('engine-mutation')
+        $plan.RunEngineMutation|Should -BeTrue
+        $plan.RunProducts|Should -BeFalse
+        $plan.RunTooling|Should -BeFalse
+        $plan.FullSuites.Count|Should -Be 0
+        $plan.Reasons.Count|Should -Be 1
+        $plan.Reasons[0].Companion|Should -BeExactly 'Core'
+        $plan.Reasons[0].Action|Should -BeExactly 'engine-mutation'
     }
 
     It 'reads the requested script test worker counts without adding any other work' {
@@ -159,10 +172,10 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
     It 'ignores every option written with another case' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact { throw 'CatalogueRead' }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@('Core');Reasons=@()}
-        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('MUTATION','Profiling-git','READYTORUN','Renew-Images-Caches','PREVIEW','Script-Mutation','Script-Mutation-No-Input-Cache','Script-tests-workers-2','Mutation-Serial')
+        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('MUTATION','Profiling-git','READYTORUN','Renew-Images-Caches','Engine-Mutation','PREVIEW','Script-Mutation','Script-Mutation-No-Input-Cache','Script-tests-workers-2','Mutation-Serial')
         $plan.RunTooling|Should -BeFalse
         @($plan.CompanionChecks).Count|Should -Be 0
-        foreach($flag in 'RunReadyToRun','RenewImageCaches','RunPreview','RunAllScriptMutations','ScriptMutationNoInputCache'){$plan.$flag|Should -BeFalse -Because $flag}
+        foreach($flag in 'RunReadyToRun','RenewImageCaches','RunEngineMutation','RunPreview','RunAllScriptMutations','ScriptMutationNoInputCache'){$plan.$flag|Should -BeFalse -Because $flag}
         @($plan.ScriptTestWorkers).Count|Should -Be 0
         $plan.MutationParallel|Should -BeTrue
     }

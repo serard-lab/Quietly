@@ -121,6 +121,7 @@ internal static class RecallCases
         await RecallDurableCases.RunAsync(test, settings);
         await RecallArchiveValidationCases.RunAsync(test, settings);
         await RecallStorageEdgeCases.RunAsync(test, settings);
+        await RecallCoreCases.RunAsync(test);
         await test("Recall reducer preserves explicit failure within attempt budget", async () =>
         {
             var collector = new RecallCollector(new("All", "Head"));

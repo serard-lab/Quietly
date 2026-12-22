@@ -90,13 +90,27 @@ internal static class UiRendererCases
             Rows("a narrow heading is clipped, not compacted", ["Project: A | Task: B"], [], 10, 1, 1, ["Project: …"]);
             Rows("a heading without a task is clipped", ["abcdefghijkl"], [], 5, 1, 1, ["abcd…"]);
             Rows("a wide enough heading compacts both parts", ["Project: QuietCli Core | Task: smoke-test-long"], [], 20, 1, 1, ["P:QC Core T:smoke-t…"]);
+            string[] headers = ["H0", "H1", "H2"];
+            LaneSnapshot[] Lanes(int count) => Enumerable.Range(0, count).Select(i => Lane("l" + i, "x")).ToArray();
+            Rows("the protected heading rows give way to one lane and the overflow row", headers, Lanes(3), 40, 4, 2, ["H0", "H1", "* [l0] x", "… 2 more lanes"]);
+            Rows("a protected heading never takes the last row", headers, Lanes(3), 40, 2, 2, ["H0", "* [l0] x"]);
+            Rows("a single lane leaves the rest of the rows to the heading", headers, Lanes(1), 40, 4, 1, ["H0", "H1", "H2", "* [l0] x"]);
+            Rows("an unprotected heading keeps the rows the lanes leave", headers, Lanes(5), 40, 4, 0, ["H0", "* [l0] x", "* [l1] x", "… 3 more lanes"]);
+            Rows("only the first heading line is compacted", ["H", "Project: Alpha | Task: Beta-long-name"], [], 20, 2, 2, ["H", "Project: Alpha | Ta…"]);
+            Rows("hidden lanes show one line each beside the overflow row", [], [Lane("a", "a1", "a2", "a3"), Lane("b", "b1"), Lane("c", "c1")], 30, 2, 0, ["* [a] a3", "… 2 more lanes"]);
+            Rows("a lane alone uses every row for its history", [], [Lane("a", "a1", "a2", "a3")], 30, 3, 0, ["* [a] a1", "* [a] a2", "* [a] a3"]);
+            Rows("a long lane key is clipped to a third of the width", [], [Lane("abcdefghij", "x")], 30, 1, 0, ["* [abcdef… x"]);
+            Rows("a heading of exactly the width is kept whole", ["Project: A | Task: B"], [], 20, 1, 1, ["Project: A | Task: B"]);
+            Rows("a heading that starts with the task compacts an empty project", [" | Task: something-long"], [], 12, 1, 1, ["P: T:som…"]);
+            Rows("the task gets the width the project leaves", ["Project: A | Task: abcdefghijkl"], [], 20, 1, 1, ["P:A T:abcdefg…"]);
+            Rows("terminal commands are removed and control characters become spaces", ["a\u001b[31mb\tc"], [], 10, 1, 1, ["ab c"]);
             return Task.CompletedTask;
         });
         await run("append-only output retains a late header and emits changed lane text without escape sequences", () =>
         {
             var lines = new List<string>();
             using var surface = new AppendOnlySurface(lines.Add);
-            surface.Draw("*", [], []);
+            surface.Draw("*", [], [new LaneSnapshot("empty", [])]);
             surface.Draw("*", ["project", "workspace"], [new LaneSnapshot("web", ["ready"])]);
             surface.Draw("*", ["project", "workspace"], [new LaneSnapshot("web", ["ready"])]);
             surface.Draw("*", ["replacement"], [new LaneSnapshot("web", ["done"])]);
@@ -252,6 +266,7 @@ internal static class UiRendererCases
                 try
                 {
                     surface.Draw("*", ["live heading"], [new LaneSnapshot("web", ["live lane"])]);
+                    Require(buffer.ToString().Contains("live heading"), "A draw was not refreshed before disposal: " + buffer);
                     string nested = "";
                     try { using var second = new SpectreLiveSurface(); }
                     catch (InvalidOperationException error) { nested = error.Message; }
@@ -262,6 +277,17 @@ internal static class UiRendererCases
                 string written = buffer.ToString();
                 Require(written.Contains("live heading") && written.Contains("[web] live lane"), "The live frame was not drawn: " + written);
                 Require(!written.Contains("after disposal"), "A draw after disposal reached the console");
+                buffer.GetStringBuilder().Clear();
+                new SpectreLiveSurface().Dispose();
+                string blank = System.Text.RegularExpressions.Regex.Replace(buffer.ToString(), @"\x1B\[[0-9;?]*[A-Za-z]", "");
+                Require(!blank.Any(char.IsLetterOrDigit), "A live surface without a draw wrote text: " + blank);
+                buffer.GetStringBuilder().Clear();
+                Spectre.Console.AnsiConsole.Console.Profile.Width = 20;
+                Spectre.Console.AnsiConsole.Console.Profile.Height = 5;
+                using (var small = new SpectreLiveSurface())
+                    small.Draw("*", ["abcdefghijklmnopqrstuvwxyz0123", "row2", "row3", "row4", "row5"], []);
+                Require(buffer.ToString().Contains("abcdefghijklmnopqr…") && buffer.ToString().Contains("row4") && !buffer.ToString().Contains("row5"),
+                    "The frame did not keep one column and one row of the viewport free: " + buffer);
                 buffer.GetStringBuilder().Clear();
                 using (var plain = new AppendOnlySurface()) plain.Draw("*", [], [new LaneSnapshot("", ["bare line"])]);
                 Require(buffer.ToString().Contains("bare line") && !buffer.ToString().Contains("[]"), "The default sink did not print the bare default lane: " + buffer);
@@ -311,9 +337,64 @@ internal static class UiRendererCases
         await run("a surface that fails to dispose is reported, never thrown", () =>
         {
             var failures = new List<string>();
-            var renderer = new QuietUiRenderer(1, new RecordingSurface { ThrowOnDispose = true }, (code, _, message) => failures.Add(code + ":" + message));
+            var renderer = new QuietUiRenderer(1, new RecordingSurface { ThrowOnDispose = true }, (code, phase, message) => failures.Add(code + ":" + phase + ":" + message));
             renderer.Dispose();
-            Require(failures.SequenceEqual(["UiRenderFailed:SyntheticDisposeFailure"]), "A dispose failure was not reported: " + string.Join(",", failures));
+            Require(failures.SequenceEqual(["UiRenderFailed:Ui:SyntheticDisposeFailure"]), "A dispose failure was not reported: " + string.Join(",", failures));
+            return Task.CompletedTask;
+        });
+
+        await run("a Watch renderer starts on its heading, forgets every lane between cycles and stops drawing after a failure", () =>
+        {
+            var first = new RecordingSurface();
+            new QuietUiRenderer(1, first, (_, _, _) => { }, ["Watch first"]).Dispose();
+            Require(first.DrawCalls.Count != 0 && first.DrawCalls.All(call => call.Header.SequenceEqual(["Watch first"]) && call.Lanes.Length == 0),
+                "The first Watch frame did not show the heading alone");
+
+            var cycles = new RecordingSurface();
+            using (var watch = new QuietUiRenderer(2, cycles, (_, _, _) => { }, ["Watch"]))
+            {
+                watch.Write("one", "k"); watch.NewLine("k");
+                watch.PublishWatchFrame("p1", () => throw new InvalidOperationException("Unexpected fallback"));
+                watch.Write("two", "k");
+                watch.PublishWatchFrame("p2", () => ["fallback"]);
+            }
+            var last = Last(cycles.DrawCalls);
+            Require(last.Header.SequenceEqual(["Watch", "p2"]) && last.Lanes.Single().Key == "k" && last.Lanes.Single().Lines.Single().EndsWith(" two", StringComparison.Ordinal),
+                "A lane key reused by the next cycle kept its old history: " + string.Join("|", last.Header) + " / " + string.Join("|", last.Lanes.SelectMany(lane => lane.Lines)));
+
+            var failures = new List<string>();
+            var failing = new RecordingSurface { ThrowOnDraw = true };
+            var renderer = new QuietUiRenderer(1, failing, (code, phase, message) => { lock (failures) failures.Add(code + ":" + phase + ":" + message); });
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(2);
+            while (Volatile.Read(ref failing.Attempts) == 0 && DateTimeOffset.UtcNow < deadline) Thread.Sleep(10);
+            Thread.Sleep(350);
+            renderer.Dispose();
+            Require(failing.Attempts == 1 && failures.SequenceEqual(["UiRenderFailed:Ui:SyntheticDrawFailure"]),
+                "A failed surface was drawn again: attempts=" + failing.Attempts + " failures=" + string.Join(",", failures));
+            return Task.CompletedTask;
+        });
+
+        await run("the renderer adds up its drawing time, advances the spinner once per interval and names only a foreign machine", () =>
+        {
+            var slow = new RecordingSurface { DelayMs = 30 };
+            var timed = new QuietUiRenderer(1, slow, (_, _, _) => { });
+            timed.Dispose();
+            Require(timed.RenderMs >= 25, "The drawing time was not added up: " + timed.RenderMs);
+
+            long interval = (long)Spectre.Console.Spinner.Known.Dots.Interval.TotalMilliseconds;
+            int frames = Spectre.Console.Spinner.Known.Dots.Frames.Count;
+            Require(QuietUiRenderer.FrameAt(0) == 0 && QuietUiRenderer.FrameAt(interval - 1) == 0 && QuietUiRenderer.FrameAt(interval) == 1
+                && QuietUiRenderer.FrameAt(interval * frames - 1) == frames - 1 && QuietUiRenderer.FrameAt(interval * frames) == 0,
+                "The spinner frame did not follow the interval: " + QuietUiRenderer.FrameAt(interval));
+
+            var (surface, renderer) = NewRenderer(1);
+            renderer.Write(new { Machine = "", Stream = "out", Text = "t" }, "k");
+            renderer.Write(new { Machine = "box", Stream = "out", Text = "t" }, "box");
+            renderer.Write(new { Machine = "other", Stream = "out", Text = "t" }, "j");
+            renderer.Dispose();
+            var lanes = Last(surface.DrawCalls).Lanes.ToDictionary(lane => lane.Key, lane => lane.Lines.Single());
+            Require(lanes["k"].EndsWith("[out] t", StringComparison.Ordinal) && lanes["box"].EndsWith("[out] t", StringComparison.Ordinal) && lanes["j"].EndsWith("[out][other] t", StringComparison.Ordinal),
+                "The machine prefix was wrong: " + string.Join("|", lanes.Values));
             return Task.CompletedTask;
         });
 
@@ -398,9 +479,15 @@ internal static class UiRendererCases
         public int DisposeCount;
         public bool ThrowOnDraw;
         public bool ThrowOnDispose;
+        /// <summary>Draw calls received, failed ones included.</summary>
+        public int Attempts;
+        /// <summary>Time each draw takes, in milliseconds.</summary>
+        public int DelayMs;
 
         public void Draw(string spinnerGlyph, IReadOnlyList<string> header, IReadOnlyList<LaneSnapshot> lanes)
         {
+            Interlocked.Increment(ref Attempts);
+            if (DelayMs > 0) Thread.Sleep(DelayMs);
             if (ThrowOnDraw) throw new InvalidOperationException("SyntheticDrawFailure");
             lock (sync) calls.Add((spinnerGlyph, header.ToArray(), lanes.ToArray()));
         }

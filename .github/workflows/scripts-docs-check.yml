@@ -6,6 +6,8 @@ name: QuietCli2 Scripts docs check
 # the registry checks the tracked docs and the diagrams job regenerates the workflow map in its checkout.
 on:
   pull_request:
+    # A draft runs nothing: marking it ready for review starts the check.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: &scripts_docs_paths
       - 'scripts/**'
       - 'src/*/test/**'
@@ -43,6 +45,7 @@ permissions:
 jobs:
   check:
     name: Check test classifications, script docs and automation contracts
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -66,6 +69,7 @@ jobs:
 
   diagrams:
     name: Generate GitHub workflow diagrams
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:

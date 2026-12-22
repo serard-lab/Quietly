@@ -25,6 +25,59 @@ internal static class RecallStorageEdgeCases
             Directory.Delete(directory, true);
         });
 
+        await test("the recall writer refuses an existing destination or invalid metadata before creating anything, and flushes its preamble before publishing", async () =>
+        {
+            string root = Root();
+            string existing = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(existing);
+            await Throws<IOException>("RecallDestinationExists", () => RecallJournalWriter.CreateAsync(existing, Path.GetFileName(existing), null, settings), "existing directory");
+            string file = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            File.WriteAllText(file, "x");
+            await Throws<IOException>("RecallDestinationExists", () => RecallJournalWriter.CreateAsync(file, Path.GetFileName(file), null, settings), "existing file");
+            string invalid = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            await Throws<InvalidDataException>("RecallManifestInvalid", () => RecallJournalWriter.CreateAsync(invalid, Path.GetFileName(invalid), null, settings, " "), "blank command");
+            Require(!Directory.Exists(invalid), "Invalid metadata created a directory");
+            string fresh = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            long seen = -1;
+            await using var writer = await RecallJournalWriter.CreateAsync(fresh, Path.GetFileName(fresh), null, settings, null, async (directory, metadata) =>
+            {
+                seen = OnDisk(directory);
+                await RecallStore.WriteManifestAsync(directory, metadata);
+            });
+            Require(seen == RecallJournalReader.PreambleLength, "The manifest was published before the preamble reached the file: " + seen);
+            Require(!writer.FailedSnapshot().Recovered, "A failed snapshot of a live writer claimed a recovery");
+        });
+
+        await test("the recall writer flushes each append, accepts a repeated sequence, splits a large event and checks its ends before writing", async () =>
+        {
+            string root = Root();
+            await using (var writer = await RecallStore.CreateAsync(root, null, settings))
+            {
+                await writer.AppendAsync("stdout", [1, 2, 3]);
+                Require(OnDisk(writer.DirectoryPath) == writer.FailedSnapshot().JournalMetadata!.JournalLength, "An append stayed in the file buffer");
+                // Several blocks of one native read share their sequence and stream.
+                await writer.AppendEventAsync(new RecallEvent(1, "stdout", 3, 3, [4]));
+                byte[] large = new byte[RecallJournalReader.MaximumBlock + 5];
+                for (int index = 0; index < large.Length; index++) large[index] = (byte)(index % 251);
+                await writer.AppendEventAsync(new RecallEvent(2, "stdout", 4, 4, large));
+                RecallCapture capture = await writer.CompleteAsync(true, Executed);
+                var events = capture.Events.ToList();
+                Require(events.Count == 4 && events[2].ByteCount == RecallJournalReader.MaximumBlock && events[2].Offset == 4 && events[2].ObservedOffset == 4, "The first frame of a large event: " + events.Count);
+                Require(events[3].ByteCount == 5 && events[3].Offset == 4 + RecallJournalReader.MaximumBlock && events[3].ObservedOffset == 4 + RecallJournalReader.MaximumBlock && events[3].Bytes.SequenceEqual(large.AsSpan(RecallJournalReader.MaximumBlock).ToArray()), "The second frame of a large event");
+            }
+            foreach (var (label, overflowing) in new[] { ("stream end", new RecallEvent(1, "stdout", long.MaxValue, 0, [1])), ("observed end", new RecallEvent(1, "stdout", 0, long.MaxValue, [1])) })
+            {
+                await using var writer = await RecallStore.CreateAsync(root, null, settings);
+                await Overflows(() => writer.AppendEventAsync(overflowing), label);
+                Require(writer.FailedSnapshot().EventCount == 0, label + ": an overflowing event was written");
+            }
+            await using (var writer = await RecallStore.CreateAsync(root, null, settings))
+            {
+                await writer.AppendEventAsync(new RecallEvent(long.MaxValue, "stdout", 0, 0, [1]));
+                await Overflows(() => writer.AppendAsync("stdout", [2]), "next sequence");
+            }
+        });
+
         await test("the recall writer skips empty blocks, refuses each order violation, then records nothing more and completes as failed", async () =>
         {
             string root = Root();
@@ -62,20 +115,28 @@ internal static class RecallStorageEdgeCases
             await Throws<InvalidOperationException>("RecallWriterNotRecording", () => writer.AppendAsync("stdout", [4]), "append");
             await Throws<InvalidOperationException>("RecallWriterFinished", () => writer.CheckpointAsync(), "checkpoint");
             await Throws<InvalidOperationException>("RecallWriterFinished", () => writer.CompleteAsync(true, Executed), "complete");
+            await Throws<InvalidOperationException>("RecallWriterFinished", () => writer.CompleteAsync(true, Executed, 0), "complete with a short count");
         });
 
         await test("the recall writer checkpoints after four MiB or two seconds", async () =>
         {
             string root = Root();
             await using var writer = await RecallStore.CreateAsync(root, null, settings);
+            var clock = new ManualClock();
+            writer.Clock = clock;
             await writer.AppendAsync("stdout", new byte[4 * 1024 * 1024]);
             var sized = await RecallStore.ReadManifestAsync(writer.DirectoryPath);
             Require(sized.DurableBytes == 4 * 1024 * 1024, "Four MiB were not made durable: " + sized.DurableBytes);
             await writer.AppendAsync("stdout", [1]);
             Require((await RecallStore.ReadManifestAsync(writer.DirectoryPath)).DurableBytes == 4 * 1024 * 1024, "One byte forced a checkpoint");
-            await Task.Delay(TimeSpan.FromSeconds(2.2));
+            clock.Milliseconds = 1999;
             await writer.AppendAsync("stdout", [2]);
-            Require((await RecallStore.ReadManifestAsync(writer.DirectoryPath)).DurableBytes == 4 * 1024 * 1024 + 2, "Two seconds did not force a checkpoint");
+            Require((await RecallStore.ReadManifestAsync(writer.DirectoryPath)).DurableBytes == 4 * 1024 * 1024, "Less than two seconds forced a checkpoint");
+            clock.Milliseconds = 2000;
+            await writer.AppendAsync("stdout", [2]);
+            Require((await RecallStore.ReadManifestAsync(writer.DirectoryPath)).DurableBytes == 4 * 1024 * 1024 + 3, "Two seconds did not force a checkpoint");
+            await writer.AppendAsync("stdout", [3]);
+            Require((await RecallStore.ReadManifestAsync(writer.DirectoryPath)).DurableBytes == 4 * 1024 * 1024 + 3, "A checkpoint did not restart its two-second clock");
         });
 
         await test("lazy recall views count, refuse negative indexes, enumerate untyped and check the journal counters", async () =>
@@ -137,6 +198,7 @@ internal static class RecallStorageEdgeCases
             Require((await RecallStore.ListAsync(root)).Single().State == "Recording", "A live recording was not listed as recording");
             await writer.DisposeAsync();
             Require((await RecallStore.ListAsync(root)).Single().State == "Interrupted", "An abandoned recording was not listed as interrupted");
+            await Throws<InvalidOperationException>("RecallWriterNotRecording", () => writer.AppendAsync("stdout", [2]), "append after disposal");
             File.Delete(Path.Combine(writer.DirectoryPath, "writer.lock"));
             RecallCapture reopened = await RecallStore.OpenDirectoryAsync(writer.DirectoryPath);
             Require(reopened.State == "Interrupted" && reopened.Recovered && reopened.RetainedBytes == 1, "A recording without its lock was not recovered: " + reopened.State);
@@ -161,6 +223,36 @@ internal static class RecallStorageEdgeCases
         root = Path.Combine(root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         return root;
+    }
+
+    /// <summary>A clock that moves only when a case sets it, counting milliseconds.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        /// <summary>Current reading.</summary>
+        public long Milliseconds;
+        /// <inheritdoc />
+        public override long GetTimestamp() => Milliseconds;
+        /// <inheritdoc />
+        public override long TimestampFrequency => 1000;
+    }
+
+    /// <summary>Length of a capture journal as other readers see it.</summary>
+    /// <param name="directory">Capture directory.</param>
+    private static long OnDisk(string directory)
+    {
+        using var journal = new FileStream(Path.Combine(directory, "events.bin"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return journal.Length;
+    }
+
+    /// <summary>Requires an operation to fail with an arithmetic overflow, whose message is localized.</summary>
+    /// <param name="operation">Operation expected to overflow.</param>
+    /// <param name="label">Case label.</param>
+    private static async Task Overflows(Func<Task> operation, string label)
+    {
+        try { await operation(); }
+        catch (OverflowException) { return; }
+        catch (Exception error) { throw new Exception($"{label}: {error.GetType().Name} {error.Message}"); }
+        throw new Exception(label + ": accepted");
     }
 
     /// <summary>Counts items through the non-generic enumerator.</summary>

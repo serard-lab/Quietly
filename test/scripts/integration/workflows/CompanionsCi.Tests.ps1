@@ -361,16 +361,16 @@ param([string]$Base,[string]$Revision,[string]$Event,[string[]]$Suite,[string]$O
         ($called.Bound -join ',')|Should -BeExactly 'Base,Draft,Event,OutputPath,PullRequestBody,Revision'
     }
 
-    It 'replans a pull request that leaves the draft state, and never reports the required check for a draft' {
+    It 'runs nothing for a draft, plans it when it leaves the draft state, and never reports the required check for a draft' {
         (@($companions['on']['pull_request']['types']) -join ',')|Should -BeExactly 'opened,synchronize,reopened,edited,ready_for_review'
         [string]$companions['jobs']['plan']['outputs']['draft']|Should -BeExactly '${{ steps.plan.outputs.draft }}'
         $status=$companions['jobs']['ci-status']
         $titleOnly="github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null"
-        [string]$status['name']|Should -BeExactly ('${{ ('+$titleOnly+') && ''QuietCli unchanged CI'' || needs.plan.outputs.draft == ''true'' && ''QuietCli draft CI'' || ''QuietCli required CI'' }}')
+        [string]$status['name']|Should -BeExactly ('${{ ('+$titleOnly+') && ''QuietCli unchanged CI'' || (github.event.pull_request.draft || needs.plan.outputs.draft == ''true'') && ''QuietCli draft CI'' || ''QuietCli required CI'' }}')
         @($status['needs'])|Should -Contain 'plan'
-        [string]$status['if']|Should -BeExactly ('${{ always() && !('+$titleOnly+') }}')
-        # No job may read the draft state on its own: the planner turns it into the run_* flags, the gate checks them.
-        foreach($name in @($companions['jobs'].Keys|Where-Object {$_ -cne 'ci-status'})){
+        [string]$status['if']|Should -BeExactly ('${{ always() && !('+$titleOnly+') && !github.event.pull_request.draft }}')
+        # Only the jobs that start on their own and the gate read the draft state; every other job stops on a skipped plan.
+        foreach($name in @($companions['jobs'].Keys|Where-Object {$_ -cnotin 'ci-status','plan','source-checks'})){
             ([string]$companions['jobs'][$name]['if'])|Should -Not -Match 'draft' -Because "$name follows the plan flags"
         }
     }
@@ -382,7 +382,7 @@ param([string]$Base,[string]$Revision,[string]$Event,[string[]]$Suite,[string]$O
         # A job without needs starts on its own, so it carries the condition; every other job stops on a skipped plan.
         $roots=@($companions['jobs'].Keys|Where-Object {!$companions['jobs'][$_].ContainsKey('needs')}|Sort-Object -CaseSensitive)
         $roots -join ','|Should -BeExactly 'plan,source-checks'
-        foreach($name in $roots){[string]$companions['jobs'][$name]['if']|Should -BeExactly ('${{ !('+$titleOnly+') }}')}
+        foreach($name in $roots){[string]$companions['jobs'][$name]['if']|Should -BeExactly ('${{ !('+$titleOnly+') && !github.event.pull_request.draft }}')}
         foreach($name in @($companions['jobs'].Keys|Where-Object {$_ -cnotin $roots -and $_ -cne 'ci-status'})){
             $job=$companions['jobs'][$name]
             @($job['needs'])|Should -Contain 'plan' -Because "$name stops when the plan is skipped"

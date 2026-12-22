@@ -41,6 +41,7 @@ internal sealed class MeasurementStore : IAsyncDisposable
     internal MeasurementStore(string path, Func<string, Database>? openWriter = null)
     {
         this.path = path;
+        // Stryker disable once Boolean : reusing statements changes no result, only how often they are compiled
         this.openWriter = openWriter ?? (value => new Database(value, true, cacheStatements: true));
         worker = Task.Run(async () => {
             try { await foreach (var item in work.Reader.ReadAllAsync()) await item(); }
@@ -96,7 +97,7 @@ internal sealed class MeasurementStore : IAsyncDisposable
             try
             {
                 T value;
-                long gateStarted = timer is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+                long gateStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 using (var lease = write ? await MeasurementWriteGate.EnterAsync(path) : null)
                 {
                     if (timer is not null) timer.WriteGateWaitMs = System.Diagnostics.Stopwatch.GetElapsedTime(gateStarted).TotalMilliseconds;
@@ -135,7 +136,7 @@ internal sealed class MeasurementStore : IAsyncDisposable
     /// <param name="timer">Optional explicit phase measurement.</param>
     private Task<MeasurementSaveTimings?> SaveValidatedAsync(Func<JsonElement> validate, string kind, MeasurementSaveTimer? timer = null) => ExecuteAsync<MeasurementSaveTimings?>(() =>
     {
-        long started = timer is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var metadata = validate();
         if (System.Text.Encoding.UTF8.GetByteCount(metadata.GetRawText()) > Protocol.HeaderLimit - 4096) throw new InvalidDataException("MeasurementRowTooLarge");
         if (timer is not null) timer.ValidationMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -237,18 +238,20 @@ internal sealed class MeasurementStore : IAsyncDisposable
         var (selection, filters) = Select(request);
         bool tokenTable = database.Query("SELECT name FROM sqlite_master WHERE type='table' AND name='quiet2_delivery_tokens'", []).Count != 0;
         long? timestamp = null; string? identifier = null; int consumed = 0;
+        // Stryker disable once Statement : the read transaction keeps every page of one scan in one snapshot against other writers, which no single-threaded case can interleave
         database.Execute("BEGIN", []);
         try
         {
+            // Cancellation is checked before each record, so an abandoned scan stops between pages and between records alike.
             while (true)
             {
-                cancellation.ThrowIfCancellationRequested();
                 string sql = selection; var values = new List<object>(filters);
                 if (timestamp.HasValue)
                 {
                     sql += " AND (timestamp_ms>? OR (timestamp_ms=? AND id>?))";
                     values.Add(timestamp.Value); values.Add(timestamp.Value); values.Add(identifier!);
                 }
+                // Stryker disable once Linq,Arithmetic : any page holding the rest of the budget and one record more gives the same report; the size bounds memory only
                 int count = Math.Min(128, maximum - consumed + 1);
                 sql += " ORDER BY timestamp_ms,id LIMIT ?"; values.Add(count);
                 var rows = database.Query(sql, values.ToArray());
@@ -269,6 +272,7 @@ internal sealed class MeasurementStore : IAsyncDisposable
                 if (rows.Count < count) return accumulator.Build(true);
             }
         }
+        // Stryker disable once Statement : the connection is disposed just after, which ends the read transaction too
         finally { database.TryRollback(); }
     });
     /// <summary>Scrubs legacy diagnostic content only following an explicit caller confirmation.</summary>

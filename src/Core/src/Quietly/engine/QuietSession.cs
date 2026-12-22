@@ -6,6 +6,7 @@ public static class QuietSession
     /// <summary>Guards snapshot replacement so a reader never observes a half-published value.</summary>
     private static readonly object gate = new();
 
+    // Stryker disable once String : the module initializes the session on import, before any reader, so this default is never read
     /// <summary>Module root directory that holds <c>resources</c>, <c>lib</c> and the manifest.</summary>
     public static string Root { get; private set; } = "";
 
@@ -24,10 +25,14 @@ public static class QuietSession
     /// <summary>Database path of the engine currently running, or null while no engine is started.</summary>
     public static string? ActiveDatabase => Engine?.Database;
 
+    /// <summary>Starts a fresh session for the public package.</summary>
+    /// <param name="root">Module root directory.</param>
+    public static void Initialize(string root) => Initialize(root, "QuietCli");
+
     /// <summary>Starts a fresh session for the module being imported.</summary>
     /// <param name="root">Module root directory.</param>
     /// <param name="moduleName">Public package name or explicit source module identity.</param>
-    public static void Initialize(string root, string moduleName = "QuietCli")
+    public static void Initialize(string root, string moduleName)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(moduleName, @"\A[A-Za-z][A-Za-z0-9_.-]{0,127}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
             throw new ArgumentException("QuietModuleNameInvalid", nameof(moduleName));

@@ -12,7 +12,8 @@ internal static class MeasurementProjection
     /// <param name="payload">Stored event JSON.</param>
     internal static JsonElement Read(string payload)
     {
-        var node = JsonNode.Parse(payload, documentOptions: new JsonDocumentOptions { MaxDepth = 64 });
+        // The default document options already stop at a depth of 64.
+        var node = JsonNode.Parse(payload);
         return JsonSerializer.SerializeToElement(Project(node, typeof(MeasurementRecord)));
     }
 
@@ -46,8 +47,8 @@ internal static class MeasurementProjection
     /// <param name="type">Declared safe metadata type.</param>
     private static JsonNode? Project(JsonNode? node, Type type)
     {
+        // A nullable value type is a value type too, so it needs no unwrapping before the checks below.
         if (node == null) return null;
-        type = Nullable.GetUnderlyingType(type) ?? type;
         if (type.IsArray) {
             var result = new JsonArray();
             IEnumerable<JsonNode?> items = node is JsonArray array ? array : new[] { node };

@@ -59,7 +59,7 @@ public sealed class LocalMetadataRequest
                 ClosedRecord.Check(fields, Action == "gain-next" ? ["ReportId", "After"] : ["ReportId"]);
                 ReportId = (string)fields["ReportId"]!;
                 if (string.IsNullOrEmpty(ReportId) || ReportId.Length > 128) throw new InvalidDataException("InvalidReportIdentity");
-                After = fields.Contains("After") ? Convert.ToInt32(fields["After"], CultureInfo.InvariantCulture) : 0; break;
+                After = Convert.ToInt32(fields["After"], CultureInfo.InvariantCulture); break;
             case "scrub": ClosedRecord.Check(fields, ["Confirmed"]); Confirmed = fields["Confirmed"] is true; break;
             // hello, shutdown and unknown actions carry no field; the session refuses an unknown action by name.
             default: ClosedRecord.Check(fields, []); break;
@@ -128,12 +128,12 @@ internal static class ClosedRecord
         }
         var map = value as IDictionary ?? adapt(value);
         var plan = plans.GetOrAdd(type, expected => {
-            var constructor = expected.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).OrderByDescending(item => item.GetParameters().Length).First();
+            var constructor = expected.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).MaxBy(item => item.GetParameters().Length)!;
             var parameters = constructor.GetParameters();
             return (constructor, parameters, new HashSet<string>(parameters.Select(item => item.Name!), StringComparer.Ordinal));
         });
         foreach (var key in map.Keys) if (key is not string name || !plan.Fields.Contains(name)) throw new InvalidDataException("MeasurementSchemaRejected");
-        var arguments = plan.Parameters.Select(item => map.Contains(item.Name!) ? Read(item.ParameterType, map[item.Name!], adapt) : item.HasDefaultValue ? item.DefaultValue : item.ParameterType.IsValueType ? Activator.CreateInstance(item.ParameterType) : null).ToArray();
+        var arguments = plan.Parameters.Select(item => map.Contains(item.Name!) ? Read(item.ParameterType, map[item.Name!], adapt) : item.HasDefaultValue ? item.DefaultValue : null).ToArray();
         return plan.Constructor.Invoke(arguments);
     }
 }

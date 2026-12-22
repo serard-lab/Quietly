@@ -24,6 +24,7 @@ internal static class ProtocolSpecification
         var root = document.RootElement;
         Version = root.GetProperty("Version").GetInt32(); HeaderLimit = root.GetProperty("HeaderLimit").GetInt32(); BlockSize = root.GetProperty("BlockSize").GetInt32(); QueueBlocks = root.GetProperty("QueueBlocks").GetInt32();
         ReadFrameTimeoutSeconds = root.GetProperty("ReadFrameTimeoutSeconds").GetDouble(); WriteFrameTimeoutSeconds = root.GetProperty("WriteFrameTimeoutSeconds").GetDouble();
+        // Stryker disable once Statement : the shipped manifest is within every ceiling, so only a tampered one is refused here; Check itself is tested directly
         Check(Version, HeaderLimit, BlockSize, QueueBlocks, ReadFrameTimeoutSeconds, WriteFrameTimeoutSeconds);
     }
 

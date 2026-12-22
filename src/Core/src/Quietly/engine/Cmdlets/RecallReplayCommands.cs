@@ -42,7 +42,8 @@ internal sealed class RecallReplayOptions
     /// <exception cref="InvalidOperationException">A stable code when a value has the wrong type or range.</exception>
     public static RecallReplayOptions Parse(Hashtable values)
     {
-        object? Raw(string name) => values.ContainsKey(name) ? QuietRuntime.Unwrap(values[name]) : null;
+        // A missing key reads as null.
+        object? Raw(string name) => QuietRuntime.Unwrap(values[name]);
         ScriptBlock? Block(string name) => Raw(name) switch { null => null, ScriptBlock block => block, _ => throw new InvalidOperationException("CallbackMustBeScriptBlock") };
         string? Mode(string name)
         {
@@ -61,7 +62,7 @@ internal sealed class RecallReplayOptions
         return new RecallReplayOptions
         {
             Output = Block("Output"), StdOut = Block("StdOut"), StdErr = Block("StdErr"), Complete = Block("Complete"), Projection = Block("Projection"),
-            Data = values.ContainsKey("Data") ? values["Data"] : null,
+            Data = values["Data"],
             State = Raw("State") switch { null => new Hashtable(StringComparer.OrdinalIgnoreCase), Hashtable table => table, _ => throw new InvalidOperationException("RecallStateMustBeHashtable") },
             StdoutMode = Mode("StdoutMode"), StderrMode = Mode("StderrMode"),
             RecordDelimiterBound = values.ContainsKey("RecordDelimiter"),
@@ -109,7 +110,8 @@ internal static class RecallReplayer
                 count++;
             }
             runtime.CurrentRecallEvent = null;
-            if (cursor == capture.ReceivedBytes) runtime.CompleteStreams(); else DisposeStreams(runtime);
+            // A trailing gap leaves the last fragments unterminated: they are dropped with the runtime, never flushed as records.
+            if (cursor == capture.ReceivedBytes) runtime.CompleteStreams();
             runtime.CompleteAnalysis();
         }
         catch (Exception error) when (error is not PipelineStoppedException)
@@ -119,11 +121,7 @@ internal static class RecallReplayer
             runtime.Errors.Add(new Hashtable(StringComparer.OrdinalIgnoreCase) { ["Code"] = "RecallReadFailed", ["Phase"] = "Recall", ["Message"] = error.Message });
             if (!runtime.CompleteInvoked) runtime.CompleteAnalysis();
         }
-        finally
-        {
-            foreach (TextStreamState processor in runtime.TextStreams.Values) processor.Dispose();
-            QuietCallState.RecallDepth--;
-        }
+        finally { QuietCallState.RecallDepth--; }
         bool analysisComplete = runtime.AnalysisComplete && capture.CaptureComplete && capture.SourceComplete && readComplete;
         object? original = native is not null && PSObject.AsPSObject(native).Properties["Execution"] is { } property ? property.Value : capture.SourceStatus;
         object? execution = CallerMetadata.Freeze(new Hashtable { ["State"] = "Finalized", ["Kind"] = "Recall", ["ElapsedMs"] = watch.Elapsed.TotalMilliseconds, ["Native"] = null, ["Original"] = original }, MetadataAdapter.Instance);
@@ -156,12 +154,8 @@ internal static class RecallReplayer
         return request;
     }
 
-    /// <summary>Drops every partial decoder so framing restarts after a gap or an incomplete read.</summary>
-    private static void DisposeStreams(QuietRuntime runtime)
-    {
-        foreach (TextStreamState processor in runtime.TextStreams.Values) processor.Dispose();
-        runtime.TextStreams.Clear();
-    }
+    /// <summary>Drops every partial decoder so framing restarts after a gap; a dropped decoder holds no resource.</summary>
+    private static void DisposeStreams(QuietRuntime runtime) => runtime.TextStreams.Clear();
 
     private static PSObject Envelope(QuietRuntime runtime, Hashtable request, RecallCapture capture, object? execution, object? completeness, long count, long consumed, object? allocation)
     {
@@ -202,7 +196,7 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
     public object? InputObject { get; set; }
     /// <summary>Opens a durable identity instead of an in-memory object.</summary>
     [Parameter(Mandatory = true, ParameterSetName = "Id")]
-    public string RecallId { get; set; } = "";
+    public string RecallId { get; set; } = null!;
     /// <summary>Explicit durable store root.</summary>
     [Parameter(ParameterSetName = "Id")]
     public string? RecallRoot { get; set; }
@@ -247,7 +241,8 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
                 RecordDelimiter = RecordDelimiter, MaxRecordBytes = MyInvocation.BoundParameters.ContainsKey(nameof(MaxRecordBytes)) ? MaxRecordBytes : null,
                 AllowPartial = AllowPartial,
             };
-            WriteObject(RecallReplayer.Replay(this, capture, byId ? null : InputObject, options));
+            // InputObject is null in the Id parameter set, where the capture's own source status is the original.
+            WriteObject(RecallReplayer.Replay(this, capture, InputObject, options));
         }
         catch (Exception error) when (error is not PipelineStoppedException) { FailWith(error); }
     }

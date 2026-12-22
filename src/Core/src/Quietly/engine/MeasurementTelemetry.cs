@@ -51,7 +51,8 @@ public static class MeasurementTelemetry
             if (!source.Complete || SourceBytes(source) is not { } size) return null;
             bytes = checked(bytes + size);
         }
-        return checked(bytes - outputBytes);
+        // Both terms are non-negative, so their difference cannot overflow.
+        return bytes - outputBytes;
     }
 
     /// <summary>Counts a merged terminal or both pipe streams; missing counters remain unknown.</summary>

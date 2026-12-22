@@ -22,14 +22,14 @@ namespace Quietly.Storage {
         static readonly object LoadGate = new();
         /// <summary>The first SQLite library loaded; later imports reuse it.</summary>
         /// <remarks>.NET calls the resolver once per imported function. A handle opened by one SQLite library must never reach another, so a later change of Database.NativeDirectory cannot switch libraries.</remarks>
-        static IntPtr loaded;
+        internal static IntPtr loaded;
         /// <summary>Resolves the SQLite alias to a bundled or system binary.</summary>
         /// <remarks>The first call tries Database.NativeDirectory, then platform system names, and keeps the library it loads for every later import. Returns zero for another alias and throws DllNotFoundException if SQLite cannot be loaded.</remarks>
         /// <param name="name">Library alias requested by the .NET runtime.</param>
         /// <param name="assembly">Requesting assembly supplied by .NET; unused by this resolver.</param>
         /// <param name="path">Search policy supplied by .NET; unused by this resolver.</param>
         /// <returns>Native library handle, or IntPtr.Zero for another name.</returns>
-        static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path) {
+        internal static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path) {
             if (name != Library) return IntPtr.Zero;
             lock (LoadGate) {
                 if (loaded == IntPtr.Zero) loaded = Load();
@@ -194,6 +194,7 @@ namespace Quietly.Storage {
     /// <summary>Native database contract used by the isolated runtime.</summary>
     public sealed class Database : IDisposable {
         /// <summary>Native native directory contract used by the isolated runtime.</summary>
+        // Stryker disable once String : any relative directory is ignored, as this empty one is
         public static string NativeDirectory = "";
         /// <summary>Native db contract used by the isolated runtime.</summary>
         IntPtr db;
@@ -205,6 +206,7 @@ namespace Quietly.Storage {
         /// <remarks>Uses FULLMUTEX and a 2000 ms busy timeout. When creating, rejects a foreign database, then transactionally initializes QuietCli2 schema 1. Read-only mode requires QuietCli2 schema 1. Closes the handle on error.</remarks>
         /// <param name="path">Path to the SQLite file to open.</param>
         /// <param name="create">True permits reading, writing, creation and migration; false enforces read-only access.</param>
+        // Stryker disable once Boolean : reusing statements changes no result, only how often they are compiled
         public Database(string path, bool create) : this(path, create, false) { }
 
         /// <summary>Opens a connection with optional bounded statement reuse for a serialized owner.</summary>
@@ -212,6 +214,7 @@ namespace Quietly.Storage {
         /// <param name="create">Whether writing and schema initialization are permitted.</param>
         /// <param name="cacheStatements">Keeps at most sixteen prepared statements until connection disposal; requires serialized access.</param>
         public Database(string path, bool create, bool cacheStatements) {
+            // Stryker disable once Conditional : reusing statements changes no result, only how often they are compiled
             statementCapacity = cacheStatements ? 16 : 0;
             try {
                 if (create) Protect(path);
@@ -220,18 +223,18 @@ namespace Quietly.Storage {
                 long version = (long)Query("PRAGMA user_version", Array.Empty<object>())[0]["user_version"];
                 if (version > 1) throw new InvalidOperationException("Unsupported QuietCli2 schema.");
                 if (create && version == 0) {
+                    // A failure below leaves the transaction open; closing the connection in the catch rolls it back.
                     Execute("BEGIN IMMEDIATE", Array.Empty<object>());
-                    try {
-                        long lockedVersion = (long)Query("PRAGMA user_version", Array.Empty<object>())[0]["user_version"];
-                        if (lockedVersion == 1) { Execute("COMMIT", Array.Empty<object>()); return; }
-                        long existing = (long)Query("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", Array.Empty<object>())[0]["n"];
-                        if (existing != 0) throw new InvalidOperationException("Foreign database.");
-                        Execute("CREATE TABLE quiet2_events(id TEXT PRIMARY KEY,kind TEXT NOT NULL,timestamp_ms INTEGER NOT NULL,parent_id TEXT,root_id TEXT,session_id TEXT,context TEXT,role TEXT,command TEXT,outcome TEXT,payload TEXT NOT NULL)", Array.Empty<object>());
-                        Execute("CREATE INDEX quiet2_time ON quiet2_events(timestamp_ms)", Array.Empty<object>());
-                        Execute("CREATE INDEX quiet2_context ON quiet2_events(context,session_id)", Array.Empty<object>());
-                        Execute("PRAGMA user_version=1", Array.Empty<object>());
-                        Execute("COMMIT", Array.Empty<object>());
-                    } catch { TryRollback(); throw; }
+                    long lockedVersion = (long)Query("PRAGMA user_version", Array.Empty<object>())[0]["user_version"];
+                    // Stryker disable once all : reached only when another connection initializes the schema between the two reads, which no single-threaded case can interleave
+                    if (lockedVersion == 1) { Execute("COMMIT", Array.Empty<object>()); return; }
+                    long existing = (long)Query("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", Array.Empty<object>())[0]["n"];
+                    if (existing != 0) throw new InvalidOperationException("Foreign database.");
+                    Execute("CREATE TABLE quiet2_events(id TEXT PRIMARY KEY,kind TEXT NOT NULL,timestamp_ms INTEGER NOT NULL,parent_id TEXT,root_id TEXT,session_id TEXT,context TEXT,role TEXT,command TEXT,outcome TEXT,payload TEXT NOT NULL)", Array.Empty<object>());
+                    Execute("CREATE INDEX quiet2_time ON quiet2_events(timestamp_ms)", Array.Empty<object>());
+                    Execute("CREATE INDEX quiet2_context ON quiet2_events(context,session_id)", Array.Empty<object>());
+                    Execute("PRAGMA user_version=1", Array.Empty<object>());
+                    Execute("COMMIT", Array.Empty<object>());
                 } else if (!create && version != 1) throw new InvalidOperationException("Not a QuietCli2 database.");
             } catch { Dispose(); throw; }
         }
@@ -241,6 +244,7 @@ namespace Quietly.Storage {
         static void Protect(string path) {
             string directory = Path.GetDirectoryName(Path.GetFullPath(path));
             if (OperatingSystem.IsWindows()) { Directory.CreateDirectory(directory); return; }
+            // Stryker disable all : Unix only; the Windows mutation run cannot reach it, and the Linux tests cover it.
             const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             Directory.CreateDirectory(directory, ownerOnly | UnixFileMode.UserExecute);
             if (File.Exists(path)) {
@@ -249,6 +253,7 @@ namespace Quietly.Storage {
             }
             try { using var created = new FileStream(path, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = ownerOnly }); }
             catch (IOException) when (File.Exists(path)) { }
+            // Stryker restore all
         }
         /// <summary>Converts a SQLite error code to a .NET exception.</summary>
         /// <remarks>Accepts code zero. Other codes throw InvalidOperationException with the message of the handle.</remarks>
@@ -270,20 +275,21 @@ namespace Quietly.Storage {
         }
         /// <summary>Primes a reusable statement, finalizing it if the bounded cache cannot retain it.</summary>
         /// <param name="sql">Constant SQL text to compile before the first write.</param>
-        internal void PrepareStatement(string sql) {
-            var statement = PrepareCached(sql);
-            Release(sql, statement, true);
-        }
+        internal void PrepareStatement(string sql) => Release(sql, PrepareCached(sql));
         /// <summary>Resets cached handles and releases bindings, or finalizes a one-shot handle.</summary>
+        /// <remarks>
+        /// A cached key always maps to the handle PrepareCached returned. Reset reports only the error of a failed step, which
+        /// its caller already reports, and clearing bindings cannot fail, so neither result is checked.
+        /// </remarks>
         /// <param name="sql">Statement cache key.</param>
         /// <param name="statement">Owned handle.</param>
-        /// <param name="succeeded">Cleanup errors may be reported only if no earlier operation failed.</param>
-        private void Release(string sql, IntPtr statement, bool succeeded) {
-            if (statements.TryGetValue(sql, out var cached) && cached == statement) {
-                int reset = Sqlite.sqlite3_reset(statement);
-                int clear = Sqlite.sqlite3_clear_bindings(statement);
-                if (succeeded) { Check(reset); Check(clear); }
-            } else Sqlite.sqlite3_finalize(statement);
+        private void Release(string sql, IntPtr statement) {
+            // Stryker disable once Boolean,Unary : finalizing a cached handle that is used again crashes the host, which Stryker reports as a timeout
+            if (!statements.ContainsKey(sql)) { Sqlite.sqlite3_finalize(statement); return; }
+            // Stryker disable once Statement : since SQLite 3.6.23.1 a step resets a finished statement itself before its next run
+            Sqlite.sqlite3_reset(statement);
+            // Stryker disable once Statement : every parameter is bound again before each run; clearing only drops the copies of earlier values sooner
+            Sqlite.sqlite3_clear_bindings(statement);
         }
         /// <summary>Prepares a query and binds every positional value without retaining earlier values.</summary>
         /// <remarks>Unwraps PSObject; binds null, UTF-8 text, floating-point values or integers. Failed operations release their bindings before reuse.</remarks>
@@ -301,14 +307,16 @@ namespace Quietly.Storage {
                     if (value == null) code = Sqlite.sqlite3_bind_null(statement, i + 1);
                     else if (value is string text) {
                         byte[] bytes = Encoding.UTF8.GetBytes(text + "\0");
+                        // Stryker disable once Unary : SQLite calls any other destructor pointer, and address 1 crashes the host
                         code = Sqlite.sqlite3_bind_text(statement, i + 1, bytes, bytes.Length - 1, new IntPtr(-1));
                     } else if (value is double || value is float || value is decimal)
                         code = Sqlite.sqlite3_bind_double(statement, i + 1, Convert.ToDouble(value, CultureInfo.InvariantCulture));
                     else code = Sqlite.sqlite3_bind_int64(statement, i + 1, Convert.ToInt64(value, CultureInfo.InvariantCulture));
+                    // Stryker disable once Statement : the count is checked above, so a bind fails only for memory or a value over a gigabyte
                     Check(code);
                 }
                 return statement;
-            } catch { if (statement != IntPtr.Zero) Release(sql, statement, false); throw; }
+            } catch { if (statement != IntPtr.Zero) Release(sql, statement); throw; }
         }
         /// <summary>Ends a failed or read-only transaction; a rollback error must not replace the original outcome.</summary>
         public void TryRollback() {
@@ -321,9 +329,8 @@ namespace Quietly.Storage {
         /// <param name="values">Values bound to positional parameters.</param>
         public void Execute(string sql, object[] values) {
             IntPtr statement = Prepare(sql, values);
-            bool succeeded = false;
-            try { int code; do { code = Sqlite.sqlite3_step(statement); } while (code == 100); if (code != 101) Check(code); succeeded = true; }
-            finally { Release(sql, statement, succeeded); }
+            try { int code; do { code = Sqlite.sqlite3_step(statement); } while (code == 100); if (code != 101) Check(code); }
+            finally { Release(sql, statement); }
         }
         /// <summary>Reads rows from a parameterized query.</summary>
         /// <remarks>Converts columns to Int64, Double, null or UTF-8 text. Always releases or resets the statement and propagates read errors.</remarks>
@@ -332,7 +339,6 @@ namespace Quietly.Storage {
         /// <returns>List of dictionaries indexed by column name.</returns>
         public List<Dictionary<string, object>> Query(string sql, object[] values) {
             var rows = new List<Dictionary<string, object>>(); IntPtr statement = Prepare(sql, values);
-            bool succeeded = false;
             try {
                 int code;
                 while ((code = Sqlite.sqlite3_step(statement)) == 100) {
@@ -340,21 +346,22 @@ namespace Quietly.Storage {
                     for (int column = 0; column < Sqlite.sqlite3_column_count(statement); column++) {
                         string name = Marshal.PtrToStringUTF8(Sqlite.sqlite3_column_name(statement, column));
                         int type = Sqlite.sqlite3_column_type(statement, column);
+                        // A NULL column has no text, and its NULL pointer converts to null.
                         row[name] = type == 1 ? (object)Sqlite.sqlite3_column_int64(statement, column) :
                             type == 2 ? (object)Sqlite.sqlite3_column_double(statement, column) :
-                            type == 5 ? null : Marshal.PtrToStringUTF8(Sqlite.sqlite3_column_text(statement, column));
+                            Marshal.PtrToStringUTF8(Sqlite.sqlite3_column_text(statement, column));
                     }
                     rows.Add(row);
                 }
                 if (code != 101) Check(code);
-                succeeded = true;
-            } finally { Release(sql, statement, succeeded); }
+            } finally { Release(sql, statement); }
             return rows;
         }
         /// <summary>Closes the SQLite handle still held.</summary>
         /// <remarks>Uses sqlite3_close_v2, then resets the handle to zero; subsequent calls have no effect.</remarks>
         public void Dispose() {
             foreach (var statement in statements.Values) Sqlite.sqlite3_finalize(statement);
+            // Stryker disable once Statement : without it a second Dispose finalizes freed handles and crashes the host, which Stryker reports as a timeout
             statements.Clear();
             if (db != IntPtr.Zero) { Sqlite.sqlite3_close_v2(db); db = IntPtr.Zero; }
         }

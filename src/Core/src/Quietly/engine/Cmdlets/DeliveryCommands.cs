@@ -92,18 +92,13 @@ internal static class DeliveryTokenizers
                 Assembly assembly = Assembly.LoadFrom(Path.Combine(QuietSession.Root, "resources", "tokenizers", name + ".dll"));
                 if (name == "Microsoft.ML.Tokenizers") tokenizers = assembly;
             }
-            Type tiktoken = tokenizers!.GetType("Microsoft.ML.Tokenizers.TiktokenTokenizer", true)!;
-            MethodInfo create = tiktoken.GetMethods(BindingFlags.Public | BindingFlags.Static).First(m => m.Name == "CreateForEncoding" && m.GetParameters().Length == 3 && m.GetParameters()[0].ParameterType == typeof(string));
+            // The pinned library declares CreateForEncoding(string, IReadOnlyDictionary<string, int>, Normalizer) and CountTokens(string, bool, bool).
+            Type tiktoken = tokenizers!.GetType("Microsoft.ML.Tokenizers.TiktokenTokenizer")!;
+            Type normalizer = tokenizers.GetType("Microsoft.ML.Tokenizers.Normalizer")!;
+            MethodInfo create = tiktoken.GetMethod("CreateForEncoding", BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(IReadOnlyDictionary<string, int>), normalizer])!;
             object tokenizer = create.Invoke(null, [encoding, null, null])!;
-            MethodInfo count = tiktoken.GetMethods(BindingFlags.Public | BindingFlags.Instance).First(m => m.Name == "CountTokens" && m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(string));
-            int extra = count.GetParameters().Length - 1;
-            Func<string, int> counter = text =>
-            {
-                var arguments = new object?[extra + 1];
-                arguments[0] = text;
-                for (int index = 1; index <= extra; index++) arguments[index] = true;
-                return (int)count.Invoke(tokenizer, arguments)!;
-            };
+            MethodInfo count = tiktoken.GetMethod("CountTokens", BindingFlags.Public | BindingFlags.Instance, [typeof(string), typeof(bool), typeof(bool)])!;
+            Func<string, int> counter = text => (int)count.Invoke(tokenizer, [text, true, true])!;
             return Cache[encoding] = (counter, "Microsoft.ML.Tokenizers/" + Convert.ToString(tokenizers.GetName().Version, CultureInfo.InvariantCulture));
         }
     }
@@ -137,7 +132,7 @@ internal static class ResultMetadata
             ["CompleteAllocation"] = Members.Get(Members.Get(result, "Measurement"), "CompleteAllocation"),
         };
         object? handler = Members.Get(internals, "Handler");
-        if (handler is not null && LanguagePrimitives.IsTrue(handler))
+        if (LanguagePrimitives.IsTrue(handler))
         {
             fields["HandlerId"] = Members.Get(handler, "Id");
             fields["ModuleVersion"] = Members.Get(handler, "ModuleVersion");
@@ -202,9 +197,11 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
             object? error = Members.Get(result, "Error");
             if (error is not null && LanguagePrimitives.IsTrue(error))
             {
-                object? first = error is IEnumerable sequence and not string ? sequence.Cast<object?>().FirstOrDefault() : error;
+                object? first = error;
+                if (error is IEnumerable sequence and not string)
+                    foreach (object? item in sequence) { first = item; break; }
                 string code = InvariantText.Of(Members.Get(first, "Code"));
-                if (code.Length > 64) code = code.Substring(0, 64);
+                code = code[..Math.Min(code.Length, 64)];
                 reduced["Error"] = new OrderedDictionary { ["Code"] = code };
             }
             truncated = true;
@@ -221,7 +218,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
         if (!measureDelivery) return text;
         double serializationMs = watch.Elapsed.TotalMilliseconds;
         string format = yaml ? "yaml" : "json";
-        string fingerprint = format + ":" + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(text)));
+        string fingerprint = format + Convert.ToHexString(SHA256.HashData(Utf8.GetBytes(text)));
         if (!internals.Contains("DeliveryReceipts")) internals["DeliveryReceipts"] = new Hashtable(StringComparer.OrdinalIgnoreCase);
         var receipts = (Hashtable)internals["DeliveryReceipts"]!;
         bool already = receipts.ContainsKey(fingerprint);
@@ -232,7 +229,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
             receipt = new Hashtable(StringComparer.OrdinalIgnoreCase)
             {
                 ["DeliveryId"] = Guid.NewGuid().ToString("N"), ["Tokens"] = new Hashtable(StringComparer.OrdinalIgnoreCase),
-                ["Persisted"] = new Hashtable(StringComparer.OrdinalIgnoreCase), ["Metadata"] = null,
+                ["Persisted"] = new Hashtable(StringComparer.OrdinalIgnoreCase),
             };
         }
         else receipt = (Hashtable)receipts[fingerprint]!;
@@ -240,18 +237,18 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
         var tokensByKey = (Hashtable)receipt["Tokens"]!;
         long? tokens = null;
         string? tokenVersion = null;
-        string measurementKey = "off";
+        // One library version serves the whole process, so the encoding names a token measurement.
+        string measurementKey = tokenizer;
         if (tokenizer != "off")
         {
             var (count, version) = DeliveryTokenizers.Get(tokenizer);
             tokenVersion = version;
-            measurementKey = tokenizer + ":" + version;
             if (!tokensByKey.ContainsKey(measurementKey))
                 tokensByKey[measurementKey] = new Hashtable(StringComparer.OrdinalIgnoreCase) { ["TokenProfile"] = tokenizer, ["TokenVersion"] = version, ["OutputTokens"] = (long)count(text) };
             tokens = (long)((Hashtable)tokensByKey[measurementKey]!)["OutputTokens"]!;
         }
         receipts[fingerprint] = receipt;
-        bool offline = internals.Contains("Offline") && LanguagePrimitives.IsTrue(internals["Offline"]);
+        bool offline = LanguagePrimitives.IsTrue(internals["Offline"]);
         if (receipt["Metadata"] is null && !offline)
         {
             IDictionary metadata = ResultMetadata.Get(result);
@@ -280,7 +277,9 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
         Members.SetNote(measurement, "ReductionBytes", MeasurementTelemetry.Reduction(sources is IDictionary sourceMap ? sourceMap.Values : (IEnumerable)(sources ?? Array.Empty<object>()), completeness!, size, MetadataAdapter.Instance));
         if (Convert.ToBoolean(values["telemetry.enabled"], CultureInfo.InvariantCulture) && !offline)
         {
-            string storeKey = Convert.ToString(values["telemetry.database"], CultureInfo.InvariantCulture) + ":" + measurementKey;
+            string database = Convert.ToString(values["telemetry.database"], CultureInfo.InvariantCulture)!;
+            // Stryker disable once String : the separator only joins a database path and an encoding name, which never split ambiguously
+            string storeKey = database + ":" + measurementKey;
             try
             {
                 var persisted = (Hashtable)receipt["Persisted"]!;
@@ -289,7 +288,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
                     var metadata = (Hashtable)((Hashtable)receipt["Metadata"]!).Clone();
                     metadata["TokenMeasurements"] = tokensByKey.Values.Cast<object>().ToArray();
                     SaveMetadata(new Hashtable { ["Action"] = "save", ["Kind"] = "delivery", ["Metadata"] = metadata });
-                    persisted[storeKey] = true;
+                    persisted[storeKey] = null;
                 }
             }
             catch (Exception error) when (error is not PipelineStoppedException and not PipelineClosedException)
@@ -310,11 +309,12 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
     }
 
     /// <summary>Mirrors the value of a script block invocation: nothing, one value or an array.</summary>
+    /// <remarks>The projection unwraps a value that is not a custom object itself, so the wrappers are kept here.</remarks>
     private static object? Collapse(IList<PSObject> output) => output.Count switch
     {
         0 => null,
-        1 => output[0]?.BaseObject is PSCustomObject ? output[0] : output[0]?.BaseObject,
-        _ => output.Select(item => item?.BaseObject is PSCustomObject ? item : item?.BaseObject).ToArray(),
+        1 => output[0],
+        _ => output.ToArray(),
     };
 
     /// <summary>Keeps only the closed completeness flags.</summary>
@@ -383,7 +383,7 @@ public sealed class OutQuietResultCommand : ResultDeliveryCmdlet
     /// <inheritdoc />
     protected override void ProcessRecord()
     {
-        if (AsJson && AsYaml) { Fail("OutputFormatsAreExclusive"); return; }
+        if (AsJson && AsYaml) Fail("OutputFormatsAreExclusive");
         base.ProcessRecord();
     }
 }

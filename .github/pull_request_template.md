@@ -21,6 +21,7 @@ Select the checkboxes for the additional CI you want to run.
 - [ ] **Scripts** — [Tests, 5 workers](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#script-test-workers) <!-- ci:script-tests-workers-5 -->
 - [ ] **Scripts** — [Tests, 8 workers](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#script-test-workers) <!-- ci:script-tests-workers-8 -->
 - [ ] **Scripts** — [Tests, 11 workers](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#script-test-workers) <!-- ci:script-tests-workers-11 -->
+- [ ] **Core** — [Engine mutation testing](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#engine-mutation) <!-- ci:engine-mutation -->
 - [ ] [Renew images caches](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#renew-images-caches) <!-- ci:renew-images-caches -->
 - [ ] Run mutation workers sequentially for all targets [Details](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#sequential-mutation-workers) <!-- ci:mutation-serial -->
 <!-- quietcli-ci:end -->

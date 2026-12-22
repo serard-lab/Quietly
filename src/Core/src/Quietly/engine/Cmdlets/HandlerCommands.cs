@@ -52,7 +52,8 @@ public static class HandlerRegistry
         string binary = Path.GetFileName(filePath);
         if (OperatingSystem.IsWindows() && binary.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) binary = binary[..^4];
         bool specific = request.Contains("HandlerId");
-        string? requested = specific ? Text(request["HandlerId"]) : null;
+        // Compared only for a specific request.
+        string requested = Text(request["HandlerId"]);
         var matches = new List<Hashtable>();
         foreach (Hashtable handler in Handlers.Values.Cast<Hashtable>().ToArray())
         {
@@ -108,7 +109,7 @@ public sealed class RegisterQuietHandlerCommand : QuietCmdlet
 {
     /// <summary>Stable module/handler identity.</summary>
     [Parameter(Mandatory = true, Position = 0)]
-    public string Id { get; set; } = "";
+    public string Id { get; set; } = null!;
 
     /// <summary>Binary, version policy, Probe, Match, Execute, schemas and documentation.</summary>
     [Parameter(Mandatory = true, Position = 1)]
@@ -128,7 +129,7 @@ public sealed class UnregisterQuietHandlerCommand : QuietCmdlet
 {
     /// <summary>Registered handler identity.</summary>
     [Parameter(Mandatory = true, Position = 0)]
-    public string Id { get; set; } = "";
+    public string Id { get; set; } = null!;
 
     /// <inheritdoc />
     protected override void EndProcessing() => HandlerRegistry.Handlers.Remove(Id);

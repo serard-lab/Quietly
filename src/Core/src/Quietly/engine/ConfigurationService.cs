@@ -63,7 +63,9 @@ public static class ConfigurationService
                 string directory = Path.GetDirectoryName(resolvedPath)!;
                 foreach ((string section, ConfigurationValue node) in document) {
                     if (section == "schemaVersion") continue;
-                    if (!ConfigurationSchema.Sections.Contains(section) || node.Value is not IDictionary children) {
+                    // Read before the test, so a mutated condition never leaves the section map unassigned.
+                    var children = node.Value as IDictionary;
+                    if (!ConfigurationSchema.Sections.Contains(section) || children is null) {
                         errors.Add(new("UnknownOrInvalidConfigurationSection", section, node.Line, node.Column)); continue;
                     }
                     foreach (DictionaryEntry child in children) {

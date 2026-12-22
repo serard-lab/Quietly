@@ -266,6 +266,7 @@ function Add-QuietCiPullRequestSelection {
         PullRequestOptions=[string[]]@($Options)
         RunReadyToRun='readytorun' -cin $Options
         RenewImageCaches='renew-images-caches' -cin $Options
+        RunEngineMutation='engine-mutation' -cin $Options
         RunPreview='preview' -cin $Options
         RunAllScriptMutations='script-mutation' -cin $Options
         ScriptMutationNoInputCache='script-mutation-no-input-cache' -cin $Options
@@ -290,6 +291,7 @@ function Add-QuietCiPullRequestSelection {
             'mutation-serial' {'Mutations'}
             'readytorun' {'ReadyToRun'}
             'renew-images-caches' {'Linux images'}
+            'engine-mutation' {'Core'}
             'preview' {'Core'}
             # A companion's own campaign; the script tests and script mutation options belong to none.
             default {$companionByOption[$option] ?? 'Scripts'}

@@ -40,7 +40,7 @@ public static class RecallReader
     public static RecallSelection Read(RecallCapture capture, long sequence, string? stream, long offset, long length, int context, int maximumEvents, long maximumBytes)
     {
         if (sequence < 1 || offset < 0 || length < 1 || context < 0 || maximumEvents < 0 || maximumBytes < 1 || (stream != null && stream is not ("stdout" or "stderr" or "terminal"))) throw new ArgumentException("InvalidRecallQuery");
-        long rangeEnd = length > long.MaxValue - offset ? long.MaxValue : offset + length;
+        long rangeEnd = offset + Math.Min(length, long.MaxValue - offset);
         var result = new List<RecallEvent>();
         var preceding = new LinkedList<RecallEvent>();
         long budget = maximumBytes, precedingBytes = 0;
@@ -49,7 +49,7 @@ public static class RecallReader
         {
             int start = matches ? (int)Math.Max(0, offset - item.Offset) : 0;
             int count = matches ? (int)Math.Min(item.ByteCount - start, rangeEnd - item.Offset - start) : item.ByteCount;
-            if (count > budget) complete = false;
+            // A cut range empties the budget, which marks the selection incomplete below.
             count = (int)Math.Min(count, budget);
             // Callers add only while bytes and event room remain, and every added range holds at least one byte.
             result.Add(item.Slice(start, count)); budget -= count;
@@ -61,10 +61,11 @@ public static class RecallReader
             {
                 foreach (var previous in preceding) { Add(previous, false); if (budget == 0 || result.Count >= maximumEvents) break; }
                 preceding.Clear(); precedingBytes = 0;
-                if (budget > 0 && result.Count < maximumEvents) Add(item, true); else complete = false;
+                if (budget > 0 && result.Count < maximumEvents) Add(item, true);
                 following = context;
             }
             else if (following > 0) { Add(item, false); following--; }
+            // Stryker disable once Equality : without context the window keeps no event either way; the condition only avoids copying.
             else if (context > 0)
             {
                 int count = (int)Math.Min(item.ByteCount, maximumBytes);
@@ -83,10 +84,11 @@ public static class RecallReader
     /// <param name="length">Positive byte length.</param>
     public static RecallReference Reference(RecallCapture capture, string stream, long offset, long length)
     {
-        if (offset < 0 || length < 1 || stream is not ("stdout" or "stderr" or "terminal")) throw new ArgumentException("InvalidRecallReference");
-        long end = checked(offset + length), cursor = offset;
+        if (offset < 0 || length < 1 || length > long.MaxValue - offset || stream is not ("stdout" or "stderr" or "terminal")) throw new ArgumentException("InvalidRecallReference");
+        long end = offset + length, cursor = offset;
         foreach (var e in capture.Events)
         {
+            // Stryker disable once Equality : an event that ends at the cursor leaves it where it is either way.
             if (e.Stream != stream || e.Offset + e.ByteCount <= cursor) continue;
             if (e.Offset > cursor) break;
             cursor = Math.Min(end, e.Offset + e.ByteCount);

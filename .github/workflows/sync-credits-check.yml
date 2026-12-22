@@ -6,6 +6,8 @@ name: QuietCli2 Credits sync check
 # for the companion workflow that writes the fix.
 on:
   pull_request:
+    # A draft runs nothing: marking it ready for review starts the check.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: &credits_paths
       - 'docs/**'
       - 'README.md'
@@ -34,6 +36,7 @@ permissions:
 jobs:
   check:
     name: Check CREDITS.md and docs/README credits footers
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
