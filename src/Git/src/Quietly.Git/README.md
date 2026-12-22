@@ -1,16 +1,22 @@
+<!-- markdownlint-disable MD033 -->
 <p align="center">
-  <img src="../../../../icons/logo.png" alt="QuietCli logo" width="150px" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
+    <img src="../../../../icons/Quietly.svg" alt="Quietly logo" width="150px" />
+  </picture>
 </p>
+<!-- markdownlint-enable MD033 -->
 
-# QuietCli Git
+# Quietly Git
 
-The Git companion gives [QuietCli](../../../../README.md) reusable handlers for commands such as `git status`, `git log` and `git diff`. Scripts and agents can read structured results without writing their own parsers.
+The Git companion gives [Quietly](../../../../README.md) reusable handlers for commands such as `git status`, `git log` and `git diff`. Scripts and agents can read structured results without writing their own parsers.
 
 **Preview.** Qualification varies by command, version and platform. [Coverage and limits](#coverage-and-limits)
 
 ## Installation
 
-Use PowerShell Core 7.6+ and install Git separately. To install a published package from PowerShell Gallery, including previews, run the following in PowerShell.
+Use PowerShell Core 7.7+ and install Git separately. To install a published package from PowerShell Gallery, including previews, run the following in PowerShell.
 
 ```powershell
 Install-PSResource -Name Quietly.Git -Prerelease -Repository PSGallery -Scope CurrentUser
@@ -83,6 +89,6 @@ try {
 
 ## Credits
 
-The QuietCli Git module uses the MIT license. The separately installed Git executable is distributed under GNU GPL v2. [Module license](LICENSE) · [Git license credits](LICENSE_CREDITS.md)
+The Quietly Git module uses the MIT license. The separately installed Git executable is distributed under GNU GPL v2. [Module license](LICENSE) · [Git license credits](LICENSE_CREDITS.md)
 
 [Third-party notices](THIRD_PARTY_NOTICES.md) record the sources and licenses for material referenced or adapted by this module. [Repository credits](../../../../CREDITS.md#git)

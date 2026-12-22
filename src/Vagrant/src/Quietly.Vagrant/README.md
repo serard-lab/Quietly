@@ -1,16 +1,22 @@
+<!-- markdownlint-disable MD033 -->
 <p align="center">
-  <img src="../../../../icons/logo.png" alt="QuietCli logo" width="150px" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
+    <img src="../../../../icons/Quietly.svg" alt="Quietly logo" width="150px" />
+  </picture>
 </p>
+<!-- markdownlint-enable MD033 -->
 
-# QuietCli Vagrant
+# Quietly Vagrant
 
-The Vagrant companion turns `vagrant up` and `vagrant provision` into structured [QuietCli](../../../../README.md) events. Use a PowerShell listener to react to machine events or open a live dashboard with one lane per machine.
+The Vagrant companion turns `vagrant up` and `vagrant provision` into structured [Quietly](../../../../README.md) events. Use a PowerShell listener to react to machine events or open a live dashboard with one lane per machine.
 
 **Preview.** Provider and version qualification is partial. [Coverage and limits](#coverage-and-limits)
 
 ## Installation
 
-Use PowerShell Core 7.6+, a separate Vagrant installation and the provider required by your `Vagrantfile`. The companion requires Core with the companion command contract. Load both modules from the same [built source checkout](../../../../README.md#from-a-source-checkout) in a fresh PowerShell session at the repository root.
+Use PowerShell Core 7.7+, a separate Vagrant installation and the provider required by your `Vagrantfile`. The companion requires Core with the companion command contract. Load both modules from the same [built source checkout](../../../../README.md#from-a-source-checkout) in a fresh PowerShell session at the repository root.
 
 ```powershell
 Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
@@ -73,4 +79,4 @@ The example assumes `web` is defined and already running in the current Vagrant 
 
 ## Credits
 
-The QuietCli Vagrant module uses the MIT license. The native Vagrant executable comes from the HashiCorp Vagrant project and has release-specific license terms. [Module license](LICENSE) · [Vagrant license credits](LICENSE_CREDITS.md) · [Repository credits](../../../../CREDITS.md#vagrant)
+The Quietly Vagrant module uses the MIT license. The native Vagrant executable comes from the HashiCorp Vagrant project and has release-specific license terms. [Module license](LICENSE) · [Vagrant license credits](LICENSE_CREDITS.md) · [Repository credits](../../../../CREDITS.md#vagrant)

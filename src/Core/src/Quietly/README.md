@@ -1,12 +1,18 @@
+<!-- markdownlint-disable MD033 -->
 <p align="center">
-  <img src="../../../../icons/logo.png" alt="QuietCli logo" width="150px" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
+    <img src="../../../../icons/Quietly.svg" alt="QuietCli logo" width="150px" />
+  </picture>
 </p>
+<!-- markdownlint-enable MD033 -->
 
-# QuietCli Core
+# Quietly Core
 
 **The `Quietly` PowerShell module provides Core, the foundation of the QuietCli ecosystem.** It provides the PowerShell entry point `quiet`, the C# process engine, streaming callbacks, typed execution results and bounded deliveries. Use it directly to turn native output into business data, or as the dependency of a companion module that supplies reusable command handlers.
 
-[QuietCli overview](../../../../README.md) · [Documentation index](../../../../docs/README.md) · [Local checkout, build and first command](#local-checkout-and-first-command)
+[Quietly overview](../../../../README.md) · [Documentation index](../../../../docs/README.md) · [Local checkout, build and first command](#local-checkout-and-first-command)
 
 ## What Core provides
 
@@ -50,7 +56,7 @@ Import-Module Quietly -ErrorAction Stop
 
 ### Local checkout and first command
 
-Use PowerShell Core 7.6+, Git and the exact .NET SDK pinned in `global.json` (currently `11.0.100`). Build before importing the local modules. Close sessions that already loaded this checkout's assemblies before rebuilding.
+Use PowerShell Core 7.7+, Git and the exact .NET SDK pinned in `global.json` (currently `11.0.100`). Build before importing the local modules. Close sessions that already loaded this checkout's assemblies before rebuilding.
 
 **1. Check out and build.**
 
@@ -70,12 +76,12 @@ All paths are relative to the monorepo root. `Initialize-Workspace.ps1` validate
 
 **2. Import and run in a fresh session.**
 
-**Open a new PowerShell Core 7.6+ session with its normal profile**, then paste the following block. Reassigning `$checkout` makes the new session independent of variables from the build session.
+**Open a new PowerShell Core 7.7+ session with its normal profile**, then paste the following block. Reassigning `$checkout` makes the new session independent of variables from the build session.
 
 ```powershell
 $checkout = Join-Path $HOME 'src/QuietCli'
 Set-Location $checkout
-Import-Module ./Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
+Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
@@ -273,7 +279,7 @@ once per invocation, including nested calls, before engine initialization and
 native startup. Factory failures terminate the call before native execution.
 `Data` conflicts with `DataFactory`; `State` conflicts with `StateFactory`.
 
-Generated scripts require PowerShell Core 7.6+ and import Core only when it is not
+Generated scripts require PowerShell Core 7.7+ and import Core only when it is not
 already loaded. They expose `FilePath`, `ArgumentList` and `WorkingDirectory` as
 parameters. The working directory defaults to the directory selected during
 generation; other unspecified options use the configuration active at execution.

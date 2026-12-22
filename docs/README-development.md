@@ -41,7 +41,7 @@ All paths are relative to the monorepo root. `Initialize-Workspace.ps1` validate
 ```powershell
 $checkout = Join-Path $HOME 'src/QuietCli'
 Set-Location $checkout
-Import-Module ./Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
+Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `

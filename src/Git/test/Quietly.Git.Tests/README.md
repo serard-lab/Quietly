@@ -1,6 +1,12 @@
+<!-- markdownlint-disable MD033 -->
 <p align="center">
-  <img src="../../../../icons/logo.png" alt="QuietCli logo" width="150px" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
+    <img src="../../../../icons/Quietly.svg" alt="Quietly logo" width="150px" />
+  </picture>
 </p>
+<!-- markdownlint-enable MD033 -->
 
 # Quietly.Git.Tests
 
@@ -38,7 +44,7 @@ RepositoryCommands.Tests.ps1 owns nine additional workflows: switch/restore/rese
 
 The compiled runner is checked against 57 independent cases. RepositoryCommandCases adds 2,000 generated config/remote cases, outcome invariants and 20,000 bounded malformed remote records with retained seeds; push retains its earlier generated/fuzz cases. The PowerShell guard has 240 generated vectors and two isolated in-memory mutants. These deterministic campaigns do not claim coverage-guided fuzzing.
 
-Set QUIETCLI_GIT_COMMAND_MUTATION=1 to request eight source-checked C# repository-format/outcome mutants with the shared monitored launcher. QUIETCLI_GIT_PUSH_MUTATION=1 requests the separate eight push mutants. Ordinary development runs omit compiler-based campaigns unless needed. The reusable CI enables both in the Windows Preview x64 qualification job and retains artifacts/git-repository-mutation and artifacts/git-push-mutation. A baseline must pass, then every selected mutant must be detected; report survivors, invalid builds, timeouts and infrastructure failures separately. Mutation compilation uses the short owned staging directory documented by each receipt.
+Set Quietly_GIT_COMMAND_MUTATION=1 to request eight source-checked C# repository-format/outcome mutants with the shared monitored launcher. Quietly_GIT_PUSH_MUTATION=1 requests the separate eight push mutants. Ordinary development runs omit compiler-based campaigns unless needed. The reusable CI enables both in the Windows Preview x64 qualification job and retains artifacts/git-repository-mutation and artifacts/git-push-mutation. A baseline must pass, then every selected mutant must be detected; report survivors, invalid builds, timeouts and infrastructure failures separately. Mutation compilation uses the short owned staging directory documented by each receipt.
 
 ## Query parser qualification
 
@@ -53,13 +59,13 @@ the complete diagnostic stays in the campaign's `baseline/build.log` or mutant `
 
 Queries.Tests.ps1 adds five independent native workflows for twelve commands. QueryCases.cs adds six compiled cases: generated SHA-1/SHA-256 IDs/parents (seed 73051), generated index modes/stages/path boundaries (seed 73052), symbolic/peeled/raw refs, counters/alternates/rejection, versions, and 20,000 bounded malformed inputs across four parsers (seed 73053). No partial rows may survive rejection.
 
-The compiled runner now contains 28 cases. Set QUIETCLI_GIT_QUERY_MUTATION=1 for the eight source-checked query mutations. Parser.Mutation.ps1 is the shared runner; mutation/catalogues.json owns the separate Push, Repository and Query catalogues. The old environment selectors still work. The common CI selects Query alongside the earlier catalogues only in Windows Preview x64 qualification. A normal development run has 48 scenarios; enabling only Query produces 49. Reports are retained under artifacts/git-query-mutation and artifacts/tests/git-query-{stable,preview}-1. Timing is bounded per build/execution; survivors, invalid mutants, timeouts and infrastructure errors fail the campaign.
+The compiled runner now contains 28 cases. Set Quietly_GIT_QUERY_MUTATION=1 for the eight source-checked query mutations. Parser.Mutation.ps1 is the shared runner; mutation/catalogues.json owns the separate Push, Repository and Query catalogues. The old environment selectors still work. The common CI selects Query alongside the earlier catalogues only in Windows Preview x64 qualification. A normal development run has 48 scenarios; enabling only Query produces 49. Reports are retained under artifacts/git-query-mutation and artifacts/tests/git-query-{stable,preview}-1. Timing is bounded per build/execution; survivors, invalid mutants, timeouts and infrastructure errors fail the campaign.
 
 ## Attribution qualification
 
 Attribution.Tests.ps1 adds native blame/annotate, requested incremental-format and reflog/predicate workflows. Native read blocks use the supported minimum of 1 KiB. AttributionCases.cs adds five compiled cases with generated octal-path round trips (seed 74051), grouped metadata/content/line invariants (seed 74052), raw/uncommitted/truncated state, fixed reflog fields and 20,000 malformed inputs (seed 74053). The compiled runner now contains 33 cases.
 
-QUIETCLI_GIT_ATTRIBUTION_MUTATION=1 selects eight targeted attribution mutants through the shared runner. The Preview qualification ran all four catalogues after the runner refactor: 32/32 mutants detected, with no invalid builds, survivors, timeouts or infrastructure failures. Normal development has 52 scenarios; selecting only Attribution yields 53; selecting all four catalogues yields 56. These counts are scenario counts, not exhaustive Git-command qualification.
+Quietly_GIT_ATTRIBUTION_MUTATION=1 selects eight targeted attribution mutants through the shared runner. The Preview qualification ran all four catalogues after the runner refactor: 32/32 mutants detected, with no invalid builds, survivors, timeouts or infrastructure failures. Normal development has 52 scenarios; selecting only Attribution yields 53; selecting all four catalogues yields 56. These counts are scenario counts, not exhaustive Git-command qualification.
 
 ## Search/path/raw-diff qualification
 
@@ -67,10 +73,10 @@ PathQueries.Tests.ps1 adds seven workflows for grep modes, canonical attributes,
 
 PathQueryCases.cs adds six cases: generated raw fields (seed 75051), truncation/status checks, attribute and ignore properties (seed 75052), canonical contacts (seed 75053), literal NUL stdin encoding, and 20,000 malformed inputs across four parsers (seed 75054). The generated PowerShell grep-mode test uses seed 75055 and 500 cases with two isolated mutants.
 
-The compiled runner now has 39 cases. QUIETCLI_GIT_PATH_QUERY_MUTATION=1 selects eight source-checked PathQuery mutants. Both Windows host qualifications passed 60 scenarios with this catalogue selected. Baseline development has 59 scenarios; other compiler catalogues remain opt-in locally and required in the Preview CI qualification job. Native PTY code was unchanged and its unrelated campaign was not repeated.
+The compiled runner now has 39 cases. Quietly_GIT_PATH_QUERY_MUTATION=1 selects eight source-checked PathQuery mutants. Both Windows host qualifications passed 60 scenarios with this catalogue selected. Baseline development has 59 scenarios; other compiler catalogues remain opt-in locally and required in the Preview CI qualification job. Native PTY code was unchanged and its unrelated campaign was not repeated.
 
 ## Revision parser qualification
 
-Revisions.Tests.ps1 adds four native workflows. RevisionCases.cs adds five compiled cases: 1,000 fragmented scalar properties (seed 76051), scalar bounds/state and exact booleans, 1,000 long-description properties (seed 76052), native label/summary parsing, and 20,000 malformed inputs (seed 76053). The compiled runner has 44 cases. Baseline development has 63 scenarios; selecting only QUIETCLI_GIT_REVISION_MUTATION=1 yields 64. All six compiler mutation catalogues yield 69 scenarios and 48 mutants. Revision selects eight source-checked mutations with distinct boundary, terminator, boolean, tag, distance, revision label, undefined and count invariants. CI selects this catalogue in Preview x64; reports remain under artifacts/git-revision-mutation.
+Revisions.Tests.ps1 adds four native workflows. RevisionCases.cs adds five compiled cases: 1,000 fragmented scalar properties (seed 76051), scalar bounds/state and exact booleans, 1,000 long-description properties (seed 76052), native label/summary parsing, and 20,000 malformed inputs (seed 76053). The compiled runner has 44 cases. Baseline development has 63 scenarios; selecting only Quietly_GIT_REVISION_MUTATION=1 yields 64. All six compiler mutation catalogues yield 69 scenarios and 48 mutants. Revision selects eight source-checked mutations with distinct boundary, terminator, boolean, tag, distance, revision label, undefined and count invariants. CI selects this catalogue in Preview x64; reports remain under artifacts/git-revision-mutation.
 
 Git.Tests also owns the reference-case and private temporary-artifact security regressions formerly mixed into the Core audit. Core no longer imports Git for these assertions.

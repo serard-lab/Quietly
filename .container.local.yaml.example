@@ -1,0 +1,9 @@
+# This machine's overrides of .container.yaml, key by key. Ignored by Git.
+schema: 1
+
+# Podman machine every podman command of the scripts uses; it must be running (scripts/Start-PodmanMachine.ps1).
+machine: serard-lab
+
+scriptsTests:
+  # Test files run at once on this machine; an explicit -ThrottleLimit wins.
+  throttleLimit: 6

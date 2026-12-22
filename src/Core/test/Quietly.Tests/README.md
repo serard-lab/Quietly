@@ -1,6 +1,12 @@
+<!-- markdownlint-disable MD033 -->
 <p align="center">
-  <img src="../../../../icons/logo.png" alt="QuietCli logo" width="150px" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
+    <img src="../../../../icons/Quietly.svg" alt="QuietCli logo" width="150px" />
+  </picture>
 </p>
+<!-- markdownlint-enable MD033 -->
 
 # Quietly.Tests
 
@@ -267,14 +273,17 @@ On glibc x64 with Clang 14, the standalone fuzz executable is explicitly linked 
 ## Mandatory portable integration
 
 Core/All now requires the same fresh-import measurements, ten import diagnostic controls, and eight owned Git states provided by the focused `-Suite Integration`. Each fixture checks plain human status against the independent CI runner, then byte and NUL-text callbacks against literal porcelain expectations at two block sizes. The child imports Core only and rejects a loaded Git companion or nonempty registry. `scripts/Assert-CoreIntegrationEvidence.ps1` blocks missing/incomplete receipts. Fixtures and partial/final reports are kept below the actual run directory and uploaded by the existing Windows/Linux matrices. No local LLVM or VS Code checkout is required in CI. See [PERFORMANCES.md](../../src/Quietly/PERFORMANCES.md) for comparisons, scenarios, seeds and bounds.
+
 ## ReadyToRun qualification
 
 The Core case `ReadyToRun routes each RID and CLR to its precompiled slot or the portable fallback` checks all 64 build-target subsets of the module's CLR/RID routing, malformed and mismatched manifests, two routing mutants, and that the built portable fallback holds no precompiled image. These assertions do not imply that every platform executed locally. How `Build-Workspace.ps1` composes the publications is tested under `test/scripts`; a package with all twelve R2R publications is required by the packaging job of `publish-psgallery.yml` (`New-QuietGalleryPackage.ps1 -RequireReadyToRun`).
 
 GitHub matrix rows build Release ReadyToRun for their tested RID. The Windows x64 packaging runner builds the net11.0 engine for all six RIDs and requires them before compression. Probe-GalleryInstall.ps1 independently checks the installed module's actual runtime/build RID against its selected slots. `test/scripts/integration/entrypoints/GalleryPackaging.Tests.ps1` runs this probe on prepared Core and Git packages. The separate manual A/B benchmark remains informational.
+
 ## Automation requirements as code
 
 The automation contracts (container runtime discovery, ShouldProcess classification, workflow documentation, the check registry, resource restoration and the commit pipeline) test `./scripts`, not Core: their Pester tests live under [test/scripts](../../../../test/scripts). See [the commit-suite review](../../../../docs/testing/commit-workspace.md).
+
 # Qualification scope
 
 Core product qualification requires only Core. The scaffolding case generates a scripted git-status companion and checks clean/untracked Unicode observations without the real Git module. Repository commit and source-check assertions, and the full-distribution architecture, Gallery installation and packaged Recall checks, are Pester tests under `test/scripts`. Build-Workspace -Suite Core compiles only Core and its own tests; Test-CoreIndependence verifies a source copy with Git absent.
