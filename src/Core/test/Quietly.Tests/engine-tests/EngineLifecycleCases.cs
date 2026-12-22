@@ -26,6 +26,19 @@ internal static class EngineLifecycleCases
                 }
                 Require(EngineLifecycle.Seconds(new System.Management.Automation.PSObject(1.5)) == 1.5 && EngineLifecycle.Seconds(2) == 2 && EngineLifecycle.Seconds("0.25") == 0.25, "A duration changed");
                 Require(!EngineLifecycle.IsRunning(null) && EngineLifecycle.IsRunning(new EngineConnection { Mode = "InProcess" }) && !EngineLifecycle.IsRunning(new EngineConnection { Mode = "Process" }), "Running state changed");
+                Require(EngineLifecycle.ResolveMode("Auto", 9) == "Process" && EngineLifecycle.ResolveMode("Auto", 10) == "InProcess" && EngineLifecycle.ResolveMode("Process", 10) == "Process", "Auto ignored the runtime version");
+                var start = new System.Diagnostics.ProcessStartInfo(EngineCaseHost.FileName) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (string argument in EngineCaseHost.PrefixArguments.Append(EngineDiagnosticsCases.StubArgument).Append("exit")) start.ArgumentList.Add(argument);
+                using (var ended = System.Diagnostics.Process.Start(start)!)
+                {
+                    ended.StandardOutput.ReadToEnd();
+                    Require(ended.WaitForExit(30000), "The stub did not exit");
+                    Require(!EngineLifecycle.IsRunning(new EngineConnection { Mode = "Process", Process = ended }), "An exited engine process counted as running");
+                }
+                // A process engine without a child is released without a shutdown exchange.
+                QuietSession.Engine = new EngineConnection { Mode = "Process" };
+                EngineLifecycle.Stop(1);
+                Require(QuietSession.Engine is null, "A childless engine stayed registered");
                 return Task.CompletedTask;
             });
 
@@ -114,6 +127,19 @@ internal static class EngineLifecycleCases
                     catch (InvalidOperationException error) { throw new Exception($"{label}: {error.Message}"); }
                     Require(QuietSession.Engine is null, label + " registered an engine");
                 }
+                // A verified build still needs dotnet on PATH.
+                string bare = FakeRoot(Path.Combine(directory, "fake-no-dotnet"));
+                Build(bare, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b"));
+                QuietSession.Initialize(bare);
+                string? path = Environment.GetEnvironmentVariable("PATH");
+                try
+                {
+                    Environment.SetEnvironmentVariable("PATH", Path.Combine(directory, "absent"));
+                    try { EngineLifecycle.Start("Process", Path.Combine(bare, "x.sqlite"), 30); throw new Exception("Started without dotnet"); }
+                    catch (InvalidOperationException error) when (error.Message == "dotnet was not found on PATH.") { }
+                }
+                finally { Environment.SetEnvironmentVariable("PATH", path); }
+                Require(QuietSession.Engine is null, "A start without dotnet registered an engine");
                 await StopAsync(moduleRoot);
             });
         }

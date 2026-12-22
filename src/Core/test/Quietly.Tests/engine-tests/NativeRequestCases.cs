@@ -78,7 +78,9 @@ internal static class NativeRequestCases
                 Require(Code(() => Metadata(new Hashtable { ["Action"] = "gain-poll", ["ReportId"] = bad })) == "InvalidReportIdentity", "Report identity accepted: " + bad.Length);
             Require(Metadata(new Hashtable { ["Action"] = "scrub", ["Confirmed"] = true }).Confirmed, "Confirmed was lost");
             Require(!Metadata(new Hashtable { ["Action"] = "scrub", ["Confirmed"] = "true" }).Confirmed && !Metadata(new Hashtable { ["Action"] = "scrub" }).Confirmed, "A confirmation was invented");
-            Require(Code(() => Metadata(new Hashtable { ["Action"] = "drop" })) == "UnknownMetadataAction", "An unknown action was read");
+            // An unknown action carries no field; the session refuses it by name.
+            Require(Metadata(new Hashtable { ["Action"] = "drop" }).Action == "drop" && Code(() => Metadata(new Hashtable { ["Action"] = "drop", ["Extra"] = 1 })) == "MeasurementSchemaRejected",
+                "An unknown action carried a field");
             return Task.CompletedTask;
         });
 
@@ -92,6 +94,14 @@ internal static class NativeRequestCases
             Require(defaults is { Complete: false, StdoutBytesRead: null }, "Missing fields did not take their defaults");
             Require(ClosedRecord.Read<MeasurementRecord>(new Bag(), Adapt).InvocationId == "bag", "A property bag was not adapted");
             Require(ClosedRecord.Read<MeasurementRecord>(Record(("OutputBytes", 7u), ("CallbackMs", 2), ("Truncated", null)), Adapt) is { OutputBytes: 7, CallbackMs: 2.0, Truncated: null }, "Numeric widening changed");
+            foreach (object[] integers in new[] { new object[] { (byte)1, (sbyte)2, (short)3 }, new object[] { (ushort)1, 2u, 3UL }, new object[] { 1L, (short)2, 3 } })
+            {
+                var selection = ClosedRecord.Read<GainSelection>(new Hashtable { ["From"] = integers[0], ["To"] = integers[1], ["MaxEvents"] = integers[2] }, Adapt);
+                Require(selection is { From: 1, To: 2, MaxEvents: 3 }, "An integer kind was not widened: " + integers[0].GetType().Name);
+            }
+            Require(ClosedRecord.Read<GainSelection>(new Hashtable { ["To"] = 5L }, Adapt) is { From: 0, To: 5, Context: null, GroupBy: "Context" }, "A missing number without a default was not zero");
+            using (var literal = JsonDocument.Parse("null"))
+                Require(Code(() => GainSelection.Parse(literal.RootElement)) == "InvalidGainSelection", "A null selection was read");
             (object? Value, string Label)[] refused =
             [
                 (Record(("Data", 1)), "unknown field"), (new Hashtable { [1] = "i" }, "non-text key"), (Record(("Context", 3)), "number as text"),

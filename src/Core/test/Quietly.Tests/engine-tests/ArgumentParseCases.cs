@@ -51,6 +51,7 @@ internal static class ArgumentParseCases
                 ("QuietOptionsMustPrecedeExecutable", ["exe", block]),
                 ("QuietOptionsMustPrecedeExecutable", ["exe", new Hashtable()]),
                 ("MaxLinesRequiresUI", ["-AsObject", "-MaxLines", 2, "exe"]),
+                ("InvalidTransportOrStreamMode", ["-Transport", "Bogus", "exe"]),
             ];
             foreach (var (code, arguments) in refusals)
             {
@@ -100,6 +101,10 @@ internal static class ArgumentParseCases
             Require(string.Join("|", (string[])listed["ArgumentList"]!) == "x|1", "An explicit argument list changed");
             Hashtable named = ReadQuietArgumentsCommand.Parse(["-FilePath", "named", "-ArgumentList", new object[] { "y" }], directory, directory);
             Require(Equals(named["FilePath"], "named"), "An explicit file path was replaced");
+            Require(Convert.ToString(ReadQuietArgumentsCommand.Parse([5, "a"], directory, directory)["FilePath"]) == "5", "A non-text executable was read as an option");
+            Require(ReadQuietArgumentsCommand.InteractiveConsole(true, "ConsoleHost", false, false), "An attached console was not interactive");
+            foreach (var (topLevel, host, input, output) in new[] { (false, "ConsoleHost", false, false), (true, "Default Host", false, false), (true, "ConsoleHost", true, false), (true, "ConsoleHost", false, true) })
+                Require(!ReadQuietArgumentsCommand.InteractiveConsole(topLevel, host, input, output), $"Interactive console: {topLevel} {host} {input} {output}");
             return Task.CompletedTask;
         });
     }

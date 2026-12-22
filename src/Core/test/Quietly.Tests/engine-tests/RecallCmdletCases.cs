@@ -84,6 +84,18 @@ internal static class RecallCmdletCases
                 DeliveryCmdletCases.Expect(runspace, "RecallReferenceCaptureMismatch", "param($c, $r) Get-QuietRecall $c -Reference $r", Capture(), reference);
                 DeliveryCmdletCases.Expect(runspace, "RecallCaptureRequired", "Get-QuietRecall 'text'");
                 DeliveryCmdletCases.Expect(runspace, "RecallCaptureRequired", "Get-QuietRecall ([pscustomobject]@{Recall='text'})");
+                DeliveryCmdletCases.Expect(runspace, "RecallReferenceCaptureMismatch", "param($c) Get-QuietRecall $c -Reference ([pscustomobject]@{Other=1})", capture);
+                DeliveryCmdletCases.Expect(runspace, "InvalidRecallReference", "param($c) Get-QuietRecall $c -Reference ([pscustomobject]@{CaptureId=$c.CaptureId})", capture);
+                try { RecallCommandSupport.ResolveCapture(null); throw new Exception("A null capture was resolved"); }
+                catch (InvalidOperationException error) when (error.Message == "RecallCaptureRequired") { }
+                var configuration = QuietSession.Configuration ?? throw new Exception("The session configuration is not loaded");
+                object? configuredRoot = configuration.Values["recall.root"];
+                try
+                {
+                    configuration.Values["recall.root"] = Path.Combine(directory, "configured");
+                    Require(RecallCommandSupport.ResolveRoot(null, directory) == Path.Combine(directory, "configured"), "The configured recall root was ignored");
+                }
+                finally { configuration.Values["recall.root"] = configuredRoot; }
                 DeliveryCmdletCases.Expect(runspace, "RecallEvidenceNotRetained", "param($c) New-QuietRecallReference $c terminal 0 1", capture);
 
                 string exported = Path.Combine(directory, "exported");

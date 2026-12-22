@@ -51,18 +51,25 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         try
         {
             bool topLevel = QuietCallState.Depth == 0;
-            bool interactiveConsole = topLevel && Host.Name == "ConsoleHost" && !Console.IsInputRedirected && !Console.IsOutputRedirected;
             WriteObject(Parse(Arguments ?? [], CurrentDirectory, SessionState.Path.CurrentLocation.Path,
-                InteractivePrompt && topLevel, interactiveConsole));
+                InteractivePrompt && topLevel, InteractiveConsole(topLevel, Host.Name, Console.IsInputRedirected, Console.IsOutputRedirected)));
         }
         catch (Exception error) when (error is not PipelineStoppedException) { FailWith(error); }
     }
 
+    /// <summary>True when a top-level call runs in the console host with neither standard stream redirected.</summary>
+    /// <param name="topLevel">The call is not nested in another quiet call.</param>
+    /// <param name="hostName">Name of the PowerShell host.</param>
+    /// <param name="inputRedirected">Standard input is redirected.</param>
+    /// <param name="outputRedirected">Standard output is redirected.</param>
+    internal static bool InteractiveConsole(bool topLevel, string hostName, bool inputRedirected, bool outputRedirected) =>
+        topLevel && hostName == "ConsoleHost" && !inputRedirected && !outputRedirected;
+
     /// <summary>Case-insensitive membership, matching PowerShell -in.</summary>
     private static string? Canonical(string[] names, string name) => names.FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Converts with PowerShell string-cast semantics.</summary>
-    private static string Text(object? value) => LanguagePrimitives.ConvertTo<string>(value) ?? "";
+    /// <summary>Converts with PowerShell string-cast semantics, where null becomes the empty string.</summary>
+    private static string Text(object? value) => LanguagePrimitives.ConvertTo<string>(value);
 
     /// <summary>Parses, validates and completes the request.</summary>
     internal static Hashtable Parse(object?[] args, string currentDirectory, string location,

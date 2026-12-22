@@ -226,6 +226,7 @@ internal static class NativeCmdletCases
                     ("'text'", "VersionProbeFactoryMustReturnCommand"),
                     ("@{Arguments=$global:quietStub;Options=@{Complete={param($c) '1.0'}}}", "VersionProbeFailed: probe-factory-2"),
                     ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);Complete={}}}", "VersionProbeMustReturnOneValue"),
+                    ("", "VersionProbeFactoryMustReturnCommand"),
                 ];
                 for (int index = 0; index < probes.Length; index++)
                 {

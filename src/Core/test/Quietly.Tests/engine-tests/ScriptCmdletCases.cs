@@ -170,6 +170,35 @@ internal static class ScriptCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("Export-QuietCallScript writes the working directory and false switches, and refuses oversized or unparseable definitions and a failed write", () =>
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "quiet-script-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var request = Request(Path.Combine(directory, "options.ps1"));
+                request["WorkingDirectory"] = Path.Combine(directory, "work"); request["AsObject"] = false;
+                _ = Call(runspace, "param($r) Export-QuietCallScript $r", request);
+                string source = File.ReadAllText(Path.Combine(directory, "options.ps1"));
+                Require(source.Contains("[string]$WorkingDirectory = ('" + Path.Combine(directory, "work") + "'))", StringComparison.Ordinal) && source.Contains("$quietArguments.Add('-AsObject:False')", StringComparison.Ordinal),
+                    "Working directory or false switch lost: " + source);
+                var large = Request(Path.Combine(directory, "large.ps1"));
+                large["Complete"] = ScriptBlock.Create("# " + new string('x', ScriptDefinitionBuilder.MaximumSourceCharacters));
+                ExpectFailure(runspace, "QuietScriptSourceLimit", large);
+                var nested = Request(Path.Combine(directory, "nested.ps1"));
+                nested["Complete"] = ScriptBlock.Create("using namespace System");
+                ExpectFailure(runspace, "QuietScriptInvalidSource: A 'using' statement", nested);
+                string failed = Path.Combine(directory, "failed.ps1");
+                Exception? error = null;
+                try { ExportQuietCallScriptCommand.Write(Request(failed), directory, static (_, _) => throw new IOException("DiskFull")); }
+                catch (IOException caught) { error = caught; }
+                Require(error?.Message == "DiskFull" && !File.Exists(failed), "A failed write left a file or lost its error: " + error);
+                Require(Directory.GetFiles(directory).Select(path => Path.GetFileName(path)).SequenceEqual(new[] { "options.ps1" }), "A rejected export left a file behind");
+            }
+            finally { Directory.Delete(directory, true); }
+            return Task.CompletedTask;
+        });
+
         await run("Export-QuietCallScript stores hostile arguments as inert literals", () =>
         {
             string directory = Path.Combine(Path.GetTempPath(), "quiet-script-" + Guid.NewGuid().ToString("N"));

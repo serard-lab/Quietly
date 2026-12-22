@@ -48,8 +48,12 @@ internal sealed class EngineSession : IAsyncDisposable
         string hash = Convert.ToHexString(await SHA256.HashDataAsync(input));
         using var build = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(assembly)!, "build-manifest.json"), Encoding.UTF8));
         var root = build.RootElement;
-        return new EngineSession(database, moduleRoot, hash, root.GetProperty("SourceSHA256").GetString()!, root.TryGetProperty("RuntimeIdentifier", out var rid) ? rid.GetString()! : "portable");
+        return new EngineSession(database, moduleRoot, hash, root.GetProperty("SourceSHA256").GetString()!, BuildRuntime(root));
     }
+
+    /// <summary>The publication target a build manifest records; a manifest without one is portable.</summary>
+    /// <param name="manifest">Root of the build manifest beside the engine assembly.</param>
+    internal static string BuildRuntime(JsonElement manifest) => manifest.TryGetProperty("RuntimeIdentifier", out var rid) ? rid.GetString()! : "portable";
 
     /// <summary>Dispatches metadata and transient bytes; business objects never cross this boundary.</summary>
     /// <param name="request">Control metadata.</param>
@@ -184,7 +188,7 @@ internal sealed class EngineSession : IAsyncDisposable
             if (!job.Task.IsCompleted && await Task.WhenAny(job.Task, Task.Delay(20)) != job.Task)
                 return new { Pending = true, ReportId = id };
             var report = await job.Task;
-            object page = GainPage(report, id, offset, out bool complete);
+            object page = GainPage(report, id, offset, Protocol.HeaderLimit / 2, out bool complete);
             if (complete) ReleaseGain(id);
             return page;
         }
@@ -217,16 +221,17 @@ internal sealed class EngineSession : IAsyncDisposable
     /// <param name="report">Completed safe counters and groups.</param>
     /// <param name="id">Session-local report identity.</param>
     /// <param name="offset">Next group offset, not a database event cursor.</param>
+    /// <param name="budget">Encoded bytes one page may hold, including a 4096-byte envelope.</param>
     /// <param name="complete">Whether no additional group page remains.</param>
-    private static object GainPage(GainReport report, string id, int offset, out bool complete)
+    internal static object GainPage(GainReport report, string id, int offset, int budget, out bool complete)
     {
         if (offset < 0 || offset > report.Groups.Length) throw new InvalidDataException("InvalidGainGroupCursor");
         var groups = new List<GainGroup>(); int bytes = 4096;
         for (int i = offset; i < report.Groups.Length && groups.Count < 128; i++)
         {
             int size = JsonSerializer.SerializeToUtf8Bytes(report.Groups[i]).Length + 1;
-            if (size > Protocol.HeaderLimit / 2 - 4096) throw new InvalidDataException("GainGroupTooLarge");
-            if (bytes + size > Protocol.HeaderLimit / 2) break;
+            if (size > budget - 4096) throw new InvalidDataException("GainGroupTooLarge");
+            if (bytes + size > budget) break;
             groups.Add(report.Groups[i]); bytes += size;
         }
         int after = offset + groups.Count; complete = after == report.Groups.Length;
@@ -235,23 +240,24 @@ internal sealed class EngineSession : IAsyncDisposable
     /// <summary>Cancels owned children and flushes all accepted telemetry writes.</summary>
     public async ValueTask DisposeAsync()
     {
-        // Every owner is released even when an earlier one fails; the failures are rethrown together afterwards.
-        var failures = new List<Exception>();
-        foreach (var invocation in invocations.Values.ToArray()) await AttemptAsync(failures, invocation.DisposeAsync);
-        invocations.Clear();
-        foreach (var job in gainReports.Values.ToArray()) { try { job.Dispose(); } catch (Exception exception) { failures.Add(exception); } }
-        gainReports.Clear();
-        await AttemptAsync(failures, terminalBridge.DisposeAsync);
-        await AttemptAsync(failures, store.DisposeAsync);
-        if (failures.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
-        if (failures.Count > 1) throw new AggregateException(failures);
+        var steps = new List<Func<ValueTask>>();
+        foreach (var invocation in invocations.Values) steps.Add(invocation.DisposeAsync);
+        foreach (var job in gainReports.Values) steps.Add(() => { job.Dispose(); return ValueTask.CompletedTask; });
+        steps.Add(terminalBridge.DisposeAsync);
+        steps.Add(store.DisposeAsync);
+        await ReleaseAllAsync(steps);
     }
 
-    /// <summary>Runs one disposal step and records its failure instead of skipping the remaining owners.</summary>
-    /// <param name="failures">Failures collected so far.</param>
-    /// <param name="step">Asynchronous disposal of one owner.</param>
-    private static async Task AttemptAsync(List<Exception> failures, Func<ValueTask> step)
+    /// <summary>Runs every release step even when an earlier one fails, then rethrows the failures together.</summary>
+    /// <param name="steps">Release of each owner, in order.</param>
+    internal static async Task ReleaseAllAsync(IEnumerable<Func<ValueTask>> steps)
     {
-        try { await step(); } catch (Exception exception) { failures.Add(exception); }
+        var failures = new List<Exception>();
+        foreach (var step in steps)
+        {
+            try { await step(); } catch (Exception exception) { failures.Add(exception); }
+        }
+        if (failures.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        if (failures.Count > 1) throw new AggregateException(failures);
     }
 }

@@ -42,7 +42,6 @@ public sealed class LocalMetadataRequest
             if ((string)item.Key is not ("Action" or "Version" or "RequestId")) fields.Add(item.Key, item.Value);
         switch (Action)
         {
-            case "hello": case "shutdown": ClosedRecord.Check(fields, []); break;
             case "allocations":
                 ClosedRecord.Check(fields, ["Precise"]);
                 if (fields["Precise"] is not bool) throw new InvalidDataException("InvalidAllocationPrecision");
@@ -62,7 +61,8 @@ public sealed class LocalMetadataRequest
                 if (string.IsNullOrEmpty(ReportId) || ReportId.Length > 128) throw new InvalidDataException("InvalidReportIdentity");
                 After = fields.Contains("After") ? Convert.ToInt32(fields["After"], CultureInfo.InvariantCulture) : 0; break;
             case "scrub": ClosedRecord.Check(fields, ["Confirmed"]); Confirmed = fields["Confirmed"] is true; break;
-            default: throw new InvalidDataException("UnknownMetadataAction");
+            // hello, shutdown and unknown actions carry no field; the session refuses an unknown action by name.
+            default: ClosedRecord.Check(fields, []); break;
         }
     }
 }

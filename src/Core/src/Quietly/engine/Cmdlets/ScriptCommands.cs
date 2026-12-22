@@ -184,7 +184,7 @@ internal static class ScriptDefinitionBuilder
             if (Callbacks.Contains(key, StringComparer.OrdinalIgnoreCase))
             {
                 if (value is not ScriptBlock block) throw new InvalidOperationException($"QuietScriptCallbackMustBeScriptBlock: {key}");
-                literal = "{\n" + block + "\n}";
+                literal = "{\n" + block.ToString() + "\n}";
             }
             else literal = ScriptLiteralEncoder.Encode(value, budget);
             if (Switches.Contains(key, StringComparer.OrdinalIgnoreCase))
@@ -225,22 +225,26 @@ public sealed class ExportQuietCallScriptCommand : QuietCmdlet
     /// <summary>Renders the definition and creates the file exclusively, removing it again if the write fails.</summary>
     /// <param name="request">Explicit facade options.</param>
     /// <param name="currentDirectory">Directory anchoring relative paths.</param>
-    internal static FileInfo Write(Hashtable request, string currentDirectory)
+    internal static FileInfo Write(Hashtable request, string currentDirectory) => Write(request, currentDirectory, static (stream, bytes) => stream.WriteAsync(bytes));
+
+    /// <summary>Renders the definition and creates the file exclusively with one write step, removing the file if that step fails.</summary>
+    /// <param name="request">Explicit facade options.</param>
+    /// <param name="currentDirectory">Directory anchoring relative paths.</param>
+    /// <param name="write">Writes the encoded definition to the new file.</param>
+    internal static FileInfo Write(Hashtable request, string currentDirectory, Func<Stream, byte[], ValueTask> write)
     {
         string source = ScriptDefinitionBuilder.Build(request, currentDirectory, out string path);
         byte[] bytes = StrictUtf8.Instance.GetBytes(source);
-        FileStream? stream = null;
-        try
+        // A file that cannot be created throws before anything exists to remove.
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
         {
-            stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true);
-            stream.WriteAsync(bytes, 0, bytes.Length).GetAwaiter().GetResult();
-            stream.Dispose();
-            stream = null;
-        }
-        catch
-        {
-            if (stream is not null) { stream.Dispose(); File.Delete(path); }
-            throw;
+            try { write(stream, bytes).AsTask().GetAwaiter().GetResult(); }
+            catch
+            {
+                stream.Dispose();
+                File.Delete(path);
+                throw;
+            }
         }
         return new FileInfo(path);
     }

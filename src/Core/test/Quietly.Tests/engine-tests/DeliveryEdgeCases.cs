@@ -105,6 +105,12 @@ internal static class DeliveryEdgeCases
             finally { values["delivery.maxTrackedRepresentations"] = limit; }
             return Task.CompletedTask;
         });
+
+        await run("Read-QuietArguments reads a null argument list as an empty one", () =>
+        {
+            DeliveryCmdletCases.Expect(runspace, "MissingExecutable", "Read-QuietArguments -Arguments $null");
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>Throws when an independently known invariant fails.</summary>

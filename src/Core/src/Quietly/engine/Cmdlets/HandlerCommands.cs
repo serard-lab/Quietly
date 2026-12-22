@@ -66,7 +66,7 @@ public static class HandlerRegistry
                     if (!hasCommand || command is not Hashtable probe) throw new InvalidOperationException("VersionProbeFactoryMustReturnCommand");
                     object result = active.InvokeCompanionCommand(probe);
                     if (!Equals(QuietRuntime.Unwrap(Members.Get(result, "Outcome")), "Success"))
-                        throw new InvalidOperationException("VersionProbeFailed: " + handler["Id"]);
+                        throw new InvalidOperationException("VersionProbeFailed: " + Text(handler["Id"]));
                     version = Members.Get(result, "Data") ?? throw new InvalidOperationException("VersionProbeMustReturnOneValue");
                 }
                 else

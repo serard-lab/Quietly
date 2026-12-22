@@ -62,9 +62,13 @@ internal static class CoreMigrationCases
             [
                 (1f, "1.0"), (1.5, "1.5"), (1e20, "1E+20"), (2.5e-7, "2.5E-07"), ('x', "x"), (DayOfWeek.Monday, "1"), (System.Numerics.BigInteger.Parse("123456789012345678901234567890"), "123456789012345678901234567890"),
                 (1.50m, "1.50"), ((byte)7, "7"), (-3L, "-3"), (double.NaN, "NaN"), (float.NegativeInfinity, "-Infinity"), (Guid.Empty, "\"00000000-0000-0000-0000-000000000000\""),
+                ((sbyte)-8, "-8"), ((short)-9, "-9"), ((ushort)10, "10"), (11, "11"), (12u, "12"), (13UL, "13"),
             ];
             foreach (var (value, expected) in scalars)
                 Require(Yaml(value) == expected, $"YAML scalar of {value}: {Yaml(value)}");
+            foreach (string control in new[] { "a\u0001", "a\u007F", "a\u0085", "a\u2028", "a\u2029", "a\uFEFF" })
+                Require(!BoundedYaml.PlainKeepsString(control), $"A control character U+{(int)control[1]:X4} stayed plain");
+            Require(BoundedYaml.PlainKeepsString("a\u00A0b"), "A printable character was quoted");
             var map = new System.Collections.Specialized.OrderedDictionary { ["a"] = 1, ["b"] = new System.Collections.Specialized.OrderedDictionary { ["c"] = 2 }, ["d"] = new object[] { new object[] { 3 } } };
             Require(Yaml(map, 2) == "  a: 1\n  b: {c: 2}\n  d:\n  - [3]", "YAML indentation changed: " + Yaml(map, 2));
             Require(Yaml(map, 64).Split('\n').All(line => line.StartsWith(new string(' ', 64), StringComparison.Ordinal)), "The widest indentation was refused");

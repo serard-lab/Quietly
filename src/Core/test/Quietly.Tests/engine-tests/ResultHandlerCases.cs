@@ -80,8 +80,33 @@ internal static class ResultHandlerCases
                 }
                 DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-silent' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Execute={param($rt) 'x'}}");
                 Require(Outcome(runspace, path) == "Unsupported:HandlerNotFound", "A handler without a probe was selected");
+                DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-silent");
+                DeliveryCmdletCases.Expect(runspace, "MissingHandlerField: Binary", "Register-QuietHandler 'probe-none' @{VersionRange='*';TestVersion={}}");
+                DeliveryCmdletCases.Expect(runspace, "HandlerCallbackMustBeScriptBlock", "Register-QuietHandler 'probe-none' " + Definition(";Execute='text'"));
+                foreach (var (id, definition, expected) in new[] {
+                    ("probe-old", "@{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $false};Probe={'1.0'};Execute={param($rt) 'x'}}", "Unsupported:HandlerNotFound"),
+                    ("probe-mute", "@{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Probe={};Execute={param($rt) 'x'}}", "Failed:VersionProbeMustReturnOneValue") })
+                {
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietHandler '" + id + "' " + definition);
+                    try { Require(Outcome(runspace, path) == expected, id + ": " + Outcome(runspace, path)); }
+                    finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler " + id); }
+                }
+                // Only an .exe suffix is dropped from the binary name; a script keeps its extension.
+                DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-script' @{Binary='" + binary + ".cmd';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) 'x'}}");
+                string scripts = Path.Combine(Path.GetTempPath(), "quiet-handler-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(scripts);
+                try
+                {
+                    string script = Path.Combine(scripts, binary + ".cmd");
+                    File.WriteAllText(script, "");
+                    var runtime = new PSObject();
+                    runtime.Properties.Add(new PSNoteProperty("Request", new System.Collections.Hashtable { ["FilePath"] = script, ["Environment"] = new System.Collections.Hashtable() }));
+                    runtime.Properties.Add(new PSNoteProperty("State", new System.Collections.Hashtable()));
+                    Require(Equals(Quietly.Cmdlets.HandlerRegistry.Resolve(runtime)?["Id"], "probe-script"), "A script binary lost its extension");
+                }
+                finally { Directory.Delete(scripts, true); }
             }
-            finally { DeliveryCmdletCases.Script(runspace, "foreach ($id in 'probe-a','probe-b','probe-match','probe-silent') { Unregister-QuietHandler $id }"); }
+            finally { DeliveryCmdletCases.Script(runspace, "foreach ($id in 'probe-a','probe-b','probe-match','probe-silent','probe-old','probe-mute','probe-script') { Unregister-QuietHandler $id }"); }
             return Task.CompletedTask;
         });
 

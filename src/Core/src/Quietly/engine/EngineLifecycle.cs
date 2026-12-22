@@ -18,10 +18,15 @@ public static class EngineLifecycle
 
     /// <summary>Resolves the configured hosting mode into a concrete one.</summary>
     /// <param name="configured">Auto, Process or InProcess.</param>
-    public static string ResolveMode(string configured)
+    public static string ResolveMode(string configured) => ResolveMode(configured, Environment.Version.Major);
+
+    /// <summary>Resolves a hosting mode for one runtime: Auto hosts in process from .NET 10 on.</summary>
+    /// <param name="configured">Auto, Process or InProcess.</param>
+    /// <param name="runtimeMajor">Major version of the hosting .NET runtime.</param>
+    internal static string ResolveMode(string configured, int runtimeMajor)
     {
         if (configured is not ("Auto" or "Process" or "InProcess")) throw new InvalidOperationException("InvalidEngineMode");
-        return configured != "Auto" ? configured : Environment.Version.Major >= 10 ? "InProcess" : "Process";
+        return configured != "Auto" ? configured : runtimeMajor >= 10 ? "InProcess" : "Process";
     }
 
     /// <summary>Starts the configured engine and records it as the session engine; business objects never cross.</summary>
@@ -74,7 +79,8 @@ public static class EngineLifecycle
         else start.ArgumentList.Add(assembly);
         foreach (string argument in new[] { "--database", Path.GetFullPath(database), "--module-root", root }) start.ArgumentList.Add(argument);
         var process = new Process { StartInfo = start };
-        if (!process.Start()) throw new InvalidOperationException("EngineStartFailed");
+        // Start reports false only when a shell reuses a running process, which UseShellExecute = false excludes; a failure throws.
+        process.Start();
         // Only a bounded tail of the diagnostics is kept, for the failure report; this pipe never carries native output.
         return new EngineConnection { Mode = "Process", Process = process, Input = process.StandardInput.BaseStream, Output = process.StandardOutput.BaseStream, Database = database, Diagnostics = new EngineDiagnostics(process.StandardError.BaseStream) };
     }

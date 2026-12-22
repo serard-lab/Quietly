@@ -32,7 +32,7 @@ internal sealed record InvocationPolicy(string Mode, int? UiMaxLines, Invocation
     internal static InvocationPolicy Resolve(Hashtable request, bool interactivePrompt, bool interactiveConsole = false)
     {
         string mode = request.ContainsKey("Mode")
-            ? LanguagePrimitives.ConvertTo<string>(request["Mode"]) ?? ""
+            ? LanguagePrimitives.ConvertTo<string>(request["Mode"])
             : interactivePrompt ? "User" : "Script";
         if (!Defaults.TryGetValue(mode, out var defaults)) throw new InvalidOperationException("InvalidQuietMode");
 

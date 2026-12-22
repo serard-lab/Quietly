@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Text;
+using Quietly;
 using Quietly.Cmdlets;
 
 /// <summary>Property, fuzz and contract cases for the compiled gain report and privacy repair cmdlets.</summary>
@@ -174,6 +175,52 @@ internal static class GainCmdletCases
                 var result = DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -Confirm:$false").Single();
                 Require(Actions(runspace) == "scrub" && Query(runspace, "Confirmed") == "True", "Scrub request wrong: " + Actions(runspace));
                 Require(Convert.ToInt32(DeliveryCmdletCases.Member(result, "Scrubbed")) == 3, "Scrub reply was not returned");
+                return Task.CompletedTask;
+            });
+
+            await run("gain renders JSON through ConvertTo-Json, keeps a single or text group page, and refuses an empty or failing engine reply", () =>
+            {
+                const string Json = "function ConvertTo-Json { param($InputObject, $Depth, [switch]$Compress) '{0}|{1}|{2}' -f $InputObject.Invocations, $Depth, $Compress }; ";
+                Reset(runspace, OnePage());
+                Require((string)DeliveryCmdletCases.Script(runspace, "& { " + Json + "Get-QuietCliGain -AsJson -Compress }").Single().BaseObject == "7|20|True", "Compressed JSON was not requested");
+                Reset(runspace, OnePage());
+                Require((string)DeliveryCmdletCases.Script(runspace, "& { " + Json + "Get-QuietCliGain -AsJson }").Single().BaseObject == "7|20|False", "Indented JSON was not requested");
+                foreach (object page in new object[] { "solo", Obj(("Name", "one")) })
+                {
+                    Reset(runspace, new Queue<object>([Obj(("Report", Obj(("Invocations", 1), ("Complete", true))), ("Groups", page), ("GroupsComplete", true))]));
+                    object[] groups = ((IEnumerable<object>)DeliveryCmdletCases.Member(DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain -AsObject").Single(), "Groups")!).ToArray();
+                    Require(groups.Length == 1 && Equals(PSObject.AsPSObject(groups[0]).BaseObject, PSObject.AsPSObject(page).BaseObject), "A lone group page was not kept whole: " + page);
+                }
+                Require(Equals(GetQuietCliGainCommand.YamlGraph(PSObject.AsPSObject(5)), 5), "A wrapped scalar was not unwrapped");
+                DeliveryCmdletCases.Expect(runspace, "EmptyEngineReply", "& { function Send-QuietRequest { param($Request) }; Get-QuietCliGain }");
+                DeliveryCmdletCases.Expect(runspace, "ScrubSeamFailed", "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietCliMeasurementPrivacy -Confirm:$false }");
+                return Task.CompletedTask;
+            });
+
+            await run("gain and privacy repair reach a started engine when no request seam is defined", () =>
+            {
+                var values = QuietSession.Configuration!.Values;
+                object? database = values["telemetry.database"];
+                string directory = Path.Combine(Path.GetTempPath(), "quiet-gain-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(directory);
+                runspace.SessionStateProxy.InvokeProvider.Item.Remove("function:Send-QuietRequest", false);
+                try
+                {
+                    values["telemetry.database"] = Path.Combine(directory, "gain.sqlite");
+                    var report = DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain -AsObject").Single();
+                    Require(QuietSession.Engine is not null && LanguagePrimitives.IsTrue(DeliveryCmdletCases.Member(report, "Complete")), "The engine gain was not reported");
+                    Require(((IEnumerable<object>)DeliveryCmdletCases.Member(report, "Groups")!).Count() == 0, "An empty database reported groups");
+                    DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -WhatIf");
+                    var scrub = DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -Confirm:$false").Single();
+                    Require(Convert.ToInt32(DeliveryCmdletCases.Member(scrub, "ChangedEvents")) == 0, "The engine scrub reply was lost");
+                }
+                finally
+                {
+                    try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
+                    values["telemetry.database"] = database;
+                    DeliveryCmdletCases.Script(runspace, FakeEngine);
+                    try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
                 return Task.CompletedTask;
             });
         }

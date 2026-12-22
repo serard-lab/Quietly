@@ -116,6 +116,7 @@ internal static class InProcessEngineCases
                 Fails(await Send(engine, new { Action = "gain-next", ReportId = "missing", After = 0 }), null, "KeyNotFoundException");
                 Ok(await Send(engine, new { Action = "gain-release", ReportId = "missing" }));
                 Require(Data(await Send(engine, new { Action = "allocations", Precise = false })).ValueKind == JsonValueKind.Object, "No allocation snapshot");
+                Fails(await Send(engine, new { Action = "scrub" }), "ExplicitPrivacyScrubConfirmationRequired");
                 Require(Data(await Send(engine, new { Action = "scrub", Confirmed = true })).GetProperty("ChangedEvents").GetInt32() == 0, "A scrub changed safe rows");
                 Ok(await Send(engine, new { Action = "shutdown" }));
                 await Throws("ProtocolMismatch", () => engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(new { Version = 2, RequestId = "r", Action = "hello" }), []));
@@ -157,6 +158,12 @@ internal static class InProcessEngineCases
                     open.Add(page.GetProperty("ReportId").GetString()!);
                 }
                 Fails(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt), "GainReportCapacityExceeded");
+                // A refused page releases its report, which frees one of the eight places.
+                Fails(await engine.MetadataAsync(Typed("gain-next", ("ReportId", open[0]), ("After", -1)), adapt), "InvalidGainGroupCursor");
+                var freed = Data(await engine.MetadataAsync(Typed("gain", ("From", 0L), ("To", long.MaxValue)), adapt));
+                for (int attempt = 0; freed.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                    freed = Data(await engine.MetadataAsync(Typed("gain-poll", ("ReportId", freed.GetProperty("ReportId").GetString())), adapt));
+                open[0] = freed.GetProperty("ReportId").GetString()!;
                 foreach (string report in open) Ok(await engine.MetadataAsync(Typed("gain-release", ("ReportId", report)), adapt));
                 Ok(await engine.MetadataAsync(Typed("gain-release", ("ReportId", id)), adapt));
                 Require(Data(await engine.MetadataAsync(Typed("allocations", ("Precise", true)), adapt)).ValueKind == JsonValueKind.Object, "No typed allocation snapshot");
@@ -180,6 +187,7 @@ internal static class InProcessEngineCases
                 Ok(await engine.ControlAsync(LocalControl.Eof, "t1", "c2", []).WaitAsync(Bound));
                 var (stdout, _, execution) = await DrainAsync(id => engine.ReadAsync(id, "r"), "t1");
                 Require(stdout.Contains("\"Input\":\"typed\"", StringComparison.Ordinal) && Fields(execution, "ExitCode") == "7", "Typed run: " + stdout);
+                Fails(await engine.ControlAsync((LocalControl)99, "t1", "c9", []), null, "ArgumentOutOfRangeException");
                 Ok(await engine.ControlAsync(LocalControl.Release, "t1", "c3", []));
                 Fails(await engine.ReadAsync("t1", "r"), null, "KeyNotFoundException");
                 Fails(await engine.ControlAsync(LocalControl.Resize, "missing", "c4", [], 80, 24), null, "KeyNotFoundException");
@@ -194,6 +202,7 @@ internal static class InProcessEngineCases
                 var anonymous = Header(await engine.MetadataAsync(new Hashtable { ["Version"] = 2, ["Action"] = "hello" }, adapt));
                 Require(anonymous.GetProperty("RequestId").GetString() == "", "A missing request identity was invented");
                 Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "u", ["Action"] = "drop" }, adapt), "UnknownMetadataAction");
+                Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "u", ["Action"] = "drop", ["Extra"] = 1 }, adapt), "MeasurementSchemaRejected");
                 Fails(await engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "g", ["Action"] = "gain-poll", ["ReportId"] = "missing" }, adapt), null, "KeyNotFoundException");
                 // Disposal ends a child that is still running.
                 start["InvocationId"] = "t2"; start["ArgumentList"] = Arguments("hang");
@@ -204,6 +213,61 @@ internal static class InProcessEngineCases
                 await Disposed(() => engine.ControlAsync(LocalControl.Eof, "t1", "c", []));
                 await Disposed(() => engine.MetadataAsync(new Hashtable { ["Version"] = 1, ["RequestId"] = "h", ["Action"] = "hello" }, adapt));
                 await Disposed(() => engine.RequestAsync(JsonSerializer.SerializeToUtf8Bytes(new { Version = 1, RequestId = "r", Action = "hello" }), []));
+            });
+
+            await run("a gain still scanning answers a pending heartbeat, then its page once the storage is free", async () =>
+            {
+                string database = Path.Combine(directory, "pending.sqlite");
+                await using var engine = await InProcessEngine.CreateAsync(database, moduleRoot);
+                // The held write gate stalls the queued preparation, and the gain scan waits behind it on the storage worker.
+                var lease = await MeasurementWriteGate.EnterAsync(database);
+                JsonElement gain;
+                try
+                {
+                    Ok(await Send(engine, With(Start("w1", "echo", false, 0), ("PrepareMeasurements", true))));
+                    gain = Data(await Send(engine, new { Action = "gain", From = 0L, To = long.MaxValue }));
+                    Require(Fields(gain, "Pending") == "true" && gain.GetProperty("ReportId").GetString()!.Length == 32, "No heartbeat: " + gain);
+                }
+                finally { lease.Dispose(); }
+                for (int attempt = 0; gain.TryGetProperty("Pending", out _) && attempt < 500; attempt++)
+                    gain = Data(await Send(engine, new { Action = "gain-poll", ReportId = gain.GetProperty("ReportId").GetString() }));
+                Require(Fields(gain, "GroupsComplete") == "true", "The gain never completed: " + gain);
+            });
+
+            await run("the engine session releases every owner past a failure, pages gain groups within a byte budget and reads a portable manifest", async () =>
+            {
+                int released = 0;
+                ValueTask Release() { released++; return ValueTask.CompletedTask; }
+                await EngineSession.ReleaseAllAsync([]);
+                await EngineSession.ReleaseAllAsync([Release, Release]);
+                Require(released == 2, "A release step was skipped");
+                var first = new InvalidOperationException("first"); var second = new IOException("second");
+                Exception? single = null;
+                try { await EngineSession.ReleaseAllAsync([() => throw first, Release]); } catch (Exception error) { single = error; }
+                Require(ReferenceEquals(single, first) && released == 3, "One failure was not rethrown as itself after every step: " + single);
+                AggregateException? several = null;
+                try { await EngineSession.ReleaseAllAsync([() => throw first, Release, () => throw second]); } catch (AggregateException error) { several = error; }
+                Require(several is not null && several.InnerExceptions.SequenceEqual(new Exception[] { first, second }) && released == 4, "Two failures were not rethrown together: " + several);
+
+                var groups = Enumerable.Range(0, 3).Select(index => new GainGroup("k" + index, 1, 1, 0)).ToArray();
+                int size = JsonSerializer.SerializeToUtf8Bytes(groups[0]).Length + 1;
+                var report = new GainReport(new { Invocations = 3 }, groups);
+                JsonElement Page(int offset, int budget, out bool complete) => JsonSerializer.SerializeToElement(EngineSession.GainPage(report, "r", offset, budget, out complete));
+                var split = Page(0, 4096 + 2 * size, out bool done);
+                Require(!done && Fields(split, "GroupsComplete", "ReportId", "After") == "false,\"r\",2" && split.GetProperty("Groups").GetArrayLength() == 2, "Budget split: " + split);
+                var exact = Page(2, 4096 + size, out done);
+                Require(done && Fields(exact, "GroupsComplete", "ReportId", "After") == "true,null,null" && exact.GetProperty("Groups").GetArrayLength() == 1, "Exact budget: " + exact);
+                var empty = Page(3, 4096 + size, out done);
+                Require(done && empty.GetProperty("Groups").GetArrayLength() == 0 && empty.GetProperty("Report").GetProperty("Invocations").GetInt32() == 3, "Final cursor: " + empty);
+                await Throws("GainGroupTooLarge", () => Task.FromResult(Page(0, 4096 + size - 1, out _)));
+                await Throws("InvalidGainGroupCursor", () => Task.FromResult(Page(-1, 4096 + size, out _)));
+                await Throws("InvalidGainGroupCursor", () => Task.FromResult(Page(4, 4096 + size, out _)));
+                var capped = new GainReport(new { }, Enumerable.Range(0, 130).Select(index => new GainGroup("k" + index, 1, 1, 0)).ToArray());
+                Require(JsonSerializer.SerializeToElement(EngineSession.GainPage(capped, "c", 0, int.MaxValue, out _)).GetProperty("Groups").GetArrayLength() == 128, "A page held more than 128 groups");
+
+                using var portable = JsonDocument.Parse("{}");
+                using var targeted = JsonDocument.Parse("{\"RuntimeIdentifier\":\"linux-x64\"}");
+                Require(EngineSession.BuildRuntime(portable.RootElement) == "portable" && EngineSession.BuildRuntime(targeted.RootElement) == "linux-x64", "Build runtime");
             });
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
