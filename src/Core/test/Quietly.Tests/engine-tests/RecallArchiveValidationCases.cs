@@ -109,6 +109,24 @@ internal static class RecallArchiveValidationCases
             await Expect("RecallJournalCountersMismatch", Standard(("manifest.json", Manifest(m => m with { StoredBytes = 71, EventCount = 0, ReceivedBytes = 71, DurableBytes = 0, GapCount = 0 })), ("events.bin", events)));
             await Expect("RecallJournalCountersMismatch", Standard(("manifest.json", Manifest(m => m with { GapCount = 1 })), ("events.bin", events)));
 
+            // A deflated journal entry that holds one byte less than both its header and the manifest declare ends early.
+            byte[] shortened;
+            using (var buffer = new MemoryStream())
+            {
+                using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, true))
+                    foreach (var (name, content) in new[] { ("manifest.json", Manifest(m => m with { StoredBytes = m.StoredBytes + 1, ReceivedBytes = m.ReceivedBytes + 1, JournalLength = m.JournalLength + 1 })), ("events.bin", events) })
+                        using (var stream = archive.CreateEntry(name, CompressionLevel.Optimal).Open()) stream.Write(content);
+                shortened = buffer.ToArray();
+            }
+            byte[] eventsName = Encoding.ASCII.GetBytes("events.bin");
+            for (int at = 0; at + 46 + eventsName.Length <= shortened.Length; at++)
+            {
+                uint signature = BinaryPrimitives.ReadUInt32LittleEndian(shortened.AsSpan(at));
+                if (signature == 0x04034b50 && shortened.AsSpan(at + 30, eventsName.Length).SequenceEqual(eventsName)) shortened = Patch(shortened, at + 22, (ulong)events.Length + 1, 4);
+                if (signature == 0x02014b50 && shortened.AsSpan(at + 46, eventsName.Length).SequenceEqual(eventsName)) shortened = Patch(shortened, at + 24, (ulong)events.Length + 1, 4);
+            }
+            await Expect("RecallEntryLength", shortened);
+
             Require(await Import(standard) == "", "A valid standard ZIP was refused");
             await Expect("RecallDestinationExists", standard);
 

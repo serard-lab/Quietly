@@ -188,7 +188,9 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         return false;
     }
 
-    private static string StorageMessage(Exception error) => error is RuntimeException { InnerException: { } inner } ? inner.Message : error.Message;
+    /// <summary>Reports the storage failure behind a PowerShell wrapper, or the failure itself.</summary>
+    /// <param name="error">Failure raised while saving telemetry.</param>
+    internal static string StorageMessage(Exception error) => error is RuntimeException { InnerException: { } inner } ? inner.Message : error.Message;
 
     /// <summary>Runs one invocation through finalization and returns its local result.</summary>
     /// <param name="original">Validated facade options.</param>
@@ -277,7 +279,8 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             if (runtime.Lifecycle == "Running") runtime.Transition("Draining");
             if (runtime.Lifecycle == "Draining") runtime.Transition("Completing");
             runtime.Transition("Finalized");
-            string effect = runtime.Execution is not null && PSObject.AsPSObject(runtime.Execution).Properties["EffectStatus"] is { } property ? Text(property.Value)
+            // Every native execution, from the engine snapshot or the local Execution helper, carries EffectStatus.
+            string effect = runtime.Execution is not null ? Text(PropertyReader.Get(runtime.Execution, "EffectStatus"))
                 : runtime.Children.Any(child => Text(Members.Get(Members.Get(child, "Execution"), "EffectStatus")) == "Unknown") ? "Unknown" : "Observed";
             object? execution = CallerMetadata.Freeze(new Hashtable
             {

@@ -122,7 +122,7 @@ public sealed class GetQuietCliGainCommand : AdminRequestCmdlet
             WriteObject(BoundedYaml.Render(YamlGraph(result), QuietSession.Root, 0, scalar => JsonText.Compress(scalar, 4)));
         }
         else if (AsJson)
-            WriteObject(ScriptBlock.Create("param($report,$compress) ConvertTo-Json -InputObject $report -Depth 20 -Compress:$compress").Invoke(result, (bool)Compress).FirstOrDefault()?.BaseObject);
+            WriteObject(ScriptBlock.Create("param($report,$compress) ConvertTo-Json -InputObject $report -Depth 20 -Compress:$compress").Invoke(result, (bool)Compress)[0].BaseObject);
         else WriteObject(result);
     }
 

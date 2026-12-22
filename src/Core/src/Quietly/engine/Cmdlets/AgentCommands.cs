@@ -58,7 +58,7 @@ public sealed class AddQuietAgentInstructionCommand : QuietCmdlet
             InstallPlan plan = AgentInstaller.Plan(project, Agents, Claude, Skill, DocumentDirectory, Document, () => AgentDocuments.Directory(QuietSession.Root));
             // The common -WhatIf switch is only visible through the bound parameters; the preference variable covers $WhatIfPreference.
             bool whatIf = (MyInvocation.BoundParameters.TryGetValue("WhatIf", out object? bound) && bound is SwitchParameter { IsPresent: true })
-                || (GetVariableValue("WhatIfPreference") is bool preference && preference);
+                || LanguagePrimitives.IsTrue(GetVariableValue("WhatIfPreference"));
             var (documents, files) = AgentInstaller.Apply(plan, ShouldProcess, whatIf);
             var result = new PSObject();
             result.Properties.Add(new PSNoteProperty("Files", files.Select(File).ToArray()));

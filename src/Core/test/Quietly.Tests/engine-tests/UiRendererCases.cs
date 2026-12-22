@@ -33,6 +33,24 @@ internal static class UiRendererCases
                 "Overflowing lanes hid the Watch heading or working-tree summary");
             return Task.CompletedTask;
         });
+        await run("a lane clears on a null event and reads wrapped and plain event members alike", () =>
+        {
+            var surface = new RecordingSurface();
+            using var renderer = new QuietUiRenderer(2, surface, (_, _, _) => { }, ["Watch members"]);
+            var wrapped = new System.Management.Automation.PSObject();
+            wrapped.Properties.Add(new System.Management.Automation.PSNoteProperty("Stream", System.Management.Automation.PSObject.AsPSObject("stdout")));
+            wrapped.Properties.Add(new System.Management.Automation.PSNoteProperty("Text", "wrapped-text"));
+            wrapped.Properties.Add(new System.Management.Automation.PSNoteProperty("Machine", System.Management.Automation.PSObject.AsPSObject("box")));
+            renderer.Write(wrapped, "wrapped");
+            renderer.Write("gone", "cleared");
+            renderer.Write(null, "cleared");
+            renderer.PublishWatchFrame("pass", () => throw new InvalidOperationException("Unexpected fallback"));
+            renderer.Dispose();
+            var frame = Last(surface.DrawCalls);
+            string lines = string.Join("|", frame.Lanes.SelectMany(lane => lane.Lines));
+            Require(lines.Contains("[stdout][box] wrapped-text", StringComparison.Ordinal) && !lines.Contains("gone", StringComparison.Ordinal), "Lanes: " + lines);
+            return Task.CompletedTask;
+        });
         await run("live viewport layout bounds Unicode rows and retains identity across resize and malformed text", () =>
         {
             var method = typeof(QuietUiRenderer).Assembly.GetType("Quietly.Cmdlets.UiFrameLayout")!

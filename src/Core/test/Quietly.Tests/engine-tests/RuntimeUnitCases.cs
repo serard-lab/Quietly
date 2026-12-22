@@ -99,6 +99,20 @@ internal static class RuntimeUnitCases
             Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdoutMode"] = "Bytes", ["StderrMode"] = "Other", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Bytes", "Text", null, 1), "Default recall settings");
             return Task.CompletedTask;
         });
+
+        await run("storage messages unwrap a PowerShell failure, pipe counters need both streams and local replies keep the protocol bounds", () =>
+        {
+            Require(InvokeQuietCallCommand.StorageMessage(new RuntimeException("outer", new IOException("inner"))) == "inner"
+                && InvokeQuietCallCommand.StorageMessage(new RuntimeException("alone")) == "alone"
+                && InvokeQuietCallCommand.StorageMessage(new IOException("plain")) == "plain", "A storage message was not the cause");
+            Require(MeasurementTelemetry.SourceBytes(new SourceMeasurement("i", "Root", StdoutBytesRead: null, StderrBytesRead: 2)) is null
+                && MeasurementTelemetry.SourceBytes(new SourceMeasurement("i", "Root", StdoutBytesRead: 3, StderrBytesRead: 2)) == 5
+                && MeasurementTelemetry.SourceBytes(new SourceMeasurement("i", "Root", TerminalBytesRead: 7)) == 7, "Source bytes");
+            Require(Code(() => InProcessEngine.Reply(new { Text = new string('h', Protocol.HeaderLimit) }, null)) == "ResponseTooLarge"
+                && Code(() => InProcessEngine.Reply(new { }, new byte[Protocol.BlockSize + 1])) == "ResponseTooLarge"
+                && InProcessEngine.Reply(new { }, null).Payload.Length == 0, "A local reply escaped the protocol bounds");
+            return Task.CompletedTask;
+        });
     }
 
     /// <summary>A runtime whose engine answers from a queue and records each action sent.</summary>
@@ -121,7 +135,7 @@ internal static class RuntimeUnitCases
     private static string Code(Action action)
     {
         try { action(); return ""; }
-        catch (InvalidOperationException error) { return error.Message; }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException) { return error.Message; }
     }
 
     /// <summary>Comma-joined error codes of a runtime.</summary>

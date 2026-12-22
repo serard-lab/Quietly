@@ -98,6 +98,9 @@ internal static class GainCmdletCases
                 Require(Query(runspace, "Context") == "é" && Query(runspace, "Generic") == "False" && Query(runspace, "ModuleId") == "m" && Query(runspace, "GroupBy") == "Role" && Query(runspace, "MaxEvents") == "5", "Filters were not forwarded");
                 Require(Query(runspace, "$GainLog[0].ContainsKey('SessionId')") == "False", "Empty SessionId was sent");
                 Reset(runspace, OnePage());
+                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietCliGain -SessionId 's1'");
+                Require(Query(runspace, "SessionId") == "s1", "A SessionId filter was not sent");
+                Reset(runspace, OnePage());
                 DeliveryCmdletCases.Script(runspace, "$null=Get-QuietCliGain -Generic");
                 Require(Query(runspace, "Generic") == "True" && Query(runspace, "$GainLog[0].ContainsKey('Context')") == "False", "Generic selection not forwarded");
                 for (int round = 0; round < 40; round++)

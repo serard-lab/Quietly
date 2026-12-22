@@ -88,6 +88,24 @@ internal static partial class ProcessChannelCases
                     channel.Kill();
                     await output.WaitAsync(Bound);
                 });
+
+                await run("a Windows terminal channel writes its input and releases the console when a native step fails", async () =>
+                {
+                    using (var channel = await new ProcessChannelFactory("").CreateAsync(Request(directory, "Pty", "hang"), CancellationToken.None))
+                    {
+                        var output = ReadAllAsync(channel.Output);
+                        await channel.Input.WriteAsync("x"u8.ToArray());
+                        await channel.Input.FlushAsync();
+                        channel.Kill();
+                        await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                        await output.WaitAsync(Bound);
+                    }
+                    // A missing executable fails CreateProcessW after the console exists; a zero size fails before it exists.
+                    try { using var missing = new ConPtyChannel(Path.Combine(directory, "missing-" + Guid.NewGuid().ToString("N") + ".exe"), [], directory, new Hashtable(), 80, 24); throw new Exception("A missing executable started"); }
+                    catch (Win32Exception) { }
+                    try { using var empty = new ConPtyChannel(Environment.ProcessPath!, [], directory, new Hashtable(), 0, 0); throw new Exception("A zero-sized console was created"); }
+                    catch (ArgumentException) { }
+                });
             }
             else
             {

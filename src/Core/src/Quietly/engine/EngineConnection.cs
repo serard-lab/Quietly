@@ -209,17 +209,14 @@ public static class EngineClient
             engine.Broken = true;
             string detail = "";
             if (!inProcess) detail = EngineDiagnostics.Describe(engine.Process, engine.Diagnostics, error);
-            else
-            {
-                try { _ = engine.Host!.DisposeAsync().AsTask(); }
-                catch (Exception) { /* the transport is already unusable; the original failure is reported */ }
-            }
+            // An asynchronous disposal never throws on the caller; the transport is already unusable and the original failure is reported.
+            else _ = engine.Host!.DisposeAsync().AsTask();
             throw new IOException("EngineCommunicationFailed: " + error.GetType().Name + detail, error);
         }
         if (PropertyReader.Get(response, "Ok") is not true)
         {
             object? failure = PropertyReader.Get(response, "Error");
-            var rejected = new InvalidOperationException("EngineRequestRejected: " + PropertyReader.Get(failure, "Message"));
+            var rejected = new InvalidOperationException("EngineRequestRejected: " + Convert.ToString(PropertyReader.Get(failure, "Message"), System.Globalization.CultureInfo.InvariantCulture));
             rejected.Data["QuietCliRequestRejected"] = true;
             rejected.Data["Code"] = PropertyReader.Get(failure, "Code");
             throw rejected;

@@ -57,6 +57,8 @@ internal static class RecallStorageEdgeCases
             await Throws<InvalidDataException>("RecallReceivedCountInvalid", () => writer.CompleteAsync(true, Executed, 2), "short count");
             RecallCapture capture = await writer.CompleteAsync(true, Executed, 7);
             Require(capture.State == "Completed" && capture.ReceivedBytes == 7 && capture.Gaps.Count == 1 && capture.Gaps[0] == new RecallGap(3, 4), "A trailing gap was not recorded");
+            try { capture.AttachMemorySnapshot(capture); throw new Exception("A saved capture was attached as its own memory view"); }
+            catch (ArgumentException error) when (error.Message.StartsWith("RecallMemoryIdentityMismatch", StringComparison.Ordinal)) { }
             await Throws<InvalidOperationException>("RecallWriterNotRecording", () => writer.AppendAsync("stdout", [4]), "append");
             await Throws<InvalidOperationException>("RecallWriterFinished", () => writer.CheckpointAsync(), "checkpoint");
             await Throws<InvalidOperationException>("RecallWriterFinished", () => writer.CompleteAsync(true, Executed), "complete");

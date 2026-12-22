@@ -44,6 +44,7 @@ internal static class DeliveryEdgeCases
                 ("[pscustomobject]@{Code='single'}", "ConvertTo-QuietJson", "single"),
                 ("@(@{Code=('L' * 80);Message='m'})", "ConvertTo-QuietJson", null),
                 ("@()", "ConvertTo-QuietJson", null),
+                ("'plain'", "ConvertTo-QuietJson", ""),
                 ("@(@{Code=('L' * 80);Message='m'})", "ConvertTo-QuietYaml", null),
             ];
             foreach (var (error, cmdlet, code) in table)
@@ -103,6 +104,18 @@ internal static class DeliveryEdgeCases
                 DeliveryCmdletCases.Expect(runspace, "DeliveryRepresentationLimit", "param($r) ConvertTo-QuietYaml $r -Tokenizer off", result);
             }
             finally { values["delivery.maxTrackedRepresentations"] = limit; }
+            return Task.CompletedTask;
+        });
+
+        await run("result metadata reads sources that are not a map and names a handler only when one is set", () =>
+        {
+            const string Execution = "Execution=@{State='Finalized';ElapsedMs=0;CallbackMs=0;Children=0;EffectStatus='Observed';Native=$null;Issues=@()};Error=@()";
+            foreach (var (internals, handler) in new[] { ("@{Sources=@(1);Handler=$false}", (string?)null), ("@{Sources=$null;Handler=@{Id='h';ModuleVersion='1.2'}}", "h") })
+            {
+                object result = DeliveryCmdletCases.Script(runspace, "[pscustomobject]@{InvocationId='t';Outcome='Success';" + Execution + ";Internal=" + internals + "}").Single();
+                System.Collections.IDictionary metadata = ResultMetadata.Get(result);
+                Require(Equals(metadata["HandlerId"], handler) && metadata.Contains("Sources"), internals + ": " + metadata["HandlerId"]);
+            }
             return Task.CompletedTask;
         });
 

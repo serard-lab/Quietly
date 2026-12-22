@@ -51,6 +51,7 @@ internal static class EngineCmdletCases
                 DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
                 Require(DeliveryCmdletCases.Script(runspace, "Send-QuietRequest @{Action='hello'} ([byte[]]@())").Count == 1 && QuietSession.Engine is not null,
                     "A request without an engine did not start one");
+                Require(DeliveryCmdletCases.Script(runspace, "Send-QuietRequest @{Action='hello'} $null").Count == 1, "A request with a null payload was refused");
                 DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
                 return Task.CompletedTask;
             });
@@ -68,6 +69,11 @@ internal static class EngineCmdletCases
                     engine.Broken = true;
                     DeliveryCmdletCases.Expect(runspace, "EngineDisconnected", "Send-QuietRequest @{Action='hello'}");
                     Require(ReferenceEquals(QuietSession.Engine, engine), "A broken engine was silently replaced");
+                    // A shutdown that cannot be written fails the stop, which still releases the engine.
+                    engine.Broken = false;
+                    engine.Input!.Dispose();
+                    DeliveryCmdletCases.Expect(runspace, "", "Stop-QuietEngine");
+                    Require(QuietSession.Engine is null, "A failed stop kept the engine");
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine"); }
                 Require(QuietSession.Engine is null, "Stop left the process engine registered");

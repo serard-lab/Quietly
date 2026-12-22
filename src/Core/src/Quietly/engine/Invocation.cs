@@ -210,8 +210,8 @@ internal sealed class Invocation : IAsyncDisposable
         {
             // End and observe both waits; never accumulate abandoned readers or writers.
             timeout.Cancel();
-            try { if (writable != null) await Task.WhenAll(readable, writable); else await readable; }
-            catch (OperationCanceledException) { }
+            // Both waits end only by a result or by this cancellation, so their outcome carries nothing to report.
+            await (writable != null ? Task.WhenAll(readable, writable) : (Task)readable).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         return null;
     }

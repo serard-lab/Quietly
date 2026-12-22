@@ -40,11 +40,12 @@ internal static class EngineServerCases
             await run("the engine server answers each request, reports a failed one and stops at shutdown or end of input", async () =>
             {
                 var output = new MemoryStream();
-                int code = await Serve(Arguments("served.sqlite"), await Frames(new { Action = "no-such-action" }, new { Action = "shutdown" }, new { Action = "never-read" }), output, TextWriter.Null);
+                int code = await Serve(Arguments("served.sqlite"), await Frames(new { Action = "no-such-action" }, new { Action = "hello" }, new { Action = "shutdown" }, new { Action = "never-read" }), output, TextWriter.Null);
                 List<JsonElement> replies = await Replies(output);
-                Require(code == 0 && replies.Count == 2, "Served: " + code + " " + replies.Count);
+                Require(code == 0 && replies.Count == 3, "Served: " + code + " " + replies.Count);
                 Require(!replies[0].GetProperty("Ok").GetBoolean() && replies[0].GetProperty("Error").GetProperty("Code").GetString()!.Length > 0, "A failed request was not reported: " + replies[0]);
-                Require(replies[1].GetProperty("Ok").GetBoolean() && replies[1].GetProperty("RequestId").GetString() == "r2", "Shutdown was not acknowledged: " + replies[1]);
+                Require(replies[1].GetProperty("Ok").GetBoolean() && replies[1].GetProperty("RequestId").GetString() == "r2", "A served request did not continue the loop: " + replies[1]);
+                Require(replies[2].GetProperty("Ok").GetBoolean() && replies[2].GetProperty("RequestId").GetString() == "r3", "Shutdown was not acknowledged: " + replies[2]);
                 Require(await Serve(Arguments("eof.sqlite"), new MemoryStream(), Stream.Null, TextWriter.Null) == 0, "End of input did not end the server cleanly");
             });
 

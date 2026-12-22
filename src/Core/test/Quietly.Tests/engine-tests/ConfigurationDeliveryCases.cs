@@ -27,6 +27,11 @@ internal static class ConfigurationDeliveryCases
                 Check((string)telemetry["database"].Value! == $"é-漢字-{i}.sqlite", "YamlUnicodeChanged");
             }
         });
+        await run("YAML plain null forms read as null while a quoted tilde stays text", async () => {
+            await File.WriteAllTextAsync(input, "a: ~\nb: null\nc:\nd: '~'\n", new UTF8Encoding(false));
+            var parsed = await ConfigurationYaml.ReadAsync(input, yamlLibrary);
+            Check(parsed["a"].Value is null && parsed["b"].Value is null && parsed["c"].Value is null && (string?)parsed["d"].Value == "~", "YamlNullFormsChanged");
+        });
         await run("YAML malformed corpus rejects aliases, duplicates, tags, nesting and oversized UTF8", async () => {
             string[] corpus = ["schemaVersion: 1\nschemaVersion: 1\n", "a: &x 1\nb: *x\n", "a: !!str value\n", "a: [1,2]\n", "a: {x: 1, x: 2}\n", "---\na: 1\n---\nb: 2\n", "a: [", "schemaVersion: 1\n#" + new string('x', 65537), string.Concat(Enumerable.Range(0, 12).Select(i => new string(' ', i * 2) + "a:\n"))];
             foreach (string text in corpus) {

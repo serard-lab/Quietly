@@ -58,20 +58,27 @@ public sealed class RecallJournalWriter : IAsyncDisposable
         RecallStore.EnsureManifestCapacity(metadata);
         RecallPrivateFiles.CreateDirectory(directory);
         var ownership = RecallPrivateFiles.CreateNew(Path.Combine(directory, "writer.lock"), FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.None);
+        try { return await OpenJournalAsync(directory, metadata, ownership, publish); }
+        catch { await ownership.DisposeAsync(); throw; }
+    }
+
+    /// <summary>Writes the journal preamble and publishes the first manifest, releasing the journal if a step fails.</summary>
+    /// <param name="directory">New capture directory holding the writer lock.</param>
+    /// <param name="metadata">Validated first manifest.</param>
+    /// <param name="ownership">Writer lock, released by the caller on failure.</param>
+    /// <param name="publish">Writes the manifest of a directory.</param>
+    private static async Task<RecallJournalWriter> OpenJournalAsync(string directory, RecallJournalMetadata metadata, FileStream ownership, Func<string, RecallJournalMetadata, Task> publish)
+    {
+        var journal = RecallPrivateFiles.CreateNew(Path.Combine(directory, "events.bin"), FileAccess.ReadWrite, FileShare.Read, 65536, FileOptions.Asynchronous);
         try
         {
-            var journal = RecallPrivateFiles.CreateNew(Path.Combine(directory, "events.bin"), FileAccess.ReadWrite, FileShare.Read, 65536, FileOptions.Asynchronous);
-            try
-            {
-                byte[] preamble = new byte[RecallJournalReader.PreambleLength];
-                RecallJournalReader.Magic.CopyTo(preamble); Guid.ParseExact(metadata.RecallId, "N").TryWriteBytes(preamble.AsSpan(8));
-                await journal.WriteAsync(preamble); await journal.FlushAsync(); journal.Flush(true);
-                await publish(directory, metadata);
-                return new(directory, metadata, journal, ownership);
-            }
-            catch { await journal.DisposeAsync(); throw; }
+            byte[] preamble = new byte[RecallJournalReader.PreambleLength];
+            RecallJournalReader.Magic.CopyTo(preamble); Guid.ParseExact(metadata.RecallId, "N").TryWriteBytes(preamble.AsSpan(8));
+            await journal.WriteAsync(preamble); await journal.FlushAsync(); journal.Flush(true);
+            await publish(directory, metadata);
+            return new(directory, metadata, journal, ownership);
         }
-        catch { await ownership.DisposeAsync(); throw; }
+        catch { await journal.DisposeAsync(); throw; }
     }
 
     /// <summary>Appends a native block in its caller-observed order without retaining prior content.</summary>

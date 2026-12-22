@@ -104,7 +104,7 @@ internal static class DeliveryTokenizers
                 for (int index = 1; index <= extra; index++) arguments[index] = true;
                 return (int)count.Invoke(tokenizer, arguments)!;
             };
-            return Cache[encoding] = (counter, "Microsoft.ML.Tokenizers/" + tokenizers.GetName().Version);
+            return Cache[encoding] = (counter, "Microsoft.ML.Tokenizers/" + Convert.ToString(tokenizers.GetName().Version, CultureInfo.InvariantCulture));
         }
     }
 }

@@ -44,6 +44,15 @@ internal static class ResultHandlerCases
                 DeliveryCmdletCases.Expect(runspace, "QuietResultPredicateReentry", "param($r) $r.AsFailureWhen({param($x) $null = $x.OnSuccess({}); $false}).OnSuccess({})", success);
                 DeliveryCmdletCases.Expect(runspace, "Value cannot be null", "param($r) $r.AsSuccessWhen($null)", success);
                 DeliveryCmdletCases.Expect(runspace, "Value cannot be null", "param($r) $r.OnFailure($null)", success);
+                // A successful, complete result that still carries an error, or no error list at all, is not a default success.
+                foreach (string error in new[] { "@('kept')", "$null" })
+                {
+                    PSObject synthetic = DeliveryCmdletCases.Script(runspace, "[pscustomobject]@{Outcome='Success';Error=" + error + "}").Single();
+                    Quietly.Cmdlets.FinalProperties.Set(synthetic, "Completeness", new System.Collections.Hashtable { ["Source"] = true, ["Analysis"] = true });
+                    Quietly.Cmdlets.ResultMethods.Attach(synthetic);
+                    Require(string.Concat(DeliveryCmdletCases.Script(runspace, "param($r) $global:quietBranch = ''; $null = $r.OnSuccess({$global:quietBranch += 's'}).OnFailure({$global:quietBranch += 'f'}); $global:quietBranch", synthetic).Select(item => item.ToString())) == "f",
+                        "A result with error " + error + " was a default success");
+                }
                 object unsupported = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='absent'}", path).Single();
                 Require(string.Concat(DeliveryCmdletCases.Script(runspace, "param($r) $global:quietBranch = ''; $null = $r.OnSuccess({$global:quietBranch += 's'}).OnFailure({$global:quietBranch += 'f'}); $global:quietBranch", unsupported).Select(item => item.ToString())) == "f",
                     "An unsupported result was classified as a success");
@@ -126,6 +135,20 @@ internal static class ResultHandlerCases
                 Require(files.Length > 0 && files.All(entry => File.Exists((string)entry.Properties["Path"].Value) && entry.Properties["Document"].Value is string && entry.Properties["SourcePath"].Value is string)
                     && documents.Length > 0 && documents.All(File.Exists), "The installation lost a file or a document entry");
                 Require(DeliveryCmdletCases.Script(runspace, "param($p) & { $WhatIfPreference = $true; Add-QuietAgentInstruction $p -Agents }", project).Count == 1, "The WhatIf preference was not honoured");
+                string current = Path.Combine(project, "current");
+                Directory.CreateDirectory(current);
+                PSObject located = DeliveryCmdletCases.Script(runspace, "param($p) $paths = $ExecutionContext.SessionState.Path; $saved = $paths.CurrentLocation.Path; $null = $paths.SetLocation($p); try { Add-QuietAgentInstruction -Agents -WhatIf } finally { $null = $paths.SetLocation($saved) }", current).Single();
+                Require(((object[])located.Properties["Files"].Value).Length > 0 && Directory.GetFileSystemEntries(current).Length == 0, "A default location preview changed the project");
+                DeliveryCmdletCases.Script(runspace, "param($p) Add-QuietAgentInstruction $p -Agents -WhatIf:$false", current);
+                Require(Directory.GetFileSystemEntries(current).Length > 0, "An explicit WhatIf:$false installed nothing");
+                var root = typeof(QuietSession).GetProperty(nameof(QuietSession.Root))!;
+                string savedRoot = QuietSession.Root;
+                try
+                {
+                    root.SetValue(null, Path.Combine(project, "missing-module"));
+                    DeliveryCmdletCases.Expect(runspace, "", "Get-QuietAgentInstruction");
+                }
+                finally { root.SetValue(null, savedRoot); }
             }
             finally { try { Directory.Delete(project, true); } catch (IOException) { } }
             return Task.CompletedTask;

@@ -31,6 +31,12 @@ internal static class WatchCmdletCases
                     Require(QuietCallState.Depth == 0, "Watch leaked a call");
                     List<PSObject> none = Watch(runspace, path, "@{Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                     Require(none.Count == 0, "Watch ran although cancellation was already requested");
+                    File.Delete(stop);
+                    DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                    using var yamlBound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                    List<PSObject> documents = DeliveryCmdletCases.Script(runspace, "Invoke-QuietCall @{Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch';FilePath=$args[0];Environment=@{};"
+                        + "AsYaml=$true;MaxItems=5;MaxOutputBytes=4096;Tokenizer='off';CancellationToken=$args[1]}", path, yamlBound.Token, stop);
+                    Require(documents.Count == 3 && documents.All(item => item.BaseObject is string text && text.StartsWith("---\n", StringComparison.Ordinal)), "Watched YAML results did not start documents: " + documents.Count);
                 }
                 finally { Unregister(); File.Delete(stop); }
                 return Task.CompletedTask;
@@ -86,6 +92,11 @@ internal static class WatchCmdletCases
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
                         Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems='many';CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(output.Text.Contains("| press any key |") && output.Text.Contains("Watch preview unavailable:"), "A failing preview was not shown: " + output.Text);
+                        File.Delete(stop);
+                        output.Clear();
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems=5;MaxOutputBytes=4096;CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Require(output.Text.Contains("Outcome", StringComparison.Ordinal) && !output.Text.Contains("Watch preview unavailable:"), "A bounded preview was not drawn: " + output.Text);
                         File.Delete(stop);
 
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");

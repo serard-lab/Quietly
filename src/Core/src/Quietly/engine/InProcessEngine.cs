@@ -139,7 +139,7 @@ public sealed class InProcessEngine : IAsyncDisposable
     /// <summary>Enforces the same response bounds as the pipe protocol.</summary>
     /// <param name="metadata">Response metadata only.</param>
     /// <param name="payload">One transient native output block.</param>
-    private static LocalEngineReply Reply(object metadata, byte[]? payload)
+    internal static LocalEngineReply Reply(object metadata, byte[]? payload)
     {
         string json = JsonSerializer.Serialize(metadata);
         if (Encoding.UTF8.GetByteCount(json) > Protocol.HeaderLimit || (payload?.Length ?? 0) > Protocol.BlockSize) throw new InvalidDataException("ResponseTooLarge");

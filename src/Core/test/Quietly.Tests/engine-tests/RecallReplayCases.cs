@@ -63,6 +63,10 @@ internal static class RecallReplayCases
             object result = Replay(runspace, "param($c) Invoke-QuietRecall $c -AllowPartial -Output {}", partial);
             Require(Script("param($r) $r.Truncation.Applied", result) == "True" && Script("param($r) $r.Truncation.Reasons[0]", result) == "RecallRangesOmitted", "ReplayTruncationMissing");
             Require(Script("param($r) $r.Completeness.Source", result) == "False", "ReplayPartialSourceComplete");
+            var unfinished = new RecallCollector(new("All", "Head"));
+            unfinished.Append("stdout", [1]);
+            object unsourced = Replay(runspace, "param($c) Invoke-QuietRecall $c -Output {}", unfinished.Snapshot(false, BytesSettings));
+            Require(Script("param($r) $r.Completeness.Source", unsourced) == "False" && Script("param($r) $r.Completeness.Analysis", unsourced) == "False", "An unfinished source replayed as complete");
             Require(Script("param($r) $r.Truncation.Applied", Replay(runspace, "param($c) Invoke-QuietRecall $c -Output {}", Capture(("stdout", [1])))) == "False", "ReplayCompleteTruncated");
             return Task.CompletedTask;
         });

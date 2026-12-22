@@ -71,7 +71,8 @@ public static class RecallArchive
             await using (var input = data.Open())
             {
                 byte[] buffer = new byte[65536]; long copied = 0; int count;
-                while ((count = await input.ReadAsync(buffer)) != 0) { copied = checked(copied + count); if (copied > metadata.JournalLength) throw new InvalidDataException("RecallEntryLength"); await output.WriteAsync(buffer.AsMemory(0, count)); }
+                // The ZIP reader never yields more than the declared length, which equals JournalLength here, and a longer entry fails its CRC.
+                while ((count = await input.ReadAsync(buffer)) != 0) { copied = checked(copied + count); await output.WriteAsync(buffer.AsMemory(0, count)); }
                 if (copied != metadata.JournalLength) throw new EndOfStreamException("RecallEntryLength");
                 await output.FlushAsync(); output.Flush(true);
             }

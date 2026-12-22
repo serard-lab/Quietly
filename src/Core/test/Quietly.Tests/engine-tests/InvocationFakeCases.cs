@@ -63,6 +63,34 @@ internal static class InvocationFakeCases
             Require(refusing.Disposed, "A process that refused to die was not released");
         });
 
+        await run("an invocation ignores an exit request after a cancellation, refuses to resize a plain channel and survives a failing wait", async () =>
+        {
+            var held = new ScriptedProcess { Wait = new TaskCompletionSource() };
+            await using (var cancelled = await Invocation.StartAsync(Request(), new Factory(held)))
+            {
+                cancelled.Cancel();
+                cancelled.Exit(3);
+                var snapshot = JsonSerializer.SerializeToElement(cancelled.Snapshot());
+                Require(snapshot.GetProperty("RequestedExitCode").ValueKind == JsonValueKind.Null && held.Kills == 1, "An exit followed a cancellation: " + snapshot);
+                try { cancelled.Resize(80, 24); throw new Exception("A resize reached a channel that only resizes on request"); }
+                catch (InvalidOperationException error) when (error.Message == "TerminalResizeUnavailable") { }
+            }
+            var plain = new PlainProcess(new ScriptedProcess { Wait = new TaskCompletionSource() });
+            await using (var piped = await Invocation.StartAsync(Request(), new Factory(plain)))
+            {
+                try { piped.Resize(80, 24); throw new Exception("A channel without a terminal was resized"); }
+                catch (InvalidOperationException error) when (error.Message == "TerminalResizeUnavailable") { }
+            }
+            var faulted = new TaskCompletionSource();
+            faulted.SetException(new IOException("WaitFailed"));
+            var failing = new ScriptedProcess { Wait = faulted };
+            var invocation = await Invocation.StartAsync(Request(), new Factory(failing));
+            for (var deadline = DateTime.UtcNow + Bound; !invocation.IsCompleted; await Task.Delay(10))
+                Require(DateTime.UtcNow < deadline, "A failing wait never completed the invocation");
+            await invocation.DisposeAsync().AsTask().WaitAsync(Bound);
+            Require(failing.Disposed && JsonSerializer.SerializeToElement(invocation.Snapshot()).GetProperty("ExitCode").ValueKind == JsonValueKind.Null, "A failing wait left the process or an exit code");
+        });
+
         await run("a backpressured read waits for output, for room or for a closed input, whichever comes first", async () =>
         {
             foreach (string outcome in new[] { "output", "room", "closed" })
@@ -157,6 +185,31 @@ internal static class InvocationFakeCases
         public void Resize(int columns, int rows) => throw new NotSupportedException();
         /// <inheritdoc />
         public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>A process channel with no terminal capability at all.</summary>
+    private sealed class PlainProcess(ScriptedProcess inner) : IProcessChannel
+    {
+        /// <inheritdoc />
+        public Stream Input => inner.Input;
+        /// <inheritdoc />
+        public Stream Output => inner.Output;
+        /// <inheritdoc />
+        public Stream Error => inner.Error;
+        /// <inheritdoc />
+        public int Id => inner.Id;
+        /// <inheritdoc />
+        public int? ExitCode => inner.ExitCode;
+        /// <inheritdoc />
+        public bool HasExited => inner.HasExited;
+        /// <inheritdoc />
+        public Task WaitAsync(CancellationToken token) => inner.WaitAsync(token);
+        /// <inheritdoc />
+        public void CloseInput() => inner.CloseInput();
+        /// <inheritdoc />
+        public void Kill() => inner.Kill();
+        /// <inheritdoc />
+        public void Dispose() => inner.Dispose();
     }
 
     /// <summary>A stream that fails every read and write.</summary>
