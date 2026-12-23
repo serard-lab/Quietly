@@ -45,6 +45,24 @@ internal static class StorageBoundaryCases
                 return Task.CompletedTask;
             });
 
+            if (!OperatingSystem.IsWindows())
+            {
+                await run("a writable database narrows an existing shared file to its owner and keeps an owner-only file as it is", () =>
+                {
+                    // Registered outside Windows only; the guard states it for the platform analyzer.
+                    if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("UnixOnlyCase");
+                    const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                    string file = Path.Combine(directory, "shared.sqlite");
+                    File.WriteAllBytes(file, []);
+                    File.SetUnixFileMode(file, ownerOnly | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                    using (new Database(file, true)) { }
+                    Require(File.GetUnixFileMode(file) == ownerOnly, "A shared database file kept its group or other access: " + File.GetUnixFileMode(file));
+                    using (new Database(file, true)) { }
+                    Require(File.GetUnixFileMode(file) == ownerOnly, "An owner-only database file changed mode: " + File.GetUnixFileMode(file));
+                    return Task.CompletedTask;
+                });
+            }
+
             await run("a closed database leaves no handle on its file, whether its statements were cached, one-shot or refused", () =>
             {
                 string file = Path.Combine(directory, "handles.sqlite");

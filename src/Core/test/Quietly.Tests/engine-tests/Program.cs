@@ -222,7 +222,7 @@ internal static class Program
         await StorageBoundaryCases.RunAsync(Case);
         await GainAccumulatorCases.RunAsync(Case);
         await NativeRequestCases.RunAsync(Case);
-        await ProcessChannelCases.RunAsync(Case);
+        await ProcessChannelCases.RunAsync(Case, Path.GetFullPath(Path.Combine(arguments[0], "../../../../..")));
         await TerminalBridgeCases.RunAsync(Case);
         await TelemetryProjectionCases.RunAsync(Case);
         await MeasurementValidationCases.RunAsync(Case);

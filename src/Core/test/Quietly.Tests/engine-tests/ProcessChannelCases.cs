@@ -13,7 +13,8 @@ internal static partial class ProcessChannelCases
 
     /// <summary>Registers the cases of this platform.</summary>
     /// <param name="run">Existing companion assertion runner.</param>
-    internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
+    /// <param name="moduleRoot">Core module root holding the Unix terminal bridge.</param>
+    internal static async Task RunAsync(Func<string, Func<Task>, Task> run, string moduleRoot)
     {
         string directory = Path.Combine(Path.GetTempPath(), "quiet-channel-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -177,6 +178,28 @@ internal static partial class ProcessChannelCases
                     try { using var channel = new ConPtyChannel("x", [], directory, new Hashtable(), 80, 24); throw new Exception("A console terminal started"); }
                     catch (PlatformNotSupportedException) { }
                     return Task.CompletedTask;
+                });
+
+                await run("a Unix terminal channel runs through the verified bridge, resizes, reports a refused size and exits", async () =>
+                {
+                    // Registered outside Windows only; the guard states it for the platform analyzer.
+                    if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("UnixOnlyCase");
+                    await using var bridge = new TerminalBridge();
+                    var factory = new ProcessChannelFactory(await bridge.GetAsync(moduleRoot));
+                    using var channel = await factory.CreateAsync(Request(directory, "Pty", "size") with { Columns = 80 }, CancellationToken.None);
+                    Require(channel is PipeChannel and ITerminalChannel { SupportsResize: true }, "Not a bridge terminal");
+                    var output = ReadAllAsync(channel.Output);
+                    var terminal = (ITerminalChannel)channel;
+                    terminal.Resize(120, 40);
+                    // The bridge accepts at most 1000 columns and answers anything else with a refusal.
+                    try { terminal.Resize(1001, 40); throw new Exception("The bridge accepted 1001 columns"); }
+                    catch (IOException) { }
+                    await channel.Input.WriteAsync("go\n"u8.ToArray());
+                    await channel.Input.FlushAsync();
+                    await channel.WaitAsync(CancellationToken.None).WaitAsync(Bound);
+                    string text = Encoding.UTF8.GetString(await output.WaitAsync(Bound));
+                    Require(text.Contains("size=120x40;", StringComparison.Ordinal), "The terminal was not resized: " + text);
+                    Require(channel.ExitCode == 0, "Exit code " + channel.ExitCode);
                 });
             }
         }

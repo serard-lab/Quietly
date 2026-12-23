@@ -43,6 +43,8 @@ internal static class TerminalBridgeCases
                 Require(!Directory.Exists(Path.GetDirectoryName(copy)), "Disposal left the private copy");
                 string again = await bridge.GetAsync(root);
                 Require(again != copy && File.Exists(again), "A disposed bridge was not prepared again");
+                // A private directory that is already gone leaves disposal nothing to remove.
+                Directory.Delete(Path.GetDirectoryName(again)!, true);
                 await bridge.DisposeAsync();
                 await bridge.DisposeAsync();
             }

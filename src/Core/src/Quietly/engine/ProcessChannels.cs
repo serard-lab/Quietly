@@ -91,7 +91,8 @@ namespace Quietly {
             } finally {
                 // Stryker disable all : the listener and the socket exist only for a Unix terminal request
                 listener?.Dispose();
-                if (socketPath is not null) { string socketDirectory = Path.GetDirectoryName(socketPath)!; if (File.Exists(socketPath)) File.Delete(socketPath); if (Directory.Exists(socketDirectory)) Directory.Delete(socketDirectory); }
+                // The private directory holds only the socket, which no one else can remove.
+                if (socketPath is not null) Directory.Delete(Path.GetDirectoryName(socketPath)!, true);
                 // Stryker restore all
             }
         }
@@ -118,17 +119,20 @@ namespace Quietly {
         public void CloseInput() { process.StandardInput.Close(); }
         // Stryker disable all : the control socket exists only for a Unix terminal request, which this host cannot run
         /// <summary>Native send control contract used by the isolated runtime.</summary>
+/// <param name="socket">Connected control socket of the bridge.</param>
 /// <param name="kind">Metadata record kind.</param>
 /// <param name="columns">Terminal width in columns.</param>
 /// <param name="rows">Terminal height in rows.</param>
-        void SendControl(byte kind, int columns, int rows) {
+/// <remarks>The bridge answers 0 for an applied size; another byte, or the end of the stream, is a refusal.</remarks>
+        void SendControl(System.Net.Sockets.Socket socket, byte kind, int columns, int rows) {
             byte[] packet = new byte[] { kind, (byte)(columns >> 8), (byte)columns, (byte)(rows >> 8), (byte)rows };
-            if (control is null) return;
             lock (controlLock) {
-                int offset = 0;
-                while (offset < packet.Length) { int sent = control.Send(packet, offset, packet.Length - offset, System.Net.Sockets.SocketFlags.None); if (sent == 0) throw new IOException("PTY control channel closed."); offset += sent; }
-                byte[] acknowledgement = new byte[1];
-                if (control.Receive(acknowledgement) != 1 || acknowledgement[0] != 0) throw new IOException("PTY resize was not acknowledged.");
+                // A blocking send writes the whole packet or throws once SendTimeout expires.
+                socket.Send(packet);
+                // A closed stream receives nothing and leaves the refusal byte in place.
+                byte[] acknowledgement = [1];
+                socket.Receive(acknowledgement);
+                if (acknowledgement[0] != 0) throw new IOException("PTY resize was not acknowledged.");
             }
         }
         // Stryker restore all
@@ -136,9 +140,10 @@ namespace Quietly {
 /// <param name="columns">Terminal width in columns.</param>
 /// <param name="rows">Terminal height in rows.</param>
         public void Resize(int columns, int rows) {
-            if (!pty) throw new InvalidOperationException("Resize requires a terminal.");
+            // Only a bridge-backed channel has a control socket.
+            if (control is null) throw new InvalidOperationException("Resize requires a terminal.");
             // Stryker disable once Statement : only a Unix terminal reaches the bridge's control socket
-            SendControl(1, columns, rows);
+            SendControl(control, 1, columns, rows);
         }
         /// <summary>Terminates only the process tree owned by this transport.</summary>
         public void Kill() { try { process.Kill(true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }

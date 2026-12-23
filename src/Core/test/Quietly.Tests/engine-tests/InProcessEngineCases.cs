@@ -86,24 +86,28 @@ internal static class InProcessEngineCases
                 Ok(await Send(engine, new { Action = "release", InvocationId = "f4" }));
             });
 
-            if (OperatingSystem.IsWindows())
+            // Windows serves the terminal through ConPTY, Unix through the verified quietly-pty bridge of the module.
+            await run("the engine runs a terminal child, resizes it, cancels it and counts terminal bytes only", async () =>
             {
-                await run("the engine runs a Windows terminal child, resizes it, cancels it and counts terminal bytes only", async () =>
+                await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "terminal.sqlite"), moduleRoot);
+                // A child that stays alive, so the terminal still exists when it is resized.
+                Ok(await Send(engine, With(Start("p1", "hang", false, 0), ("Transport", "Pty"))));
+                // A read may end before the first byte crosses the Unix bridge: wait, within a bound, for the first block.
+                JsonElement first = default;
+                for (int read = 0; read < 300; read++)
                 {
-                    await using var engine = await InProcessEngine.CreateAsync(Path.Combine(directory, "terminal.sqlite"), moduleRoot);
-                    // A child that stays alive, so the terminal still exists when it is resized.
-                    Ok(await Send(engine, With(Start("p1", "hang", false, 0), ("Transport", "Pty"))));
-                    var first = Data(await Send(engine, new { Action = "next", InvocationId = "p1" }));
-                    Require(first.GetProperty("Stream").GetString() == "terminal", "The first block is not terminal output: " + first);
-                    Ok(await Send(engine, new { Action = "resize", InvocationId = "p1", Columns = 999, Rows = 30 }));
-                    Fails(await Send(engine, new { Action = "resize", InvocationId = "p1", Columns = 0, Rows = 30 }), null, "ArgumentOutOfRangeException");
-                    Ok(await Send(engine, new { Action = "cancel", InvocationId = "p1" }));
-                    var (_, stderr, execution) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "p1", "terminal");
-                    Require(stderr.Length == 0, "A terminal child had a separate error stream");
-                    Require(Fields(execution, "Outcome", "StdoutBytesRead", "StderrBytesRead") == "\"Cancelled\",null,null" && execution.GetProperty("TerminalBytesRead").GetInt64() > 0, "Terminal counters: " + execution);
-                    Ok(await Send(engine, new { Action = "release", InvocationId = "p1" }));
-                });
-            }
+                    first = Data(await Send(engine, new { Action = "next", InvocationId = "p1" }));
+                    if (first.GetProperty("Stream").ValueKind != JsonValueKind.Null || first.GetProperty("Completed").GetBoolean()) break;
+                }
+                Require(first.GetProperty("Stream").GetString() == "terminal", "The first block is not terminal output: " + first);
+                Ok(await Send(engine, new { Action = "resize", InvocationId = "p1", Columns = 999, Rows = 30 }));
+                Fails(await Send(engine, new { Action = "resize", InvocationId = "p1", Columns = 0, Rows = 30 }), null, "ArgumentOutOfRangeException");
+                Ok(await Send(engine, new { Action = "cancel", InvocationId = "p1" }));
+                var (_, stderr, execution) = await DrainAsync(id => Send(engine, new { Action = "next", InvocationId = id }), "p1", "terminal");
+                Require(stderr.Length == 0, "A terminal child had a separate error stream");
+                Require(Fields(execution, "Outcome", "StdoutBytesRead", "StderrBytesRead") == "\"Cancelled\",null,null" && execution.GetProperty("TerminalBytesRead").GetInt64() > 0, "Terminal counters: " + execution);
+                Ok(await Send(engine, new { Action = "release", InvocationId = "p1" }));
+            });
 
             await run("the engine stores, queries, aggregates and scrubs metadata through JSON requests and refuses a bad frame", async () =>
             {

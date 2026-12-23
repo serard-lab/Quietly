@@ -46,6 +46,8 @@ internal static class DeliveryEdgeCases
                 ("@(@{Code=('L' * 80);Message='m'})", "ConvertTo-QuietJson", null),
                 ("@()", "ConvertTo-QuietJson", null),
                 ("'plain'", "ConvertTo-QuietJson", ""),
+                // A non-list collection is true even when empty, so its first item is the error itself.
+                ("[Collections.Generic.Queue[object]]::new()", "ConvertTo-QuietJson", ""),
                 ("@(@{Code=('L' * 80);Message='m'})", "ConvertTo-QuietYaml", null),
             ];
             foreach (var (error, cmdlet, code) in table)
