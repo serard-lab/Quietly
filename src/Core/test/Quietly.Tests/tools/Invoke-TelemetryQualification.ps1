@@ -33,6 +33,7 @@ if(!$Worker){
     return
 }
 $state=@{Project='Quietly';Task='Allocation, gain, properties, fuzz and mutation';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;ProcessId=$PID;Passed=0;Failed=0;Case='Starting';Error=$null}
+$callerModulePath=$env:PSModulePath
 $env:PSModulePath=$WorkspaceRoot+[IO.Path]::PathSeparator+$env:PSModulePath
 $statusPath=[IO.Path]::Combine($RunDirectory,'status.json')
 $results=[Collections.Generic.List[object]]::new()
@@ -67,6 +68,8 @@ function Invoke-TelemetryPowerShellCases {
     #>
     param([string]$ModulePath,[string]$DatabasePath)
     $capture=@{Report=$null}
+    # The child loads only explicit paths; the workspace root on its module path makes every command lookup scan the checkout.
+    $workerModulePath=$env:PSModulePath;$env:PSModulePath=$callerModulePath
     $scriptPath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/tools/Telemetry.MutationWorker.ps1')
     $fixturePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $execution=Invoke-CiProcess -FilePath ([IO.Path]::Combine($PSHOME,'pwsh.exe')) -ArgumentList @('-NoProfile','-File',$scriptPath,'-ModulePath',$ModulePath,'-Fixture',$fixturePath,'-DatabasePath',$DatabasePath) -TimeoutSeconds 60 -State $capture -OnOutput {
@@ -74,6 +77,7 @@ function Invoke-TelemetryPowerShellCases {
         if($line.Stream -eq 'stdout' -and $line.Text.StartsWith('{"Passed":')){$capture.Report=ConvertFrom-Json -InputObject $line.Text}
         else{[Console]::WriteLine($line.Text)}
     }
+    $env:PSModulePath=$workerModulePath
     if(!$capture.Report -or $execution.Outcome -eq 'Timeout'){throw 'PowerShellTelemetryCasesCrashedOrTimedOut'}
     return [pscustomobject]@{Execution=$execution;Report=$capture.Report}
 }
@@ -90,7 +94,7 @@ try{
     Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
     Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'measurements.sqlite'))
     Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')) -Force
-    Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Quietly.Tests.psd1')) -Force
+    Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Quietly.Tests.psd1')) -Force -DisableNameChecking
     $samples=& (Get-Module Quietly.Tests) {
         param($root)
         . ([IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/Telemetry.Tests.ps1'))
@@ -101,46 +105,24 @@ try{
     $state.Passed++
     if($Mutation){
         $catalogue=@(
-            @{Name='allocation-zero';File='AllocationMeter.cs';From='checked(ended - started)';To='0L'},
-            @{Name='allocation-thread-guard';File='AllocationMeter.cs';From='endThread == threadId ? checked(ended - started) : null';To='checked(ended - started)'},
-            @{Name='allocation-stop-cache';File='AllocationMeter.cs';From='if (measurement != null) return measurement;';To='if (false) return measurement!;'},
-            @{Name='gain-includes-object-only';File='GainAccumulator.cs';From='checked(comparedBusiness - delivered)';To='checked(business - delivered)'},
-            @{Name='gain-unknown-size';File='GainAccumulator.cs';From='deliveriesComplete && deliverySizesKnown && comparedSourcesKnown';To='deliveriesComplete && comparedSourcesKnown'},
+            @{Name='allocation-zero';File='AllocationMeter.cs';From='? ended - started :';To='? 0L :'},
+            @{Name='allocation-thread-guard';File='AllocationMeter.cs';From='endThread == threadId ? ended - started : null';To='ended - started'},
+            @{Name='allocation-stop-cache';File='AllocationMeter.cs';From='if (measurement != null) return measurement;';To='_ = measurement;'},
+            @{Name='gain-includes-object-only';File='GainAccumulator.cs';From='? comparedBusiness - delivered : null';To='? business - delivered : null'},
+            @{Name='gain-unknown-size';File='GainAccumulator.cs';From='deliveriesComplete && deliverySizesKnown ? comparedBusiness';To='deliveriesComplete ? comparedBusiness'},
             @{Name='gain-snapshot-completeness';File='GainAccumulator.cs';From='row.Completeness is { Source: true, Analysis: true } && row.Sources != null';To='true'},
-            @{Name='gain-source-duplication';File='GainAccumulator.cs';From='comparedBusiness + (bytes ?? 0)';To='comparedBusiness + 2 * (bytes ?? 0)'},
+            @{Name='gain-source-duplication';File='GainAccumulator.cs';From='comparedBusiness + (MeasurementTelemetry.SourceBytes(source) ?? 0)';To='comparedBusiness + 2 * (MeasurementTelemetry.SourceBytes(source) ?? 0)'},
             @{Name='allocation-thread-report';File='GainAccumulator.cs';From='allocationThreadChanges++;';To='allocationThreadChanges += 0;'},
             @{Name='allocation-validation';File='MeasurementModels.cs';From='Nonnegative(value.AllocatedBytes);';To='// Mutant omits allocation sign validation.'},
             @{Name='process-default-precision';File='ProcessAllocationSnapshot.cs';From='Capture(bool precise = false)';To='Capture(bool precise = true)'},
-            @{Name='process-thread-only';File='ProcessAllocationSnapshot.cs';From='GC.GetTotalAllocatedBytes(precise)';To='GC.GetAllocatedBytesForCurrentThread()'}
+            @{Name='process-thread-only';File='ProcessAllocationSnapshot.cs';From='GC.GetTotalAllocatedBytes(precise)';To='GC.GetAllocatedBytesForCurrentThread()'},
+            # The invocation, Complete and persisted allocations moved from Invoke.ps1 and Gain.ps1 into the compiled cmdlets; only the PowerShell cases observe them.
+            @{Name='invocation-allocation';File='Cmdlets/InvocationCommands.cs';From='Members.SetNote(measurement, "Allocation", allocation.Stop());';To='Members.SetNote(measurement, "Allocation", null);';Judge='PowerShell'},
+            @{Name='complete-allocation';File='Cmdlets/RuntimeCommands.cs';From='CompleteAllocation = allocation.Stop();';To='CompleteAllocation = null;';Judge='PowerShell'},
+            @{Name='allocation-persistence';File='Cmdlets/DeliveryCommands.cs';From='["Allocation"] = Members.Get(Members.Get(result, "Measurement"), "Allocation"),';To='["Allocation"] = null,';Judge='PowerShell'}
         )
-        foreach($mutant in $catalogue){
-            $state.Case='Mutation: '+$mutant.Name;Write-WorkspaceJson $statusPath $state
-            $directory=[IO.Path]::Combine($RunDirectory,'mutation/'+$mutant.Name)
-            [void][IO.Directory]::CreateDirectory($directory)
-            foreach($relative in @('src/Core/src/Quietly/engine','src/Core/test/Quietly.Tests/engine-tests')){
-                foreach($file in Get-QuietSourceFiles ([IO.Path]::Combine($WorkspaceRoot,$relative))){
-                    $destination=[IO.Path]::Combine($directory,$relative+'/'+$file.Path)
-                    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
-                    [IO.File]::Copy([IO.Path]::Combine($WorkspaceRoot,$relative+'/'+$file.Path),$destination)
-                }
-            }
-            foreach($relative in @('global.json','src/Core/src/Quietly/protocol.json')){[IO.File]::Copy([IO.Path]::Combine($WorkspaceRoot,$relative),[IO.Path]::Combine($directory,$relative))}
-            $path=[IO.Path]::Combine($directory,'src/Core/src/Quietly/engine/'+$mutant.File)
-            $source=[IO.File]::ReadAllTextAsync($path,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
-            if(([regex]::Matches($source,[regex]::Escape($mutant.From))).Count -ne 1){throw ('MutantAnchorNotUnique: '+$mutant.Name)}
-            [IO.File]::WriteAllTextAsync($path,$source.Replace($mutant.From,$mutant.To).Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-            $build=Invoke-CiProcess -FilePath dotnet -ArgumentList @('build',([IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/engine-tests/Quietly.Engine.Tests.csproj')),'-f','net11.0','-c','Release','-o',([IO.Path]::Combine($directory,'out')),'--nologo') -WorkingDirectory $directory -TimeoutSeconds 120
-            if($build.Outcome -ne 'Success'){throw ('InvalidSourceMutant: '+$mutant.Name)}
-            $run=Invoke-TelemetryEngineCases ([IO.Path]::Combine($directory,'out/Quietly.Engine.Tests.dll')) $native
-            $outcome=if($run.Execution.Outcome -eq 'Failed' -and $run.Report.Failed -gt 0){'Killed'}elseif($run.Execution.Outcome -eq 'Success' -and $run.Report.Failed -eq 0){'Survived'}else{'Error'}
-            $result=@{Name=$mutant.Name;State=$outcome;SourceSHA256=(Get-FileHash $path -Algorithm SHA256).Hash;Run=$run}
-            Write-WorkspaceJson ([IO.Path]::Combine($directory,'result.json')) $result
-            $results.Add($result)
-            if($outcome -eq 'Killed'){$state.Passed++}else{$state.Failed++}
-            Write-WorkspaceJson $statusPath $state
-        }
         $state.Project='Quietly';$state.ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,$state.Project)
-        $state.Case='PowerShell source mutation baseline';Write-WorkspaceJson $statusPath $state
+        $state.Case='PowerShell telemetry baseline on an owned module copy';Write-WorkspaceJson $statusPath $state
         $moduleDirectory=[IO.Path]::Combine($RunDirectory,'powershell-subject/Quietly')
         $originalModule=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly')
         foreach($file in Get-QuietSourceFiles $originalModule){
@@ -153,29 +135,44 @@ try{
         $psBaseline=Invoke-TelemetryPowerShellCases $manifest ([IO.Path]::Combine($RunDirectory,'powershell-baseline.sqlite'))
         Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'powershell-baseline.json')) $psBaseline
         if($psBaseline.Execution.Outcome -ne 'Success' -or $psBaseline.Report.Failed -ne 0){throw 'PowerShellMutationBaselineFailed'}
-        $psCatalogue=@(
-            @{Name='ps-invocation-allocation';File='Invoke.ps1';From='$result.Measurement.Allocation = $allocation.Stop()';To='$result.Measurement.Allocation = $null'},
-            @{Name='ps-complete-allocation';File='Invoke.ps1';From='$Runtime.CompleteAllocation = $allocation.Stop()';To='$Runtime.CompleteAllocation = $null'},
-            @{Name='ps-allocation-persistence';File='Gain.ps1';From='Allocation=$Result.Measurement.Allocation';To='Allocation=$null'}
-        )
-        # SharedProcess (EngineCommands.cs) and ReductionBytes (DeliveryCommands.cs) are compiled now; their mutants live in the C# catalogues.
-        foreach($mutant in $psCatalogue){
+        foreach($mutant in $catalogue){
             $state.Case='Mutation: '+$mutant.Name;Write-WorkspaceJson $statusPath $state
-            $directory=[IO.Path]::Combine($RunDirectory,'mutation/'+$mutant.Name);[void][IO.Directory]::CreateDirectory($directory)
-            $path=[IO.Path]::Combine($moduleDirectory,'src/'+$mutant.File)
+            $directory=[IO.Path]::Combine($RunDirectory,'mutation/'+$mutant.Name)
+            [void][IO.Directory]::CreateDirectory($directory)
+            foreach($relative in @('src/Core/src/Quietly/engine','src/Core/test/Quietly.Tests/engine-tests','src/Core/test/Quietly.Tests/recall-tools')){
+                foreach($file in Get-QuietSourceFiles ([IO.Path]::Combine($WorkspaceRoot,$relative))){
+                    $destination=[IO.Path]::Combine($directory,$relative+'/'+$file.Path)
+                    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+                    [IO.File]::Copy([IO.Path]::Combine($WorkspaceRoot,$relative+'/'+$file.Path),$destination)
+                }
+            }
+            foreach($relative in @('global.json','Directory.Build.props','Directory.Packages.props','src/Core/src/Quietly/protocol.json')){[IO.File]::Copy([IO.Path]::Combine($WorkspaceRoot,$relative),[IO.Path]::Combine($directory,$relative))}
+            $path=[IO.Path]::Combine($directory,'src/Core/src/Quietly/engine/'+$mutant.File)
             $source=[IO.File]::ReadAllTextAsync($path,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
             if(([regex]::Matches($source,[regex]::Escape($mutant.From))).Count -ne 1){throw ('MutantAnchorNotUnique: '+$mutant.Name)}
-            try{
-                $modified=$source.Replace($mutant.From,$mutant.To).Replace("`r`n","`n")
-                [IO.File]::WriteAllTextAsync($path,$modified,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-                [IO.File]::WriteAllTextAsync([IO.Path]::Combine($directory,$mutant.File),$modified,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-                $run=Invoke-TelemetryPowerShellCases $manifest ([IO.Path]::Combine($directory,'measurements.sqlite'))
-                $outcome=if($run.Execution.Outcome -eq 'Failed' -and $run.Report.Failed -gt 0){'Killed'}elseif($run.Execution.Outcome -eq 'Success' -and $run.Report.Failed -eq 0){'Survived'}else{'Error'}
-                $result=@{Name=$mutant.Name;State=$outcome;SourceSHA256=(Get-FileHash $path -Algorithm SHA256).Hash;Run=$run}
-                Write-WorkspaceJson ([IO.Path]::Combine($directory,'result.json')) $result
-                $results.Add($result)
-                if($outcome -eq 'Killed'){$state.Passed++}else{$state.Failed++}
-            }finally{[IO.File]::WriteAllTextAsync($path,$source,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()}
+            $null=[IO.File]::WriteAllTextAsync($path,$source.Replace($mutant.From,$mutant.To).Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+            $build=Invoke-CiProcess -FilePath dotnet -ArgumentList @('build',([IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/engine-tests/Quietly.Engine.Tests.csproj')),'-f','net11.0','-c','Release','-o',([IO.Path]::Combine($directory,'out')),'--nologo') -WorkingDirectory $directory -TimeoutSeconds 120
+            if($build.Outcome -ne 'Success'){throw ('InvalidSourceMutant: '+$mutant.Name)}
+            $run=if($mutant.ContainsKey('Judge')){
+                # A copy of the baseline module loads the mutant engine; its build manifests name the mutant's hash.
+                $subject=[IO.Path]::Combine($directory,'module','Quietly')
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($subject))
+                Copy-Item -LiteralPath $moduleDirectory -Destination $subject -Recurse
+                $engine=[IO.Path]::Combine($directory,'out','Quietly.Engine.dll')
+                $engineHash=(Get-FileHash -LiteralPath $engine -Algorithm SHA256).Hash
+                foreach($receipt in Get-ChildItem -LiteralPath ([IO.Path]::Combine($subject,'lib','engine')) -Recurse -Filter 'build-manifest.json'){
+                    [IO.File]::Copy($engine,[IO.Path]::Combine($receipt.DirectoryName,'Quietly.Engine.dll'),$true)
+                    $document=[IO.File]::ReadAllText($receipt.FullName)|ConvertFrom-Json -AsHashtable -Depth 32
+                    foreach($binary in $document['Binaries']){if($binary['Path'] -ceq 'Quietly.Engine.dll'){$binary['SHA256']=$engineHash}}
+                    [IO.File]::WriteAllText($receipt.FullName,(ConvertTo-Json -InputObject $document -Depth 32),[Text.UTF8Encoding]::new($false))
+                }
+                Invoke-TelemetryPowerShellCases ([IO.Path]::Combine($subject,'Quietly.psd1')) ([IO.Path]::Combine($directory,'measurements.sqlite'))
+            }else{Invoke-TelemetryEngineCases ([IO.Path]::Combine($directory,'out/Quietly.Engine.Tests.dll')) $native}
+            $outcome=if($run.Execution.Outcome -eq 'Failed' -and $run.Report.Failed -gt 0){'Killed'}elseif($run.Execution.Outcome -eq 'Success' -and $run.Report.Failed -eq 0){'Survived'}else{'Error'}
+            $result=@{Name=$mutant.Name;State=$outcome;SourceSHA256=(Get-FileHash $path -Algorithm SHA256).Hash;Run=$run}
+            Write-WorkspaceJson ([IO.Path]::Combine($directory,'result.json')) $result
+            $results.Add($result)
+            if($outcome -eq 'Killed'){$state.Passed++}else{$state.Failed++}
             Write-WorkspaceJson $statusPath $state
         }
     }
