@@ -90,8 +90,17 @@ Describe 'Get-QuietReadyToRunTargets' {
         @{HostRid='win-arm64';Label='its own RID, as the documented table has no such host';Expected=@('win-arm64')}
         @{HostRid='osx-arm64';Label='nothing of the catalogue';Expected=@()}
         @{HostRid='WIN-X64';Label='nothing, as RIDs compare case-sensitively';Expected=@()}
+        @{HostRid='LINUX-X64';Label='nothing, as RIDs compare case-sensitively';Expected=@()}
     ) {
         @(& $runtimeModule { param($r,$h) Get-QuietReadyToRunTargets -WorkspaceRoot $r -HostRuntimeIdentifier $h } $script:catalogueRoot $HostRid) | Should -Be $Expected
+    }
+
+    It 'leaves out a catalogued RID that differs from a Linux one in case only' {
+        $root = [IO.Path]::Combine($TestDrive,'r2r-case')
+        $dir = [IO.Path]::Combine($root,'src','Core','src','Quietly')
+        [void][IO.Directory]::CreateDirectory($dir)
+        Set-Content -LiteralPath ([IO.Path]::Combine($dir,'runtime-targets.json')) -Encoding utf8 -Value '{"SchemaVersion":1,"Targets":[{"Rid":"linux-x64"},{"Rid":"LINUX-arm64"}]}'
+        @(& $runtimeModule { param($r) Get-QuietReadyToRunTargets -WorkspaceRoot $r -HostRuntimeIdentifier 'linux-x64' } $root) | Should -Be @('linux-x64')
     }
 
     It 'defaults to the RID of the running host' {
