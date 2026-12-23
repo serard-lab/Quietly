@@ -207,6 +207,8 @@ internal static class RecallArchiveValidationCases
             refused = "";
             try { await RecallArchive.ImportAsync(link, null, Path.Combine(root, "linked")); } catch (InvalidDataException error) { refused = error.Message; }
             Require(refused == "RecallStorageLinkRejected", "A file link was opened as an archive: " + refused);
+            // The run directory is published as evidence, which refuses links: the link goes once its refusal is proven.
+            File.Delete(link);
 
             // A gap inside the journal lets a manifest claim fewer received bytes than the journal observed.
             await using var gapped = await RecallStore.CreateAsync(root, null, settings);

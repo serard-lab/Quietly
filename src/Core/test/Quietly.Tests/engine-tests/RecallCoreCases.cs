@@ -96,6 +96,8 @@ internal static class RecallCoreCases
             File.WriteAllBytes(Path.Combine(linked, "real.bin"), Journal(id, Frame(1, 0, 0, "ab")));
             File.CreateSymbolicLink(Path.Combine(linked, "events.bin"), Path.Combine(linked, "real.bin"));
             Expect<InvalidDataException>(() => new RecallJournalReader(linked, id, 10, false).Dispose(), "RecallStorageLinkRejected");
+            // The run directory is published as evidence, which refuses links: each link goes once its refusal is proven.
+            File.Delete(Path.Combine(linked, "events.bin"));
             string plain = Directory.CreateDirectory(Path.Combine(Root(), id)).FullName;
             string journal = Path.Combine(plain, "events.bin");
             File.WriteAllBytes(journal, Journal(id, Frame(1, 0, 0, "ab")));
@@ -160,14 +162,19 @@ internal static class RecallCoreCases
             Directory.CreateSymbolicLink(Path.Combine(links, second.RecallId), second.StoragePath!);
             await ExpectAsync<InvalidDataException>(() => RecallStore.OpenAsync(links, second.RecallId), "RecallStorageLinkRejected");
             await ExpectAsync<InvalidDataException>(() => RecallStore.ListAsync(links), "RecallStorageLinkRejected");
+            // Deletes the directory link, not its target. The run directory is published as evidence, which refuses links.
+            Directory.Delete(Path.Combine(links, second.RecallId));
+            Require(Directory.Exists(second.StoragePath!), "Deleting the directory link removed its target");
             string copy = Directory.CreateDirectory(Path.Combine(Root(), second.RecallId)).FullName;
             File.Copy(Path.Combine(second.StoragePath!, "manifest.json"), Path.Combine(copy, "manifest.json"));
             File.Copy(Path.Combine(second.StoragePath!, "events.bin"), Path.Combine(copy, "real.bin"));
             File.CreateSymbolicLink(Path.Combine(copy, "events.bin"), Path.Combine(copy, "real.bin"));
             await ExpectAsync<InvalidDataException>(() => RecallStore.OpenDirectoryAsync(copy), "RecallStorageLinkRejected");
+            File.Delete(Path.Combine(copy, "events.bin"));
             string manifestLink = Directory.CreateDirectory(Path.Combine(Root(), second.RecallId)).FullName;
             File.CreateSymbolicLink(Path.Combine(manifestLink, "manifest.json"), Path.Combine(second.StoragePath!, "manifest.json"));
             await ExpectAsync<InvalidDataException>(() => RecallStore.ReadManifestAsync(manifestLink), "RecallStorageLinkRejected");
+            File.Delete(Path.Combine(manifestLink, "manifest.json"));
 
             // An active recording is read up to its last checkpoint only.
             await using (RecallJournalWriter writer = await RecallStore.CreateAsync(Root(), null, Settings))

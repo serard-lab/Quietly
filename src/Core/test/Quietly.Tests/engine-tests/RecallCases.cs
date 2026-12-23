@@ -122,6 +122,15 @@ internal static class RecallCases
         await RecallArchiveValidationCases.RunAsync(test, settings);
         await RecallStorageEdgeCases.RunAsync(test, settings);
         await RecallCoreCases.RunAsync(test);
+        await test("Recall link cases leave no link in the run directory, whose evidence bundle refuses links", () =>
+        {
+            string? root = Environment.GetEnvironmentVariable("QUIETLY_RECALL_TEST_ROOT");
+            if (root is null || !Directory.Exists(root)) return Task.CompletedTask;
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
+            string[] links = new DirectoryInfo(root).EnumerateFileSystemInfos("*", options).Where(entry => entry.LinkTarget is not null).Select(entry => Path.GetRelativePath(root, entry.FullName)).Take(5).ToArray();
+            Check(links.Length == 0, "Links left under the recall test root: " + string.Join(", ", links));
+            return Task.CompletedTask;
+        });
         await test("Recall reducer preserves explicit failure within attempt budget", async () =>
         {
             var collector = new RecallCollector(new("All", "Head"));
