@@ -7,7 +7,11 @@ BeforeAll {
     $null=Import-QuietTestLibrary -Name CiPlanResults
     $seed=Get-QuietTestSeed
     $prerequisites=@('plan','source-checks')
-    $scoped=[ordered]@{products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'}
+    $scoped=[ordered]@{products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'
+        'engine-mutation'='run_engine_mutation';'engine-mutation-report'='run_engine_mutation'}
+    # The report of the engine mutation batches has no flag of its own: it reads the one of the batches.
+    $declaring=@($scoped.Keys|Where-Object {$_ -cne 'engine-mutation-report'})
+    $flagNameOf={param([string]$Job)if($Job -ceq 'engine-mutation-report'){'engine-mutation'}else{$Job}}
     $results=@('success','skipped','failure','cancelled','Success',$null)
     $flags=@('true','false','True','',$null,'<absent>')
     $draftOf={param([hashtable]$Flag)if($Flag.ContainsKey('draft')){$Flag['draft']}else{'false'}}
@@ -16,7 +20,7 @@ BeforeAll {
         $needs=[ordered]@{}
         foreach($name in $prerequisites){if($Prerequisite[$name] -cne '<absent>'){$needs[$name]=[pscustomobject]@{result=$Prerequisite[$name]}}}
         if($needs.Contains('plan')){
-            $outputs=[ordered]@{};foreach($name in $scoped.Keys){if($Flag[$name] -cne '<absent>'){$outputs[$scoped[$name]]=$Flag[$name]}}
+            $outputs=[ordered]@{};foreach($name in $declaring){if($Flag[$name] -cne '<absent>'){$outputs[$scoped[$name]]=$Flag[$name]}}
             if((& $draftOf $Flag) -cne '<absent>'){$outputs['draft']=& $draftOf $Flag}
             $needs['plan']=[pscustomobject]@{result=$Prerequisite['plan'];outputs=$outputs}
         }
@@ -32,7 +36,7 @@ BeforeAll {
         $draft=if($Prerequisite['plan'] -ceq '<absent>'){$null}else{& $draftOf $Flag}
         if($draft -cne 'true' -and $draft -cne 'false'){$issues.Add('CiPlanOutputMissing: draft')}
         foreach($name in $scoped.Keys){
-            $declared=if($Prerequisite['plan'] -ceq '<absent>'){$null}else{$Flag[$name]}
+            $declared=if($Prerequisite['plan'] -ceq '<absent>'){$null}else{$Flag[(& $flagNameOf $name)]}
             $known=$declared -ceq 'true' -or $declared -ceq 'false'
             if(!$known){$issues.Add("CiPlanOutputMissing: $($scoped[$name])")}
             if($Result[$name] -ceq '<absent>'){$issues.Add("CiPlanJobMissing: $name");continue}
@@ -89,12 +93,14 @@ Describe 'Assert-QuietCiPlanResults' {
     }
 
     It 'rejects a draft plan that starts <Job>' -ForEach @(
-        foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun'){@{Job=$job}}
+        foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun'){@{Job=$job;Started=@($job)}}
+        @{Job='engine-mutation';Started=@('engine-mutation','engine-mutation-report')}
     ) {
         $flag=@{draft='true'};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
-        $flag[$Job]='true';$result[$Job]='success'
-        {Assert-QuietCiPlanResults -Needs (& $newNeeds @{plan='success';'source-checks'='success'} $flag $result)}|Should -Throw -ExpectedMessage "CiPlanDraftStartsCampaign: $Job"
+        $flag[$Job]='true';foreach($name in $Started){$result[$name]='success'}
+        $observed=& $observedIssues (& $newNeeds @{plan='success';'source-checks'='success'} $flag $result)
+        $observed|Should -BeExactly @($Started|ForEach-Object {"CiPlanDraftStartsCampaign: $_"})
     }
 
     It 'rejects a draft plan that renews the image caches, even when the images succeeded' {
@@ -119,18 +125,19 @@ Describe 'Assert-QuietCiPlanResults' {
     }
 
     It 'accepts every consistent selective plan' -ForEach @(
-        foreach($mask in 0..31){@{Mask=$mask}}
+        foreach($mask in 0..63){@{Mask=$mask}}
     ) {
         $prerequisite=@{plan='success';'source-checks'='success'}
         $flag=@{};$result=@{};$index=0
-        foreach($name in $scoped.Keys){$on=($Mask -shr $index) -band 1;$flag[$name]=if($on){'true'}else{'false'};$result[$name]=if($on){'success'}else{'skipped'};$index++}
+        foreach($name in $declaring){$on=($Mask -shr $index) -band 1;$flag[$name]=if($on){'true'}else{'false'};$result[$name]=if($on){'success'}else{'skipped'};$index++}
+        $result['engine-mutation-report']=$result['engine-mutation']
         $receipt=Assert-QuietCiPlanResults -Needs (& $newNeeds $prerequisite $flag $result @{images='skipped';'extra-checks'='success'})
         $receipt.Ready|Should -BeTrue
         $receipt.Jobs.Contains('images')|Should -BeTrue
     }
 
     It 'reports exactly the issues of <Job> with flag <FlagValue> and result <ResultValue>' -ForEach @(
-        foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun'){foreach($f in 'true','false','True','',$null,'<absent>'){foreach($r in 'success','skipped','failure','cancelled','<absent>'){@{Job=$job;FlagValue=$f;ResultValue=$r}}}}
+        foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun','engine-mutation'){foreach($f in 'true','false','True','',$null,'<absent>'){foreach($r in 'success','skipped','failure','cancelled','<absent>'){@{Job=$job;FlagValue=$f;ResultValue=$r}}}}
     ) {
         $prerequisite=@{plan='success';'source-checks'='success'}
         $flag=@{};$result=@{};foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
@@ -138,6 +145,18 @@ Describe 'Assert-QuietCiPlanResults' {
         $observed=& $observedIssues (& $newNeeds $prerequisite $flag $result)
         $expected=& $expectedIssues $prerequisite $flag $result
         ($observed -join "`n")|Should -BeExactly ($expected -join "`n")
+    }
+
+    It 'requires the merged engine report beside its batches: a <Result> report fails the plan' -ForEach @(
+        @{Result='failure'},@{Result='cancelled'},@{Result='skipped'}
+    ) {
+        $flag=@{};$result=@{}
+        foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
+        $flag['engine-mutation']='true';$result['engine-mutation']='success';$result['engine-mutation-report']=$Result
+        $needs=& $newNeeds @{plan='success';'source-checks'='success'} $flag $result
+        {Assert-QuietCiPlanResults -Needs $needs}|Should -Throw -ExpectedMessage "CiPlanScopeResultMismatch: engine-mutation-report expected success; observed $Result"
+        $needs['engine-mutation-report'].result='success'
+        (Assert-QuietCiPlanResults -Needs $needs).Ready|Should -BeTrue
     }
 
     It 'matches the oracle on random combinations of prerequisites, flags, results and extra jobs' {

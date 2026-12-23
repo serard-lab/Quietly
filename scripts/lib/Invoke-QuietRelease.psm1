@@ -33,7 +33,8 @@ Merges the pull request with a merge commit once the required check succeeds.
 .PARAMETER PollSeconds
 Interval between pull request observations, 30 seconds by default.
 .PARAMETER TimeoutMinutes
-Bound on waiting for the check and the merge, 120 minutes by default; a timeout is resumable.
+Bound on waiting for the check and the merge, 360 minutes by default, since the check of a release that changes Core
+waits for the engine mutation campaign; a timeout is resumable.
 #>
 [CmdletBinding(SupportsShouldProcess,ConfirmImpact='High',DefaultParameterSetName='Start')]
 param(
@@ -48,7 +49,7 @@ param(
     [Parameter(Mandatory,ParameterSetName='Resume')][string]$Resume,
     [switch]$Merge,
     [ValidateRange(5,3600)][int]$PollSeconds=30,
-    [ValidateRange(0,1440)][double]$TimeoutMinutes=120
+    [ValidateRange(0,1440)][double]$TimeoutMinutes=360
 )
 $ErrorActionPreference='Stop'
 $sourceRoot=Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent

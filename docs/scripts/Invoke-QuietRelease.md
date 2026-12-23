@@ -14,7 +14,7 @@ Recommended release entry point. After one confirmation it creates `release/<com
 ./scripts/Invoke-QuietRelease.ps1 -Resume artifacts/releases/<id>/release-flow.json -Merge
 ```
 
-Without `-Merge` the facade waits for a manual merge until `-TimeoutMinutes` (120 by default), polling every `-PollSeconds` (30 by default). A red required check, a closed pull request or a replaced head stops the run. Ctrl+C, a failure or a timeout leaves a resumable receipt and prints the exact `-Resume` command. `-WhatIf` shows the provisional plan from local metadata only: no fetch, network call, branch, commit, receipt or GitHub request.
+Without `-Merge` the facade waits for a manual merge until `-TimeoutMinutes` (360 by default: the required check of a release that changes Core waits for the engine mutation campaign), polling every `-PollSeconds` (30 by default). A red required check, a closed pull request or a replaced head stops the run. Ctrl+C, a failure or a timeout leaves a resumable receipt and prints the exact `-Resume` command. `-WhatIf` shows the provisional plan from local metadata only: no fetch, network call, branch, commit, receipt or GitHub request.
 
 ## Dependencies and effects
 

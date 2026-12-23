@@ -82,7 +82,7 @@ Describe 'Invoke-QuietScriptInvokeGitHubRunWorker' {
         @($result.Jobs).Count | Should -Be 2
         $result.Calls | Should -Be @(
             "gh api repos/owner/repo/actions/runs/4711 --jq {status,conclusion,html_url,head_sha,run_started_at} timeout=45"
-            "gh api repos/owner/repo/actions/runs/4711/jobs?per_page=100 --jq .jobs | map({id,name,status,conclusion,started_at,completed_at,runner_name}) timeout=45"
+            "gh api repos/owner/repo/actions/runs/4711/jobs?per_page=100&page=1 --jq .jobs | map({id,name,status,conclusion,started_at,completed_at,runner_name}) timeout=45"
         )
     }
 
@@ -128,6 +128,7 @@ Describe 'Watch-QuietGitHubRun' {
         $script:ghDouble = {
             param([string]$FilePath, [string[]]$ArgumentList, [int]$TimeoutSeconds, $State, [scriptblock]$OnOutput)
             $key = if ($ArgumentList[1] -like '*/jobs*') { 'Jobs' } else { 'Run' }
+            if ($key -ceq 'Jobs') { $script:requested.Add($ArgumentList[1]) }
             $queue = @($script:answers[$key])
             $response = $queue[0]
             if ($queue.Count -gt 1) { $script:answers[$key] = @($queue | Select-Object -Skip 1) }
@@ -138,6 +139,7 @@ Describe 'Watch-QuietGitHubRun' {
         }
         $script:watch = { param([hashtable]$Answers, [hashtable]$Parameters)
             $script:answers = $Answers
+            $script:requested = [Collections.Generic.List[string]]::new()
             $directory = [IO.Path]::Combine($TestDrive, 'watch-' + [guid]::NewGuid().ToString('N'))
             $null = [IO.Directory]::CreateDirectory($directory)
             $arguments = @{ RunId = 7; Repository = 'owner/repo'; WorkspaceRoot = $script:workspace; RunDirectory = $directory } + $Parameters
@@ -154,6 +156,23 @@ Describe 'Watch-QuietGitHubRun' {
         $run.Status.State | Should -BeExactly 'Success'
         $run.State.Case | Should -BeExactly 'Run 7 | completed | heartbeat; individual test counts remain unknown'
         @($script:answers.Run).Count | Should -Be 1 -Because 'the active answer was consumed by a first poll'
+    }
+
+    It 'lists <Total> jobs over <Pages> page(s)' -ForEach @(
+        @{ Total = 99; Pages = 1 }
+        @{ Total = 100; Pages = 2 }
+        @{ Total = 203; Pages = 3 }
+    ) {
+        $all = @(foreach ($id in 1..$Total) { @{ id = $id; name = "job $id"; status = 'completed'; conclusion = 'success'; started_at = $null; completed_at = $null; runner_name = 'r' } })
+        $listed = [Collections.Generic.List[object]]::new()
+        foreach ($page in 0..($Pages - 1)) { $listed.Add(@($all | Select-Object -Skip (100 * $page) -First 100)) }
+        # A page past the last one would crash the watch.
+        $listed.Add('FAIL')
+        $run = & $script:watch @{ Run = @(@{ status = 'completed'; conclusion = 'success'; head_sha = 'abc' }); Jobs = $listed.ToArray() } @{}
+        $run.State.State | Should -BeExactly 'Success' -Because $run.State.Error
+        @($run.State.Runs.Identity) | Should -Be @($all.id | ForEach-Object { [string]$_ })
+        @(Get-Content -LiteralPath ([IO.Path]::Combine($run.Directory, 'jobs.json')) -Raw | ConvertFrom-Json).Count | Should -Be $Total
+        @($script:requested) | Should -Be @(foreach ($page in 1..$Pages) { "repos/owner/repo/actions/runs/7/jobs?per_page=100&page=$page" })
     }
 
     It 'stops at its deadline without cancelling the remote run' {
@@ -186,6 +205,7 @@ Describe 'Watch-QuietGitHubRun' {
 
     It 'returns the state through the library command without ending the process' {
         $script:answers = @{ Run = @(@{ status = 'completed'; conclusion = 'failure'; head_sha = 'abc' }); Jobs = @(, @()) }
+        $script:requested = [Collections.Generic.List[string]]::new()
         $directory = [IO.Path]::Combine($TestDrive, 'entry-' + [guid]::NewGuid().ToString('N'))
         $null = [IO.Directory]::CreateDirectory($directory)
         $state = Use-QuietTestFunctionDouble -Module $script:workerLibrary -Doubles @{ 'Invoke-CiProcess' = $script:ghDouble } -Action {

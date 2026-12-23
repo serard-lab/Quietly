@@ -613,27 +613,30 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
         [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match 'Draft pull request: no campaign below starts until it is ready for review\. This run qualifies nothing\.'
     }
 
-    It 'measures the engine with Core: its coverage on every event, its mutation campaign on a pull request only when checked' {
+    It 'measures the engine with Core: its coverage and its mutation campaign on every event, the campaign alone when only checked' {
         $revision=& $commit 'src/Core/src/Quietly/Private/EngineMeasureFixture.ps1'
         $pull=& $plan $revision @() 'pull_request'
         $pull.Run.ExitCode|Should -Be 0 -Because ($pull.Run.Output+$pull.Run.Error)
         $pull.Values['run_engine_coverage']|Should -BeExactly 'true'
-        $pull.Values['run_engine_mutation']|Should -BeExactly 'false'
+        $pull.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the required check waits for the campaign'
         $push=& $plan $revision @() 'push'
         $push.Values['run_engine_coverage']|Should -BeExactly 'true'
         $push.Values['run_engine_mutation']|Should -BeExactly 'true'
         $draft=& $plan $revision @('-Draft') 'pull_request'
         $draft.Values['run_engine_coverage']|Should -BeExactly 'false'
-        $git=& $plan (& $commit 'src/Git/src/Quietly.Git/Private/EngineMeasureFixture.ps1') @() 'push'
+        $draft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
+        $gitRevision=& $commit 'src/Git/src/Quietly.Git/Private/EngineMeasureFixture.ps1'
+        $git=& $plan $gitRevision @() 'pull_request'
         $git.Run.ExitCode|Should -Be 0 -Because ($git.Run.Output+$git.Run.Error)
         $git.Values['run_engine_coverage']|Should -BeExactly 'false' -Because 'Core is not qualified in full'
         $git.Values['run_engine_mutation']|Should -BeExactly 'false'
         $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
         $body=$body -creplace '(?m)^- \[ \](?= .*<!-- ci:engine-mutation -->)', '- [x]'
-        $checked=& $plan $revision @('-PullRequestBody',$body) 'pull_request'
+        $checked=& $plan $gitRevision @('-PullRequestBody',$body) 'pull_request'
         $checked.Run.ExitCode|Should -Be 0 -Because ($checked.Run.Output+$checked.Run.Error)
-        $checked.Values['run_engine_mutation']|Should -BeExactly 'true'
-        $checkedDraft=& $plan $revision @('-PullRequestBody',$body,'-Draft') 'pull_request'
+        $checked.Values['run_engine_coverage']|Should -BeExactly 'false'
+        $checked.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the box adds the campaign to a pull request without Core'
+        $checkedDraft=& $plan $gitRevision @('-PullRequestBody',$body,'-Draft') 'pull_request'
         $checkedDraft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
     }
 

@@ -309,10 +309,11 @@ jobs:
           retention-days: 14
   engine-mutation:
     # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
-    # into sixteen batches of similar size, so that each fits its deadline on a four-core runner. Develop and manual
-    # runs that qualify Core plan it, and so does a pull request that checks Engine mutation testing. Each batch
-    # compiles its own mutants from the sources, so it needs no shared build. A rerun batch replaces its report, which
-    # the merge reads by name. A batch whose killed mutants are under 100 % fails after uploading its report.
+    # into sixteen batches of similar size, so that each fits its deadline on a four-core runner. Every run that
+    # qualifies Core plans it, and so does a pull request that checks Engine mutation testing without qualifying Core.
+    # ci-status requires it and its report. Each batch compiles its own mutants from the sources, so it needs no shared
+    # build. A rerun batch replaces its report, which the merge reads by name. A batch whose killed mutants are under
+    # 100 % fails after uploading its report.
     name: Engine mutation (batch ${{ matrix.batch }} of 16)
     needs: [plan, source-checks]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' }}
@@ -382,7 +383,7 @@ jobs:
     # left on the revision would otherwise allow a merge before the ready-for-review run finishes. A draft and a
     # title-only edit skip this job under names of their own: a skipped required check would count as a passed one.
     name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'Quietly unchanged CI' || (github.event.pull_request.draft || needs.plan.outputs.draft == 'true') && 'Quietly draft CI' || 'Quietly required CI' }}
-    needs: [plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun]
+    needs: [plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun, engine-mutation, engine-mutation-report]
     if: ${{ always() && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5

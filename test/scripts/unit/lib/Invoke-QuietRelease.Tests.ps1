@@ -205,7 +205,7 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $flow.Version | Should -BeExactly '1.2.3'
             $flow.Merge | Should -BeFalse
             $flow.PollSeconds | Should -Be 30
-            $flow.TimeoutMinutes | Should -Be 120
+            $flow.TimeoutMinutes | Should -Be 360
         }
 
         It 'passes every supplied start option' {

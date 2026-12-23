@@ -34,7 +34,8 @@ Merges the pull request with a merge commit once the required check succeeds.
 .PARAMETER PollSeconds
 Interval between pull request observations, 30 seconds by default.
 .PARAMETER TimeoutMinutes
-Bound on waiting for the check and the merge, 120 minutes by default; a timeout is resumable.
+Bound on waiting for the check and the merge, 360 minutes by default, since the check of a release that changes Core
+waits for the engine mutation campaign; a timeout is resumable.
 .EXAMPLE
 ./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge -WhatIf
 .EXAMPLE
@@ -55,7 +56,7 @@ param(
     [Parameter(Mandatory,ParameterSetName='Resume')][string]$Resume,
     [switch]$Merge,
     [ValidateRange(5,3600)][int]$PollSeconds=30,
-    [ValidateRange(0,1440)][double]$TimeoutMinutes=120
+    [ValidateRange(0,1440)][double]$TimeoutMinutes=360
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'

@@ -29,7 +29,7 @@ Check **Renew images caches** to rebuild the selected Linux image chains. The ru
 
 ## Engine mutation
 
-Check **Engine mutation testing** on a **Core** row to run the Stryker.NET campaign of the C# engine on this pull request. It runs in sixteen `windows-2025` batches of similar size, then merges their reports into one report of the whole engine, as on develop. Each batch compiles its own mutants and needs no build of the run. The campaign takes hours of runner time; a batch and the merged report fail when the killed mutants are under 100 %. No engine mutation job is a required check yet. The publish script also accepts `-EngineMutation`. Details: [Measure-EngineQualification](scripts/Measure-EngineQualification.md).
+Every pull request that qualifies Core runs the Stryker.NET campaign of the C# engine, as develop does, and `Quietly required CI` waits for it: the pull request merges only when every mutant is killed. The campaign runs in sixteen `windows-2025` batches of similar size, then merges their reports into one report of the whole engine. Each batch compiles its own mutants and needs no build of the run. A batch and the merged report fail when the killed mutants are under 100 %. Expect the required check to take hours: a batch may run for 150 minutes once it has a runner. Check **Engine mutation testing** on a **Core** row to run the campaign on a pull request that does not qualify Core; it is then required too. The publish script also accepts `-EngineMutation`. Details: [Measure-EngineQualification](scripts/Measure-EngineQualification.md).
 
 ## Companion mutation
 

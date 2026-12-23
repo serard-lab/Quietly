@@ -35,7 +35,8 @@ Check Add PowerShell Preview hosts to the Core matrix.
 .PARAMETER RenewImageCaches
 Check Renew images caches for the PR's Linux image preparation.
 .PARAMETER EngineMutation
-Check Engine mutation testing: the Stryker.NET campaign of the C# engine, in batches.
+Check Engine mutation testing: the Stryker.NET campaign of the C# engine, in batches. A pull request that qualifies
+Core always runs it.
 .PARAMETER WorkspaceRoot
 Checkout containing the active work branch and local develop.
 .PARAMETER DiscoverySeconds

@@ -19,7 +19,7 @@ Observe an existing GitHub Actions run by ID. The watcher reads run and job stat
 | `-InTerminal` | Display progress in the current terminal, including on Windows. |
 | `-WhatIf` | Preview without starting the worker or creating files. |
 
-The watcher stores reports under `artifacts/github/<run-id>-<suffix>` and waits up to one hour. It emits the recorded terminal state and fails if the run did not succeed. The separate window opens the read-only [report monitor](Watch-Tests.md); the launcher prints the command for reopening it. The terminal heartbeat reports remote job states independently of test counters.
+The watcher stores reports under `artifacts/github/<run-id>-<suffix>` and waits up to six hours, because a run that qualifies Core waits for the engine mutation campaign. It emits the recorded terminal state and fails if the run did not succeed. The separate window opens the read-only [report monitor](Watch-Tests.md); the launcher prints the command for reopening it. The terminal heartbeat reports remote job states independently of test counters.
 
 Use [Invoke-RemoteWorkflow.ps1](Invoke-RemoteWorkflow.md) to dispatch workflows explicitly. The watcher only observes existing runs.
 

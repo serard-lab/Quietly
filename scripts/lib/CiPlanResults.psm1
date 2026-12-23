@@ -25,7 +25,11 @@ function Assert-QuietCiPlanResults {
     if($draft -cnotin @('true','false')){$issues.Add('CiPlanOutputMissing: draft')}
     $isDraft=$draft -ceq 'true'
     $renew=$outputs['renew_image_caches'] -ceq 'true'
-    $requirements=[ordered]@{products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'}
+    $requirements=[ordered]@{
+        products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'
+        # One flag starts the batches of the engine and the report that merges them: both must succeed.
+        'engine-mutation'='run_engine_mutation';'engine-mutation-report'='run_engine_mutation'
+    }
     foreach($name in $requirements.Keys){
         $flag=$outputs[$requirements[$name]]
         if($flag -cnotin @('true','false')){$issues.Add('CiPlanOutputMissing: '+$requirements[$name])}

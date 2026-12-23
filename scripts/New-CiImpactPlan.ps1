@@ -145,11 +145,11 @@ $outputs=@{
     smoke_suites=(ConvertTo-Json -InputObject @($plan.SmokeSuites) -Compress)
     run_smokes=($plan.SmokeSuites.Count -gt 0).ToString().ToLowerInvariant()
     run_readytorun=$plan.RunReadyToRun.ToString().ToLowerInvariant()
-    # The C# engine is measured with Core: its coverage on every run that qualifies Core. Its mutation campaign, hours
-    # of runner time, runs on develop and manual runs that qualify Core, and on a pull request that checks Engine
-    # mutation testing; it compiles its own mutants, so it needs no Core build. Neither blocks the required check yet.
+    # The C# engine is measured with Core: its coverage and its mutation campaign on every run that qualifies Core.
+    # Checking Engine mutation testing adds the campaign to a pull request that does not qualify Core. The campaign
+    # compiles its own mutants, so it needs no Core build. The required check waits for it, not yet for the coverage.
     run_engine_coverage=$engineCoverage.ToString().ToLowerInvariant()
-    run_engine_mutation=(($engineCoverage -and $processEvent -cne 'pull_request') -or $plan.RunEngineMutation).ToString().ToLowerInvariant()
+    run_engine_mutation=($engineCoverage -or $plan.RunEngineMutation).ToString().ToLowerInvariant()
     companion_checks=(@{include=$plan.CompanionChecks}|ConvertTo-Json -Depth 4 -Compress)
     run_companion_checks=($plan.CompanionChecks.Count -gt 0).ToString().ToLowerInvariant()
     mutation_parallel=$plan.MutationParallel.ToString().ToLowerInvariant()

@@ -29,6 +29,7 @@ if($useWindow){
 }else{
     Write-Host "Watching GitHub run $RunId in this terminal. Reports: $run"
 }
-$summary=Wait-WorkspaceWorker -Worker $worker -RunDirectory $run -WorkspaceRoot $WorkspaceRoot -Runner $runner -Monitor $monitor -TimeoutSeconds 3600 -ShowRemoteJobs:(!$useWindow)
+# Two minutes more than the deadline of the worker, so that the worker itself reports a run that is still active.
+$summary=Wait-WorkspaceWorker -Worker $worker -RunDirectory $run -WorkspaceRoot $WorkspaceRoot -Runner $runner -Monitor $monitor -TimeoutSeconds 21600 -ShowRemoteJobs:(!$useWindow)
 [pscustomobject]@{State=$summary.State.State;RunId=$RunId;RunDirectory=$run;Url="https://github.com/$Repository/actions/runs/$RunId"}
 if($summary.State.State -ne 'Success'){throw "GitHub run did not succeed: $run"}

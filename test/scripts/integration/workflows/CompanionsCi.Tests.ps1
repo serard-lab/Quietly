@@ -522,6 +522,22 @@ Describe 'companions-ci.yml script-only plans' {
         $companions['jobs']['ci-status']['needs']|Should -Contain 'companion-checks'
     }
 
+    It 'makes the engine mutation batches and their merged report required, at 100 % each' {
+        $needs=@($companions['jobs']['ci-status']['needs'])
+        foreach($name in 'engine-mutation','engine-mutation-report'){
+            $needs|Should -Contain $name
+            $job=$companions['jobs'][$name]
+            $job.ContainsKey('continue-on-error')|Should -BeFalse -Because $name
+            $measures=@($job['steps']|Where-Object {[string]$_['run'] -clike '*Measure-EngineQualification.ps1*'})
+            $measures.Count|Should -Be 1 -Because $name
+            [string]$measures[0]['run']|Should -Match ' -Target 100$' -Because $name
+            $measures[0].ContainsKey('continue-on-error')|Should -BeFalse -Because $name
+        }
+        [string]$companions['jobs']['engine-mutation']['if']|Should -Match "needs\.plan\.outputs\.run_engine_mutation == 'true'"
+        [string]$companions['jobs']['engine-mutation']['if']|Should -Not -Match 'github\.event_name'
+        @($companions['jobs']['engine-mutation-report']['needs'])|Should -Contain 'engine-mutation'
+    }
+
     It 'has no layout-tests or distribution job and no output that starts one' {
         foreach($name in 'layout-tests','distribution'){$companions['jobs'].ContainsKey($name)|Should -BeFalse -Because $name}
         foreach($name in 'run_layout','run_distribution'){$companions['jobs']['plan']['outputs'].ContainsKey($name)|Should -BeFalse -Because $name}
