@@ -147,10 +147,11 @@ internal static partial class ProcessChannelCases
                     disposed.Dispose();
                     attached.Kill(true);
                     Require(attached.WaitForExit(10000), "The attached child did not end");
+                    // A disposed stream reports itself closed only once the read still blocked on its handle returns, which the end of the console causes.
+                    try { await drained.WaitAsync(Bound); } catch (ObjectDisposedException) { }
                     Require(!disposed.Input.CanWrite && !disposed.Output.CanRead, "Disposal kept a console stream open");
                     try { _ = disposed.Id; throw new Exception("A disposed terminal channel kept its process"); }
                     catch (InvalidOperationException) { }
-                    try { await drained.WaitAsync(Bound); } catch (ObjectDisposedException) { }
                 });
 
                 await run("a Windows terminal channel writes its input and releases the console when a native step fails", async () =>
