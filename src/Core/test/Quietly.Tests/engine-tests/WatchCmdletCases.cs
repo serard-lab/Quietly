@@ -211,6 +211,8 @@ internal static class WatchCmdletCases
             Ansi = Spectre.Console.AnsiSupport.Yes,
             Interactive = interactive ? Spectre.Console.InteractionSupport.Yes : Spectre.Console.InteractionSupport.No,
             Out = new Spectre.Console.AnsiConsoleOutput(writer),
+            // Default enrichers turn a CI host (GITHUB_ACTIONS, TF_BUILD...) non-interactive and would override Interactive.
+            Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
         });
         // The heading names the full runner path: a wide viewport keeps the trigger text unclipped.
         console.Profile.Width = 1000;

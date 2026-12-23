@@ -96,6 +96,8 @@ internal static class NativeCmdletCases
                         Ansi = Spectre.Console.AnsiSupport.Yes,
                         Interactive = interactive ? Spectre.Console.InteractionSupport.Yes : Spectre.Console.InteractionSupport.No,
                         Out = new Spectre.Console.AnsiConsoleOutput(buffer),
+                        // Default enrichers turn a CI host (GITHUB_ACTIONS, TF_BUILD...) non-interactive and would override Interactive.
+                        Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
                     });
                     created.Profile.Width = 400;
                     return created;
@@ -136,8 +138,10 @@ internal static class NativeCmdletCases
                     + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $command); Invoke-QuietCall $o }", [StubCommand("hang"), failing, drain]).Single();
                 string Read(PSObject result, string path) => Convert.ToString(DeliveryCmdletCases.Script(runspace, "param($r) $r." + path, result).SingleOrDefault()?.BaseObject, System.Globalization.CultureInfo.InvariantCulture) ?? "";
                 PSObject drained = Seamed("none", true);
+                // A killed child exits with -1 on Windows and with 128 + SIGKILL on Unix.
+                string killedExit = OperatingSystem.IsWindows() ? "-1" : "137";
                 Require(Text(drained, "Outcome") == "Cancelled" && Dump(drained).Contains("InvocationFailed:seam read failed", StringComparison.Ordinal)
-                    && Text(drained, "ExitCode") == "-1", "Drained: " + Dump(drained) + " " + Read(drained, "Execution.EffectStatus"));
+                    && Text(drained, "ExitCode") == killedExit,"Drained: " + Dump(drained) + " " + Read(drained, "Execution.EffectStatus"));
                 PSObject unknown = Seamed("none", false);
                 Require(Text(unknown, "Outcome") == "Failed" && Text(unknown, "ExitCode") == "" && Read(unknown, "Execution.EffectStatus") == "Unknown", "Undrained: " + Dump(unknown) + " " + Read(unknown, "Execution.EffectStatus"));
                 PSObject unstarted = Seamed("start", false);

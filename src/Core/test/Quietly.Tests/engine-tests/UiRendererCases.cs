@@ -261,6 +261,8 @@ internal static class UiRendererCases
                     Ansi = Spectre.Console.AnsiSupport.Yes,
                     Interactive = Spectre.Console.InteractionSupport.Yes,
                     Out = new Spectre.Console.AnsiConsoleOutput(buffer),
+                    // Default enrichers turn a CI host (GITHUB_ACTIONS, TF_BUILD...) non-interactive and would override Interactive.
+                    Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
                 });
                 var surface = new SpectreLiveSurface();
                 try

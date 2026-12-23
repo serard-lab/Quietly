@@ -115,6 +115,8 @@ function ConvertTo-QuietCoverageLine {
     [CmdletBinding()]
     [OutputType([int])]
     param([Parameter(Mandatory)][string]$Text,[Parameter(Mandatory)][string]$Code)
+    # PSMutant-Equivalent: 0 -> (-1): TryParse always writes its out argument, so the initial value is never read.
+    # PSMutant-Equivalent: 0 -> 1: TryParse always writes its out argument, so the initial value is never read.
     $number=0
     if(![int]::TryParse($Text,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$number) -or $number -lt 1){throw ($Code+': line '+$Text)}
     $number
@@ -151,6 +153,7 @@ function ConvertFrom-QuietCoverletReport {
         if($module -isnot [Collections.IDictionary]){throw ('CoverletReportMalformed: '+$Path)}
         foreach($source in $module.Keys){
             $relative=[IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($source)).Replace('\','/')
+            # PSMutant-Equivalent: -ceq -> -eq: two dots have no case.
             if([IO.Path]::IsPathRooted($relative) -or $relative -ceq '..' -or $relative.StartsWith('../',[StringComparison]::Ordinal)){throw ('CoverletReportOutsideWorkspace: '+$source)}
             if(!$files.ContainsKey($relative)){$files[$relative]=New-QuietCoverageFile}
             $entry=$files[$relative]
@@ -285,12 +288,15 @@ function Merge-QuietEngineCoverage {
         $hosts.Add($name)
         $coverage=$item.Document.Coverage
         $relative=[string](& $field $coverage 'Points')
+        # PSMutant-Equivalent: $relative -> $true: an empty name combines to the report's directory, which is no file, so the next line throws the same EngineCoveragePointsMissing.
         $file=if($relative){[IO.Path]::Combine([IO.Path]::GetDirectoryName($item.Path),$relative)}
         if(!$file -or ![IO.File]::Exists($file)){throw ('EngineCoveragePointsMissing: '+$item.Path)}
         $points.Add((Read-QuietCoveragePoints -Path $file))
         foreach($mode in @(& $field $coverage 'Modes')){$modes.Add([pscustomobject]@{Name=$name+' '+$mode.Name;Outcome=[string]$mode.Outcome;Passed=$mode.Passed;Failed=$mode.Failed;FailedCases=@(& $field $mode 'FailedCases');Summary=[bool]$mode.Summary})}
         if([string](& $field $coverage 'Outcome') -cne 'Success'){$failed=$true}
     }
+    # PSMutant-Equivalent: ', ' -> '': Inputs is mandatory, so only one host reaches the throw and the join separates nothing.
+    # PSMutant-Equivalent: $hosts -join ', ' -> $hosts: Inputs is mandatory, so only one host reaches the throw, and one name converts to the same text.
     if($hosts.Count -lt 2){throw ('EngineCoverageMergeNeedsTwoHosts: '+($hosts -join ', '))}
     $merged=Merge-QuietCoveragePoints -Points $points.ToArray()
     $result=[ordered]@{

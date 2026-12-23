@@ -233,6 +233,13 @@ Describe 'ConvertFrom-QuietCoverletReport' {
         {ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace}|Should -Throw -ExpectedMessage ('CoverletReportOutsideWorkspace: '+$path)
     }
 
+    It 'turns backslashes into forward slashes on every host' {
+        # A Windows separator, and on Unix a name character, that coverlet writes in a source path.
+        $source=$script:workspace+[IO.Path]::DirectorySeparatorChar+'src\Sub\B.cs'
+        $null=New-QuietTestFile $script:report (ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{$source=@{'B'=@{'M'=@{Lines=@{'1'=1};Branches=@()}}}}})
+        @((ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace).Keys)|Should -Be @('src/Sub/B.cs')
+    }
+
     It 'accepts a source whose name starts with two dots' {
         $null=New-QuietTestFile $script:report (ConvertTo-Json -Depth 8 -InputObject @{'One.dll'=@{(& $script:source '..A.cs')=@{'A'=@{'M'=@{Lines=@{'1'=1};Branches=@()}}}}})
         @((ConvertFrom-QuietCoverletReport -Path $script:report -WorkspaceRoot $script:workspace).Keys)|Should -Be @('..A.cs')
@@ -395,6 +402,12 @@ Describe 'Coverage points' {
         $totals.BranchesValid|Should -Be 5
         $totals.BranchPercent|Should -Be 20
         @($totals.Files|ForEach-Object {'{0}:{1}/{2}:{3}/{4}' -f $_.File,$_.LinesMissed,$_.Lines,$_.BranchesMissed,$_.Branches})|Should -Be @('d.cs:2/2:0/0','a.cs:1/2:1/1','b.cs:1/2:1/1','c.cs:0/1:2/3')
+    }
+
+    It 'rounds both percentages to two decimals' {
+        $totals=ConvertTo-QuietCoverageTotals -Points (& $script:pointsOf @{'a.cs'=@{Lines=@{1=1;2=1;3=0};Branches=@{'x'=1;'y'=1;'z'=0}}})
+        $totals.LinePercent|Should -Be 66.67
+        $totals.BranchPercent|Should -Be 66.67
     }
 
     It 'counts nothing, with no percentage, for empty points' {
@@ -1273,6 +1286,17 @@ Describe 'Invoke-QuietEngineQualification' {
         ([IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json).Tools.Stryker|Should -BeExactly 'dotnet-stryker 5.2.0'
     }
 
+    It 'passes the Stryker verbosity <Value> to the mutation campaign' -ForEach @(@{Value='info'},@{Value='debug'},@{Value='trace'}) {
+        $run=[IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N'))
+        $null=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -RunDirectory $run -StrykerVerbosity $Value
+        Should -Invoke Invoke-QuietEngineMutation -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Verbosity -ceq $Value}
+    }
+
+    It 'rejects the Stryker verbosity <Value>' -ForEach @(@{Value='Debug'},@{Value='warning'},@{Value=''}) {
+        {Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -StrykerVerbosity $Value}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietEngineQualification'
+        Should -Invoke Invoke-QuietEngineMutation -ModuleName EngineQualification -Times 0 -Exactly
+    }
+
     It 'measures mutation alone without coverlet' {
         $run=[IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N'))
         $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -RunDirectory $run
@@ -1590,9 +1614,12 @@ Describe 'Merge-QuietEngineQualification of coverage reports' {
         $summary.KilledPercent|Should -BeNullOrEmpty
         $summary.Survivors|Should -BeNullOrEmpty
         $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.SchemaVersion|Should -Be 1
         $json.Revision|Should -BeExactly 'abc123'
         $json.Dirty|Should -BeFalse
         $json.Host|Should -BeExactly 'win-x64, linux-x64'
+        # ConvertFrom-Json reads a date as a date: the round-trip format is checked in the text.
+        [IO.File]::ReadAllText($summary.Json)|Should -Match '"StartedUtc":\s*"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z"'
         $json.Tools.Coverlet|Should -BeExactly 'coverlet.console 10.1.1'
         $json.Tools.Stryker|Should -BeNullOrEmpty
         $json.Batch|Should -BeNullOrEmpty
@@ -1623,6 +1650,12 @@ Describe 'Merge-QuietEngineQualification of coverage reports' {
         @($json.Coverage.Modes[0].FailedCases).Count|Should -Be 0
         @($json.Coverage.Modes[1].FailedCases)|Should -Be @('x')
         $json.Blockers|Should -Contain 'A runner mode failed under coverage: linux-x64 default.'
+    }
+
+    It 'names the coverlet of the first host' {
+        $script:linux.Report.Tools.Coverlet='coverlet.console 10.1.2'
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out
+        ([IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json).Tools.Coverlet|Should -BeExactly 'coverlet.console 10.1.1'
     }
 
     It 'fails a host whose outcome is written in another case' {
