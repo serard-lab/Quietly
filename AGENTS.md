@@ -5,7 +5,7 @@ Start with [README.md](README.md), then the README of the module you touch. Pres
 
 ## Always
 
-1. **Branch first.** Never edit, commit or push on `develop`: `pwsh -NoProfile -File scripts/Start-QuietWorkBranch.ps1 -Kind fix -Name <name>`.
+1. **Stay on the current branch.** Never switch branches automatically. Ask for the user's explicit approval before running any script or command that could switch branches. Never edit, commit or push on `develop`. See [Git](.agents/git.md).
 2. **Script first.** A repeatable operation runs through `scripts/` ([index](docs/scripts/README.md)). Extend a script before adding one. A one-off goes in a temporary `.ps1` under `.claude_tmp/` (rules 11 and 12).
 3. **One fresh process per command**: `pwsh -NoProfile -File scripts/<Script>.ps1`. Never nest it or reuse a session.
 4. **Native commands go through `quiet`.** Import the local Core manifest once per process (and Git's for Git commands). Rebuild stale binaries first. Automation scripts are the exception.

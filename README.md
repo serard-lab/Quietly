@@ -1,52 +1,153 @@
 <!-- markdownlint-disable MD033 -->
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="icons/Quietly-midnight.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="icons/Quietly.svg" />
-    <img src="icons/Quietly.svg" alt="Quietly logo" width="150px" />
+    <source media="(prefers-color-scheme: dark)" srcset="icons/Quietly-pillars-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="icons/Quietly-pillars-light.webp" />
+    <img src="icons/Quietly-pillars-light.webp" alt="Quietly turns CLI output into structured data and real-time events. Less noise for AI. More control for developers." />
   </picture>
 </p>
 <!-- markdownlint-enable MD033 -->
 
 # Quietly
 
-**Run command-line tools from PowerShell and get structured results instead of text to parse.**
+**10,000 tests. 3 failures.** The first failure appears 15 seconds into the run.
 
-Put `quiet` in front of a native command. Quietly (pronounced "Quietly") streams the command's output, extracts the data you need and tells you whether the run and its analysis are complete. Your scripts, pipelines and AI agents work with objects or with size-limited JSON and YAML.
+You can start investigating it while the suite is still running. When the run ends, your AI agent can review the three failures without reading 9,997 passing results.
 
-```powershell
-$result = quiet -AsObject git status
-$result.Outcome        # Success
-$result.Completeness   # Source: True, Analysis: True
-$result.Data.Branch    # main
-$result.Data.Counts    # Unstaged, Staged, Untracked, Conflicted...
-```
+**Quietly** is an open-source PowerShell module built on .NET. The `quiet` command reads stdout and stderr as your CLI runs. PowerShell callbacks turn that stream into **structured data and real-time events** without changing the CLI.
 
-[Install](#how-to-install) · [Quick start](#quick-start) · [AI agents](#ai-agents) · [For enterprises](#for-enterprises) · [Documentation](docs/README.md)
+[Install](#how-to-install) · [Try the 10,000-test example](#try-the-10000-test-example) · [Quick start](#quick-start) · [Documentation](docs/README.md)
 
-> **Preview, under heavy development.** APIs and companion coverage may change. Test Quietly on your own commands and platforms before you depend on it.
+**Preview** · PowerShell 7.7+ · Windows and Linux · [MIT license](#license)
+
+| Who uses Quietly? | What can they do with one test run? |
+| --- | --- |
+| [Developers](#for-developers) | Inspect expected and actual values in PowerShell as soon as a test fails. |
+| [Teams](#for-teams) | Share one parser across local scripts, CI jobs and [AI agents](#ai-agents). |
+| [Enterprises](#for-enterprises) | Control which fields leave the process, limit response sizes and measure usage across workflows. |
 
 ## Why Quietly
 
-| You are | What you get |
-| --- | --- |
-| **A developer** | Named fields instead of regular expressions over console text, a live view of a command with `-Watch`, and the option to analyze recorded output again without rerunning the command. |
-| **A development team** | One result format across scripts and CI, parsers shared as PowerShell modules, and a clear failure when output is cut short or only partly analyzed. |
-| **An enterprise** | MIT-licensed code that runs on your machines, measurements kept in a local database that you can turn off, and documented security and qualification limits. |
+You can package callbacks for a particular CLI in a reusable PowerShell module called a *companion*. A test runner illustrates how the three pillars work together.
 
-If a tool already returns the JSON you need and you only have to read it once, call it directly. Quietly helps when you also need streaming, completeness checks, bounded output or a parser that several people reuse.
+### 1. Token Efficiency
+
+Let code count the passes and extract each failure. An agent reviewing the run could receive just the totals and three rows of evidence.
+
+**10,000 tests · 9,997 passed · 3 failed**
+
+| Failed test | Expected | Actual | Location |
+| --- | --- | --- | --- |
+| `RejectExpiredSession` | HTTP 401 | HTTP 200 | `SessionTests.cs:42` |
+| `ApplyDiscount` | USD 90 | USD 100 | `CheckoutTests.cs:78` |
+| `RemoveLastItem` | 0 items | 1 item | `CartTests.cs:31` |
+
+Omitting the 9,997 passing records leaves more room in the agent's context for the code behind `SessionTests.cs:42`. **Why did the server accept an expired session?**
+
+### 2. Structured Output
+
+Parse each failure into an object with `Test`, `Expected`, `Actual` and `Location` fields. A developer can inspect those objects in PowerShell, CI can group them by test name, and an agent can receive a size-limited JSON or YAML view of the same result.
+
+Quietly reports the command outcome and whether it read and analyzed all the output. Your companion can also compare the number of results with the 10,000 tests the runner planned.
+
+### 3. Event-Driven Automation
+
+As soon as the runner reports `RejectExpiredSession`, the companion can emit a `TestFailed` event from its output callback.
+
+```powershell
+$runtime.Emit('TestFailed', $failure)
+```
+
+One listener can update a dashboard. Another can queue an investigation for an agent. Both can act 15 seconds into the run, while the other tests continue.
+
+Pass these callbacks to `-Listeners`. Events are transient by default. Add `-CollectEvents` to inspect them later in `$result.Events`. The local collection has no automatic size limit, so the example below emits only failures. [How listeners work](docs/README-streaming.md#callback-pitfalls)
+
+### Try the 10,000-test example
+
+This simulation uses [Quietly Core](#how-to-install) and Node.js. Node.js only generates sample output. It emits 10,000 records without the 15-second delay. **No test framework, companion or LLM is required.**
+
+<!-- markdownlint-disable MD033 -->
+<details>
+<summary>Run the PowerShell example and inspect the three failures</summary>
+
+```powershell
+$runner = @'
+const failures = new Map([
+  [42,   "FAIL|RejectExpiredSession|HTTP 401|HTTP 200|SessionTests.cs:42"],
+  [310,  "FAIL|ApplyDiscount|USD 90|USD 100|CheckoutTests.cs:78"],
+  [8050, "FAIL|RemoveLastItem|0 items|1 item|CartTests.cs:31"]
+]);
+for (let i = 1; i <= 10000; i++) console.log(failures.get(i) ?? "PASS");
+'@
+
+$result = quiet -AsObject -UI:$false -CollectEvents -RecordDelimiter "`n" `
+    -Data @{ Passed = 0 } -StdOut {
+        param($line, $runtime)
+        $text = $line.Text.TrimEnd()
+        if ($text -ceq 'PASS') {
+            $runtime.Data.Passed++
+            return
+        }
+        $fields = $text.Split('|')
+        if ($fields.Count -ne 5 -or $fields[0] -cne 'FAIL') {
+            throw 'Unexpected test record'
+        }
+        $failure = [pscustomobject]@{
+            Test = $fields[1]
+            Expected = $fields[2]
+            Actual = $fields[3]
+            Location = $fields[4]
+        }
+        $runtime.Emit('TestFailed', $failure)
+    } -Listeners {
+        param($event, $runtime)
+        Write-Host "Failed: $($event.Data.Test) at $($event.Data.Location)"
+    } -FilePath node -ArgumentList @('-e', $runner)
+
+[void]$result.OnFailure({ throw 'Could not read the full test stream.' })
+if ($result.Data.Passed + $result.Events.Count -ne 10000) {
+    throw 'Expected 10,000 test results.'
+}
+"$($result.Data.Passed) passed, $($result.Events.Count) failed"
+$result.Events | ForEach-Object { $_.Data } | Format-Table
+```
+
+The listener prints each failure as it arrives. At the end, the script prints `9997 passed, 3 failed` and the table above. `OnFailure` checks that the generator and parser completed successfully. The three simulated test failures are separate events that your CI policy can act on.
+
+</details>
+<!-- markdownlint-enable MD033 -->
+
+## For developers
+
+How many files are staged, and how many are still untracked? With [Quietly.Git](src/Git/src/Quietly.Git/README.md) loaded, run this in a Git working tree.
+
+```powershell
+$status = quiet -AsObject git status
+[void]$status.OnFailure({ throw 'Git status failed or was incomplete.' })
+
+$status.Data.Branch
+$status.Data.Counts | Select-Object Staged, Unstaged, Untracked
+```
+
+For example, on `main` with one staged file and two untracked files, you get the following result.
+
+```text
+main
+
+Staged Unstaged Untracked
+------ -------- ---------
+     1        0         2
+```
+
+`OnFailure` runs the block if the command fails, Quietly reports an error, or the output or analysis is incomplete.
 
 ## How to install
 
-Quietly is not yet available on PowerShell Gallery. For now, build it from source.
+Build Quietly from source for this preview. The API and companion coverage may change.
 
 ### From a source checkout
 
-You need:
-
-- PowerShell 7.7 or later on Windows or Linux, x64 or ARM64. [Platform details](docs/README-PSGallery.md#runtime-requirements-and-supported-platforms)
-- Git and the [.NET SDK pinned in `global.json`](global.json). [SDK setup](docs/README-dotnet-and-global-dot-json.md)
-- The tools you want to run through Quietly, installed separately.
+Use PowerShell 7.7 or later on [Windows or Linux, x64 or ARM64](docs/README-PSGallery.md#runtime-requirements-and-supported-platforms). Install Git, the [.NET SDK pinned in `global.json`](global.json) and the CLI tools you want to use. [SDK setup](docs/README-dotnet-and-global-dot-json.md)
 
 ```powershell
 git clone https://github.com/serard-lab/Quietly.git
@@ -58,40 +159,23 @@ Set-Location Quietly
 Then open a new PowerShell session at the repository root and import the built modules. `Quietly` is the core module, and `Quietly.Git` adds the Git commands.
 
 ```powershell
-Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
-Import-Module ./src/Git/src/Quietly.Git/Quietly.Git.psd1 -ErrorAction Stop
+Import-Module ./src/Core/src/Quietly/Quietly.psd1 -DisableNameChecking -ErrorAction Stop
+Import-Module ./src/Git/src/Quietly.Git/Quietly.Git.psd1 -DisableNameChecking -ErrorAction Stop
 ```
 
 ## Quick start
 
-### Use a supported command
+### React to a Git event and share the result
 
-Run this in a Git working tree. `OnFailure` runs its block if the command failed, the output was incomplete or the analysis did not finish.
-
-```powershell
-$status = quiet -AsObject git status
-[void]$status.OnFailure({ throw 'git status failed or its result is incomplete.' })
-
-$status.Data.Branch
-$status.Data.Counts | Select-Object Staged, Unstaged, Untracked
-```
-
-Output, in a repository with one staged, one unstaged and one untracked file:
-
-```text
-main
-
-Staged Unstaged Untracked
------- -------- ---------
-     1        1         1
-```
-
-### Share a result
-
-To pass a result to another program or an agent, choose the fields with `-Projection` and set a size limit. `Out-QuietResult` formats the result without running Git again.
+Run `git status` once. A listener reports how many files are staged. A projection selects just the branch and counts to share with another program.
 
 ```powershell
-$status = quiet -AsObject -Projection {
+$status = quiet -AsObject -Listeners {
+    param($event, $runtime)
+    if ($event.Type -eq 'GitStatusSummary') {
+        Write-Host "Staged files: $($event.Data.Counts.Staged)"
+    }
+} -Projection {
     param($data, $budget)
     [ordered]@{
         Branch    = $data.Branch
@@ -101,27 +185,24 @@ $status = quiet -AsObject -Projection {
     }
 } git status
 
+[void]$status.OnFailure({ throw 'Git status failed or was incomplete.' })
 Out-QuietResult $status -AsYaml -MaxOutputBytes 4096
 ```
 
-Output, in the same repository. `InvocationId` changes on every run.
+`Out-QuietResult` formats the existing result without running Git again. Use `-AsJson` for JSON. The full object stays available locally in `$status.Data`.
+
+In this excerpt, `Completeness` shows that Quietly read and analyzed all the output. `Truncation` tells the recipient whether the size limits left anything out.
 
 ```yaml
-SchemaVersion: 1
 Outcome: Success
-InvocationId: "106bd3787c544325ad5befc9d0e03c72"
-Context: null
-ExitCode: null
-RequestedExitCode: null
-Data: {Branch: main, Staged: 1, Unstaged: 1, Untracked: 1}
+Data: {Branch: main, Staged: 1, Unstaged: 0, Untracked: 2}
 Completeness: {Source: true, Analysis: true}
-Error: []
 Truncation: {Applied: false, Omitted: 0, OmittedExact: true}
 ```
 
-### Use any other command
+### Work with another CLI
 
-Tell Quietly what to keep. `-StdOut` reads each line as it arrives, and `-Complete` builds the result. Quietly options go before the command name.
+For a tool without a companion, supply your own callbacks. Here `-StdOut` reads each line and `-Complete` builds a PowerShell object. Put Quietly options before the executable.
 
 ```powershell
 $result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Version = $null } `
@@ -136,30 +217,13 @@ $result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Version = $null } `
 $result.OnFailure({ throw 'Could not read the .NET SDK version.' }).Data
 ```
 
-Output, with the SDK version installed on your machine:
+To share only selected fields, add `-Projection`. With a companion, keep its parser by omitting `-StdOut`, `-Complete` and other analysis callbacks. [Streaming, callbacks and results](docs/README-streaming.md)
 
-```text
-SdkVersion
-----------
-11.0.100
-```
+<!-- markdownlint-disable MD033 -->
+<details>
+<summary>Example · Keep SDK paths local and share only versions</summary>
 
-[Streaming, callbacks and results](docs/README-streaming.md)
-
-### Choose between `-Complete` and `-Projection`
-
-`-Complete` builds the result. `-Projection` chooses which part of it to share.
-
-| | `-Complete` | `-Projection` |
-| --- | --- | --- |
-| **Purpose** | Turn what the callbacks read into `$result.Data` | Select the fields written to JSON or YAML |
-| **Runs** | Once, when the command ends | Each time the result is formatted as JSON or YAML |
-| **Receives** | `$runtime`, including your `$runtime.Data` | `$data`, the finished result, and `$budget`, the size limits |
-| **Changes `$result.Data`** | Yes | No, the full result stays available locally |
-| **Without a companion** | You write it, usually with `-StdOut` | Optional |
-| **With a companion** | The companion does this work for you | Optional |
-
-This example uses both, without a companion. `-Complete` keeps the version and folder of each SDK. `-Projection` shares only the versions, so local paths stay out of the YAML.
+`-Complete` builds `$sdks.Data` once. `-Projection` runs each time you format the result as JSON or YAML. The local object keeps the SDK installation paths.
 
 ```powershell
 $sdks = quiet -AsObject -RecordDelimiter "`n" -Data @{ Items = [Collections.Generic.List[object]]::new() } `
@@ -181,7 +245,7 @@ $sdks.Data.Sdks
 Out-QuietResult $sdks -AsYaml -MaxOutputBytes 4096
 ```
 
-Example output. Your versions and folders will differ.
+Here is an example of the local records and an excerpt of the shared YAML.
 
 ```text
 Version  Folder
@@ -191,12 +255,6 @@ Version  Folder
 ```
 
 ```yaml
-SchemaVersion: 1
-Outcome: Success
-InvocationId: "947e8f63c6b049f49c287d115056ca78"
-Context: null
-ExitCode: 0
-RequestedExitCode: null
 Data:
   Count: 2
   Versions: ["10.0.405", "11.0.101"]
@@ -205,15 +263,37 @@ Error: []
 Truncation: {Applied: false, Omitted: 0, OmittedExact: true}
 ```
 
-> **With a companion, use `-Projection` and leave out `-Complete`.** Passing `-Complete`, `-StdOut` or another analysis callback replaces the companion's parser. For example, `quiet -Complete { ... } git status` receives no branch or counts unless you also read the output yourself.
+</details>
+<!-- markdownlint-enable MD033 -->
 
-### Put it together: lint files as you change them
+## For teams
 
-This script checks `git status` every second and lints each PowerShell file you change. It combines three features:
+Put the parser in a PowerShell module and test it against the CLI versions your team uses. Developers, CI jobs and AI agents can all call the same handler. When a tool changes its output, update the parser in one place.
 
-- **`-Watch 1s`** runs the command again one second after the previous run ends.
-- **`-Listeners { param($event, $runtime) ... }`** reacts to events. The Git companion sends one `GitStatusEntry` event per changed file, and the listener runs the linter on that file.
-- **`$runtime.Emit(type, data)`** sends your own events. Here, each line from the linter becomes a `LintFinding` event, and `-CollectEvents` keeps them in the result.
+<a name="example-a-companion-module-git-under-development"></a>
+
+### Companion modules
+
+| Companion | What you can do | Coverage |
+| --- | --- | --- |
+| [Quietly.Git](src/Git/src/Quietly.Git/README.md) | Read status, inspect history and compare changes. [Command reference](docs/README-git-command-reference.md) | Git 2.40–2.56. Qualification varies by command, version and platform. |
+| [Quietly.Vagrant](src/Vagrant/src/Quietly.Vagrant/README.md) | Follow `vagrant up` and `vagrant provision` with events and a dashboard per machine. | Vagrant 2.3 and 2.4. Provider qualification is partial. |
+
+Use [`New-QuietModule`](docs/README-modules.md#write-your-own-module) to start your own companion. A team building the test runner example could agree on the fields of `TestFailed` and let each consumer decide how to respond.
+
+### Automate a code review task
+
+Run `quiet -Watch 1s git status` to refresh the working tree until you press Ctrl+C. A listener can also react to individual changes, for example by linting a PowerShell file after you edit it.
+
+<!-- markdownlint-disable MD033 -->
+<details>
+<summary>Example · Lint changed PowerShell files and collect findings</summary>
+
+This example combines three features.
+
+- `-Watch 1s` runs Git again one second after the previous run ends.
+- `-Listeners` receives `GitStatusEntry` events for listed files. The listener checks the file hash before starting the linter.
+- `$runtime.Emit(...)` turns each line from the linter into a `LintFinding` event. `-CollectEvents` keeps those findings in the linter result.
 
 Install the linter once with `Install-PSResource PSScriptAnalyzer`. Save the script as `watch-lint.ps1` and run it from the root of your repository, in a session where the `Quietly` and `Quietly.Git` modules are imported.
 
@@ -258,7 +338,7 @@ quiet -Watch 1s -AsObject -Listeners {
 }
 ```
 
-Output, when `build.ps1` starts with two problems, is then fixed, and `tools/deploy.ps1` is added:
+Example output after fixing two problems in `build.ps1` and adding `tools/deploy.ps1`.
 
 ```text
 build.ps1 - 2 finding(s)
@@ -269,34 +349,18 @@ tools/deploy.ps1 - 1 finding(s)
   line 1: PSAvoidUsingWriteHost
 ```
 
-Press Ctrl+C to stop. The script also stops with an error if Git or the linter fails, so a broken linter is never mistaken for clean code. Above 20 changed files, the Git companion summarizes the changes instead of listing each file, and the script warns you that it is not linting.
+Press Ctrl+C to stop. The script also stops with an error if Git or the linter fails, so a broken linter is never mistaken for clean code. Above 20 changed files, Git status switches to a summary. The script warns that linting may be incomplete.
 
 To use another linter, change the command and the `-StdOut` block that reads its output. [Events and listeners](docs/README-streaming.md#callback-pitfalls) · [Watch options](src/Core/src/Quietly/README.md#watch-a-command)
 
-### Go further
-
-- **Watch a command:** `quiet -Watch 1s git status` refreshes a live view until you press Ctrl+C. [Watch options](src/Core/src/Quietly/README.md#watch-a-command)
-- **Record now, analyze later:** `-SaveRecall` stores the raw output on disk so you can run a new parser on it, even in another session. [Recall](docs/README-recall.md)
-- **Measure the reduction:** `Get-QuietlyGain` compares the size of the original output with what was delivered. [Measurements](docs/README-measurements.md)
-
-<a name="example-a-companion-module-git-under-development"></a>
-
-## Companion modules
-
-A companion module teaches Quietly to understand one tool, so nobody has to write that parser again.
-
-| Module | Covers | Limits |
-| --- | --- | --- |
-| [Quietly.Git](src/Git/src/Quietly.Git/README.md) | 58 Git commands, including `status`, `log` and `diff`. [Command reference](docs/README-git-command-reference.md) | Git 2.40 to 2.56. Qualification varies by command, version and platform. |
-| [Quietly.Vagrant](src/Vagrant/src/Quietly.Vagrant/README.md) | `vagrant up` and `vagrant provision`, with a live dashboard per machine | Vagrant 2.3 and 2.4. Provider qualification is partial. |
-
-Teams can package parsers for their own tools the same way. `New-QuietModule` creates the starting point. [Create a companion](docs/README-modules.md#write-your-own-module)
+</details>
+<!-- markdownlint-enable MD033 -->
 
 ## AI agents
 
-Agents often receive far more console text than they need. With Quietly they get the selected data, within a size limit you set, and can see when a result is incomplete.
+Give Codex or Claude Code a specific question to answer. For example, “Which tests failed, what did they expect, and was the run complete?” Keep the comparison logic in the handler and use `-Projection` and `-MaxOutputBytes` to bound the response.
 
-From the root of the project your agent works on, add the instructions for Codex (`-Agents`), Claude Code (`-Claude`) or both. Preview the changes first.
+From the root of the project your agent works on, preview the instruction files for Codex (`-Agents`), Claude Code (`-Claude`) or both. Run the second command to apply the changes.
 
 ```powershell
 Add-QuietAgentInstruction -Path . -Agents -Claude -WhatIf
@@ -307,24 +371,29 @@ The command writes only the instruction files it lists and keeps your existing t
 
 ## For enterprises
 
+Start with one read-only command that several teams already parse. Compare the old and new results on the same inputs, including failures and interrupted runs. Check each target platform before rolling the handler out to CI.
+
+### FinOps and total cost of ownership (TCO)
+
+Use [`Get-QuietlyGain`](docs/README-measurements.md) to compare native output bytes with delivered bytes. Quietly can count tokens in the delivered text. To estimate savings, compare actual model usage and pricing across equivalent workloads, then include the cost of maintaining the shared parser. A smaller response alone cannot establish a lower bill.
+
+### Data handling and operational limits
+
+Quietly runs with the caller's permissions. It provides no sandbox.
+
 | Question | Answer |
 | --- | --- |
-| What is stored? | Metadata and counters, in a local SQLite database. Command output, business data and delivered text are excluded. [Measurements and privacy](docs/README-measurements.md) |
-| Can we turn that off? | Yes. Set `telemetry.enabled: false` in the YAML configuration. [Configuration](docs/README-configuration.md) |
-| When is raw output kept? | Only when a caller asks for it with Recall. Saved recordings contain the original output, including any secrets in it, and do not expire automatically. [Recall](docs/README-recall.md) |
-| Are bundled components checked? | Yes. Their versions, hashes and licenses are locked, and integrity is verified before the engine starts. [Integrity details](docs/README-privacy-and-integrity-internals.md) |
-| What has been tested? | Each report covers a specific revision, scenario and environment. A supported platform is not a guarantee for every command. [Tests and qualification](docs/README-qualification.md) |
-| How are vulnerabilities handled? | Report them privately through GitHub. Fixes go to the latest release only. [Security policy](SECURITY.md) |
-
-Quietly runs commands with the permissions of the person or service that calls it. It is not a sandbox.
-
-To evaluate it, start with one read-only command that your team already parses, compare the results on your own platforms, then decide whether to extend it to CI or agents.
+| What does telemetry store? | A local SQLite database holds metadata and counters. It excludes command output, business data and delivered text. Set `telemetry.enabled: false` to disable measurement writes. [Configuration](docs/README-configuration.md) |
+| Can we replay a failure? | Opt in to [Recall](docs/README-recall.md) to analyze output again without rerunning the command. `-SaveRecall` writes raw output to disk. Recordings can contain secrets and have no automatic expiry. |
+| How are dependencies checked? | Quietly verifies bundled components against pinned hashes before the engine starts. [Integrity details](docs/README-privacy-and-integrity-internals.md) |
+| What has been tested? | Each report identifies the revision, scenarios and environments it covers. [Tests and qualification](docs/README-qualification.md) |
+| How do we report a vulnerability? | Report it privately through GitHub. See the [security policy](SECURITY.md) for supported releases. |
 
 ## Documentation and contributing
 
-- [Documentation index](docs/README.md): guides, module references, CI and audits
-- [Core reference](src/Core/src/Quietly/README.md): options, results, hosting and limits
-- [Development guide](docs/README-development.md): build, test and contribute
+- [Browse the documentation](docs/README.md) for usage guides, CI instructions and audits.
+- [Explore the Core reference](src/Core/src/Quietly/README.md) for options, result fields, hosting and limits.
+- [Build, test and contribute](docs/README-development.md).
 
 ## License
 

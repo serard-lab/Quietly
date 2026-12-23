@@ -1,8 +1,23 @@
 # Quietly documentation
 
-Start with the [product README](../README.md) for installation, requirements and a first command. This index links the usage guides, technical contracts, CI instructions and dated evidence available in this repository.
+Quietly turns CLI output into PowerShell objects and real-time events. Start with [installation](../README.md#how-to-install) or [run the 10,000-test example](../README.md#try-the-10000-test-example) to see how a listener can report the first failure while the remaining tests run.
+
+## Choose a starting point
+
+| Audience | First task | Guides |
+| --- | --- | --- |
+| Developers | Read named fields from a command and check that the result is complete. | [Quick start](../README.md#quick-start) · [Result fields](README-streaming.md#anatomy-of-a-result) |
+| Teams | Share a parser across local scripts, CI pipelines and coding agents. | [Write a handler](README-create-git-handler.md) · [Test a companion](README-add-companion-tests.md) · [Configure an agent](README-agents.md) |
+| Enterprises | Assess delivery costs, retention and coverage for the platforms you use. | [Measurements and privacy](README-measurements.md) · [Configuration](README-configuration.md) · [Qualification](README-qualification.md) |
+
+## The three pillars
+
+- **Token Efficiency** · [Select the fields an agent needs](agents/examples.md#projection) and [measure the delivered text](README-measurements-delivery-identity.md).
+- **Structured Output** · [Turn stdout and stderr into objects](README-streaming.md) and [reuse the parser in a companion](README-modules.md#write-your-own-module).
+- **Event-Driven Automation** · [Emit events and register listeners](README-streaming.md#callback-pitfalls) or [lint files as they change](../README.md#automate-a-code-review-task).
 
 ## Usage guides
+
 - [First-time Windows bootstrap](./README-first-setup.md)
 - [.NET SDK installation and global.json updates](README-dotnet-and-global-dot-json.md): release checks, verified portable SDKs, optional images and backed-up SDK pins.
 - [Streaming, callbacks and results](README-streaming.md): build business projections and interpret outcome, execution and completeness.

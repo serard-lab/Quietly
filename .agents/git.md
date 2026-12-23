@@ -8,7 +8,7 @@ facets: git, ci
 Commit suite boundaries: [commit-workspace](../docs/testing/commit-workspace.md).
 
 ```powershell
-# 1. Branch from the fetched develop: fix | feature | chore | companion | doc
+# 1. Only with explicit user approval, start a branch from the fetched develop.
 pwsh -NoProfile -File scripts/Start-QuietWorkBranch.ps1 -Kind fix -Name dotenv-duplicates
 # 2. Commit each validated, coherent checkpoint
 pwsh -NoProfile -File scripts/Commit-Workspace.ps1 -Message 'Reject duplicate dotenv keys'
@@ -24,7 +24,7 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 
 ## Branch
 
-- Never edit or commit on `develop`, or push directly to it.
+- Follow [the branch approval rule](../AGENTS.md#always). On `develop`, wait for approval to switch to a work branch before editing.
 - `Start-QuietWorkBranch.ps1` pulls `develop` and starts from it, never from the current branch and never tracking it. It carries pending work over through a retained stash.
 - `release/*` version commits are reserved for `Invoke-QuietRelease.ps1`: see [release](release.md).
 - Deliver through a pull request and the required GitHub CI, including for workflow and CI changes.

@@ -9,7 +9,7 @@ Authorization is explicit, scoped and never inherited. Git commands: [git](git.m
 
 ## Always, without asking
 
-- Branch before the first edit, and work through `scripts/`.
+- Work through `scripts/` on the current work branch.
 - Read the scope and facet files of what you touch before changing it.
 - Run the checks and the tests that the change affects, and say exactly what ran.
 - Report what was skipped, filtered, stopped or not run as such.
@@ -20,6 +20,7 @@ Authorization is explicit, scoped and never inherited. Git commands: [git](git.m
 
 | Action | Why |
 | --- | --- |
+| run a script or command that could switch branches | preserve the user's checkout and pending work, as required by [AGENTS.md](../AGENTS.md#always) |
 | push a branch, open a pull request, post a comment | outward-facing; a commit authorizes no push |
 | follow the CI of a pushed branch | a request to follow the PR already authorizes it |
 | merge, tag, release, publish | each is a separate authorization |
