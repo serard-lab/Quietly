@@ -25,7 +25,9 @@ function Invoke-QuietConfigurationDeliveryEngine {
         $capture=@{Report=$null;Stderr=[Collections.Generic.Queue[string]]::new()}
         $arguments=@($assembly,$native,'--configuration-delivery-only',$yaml)
         if($caseName){$arguments+=@('--case',$caseName)}
-        $execution=Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -TimeoutSeconds 60 -State $capture -OnOutput {
+        # A complete run took 35 to 50 s on hosted win-x64 runners (run 51382292740): the disk-bound SQLite writer case alone
+        # took 4.7 s on one and 13 s on another, so 60 s timed out healthy runs. The budget keeps more than three times the fast run.
+        $execution=Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -TimeoutSeconds 180 -State $capture -OnOutput {
             param($line,$state)
             if($line.Stream -eq 'stdout' -and $line.Text.StartsWith('{"Passed":')){$state.Report=$line.Text|ConvertFrom-Json}
             elseif($line.Stream -eq 'stderr'){$state.Stderr.Enqueue($line.Text);if($state.Stderr.Count -gt 20){[void]$state.Stderr.Dequeue()}}
@@ -46,6 +48,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
         $emitIdentity='property: Emit preserves Type and arbitrary Data references without inspecting payloads'
         $maxLinesPolicy='-MaxLines without -UI and a non-positive -MaxLines are both rejected before any Ui surface is constructed'
         $invocationModePolicy='invocation modes resolve prompt and explicit overrides independently of execution'
+        $moduleIdentity='generated calls preserve imported module identity and reject malformed names'
         $catalogue=@(
             @{Name='yaml-size-limit';File='ConfigurationYaml.cs';From='if (count > 65536)';To='if (false)'},
             @{Name='yaml-inert-tags';File='ConfigurationYaml.cs';From='if (value != null && value.GetType().GetProperty("IsEmpty")?.GetValue(value) is false)';To='if (false)'},
@@ -120,9 +123,9 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{Name='agent-install-bom-strict';File='StrictUtf8.cs';From='new(false, true)';To='new(false, false)'},
             @{Name='scaffold-no-overwrite';File='Scaffolding/ModuleScaffold.cs';From='if (Path.Exists(target) || Path.Exists(tests))';To='if (false)'},
             @{Name='scaffold-tests-name';File='Scaffolding/ModuleScaffold.cs';From='name[..^".PoSh".Length] + ".Tests.PoSh"';To='name + ".Tests"'},
-            @{Name='module-session-identity';File='QuietSession.cs';From='ModuleName = moduleName;';To='ModuleName = "Quietly";'},
-            @{Name='module-session-validation';File='QuietSession.cs';From='if (!System.Text.RegularExpressions.Regex.IsMatch(moduleName,';To='if (false && !System.Text.RegularExpressions.Regex.IsMatch(moduleName,'},
-            @{Name='script-module-identity';File='Cmdlets/ScriptCommands.cs';From='Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal)';To='Prologue.Replace("__QUIET_MODULE__", "Quietly", StringComparison.Ordinal)'},
+            @{Name='module-session-identity';File='QuietSession.cs';From='ModuleName = moduleName;';To='ModuleName = "Quietly";';Case=$moduleIdentity},
+            @{Name='module-session-validation';File='QuietSession.cs';From='if (!System.Text.RegularExpressions.Regex.IsMatch(moduleName,';To='if (false && !System.Text.RegularExpressions.Regex.IsMatch(moduleName,';Case=$moduleIdentity},
+            @{Name='script-module-identity';File='Cmdlets/ScriptCommands.cs';From='Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal)';To='Prologue.Replace("__QUIET_MODULE__", "Quietly", StringComparison.Ordinal)';Case=$moduleIdentity},
             @{Name='scaffold-module-identity';File='Scaffolding/ModuleScaffold.cs';From='[(QuietSession.ModuleName, "0.2.0")]';To='[("Quietly", "0.2.0")]'},
             @{Name='emit-events-not-recorded';File='Cmdlets/RuntimeCommands.cs';From='Events.Add(value);';To='_ = value;';Case=$emitIdentity},
             @{Name='emit-unrequested-recording';File='Cmdlets/RuntimeCommands.cs';From='if (CollectEvents) Events.Add(value);';To='Events.Add(value);';Case='property: Emit retains nothing and omits Events unless this call explicitly enables collection'},

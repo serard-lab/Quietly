@@ -253,6 +253,14 @@ Executes independent native byte and object invariants in a companion module.
         $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/Quietly.Engine.Tests.dll')
         $nativeDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/runtime/runtimes/'+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+'/native')
         $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $nativeDirectory
+        # The runner's report names the failed C# cases: keep it as evidence and name them, since a bare outcome is not diagnosable.
+        $report=if($r.Data -isnot [Text.StringBuilder] -and $null -ne $r.Data -and $r.Data.PSObject.Properties['Cases']){$r.Data}else{$null}
+        if($report){Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'engine-cases.json')) $report}
+        $failedCases=@(if($report){@($report.Cases)|Where-Object {$_.State -ceq 'Failed'}})
+        if($failedCases.Count){
+            $named=@($failedCases|Select-Object -First 5|ForEach-Object {$text=$_.Name+': '+$_.Error;$text.Substring(0,[Math]::Min(300,$text.Length))})
+            throw ('EngineCasesFailed: '+$failedCases.Count+' failed; '+($named -join ' | '))
+        }
         Assert-QuietEqual $r.Outcome Success
         # The count differs by platform (some cases are Windows-only): the run must be complete, not a fixed number.
         Assert-QuietEqual $r.Data.Failed 0
