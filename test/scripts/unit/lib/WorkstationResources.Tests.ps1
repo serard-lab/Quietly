@@ -46,21 +46,21 @@ Describe 'Workstation run receipts' {
     It 'declares labelled resources in order' {
         $fixture = New-WorkstationRunFixture
         $null = Register-WorkstationRun -RunDirectory $fixture.Run -WorkspaceRoot $fixture.Workspace -PodmanIdentity $null
-        Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'localhost/quietcli-workstation-image-1'
-        Add-WorkstationResource -RunDirectory $fixture.Run -Kind Container -Name 'quietcli-workstation-box-1'
+        Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'localhost/quietly-workstation-image-1'
+        Add-WorkstationResource -RunDirectory $fixture.Run -Kind Container -Name 'quietly-workstation-box-1'
         $resources = @((Read-WorkstationReceipt $fixture.Receipt).Resources)
-        $resources.Name | Should -Be @('localhost/quietcli-workstation-image-1', 'quietcli-workstation-box-1')
+        $resources.Name | Should -Be @('localhost/quietly-workstation-image-1', 'quietly-workstation-box-1')
         $resources.Label | Should -Be @('run-1', 'run-1')
         $resources.State | Should -Be @('Registered', 'Registered')
     }
 
     It 'rejects the resource name <Name>' -ForEach @(
-        @{ Name = 'quietcli-workstation-' }
-        @{ Name = 'quietcli-workstation-Upper' }
-        @{ Name = 'docker.io/quietcli-workstation-x' }
+        @{ Name = 'quietly-workstation-' }
+        @{ Name = 'quietly-workstation-Upper' }
+        @{ Name = 'docker.io/quietly-workstation-x' }
         @{ Name = 'other-workstation-x' }
-        @{ Name = 'quietcli-workstation-x;rm' }
-        @{ Name = "quietcli-workstation-x`n" }
+        @{ Name = 'quietly-workstation-x;rm' }
+        @{ Name = "quietly-workstation-x`n" }
     ) {
         $fixture = New-WorkstationRunFixture
         $null = Register-WorkstationRun -RunDirectory $fixture.Run -WorkspaceRoot $fixture.Workspace -PodmanIdentity $null
@@ -71,7 +71,7 @@ Describe 'Workstation run receipts' {
     It 'rejects an unknown resource kind' {
         $fixture = New-WorkstationRunFixture
         $null = Register-WorkstationRun -RunDirectory $fixture.Run -WorkspaceRoot $fixture.Workspace -PodmanIdentity $null
-        { Add-WorkstationResource -RunDirectory $fixture.Run -Kind Volume -Name 'quietcli-workstation-v' } | Should -Throw
+        { Add-WorkstationResource -RunDirectory $fixture.Run -Kind Volume -Name 'quietly-workstation-v' } | Should -Throw
     }
 }
 
@@ -212,11 +212,11 @@ Describe 'Get-WorkstationCleanupDecision' {
     BeforeEach {
         $script:fixture = New-WorkstationRunFixture
         $script:valid = @{
-            SchemaVersion = 1; Kind = 'QuietCli.DevelopmentWorkstation'; RunId = 'run-1'
+            SchemaVersion = 1; Kind = 'Quietly.DevelopmentWorkstation'; RunId = 'run-1'
             Workspace = [IO.Path]::GetFullPath($fixture.Workspace); Directory = [IO.Path]::GetFullPath($fixture.Run)
             Owner = @{ Host = [Environment]::MachineName; ProcessId = $missingProcessId; ProcessStartedUtc = '2020-01-01T00:00:00.0000000+00:00' }
             State = 'Running'; CreatedUtc = '2020-01-01T00:00:00Z'; FinishedUtc = $null
-            Resources = @(@{ Kind = 'Image'; Name = 'quietcli-workstation-i'; Label = 'run-1'; State = 'Registered' })
+            Resources = @(@{ Kind = 'Image'; Name = 'quietly-workstation-i'; Label = 'run-1'; State = 'Registered' })
         }
     }
 
@@ -244,7 +244,7 @@ Describe 'Get-WorkstationCleanupDecision' {
 
     It 'protects a receipt whose <Field> does not match the run' -ForEach @(
         @{ Field = 'SchemaVersion'; Value = 2 }
-        @{ Field = 'Kind'; Value = 'quietcli.developmentworkstation' }
+        @{ Field = 'Kind'; Value = 'quietly.developmentworkstation' }
         @{ Field = 'Directory'; Value = 'elsewhere' }
         @{ Field = 'Workspace'; Value = 'elsewhere' }
         @{ Field = 'RunId'; Value = 'RUN-1' }
@@ -295,7 +295,7 @@ Describe 'Get-WorkstationCleanupDecision' {
 
 Describe 'Podman owned resources' {
     BeforeAll {
-        $script:label = 'io.frenchexdev.quietcli.workstation.run'
+        $script:label = 'io.frenchexdev.quietly.workstation.run'
         function Set-PodmanResponse([string]$Key, [string]$Text = '', [string]$Outcome = 'Success', [int]$ExitCode = 0) {
             $script:responses[$Key] = [pscustomobject]@{ Outcome = $Outcome; ExitCode = $ExitCode; Text = $Text }
         }
@@ -351,20 +351,20 @@ Describe 'Podman owned resources' {
 
     Context 'Remove-WorkstationOwnedResource' {
         It 'refuses an unverifiable declaration (<Case>) without calling Podman' -ForEach @(
-            @{ Case = 'unknown kind'; Resource = @{ Kind = 'Volume'; Name = 'quietcli-workstation-v'; Label = 'run-1' } }
-            @{ Case = 'lower-case kind'; Resource = @{ Kind = 'image'; Name = 'quietcli-workstation-v'; Label = 'run-1' } }
-            @{ Case = 'upper-case name'; Resource = @{ Kind = 'Image'; Name = 'QuietCli-Workstation-v'; Label = 'run-1' } }
+            @{ Case = 'unknown kind'; Resource = @{ Kind = 'Volume'; Name = 'quietly-workstation-v'; Label = 'run-1' } }
+            @{ Case = 'lower-case kind'; Resource = @{ Kind = 'image'; Name = 'quietly-workstation-v'; Label = 'run-1' } }
+            @{ Case = 'upper-case name'; Resource = @{ Kind = 'Image'; Name = 'Quietly-Workstation-v'; Label = 'run-1' } }
             @{ Case = 'foreign name'; Resource = @{ Kind = 'Image'; Name = 'alpine'; Label = 'run-1' } }
-            @{ Case = 'missing label'; Resource = @{ Kind = 'Image'; Name = 'quietcli-workstation-v'; Label = '' } }
-            @{ Case = 'trailing line break'; Resource = @{ Kind = 'Image'; Name = "quietcli-workstation-v`n"; Label = 'run-1' } }
+            @{ Case = 'missing label'; Resource = @{ Kind = 'Image'; Name = 'quietly-workstation-v'; Label = '' } }
+            @{ Case = 'trailing line break'; Resource = @{ Kind = 'Image'; Name = "quietly-workstation-v`n"; Label = 'run-1' } }
         ) {
             Remove-WorkstationOwnedResource -Resource $Resource | Should -BeExactly 'Unverified'
             $calls.Count | Should -Be 0
         }
 
         It 'reports an absent resource' {
-            Set-PodmanResponse 'image exists quietcli-workstation-i' -Outcome Failure -ExitCode 1
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Image'; Name = 'quietcli-workstation-i'; Label = 'run-1' } | Should -BeExactly 'Absent'
+            Set-PodmanResponse 'image exists quietly-workstation-i' -Outcome Failure -ExitCode 1
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Image'; Name = 'quietly-workstation-i'; Label = 'run-1' } | Should -BeExactly 'Absent'
         }
 
         It 'stays unverified when <Step> fails' -ForEach @(
@@ -373,48 +373,48 @@ Describe 'Podman owned resources' {
             @{ Step = 'the inspection parsing' }
             @{ Step = 'the consumer query' }
         ) {
-            Set-PodmanResponse 'image exists quietcli-workstation-i'
-            Set-PodmanResponse 'image inspect quietcli-workstation-i' ('[{"Labels":{"' + $label + '":"run-1"}}]')
-            Set-PodmanResponse 'ps --all --filter ancestor=quietcli-workstation-i --format {{.ID}}' ''
-            Set-PodmanResponse 'image rm quietcli-workstation-i'
+            Set-PodmanResponse 'image exists quietly-workstation-i'
+            Set-PodmanResponse 'image inspect quietly-workstation-i' ('[{"Labels":{"' + $label + '":"run-1"}}]')
+            Set-PodmanResponse 'ps --all --filter ancestor=quietly-workstation-i --format {{.ID}}' ''
+            Set-PodmanResponse 'image rm quietly-workstation-i'
             switch ($Step) {
-                'the existence query' { Set-PodmanResponse 'image exists quietcli-workstation-i' -Outcome Failure -ExitCode 125 }
-                'the inspection' { Set-PodmanResponse 'image inspect quietcli-workstation-i' -Outcome Failure -ExitCode 125 }
-                'the inspection parsing' { Set-PodmanResponse 'image inspect quietcli-workstation-i' '{ broken' }
-                'the consumer query' { Set-PodmanResponse 'ps --all --filter ancestor=quietcli-workstation-i --format {{.ID}}' -Outcome Failure -ExitCode 125 }
+                'the existence query' { Set-PodmanResponse 'image exists quietly-workstation-i' -Outcome Failure -ExitCode 125 }
+                'the inspection' { Set-PodmanResponse 'image inspect quietly-workstation-i' -Outcome Failure -ExitCode 125 }
+                'the inspection parsing' { Set-PodmanResponse 'image inspect quietly-workstation-i' '{ broken' }
+                'the consumer query' { Set-PodmanResponse 'ps --all --filter ancestor=quietly-workstation-i --format {{.ID}}' -Outcome Failure -ExitCode 125 }
             }
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Image'; Name = 'quietcli-workstation-i'; Label = 'run-1' } | Should -BeExactly 'Unverified'
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Image'; Name = 'quietly-workstation-i'; Label = 'run-1' } | Should -BeExactly 'Unverified'
             @($calls | Where-Object { $_ -like '* rm *' }).Count | Should -Be 0
         }
 
         It 'never removes a resource labelled for <Case>' -ForEach @(
-            @{ Case = 'another run'; Labels = '{"io.frenchexdev.quietcli.workstation.run":"run-2"}' }
-            @{ Case = 'a differently cased run'; Labels = '{"io.frenchexdev.quietcli.workstation.run":"RUN-1"}' }
+            @{ Case = 'another run'; Labels = '{"io.frenchexdev.quietly.workstation.run":"run-2"}' }
+            @{ Case = 'a differently cased run'; Labels = '{"io.frenchexdev.quietly.workstation.run":"RUN-1"}' }
             @{ Case = 'no run'; Labels = 'null' }
         ) {
-            Set-PodmanResponse 'container exists quietcli-workstation-c'
-            Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":' + $Labels + '},"State":{"Running":false}}]')
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'Foreign'
+            Set-PodmanResponse 'container exists quietly-workstation-c'
+            Set-PodmanResponse 'container inspect quietly-workstation-c' ('[{"Config":{"Labels":' + $Labels + '},"State":{"Running":false}}]')
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietly-workstation-c'; Label = 'run-1' } | Should -BeExactly 'Foreign'
             @($calls | Where-Object { $_ -like '* rm *' }).Count | Should -Be 0
         }
 
         It 'reads the labels of the first inspected record' {
-            Set-PodmanResponse 'container exists quietcli-workstation-c'
-            Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":true}},{"Config":{"Labels":{"' + $label + '":"run-2"}},"State":{"Running":false}}]')
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUse'
+            Set-PodmanResponse 'container exists quietly-workstation-c'
+            Set-PodmanResponse 'container inspect quietly-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":true}},{"Config":{"Labels":{"' + $label + '":"run-2"}},"State":{"Running":false}}]')
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietly-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUse'
         }
 
         It 'keeps a running container' {
-            Set-PodmanResponse 'container exists quietcli-workstation-c'
-            Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":true}}]')
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUse'
+            Set-PodmanResponse 'container exists quietly-workstation-c'
+            Set-PodmanResponse 'container inspect quietly-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":true}}]')
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietly-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUse'
         }
 
         It 'keeps an image with consumers and records them' {
-            Set-PodmanResponse 'image exists localhost/quietcli-workstation-i'
-            Set-PodmanResponse 'image inspect localhost/quietcli-workstation-i' ('[{"Labels":{"' + $label + '":"run-1"}}]')
-            Set-PodmanResponse 'ps --all --filter ancestor=localhost/quietcli-workstation-i --format {{.ID}}' "abc`r`ndef`n"
-            $resource = @{ Kind = 'Image'; Name = 'localhost/quietcli-workstation-i'; Label = 'run-1' }
+            Set-PodmanResponse 'image exists localhost/quietly-workstation-i'
+            Set-PodmanResponse 'image inspect localhost/quietly-workstation-i' ('[{"Labels":{"' + $label + '":"run-1"}}]')
+            Set-PodmanResponse 'ps --all --filter ancestor=localhost/quietly-workstation-i --format {{.ID}}' "abc`r`ndef`n"
+            $resource = @{ Kind = 'Image'; Name = 'localhost/quietly-workstation-i'; Label = 'run-1' }
             Remove-WorkstationOwnedResource -Resource $resource | Should -BeExactly 'InUse'
             $resource.Consumers | Should -Be @('abc', 'def')
         }
@@ -423,7 +423,7 @@ Describe 'Podman owned resources' {
             @{ Kind = 'Container' }
             @{ Kind = 'Image' }
         ) {
-            $name = 'quietcli-workstation-x'
+            $name = 'quietly-workstation-x'
             $lower = $Kind.ToLowerInvariant()
             Set-PodmanResponse "$lower exists $name"
             Set-PodmanResponse "$lower inspect $name" $(if ($Kind -eq 'Image') { '[{"Labels":{"' + $label + '":"run-1"}}]' } else { '[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":false}}]' })
@@ -433,13 +433,13 @@ Describe 'Podman owned resources' {
         }
 
         It 'removes an owned idle resource without force and reports a failed removal' {
-            Set-PodmanResponse 'container exists quietcli-workstation-c'
-            Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":false}}]')
-            Set-PodmanResponse 'container rm quietcli-workstation-c'
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'Removed'
-            $calls[-1] | Should -BeExactly 'container rm quietcli-workstation-c'
-            Set-PodmanResponse 'container rm quietcli-workstation-c' -Outcome Failure -ExitCode 2
-            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietcli-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUseOrFailed'
+            Set-PodmanResponse 'container exists quietly-workstation-c'
+            Set-PodmanResponse 'container inspect quietly-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":false}}]')
+            Set-PodmanResponse 'container rm quietly-workstation-c'
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietly-workstation-c'; Label = 'run-1' } | Should -BeExactly 'Removed'
+            $calls[-1] | Should -BeExactly 'container rm quietly-workstation-c'
+            Set-PodmanResponse 'container rm quietly-workstation-c' -Outcome Failure -ExitCode 2
+            Remove-WorkstationOwnedResource -Resource @{ Kind = 'Container'; Name = 'quietly-workstation-c'; Label = 'run-1' } | Should -BeExactly 'InUseOrFailed'
             @($calls | Where-Object { $_ -match 'prune|--force|-f\b' }).Count | Should -Be 0
         }
     }
@@ -459,19 +459,19 @@ Describe 'Podman owned resources' {
         }
 
         It 'removes containers before images on the recorded engine' {
-            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'quietcli-workstation-i'
-            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Container -Name 'quietcli-workstation-c'
+            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'quietly-workstation-i'
+            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Container -Name 'quietly-workstation-c'
             Set-PodmanResponse 'info --format json' '{"host":{"hostname":"box"},"store":{"graphRoot":"/store"}}'
             foreach ($kind in 'container', 'image') {
-                $name = "quietcli-workstation-$($kind[0])"
+                $name = "quietly-workstation-$($kind[0])"
                 Set-PodmanResponse "$kind exists $name"
                 Set-PodmanResponse "$kind rm $name"
             }
-            Set-PodmanResponse 'container inspect quietcli-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":false}}]')
-            Set-PodmanResponse 'image inspect quietcli-workstation-i' ('[{"Labels":{"' + $label + '":"run-1"}}]')
-            Set-PodmanResponse 'ps --all --filter ancestor=quietcli-workstation-i --format {{.ID}}' ''
+            Set-PodmanResponse 'container inspect quietly-workstation-c' ('[{"Config":{"Labels":{"' + $label + '":"run-1"}},"State":{"Running":false}}]')
+            Set-PodmanResponse 'image inspect quietly-workstation-i' ('[{"Labels":{"' + $label + '":"run-1"}}]')
+            Set-PodmanResponse 'ps --all --filter ancestor=quietly-workstation-i --format {{.ID}}' ''
             $receipt = Complete-WorkstationRun -RunDirectory $fixture.Run -State Failed
-            @($calls | Where-Object { $_ -like '* rm *' }) | Should -Be @('container rm quietcli-workstation-c', 'image rm quietcli-workstation-i')
+            @($calls | Where-Object { $_ -like '* rm *' }) | Should -Be @('container rm quietly-workstation-c', 'image rm quietly-workstation-i')
             $saved = Read-WorkstationReceipt $fixture.Receipt
             $saved.State | Should -BeExactly 'Failed'
             @($saved.Resources | ForEach-Object { $_.State }) | Should -Be @('Removed', 'Removed')
@@ -479,7 +479,7 @@ Describe 'Podman owned resources' {
         }
 
         It 'keeps every resource when the engine identity changed' {
-            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'quietcli-workstation-i'
+            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'quietly-workstation-i'
             Set-PodmanResponse 'info --format json' '{"host":{"hostname":"other"},"store":{"graphRoot":"/store"}}'
             $null = Complete-WorkstationRun -RunDirectory $fixture.Run -State Succeeded
             (Read-WorkstationReceipt $fixture.Receipt).Resources[0].State | Should -BeExactly 'UnverifiedEngine'
@@ -487,9 +487,9 @@ Describe 'Podman owned resources' {
         }
 
         It 'records a removal crash as unverified and still saves the terminal receipt' {
-            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'quietcli-workstation-i'
+            Add-WorkstationResource -RunDirectory $fixture.Run -Kind Image -Name 'quietly-workstation-i'
             Set-PodmanResponse 'info --format json' '{"host":{"hostname":"box"},"store":{"graphRoot":"/store"}}'
-            $script:responses['image exists quietcli-workstation-i'] = { throw 'WorkstationResourceMetadataTooLarge' }
+            $script:responses['image exists quietly-workstation-i'] = { throw 'WorkstationResourceMetadataTooLarge' }
             $null = Complete-WorkstationRun -RunDirectory $fixture.Run -State Succeeded
             $saved = Read-WorkstationReceipt $fixture.Receipt
             $saved.State | Should -BeExactly 'Succeeded'

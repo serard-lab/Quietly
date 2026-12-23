@@ -20,9 +20,9 @@ Describe 'Gallery release targets' {
             param([string]$Suite,[string]$Name,[string]$Version,[string]$Publishable,[switch]$Test)
             $directory=[IO.Path]::Combine($root,$Name)
             $null=New-QuietTestFile ([IO.Path]::Combine($directory,$Name+'.psm1')) ''
-            $policy=if($Publishable){"PrivateData = @{ QuietCli = @{ Publishable = $Publishable } }"}else{''}
+            $policy=if($Publishable){"PrivateData = @{ Quietly = @{ Publishable = $Publishable } }"}else{''}
             $parts=$Version.Split('-',2)
-            $prerelease=if($parts.Count -gt 1){"PrivateData = @{ PSData = @{ Prerelease = '$($parts[1])' }; QuietCli = @{ Publishable = $Publishable } }"}else{$policy}
+            $prerelease=if($parts.Count -gt 1){"PrivateData = @{ PSData = @{ Prerelease = '$($parts[1])' }; Quietly = @{ Publishable = $Publishable } }"}else{$policy}
             $null=New-QuietTestFile ([IO.Path]::Combine($directory,$Name+'.psd1')) "@{ RootModule = '$Name.psm1'; ModuleVersion = '$($parts[0])'; GUID = '$([guid]::NewGuid())'; $prerelease }"
             $script:projects.Add([pscustomobject]@{Name=$Name;Directory=$directory;IsTest=[bool]$Test;Suite=$Suite;Manifest=@{Name=$Name}})
         }
@@ -109,7 +109,7 @@ Describe 'Gallery release targets' {
         BeforeEach {
             $script:core='Quietly/v1.4.0'
             $script:git='Quietly.Git/v2.0.0-preview3'
-            $script:annotation={param([string]$Json) "Release batch`n`nQuietCli-Release-Batch: $Json`n"}
+            $script:annotation={param([string]$Json) "Release batch`n`nQuietly-Release-Batch: $Json`n"}
         }
 
         It 'treats a tag without a batch record as a batch of one' {

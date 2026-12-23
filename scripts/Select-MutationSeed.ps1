@@ -23,9 +23,9 @@ branch. Empty names are ignored.
 .PARAMETER OutputPath
 GitHub output file, normally GITHUB_OUTPUT. Without it the selection is only printed.
 .EXAMPLE
-./scripts/Select-MutationSeed.ps1 -Repository owner/repository -Name serard-lab-quietcli-script-mutation-seed-Linux-batch-01 -RepositoryId 1 -HeadRepositoryId 1 -Branch develop
+./scripts/Select-MutationSeed.ps1 -Repository owner/repository -Name serard-lab-quietly-script-mutation-seed-Linux-batch-01 -RepositoryId 1 -HeadRepositoryId 1 -Branch develop
 .EXAMPLE
-./scripts/Select-MutationSeed.ps1 -Repository owner/repository -Name serard-lab-quietcli-script-mutation-seed-Linux-batch-01 -RepositoryId 1 -HeadRepositoryId 1 -Branch fix/x -TrustedBranch develop -OutputPath $env:GITHUB_OUTPUT -Confirm:$false
+./scripts/Select-MutationSeed.ps1 -Repository owner/repository -Name serard-lab-quietly-script-mutation-seed-Linux-batch-01 -RepositoryId 1 -HeadRepositoryId 1 -Branch fix/x -TrustedBranch develop -OutputPath $env:GITHUB_OUTPUT -Confirm:$false
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

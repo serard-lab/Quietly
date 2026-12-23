@@ -6,7 +6,7 @@ This directory holds `Update-CoreCiPackagesLock.ps1`, which generates the system
 
 - PowerShell 7+
 - Podman on `PATH`
-- The QuietCli checkout, with `build/ci-images.lock.json`
+- The Quietly checkout, with `build/ci-images.lock.json`
 - Network access from Podman to the Debian and Alpine repositories
 
 ## Generate the four locks

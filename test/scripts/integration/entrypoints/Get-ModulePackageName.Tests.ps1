@@ -15,7 +15,7 @@ BeforeAll {
     }
     $script:manifest={
         param([string]$Name)
-        "@{RootModule='$Name.psm1';ModuleVersion='1.2.3';PrivateData=@{PSData=@{Prerelease='preview'};QuietCli=@{PackageName='$Name';Publishable=`$false}};RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='0.2.0'})}`n"
+        "@{RootModule='$Name.psm1';ModuleVersion='1.2.3';PrivateData=@{PSData=@{Prerelease='preview'};Quietly=@{PackageName='$Name';Publishable=`$false}};RequiredModules=@(@{ModuleName='Quietly';ModuleVersion='0.2.0'})}`n"
     }
 }
 
@@ -45,7 +45,7 @@ Describe 'Get-ModulePackageName.ps1' {
 
     It 'refuses <Case> without running the module' -ForEach @(
         @{Case='another root module';From="RootModule='Sample.psm1'";To="RootModule='Wrong.psm1'"}
-        @{Case='another declared package name';From="PackageName='Sample'";To="PackageName='QuietCli'"}
+        @{Case='another declared package name';From="PackageName='Sample'";To="PackageName='Quietly'"}
         @{Case='a computed version';From="ModuleVersion='1.2.3'";To='ModuleVersion=(Get-Date)'}
         @{Case='a trailing command';From="`n";To="Write-Output 'injected'`n"}
     ) {

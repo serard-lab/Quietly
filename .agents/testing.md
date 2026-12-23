@@ -49,13 +49,13 @@ Do not rerun every campaign after every edit, read-only operation or documentati
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git                        # one companion
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -Case '*framer*'       # partial
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -StopOnFirstFailure    # incomplete
-dotnet QuietCli.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-failure  # C# tests, direct
+dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-failure  # C# tests, direct
 ```
 
 - Use the shared test launcher. Local runs require the visible PowerShell monitor, the normal profile, UTF-8, stable framing and automatic closure after a saved terminal report. Headless mode is for CI: see [reporting](reporting.md).
 - `-Case <wildcard>` runs only matching cases; the report is flagged partial.
 - `-StopOnFirstFailure` stops at the first failing case so it can be fixed at once; the report states "stopped at case N of M" and is flagged incomplete. Both options combine.
-- Both apply to the owning Core, Git or Vagrant runner through `QUIETCLI_TEST_CASE` and `QUIETCLI_TEST_STOP_ON_FIRST_FAILURE`. Summaries carry `Partial`, `Incomplete`, `StoppedAt` and `Skipped`.
+- Both apply to the owning Core, Git or Vagrant runner through `QUIETLY_TEST_CASE` and `QUIETLY_TEST_STOP_ON_FIRST_FAILURE`. Summaries carry `Partial`, `Incomplete`, `StoppedAt` and `Skipped`.
 - Ask before launching a full local companion or mutation campaign, unless the user explicitly requested that run.
 
 ## Fixtures

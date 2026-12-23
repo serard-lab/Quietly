@@ -112,12 +112,12 @@ public static class QuietUiConsoleProbe {
 }
 '@
     if([Console]::IsOutputRedirected -or ![Spectre.Console.AnsiConsole]::Profile.Capabilities.Interactive){throw 'InteractiveConsoleUnavailable'}
-    [Console]::Title='QuietCli Core | Interactive console smoke'
+    [Console]::Title='Quietly Core | Interactive console smoke'
     [Console]::CursorVisible=$false
     $logger=[Delegate]::CreateDelegate([Action[string,string,string]],[QuietUiConsoleProbe].GetMethod('Error'))
     $surface=[Quietly.Cmdlets.SpectreLiveSurface]::new()
     $renderer=[Quietly.Cmdlets.QuietUiRenderer]::new(3,$surface,$logger)
-    $renderer.SetHeader([string[]]@('Project: QuietCli Core | Task: console smoke',$root,([IO.Path]::Combine($root,'src/Core/src/Quietly'))))
+    $renderer.SetHeader([string[]]@('Project: Quietly Core | Task: console smoke',$root,([IO.Path]::Combine($root,'src/Core/src/Quietly'))))
     foreach($index in 1..5){foreach($machine in 'web','db'){$renderer.Write([pscustomobject]@{Stream='stdout';Text="été 漢字 🙂 $machine message $index"},$machine);$renderer.NewLine($machine)}}
     foreach($size in @(@(120,28),@(80,20),@(36,12),@(22,10),@(110,26))){
         $state.Case='Resize '+($size -join 'x');Write-WorkspaceJson ([IO.Path]::Combine($run,'status.json')) $state
@@ -127,7 +127,7 @@ public static class QuietUiConsoleProbe {
         [Threading.Tasks.Task]::Delay(700).GetAwaiter().GetResult()
         $rows=[QuietUiConsoleProbe]::Capture()
         [void]$frames.Add(@{Requested=$size;Width=[Console]::WindowWidth;Height=[Console]::WindowHeight;Rows=$rows})
-        if(($rows -join "`n") -match 'QuietCli|QC' -and ($rows -join "`n") -match 'Task:| T:'){$state.Passed++}else{$state.Failed++}
+        if(($rows -join "`n") -match 'Quietly|QC' -and ($rows -join "`n") -match 'Task:| T:'){$state.Passed++}else{$state.Failed++}
         Write-WorkspaceJson ([IO.Path]::Combine($run,'frames.json')) $frames.ToArray()
     }
     $renderer.Dispose();$renderer=$null
@@ -135,7 +135,7 @@ public static class QuietUiConsoleProbe {
     $cancel=[IO.Path]::Combine($run,'cancel.signal')
     $pending=[QuietUiConsoleProbe]::CancelAfterAsync($cancel)
     $dotnet=(Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-    $fixture=[IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $cancelled=quiet -AsObject -Ui -CancellationFile $cancel -TimeoutSeconds 10 -FilePath $dotnet -ArgumentList @($fixture,'hang') -Output {param($event,$runtime)}
     [void]$pending.GetAwaiter().GetResult()
     $child=$cancelled.Execution.Native.ProcessId

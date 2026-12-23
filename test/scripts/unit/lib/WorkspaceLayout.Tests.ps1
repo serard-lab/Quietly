@@ -200,7 +200,7 @@ Describe 'Move-QuietWorkspaceProjects' {
     BeforeEach {
         $root=& $script:newRoot
         $name='Quietly.Box'
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ Tests = 'x' } } }"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ ModuleVersion = '1.0.0'; PrivateData = @{ Quietly = @{ Tests = 'x' } } }"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,'README.md')) "[guide](../docs/guide.md#top) see ./$name/x"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'docs','guide.md')) "[box](../$name/README.md) and tag $name/v1.0.0`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'docs','audits','old.md')) "$name/x"
@@ -223,7 +223,7 @@ Describe 'Move-QuietWorkspaceProjects' {
         & $script:read ([IO.Path]::Combine($root,'scripts','Build.ps1'))|Should -BeExactly "`$p='$target/engine'"
         & $script:read ([IO.Path]::Combine($root,'docs','audits','old.md'))|Should -BeExactly "$name/x"
         & $script:read ([IO.Path]::Combine($root,'notes.bin'))|Should -BeExactly "$name/x"
-        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli=@{SolutionGroup='Box'; Tests = 'x' } } }"
+        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ ModuleVersion = '1.0.0'; PrivateData = @{ Quietly=@{SolutionGroup='Box'; Tests = 'x' } } }"
     }
 
     It 'moves a module whose path matches its destination in another case only, and rewrites its references' {
@@ -238,10 +238,10 @@ Describe 'Move-QuietWorkspaceProjects' {
         & $script:read ([IO.Path]::Combine($root,'cfg','bare.txt'))|Should -BeExactly "$target/engine and $name.psd1"
     }
 
-    It 'declares the solution group in a manifest that writes QuietCli in another case' {
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ PrivateData = @{ quietcli = @{ Tests = 'x' } } }"
+    It 'declares the solution group in a manifest that writes Quietly in another case' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ PrivateData = @{ quietly = @{ Tests = 'x' } } }"
         $null=Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false
-        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ PrivateData = @{ QuietCli=@{SolutionGroup='Box'; Tests = 'x' } } }"
+        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ PrivateData = @{ Quietly=@{SolutionGroup='Box'; Tests = 'x' } } }"
     }
 
     It 'rebases a markdown link with its whole fragment, and no link of a file whose extension is not exactly .md' {
@@ -253,9 +253,9 @@ Describe 'Move-QuietWorkspaceProjects' {
     }
 
     It 'keeps an existing solution group declaration' {
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ PrivateData = @{ QuietCli = @{ SolutionGroup = 'Box' } } }"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$name,"$name.psd1")) "@{ PrivateData = @{ Quietly = @{ SolutionGroup = 'Box' } } }"
         $null=Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false
-        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ PrivateData = @{ QuietCli = @{ SolutionGroup = 'Box' } } }"
+        & $script:read ([IO.Path]::Combine($moved,"$name.psd1"))|Should -BeExactly "@{ PrivateData = @{ Quietly = @{ SolutionGroup = 'Box' } } }"
     }
 
     It 'does nothing, without scanning or prompting, when every module is already in place' {
@@ -268,7 +268,7 @@ Describe 'Move-QuietWorkspaceProjects' {
 
     It 'routes a test companion into the test directory of its group' {
         $tests='Quietly.Box.Tests'
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,$tests,"$tests.psd1")) "@{ PrivateData = @{ QuietCli = @{ } } }"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,$tests,"$tests.psd1")) "@{ PrivateData = @{ Quietly = @{ } } }"
         $script:projects+=[pscustomobject]@{Name=$tests;Path=$tests;Directory=[IO.Path]::Combine($root,$tests);SolutionGroup='Box';IsTest=$true}
         $result=@(Move-QuietWorkspaceProjects -WorkspaceRoot $root -Confirm:$false)
         @($result.Destination)|Should -Be @($target,"src/Box/test/$tests")
@@ -323,7 +323,7 @@ Describe 'Move-QuietWorkspaceProjects' {
     }
 
     It 'rewrites the full previous path of a module that was not at the checkout root' {
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,'old',$name,"$name.psd1")) "@{ PrivateData = @{ QuietCli = @{ SolutionGroup = 'Box' } } }"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'old',$name,"$name.psd1")) "@{ PrivateData = @{ Quietly = @{ SolutionGroup = 'Box' } } }"
         $script:projects[0].Path="old/$name"
         $script:projects[0].Directory=[IO.Path]::Combine($root,'old',$name)
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'cfg','ref.txt')) "old/$name/engine keep/old/$name/x old/$name.Extra/y"

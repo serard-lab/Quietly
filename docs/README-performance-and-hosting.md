@@ -16,13 +16,13 @@ The facade retains caller callbacks, interaction, nested invocation coordination
 # Objective: Close the owned session, then use the compatible engine without pipe IPC.
 Stop-QuietEngine
 # Set engine.hosting: InProcess in config.yaml, then reload.
-Import-QuietCliConfiguration
+Import-QuietlyConfiguration
 Get-QuietEngine
 
 # Objective: Select the isolated .NET 11 server for the next session.
 Stop-QuietEngine
 # Set engine.hosting: Process in config.yaml, then reload.
-Import-QuietCliConfiguration
+Import-QuietlyConfiguration
 ```
 
 Both modes keep business Data in PowerShell. Imports remain inert. The compiled framer is lazy and independent of host selection. Native programs remain separate owned processes even when the engine runs locally.
@@ -60,5 +60,5 @@ Official host sources: [stable release](https://github.com/PowerShell/PowerShell
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

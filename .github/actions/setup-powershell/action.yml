@@ -8,7 +8,7 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .cache/powershell-hosts
-        key: serard-lab-quietcli-host-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('build/powershell-hosts.lock.json') }}
+        key: serard-lab-quietly-host-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('build/powershell-hosts.lock.json') }}
     - name: Prepare the selected stable host
       shell: pwsh
       run: |
@@ -17,5 +17,5 @@ runs:
         [void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath,[ref]$tokens,[ref]$parseErrors)
         if($parseErrors){$parseErrors | ForEach-Object { Write-Error ("PowerShellHostParseError: {0}:{1}:{2}: {3} [{4}]" -f $_.Extent.File,$_.Extent.StartLineNumber,$_.Extent.StartColumnNumber,$_.Message,$_.Extent.Text) }; throw 'PowerShellHostScriptParseFailed'}
         $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-        $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier $rid -OutputDirectory (Join-Path $env:RUNNER_TEMP ('quietcli-stable-'+[guid]::NewGuid().ToString('N'))) -Confirm:$false
+        $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier $rid -OutputDirectory (Join-Path $env:RUNNER_TEMP ('quietly-stable-'+[guid]::NewGuid().ToString('N'))) -Confirm:$false
         [IO.File]::AppendAllText($env:GITHUB_PATH,$hostInfo.Directory+"`n",[Text.UTF8Encoding]::new($false))

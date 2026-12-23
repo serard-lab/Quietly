@@ -12,7 +12,7 @@ its effect in artifacts/releases/<id>/release-flow.json; an interrupted (Ctrl+C)
 continued with Resume, which reconciles uncertain effects before acting. WhatIf shows the provisional plan from
 local metadata only, without network access or writes.
 .PARAMETER WorkspaceRoot
-Clean QuietCli2 checkout; defaults to this script's checkout.
+Clean Quietly checkout; defaults to this script's checkout.
 .PARAMETER Module
 Discovered component aliases, full package names or All.
 .PARAMETER Version

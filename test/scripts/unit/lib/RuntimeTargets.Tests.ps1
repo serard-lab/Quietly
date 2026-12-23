@@ -121,61 +121,61 @@ Describe 'Assert-QuietRuntimePublication' {
     }
 
     It 'accepts a Windows publication whose engine and apphost match the catalogue' {
-        New-TestPeImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll')) -Machine 0x8664 | Out-Null
-        New-TestPeImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.exe')) -Machine 0x8664 | Out-Null
-        $target = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=34404;NativeMachine=34404;Apphost='QuietCli.Engine.exe'}
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll')) -Machine 0x8664 | Out-Null
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.exe')) -Machine 0x8664 | Out-Null
+        $target = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=34404;NativeMachine=34404;Apphost='Quietly.Engine.exe'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $target } | Should -Not -Throw
     }
 
     It 'rejects a managed assembly built for another machine' {
-        New-TestPeImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll')) -Machine 0xAA64 | Out-Null
-        $target = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=34404;NativeMachine=34404;Apphost='QuietCli.Engine.exe'}
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll')) -Machine 0xAA64 | Out-Null
+        $target = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=34404;NativeMachine=34404;Apphost='Quietly.Engine.exe'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $target } |
             Should -Throw '*ManagedArchitectureMismatch: win-x64*'
     }
 
     It 'rejects an apphost built for another machine' {
-        New-TestPeImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll')) -Machine 0x8664 | Out-Null
-        New-TestPeImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.exe')) -Machine 0xAA64 | Out-Null
-        $target = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=34404;NativeMachine=34404;Apphost='QuietCli.Engine.exe'}
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll')) -Machine 0x8664 | Out-Null
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.exe')) -Machine 0xAA64 | Out-Null
+        $target = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=34404;NativeMachine=34404;Apphost='Quietly.Engine.exe'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $target } |
             Should -Throw '*ApphostArchitectureMismatch: win-x64*'
     }
 
     It 'checks a Linux ELF apphost against its native machine' {
-        Copy-Item -LiteralPath $script:managedAssembly -Destination ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll'))
-        $managed = & $runtimeModule { param($p) Get-QuietPeMachine $p } ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll'))
-        New-TestElfImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine')) -Machine 62 | Out-Null
-        $target = [pscustomobject]@{Rid='linux-x64';NativeFormat='ELF';ManagedMachine=$managed;NativeMachine=62;Apphost='QuietCli.Engine'}
+        Copy-Item -LiteralPath $script:managedAssembly -Destination ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll'))
+        $managed = & $runtimeModule { param($p) Get-QuietPeMachine $p } ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll'))
+        New-TestElfImage ([IO.Path]::Combine($script:publication,'Quietly.Engine')) -Machine 62 | Out-Null
+        $target = [pscustomobject]@{Rid='linux-x64';NativeFormat='ELF';ManagedMachine=$managed;NativeMachine=62;Apphost='Quietly.Engine'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $target } | Should -Not -Throw
 
-        New-TestElfImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine')) -Machine 183 | Out-Null
+        New-TestElfImage ([IO.Path]::Combine($script:publication,'Quietly.Engine')) -Machine 183 | Out-Null
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $target } |
             Should -Throw '*ApphostArchitectureMismatch: linux-x64*'
     }
 
     It 'expects a Linux ReadyToRun engine to carry the native OS override in its PE machine' {
-        $engine = Copy-TestReadyToRunImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll'))
+        $engine = Copy-TestReadyToRunImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll'))
         $machine = & $runtimeModule { param($p) Get-QuietPeMachine $p } $engine
-        New-TestElfImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine')) -Machine 62 | Out-Null
-        $linux = [pscustomobject]@{Rid='linux-x64';NativeFormat='ELF';ManagedMachine=($machine -bxor 0x7B79);NativeMachine=62;Apphost='QuietCli.Engine'}
+        New-TestElfImage ([IO.Path]::Combine($script:publication,'Quietly.Engine')) -Machine 62 | Out-Null
+        $linux = [pscustomobject]@{Rid='linux-x64';NativeFormat='ELF';ManagedMachine=($machine -bxor 0x7B79);NativeMachine=62;Apphost='Quietly.Engine'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $linux } | Should -Not -Throw
 
-        $plain = [pscustomobject]@{Rid='linux-x64';NativeFormat='ELF';ManagedMachine=$machine;NativeMachine=62;Apphost='QuietCli.Engine'}
+        $plain = [pscustomobject]@{Rid='linux-x64';NativeFormat='ELF';ManagedMachine=$machine;NativeMachine=62;Apphost='Quietly.Engine'}
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $plain } |
             Should -Throw '*ManagedArchitectureMismatch: linux-x64*'
     }
 
     It 'applies no OS override to a Windows ReadyToRun engine' {
-        $engine = Copy-TestReadyToRunImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.dll'))
+        $engine = Copy-TestReadyToRunImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.dll'))
         $machine = & $runtimeModule { param($p) Get-QuietPeMachine $p } $engine
-        New-TestPeImage ([IO.Path]::Combine($script:publication,'QuietCli.Engine.exe')) -Machine 0x8664 | Out-Null
-        $windows = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=$machine;NativeMachine=0x8664;Apphost='QuietCli.Engine.exe'}
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Engine.exe')) -Machine 0x8664 | Out-Null
+        $windows = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=$machine;NativeMachine=0x8664;Apphost='Quietly.Engine.exe'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $windows } | Should -Not -Throw
     }
@@ -189,9 +189,9 @@ Describe 'Assert-QuietPtyPublications' {
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:core,'native'))
         [void][IO.Directory]::CreateDirectory($script:transport)
         Set-Content -LiteralPath ([IO.Path]::Combine($script:core,'runtime-targets.json')) -Encoding utf8 -Value '{"SchemaVersion":1,"Targets":[{"Rid":"linux-x64","NativeFormat":"ELF","NativeMachine":62,"Pty":true},{"Rid":"win-x64","NativeFormat":"PE","NativeMachine":34404,"Pty":false}]}'
-        Set-Content -LiteralPath ([IO.Path]::Combine($script:core,'native','quietcli-pty.c')) -Encoding utf8 -Value 'int main(void){return 0;}'
-        $script:executable = New-TestElfImage ([IO.Path]::Combine($script:transport,'quietcli-pty')) -Machine 62
-        $script:sourceHash = (Get-FileHash -LiteralPath ([IO.Path]::Combine($script:core,'native','quietcli-pty.c')) -Algorithm SHA256).Hash
+        Set-Content -LiteralPath ([IO.Path]::Combine($script:core,'native','quietly-pty.c')) -Encoding utf8 -Value 'int main(void){return 0;}'
+        $script:executable = New-TestElfImage ([IO.Path]::Combine($script:transport,'quietly-pty')) -Machine 62
+        $script:sourceHash = (Get-FileHash -LiteralPath ([IO.Path]::Combine($script:core,'native','quietly-pty.c')) -Algorithm SHA256).Hash
         $script:executableHash = (Get-FileHash -LiteralPath $script:executable -Algorithm SHA256).Hash
         $script:writeReceipt = {
             param($source,$executableDigest)

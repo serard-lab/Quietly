@@ -1,6 +1,6 @@
 # Invoke-TestWorker.ps1
 
-The dedicated companion profile job selects its suite through `QUIETCLI_PROFILE_COMPANION`. The worker runs that suite's PowerShell assertions in-process during collection and saves its trace under `profiling/`. GitHub schedules the optional profile pass separately from mutation and ordinary qualification.
+The dedicated companion profile job selects its suite through `QUIETLY_PROFILE_COMPANION`. The worker runs that suite's PowerShell assertions in-process during collection and saves its trace under `profiling/`. GitHub schedules the optional profile pass separately from mutation and ordinary qualification.
 
 <!-- script-source:begin -->
 Source file: [`Invoke-TestWorker.ps1`](../../scripts/Invoke-TestWorker.ps1)
@@ -83,5 +83,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

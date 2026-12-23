@@ -11,7 +11,7 @@ public static class QuietSession
     public static string Root { get; private set; } = "";
 
     /// <summary>Imported module identity used by generated scripts and companion dependencies.</summary>
-    public static string ModuleName { get; private set; } = "QuietCli";
+    public static string ModuleName { get; private set; } = "Quietly";
 
     /// <summary>Session configuration snapshot, read lazily from the YAML file.</summary>
     public static ConfigurationSnapshot? Configuration { get; set; }
@@ -27,7 +27,7 @@ public static class QuietSession
 
     /// <summary>Starts a fresh session for the public package.</summary>
     /// <param name="root">Module root directory.</param>
-    public static void Initialize(string root) => Initialize(root, "QuietCli");
+    public static void Initialize(string root) => Initialize(root, "Quietly");
 
     /// <summary>Starts a fresh session for the module being imported.</summary>
     /// <param name="root">Module root directory.</param>

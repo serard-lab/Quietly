@@ -34,7 +34,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 | `sync-credits-check.yml`, `sync-credits-apply.yml` | credits |
 | `release-tags.yml` | validates independent module versions and annotated batches |
 | `publish-psgallery.yml` | packages after All; publishes only on a module tag |
-| `quietcli2-readytorun.yml` | ReadyToRun A/B benchmark, outside develop qualification |
+| `quietly-readytorun.yml` | ReadyToRun A/B benchmark, outside develop qualification |
 | `pr-cache-cleanup.yml` | deletes the caches of a pull request, and the mutation seeds of its runs, when it closes |
 
 ## Execution

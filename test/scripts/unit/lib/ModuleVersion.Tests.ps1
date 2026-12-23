@@ -225,9 +225,9 @@ Describe 'Invoke-QuietScriptNewVersion' {
   }
 
   It 'uses the module repository root fallback when the workspace environment variable is absent' {
-    $oldWorkspaceRoot = $env:QUIETCLI_WORKSPACE_ROOT
+    $oldWorkspaceRoot = $env:QUIETLY_WORKSPACE_ROOT
     try {
-      Remove-Item Env:QUIETCLI_WORKSPACE_ROOT -ErrorAction SilentlyContinue
+      Remove-Item Env:QUIETLY_WORKSPACE_ROOT -ErrorAction SilentlyContinue
       # Two levels above the imported scripts/lib module: the checkout, or the copy a mutation slot imports from.
       $expectedRoot = [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent (Get-Module -Name ModuleVersion).Path), '..', '..'))
       Mock -ModuleName ModuleVersion -CommandName Get-QuietWorkspaceProjects -MockWith {
@@ -239,20 +239,20 @@ Describe 'Invoke-QuietScriptNewVersion' {
       } | Should -Throw -ExpectedMessage "ObservedWorkspaceRoot=$expectedRoot"
     } finally {
       if ($null -eq $oldWorkspaceRoot) {
-        Remove-Item Env:QUIETCLI_WORKSPACE_ROOT -ErrorAction SilentlyContinue
+        Remove-Item Env:QUIETLY_WORKSPACE_ROOT -ErrorAction SilentlyContinue
       } else {
-        $env:QUIETCLI_WORKSPACE_ROOT = $oldWorkspaceRoot
+        $env:QUIETLY_WORKSPACE_ROOT = $oldWorkspaceRoot
       }
     }
   }
 
   It 'uses the workspace environment variable as the default root' {
-    $oldWorkspaceRoot = $env:QUIETCLI_WORKSPACE_ROOT
+    $oldWorkspaceRoot = $env:QUIETLY_WORKSPACE_ROOT
     try {
-      $env:QUIETCLI_WORKSPACE_ROOT = $root
+      $env:QUIETLY_WORKSPACE_ROOT = $root
       (@(Invoke-QuietScriptNewVersion -Module Core -Bump patch -WhatIf)).Module | Should -BeExactly @('Quietly')
     } finally {
-      if ($null -eq $oldWorkspaceRoot) { Remove-Item Env:QUIETCLI_WORKSPACE_ROOT -ErrorAction SilentlyContinue } else { $env:QUIETCLI_WORKSPACE_ROOT = $oldWorkspaceRoot }
+      if ($null -eq $oldWorkspaceRoot) { Remove-Item Env:QUIETLY_WORKSPACE_ROOT -ErrorAction SilentlyContinue } else { $env:QUIETLY_WORKSPACE_ROOT = $oldWorkspaceRoot }
     }
   }
 

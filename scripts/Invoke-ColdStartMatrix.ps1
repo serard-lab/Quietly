@@ -5,7 +5,7 @@ Single entry point: builds the baseline and every requested ReadyToRun candidate
 gate on every requested target (Windows locally, Linux distributions in containers), with configurable concurrency.
 
 .DESCRIPTION
-Mirrors what .github/workflows/quietcli2-readytorun.yml does across its Windows job and its Linux matrix, but as
+Mirrors what .github/workflows/quietly-readytorun.yml does across its Windows job and its Linux matrix, but as
 one repeatable local command instead of several manual steps. 'windows' runs Invoke-ColdStartGate.ps1 directly on
 this machine. Each Linux target builds its own ReadyToRun candidate for that target's runtime identifier, pulls
 its already-published test image by locked digest (Get-CiImageForDevelopment.ps1 — never builds one; see that
@@ -36,7 +36,7 @@ since it is a local run on the same machine's CPU rather than an isolated contai
 Display name of the ReadyToRun candidate forwarded to every target's gate.
 
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 
 .PARAMETER SkipBuild
 Skips rebuilding the baseline (./scripts/Build-Workspace.ps1), reusing whatever is already built.
@@ -83,7 +83,7 @@ param(
     [string]$WorkspaceRoot = (Split-Path $PSScriptRoot -Parent),
     [switch]$SkipBuild,
     [switch]$Headless,
-    [AllowEmptyString()][string]$RegistryToken = $env:QUIETCLI_REGISTRY_TOKEN,
+    [AllowEmptyString()][string]$RegistryToken = $env:QUIETLY_REGISTRY_TOKEN,
     [switch]$LocalBuild
 )
 Set-StrictMode -Version Latest
@@ -109,7 +109,7 @@ elseif (-not $Targets) {
     $Targets = @('windows', 'debian-x64', 'alpine-x64', 'debian-arm64', 'alpine-arm64')
 }
 
-$candidateRoot = [IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli-coldstart-matrix-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
+$candidateRoot = [IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-coldstart-matrix-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
 [void][IO.Directory]::CreateDirectory($candidateRoot)
 $results = [Collections.Generic.List[object]]::new()
 

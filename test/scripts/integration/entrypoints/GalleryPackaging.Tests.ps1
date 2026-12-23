@@ -44,7 +44,7 @@ BeforeAll {
         [pscustomobject]@{Run=$run;Report=$(if($line){$line|ConvertFrom-Json})}
     }
     # The publication double appends each archive name to the file this variable names, in call order.
-    $script:readPublications={@(if([IO.File]::Exists($env:QUIETCLI_TEST_PUBLICATIONS)){[IO.File]::ReadAllLines($env:QUIETCLI_TEST_PUBLICATIONS)})}
+    $script:readPublications={@(if([IO.File]::Exists($env:QUIETLY_TEST_PUBLICATIONS)){[IO.File]::ReadAllLines($env:QUIETLY_TEST_PUBLICATIONS)})}
 }
 
 AfterAll {
@@ -141,15 +141,15 @@ Describe 'New-QuietGalleryPackage.ps1 -Module Core' {
 
 Describe 'Publish-QuietGallery.ps1' {
     BeforeEach {
-        $env:QUIETCLI_TEST_PUBLICATIONS=[IO.Path]::Combine($TestDrive,'publications-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $env:QUIETLY_TEST_PUBLICATIONS=[IO.Path]::Combine($TestDrive,'publications-'+[guid]::NewGuid().ToString('N')+'.txt')
         Mock Get-PSResourceRepository {[pscustomobject]@{Uri=[uri]'https://www.powershellgallery.com/api/v2'}}
         Mock Get-QuietGalleryRemoteIdentity {$false}
         Mock Publish-PSResource {
             if($Repository -cne 'PSGallery' -or $SkipDependenciesCheck){throw 'PublicationBoundaryChanged'}
-            [IO.File]::AppendAllText($env:QUIETCLI_TEST_PUBLICATIONS,[IO.Path]::GetFileName($NupkgPath)+"`n")
+            [IO.File]::AppendAllText($env:QUIETLY_TEST_PUBLICATIONS,[IO.Path]::GetFileName($NupkgPath)+"`n")
         }
     }
-    AfterEach {$env:QUIETCLI_TEST_PUBLICATIONS=$null}
+    AfterEach {$env:QUIETLY_TEST_PUBLICATIONS=$null}
 
     It 'publishes the validated Core package once, to PSGallery' {
         $directory=& $script:newCopy $script:previewTemplate
@@ -190,15 +190,15 @@ Describe 'Publish-QuietGallery.ps1' {
 
 Describe 'Invoke-QuietGalleryRelease.ps1' {
     BeforeEach {
-        $env:QUIETCLI_TEST_PUBLICATIONS=[IO.Path]::Combine($TestDrive,'publications-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $env:QUIETLY_TEST_PUBLICATIONS=[IO.Path]::Combine($TestDrive,'publications-'+[guid]::NewGuid().ToString('N')+'.txt')
         Mock Get-PSResourceRepository {[pscustomobject]@{Uri=[uri]'https://www.powershellgallery.com/api/v2'}}
         Mock Get-QuietGalleryRemoteIdentity {$false}
         Mock Publish-PSResource {
             if($Repository -cne 'PSGallery' -or $SkipDependenciesCheck){throw 'PublicationBoundaryChanged'}
-            [IO.File]::AppendAllText($env:QUIETCLI_TEST_PUBLICATIONS,[IO.Path]::GetFileName($NupkgPath)+"`n")
+            [IO.File]::AppendAllText($env:QUIETLY_TEST_PUBLICATIONS,[IO.Path]::GetFileName($NupkgPath)+"`n")
         }
     }
-    AfterEach {$env:QUIETCLI_TEST_PUBLICATIONS=$null}
+    AfterEach {$env:QUIETLY_TEST_PUBLICATIONS=$null}
 
     It 'writes nothing under WhatIf' {
         $directory=[IO.Path]::Combine($TestDrive,'batch-whatif-'+[guid]::NewGuid().ToString('N'))

@@ -20,19 +20,19 @@ function Invoke-WorkspaceNative {
 function Get-QuietCiImagePlan { param($WorkspaceRoot,$RuntimeIdentifier) @{Rid=$RuntimeIdentifier;Platform='debian';Architecture='x64';Fingerprint=('a'*64)} }
 function Get-QuietCiModuleImagePlan {
     param($WorkspaceRoot,$RuntimeIdentifier,$Module,$ContainerfileFragment,$ModuleArguments,$ModuleInputPaths,$ParentPlan)
-    @{Arguments=@{};ParentReference=('localhost/quietcli2-ci-core-debian-x64:'+('a'*64))}
+    @{Arguments=@{};ParentReference=('localhost/quietly-ci-core-debian-x64:'+('a'*64))}
 }
 function Invoke-QuietCiImageBuild {
     param($Plan,$ContextDirectory,$WorkspaceRoot,$ArtifactPrefix,[switch]$RegistryCache,[switch]$PublishCache,[switch]$CacheOnly,$ContainerRuntime)
-    Write-QuietFixtureLog ('build|'+$(if($CacheOnly){'cache-only'}else{'overlay'})+'|'+$ContainerRuntime+'|'+($env:QUIETCLI_REGISTRY_TOKEN -ceq 'synthetic-ephemeral-credential')+'|'+$Plan.Arguments.CORE_IMAGE)
+    Write-QuietFixtureLog ('build|'+$(if($CacheOnly){'cache-only'}else{'overlay'})+'|'+$ContainerRuntime+'|'+($env:QUIETLY_REGISTRY_TOKEN -ceq 'synthetic-ephemeral-credential')+'|'+$Plan.Arguments.CORE_IMAGE)
     if($CacheOnly){return}
     [pscustomobject]@{Image=('sha256:'+('2'*64))}
 }
 '@
     $coreImage=@'
 param($RuntimeIdentifier,$WorkspaceRoot,[switch]$RegistryCache,$ContainerRuntime)
-Write-QuietFixtureLog ('core|'+$ContainerRuntime+'|'+($env:QUIETCLI_REGISTRY_TOKEN -ceq 'synthetic-ephemeral-credential'))
-$env:QUIETCLI_REGISTRY_TOKEN=$null
+Write-QuietFixtureLog ('core|'+$ContainerRuntime+'|'+($env:QUIETLY_REGISTRY_TOKEN -ceq 'synthetic-ephemeral-credential'))
+$env:QUIETLY_REGISTRY_TOKEN=$null
 [pscustomobject]@{Image=('sha256:'+('1'*64))}
 '@
     $newCase={
@@ -49,7 +49,7 @@ $env:QUIETCLI_REGISTRY_TOKEN=$null
     $invoke={
         param($Case,[string[]]$Extra)
         $arguments=@('-WorkspaceRoot',$root,'-RuntimeIdentifier','linux-x64','-Module','Git','-ContainerRuntime','docker')+$Extra
-        $result=Invoke-QuietTestScript -ScriptPath $Case.Entry -ArgumentList $arguments -Environment @{NO_COLOR='1';FIXTURE_LOG=$Case.Log;QUIETCLI_REGISTRY_TOKEN='synthetic-ephemeral-credential'} -TimeoutSeconds 120
+        $result=Invoke-QuietTestScript -ScriptPath $Case.Entry -ArgumentList $arguments -Environment @{NO_COLOR='1';FIXTURE_LOG=$Case.Log;QUIETLY_REGISTRY_TOKEN='synthetic-ephemeral-credential'} -TimeoutSeconds 120
         $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
         @([IO.File]::ReadAllLines($Case.Log))
     }
@@ -58,7 +58,7 @@ $env:QUIETCLI_REGISTRY_TOKEN=$null
 Describe 'New-CiModuleImage.ps1' {
     It 'looks up the cache, builds Core, then hands the overlay the credential Core consumed' {
         $case=& $newCase
-        $tag='localhost/quietcli2-ci-core-debian-x64:'+('a'*64)
+        $tag='localhost/quietly-ci-core-debian-x64:'+('a'*64)
         $calls=& $invoke $case @('-RegistryCache')
         $calls|Should -Be @(
             'build|cache-only|docker|True|'

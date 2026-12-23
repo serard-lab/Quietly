@@ -33,18 +33,18 @@ Describe 'New-PullRequest' {
 function Invoke-QuietPullRequestTool {
     param($WorkspaceRoot,$FilePath,$ArgumentList)
     switch ("$FilePath $($ArgumentList[0])") {
-        'git remote' {'https://github.com/example/QuietCli.git'}
+        'git remote' {'https://github.com/example/Quietly.git'}
         'git branch' {'chore/work'}
         'git check-ref-format' {return}
         'git ls-remote' {('a'*40)+[char]9+'refs/heads/chore/work'}
         'gh pr' {
             if($ArgumentList[1] -ceq 'list'){
                 if($env:FIXTURE_EXISTING -ceq 'yes'){
-                    '[{"url":"https://github.com/example/QuietCli/pull/8","headRefName":"chore/work","baseRefName":"develop","isCrossRepository":false}]'
+                    '[{"url":"https://github.com/example/Quietly/pull/8","headRefName":"chore/work","baseRefName":"develop","isCrossRepository":false}]'
                 }else{'[]'}
             }else{
                 [IO.File]::Copy($ArgumentList[-1],$env:FIXTURE_PR_BODY)
-                'https://github.com/example/QuietCli/pull/7'
+                'https://github.com/example/Quietly/pull/7'
             }
         }
         default {throw 'Unexpected tool'}
@@ -60,7 +60,7 @@ Export-ModuleMember Invoke-QuietPullRequestTool
         $created.Output | Should -Match '/pull/7'
         $description=[IO.File]::ReadAllText($captured,[Text.Encoding]::UTF8)
         $description | Should -Match '(?ms)Résumé.*^- \[x\] \*\*Core\*\* — \[PowerShell Preview\].*<!-- ci:preview -->.*Pièce jointe'
-        $guide='https://github.com/example/QuietCli/blob/'+('a'*40)+'/docs/README-pull-request-ci.md'
+        $guide='https://github.com/example/Quietly/blob/'+('a'*40)+'/docs/README-pull-request-ci.md'
         $rows=[regex]::Matches($description,'(?m)^- \[[ x]\].* <!-- ci:[a-z0-9-]+ -->$')
         [regex]::Matches($description,[regex]::Escape($guide)).Count | Should -Be $rows.Count
         $description | Should -Match ([regex]::Escape("$guide#repository-script-mutation"))

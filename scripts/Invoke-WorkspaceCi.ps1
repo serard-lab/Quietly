@@ -3,7 +3,7 @@
 .SYNOPSIS
 Runs companion suites with a dedicated local monitor; CI uses the same saved state.
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 .PARAMETER Profiler
 Enables a separate pinned PowerShell and CLR profiling pass, outside benchmark samples.
 .PARAMETER ProfilerModulePath

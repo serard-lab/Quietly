@@ -124,7 +124,7 @@ function Invoke-QuietImportIntegration {
         Manifest=$manifest;ManifestSHA256=(Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash
         Profile='Disabled explicitly to isolate import; normal user-profile cost is excluded.'
         WarmupPairs=1;Iterations=$Iterations;Statistics=$statistics;Samples=$samples.ToArray();Pairs=$pairs.ToArray();Validation=$checks
-        Limits='Warm filesystem caches, fresh process/module each time. No disk-cold claim, engine startup, first command, retained-memory guarantee, financial cost or performance threshold. CPU and process memory include measurement noise; signed deltas are preserved. InvocationElapsedMs includes startup, probe, JSON, shutdown and parent QuietCli dispatch/callback/telemetry overhead.'
+        Limits='Warm filesystem caches, fresh process/module each time. No disk-cold claim, engine startup, first command, retained-memory guarantee, financial cost or performance threshold. CPU and process memory include measurement noise; signed deltas are preserved. InvocationElapsedMs includes startup, probe, JSON, shutdown and parent Quietly dispatch/callback/telemetry overhead.'
     }
 }
 
@@ -203,7 +203,7 @@ function Invoke-QuietStartupIntegration {
             $arm=$arms[($iteration+$offset)%4]
             $directory=[IO.Path]::Combine($RunDirectory,'startup',([guid]::NewGuid().ToString('N')))
             [void][IO.Directory]::CreateDirectory($directory)
-            $hosting=if($env:QUIETCLI_EXPECT_ENGINE_MODE){$env:QUIETCLI_EXPECT_ENGINE_MODE}else{'Auto'}
+            $hosting=if($env:QUIETLY_EXPECT_ENGINE_MODE){$env:QUIETLY_EXPECT_ENGINE_MODE}else{'Auto'}
             $yaml="schemaVersion: 1`ntelemetry:`n  enabled: $(([string]$arm.Telemetry).ToLowerInvariant())`n  database: measurements.sqlite`nengine:`n  hosting: $hosting`n"
             [IO.File]::WriteAllText([IO.Path]::Combine($directory,'config.yaml'),$yaml,[Text.UTF8Encoding]::new($false))
             $arguments=@('-NoLogo','-NoProfile','-NonInteractive','-File',$probe,'-Manifest',$manifest,'-Executable',$executable,'-ConfigurationDirectory',$directory)

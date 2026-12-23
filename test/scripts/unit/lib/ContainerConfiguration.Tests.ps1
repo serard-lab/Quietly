@@ -26,18 +26,18 @@ Describe 'Read-QuietContainerConfigurationFile' {
     }
 
     It 'returns only the keys the file sets' {
-        $settings = Read-Fixture "schema: 1`nscriptsTests:`n  quietCli: off`n"
+        $settings = Read-Fixture "schema: 1`nscriptsTests:`n  quietly: off`n"
         @($settings.Keys) | Should -Be @('ScriptsTests')
-        @($settings.ScriptsTests.Keys) | Should -Be @('QuietCli')
-        $settings.ScriptsTests.QuietCli | Should -BeExactly 'off'
+        @($settings.ScriptsTests.Keys) | Should -Be @('Quietly')
+        $settings.ScriptsTests.Quietly | Should -BeExactly 'off'
     }
 
     It 'reads every setting' {
-        $settings = Read-Fixture ("schema: 1`nruntime: docker`nscriptsTests:`n  location: container`n  image: mcr.microsoft.com/powershell:7.6-alpine@sha256:" + ('a' * 64) + "`n  quietCli: on`n")
+        $settings = Read-Fixture ("schema: 1`nruntime: docker`nscriptsTests:`n  location: container`n  image: mcr.microsoft.com/powershell:7.6-alpine@sha256:" + ('a' * 64) + "`n  quietly: on`n")
         $settings.Runtime | Should -BeExactly 'docker'
         $settings.ScriptsTests.Location | Should -BeExactly 'container'
         $settings.ScriptsTests.Image | Should -BeExactly ('mcr.microsoft.com/powershell:7.6-alpine@sha256:' + ('a' * 64))
-        $settings.ScriptsTests.QuietCli | Should -BeExactly 'on'
+        $settings.ScriptsTests.Quietly | Should -BeExactly 'on'
     }
 
     It 'reads the throttle limit <Text> as <Expected>' -ForEach @(
@@ -75,7 +75,7 @@ Describe 'Read-QuietContainerConfigurationFile' {
         @{ Case = 'an unknown runtime'; Text = "schema: 1`nruntime: lxc`n"; Message = 'ContainerConfigurationValueInvalid: *: runtime must be auto, podman, docker, none' }
         @{ Case = 'a runtime in another case'; Text = "schema: 1`nruntime: Podman`n"; Message = 'ContainerConfigurationValueInvalid: *runtime*' }
         @{ Case = 'an unknown location'; Text = "schema: 1`nscriptsTests:`n  location: vm`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.location*' }
-        @{ Case = 'an unknown QuietCli setting'; Text = "schema: 1`nscriptsTests:`n  quietCli: yes`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.quietCli*' }
+        @{ Case = 'an unknown Quietly setting'; Text = "schema: 1`nscriptsTests:`n  quietly: yes`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests.quietly*' }
         @{ Case = 'a mapping as value'; Text = "schema: 1`nruntime:`n  name: podman`n"; Message = 'ContainerConfigurationValueInvalid: *runtime*' }
         @{ Case = 'a scalar test section'; Text = "schema: 1`nscriptsTests: host`n"; Message = 'ContainerConfigurationValueInvalid: *scriptsTests must be a mapping' }
         @{ Case = 'a throttle limit over 64'; Text = "schema: 1`nscriptsTests:`n  throttleLimit: 65`n"; Message = 'ContainerConfigurationValueInvalid: *: scriptsTests.throttleLimit must be an integer from 0 to 64' }
@@ -128,7 +128,7 @@ Describe 'Read-QuietContainerConfigurationFile' {
 Describe 'Get-QuietContainerConfiguration' {
     It 'probes everything without a file' {
         $configuration = Get-QuietContainerConfiguration -WorkspaceRoot $workspace -Directory (New-ConfigurationDirectory)
-        $configuration.Runtime, $configuration.Machine, $configuration.ScriptsTestsLocation, $configuration.ScriptsTestsImage, $configuration.ScriptsTestsQuietCli, $configuration.ScriptsTestsThrottleLimit | Should -Be @('auto', '', 'auto', '', 'auto', 0)
+        $configuration.Runtime, $configuration.Machine, $configuration.ScriptsTestsLocation, $configuration.ScriptsTestsImage, $configuration.ScriptsTestsQuietly, $configuration.ScriptsTestsThrottleLimit | Should -Be @('auto', '', 'auto', '', 'auto', 0)
         $configuration.ScriptsTestsThrottleLimit | Should -BeOfType ([int])
         $configuration.Sources.Count | Should -Be 0
     }
@@ -141,11 +141,11 @@ Describe 'Get-QuietContainerConfiguration' {
     }
 
     It 'lets the local file override the shared one key by key' {
-        $directory = New-ConfigurationDirectory -Shared "schema: 1`nruntime: podman`nscriptsTests:`n  location: host`n  quietCli: on`n" -Local "schema: 1`nscriptsTests:`n  location: container`n"
+        $directory = New-ConfigurationDirectory -Shared "schema: 1`nruntime: podman`nscriptsTests:`n  location: host`n  quietly: on`n" -Local "schema: 1`nscriptsTests:`n  location: container`n"
         $configuration = Get-QuietContainerConfiguration -WorkspaceRoot $workspace -Directory $directory
         $configuration.Runtime | Should -BeExactly 'podman'
         $configuration.ScriptsTestsLocation | Should -BeExactly 'container' -Because 'the local file wins'
-        $configuration.ScriptsTestsQuietCli | Should -BeExactly 'on' -Because 'a key the local file leaves out keeps the shared value'
+        $configuration.ScriptsTestsQuietly | Should -BeExactly 'on' -Because 'a key the local file leaves out keeps the shared value'
         $configuration.Sources | Should -Be @('.container.yaml', '.container.local.yaml')
     }
 

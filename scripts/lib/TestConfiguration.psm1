@@ -19,7 +19,7 @@ function Initialize-QuietTestConfiguration {
     $boolean=if($Enabled){'true'}else{'false'}
     $text="schemaVersion: 1`ntelemetry:`n  database: $databaseLiteral`n  enabled: $boolean`nengine:`n  hosting: $Hosting`n"
     [void][IO.File]::WriteAllTextAsync(([IO.Path]::Combine($directory,'config.yaml')),$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-    $env:QUIETCLI_CONFIG_DIRECTORY=$directory
+    $env:QUIETLY_CONFIG_DIRECTORY=$directory
 }
 
 Export-ModuleMember -Function 'Initialize-QuietTestConfiguration'

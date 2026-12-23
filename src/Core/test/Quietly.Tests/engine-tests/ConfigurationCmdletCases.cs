@@ -26,7 +26,7 @@ internal static class ConfigurationCmdletCases
         {
             Reset();
             string path = Path.Combine(work, "missing", "config.yaml");
-            var result = Invoke(runspace, "Test-QuietCliConfiguration", ("Path", path)).Single();
+            var result = Invoke(runspace, "Test-QuietlyConfiguration", ("Path", path)).Single();
             var snapshot = (ConfigurationSnapshot)result.BaseObject;
             Require(snapshot.IsValid && !snapshot.Exists && snapshot.Errors.Length == 0, "Missing file was not a valid default configuration");
             Require(snapshot.Values.Count == 19 && snapshot.Origins.Values.Cast<string>().All(origin => origin == "Default"), "Defaults or origins changed");
@@ -38,7 +38,7 @@ internal static class ConfigurationCmdletCases
         {
             Reset();
             string path = Write(work, "origins", "schemaVersion: 1\ndelivery:\n  maxItems: 7\ntelemetry:\n  database: local.sqlite\n  enabled: false\n");
-            var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", path)).Single().BaseObject;
+            var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", path)).Single().BaseObject;
             Require(snapshot.IsValid, "Valid file rejected");
             Require((int)snapshot.Values["delivery.maxItems"]! == 7 && (bool)snapshot.Values["telemetry.enabled"]! == false, "Override lost");
             Require((string)snapshot.Values["telemetry.database"]! == Path.Combine(Path.GetDirectoryName(path)!, "local.sqlite"), "Relative path not resolved against the file");
@@ -73,13 +73,13 @@ internal static class ConfigurationCmdletCases
             ];
             foreach (var (body, code, key, line, column) in cases) {
                 Reset();
-                var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Write(work, "codes", body))).Single().BaseObject;
+                var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Write(work, "codes", body))).Single().BaseObject;
                 var error = snapshot.Errors.FirstOrDefault();
                 Require(!snapshot.IsValid && error != null && error.Code == code && error.Key == key && error.Line == line && error.Column == column,
                     $"Expected {code} {key} {line}:{column} but got {(error == null ? "none" : $"{error.Code} {error.Key} {error.Line}:{error.Column}")} for: {body.Replace("\n", "\\n")}");
             }
             string directory = Path.Combine(work, "a-directory.yaml"); Directory.CreateDirectory(directory);
-            var folder = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", directory)).Single().BaseObject;
+            var folder = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", directory)).Single().BaseObject;
             Require(folder.Errors.Single().Code == "ConfigurationPathIsDirectory", "Directory path code changed");
             return Task.CompletedTask;
         });
@@ -87,8 +87,8 @@ internal static class ConfigurationCmdletCases
         await run("a snapshot of the default file never replaces a configuration imported meanwhile", () =>
         {
             Reset();
-            var imported = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Write(work, "imported", "schemaVersion: 1\n"))).Single().BaseObject;
-            var fromDefault = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Write(work, "default", "schemaVersion: 1\n"))).Single().BaseObject;
+            var imported = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Write(work, "imported", "schemaVersion: 1\n"))).Single().BaseObject;
+            var fromDefault = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Write(work, "default", "schemaVersion: 1\n"))).Single().BaseObject;
             try
             {
                 QuietSession.Configuration = imported;
@@ -114,7 +114,7 @@ internal static class ConfigurationCmdletCases
                 long candidate = (long)Math.Floor(min - 3 + random.NextDouble() * (max - min + 6));
                 bool inside = candidate >= min && candidate <= max;
                 Reset();
-                var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Write(work, "numeric", $"schemaVersion: 1\n{section}:\n  {name}: {candidate}\n"))).Single().BaseObject;
+                var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Write(work, "numeric", $"schemaVersion: 1\n{section}:\n  {name}: {candidate}\n"))).Single().BaseObject;
                 Require(snapshot.IsValid == inside, $"{section}.{name}={candidate} validity should be {inside}");
                 if (!inside) Require(snapshot.Errors.Single().Code == "InvalidConfigurationNumber", "Out-of-range code changed");
             }
@@ -131,81 +131,81 @@ internal static class ConfigurationCmdletCases
                 Reset();
                 string path = Path.Combine(work, "fuzz.yaml");
                 File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
-                var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", path)).Single().BaseObject;
+                var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", path)).Single().BaseObject;
                 Require(snapshot.IsValid || snapshot.Errors.All(error => error.Code.Length > 0), "Invalid result without a stable code");
             }
             File.WriteAllBytes(Path.Combine(work, "binary.yaml"), [0xFF, 0xFE, 0x00, 0x80, 0xC3, 0x28]);
             Reset();
-            Require(!((ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Path.Combine(work, "binary.yaml"))).Single().BaseObject).IsValid, "Invalid UTF-8 accepted");
+            Require(!((ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Path.Combine(work, "binary.yaml"))).Single().BaseObject).IsValid, "Invalid UTF-8 accepted");
             File.WriteAllText(Path.Combine(work, "large.yaml"), "schemaVersion: 1\n# " + new string('x', 70000), new UTF8Encoding(false));
             Reset();
-            Require(((ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", Path.Combine(work, "large.yaml"))).Single().BaseObject).Errors.Single().Code == "ConfigurationSizeLimit", "Size limit lost");
+            Require(((ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Path.Combine(work, "large.yaml"))).Single().BaseObject).Errors.Single().Code == "ConfigurationSizeLimit", "Size limit lost");
             return Task.CompletedTask;
         });
 
-        await run("New-QuietCliConfiguration never overwrites without Force and honors WhatIf", () =>
+        await run("New-QuietlyConfiguration never overwrites without Force and honors WhatIf", () =>
         {
             Reset();
             string path = Path.Combine(work, "new", "config.yaml");
-            Invoke(runspace, "New-QuietCliConfiguration", ("Path", path), ("WhatIf", true));
+            Invoke(runspace, "New-QuietlyConfiguration", ("Path", path), ("WhatIf", true));
             Require(!File.Exists(path), "WhatIf wrote the file");
-            var created = Invoke(runspace, "New-QuietCliConfiguration", ("Path", path)).Single();
+            var created = Invoke(runspace, "New-QuietlyConfiguration", ("Path", path)).Single();
             Require(created.BaseObject is FileInfo info && info.FullName == path && File.ReadAllText(path) == ConfigurationSchema.RenderTemplate(), "Template not written");
             Require(!File.ReadAllText(path).Contains('\r') && File.ReadAllBytes(path)[0] != 0xEF, "Template is not LF without BOM");
-            ExpectFailure(runspace, "ConfigurationFileExists", "New-QuietCliConfiguration", ("Path", path));
+            ExpectFailure(runspace, "ConfigurationFileExists", "New-QuietlyConfiguration", ("Path", path));
             File.WriteAllText(path, "changed");
-            Invoke(runspace, "New-QuietCliConfiguration", ("Path", path), ("Force", true));
+            Invoke(runspace, "New-QuietlyConfiguration", ("Path", path), ("Force", true));
             Require(File.ReadAllText(path) == ConfigurationSchema.RenderTemplate(), "Force did not replace the file");
-            var round = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration", ("Path", path)).Single().BaseObject;
+            var round = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", path)).Single().BaseObject;
             Require(round.IsValid && round.Origins.Values.Cast<string>().All(origin => origin == "Yaml"), "Generated template is not a valid full configuration");
             return Task.CompletedTask;
         });
 
-        await run("New-QuietCliConfiguration announces its write and its template writer creates new or replaces only on request", async () =>
+        await run("New-QuietlyConfiguration announces its write and its template writer creates new or replaces only on request", async () =>
         {
             Reset();
             string announced = Path.Combine(work, "announced-" + Guid.NewGuid().ToString("N")[..8], "config.yaml");
             using (var shell = PowerShell.Create(runspace))
             {
-                shell.AddCommand("New-QuietCliConfiguration").AddParameter("Path", announced).AddParameter("Verbose");
+                shell.AddCommand("New-QuietlyConfiguration").AddParameter("Path", announced).AddParameter("Verbose");
                 shell.Invoke();
-                Require(File.Exists(announced) && shell.Streams.Verbose.Any(record => record.Message.Contains("Write QuietCli configuration", StringComparison.Ordinal) && record.Message.Contains(announced, StringComparison.Ordinal)), "The write was not announced with its action and target");
+                Require(File.Exists(announced) && shell.Streams.Verbose.Any(record => record.Message.Contains("Write Quietly configuration", StringComparison.Ordinal) && record.Message.Contains(announced, StringComparison.Ordinal)), "The write was not announced with its action and target");
             }
             string existing = Path.Combine(Path.GetDirectoryName(announced)!, "existing.yaml");
             File.WriteAllText(existing, "a longer original body");
             bool refused = false;
-            try { await NewQuietCliConfigurationCommand.WriteTemplateAsync(existing, "new", false); } catch (IOException) { refused = true; }
+            try { await NewQuietlyConfigurationCommand.WriteTemplateAsync(existing, "new", false); } catch (IOException) { refused = true; }
             Require(refused && File.ReadAllText(existing) == "a longer original body", "The template writer replaced a file without a request");
-            await NewQuietCliConfigurationCommand.WriteTemplateAsync(existing, "new", true);
+            await NewQuietlyConfigurationCommand.WriteTemplateAsync(existing, "new", true);
             Require(File.ReadAllText(existing) == "new", "A requested replacement kept old bytes");
             return;
         });
 
-        await run("Test-QuietCliConfiguration turns an unusable path into its stable error record", () =>
+        await run("Test-QuietlyConfiguration turns an unusable path into its stable error record", () =>
         {
             Reset();
-            try { Invoke(runspace, "Test-QuietCliConfiguration", ("Path", "bad\0.yaml")); throw new InvalidOperationException("A path with a null character was validated"); }
-            catch (Exception error) when (error is IContainsErrorRecord { ErrorRecord: var record } && record.Exception is InvalidOperationException && record.FullyQualifiedErrorId.EndsWith("," + typeof(TestQuietCliConfigurationCommand).FullName, StringComparison.Ordinal)) { }
+            try { Invoke(runspace, "Test-QuietlyConfiguration", ("Path", "bad\0.yaml")); throw new InvalidOperationException("A path with a null character was validated"); }
+            catch (Exception error) when (error is IContainsErrorRecord { ErrorRecord: var record } && record.Exception is InvalidOperationException && record.FullyQualifiedErrorId.EndsWith("," + typeof(TestQuietlyConfigurationCommand).FullName, StringComparison.Ordinal)) { }
             return Task.CompletedTask;
         });
 
-        await run("Import-QuietCliConfiguration replaces the snapshot only when valid and refuses engine-changing reloads", () =>
+        await run("Import-QuietlyConfiguration replaces the snapshot only when valid and refuses engine-changing reloads", () =>
         {
             Reset();
             string good = Write(work, "import", "schemaVersion: 1\ndelivery:\n  maxItems: 3\n");
-            Invoke(runspace, "Import-QuietCliConfiguration", ("Path", good));
+            Invoke(runspace, "Import-QuietlyConfiguration", ("Path", good));
             Require(Setting(runspace, "delivery.maxItems") is 3, "Import did not publish the snapshot");
             File.WriteAllText(good, "schemaVersion: 1\ndelivery:\n  maxItems: 5\n");
             Require(Setting(runspace, "delivery.maxItems") is 3, "Snapshot reloaded implicitly");
-            ExpectFailure(runspace, "InvalidQuietConfiguration", "Import-QuietCliConfiguration", ("Path", Write(work, "import-bad", "schemaVersion: 99\n")));
+            ExpectFailure(runspace, "InvalidQuietConfiguration", "Import-QuietlyConfiguration", ("Path", Write(work, "import-bad", "schemaVersion: 99\n")));
             Require(Setting(runspace, "delivery.maxItems") is 3, "Invalid import replaced the snapshot");
-            Invoke(runspace, "Import-QuietCliConfiguration", ("Path", good));
+            Invoke(runspace, "Import-QuietlyConfiguration", ("Path", good));
             Require(Setting(runspace, "delivery.maxItems") is 5, "Explicit reload ignored");
             QuietSession.Engine = new EngineConnection { Mode = "InProcess", Database = (string)QuietSession.Configuration!.Values["telemetry.database"]! };
             try {
-                Invoke(runspace, "Import-QuietCliConfiguration", ("Path", good));
-                ExpectFailure(runspace, "ConfigurationEngineChangeRequiresStop-QuietEngine", "Import-QuietCliConfiguration", ("Path", Write(work, "import-db", "schemaVersion: 1\ntelemetry:\n  database: other.sqlite\n")));
-                ExpectFailure(runspace, "ConfigurationEngineChangeRequiresStop-QuietEngine", "Import-QuietCliConfiguration", ("Path", Write(work, "import-host", "schemaVersion: 1\nengine:\n  hosting: Process\n")));
+                Invoke(runspace, "Import-QuietlyConfiguration", ("Path", good));
+                ExpectFailure(runspace, "ConfigurationEngineChangeRequiresStop-QuietEngine", "Import-QuietlyConfiguration", ("Path", Write(work, "import-db", "schemaVersion: 1\ntelemetry:\n  database: other.sqlite\n")));
+                ExpectFailure(runspace, "ConfigurationEngineChangeRequiresStop-QuietEngine", "Import-QuietlyConfiguration", ("Path", Write(work, "import-host", "schemaVersion: 1\nengine:\n  hosting: Process\n")));
             } finally { QuietSession.Engine = null; }
             return Task.CompletedTask;
         });
@@ -215,47 +215,47 @@ internal static class ConfigurationCmdletCases
             Reset();
             string location = Path.Combine(work, "default-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(location);
             string expected = Path.Combine(location, "settings", "config.yaml");
-            string? before = Environment.GetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY");
+            string? before = Environment.GetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY");
             string previous = runspace.SessionStateProxy.Path.CurrentFileSystemLocation.ProviderPath;
-            Environment.SetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY", "settings");
+            Environment.SetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY", "settings");
             try
             {
                 runspace.SessionStateProxy.Path.SetLocation(WildcardPattern.Escape(location));
-                var missing = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietCliConfiguration").Single().BaseObject;
+                var missing = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration").Single().BaseObject;
                 Require(missing.Path == expected && !missing.Exists, "Test did not resolve the default path against the location");
-                var created = Invoke(runspace, "New-QuietCliConfiguration").Single();
+                var created = Invoke(runspace, "New-QuietlyConfiguration").Single();
                 Require(created.BaseObject is FileInfo info && info.FullName == expected && File.Exists(expected), "New did not write the default file");
                 File.WriteAllText(expected, "schemaVersion: 1\ndelivery:\n  maxItems: 6\n");
-                Invoke(runspace, "Import-QuietCliConfiguration");
+                Invoke(runspace, "Import-QuietlyConfiguration");
                 Require(Setting(runspace, "delivery.maxItems") is 6, "Import did not read the default file");
                 Require(ReferenceEquals(Invoke(runspace, "Get-QuietConfigurationSnapshot").Single().BaseObject, QuietSession.Configuration), "The snapshot cmdlet did not return the live session snapshot");
                 Reset();
                 File.WriteAllText(expected, "schemaVersion: 99\n");
-                foreach (string command in new[] { "Get-QuietCliConfiguration", "Get-QuietConfigurationSnapshot" }) ExpectFailure(runspace, "InvalidQuietConfiguration", command);
+                foreach (string command in new[] { "Get-QuietlyConfiguration", "Get-QuietConfigurationSnapshot" }) ExpectFailure(runspace, "InvalidQuietConfiguration", command);
                 ExpectFailure(runspace, "InvalidQuietConfiguration", "Get-QuietSetting", ("Name", "delivery.maxItems"));
             }
             finally
             {
-                Environment.SetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY", before);
+                Environment.SetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY", before);
                 runspace.SessionStateProxy.Path.SetLocation(WildcardPattern.Escape(previous));
                 Reset();
             }
             return Task.CompletedTask;
         });
 
-        await run("Get-QuietCliConfiguration returns a detached view", () =>
+        await run("Get-QuietlyConfiguration returns a detached view", () =>
         {
             Reset();
             string path = Write(work, "detached", "schemaVersion: 1\ndelivery:\n  maxItems: 4\n");
-            var imported = Invoke(runspace, "Import-QuietCliConfiguration", ("Path", path)).Single();
-            var first = Invoke(runspace, "Get-QuietCliConfiguration").Single();
+            var imported = Invoke(runspace, "Import-QuietlyConfiguration", ("Path", path)).Single();
+            var first = Invoke(runspace, "Get-QuietlyConfiguration").Single();
             foreach (PSObject report in new[] { imported, first })
             {
                 var origins = (PSObject)report.Properties["Origins"].Value;
                 Require((string)report.Properties["Path"].Value == path && (string)origins.Properties["delivery.maxItems"].Value == "Yaml" && (string)origins.Properties["delivery.maxOutputBytes"].Value == "Default", "The report lost its path or origins");
             }
             ((PSObject)first.Properties["Configuration"].Value).Properties["delivery"].Value = null;
-            var second = Invoke(runspace, "Get-QuietCliConfiguration").Single();
+            var second = Invoke(runspace, "Get-QuietlyConfiguration").Single();
             var delivery = (PSObject)((PSObject)second.Properties["Configuration"].Value).Properties["delivery"].Value;
             Require((int)delivery.Properties["maxItems"].Value == 4, "Public view mutated the snapshot");
             return Task.CompletedTask;
@@ -299,8 +299,8 @@ internal static class ConfigurationCmdletCases
     {
         var state = InitialSessionState.CreateDefault2();
         foreach (var (name, type) in new (string, Type)[] {
-            ("Test-QuietCliConfiguration", typeof(TestQuietCliConfigurationCommand)), ("Import-QuietCliConfiguration", typeof(ImportQuietCliConfigurationCommand)),
-            ("Get-QuietCliConfiguration", typeof(GetQuietCliConfigurationCommand)), ("New-QuietCliConfiguration", typeof(NewQuietCliConfigurationCommand)),
+            ("Test-QuietlyConfiguration", typeof(TestQuietlyConfigurationCommand)), ("Import-QuietlyConfiguration", typeof(ImportQuietlyConfigurationCommand)),
+            ("Get-QuietlyConfiguration", typeof(GetQuietlyConfigurationCommand)), ("New-QuietlyConfiguration", typeof(NewQuietlyConfigurationCommand)),
             ("Get-QuietSetting", typeof(GetQuietSettingCommand)), ("Get-QuietConfigurationSnapshot", typeof(GetQuietConfigurationSnapshotCommand)),
             ("Assert-QuietResources", typeof(AssertQuietResourcesCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));

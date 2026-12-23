@@ -18,7 +18,7 @@ $next=New-QuietCiResultEntry -Kind product -Digest $identity.Digest -Context $id
 
 | Function | Contract |
 | --- | --- |
-| `Get-QuietCiResultContext` | Canonical context of one job: names sorted ordinally, Booleans in lowercase, integers invariant, any other non-text value refused (`CiResultContextInvalid: <name>`). The digest is the first 32 hex digits of the SHA-256 of its compact JSON. The cache prefix is `serard-lab-quietcli-results-v1-<kind>-<digest>-`. |
+| `Get-QuietCiResultContext` | Canonical context of one job: names sorted ordinally, Booleans in lowercase, integers invariant, any other non-text value refused (`CiResultContextInvalid: <name>`). The digest is the first 32 hex digits of the SHA-256 of its compact JSON. The cache prefix is `serard-lab-quietly-results-v1-<kind>-<digest>-`. |
 | `ConvertFrom-QuietCiTreeListing` | Reads `git ls-tree -r` lines into an ordinal path-to-object dictionary. A quoted path, a malformed line or a repeated path throws `CiResultTreeInvalid`. |
 | `Get-QuietCiTreeListing` | Lists `HEAD` with `core.quotePath=false`. A failed git throws `CiResultTreeUnavailable`. |
 | `Compare-QuietCiTreeListing` | Returns the paths added, removed or changed (object or mode), in ordinal order. |
@@ -78,5 +78,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

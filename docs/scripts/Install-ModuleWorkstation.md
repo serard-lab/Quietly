@@ -6,7 +6,7 @@ Source file: [`Install-ModuleWorkstation.ps1`](../../scripts/Install-ModuleWorks
 
 ## Purpose
 
-Runs the workstation installers owned by the selected QuietCli companions. The `workstation: true` entries in `build/companions.yaml` supply the allowed names, and the script calls their installers in the order requested.
+Runs the workstation installers owned by the selected Quietly companions. The `workstation: true` entries in `build/companions.yaml` supply the allowed names, and the script calls their installers in the order requested.
 
 ## Usage
 
@@ -27,7 +27,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Runs the workstation installer for each selected QuietCli companion.
+Purpose: Runs the workstation installer for each selected Quietly companion.
 
 Boundary: **Executable**. Preview API: **DelegatedShouldProcess**. Guarded functions: 0.
 
@@ -49,5 +49,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

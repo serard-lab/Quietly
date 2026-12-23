@@ -94,7 +94,7 @@ $result=foreach($rid in 'linux-x64','linux-arm64','linux-musl-x64','linux-musl-a
     It 'defaults the parent of every overlay to the exact Core image of its RID' {
         foreach($plan in @($plans|Where-Object Suite -CNE Core)){
             $plan.Default|Should -BeExactly $plan.Parent -Because "$($plan.Suite) on $($plan.Rid)"
-            $plan.Parent|Should -Match '\Alocalhost/quietcli2-ci-core-(?:debian|alpine)-(?:x64|arm64):[a-f0-9]{64}\z'
+            $plan.Parent|Should -Match '\Alocalhost/quietly-ci-core-(?:debian|alpine)-(?:x64|arm64):[a-f0-9]{64}\z'
             $plan.Parent.EndsWith(':'+$plan.CoreFingerprint)|Should -BeTrue
             $plan.Parent.Contains('-'+$plan.CoreArchitecture+':')|Should -BeTrue
         }

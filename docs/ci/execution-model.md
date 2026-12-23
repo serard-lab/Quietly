@@ -70,7 +70,7 @@ Product jobs retain functional reports and integrity-checked performance bundles
 ```mermaid
 flowchart TD
     BUMP[Version commit on a release/* branch: Invoke-QuietRelease] --> PR[Pull request into develop]
-    PR --> REQ[QuietCli required CI]
+    PR --> REQ[Quietly required CI]
     REQ --> MERGE[Merge commit on develop]
     MERGE --> CONTAINED[Tag only a commit contained in origin/develop]
     CONTAINED --> TAG
@@ -100,5 +100,5 @@ Every workflow has a reviewed source SHA-256 receipt, generated graph and job/sc
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

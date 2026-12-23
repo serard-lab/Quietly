@@ -40,7 +40,7 @@ function Invoke-QuietCoreTests {
         param([string]$Source)
         $workspace=[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
         $project=[IO.Path]::Combine($workspace,'Quietly.Tests')
-        $null=New-QuietTestFile ([IO.Path]::Combine($project,'Quietly.Tests.psd1')) "@{RootModule='Quietly.Tests.psm1';ModuleVersion='1.0.0';PrivateData=@{QuietCli=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}}}`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($project,'Quietly.Tests.psd1')) "@{RootModule='Quietly.Tests.psm1';ModuleVersion='1.0.0';PrivateData=@{Quietly=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}}}`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($project,'Quietly.Tests.psm1')) $Source
         $workspace
     }
@@ -88,7 +88,7 @@ Describe 'Test-TestCaseMetadata.ps1 on this checkout' {
         $body=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','test','Quietly.Tests','Quietly.Tests.psm1'),[Text.Encoding]::UTF8)
         $assert=$body.IndexOf('Assert-QuietTestCaseMetadata -CaseNames @($cases.Keys)',[StringComparison]::Ordinal)
         $assert|Should -BeGreaterOrEqual 0
-        $assert|Should -BeLessThan $body.IndexOf('$casePattern=$env:QUIETCLI_TEST_CASE',[StringComparison]::Ordinal)
+        $assert|Should -BeLessThan $body.IndexOf('$casePattern=$env:QUIETLY_TEST_CASE',[StringComparison]::Ordinal)
     }
 
     It 'runs in the workspace checks of every change to a test companion' {

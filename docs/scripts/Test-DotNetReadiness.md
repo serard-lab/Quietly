@@ -17,7 +17,7 @@ $report = ./scripts/Test-DotNetReadiness.ps1 -Channel 11.0
 ```
 
 Parameters: Channel, Preleases, Rid, Platform, ImageVariant, ProjectPath, SkipLocal,
-ReportPath, TimeoutSeconds, QuietCliRoot and FailIfNotReady. Defaults: stable 11.0,
+ReportPath, TimeoutSeconds, QuietlyRoot and FailIfNotReady. Defaults: stable 11.0,
 current host RID, Linux amd64/arm64 and this checkout as ProjectPath. ReportPath is optional;
 its parent must exist. FailIfNotReady throws after the report when full readiness is false.
 
@@ -62,5 +62,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

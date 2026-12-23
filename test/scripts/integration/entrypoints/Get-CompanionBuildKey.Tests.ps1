@@ -10,7 +10,7 @@ BeforeAll {
         'docs/README.md'='# Fixture'
         'scripts/Build-Workspace.ps1'='# build recipe'
         'scripts/Other.ps1'='# unrelated automation'
-        "$module/Quietly.psd1"="@{PrivateData=@{QuietCli=@{BuildProjects=@(@{Project='engine/Fixture.csproj';Outputs=@{'net11.0'='lib/engine'}})}}}"
+        "$module/Quietly.psd1"="@{PrivateData=@{Quietly=@{BuildProjects=@(@{Project='engine/Fixture.csproj';Outputs=@{'net11.0'='lib/engine'}})}}}"
         "$module/Quietly.psm1"='# module code, not compiled'
         "$module/protocol.json"='{}'
         "$module/engine/Fixture.csproj"='<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Used" /></ItemGroup></Project>'
@@ -35,7 +35,7 @@ Describe 'Get-CompanionBuildKey outputs' {
     }
 
     It 'writes the key and its restore prefix, and prints the key' {
-        $baseline.Raw|Should -MatchExactly '\Acache_key=serard-lab-quietcli-component-v3-win-x64-All-false-[0-9A-F]{64}\ncache_prefix=serard-lab-quietcli-component-v3-win-x64-All-false-\n\z'
+        $baseline.Raw|Should -MatchExactly '\Acache_key=serard-lab-quietly-component-v3-win-x64-All-false-[0-9A-F]{64}\ncache_prefix=serard-lab-quietly-component-v3-win-x64-All-false-\n\z'
         $baseline.Key.StartsWith($baseline.Prefix,[StringComparison]::Ordinal)|Should -BeTrue
         $baseline.Printed|Should -BeExactly $baseline.Key
     }
@@ -76,10 +76,10 @@ Describe 'Get-CompanionBuildKey outputs' {
 
     It 'separates ReadyToRun publications and target RIDs' {
         $readyToRun=& $invoke $workspace @('-Suite','All','-RuntimeIdentifier','win-x64','-ReadyToRun')
-        $readyToRun.Prefix|Should -BeExactly 'serard-lab-quietcli-component-v3-win-x64-All-true-'
+        $readyToRun.Prefix|Should -BeExactly 'serard-lab-quietly-component-v3-win-x64-All-true-'
         $readyToRun.Digest|Should -Not -Be $baseline.Digest
         $linux=& $invoke $workspace @('-Suite','All','-RuntimeIdentifier','linux-x64')
-        $linux.Prefix|Should -BeExactly 'serard-lab-quietcli-component-v3-linux-x64-All-false-'
+        $linux.Prefix|Should -BeExactly 'serard-lab-quietly-component-v3-linux-x64-All-false-'
         $linux.Digest|Should -Not -Be $baseline.Digest
     }
 

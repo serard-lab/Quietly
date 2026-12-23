@@ -34,7 +34,7 @@ function Get-GitHubCiExecutionMatrix {
         if(@($row).Count -ne 1){throw 'GitHubCiMatrixTargetMissing'}
         $platform=$targets[$rid].platform;$runner=$targets[$rid].runner
         if($row.Platform -cne $platform -or $row.Runner -cne $runner){throw 'GitHubCiNativeRunnerMismatch'}
-        if($row.Reference -and $row.Reference -cnotmatch '^ghcr\.io/frenchexdev2/quietcli2-ci-[a-z0-9-]+@sha256:[a-f0-9]{64}$'){throw 'GitHubCiMutableImageRejected'}
+        if($row.Reference -and $row.Reference -cnotmatch '^ghcr\.io/serard-lab/quietly-ci-[a-z0-9-]+@sha256:[a-f0-9]{64}$'){throw 'GitHubCiMutableImageRejected'}
         # GitHub's Node action host rejects Alpine ARM64; execute those actions on Ubuntu and tests in Docker.
         # PSMutant-Equivalent: -cne -> -ne: the identifier is one of the four lower-case literals this function lists.
         $useContainer=$row.Reference -and $rid -cne 'linux-musl-arm64'
@@ -76,7 +76,7 @@ function Assert-GitHubCiImagePreparationContext {
     GitHub repository identity.
     #>
     param([bool]$ImagesOnly,[Alias('Event')][string]$processEvent,[string]$Ref,[string]$Repository)
-    if($ImagesOnly -and ($processEvent -cne 'workflow_dispatch' -or $Ref -cne 'refs/heads/develop' -or $Repository -cne 'FrenchExDev2/Quietly')){throw 'CiImagesOnlyRequiresUpstreamDevelopDispatch'}
+    if($ImagesOnly -and ($processEvent -cne 'workflow_dispatch' -or $Ref -cne 'refs/heads/develop' -or $Repository -cne 'serard-lab/Quietly')){throw 'CiImagesOnlyRequiresUpstreamDevelopDispatch'}
 }
 
 function Get-GitHubCiWindowsMatrix {

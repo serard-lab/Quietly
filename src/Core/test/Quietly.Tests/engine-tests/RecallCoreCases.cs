@@ -9,7 +9,7 @@ internal static class RecallCoreCases
     /// <summary>Byte analysis settings of every capture built here.</summary>
     private static readonly RecallAnalysisSettings Settings = new("Bytes", "Bytes", null, 1024);
 
-    /// <summary>Registers the cases; the journal and store cases need QUIETCLI_RECALL_TEST_ROOT.</summary>
+    /// <summary>Registers the cases; the journal and store cases need QUIETLY_RECALL_TEST_ROOT.</summary>
     /// <param name="test">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> test)
     {
@@ -267,10 +267,10 @@ internal static class RecallCoreCases
     /// <summary>A new canonical identity.</summary>
     private static string Id() => Guid.NewGuid().ToString("N");
 
-    /// <summary>A fresh directory under QUIETCLI_RECALL_TEST_ROOT.</summary>
+    /// <summary>A fresh directory under QUIETLY_RECALL_TEST_ROOT.</summary>
     private static string Root()
     {
-        string root = Environment.GetEnvironmentVariable("QUIETCLI_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
+        string root = Environment.GetEnvironmentVariable("QUIETLY_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
         return Directory.CreateDirectory(Path.Combine(root, Id())).FullName;
     }
 

@@ -6,7 +6,7 @@ Source file: [`lib/MutationSeeds.psm1`](../../../scripts/lib/MutationSeeds.psm1)
 
 ## Purpose and usage
 
-Finds and deletes the script mutation seeds: the artifacts `serard-lab-quietcli-script-mutation-seed-<os>-<batch>` that each batch of [tooling-ci.yml](../../ci/github/script-tooling-ci.md) uploads with its PSMutant report, for the next run to restore. [Select-MutationSeed.ps1](../Select-MutationSeed.md) and [Remove-PullRequestCaches.ps1](../Remove-PullRequestCaches.md) are its entry points. Import is inert.
+Finds and deletes the script mutation seeds: the artifacts `serard-lab-quietly-script-mutation-seed-<os>-<batch>` that each batch of [tooling-ci.yml](../../ci/github/script-tooling-ci.md) uploads with its PSMutant report, for the next run to restore. [Select-MutationSeed.ps1](../Select-MutationSeed.md) and [Remove-PullRequestCaches.ps1](../Remove-PullRequestCaches.md) are its entry points. Import is inert.
 
 | Export | Contract |
 | --- | --- |
@@ -56,5 +56,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

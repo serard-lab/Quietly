@@ -10,10 +10,10 @@
     <File Path="src/Core/src/Quietly/ci/Get-CiImageArguments.ps1" />
     <File Path="src/Core/src/Quietly/ci/core-ci-lock-generators/README.md" />
     <File Path="src/Core/src/Quietly/ci/core-ci-lock-generators/Update-CoreCiPackagesLock.ps1" />
-    <Project Path="src/Core/src/Quietly/engine/QuietCli.Engine.csproj" />
+    <Project Path="src/Core/src/Quietly/engine/Quietly.Engine.csproj" />
     <File Path="src/Core/src/Quietly/src/Invoke.ps1" />
     <File Path="src/Core/src/Quietly/src/Protocol.ps1" />
-    <File Path="src/Core/src/Quietly/third_party/quietcli-pty/README.md" />
+    <File Path="src/Core/src/Quietly/third_party/quietly-pty/README.md" />
     <File Path="src/Core/src/Quietly/third_party/spectre.console/LICENSE.md" />
   </Folder>
   <Folder Name="/Core/test/" />
@@ -76,16 +76,16 @@
     <File Path="src/Core/test/Quietly.Tests/audit/Probe-Package.ps1" />
     <File Path="src/Core/test/Quietly.Tests/audit/Probe-PublishedGallery.ps1" />
     <File Path="src/Core/test/Quietly.Tests/audit/README.md" />
-    <Project Path="src/Core/test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj" />
-    <Project Path="src/Core/test/Quietly.Tests/engine-tests/QuietCli.Engine.Tests.csproj" />
-    <Project Path="src/Core/test/Quietly.Tests/fixture/QuietCli.Fixture.csproj" />
+    <Project Path="src/Core/test/Quietly.Tests/engine-case-tests/Quietly.Engine.CaseTests.csproj" />
+    <Project Path="src/Core/test/Quietly.Tests/engine-tests/Quietly.Engine.Tests.csproj" />
+    <Project Path="src/Core/test/Quietly.Tests/fixture/Quietly.Fixture.csproj" />
     <File Path="src/Core/test/Quietly.Tests/native-tests/Fuzz.ps1" />
     <File Path="src/Core/test/Quietly.Tests/native-tests/Hardening.ps1" />
     <File Path="src/Core/test/Quietly.Tests/native-tests/Invoke-PtyMutation.ps1" />
     <File Path="src/Core/test/Quietly.Tests/native-tests/Invoke-PtyTests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/native-tests/Probe-Independent.ps1" />
     <File Path="src/Core/test/Quietly.Tests/native-tests/audit/Probe-FuzzStartup.ps1" />
-    <Project Path="src/Core/test/Quietly.Tests/recall-tools/QuietCli.Recall.Tools.csproj" />
+    <Project Path="src/Core/test/Quietly.Tests/recall-tools/Quietly.Recall.Tools.csproj" />
     <File Path="src/Core/test/Quietly.Tests/tools/Invoke-TelemetryQualification.ps1" />
     <File Path="src/Core/test/Quietly.Tests/tools/Telemetry.MutationWorker.ps1" />
     <Project Path="src/Core/test/Quietly.Tests/tools/documentation/Documentation.csproj" />
@@ -99,7 +99,7 @@
     <File Path="src/Git/src/Quietly.Git/README.md" />
     <File Path="src/Git/src/Quietly.Git/THIRD_PARTY_NOTICES.md" />
     <File Path="src/Git/src/Quietly.Git/ci/Get-CiImageArguments.ps1" />
-    <Project Path="src/Git/src/Quietly.Git/engine/QuietCli.Git.Parser.csproj" />
+    <Project Path="src/Git/src/Quietly.Git/engine/Quietly.Git.Parser.csproj" />
     <File Path="src/Git/src/Quietly.Git/scripts/Install-Workstation.ps1" />
     <File Path="src/Git/src/Quietly.Git/src/Attribution.ps1" />
     <File Path="src/Git/src/Quietly.Git/src/Commands.ps1" />
@@ -135,7 +135,7 @@
     <File Path="src/Git/test/Quietly.Git.Tests/Revisions.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Semantic.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Status.Tests.ps1" />
-    <Project Path="src/Git/test/Quietly.Git.Tests/parser-tests/QuietCli.Git.Parser.Tests.csproj" />
+    <Project Path="src/Git/test/Quietly.Git.Tests/parser-tests/Quietly.Git.Parser.Tests.csproj" />
   </Folder>
   <Folder Name="/Vagrant/" />
   <Folder Name="/Vagrant/src/" />

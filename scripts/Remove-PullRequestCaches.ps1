@@ -11,7 +11,7 @@ GitHub owner/repository. The GitHub CLI reads its token from GH_TOKEN or from it
 .PARAMETER Number
 Pull request number; its cache scope is refs/pull/<number>/merge.
 .PARAMETER SupersededFamily
-Cache key families, such as serard-lab-quietcli-buildkit-v2, whose superseded caches are selected instead of every cache.
+Cache key families, such as serard-lab-quietly-buildkit-v2, whose superseded caches are selected instead of every cache.
 .PARAMETER HeadBranch
 Head branch of the pull request: its script mutation seed artifacts are selected too.
 .PARAMETER RepositoryId
@@ -23,7 +23,7 @@ Deletes the selected caches and seeds. Without it the script only reports them.
 .EXAMPLE
 ./scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -Apply -Confirm:$false
 .EXAMPLE
-./scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -SupersededFamily serard-lab-quietcli-buildkit-v2,serard-lab-quietcli-ci-archive-v1 -Apply -WhatIf
+./scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1 -Apply -WhatIf
 .EXAMPLE
 ./scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -HeadBranch fix/x -RepositoryId 1
 #>

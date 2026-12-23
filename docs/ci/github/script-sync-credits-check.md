@@ -1,6 +1,6 @@
 # sync-credits-check.yml
 
-<!-- workflow-source-sha256: 947C8F5BDB9666FBD66E0FF8D7957873AF2496223EA7970C47BA68E84A4AF230 -->
+<!-- workflow-source-sha256: 638E6C4851869D369E881D9BF6364502A90803417A08619FE5D516B4AC546AA0 -->
 
 ## Purpose
 
@@ -44,5 +44,5 @@ Missing or stale generated content fails rather than being repaired silently. Th
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

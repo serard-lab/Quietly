@@ -76,7 +76,7 @@ function Test-QuietTypedControls {
                 foreach($action in @('input','eof','cancel','exit','resize','release')){
                     $rejected=$false
                     try{$null=Send-QuietRequest @{Action=$action;InvocationId='missing-control';Columns=80;Rows=40;ExitCode=0}}
-                    catch{$rejected=$_.Exception.Data['QuietCliRequestRejected'] -eq $true -and $_.Exception.Data['Code'] -eq 'KeyNotFoundException'}
+                    catch{$rejected=$_.Exception.Data['QuietlyRequestRejected'] -eq $true -and $_.Exception.Data['Code'] -eq 'KeyNotFoundException'}
                     if(!$rejected -or [Quietly.QuietSession]::Engine.Broken){throw 'ControlRejectionBrokeSession'}
                 }
                 $null=Send-QuietRequest @{Action='hello'}

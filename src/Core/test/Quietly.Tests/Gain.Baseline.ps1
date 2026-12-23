@@ -1,6 +1,6 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
-function Get-QuietCliGainBaseline {
+function Get-QuietlyGainBaseline {
     <#
 .SYNOPSIS
 Reports measured counters across all contexts by default, without creating a missing database.

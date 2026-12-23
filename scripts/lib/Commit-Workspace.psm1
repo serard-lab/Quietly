@@ -36,7 +36,7 @@ snapshot supplies the manifest and documentation checks, including during WhatIf
 .PARAMETER Message
 Required commit message, without trailers.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER CiPlanPath
 Markdown plan destination. Relative paths are anchored in WorkspaceRoot, with artifacts/plan.md as the default.
 .PARAMETER Watch
@@ -336,7 +336,7 @@ function Assert-QuietStagedWorkspaceChecks {
     $changes=Invoke-CiProcess -FilePath git -ArgumentList @('-C',$WorkspaceRoot,'diff','--cached','--quiet','--exit-code') -WorkingDirectory $WorkspaceRoot
     if($changes.ExitCode -eq 0){throw 'CommitWorkspaceNothingStaged'}
     if($changes.ExitCode -ne 1 -or $changes.Outcome -ne 'Failed'){throw 'CommitWorkspaceIndexUnavailable'}
-    $temporaryRoot=[IO.Path]::GetFullPath(([IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2/commit-index')))
+    $temporaryRoot=[IO.Path]::GetFullPath(([IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly/commit-index')))
     $snapshot=[IO.Path]::GetFullPath(([IO.Path]::Combine($temporaryRoot,([guid]::NewGuid().ToString('N')))))
     [void][IO.Directory]::CreateDirectory($snapshot)
     try{

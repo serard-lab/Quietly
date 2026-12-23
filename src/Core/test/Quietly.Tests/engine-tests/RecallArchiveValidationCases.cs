@@ -7,14 +7,14 @@ using Quietly;
 /// <summary>Each refusal of a ZIP import, from a byte-patched copy of a real export or a rebuilt standard ZIP.</summary>
 internal static class RecallArchiveValidationCases
 {
-    /// <summary>Registers the cases; they need QUIETCLI_RECALL_TEST_ROOT.</summary>
+    /// <summary>Registers the cases; they need QUIETLY_RECALL_TEST_ROOT.</summary>
     /// <param name="test">Existing companion assertion runner.</param>
     /// <param name="settings">Inert analysis settings of the written captures.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> test, RecallAnalysisSettings settings)
     {
         await test("Recall ZIP import refuses each malformed directory, entry set, manifest, state and counter", async () =>
         {
-            string root = Environment.GetEnvironmentVariable("QUIETCLI_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
+            string root = Environment.GetEnvironmentVariable("QUIETLY_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
             root = Path.Combine(root, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             await using var writer = await RecallStore.CreateAsync(root, null, settings);
@@ -227,7 +227,7 @@ internal static class RecallArchiveValidationCases
 
         await test("Recall export checks its level, reports exact directory bytes, zips a completed directory in place and copies any other capture privately", async () =>
         {
-            string root = Environment.GetEnvironmentVariable("QUIETCLI_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
+            string root = Environment.GetEnvironmentVariable("QUIETLY_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
             root = Path.Combine(root, Guid.NewGuid().ToString("N"));
             string temporary = Path.Combine(root, "temporary");
             Directory.CreateDirectory(temporary);

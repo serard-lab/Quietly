@@ -106,7 +106,7 @@ try{
 
     It 'refuses a damaged Recall tools binary with its exact error' {
         $root=& $script:newPackageRoot
-        $binary=[IO.Path]::Combine($root,'Quietly.Tests','lib','recall-tools',$script:framework,'QuietCli.Recall.Tools.dll')
+        $binary=[IO.Path]::Combine($root,'Quietly.Tests','lib','recall-tools',$script:framework,'Quietly.Recall.Tools.dll')
         $bytes=[IO.File]::ReadAllBytes($binary);$bytes[-1]=$bytes[-1] -bxor 1
         [IO.File]::WriteAllBytes($binary,$bytes)
         $result=& $script:runWorker $root

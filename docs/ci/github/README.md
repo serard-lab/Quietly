@@ -16,7 +16,7 @@ Run ./scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply to regenerate graphs and thi
 | [preview-psgallery.yml](../../../.github/workflows/preview-psgallery.yml) | [documentation](script-preview-psgallery.md) |
 | [publish-psgallery.yml](../../../.github/workflows/publish-psgallery.yml) | [documentation](script-publish-psgallery.md) |
 | [qualification.yml](../../../.github/workflows/qualification.yml) | [documentation](script-qualification.md) |
-| [quietcli2-readytorun.yml](../../../.github/workflows/quietcli2-readytorun.yml) | [documentation](script-quietcli2-readytorun.md) |
+| [quietly-readytorun.yml](../../../.github/workflows/quietly-readytorun.yml) | [documentation](script-quietly-readytorun.md) |
 | [release-tags.yml](../../../.github/workflows/release-tags.yml) | [documentation](script-release-tags.md) |
 | [scripts-docs-apply.yml](../../../.github/workflows/scripts-docs-apply.yml) | [documentation](script-scripts-docs-apply.md) |
 | [scripts-docs-check.yml](../../../.github/workflows/scripts-docs-check.yml) | [documentation](script-scripts-docs-check.md) |
@@ -31,5 +31,5 @@ Run ./scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply to regenerate graphs and thi
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

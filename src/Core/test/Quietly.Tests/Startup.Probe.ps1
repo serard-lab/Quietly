@@ -19,8 +19,8 @@ $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 if(!$PSCmdlet.ShouldProcess($ConfigurationDirectory,'Measure fresh-process import and native calls')){return}
 if(Get-Module Quietly){throw 'ContaminatedStartupProbe'}
-if([AppDomain]::CurrentDomain.GetAssemblies().GetName().Name -match '^QuietCli\.Engine$'){throw 'ContaminatedStartupAssembly'}
-$env:QUIETCLI_CONFIG_DIRECTORY=$ConfigurationDirectory
+if([AppDomain]::CurrentDomain.GetAssemblies().GetName().Name -match '^Quietly\.Engine$'){throw 'ContaminatedStartupAssembly'}
+$env:QUIETLY_CONFIG_DIRECTORY=$ConfigurationDirectory
 $watch=[Diagnostics.Stopwatch]::StartNew()
 Import-Module -Name $Manifest -ErrorAction Stop
 $watch.Stop();$importMs=$watch.Elapsed.TotalMilliseconds

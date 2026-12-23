@@ -25,7 +25,7 @@ public static class RecallStore
             if (string.IsNullOrEmpty(home)) throw new IOException("RecallUserDataDirectoryUnavailable");
             data = Path.Combine(home, ".local", "share");
         }
-        return Path.Combine(data, "QuietCli2", "recalls");
+        return Path.Combine(data, "Quietly", "recalls");
     }
 
     /// <summary>Normalizes an identifier without permitting path traversal or name-based ambiguity.</summary>

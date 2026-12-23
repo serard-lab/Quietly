@@ -1,4 +1,4 @@
-name: QuietCli2 PR cache cleanup
+name: Quietly PR cache cleanup
 
 # A closed pull request leaves its caches in a scope that nothing reads again. They count against the 10 GiB of the
 # repository until GitHub evicts them, and may push out the caches of develop first. The script mutation seeds of its
@@ -30,7 +30,7 @@ jobs:
       - name: Prepare the pinned PowerShell host without any cache
         shell: pwsh
         run: |
-          $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-powershell-host') -Confirm:$false
+          $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-powershell-host') -Confirm:$false
           [IO.File]::AppendAllText($env:GITHUB_PATH,$hostInfo.Directory+"`n",[Text.UTF8Encoding]::new($false))
       - name: Delete every cache saved in the scope of this pull request, and the mutation seeds of its runs
         shell: pwsh

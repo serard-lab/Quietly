@@ -31,7 +31,7 @@ public static class ConfigurationSchema
             new("execution.timeoutSeconds", "number", 600.0, 0.001, RequestLimits.MaxTimeoutSeconds),
             new("execution.drainTimeoutSeconds", "number", 30.0, RequestLimits.MinDrainTimeoutSeconds, RequestLimits.MaxDrainTimeoutSeconds),
             new("telemetry.enabled", "boolean", true),
-            new("telemetry.database", "path", Path.Combine(home, ".quietcli2", "gains.sqlite")),
+            new("telemetry.database", "path", Path.Combine(home, ".quietly", "gains.sqlite")),
             new("engine.hosting", "enum", "Auto", Values: ["Auto", "Process", "InProcess"]),
             new("engine.ipcTimeoutSeconds", "number", 30.0, RequestLimits.MinDrainTimeoutSeconds, RequestLimits.MaxDrainTimeoutSeconds),
             new("streams.transport", "enum", "Pipe", Values: ["Pipe", "Pty"]),

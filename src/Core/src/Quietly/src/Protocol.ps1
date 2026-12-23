@@ -69,16 +69,16 @@ function Import-QuietManagedEngine {
             try{$actual=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashDataAsync($stream).AsTask().GetAwaiter().GetResult())}finally{$stream.Dispose()}
             if($actual -cne $file.GetProperty('SHA256').GetString()){throw 'EngineBinaryIntegrityFailed'}
             # The engine assembly was just hashed; keep that value as its loaded identity instead of hashing it a second time.
-            if($name -ceq 'QuietCli.Engine.dll'){$hash=$actual;$engineEntries++}
+            if($name -ceq 'Quietly.Engine.dll'){$hash=$actual;$engineEntries++}
         }
     }finally{$build.Dispose()}
     if($engineEntries -ne 1){throw 'EngineBuildIdentityInvalid'}
-    $configuration=[Text.Json.JsonDocument]::Parse([IO.File]::ReadAllTextAsync([IO.Path]::Combine($directory,'QuietCli.Engine.runtimeconfig.json'),$utf8).GetAwaiter().GetResult())
+    $configuration=[Text.Json.JsonDocument]::Parse([IO.File]::ReadAllTextAsync([IO.Path]::Combine($directory,'Quietly.Engine.runtimeconfig.json'),$utf8).GetAwaiter().GetResult())
     try{$tfm=$configuration.RootElement.GetProperty('runtimeOptions').GetProperty('tfm').GetString()}finally{$configuration.Dispose()}
     if($tfm -cne $target.Framework){throw 'ManagedEngineTargetMismatch'}
-    $assembly=[IO.Path]::Combine($directory,'QuietCli.Engine.dll')
-    $loaded=[AppDomain]::CurrentDomain.GetData('QuietCli2.ManagedEngineIdentity')
+    $assembly=[IO.Path]::Combine($directory,'Quietly.Engine.dll')
+    $loaded=[AppDomain]::CurrentDomain.GetData('Quietly.ManagedEngineIdentity')
     if($loaded -and $loaded -cne $hash){throw 'ManagedEngineAlreadyLoaded: restart PowerShell after rebuilding.'}
     $script:QuietManagedAssembly=[Reflection.Assembly]::LoadFrom($assembly)
-    [AppDomain]::CurrentDomain.SetData('QuietCli2.ManagedEngineIdentity',$hash)
+    [AppDomain]::CurrentDomain.SetData('Quietly.ManagedEngineIdentity',$hash)
 }

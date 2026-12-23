@@ -103,10 +103,10 @@ With `-Event workflow_dispatch`, the plan reads no diff, and `-Base` is rejected
 `companions-ci.yml` passes its `suites` input, which defaults to `all`. To qualify every companion on a pushed branch, run this from the workspace root:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow companions-ci.yml -Ref <branch>
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow companions-ci.yml -Ref <branch>
 ```
 
-For a subset such as `Core,Git`, or `Tooling` after a change to qualification scripts, use the **Run workflow** form of *QuietCli2 Companions* in GitHub Actions. [Invoke-RemoteWorkflow](Invoke-RemoteWorkflow.md) exposes no workflow inputs.
+For a subset such as `Core,Git`, or `Tooling` after a change to qualification scripts, use the **Run workflow** form of *Quietly Companions* in GitHub Actions. [Invoke-RemoteWorkflow](Invoke-RemoteWorkflow.md) exposes no workflow inputs.
 
 | Rejection | Cause |
 | --- | --- |
@@ -162,5 +162,5 @@ Pass the raw description with `-PullRequestBody` to include its checked options.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

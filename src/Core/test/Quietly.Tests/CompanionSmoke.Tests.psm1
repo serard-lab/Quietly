@@ -28,7 +28,7 @@ function Invoke-QuietCompanionSmokeTests {
             & ([IO.Path]::Combine($WorkspaceRoot,'scripts/Invoke-Quiet.ps1')) -Companion $companions -Runtime $context -Code {
                 param($context)
                 if(!$context.DedicatedSmoke){return}
-                $fixture=[IO.Path]::Combine($context.Root,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+                $fixture=[IO.Path]::Combine($context.Root,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
                 $text='1700000000,web,ui,info,ready'+[char]10
                 $result=quiet -AsObject -C companion-smoke -RecordDelimiter ([string][char]10) -Data @{Lines=0;Text=''} -Output {
                     param($event,$runtime)

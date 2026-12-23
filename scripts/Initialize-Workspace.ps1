@@ -4,7 +4,7 @@
 Verifies the Git monorepo structure and optionally restores Core's pinned third-party resources.
 Internal projects are discovered from their manifests; no committed source snapshot is required.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER Restore
 Restores and verifies Core's pinned third-party resources without modifying internal source files
 or selecting a branch.

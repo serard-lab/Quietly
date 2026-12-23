@@ -31,7 +31,7 @@ Set PATH and DOTNET_ROOT for this PowerShell process only.
 Permit lowering an existing SDK pin.
 .PARAMETER DownloadTimeoutSeconds
 Maximum archive download duration; default 900 seconds.
-.PARAMETER QuietCliRoot
+.PARAMETER QuietlyRoot
 Selected checkout providing independent process and runtime-resolution helpers.
 .EXAMPLE
 ./scripts/Install-DotNet.ps1 -UpdateGlobalJson -WhatIf
@@ -43,7 +43,7 @@ param([string]$Channel='11.0',[string]$Version,[Alias('Prerelease','Prereleases'
     [string]$InstallRoot,[switch]$UpdateGlobalJson,[string[]]$GlobalJsonPath,
     [switch]$PullImages,[ValidateSet('docker','podman')][string]$ContainerRuntime,
     [string[]]$Platform,[string]$ImageVariant,[switch]$ActivateSession,[switch]$AllowDowngrade,
-    [int]$DownloadTimeoutSeconds=900,[string]$QuietCliRoot)
+    [int]$DownloadTimeoutSeconds=900,[string]$QuietlyRoot)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetProvisioning.psm1')) -ErrorAction Stop -DisableNameChecking

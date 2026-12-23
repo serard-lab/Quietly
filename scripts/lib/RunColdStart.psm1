@@ -95,7 +95,7 @@ function Get-RunModulePackageBytes {
     #>
     param([Parameter(Mandatory)][string]$ManifestPath)
     $root = Split-Path -Parent ([IO.Path]::GetFullPath($ManifestPath))
-    $scratch = [IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli-coldstart-pkg-' + [guid]::NewGuid().ToString('N')))
+    $scratch = [IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-coldstart-pkg-' + [guid]::NewGuid().ToString('N')))
     [void][IO.Directory]::CreateDirectory($scratch)
     try {
         $compressed = Compress-PSResource -Path $root -DestinationPath $scratch -PassThru -ErrorAction Stop

@@ -228,7 +228,7 @@ function ConvertTo-QuietScriptsTestReport {
     .PARAMETER Plan
     Result of Get-QuietScriptsTestPlan.
     .PARAMETER Seed
-    Seed exported to the run as QUIETCLI_TEST_SEED.
+    Seed exported to the run as QUIETLY_TEST_SEED.
     .PARAMETER CoverageTarget
     Required coverage percentage when coverage was requested; omit otherwise.
     .PARAMETER CoverageCommands

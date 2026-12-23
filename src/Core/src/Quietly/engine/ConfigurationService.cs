@@ -40,8 +40,8 @@ public static class ConfigurationService
     /// <param name="baseDirectory">Directory for relative overrides.</param>
     public static string DefaultPath(string baseDirectory)
     {
-        string? directory = Environment.GetEnvironmentVariable("QUIETCLI_CONFIG_DIRECTORY");
-        if (string.IsNullOrWhiteSpace(directory)) directory = "~/.quietcli";
+        string? directory = Environment.GetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY");
+        if (string.IsNullOrWhiteSpace(directory)) directory = "~/.quietly";
         return Path.Combine(ConfigurationSchema.ResolvePath(directory, baseDirectory), "config.yaml");
     }
 

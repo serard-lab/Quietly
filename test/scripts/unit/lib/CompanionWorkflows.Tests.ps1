@@ -196,7 +196,7 @@ Describe 'CompanionWorkflows' {
         Mock -ModuleName CompanionWorkflows Assert-QuietCiCompanionImages {}
         $path=[IO.Path]::Combine($currentRoot,'.github','pull_request_template.md')
         $null=Import-QuietTestLibrary -Name PullRequestChecklist
-        $template="<!-- quietcli-ci:begin -->`n- [ ] Scripts <!-- ci:script-mutation -->`n- [ ] Serial <!-- ci:mutation-serial -->`n- [ ] R2R <!-- ci:readytorun -->`n- [ ] Preview <!-- ci:preview -->`n<!-- quietcli-ci:end -->`n"
+        $template="<!-- quietly-ci:begin -->`n- [ ] Scripts <!-- ci:script-mutation -->`n- [ ] Serial <!-- ci:mutation-serial -->`n- [ ] R2R <!-- ci:readytorun -->`n- [ ] Preview <!-- ci:preview -->`n<!-- quietly-ci:end -->`n"
         $expected=Expand-QuietPullRequestTemplate -Template $template -Configuration @{Companions=$companions}
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
         [IO.File]::WriteAllText($path,($expected.Replace("`n","`r`n")),[Text.UTF8Encoding]::new($false))
@@ -219,7 +219,7 @@ Describe 'CompanionWorkflows' {
             $script:newChecklist={param([string]$FileName='companions.yaml')
                 $checkoutRoot=[IO.Path]::Combine($TestDrive,'checklist-'+[guid]::NewGuid().ToString('N'))
                 $null=New-QuietTestFile ([IO.Path]::Combine($checkoutRoot,'build','companions.yaml')) 'fixture'
-                $template="<!-- quietcli-ci:begin -->`n- [ ] Scripts <!-- ci:script-mutation -->`n- [ ] Serial <!-- ci:mutation-serial -->`n- [ ] R2R <!-- ci:readytorun -->`n- [ ] Preview <!-- ci:preview -->`n<!-- quietcli-ci:end -->`n"
+                $template="<!-- quietly-ci:begin -->`n- [ ] Scripts <!-- ci:script-mutation -->`n- [ ] Serial <!-- ci:mutation-serial -->`n- [ ] R2R <!-- ci:readytorun -->`n- [ ] Preview <!-- ci:preview -->`n<!-- quietly-ci:end -->`n"
                 $expected=Expand-QuietPullRequestTemplate -Template $template -Configuration @{Companions=$script:checklistCompanions}
                 $path=New-QuietTestFile ([IO.Path]::Combine($checkoutRoot,'.github','pull_request_template.md')) $expected
                 & $use @{Modules=@();Configuration=@{Path=[IO.Path]::Combine($checkoutRoot,'build',$FileName);Companions=$script:checklistCompanions}}

@@ -9,7 +9,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
     It 'uses the catalogue for a new companion and selects mutation and profiling independently' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
             @{Companions=[ordered]@{
-                Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}}}
+                Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}}}
                 Demo=[pscustomobject]@{Name='Demo';Mutation=$null}
             }}
         }
@@ -82,7 +82,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
 
     It 'schedules performance independently of profiling and mutation on the selected companion' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Companions=[ordered]@{Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETCLI_GIT_MUTATION='1'}}};Demo=[pscustomobject]@{Name='Demo'}}}
+            @{Companions=[ordered]@{Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETLY_GIT_MUTATION='1'}}};Demo=[pscustomobject]@{Name='Demo'}}}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('performance-git','profiling-git','run-profile-mutation-git','performance-demo')
@@ -103,7 +103,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
 
     It 'profiles the actual mutation pass when both options select the same companion' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Companions=[ordered]@{Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}}}}}
+            @{Companions=[ordered]@{Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}}}}}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('profiling-box2','run-profile-mutation-box2')
@@ -117,7 +117,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
             @{Companions=[ordered]@{
                 Core=[pscustomobject]@{Name='Core';Mutation=$null}
-                Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETCLI_GIT_MUTATION='1'}}}
+                Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETLY_GIT_MUTATION='1'}}}
             }}
         }
         $options=@('mutation','run-profile-mutation-git','readytorun')
@@ -419,7 +419,7 @@ Describe 'Get-QuietCiImpact' {
         @{Path='.vscode/tasks.json';Tooling=$false;Full='';Conservative=$false}
         @{Path='.vscode/profiles/settings.json';Tooling=$false;Full='';Conservative=$false}
         @{Path='.ignore';Tooling=$false;Full='';Conservative=$false}
-        @{Path='QuietCli2.code-workspace';Tooling=$false;Full='';Conservative=$false}
+        @{Path='Quietly.code-workspace';Tooling=$false;Full='';Conservative=$false}
         @{Path='.vscode';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.vscodex/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.VSCODE/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}

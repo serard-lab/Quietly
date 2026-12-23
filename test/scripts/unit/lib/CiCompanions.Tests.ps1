@@ -6,7 +6,7 @@ Describe 'Get-QuietCompanions' {
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
         $null=Import-QuietTestLibrary -Name CiCompanions
         $catalogue=@{Companions=[ordered]@{
-            Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}};Workstation=$false}
+            Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}};Workstation=$false}
             Demo=[pscustomobject]@{Name='Demo';Mutation=$null;Workstation=$true}
         }}
     }
@@ -59,7 +59,7 @@ suites:
       - rid: win-x64
         runtime_major: 11
         environment:
-          QUIETCLI_GIT_PUSH_MUTATION: '1'
+          QUIETLY_GIT_PUSH_MUTATION: '1'
 
 '@.Replace("`r`n","`n")
     $read={param([string]$Text)
@@ -89,10 +89,10 @@ Describe 'Read-QuietCiCompanions' {
     }
 
     It 'round-trips a mutation declaration and the workstation policy' {
-        $text=$valid.Replace('    image: overlay',"    image: overlay`n    mutation: {environment: {QUIETCLI_GIT_MUTATION: '1'}}`n    workstation: true`n    test: 'src\Git\test\Git.Tests'")
+        $text=$valid.Replace('    image: overlay',"    image: overlay`n    mutation: {environment: {QUIETLY_GIT_MUTATION: '1'}}`n    workstation: true`n    test: 'src\Git\test\Git.Tests'")
         $result=& $read $text
         $result.Companions['Core'].Mutation|Should -BeNullOrEmpty
-        $result.Companions['Git'].Mutation['environment']['QUIETCLI_GIT_MUTATION']|Should -BeExactly '1'
+        $result.Companions['Git'].Mutation['environment']['QUIETLY_GIT_MUTATION']|Should -BeExactly '1'
         $result.Companions.Git.Workstation|Should -BeTrue
         $result.Companions.Core.Workstation|Should -BeFalse
         $result.Companions.Git.TestPath|Should -BeExactly 'src/Git/test/Git.Tests'
@@ -102,14 +102,14 @@ Describe 'Read-QuietCiCompanions' {
         @{Declaration='mutation: bad';Message='CiCompanionMutationInvalid: Git'}
         @{Declaration='mutation: null';Message='CiCompanionMutationInvalid: Git'}
         @{Declaration='mutation: {suite: RunProfilesMutation}';Message='CiCompanionMutationInvalid: Git'}
-        @{Declaration="mutation: {suite: RunProfilesMutation, environment: {QUIETCLI_GIT_MUTATION: '1'}}";Message='CiCompanionMutationInvalid: Git'}
+        @{Declaration="mutation: {suite: RunProfilesMutation, environment: {QUIETLY_GIT_MUTATION: '1'}}";Message='CiCompanionMutationInvalid: Git'}
         @{Declaration='mutation: {environment: {}}';Message='CiCompanionMutationInvalid: Git'}
         @{Declaration='mutation: {environment: wrong}';Message='CiCompanionMutationInvalid: Git'}
         @{Declaration='mutation: {unknown: RunProfilesMutation}';Message='CiCompanionMutationInvalid: Git'}
         @{Declaration="mutation: {environment: {INVALID: '1'}}";Message='CiCompanionEnvironmentInvalid'}
-        @{Declaration="mutation: {environment: {QUIETCLI_GIT_MUTATION: '0'}}";Message='CiCompanionEnvironmentInvalid'}
+        @{Declaration="mutation: {environment: {QUIETLY_GIT_MUTATION: '0'}}";Message='CiCompanionEnvironmentInvalid'}
         @{Declaration='workstation: yes-please';Message='CiCompanionWorkstationInvalid: Git'}
-        @{Declaration="mutation: {environment: {quietcli_GIT_MUTATION: '1'}}";Message='CiCompanionEnvironmentInvalid'}
+        @{Declaration="mutation: {environment: {quietly_GIT_MUTATION: '1'}}";Message='CiCompanionEnvironmentInvalid'}
         @{Declaration="test: 'SRC/Git/test/Git.Tests'";Message='CiCompanionPathInvalid: Git/test'}
         @{Declaration='Workstation: true';Message='CiCompanionFieldUnknown: Workstation'}
         @{Declaration="test: 'src\Git\other\wrong'";Message='CiCompanionPathInvalid: Git/test'}
@@ -191,7 +191,7 @@ Describe 'Read-QuietCiCompanions' {
         @{Name='a mis-cased command prefix';From='Invoke-QuietCoreTests';To='invoke-QuietCoreTests';Error='CiSuiteDeclarationInvalid'}
         @{Name='a mis-cased exported command';From='Invoke-QuietCoreTests';To='Invoke-QuietcoreTests';Error='CiSuiteCommandNotExported: Core'}
         @{Name='a mis-cased qualification runtime';From='rid: win-x64';To='rid: WIN-X64';Error='CiCompanionQualificationInvalid'}
-        @{Name='a mis-cased qualification variable';From='QUIETCLI_GIT_PUSH_MUTATION';To='QUIETCLI_git_PUSH_MUTATION';Error='CiCompanionEnvironmentInvalid'}
+        @{Name='a mis-cased qualification variable';From='QUIETLY_GIT_PUSH_MUTATION';To='QUIETLY_git_PUSH_MUTATION';Error='CiCompanionEnvironmentInvalid'}
         @{Name='a quoted schema';From='schema: 1';To="schema: '1'";Error='CiCompanionsSchemaInvalid'}
         @{Name='an extra top-level key';From='schema: 1';To="schema: 1`nextra: 1";Error='CiCompanionsSchemaInvalid'}
         @{Name='empty companions';From="companions:`n  Core:`n    requires: []`n    image: base`n  Git:`n    requires: [Core]`n    image: overlay`n";To="companions: {}`n";Error='CiCompanionsSchemaInvalid'}
@@ -220,19 +220,19 @@ Describe 'Read-QuietCiCompanions' {
         @{Name='an unexported command';From='command: Invoke-QuietCoreTests';To='command: Invoke-QuietNopeTests';Error='CiSuiteCommandNotExported: Core'}
         @{Name='an unknown suite dependency';From="    requires: [Core]`n    core_evidence: true";To="    requires: [Nope]`n    core_evidence: true";Error='CiSuiteDependencyInvalid: Core'}
         @{Name='a duplicate suite dependency';From="    requires: [Core]`n    core_evidence: true";To="    requires: [Core, Core]`n    core_evidence: true";Error='CiSuiteDependencyInvalid: Core'}
-        @{Name='scalar qualification';From="    qualification:`n      - rid: win-x64`n        runtime_major: 11`n        environment:`n          QUIETCLI_GIT_PUSH_MUTATION: '1'";To='    qualification: win-x64';Error='CiCompanionQualificationInvalid'}
+        @{Name='scalar qualification';From="    qualification:`n      - rid: win-x64`n        runtime_major: 11`n        environment:`n          QUIETLY_GIT_PUSH_MUTATION: '1'";To='    qualification: win-x64';Error='CiCompanionQualificationInvalid'}
         @{Name='an unknown runtime identifier';From='rid: win-x64';To='rid: win-x86';Error='CiCompanionQualificationInvalid'}
         @{Name='an old runtime major';From='runtime_major: 11';To='runtime_major: 10';Error='CiCompanionQualificationInvalid'}
         @{Name='a textual runtime major';From='runtime_major: 11';To="runtime_major: '11'";Error='CiCompanionQualificationInvalid'}
         @{Name='an extra qualification key';From='runtime_major: 11';To="runtime_major: 11`n        extra: 1";Error='CiCompanionQualificationInvalid'}
-        @{Name='a foreign environment variable';From='QUIETCLI_GIT_PUSH_MUTATION:';To='QUIETCLI_GIT_PUSH:';Error='CiCompanionEnvironmentInvalid'}
+        @{Name='a foreign environment variable';From='QUIETLY_GIT_PUSH_MUTATION:';To='QUIETLY_GIT_PUSH:';Error='CiCompanionEnvironmentInvalid'}
         @{Name='a suite named All';From="suites:`n  Core:";To="suites:`n  All:";Error='CiSuiteNameInvalid'}
         @{Name='a suite named ALL';From="suites:`n  Core:";To="suites:`n  ALL:";Error='CiSuiteNameInvalid'}
-        @{Name='a scalar suite';From="          QUIETCLI_GIT_PUSH_MUTATION: '1'`n";To="          QUIETCLI_GIT_PUSH_MUTATION: '1'`n  Extra: 1`n";Error='CiSuiteDeclarationInvalid'}
-        @{Name='a suite declared as a list of mappings';From="          QUIETCLI_GIT_PUSH_MUTATION: '1'`n";To="          QUIETCLI_GIT_PUSH_MUTATION: '1'`n  Extra:`n    - bogus: 1`n";Error='CiSuiteDeclarationInvalid'}
+        @{Name='a scalar suite';From="          QUIETLY_GIT_PUSH_MUTATION: '1'`n";To="          QUIETLY_GIT_PUSH_MUTATION: '1'`n  Extra: 1`n";Error='CiSuiteDeclarationInvalid'}
+        @{Name='a suite declared as a list of mappings';From="          QUIETLY_GIT_PUSH_MUTATION: '1'`n";To="          QUIETLY_GIT_PUSH_MUTATION: '1'`n  Extra:`n    - bogus: 1`n";Error='CiSuiteDeclarationInvalid'}
         @{Name='a single qualification mapping';From="    qualification:`n      - rid: win-x64`n        runtime_major: 11";To="    qualification:`n        rid: win-x64`n        runtime_major: 11";Error='CiCompanionQualificationInvalid'}
         @{Name='a runtime major above 99';From='runtime_major: 11';To='runtime_major: 100';Error='CiCompanionQualificationInvalid'}
-        @{Name='a disabled environment value';From="QUIETCLI_GIT_PUSH_MUTATION: '1'";To="QUIETCLI_GIT_PUSH_MUTATION: '0'";Error='CiCompanionEnvironmentInvalid'}
+        @{Name='a disabled environment value';From="QUIETLY_GIT_PUSH_MUTATION: '1'";To="QUIETLY_GIT_PUSH_MUTATION: '0'";Error='CiCompanionEnvironmentInvalid'}
     ) {
         $valid.Contains($From)|Should -BeTrue -Because 'the case must change the valid document'
         $text=$valid.Replace($From,$To)
@@ -322,15 +322,15 @@ Describe 'Read-QuietCiCompanions suite groups' {
             $null=New-QuietTestFile ([IO.Path]::Combine($root,'build','companions.yml')) "schema: 1`ncompanions:`n  Core:`n    requires: []`n    image: base`n  Box:`n    requires: [Core]`n    image: none`nsuites:`n  BoxSuite:`n    test_project: Quietly.Box.Tests`n    command: Invoke-QuietBoxTests`n    requires: [Box]`n    core_evidence: false`n"
             $root
         }
-        $manifestOf={param([string]$QuietCli)[Text.Encoding]::UTF8.GetBytes("@{ModuleVersion='1.0.0';FunctionsToExport=@('Invoke-QuietBoxTests');PrivateData=@{QuietCli=@{$QuietCli}}}`n")}
+        $manifestOf={param([string]$Quietly)[Text.Encoding]::UTF8.GetBytes("@{ModuleVersion='1.0.0';FunctionsToExport=@('Invoke-QuietBoxTests');PrivateData=@{Quietly=@{$Quietly}}}`n")}
     }
 
-    It 'takes the group <Expected> from the manifest QuietCli data "<QuietCli>"' -ForEach @(
-        @{QuietCli="SolutionGroup='Box'";Expected='Box'}
-        @{QuietCli='';Expected='BoxSuite'}
-        @{QuietCli="SolutionGroup=''";Expected='BoxSuite'}
+    It 'takes the group <Expected> from the manifest Quietly data "<Quietly>"' -ForEach @(
+        @{Quietly="SolutionGroup='Box'";Expected='Box'}
+        @{Quietly='';Expected='BoxSuite'}
+        @{Quietly="SolutionGroup=''";Expected='BoxSuite'}
     ) {
-        $root=& $newWorkspace (& $manifestOf $QuietCli)
+        $root=& $newWorkspace (& $manifestOf $Quietly)
         $suite=(Read-QuietCiCompanions -WorkspaceRoot $root).Suites['BoxSuite']
         $suite.Group|Should -BeExactly $Expected
         $suite.TestsManifest|Should -BeExactly (& $manifestPathOf $root)
@@ -394,8 +394,8 @@ Describe 'Resolve-QuietCiCompanions' {
         @{Suite='Core';Rid='win-x64';Major=11;Value='0'}
     ) {
         $selection=Resolve-QuietCiCompanions $configuration -Suite $Suite -RuntimeIdentifier $Rid -RuntimeMajor $Major
-        @($selection.Environment.Keys)|Should -Be @('QUIETCLI_GIT_PUSH_MUTATION')
-        $selection.Environment['QUIETCLI_GIT_PUSH_MUTATION']|Should -BeExactly $Value
+        @($selection.Environment.Keys)|Should -Be @('QUIETLY_GIT_PUSH_MUTATION')
+        $selection.Environment['QUIETLY_GIT_PUSH_MUTATION']|Should -BeExactly $Value
     }
 
     It 'rejects an unknown suite' -ForEach @(@{Suite='Nope'},@{Suite=''},@{Suite='Gi'}) {
@@ -523,14 +523,14 @@ Describe 'Invoke-QuietCiSuiteImage guards' {
     }
 
     It 'does nothing under -WhatIf and clears the registry token afterwards' {
-        $env:QUIETCLI_REGISTRY_TOKEN='secret'
+        $env:QUIETLY_REGISTRY_TOKEN='secret'
         try{
             $transcript=[IO.Path]::Combine($TestDrive,'one-image-preview.txt')
             $null=Start-Transcript -LiteralPath $transcript
             try{Invoke-QuietCiSuiteImage -WorkspaceRoot $TestDrive -Selection $null -RuntimeIdentifier linux-x64 -WhatIf|Should -BeNullOrEmpty}finally{$null=Stop-Transcript}
             [IO.File]::ReadAllText($transcript)|Should -BeLike '*Prepare declared companion image layers*'
-            $env:QUIETCLI_REGISTRY_TOKEN|Should -BeExactly 'secret' -Because '-WhatIf returns before taking the credential'
-        }finally{$env:QUIETCLI_REGISTRY_TOKEN=$null}
+            $env:QUIETLY_REGISTRY_TOKEN|Should -BeExactly 'secret' -Because '-WhatIf returns before taking the credential'
+        }finally{$env:QUIETLY_REGISTRY_TOKEN=$null}
     }
 }
 
@@ -639,31 +639,31 @@ Describe 'Invoke-QuietCiSuiteImages' {
         $script:failing=$Failing
         # The real chain clears the credential in its finally block; the double reproduces that.
         Mock -ModuleName CiCompanions Invoke-QuietCiSuiteImage {
-            $script:tokens.Add([string]$env:QUIETCLI_REGISTRY_TOKEN)
-            $env:QUIETCLI_REGISTRY_TOKEN=$null
+            $script:tokens.Add([string]$env:QUIETLY_REGISTRY_TOKEN)
+            $env:QUIETLY_REGISTRY_TOKEN=$null
             if($script:failing -and $script:tokens.Count -eq 2){throw 'chain failed'}
             [pscustomobject]@{CacheHit=$true}
         }
-        $saved=$env:QUIETCLI_REGISTRY_TOKEN
+        $saved=$env:QUIETLY_REGISTRY_TOKEN
         try{
-            $env:QUIETCLI_REGISTRY_TOKEN='fixture-token'
+            $env:QUIETLY_REGISTRY_TOKEN='fixture-token'
             $run={$null=Invoke-QuietCiSuiteImages -WorkspaceRoot $TestDrive -Configuration $configuration -Suite @($configuration.Suites.Keys) -RuntimeIdentifier linux-x64 -Confirm:$false}
             if($Failing){$run|Should -Throw -ExpectedMessage 'chain failed'}else{& $run}
             $script:tokens.Count|Should -BeGreaterOrEqual 2
             foreach($token in $script:tokens){$token|Should -BeExactly 'fixture-token'}
-            $env:QUIETCLI_REGISTRY_TOKEN|Should -BeNullOrEmpty
-        }finally{$env:QUIETCLI_REGISTRY_TOKEN=$saved}
+            $env:QUIETLY_REGISTRY_TOKEN|Should -BeNullOrEmpty
+        }finally{$env:QUIETLY_REGISTRY_TOKEN=$saved}
     }
 
     It 'clears the registry credential even when a chain leaves it set' {
         Mock -ModuleName CiCompanions Invoke-QuietCiSuiteImage {[pscustomobject]@{CacheHit=$true}}
         $configuration=(New-QuietCiCatalogue ([Random]::new(5))).Configuration
-        $saved=$env:QUIETCLI_REGISTRY_TOKEN
+        $saved=$env:QUIETLY_REGISTRY_TOKEN
         try{
-            $env:QUIETCLI_REGISTRY_TOKEN='fixture-token'
+            $env:QUIETLY_REGISTRY_TOKEN='fixture-token'
             $null=Invoke-QuietCiSuiteImages -WorkspaceRoot $TestDrive -Configuration $configuration -Suite @($configuration.Base) -RuntimeIdentifier linux-x64 -Confirm:$false
-            $env:QUIETCLI_REGISTRY_TOKEN|Should -BeNullOrEmpty
-        }finally{$env:QUIETCLI_REGISTRY_TOKEN=$saved}
+            $env:QUIETLY_REGISTRY_TOKEN|Should -BeNullOrEmpty
+        }finally{$env:QUIETLY_REGISTRY_TOKEN=$saved}
     }
 
     It 'reports a miss when a chain returns no receipt' {
@@ -804,12 +804,12 @@ Describe 'Invoke-QuietCiSuiteImage' {
                 'Get-QuietCiSuiteImagePlan'={$script:calls.Add('plan');[pscustomobject]@{Fingerprint='final'}}
                 'Get-QuietCiRegistryDigest'={$script:calls.Add('digest '+$args[1]);$script:digest}
                 'Write-WorkspaceJson'={param($Path,$Value) $script:calls.Add('write '+[IO.Path]::GetFileName([IO.Path]::GetDirectoryName($Path)))}
-                'Invoke-QuietCiImageBuild'={param($Plan,$ContextDirectory,$WorkspaceRoot,$ArtifactPrefix,[switch]$RegistryCache,[switch]$CacheOnly,[switch]$PublishCache,$ContainerRuntime) $script:buildContext=$ContextDirectory;$script:prefix=$ArtifactPrefix;$script:calls.Add('build '+$env:QUIETCLI_REGISTRY_TOKEN);$env:QUIETCLI_REGISTRY_TOKEN=$null;$script:cached}
+                'Invoke-QuietCiImageBuild'={param($Plan,$ContextDirectory,$WorkspaceRoot,$ArtifactPrefix,[switch]$RegistryCache,[switch]$CacheOnly,[switch]$PublishCache,$ContainerRuntime) $script:buildContext=$ContextDirectory;$script:prefix=$ArtifactPrefix;$script:calls.Add('build '+$env:QUIETLY_REGISTRY_TOKEN);$env:QUIETLY_REGISTRY_TOKEN=$null;$script:cached}
                 'Invoke-QuietCiImageScript'={param($Name,$Parameters)
                     $script:imageScripts.Add($Name)
                     $layer=if($Parameters.Contains('Module')){$Parameters.Module}else{'Core'}
                     if($Parameters['PlanOnly']){$script:calls.Add("plan $layer");return [pscustomobject]@{Fingerprint="fp-$layer"}}
-                    $script:calls.Add("build $layer cache=$($Parameters.RegistryCache) publish=$($Parameters.PublishCache) parent=$($Parameters['ParentImage']) token=$env:QUIETCLI_REGISTRY_TOKEN")
+                    $script:calls.Add("build $layer cache=$($Parameters.RegistryCache) publish=$($Parameters.PublishCache) parent=$($Parameters['ParentImage']) token=$env:QUIETLY_REGISTRY_TOKEN")
                     [pscustomobject]@{Image="image-$layer"}
                 }
             }
@@ -817,13 +817,13 @@ Describe 'Invoke-QuietCiSuiteImage' {
         $script:invokeImage={param([hashtable]$Doubles,[hashtable]$Parameters)
             $script:calls=[Collections.Generic.List[string]]::new()
             $script:imageScripts=[Collections.Generic.List[string]]::new()
-            $saved=$env:QUIETCLI_REGISTRY_TOKEN
-            $env:QUIETCLI_REGISTRY_TOKEN='fixture-credential'
+            $saved=$env:QUIETLY_REGISTRY_TOKEN
+            $env:QUIETLY_REGISTRY_TOKEN='fixture-credential'
             try{
                 $arguments=@{WorkspaceRoot=$TestDrive;Selection=$script:selection;RuntimeIdentifier='linux-x64';ContainerRuntime='docker';Confirm=$false}+$Parameters
                 $result=Use-QuietTestFunctionDouble -Module $script:companionsLibrary -Doubles $Doubles -Action {Invoke-QuietCiSuiteImage @arguments}
-                [pscustomobject]@{Result=$result;Token=$env:QUIETCLI_REGISTRY_TOKEN}
-            }finally{$env:QUIETCLI_REGISTRY_TOKEN=$saved}
+                [pscustomobject]@{Result=$result;Token=$env:QUIETLY_REGISTRY_TOKEN}
+            }finally{$env:QUIETLY_REGISTRY_TOKEN=$saved}
         }
     }
 

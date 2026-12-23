@@ -15,7 +15,7 @@ Method and classes of failure: [debugging](debugging.md). Planning and required 
 pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 ```
 
-2. Read the CI plan of that revision (`artifacts/plan.md` locally, the `serard-lab-quietcli-ci-plan` artifact of the run): it says which suites were selected and why. A job that the plan did not select did not fail, it did not run.
+2. Read the CI plan of that revision (`artifacts/plan.md` locally, the `serard-lab-quietly-ci-plan` artifact of the run): it says which suites were selected and why. A job that the plan did not select did not fail, it did not run.
 3. List the failed jobs and read each failure bundle. The workflows produce it with `Export-CiFailureDiagnostics.ps1`: bounded, redacted, from an allowlist of report files. Read the report before the raw log.
 4. Classify each failure: product, test, environment, infrastructure or nondeterministic. Write the class and its evidence down before changing anything.
 5. Reproduce a product or test failure locally with the same suite, in a fresh process:
@@ -46,5 +46,5 @@ pwsh -File scripts/Invoke-LocalWorkflow.ps1 -WrkflwPath <wrkflw> -Mode Validate 
 
 ## Done when
 
-- `QuietCli required CI` passes on the exact revision that would be merged; or
+- `Quietly required CI` passes on the exact revision that would be merged; or
 - every remaining failure is reported with its class, its evidence and what was not reproduced, and the decision is with the user.

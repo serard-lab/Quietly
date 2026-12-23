@@ -49,18 +49,18 @@ function Initialize-QuietPersistentConfiguration {
     Selects the new configuration in the coordinator before its engine starts.
     #>
     param([string]$Directory,[switch]$Activate)
-    $previous=[Environment]::GetEnvironmentVariable('QUIETCLI_CONFIG_DIRECTORY')
-    $env:QUIETCLI_CONFIG_DIRECTORY=$Directory
-    $file=New-QuietCliConfiguration -Confirm:$false
+    $previous=[Environment]::GetEnvironmentVariable('QUIETLY_CONFIG_DIRECTORY')
+    $env:QUIETLY_CONFIG_DIRECTORY=$Directory
+    $file=New-QuietlyConfiguration -Confirm:$false
     $text=[IO.File]::ReadAllTextAsync($file.FullName,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
     $database=ConvertTo-Json ([IO.Path]::Combine($Directory,'gains.sqlite')) -Compress
     $recall=ConvertTo-Json ([IO.Path]::Combine($Directory,'recall')) -Compress
     $text=[regex]::Replace($text,'(?m)^  database:.*$', [Text.RegularExpressions.MatchEvaluator]{param($match)'  database: '+$database})
     $text=[regex]::Replace($text,'(?m)^  root:.*$', [Text.RegularExpressions.MatchEvaluator]{param($match)'  root: '+$recall})
     [void][IO.File]::WriteAllTextAsync($file.FullName,$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-    if($Activate){Import-QuietCliConfiguration -Path $file.FullName | Out-Null}
-    elseif($null -eq $previous){Remove-Item Env:QUIETCLI_CONFIG_DIRECTORY -ErrorAction SilentlyContinue}
-    else{$env:QUIETCLI_CONFIG_DIRECTORY=$previous}
+    if($Activate){Import-QuietlyConfiguration -Path $file.FullName | Out-Null}
+    elseif($null -eq $previous){Remove-Item Env:QUIETLY_CONFIG_DIRECTORY -ErrorAction SilentlyContinue}
+    else{$env:QUIETLY_CONFIG_DIRECTORY=$previous}
     $file.FullName
 }
 

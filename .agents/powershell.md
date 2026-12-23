@@ -53,7 +53,7 @@ Under strict mode, reading something absent throws. Read optional data so that a
 
 - Read manifests, profiles, policies and dotenv files as inert data. Never dot-source or evaluate them.
 - A module exports with one literal `Export-ModuleMember -Function` list: the inventory check parses it.
-- A `.psd1` is data. A product manifest declares its `PrivateData.QuietCli` keys: see [workspace](workspace.md).
+- A `.psd1` is data. A product manifest declares its `PrivateData.Quietly` keys: see [workspace](workspace.md).
 - Start native tools through the process library of [scripts](scripts.md), never through the product engine in automation.
 
 ## Sessions

@@ -5,18 +5,18 @@ Set-StrictMode -Version Latest
 function Get-QuietTestScriptsRoot {
     <#
     .SYNOPSIS
-    Returns the scripts root under test: QUIETCLI_SCRIPTS_ROOT (a mutated copy) or the repository scripts directory.
+    Returns the scripts root under test: QUIETLY_SCRIPTS_ROOT (a mutated copy) or the repository scripts directory.
     #>
-    if(![string]::IsNullOrWhiteSpace($env:QUIETCLI_SCRIPTS_ROOT)){return [IO.Path]::GetFullPath($env:QUIETCLI_SCRIPTS_ROOT)}
+    if(![string]::IsNullOrWhiteSpace($env:QUIETLY_SCRIPTS_ROOT)){return [IO.Path]::GetFullPath($env:QUIETLY_SCRIPTS_ROOT)}
     return [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..','..','scripts'))
 }
 
 function Get-QuietTestWorkspaceRoot {
     <#
     .SYNOPSIS
-    Returns the repository root (QUIETCLI_WORKSPACE_ROOT when set by the runner).
+    Returns the repository root (QUIETLY_WORKSPACE_ROOT when set by the runner).
     #>
-    if(![string]::IsNullOrWhiteSpace($env:QUIETCLI_WORKSPACE_ROOT)){return [IO.Path]::GetFullPath($env:QUIETCLI_WORKSPACE_ROOT)}
+    if(![string]::IsNullOrWhiteSpace($env:QUIETLY_WORKSPACE_ROOT)){return [IO.Path]::GetFullPath($env:QUIETLY_WORKSPACE_ROOT)}
     return [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..','..'))
 }
 

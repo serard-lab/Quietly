@@ -67,7 +67,7 @@ $report = ./scripts/Test-SdkReadiness.ps1
   NuGet version. A compatible but differently-numbered build is reported `NotPublished`; this is a conservative
   false negative, never a false positive.
 - The network calls are plain, read-only `GET`s to the public .NET release-metadata blob and the NuGet
-  flat-container API — not the QuietCli engine, and not subject to its "no automatic network access" rule, which
+  flat-container API — not the Quietly engine, and not subject to its "no automatic network access" rule, which
   governs the engine's own native command execution. `-Offline` exists to skip them entirely when that matters.
 - `-Update` only prints proposed commands (SDK install, or "do not enable `-ReadyToRun` for this target yet").
   It never runs `dotnet publish`, an SDK installer, or any other mutating command — consistent with this
@@ -76,5 +76,5 @@ $report = ./scripts/Test-SdkReadiness.ps1
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

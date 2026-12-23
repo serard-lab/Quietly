@@ -4,7 +4,7 @@
 static ssize_t injected_write(int fd, const void *data, size_t length);
 #define write injected_write
 #define main bridge_main
-#include "../../Quietly/native/quietcli-pty.c"
+#include "../../Quietly/native/quietly-pty.c"
 #undef main
 #undef write
 #undef NDEBUG
@@ -113,7 +113,7 @@ static void test_startup_failure(const char *self) {
     if (!child) {
         int before = 0;
         for (int fd = 3; fd < 1024; fd++) if (fcntl(fd, F_GETFD) >= 0) before++;
-        char *args[] = { "quietcli-pty", "--control", "/nonexistent/quietcli-control", "--", (char *)self, "--fixture", NULL };
+        char *args[] = { "quietly-pty", "--control", "/nonexistent/quietly-control", "--", (char *)self, "--fixture", NULL };
         int result = bridge_main(6, args);
         int after = 0;
         for (int fd = 3; fd < 1024; fd++) if (fcntl(fd, F_GETFD) >= 0) after++;
@@ -148,7 +148,7 @@ static void test_bridge(const char *self, const char *directory) {
     pid_t child = fork(); assert(child >= 0);
     if (!child) {
         close(input[1]); assert(dup2(input[0], STDIN_FILENO) >= 0);
-        char *args[] = { "quietcli-pty", "--control", socket_path, "--", (char *)self, "--fixture", NULL };
+        char *args[] = { "quietly-pty", "--control", socket_path, "--", (char *)self, "--fixture", NULL };
         _exit(bridge_main(6, args));
     }
     close(input[0]);
@@ -232,7 +232,7 @@ static void test_stream(const char *self, const char *directory, int mode) {
         assert(dup2(input[0], 0) >= 0); assert(dup2(output[1], 1) >= 0);
         /* Keep a probe writer until backpressure is observed, then close it before EOF. */
     close(input[0]);
-        char *args[] = { "quietcli-pty", "--control", socket_path, "--", (char *)self,
+        char *args[] = { "quietly-pty", "--control", socket_path, "--", (char *)self,
             "--binary-fixture", pid_path, mode == 1 ? "hold" : "normal", NULL };
         _exit(bridge_main(8, args));
     }
@@ -316,7 +316,7 @@ int main(int argc, char **argv) {
     test_write_all();
     const char *invalid[] = { "", "0", "1001", "-1", "+1", " 2", "2x", "99999999999999999999999999" };
     for (size_t i = 0; i < sizeof(invalid) / sizeof(*invalid); i++) check(parse_dimension(invalid[i]) == -1, "malformed/out-of-range dimension rejected");
-    char directory[] = "/tmp/quietcli-pty-unit-XXXXXX"; assert(mkdtemp(directory)); assert(!chdir(directory));
+    char directory[] = "/tmp/quietly-pty-unit-XXXXXX"; assert(mkdtemp(directory)); assert(!chdir(directory));
     assert(!symlink("/bin/true", "true"));
     check(lookup("", "true", ENOENT) == 0, "empty PATH excludes working directory");
     check(lookup(":/nonexistent::", "true", ENOENT) == 0, "leading/middle/trailing empty PATH entries excluded");

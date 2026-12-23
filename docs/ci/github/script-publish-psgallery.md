@@ -1,6 +1,6 @@
 # publish-psgallery.yml
 
-<!-- workflow-source-sha256: 8D69F97A71B9E15F3CDB902FAF0B6E5A8DFC8D86FA554F4074985C0FE81A8943 -->
+<!-- workflow-source-sha256: F9EB214F84DAA11D6377DB540B34398C845AA4E25211480ECB8483656C37CACC -->
 
 ## Purpose
 
@@ -54,7 +54,7 @@ flowchart TD
 | build | reuses ./.github/workflows/shared-build.yml |  | default success condition |  |
 | checkpoint | runner ubuntu-26.04 | qualification, reuse-qualification | <code>&#36;{{ !cancelled() &#38;&#38; (needs.qualification.result == 'success' &#124;&#124; needs.reuse-qualification.result == 'success') }}</code> |  |
 | package | runner windows-2025 | checkpoint, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha &#38;&#38; needs.build.outputs.artifact != '' }}</code> | [`./scripts/Initialize-PowerShellHost.ps1`](../../scripts/Initialize-PowerShellHost.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/lib/RuntimeTargets.psm1`](../../scripts/lib/RuntimeTargets.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/Invoke-GitHubCi.ps1`](../../scripts/Invoke-GitHubCi.md), [`./scripts/Invoke-QuietGalleryRelease.ps1`](../../scripts/Invoke-QuietGalleryRelease.md), [`./scripts/New-QuietPreviewPackage.ps1`](../../scripts/New-QuietPreviewPackage.md), [`./scripts/New-QuietGalleryPackage.ps1`](../../scripts/New-QuietGalleryPackage.md), [`./scripts/Publish-QuietGallery.ps1`](../../scripts/Publish-QuietGallery.md), [`./scripts/Export-CiFailureDiagnostics.ps1`](../../scripts/Export-CiFailureDiagnostics.md) |
-| publish | runner windows-2025 | checkpoint, package | <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&#38; inputs.preview&#95;build != true &#38;&#38; github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.event&#95;name == 'push' &#38;&#38; startsWith(github.ref, 'refs/tags/Quietly') &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha }}</code> | [`./scripts/Initialize-PowerShellHost.ps1`](../../scripts/Initialize-PowerShellHost.md), [`./scripts/Invoke-QuietGalleryRelease.ps1`](../../scripts/Invoke-QuietGalleryRelease.md), [`./scripts/Publish-QuietGallery.ps1`](../../scripts/Publish-QuietGallery.md), [`./scripts/Get-QuietReleasePlan.ps1`](../../scripts/Get-QuietReleasePlan.md) |
+| publish | runner windows-2025 | checkpoint, package | <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&#38; inputs.preview&#95;build != true &#38;&#38; github.repository == 'serard-lab/Quietly' &#38;&#38; github.event&#95;name == 'push' &#38;&#38; startsWith(github.ref, 'refs/tags/Quietly') &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha }}</code> | [`./scripts/Initialize-PowerShellHost.ps1`](../../scripts/Initialize-PowerShellHost.md), [`./scripts/Invoke-QuietGalleryRelease.ps1`](../../scripts/Invoke-QuietGalleryRelease.md), [`./scripts/Publish-QuietGallery.ps1`](../../scripts/Publish-QuietGallery.md), [`./scripts/Get-QuietReleasePlan.ps1`](../../scripts/Get-QuietReleasePlan.md) |
 | qualification | reuses ./.github/workflows/ci.yml | build | <code>inputs.qualified&#95;sha == ''</code> |  |
 | reuse-qualification | runner ubuntu-26.04 |  | <code>inputs.qualified&#95;sha != '' &#38;&#38; inputs.qualified&#95;sha == github.sha</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Assert-QualificationReceipt.ps1`](../../scripts/Assert-QualificationReceipt.md) |
 
@@ -85,5 +85,5 @@ Local policy tests cover event boundaries and discovered targets; `test/scripts/
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -34,7 +34,7 @@ $candidate = ./scripts/New-ReadyToRunCandidate.ps1
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$WorkspaceRoot = (Split-Path $PSScriptRoot -Parent),
-    [string]$CandidateRoot = ([IO.Path]::Combine(([IO.Path]::GetTempPath()),'quietcli-r2r-candidate')),
+    [string]$CandidateRoot = ([IO.Path]::Combine(([IO.Path]::GetTempPath()),'quietly-r2r-candidate')),
     [ValidateSet('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string]$RuntimeIdentifier = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,
     [ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
     [switch]$SharedBuild
@@ -108,7 +108,7 @@ foreach ($file in 'global.json','Directory.Packages.props','Directory.Build.prop
 }
 Copy-Item -LiteralPath $sourceModule -Destination $candidateModule -Recurse
 
-$project = "$relativeModule/engine/QuietCli.Engine.csproj"
+$project = "$relativeModule/engine/Quietly.Engine.csproj"
 $inputs = @(Get-QuietBinaryInputs $CandidateRoot $project)
 foreach ($framework in $distributions.Keys) {
     $distribution = "$relativeModule/$($distributions[$framework])"

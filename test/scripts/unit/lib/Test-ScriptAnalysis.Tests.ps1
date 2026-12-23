@@ -11,7 +11,7 @@ BeforeAll {
         $root = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'test', 'scripts', 'ScriptAnalyzerSettings.psd1')) -Text $settingsSource
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'test', 'scripts', 'ScriptAnalyzer.baseline.json')) -Text "{`"SchemaVersion`":1,`"Analyzer`":`"PSScriptAnalyzer $analyzerVersion`",`"Entries`":[]}`n"
-        $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'test', 'scripts', 'analyzer', 'QuietCliRules.psm1')) -Text "# rules`n"
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'test', 'scripts', 'analyzer', 'QuietlyRules.psm1')) -Text "# rules`n"
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'scripts', 'Get-Thing.ps1')) -Text "Write-Output 1`n"
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'test', 'scripts', 'unit', 'Thing.Tests.ps1')) -Text "Describe 'x' {}`n"
         $root
@@ -49,7 +49,7 @@ Describe 'Invoke-QuietScriptTestScriptAnalysis' {
     }
 
     It 'requires the custom rules module' {
-        Remove-Item -LiteralPath ([IO.Path]::Combine($root, 'test', 'scripts', 'analyzer', 'QuietCliRules.psm1'))
+        Remove-Item -LiteralPath ([IO.Path]::Combine($root, 'test', 'scripts', 'analyzer', 'QuietlyRules.psm1'))
         { Invoke-QuietScriptTestScriptAnalysis -WorkspaceRoot $root -ToolRoot $root -CacheDirectory $cache } | Should -Throw -ExpectedMessage 'ScriptAnalysisRulesMissing'
     }
 
@@ -61,11 +61,11 @@ Describe 'Invoke-QuietScriptTestScriptAnalysis' {
         $first.Cached | Should -Be 0
         $first.Findings | Should -Be 0
         $first.Pruned | Should -BeFalse
-        @($analyzed | ForEach-Object { "$($_.RelativePath)=$($_.Test)" }) | Should -Be @('scripts/Get-Thing.ps1=False', 'test/scripts/analyzer/QuietCliRules.psm1=False', 'test/scripts/unit/Thing.Tests.ps1=True')
+        @($analyzed | ForEach-Object { "$($_.RelativePath)=$($_.Test)" }) | Should -Be @('scripts/Get-Thing.ps1=False', 'test/scripts/analyzer/QuietlyRules.psm1=False', 'test/scripts/unit/Thing.Tests.ps1=True')
         Should -Invoke Invoke-QuietScriptAnalysisProcess -ModuleName 'Test-ScriptAnalysis' -Times 1 -Exactly -ParameterFilter {
             $AnalyzerModulePath -ceq 'C:/tools/PSScriptAnalyzer.psd1' -and $Version -ceq $script:analyzerVersion -and
             $Settings.ExcludeRules -notcontains 'PSReviewUnusedParameter' -and $TestSettings.ExcludeRules -contains 'PSReviewUnusedParameter' -and
-            $RulesPath -like '*QuietCliRules.psm1' -and $CacheDirectory -ceq ([IO.Path]::GetFullPath($script:cache))
+            $RulesPath -like '*QuietlyRules.psm1' -and $CacheDirectory -ceq ([IO.Path]::GetFullPath($script:cache))
         }
 
         $second = Invoke-QuietScriptTestScriptAnalysis -WorkspaceRoot $root -ToolRoot $root -CacheDirectory $cache -Offline
@@ -160,7 +160,7 @@ function Invoke-ScriptAnalyzer {
     BeforeEach {
         $script:root = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
         $script:cache = [IO.Path]::Combine($root, 'cache')
-        $script:common = @{ AnalyzerModulePath = $manifest; Settings = @{ Severity = @('Warning'); ExcludeRules = @('RuleA') }; TestSettings = @{ Severity = @('Warning'); ExcludeRules = @('RuleA', 'RuleB') }; RulesPath = [IO.Path]::Combine($root, 'QuietCliRules.psm1'); CacheDirectory = $cache }
+        $script:common = @{ AnalyzerModulePath = $manifest; Settings = @{ Severity = @('Warning'); ExcludeRules = @('RuleA') }; TestSettings = @{ Severity = @('Warning'); ExcludeRules = @('RuleA', 'RuleB') }; RulesPath = [IO.Path]::Combine($root, 'QuietlyRules.psm1'); CacheDirectory = $cache }
     }
 
     It 'analyzes each file in a child process with its own settings and removes the run directory' {
@@ -171,8 +171,8 @@ function Invoke-ScriptAnalyzer {
         $plain.Findings[0].Rule | Should -BeExactly 'FakeRule'
         $plain.Findings[0].Function | Should -BeExactly 'Get-Inner'
         $plain.Findings[0].Line | Should -Be 2
-        $plain.Findings[0].Message | Should -BeExactly 'excluded=RuleA;rules=QuietCliRules.psm1;defaults=True'
-        (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB;rules=QuietCliRules.psm1;defaults=True'
+        $plain.Findings[0].Message | Should -BeExactly 'excluded=RuleA;rules=QuietlyRules.psm1;defaults=True'
+        (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB;rules=QuietlyRules.psm1;defaults=True'
         @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($cache, 'runs'))).Count | Should -Be 0
     }
 
@@ -205,8 +205,8 @@ function Invoke-ScriptAnalyzer {
             $plain.RelativePath | Should -BeExactly 'scripts/Get-Thing.ps1'
             @($plain.Findings).Count | Should -Be 1
             $plain.Findings[0].Function | Should -BeExactly 'Get-Inner'
-            $plain.Findings[0].Message | Should -BeExactly 'excluded=RuleA;rules=QuietCliRules.psm1;defaults=True'
-            (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB;rules=QuietCliRules.psm1;defaults=True'
+            $plain.Findings[0].Message | Should -BeExactly 'excluded=RuleA;rules=QuietlyRules.psm1;defaults=True'
+            (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB;rules=QuietlyRules.psm1;defaults=True'
             @($analyzedLines) | Should -BeExactly @('Analyzed: scripts/Get-Thing.ps1 findings=1', 'Analyzed: test/scripts/unit/Thing.Tests.ps1 findings=1')
         }
 

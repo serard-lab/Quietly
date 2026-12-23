@@ -1448,7 +1448,7 @@
     "Name": "archive",
     "OutputSchema": "git.archive.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.archive.v1",
+      "$id": "urn:quietly:git.archive.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -1637,7 +1637,7 @@
     "Name": "bundle",
     "OutputSchema": "git.bundle.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.bundle.v1",
+      "$id": "urn:quietly:git.bundle.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -1852,7 +1852,7 @@
     "Name": "pack-objects",
     "OutputSchema": "git.pack-objects.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.pack-objects.v1",
+      "$id": "urn:quietly:git.pack-objects.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -2035,7 +2035,7 @@
     "Name": "index-pack",
     "OutputSchema": "git.index-pack.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.index-pack.v1",
+      "$id": "urn:quietly:git.index-pack.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -2226,7 +2226,7 @@
     "Name": "unpack-objects",
     "OutputSchema": "git.unpack-objects.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.unpack-objects.v1",
+      "$id": "urn:quietly:git.unpack-objects.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -2397,7 +2397,7 @@
     "Name": "show-index",
     "OutputSchema": "git.show-index.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.show-index.v1",
+      "$id": "urn:quietly:git.show-index.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -2583,7 +2583,7 @@
     "Name": "verify-pack",
     "OutputSchema": "git.verify-pack.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.verify-pack.v1",
+      "$id": "urn:quietly:git.verify-pack.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -2771,7 +2771,7 @@
     "Name": "fsck",
     "OutputSchema": "git.fsck.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.fsck.v1",
+      "$id": "urn:quietly:git.fsck.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -2960,7 +2960,7 @@
     ],
     "OutputSchema": "git.fast-export.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.fast-export.v1",
+      "$id": "urn:quietly:git.fast-export.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -3164,7 +3164,7 @@
     ],
     "OutputSchema": "git.fast-import.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.fast-import.v1",
+      "$id": "urn:quietly:git.fast-import.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -3385,7 +3385,7 @@
     "Handler": "Objects",
     "OutputSchema": "git.pack-redundant.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.pack-redundant.v1",
+      "$id": "urn:quietly:git.pack-redundant.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -3557,7 +3557,7 @@
     "Handler": "Objects",
     "OutputSchema": "git.update-server-info.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.update-server-info.v1",
+      "$id": "urn:quietly:git.update-server-info.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -3742,7 +3742,7 @@
     "Handler": "Objects",
     "OutputSchema": "git.fsck-objects.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.fsck-objects.v1",
+      "$id": "urn:quietly:git.fsck-objects.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -3934,7 +3934,7 @@
     "Handler": "Objects",
     "OutputSchema": "git.backfill.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.backfill.v1",
+      "$id": "urn:quietly:git.backfill.v1",
       "required": [
         "Command",
         "OutputSchema",
@@ -4140,7 +4140,7 @@
     "Handler": "Objects",
     "OutputSchema": "git.commit-graph.v1",
     "ResultSchema": {
-      "$id": "urn:quietcli:git.commit-graph.v1",
+      "$id": "urn:quietly:git.commit-graph.v1",
       "required": [
         "Command",
         "OutputSchema",

@@ -36,7 +36,7 @@ if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Resolve registry image identities an
 $images=@(foreach($target in $targets.include){
     $rid=$target.rid
     $plan=& ([IO.Path]::Combine($PSScriptRoot,'New-CiSuiteImage.ps1')) -WorkspaceRoot $WorkspaceRoot -RuntimeIdentifier $rid -Suite $Suite -PlanOnly
-    $identity=Get-QuietCiRegistryDigest $plan $env:QUIETCLI_REGISTRY_TOKEN $env:GITHUB_ACTOR -IncludeConfiguration
+    $identity=Get-QuietCiRegistryDigest $plan $env:QUIETLY_REGISTRY_TOKEN $env:GITHUB_ACTOR -IncludeConfiguration
     [pscustomobject]@{Rid=$rid;Platform=$plan.Platform;Runner=$target.runner;Reference=$(if($identity){$identity.Reference}else{$null})}
 })
 $matrix=Get-GitHubCiExecutionMatrix $images

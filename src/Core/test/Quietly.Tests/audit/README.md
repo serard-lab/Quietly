@@ -1,6 +1,6 @@
 # Security and software audit regressions
 
-From the QuietCli2 workspace, to check the fixes with synthetic data and a visible monitor:
+From the Quietly workspace, to check the fixes with synthetic data and a visible monitor:
 
 ```powershell
 ./src/Core/test/Quietly.Tests/audit/Invoke-Audit.ps1

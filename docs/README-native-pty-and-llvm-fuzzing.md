@@ -1,10 +1,10 @@
-# QuietCli native PTY bridge and LLVM fuzzing findings
+# Quietly native PTY bridge and LLVM fuzzing findings
 
-This document describes QuietCli's Linux PTY bridge, the tests protecting it, and the LLVM tooling failures investigated during native qualification. Source and retained local evidence were inspected on November 6, 2026. Historical campaign results below describe the November 5 runs; no new campaign was executed for this documentation change.
+This document describes Quietly's Linux PTY bridge, the tests protecting it, and the LLVM tooling failures investigated during native qualification. Source and retained local evidence were inspected on November 6, 2026. Historical campaign results below describe the November 5 runs; no new campaign was executed for this documentation change.
 
 ## Bridge responsibility
 
-[`quietcli-pty.c`](../src/Core/src/Quietly/native/quietcli-pty.c) provides a generic Unix pseudo-terminal transport. It does not parse executable-specific output or implement business handlers. Windows uses a separate ConPTY implementation.
+[`quietly-pty.c`](../src/Core/src/Quietly/native/quietly-pty.c) provides a generic Unix pseudo-terminal transport. It does not parse executable-specific output or implement business handlers. Windows uses a separate ConPTY implementation.
 
 The bridge accepts a Unix-domain control socket path, initial terminal columns and rows, and an executable argument vector after `--`. Dimensions must contain decimal digits and represent a value from 1 through 1000. Defaults are 120 columns and 40 rows. Invalid startup arguments return 125.
 
@@ -51,7 +51,7 @@ The campaign requires an actual executed-input count from libFuzzer's final stat
 
 The PTY qualification investigation exposed a failure in the fuzzing runtime itself. On Alpine 3.24 / musl x86_64 with Clang 22.1.3, an empty fuzz target can complete its requested runs and then fail LeakSanitizer's exit-time check. The observed report contains **56 bytes in two allocations: 8 direct and 48 indirect**, with allocation stacks leading to `StartRssThread`.
 
-The diagnostic control uses a target whose `LLVMFuzzerTestOneInput` immediately returns zero. With `-rss_limit_mb=512`, it reports the leak; with `-rss_limit_mb=0`, the same target exits cleanly while leak detection remains enabled. The failure was also reproduced with unmodified libFuzzer rebuilt from the LLVM checkout and linked with distribution sanitizer runtimes. This isolates the issue from QuietCli's parser and PTY process management.
+The diagnostic control uses a target whose `LLVMFuzzerTestOneInput` immediately returns zero. With `-rss_limit_mb=512`, it reports the leak; with `-rss_limit_mb=0`, the same target exits cleanly while leak detection remains enabled. The failure was also reproduced with unmodified libFuzzer rebuilt from the LLVM checkout and linked with distribution sanitizer runtimes. This isolates the issue from Quietly's parser and PTY process management.
 
 The original non-Fuchsia implementation detaches an RSS-monitor thread with an endless loop. Normal completion leaves it alive during process teardown, before its C++ thread-support allocations have been released for LeakSanitizer's exit-time check.
 
@@ -71,7 +71,7 @@ The local patch review records the following validation:
 
 These results cover the recorded local musl x86_64 environment, not the complete LLVM suite or every LLVM platform. Historical patch validation and the current PR head are separate evidence identities; the old results do not automatically qualify later PR edits.
 
-### QuietCli qualification workaround
+### Quietly qualification workaround
 
 Until the selected runtime contains the correction, the musl fuzz runner sets `-rss_limit_mb=0` and requires an observable cgroup memory limit of at most **1 GiB**. It retains `-malloc_limit_mb=512`, AddressSanitizer, UndefinedBehaviorSanitizer and `-detect_leaks=1`. Missing external memory bounds fail qualification. This replaces the defective internal monitor with a container bound; it does not establish that the upstream bug has been fixed.
 
@@ -118,7 +118,7 @@ Repository-relative links above identify the maintained source and test drivers.
 - `LLVM/libfuzzer-lab/artifacts/20261105-080442-8d8a84/worker.stdout.log`: inspected unit-test output reporting 58 passed tests.
 - `LLVM/libfuzzer-lab/artifacts/20261105-075826-54a006/runtime/build.json`: runtime-export provenance referenced by the audit.
 
-The QuietCli startup diagnostic source is [`audit/Probe-FuzzStartup.ps1`](../src/Core/test/Quietly.Tests/native-tests/audit/Probe-FuzzStartup.ps1). Its inspected results are under `artifacts/pty-fuzz-startup/65e47b5b620545a0a1a2e221a1dc0c5a/run/groups.json`, relative to the QuietCli root. The three historical container-report paths referenced by the November 5 audit were not present at their original locations during this documentation review; the campaign totals above are attributed to that audit rather than presented as revalidated raw reports.
+The Quietly startup diagnostic source is [`audit/Probe-FuzzStartup.ps1`](../src/Core/test/Quietly.Tests/native-tests/audit/Probe-FuzzStartup.ps1). Its inspected results are under `artifacts/pty-fuzz-startup/65e47b5b620545a0a1a2e221a1dc0c5a/run/groups.json`, relative to the Quietly root. The three historical container-report paths referenced by the November 5 audit were not present at their original locations during this documentation review; the campaign totals above are attributed to that audit rather than presented as revalidated raw reports.
 
 For a new campaign, use the maintained monitored launchers and an existing qualified Linux image. `scripts/Invoke-ContainerCi.ps1` with `-Suite Mutation`, an explicit platform and the expected runtime identifier selects native qualification. The laboratory's `Packaged-Reproducer` isolates the distribution-runtime RSS issue; patched-source `Upstream-Reproducer` and `Focused-Check` require the additional shutdown regression. Do not request those patched-source checks from unpatched main. The lab's full `Check` action is broader than the targeted tests described here.
 
@@ -127,5 +127,5 @@ Follow the repository's visible-monitor and report-location rules for new runs. 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

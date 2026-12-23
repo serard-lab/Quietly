@@ -1,6 +1,6 @@
 /* Coverage-guided target: pure parsers only, without process creation or command execution. */
 #define main bridge_main
-#include "../../Quietly/native/quietcli-pty.c"
+#include "../../Quietly/native/quietly-pty.c"
 #undef main
 #include "pty-oracles.h"
 

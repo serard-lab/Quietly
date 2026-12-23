@@ -24,4 +24,5 @@ global.json.bak-*
 docs/roadmaps/
 shards
 /.claude_tmp/
+/.tmp/
 /.wsl/local/

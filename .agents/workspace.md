@@ -9,7 +9,7 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 
 ## One repository
 
-- One public repository: `FrenchExDev2/Quietly`. Keep discovered module directories as projects.
+- One public repository: `serard-lab/Quietly`. Keep discovered module directories as projects.
 - Never create a child repository or an independent module history.
 - The migration preserved the four former local Git directories under the ignored `artifacts/monorepo-migration`. Never delete that archive or restore nested Git metadata during routine builds.
 
@@ -56,11 +56,11 @@ pwsh -NoProfile -File scripts/Sync-CompanionWorkflows.ps1     # verify or regene
 ## Build (RAC-BUILD-001)
 
 - Local and GitHub CI use `Build-Workspace.ps1`: compile `Quietly.slnx` once, then prepare portable distributions with `dotnet publish --no-build`.
-- `Get-QuietWorkspaceBuildProjects` derives project, framework and output values from inert `PrivateData.QuietCli.BuildProjects` declarations. Build and binary identity consume the same function.
+- `Get-QuietWorkspaceBuildProjects` derives project, framework and output values from inert `PrivateData.Quietly.BuildProjects` declarations. Build and binary identity consume the same function.
 - A new consumer declares its compiled outputs and joins the solution, without editing a launcher list. A pure PowerShell consumer needs no compiled declaration.
 
 ```powershell
-PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/QuietCli.Engine.csproj'; Outputs = @{ 'net11.0' = 'lib/engine' } }) } }
+PrivateData = @{ Quietly = @{ BuildProjects = @(@{ Project = 'engine/Quietly.Engine.csproj'; Outputs = @{ 'net11.0' = 'lib/engine' } }) } }
 ```
 
 - Preserve targeted engine RID and ReadyToRun publications, integrity receipts, the warning-as-error policy, container inputs, fail-fast behaviour and a no-effect `-WhatIf`.

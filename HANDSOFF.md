@@ -101,16 +101,16 @@ Patterns that worked:
   `| Select-String '✗|\] Success|\] Failed|Summary|Failure details'`.
 - `Invoke-LinuxMutation.ps1 -Target A,B [-RestoreYaml] [-Reset] [-WhatIf]`: runs
   `scripts/Invoke-ScriptsMutation.ps1 -Headless -Offline -Target ... -Workers 4` in the kept Podman container
-  `quietcli-mutation-dev`, from a Git snapshot of the working tree (uncommitted edits included). It copies
+  `quietly-mutation-dev`, from a Git snapshot of the working tree (uncommitted edits included). It copies
   `report.md` and `result.json` to `.claude_tmp/linux-mutation/<UTC stamp>/`. One run at a time; a run of nine
   modules can exceed its default deadline of 3 000 seconds (`-TimeoutSeconds`), so start it in the background. The table at the top of `report.md` gives the real
   per-module counts; its "## Survivors" list also includes declared equivalents.
 - Batches 01 and 02 of the hosted run:
-  `gh run download 50339902607 -R serard-lab/Quietly -n serard-lab-quietcli-script-mutation-f2b8314ae28c701211eb9c68fdfbf9a107edee8a-batch-0N-attempt1 -D .claude_tmp/pr7-mutation/batch-0N`
+  `gh run download 50339902607 -R serard-lab/Quietly -n serard-lab-quietly-script-mutation-f2b8314ae28c701211eb9c68fdfbf9a107edee8a-batch-0N-attempt1 -D .claude_tmp/pr7-mutation/batch-0N`
 
 ## The last Linux run timed out: it proves nothing
 
-Started 2026-12-18 20:43 UTC in `quietcli-mutation-dev`, on
+Started 2026-12-18 20:43 UTC in `quietly-mutation-dev`, on
 `EditorExtensions,ReleaseFlow,BinaryHeaders,Resources,RuntimeTargets,Sync-DocsCredits,GitHubActionReleases,Invoke-ContainerRuntimeDiagnosis,TestCaseScheduling`.
 It ended after 3 634 seconds with state `Timeout`, 0 mutants judged and no report
 (`.claude_tmp/linux-mutation/20261218-204356/result.json`). The helper's default deadline is 3 000 seconds, which
@@ -251,7 +251,7 @@ Then `pwsh -NoProfile -File .claude_tmp/Test-Units.ps1 -Name DotNetLocks`.
      `-ContentLength` in `docs/scripts/Invoke-ScriptsMutation.md`, `test/scripts/README.md` and
      `.agents/script-tests.md` (read `.agents/agent-instructions.md` before editing `.agents/**`).
 5. When a checkpoint is ready, ask the user before pushing. The hosted gate is the only proof that counts.
-6. At the very end, remove the container `quietcli-mutation-dev` and the scratch files listed above.
+6. At the very end, remove the container `quietly-mutation-dev` and the scratch files listed above.
 
 ## Side findings, reported and not changed
 

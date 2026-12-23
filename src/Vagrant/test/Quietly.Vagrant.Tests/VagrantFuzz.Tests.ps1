@@ -11,13 +11,13 @@ function Get-QuietVagrantFuzzCases {
     .PARAMETER RootDirectory
     Disposable working directory for the nested `quiet` calls.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace root; used to dot-source the Vagrant module's own (deliberately unexported) business
+    Quietly workspace root; used to dot-source the Vagrant module's own (deliberately unexported) business
     functions, same reasoning as VagrantLine.Tests.ps1's Get-QuietVagrantLineCases.
     #>
     param([string]$RootDirectory, [string]$WorkspaceRoot)
     . ([IO.Path]::Combine($WorkspaceRoot,'src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1'))
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $cases = [ordered]@{}
 
     $cases['bounded fuzz: random multi-machine --machine-readable transcripts survive arbitrary chunk fragmentation'] = {

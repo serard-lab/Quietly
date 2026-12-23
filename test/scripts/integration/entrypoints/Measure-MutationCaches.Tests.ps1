@@ -9,13 +9,13 @@ BeforeAll {
     }
     $pages=@(
         [ordered]@{total_count=5;actions_caches=@(
-            (& $cache 'serard-lab-quietcli-script-mutation-Linux-CiImpact-300-1' 500 '2026-12-12T17:10:40.766547Z')
-            (& $cache 'serard-lab-quietcli-script-mutation-Linux-CiImpact-200-1' 500 '2026-12-11T17:10:40Z')
-            (& $cache 'serard-lab-quietcli-nuget-Linux-X64-abc' 469000000 '2026-12-01T10:00:00Z' 'refs/heads/develop')
+            (& $cache 'serard-lab-quietly-script-mutation-Linux-CiImpact-300-1' 500 '2026-12-12T17:10:40.766547Z')
+            (& $cache 'serard-lab-quietly-script-mutation-Linux-CiImpact-200-1' 500 '2026-12-11T17:10:40Z')
+            (& $cache 'serard-lab-quietly-nuget-Linux-X64-abc' 469000000 '2026-12-01T10:00:00Z' 'refs/heads/develop')
         )}
         [ordered]@{total_count=5;actions_caches=@(
-            (& $cache 'serard-lab-quietcli-script-mutation-Linux-CiImpact-100-1' 400 '2026-12-10T17:10:40Z')
-            (& $cache 'Linux-quietcli-script-mutation-ScriptMutation-100-1' 900 '2026-12-10T17:11:40Z')
+            (& $cache 'serard-lab-quietly-script-mutation-Linux-CiImpact-100-1' 400 '2026-12-10T17:10:40Z')
+            (& $cache 'Linux-quietly-script-mutation-ScriptMutation-100-1' 900 '2026-12-10T17:11:40Z')
         )}
     )
     $directory=[IO.Path]::Combine($TestDrive,'listing')
@@ -58,7 +58,7 @@ Describe 'Measure-MutationCaches entry point' {
         @{Label='a missing listing';Name='absent.json';Text=$null;Code='MutationCacheListingMissing'}
         @{Label='a listing that is not JSON';Name='broken.json';Text='{"actions_caches":[';Code='MutationCacheListingInvalid: json'}
         @{Label='a page without caches';Name='page.json';Text='{"total_count":0}';Code='MutationCacheListingInvalid: page'}
-        @{Label='a mutation cache without size';Name='entry.json';Text='{"actions_caches":[{"key":"serard-lab-quietcli-script-mutation-Linux-A-1-1","ref":"r","created_at":"2026-12-01T10:00:00Z"}]}';Code='MutationCacheListingInvalid: entry'}
+        @{Label='a mutation cache without size';Name='entry.json';Text='{"actions_caches":[{"key":"serard-lab-quietly-script-mutation-Linux-A-1-1","ref":"r","created_at":"2026-12-01T10:00:00Z"}]}';Code='MutationCacheListingInvalid: entry'}
     ) {
         $path=[IO.Path]::Combine($TestDrive,$Name)
         if($null -ne $Text){$null=New-QuietTestFile $path $Text}

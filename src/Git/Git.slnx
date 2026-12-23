@@ -7,7 +7,7 @@
     <File Path="src/Quietly.Git/README.md" />
     <File Path="src/Quietly.Git/THIRD_PARTY_NOTICES.md" />
     <File Path="src/Quietly.Git/ci/Get-CiImageArguments.ps1" />
-    <Project Path="src/Quietly.Git/engine/QuietCli.Git.Parser.csproj" />
+    <Project Path="src/Quietly.Git/engine/Quietly.Git.Parser.csproj" />
     <File Path="src/Quietly.Git/scripts/Install-Workstation.ps1" />
     <File Path="src/Quietly.Git/src/Attribution.ps1" />
     <File Path="src/Quietly.Git/src/Commands.ps1" />
@@ -43,6 +43,6 @@
     <File Path="test/Quietly.Git.Tests/Revisions.Tests.ps1" />
     <File Path="test/Quietly.Git.Tests/Semantic.Tests.ps1" />
     <File Path="test/Quietly.Git.Tests/Status.Tests.ps1" />
-    <Project Path="test/Quietly.Git.Tests/parser-tests/QuietCli.Git.Parser.Tests.csproj" />
+    <Project Path="test/Quietly.Git.Tests/parser-tests/Quietly.Git.Parser.Tests.csproj" />
   </Folder>
 </Solution>

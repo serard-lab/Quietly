@@ -1,6 +1,6 @@
 # shared-build.yml
 
-<!-- workflow-source-sha256: 5E70F48F9092F6281776999B694138D5C6626B2B4464F3CB0239482582B488FB -->
+<!-- workflow-source-sha256: FCE5E538EBFF8E28D4A0450EE9A58674BAF9BB7002E4156FFAFE1247C12431A7 -->
 
 ## Purpose
 
@@ -23,9 +23,9 @@ The `artifact` output is the ID of the uploaded artifact.
 
 ## Scripts and effects
 
-The cache key (`serard-lab-quietcli-shared-build-v1`) names the runner OS and architecture, one `hashFiles` of the build inputs and the two variants. No step runs before the lookup: the same inputs give the same key on any commit, and the solution is then restored instead of compiled. `hashFiles` reads the compile inputs that the build manifests verify (`src/**/*.cs`, `src/**/*.csproj`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `protocol.json` and the four build scripts), then what the archive adds: the RID catalogue (`runtime-targets.json`, `RuntimeTargets.psm1`), the archive format (`Sync-CiBuildArtifact.ps1`) and this workflow. `CompanionsCi.Tests.ps1` compares these patterns with the closure computed by `Get-QuietBinaryInputs`, so a new kind of compile input cannot stay outside the key.
+The cache key (`serard-lab-quietly-shared-build-v1`) names the runner OS and architecture, one `hashFiles` of the build inputs and the two variants. No step runs before the lookup: the same inputs give the same key on any commit, and the solution is then restored instead of compiled. `hashFiles` reads the compile inputs that the build manifests verify (`src/**/*.cs`, `src/**/*.csproj`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `protocol.json` and the four build scripts), then what the archive adds: the RID catalogue (`runtime-targets.json`, `RuntimeTargets.psm1`), the archive format (`Sync-CiBuildArtifact.ps1`) and this workflow. `CompanionsCi.Tests.ps1` compares these patterns with the closure computed by `Get-QuietBinaryInputs`, so a new kind of compile input cannot stay outside the key.
 
-On a miss, the job restores packages, runs `Build-Workspace.ps1` with the selected variants and exports the libraries with [Sync-CiBuildArtifact](../../scripts/Sync-CiBuildArtifact.md). On a hit, `Sync-CiBuildArtifact.ps1 -Mode Rebind` rebinds the verified archive to the current commit, keeping the baseline variant checked. Either path then verifies the archive's revision and checksum and uploads it for the run (`serard-lab-quietcli-shared-build-<sha>-attempt<n>`, seven days). Only a miss saves the cache, in the scope of the run: a pull request saves into its own scope, a push to develop into the scope of develop, which every pull request to develop can also read.
+On a miss, the job restores packages, runs `Build-Workspace.ps1` with the selected variants and exports the libraries with [Sync-CiBuildArtifact](../../scripts/Sync-CiBuildArtifact.md). On a hit, `Sync-CiBuildArtifact.ps1 -Mode Rebind` rebinds the verified archive to the current commit, keeping the baseline variant checked. Either path then verifies the archive's revision and checksum and uploads it for the run (`serard-lab-quietly-shared-build-<sha>-attempt<n>`, seven days). Only a miss saves the cache, in the scope of the run: a pull request saves into its own scope, a push to develop into the scope of develop, which every pull request to develop can also read.
 
 ## Validation and limits
 
@@ -55,5 +55,5 @@ flowchart TD
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -7,7 +7,7 @@ Validates a module-specific publication tag and optionally writes bounded GitHub
 .PARAMETER Tag
 Exact pushed tag, such as Quietly/v0.2.0-preview; must match its script module and manifest.
 .PARAMETER WorkspaceRoot
-Selected QuietCli2 source checkout.
+Selected Quietly source checkout.
 .PARAMETER OutputPath
 Optional GitHub output file receiving the validated module and version.
 .PARAMETER ReadBatch

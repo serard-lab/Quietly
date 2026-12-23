@@ -17,12 +17,13 @@ under `test/scripts` cover these libraries.
 ```
 
 SourceWorkspace explicitly selects the source workspace. DestinationRoot defaults to
-this QuietCli checkout. The fixed inventory contains seven authored source/guide files.
+this Quietly checkout. The fixed inventory contains seven authored source/guide files.
 
 ## Dependencies and effects
 
 Uses PowerShell/.NET file APIs only. All source files are validated first. Approval
-creates missing parent directories and copies UTF-8/LF text with initial path adaptation.
+creates missing parent directories and copies UTF-8/LF text. Only the entry points are adapted:
+their module imports move to `lib/`. Libraries and guides are copied unchanged.
 Existing destination files are always preserved, including repository-specific integration.
 
 ## Findings
@@ -31,7 +32,7 @@ Existing destination files are always preserved, including repository-specific i
 - This is an initial importer, not an update synchronizer: maintained copies are never
   overwritten. CI process/environment integration and mirrored critical reviews are maintained here.
 - `test/scripts/integration/entrypoints/Import-DotNetTooling.Tests.ps1` exercises preview, inventory
-  placement, path adaptation and existing-file preservation on a synthetic source tree; no external
+  placement, entry-point adaptation and existing-file preservation on a synthetic source tree; no external
   monorepo is needed to run it.
 
 ## Verdict
@@ -76,5 +77,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

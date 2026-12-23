@@ -63,14 +63,14 @@ public static class EngineLifecycle
             if (!known) throw new InvalidOperationException("RuntimeNotDistributed: " + rid);
         }
         string directory = Path.Combine(root, "lib", "engine", rid);
-        string assembly = Path.Combine(directory, "QuietCli.Engine.dll");
+        string assembly = Path.Combine(directory, "Quietly.Engine.dll");
         if (!File.Exists(assembly)) throw new InvalidOperationException("EngineNotBuilt: run scripts/Build-Workspace.ps1.");
         string buildPath = Path.Combine(directory, "build-manifest.json");
         if (!File.Exists(buildPath)) throw new InvalidOperationException("EngineBuildIdentityMissing");
         VerifyBuild(directory, buildPath, rid);
         string? dotnet = FindOnPath("dotnet");
         // Stryker disable once all : Windows starts the apphost; the dotnet arm runs only on Unix, which this host cannot run
-        string executable = OperatingSystem.IsWindows() ? Path.Combine(directory, "QuietCli.Engine.exe") : dotnet ?? throw new InvalidOperationException("dotnet was not found on PATH.");
+        string executable = OperatingSystem.IsWindows() ? Path.Combine(directory, "Quietly.Engine.exe") : dotnet ?? throw new InvalidOperationException("dotnet was not found on PATH.");
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (OperatingSystem.IsWindows())
         {
@@ -97,8 +97,8 @@ public static class EngineLifecycle
         foreach (JsonElement file in manifest.GetProperty("Binaries").EnumerateArray())
         {
             string name = file.GetProperty("Path").GetString()!;
-            if (name == "QuietCli.Engine.dll") dll++;
-            if (name == "QuietCli.Engine.exe") exe++;
+            if (name == "Quietly.Engine.dll") dll++;
+            if (name == "Quietly.Engine.exe") exe++;
         }
         if (dll != 1) throw new InvalidOperationException("EngineBuildIdentityInvalid");
         if (OperatingSystem.IsWindows() && exe != 1) throw new InvalidOperationException("EngineApphostIdentityInvalid");

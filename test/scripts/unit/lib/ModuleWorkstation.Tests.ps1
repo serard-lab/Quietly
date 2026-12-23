@@ -35,7 +35,7 @@ Describe 'Get-ModuleWorkstationCacheRoot' {
         $saved = $env:LOCALAPPDATA
         try {
             $env:LOCALAPPDATA = [IO.Path]::Combine($TestDrive, 'local')
-            $expected = if ($IsWindows) { [IO.Path]::Combine($env:LOCALAPPDATA, 'QuietCli2/modules') } else { [IO.Path]::Combine($HOME, '.local/share/QuietCli2/modules') }
+            $expected = if ($IsWindows) { [IO.Path]::Combine($env:LOCALAPPDATA, 'Quietly/modules') } else { [IO.Path]::Combine($HOME, '.local/share/Quietly/modules') }
             Get-ModuleWorkstationCacheRoot | Should -BeExactly $expected
             if ($IsWindows) { Test-Path -LiteralPath $env:LOCALAPPDATA | Should -BeFalse }
         } finally { $env:LOCALAPPDATA = $saved }
@@ -47,7 +47,7 @@ Describe 'Get-ModuleWorkstationCacheRoot on each platform' {
         $saved = $env:LOCALAPPDATA
         try {
             $env:LOCALAPPDATA = [IO.Path]::Combine($TestDrive, 'local')
-            $expected = if ($Platform -ceq 'Windows') { [IO.Path]::Combine($env:LOCALAPPDATA, 'QuietCli2/modules') } else { [IO.Path]::Combine($HOME, '.local/share/QuietCli2/modules') }
+            $expected = if ($Platform -ceq 'Windows') { [IO.Path]::Combine($env:LOCALAPPDATA, 'Quietly/modules') } else { [IO.Path]::Combine($HOME, '.local/share/Quietly/modules') }
             Invoke-QuietTestAsPlatform -Module $script:moduleWorkstation -Platform $Platform -ScriptBlock { Get-ModuleWorkstationCacheRoot } | Should -BeExactly $expected
         } finally { $env:LOCALAPPDATA = $saved }
     }

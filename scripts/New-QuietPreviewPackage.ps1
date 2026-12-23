@@ -3,7 +3,7 @@
 .SYNOPSIS
 Prepares and validates uniquely versioned Core-only preview packages without publishing or editing source manifests.
 .PARAMETER WorkspaceRoot
-Built QuietCli2 checkout.
+Built Quietly checkout.
 .PARAMETER OutputDirectory
 New destination for the nupkg files, publication plan and preview provenance.
 .PARAMETER BuildNumber

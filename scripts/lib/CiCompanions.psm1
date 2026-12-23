@@ -82,7 +82,7 @@ function Read-QuietCiCompanions {
             if($mutation['environment'] -is [Collections.IDictionary] -and $mutation['environment'].Count){
                 foreach($key in $mutation['environment'].Keys){
                     # PSMutant-Equivalent: -cne -> -ne: The required value is the digit 1, which has no case variant.
-                    if($key -cnotmatch '\AQUIETCLI_[A-Z0-9_]+_MUTATION\z' -or [string]$mutation['environment'][$key] -cne '1'){
+                    if($key -cnotmatch '\AQUIETLY_[A-Z0-9_]+_MUTATION\z' -or [string]$mutation['environment'][$key] -cne '1'){
                         throw 'CiCompanionEnvironmentInvalid'
                     }
                 }
@@ -128,12 +128,12 @@ function Read-QuietCiCompanions {
             foreach($policy in $entry['qualification']){
                 if($policy -isnot [Collections.IDictionary] -or $policy.Count -ne 3 -or $policy['rid'] -cnotmatch '\A(?:win|linux|linux-musl)-(?:x64|arm64)\z' -or $null -eq $policy['runtime_major'] -or $policy['runtime_major'].GetType() -notin @([byte],[int16],[int],[long],[uint16],[uint32],[uint64]) -or $policy['runtime_major'] -lt 11 -or $policy['runtime_major'] -gt 99 -or $policy['environment'] -isnot [Collections.IDictionary]){throw 'CiCompanionQualificationInvalid'}
                 # PSMutant-Equivalent: -cne -> -ne: The required value is the digit 1, which has no case variant.
-                foreach($key in $policy['environment'].Keys){if($key -cnotmatch '\AQUIETCLI_[A-Z0-9_]+_MUTATION\z' -or [string]$policy['environment'][$key] -cne '1'){throw 'CiCompanionEnvironmentInvalid'}}
+                foreach($key in $policy['environment'].Keys){if($key -cnotmatch '\AQUIETLY_[A-Z0-9_]+_MUTATION\z' -or [string]$policy['environment'][$key] -cne '1'){throw 'CiCompanionEnvironmentInvalid'}}
                 $policies+=,$policy
             }
         }
-        # A manifest without PrivateData.QuietCli.SolutionGroup groups the suite under its own name; strict mode refuses an absent key read as a member.
-        $declared=$manifest['PrivateData']?['QuietCli']?['SolutionGroup']
+        # A manifest without PrivateData.Quietly.SolutionGroup groups the suite under its own name; strict mode refuses an absent key read as a member.
+        $declared=$manifest['PrivateData']?['Quietly']?['SolutionGroup']
         $group=if($declared){[string]$declared}else{$name}
         if($group -cnotmatch '\A[A-Z][A-Za-z0-9]*\z'){throw ('CiSuiteGroupInvalid: '+$group)}
         $suites.Add($name,[pscustomobject]@{Name=$name;Group=$group;Requires=@($entry['requires']);CoreEvidence=$entry['core_evidence'];Qualification=$policies;TestsModule=$entry['test_project'];TestsManifest=$manifestPath;Command=$entry['command']})
@@ -233,7 +233,7 @@ function Invoke-QuietCiSuiteImage {
     if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Prepare declared companion image layers')){return}
     if(($ResolveOnly -or $ProbeOnly) -and !$RegistryCache){throw 'CiImageRegistryResolutionRequiresCache'}
     if($ProbeOnly -and $PublishCache){throw 'CiImageProbeCannotPublish'}
-    $credential=$env:QUIETCLI_REGISTRY_TOKEN
+    $credential=$env:QUIETLY_REGISTRY_TOKEN
     try{
         if($RegistryCache){
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -249,7 +249,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiImages.psm1')) -DisableNameCh
             }
             if($ProbeOnly){return [pscustomobject]@{RuntimeIdentifier=$RuntimeIdentifier;Fingerprint=$finalPlan.Fingerprint;CacheHit=$false;Published=$false;RegistryOnly=$true}}
             $cached=Invoke-QuietCiImageBuild -Plan $finalPlan -ContextDirectory ([IO.Path]::Combine($WorkspaceRoot,'.github/containers')) -WorkspaceRoot $WorkspaceRoot -ArtifactPrefix ('suite-'+$RuntimeIdentifier) -RegistryCache -CacheOnly -PublishCache:$PublishCache -ContainerRuntime $ContainerRuntime
-            $env:QUIETCLI_REGISTRY_TOKEN=$credential
+            $env:QUIETLY_REGISTRY_TOKEN=$credential
             if($cached){$PreparedLayers[($Selection.Images[-1]+'/'+$finalPlan.Fingerprint)]=$cached;return $cached}
         }
         # The final read-only cache was already checked. Parent layers can still use their own cache.
@@ -263,7 +263,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiImages.psm1')) -DisableNameCh
             $PreparedLayers[$baseKey]=$image
         }
         foreach($name in @($Selection.Images|Select-Object -Skip 1)){
-            $env:QUIETCLI_REGISTRY_TOKEN=$credential
+            $env:QUIETLY_REGISTRY_TOKEN=$credential
             $readLayerCache=$RegistryCache -and ($PublishCache -or $name -cne $lastLayer)
             $layerPlan=Invoke-QuietCiImageScript 'New-CiModuleImage.ps1' @{WorkspaceRoot=$WorkspaceRoot;RuntimeIdentifier=$RuntimeIdentifier;Module=$name;ParentPlan=$plan;PlanOnly=$true}
             $layerKey=$name+'/'+$layerPlan.Fingerprint
@@ -276,7 +276,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiImages.psm1')) -DisableNameCh
             $plan=$layerPlan
         }
         $image
-    }finally{$credential=$null;$env:QUIETCLI_REGISTRY_TOKEN=$null}
+    }finally{$credential=$null;$env:QUIETLY_REGISTRY_TOKEN=$null}
 }
 
 function Invoke-QuietCiSuiteImages {
@@ -319,17 +319,17 @@ function Invoke-QuietCiSuiteImages {
     $ordered=@($chains.Keys|Sort-Object -Property @{Expression={$chains[$_].Images.Count}},@{Expression={$_}} -CaseSensitive)
     $results=[Collections.Generic.List[object]]::new()
     # Each chain consumes and clears the ephemeral registry credential; hand it to every chain, then clear it.
-    $credential=$env:QUIETCLI_REGISTRY_TOKEN
+    $credential=$env:QUIETLY_REGISTRY_TOKEN
     $prepared=@{}
     try{
         foreach($key in $ordered){
             $selection=$chains[$key]
             $plan=Get-QuietCiSuiteImagePlan $WorkspaceRoot $selection $RuntimeIdentifier
-            $env:QUIETCLI_REGISTRY_TOKEN=$credential
+            $env:QUIETLY_REGISTRY_TOKEN=$credential
             $receipt=Invoke-QuietCiSuiteImage -WorkspaceRoot $WorkspaceRoot -Selection $selection -RuntimeIdentifier $RuntimeIdentifier -ContainerRuntime $ContainerRuntime -RegistryCache:$RegistryCache -PublishCache:$PublishCache -ResolveOnly:$ResolveOnly -ProbeOnly:$ProbeOnly -PreparedLayers $prepared -Confirm:$false
             $results.Add([pscustomobject]@{Chain=$key;Images=@($selection.Images);Identity=($plan.RegistryPath+'@'+$plan.Fingerprint);CacheHit=($null -ne $receipt -and $receipt.CacheHit -eq $true);Receipt=$receipt})
         }
-    }finally{$credential=$null;$env:QUIETCLI_REGISTRY_TOKEN=$null}
+    }finally{$credential=$null;$env:QUIETLY_REGISTRY_TOKEN=$null}
     $identities=[string[]]@($results|ForEach-Object {$_.Identity}|Sort-Object -CaseSensitive -Unique)
     $bytes=[Text.Encoding]::UTF8.GetBytes(($identities -join "`n"))
     $fingerprint=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()

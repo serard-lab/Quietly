@@ -25,7 +25,7 @@ Check every Core case registration against its explicit metadata without importi
 
 `WorkspaceRoot` selects the working tree or exported staged snapshot. Success reports the total, Unit and Integration counts. The shared registry runs this gate first locally, during commit checks and in `scripts-docs-check.yml`. Core also validates its actual runtime catalogue before filtering or executing cases.
 
-The check also validates `PrivateData.QuietCli.TestExecution` in the Core test manifest. Success includes the eligible case count and manifest cap. `-Plan` returns the full plan instead, without running any case. `MaxConcurrency` combines with that cap; Ordered/Exclusive cases remain barriers and only consecutive explicitly eligible cases share a batch. Missing declarations default to sequential execution; malformed declarations fail.
+The check also validates `PrivateData.Quietly.TestExecution` in the Core test manifest. Success includes the eligible case count and manifest cap. `-Plan` returns the full plan instead, without running any case. `MaxConcurrency` combines with that cap; Ordered/Exclusive cases remain barriers and only consecutive explicitly eligible cases share a batch. Missing declarations default to sequential execution; malformed declarations fail.
 
 ## Dependencies and side effects
 
@@ -67,5 +67,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

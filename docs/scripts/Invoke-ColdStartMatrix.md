@@ -9,7 +9,7 @@ Source file: [`Invoke-ColdStartMatrix.ps1`](../../scripts/Invoke-ColdStartMatrix
 Single entry point that builds the baseline and every requested ReadyToRun candidate, then runs the
 cold-start A/A-gated A/B comparison across every requested target — Windows locally and Linux
 distributions (debian/alpine, x64/arm64) in Podman containers — with configurable concurrency, mirroring
-what `.github/workflows/quietcli2-readytorun.yml`'s Windows job + Linux matrix does, but as one
+what `.github/workflows/quietly-readytorun.yml`'s Windows job + Linux matrix does, but as one
 repeatable local command (per its own `.DESCRIPTION`, lines 7–16). It solves the problem of manually
 repeating several build/pull/run steps per platform when validating a ReadyToRun candidate. Every
 target's outcome (unstable noise floor, inconclusive/slower verdict, or outright failure) is
@@ -28,7 +28,7 @@ Parameters:
 - `-WorkspaceRoot` (string, optional, default `(Split-Path $PSScriptRoot -Parent)`).
 - `-SkipBuild` (switch, optional) — skips `Build-Workspace.ps1`, reusing an existing build.
 - `-Headless` (switch, optional) — suppresses per-container visible monitor windows (combined progress still printed to console).
-- `-RegistryToken` (string, optional, `[AllowEmptyString()]`, default `$env:QUIETCLI_REGISTRY_TOKEN`) — GHCR read token forwarded to `Get-CiImageForDevelopment.ps1`; ignored with `-LocalBuild`.
+- `-RegistryToken` (string, optional, `[AllowEmptyString()]`, default `$env:QUIETLY_REGISTRY_TOKEN`) — GHCR read token forwarded to `Get-CiImageForDevelopment.ps1`; ignored with `-LocalBuild`.
 - `-LocalBuild` (switch, optional) — builds Linux images locally via `New-CiImage.ps1`/Podman instead of pulling published ones.
 
 Examples (from the file's own help, lines 62–72):
@@ -91,5 +91,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

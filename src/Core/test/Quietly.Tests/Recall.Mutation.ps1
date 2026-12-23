@@ -66,7 +66,7 @@ function Invoke-QuietRecallMutation {
             $output=[IO.Path]::Combine($destination,'output')
             $log=@{Text=[Text.StringBuilder]::new()}
             $artifacts=[IO.Path]::Combine($destination,'artifacts')
-            $project='src/Core/test/Quietly.Tests/engine-tests/QuietCli.Engine.Tests.csproj'
+            $project='src/Core/test/Quietly.Tests/engine-tests/Quietly.Engine.Tests.csproj'
             $buildProperties=@('-p:TargetFrameworks=net11.0','-p:UseAppHost=false','--artifacts-path',$artifacts)
             # The workspace build has already populated the package cache for this framework.
             $offlineFeed=[IO.Path]::Combine($destination,'offline-feed')
@@ -84,7 +84,7 @@ function Invoke-QuietRecallMutation {
             [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($destination,'build.log'),$log.Text.ToString().Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
             if($build.Outcome -ne 'Success'){$outcome=if($build.Outcome -eq 'Timeout'){'Timeout'}else{'Invalid'};throw 'MutantBuildFailed'}
             $log.Text.Clear()|Out-Null
-            $test=Invoke-CiProcess -FilePath dotnet -ArgumentList @(([IO.Path]::Combine($output,'QuietCli.Engine.Tests.dll')),'--recall-only') -WorkingDirectory $destination -TimeoutSeconds 45 -State $log -OnOutput {param($e,$s)[void]$s.Text.AppendLine($e.Text)}
+            $test=Invoke-CiProcess -FilePath dotnet -ArgumentList @(([IO.Path]::Combine($output,'Quietly.Engine.Tests.dll')),'--recall-only') -WorkingDirectory $destination -TimeoutSeconds 45 -State $log -OnOutput {param($e,$s)[void]$s.Text.AppendLine($e.Text)}
             [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($destination,'test.log'),$log.Text.ToString().Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
             if($test.Outcome -eq 'Timeout'){$outcome='Timeout'}else{
                 $report=$log.Text.ToString()|ConvertFrom-Json

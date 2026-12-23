@@ -7,7 +7,7 @@ This targeted campaign is not exhaustive operator or line coverage. GCC uses doc
 compile/link options (https://gcc.gnu.org/onlinedocs/gcc/Link-Options.html).
 Invalid mutants and timeouts never count as kills. Any survivor or incomplete run fails CI.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER CompilerPath
 Existing GCC on Linux or the pinned Zig compiler on Windows. No compiler is installed.
 .PARAMETER Image
@@ -28,7 +28,7 @@ Required libFuzzer execution count for the original source.
 [CmdletBinding()]param(
     [string]$WorkspaceRoot=[IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../../..')),
     [string]$CompilerPath,
-    [string]$Image='localhost/quietcli2-debian-net11:2.56.0',
+    [string]$Image='localhost/quietly-debian-net11:2.56.0',
     [string]$RunDirectory,
     [ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier,
     [switch]$RequireFuzz,
@@ -65,7 +65,7 @@ if(!$Worker){
     return
 }
 $state=@{Project='Quietly';Task='Native PTY mutation';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=$(if($IsWindows){'linux-x64 (Podman)'}else{[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier});State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;Case='Baseline';Error=$null}
-if($env:QUIETCLI_MUTATION_CONTAINER){$state.ContainerId=$env:QUIETCLI_MUTATION_CONTAINER}
+if($env:QUIETLY_MUTATION_CONTAINER){$state.ContainerId=$env:QUIETLY_MUTATION_CONTAINER}
 $status=[IO.Path]::Combine($RunDirectory,'status.json')
 $results=[Collections.Generic.List[object]]::new()
 $metrics=@{Selected=0;Killed=0;Survived=0;Invalid=0;Timeout=0;Error=0;Score=$null;Scope='Explicit targeted C mutations; not exhaustive coverage'}
@@ -90,7 +90,7 @@ function Invoke-PtyOperation {
 }
 try{
     if($ExpectedRuntimeIdentifier -and (!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -cne $ExpectedRuntimeIdentifier)){throw 'NativeMutationRuntimeMismatch'}
-    $sourcePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/native/quietcli-pty.c')
+    $sourcePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/native/quietly-pty.c')
     $testsPath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/native-tests/pty-tests.c')
     $testInputs=@(foreach($name in @('pty-tests.c','pty-properties.h','pty-oracles.h')){$path=[IO.Path]::Combine((Split-Path $testsPath -Parent),$name);@{Name=$name;Path=$path;SHA256=(Get-FileHash $path -Algorithm SHA256).Hash}})
     $source=(Get-Content $sourcePath -Raw -Encoding utf8).Replace("`r`n","`n")
@@ -147,7 +147,7 @@ try{
     foreach($mutation in @(@{Id='baseline'})+$catalogue){
         $state.Case=$mutation.Id;Write-WorkspaceJson $status $state
         $directory=[IO.Path]::Combine($RunDirectory,$mutation.Id)
-        $native=[IO.Path]::Combine($directory,'src/Core/src/Quietly/native/quietcli-pty.c')
+        $native=[IO.Path]::Combine($directory,'src/Core/src/Quietly/native/quietly-pty.c')
         $tests=[IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/native-tests/pty-tests.c')
         [void][IO.Directory]::CreateDirectory((Split-Path $native -Parent));[void][IO.Directory]::CreateDirectory((Split-Path $tests -Parent))
         $candidate=$source
@@ -170,12 +170,12 @@ try{
             $container=$null
             try{
                 if($IsWindows){
-                    $container='quietcli-pty-mut-'+[guid]::NewGuid().ToString('N')
+                    $container='quietly-pty-mut-'+[guid]::NewGuid().ToString('N')
                     $state.ContainerId=$container;Write-WorkspaceJson $status $state
-                    $execution=Invoke-PtyOperation podman @('run','--pull=never','--rm','--network=none','--name',$container,'--volume',($directory+':/tests:ro'),'--volume',($directory+':/evidence:rw'),'--env','QUIETCLI_PTY_EVIDENCE=/evidence','--entrypoint','/tests/pty-tests',$Image) -TimeoutSeconds 45
+                    $execution=Invoke-PtyOperation podman @('run','--pull=never','--rm','--network=none','--name',$container,'--volume',($directory+':/tests:ro'),'--volume',($directory+':/evidence:rw'),'--env','QUIETLY_PTY_EVIDENCE=/evidence','--entrypoint','/tests/pty-tests',$Image) -TimeoutSeconds 45
                 }else{
-                    $previousEvidence=$env:QUIETCLI_PTY_EVIDENCE
-                    try{$env:QUIETCLI_PTY_EVIDENCE=$directory;$execution=Invoke-PtyOperation $binary @() -TimeoutSeconds 45}finally{if($null -eq $previousEvidence){Remove-Item Env:QUIETCLI_PTY_EVIDENCE -ErrorAction SilentlyContinue}else{$env:QUIETCLI_PTY_EVIDENCE=$previousEvidence}}
+                    $previousEvidence=$env:QUIETLY_PTY_EVIDENCE
+                    try{$env:QUIETLY_PTY_EVIDENCE=$directory;$execution=Invoke-PtyOperation $binary @() -TimeoutSeconds 45}finally{if($null -eq $previousEvidence){Remove-Item Env:QUIETLY_PTY_EVIDENCE -ErrorAction SilentlyContinue}else{$env:QUIETLY_PTY_EVIDENCE=$previousEvidence}}
                 }
                 $entry.Execution=$execution
                 $passes=@($execution.Diagnostics|Where-Object {$_ -like 'PASS *'}).Count

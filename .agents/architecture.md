@@ -31,7 +31,7 @@ business modules (Git, Vagrant) -> Core          tests -> their module          
 | Adapter | `IProcessChannel` implemented by `PipeChannel` and `ConPtyChannel`; `Ci.Process.psm1` over native tools | callers ignore the transport |
 | Pipes and filters | byte blocks, `ByteRecordFramer`, text decoding, handler | bounded memory, no spooling |
 | Registry | `Invoke-WorkspaceChecks.ps1`; `psmutant.config.json` | one place to add a check or a target |
-| Declarative catalogue | manifests read as inert data by `WorkspaceProjects.psm1`; `PrivateData.QuietCli.BuildProjects` | no launcher list to edit |
+| Declarative catalogue | manifests read as inert data by `WorkspaceProjects.psm1`; `PrivateData.Quietly.BuildProjects` | no launcher list to edit |
 | Functional core, imperative shell | pure library functions, effects behind `ShouldProcess` in the entry point | previewable, mutation-testable |
 | Receipt / journal | release flow, image receipts, source SHA-256 receipts | resumable and auditable effects |
 

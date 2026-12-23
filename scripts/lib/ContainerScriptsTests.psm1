@@ -67,7 +67,7 @@ function Get-QuietContainerScriptsTestsPrepareCommand {
     repository starts workers through $PSHOME/pwsh, so the step links it to the image's musl launcher. Every file of the
     snapshot is added by name with force, so a file the checkout tracks despite an ignore rule stays tracked.
     #>
-    'set -eu; apk add --no-cache sqlite-libs >/dev/null; adduser -D -u 1001 runner; cd /workspace; export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=/workspace; tar -xf source.tar; tar -tf source.tar | grep -v "/$" > /tmp/snapshot-files; rm source.tar; git init -q; git --literal-pathspecs add -f --pathspec-from-file=/tmp/snapshot-files; rm /tmp/snapshot-files; git -c gc.auto=0 -c maintenance.auto=false -c user.name=QuietCli -c user.email=container@quietcli.invalid commit -qm "Container source snapshot"; home=$(pwsh -NoProfile -Command ''$PSHOME''); "$home/pwsh" -Version >/dev/null 2>&1 || ln -sf "$(readlink -f "$(command -v pwsh)")" "$home/pwsh"; "$home/pwsh" -Version; chown -R runner:runner /workspace'
+    'set -eu; apk add --no-cache sqlite-libs >/dev/null; adduser -D -u 1001 runner; cd /workspace; export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=/workspace; tar -xf source.tar; tar -tf source.tar | grep -v "/$" > /tmp/snapshot-files; rm source.tar; git init -q; git --literal-pathspecs add -f --pathspec-from-file=/tmp/snapshot-files; rm /tmp/snapshot-files; git -c gc.auto=0 -c maintenance.auto=false -c user.name=Quietly -c user.email=container@quietly.invalid commit -qm "Container source snapshot"; home=$(pwsh -NoProfile -Command ''$PSHOME''); "$home/pwsh" -Version >/dev/null 2>&1 || ln -sf "$(readlink -f "$(command -v pwsh)")" "$home/pwsh"; "$home/pwsh" -Version; chown -R runner:runner /workspace'
 }
 
 function Invoke-QuietContainerScriptsTestsProcess {
@@ -282,7 +282,7 @@ function Invoke-QuietContainerScriptsTests {
     if(Test-Path -LiteralPath $RunDirectory){throw 'ContainerScriptsTestsRunExists'}
     [void][IO.Directory]::CreateDirectory($RunDirectory)
     $engine=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot
-    $owner=[guid]::NewGuid().ToString('N');$name='quietcli-scripts-'+$owner.Substring(0,12)
+    $owner=[guid]::NewGuid().ToString('N');$name='quietly-scripts-'+$owner.Substring(0,12)
     $steps=[Collections.Generic.List[object]]::new()
     $summary=[ordered]@{State=$null;Error=$null;Engine=$engine;Container=$name;Image=$null;Source=$null;Kind=$Kind;Path=$Path;Partial=($Path.Count -gt 0);Coverage=[bool]$Coverage;SharedBuild=[bool]$sharedBuild;Report=$null;Steps=$steps;Cleanup='NotCreated';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;RunDirectory=$RunDirectory}
     # The monitor's status: the container's steps, then the guest's counts; the streamed lines go to its log.
@@ -327,7 +327,7 @@ function Invoke-QuietContainerScriptsTests {
         $stageOptions=@{WorkspaceRoot=$WorkspaceRoot;Destination=$stage}
         if($sharedBuild){$stageOptions.BuildArtifactDirectory=$sharedBuild}
         $summary.Source=New-QuietContainerScriptsTestsStage @stageOptions -Confirm:$false
-        if((& $step 'Create' @('create','--pull=never','--name',$name,'--label',('org.frenchexdev.quietcli2.owner='+$owner),'--init','--entrypoint','sleep',$summary.Image.Id,'infinity') 60).Outcome -ne 'Success'){throw 'ContainerScriptsTestsCreateFailed'}
+        if((& $step 'Create' @('create','--pull=never','--name',$name,'--label',('org.frenchexdev.quietly.owner='+$owner),'--init','--entrypoint','sleep',$summary.Image.Id,'infinity') 60).Outcome -ne 'Success'){throw 'ContainerScriptsTestsCreateFailed'}
         $created=$true
         if((& $step 'Copy source' @('cp',($stage.Replace([string][IO.Path]::DirectorySeparatorChar,'/')+'/.'),($name+':/workspace')) 600).Outcome -ne 'Success'){throw 'ContainerScriptsTestsCopyFailed'}
         if((& $step 'Start' @('start',$name) 60).Outcome -ne 'Success'){throw 'ContainerScriptsTestsStartFailed'}

@@ -130,7 +130,7 @@ Describe 'Send-QuietPowerShellReleaseRequest' {
         $head=$null
         $null=$responder.Received.TryDequeue([ref]$head)
         ($head -split "`n")[0]|Should -BeExactly 'GET /index HTTP/1.1'
-        ($head -split "`n")|Should -Contain 'User-Agent: QuietCli-PowerShell-Release-Readiness'
+        ($head -split "`n")|Should -Contain 'User-Agent: Quietly-PowerShell-Release-Readiness'
     }
 
     It 'reports the connection failure itself when no answer arrives' {

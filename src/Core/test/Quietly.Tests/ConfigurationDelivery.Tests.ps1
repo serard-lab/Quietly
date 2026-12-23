@@ -20,24 +20,24 @@ function Invoke-QuietConfigurationDeliveryTests {
     $cases=[Collections.Generic.List[object]]::new();$passed=0;$failed=0
     # GetFullPath: a CI run directory such as 'D:\a\repo/artifacts/ci' mixes separators, and the engine reports native ones.
     $directory=[IO.Path]::GetFullPath([IO.Path]::Combine($RunDirectory,'configuration-delivery'));[void][IO.Directory]::CreateDirectory($directory)
-    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     $dotnet=(Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
     $snapshot=Get-QuietTestConfiguration
     $initialValues=[ordered]@{};foreach($key in $snapshot.Values.Keys){$initialValues[$key]=$snapshot.Values[$key]}
-    $initialConfigDirectory=$env:QUIETCLI_CONFIG_DIRECTORY
+    $initialConfigDirectory=$env:QUIETLY_CONFIG_DIRECTORY
     $checks=[ordered]@{}
     $checks['configuration validates without engine or filesystem side effects']={
         Stop-QuietEngine
         $missing=[IO.Path]::Combine($directory,'absent/config.yaml')
-        $test=Test-QuietCliConfiguration -Path $missing
+        $test=Test-QuietlyConfiguration -Path $missing
         if(!$test.IsValid -or $test.Exists -or (Test-Path (Split-Path $missing)) -or ($null -ne [Quietly.QuietSession]::Engine)){throw 'MissingConfigurationSideEffect'}
         if($test.Configuration.tokenization.tokenizer -ne 'o200k_base' -or $test.Configuration.recall.maxBytes -ne '16MiB'){throw 'DefaultConfigurationChanged'}
         $template=[IO.Path]::Combine($directory,'template/config.yaml')
-        $null=New-QuietCliConfiguration -Path $template
-        $test=Test-QuietCliConfiguration -Path $template
+        $null=New-QuietlyConfiguration -Path $template
+        $test=Test-QuietlyConfiguration -Path $template
         if(!$test.IsValid){throw ($test.Errors|ConvertTo-Json -Compress)}
         if([IO.File]::ReadAllText($template).Contains("`r")){throw 'ConfigurationTemplateNotLf'}
-        $rejected=$false;try{$null=New-QuietCliConfiguration -Path $template}catch{$rejected=$_.Exception.Message -eq 'ConfigurationFileExists'}
+        $rejected=$false;try{$null=New-QuietlyConfiguration -Path $template}catch{$rejected=$_.Exception.Message -eq 'ConfigurationFileExists'}
         if(!$rejected){throw 'ConfigurationTemplateOverwritten'}
     }
     $checks['YAML schema rejects malformed keys, types and generated boundary values']={
@@ -45,12 +45,12 @@ function Invoke-QuietConfigurationDeliveryTests {
         $inputs=@('schemaVersion: 2',"schemaVersion: 1`ndelivery:`n  maxItems: -1", "schemaVersion: 1`nunknown: 1", "schemaVersion: 1`ntelemetry:`n  enabled: 'false'", "schemaVersion: 1`nstreams:`n  readBlockBytes: 16385", "schemaVersion: 1`nrecall:`n  maxBytes: 'invalid'", "schemaVersion: 1`ntokenization:`n  tokenizer: unknown", "schemaVersion: 1`ndelivery:`n  maxItems: 1`n  maxItems: 2")
         $random=[Random]::new(38179)
         foreach($index in 1..32){$inputs+="schemaVersion: 1`ndelivery:`n  maxOutputBytes: $($random.Next(-10000,256))"}
-        foreach($input in $inputs){[void][IO.File]::WriteAllTextAsync($path,$input,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult();$test=Test-QuietCliConfiguration -Path $path;if($test.IsValid -or $test.Errors.Count -eq 0){throw 'InvalidConfigurationAccepted'}}
+        foreach($input in $inputs){[void][IO.File]::WriteAllTextAsync($path,$input,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult();$test=Test-QuietlyConfiguration -Path $path;if($test.IsValid -or $test.Errors.Count -eq 0){throw 'InvalidConfigurationAccepted'}}
         [void][IO.File]::WriteAllTextAsync($path,"schemaVersion: 1`ndelivery:`n  typo: 3`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        $test=Test-QuietCliConfiguration -Path $path
+        $test=Test-QuietlyConfiguration -Path $path
         if($test.Errors[0].Key -ne 'delivery.typo' -or $test.Errors[0].Line -lt 1){throw 'ConfigurationDiagnosticLostKeyOrLine'}
         [void][IO.File]::WriteAllTextAsync($path,"schemaVersion: 99`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        $test=Test-QuietCliConfiguration -Path $path
+        $test=Test-QuietlyConfiguration -Path $path
         if($test.IsValid -or $test.Errors[0].Key -ne 'schemaVersion' -or $test.Errors[0].Line -lt 1){throw 'ConfigurationVersionDiagnosticLostLocation'}
     }
     $checks['configuration snapshots reload atomically and ignore legacy environment settings']={
@@ -59,26 +59,26 @@ function Invoke-QuietConfigurationDeliveryTests {
         $path=[IO.Path]::Combine($directory,'snapshot','config.yaml');[void][IO.Directory]::CreateDirectory((Split-Path $path))
         $body="schemaVersion: 1`ntokenization:`n  tokenizer: cl100k_base`ndelivery:`n  maxItems: 3`ntelemetry:`n  database: local.sqlite`n"
         [void][IO.File]::WriteAllTextAsync($path,$body,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        $oldTokenizer=$env:QUIETCLI_TOKENIZER;$oldDatabase=$env:QUIETCLI_DATABASE;$oldMode=$env:QUIETCLI_ENGINE_MODE
+        $oldTokenizer=$env:QUIETLY_TOKENIZER;$oldDatabase=$env:QUIETLY_DATABASE;$oldMode=$env:QUIETLY_ENGINE_MODE
         try{
-            $env:QUIETCLI_TOKENIZER='off';$env:QUIETCLI_DATABASE='ignored.sqlite';$env:QUIETCLI_ENGINE_MODE='invalid'
-            $loaded=Import-QuietCliConfiguration -Path $path
+            $env:QUIETLY_TOKENIZER='off';$env:QUIETLY_DATABASE='ignored.sqlite';$env:QUIETLY_ENGINE_MODE='invalid'
+            $loaded=Import-QuietlyConfiguration -Path $path
             if($loaded.Configuration.tokenization.tokenizer -ne 'cl100k_base' -or $loaded.Configuration.telemetry.database -ne [IO.Path]::Combine((Split-Path $path),'local.sqlite')){throw 'YamlPrecedenceOrRelativePathChanged'}
             [void][IO.File]::WriteAllTextAsync($path,$body.Replace('maxItems: 3','maxItems: 5'),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-            if((Get-QuietCliConfiguration).Configuration.delivery.maxItems -ne 3){throw 'ConfigurationReloadedImplicitly'}
-            $null=Import-QuietCliConfiguration -Path $path
-            if((Get-QuietCliConfiguration).Configuration.delivery.maxItems -ne 5){throw 'ExplicitReloadIgnored'}
+            if((Get-QuietlyConfiguration).Configuration.delivery.maxItems -ne 3){throw 'ConfigurationReloadedImplicitly'}
+            $null=Import-QuietlyConfiguration -Path $path
+            if((Get-QuietlyConfiguration).Configuration.delivery.maxItems -ne 5){throw 'ExplicitReloadIgnored'}
             [void][IO.File]::WriteAllTextAsync($path,'schemaVersion: 99',[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-            $rejected=$false;try{$null=Import-QuietCliConfiguration -Path $path}catch{$rejected=$true}
-            if(!$rejected -or (Get-QuietCliConfiguration).Configuration.delivery.maxItems -ne 5){throw 'InvalidReloadReplacedSnapshot'}
-            $detached=Get-QuietCliConfiguration;$detached.Configuration.delivery.maxItems=999
-            if((Get-QuietCliConfiguration).Configuration.delivery.maxItems -ne 5){throw 'PublicConfigurationMutatedSnapshot'}
-            $env:QUIETCLI_CONFIG_DIRECTORY=Split-Path $path
-            if((Test-QuietCliConfiguration).Path -ne $path){throw 'ConfigDirectoryEnvironmentIgnored'}
+            $rejected=$false;try{$null=Import-QuietlyConfiguration -Path $path}catch{$rejected=$true}
+            if(!$rejected -or (Get-QuietlyConfiguration).Configuration.delivery.maxItems -ne 5){throw 'InvalidReloadReplacedSnapshot'}
+            $detached=Get-QuietlyConfiguration;$detached.Configuration.delivery.maxItems=999
+            if((Get-QuietlyConfiguration).Configuration.delivery.maxItems -ne 5){throw 'PublicConfigurationMutatedSnapshot'}
+            $env:QUIETLY_CONFIG_DIRECTORY=Split-Path $path
+            if((Test-QuietlyConfiguration).Path -ne $path){throw 'ConfigDirectoryEnvironmentIgnored'}
         }finally{
-            $env:QUIETCLI_TOKENIZER=$oldTokenizer;$env:QUIETCLI_DATABASE=$oldDatabase;$env:QUIETCLI_ENGINE_MODE=$oldMode
+            $env:QUIETLY_TOKENIZER=$oldTokenizer;$env:QUIETLY_DATABASE=$oldDatabase;$env:QUIETLY_ENGINE_MODE=$oldMode
             [Quietly.QuietSession]::Configuration=$snapshot
-            $env:QUIETCLI_CONFIG_DIRECTORY=$initialConfigDirectory
+            $env:QUIETLY_CONFIG_DIRECTORY=$initialConfigDirectory
         }
     }
     $checks['JSON and YAML count exact final Unicode text and deduplicate across tokenizers in both hosts']={
@@ -103,15 +103,15 @@ function Invoke-QuietConfigurationDeliveryTests {
             if($r.Deliveries[0].DeliveryId -eq $id -or $r.Deliveries[0].AlreadyDelivered -or $r.Measurement.OutputTokens -ne $counter.CountTokens($yaml)){throw 'YamlIdentityOrTokensChanged'}
             $null=ConvertTo-QuietJson $r
             if($r.Deliveries[0].DeliveryId -ne $id -or !$r.Deliveries[0].AlreadyDelivered){throw 'PriorRepresentationLost'}
-            $report=Get-QuietCliGain -C $context
+            $report=Get-QuietlyGain -C $context
             if($report.RootDeliveries -ne 2 -or $report.RootDeliveryBytes -ne ([Text.Encoding]::UTF8.GetByteCount($text)+[Text.Encoding]::UTF8.GetByteCount($yaml))){throw 'DeliveriesOrBytesDuplicated'}
             $profiles=@($report.DeliveredTokensByProfile)
             if($profiles.Count -ne 2 -or @($profiles|Where-Object TokenProfile -EQ o200k_base)[0].MeasuredDeliveries -ne 2 -or @($profiles|Where-Object TokenProfile -EQ cl100k_base)[0].UnmeasuredDeliveries -ne 1){throw 'ProfileCoverageChanged'}
-            $null=Get-QuietCliGain -C $context -AsJson -Compress;$null=Get-QuietCliGain -C $context -AsYaml
-            if((Get-QuietCliGain -C $context).RootDeliveries -ne 2){throw 'GainReportRecordedDelivery'}
+            $null=Get-QuietlyGain -C $context -AsJson -Compress;$null=Get-QuietlyGain -C $context -AsYaml
+            if((Get-QuietlyGain -C $context).RootDeliveries -ne 2){throw 'GainReportRecordedDelivery'}
             $path=[IO.Path]::Combine($directory,'engine-change-'+$mode+'.yaml')
             [void][IO.File]::WriteAllTextAsync($path,"schemaVersion: 1`ntelemetry:`n  database: another.sqlite`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-            $rejected=$false;try{$null=Import-QuietCliConfiguration -Path $path}catch{$rejected=$_.Exception.Message -match 'RequiresStop-QuietEngine'}
+            $rejected=$false;try{$null=Import-QuietlyConfiguration -Path $path}catch{$rejected=$_.Exception.Message -match 'RequiresStop-QuietEngine'}
             if(!$rejected -or (Get-QuietEngine).Mode -ne $mode){throw 'ActiveEngineReconfigured'}
         }
     }
@@ -153,7 +153,7 @@ function Invoke-QuietConfigurationDeliveryTests {
             }finally{Remove-Item Function:Send-QuietRequest -ErrorAction SilentlyContinue}
         } $r
         $id=$r.Deliveries[0].DeliveryId;$null=ConvertTo-QuietJson $r
-        if($r.Measurement.StorageError -or $r.Deliveries[0].DeliveryId -ne $id -or !$r.Deliveries[0].AlreadyDelivered -or (Get-QuietCliGain -C $r.Context).RootDeliveries -ne 1){throw 'StorageRetryDuplicatedOrLostDelivery'}
+        if($r.Measurement.StorageError -or $r.Deliveries[0].DeliveryId -ne $id -or !$r.Deliveries[0].AlreadyDelivered -or (Get-QuietlyGain -C $r.Context).RootDeliveries -ne 1){throw 'StorageRetryDuplicatedOrLostDelivery'}
         $captured=quiet -Recall -AsObject -RecallMaxBytes 64 -Output {} $dotnet $fixture emit 16
         $offline=Invoke-QuietRecall $captured -Output {param($e,$runtime)} -Complete {param($runtime)[pscustomobject]@{Local=$true}}
         $null=ConvertTo-QuietYaml $offline;$id=$offline.Deliveries[0].DeliveryId;$null=ConvertTo-QuietYaml $offline
@@ -176,6 +176,6 @@ function Invoke-QuietConfigurationDeliveryTests {
         Stop-QuietEngine
         foreach($key in $initialValues.Keys){$snapshot.Values[$key]=$initialValues[$key]}
         [Quietly.QuietSession]::Configuration=$snapshot
-        $env:QUIETCLI_CONFIG_DIRECTORY=$initialConfigDirectory
+        $env:QUIETLY_CONFIG_DIRECTORY=$initialConfigDirectory
     }
 }

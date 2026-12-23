@@ -5,9 +5,9 @@ Builds native multi-stage test images; optional GHCR cache uses a content finger
 .PARAMETER RuntimeIdentifier
 Native Linux RID selected by the GitHub runner matrix.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER RegistryCache
-Read the GHCR cache with the optional ephemeral QUIETCLI_REGISTRY_TOKEN credential.
+Read the GHCR cache with the optional ephemeral QUIETLY_REGISTRY_TOKEN credential.
 .PARAMETER PublishCache
 Publish a missing cache entry. Restricted to the upstream develop push/manual workflow, never pull requests.
 .PARAMETER PlanOnly

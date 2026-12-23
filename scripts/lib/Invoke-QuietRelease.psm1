@@ -11,7 +11,7 @@ Releases modules end to end: version commit on a release/* branch, pull request,
 Wires the release flow to the checkout's quiet Git facade, Commit-Workspace, Push-Workspace and the GitHub CLI.
 See Invoke-QuietRelease.ps1 for the operator contract.
 .PARAMETER WorkspaceRoot
-Clean QuietCli2 checkout; defaults to this script's checkout.
+Clean Quietly checkout; defaults to this script's checkout.
 .PARAMETER Module
 Discovered component aliases, full package names or All.
 .PARAMETER Version

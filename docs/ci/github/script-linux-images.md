@@ -1,6 +1,6 @@
 # linux-images.yml
 
-<!-- workflow-source-sha256: 775B6E244A811D6F3379B2BDA1AF9FE13193A94504F6DC343F53B8B9B691A8D2 -->
+<!-- workflow-source-sha256: 5A8F879B425EAFBA213C296608B4DC0EF520004F35FA790D669AA10593794F53 -->
 
 ## Purpose
 
@@ -46,5 +46,5 @@ flowchart TD
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -131,31 +131,31 @@
       "Source": "resources/transport/*/build.json",
       "Provenance": "Built from bundled C source with the pinned Zig compiler; musl license retained.",
       "Version": "source-build",
-      "Id": "quietcli-pty",
+      "Id": "quietly-pty",
       "LicenseEvidence": [
         {
-          "Path": "third_party/quietcli-pty/GCC-RUNTIME-EXCEPTION-3.1.txt",
-          "SHA256": "9D6B43CE4D8DE0C878BF16B54D8E7A10D9BD42B75178153E3AF6A815BDC90F74"
+          "SHA256": "9D6B43CE4D8DE0C878BF16B54D8E7A10D9BD42B75178153E3AF6A815BDC90F74",
+          "Path": "third_party/quietly-pty/GCC-RUNTIME-EXCEPTION-3.1.txt"
         },
         {
-          "Path": "third_party/quietcli-pty/GPL-3.0.txt",
-          "SHA256": "8CEB4B9EE5ADEDDE47B31E975C1D90C73AD27B6B165A1DCD80C7C545EB65B903"
+          "SHA256": "8CEB4B9EE5ADEDDE47B31E975C1D90C73AD27B6B165A1DCD80C7C545EB65B903",
+          "Path": "third_party/quietly-pty/GPL-3.0.txt"
         },
         {
-          "Path": "third_party/quietcli-pty/MUSL-COPYRIGHT",
-          "SHA256": "F9BC4423732350EB0B3F7ED7E91D530298476F8FEC0C6C427A1C04ADE22655AF"
+          "SHA256": "F9BC4423732350EB0B3F7ED7E91D530298476F8FEC0C6C427A1C04ADE22655AF",
+          "Path": "third_party/quietly-pty/MUSL-COPYRIGHT"
         },
         {
-          "Path": "third_party/quietcli-pty/musl-COPYRIGHT.txt",
-          "SHA256": "B870108EC5E7790E9F9919064F1B9421D62D5F9B0E6C230C6ADF7EA2DA62E97B"
+          "SHA256": "B870108EC5E7790E9F9919064F1B9421D62D5F9B0E6C230C6ADF7EA2DA62E97B",
+          "Path": "third_party/quietly-pty/musl-COPYRIGHT.txt"
         },
         {
-          "Path": "third_party/quietcli-pty/README.md",
-          "SHA256": "9D9E7D96F41C7A500AC13AE6D5E8B5D4769B723EEDEDF1A13657198978AA66A1"
+          "SHA256": "96F17F67EB6117F64AE4867613C7AA4A90A95EFE7BBA2AED785F7C009116C029",
+          "Path": "third_party/quietly-pty/README.md"
         },
         {
-          "Path": "third_party/quietcli-pty/ZIG-LICENSE",
-          "SHA256": "5C537D6853E005298A285D508CFF9AC7192CEA23576C840D485B2B586A7FF177"
+          "SHA256": "5C537D6853E005298A285D508CFF9AC7192CEA23576C840D485B2B586A7FF177",
+          "Path": "third_party/quietly-pty/ZIG-LICENSE"
         }
       ]
     },
@@ -296,122 +296,6 @@
       "ReferencePath": "resources/runtime/Microsoft.ML.Tokenizers.dll"
     },
     {
-      "Bytes": 768,
-      "Package": "quietcli-pty",
-      "SHA256": "3EE58AA2D8E8A4529E6F1538718D6BAF5FF5CB00CA429835826E0DA1E1553A25",
-      "Path": "resources/transport/linux-arm64/build.json",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build",
-      "OriginalSHA256": "30FDC5FCB21E62F5236C2BE4A8D2436B1F6C0C534CD16CA7E37F4CED7CDA8A7D",
-      "Normalization": "UTF-8 LF"
-    },
-    {
-      "Bytes": 54584,
-      "Package": "quietcli-pty",
-      "SHA256": "F09AF1D3A06E25E719659C274F7A9DC00183EEFEE0F1581BFE5FB16BCC7CA92D",
-      "Path": "resources/transport/linux-arm64/quietcli-pty",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 64,
-      "Package": "quietcli-pty",
-      "SHA256": "91170C847D9561E5DC543D3479CFC751E5FFD9424610363DF371D76062DE02BE",
-      "Path": "resources/transport/linux-arm64/quietcli-pty.sha256",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 773,
-      "Package": "quietcli-pty",
-      "SHA256": "C1428770978E2A81824ABCC825BB85BA27E2509C21974BA66EC91288FDEED266",
-      "Path": "resources/transport/linux-musl-arm64/build.json",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build",
-      "OriginalSHA256": "9F088AEED9BD6FF2F7E0BF40D47B7908837D8F9ABC72664644B3DAFB8A7B3D87",
-      "Normalization": "UTF-8 LF"
-    },
-    {
-      "Bytes": 54584,
-      "Package": "quietcli-pty",
-      "SHA256": "F09AF1D3A06E25E719659C274F7A9DC00183EEFEE0F1581BFE5FB16BCC7CA92D",
-      "Path": "resources/transport/linux-musl-arm64/quietcli-pty",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 64,
-      "Package": "quietcli-pty",
-      "SHA256": "91170C847D9561E5DC543D3479CFC751E5FFD9424610363DF371D76062DE02BE",
-      "Path": "resources/transport/linux-musl-arm64/quietcli-pty.sha256",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 769,
-      "Package": "quietcli-pty",
-      "SHA256": "D8C8C1084391D245DCCCC7D6C1929E09159F0764CB30656A524743AAD3BAF3FD",
-      "Path": "resources/transport/linux-musl-x64/build.json",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build",
-      "OriginalSHA256": "4D09A4F0D7B6A9B24E008EDEA24346BF527A8F762D7181E460D6EE11A660373C",
-      "Normalization": "UTF-8 LF"
-    },
-    {
-      "Bytes": 47032,
-      "Package": "quietcli-pty",
-      "SHA256": "11F00B4FDA1AC181231198CA227BC6C4D742F975A0FCCE424A71347E8D23768A",
-      "Path": "resources/transport/linux-musl-x64/quietcli-pty",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 64,
-      "Package": "quietcli-pty",
-      "SHA256": "A9874AFB60EDE3BFE720912555DE6F2B19C73D6F4B73F1D47B303D592CCAFE55",
-      "Path": "resources/transport/linux-musl-x64/quietcli-pty.sha256",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 764,
-      "Package": "quietcli-pty",
-      "SHA256": "F73A5A2F6FA10C06FE9190C6044DD5CED5D64B08E962EAF08C959EF1834F4154",
-      "Path": "resources/transport/linux-x64/build.json",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build",
-      "OriginalSHA256": "835F38932FE5D4658A859B4B6DD12E5A8A4E48970D2D3CEAD38C380A709A1A9C",
-      "Normalization": "UTF-8 LF"
-    },
-    {
-      "Bytes": 47032,
-      "Package": "quietcli-pty",
-      "SHA256": "11F00B4FDA1AC181231198CA227BC6C4D742F975A0FCCE424A71347E8D23768A",
-      "Path": "resources/transport/linux-x64/quietcli-pty",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
-      "Bytes": 64,
-      "Package": "quietcli-pty",
-      "SHA256": "A9874AFB60EDE3BFE720912555DE6F2B19C73D6F4B73F1D47B303D592CCAFE55",
-      "Path": "resources/transport/linux-x64/quietcli-pty.sha256",
-      "AssemblyVersion": null,
-      "ReferencePath": "native/quietcli-pty.c",
-      "Version": "source-build"
-    },
-    {
       "Bytes": 300032,
       "AssemblyVersion": "18.0.0.0",
       "Package": "yamldotnet",
@@ -419,6 +303,114 @@
       "Version": "18.1.0",
       "SHA256": "D618138109A40E4A7250E49E2ABAD8C450E3636BEE18D7499AB231E37FA9150A",
       "Path": "resources/yaml/YamlDotNet.dll"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-arm64/build.json",
+      "Bytes": 766,
+      "SHA256": "D452C4A3ECF050753A0500B3D32089F8FC5F2933CBCBA26189DE642FD565785F",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-arm64/quietly-pty",
+      "Bytes": 54584,
+      "SHA256": "12FE7F3B42D437FC14C1FF4CF1E99F9BDD2E0AB40EA52E5F647D7F67F0B71D34",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-arm64/quietly-pty.sha256",
+      "Bytes": 64,
+      "SHA256": "BDA9EFC77CE66993975020B3040687F0E68F373953DD5C75AB1D4BAAF045238B",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-musl-arm64/build.json",
+      "Bytes": 771,
+      "SHA256": "CD0E14694D7076B7010B4A6CEB481AF4F5AD79FE249AD9EE9302E140AF922F78",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-musl-arm64/quietly-pty",
+      "Bytes": 54584,
+      "SHA256": "12FE7F3B42D437FC14C1FF4CF1E99F9BDD2E0AB40EA52E5F647D7F67F0B71D34",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-musl-arm64/quietly-pty.sha256",
+      "Bytes": 64,
+      "SHA256": "BDA9EFC77CE66993975020B3040687F0E68F373953DD5C75AB1D4BAAF045238B",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-musl-x64/build.json",
+      "Bytes": 767,
+      "SHA256": "FD6CDEFE08F817587962E831CFA1D90193839C7FA0227CA3334970395166E51E",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-musl-x64/quietly-pty",
+      "Bytes": 47016,
+      "SHA256": "4C67F1375EE555532BD380CF0D437A61DB18F7E193E349402BAE9FBB9F53D7F6",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-musl-x64/quietly-pty.sha256",
+      "Bytes": 64,
+      "SHA256": "A40EB798AFBBDD39C785A0C7078DCD504ECA1C7E1EA93595FCD724485C390FCF",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-x64/build.json",
+      "Bytes": 762,
+      "SHA256": "CC61B2B58E0B373E1244C1740BB4E0E0628A791BF95B3B65DE7E1D31180EF2E6",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-x64/quietly-pty",
+      "Bytes": 47016,
+      "SHA256": "4C67F1375EE555532BD380CF0D437A61DB18F7E193E349402BAE9FBB9F53D7F6",
+      "ReferencePath": "native/quietly-pty.c"
+    },
+    {
+      "AssemblyVersion": null,
+      "Version": "source-build",
+      "Package": "quietly-pty",
+      "Path": "resources/transport/linux-x64/quietly-pty.sha256",
+      "Bytes": 64,
+      "SHA256": "A40EB798AFBBDD39C785A0C7078DCD504ECA1C7E1EA93595FCD724485C390FCF",
+      "ReferencePath": "native/quietly-pty.c"
     }
   ]
 }

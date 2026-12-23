@@ -21,7 +21,7 @@ function Get-QuietCompanionBuildKey {
     $projects=@(Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $modules|Select-Object -ExpandProperty Project -Unique)
     $inputs=@(foreach($project in $projects){Get-QuietBinaryInputs $WorkspaceRoot $project})
     $digest=Get-QuietManifestDigest $inputs
-    'quietcli-build-v2-'+$RuntimeIdentifier+'-'+$Suite+'-'+$ReadyToRun.ToString().ToLowerInvariant()+'-'+$digest
+    'quietly-build-v2-'+$RuntimeIdentifier+'-'+$Suite+'-'+$ReadyToRun.ToString().ToLowerInvariant()+'-'+$digest
 }
 
 function Test-QuietReusableBuild {

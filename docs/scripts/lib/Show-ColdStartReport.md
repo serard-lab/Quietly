@@ -15,7 +15,7 @@ The hosted-path field follows scripts/lib/RunColdStart.psm1 and the module Proto
 
 ## Purpose
 
-Renders one existing `Measure-ColdStart.ps1`/`Invoke-ColdStartGate.ps1` JSON cold-start A/B report (summary verdicts per phase, plus on-disk/hosted/package footprint sizes) as console tables, without rerunning any measurement. By default it picks the most recently written `ab-*.json` under `-ArtifactsDirectory`. It solves the problem of inspecting a single, specific cold-start comparison (e.g. "baseline" vs. "readytorun") in human-readable form after a gate has already run. It is invoked by the GitHub Actions workflow `.github/workflows/quietcli2-readytorun.yml` (lines 86 and 215, the latter pointed at a container's copied-back report directory) and mentioned as a standalone, rerunnable tool in `docs/README-readytorun_profiling.md` (line 153).
+Renders one existing `Measure-ColdStart.ps1`/`Invoke-ColdStartGate.ps1` JSON cold-start A/B report (summary verdicts per phase, plus on-disk/hosted/package footprint sizes) as console tables, without rerunning any measurement. By default it picks the most recently written `ab-*.json` under `-ArtifactsDirectory`. It solves the problem of inspecting a single, specific cold-start comparison (e.g. "baseline" vs. "readytorun") in human-readable form after a gate has already run. It is invoked by the GitHub Actions workflow `.github/workflows/quietly-readytorun.yml` (lines 86 and 215, the latter pointed at a container's copied-back report directory) and mentioned as a standalone, rerunnable tool in `docs/README-readytorun_profiling.md` (line 153).
 
 ## Usage
 
@@ -70,5 +70,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

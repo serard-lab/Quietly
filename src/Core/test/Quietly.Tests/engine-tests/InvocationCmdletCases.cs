@@ -30,7 +30,7 @@ internal static class InvocationCmdletCases
                 Require(Member(result, "ParentId") is null && Text(result, "RootId") == Text(result, "InvocationId"), "Root identity wrong");
                 Require(Text(Member(result, "Execution")!, "State") == "Finalized", "Execution snapshot not finalized: " + Dump(result));
                 Require((bool)Member(Member(result, "Completeness")!, "Source")! && (bool)Member(Member(result, "Completeness")!, "Analysis")!, "Completeness lost");
-                Require(PSObject.AsPSObject(result).TypeNames[0] == "QuietCli2.Result", "Result type name lost");
+                Require(PSObject.AsPSObject(result).TypeNames[0] == "Quietly.Result", "Result type name lost");
                 foreach (string name in new[] { "Execution", "Completeness" })
                     ExpectFailure(() => DeliveryCmdletCases.Script(runspace, "param($r) $r." + name + " = 1", result), "Final property " + name + " is writable");
                 Require(QuietCallState.Depth == 0, "Call stack leaked");
@@ -139,7 +139,7 @@ internal static class InvocationCmdletCases
                     Require(Text(result, "Outcome") == "Success", "Event emission failed: " + Dump(result));
                     var observed = PSObject.AsPSObject(((IEnumerable)Member(result, "Events")!).Cast<object>().Single());
                     Require(ReferenceEquals(observed, runspace.SessionStateProxy.GetVariable("quietEventObserved")), "Listener and collection received different envelopes");
-                    Require(observed.TypeNames[0] == "QuietCli2.Event", "Event type name lost");
+                    Require(observed.TypeNames[0] == "Quietly.Event", "Event type name lost");
                     Require(observed.Properties.Select(p => p.Name).SequenceEqual(["Type", "Data"]), "Event envelope fields changed");
                     Require(Text(observed, "Type") == kind, "Event Type changed");
                     object? actual = Member(observed, "Data");

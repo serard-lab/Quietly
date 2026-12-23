@@ -81,7 +81,7 @@ function Get-QuietBinaryInputs {
     .SYNOPSIS
     Lists the actual source inputs for one compiled project and its engine reference.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace.
+    Quietly workspace.
     .PARAMETER Project
     Relative project path.
     #>
@@ -138,7 +138,7 @@ function Get-QuietBinaryInputs {
     $spec=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly/protocol.json'
     $packages=[IO.Path]::Combine($WorkspaceRoot,'Directory.Packages.props')
     @($files)+@([pscustomobject]@{Path='global.json';Bytes=(Get-Item $sdk).Length;SHA256=(Get-FileHash $sdk -Algorithm SHA256).Hash})
-    if(@($visited|Where-Object {[IO.Path]::GetFileName($_) -ceq 'QuietCli.Engine.csproj'}).Count){
+    if(@($visited|Where-Object {[IO.Path]::GetFileName($_) -ceq 'Quietly.Engine.csproj'}).Count){
         [pscustomobject]@{Path='src/Core/src/Quietly/protocol.json';Bytes=(Get-Item $spec).Length;SHA256=(Get-FileHash $spec -Algorithm SHA256).Hash}
     }
     $packageText=[IO.File]::ReadAllText($packages,[Text.Encoding]::UTF8)
@@ -191,7 +191,7 @@ function Write-QuietBuildManifest {
     $after=@(Get-QuietBinaryInputs $WorkspaceRoot $Project)
     if((Get-QuietManifestDigest $Inputs) -cne (Get-QuietManifestDigest $after)){throw ('SourcesChangedDuringBuild: '+$Project)}
     $directory=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $Output)
-    if($ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'QuietCli.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
+    if($ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'Quietly.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
     $binaries=@(Get-ChildItem -LiteralPath $directory -File|Where-Object Name -NE 'build-manifest.json'|Sort-Object Name|ForEach-Object{@{Path=$_.Name;Bytes=$_.Length;SHA256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash}})
     Write-WorkspaceJson ([IO.Path]::Combine($directory,'build-manifest.json')) @{SchemaVersion=1;Project=$Project;Configuration=$Configuration;RuntimeIdentifier=$RuntimeIdentifier;PlatformTarget=$PlatformTarget;ReadyToRun=[bool]$ReadyToRun;ReadyToRunTargets=$ReadyToRunTargets;SourceSHA256=(Get-QuietManifestDigest $Inputs);Inputs=$Inputs;Binaries=$binaries}
 }
@@ -216,7 +216,7 @@ function Test-QuietBuildManifest {
         $binary=[IO.Path]::Combine($directory,$file.Path)
         if(!(Test-Path -LiteralPath $binary) -or (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -cne $file.SHA256){throw ('BuildBinaryMismatch: '+$binary)}
     }
-    if($manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'QuietCli.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
+    if($manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'Quietly.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
     if($manifest.PSObject.Properties['RuntimeIdentifier'] -and $manifest.RuntimeIdentifier -ne 'portable'){
         $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $manifest.RuntimeIdentifier
         if(!$target -or $manifest.PlatformTarget -cne $target.PlatformTarget){throw 'EnginePublicationTargetInvalid'}
@@ -261,7 +261,7 @@ function Get-QuietWorkspaceIdentity {
     .SYNOPSIS
     Captures one repository, discovered project identities and the binaries actually tested.
     .PARAMETER WorkspaceRoot
-    QuietCli2 root.
+    Quietly root.
     .PARAMETER IncludeBinaries
     Verifies build/source associations and records binary digests.
     .PARAMETER Suite

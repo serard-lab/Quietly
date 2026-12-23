@@ -12,7 +12,7 @@ function ConvertFrom-QuietMutationCacheKey {
     param([AllowNull()][AllowEmptyString()][string]$Key)
     # Keys saved before the repository prefix start with the operating system. Both forms end with run and attempt.
     $tail='(?<target>.+)-(?<run>[1-9][0-9]{0,17})-(?<attempt>[1-9][0-9]{0,8})\z'
-    if($Key -cnotmatch ('\Aserard-lab-quietcli-script-mutation-(?<os>[A-Za-z]+)-'+$tail) -and $Key -cnotmatch ('\A(?<os>[A-Za-z]+)-quietcli-script-mutation-'+$tail)){return}
+    if($Key -cnotmatch ('\Aserard-lab-quietly-script-mutation-(?<os>[A-Za-z]+)-'+$tail) -and $Key -cnotmatch ('\A(?<os>[A-Za-z]+)-quietly-script-mutation-'+$tail)){return}
     [pscustomobject]@{Os=$Matches['os'];Target=$Matches['target'];Run=[long]$Matches['run'];Attempt=[int]$Matches['attempt']}
 }
 

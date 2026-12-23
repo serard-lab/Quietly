@@ -266,7 +266,7 @@ Builds independent awkward-path, patch, history, blob and repository scenarios.
         & $assert @($r.Internal.Sources.Values|Where-Object Role -EQ Business).Count 1
     }.GetNewClosure()
     $cases['gain filters select the business module without serializing its objects']={
-        $gain=Get-QuietCliGain -ModuleId 'Quietly.Git' -GroupBy Module -AsObject
+        $gain=Get-QuietlyGain -ModuleId 'Quietly.Git' -GroupBy Module -AsObject
         if($gain.Invocations -lt 1){throw 'Module-filtered invocation metadata missing'}
         & $assert $gain.Groups.Count 1
         & $assert $gain.Groups[0].Key 'Quietly.Git'

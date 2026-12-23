@@ -4,8 +4,8 @@
     <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../../src/Quietly/engine/QuietCli.Engine.csproj" /></ItemGroup>
-  <ItemGroup><InternalsVisibleTo Include="QuietCli.Engine.CaseTests" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../src/Quietly/engine/Quietly.Engine.csproj" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Quietly.Engine.CaseTests" /></ItemGroup>
   <ItemGroup><PackageReference Include="System.Management.Automation" /></ItemGroup>
   <ItemGroup><Compile Include="../recall-tools/RecallDevelopment.cs" Link="RecallDevelopment.cs" /></ItemGroup>
 </Project>

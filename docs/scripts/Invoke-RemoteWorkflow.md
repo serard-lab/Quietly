@@ -16,19 +16,19 @@ Parameters:
 - `Workflow` (`string`, optional, default `'ci.yml'`) — workflow filename.
 - `Ref` (`string`, optional) — required only when dispatching (not `-Status`); the script throws `ExplicitRefRequired` if dispatching without it.
 - `Status` (`switch`, optional) — lists recent runs instead of dispatching.
-- `WorkspaceRoot` (`string`, optional, default: parent of `$PSScriptRoot`) — QuietCli2 root, passed through to `Invoke-WorkspaceNative` as the working directory.
+- `WorkspaceRoot` (`string`, optional, default: parent of `$PSScriptRoot`) — Quietly root, passed through to `Invoke-WorkspaceNative` as the working directory.
 
 From the workspace root, after pushing the intended revision:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow ci.yml -Ref fix/develop-pr-gh-wf
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Ref fix/develop-pr-gh-wf
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Status
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow ci.yml -Ref fix/develop-pr-gh-wf
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow quietly-readytorun.yml -Ref fix/develop-pr-gh-wf
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow quietly-readytorun.yml -Status
 ```
 
 Replace the example ref with the pushed branch or tag to test. No `develop` fallback is applied: dispatch requires an explicit `-Ref`. The workflow must declare `workflow_dispatch` and exist on the repository's default branch; `-Ref` selects the revision to execute. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
 
-The script exposes no workflow-input parameter; dispatch uses defaults from the selected workflow revision. The current `ci.yml` defaults to `suite=All` and `collect_performance=true`. Its `Run workflow` form in GitHub Actions allows explicit input selection. `quietcli2-readytorun.yml` declares no inputs. The two dispatches above start separate runs; an ordinary matching PR push already starts qualification, so only the second is needed to add A/B evidence to that push.
+The script exposes no workflow-input parameter; dispatch uses defaults from the selected workflow revision. The current `ci.yml` defaults to `suite=All` and `collect_performance=true`. Its `Run workflow` form in GitHub Actions allows explicit input selection. `quietly-readytorun.yml` declares no inputs. The two dispatches above start separate runs; an ordinary matching PR push already starts qualification, so only the second is needed to add A/B evidence to that push.
 
 Add `-WhatIf` to preview without invoking `gh` or contacting GitHub. `-Confirm` uses the standard PowerShell confirmation prompt.
 
@@ -75,5 +75,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

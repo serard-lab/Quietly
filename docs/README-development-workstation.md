@@ -4,7 +4,7 @@
 
 Install **PowerShell Core 7.7 or later first**, obtain this repository, then run
 `scripts/Install-DevelopmentWorkstation.ps1`. The installer prepares a complete workstation by default.
-It can run before QuietCli has been built: native tools use the independent CI process helper.
+It can run before Quietly has been built: native tools use the independent CI process helper.
 
 ## What to install
 
@@ -98,8 +98,8 @@ For x64, register the Microsoft repository for the actual supported Debian versi
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl git tar gzip
 . /etc/os-release
-curl --fail --location "https://packages.microsoft.com/config/debian/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietcli-microsoft.deb
-sudo dpkg -i /tmp/quietcli-microsoft.deb
+curl --fail --location "https://packages.microsoft.com/config/debian/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietly-microsoft.deb
+sudo dpkg -i /tmp/quietly-microsoft.deb
 sudo apt-get update
 sudo apt-get install -y powershell
 pwsh
@@ -120,8 +120,8 @@ See [PowerShell on Debian](https://learn.microsoft.com/powershell/scripting/inst
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl git tar gzip
 . /etc/os-release
-curl --fail --location "https://packages.microsoft.com/config/ubuntu/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietcli-microsoft.deb
-sudo dpkg -i /tmp/quietcli-microsoft.deb
+curl --fail --location "https://packages.microsoft.com/config/ubuntu/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietly-microsoft.deb
+sudo dpkg -i /tmp/quietly-microsoft.deb
 sudo apt-get update
 sudo apt-get install -y powershell
 pwsh
@@ -236,9 +236,9 @@ choice and the Podman "sans plugin" (`DOCKER_HOST`) alternative.
 In PowerShell 7.7+, using Git installed during bootstrap:
 
 ```powershell
-$checkout = Join-Path $HOME 'src/QuietCli'
+$checkout = Join-Path $HOME 'src/Quietly'
 New-Item -ItemType Directory -Path (Split-Path $checkout -Parent) -Force | Out-Null
-git clone --branch develop https://github.com/FrenchExDev2/Quietly.git $checkout
+git clone --branch develop https://github.com/serard-lab/Quietly.git $checkout
 if ($LASTEXITCODE -ne 0) { throw 'CheckoutFailed' }
 Set-Location $checkout
 ```
@@ -277,7 +277,7 @@ repository digest. SDK, Git and Zig remain checksum-pinned separately.
 | Option | Behavior |
 | --- | --- |
 | `-Insiders` | Select `code-insiders`; Stable is the default |
-| `-InstallRoot <absolute path>` | Override `%LOCALAPPDATA%/QuietCli2/development` or `~/.local/share/QuietCli2/development` |
+| `-InstallRoot <absolute path>` | Override `%LOCALAPPDATA%/Quietly/development` or `~/.local/share/Quietly/development` |
 | `-PodmanMachineName <name>` | Select an existing or new Windows machine; otherwise reuse the default/unique machine |
 | `-SkipEditor` | Exclude editor and extensions; useful on servers |
 | `-SkipContainers` | Exclude Podman and WSL/machine preparation |
@@ -311,20 +311,20 @@ See [Podman installation](https://podman.io/docs/installation) and
 The installer prints the exact activation command. In each new normal-profile PowerShell session:
 
 ```powershell
-$toolRoot = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'QuietCli2/development' } else { Join-Path $HOME '.local/share/QuietCli2/development' }
+$toolRoot = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'Quietly/development' } else { Join-Path $HOME '.local/share/Quietly/development' }
 . (Join-Path $toolRoot 'Activate-DevelopmentEnvironment.ps1')
 Set-Location $checkout
 dotnet --version
 dotnet --list-runtimes
 git --version
 podman info --format json
-code ./QuietCli2.code-workspace
-# Insiders: code-insiders ./QuietCli2.code-workspace
+code ./Quietly.code-workspace
+# Insiders: code-insiders ./Quietly.code-workspace
 ```
 
 Launch VS Code from this activated session so its terminals and C# extension inherit the selected SDK.
 The activation script is idempotent and does not edit profiles. Zig is available as `zig` and through
-`$env:QUIETCLI_DEVELOPMENT_ZIG`; profiler paths are recorded in `<toolRoot>/profilers/tool-receipt.json`.
+`$env:QUIETLY_DEVELOPMENT_ZIG`; profiler paths are recorded in `<toolRoot>/profilers/tool-receipt.json`.
 When using a custom `-InstallRoot`, substitute that directory in the block above.
 
 The manual editor equivalents are `winget install --exact --id Microsoft.VisualStudioCode` or
@@ -351,8 +351,8 @@ system package operations still need administrator/root rights or pre-authorized
 
 Git uses the existing locked source/MinGit recipes. Its owned installation is preferred by subsequent
 checks; add its `git/cmd` (Windows) or `git/bin` (Linux) directory to the calling session's PATH when
-using it outside these scripts. The module cache is `%LOCALAPPDATA%/QuietCli2/modules` on Windows and
-`~/.local/share/QuietCli2/modules` on Linux. Linux download mode caches Git source; distribution build
+using it outside these scripts. The module cache is `%LOCALAPPDATA%/Quietly/modules` on Windows and
+`~/.local/share/Quietly/modules` on Linux. Linux download mode caches Git source; distribution build
 dependencies remain the package manager's responsibility.
 
 Vagrant uses [HashiCorp's official packages](https://developer.hashicorp.com/vagrant/install), version
@@ -380,12 +380,12 @@ all download/install effects.
 
 Open a fresh PowerShell session after rebuilding loaded assemblies. Follow [local tests and reports](README-qualification-local.md) to select and run a suite or a native PTY campaign. See [hosted qualification](README-qualification-github.md) for the Windows and Linux matrix and its evidence.
 
-Internal source edits need no lock refresh. [Source identity](../docs/README-source-identity.md) explains committed sources, dirty-content evidence and external pins. Builds verify the bundled PTY bridges. To rebuild the C source explicitly, use [Build-PtyBridge](scripts/Build-PtyBridge.md) with `-CompilerPath $env:QUIETCLI_DEVELOPMENT_ZIG`.
+Internal source edits need no lock refresh. [Source identity](../docs/README-source-identity.md) explains committed sources, dirty-content evidence and external pins. Builds verify the bundled PTY bridges. To rebuild the C source explicitly, use [Build-PtyBridge](scripts/Build-PtyBridge.md) with `-CompilerPath $env:QUIETLY_DEVELOPMENT_ZIG`.
 
 Use [workstation maintenance](README-development-workstation-maintenance.md) to run disposable installation tests and clean up expired runs.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

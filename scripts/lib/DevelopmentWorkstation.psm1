@@ -617,7 +617,7 @@ function Select-DevelopmentPodmanMachine {
     #>
     param([AllowEmptyCollection()][object[]]$Machines=@(),[string]$Name)
     if($Name){return $Name}
-    if(!$Machines.Count){return 'quietcli2-development'}
+    if(!$Machines.Count){return 'quietly-development'}
     $defaults=@($Machines|Where-Object Default)
     if($defaults.Count -eq 1){return $defaults[0].Name}
     if($Machines.Count -eq 1){return $Machines[0].Name}
@@ -698,7 +698,7 @@ function Write-DevelopmentActivation {
             [void]$paths.Add($directory)
         }
     }
-    $lines=[Collections.Generic.List[string]]::new();[void]$lines.Add('# Activate the verified QuietCli development tools in this PowerShell session.')
+    $lines=[Collections.Generic.List[string]]::new();[void]$lines.Add('# Activate the verified Quietly development tools in this PowerShell session.')
     if($Inventory.Sdk.State -eq 'Ready'){
         [void]$lines.Add('$env:DOTNET_ROOT = '+(& $quote (Split-Path $Inventory.Sdk.Path -Parent)))
         [void]$lines.Add('$env:DOTNET_ROOT_'+$Plan.Target.Architecture.ToUpperInvariant()+' = $env:DOTNET_ROOT')
@@ -706,7 +706,7 @@ function Write-DevelopmentActivation {
     $uniquePaths=@($paths|Select-Object -Unique);[array]::Reverse($uniquePaths)
     foreach($path in $uniquePaths){[void]$lines.Add('$env:PATH = '+(& $quote $path)+' + [IO.Path]::PathSeparator + (($env:PATH -split [regex]::Escape([string][IO.Path]::PathSeparator) | Where-Object { $_ -ne '+(& $quote $path)+' }) -join [IO.Path]::PathSeparator)')}
     if($Plan.PSObject.Properties['PodmanConnection']){[void]$lines.Add('$env:CONTAINER_CONNECTION = '+(& $quote $Plan.PodmanConnection))}
-    if($Inventory.Native.State -eq 'Ready'){[void]$lines.Add('$env:QUIETCLI_DEVELOPMENT_ZIG = '+(& $quote $Inventory.Native.Path))}
+    if($Inventory.Native.State -eq 'Ready'){[void]$lines.Add('$env:QUIETLY_DEVELOPMENT_ZIG = '+(& $quote $Inventory.Native.Path))}
     $path=[IO.Path]::Combine($Plan.InstallRoot,'Activate-DevelopmentEnvironment.ps1')
     [void][IO.File]::WriteAllTextAsync($path,($lines -join "`n")+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
     $path

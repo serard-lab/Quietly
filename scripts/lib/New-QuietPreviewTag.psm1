@@ -31,7 +31,7 @@ is contained in the remote delivery branch, unless NoPush. With PushTag, atomica
 release tags after the same delivery check. Existing release tags are rejected locally and remotely.
 WhatIf permits a dirty checkout and uses local metadata only, without writes or network calls.
 .PARAMETER WorkspaceRoot
-QuietCli2 repository root; defaults to this script's checkout, independently of the current directory.
+Quietly repository root; defaults to this script's checkout, independently of the current directory.
 .PARAMETER Timestamp
 Optional reproducible instant; defaults to the current UTC time at invocation.
 .PARAMETER Release
@@ -171,7 +171,7 @@ if ($existing.HasOutput) { throw "PreviewTagAlreadyExists: $tag" }
 $created = $false
 if ($PSCmdlet.ShouldProcess("$WorkspaceRoot @ $revision", "Create annotated tag $tag")) {
     if (!$clean) { throw 'PreviewTagDirtyCheckout: commit changes before tagging HEAD.' }
-    $message=if($Release){"$($plan.Module) $version release"}else{"QuietCli $version preview ($($Timestamp.ToUniversalTime().ToString('o')))"}
+    $message=if($Release){"$($plan.Module) $version release"}else{"Quietly $version preview ($($Timestamp.ToUniversalTime().ToString('o')))"}
     $null = Invoke-QuietPreviewGit @('-c', 'tag.gpgSign=false', 'tag', '--annotate', '--message', $message, '--', $tag, $revision)
     $created = $true
 }

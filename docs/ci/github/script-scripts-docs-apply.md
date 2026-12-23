@@ -1,6 +1,6 @@
 # scripts-docs-apply.yml
 
-<!-- workflow-source-sha256: 4776CDB4FC086F91BD390A3CBC5ACD71D8236A32D0C5E46DA700965F3CE5C09C -->
+<!-- workflow-source-sha256: DE5A5F5A4F8E7677824FB542F6793DA42EBBBEFABB0D56EDF19E4C3B95CC5FB4 -->
 
 ## Purpose
 
@@ -46,5 +46,5 @@ Missing script documents remain a blocking error. This workflow cannot author se
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -83,7 +83,7 @@ if(!$PlanOnly){throw 'PlanOnlyRequired'}
 function Get-QuietCiRegistryDigest {
     param($Plan,$Token,$Actor,[switch]$IncludeConfiguration)
     [IO.File]::AppendAllText([IO.Path]::Combine($PSScriptRoot,'..','..','registry.log'),($Plan.Rid+'|'+$Token+'|'+$Actor+'|'+$IncludeConfiguration.IsPresent+"`n"))
-    if(@($env:FIXTURE_PUBLISHED -split ',') -ccontains $Plan.Rid){return [pscustomobject]@{Reference='ghcr.io/frenchexdev2/quietcli2-ci-'+$Plan.Rid+'@sha256:'+('b'*64)}}
+    if(@($env:FIXTURE_PUBLISHED -split ',') -ccontains $Plan.Rid){return [pscustomobject]@{Reference='ghcr.io/serard-lab/quietly-ci-'+$Plan.Rid+'@sha256:'+('b'*64)}}
     return $null
 }
 '@
@@ -100,7 +100,7 @@ function Get-QuietCiRegistryDigest {
         }
         $select={
             param($Case,[string]$Suite,[string]$Published='',[string[]]$Extra=@())
-            Invoke-QuietTestScript -ScriptPath $Case.Entry -ArgumentList (@('-WorkspaceRoot',$Case.Checkout,'-Suite',$Suite,'-OutputPath',$Case.Output)+$Extra) -Environment @{NO_COLOR='1';FIXTURE_PUBLISHED=$Published;QUIETCLI_REGISTRY_TOKEN='token-value';GITHUB_ACTOR='actor-name'}
+            Invoke-QuietTestScript -ScriptPath $Case.Entry -ArgumentList (@('-WorkspaceRoot',$Case.Checkout,'-Suite',$Suite,'-OutputPath',$Case.Output)+$Extra) -Environment @{NO_COLOR='1';FIXTURE_PUBLISHED=$Published;QUIETLY_REGISTRY_TOKEN='token-value';GITHUB_ACTOR='actor-name'}
         }
         $readOutputs={
             param($Case)
@@ -135,7 +135,7 @@ function Get-QuietCiRegistryDigest {
         $outputs['has_container']|Should -BeExactly 'true'
         $container=($outputs['container_matrix']|ConvertFrom-Json).include
         @($container.rid)|Should -Be @('linux-x64')
-        $container[0].image|Should -BeExactly ('ghcr.io/frenchexdev2/quietcli2-ci-linux-x64@sha256:'+('b'*64))
+        $container[0].image|Should -BeExactly ('ghcr.io/serard-lab/quietly-ci-linux-x64@sha256:'+('b'*64))
         @(($outputs['docker_matrix']|ConvertFrom-Json).include.rid)|Should -Be @('linux-arm64','linux-musl-x64','linux-musl-arm64')
     }
 

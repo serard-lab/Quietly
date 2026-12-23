@@ -148,7 +148,7 @@ function Remove-QuietMutationSeeds {
     Reports the script mutation seed artifacts of the pull request runs of one branch and, with Apply, deletes them.
     .DESCRIPTION
     Once a pull request is closed, nothing restores the seeds of its runs: only the runs of its branch and of this
-    repository's trusted branches may. Only artifacts named serard-lab-quietcli-script-mutation-seed-* of pull request
+    repository's trusted branches may. Only artifacts named serard-lab-quietly-script-mutation-seed-* of pull request
     runs of the branch, from this repository, are selected, and expired ones are left alone.
     .PARAMETER Repository
     GitHub owner/repository.
@@ -179,8 +179,8 @@ function Remove-QuietMutationSeeds {
             $artifacts=Read-QuietMutationSeedPage -Text (& $GitHubCommand @('api','--method','GET',"repos/$Repository/actions/runs/$run/artifacts",'-f','per_page=100','-f',"page=$page")) -Collection 'artifacts'
             foreach($entry in $artifacts){
                 $artifact=ConvertFrom-QuietMutationSeedArtifact -Entry $entry
-                # tooling-ci.yml names the seed of each batch serard-lab-quietcli-script-mutation-seed-<runner OS>-<batch>.
-                if(!$artifact.Expired -and $artifact.Name.StartsWith('serard-lab-quietcli-script-mutation-seed-',[StringComparison]::Ordinal)){$seeds.Add($artifact)}
+                # tooling-ci.yml names the seed of each batch serard-lab-quietly-script-mutation-seed-<runner OS>-<batch>.
+                if(!$artifact.Expired -and $artifact.Name.StartsWith('serard-lab-quietly-script-mutation-seed-',[StringComparison]::Ordinal)){$seeds.Add($artifact)}
             }
             if($artifacts.Count -lt 100){break}
         }

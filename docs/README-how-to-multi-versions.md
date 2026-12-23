@@ -1,6 +1,6 @@
 # How to support multiple versions of a native executable
 
-QuietCli can register several handlers for the same executable name. Each invocation resolves one executable path, detects a version through a handler's probe, and selects the registered handler whose version and argument checks accept the call.
+Quietly can register several handlers for the same executable name. Each invocation resolves one executable path, detects a version through a handler's probe, and selects the registered handler whose version and argument checks accept the call.
 
 ## Run two installations in the same session
 
@@ -11,7 +11,7 @@ $older = quiet -AsObject -FilePath $git244 -ArgumentList @('status')
 $newer = quiet -AsObject -FilePath $git245 -ArgumentList @('status')
 ```
 
-Run those calls from a Git working tree or supply `-WorkingDirectory`. Inspect each result's `Outcome`, `Error`, `Execution` and both `Completeness` flags before consuming `Data`. With `-FilePath git`, QuietCli uses the first executable found in the host's `PATH`. The path you pass should retain the registered executable name. On Windows, `git.exe` matches `Binary = 'git'`.
+Run those calls from a Git working tree or supply `-WorkingDirectory`. Inspect each result's `Outcome`, `Error`, `Execution` and both `Completeness` flags before consuming `Data`. With `-FilePath git`, Quietly uses the first executable found in the host's `PATH`. The path you pass should retain the registered executable name. On Windows, `git.exe` matches `Binary = 'git'`.
 
 The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L24) · [Git status probe](../src/Git/src/Quietly.Git/src/StatusState.ps1#L63) · [Vagrant registrations](../src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psm1#L31)
 
@@ -47,7 +47,7 @@ if (-not (Get-Module Quietly)) {
     Import-Module Quietly -ErrorAction Stop
 }
 if (Get-QuietHandler -Binary git) {
-    throw 'Run the example in a session with only QuietCli Core loaded.'
+    throw 'Run the example in a session with only Quietly Core loaded.'
 }
 
 $gitPaths = @((Get-Command git -CommandType Application -ErrorAction Stop)[0].Source)
@@ -152,5 +152,5 @@ The generic selection tests belong to [Core.Tests](../src/Core/test/Quietly.Test
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

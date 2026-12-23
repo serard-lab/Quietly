@@ -12,10 +12,10 @@ BeforeAll {
 @{
     ModuleVersion = '1.2.0'
     Description = 'Version précédente'
-    PrivateData = @{ PSData = @{ Prerelease = 'preview1'; Tags = @('QuietCli') } }
+    PrivateData = @{ PSData = @{ Prerelease = 'preview1'; Tags = @('Quietly') } }
 }
 '@
-    $vagrantText = "@{ModuleVersion='0.1.0'; PrivateData=@{QuietCli=@{Publishable=`$false}}; RequiredModules=@(@{ModuleName='Quietly'; ModuleVersion='1.2.0'})}"
+    $vagrantText = "@{ModuleVersion='0.1.0'; PrivateData=@{Quietly=@{Publishable=`$false}}; RequiredModules=@(@{ModuleName='Quietly'; ModuleVersion='1.2.0'})}"
 }
 
 Describe 'New-Version.ps1' {
@@ -49,7 +49,7 @@ Describe 'New-Version.ps1' {
         $data = Import-PowerShellDataFile -LiteralPath $core
         $data.ModuleVersion | Should -BeExactly '0.2.1'
         $data.PrivateData.PSData.Prerelease | Should -BeNullOrEmpty
-        $data.PrivateData.PSData.Tags | Should -Be @('QuietCli')
+        $data.PrivateData.PSData.Tags | Should -Be @('Quietly')
         $data.Description | Should -BeExactly 'Version précédente'
         $data = Import-PowerShellDataFile -LiteralPath $vagrant
         $data.ModuleVersion | Should -BeExactly '0.2.1'

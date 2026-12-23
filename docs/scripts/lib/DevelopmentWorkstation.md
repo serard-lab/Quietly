@@ -9,7 +9,7 @@ Source file: [`lib/DevelopmentWorkstation.psm1`](../../../scripts/lib/Developmen
 Detect native hosts, resolve reviewed toolchain artifacts, inspect component readiness and provision
 approved changes. The public entry point is
 [Install-DevelopmentWorkstation.ps1](../Install-DevelopmentWorkstation.md). The module also supplies
-shared Git/artifact operations to `ModuleWorkstation.psm1` and stays independent of QuietCli's engine.
+shared Git/artifact operations to `ModuleWorkstation.psm1` and stays independent of Quietly's engine.
 
 ## Usage and contracts
 
@@ -114,5 +114,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

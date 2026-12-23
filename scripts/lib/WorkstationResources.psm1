@@ -39,7 +39,7 @@ function Register-WorkstationRun {
     Explicit hostname/store identity of the engine creating disposable resources.
     #>
     param([string]$RunDirectory,[string]$WorkspaceRoot,$PodmanIdentity)
-    $receipt=@{SchemaVersion=1;Kind='QuietCli.DevelopmentWorkstation';RunId=[IO.Path]::GetFileName($RunDirectory);Workspace=[IO.Path]::GetFullPath($WorkspaceRoot);Directory=[IO.Path]::GetFullPath($RunDirectory);Owner=@{Host=(Get-WorkstationHostName);User=[Environment]::UserName;ProcessId=$PID;ProcessStartedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')};State='Running';CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Resources=@()}
+    $receipt=@{SchemaVersion=1;Kind='Quietly.DevelopmentWorkstation';RunId=[IO.Path]::GetFileName($RunDirectory);Workspace=[IO.Path]::GetFullPath($WorkspaceRoot);Directory=[IO.Path]::GetFullPath($RunDirectory);Owner=@{Host=(Get-WorkstationHostName);User=[Environment]::UserName;ProcessId=$PID;ProcessStartedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')};State='Running';CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Resources=@()}
     $receipt.PodmanIdentity=$PodmanIdentity
     Write-WorkstationOwnership $RunDirectory $receipt
     $receipt
@@ -58,7 +58,7 @@ function Add-WorkstationResource {
     #>
     param([string]$RunDirectory,[ValidateSet('Container','Image')][string]$Kind,[string]$Name)
     $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($RunDirectory,'ownership.json')) -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String
-    if($Name -cnotmatch '\A(localhost/)?quietcli-workstation-[a-z0-9-]+\z'){throw 'WorkstationResourceNameInvalid'}
+    if($Name -cnotmatch '\A(localhost/)?quietly-workstation-[a-z0-9-]+\z'){throw 'WorkstationResourceNameInvalid'}
     $receipt.Resources+=@{Kind=$Kind;Name=$Name;Label=$receipt.RunId;State='Registered'}
     Write-WorkstationOwnership $RunDirectory $receipt
 }
@@ -125,7 +125,7 @@ function Get-WorkstationCleanupDecision {
     try{$receipt=Get-Content -LiteralPath $path -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String}catch{return [pscustomobject]@{State='Protected';Reason='Unreadable ownership receipt';Receipt=$null}}
     if($receipt -isnot [Collections.IDictionary]){return [pscustomobject]@{State='Protected';Reason='Ownership receipt must be an object';Receipt=$null}}
     foreach($field in @('SchemaVersion','Kind','Directory','Workspace','RunId','Owner','State','Resources','CreatedUtc','FinishedUtc')){if(!$receipt.Contains($field)){return [pscustomobject]@{State='Protected';Reason='Incomplete ownership receipt';Receipt=$null}}}
-    if($receipt.SchemaVersion -ne 1 -or $receipt.Kind -cne 'QuietCli.DevelopmentWorkstation' -or $receipt.Directory -ne [IO.Path]::GetFullPath($RunDirectory) -or $receipt.Workspace -ne [IO.Path]::GetFullPath($WorkspaceRoot) -or $receipt.RunId -cne [IO.Path]::GetFileName($RunDirectory)){return [pscustomobject]@{State='Protected';Reason='Ownership identity mismatch';Receipt=$receipt}}
+    if($receipt.SchemaVersion -ne 1 -or $receipt.Kind -cne 'Quietly.DevelopmentWorkstation' -or $receipt.Directory -ne [IO.Path]::GetFullPath($RunDirectory) -or $receipt.Workspace -ne [IO.Path]::GetFullPath($WorkspaceRoot) -or $receipt.RunId -cne [IO.Path]::GetFileName($RunDirectory)){return [pscustomobject]@{State='Protected';Reason='Ownership identity mismatch';Receipt=$receipt}}
     foreach($resource in $receipt.Resources){if($resource.Label -cne $receipt.RunId){return [pscustomobject]@{State='Protected';Reason='Resource belongs to another run';Receipt=$receipt}}}
     if(Test-WorkstationOwnerActive $receipt.Owner){return [pscustomobject]@{State='Active';Reason="Worker $($receipt.Owner.ProcessId) is active or cannot be verified";Receipt=$receipt}}
     [pscustomobject]@{State='Inactive';Reason=$(if($receipt.State -ceq 'Running'){'Abandoned worker; retained until the age policy expires'}else{$receipt.State});Receipt=$receipt}
@@ -182,7 +182,7 @@ function Remove-WorkstationOwnedResource {
     Reads metadata only; does not invoke removal.
     #>
     param($Resource,[switch]$Preview)
-    if($Resource.Kind -cnotin @('Container','Image') -or $Resource.Name -cnotmatch '\A(localhost/)?quietcli-workstation-[a-z0-9-]+\z' -or !$Resource.Label){return 'Unverified'}
+    if($Resource.Kind -cnotin @('Container','Image') -or $Resource.Name -cnotmatch '\A(localhost/)?quietly-workstation-[a-z0-9-]+\z' -or !$Resource.Label){return 'Unverified'}
     $kind=$Resource.Kind.ToLowerInvariant()
     # PSMutant-Equivalent: -ceq -> -eq: the kind is one of the exact literals Container and Image checked above, which do not differ from Image by case only.
     $image=$Resource.Kind -ceq 'Image'
@@ -194,7 +194,7 @@ function Remove-WorkstationOwnedResource {
     # An inspection may lack any of these members: strict mode refuses an absent one, so they are read by name and a gap reads as Foreign.
     $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     try{$record=@($inspection.Text|ConvertFrom-Json)|Select-Object -First 1;$labels=if($image){& $field $record 'Labels'}else{& $field (& $field $record 'Config') 'Labels'}}catch{return 'Unverified'}
-    if((& $field $labels 'io.frenchexdev.quietcli.workstation.run') -cne $Resource.Label){return 'Foreign'}
+    if((& $field $labels 'io.frenchexdev.quietly.workstation.run') -cne $Resource.Label){return 'Foreign'}
     if(!$image -and (& $field (& $field $record 'State') 'Running')){return 'InUse'}
     if($image){
         $references=Invoke-WorkstationResourceCommand @('ps','--all','--filter',('ancestor='+$Resource.Name),'--format','{{.ID}}')

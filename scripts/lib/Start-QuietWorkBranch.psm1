@@ -121,7 +121,7 @@ function Invoke-QuietScriptStartQuietWorkBranch {
     # Every step that can fail runs before the branch is created, so the recovery never leaves a half-created branch.
     try{
         if($files.Count){
-            if(!$ShelfName){$ShelfName='quietcli-shelf-before-'+$Branch+'-'+[DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')}
+            if(!$ShelfName){$ShelfName='quietly-shelf-before-'+$Branch+'-'+[DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')}
             $null=Invoke-QuietWorkBranchGit @('stash','push','--include-untracked','--message',$ShelfName)
             $shelf=Invoke-QuietWorkBranchGit @('rev-parse','--verify','refs/stash')
             if($shelf -cnotmatch '\A[a-f0-9]{40}(?:[a-f0-9]{24})?\z'){throw 'WorkBranchShelfIdentityInvalid'}

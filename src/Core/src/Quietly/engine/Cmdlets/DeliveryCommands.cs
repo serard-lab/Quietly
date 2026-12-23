@@ -147,7 +147,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
     /// <summary>Strict UTF-8 used for byte accounting.</summary>
     private static readonly UTF8Encoding Utf8 = StrictUtf8.Instance;
     /// <summary>Produces and measures one actual bounded delivery.</summary>
-    /// <param name="result">Local QuietCli result.</param>
+    /// <param name="result">Local Quietly result.</param>
     /// <param name="maxItemsOverride">Presented entries per container, or null for the configuration.</param>
     /// <param name="maxBytesOverride">Final UTF-8 byte budget, or null for the configuration.</param>
     /// <param name="tokenizerOverride">Encoding override, or null for the configuration.</param>
@@ -332,7 +332,7 @@ public abstract class DeliveryCmdlet : RuntimeCmdlet
 /// <summary>Cmdlet surface of the delivery pipeline: one result, budgets and encoding overrides.</summary>
 public abstract class ResultDeliveryCmdlet : DeliveryCmdlet
 {
-    /// <summary>Local QuietCli result.</summary>
+    /// <summary>Local Quietly result.</summary>
     [Parameter(Position = 0, Mandatory = true, ValueFromPipeline = true)]
     public object InputObject { get; set; } = null!;
 

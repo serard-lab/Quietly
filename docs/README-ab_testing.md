@@ -1,6 +1,6 @@
 # Cold-start A/B testing
 
-How to compare two QuietCli Core module builds (for example a plain IL build against a ReadyToRun build) with a
+How to compare two Quietly Core module builds (for example a plain IL build against a ReadyToRun build) with a
 statistically defensible verdict. Use an A/A control to check the measurement protocol when calibrating a runner
 or changing the benchmark. The tooling lives in `scripts/Measure-ColdStart.ps1`, `scripts/Invoke-RunProfile.ps1` and
 `scripts/Invoke-ColdStartGate.ps1`.
@@ -17,7 +17,7 @@ phases are recorded per child, each isolating a different cost:
 - **Second call** — the second `quiet` invocation in the same child process. JIT is already warm, so this is the
   steady-state cost (process spawn and protocol streaming only, no more one-time JIT cost).
 
-The trivial native command (`cmd /c exit 0`) is deliberately cheap: the goal is to isolate the cost of the QuietCli
+The trivial native command (`cmd /c exit 0`) is deliberately cheap: the goal is to isolate the cost of the Quietly
 engine itself (process spawn, pipes, protocol parsing, `-Output`/`-Complete` callback dispatch), not the cost of
 whatever the command does.
 
@@ -168,10 +168,10 @@ not requested.
   own comment-based help).
 - `scripts/New-ReadyToRunCandidate.ps1` — builds the ReadyToRun candidate used above (full parameter reference in
   its own comment-based help).
-- `.github/workflows/quietcli2-readytorun.yml` — manual, informational workflow that runs this gate in CI.
+- `.github/workflows/quietly-readytorun.yml` — manual, informational workflow that runs this gate in CI.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

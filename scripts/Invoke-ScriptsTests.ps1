@@ -13,7 +13,7 @@ Pester tags to include; the run becomes partial.
 .PARAMETER ExcludeTag
 Pester tags to exclude; the run becomes partial.
 .PARAMETER Seed
-Seed exported as QUIETCLI_TEST_SEED for property and fuzz tests; generated and recorded when omitted.
+Seed exported as QUIETLY_TEST_SEED for property and fuzz tests; generated and recorded when omitted.
 .PARAMETER Coverage
 Measures JaCoCo coverage of test/scripts/coverage.targets.psd1 and enforces its threshold.
 .PARAMETER Headless
@@ -27,7 +27,7 @@ Repository root; defaults to the parent of this scripts directory.
 .PARAMETER TestsRoot
 Tests root; defaults to <workspace>/test/scripts.
 .PARAMETER ScriptsRoot
-Scripts root exported as QUIETCLI_SCRIPTS_ROOT (a mutated copy for mutation testing); defaults to this directory.
+Scripts root exported as QUIETLY_SCRIPTS_ROOT (a mutated copy for mutation testing); defaults to this directory.
 .PARAMETER Offline
 Requires the pinned test tools to be cached already.
 .PARAMETER ThrottleLimit
@@ -40,11 +40,11 @@ unelevated -Headless run.
 .PARAMETER Location
 host, container or auto; overrides scriptsTests.location of .container.yaml and .container.local.yaml. In a
 container, a snapshot of the checkout runs in the scriptsTests image; on Windows, the tests it skipped then run here.
-.PARAMETER QuietCli
-auto, on or off, in lowercase as in scriptsTests.quietCli, which it overrides: on fails without a current Core engine, off never uses Invoke-QuietCli.
+.PARAMETER Quietly
+auto, on or off, in lowercase as in scriptsTests.quietly, which it overrides: on fails without a current Core engine, off never uses Invoke-Quietly.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$TestsRoot,[string]$ScriptsRoot=$PSScriptRoot,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('','auto','host','container')][string]$Location='',[ValidateSet('','auto','on','off',IgnoreCase=$false)][string]$QuietCli='')
+param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$TestsRoot,[string]$ScriptsRoot=$PSScriptRoot,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('','auto','host','container')][string]$Location='',[ValidateSet('','auto','on','off',IgnoreCase=$false)][string]$Quietly='')
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ScriptsTests')){return}
 $ErrorActionPreference='Stop'
@@ -56,17 +56,17 @@ Initialize-CiConsoleEncoding
 if([string]::IsNullOrWhiteSpace($TestsRoot)){$TestsRoot=[IO.Path]::Combine($WorkspaceRoot,'test','scripts')}
 # .container.yaml, then .container.local.yaml, then the explicit parameters decide where the tests run and how many files run at once.
 $configuration=Get-QuietContainerConfiguration -WorkspaceRoot $WorkspaceRoot
-if(!$QuietCli){$QuietCli=$configuration.ScriptsTestsQuietCli}
+if(!$Quietly){$Quietly=$configuration.ScriptsTestsQuietly}
 # An explicit -ThrottleLimit wins, 0 included.
 if(!$PSBoundParameters.ContainsKey('ThrottleLimit')){$ThrottleLimit=$configuration.ScriptsTestsThrottleLimit}
 # The container runs the checkout's own scripts and selects by path only.
 $hostOnly=if(@($FullNameFilter)+@($Tag)+@($ExcludeTag)|Where-Object {$_}){'a name or tag selection runs on the host'}elseif([IO.Path]::GetFullPath($ScriptsRoot).TrimEnd('\','/') -ne $PSScriptRoot.TrimEnd('\','/')){'another scripts root runs on the host'}else{''}
 $placement=Resolve-QuietScriptsTestLocation -Configuration $configuration -Location $Location -WorkspaceRoot $WorkspaceRoot -Headless:$Headless -HostOnly $hostOnly
 $outcome=if($placement.Engine){
-    Invoke-QuietScriptsTestsInContainer -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Placement $placement -Kind $Kind -Path $Path -Seed $Seed -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -QuietCli $QuietCli
+    Invoke-QuietScriptsTestsInContainer -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Placement $placement -Kind $Kind -Path $Path -Seed $Seed -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -Quietly $Quietly
 }else{
     Write-Host ('Location: host ({0})' -f $placement.Reason)
-    Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $Path -FullNameFilter $FullNameFilter -Tag $Tag -ExcludeTag $ExcludeTag -Seed $Seed -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -QuietCli $QuietCli
+    Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $Path -FullNameFilter $FullNameFilter -Tag $Tag -ExcludeTag $ExcludeTag -Seed $Seed -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -Quietly $Quietly
 }
 $outcome
 if($outcome.ExitCode -ne 0){throw "Scripts tests $($outcome.State). See $($outcome.RunDirectory)"}

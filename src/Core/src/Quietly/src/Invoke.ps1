@@ -1,6 +1,6 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
-function Invoke-QuietCli {
+function Invoke-Quietly {
     <#
 .SYNOPSIS
 Executes a streaming command or registered handler; options precede the binary.
@@ -14,7 +14,7 @@ Executes a streaming command or registered handler; options precede the binary.
     -HandlerArguments supplies one value to handlers, callbacks and listeners as
     $runtime.HandlerArguments. It stays local and defaults to $null.
     AsObject never serializes Data. Nested calls inherit their parent's context.
-    Native arguments follow the executable verbatim; put QuietCli options first.
+    Native arguments follow the executable verbatim; put Quietly options first.
     -Script path.ps1 writes a reusable definition without executing the command.
     -DataFactory and -StateFactory initialize fresh business values once per real call.
     -Watch 200ms or -Watch 1s repeats the call after each completed execution.

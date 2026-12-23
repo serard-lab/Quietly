@@ -165,7 +165,7 @@ function Get-QuietRepositoryCommandCases {
         $empty=[IO.Path]::Combine([IO.Path]::GetTempPath(),'qgit-empty-'+[guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory($empty)
         $isolatedEnvironment=$Environment.Clone();$isolatedEnvironment.GIT_CEILING_DIRECTORIES=Split-Path $empty -Parent
-        $missing='quietcli-missing-'+[guid]::NewGuid().ToString('N')
+        $missing='quietly-missing-'+[guid]::NewGuid().ToString('N')
         $r=quiet -AsObject -WorkingDirectory $empty -Environment $isolatedEnvironment git rm -- $missing
         & $assert $r.Outcome Failed
         & $assert @($r.Internal.Sources.Values|Where-Object Role -EQ Business).Count 0

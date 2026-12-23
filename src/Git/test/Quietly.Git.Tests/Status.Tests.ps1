@@ -71,14 +71,14 @@ function Get-QuietGitStatusCases {
     $cases['status executes its probes and verbose patches through the active Core runtime']={
         $isolated=$Environment.Clone()
         $isolated.GIT_DEFAULT_REF_FORMAT='files'
-        $isolated.QUIETCLI_TEST_PROBE_IDENTITY=[guid]::NewGuid().ToString('N')
+        $isolated.QUIETLY_TEST_PROBE_IDENTITY=[guid]::NewGuid().ToString('N')
         $path=& $factory $RootDirectory $isolated
         $file=[IO.Path]::Combine($path,'file.txt')
         & $write $file "staged change`n"
         & $prepare $path @('add','file.txt') $isolated
         & $write $file "unstaged change`n"
         $companion=Get-Module Quietly.Git
-        $facade=Get-Command Invoke-QuietCli -CommandType Function
+        $facade=Get-Command Invoke-Quietly -CommandType Function
         $previous=& $companion {
             $existing=Get-Alias -Name quiet -Scope Script -ErrorAction SilentlyContinue
             Set-Alias -Name quiet -Value UnexpectedQuietGitFacadeReentry -Scope Script -Force

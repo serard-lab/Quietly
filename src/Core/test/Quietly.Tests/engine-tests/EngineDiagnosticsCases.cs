@@ -36,7 +36,7 @@ internal static class EngineDiagnosticsCases
             Console.Out.Write(System.Text.Json.JsonSerializer.Serialize(new
             {
                 Input = received, Set = Environment.GetEnvironmentVariable("QUIET_CHANNEL_SET"), Drop = Environment.GetEnvironmentVariable("QUIET_CHANNEL_DROP"),
-                Tracking = Environment.GetEnvironmentVariable("QUIETCLI_TRACKING"), Recall = Environment.GetEnvironmentVariable("QUIETCLI_RECALL"),
+                Tracking = Environment.GetEnvironmentVariable("QUIETLY_TRACKING"), Recall = Environment.GetEnvironmentVariable("QUIETLY_RECALL"),
                 Directory = Environment.CurrentDirectory, Arguments = rest,
             }));
             Console.Out.Flush();

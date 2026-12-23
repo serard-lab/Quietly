@@ -68,7 +68,7 @@ namespace Quietly {
             // Stryker disable all : the terminal bridge, its control socket and their cleanup run only on Unix, which this host cannot run
             if (pty) {
                 // A private directory keeps other local users from connecting to the control socket.
-                socketPath = Path.Combine(PrivateDirectory.Create("quietcli-pty-"), "control.sock");
+                socketPath = Path.Combine(PrivateDirectory.Create("quietly-pty-"), "control.sock");
                 listener = new(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
                 listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socketPath)); listener.Listen(1);
                 foreach (string argument in new[] { "--control", socketPath, "--columns", columns.ToString(), "--rows", rows.ToString(), "--", executable }) start.ArgumentList.Add(argument);
@@ -76,7 +76,7 @@ namespace Quietly {
             // Stryker restore all
             foreach (string argument in arguments) start.ArgumentList.Add(argument);
             foreach (DictionaryEntry entry in environment) { if (entry.Value is null) start.Environment.Remove((string)entry.Key); else start.Environment[(string)entry.Key] = Convert.ToString(entry.Value); }
-            start.Environment["QUIETCLI_TRACKING"] = "0"; start.Environment["QUIETCLI_RECALL"] = "0";
+            start.Environment["QUIETLY_TRACKING"] = "0"; start.Environment["QUIETLY_RECALL"] = "0";
             process.StartInfo = start;
             try {
                 process.Start();

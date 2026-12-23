@@ -12,7 +12,7 @@ Creates a separate Core module with a .NET 11 ReadyToRun engine for the cold-sta
 $candidate=./scripts/New-ReadyToRunCandidate.ps1 -CandidateRoot <new-owned-directory> -RuntimeIdentifier linux-arm64
 ```
 
-WorkspaceRoot defaults to the repository root. CandidateRoot defaults to the temporary quietcli-r2r-candidate path and must not already exist. RuntimeIdentifier defaults to the actual host RID, including musl/ARM64. Configuration defaults to Release. The result is the candidate module manifest path.
+WorkspaceRoot defaults to the repository root. CandidateRoot defaults to the temporary quietly-r2r-candidate path and must not already exist. RuntimeIdentifier defaults to the actual host RID, including musl/ARM64. Configuration defaults to Release. The result is the candidate module manifest path.
 
 ## Dependencies and side effects
 
@@ -66,5 +66,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

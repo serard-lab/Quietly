@@ -14,7 +14,7 @@ param([string]$Base, [switch]$WorkingTree, [string]$OutputPath, [string]$PullReq
 if ($PSBoundParameters.ContainsKey('PullRequestBody')) {
     [IO.File]::WriteAllText([IO.Path]::Combine($PSScriptRoot, 'body.txt'), $PullRequestBody, [Text.Encoding]::UTF8)
 }
-if ($env:QUIETCLI_TEST_PLAN_FAIL) { throw 'FixturePlannerFailure' }
+if ($env:QUIETLY_TEST_PLAN_FAIL) { throw 'FixturePlannerFailure' }
 if (!$WorkingTree) { throw 'ExpectedWorkingTree' }
 [IO.File]::AppendAllText($OutputPath, "# base=$Base`n# scope=scripts — aperçu`n", [Text.UTF8Encoding]::new($false))
 [pscustomobject]@{ Base = $Base }
@@ -39,7 +39,7 @@ function Resolve-FixtureEditor {
     param([switch]$Insiders)
     $channel = if ($Insiders) { 'Insiders' } else { 'Stable' }
     [IO.File]::AppendAllLines([IO.Path]::Combine($PSScriptRoot, '..', 'editors.txt'), [string[]]@($channel), [Text.UTF8Encoding]::new($false))
-    if ($env:QUIETCLI_TEST_EDITOR -cne $channel) { throw "FixtureEditorUnavailable: $channel" }
+    if ($env:QUIETLY_TEST_EDITOR -cne $channel) { throw "FixtureEditorUnavailable: $channel" }
     [pscustomobject]@{ FilePath = [Environment]::ProcessPath }
 }
 $commandName = 'Resolve-' + 'DevelopmentEditorCli'
@@ -95,7 +95,7 @@ Describe 'New-CiImpactPlanFile.ps1' {
 
     It 'leaves the previous output intact if planning fails' {
         $destination = New-QuietTestFile ([IO.Path]::Combine($root, 'previous.txt')) 'previous result'
-        $run = & $invoke $root @('-Base', $sha, '-OutputPath', $destination) @{ QUIETCLI_TEST_PLAN_FAIL = '1' }
+        $run = & $invoke $root @('-Base', $sha, '-OutputPath', $destination) @{ QUIETLY_TEST_PLAN_FAIL = '1' }
         $run.ExitCode | Should -Not -Be 0
         [IO.File]::ReadAllText($destination, [Text.Encoding]::UTF8) | Should -Match 'previous result'
     }
@@ -107,7 +107,7 @@ Describe 'New-CiImpactPlanFile.ps1' {
     ) {
         # The fake planner writes comments only. The test process accepts this file as its first argument.
         $destination = [IO.Path]::Combine($root, 'plan preview.ps1')
-        $run = & $invoke $root @('-Base', $sha, '-OutputPath', $destination, '-Open', '-GetContent') @{ QUIETCLI_TEST_EDITOR = $Channel }
+        $run = & $invoke $root @('-Base', $sha, '-OutputPath', $destination, '-Open', '-GetContent') @{ QUIETLY_TEST_EDITOR = $Channel }
         $run.ExitCode | Should -Be $ExitCode -Because ($run.Output + $run.Error)
         [IO.File]::ReadAllLines([IO.Path]::Combine($root, 'editors.txt'), [Text.Encoding]::UTF8) -join ',' | Should -BeExactly $Expected
         Test-Path -LiteralPath $destination -PathType Leaf | Should -BeTrue

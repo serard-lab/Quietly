@@ -28,7 +28,7 @@ The library uses Roslyn from PowerShell 7.6+, the checkout's `SqliteNative.cs` a
 
 ## Verdict
 
-The reference covers the current telemetry schema and its source statements, with direct links for auditing. It is a documentation tool for trusted QuietCli checkouts and databases.
+The reference covers the current telemetry schema and its source statements, with direct links for auditing. It is a documentation tool for trusted Quietly checkouts and databases.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -43,5 +43,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

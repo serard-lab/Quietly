@@ -1,6 +1,6 @@
 # Hosting and native transports
 
-[Back to the QuietCli overview](../README.md)
+[Back to the Quietly overview](../README.md)
 
 How the engine is hosted and how it talks to native processes. Related: [performance and hosting](README-performance-and-hosting.md), [PowerShell/C# responsibilities](README-powershell-csharp-boundaries.md), [package installation](README-PSGallery.md).
 
@@ -19,5 +19,5 @@ See [hosting and performance](README-performance-and-hosting.md) and [PowerShell
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

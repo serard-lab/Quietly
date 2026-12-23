@@ -241,7 +241,7 @@ function New-QuietScriptsTestShardRequest {
     [ordered]@{
         WorkspaceRoot=$Request['WorkspaceRoot'];ScriptsRoot=$Request['ScriptsRoot'];RunDirectory=$Directory;Seed=$Request['Seed'];PesterModulePath=$Request['PesterModulePath']
         Plan=$plan;CoverageTarget=$null;CoverageCommands=[bool]$group;Configuration=$configuration;Announce=$true
-        # Read by a QuietCli launcher only: the engine it imports and the run's own time limit.
+        # Read by a Quietly launcher only: the engine it imports and the run's own time limit.
         EngineManifest=$Request['EngineManifest'];TimeoutSeconds=$Request['TimeoutSeconds']
     }
 }

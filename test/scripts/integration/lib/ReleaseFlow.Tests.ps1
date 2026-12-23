@@ -110,7 +110,7 @@ BeforeAll {
                     $pr.Views++;$World.Views=[int]$World.Views+1
                     $status='COMPLETED';$conclusion=[string]$World.Check
                     if($World.Check -ceq 'PENDING' -or $pr.Views -le $World.PendingViews){$status='IN_PROGRESS';$conclusion=''}
-                    $rollup=@([ordered]@{__typename='CheckRun';name='Optional fixture check';status='COMPLETED';conclusion='FAILURE'},[ordered]@{__typename='CheckRun';name='QuietCli required CI';status=$status;conclusion=$conclusion})
+                    $rollup=@([ordered]@{__typename='CheckRun';name='Optional fixture check';status='COMPLETED';conclusion='FAILURE'},[ordered]@{__typename='CheckRun';name='Quietly required CI';status=$status;conclusion=$conclusion})
                     [ordered]@{state=$pr.State;headRefOid=$pr.HeadOid;mergeCommit=$(if($pr.MergeCommit){[ordered]@{oid=$pr.MergeCommit}}else{$null});statusCheckRollup=$rollup;url=$pr.Url}|ConvertTo-Json -Depth 5 -Compress
                 }
                 'merge'{
@@ -157,7 +157,7 @@ BeforeAll {
             $name=if($component -ceq 'Core'){'Quietly'}else{"Quietly.$component"};$directory=[IO.Path]::Combine($world.Fixture,$name)
             [void][IO.Directory]::CreateDirectory($directory)
             [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psm1"),"throw 'ReleaseFlowExecutedBusinessModule'`n",[Text.UTF8Encoding]::new($false))
-            [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psd1"),"@{RootModule='$name.psm1';ModuleVersion='2.3.4';GUID='fb86bdbe-f964-461c-b144-a655e42df279';PrivateData=@{PSData=@{Prerelease='preview1'};QuietCli=@{Publishable=`$true}}}`n",[Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psd1"),"@{RootModule='$name.psm1';ModuleVersion='2.3.4';GUID='fb86bdbe-f964-461c-b144-a655e42df279';PrivateData=@{PSData=@{Prerelease='preview1'};Quietly=@{Publishable=`$true}}}`n",[Text.UTF8Encoding]::new($false))
         }
         $null=& $script:fixtureGit @('add','--','.')
         $null=& $script:fixtureGit @('commit','--quiet','--no-verify','-m','Owned release flow fixture')

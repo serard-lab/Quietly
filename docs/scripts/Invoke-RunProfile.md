@@ -19,7 +19,7 @@ Parameters (two parameter sets, `Run` default and `List`):
 - `LogLevel` (`string`, optional, `ValidateSet('Trace','Debug','Info','Warn','Error','Off')`, default `'Info'`) — minimum level written to console/log and forwarded to the target if it accepts a `LogLevel` parameter.
 - `LogPath` (`string`, optional) — forwarded to the target if it accepts `LogPath`.
 - `Profiler` (`switch`, optional, set `Run`) — runs the target under PSProfiler, writing a top-50 JSON report.
-- `ProfilerModulePath` (`string`, optional, set `Run`) — pinned Profiler manifest; auto-discovered from the QuietCli2 cache if omitted.
+- `ProfilerModulePath` (`string`, optional, set `Run`) — pinned Profiler manifest; auto-discovered from the Quietly cache if omitted.
 - `ProfilerOutputDirectory` (`string`, optional, set `Run`) — directory for the profiler JSON; defaults to a timestamped temp folder.
 
 Also supports `-WhatIf`/`-Confirm` via `SupportsShouldProcess` (line 45) — running is gated by `$PSCmdlet.ShouldProcess` (line 97).
@@ -74,5 +74,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

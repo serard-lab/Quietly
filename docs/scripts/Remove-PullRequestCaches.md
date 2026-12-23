@@ -14,7 +14,7 @@ While the pull request is open, the `image-caches` job of [companions-ci.yml](..
 pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7                          # report only
 pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -Apply -WhatIf           # preview the deletion
 pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -Apply -Confirm:$false   # delete
-pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -SupersededFamily serard-lab-quietcli-buildkit-v2,serard-lab-quietcli-ci-archive-v1   # superseded image caches only
+pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1   # superseded image caches only
 pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -HeadBranch fix/x -RepositoryId 1   # caches and mutation seeds
 ```
 
@@ -57,5 +57,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

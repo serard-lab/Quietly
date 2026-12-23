@@ -1,8 +1,8 @@
-# Add a QuietCli companion
+# Add a Quietly companion
 
 The automatic `All` path prepares one shared toolchain image per RID from the declared test requirements. Core's tests require Git even though the Core product does not depend on the Git module. Core validates first, then the other declared suites execute concurrently in separate processes inside the same runner/container. A fixture-only companion can keep `image: none`; adding a native tool requirement extends the shared image without introducing another workflow branch or build.
 
-Use this guide to integrate a companion into the QuietCli monorepo. For a module kept in your own project,
+Use this guide to integrate a companion into the Quietly monorepo. For a module kept in your own project,
 follow the [standalone module walkthrough](README-create-git-handler.md#load-the-handler-from-a-standalone-module).
 Core owns process execution, streaming, hosting, lifecycle and bounded delivery. Keep tool-specific
 argument binding, parsing, projections and version policy in the companion and its assertions in the test project.
@@ -12,7 +12,7 @@ Gallery publication or release. A successful build or catalogue entry does not q
 
 ## Generate the source group
 
-From the QuietCli repository, supply the native tool's reviewed license references as UTF-8 Markdown.
+From the Quietly repository, supply the native tool's reviewed license references as UTF-8 Markdown.
 
 ~~~powershell
 ./scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md -WhatIf
@@ -44,12 +44,12 @@ src/<Name>/
 ~~~
 
 Keep product dependencies in the manifests' `RequiredModules`. Product modules contain no tests.
-The product manifest's `PrivateData.QuietCli` identifies its binary, test module and publication
+The product manifest's `PrivateData.Quietly` identifies its binary, test module and publication
 eligibility. Test projects export their actual runner, following existing companions' summary and
 progress contract. Imports must not rebuild, download dependencies or execute a native tool.
 
 For a pure PowerShell companion, no compiled output is needed. For compiled code, add the project
-to the companion group and regenerate its solutions. Declare its `PrivateData.QuietCli.BuildProjects` outputs. The shared build and
+to the companion group and regenerate its solutions. Declare its `PrivateData.Quietly.BuildProjects` outputs. The shared build and
 binary identity checks consume the same declarations:
 [compiled distributions](README-workspace-projects.md#compiled-distributions).
 
@@ -276,5 +276,5 @@ A commit does not authorize pushing, and a push does not authorize publication.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

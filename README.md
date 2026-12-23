@@ -49,7 +49,7 @@ You need:
 - The tools you want to run through Quietly, installed separately.
 
 ```powershell
-git clone https://github.com/FrenchExDev2/Quietly.git
+git clone https://github.com/serard-lab/Quietly.git
 Set-Location Quietly
 ./scripts/Initialize-Workspace.ps1 -Restore
 ./scripts/Build-Workspace.ps1
@@ -333,5 +333,5 @@ To evaluate it, start with one read-only command that your team already parses, 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

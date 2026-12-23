@@ -6,6 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="RecallDevelopment.cs" Link="RecallDevelopment.cs" />
-    <ProjectReference Include="../../../src/Quietly/engine/QuietCli.Engine.csproj" />
+    <ProjectReference Include="../../../src/Quietly/engine/Quietly.Engine.csproj" />
   </ItemGroup>
 </Project>

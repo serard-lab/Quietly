@@ -13,7 +13,7 @@ function Assert-QuietCompanionProfile {
 '@
     $null=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','CiCompanions.psm1')) @'
 function Read-QuietCiCompanions {
-    @{Companions=@{Box=@{Name='Box';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}}}}}
+    @{Companions=@{Box=@{Name='Box';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}}}}}
 }
 function Get-QuietCompanions {
     param($Configuration,$Name,$Capability)
@@ -29,8 +29,8 @@ if($Suite -cne 'Box' -or !$ReuseVerifiedBuild){throw 'Unexpected build selection
     $worker=@'
 param($WorkspaceRoot,$Suite,[switch]$SkipBuild,[switch]$SkipTty,$MaxConcurrency,$RunDirectory)
 @{
-    Suite=$Suite; Mutation=$env:QUIETCLI_BOX_MUTATION; Profile=$env:QUIETCLI_PROFILE_COMPANION
-    Workers=$MaxConcurrency; SkipBuild=[bool]$SkipBuild; EvidenceRoot=$env:QUIETCLI_CAMPAIGN_REPORT_ROOT
+    Suite=$Suite; Mutation=$env:QUIETLY_BOX_MUTATION; Profile=$env:QUIETLY_PROFILE_COMPANION
+    Workers=$MaxConcurrency; SkipBuild=[bool]$SkipBuild; EvidenceRoot=$env:QUIETLY_CAMPAIGN_REPORT_ROOT
 } | ConvertTo-Json -Compress
 '@
     foreach($runner in 'Invoke-GitHubCi.ps1','Invoke-WorkspaceCi.ps1'){

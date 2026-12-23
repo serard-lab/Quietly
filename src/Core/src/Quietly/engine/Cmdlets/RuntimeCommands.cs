@@ -391,7 +391,7 @@ public sealed class QuietRuntime
     public void Emit(string kind, object? data)
     {
         var value = new PSObject();
-        value.TypeNames.Insert(0, "QuietCli2.Event");
+        value.TypeNames.Insert(0, "Quietly.Event");
         value.Properties.Add(new PSNoteProperty("Type", kind));
         value.Properties.Add(new PSNoteProperty("Data", Normalize(data)));
         if (CollectEvents) Events.Add(value);

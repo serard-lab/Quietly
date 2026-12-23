@@ -6,14 +6,14 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $source=Get-QuietTestScriptsRoot
     $allRids=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')
-    $engine='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
+    $engine='src/Core/src/Quietly/engine/Quietly.Engine.csproj'
     $gitProject='src/Git/src/Quietly.Git/engine/Git.csproj'
     $common=@'
 function Write-QuietFixtureCall { param([string]$Kind,$Value) [IO.File]::AppendAllText($env:FIXTURE_LOG,(@{Kind=$Kind;Value=$Value}|ConvertTo-Json -Compress -Depth 6)+"`n") }
 function Get-QuietWorkspaceBuildSelection { param($WorkspaceRoot,$Suite) @('Quietly','Quietly.Git') }
 function Get-QuietWorkspaceBuildProjects {
     param($WorkspaceRoot)
-    [pscustomobject]@{Package='Quietly';Project='src/Core/src/Quietly/engine/QuietCli.Engine.csproj';Output='src/Core/src/Quietly/lib/engine';TargetFramework='net11.0'}
+    [pscustomobject]@{Package='Quietly';Project='src/Core/src/Quietly/engine/Quietly.Engine.csproj';Output='src/Core/src/Quietly/lib/engine';TargetFramework='net11.0'}
     [pscustomobject]@{Package='Quietly.Git';Project='src/Git/src/Quietly.Git/engine/Git.csproj';Output='src/Git/src/Quietly.Git/lib';TargetFramework='net11.0'}
 }
 function Get-QuietWorkspaceProjects { param($WorkspaceRoot) foreach($group in 'Core','Git'){$name=if($group -ceq 'Core'){'Quietly'}else{"Quietly.$group"};[pscustomobject]@{Name=$name;Path="src/$group/src/$name"}} }

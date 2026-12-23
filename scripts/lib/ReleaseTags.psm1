@@ -118,7 +118,7 @@ function Assert-QuietReleaseTagSet {
         $commit=(& $GitCommand @('rev-parse','--verify',('refs/tags/'+$name+'^{commit}'))).Value
         if($null -eq $revision){$revision=$commit}elseif($commit -cne $revision){throw ('ReleaseTagRevisionMismatch: '+$name)}
         $annotation=(& $GitCommand @('for-each-ref','--format=%(contents)',('refs/tags/'+$name))).Lines -join "`n"
-        $record=[regex]::Match($annotation,'(?m)^QuietCli-Release-Batch: (.+)$')
+        $record=[regex]::Match($annotation,'(?m)^Quietly-Release-Batch: (.+)$')
         if($record.NextMatch().Success){throw ('ReleaseTagBatchMismatch: '+$name)}
         if($record.Success){
             $batch=$record.Groups[1].Value|ConvertFrom-Json
@@ -342,7 +342,7 @@ function Invoke-QuietModuleRelease {
         $batch=@{SchemaVersion=1;Revision=$revision;Tags=@($releases.Tag)}|ConvertTo-Json -Compress
         foreach($release in $releases){
             $plan=Resolve-QuietGalleryReleaseTag -WorkspaceRoot $WorkspaceRoot -Tag $release.Tag
-            $annotation=$plan.Module+' '+$plan.Version+" release`n`nQuietCli-Release-Batch: "+$batch
+            $annotation=$plan.Module+' '+$plan.Version+" release`n`nQuietly-Release-Batch: "+$batch
             $null=& $GitCommand @('-c','tag.gpgSign=false','tag','--annotate','--message',$annotation,'--',$release.Tag,$revision)
             $result.Created+=@($release.Tag)
         }

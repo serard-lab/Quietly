@@ -1,7 +1,7 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Creates and registers a new QuietCli companion on a work branch.
+Creates and registers a new Quietly companion on a work branch.
 .PARAMETER Name
 Companion group, for example Packer.
 .PARAMETER Executable
@@ -9,7 +9,7 @@ Native executable name. Defaults to the lowercase group name.
 .PARAMETER NativeLicensePath
 UTF-8 Markdown containing the native tool's license references and a level-two heading.
 .PARAMETER WorkspaceRoot
-QuietCli checkout. Defaults to the checkout containing this script.
+Quietly checkout. Defaults to the checkout containing this script.
 .PARAMETER WithCSharp
 Adds a parser project targeting .NET 11.
 .PARAMETER GitBranch

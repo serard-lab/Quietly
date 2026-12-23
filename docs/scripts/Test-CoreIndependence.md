@@ -6,7 +6,7 @@ Source file: [`Test-CoreIndependence.ps1`](../../scripts/Test-CoreIndependence.p
 
 Private SDK selection is shared with the normal test worker through WorkspaceProjects. The CI copy receives an explicit public Docker preset; local copies keep local Podman/Docker discovery. No private dotenv values are copied.
 
-Builds only Core and Core.Tests for the native RID in a fresh short temporary path, deliberately excluding the real Git product directory. In a checkout it copies only the files Git lists (tracked, or untracked and not ignored), through `Get-QuietListedSourcePaths` of [SourceIdentity.psm1](lib/SourceIdentity.md): an ignored scratch tree is neither walked nor hashed. Core's pinned third-party resources (SQLite, tokenizers, YamlDotNet) are ignored by Git: the copy takes the checkout's ones, then runs its own [Restore-CoreResources.ps1](Restore-CoreResources.md), which checks each against its digest in `resources/dependencies.lock.json` and downloads only a missing or mismatched one. The source-built `quietcli-pty` files are tracked and copied with the sources. Existing Git executable fixtures remain required. The copied Git test sources are inert catalogue inputs; their parser project is never built.
+Builds only Core and Core.Tests for the native RID in a fresh short temporary path, deliberately excluding the real Git product directory. In a checkout it copies only the files Git lists (tracked, or untracked and not ignored), through `Get-QuietListedSourcePaths` of [SourceIdentity.psm1](lib/SourceIdentity.md): an ignored scratch tree is neither walked nor hashed. Core's pinned third-party resources (SQLite, tokenizers, YamlDotNet) are ignored by Git: the copy takes the checkout's ones, then runs its own [Restore-CoreResources.ps1](Restore-CoreResources.md), which checks each against its digest in `resources/dependencies.lock.json` and downloads only a missing or mismatched one. The source-built `quietly-pty` files are tracked and copied with the sources. Existing Git executable fixtures remain required. The copied Git test sources are inert catalogue inputs; their parser project is never built.
 
 `./scripts/Test-CoreIndependence.ps1 -Case '*module scaffolding*'` runs the focused local regression with the visible monitor. Omit Case for the entire Core suite. GitHub requires the complete suite. WhatIf returns before copying, building or launching processes.
 
@@ -54,5 +54,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

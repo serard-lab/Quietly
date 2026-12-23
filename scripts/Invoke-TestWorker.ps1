@@ -3,7 +3,7 @@
 .SYNOPSIS
 Background worker for the companion suites; always persists a terminal report.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace root.
+Quietly workspace root.
 .PARAMETER RunDirectory
 Private output directory for this run.
 .PARAMETER Profiler
@@ -39,42 +39,42 @@ if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-TestWorke
 $Suite=if($PSBoundParameters.ContainsKey('Suite')){[string]$PSBoundParameters['Suite']}else{'All'}
 $ErrorActionPreference='Stop'
 if($CaseWorker -and ($Suite -cnotin @(Get-QuietWorkspaceTestSuites $WorkspaceRoot).Name -or !$Case -or $MaxConcurrency -ne 1 -or $Profiler)){throw 'TestCaseWorkerArgumentsInvalid'}
-$env:QUIETCLI_TEST_CASE_WORKER=if($CaseWorker){'1'}else{'0'}
-$env:QUIETCLI_TEST_EXPECT_RID=$ExpectedRuntimeIdentifier
-if($CaseWorker){$env:QUIETCLI_TEST_STOP_ON_FIRST_FAILURE='0'}
+$env:QUIETLY_TEST_CASE_WORKER=if($CaseWorker){'1'}else{'0'}
+$env:QUIETLY_TEST_EXPECT_RID=$ExpectedRuntimeIdentifier
+if($CaseWorker){$env:QUIETLY_TEST_STOP_ON_FIRST_FAILURE='0'}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $previousTestPath=$env:PATH;$previousTestDotNetRoot=$env:DOTNET_ROOT
 $testDotNet=Get-QuietWorkspaceDotNetHost $WorkspaceRoot
 if($testDotNet){$env:PATH=$testDotNet.Directory+[IO.Path]::PathSeparator+$env:PATH;$env:DOTNET_ROOT=$testDotNet.Directory}
 # Development selection is resolved by each owning companion; case workers receive an exact parent-selected filter.
-$env:QUIETCLI_TEST_SKIP_TTY=if($SkipTty){'1'}else{'0'}
-$env:QUIETCLI_TEST_MAX_CONCURRENCY=[string]$MaxConcurrency
-if($Case){$env:QUIETCLI_TEST_CASE=$Case}
-if($StopOnFirstFailure){$env:QUIETCLI_TEST_STOP_ON_FIRST_FAILURE='1'}
+$env:QUIETLY_TEST_SKIP_TTY=if($SkipTty){'1'}else{'0'}
+$env:QUIETLY_TEST_MAX_CONCURRENCY=[string]$MaxConcurrency
+if($Case){$env:QUIETLY_TEST_CASE=$Case}
+if($StopOnFirstFailure){$env:QUIETLY_TEST_STOP_ON_FIRST_FAILURE='1'}
 $moduleContainers=@(Get-QuietWorkspaceProjects $WorkspaceRoot|ForEach-Object {[IO.Path]::GetDirectoryName($_.Directory)}|Select-Object -Unique)
 $env:PSModulePath=($moduleContainers -join [IO.Path]::PathSeparator)+[IO.Path]::PathSeparator+$env:PSModulePath
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
-$testHosting=if($env:QUIETCLI_EXPECT_ENGINE_MODE){$env:QUIETCLI_EXPECT_ENGINE_MODE}else{'Auto'}
+$testHosting=if($env:QUIETLY_EXPECT_ENGINE_MODE){$env:QUIETLY_EXPECT_ENGINE_MODE}else{'Auto'}
 Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'measurements.sqlite')) -Hosting $testHosting
-$env:QUIETCLI_RECALL_TEST_ROOT=[IO.Path]::Combine($RunDirectory,'recall-csharp')
+$env:QUIETLY_RECALL_TEST_ROOT=[IO.Path]::Combine($RunDirectory,'recall-csharp')
 $state=@{Project='Quietly';Task='Companion tests';Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;TtyExcluded=[bool]$SkipTty;Case='Starting';FinishedUtc=$null;Error=$null}
 $statusPath=[IO.Path]::Combine($RunDirectory,'status.json')
 Write-WorkspaceJson $statusPath $state
 $summaries=[Collections.Generic.List[object]]::new()
 $sourceIdentity=$null;$engineIdentity=$null;$profiling=$null
 try{
-    if($env:QUIETCLI_PROFILE_COMPANION){
+    if($env:QUIETLY_PROFILE_COMPANION){
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/RunProfiler.psm1')) -DisableNameChecking -ErrorAction Stop
     }
-    if($env:QUIETCLI_EXPECT_RUNTIME_MAJOR -and [Environment]::Version.Major -ne [int]$env:QUIETCLI_EXPECT_RUNTIME_MAJOR){throw 'PowerShellRuntimeMajorMismatch'}
-    if($env:QUIETCLI_EXPECT_HOST_VERSION -and $PSVersionTable.PSVersion.ToString() -cne $env:QUIETCLI_EXPECT_HOST_VERSION){throw 'PowerShellVersionMismatch'}
+    if($env:QUIETLY_EXPECT_RUNTIME_MAJOR -and [Environment]::Version.Major -ne [int]$env:QUIETLY_EXPECT_RUNTIME_MAJOR){throw 'PowerShellRuntimeMajorMismatch'}
+    if($env:QUIETLY_EXPECT_HOST_VERSION -and $PSVersionTable.PSVersion.ToString() -cne $env:QUIETLY_EXPECT_HOST_VERSION){throw 'PowerShellVersionMismatch'}
     if($ExpectedRuntimeIdentifier -and $state.Platform -cne $ExpectedRuntimeIdentifier){throw "HostRuntimeMismatch: expected $ExpectedRuntimeIdentifier, observed $($state.Platform)"}
     $sourceIdentity=Get-QuietWorkspaceIdentity $WorkspaceRoot -Suite $Suite -IncludeBinaries:($Suite -notin @('AgentInstructions','CompanionSmoke'))
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'source-identity.json')) $sourceIdentity
     if($Suite -ne 'CompanionSmoke'){
     Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')) -Force -DisableNameChecking -ErrorAction Stop
     $expectedCorePath=[IO.Path]::GetFullPath(([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psm1')))
-    $actualCorePath=(Get-Command Quietly\Invoke-QuietCli -ErrorAction Stop).Module.Path
+    $actualCorePath=(Get-Command Quietly\Invoke-Quietly -ErrorAction Stop).Module.Path
     if(![StringComparer]::OrdinalIgnoreCase.Equals($actualCorePath,$expectedCorePath)){throw 'UnexpectedCoreModulePath'}
     $localAlias=Get-Alias quiet -ErrorAction Stop
     if(!$localAlias.ResolvedCommand -or ![StringComparer]::OrdinalIgnoreCase.Equals($localAlias.ResolvedCommand.Module.Path,$expectedCorePath)){throw 'UnexpectedQuietAliasTarget'}
@@ -150,9 +150,9 @@ try{
         $summaries.Add($summary)
     }else{
         $engineIdentity=Get-QuietEngine
-        if($env:QUIETCLI_EXPECT_ENGINE_MODE -and $engineIdentity.Mode -cne $env:QUIETCLI_EXPECT_ENGINE_MODE){throw 'EngineHostingModeMismatch'}
-        if($env:QUIETCLI_EXPECT_RUNTIME_MAJOR -and $engineIdentity.Mode -eq 'InProcess'){
-            $framework='.NETCoreApp,Version=v'+$env:QUIETCLI_EXPECT_RUNTIME_MAJOR+'.0'
+        if($env:QUIETLY_EXPECT_ENGINE_MODE -and $engineIdentity.Mode -cne $env:QUIETLY_EXPECT_ENGINE_MODE){throw 'EngineHostingModeMismatch'}
+        if($env:QUIETLY_EXPECT_RUNTIME_MAJOR -and $engineIdentity.Mode -eq 'InProcess'){
+            $framework='.NETCoreApp,Version=v'+$env:QUIETLY_EXPECT_RUNTIME_MAJOR+'.0'
             if($engineIdentity.Mode -cne 'InProcess' -or $engineIdentity.Engine.ProcessId -ne $PID -or $engineIdentity.Engine.TargetFramework -cne $framework){throw 'IntegratedEngineIdentityMismatch'}
             if($engineIdentity.ProtocolInputBytes -ne 0 -or $engineIdentity.ProtocolOutputBytes -ne 0){throw 'IntegratedEngineUnexpectedPipeTraffic'}
         }
@@ -180,7 +180,7 @@ try{
             $command=Get-Command ($selection.TestsModule+'\'+$selection.Command) -ErrorAction Stop
             $parameters=@{WorkspaceRoot=$WorkspaceRoot;OnProgress=$progress}
             if($command.Parameters.ContainsKey('RunDirectory')){$parameters.RunDirectory=$RunDirectory}
-            if($env:QUIETCLI_PROFILE_COMPANION -ceq $selected){
+            if($env:QUIETLY_PROFILE_COMPANION -ceq $selected){
                 $profiled=Invoke-QuietProfiledTestCommand -TestCommand ({& $command @parameters}.GetNewClosure()) -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Suite $selected
                 $outputs=$profiled.Output
                 $profiling=$profiled.Profiling

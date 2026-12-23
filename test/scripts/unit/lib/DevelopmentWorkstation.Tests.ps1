@@ -373,7 +373,7 @@ Describe 'Get-DevelopmentActions' {
 Describe 'Select-DevelopmentPodmanMachine' {
     It 'prefers the explicit name, then a default, then the only machine' {
         Select-DevelopmentPodmanMachine @([pscustomobject]@{Name='a';Default=$true}) 'mine'|Should -BeExactly 'mine'
-        Select-DevelopmentPodmanMachine @()|Should -BeExactly 'quietcli2-development'
+        Select-DevelopmentPodmanMachine @()|Should -BeExactly 'quietly-development'
         Select-DevelopmentPodmanMachine @([pscustomobject]@{Name='a';Default=$false},[pscustomobject]@{Name='b';Default=$true})|Should -BeExactly 'b'
         Select-DevelopmentPodmanMachine @([pscustomobject]@{Name='only';Default=$false})|Should -BeExactly 'only'
     }
@@ -932,8 +932,8 @@ Describe 'Workstation installation in process' {
             $script:apps=@{podman='C:\podman\podman.exe';'wsl.exe'='C:\Windows\wsl.exe'}
             $script:answers=@{
                 'podman machine list --format json'=@{Outcome='Success';Lines=@('[]')}
-                'podman machine inspect quietcli2-development --format json'=@{Outcome='Success';Lines=@('[{"State":"stopped"}]')}
-                'podman system connection list --format json'=@{Outcome='Success';Lines=@('[{"Name":"quietcli2-development"}]')}
+                'podman machine inspect quietly-development --format json'=@{Outcome='Success';Lines=@('[{"State":"stopped"}]')}
+                'podman system connection list --format json'=@{Outcome='Success';Lines=@('[{"Name":"quietly-development"}]')}
                 'wsl --install --no-distribution --no-launch'=@{Outcome='Success';Lines=@();ExitCode=3010}
             }
             $script:podmanDoubles=@{
@@ -952,10 +952,10 @@ Describe 'Workstation installation in process' {
         It 'creates, starts and selects the default machine without a restart' {
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:podmanDoubles -Action {$script:restart=& $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} $script:podmanPlan}
             $script:restart|Should -BeFalse
-            $script:recorded|Should -Contain 'podman machine init --memory 6144 quietcli2-development'
-            $script:recorded|Should -Contain 'podman machine start quietcli2-development --update-connection=false'
-            $script:recorded[-1]|Should -BeExactly 'podman --connection quietcli2-development info --format json'
-            $script:podmanPlan.PodmanConnection|Should -BeExactly 'quietcli2-development'
+            $script:recorded|Should -Contain 'podman machine init --memory 6144 quietly-development'
+            $script:recorded|Should -Contain 'podman machine start quietly-development --update-connection=false'
+            $script:recorded[-1]|Should -BeExactly 'podman --connection quietly-development info --format json'
+            $script:podmanPlan.PodmanConnection|Should -BeExactly 'quietly-development'
         }
 
         It 'reuses the existing default machine and starts nothing that already runs' {
@@ -985,7 +985,7 @@ Describe 'Workstation installation in process' {
             @{Name='a Podman that is still missing';Case='podman';Expected='WorkstationPodmanExecutableMissing*'}
             @{Name='a WSL setup without elevation';Case='elevation';Expected='WorkstationWslNeedsAdministrator*'}
             @{Name='a failed WSL installation';Case='wsl';Expected='WorkstationWslInstallationFailed'}
-            @{Name='a machine without its connection';Case='connection';Expected='WorkstationPodmanConnectionMissing: quietcli2-development'}
+            @{Name='a machine without its connection';Case='connection';Expected='WorkstationPodmanConnectionMissing: quietly-development'}
         ) {
             switch($Case){
                 'build'{$script:build=19045}

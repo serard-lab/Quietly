@@ -6,7 +6,7 @@ Source file: [`First-WindowsBootstrap.ps1`](../../scripts/First-WindowsBootstrap
 
 ## Purpose and usage
 
-Runs the initial Windows QuietCli workstation setup, including workstation provisioning,
+Runs the initial Windows Quietly workstation setup, including workstation provisioning,
 Windows configuration, .NET readiness, workspace restore and build. Run it from the repository
 root so its child-script paths resolve correctly.
 
@@ -45,7 +45,7 @@ sequence and default direct execution intact.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Bootstraps a Windows workstation for QuietCli development.
+Purpose: Bootstraps a Windows workstation for Quietly development.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -55,5 +55,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

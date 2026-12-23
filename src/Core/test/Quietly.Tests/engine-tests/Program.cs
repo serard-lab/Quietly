@@ -193,7 +193,7 @@ internal static class Program
             catch (ArgumentOutOfRangeException error) when (error.ParamName == "TimeoutSeconds") { }
             return Task.CompletedTask;
         });
-        string directory = Path.Combine(Path.GetTempPath(), "quietcli2-store-test-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(Path.GetTempPath(), "quietly-store-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         await using var store = new MeasurementStore(Path.Combine(directory, "gains.sqlite"));
         if (arguments.Contains("--telemetry-only"))
@@ -307,7 +307,7 @@ internal static class Program
             string module = Path.Combine(directory, "read-only-module");
             string bundle = Path.Combine(module, "resources", "transport", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
             Directory.CreateDirectory(bundle);
-            string original = Path.Combine(bundle, "quietcli-pty");
+            string original = Path.Combine(bundle, "quietly-pty");
             byte[] known = [1, 2, 3, 4];
             await File.WriteAllBytesAsync(original, known);
             await File.WriteAllTextAsync(original + ".sha256", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(known)), System.Text.Encoding.UTF8);

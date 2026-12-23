@@ -36,7 +36,7 @@ function Get-ColdStartRemainingMilliseconds {
 function Invoke-QuietScriptMeasureColdStart {
 <#
 .SYNOPSIS
-Compares the cold-start cost of two QuietCli Core module builds with interleaved, fresh-process, paired runs.
+Compares the cold-start cost of two Quietly Core module builds with interleaved, fresh-process, paired runs.
 
 .DESCRIPTION
 Every sample starts a new `pwsh -NoProfile` child from the current PowerShell installation and reads
@@ -98,7 +98,7 @@ Two-sided confidence level of the interval.
 Also profiles one import per variant with PSProfiler.
 
 .PARAMETER ProfilerModulePath
-Pinned Profiler manifest; found automatically in the QuietCli2 cache when omitted.
+Pinned Profiler manifest; found automatically in the Quietly cache when omitted.
 
 .PARAMETER ProfileDirectory
 Directory receiving the PSProfiler reports.
@@ -136,7 +136,7 @@ param(
     [ValidateRange(0.5, 0.9999)][double]$Confidence = 0.95,
     [switch]$ProfileImport,
     [string]$ProfilerModulePath,
-    [string]$ProfileDirectory = ([IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2-coldstart-profiles')),
+    [string]$ProfileDirectory = ([IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly-coldstart-profiles')),
     [switch]$MeasurePackageSize,
     [string]$OutputPath,
     [ValidateSet('Trace', 'Debug', 'Info', 'Warn', 'Error', 'Off')][string]$LogLevel = 'Info',
@@ -167,8 +167,8 @@ function Get-WorkerScript {
     $commandJson = ConvertTo-RunSingleQuoted (ConvertTo-Json -InputObject @($Command) -Compress)
     return @"
 `$ErrorActionPreference = 'Stop'
-`$env:QUIETCLI_TRACKING = '0'
-`$env:QUIETCLI_RECALL = '0'
+`$env:QUIETLY_TRACKING = '0'
+`$env:QUIETLY_RECALL = '0'
 `$culture = [Globalization.CultureInfo]::InvariantCulture
 `$stage = 'import'
 `$call = `$null
@@ -212,8 +212,8 @@ function Get-ProfiledWorkerScript {
     $importCode = ConvertTo-RunSingleQuoted "Import-Module $(ConvertTo-RunSingleQuoted $Module) -Force"
     return @"
 `$ErrorActionPreference = 'Stop'
-`$env:QUIETCLI_TRACKING = '0'
-`$env:QUIETCLI_RECALL = '0'
+`$env:QUIETLY_TRACKING = '0'
+`$env:QUIETLY_RECALL = '0'
 Import-Module $(ConvertTo-RunSingleQuoted $library)
 `$path = Invoke-RunProfiled -ScriptBlock ([scriptblock]::Create($importCode)) -OutputDirectory $(ConvertTo-RunSingleQuoted $ProfileDirectory) -Label $(ConvertTo-RunSingleQuoted $Label) -ProfilerModulePath $(ConvertTo-RunSingleQuoted $ProfilerModulePath)
 "PROFILE `$path"

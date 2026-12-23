@@ -144,9 +144,9 @@ int main(int argc, char **argv) {
     action.sa_handler = SIG_IGN;
     if (sigaction(SIGPIPE, &action, NULL)) return 125;
     int master, slave; struct winsize size = { .ws_row = (unsigned short)rows, .ws_col = (unsigned short)columns };
-    if (openpty(&master, &slave, NULL, NULL, &size)) { perror("quietcli-pty: openpty"); return 125; }
+    if (openpty(&master, &slave, NULL, NULL, &size)) { perror("quietly-pty: openpty"); return 125; }
     pid_t child = fork();
-    if (child < 0) { perror("quietcli-pty: fork"); close(master); close(slave); return 125; }
+    if (child < 0) { perror("quietly-pty: fork"); close(master); close(slave); return 125; }
     if (child == 0) {
         action.sa_handler = SIG_DFL;
         if (sigaction(SIGTERM, &action, NULL) || sigaction(SIGINT, &action, NULL) || sigaction(SIGHUP, &action, NULL) || sigaction(SIGPIPE, &action, NULL)) _exit(125);
@@ -157,12 +157,12 @@ int main(int argc, char **argv) {
         if (close_inherited()) _exit(125);
         exec_no_shell(argv + first);
         int missing = errno == ENOENT || errno == ENOTDIR;
-        perror("quietcli-pty: execv"); _exit(missing ? 127 : 126);
+        perror("quietly-pty: execv"); _exit(missing ? 127 : 126);
     }
     child_pid = child; close(slave);
     if (sigprocmask(SIG_SETMASK, &previous, NULL) || fcntl(master, F_SETFD, FD_CLOEXEC) < 0) goto startup_failed;
     int control = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (control < 0 || connect(control, (struct sockaddr *)&address, sizeof(address)) < 0) { perror("quietcli-pty: control"); if (control >= 0) close(control); goto startup_failed; }
+    if (control < 0 || connect(control, (struct sockaddr *)&address, sizeof(address)) < 0) { perror("quietly-pty: control"); if (control >= 0) close(control); goto startup_failed; }
     struct bridge bridge = { .master = master, .control = control, .child = child };
     pthread_t input_thread, control_thread;
     if (pthread_create(&input_thread, NULL, forward_input, &bridge)) { close(control); goto startup_failed; }

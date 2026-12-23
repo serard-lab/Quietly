@@ -1,10 +1,10 @@
-# Create a QuietCli Git handler
+# Create a Quietly Git handler
 
 This example takes one form from the [Git companion](../src/Git/src/Quietly.Git/Quietly.Git.psm1), `git version`. The production handler also handles build information. The example returns only the version and registers under its own identity, so it can coexist with the installed companion.
 
 ## Register one form and verify its result
 
-In PowerShell with QuietCli Core and Git installed, run the block below in one session. It reads the installed Git version. The supported stable version range is the same as the existing Git companion.
+In PowerShell with Quietly Core and Git installed, run the block below in one session. It reads the installed Git version. The supported stable version range is the same as the existing Git companion.
 
 <!-- git-example:version -->
 ```powershell
@@ -155,5 +155,5 @@ Set a static header once with `$Runtime.Ui.SetHeader([string[]]$header)` when th
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

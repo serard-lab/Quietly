@@ -16,7 +16,7 @@ BeforeAll {
         $shim=New-QuietTestFile ([IO.Path]::Combine($tools,'gh')) "#!/bin/sh`nexec pwsh -NoProfile -NonInteractive -File `"`$(dirname `"`$0`")/fake.ps1`" `"`$@`"`n"
         [IO.File]::SetUnixFileMode($shim,[IO.UnixFileMode]'UserRead,UserWrite,UserExecute,GroupRead,GroupExecute,OtherRead,OtherExecute')
     }
-    $name='serard-lab-quietcli-script-mutation-seed-Linux-batch-01'
+    $name='serard-lab-quietly-script-mutation-seed-Linux-batch-01'
     $artifact={param([long]$Id,[long]$Run,[string]$Branch,[long]$Head=1,[string]$Created='2026-12-20T10:00:00Z')
         [ordered]@{id=$Id;name=$name;size_in_bytes=40;expired=$false;created_at=$Created;workflow_run=[ordered]@{id=$Run;head_branch=$Branch;head_repository_id=$Head}}
     }

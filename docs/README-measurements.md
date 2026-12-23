@@ -1,8 +1,8 @@
 # Measurements and privacy
 
-[Back to the QuietCli overview](../README.md)
+[Back to the Quietly overview](../README.md)
 
-What QuietCli measures, what it stores and what it never stores. Related: [Configuration](README-configuration.md), [Streaming and callbacks](README-streaming.md).
+What Quietly measures, what it stores and what it never stores. Related: [Configuration](README-configuration.md), [Streaming and callbacks](README-streaming.md).
 
 The result counts stdin bytes actually written, stdout/stderr bytes actually read, and merged terminal bytes for PTY. `Business`, `Probe`, `Observation` and `Infrastructure` roles separate sources. Aggregates deduplicate sources; context subtotals are not necessarily additive. Probes and reanalysis do not inflate business gains.
 
@@ -28,5 +28,5 @@ See [allocation and delivery metrics](README-allocation-and-delivery-metrics.md)
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

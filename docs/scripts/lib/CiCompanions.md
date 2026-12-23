@@ -14,7 +14,7 @@ When preparing multiple suites for an archive, the producer shares locally verif
 
 `scripts/lib/CiCompanions.psm1` reads `build/companions.yaml`. Import declares functions only;
 reading configuration uses the checksum-pinned YamlDotNet resource through `Resources.ps1`,
-without importing the QuietCli engine. Missing parser resources are prepared by that consumer.
+without importing the Quietly engine. Missing parser resources are prepared by that consumer.
 
 `companions` describes product dependencies and image participation (`base`, `overlay`, `none`).
 
@@ -89,5 +89,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,6 +1,6 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: F7ECF738525F8C15D3E7AF6F32D967835D1C42E333DFA38108FE8A8FE9C7F590 -->
+<!-- workflow-source-sha256: E613B6C2B9B2B427352252F1579AECD30666C188BD85E808BECE27266225FAEC -->
 
 ## Purpose
 
@@ -31,7 +31,7 @@ skips its run. A run of every script test (`all`) reuses nothing: only it measur
 never turns green on a later run. The Alpine row restores the pinned YAML parser first, since the decision reads the companion catalogue on the
 host, and its context names the SDK image. Each row records what ran green with `result-cache-save` after every completed run, from `report.json` of the host or the guest, so a
 failed file runs again next time while the green ones are kept. A reuse uploads its receipt as
-`serard-lab-quietcli-result-reuse-tooling-…`.
+`serard-lab-quietly-result-reuse-tooling-…`.
 
 `companions-ci.yml` passes `scope: scripts` when only `scripts/` or `test/scripts/` changed. It then passes the files and modules those changes reach, as computed by [ScriptsImpact](../../scripts/lib/ScriptsImpact.md). A manual `Tooling` dispatch of `companions-ci.yml` runs every script test and mutation target again.
 
@@ -67,7 +67,7 @@ Some test files drive git through `quiet` and declare `#ScriptsImpact: RequiresB
 
 The `cache-nuget` action runs for standalone script tests whose selected cases require a build.
 
-Each `script-tests` row uploads its report, JUnit, coverage and log as `serard-lab-quietcli-script-tests-<os>-workers<count>-<sha>-attempt<n>`, and `script-tests-alpine` as `serard-lab-quietcli-script-tests-alpine-workers<count>-<sha>-attempt<n>`, with the guest's files under `guest/`.
+Each `script-tests` row uploads its report, JUnit, coverage and log as `serard-lab-quietly-script-tests-<os>-workers<count>-<sha>-attempt<n>`, and `script-tests-alpine` as `serard-lab-quietly-script-tests-alpine-workers<count>-<sha>-attempt<n>`, with the guest's files under `guest/`.
 
 The `script-mutation` matrix has one job per batch of selected modules (`fromJson` of the `script-selection` batches), with `fail-fast: false`, on `ubuntu-26.04` within 150 minutes. It runs when `run_mutation` is true and the script tests allow it:
 
@@ -88,7 +88,7 @@ The job then runs one [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutat
 
 The render step runs after the campaign, including after a failed step. [Export-CampaignReport](../../scripts/Export-CampaignReport.md) `-Kind ScriptMutation` reads the batch's `result.json` and writes `report.md` and `report.html`: a chart of killed, timed-out and surviving mutants per module, the score table and the survivors. It adds them to the job summary with the outcome of the step. The job uploads one artifact named for the SHA, batch and attempt: `result.json`, PSMutant's `report.json`, `report.md`, `report.html`, the run's `psmutant.config.json`, `mutants.jsonl` and the worker logs. `mutants.jsonl` holds the verdict of each mutant as PSMutant judged it, so a batch stopped before PSMutant wrote its report, by the job's `timeout-minutes` included, still shows which mutants were killed and which survived. That journal is evidence, not a seed: only a complete report is kept for the next run.
 
-Each batch carries the previous PSMutant report of its selection in `.cache/script-mutation`, as an artifact named `serard-lab-quietcli-script-mutation-seed-<os>-<batch>`: the seed. It used to be a GitHub Actions cache, but the image caches fill the 10 GiB of the repository and GitHub evicted the report before the next run, which then printed `cache=empty`. Artifacts have their own storage.
+Each batch carries the previous PSMutant report of its selection in `.cache/script-mutation`, as an artifact named `serard-lab-quietly-script-mutation-seed-<os>-<batch>`: the seed. It used to be a GitHub Actions cache, but the image caches fill the 10 GiB of the repository and GitHub evicted the report before the next run, which then printed `cache=empty`. Artifacts have their own storage.
 
 - [Select-MutationSeed](../../scripts/Select-MutationSeed.md) picks the newest unexpired seed of the batch, unless `script_mutation_no_input_cache` is set. It trusts the run's own branch and head repository first, then the base and default branches of this repository: the scopes in which the run could read a cache. A fork's branch named like `develop` is refused.
 - `actions/download-artifact` extracts that seed into `.cache/script-mutation`. The selection and the download run with `continue-on-error`: without a seed the campaign reruns every mutant.
@@ -196,5 +196,5 @@ flowchart TD
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -5,10 +5,10 @@ Set-StrictMode -Version Latest
 function Get-QuietTestSeed {
     <#
     .SYNOPSIS
-    Returns QUIETCLI_TEST_SEED when it is a positive integer, otherwise the fixed default seed.
+    Returns QUIETLY_TEST_SEED when it is a positive integer, otherwise the fixed default seed.
     #>
     $value=0
-    if([int]::TryParse([string]$env:QUIETCLI_TEST_SEED,[ref]$value) -and $value -gt 0){return $value}
+    if([int]::TryParse([string]$env:QUIETLY_TEST_SEED,[ref]$value) -and $value -gt 0){return $value}
     return 61207
 }
 

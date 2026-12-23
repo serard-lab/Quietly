@@ -9,7 +9,7 @@ BeforeAll {
     $null=Import-QuietTestLibrary -Name 'Common'
     $script:root=Get-QuietTestWorkspaceRoot
     $script:targets=@(Get-QuietRuntimeTargets $script:root)
-    [xml]$project=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','src','Quietly','engine','QuietCli.Engine.csproj'))
+    [xml]$project=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'src','Core','src','Quietly','engine','Quietly.Engine.csproj'))
     $script:frameworks=@($project.SelectNodes('//TargetFramework|//TargetFrameworks')|ForEach-Object {$_.InnerText})
     # One target framework, so one unconditional pin.
     $script:runtimePins=@($project.SelectNodes('//RuntimeFrameworkVersion')|Where-Object {!$_.GetAttribute('Condition')}|ForEach-Object {$_.InnerText})
@@ -34,7 +34,7 @@ Describe 'Embedded engine distributions' {
         $manifest.PlatformTarget|Should -BeExactly $target.PlatformTarget
         {Assert-QuietRuntimePublication ([IO.Path]::Combine($script:root,$output)) $target}|Should -Not -Throw
         $script:runtimePins|Should -HaveCount 1
-        $configuration=Get-Content -LiteralPath ([IO.Path]::Combine($script:root,$output,'QuietCli.Engine.runtimeconfig.json')) -Raw -Encoding utf8|ConvertFrom-Json
+        $configuration=Get-Content -LiteralPath ([IO.Path]::Combine($script:root,$output,'Quietly.Engine.runtimeconfig.json')) -Raw -Encoding utf8|ConvertFrom-Json
         $configuration.runtimeOptions.framework.version|Should -BeExactly $script:runtimePins[0]
     }
 }

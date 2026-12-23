@@ -17,11 +17,11 @@ internal sealed class TerminalBridge : IAsyncDisposable
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("UnixBridgeOnly");
         // Stryker disable all : everything past the Windows guard runs only on Unix, which this host cannot run
         if (executable != null) return executable;
-        string bundled = Path.Combine(moduleRoot, "resources", "transport", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, "quietcli-pty");
+        string bundled = Path.Combine(moduleRoot, "resources", "transport", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, "quietly-pty");
         if (!File.Exists(bundled)) throw new PlatformNotSupportedException("TransportUnavailable");
         string expected = (await File.ReadAllTextAsync(bundled + ".sha256", System.Text.Encoding.UTF8)).Trim();
-        directory ??= PrivateDirectory.Create("quietcli2-code-");
-        string destination = Path.Combine(directory, "quietcli-pty");
+        directory ??= PrivateDirectory.Create("quietly-code-");
+        string destination = Path.Combine(directory, "quietly-pty");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None, Options = FileOptions.Asynchronous, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite };
         await using (var source = File.OpenRead(bundled))
         await using (var output = new FileStream(destination, options)) await source.CopyToAsync(output);

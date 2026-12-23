@@ -109,7 +109,7 @@ Describe 'Get-RunModulePackageBytes' {
         Test-Path -LiteralPath $script:destinations[0]|Should -BeFalse
         $script:destinations[0]|Should -Not -BeLike ([IO.Path]::GetDirectoryName($manifest)+'*')
         [IO.Path]::GetDirectoryName($script:destinations[0])|Should -BeExactly ([IO.Path]::GetTempPath().TrimEnd([IO.Path]::DirectorySeparatorChar))
-        [IO.Path]::GetFileName($script:destinations[0])|Should -MatchExactly '^quietcli-coldstart-pkg-[0-9a-f]{32}$'
+        [IO.Path]::GetFileName($script:destinations[0])|Should -MatchExactly '^quietly-coldstart-pkg-[0-9a-f]{32}$'
     }
 
     It 'locates a file result by its full name, not by the text it was created from' {

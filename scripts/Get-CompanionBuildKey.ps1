@@ -25,7 +25,7 @@ $selected=@(if($Suite -ceq 'SmokeBatch'){ConvertFrom-Json $SuitesJson}else{$Suit
 if(!$selected.Count){throw 'ComponentBuildKeyRequiresSuites'}
 $keys=@(foreach($name in $selected|Sort-Object -Unique){Get-QuietCompanionBuildKey -WorkspaceRoot $WorkspaceRoot -Suite $name -RuntimeIdentifier $RuntimeIdentifier -ReadyToRun:$ReadyToRun})
 $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($keys -join [char]10))))
-$prefix='serard-lab-quietcli-component-v3-'+$RuntimeIdentifier+'-'+$Suite+'-'+$ReadyToRun.ToString().ToLowerInvariant()+'-'
+$prefix='serard-lab-quietly-component-v3-'+$RuntimeIdentifier+'-'+$Suite+'-'+$ReadyToRun.ToString().ToLowerInvariant()+'-'
 $key=$prefix+$digest
 if($OutputPath -and $PSCmdlet.ShouldProcess($OutputPath,'Append selected build cache key')){[IO.File]::AppendAllText($OutputPath,('cache_key='+$key+[char]10+'cache_prefix='+$prefix+[char]10),[Text.UTF8Encoding]::new($false))}
 $key

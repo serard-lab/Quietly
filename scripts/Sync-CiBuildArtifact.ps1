@@ -74,7 +74,7 @@ if($Mode -ceq 'Verify'){return}
 
 $paths=@($libraries)
 if($receipt.Baseline){$paths+=$baselinePath}
-$staging=[IO.Directory]::CreateTempSubdirectory('quietcli-build-').FullName
+$staging=[IO.Directory]::CreateTempSubdirectory('quietly-build-').FullName
 try{
     [IO.Compression.ZipFile]::ExtractToDirectory($archivePath,$staging)
     foreach($path in $paths){
@@ -88,7 +88,7 @@ try{
         # Copy preserves the workspace layout when RUNNER_TEMP is on another volume.
         Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
         if($IsLinux){
-            foreach($apphost in Get-ChildItem -LiteralPath $target -Filter 'QuietCli.Engine' -File -Recurse){
+            foreach($apphost in Get-ChildItem -LiteralPath $target -Filter 'Quietly.Engine' -File -Recurse){
                 [IO.File]::SetUnixFileMode($apphost.FullName,[IO.File]::GetUnixFileMode($apphost.FullName) -bor [IO.UnixFileMode]::UserExecute)
             }
         }

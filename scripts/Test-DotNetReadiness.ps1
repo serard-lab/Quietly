@@ -23,7 +23,7 @@ Only inspect publication; Ready remains false without local evidence.
 Optional JSON report; its parent directory must exist.
 .PARAMETER TimeoutSeconds
 Per-request HTTP timeout, without retries.
-.PARAMETER QuietCliRoot
+.PARAMETER QuietlyRoot
 Selected checkout providing independent process infrastructure for native probes.
 .PARAMETER FailIfNotReady
 Throw after returning the report if Ready is false, for CI failure propagation.
@@ -43,7 +43,7 @@ param(
     [switch]$SkipLocal,
     [string]$ReportPath,
     [ValidateRange(1,120)][int]$TimeoutSeconds = 20,
-    [string]$QuietCliRoot,
+    [string]$QuietlyRoot,
     [switch]$FailIfNotReady
 )
 Set-StrictMode -Version Latest

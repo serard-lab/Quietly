@@ -5,7 +5,7 @@ function Invoke-QuietScriptTests {
     .SYNOPSIS
     Qualifies script generation, live factories, property corpora and targeted mutations.
     .PARAMETER WorkspaceRoot
-    Selected QuietCli checkout.
+    Selected Quietly checkout.
     .PARAMETER RunDirectory
     Owned monitored report directory.
     .PARAMETER OnProgress
@@ -220,7 +220,7 @@ try {
         if (!$rejected) { throw 'ScriptInvalidStateFactoryAccepted' }
     }
     $cases['quiet modes select delivery and stream callbacks survive script export'] = {
-        $fixture = [IO.Path]::Combine($PSScriptRoot, 'lib/fixture/QuietCli.Fixture.dll')
+        $fixture = [IO.Path]::Combine($PSScriptRoot, 'lib/fixture/Quietly.Fixture.dll')
         $arguments = @($fixture, 'mixed', '19', '7')
         $data = { @{ stdout = 0L; stderr = 0L; Argv = $null } }
         $stdout = { param($e, $r) $r.Data.stdout += $e.ByteCount; $r.Data.Argv = $r.ArgvString }
@@ -320,7 +320,7 @@ try {
     }
     $cases['targeted mutations are rejected by behavioral oracles'] = {
         $specs = @(
-            @{ Name='inert generation'; Function='Invoke-QuietCli'; Before='return Export-QuietCallScript $request'; After='Export-QuietCallScript $request'; Kind='inert' }
+            @{ Name='inert generation'; Function='Invoke-Quietly'; Before='return Export-QuietCallScript $request'; After='Export-QuietCallScript $request'; Kind='inert' }
         )
         foreach ($spec in $specs) {
             $source = & $core { param($name) (Get-Command $name).ScriptBlock.ToString() } $spec.Function

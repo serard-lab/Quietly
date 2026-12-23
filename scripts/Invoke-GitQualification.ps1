@@ -5,7 +5,7 @@ Qualification gate: fails explicitly while inventory, option or platform coverag
 .PARAMETER ConfigurationPath
 Prepared Podman/Dockur qualification configuration with capability evidence.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace.
+Quietly workspace.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([string]$ConfigurationPath,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
 Set-StrictMode -Version Latest

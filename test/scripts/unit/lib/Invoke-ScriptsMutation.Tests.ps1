@@ -61,8 +61,8 @@ Describe 'Get-QuietScriptsMutationTemporaryDirectory' {
     }
 
     It 'moves <Case> to a short directory named after the run' -ForEach @(
-        @{ Case = 'a Unix directory of 58 bytes'; Run = '/' + ('a' * 53); Expected = '/tmp/quietcli-mutation-756ccc4bfe6af954' }
-        @{ Case = 'a Unix directory of 32 characters but 59 bytes'; Run = '/' + ([string][char]0xE9 * 27); Expected = '/tmp/quietcli-mutation-dec9ce3b65457f45' }
+        @{ Case = 'a Unix directory of 58 bytes'; Run = '/' + ('a' * 53); Expected = '/tmp/quietly-mutation-756ccc4bfe6af954' }
+        @{ Case = 'a Unix directory of 32 characters but 59 bytes'; Run = '/' + ([string][char]0xE9 * 27); Expected = '/tmp/quietly-mutation-dec9ce3b65457f45' }
     ) {
         & $script:mutationModule { param($Run) Get-QuietScriptsMutationTemporaryDirectory -RunDirectory $Run -Windows $false } $Run |
             Should -BeExactly $Expected
@@ -635,19 +635,19 @@ function Invoke-PSMutation {
     $fake = [AppDomain]::CurrentDomain.GetData('QuietFakePSMutant')
     $fake.Calls.Add([pscustomobject]@{
         ConfigFile = $ConfigFile; SourceRoot = $SourceRoot; Incremental = [bool]$Incremental; ResumeFrom = $ResumeFrom; Bound = @($PSBoundParameters.Keys | Sort-Object)
-        Temp = $env:TEMP; Tmp = $env:TMP; TmpDir = $env:TMPDIR; ScriptsRoot = $env:QUIETCLI_SCRIPTS_ROOT; WorkspaceRoot = $env:QUIETCLI_WORKSPACE_ROOT; Seed = $env:QUIETCLI_TEST_SEED
+        Temp = $env:TEMP; Tmp = $env:TMP; TmpDir = $env:TMPDIR; ScriptsRoot = $env:QUIETLY_SCRIPTS_ROOT; WorkspaceRoot = $env:QUIETLY_WORKSPACE_ROOT; Seed = $env:QUIETLY_TEST_SEED
         Pester = [bool](Get-Command Get-QuietFakePester -ErrorAction SilentlyContinue)
     })
     & $fake.Result
 }
 '@
-        $script:variables = 'TEMP', 'TMP', 'TMPDIR', 'QUIETCLI_SCRIPTS_ROOT', 'QUIETCLI_WORKSPACE_ROOT', 'QUIETCLI_TEST_SEED'
+        $script:variables = 'TEMP', 'TMP', 'TMPDIR', 'QUIETLY_SCRIPTS_ROOT', 'QUIETLY_WORKSPACE_ROOT', 'QUIETLY_TEST_SEED'
     }
 
     BeforeEach {
         $script:saved = @{}; foreach ($name in $script:variables) { $script:saved[$name] = [Environment]::GetEnvironmentVariable($name) }
         $script:rendering = $PSStyle.OutputRendering
-        $env:QUIETCLI_SCRIPTS_ROOT = 'C:/elsewhere/scripts'
+        $env:QUIETLY_SCRIPTS_ROOT = 'C:/elsewhere/scripts'
         # The fake PSMutant, imported globally by the worker, reads its calls list and its result from this slot.
         $script:fake = @{ Calls = [Collections.Generic.List[object]]::new(); Result = $null }
         [AppDomain]::CurrentDomain.SetData('QuietFakePSMutant', $script:fake)

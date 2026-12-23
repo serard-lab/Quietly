@@ -49,10 +49,10 @@ function Get-QuietTestExecutionPolicy {
     if($manifest.ContainsKey('PrivateData')){
         $private=$manifest['PrivateData']
         if($private -isnot [hashtable]){throw 'TestExecutionPolicyPrivateDataInvalid'}
-        if($private.ContainsKey('QuietCli')){
-            if($private.QuietCli -isnot [hashtable]){throw 'TestExecutionPolicyPrivateDataInvalid'}
-            $declared=$private['QuietCli'].ContainsKey('TestExecution')
-            $policy=$private['QuietCli']['TestExecution']
+        if($private.ContainsKey('Quietly')){
+            if($private.Quietly -isnot [hashtable]){throw 'TestExecutionPolicyPrivateDataInvalid'}
+            $declared=$private['Quietly'].ContainsKey('TestExecution')
+            $policy=$private['Quietly']['TestExecution']
         }
     }
     if(!$declared){return @{SchemaVersion=1;DefaultMode='Ordered';DefaultReason='No scheduling declaration: preserve case order.';MaxParallelCases=1;Cases=@{}}}

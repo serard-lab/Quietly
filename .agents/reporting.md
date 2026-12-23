@@ -11,7 +11,7 @@ Store local test progress, summaries, logs and mutation reports outside the chec
 
 | Platform | Root |
 | --- | --- |
-| Windows | `%TEMP%\QuietCli2\<workspace-id>\<category>\<run-id>` |
+| Windows | `%TEMP%\Quietly\<workspace-id>\<category>\<run-id>` |
 | others | the system temporary directory, same layout |
 
 ```powershell

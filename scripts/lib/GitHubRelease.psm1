@@ -47,7 +47,7 @@ function Publish-QuietGitHubRelease {
         [pscustomobject]@{Path=$file.FullName;Name=$file.Name;Size=$file.Length;Digest='sha256:'+(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
     })
     if(!$PSCmdlet.ShouldProcess($Tag,'Create GitHub release with verified Gallery assets')){return}
-    $api='https://api.github.com/repos/FrenchExDev2/Quietly'
+    $api='https://api.github.com/repos/serard-lab/Quietly'
     $escaped=[Uri]::EscapeDataString($Tag)
     $reference=Send-QuietGitHubReleaseRequest -Method GET -Uri "$api/git/ref/tags/$escaped"
     $target=$reference.object
@@ -68,7 +68,7 @@ function Publish-QuietGitHubRelease {
     }
     if($release.id -isnot [long] -and $release.id -isnot [int] -or $release.id -le 0 -or !$release.draft -or $release.tag_name -cne $Tag){throw 'GitHubReleaseDraftInvalid'}
     foreach($file in $files){
-        $asset=Send-QuietGitHubReleaseRequest -Method POST -Uri ('https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/'+$release.id+'/assets?name='+[Uri]::EscapeDataString($file.Name)) -InFile $file.Path
+        $asset=Send-QuietGitHubReleaseRequest -Method POST -Uri ('https://uploads.github.com/repos/serard-lab/Quietly/releases/'+$release.id+'/assets?name='+[Uri]::EscapeDataString($file.Name)) -InFile $file.Path
         if($asset.name -cne $file.Name -or $asset.state -cne 'uploaded' -or $asset.size -ne $file.Size -or $asset.digest -cne $file.Digest){throw 'GitHubReleaseAssetMismatch'}
     }
     $published=Send-QuietGitHubReleaseRequest -Method PATCH -Uri "$api/releases/$($release.id)" -Body @{draft=$false;make_latest='false'}
@@ -87,7 +87,7 @@ function Assert-QuietGitHubReleaseContext {
     Variables of the run; the process environment by default.
     #>
     param([Parameter(Mandatory)][string]$TriggerTag,[Parameter(Mandatory)][string]$Revision,[Collections.IDictionary]$Environment=[Environment]::GetEnvironmentVariables())
-    if($Environment['GITHUB_REPOSITORY'] -cne 'FrenchExDev2/Quietly' -or $Environment['GITHUB_EVENT_NAME'] -cne 'push' -or $Environment['GITHUB_REF'] -cne ('refs/tags/'+$TriggerTag) -or $Environment['GITHUB_SHA'] -cne $Revision){throw 'GitHubReleaseWorkflowContextRequired'}
+    if($Environment['GITHUB_REPOSITORY'] -cne 'serard-lab/Quietly' -or $Environment['GITHUB_EVENT_NAME'] -cne 'push' -or $Environment['GITHUB_REF'] -cne ('refs/tags/'+$TriggerTag) -or $Environment['GITHUB_SHA'] -cne $Revision){throw 'GitHubReleaseWorkflowContextRequired'}
 }
 
 function Assert-QuietGalleryPublicationReceipt {

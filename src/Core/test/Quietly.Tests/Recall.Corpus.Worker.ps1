@@ -20,7 +20,7 @@ Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.p
 $collect={param($e,$r) $r.Data[$e.Stream]+=$e.ByteCount;if($e.Stream -eq 'stdout'){[void]$r.Data.Text.Append($e.Text)}}
 $newData={@{stdout=0L;stderr=0L;terminal=0L;Text=[Text.StringBuilder]::new()}}
 $dotnet=(Get-Command dotnet -CommandType Application).Source
-$fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
+$fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
 $version=quiet -AsObject -Role Probe -Data (& $newData) -Output $collect -FilePath $RtkPath -ArgumentList @('--version')
 if($version.Outcome -ne 'Success'){throw 'RtkVersionProbeFailed'}
 $cases=[Collections.Generic.List[object]]::new()
@@ -60,6 +60,6 @@ foreach($case in $cases){
         }
     }
 }
-$report=@{State='Measured';Version=$version.Data.Text.ToString().Trim();BinarySHA256=(Get-FileHash -LiteralPath $RtkPath -Algorithm SHA256).Hash;CorpusCases=$cases.Count;Samples=$samples.ToArray();RecoveryDisabled=($env:RTK_RECALL -eq '0' -or $env:RTK_TEE -eq '0');Limitations=@('Git scenarios reuse the eight shared controlled fixtures.','C# producer scenarios are RTK bypass controls; no filtering advantage is claimed for them.','RTK runs through QuietCli; standalone RTK overhead and underlying child allocations are not isolated.','Reanalysis avoids native startup. Output-byte reduction does not establish token or financial savings.')}
+$report=@{State='Measured';Version=$version.Data.Text.ToString().Trim();BinarySHA256=(Get-FileHash -LiteralPath $RtkPath -Algorithm SHA256).Hash;CorpusCases=$cases.Count;Samples=$samples.ToArray();RecoveryDisabled=($env:RTK_RECALL -eq '0' -or $env:RTK_TEE -eq '0');Limitations=@('Git scenarios reuse the eight shared controlled fixtures.','C# producer scenarios are RTK bypass controls; no filtering advantage is claimed for them.','RTK runs through Quietly; standalone RTK overhead and underlying child allocations are not isolated.','Reanalysis avoids native startup. Output-byte reduction does not establish token or financial savings.')}
 Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'recall-rtk.json')) $report
 $report|ConvertTo-Json -Depth 16 -Compress

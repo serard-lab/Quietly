@@ -299,8 +299,8 @@ Describe 'Invoke-QuietScriptInvokeContainerRuntimeDiagnosis' {
             $calls = @($podman | ForEach-Object { $_.Arguments -join ' ' })
             $create = @($podman | Where-Object { $_.Arguments[0] -ceq 'create' })[0].Arguments
             $name = $create[4]
-            $name | Should -Match '\Aquietcli-runtime-[0-9a-f]{12}\z'
-            $create[6] | Should -Match ('\Aorg\.frenchexdev\.quietcli2\.owner=' + $name.Substring(17) + '[0-9a-f]{20}\z')
+            $name | Should -Match '\Aquietly-runtime-[0-9a-f]{12}\z'
+            $create[6] | Should -Match ('\Aorg\.frenchexdev\.quietly\.owner=' + $name.Substring('quietly-runtime-'.Length) + '[0-9a-f]{20}\z')
             $stage = [IO.Path]::Combine($run, 'inputs')
             $calls | Should -BeExactly @(
                 'image inspect --format {{.Id}} local/image:tag'

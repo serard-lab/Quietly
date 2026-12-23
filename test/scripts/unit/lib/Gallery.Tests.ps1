@@ -92,7 +92,7 @@ Describe 'Get-QuietGalleryModuleVersion' {
         Get-QuietGalleryModuleVersion @{ModuleVersion='2.3.4';PrivateData=@{PSData=@{Prerelease='preview'}}}|Should -BeExactly '2.3.4-preview'
         Get-QuietGalleryModuleVersion @{ModuleVersion='2.3.4';PrivateData=@{PSData=@{Prerelease='beta2'}}}|Should -BeExactly '2.3.4-beta2'
         Get-QuietGalleryModuleVersion @{ModuleVersion='1.2.3';PrivateData=@{PSData=@{Prerelease=''}}}|Should -BeExactly '1.2.3'
-        Get-QuietGalleryModuleVersion @{ModuleVersion='1.2.3';PrivateData=@{QuietCli=@{}}}|Should -BeExactly '1.2.3'
+        Get-QuietGalleryModuleVersion @{ModuleVersion='1.2.3';PrivateData=@{Quietly=@{}}}|Should -BeExactly '1.2.3'
     }
 
     It 'rejects <Case>' -ForEach @(
@@ -208,7 +208,7 @@ Describe 'Get-QuietGalleryModuleIdentity and Copy-QuietGalleryCoreModule' {
         $source=[IO.Path]::Combine($TestDrive,'src-'+[guid]::NewGuid().ToString('N'))
         $null=New-QuietTestFile ([IO.Path]::Combine($source,'Sample.Core.psm1')) 'function Get-Sample { 1 }'
         $null=New-QuietTestFile ([IO.Path]::Combine($source,'Sample.Core.psd1')) "@{ RootModule = 'Sample.Core.psm1'; ModuleVersion = '1.2.3'; GUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }"
-        $null=New-QuietTestFile ([IO.Path]::Combine($source,'lib','engine','QuietCli.Engine.dll')) 'binary'
+        $null=New-QuietTestFile ([IO.Path]::Combine($source,'lib','engine','Quietly.Engine.dll')) 'binary'
         $staging=[IO.Path]::Combine($TestDrive,'stage-'+[guid]::NewGuid().ToString('N'))
     }
 
@@ -221,12 +221,12 @@ Describe 'Get-QuietGalleryModuleIdentity and Copy-QuietGalleryCoreModule' {
     It 'copies the module tree into a staging directory named after the package' {
         $target=[IO.Path]::Combine($staging,'Sample.Core')
         Copy-QuietGalleryCoreModule -SourceDirectory $source -ModuleDirectory $target
-        [IO.File]::ReadAllText([IO.Path]::Combine($target,'lib','engine','QuietCli.Engine.dll'))|Should -BeExactly 'binary'
+        [IO.File]::ReadAllText([IO.Path]::Combine($target,'lib','engine','Quietly.Engine.dll'))|Should -BeExactly 'binary'
         [IO.File]::ReadAllBytes([IO.Path]::Combine($target,'Sample.Core.psd1'))|Should -Be ([IO.File]::ReadAllBytes([IO.Path]::Combine($source,'Sample.Core.psd1')))
     }
 
     It 'rejects <Case>' -ForEach @(
-        @{Case='a staging directory of another name';Error='GalleryStagingNameInvalid';Setup={$script:target=[IO.Path]::Combine($staging,'QuietCli')}}
+        @{Case='a staging directory of another name';Error='GalleryStagingNameInvalid';Setup={$script:target=[IO.Path]::Combine($staging,'Quietly')}}
         @{Case='a staging directory with different casing';Error='GalleryStagingNameInvalid';Setup={$script:target=[IO.Path]::Combine($staging,'sample.core')}}
         @{Case='an existing staging directory';Error='GalleryStagingAlreadyExists';Setup={$script:target=[IO.Path]::Combine($staging,'Sample.Core');[void][IO.Directory]::CreateDirectory($script:target)}}
         @{Case='two root modules';Error='GallerySourceRootModuleInvalid';Setup={$null=New-QuietTestFile ([IO.Path]::Combine($source,'Other.psm1')) '';$script:target=[IO.Path]::Combine($staging,'Sample.Core')}}
@@ -396,8 +396,8 @@ Describe 'ReadyToRun images' {
     BeforeAll {
         $script:checkImage={
             param([byte[]]$Bytes)
-            $zip=& $script:newZip ([ordered]@{'QuietCli.Engine.dll'=$Bytes})
-            & $script:withEntry $zip 'QuietCli.Engine.dll' {param($e) & $script:gallery {param($x) Assert-QuietGalleryReadyToRunImage $x} $e}
+            $zip=& $script:newZip ([ordered]@{'Quietly.Engine.dll'=$Bytes})
+            & $script:withEntry $zip 'Quietly.Engine.dll' {param($e) & $script:gallery {param($x) Assert-QuietGalleryReadyToRunImage $x} $e}
         }
     }
 
@@ -457,7 +457,7 @@ Describe 'Test-QuietGalleryPackageSet' {
                 "$($script:module).psm1"='function Get-Git {}'
                 'lib/Git.Engine.dll'=$script:binary
             }
-            $script:target=[pscustomobject]@{Component='Git';Module=$script:module;Project=$script:module;Dependencies=@(@{ModuleName='Quietly';ModuleVersion='1.4.0'});Manifest=@{GUID=$script:gitGuid;PrivateData=@{QuietCli=@{BuildProjects=@()}}}}
+            $script:target=[pscustomobject]@{Component='Git';Module=$script:module;Project=$script:module;Dependencies=@(@{ModuleName='Quietly';ModuleVersion='1.4.0'});Manifest=@{GUID=$script:gitGuid;PrivateData=@{Quietly=@{BuildProjects=@()}}}}
             Mock Select-QuietGalleryReleaseTargets -ModuleName Gallery {@($script:target)}
             Mock Get-QuietRuntimeTargets -ModuleName Gallery {throw 'not a Core package'}
         }
@@ -478,7 +478,7 @@ Describe 'Test-QuietGalleryPackageSet' {
         }
 
         It 'checks every declared build output against its receipt' {
-            $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{'net11.0'='lib'}})
+            $script:target.Manifest.PrivateData.Quietly.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{'net11.0'='lib'}})
             $script:entries['lib/build-manifest.json']=($script:receipt|ConvertTo-Json -Depth 5).PadRight(1MB)
             Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)|Should -Not -BeNullOrEmpty
             $script:receipt.Binaries[0].SHA256='0'*64
@@ -495,7 +495,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='with an escaping binary path';Error='GalleryBusinessBinaryPathInvalid';Edit={$script:receipt.Binaries[0].Path='../x.dll';$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
             @{Case='whose binary size differs';Error='GalleryBusinessBinaryMissing';Edit={$script:receipt.Binaries[0].Bytes=1;$script:entries['lib/build-manifest.json']=$script:receipt|ConvertTo-Json -Depth 5}}
         ) {
-            $script:target.Manifest.PrivateData.QuietCli.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{'net11.0'='lib'}})
+            $script:target.Manifest.PrivateData.Quietly.BuildProjects=@(@{Project='engine/Git.Engine.csproj';Outputs=@{'net11.0'='lib'}})
             & $Edit
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries)}|Should -Throw -ExpectedMessage $Error
         }
@@ -602,18 +602,18 @@ Describe 'Test-QuietGalleryPackageSet' {
     Context 'the Core package' {
         BeforeEach {
             $script:module='Quietly'
-            $script:targets=@([pscustomobject]@{Rid='win-x64';Apphost='quietcli-engine.exe';Pty=$false},[pscustomobject]@{Rid='linux-x64';Apphost='quietcli-engine';Pty=$true})
+            $script:targets=@([pscustomobject]@{Rid='win-x64';Apphost='quietly-engine.exe';Pty=$false},[pscustomobject]@{Rid='linux-x64';Apphost='quietly-engine';Pty=$true})
             $script:entries=[ordered]@{
                 "$($script:module).nuspec"=& $script:nuspec $script:module '1.4.0'
                 "$($script:module).psd1"="@{ RootModule = '$($script:module).psm1'; ModuleVersion = '1.4.0'; GUID = '$($script:coreGuid)' }"
                 "$($script:module).psm1"=''
-                'resources/transport/linux-x64/quietcli-pty'='pty'
+                'resources/transport/linux-x64/quietly-pty'='pty'
                 'resources/runtime/runtimes/win-x64/native/e_sqlite3.dll'='sqlite'
                 'resources/runtime/runtimes/linux-x64/native/libe_sqlite3.so'='sqlite'
             }
-            foreach($file in 'QuietCli.Engine.dll','QuietCli.Engine.runtimeconfig.json','protocol.json','build-manifest.json'){$script:entries['lib/engine/'+$file]='x'}
-            foreach($target in $script:targets){foreach($file in 'QuietCli.Engine.dll',$target.Apphost,'build-manifest.json'){$script:entries["lib/engine/$($target.Rid)/$file"]='x'}}
-            $script:target=[pscustomobject]@{Component='Core';Module=$script:module;Project=$script:module;Dependencies=@();Manifest=@{GUID=$script:coreGuid;PrivateData=@{QuietCli=@{}}}}
+            foreach($file in 'Quietly.Engine.dll','Quietly.Engine.runtimeconfig.json','protocol.json','build-manifest.json'){$script:entries['lib/engine/'+$file]='x'}
+            foreach($target in $script:targets){foreach($file in 'Quietly.Engine.dll',$target.Apphost,'build-manifest.json'){$script:entries["lib/engine/$($target.Rid)/$file"]='x'}}
+            $script:target=[pscustomobject]@{Component='Core';Module=$script:module;Project=$script:module;Dependencies=@();Manifest=@{GUID=$script:coreGuid;PrivateData=@{Quietly=@{}}}}
             Mock Select-QuietGalleryReleaseTargets -ModuleName Gallery {@($script:target)}
             Mock Get-QuietRuntimeTargets -ModuleName Gallery {$script:targets}
             $script:plan={param($d) $d.Targets=@($script:targets|ForEach-Object {[ordered]@{Rid=$_.Rid;Apphost=$_.Apphost;Pty=$_.Pty}})}
@@ -632,15 +632,15 @@ Describe 'Test-QuietGalleryPackageSet' {
 
         It 'rejects <Case>' -ForEach @(
             @{Case='a missing integrated engine file';Error='GalleryIntegratedEngineMissing: lib/engine/protocol.json';Edit={$script:entries.Remove('lib/engine/protocol.json')}}
-            @{Case='a file of the removed net10.0 engine';Error='GalleryRemovedEngineSlotPresent: lib/inprocess/QuietCli.Engine.dll';Edit={$script:entries['lib/inprocess/QuietCli.Engine.dll']='x'}}
-            @{Case='a missing apphost';Error='GalleryRuntimeMissing: linux-x64/quietcli-engine';Edit={$script:entries.Remove('lib/engine/linux-x64/quietcli-engine')}}
+            @{Case='a file of the removed net10.0 engine';Error='GalleryRemovedEngineSlotPresent: lib/inprocess/Quietly.Engine.dll';Edit={$script:entries['lib/inprocess/Quietly.Engine.dll']='x'}}
+            @{Case='a missing apphost';Error='GalleryRuntimeMissing: linux-x64/quietly-engine';Edit={$script:entries.Remove('lib/engine/linux-x64/quietly-engine')}}
             @{Case='a missing native SQLite library';Error='GallerySqliteMissing';Edit={$script:entries.Remove('resources/runtime/runtimes/win-x64/native/e_sqlite3.dll')}}
-            @{Case='a missing PTY bridge';Error='GalleryPtyMissing';Edit={$script:entries.Remove('resources/transport/linux-x64/quietcli-pty')}}
+            @{Case='a missing PTY bridge';Error='GalleryPtyMissing';Edit={$script:entries.Remove('resources/transport/linux-x64/quietly-pty')}}
             @{Case='a Core nuspec dependency';Error='GalleryCoreDependencyUnexpected';Edit={$script:entries["$($script:module).nuspec"]=& $script:nuspec $script:module '1.4.0' '<dependency id="Other" version="1.0.0" />'}}
             @{Case='a Core manifest dependency';Error='GalleryCoreDependencyUnexpected';Edit={$script:entries["$($script:module).psd1"]=$script:entries["$($script:module).psd1"].Replace(' }',"; RequiredModules = @('Other') }")}}
-            @{Case='a target missing from the plan';Error='GalleryTargetSetIncomplete';Plan={param($d) $d.Targets=@(@{Rid='win-x64';Apphost='quietcli-engine.exe';Pty=$false})}}
+            @{Case='a target missing from the plan';Error='GalleryTargetSetIncomplete';Plan={param($d) $d.Targets=@(@{Rid='win-x64';Apphost='quietly-engine.exe';Pty=$false})}}
             @{Case='a target with another apphost';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[0].Apphost='other.exe'}}
-            @{Case='a target with a differently cased apphost';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[0].Apphost='QUIETCLI-ENGINE.EXE'}}
+            @{Case='a target with a differently cased apphost';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[0].Apphost='QUIETLY-ENGINE.EXE'}}
             @{Case='a target with another PTY policy';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[1].Pty=$false}}
         ) {
             if($Edit){& $Edit}
@@ -658,7 +658,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
             foreach($target in $script:targets){
                 $script:entries["lib/engine/$($target.Rid)/build-manifest.json"]=(@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json).PadRight(1MB)
-                $script:entries["lib/engine/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
+                $script:entries["lib/engine/$($target.Rid)/Quietly.Engine.dll"]=$script:r2r
             }
             (Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)).ReadyToRun|Should -BeTrue
         }
@@ -669,12 +669,12 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='with a differently cased runtime';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='LINUX-X64';Configuration='Release'}|ConvertTo-Json}}
             @{Case='with a differently cased configuration';Error='GalleryReadyToRunTargetMismatch';Edit={$script:entries['lib/engine/linux-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='linux-x64';Configuration='release'}|ConvertTo-Json}}
             @{Case='with a receipt one byte over 1 MiB';Error='GalleryReadyToRunManifestMissing';Edit={$key='lib/engine/linux-x64/build-manifest.json';$script:entries[$key]=$script:entries[$key].PadRight(1MB+1)}}
-            @{Case='without image, which the runtime payload check already refuses';Error='GalleryRuntimeMissing: linux-x64/QuietCli.Engine.dll';Edit={$script:entries.Remove('lib/engine/linux-x64/QuietCli.Engine.dll')}}
+            @{Case='without image, which the runtime payload check already refuses';Error='GalleryRuntimeMissing: linux-x64/Quietly.Engine.dll';Edit={$script:entries.Remove('lib/engine/linux-x64/Quietly.Engine.dll')}}
         ) {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
             foreach($target in $script:targets){
                 $script:entries["lib/engine/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
-                $script:entries["lib/engine/$($target.Rid)/QuietCli.Engine.dll"]=$script:r2r
+                $script:entries["lib/engine/$($target.Rid)/Quietly.Engine.dll"]=$script:r2r
             }
             & $Edit
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage $Error
@@ -684,7 +684,7 @@ Describe 'Test-QuietGalleryPackageSet' {
             $readyPlan={param($d) & $script:plan $d;$d.ReadyToRun=$true}
             foreach($target in $script:targets){
                 $script:entries["lib/engine/$($target.Rid)/build-manifest.json"]=@{ReadyToRun=$true;RuntimeIdentifier=$target.Rid;Configuration='Release'}|ConvertTo-Json
-                $script:entries["lib/engine/$($target.Rid)/QuietCli.Engine.dll"]=[IO.File]::ReadAllBytes($script:managed)
+                $script:entries["lib/engine/$($target.Rid)/Quietly.Engine.dll"]=[IO.File]::ReadAllBytes($script:managed)
             }
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $readyPlan)}|Should -Throw -ExpectedMessage 'GalleryReadyToRunHeaderMissing' -Because 'an IL-only assembly has no ReadyToRun header'
             $script:entries['lib/engine/win-x64/build-manifest.json']=@{ReadyToRun=$true;RuntimeIdentifier='win-x64';Configuration='Debug'}|ConvertTo-Json

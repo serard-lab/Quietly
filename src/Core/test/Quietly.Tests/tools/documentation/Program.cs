@@ -48,8 +48,8 @@ internal static class Program
             }
             foreach (var insertion in insertions.OrderByDescending(x => x.Position)) text = text.Insert(insertion.Position, insertion.Text);
             if (Path.GetFileName(file) == "SqliteNative.cs" && !text.StartsWith("#nullable disable")) text = "#nullable disable\n" + text;
-            text = text.Replace("transactionally creates or migrates schemas up to V2", "transactionally initializes QuietCli2 schema 1")
-                .Replace("Read-only mode requires V1 or V2", "Read-only mode requires QuietCli2 schema 1")
+            text = text.Replace("transactionally creates or migrates schemas up to V2", "transactionally initializes Quietly schema 1")
+                .Replace("Read-only mode requires V1 or V2", "Read-only mode requires Quietly schema 1")
                 .Replace("History holds command output, even if masked", "History holds execution counter metadata only");
             await File.WriteAllTextAsync(file, text, new System.Text.UTF8Encoding(false));
         }

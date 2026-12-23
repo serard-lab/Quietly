@@ -14,7 +14,7 @@ namespace Quietly.Storage {
     /// <summary>Native sqlite contract used by the isolated runtime.</summary>
     internal static class Sqlite {
         /// <summary>Native library contract used by the isolated runtime.</summary>
-        const string Library = "quietcli_sqlite";
+        const string Library = "quietly_sqlite";
         /// <summary>Installs the resolver for the native SQLite library.</summary>
         /// <remarks>One-time static assembly initialization; loads the binary only on the first native import.</remarks>
         static Sqlite() { NativeLibrary.SetDllImportResolver(typeof(Sqlite).Assembly, Resolve); }
@@ -69,7 +69,7 @@ namespace Quietly.Storage {
             }
             foreach (string candidate in candidates)
                 if (NativeLibrary.TryLoad(candidate, out IntPtr handle)) return handle;
-            throw new DllNotFoundException("QuietCli requires the system SQLite library (winsqlite3 or libsqlite3).");
+            throw new DllNotFoundException("Quietly requires the system SQLite library (winsqlite3 or libsqlite3).");
         }
         /// <summary>Opens a SQLite handle with the supplied flags.</summary>
         /// <remarks>Internal P/Invoke declaration for the SQLite C API; handles are owned by Database and no sqlite3 executable is launched.</remarks>
@@ -202,8 +202,8 @@ namespace Quietly.Storage {
         private readonly Dictionary<string, IntPtr> statements = new(StringComparer.Ordinal);
         /// <summary>Zero retains the one-shot behavior used by independent readers.</summary>
         private readonly int statementCapacity;
-        /// <summary>Opens a QuietCli database and initializes its schema when permitted.</summary>
-        /// <remarks>Uses FULLMUTEX and a 2000 ms busy timeout. When creating, rejects a foreign database, then transactionally initializes QuietCli2 schema 1. Read-only mode requires QuietCli2 schema 1. Closes the handle on error.</remarks>
+        /// <summary>Opens a Quietly database and initializes its schema when permitted.</summary>
+        /// <remarks>Uses FULLMUTEX and a 2000 ms busy timeout. When creating, rejects a foreign database, then transactionally initializes Quietly schema 1. Read-only mode requires Quietly schema 1. Closes the handle on error.</remarks>
         /// <param name="path">Path to the SQLite file to open.</param>
         /// <param name="create">True permits reading, writing, creation and migration; false enforces read-only access.</param>
         // Stryker disable once Boolean : reusing statements changes no result, only how often they are compiled
@@ -221,7 +221,7 @@ namespace Quietly.Storage {
                 Check(Sqlite.sqlite3_open_v2(path, out db, (create ? 6 : 1) | 0x10000, IntPtr.Zero));
                 Check(Sqlite.sqlite3_busy_timeout(db, 2000));
                 long version = (long)Query("PRAGMA user_version", Array.Empty<object>())[0]["user_version"];
-                if (version > 1) throw new InvalidOperationException("Unsupported QuietCli2 schema.");
+                if (version > 1) throw new InvalidOperationException("Unsupported Quietly schema.");
                 if (create && version == 0) {
                     // A failure below leaves the transaction open; closing the connection in the catch rolls it back.
                     Execute("BEGIN IMMEDIATE", Array.Empty<object>());
@@ -235,7 +235,7 @@ namespace Quietly.Storage {
                     Execute("CREATE INDEX quiet2_context ON quiet2_events(context,session_id)", Array.Empty<object>());
                     Execute("PRAGMA user_version=1", Array.Empty<object>());
                     Execute("COMMIT", Array.Empty<object>());
-                } else if (!create && version != 1) throw new InvalidOperationException("Not a QuietCli2 database.");
+                } else if (!create && version != 1) throw new InvalidOperationException("Not a Quietly database.");
             } catch { Dispose(); throw; }
         }
         /// <summary>Prepares the database file so that only its owner can read it.</summary>

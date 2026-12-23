@@ -74,7 +74,7 @@ Omitting GitHubWorkflowDocs also skips automatic workflow documentation regenera
 
 The script/doc drift warning compares changed `.ps1` and `.psm1` paths with their mirrored
 Markdown documents. `NoScriptDocDriftWarning` suppresses it. The binary/size warning reads
-pending paths through the local built QuietCli Core/Git modules, samples file content and
+pending paths through the local built Quietly Core/Git modules, samples file content and
 checks `.gitattributes`. `MaxChangedFileSize` defaults to `500KB` and uses
 [Common.psm1](Common.md)'s byte-count parser. `NoCommitFileSnifferWarning` suppresses it.
 Both warnings are informational and do not independently block a commit. Business output is
@@ -162,5 +162,5 @@ The `CommitWorkflowDocumentation` mutation gate failed in CI because its baselin
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

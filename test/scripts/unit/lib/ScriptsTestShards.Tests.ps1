@@ -276,7 +276,7 @@ Describe 'New-QuietScriptsTestShardRequest' {
         $child.Configuration.CodeCoverage.OutputPath | Should -BeExactly ([IO.Path]::Combine($directory, 'coverage.xml'))
         ($child.Keys -join ',') | Should -BeExactly 'WorkspaceRoot,ScriptsRoot,RunDirectory,Seed,PesterModulePath,Plan,CoverageTarget,CoverageCommands,Configuration,Announce,EngineManifest,TimeoutSeconds'
         $child.Announce | Should -BeTrue -Because 'every work item announces its count'
-        $child.EngineManifest, $child.TimeoutSeconds | Should -Be @('C:/engine/Core.psd1', 600) -Because 'a QuietCli launcher reads the engine and the run limit'
+        $child.EngineManifest, $child.TimeoutSeconds | Should -Be @('C:/engine/Core.psd1', 600) -Because 'a Quietly launcher reads the engine and the run limit'
     }
 
     It 'selects the tests of a part by excluding the others, so a -Skip condition still applies' {
@@ -694,7 +694,7 @@ function Add-FakeLog {
     param([string]$Text)
     $bytes = [Text.Encoding]::UTF8.GetBytes($Text + "`n")
     for ($attempt = 0; $attempt -lt 200; $attempt++) {
-        try { $stream = [IO.FileStream]::new($env:QUIETCLI_FAKE_LOG, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None) } catch [IO.IOException] { Start-Sleep -Milliseconds 5; continue }
+        try { $stream = [IO.FileStream]::new($env:QUIETLY_FAKE_LOG, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None) } catch [IO.IOException] { Start-Sleep -Milliseconds 5; continue }
         try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
         return
     }
@@ -708,12 +708,12 @@ function Invoke-QuietScriptsTestWorker {
     Add-FakeLog ('start {0} {1}' -f $name, [DateTime]::UtcNow.Ticks)
     # Paired workers wait, bounded, for each other's start: their overlap then proves concurrency without relying on
     # process start-up being faster than the sleep below. A scheduler that serializes them still yields a peak of 1.
-    $pair = @($env:QUIETCLI_FAKE_PAIR -split ',' | Where-Object { $_ })
+    $pair = @($env:QUIETLY_FAKE_PAIR -split ',' | Where-Object { $_ })
     if ($name -in $pair) {
         $peer = 'start ' + @($pair | Where-Object { $_ -ne $name })[0] + ' '
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
         while ([DateTime]::UtcNow -lt $deadline) {
-            $lines = try { [IO.File]::ReadAllLines($env:QUIETCLI_FAKE_LOG) } catch [IO.IOException] { @() }
+            $lines = try { [IO.File]::ReadAllLines($env:QUIETLY_FAKE_LOG) } catch [IO.IOException] { @() }
             if (@($lines | Where-Object { $_.StartsWith($peer) }).Count) { break }
             Start-Sleep -Milliseconds 20
         }
@@ -732,7 +732,7 @@ function Invoke-QuietScriptsTestWorker {
         # instead of hanging the run. OnShard is source text, run there with the shared list as its fourth argument.
         $script:runShards = { param([object[]]$Items, [int]$Limit, [string]$OnShard, $Seen)
             $run = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
-            $env:QUIETCLI_FAKE_LOG = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.log')
+            $env:QUIETLY_FAKE_LOG = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.log')
             $request = @{ RunDirectory = $run; WorkspaceRoot = 'w'; ScriptsRoot = 's'; Seed = 1; PesterModulePath = 'p'; Plan = @{ Kind = 'Unit'; TestsRoot = $root; Files = @(); Partial = $false } }
             $runner = [powershell]::Create()
             $stopped = $true
@@ -754,8 +754,8 @@ function Invoke-QuietScriptsTestWorker {
                 if ($runner.HadErrors) { throw ('ScriptsTestShardsErrors: ' + (@($runner.Streams.Error) -join '; ')) }
             } finally {
                 if ($stopped) { $runner.Dispose() }
-                $log = if ([IO.File]::Exists($env:QUIETCLI_FAKE_LOG)) { [IO.File]::ReadAllLines($env:QUIETCLI_FAKE_LOG) } else { @() }
-                $env:QUIETCLI_FAKE_LOG = $null
+                $log = if ([IO.File]::Exists($env:QUIETLY_FAKE_LOG)) { [IO.File]::ReadAllLines($env:QUIETLY_FAKE_LOG) } else { @() }
+                $env:QUIETLY_FAKE_LOG = $null
             }
             [pscustomobject]@{ Run = $run; Results = $results; Log = $log }
         }
@@ -768,9 +768,9 @@ function Invoke-QuietScriptsTestWorker {
         $seen = [Collections.Generic.List[string]]::new()
         $items = @(foreach ($name in 'one', 'two', 'three', 'four', 'five') { & $item ([IO.Path]::Combine($root, "$name.Tests.ps1")) })
         $items[4] = & $item $items[4].File 1 2 @('five:3') @('five:7')
-        $env:QUIETCLI_FAKE_PAIR = 'one,two'
+        $env:QUIETLY_FAKE_PAIR = 'one,two'
         try { $outcome = & $runShards $items 2 'param($result, $done, $total, $seen) $seen.Add((''{0}/{1} {2}'' -f $done, $total, [IO.Path]::GetFileName($result.File)))' $seen }
-        finally { $env:QUIETCLI_FAKE_PAIR = $null }
+        finally { $env:QUIETLY_FAKE_PAIR = $null }
         @($outcome.Results).Count | Should -Be 5
         @($outcome.Results | ForEach-Object { $_.Report.Passed }) | Should -Be @(1, 1, 1, 1, 1)
         @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($outcome.Run, 'shards')) -Directory | ForEach-Object {$_.Name}) | Should -Be @('0000', '0001', '0002', '0003', '0004')
@@ -794,7 +794,7 @@ function Invoke-QuietScriptsTestWorker {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         # The interruption waits until the slow worker has logged its child: on a loaded host, starting it takes longer
         # than the fast worker.
-        $interrupt = '$deadline = [DateTime]::UtcNow.AddSeconds(15); while ([DateTime]::UtcNow -lt $deadline -and !([IO.File]::Exists($env:QUIETCLI_FAKE_LOG) -and @($(try { [IO.File]::ReadAllLines($env:QUIETCLI_FAKE_LOG) } catch [IO.IOException] { }) | Where-Object { $_ -like ''child *'' }).Count)) { Start-Sleep -Milliseconds 50 }; throw ''interrupted'''
+        $interrupt = '$deadline = [DateTime]::UtcNow.AddSeconds(15); while ([DateTime]::UtcNow -lt $deadline -and !([IO.File]::Exists($env:QUIETLY_FAKE_LOG) -and @($(try { [IO.File]::ReadAllLines($env:QUIETLY_FAKE_LOG) } catch [IO.IOException] { }) | Where-Object { $_ -like ''child *'' }).Count)) { Start-Sleep -Milliseconds 50 }; throw ''interrupted'''
         { & $runShards $items 2 $interrupt } | Should -Throw '*interrupted*'
         $clock.Elapsed.TotalSeconds | Should -BeLessThan 25 -Because 'the slow worker is not awaited'
         Start-Sleep -Milliseconds 1000
@@ -950,7 +950,7 @@ Describe 'Add-QuietScriptsTestLiveLine' {
         Add-QuietScriptsTestLiveLine -State $state -Line '  [+] copies 2M 12ms' | Should -BeExactly "[$($symbols.Passed)][G2][Alpha > copies 2M] 12ms"
     }
 
-    It 'labels and counts each result a QuietCli launcher relayed, with its blocks kept as they came' {
+    It 'labels and counts each result a Quietly launcher relayed, with its blocks kept as they came' {
         $lines = @(
             "[$($symbols.Passed)][Alpha > first]", "[$($symbols.Failed)][Alpha > Inner > second]", "[$($symbols.Skipped)][Alpha > third]"
             "[$($symbols.Inconclusive)][Alpha > fourth]", "[$($symbols.Passed)][Beta > fifth] 1m3s"

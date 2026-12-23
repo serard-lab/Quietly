@@ -3,14 +3,14 @@
 .SYNOPSIS
 Checks that the engine-independent CI process reader rejects an oversized unterminated record.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace.
+Quietly workspace.
 #>
 [CmdletBinding()]param([string]$WorkspaceRoot)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false);[Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 . ([IO.Path]::Combine($WorkspaceRoot,'scripts/Initialize-CiProcess.ps1'))
-$fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+$fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
 # The reader's first cmdlets would auto-load these modules, and the first auto-load reads the module analysis cache of
 # every PSModulePath entry: memory that grows with the host's installed modules, not with the record. Load them first.
 Import-Module Microsoft.PowerShell.Management,Microsoft.PowerShell.Utility -ErrorAction Stop

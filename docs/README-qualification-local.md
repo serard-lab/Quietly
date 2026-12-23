@@ -33,7 +33,7 @@ The static metadata check validates `TestKind` and `Dependencies` before case fi
 | `RealStatus` | Core callbacks against explicitly selected existing repositories; requires `-RepositoryConfig` pointing to a UTF-8 JSON array of repository paths. |
 | `Recall`, `RecallMutation`, `RecallLarge` | Capture/replay regressions, targeted mutations, or actual 4 GiB + 1 MiB streaming and ZIP64 evidence. `RecallLarge` requires 12 GiB free disk space. |
 | `ConfigurationDelivery` | YAML schema, unique deliveries, tokenization, historical SQLite fixtures and targeted mutations. |
-| `Vagrant` | Deterministic parser/handler fixtures and 200 seeded fragmented-stream cases; no Vagrant installation or real provider. Set `QUIETCLI_VAGRANT_PARSER_MUTATION=1` for the targeted parser catalogue. |
+| `Vagrant` | Deterministic parser/handler fixtures and 200 seeded fragmented-stream cases; no Vagrant installation or real provider. Set `QUIETLY_VAGRANT_PARSER_MUTATION=1` for the targeted parser catalogue. |
 | `AgentInstructions`, `Script` | Distributed agent instructions and examples; reusable scripts, factories, generated inputs and targeted mutations. |
 | `Tooling` | Repository automation, packaging and source checks, independently of product All. |
 
@@ -86,7 +86,7 @@ Local suites include TTY by default; `-SkipTty` selects the same TTY exclusion a
 
 ## Read the local reports
 
-Start from the path printed by the launcher. The default suite and container report root is under the system temporary directory, `QuietCli2/<workspace-id>/<category>/<run-id>`. Open the terminal summary and the suite reports to check completion, case counts, failures and exclusions. For containers, check the guest exit code and actual RID. Retain the revision and source hashes, binary identity, PowerShell and CLR versions, hosting mode, seed and relevant diagnostic files if you need to reproduce a result.
+Start from the path printed by the launcher. The default suite and container report root is under the system temporary directory, `Quietly/<workspace-id>/<category>/<run-id>`. Open the terminal summary and the suite reports to check completion, case counts, failures and exclusions. For containers, check the guest exit code and actual RID. Retain the revision and source hashes, binary identity, PowerShell and CLR versions, hosting mode, seed and relevant diagnostic files if you need to reproduce a result.
 
 Direct cold-start gates default to `artifacts/coldstart` and accept `-ArtifactsDirectory`. Matrix summaries use `artifacts/coldstart-matrix`. [Show-ColdStartReport](../docs/scripts/Show-ColdStartReport.md) and [Show-ColdStartMatrixReport](../docs/scripts/Show-ColdStartMatrixReport.md) read saved reports. Pass the actual container report root to `Show-ColdStartMatrixReport.ps1 -ContainersDirectory` when reading the local matrix.
 
@@ -95,5 +95,5 @@ A focused selection, cancellation, or timeout establishes only the result record
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

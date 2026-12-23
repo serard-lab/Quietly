@@ -80,7 +80,7 @@ BeforeAll {
         $script:world.Tags[$Name] = [pscustomobject]@{ Type = $Type; Commit = $Commit; Contents = $Contents }
     }
     function Get-ReleaseTagsBatch([string]$Revision, [string[]]$Tags) {
-        "release`n`nQuietCli-Release-Batch: " + (@{ SchemaVersion = 1; Revision = $Revision; Tags = $Tags } | ConvertTo-Json -Compress)
+        "release`n`nQuietly-Release-Batch: " + (@{ SchemaVersion = 1; Revision = $Revision; Tags = $Tags } | ConvertTo-Json -Compress)
     }
 }
 
@@ -103,7 +103,7 @@ Describe 'Get-QuietReleaseManifestText' {
         @{ Layout = 'the root'; Metadata = '' }
         @{ Layout = 'an empty PrivateData map'; Metadata = 'PrivateData=@{}' }
         @{ Layout = 'an empty PSData map'; Metadata = 'PrivateData=@{ PSData=@{} }' }
-        @{ Layout = 'PSData with a trailing comment'; Metadata = "PrivateData=@{ PSData=@{ Tags=@('QuietCli') # keep me`n } }" }
+        @{ Layout = 'PSData with a trailing comment'; Metadata = "PrivateData=@{ PSData=@{ Tags=@('Quietly') # keep me`n } }" }
     ) {
         $text = "@{ ModuleVersion='1.2.3'; $Metadata }"
         $updated = Get-QuietReleaseManifestText -Text $text -Version 1.2.3-preview3
@@ -113,7 +113,7 @@ Describe 'Get-QuietReleaseManifestText' {
         $data.PrivateData.PSData.Prerelease | Should -BeExactly 'preview3'
         if ($Layout -like '*comment*') {
             $updated | Should -Match '# keep me'
-            $data.PrivateData.PSData.Tags | Should -Be @('QuietCli')
+            $data.PrivateData.PSData.Tags | Should -Be @('Quietly')
         }
     }
 
@@ -134,7 +134,7 @@ Describe 'Get-QuietReleaseManifestText' {
     }
 
     It 'clears a prerelease for a stable version and preserves other PSData' {
-        $text = "@{ ModuleVersion='1.2.3'; PrivateData=@{ PSData=@{ Prerelease='preview3'; Tags=@('QuietCli') } } }"
+        $text = "@{ ModuleVersion='1.2.3'; PrivateData=@{ PSData=@{ Prerelease='preview3'; Tags=@('Quietly') } } }"
         $expected = $text.Replace("'1.2.3'","'1.2.4'").Replace("'preview3'","''")
         Get-QuietReleaseManifestText -Text $text -Version 1.2.4 | Should -BeExactly $expected
     }
@@ -744,8 +744,8 @@ Describe 'Release selection and orchestration' {
             $world.Remote | Should -Be $tags
             $commits.Count | Should -Be 0
             Assert-QuietReleaseTagSet -Tag $tags -GitCommand $git | Should -BeExactly $commitA
-            $world.Tags[$tags[0]].Contents | Should -BeLike "$core 1.2.3 release*QuietCli-Release-Batch: *"
-            $null = $world.Tags[$tags[0]].Contents -cmatch '(?m)^QuietCli-Release-Batch: (.+)$'
+            $world.Tags[$tags[0]].Contents | Should -BeLike "$core 1.2.3 release*Quietly-Release-Batch: *"
+            $null = $world.Tags[$tags[0]].Contents -cmatch '(?m)^Quietly-Release-Batch: (.+)$'
             ($Matches[1] | ConvertFrom-Json).SchemaVersion | Should -Be 1
             $receipt = Get-ReleaseTagsReceipt $root
             $receipt.Pushed | Should -BeTrue

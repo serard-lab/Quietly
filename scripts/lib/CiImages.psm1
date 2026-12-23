@@ -11,7 +11,7 @@ function Get-QuietCiFingerprint {
     Shared by Core's own plan and every Core-consumer module's plan, so the fingerprint idiom (sorted
     "path hash" lines, SHA-256 over the joined text) is written once.
     .PARAMETER WorkspaceRoot
-    QuietCli2 monorepo root.
+    Quietly monorepo root.
     .PARAMETER InputPaths
     Workspace-relative paths hashed by content.
     .PARAMETER ContainerfileText
@@ -89,7 +89,7 @@ function Get-QuietCiImagePlan {
   $containerfileText=Get-QuietModuleContainerfile -Platform $declaration.Containerfile.Platform -Objective $declaration.Containerfile.Objective -Stages $declaration.Containerfile.Stages
   $inputPaths=@($declaration.InputPaths)+@($coreContractPath)
   $fingerprint=Get-QuietCiFingerprint -WorkspaceRoot $WorkspaceRoot -InputPaths $inputPaths -ContainerfileText $containerfileText
-  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$declaration.Architecture;Platform=$declaration.Platform;Base=$declaration.Base;ContainerfileText=$containerfileText;Arguments=$declaration.Arguments;Fingerprint=$fingerprint;RegistryPath="frenchexdev2/quietcli2-ci-$($declaration.Platform)-$($declaration.Architecture)";Source='https://github.com/FrenchExDev2/Quietly'}
+  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$declaration.Architecture;Platform=$declaration.Platform;Base=$declaration.Base;ContainerfileText=$containerfileText;Arguments=$declaration.Arguments;Fingerprint=$fingerprint;RegistryPath="serard-lab/quietly-ci-$($declaration.Platform)-$($declaration.Architecture)";Source='https://github.com/serard-lab/Quietly'}
 }
 function Get-QuietModuleContainerfile {
     <#
@@ -205,7 +205,7 @@ function Get-QuietModuleContainerfile {
     [void]$priorStageNames.Add($stage.Name)
   }
   if($usesCoreImage) {
-    if($DefaultCoreImage -cnotmatch '\Alocalhost/quietcli2-ci-core-(?:debian|alpine)-(?:x64|arm64):[a-f0-9]{64}\z') {throw 'CiImageDefaultParentReferenceRequired'}
+    if($DefaultCoreImage -cnotmatch '\Alocalhost/quietly-ci-core-(?:debian|alpine)-(?:x64|arm64):[a-f0-9]{64}\z') {throw 'CiImageDefaultParentReferenceRequired'}
     $lines.Insert(1,'ARG CORE_IMAGE='+$DefaultCoreImage)
   }
   ($lines -join "`n")+"`n"
@@ -251,10 +251,10 @@ function Get-QuietCiModuleImagePlan {
   if($ContainerfileFragment.Platform -cne $core.Platform) {
     throw 'CiModuleContainerfilePlatformMismatch'
   }
-  $parentReference="localhost/quietcli2-ci-core-$($core.Platform)-$($core.Architecture):$($core.Fingerprint)"
+  $parentReference="localhost/quietly-ci-core-$($core.Platform)-$($core.Architecture):$($core.Fingerprint)"
   $containerfileText=Get-QuietModuleContainerfile -Platform $ContainerfileFragment.Platform -Objective $ContainerfileFragment.Objective -Stages $ContainerfileFragment.Stages -DefaultCoreImage $parentReference
   $fingerprint=Get-QuietCiFingerprint -WorkspaceRoot $WorkspaceRoot -InputPaths $ModuleInputPaths -ContainerfileText $containerfileText -ParentFingerprint $core.Fingerprint -BuildArguments $ModuleArguments
-  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$core.Architecture;Platform=$core.Platform;Core=$core;ParentReference=$parentReference;ContainerfileText=$containerfileText;Arguments=$ModuleArguments;Fingerprint=$fingerprint;RegistryPath="frenchexdev2/quietcli2-ci-$($core.Platform)-$($core.Architecture)-$($Module.ToLowerInvariant())";Source='https://github.com/FrenchExDev2/Quietly'}
+  [pscustomobject]@{Rid=$RuntimeIdentifier;Architecture=$core.Architecture;Platform=$core.Platform;Core=$core;ParentReference=$parentReference;ContainerfileText=$containerfileText;Arguments=$ModuleArguments;Fingerprint=$fingerprint;RegistryPath="serard-lab/quietly-ci-$($core.Platform)-$($core.Architecture)-$($Module.ToLowerInvariant())";Source='https://github.com/serard-lab/Quietly'}
 }
 function Get-QuietCiVerifiedImage {
     <# .SYNOPSIS
@@ -280,7 +280,7 @@ function Get-QuietCiVerifiedImage {
   if(@($info).Count -ne 1) {throw 'CiImageIdentityMismatch'}
   $expected=if($Plan.Architecture -eq 'x64') {'amd64'}else {'arm64'}
   $labels=if($info.PSObject.Properties['Labels']) {$info.Labels}else {$info.Config.Labels}
-  if($info.Id -cnotmatch '\A(?:sha256:)?[a-f0-9]{64}\z' -or $info.Architecture -cne $expected -or $info.Os -cne 'linux' -or $labels.'org.frenchexdev.quietcli2.inputs' -cne $Plan.Fingerprint -or $labels.'org.opencontainers.image.source' -cne $Plan.Source) {throw 'CiImageIdentityMismatch'}
+  if($info.Id -cnotmatch '\A(?:sha256:)?[a-f0-9]{64}\z' -or $info.Architecture -cne $expected -or $info.Os -cne 'linux' -or $labels.'org.frenchexdev.quietly.inputs' -cne $Plan.Fingerprint -or $labels.'org.opencontainers.image.source' -cne $Plan.Source) {throw 'CiImageIdentityMismatch'}
   $info
 }
 function Get-QuietCiLocalImageArchitecture {
@@ -372,7 +372,7 @@ function Get-QuietCiRegistryDigest {
         try {
           if(!$configuration.IsSuccessStatusCode) {throw 'CiRegistryConfigurationUnavailable'}
           $config=Read-QuietCiRegistryDocument -Response $configuration -Digest $configDigest -Configuration
-          if($config.architecture -cne $arch -or $config.os -cne 'linux' -or $config.config.Labels.'org.frenchexdev.quietcli2.inputs' -cne $Plan.Fingerprint -or $config.config.Labels.'org.opencontainers.image.source' -cne $Plan.Source) {throw 'CiRegistryImageIdentityMismatch'}
+          if($config.architecture -cne $arch -or $config.os -cne 'linux' -or $config.config.Labels.'org.frenchexdev.quietly.inputs' -cne $Plan.Fingerprint -or $config.config.Labels.'org.opencontainers.image.source' -cne $Plan.Source) {throw 'CiRegistryImageIdentityMismatch'}
           return [pscustomobject]@{Digest=$digest;Reference=('ghcr.io/'+$Plan.RegistryPath+'@'+$digest);Architecture=$config.architecture;OS=$config.os;Fingerprint=$Plan.Fingerprint}
         }finally {$configuration.Dispose()}
       }
@@ -454,9 +454,9 @@ function Get-QuietCiBuildCacheOptions {
     Podman retains its existing build behavior.
     #>
   param($Plan,[string]$WorkspaceRoot,[string]$ContainerRuntime)
-  if($ContainerRuntime -cne 'docker' -or !$env:QUIETCLI_BUILDKIT_CACHE_DIR) {return}
+  if($ContainerRuntime -cne 'docker' -or !$env:QUIETLY_BUILDKIT_CACHE_DIR) {return}
   $expected=[IO.Path]::GetFullPath(([IO.Path]::Combine($WorkspaceRoot,'.cache/ci-buildkit')))
-  $root=[IO.Path]::GetFullPath($env:QUIETCLI_BUILDKIT_CACHE_DIR,$WorkspaceRoot)
+  $root=[IO.Path]::GetFullPath($env:QUIETLY_BUILDKIT_CACHE_DIR,$WorkspaceRoot)
   if($env:GITHUB_ACTIONS -cne 'true' -or $root -cne $expected) {throw 'CiBuildCacheMustBelongToWorkflowCheckout'}
   $scope=$Plan.RegistryPath.Replace('/','-')
   if($scope -cnotmatch '\A[a-z0-9-]+\z') {throw 'CiBuildCacheScopeInvalid'}
@@ -557,11 +557,11 @@ function Invoke-QuietCiImageBuild {
     .PARAMETER ContextDirectory
     Absolute Podman build context directory holding the Dockerfile and its fetch script.
     .PARAMETER WorkspaceRoot
-    QuietCli2 monorepo root.
+    Quietly monorepo root.
     .PARAMETER ArtifactPrefix
     Receipt directory name prefix under artifacts/ci-images (for example 'linux-x64' or 'git-linux-x64').
     .PARAMETER RegistryCache
-    Read the GHCR cache with the optional ephemeral QUIETCLI_REGISTRY_TOKEN credential.
+    Read the GHCR cache with the optional ephemeral QUIETLY_REGISTRY_TOKEN credential.
     .PARAMETER PublishCache
     Publish a missing cache entry. Restricted to the upstream develop push/manual workflow, never pull requests.
     .PARAMETER ContainerRuntime
@@ -592,15 +592,15 @@ function Invoke-QuietCiImageBuild {
   # A non-native target architecture only runs through Podman's own qemu emulation, never on the CI publication
   # path: that one stays pinned to each architecture's native runner, enforced below regardless of this check.
   if(!$podmanNativeArch -and $PublishCache) {throw 'NativeLinuxImageBuildRequired'}
-  if($PublishCache -and (!$RegistryCache -or $env:GITHUB_REPOSITORY -cne 'FrenchExDev2/Quietly' -or $env:GITHUB_REF -cne 'refs/heads/develop' -or $env:GITHUB_EVENT_NAME -cnotin @('push','workflow_dispatch'))) {throw 'CiImagePublicationNotAuthorizedForThisEvent'}
+  if($PublishCache -and (!$RegistryCache -or $env:GITHUB_REPOSITORY -cne 'serard-lab/Quietly' -or $env:GITHUB_REF -cne 'refs/heads/develop' -or $env:GITHUB_EVENT_NAME -cnotin @('push','workflow_dispatch'))) {throw 'CiImagePublicationNotAuthorizedForThisEvent'}
   $directory=[IO.Path]::Combine($WorkspaceRoot,('artifacts/ci-images/'+$ArtifactPrefix+'-'+[guid]::NewGuid().ToString('N')))
   [void][IO.Directory]::CreateDirectory($directory)
   # One file per build, independent of console interleaving under -MaxConcurrency, so a failed
   # build is still traceable to its own full podman output after the fact.
   $logPath=[IO.Path]::Combine($directory,'podman.log')
-  $token=$env:QUIETCLI_REGISTRY_TOKEN
+  $token=$env:QUIETLY_REGISTRY_TOKEN
   # Keep credentials out of all child environments, build arguments, reports and image layers.
-  Remove-Item Env:QUIETCLI_REGISTRY_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:QUIETLY_REGISTRY_TOKEN -ErrorAction SilentlyContinue
   $authDirectory=$null;$auth=@();$digest=$null;$cacheHit=$false;$dockerfilePath=$null
   $previousDockerConfig=$env:DOCKER_CONFIG
   $registry='ghcr.io/'+$Plan.RegistryPath;$tag=$registry+':'+$Plan.Fingerprint
@@ -609,7 +609,7 @@ function Invoke-QuietCiImageBuild {
     if($CacheOnly -and !$digest) {return}
     if($token -and ($digest -or $PublishCache)) {
       # A new uniquely named directory, private to the user on Unix (mode 700) on every host.
-      $authDirectory=[IO.Directory]::CreateTempSubdirectory('quietcli2-registry-').FullName
+      $authDirectory=[IO.Directory]::CreateTempSubdirectory('quietly-registry-').FullName
       if($ContainerRuntime -eq 'podman') {$auth=@('--authfile',([IO.Path]::Combine($authDirectory,'auth.json')))}else {$env:DOCKER_CONFIG=$authDirectory}
       $loginState=@{Token=$token;Actor=$env:GITHUB_ACTOR;Lines=[Collections.Generic.Queue[object]]::new()}
       $login=Invoke-CiProcess -FilePath $ContainerRuntime -ArgumentList (@('login')+$auth+@('--username',$env:GITHUB_ACTOR,'--password-stdin','ghcr.io')) -InputText $token -TimeoutSeconds 45 -State $loginState -OnOutput {
@@ -669,7 +669,7 @@ function Invoke-QuietCiImageBuild {
         $context=[Linq.Enumerable]::Single[string]($contextState.Lines).Trim()
       }
       $command=@(Get-QuietCiBuildCommand -ContainerRuntime $ContainerRuntime -Cached:([bool]$buildCache) -DockerContext $context)
-      $arguments=$command+$buildOptions+$platform+@('--label',('org.opencontainers.image.source='+$Plan.Source),'--label',('org.frenchexdev.quietcli2.inputs='+$Plan.Fingerprint),'-f',$dockerfilePath,'-t',$tag)
+      $arguments=$command+$buildOptions+$platform+@('--label',('org.opencontainers.image.source='+$Plan.Source),'--label',('org.frenchexdev.quietly.inputs='+$Plan.Fingerprint),'-f',$dockerfilePath,'-t',$tag)
       if($buildCache) {$arguments+=@($buildCache.Arguments)}
       foreach($entry in $Plan.Arguments.GetEnumerator()) {$arguments+=@('--build-arg',($entry.Key+'='+$entry.Value))}
       $arguments+=$ContextDirectory
@@ -764,7 +764,7 @@ function Export-QuietCiImageBundle {
   if(!$images.Count) {throw 'CiImageBundleEmpty'}
   [void][IO.Directory]::CreateDirectory($Directory)
   $references=@(foreach($fingerprint in $images.Keys) {
-      $reference='quietcli-ci-transfer:'+$fingerprint
+      $reference='quietly-ci-transfer:'+$fingerprint
       $null=Invoke-WorkspaceNative docker @('image','tag',$images[$fingerprint],$reference) $WorkspaceRoot -TimeoutSeconds 30
       $reference
   })
@@ -795,7 +795,7 @@ function Import-QuietCiImageBundle {
   $archive=[IO.Path]::Combine($Directory,'images.tar')
   if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -cne $receipt.ArchiveSha256) {throw 'CiImageBundleArchiveMismatch'}
   $null=Invoke-WorkspaceNative docker @('image','load','--input',$archive) $Directory -TimeoutSeconds 600
-  (Get-QuietCiVerifiedImage -Plan $Plan -Reference ('quietcli-ci-transfer:'+$Plan.Fingerprint) -ContainerRuntime docker).Id
+  (Get-QuietCiVerifiedImage -Plan $Plan -Reference ('quietly-ci-transfer:'+$Plan.Fingerprint) -ContainerRuntime docker).Id
 }
 
 Export-ModuleMember -Function 'Get-QuietCiFingerprint','Get-QuietCiImagePlan','Get-QuietModuleContainerfile','Get-QuietCiModuleImagePlan','Get-QuietCiVerifiedImage','Get-QuietCiLocalImageArchitecture','Get-QuietCiRegistryDigest','Read-QuietCiRegistryDocument','ConvertTo-QuietCiRegistryDiagnostic','Get-QuietCiBuildCacheOptions','Get-QuietCiBuildCommand','Invoke-QuietCiImageBuild','Export-QuietCiImageBundle','Import-QuietCiImageBundle'

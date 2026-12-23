@@ -200,7 +200,7 @@ function Invoke-QuietReleaseFlow {
         [Parameter(ParameterSetName='Start')][ValidatePattern('\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z')][string]$Repository,
         [Parameter(Mandatory,ParameterSetName='Resume')][string]$Resume,
         [switch]$Merge,[ValidateRange(0,3600)][int]$PollSeconds=30,[ValidateRange(0,1440)][double]$TimeoutMinutes=120,
-        [ValidateNotNullOrEmpty()][string]$RequiredCheck='QuietCli required CI',
+        [ValidateNotNullOrEmpty()][string]$RequiredCheck='Quietly required CI',
         [Parameter(Mandatory)][scriptblock]$GitCommand,[Parameter(Mandatory)][scriptblock]$CommitCommand,
         [Parameter(Mandatory)][scriptblock]$PushBranchCommand,[Parameter(Mandatory)][scriptblock]$GitHubCommand)
     $ErrorActionPreference='Stop'

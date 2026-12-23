@@ -67,7 +67,7 @@ if($CacheKey -or $ReuseArchive){
         $bytes=[Text.Encoding]::UTF8.GetBytes(($fingerprints -join "`n"))
         $fingerprint=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
         if($CacheKey){return $fingerprint}
-        if($RestoredCacheKey -cnotmatch "\Aserard-lab-quietcli-ci-archive-v1-$RuntimeIdentifier-$fingerprint(?:-renew-[0-9]+-[0-9]+)?\z"){throw 'CiImageBundleCacheKeyMismatch'}
+        if($RestoredCacheKey -cnotmatch "\Aserard-lab-quietly-ci-archive-v1-$RuntimeIdentifier-$fingerprint(?:-renew-[0-9]+-[0-9]+)?\z"){throw 'CiImageBundleCacheKeyMismatch'}
     }
     $directory=[IO.Path]::GetFullPath($OutputDirectory,$PWD.ProviderPath)
     Export-QuietCiImageBundle -WorkspaceRoot $root -RuntimeIdentifier $RuntimeIdentifier -Directory $directory -Revision $Revision -RunId $RunId -CachedFingerprints $fingerprints
@@ -83,13 +83,13 @@ if(Test-Path -LiteralPath $directory){throw 'CiImageBundleDirectoryExists'}
 if($RenewCache -and $PublishCache){throw 'CiImageCacheRenewalCannotPublish'}
 $selection=$null
 if($TransferRegistryReferences -and !$RenewCache){
-    $credential=$env:QUIETCLI_REGISTRY_TOKEN
+    $credential=$env:QUIETLY_REGISTRY_TOKEN
     try{
         $selection=Invoke-QuietCiSuiteImages -WorkspaceRoot $root -Configuration $configuration -Suite $Suite -RuntimeIdentifier $RuntimeIdentifier -ContainerRuntime docker -RegistryCache -ProbeOnly -Confirm:$false
     }catch{
         if($PublishCache){throw}
         Write-Host 'Registry metadata probe unavailable. Preparing verified images through the normal image path.'
-    }finally{$env:QUIETCLI_REGISTRY_TOKEN=$credential;$credential=$null}
+    }finally{$env:QUIETLY_REGISTRY_TOKEN=$credential;$credential=$null}
 }
 if(!$selection -or !$selection.CacheHit){
     $selection=Invoke-QuietCiSuiteImages -WorkspaceRoot $root -Configuration $configuration -Suite $Suite -RuntimeIdentifier $RuntimeIdentifier -ContainerRuntime docker -RegistryCache:(!$RenewCache) -PublishCache:$PublishCache -Confirm:$false

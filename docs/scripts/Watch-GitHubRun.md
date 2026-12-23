@@ -14,7 +14,7 @@ Observe an existing GitHub Actions run by ID. The watcher reads run and job stat
 | Parameter | Use |
 | --- | --- |
 | `-RunId` | Required GitHub Actions run ID. |
-| `-Repository` | GitHub owner and repository. Defaults to `FrenchExDev2/Quietly`. |
+| `-Repository` | GitHub owner and repository. Defaults to `serard-lab/Quietly`. |
 | `-WorkspaceRoot` | Workspace used for diagnostic files. Defaults to the repository root. |
 | `-InTerminal` | Display progress in the current terminal, including on Windows. |
 | `-WhatIf` | Preview without starting the worker or creating files. |
@@ -46,5 +46,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

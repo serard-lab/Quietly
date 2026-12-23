@@ -50,7 +50,7 @@ function Assert-QuietResource {
     $valid=$exists -and (& $intact)
     $restored=$false
     if(!$valid){
-        if($entry.Package -ceq 'quietcli-pty'){throw ('SourceBuiltResourceMissing: '+$RelativePath+'; run Build-PtyBridge.ps1 explicitly.')}
+        if($entry.Package -ceq 'quietly-pty'){throw ('SourceBuiltResourceMissing: '+$RelativePath+'; run Build-PtyBridge.ps1 explicitly.')}
         if(!$PSCmdlet.ShouldProcess($path,('Restore checksum-pinned package '+$entry.Package))){return [pscustomobject]@{State='Planned';Path=$path;Loaded=$false;Restored=$false}}
         if($exists){Write-Host ('Progress: Replace pinned resource with mismatched checksum '+$RelativePath)}
         else{Write-Host ('Progress: Extract pinned resource for this checkout '+$RelativePath)}

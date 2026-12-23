@@ -3,7 +3,7 @@
 .SYNOPSIS
 Builds native bridge unit tests with the pinned compiler and runs them in an existing Linux image.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER Image
 Existing local Linux x64 image; never pulled and run without network access.
 .PARAMETER RunDirectory
@@ -13,7 +13,7 @@ Internal background worker mode used by this launcher.
 #>
 [CmdletBinding()]param(
     [string]$WorkspaceRoot=[IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../../../..')),
-    [string]$Image='localhost/quietcli2-debian-net11:2.56.0',
+    [string]$Image='localhost/quietly-debian-net11:2.56.0',
     [string]$RunDirectory,
     [switch]$Worker
 )
@@ -35,7 +35,7 @@ if(!$Worker){
     return
 }
 $containerAttempted=$false
-$container='quietcli-pty-tests-'+[guid]::NewGuid().ToString('N')
+$container='quietly-pty-tests-'+[guid]::NewGuid().ToString('N')
 $state=@{Project='Quietly';Task='Native PTY unit tests';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform='linux-x64';State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;ContainerId=$container;Passed=0;Failed=0;Case='Compiling';Error=$null}
 $status=[IO.Path]::Combine($RunDirectory,'status.json')
 Write-WorkspaceJson $status $state
@@ -57,7 +57,7 @@ try{
     $state.Case='Running native assertions';Write-WorkspaceJson $status $state
     $evidence=@{Cases=[Collections.Generic.List[string]]::new();State=$state;Status=$status}
     $containerAttempted=$true
-    $r=Invoke-CiProcess -FilePath podman -ArgumentList @('run','--pull=never','--rm','--network=none','--name',$container,'--volume',($RunDirectory+':/tests:ro'),'--volume',($RunDirectory+':/evidence:rw'),'--env','QUIETCLI_PTY_EVIDENCE=/evidence','--entrypoint','/tests/pty-tests',$Image) -TimeoutSeconds 60 -State $evidence -OnOutput {
+    $r=Invoke-CiProcess -FilePath podman -ArgumentList @('run','--pull=never','--rm','--network=none','--name',$container,'--volume',($RunDirectory+':/tests:ro'),'--volume',($RunDirectory+':/evidence:rw'),'--env','QUIETLY_PTY_EVIDENCE=/evidence','--entrypoint','/tests/pty-tests',$Image) -TimeoutSeconds 60 -State $evidence -OnOutput {
         param($e,$s)
         if($s.Cases.Count -ge 100){throw 'Unexpected test output volume'}
         $s.Cases.Add($e.Text)

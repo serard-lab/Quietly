@@ -6,7 +6,7 @@ Source file: [`Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQua
 
 ## Purpose and usage
 
-Measures the C# engine (`QuietCli.Engine`, `src/Core/src/Quietly/engine`) with tools rather than hand-written catalogues, and reports three figures apart: line coverage, branch coverage and the mutation score.
+Measures the C# engine (`Quietly.Engine`, `src/Core/src/Quietly/engine`) with tools rather than hand-written catalogues, and reports three figures apart: line coverage, branch coverage and the mutation score.
 
 - **Coverage** runs the four modes of the built C# engine case runner (`default`, `configuration`, `recall`, `telemetry`) under [coverlet.console](https://github.com/coverlet-coverage/coverlet) on a scratch copy of `lib/engine-tests`, merges them and counts the last coverlet JSON report, whose points it also writes to `coverage/points.json` so that the reports of several hosts can be joined.
 - **Mutation** runs [Stryker.NET](https://stryker-mutator.io/) on a scratch copy of the engine sources. Stryker needs a VSTest project, so it drives the MSTest adapter `src/Core/test/Quietly.Tests/engine-case-tests`, which lists the runner's cases with `--list` and runs one per test with `--case`. The runner stays the single definition of the cases.
@@ -60,9 +60,9 @@ Imports [EngineQualification.psm1](lib/EngineQualification.md). Downloads, on a 
 
 [companions-ci.yml](../ci/github/script-companions-ci.md) runs this script whenever its plan qualifies Core in full:
 
-1. **Coverage, every run**: `engine-coverage` measures on `windows-2025` from the shared build and on `ubuntu-26.04` from a Core build of its own (coverlet skips a module whose symbols name sources absent from its host), appends `report.md` to the job summary and uploads the run directory, without the instrumented runner, as `serard-lab-quietcli-engine-coverage-host-<os>` (a rerun replaces it). Each host covers its own platform branches only (`OperatingSystem.IsWindows()`), so `engine-coverage-report` joins both with `-Merge -Target 100` and uploads `serard-lab-quietcli-engine-coverage-report-attempt<n>`.
-2. **Mutation, develop and manual runs, or a pull request that checks Engine mutation testing**: `engine-mutation` runs `-Batch <n> -BatchCount 16 -Concurrency 4 -Target 100` on sixteen `windows-2025` runners, each uploading `serard-lab-quietcli-engine-mutation-<os>-batch<n>` (a rerun replaces it). `engine-mutation-report` merges them with `-Merge -Target 100` and uploads `serard-lab-quietcli-engine-mutation-report-attempt<n>`. A pull request gets the campaign by checking **Engine mutation testing** in its CI checklist, or through a manual run of its branch with `suites: Core`.
-3. **Gate**: each of the three gated jobs fails when a figure it measured is under 100 %: lines or branches of both hosts joined for `engine-coverage-report`, the killed mutants of its batch for `engine-mutation`, those of the whole engine for `engine-mutation-report`. `engine-coverage` reports its host without a target. Each uploads its report first. `ci-status` does not wait for them yet, so a red one blocks no merge: they become part of `QuietCli required CI` once the survivors and the known blind spots below are resolved.
+1. **Coverage, every run**: `engine-coverage` measures on `windows-2025` from the shared build and on `ubuntu-26.04` from a Core build of its own (coverlet skips a module whose symbols name sources absent from its host), appends `report.md` to the job summary and uploads the run directory, without the instrumented runner, as `serard-lab-quietly-engine-coverage-host-<os>` (a rerun replaces it). Each host covers its own platform branches only (`OperatingSystem.IsWindows()`), so `engine-coverage-report` joins both with `-Merge -Target 100` and uploads `serard-lab-quietly-engine-coverage-report-attempt<n>`.
+2. **Mutation, develop and manual runs, or a pull request that checks Engine mutation testing**: `engine-mutation` runs `-Batch <n> -BatchCount 16 -Concurrency 4 -Target 100` on sixteen `windows-2025` runners, each uploading `serard-lab-quietly-engine-mutation-<os>-batch<n>` (a rerun replaces it). `engine-mutation-report` merges them with `-Merge -Target 100` and uploads `serard-lab-quietly-engine-mutation-report-attempt<n>`. A pull request gets the campaign by checking **Engine mutation testing** in its CI checklist, or through a manual run of its branch with `suites: Core`.
+3. **Gate**: each of the three gated jobs fails when a figure it measured is under 100 %: lines or branches of both hosts joined for `engine-coverage-report`, the killed mutants of its batch for `engine-mutation`, those of the whole engine for `engine-mutation-report`. `engine-coverage` reports its host without a target. Each uploads its report first. `ci-status` does not wait for them yet, so a red one blocks no merge: they become part of `Quietly required CI` once the survivors and the known blind spots below are resolved.
 
 The tools are downloaded each run and verified by SHA-256: no cache entry is added to the 10 GiB of the repository.
 
@@ -94,5 +94,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

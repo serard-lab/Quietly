@@ -1,6 +1,6 @@
 # sync-credits-apply.yml
 
-<!-- workflow-source-sha256: 95A93B676E8EAA1778FF19934F03A1973EF9EC1B9614FD33D0DFD93BE9E272C3 -->
+<!-- workflow-source-sha256: 42B5E7DB25AA293D04CEEFFC3369EED27B35F7A17EE2B3FBD2D28C153082E4B4 -->
 
 ## Purpose
 
@@ -46,5 +46,5 @@ These generators cover attribution linkage, not semantic accuracy or workflow re
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

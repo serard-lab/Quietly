@@ -20,7 +20,7 @@ $inventory = Get-DotNetInstallation -Confirm:$false
 
 Release selection accepts Channel, optional Version, Preleases and metadata timeout.
 Readiness additionally accepts archive RIDs, platforms, variant, project/report paths
-and SkipLocal. Native inventory accepts an exact DotNetPath and a selected QuietCliRoot.
+and SkipLocal. Native inventory accepts an exact DotNetPath and a selected QuietlyRoot.
 Container pulling requires an explicit client/image/platform after higher-level resolution.
 All exported effectful probe/pull functions support standard WhatIf/Confirm.
 
@@ -69,5 +69,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

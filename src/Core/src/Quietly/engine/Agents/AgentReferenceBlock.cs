@@ -6,10 +6,10 @@ namespace Quietly.Agents;
 public static partial class AgentReferenceBlock
 {
     /// <summary>First line of the managed block.</summary>
-    internal const string Begin = "<!-- quietcli:instructions:begin -->";
+    internal const string Begin = "<!-- quietly:instructions:begin -->";
 
     /// <summary>Last line of the managed block.</summary>
-    internal const string End = "<!-- quietcli:instructions:end -->";
+    internal const string End = "<!-- quietly:instructions:end -->";
 
     /// <summary>A reference lands in a file read by agents: a line break or control character would inject instruction lines.</summary>
     [GeneratedRegex(@"[\x00-\x1f\x7f\u0085  ]", RegexOptions.CultureInvariant)]
@@ -33,16 +33,16 @@ public static partial class AgentReferenceBlock
         if ((startCount > 0 || endCount > 0) && (startCount != 1 || endCount != 1 || end < start + Begin.Length)) throw new InvalidOperationException("AgentInstructionMalformedBlock");
         Match first = Newline().Match(text);
         string newline = first.Success ? first.Value : "\n";
-        var lines = new List<string> { Begin, "## QuietCli" };
+        var lines = new List<string> { Begin, "## Quietly" };
         if (claude)
         {
-            lines.Add("Before running commands, read and apply the QuietCli instructions at the following path:");
+            lines.Add("Before running commands, read and apply the Quietly instructions at the following path:");
             lines.Add("@" + reference.Replace(" ", "\\ "));
         }
         else
         {
             string link = reference.Replace("%", "%25").Replace("\\", "%5C").Replace("<", "%3C").Replace(">", "%3E").Replace("#", "%23").Replace("?", "%3F");
-            lines.Add($"Before running commands, read and apply the [QuietCli instructions](<{link}>).");
+            lines.Add($"Before running commands, read and apply the [Quietly instructions](<{link}>).");
         }
         lines.Add(End);
         string block = string.Join(newline, lines);

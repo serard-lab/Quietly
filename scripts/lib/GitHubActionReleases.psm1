@@ -16,7 +16,7 @@ function Invoke-QuietGitHubActionApi {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     if($Path -cnotmatch '\A/repos/[A-Za-z0-9._/%-]+\z' -or $Path.Contains('..')){throw ('GitHubActionApiPathInvalid: '+$Path)}
-    $headers=@{Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28';'User-Agent'='QuietCli-GitHub-Action-Updates'}
+    $headers=@{Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28';'User-Agent'='Quietly-GitHub-Action-Updates'}
     $token=if(![string]::IsNullOrWhiteSpace($env:GH_TOKEN)){$env:GH_TOKEN}elseif(![string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)){$env:GITHUB_TOKEN}
     if($token){$headers.Authorization='Bearer '+$token}
     try{

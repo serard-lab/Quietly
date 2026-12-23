@@ -8,7 +8,7 @@ This pass reviews production code in Core and Git after integrated hosting. File
 
 The framer runs in the PowerShell process in both hosting modes. It adds no IPC, per-record request or business-object serialization. Chunk text, binary events and callback byte-count contracts remain unchanged.
 
-`GainAccumulator` and the SQLite worker now classify invocation/delivery metadata, deduplicate native sources, group counters and establish aggregate completeness. The facade sends filters once and receives counters and aggregate groups. Original event rows no longer cross the facade boundary for Get-QuietCliGain. Raw query remains available for internal diagnostics and the retained performance baseline.
+`GainAccumulator` and the SQLite worker now classify invocation/delivery metadata, deduplicate native sources, group counters and establish aggregate completeness. The facade sends filters once and receives counters and aggregate groups. Original event rows no longer cross the facade boundary for Get-QuietlyGain. Raw query remains available for internal diagnostics and the retained performance baseline.
 
 Large scans return small progress continuations so the normal per-exchange deadline still applies rather than timing out an entire million-event scan. Abandoned scans are canceled cooperatively between pages/records. The worker uses a read transaction for a consistent snapshot. Aggregate groups are paginated by encoded size and count; the facade assembles every group without silent truncation. Up to eight unfinished reports can be owned by a session, with cleanup after completion, failure or engine disposal.
 
@@ -31,7 +31,7 @@ Three pieces of business logic that existed in both languages now have one C# de
 
 - **Native-request limits.** `RequestLimits` holds the single set of bounds (timeout, drain timeout, read block, terminal dimension, transport, output budget). `FacadeOptionValidator.FirstError` returns the first failing code in the historical order (tokenizer, transport and stream modes, role, limits, timeout, drain timeout, read block, terminal size). `Read-QuietArguments` calls it instead of repeating the checks, and `InvocationRequest` uses the same constants. Name membership stays case-insensitive, as the former `-in` test was. Side effects: the managed assembly is now loaded when `-Script` is exported, and the working directory is resolved after the limit checks.
 - **Isolated-engine client framing.** `ProtocolClient.ExchangeAsync` is the caller-side counterpart of `Protocol`: it validates request sizes, writes the length-prefixed frame, reads and validates exactly one reply, and reports exact wire sizes for the protocol counters. `Send-QuietRequest` uses it only in Process mode. Request-id and version matching and the `EngineCommunicationFailed` wrapper stay in PowerShell, whose type-name suffix is now `InvalidDataException` for framing errors. A lost engine adds its exit code and the end of its standard error ([hosting](README-hosting.md)). The client runs in the PowerShell process, adds no IPC and serializes no business object.
-- **Configuration schema.** `ConfigurationSchema` defines the closed key set, defaults, ranges, section list, scalar validation (enum, boolean, integer, number, path, optional path, recall size) and the generated template. `Get-QuietConfigurationSchema` exposes the rules as an ordered map, `ConvertTo-QuietConfigurationValue` and `Resolve-QuietConfigurationPath` delegate, and `New-QuietCliConfiguration` writes `RenderTemplate()`. YAML reading, the session snapshot and the cmdlets stay in PowerShell. Template scalars match the former `ConvertTo-Json -Compress` rendering (relaxed escaping, integral doubles keep `.0`).
+- **Configuration schema.** `ConfigurationSchema` defines the closed key set, defaults, ranges, section list, scalar validation (enum, boolean, integer, number, path, optional path, recall size) and the generated template. `Get-QuietConfigurationSchema` exposes the rules as an ordered map, `ConvertTo-QuietConfigurationValue` and `Resolve-QuietConfigurationPath` delegate, and `New-QuietlyConfiguration` writes `RenderTemplate()`. YAML reading, the session snapshot and the cmdlets stay in PowerShell. Template scalars match the former `ConvertTo-Json -Compress` rendering (relaxed escaping, integral doubles keep `.0`).
 
 ### Reviewed and kept in PowerShell
 
@@ -56,7 +56,7 @@ This pass changes no boundary; it fixes defects found by a full audit of Core. G
 - **Invocation threading.** `cancelled`, `timedOut`, the first error and the exit code are published with `volatile`/`Volatile`/`Interlocked`; the exit code is a single 64-bit slot, so it cannot be read torn. A snapshot reads each field once. A failing reader or writer can no longer skip the end of the run (output completion, stopwatch) or the disposal of the process and tokens, and `EngineSession.DisposeAsync` releases every owner before rethrowing.
 - **Input state.** The `input` reply now carries `Closed` beside `Accepted`, so a closed input fails at once with `InputAlreadyClosed` instead of looping until the process ends. A failed write closes the input.
 - **Validation and storage.** NaN and infinite record, output and item limits are rejected with `InvalidLimits`. A failing `ROLLBACK` no longer replaces the original SQLite error (`Database.TryRollback`).
-- **PowerShell.** `Get-QuietCliGain` no longer sends a redundant release for a report the engine already released; the unused `ConvertTo-QuietErrorCodes` was removed.
+- **PowerShell.** `Get-QuietlyGain` no longer sends a redundant release for a report the engine already released; the unused `ConvertTo-QuietErrorCodes` was removed.
 
 Tests: two new Recall cases (journal tails, atomic export/import and Unix modes), NaN/infinity limit checks, and three Recall mutants (`tail-ignores-checkpoint`, `tail-accepts-garbage`, `tail-accepts-inner-torn-record`). The Core wrapper now expects 65 C# cases.
 
@@ -79,5 +79,5 @@ The ordered migration is qualified in [the final Core-then-Git audit](audits/202
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

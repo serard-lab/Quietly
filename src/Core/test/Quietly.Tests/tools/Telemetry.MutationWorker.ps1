@@ -35,7 +35,7 @@ try{
         $r=quiet -AsObject -C allocated -Complete {param($runtime)[pscustomobject]@{Buffer=[byte[]]::new(65536)}} $dotnet $Fixture emit 8192
         if($r.Outcome -ne 'Success' -or $r.Measurement.Allocation.Status -ne 'Measured' -or $r.Measurement.CompleteAllocation.AllocatedBytes -lt 65536 -or $r.Measurement.Allocation.AllocatedBytes -lt $r.Measurement.CompleteAllocation.AllocatedBytes){throw 'AllocationIntervalMissing'}
         if($r.Measurement.OutputBytes -ne $null -or $r.Measurement.ReductionBytes -ne $null){throw 'AsObjectInventedDeliverySize'}
-        $report=Get-QuietCliGain -C allocated -AsObject
+        $report=Get-QuietlyGain -C allocated -AsObject
         if($report.RootInvocationAllocatedBytes -ne $r.Measurement.Allocation.AllocatedBytes -or $report.RootCompleteAllocatedBytes -ne $r.Measurement.CompleteAllocation.AllocatedBytes){throw 'AllocationPersistenceMissing'}
     }
     Invoke-TelemetryCase 'actual delivery uses native bytes and resets the local reduction' {

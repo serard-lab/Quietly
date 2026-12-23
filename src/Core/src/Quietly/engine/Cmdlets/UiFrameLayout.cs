@@ -53,7 +53,7 @@ internal static partial class UiFrameLayout
         if (Clean(value).GetCellWidth() <= width) return Fit(value, width);
         int separator = value.IndexOf(" | Task: ", StringComparison.Ordinal);
         if (separator < 0 || width < 12) return Fit(value, width);
-        string project = value[..separator].Replace("Project: ", "", StringComparison.Ordinal).Replace("QuietCli ", "QC ", StringComparison.Ordinal);
+        string project = value[..separator].Replace("Project: ", "", StringComparison.Ordinal).Replace("Quietly ", "QC ", StringComparison.Ordinal);
         string task = value[(separator + " | Task: ".Length)..];
         int projectWidth = (width - 5) / 2;
         return Fit($"P:{Fit(project, projectWidth)} T:{Fit(task, width - 5 - projectWidth)}", width);

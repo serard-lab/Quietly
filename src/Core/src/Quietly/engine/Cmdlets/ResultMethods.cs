@@ -22,7 +22,7 @@ public static class ResultMethods
     /// <param name="result">A new live or replay result.</param>
     internal static void Attach(PSObject result)
     {
-        result.TypeNames.Insert(0, "QuietCli2.Result");
+        result.TypeNames.Insert(0, "Quietly.Result");
         foreach (PSCodeMethod method in Methods) result.Methods.Add(method);
     }
 

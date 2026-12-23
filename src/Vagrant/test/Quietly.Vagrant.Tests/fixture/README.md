@@ -33,7 +33,7 @@ From the monorepo root:
 
 This explicit check requires existing Vagrant 2.4.9 and a working Docker-compatible client/engine.
 It opens the shared visible monitor, copies this fixture into a private temporary directory, uses
-an isolated Vagrant home and supplies a unique `QUIETCLI_VAGRANT_PREFIX`. Shared folders are disabled,
+an isolated Vagrant home and supplies a unique `QUIETLY_VAGRANT_PREFIX`. Shared folders are disabled,
 and `force_host_vm = false` prevents creating a Vagrant host VM. SSH boot waits are bounded to 60 seconds.
 The image unlocks its test account while disabling password authentication and root login; the
 well-known public test key remains the SSH authentication mechanism.
@@ -64,8 +64,9 @@ this shared fixture:
 pwsh -NoProfile -File ./src/Vagrant/src/Quietly.Vagrant/sandboxes/simple-docker-multi-machine/Invoke-Vagrant.ps1
 ```
 
-The launcher expects the Podman machine `frenchexdev2`, Vagrant, and a Docker-compatible CLI
-(`docker.exe`) to already be installed and available in `PATH`.
+The launcher uses the Podman machine named by `-Machine`, else `machine` in `.container.yaml` as
+overridden by `.container.local.yaml`, else `podman-machine-default`. That machine, Vagrant and a
+Docker-compatible CLI (`docker.exe`) must already be installed and available in `PATH`.
 It supports PowerShell's `-WhatIf` and `-Confirm`; preview with `-WhatIf` before starting the
 machine or running Vagrant.
 

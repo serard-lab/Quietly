@@ -49,7 +49,7 @@ Describe 'Assert-QuietResource' {
     It 'resolves a loaded managed type name and rejects an unknown one' {
         $resourcesModule=Get-Module Resources
         & $resourcesModule { Test-QuietResourceAssemblyType -AssemblyType 'System.Xml.XmlDocument' }|Should -BeTrue
-        & $resourcesModule { Test-QuietResourceAssemblyType -AssemblyType 'QuietCli.Missing.ResourceType' }|Should -BeFalse
+        & $resourcesModule { Test-QuietResourceAssemblyType -AssemblyType 'Quietly.Missing.ResourceType' }|Should -BeFalse
     }
 
     It 'loads an assembly from the verified resource path' {
@@ -144,13 +144,13 @@ Describe 'Assert-QuietResource' {
     }
 
     It 'never restores a missing source-built PTY resource' {
-        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'quietcli-pty'
+        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'quietly-pty'
         [IO.File]::Delete($fixture.Path)
         {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath}|Should -Throw -ExpectedMessage ('SourceBuiltResourceMissing: '+$fixture.RelativePath+'; run Build-PtyBridge.ps1 explicitly.')
     }
 
     It 'restores a package whose name differs from the source-built one by case only' {
-        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'QUIETCLI-PTY'
+        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'QUIETLY-PTY'
         [IO.File]::Delete($fixture.Path)
         (Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -WhatIf).State|Should -BeExactly 'Planned'
     }
@@ -199,6 +199,6 @@ Describe 'Assert-QuietResource' {
     It 'reports a missing type from a valid assembly' {
         $bytes=[IO.File]::ReadAllBytes([Xml.XmlDocument].Assembly.Location)
         $fixture=New-ResourceFixture -RelativePath 'resources/runtime.dll' -Package 'runtime-fixture' -Bytes $bytes
-        {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -AssemblyType 'QuietCli.Missing.ResourceType'}|Should -Throw -ExpectedMessage 'ResourceAssemblyTypeMissing: QuietCli.Missing.ResourceType'
+        {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -AssemblyType 'Quietly.Missing.ResourceType'}|Should -Throw -ExpectedMessage 'ResourceAssemblyTypeMissing: Quietly.Missing.ResourceType'
     }
 }

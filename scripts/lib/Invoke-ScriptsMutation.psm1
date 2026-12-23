@@ -25,7 +25,7 @@ function Get-QuietScriptsMutationTemporaryDirectory {
     PSMutant talks to its workers over named pipes. On Unix a pipe is a socket file, <temp>/CoreFxPipe_psmut-worker-
     <pid>-<worker>-<random>, at most 46 bytes after the directory, and a socket path holds at most 104 bytes with its
     terminating zero on macOS (108 on Linux). A directory over 57 bytes leaves every worker unreachable, so it is
-    replaced by /tmp/quietcli-mutation-<16 hex digits of the run directory's SHA-256>.
+    replaced by /tmp/quietly-mutation-<16 hex digits of the run directory's SHA-256>.
     .PARAMETER RunDirectory
     Full path of the run directory.
     .PARAMETER Windows
@@ -34,7 +34,7 @@ function Get-QuietScriptsMutationTemporaryDirectory {
     param([Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][bool]$Windows)
     $inside=[IO.Path]::Combine($RunDirectory,'tmp')
     if($Windows -or [Text.Encoding]::UTF8.GetByteCount($inside) -le 57){return $inside}
-    '/tmp/quietcli-mutation-'+[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($RunDirectory))).Substring(0,16).ToLowerInvariant()
+    '/tmp/quietly-mutation-'+[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($RunDirectory))).Substring(0,16).ToLowerInvariant()
 }
 
 function Get-QuietScriptsMutationRandom {
@@ -85,7 +85,7 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     key did not change. Each selection has its own slot in the cache; its previous report is restored into the run,
     unless a file that the _inputs globs name changed. A complete report is saved back to the slot.
     .PARAMETER WorkspaceRoot
-    Repository root: PSMutant's source root and QUIETCLI_WORKSPACE_ROOT of every test run.
+    Repository root: PSMutant's source root and QUIETLY_WORKSPACE_ROOT of every test run.
     .PARAMETER ConfigPath
     PSMutant configuration of the repository.
     .PARAMETER Target
@@ -93,7 +93,7 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     .PARAMETER Workers
     PSMutant workers, each a pwsh process with its own sandbox; 0 means automatic (Resolve-QuietScriptsMutationWorkers).
     .PARAMETER Seed
-    Test seed (QUIETCLI_TEST_SEED) of the baseline and of every mutant run; generated when 0.
+    Test seed (QUIETLY_TEST_SEED) of the baseline and of every mutant run; generated when 0.
     .PARAMETER Headless
     Disables the visible monitor and any elevation prompt (CI).
     .PARAMETER RunDirectory
@@ -298,8 +298,8 @@ function Invoke-QuietScriptsMutationWorker {
     Worker body: imports the pinned Pester and PSMutant, runs Invoke-PSMutation, then records its state.
     .DESCRIPTION
     TEMP, TMP and TMPDIR point into the run's temporary directory, so PSMutant's sandboxes, its worker processes and
-    every TestDrive stay there. QUIETCLI_SCRIPTS_ROOT is cleared, so the tests resolve scripts/ next to themselves, in
-    the sandbox; QUIETCLI_WORKSPACE_ROOT keeps the repository for the other files they read. State is Success when
+    every TestDrive stay there. QUIETLY_SCRIPTS_ROOT is cleared, so the tests resolve scripts/ next to themselves, in
+    the sandbox; QUIETLY_WORKSPACE_ROOT keeps the repository for the other files they read. State is Success when
     PSMutant's exit code is 0, Failed otherwise, and Crash when it throws (a refused configuration, a red baseline).
     PSMutant's host lines are written again as they come, and each progress line rewrites status.json with the live
     Killed, Survived and Errors counters and appends its verdict to mutants.jsonl (Add-QuietScriptsMutationProgress), so
@@ -322,9 +322,9 @@ function Invoke-QuietScriptsMutationWorker {
     try{
         [void][IO.Directory]::CreateDirectory([string]$request.TempDirectory)
         foreach($name in 'TEMP','TMP','TMPDIR'){[Environment]::SetEnvironmentVariable($name,[string]$request.TempDirectory)}
-        [Environment]::SetEnvironmentVariable('QUIETCLI_SCRIPTS_ROOT',$null)
-        $env:QUIETCLI_WORKSPACE_ROOT=$request.WorkspaceRoot
-        $env:QUIETCLI_TEST_SEED=[string]$request.Seed
+        [Environment]::SetEnvironmentVariable('QUIETLY_SCRIPTS_ROOT',$null)
+        $env:QUIETLY_WORKSPACE_ROOT=$request.WorkspaceRoot
+        $env:QUIETLY_TEST_SEED=[string]$request.Seed
         # PSMutant runs the Pester already loaded, by path, in its workers too.
         Import-Module ([string]$request.PesterModulePath) -Force -Global -DisableNameChecking -ErrorAction Stop
         Import-Module ([string]$request.PSMutantModulePath) -Force -Global -DisableNameChecking -ErrorAction Stop

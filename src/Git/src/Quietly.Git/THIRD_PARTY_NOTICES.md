@@ -4,7 +4,7 @@ The Git routing decisions and the regression scenarios refer to the local checko
 
 This adaptation replaces the complete captures of the RTK wrappers with streaming record parsers and business objects. Explicitly requested formats are not confused with the default formats. Option values and separators are parsed by the Git grammar. The type of a `show` object is asked of Git, without assuming that an expression with a colon always designates a blob.
 
-No code from `rtk-engine` is copied or linked. That component has a license distinct from that of the CLI wrapper and is not a dependency of QuietCli2.
+No code from `rtk-engine` is copied or linked. That component has a license distinct from that of the CLI wrapper and is not a dependency of Quietly.
 
 The initial porcelain parser, the argument tokenizer and the Git metadata also come from the previous FrenchExDev QuietCli Git module. The engine's transports and SQLite adapter come from the previous QuietCli Core. Their files remain preserved; the adaptations live in the new repositories.
 

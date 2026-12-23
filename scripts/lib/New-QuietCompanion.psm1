@@ -125,7 +125,7 @@ function New-QuietCompanionFiles {
     $powerShell = "$($latest.Major).$($latest.Minor)"
     $productPath = "src/$Name/src/$($manifest.Product)"
     $testsPath = "src/$Name/test/$($manifest.Tests)"
-    $parserProject = "engine/QuietCli.$Name.Parser.csproj"
+    $parserProject = "engine/Quietly.$Name.Parser.csproj"
     $buildDeclaration = ''
     if ($WithCSharp) {
         $buildDeclaration = @"
@@ -139,12 +139,12 @@ function New-QuietCompanionFiles {
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>QuietCli.$Name.Parser</AssemblyName>
+    <AssemblyName>Quietly.$Name.Parser</AssemblyName>
   </PropertyGroup>
 </Project>
 "@
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $productPath, 'engine/Parser.cs')) @"
-namespace QuietCli.$Name;
+namespace Quietly.$Name;
 
 internal static class Parser
 {
@@ -160,14 +160,14 @@ internal static class Parser
     PowerShellVersion = '$powerShell'
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='$($manifest.Core)'; ModuleVersion='$($core.Manifest.ModuleVersion)'})
-    Description = 'QuietCli companion module for $Executable.'
+    Description = 'Quietly companion module for $Executable.'
     FunctionsToExport = @()
     AliasesToExport = @()
     CmdletsToExport = @()
     VariablesToExport = @()
     PrivateData = @{
-        PSData = @{Prerelease='preview'; Tags=@('QuietCli','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/FrenchExDev2/Quietly'}
-        QuietCli = @{
+        PSData = @{Prerelease='preview'; Tags=@('Quietly','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/serard-lab/Quietly'}
+        Quietly = @{
             SolutionGroup = '$Name'
             Binary = '$Executable'
             TestsModule = '$($manifest.Tests)'
@@ -190,7 +190,7 @@ $buildDeclaration
     AliasesToExport = @()
     CmdletsToExport = @()
     VariablesToExport = @()
-    PrivateData = @{QuietCli=@{
+    PrivateData = @{Quietly=@{
         SolutionGroup = '$Name'
         TestCatalogue = @{Runner='$($manifest.Runner)'; Sources=@()}
         TestExecution = @{
@@ -211,7 +211,7 @@ function __RUNNER__ {
     .SYNOPSIS
     Checks that the selected checkout loaded the companion and its Core dependency.
     .PARAMETER WorkspaceRoot
-    QuietCli checkout providing the imported modules.
+    Quietly checkout providing the imported modules.
     .PARAMETER OnProgress
     Optional progress callback receiving the case, state, passed and failed counts.
     #>
@@ -238,7 +238,7 @@ function __RUNNER__ {
     $passed = 0
     $failed = 0
     $results = foreach ($caseName in $cases.Keys) {
-        if ($env:QUIETCLI_TEST_CASE -and $caseName -notlike $env:QUIETCLI_TEST_CASE) { continue }
+        if ($env:QUIETLY_TEST_CASE -and $caseName -notlike $env:QUIETLY_TEST_CASE) { continue }
         $label = "[Integration] $caseName"
         if ($OnProgress) { $null = & $OnProgress $label 'Running' $passed $failed }
         $errorText = $null
@@ -257,7 +257,7 @@ function __RUNNER__ {
     if (!$passed -and !$failed) { throw 'CompanionTestCaseNotFound' }
     [pscustomobject]@{
         Project='__TESTS__'; Passed=$passed; Failed=$failed; Skipped=0
-        Partial=[bool]$env:QUIETCLI_TEST_CASE; Incomplete=$false; StoppedAt=$null; Cases=@($results)
+        Partial=[bool]$env:QUIETLY_TEST_CASE; Incomplete=$false; StoppedAt=$null; Cases=@($results)
     }
 }
 
@@ -267,11 +267,11 @@ Export-ModuleMember -Function '__RUNNER__'
     $files = [ordered]@{
         "$productPath/$($manifest.Product).psd1" = $productManifest
         "$productPath/$($manifest.Product).psm1" = "#requires -Version $powerShell`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()"
-        "$productPath/README.md" = "# $Name companion`n`nThis package is a starting point for QuietCli handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler."
+        "$productPath/README.md" = "# $Name companion`n`nThis package is a starting point for Quietly handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler."
         "$productPath/LICENSE_CREDITS.md" = $LicenseText
         "$testsPath/$($manifest.Tests).psd1" = $testManifest
         "$testsPath/$($manifest.Tests).psm1" = $runner
-        "$testsPath/README.md" = "# $Name tests`n`nRun this companion's module-loading test from the QuietCli checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build and uses no native $Executable installation."
+        "$testsPath/README.md" = "# $Name tests`n`nRun this companion's module-loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build and uses no native $Executable installation."
     }
     foreach ($entry in $files.GetEnumerator()) {
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $entry.Key)) $entry.Value
@@ -449,7 +449,7 @@ function Get-QuietCompanionScaffoldPlan {
         "$testsPath/LICENSE"
         "$groupPath/$Name.slnx"
     )
-    if ($WithCSharp) { $paths += @("$productPath/engine/QuietCli.$Name.Parser.csproj", "$productPath/engine/Parser.cs") }
+    if ($WithCSharp) { $paths += @("$productPath/engine/Quietly.$Name.Parser.csproj", "$productPath/engine/Parser.cs") }
     $cataloguePath = Get-NewCompanionCataloguePath $root
     $sharedPaths = @($cataloguePath, 'Quietly.slnx', 'CREDITS.md')
     # The legacy build/companions.yml layout has no generated pull request template.

@@ -13,7 +13,7 @@ Import-QuietManagedEngine
 Import-Module -Assembly $script:QuietManagedAssembly
 $script:QuietSession=[Quietly.QuietSession]::SessionId
 $script:QuietMetadataAdapter=[Quietly.MetadataAdapter]::Instance
-[void]$ExecutionContext.SessionState.InvokeProvider.Item.Set('Alias:quiet','Invoke-QuietCli')
+[void]$ExecutionContext.SessionState.InvokeProvider.Item.Set('Alias:quiet','Invoke-Quietly')
 $ExecutionContext.SessionState.Module.OnRemove={Stop-QuietEngine}
-Export-ModuleMember -Function Invoke-QuietCli -Alias quiet
-Export-ModuleMember -Cmdlet New-QuietModule,Get-QuietAgentInstruction,Add-QuietAgentInstruction,Register-QuietHandler,Get-QuietHandler,Unregister-QuietHandler,Out-QuietResult,ConvertTo-QuietJson,ConvertTo-QuietYaml,New-QuietByteRecordFramer,Get-QuietCliConfiguration,Test-QuietCliConfiguration,Import-QuietCliConfiguration,New-QuietCliConfiguration,Invoke-QuietRecall,Get-QuietRecall,New-QuietRecallReference,Export-QuietRecall,Import-QuietRecall,Save-QuietRecall,Get-QuietSavedRecall,Stop-QuietEngine,Get-QuietEngine,Get-QuietCliGain,Repair-QuietCliMeasurementPrivacy
+Export-ModuleMember -Function Invoke-Quietly -Alias quiet
+Export-ModuleMember -Cmdlet New-QuietModule,Get-QuietAgentInstruction,Add-QuietAgentInstruction,Register-QuietHandler,Get-QuietHandler,Unregister-QuietHandler,Out-QuietResult,ConvertTo-QuietJson,ConvertTo-QuietYaml,New-QuietByteRecordFramer,Get-QuietlyConfiguration,Test-QuietlyConfiguration,Import-QuietlyConfiguration,New-QuietlyConfiguration,Invoke-QuietRecall,Get-QuietRecall,New-QuietRecallReference,Export-QuietRecall,Import-QuietRecall,Save-QuietRecall,Get-QuietSavedRecall,Stop-QuietEngine,Get-QuietEngine,Get-QuietlyGain,Repair-QuietlyMeasurementPrivacy

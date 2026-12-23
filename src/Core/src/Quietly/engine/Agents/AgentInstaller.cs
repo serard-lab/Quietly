@@ -97,7 +97,7 @@ internal static class AgentInstaller
         {
             string status;
             if (item.Same) status = "Unchanged";
-            else if (approve(item.Path, "Copy production QuietCli instructions"))
+            else if (approve(item.Path, "Copy production Quietly instructions"))
             {
                 Directory.CreateDirectory(plan.CopyRoot);
                 File.WriteAllBytesAsync(item.Path, item.Bytes).GetAwaiter().GetResult();
@@ -113,7 +113,7 @@ internal static class AgentInstaller
             string status;
             if (item.Same) status = "Unchanged";
             else if (declined) status = "Skipped";
-            else if (approve(item.Path, "Add production QuietCli instruction reference"))
+            else if (approve(item.Path, "Add production Quietly instruction reference"))
             {
                 File.WriteAllTextAsync(item.Path, item.Content, StrictUtf8.Instance).GetAwaiter().GetResult();
                 status = item.Exists ? "Updated" : "Created";

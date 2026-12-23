@@ -16,9 +16,9 @@ Core-consumer module name (for example 'Git'), matching the Quietly.<Module> dir
 .PARAMETER RuntimeIdentifier
 Native Linux RID selected by the GitHub runner matrix.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER RegistryCache
-Read the GHCR cache (for both Core and the module) with the optional ephemeral QUIETCLI_REGISTRY_TOKEN credential.
+Read the GHCR cache (for both Core and the module) with the optional ephemeral QUIETLY_REGISTRY_TOKEN credential.
 .PARAMETER PublishCache
 Publish a missing module cache entry. Core's own cache is never published from here; that stays the
 exclusive responsibility of the linux-images job calling New-CiImage.ps1 directly.
@@ -50,16 +50,16 @@ if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: New-CiModuleImag
 
 $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot
 if($RegistryCache -and !$ParentPlan){
-    $credential=$env:QUIETCLI_REGISTRY_TOKEN
+    $credential=$env:QUIETLY_REGISTRY_TOKEN
     try{$cached=Invoke-QuietCiImageBuild -Plan $plan -ContextDirectory ([IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleRoot),'.github/containers')) -WorkspaceRoot $WorkspaceRoot -ArtifactPrefix ($Module.ToLowerInvariant()+'-'+$RuntimeIdentifier) -RegistryCache -CacheOnly -PublishCache:$PublishCache -ContainerRuntime $ContainerRuntime}
-    finally{$env:QUIETCLI_REGISTRY_TOKEN=$credential;$credential=$null}
+    finally{$env:QUIETLY_REGISTRY_TOKEN=$credential;$credential=$null}
     if($cached){return $cached}
 }
 if($ParentPlan -and !$ParentImage){throw 'CiModuleParentImageRequired'}
 if($ParentPlan){$ParentImage=(Get-QuietCiVerifiedImage -Plan $ParentPlan -Reference $ParentImage -ContainerRuntime $ContainerRuntime).Id}
-$registryCredential=$env:QUIETCLI_REGISTRY_TOKEN
+$registryCredential=$env:QUIETLY_REGISTRY_TOKEN
 try{$coreImage=if($ParentPlan){[pscustomobject]@{Image=$ParentImage}}else{& ([IO.Path]::Combine($PSScriptRoot,'New-CiImage.ps1')) -RuntimeIdentifier $RuntimeIdentifier -WorkspaceRoot $WorkspaceRoot -RegistryCache:$RegistryCache -ContainerRuntime $ContainerRuntime}}
-finally{$env:QUIETCLI_REGISTRY_TOKEN=$registryCredential;$registryCredential=$null}
+finally{$env:QUIETLY_REGISTRY_TOKEN=$registryCredential;$registryCredential=$null}
 # A bare image ID cannot be a Dockerfile FROM target; this local tag, keyed by Core's own verified
 # fingerprint, works whether that image just arrived by a GHCR pull-by-digest or a fresh local build.
 $coreTag=$plan.ParentReference

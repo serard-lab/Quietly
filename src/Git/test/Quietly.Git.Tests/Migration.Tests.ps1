@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 function ConvertTo-QuietGitTestCanonical {
     <#
     .SYNOPSIS
-    Normalizes fixture maps and DTOs for migration comparisons, never a QuietCli result envelope.
+    Normalizes fixture maps and DTOs for migration comparisons, never a Quietly result envelope.
     .PARAMETER Value
     Explicit fixture binding or parser-owned business graph.
     #>

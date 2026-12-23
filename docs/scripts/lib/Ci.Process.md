@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'Initialize-CiConsoleEncoding','ConvertTo-CiArgume
 
 ## Purpose and usage
 
-Engine-independent native process boundary for CI/build orchestration. It uses System.Diagnostics.Process and PowerShell/.NET helpers, without importing QuietCli, finding a quiet alias or relying on a product build. Interactive agent CLI analysis still uses quiet; this helper belongs to repository infrastructure.
+Engine-independent native process boundary for CI/build orchestration. It uses System.Diagnostics.Process and PowerShell/.NET helpers, without importing Quietly, finding a quiet alias or relying on a product build. Interactive agent CLI analysis still uses quiet; this helper belongs to repository infrastructure.
 
 | Function | Contract |
 | --- | --- |
@@ -61,5 +61,5 @@ UTF-8 fallback initialization runs immediately before process I/O when profiles 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

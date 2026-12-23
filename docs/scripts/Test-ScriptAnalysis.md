@@ -29,7 +29,7 @@ Files read from `test/scripts/`:
 | File | Content |
 | --- | --- |
 | `ScriptAnalyzerSettings.psd1` | `Severity` (Error, Warning), `ExcludeRules`, `TestExcludeRules` (Pester containers only) and `ExclusionReasons`. Every excluded rule needs a reason of at least 20 characters, and no other key is accepted. |
-| `analyzer/QuietCliRules.psm1` | Repository rules: `QuietJoinPath` (RAC-PS-004), `QuietEntryPointFunction` (no function in `scripts/*.ps1`, RAC-PS-003) and `QuietImportErrorAction` (`Import-Module ... -ErrorAction Stop`). `-DisableNameChecking` is already enforced by [ScriptLayout](Test-ScriptLayout.md) and ShouldProcess by [ScriptShouldProcess](Test-ScriptShouldProcess.md), so neither is repeated here. |
+| `analyzer/QuietlyRules.psm1` | Repository rules: `QuietJoinPath` (RAC-PS-004), `QuietEntryPointFunction` (no function in `scripts/*.ps1`, RAC-PS-003) and `QuietImportErrorAction` (`Import-Module ... -ErrorAction Stop`). `-DisableNameChecking` is already enforced by [ScriptLayout](Test-ScriptLayout.md) and ShouldProcess by [ScriptShouldProcess](Test-ScriptShouldProcess.md), so neither is repeated here. |
 | `ScriptAnalyzer.baseline.json` | Legacy findings keyed by rule, path, enclosing function and SHA-256 of the flagged text, with a count. Line numbers are not part of the key, so moving code does not invalidate it. |
 
 Exclusions and their reasons:
@@ -92,5 +92,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

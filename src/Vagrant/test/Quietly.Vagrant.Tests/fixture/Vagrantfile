@@ -2,7 +2,7 @@
 # directory for the provider choice (Docker, no VirtualBox/libvirt and no nested virtualization needed on a
 # hosted CI runner) and the documented, best-effort Podman alternative.
 Vagrant.configure("2") do |config|
-  prefix = ENV.fetch("QUIETCLI_VAGRANT_PREFIX", "ci-fixture")
+  prefix = ENV.fetch("QUIETLY_VAGRANT_PREFIX", "ci-fixture")
   raise "Invalid fixture prefix" unless prefix.match?(/\A[a-z][a-z0-9-]{0,55}\z/)
   config.ssh.username   = "vagrant"
   config.ssh.insert_key = true

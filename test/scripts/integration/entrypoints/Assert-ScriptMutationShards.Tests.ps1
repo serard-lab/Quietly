@@ -22,7 +22,7 @@ BeforeAll {
             $first=$group.Group[0]
             $files=@($group.Group|ForEach-Object {[ordered]@{Name=$_.Name;File=$(if($_.ContainsKey('File')){$_.File}else{"scripts/lib/$($_.Name).psm1"});Score=100;Total=4;Killed=4;Survived=0;TimedOut=0}})
             $result=[ordered]@{SchemaVersion=1;State=$(if($first.ContainsKey('State')){$first.State}else{'Success'});Seed=7;Modules=@($group.Group.Name);Passed=$(if($first.ContainsKey('Passed')){$first.Passed}else{$true});Reasons=@();Files=$files}
-            $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-script-mutation-'+$group.Name,'result.json')) ($result|ConvertTo-Json -Depth 6)
+            $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietly-script-mutation-'+$group.Name,'result.json')) ($result|ConvertTo-Json -Depth 6)
         }
         $root
     }
@@ -46,7 +46,7 @@ Describe 'Assert-ScriptMutationShards.ps1' {
 
     It 'ignores the other files of an artifact, PSMutant''s report.json included' {
         $root=& $download @(@{Batch=0;Name='Sign'},@{Batch=0;Name='Size'})
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-script-mutation-0','report.json')) 'not json'
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietly-script-mutation-0','report.json')) 'not json'
         $run=& $assert $root ([IO.Path]::Combine($TestDrive,'others','receipt.json'))
         $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
     }
@@ -69,7 +69,7 @@ Describe 'Assert-ScriptMutationShards.ps1' {
 
     It 'rejects a result.json that is not JSON' {
         $root=& $download @(@{Batch=0;Name='Sign'})
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-script-mutation-1','result.json')) '{ broken'
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietly-script-mutation-1','result.json')) '{ broken'
         $output=[IO.Path]::Combine($TestDrive,'broken','receipt.json')
         $run=& $assert $root $output
         $run.ExitCode|Should -Not -Be 0

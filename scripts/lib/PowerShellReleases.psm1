@@ -24,7 +24,7 @@ function Send-QuietPowerShellReleaseRequest {
     try{
         $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method),$Uri)
         try{
-            [void]$request.Headers.TryAddWithoutValidation('User-Agent','QuietCli-PowerShell-Release-Readiness')
+            [void]$request.Headers.TryAddWithoutValidation('User-Agent','Quietly-PowerShell-Release-Readiness')
             $response=$client.SendAsync($request).GetAwaiter().GetResult()
             try{
                 [byte[]]$bytes=@()

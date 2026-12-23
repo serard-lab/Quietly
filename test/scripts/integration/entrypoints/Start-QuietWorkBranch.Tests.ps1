@@ -252,7 +252,7 @@ Describe 'New-QuietCompanion.ps1' {
 @{
     RootModule='Quietly.psm1'
     ModuleVersion='0.2.0'
-    PrivateData=@{QuietCli=@{
+    PrivateData=@{Quietly=@{
         SolutionGroup='Core'
         Binary='dotnet'
         TestsModule='Quietly.Tests'
@@ -268,7 +268,7 @@ Describe 'New-QuietCompanion.ps1' {
     ModuleVersion='0.1.0'
     RequiredModules=@('Quietly')
     FunctionsToExport=@('Invoke-QuietCoreTests')
-    PrivateData=@{QuietCli=@{SolutionGroup='Core'}}
+    PrivateData=@{Quietly=@{SolutionGroup='Core'}}
 }
 '@
             & $write $fixture.Work 'Quietly.slnx' '<Solution />'
@@ -329,10 +329,10 @@ suites:
         $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $product, 'Quietly.Packer.psd1'))
         $testManifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $tests, 'Quietly.Packer.Tests.psd1'))
         $testManifest.GUID | Should -Not -Be $manifest.GUID
-        $manifest.PrivateData.QuietCli.Binary | Should -BeExactly 'packer'
-        $manifest.PrivateData.QuietCli.Publishable | Should -BeFalse
-        $manifest.PrivateData.QuietCli.ContainsKey('BuildProjects') | Should -Be $Compiled
-        [IO.File]::Exists([IO.Path]::Combine($fixture.Work, $product, 'engine/QuietCli.Packer.Parser.csproj')) | Should -Be $Compiled
+        $manifest.PrivateData.Quietly.Binary | Should -BeExactly 'packer'
+        $manifest.PrivateData.Quietly.Publishable | Should -BeFalse
+        $manifest.PrivateData.Quietly.ContainsKey('BuildProjects') | Should -Be $Compiled
+        [IO.File]::Exists([IO.Path]::Combine($fixture.Work, $product, 'engine/Quietly.Packer.Parser.csproj')) | Should -Be $Compiled
         & $read $fixture.Work 'Quietly.slnx' | Should -Match 'src/Packer/'
         & $read $fixture.Work 'src/Packer/Packer.slnx' | Should -Match 'Invoke|Packer\.Tests'
         & $read $fixture.Work 'CREDITS.md' | Should -Match 'Packer fixture'

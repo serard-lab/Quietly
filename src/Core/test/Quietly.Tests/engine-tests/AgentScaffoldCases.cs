@@ -11,8 +11,8 @@ internal static class AgentScaffoldCases
     /// <summary>Fixed seed retained so any failing generated value can be replayed deterministically.</summary>
     private const int Seed = 73607;
 
-    private const string Begin = "<!-- quietcli:instructions:begin -->";
-    private const string End = "<!-- quietcli:instructions:end -->";
+    private const string Begin = "<!-- quietly:instructions:begin -->";
+    private const string End = "<!-- quietly:instructions:end -->";
 
     /// <summary>Runs every agent instruction and scaffold case.</summary>
     /// <param name="run">Existing companion assertion runner.</param>
@@ -69,8 +69,8 @@ internal static class AgentScaffoldCases
                 foreach (string bad in new[] { End + Begin, End + "x" + Begin, "a" + End + Begin + "z" })
                     RequireFailure("AgentInstructionMalformedBlock", () => AgentReferenceBlock.Apply(bad, "AGENTS.md", false));
                 // Literal blocks of both styles, so each of their lines is pinned.
-                Require(AgentReferenceBlock.Apply("", "docs/my agents/A#?.md", true) == Begin + "\n## QuietCli\nBefore running commands, read and apply the QuietCli instructions at the following path:\n@docs/my\\ agents/A#?.md\n" + End + "\n", "The Claude import block changed");
-                Require(AgentReferenceBlock.Apply("", "d%\\<>#?.md", false) == Begin + "\n## QuietCli\nBefore running commands, read and apply the [QuietCli instructions](<d%25%5C%3C%3E%23%3F.md>).\n" + End + "\n", "The Markdown link block changed");
+                Require(AgentReferenceBlock.Apply("", "docs/my agents/A#?.md", true) == Begin + "\n## Quietly\nBefore running commands, read and apply the Quietly instructions at the following path:\n@docs/my\\ agents/A#?.md\n" + End + "\n", "The Claude import block changed");
+                Require(AgentReferenceBlock.Apply("", "d%\\<>#?.md", false) == Begin + "\n## Quietly\nBefore running commands, read and apply the [Quietly instructions](<d%25%5C%3C%3E%23%3F.md>).\n" + End + "\n", "The Markdown link block changed");
                 return Task.CompletedTask;
             });
 
@@ -80,7 +80,7 @@ internal static class AgentScaffoldCases
                 {
                     string appended = AgentReferenceBlock.Apply(text, "AGENTS.md", false);
                     string separator = text.EndsWith('\r') ? "" : "\r";
-                    Require(appended.StartsWith(text + separator + Begin + "\r## QuietCli\r", StringComparison.Ordinal) && appended.EndsWith(End + "\r", StringComparison.Ordinal) && !appended.Contains('\n'), "A CR-only text was not kept in its style");
+                    Require(appended.StartsWith(text + separator + Begin + "\r## Quietly\r", StringComparison.Ordinal) && appended.EndsWith(End + "\r", StringComparison.Ordinal) && !appended.Contains('\n'), "A CR-only text was not kept in its style");
                 }
                 return Task.CompletedTask;
             });
@@ -185,8 +185,8 @@ internal static class AgentScaffoldCases
                 Require(plan.References.Select(item => item.Document + ":" + item.ReferencePath).SequenceEqual(["Agents:./.skills/AGENTS.md", "Agents:./.skills/AGENTS.md", "Skill:./.skills/SKILL.md"]), "Auto chose another document for a target");
                 var asked = new List<string>();
                 var (documents, files) = AgentInstaller.Apply(plan, (path, action) => { asked.Add(Path.GetFileName(path) + "|" + action); return true; }, false);
-                Require(asked.SequenceEqual(["AGENTS.md|Copy production QuietCli instructions", "SKILL.md|Copy production QuietCli instructions",
-                    "AGENTS.md|Add production QuietCli instruction reference", "CLAUDE.md|Add production QuietCli instruction reference", "SKILL.md|Add production QuietCli instruction reference"]), "Unexpected approvals: " + string.Join(", ", asked));
+                Require(asked.SequenceEqual(["AGENTS.md|Copy production Quietly instructions", "SKILL.md|Copy production Quietly instructions",
+                    "AGENTS.md|Add production Quietly instruction reference", "CLAUDE.md|Add production Quietly instruction reference", "SKILL.md|Add production Quietly instruction reference"]), "Unexpected approvals: " + string.Join(", ", asked));
                 Require(documents.All(item => item.Status == "Created") && files.Select(item => item.Status).SequenceEqual(["Updated", "Created", "Created"]), "Unexpected statuses: " + string.Join(", ", files.Select(item => item.Status)));
                 Require(File.ReadAllText(Path.Combine(project, "AGENTS.md")) == AgentReferenceBlock.Apply("# rules\n", "./.skills/AGENTS.md", false), "An existing target did not receive its block");
                 Require(File.ReadAllText(Path.Combine(project, "CLAUDE.md")) == AgentReferenceBlock.Apply("", "./.skills/AGENTS.md", true)
@@ -254,8 +254,8 @@ internal static class AgentScaffoldCases
                     Require(module == Path.Combine(root, name) && tests == Path.Combine(root, testName), "Destinations wrong");
                     var manifest = Manifest(runspace, Path.Combine(module, name + ".psd1"));
                     var required = ((object[])manifest["RequiredModules"]!).Cast<System.Collections.Hashtable>().ToArray();
-                    var data = (System.Collections.Hashtable)((System.Collections.Hashtable)manifest["PrivateData"]!)["QuietCli"]!;
-                    Require(required.Length == 1 && (string)required[0]["ModuleName"]! == "QuietCli" && (string)required[0]["ModuleVersion"]! == "0.2.0" && (string)manifest["RootModule"]! == name + ".psm1" && (string)data["Binary"]! == binary && (string)data["TestsModule"]! == testName && (string)data["Qualification"]! == "NotImplemented", "Business manifest wrong");
+                    var data = (System.Collections.Hashtable)((System.Collections.Hashtable)manifest["PrivateData"]!)["Quietly"]!;
+                    Require(required.Length == 1 && (string)required[0]["ModuleName"]! == "Quietly" && (string)required[0]["ModuleVersion"]! == "0.2.0" && (string)manifest["RootModule"]! == name + ".psm1" && (string)data["Binary"]! == binary && (string)data["TestsModule"]! == testName && (string)data["Qualification"]! == "NotImplemented", "Business manifest wrong");
                     var testManifest = Manifest(runspace, Path.Combine(tests, testName + ".psd1"));
                     var testRequired = ((object[])testManifest["RequiredModules"]!).Cast<System.Collections.Hashtable>().Select(item => (string)item["ModuleName"]!).ToArray();
                     Require(testRequired.SequenceEqual([name, "Quietly.Tests"]) && Guid.TryParse((string)testManifest["GUID"]!, out _), "Test manifest wrong");

@@ -29,7 +29,7 @@ Describe 'Invoke-QuietGitHubActionApi' {
         $result.Status|Should -Be 200
         $result.Body.tag_name|Should -BeExactly 'v1'
         Should -Invoke -ModuleName GitHubActionReleases Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
-            $Uri -eq 'https://api.github.com/repos/actions/checkout/releases/latest' -and $Method -eq 'Get' -and $SkipHttpErrorCheck -and $TimeoutSec -eq 30 -and $MaximumRetryCount -eq 2 -and $RetryIntervalSec -eq 2 -and !$Headers.ContainsKey('Authorization') -and $Headers['X-GitHub-Api-Version'] -eq '2022-11-28' -and $Headers.Accept -ceq 'application/vnd.github+json' -and $Headers['User-Agent'] -ceq 'QuietCli-GitHub-Action-Updates'
+            $Uri -eq 'https://api.github.com/repos/actions/checkout/releases/latest' -and $Method -eq 'Get' -and $SkipHttpErrorCheck -and $TimeoutSec -eq 30 -and $MaximumRetryCount -eq 2 -and $RetryIntervalSec -eq 2 -and !$Headers.ContainsKey('Authorization') -and $Headers['X-GitHub-Api-Version'] -eq '2022-11-28' -and $Headers.Accept -ceq 'application/vnd.github+json' -and $Headers['User-Agent'] -ceq 'Quietly-GitHub-Action-Updates'
         }
     }
 

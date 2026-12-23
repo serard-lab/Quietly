@@ -3,7 +3,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
     <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
-    <img src="../../../../icons/Quietly.svg" alt="QuietCli logo" width="150px" />
+    <img src="../../../../icons/Quietly.svg" alt="Quietly logo" width="150px" />
   </picture>
 </p>
 <!-- markdownlint-enable MD033 -->
@@ -24,7 +24,7 @@ Core mixes pure logic with real filesystem, Git, process and package integration
 
 ## GitHub execution policy and Docker smoke
 
-`PrivateData.QuietCli.TestExecution` in this companion's manifest declares Ordered defaults, Exclusive measurement barriers and one reviewed IsolatedProcess audit case. Core saves its resolved execution plan before cases run and batches adjacent eligible cases with a cap of two or the smaller caller budget. Each child owns configuration, SQLite and reports and receives one internal worker. `scripts/Test-TestCaseMetadata.ps1 -Plan` previews the complete plan without importing Core or executing a case. The same policy is consumed locally and in CI; Git/Vagrant fan-out still follows complete Core acceptance.
+`PrivateData.Quietly.TestExecution` in this companion's manifest declares Ordered defaults, Exclusive measurement barriers and one reviewed IsolatedProcess audit case. Core saves its resolved execution plan before cases run and batches adjacent eligible cases with a cap of two or the smaller caller budget. Each child owns configuration, SQLite and reports and receives one internal worker. `scripts/Test-TestCaseMetadata.ps1 -Plan` previews the complete plan without importing Core or executing a case. The same policy is consumed locally and in CI; Git/Vagrant fan-out still follows complete Core acceptance.
 
 See [Hosted qualification](../../../../docs/README-qualification-github.md) for PR triggers, the four required Windows and four Linux environments, optional Preview hosts and qualification exclusions. See [local tests and reports](../../../../docs/README-qualification-local.md) for local launchers.
 
@@ -100,8 +100,8 @@ callbacks count NUL records and bytes and compute SHA-256 for `git status --porc
 Assertions compare these against literal independently predicted fixture bytes, including
 native exit status, complete source/analysis, stderr and exactly one finalization.
 
-Each sample sets `QUIETCLI_CONFIG_DIRECTORY` to its own temporary directory. The public
-`New-QuietCliConfiguration` cmdlet creates the complete default YAML template. Only telemetry
+Each sample sets `QUIETLY_CONFIG_DIRECTORY` to its own temporary directory. The public
+`New-QuietlyConfiguration` cmdlet creates the complete default YAML template. Only telemetry
 database and recall storage destinations are changed to owned temporary paths; hosting remains
 `Auto`, and tokenization and telemetry keep their defaults. User configuration is not edited.
 Git configuration, hooks, signing, author identity and repository discovery are isolated.
@@ -124,7 +124,7 @@ or incomplete sample fails the run; there is no performance threshold. Use more 
 (for example `-Iterations 30`) before interpreting tail percentiles. The script does not rebuild,
 install dependencies, change profiles, access the network or publish anything.
 
-Elapsed time includes parent QuietCli dispatch, child startup, normal profile, Core import,
+Elapsed time includes parent Quietly dispatch, child startup, normal profile, Core import,
 sequential local pipe exchanges and shutdown. Configuration creation and fixture preparation
 are outside the measurement. This does **not** measure Codex tool-call/model latency, PTY echo,
 disk-cold caches, aggregate engine-process memory or a retained-memory guarantee. Retained-result
@@ -162,7 +162,7 @@ $alpine = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-musl-
 
 Each run discards one warm-up pair and retains seven baseline/import pairs, alternating their order. Each arm starts a fresh process. Only the measurement children use `-NoProfile -NonInteractive`, deliberately isolating the module from user profiles; the launcher and monitor retain normal profiles. This is a fresh module/process measurement with warm filesystem caches, not disk-cold startup or an estimate of normal profile loading.
 
-The probe measures the `Import-Module` interval, CPU, total managed allocations, managed heap delta, working-set delta and private-memory delta. Baseline performs no import. Reports preserve raw observations, signed paired differences and count/min/median/nearest-rank-p95/max for each metric. `InvocationElapsedMs` separately includes process startup/shutdown, probe JSON and parent QuietCli dispatch/callback/telemetry overhead; it is not pure PowerShell startup. Memory deltas are noisy observations, not guaranteed retained memory. No monetary conversion or speed threshold is applied.
+The probe measures the `Import-Module` interval, CPU, total managed allocations, managed heap delta, working-set delta and private-memory delta. Baseline performs no import. Reports preserve raw observations, signed paired differences and count/min/median/nearest-rank-p95/max for each metric. `InvocationElapsedMs` separately includes process startup/shutdown, probe JSON and parent Quietly dispatch/callback/telemetry overhead; it is not pure PowerShell startup. Memory deltas are noisy observations, not guaranteed retained memory. No monetary conversion or speed threshold is applied.
 
 The probe rejects a preloaded Core/engine, checks the exact loaded path and `quiet` alias, and verifies that import leaves the engine and managed helper unstarted. It never calls `Get-QuietEngine`. The parent test uses its existing Core engine to launch probes; parent overhead is outside the measured import interval. The monitor and summary retain the actual host version, CLR, RID and source identity. Windows and Linux hosts with different PowerShell/CLR versions are separate observations, not a controlled OS comparison. ARM64 uses the same test but requires actual ARM64 execution to establish results.
 
@@ -238,7 +238,7 @@ The pinned Zig compiler and the default local Linux x64 image must already exist
 
 ### Targeted mutation campaign
 
-Run ./Core/test/Quietly.Tests/native-tests/Invoke-PtyMutation.ps1 from the monorepo root on Windows. It uses the same pinned Zig compiler, existing image and visible monitor as the native unit launcher. On Linux CI, use -CompilerPath gcc -Headless with an already available compiler. CI tools execute directly through System.Diagnostics.Process; no QuietCli engine is loaded.
+Run ./Core/test/Quietly.Tests/native-tests/Invoke-PtyMutation.ps1 from the monorepo root on Windows. It uses the same pinned Zig compiler, existing image and visible monitor as the native unit launcher. On Linux CI, use -CompilerPath gcc -Headless with an already available compiler. CI tools execute directly through System.Diagnostics.Process; no Quietly engine is loaded.
 
 GitHub CI excludes this native TTY/PTY campaign and uses `-SkipTty` for the Core, Recall and Git terminal scenarios. Local test defaults still include terminal scenarios; the standalone native campaign remains available for Debian/glibc and Alpine/musl on x64/ARM64. An unmodified baseline must pass all 43 assertions before 31 explicit single-site mutations are evaluated. The score covers this catalogue only; no exhaustive operator or line coverage is claimed. Survivors, compile failures, timeouts, infrastructure failures and stale mutation anchors fail the job; only assertion failures or fixture crashes count as killed mutants. Invalid and timed-out mutants remain separate from the score denominator.
 
@@ -252,7 +252,7 @@ The baseline includes six property groups: every allowed dimension with leading 
 
 Full native qualification supplies -RequireFuzz. The original source is exercised by Clang/libFuzzer for 20,000 executions with AddressSanitizer and UndefinedBehaviorSanitizer, seed 633419 and a 4096-byte input limit. The target covers pure dimension and resize decoding; process creation and descriptor behavior remain in mandatory isolated property tests. Compiler identity, corpus, execution count, bounded diagnostics and crash reproducers are saved. Use -FuzzRuns for a larger manual budget.
 
-A prepared native image can set QUIETCLI_PTY_LLVM_RESOURCE_DIR to runtimes built from a local LLVM checkout. The directory must contain build.json with a successful build, exact source revision, matching guest RID and SHA-256 entries for libFuzzer, ASan, ASan C++, ASan static and standalone UBSan archives. Missing or mismatched artifacts fail before compilation. The fuzz report records the source revision and verified archives separately from the bootstrap compiler version. This explicit image mode does not change the default workflow images or require the QuietCli product to be built.
+A prepared native image can set QUIETLY_PTY_LLVM_RESOURCE_DIR to runtimes built from a local LLVM checkout. The directory must contain build.json with a successful build, exact source revision, matching guest RID and SHA-256 entries for libFuzzer, ASan, ASan C++, ASan static and standalone UBSan archives. Missing or mismatched artifacts fail before compilation. The fuzz report records the source revision and verified archives separately from the bootstrap compiler version. This explicit image mode does not change the default workflow images or require the Quietly product to be built.
 
 Assert-PtyQualification.ps1 requires all phases; all harnesses are required when claiming full native qualification. GitHub CI does not claim that scope. The standalone Windows/Zig mutation launcher does not request libFuzzer; use Invoke-ContainerCi.ps1 -Suite Mutation with a prepared native image for full qualification. GCC, Clang and sanitizer runtimes are installed only in the test images.
 

@@ -9,7 +9,7 @@ param([string]$ExpectedRuntimeIdentifier='linux-x64')
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . /source/scripts/lib/Ci.Process.psm1
-$state=@{Project='Quietly';Task='ASan startup comparison';Workspace='/source';ProjectDirectory='/source';Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ContainerId=$env:QUIETCLI_MUTATION_CONTAINER;ProcessId=$PID;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');Passed=0;Failed=0;Case='Preparing controls';Error=$null}
+$state=@{Project='Quietly';Task='ASan startup comparison';Workspace='/source';ProjectDirectory='/source';Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ContainerId=$env:QUIETLY_MUTATION_CONTAINER;ProcessId=$PID;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');Passed=0;Failed=0;Case='Preparing controls';Error=$null}
 function Save-ProbeJson {
     <#
     .SYNOPSIS

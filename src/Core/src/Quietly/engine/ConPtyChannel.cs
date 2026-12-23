@@ -143,7 +143,7 @@ public int ProcessId, ThreadId; }
                 var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) variables[(string)entry.Key] = (string)entry.Value!;
                 foreach (DictionaryEntry entry in environment) { if (entry.Value is null) variables.Remove((string)entry.Key); else variables[(string)entry.Key] = Convert.ToString(entry.Value)!; }
-                variables["QUIETCLI_TRACKING"] = "0"; variables["QUIETCLI_RECALL"] = "0";
+                variables["QUIETLY_TRACKING"] = "0"; variables["QUIETLY_RECALL"] = "0";
                 // Stryker disable once Statement : StringToHGlobalUni ends the copy with a null character, which completes the double terminator anyway
                 var text = new StringBuilder(); foreach (var entry in variables) text.Append(entry.Key).Append('=').Append(entry.Value).Append('\0'); text.Append('\0');
                 block = Marshal.StringToHGlobalUni(text.ToString());

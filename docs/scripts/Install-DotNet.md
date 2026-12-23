@@ -18,7 +18,7 @@ $setup = ./scripts/Install-DotNet.ps1 -Channel 11.0 -UpdateGlobalJson -ActivateS
 
 Parameters: Channel, Version, Preleases (aliases Prerelease/Prereleases), InstallRoot,
 UpdateGlobalJson, GlobalJsonPath, PullImages, ContainerRuntime, Platform, ImageVariant,
-ActivateSession, AllowDowngrade, DownloadTimeoutSeconds and QuietCliRoot. Defaults are
+ActivateSession, AllowDowngrade, DownloadTimeoutSeconds and QuietlyRoot. Defaults are
 stable channel 11.0, this checkout's .dotnet directory and root global.json; optional
 effects are off. See the [library contract](lib/DotNetProvisioning.md).
 
@@ -66,5 +66,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

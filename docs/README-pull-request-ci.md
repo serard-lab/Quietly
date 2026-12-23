@@ -58,7 +58,7 @@ Qualify Core with the locked Windows Preview hosts alongside the production matr
 
 ## Draft pull requests
 
-A draft runs nothing: no workflow starts a job for it, so you can check the CI options of its description first. Its companions run reports `QuietCli draft CI`, skipped, never the required check. Marking the pull request **Ready for review** plans it, starts the selected campaigns on the same revision and reports `QuietCli required CI`; the docs and credits checks start then too. Converting a pull request back to a draft starts nothing, and its next updates run nothing until it is ready again. The scripted merge refuses a draft and a draft receipt.
+A draft runs nothing: no workflow starts a job for it, so you can check the CI options of its description first. Its companions run reports `Quietly draft CI`, skipped, never the required check. Marking the pull request **Ready for review** plans it, starts the selected campaigns on the same revision and reports `Quietly required CI`; the docs and credits checks start then too. Converting a pull request back to a draft starts nothing, and its next updates run nothing until it is ready again. The scripted merge refuses a draft and a draft receipt.
 
 ## Reused results
 
@@ -87,5 +87,5 @@ gh workflow run ci.yml -f suite=Git -f qualification_mode=smoke -f run_tooling=f
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

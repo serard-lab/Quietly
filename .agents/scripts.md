@@ -50,8 +50,8 @@ Export-ModuleMember -Function Write-QuietReport
 ## Native tools
 
 - CI and build orchestration calls tools directly through the engine-independent `scripts/lib/Ci.Process.psm1`.
-- It never loads the QuietCli engine and never discovers pump or `quiet` aliases to run a tool.
-- One exception dogfoods the product: `Invoke-ScriptsTests.ps1` runs each work item through `Invoke-QuietCli` when `Resolve-QuietScriptsTestEngine` finds the checkout's engine built and current. Otherwise it starts the workers itself. `scriptsTests.quietCli` in `.container.yaml` (or `-QuietCli`) can require (`on`) or forbid (`off`) the engine; only `on` fails a run without it.
+- It never loads the Quietly engine and never discovers pump or `quiet` aliases to run a tool.
+- One exception dogfoods the product: `Invoke-ScriptsTests.ps1` runs each work item through `Invoke-Quietly` when `Resolve-QuietScriptsTestEngine` finds the checkout's engine built and current. Otherwise it starts the workers itself. `scriptsTests.quietly` in `.container.yaml` (or `-Quietly`) can require (`on`) or forbid (`off`) the engine; only `on` fails a run without it.
 - Where scripts run `pwsh`, host or container, is read from `.container.yaml` and the untracked `.container.local.yaml` ([ContainerConfiguration](../docs/scripts/lib/ContainerConfiguration.md)); an unset value is probed.
 - `Initialize-CiProcess.ps1` is only a compatibility entry point: it defines no alias, provider catalogue or analysis contract.
 - Product functional and import tests may load the product as their subject.

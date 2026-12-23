@@ -510,7 +510,7 @@ function quiet { param([switch]$AsObject, [scriptblock]$Output, [scriptblock]$Co
 
         It 'profiles into the default temporary directory' {
             $null = Invoke-ColdStart @{ Runs = 3; Warmup = 0; ProfileImport = $true }
-            @($children | Where-Object Profiled)[0].Arguments[3] | Should -Match ([regex]::Escape("-OutputDirectory '" + [IO.Path]::Combine([IO.Path]::GetTempPath(), 'QuietCli2-coldstart-profiles') + "'"))
+            @($children | Where-Object Profiled)[0].Arguments[3] | Should -Match ([regex]::Escape("-OutputDirectory '" + [IO.Path]::Combine([IO.Path]::GetTempPath(), 'Quietly-coldstart-profiles') + "'"))
         }
 
         It 'imports its five helper libraries from the library directory' {

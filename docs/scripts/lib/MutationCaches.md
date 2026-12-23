@@ -19,8 +19,8 @@ Two key forms are read. Both end with the run and the attempt:
 
 | Form | Example |
 | --- | --- |
-| current | `serard-lab-quietcli-script-mutation-Linux-batch-03-48991936662-1` |
-| before the repository prefix | `Linux-quietcli-script-mutation-CiImpact-48991936662-1` |
+| current | `serard-lab-quietly-script-mutation-Linux-batch-03-48991936662-1` |
+| before the repository prefix | `Linux-quietly-script-mutation-CiImpact-48991936662-1` |
 
 `tooling-ci.yml` saved one cache per batch of targets, so `Target` holds the batch name (`batch-01` to `batch-12`) for the last caches it saved; it now uploads seed artifacts instead. It holds a target name for the caches saved while each target had its own job.
 
@@ -47,7 +47,7 @@ PowerShell and .NET only. `Read-QuietMutationCacheListing` reads one file. Nothi
 
 - `scripts/lib/MutationCaches.psm1:14` accepts any text as a target. A target whose name ends with `-<digits>` is read back correctly only because the run and the attempt are the last two numbers of the key.
 - `scripts/lib/MutationCaches.psm1:45` keeps dates as text and parses them with the invariant culture, so the host culture and time zone cannot change a creation time.
-- The prefix `serard-lab-quietcli-script-mutation-` is written here and in `tooling-ci.yml`. A change of the workflow key needs the same change here; `ToolingCi.Tests.ps1` pins the workflow side.
+- The prefix `serard-lab-quietly-script-mutation-` is written here and in `tooling-ci.yml`. A change of the workflow key needs the same change here; `ToolingCi.Tests.ps1` pins the workflow side.
 - Size equality is a heuristic: see the [entry point review](../Measure-MutationCaches.md).
 
 Tests: `test/scripts/unit/lib/MutationCaches.Tests.ps1`.
@@ -71,5 +71,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

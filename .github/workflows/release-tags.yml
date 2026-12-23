@@ -1,4 +1,4 @@
-name: QuietCli module release tags
+name: Quietly module release tags
 run-name: Release ${{ github.ref_name }}
 on:
   push:
@@ -8,11 +8,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: quietcli-release-${{ github.ref }}
+  group: quietly-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.repository == 'FrenchExDev2/Quietly'
+    if: github.repository == 'serard-lab/Quietly'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:

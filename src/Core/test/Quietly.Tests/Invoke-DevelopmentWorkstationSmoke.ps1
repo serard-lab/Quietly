@@ -135,11 +135,11 @@ $result=@{Platform=$name;RuntimeIdentifier=[Runtime.InteropServices.RuntimeInfor
 '@
     [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($RunDirectory,'guest.ps1'),$guest.Replace("`r`n","`n")+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
     # Repository CI images supply the matching PowerShell binaries, not workstation source files.
-    $glibc='ghcr.io/frenchexdev2/quietcli2-ci-debian-x64:125b77f979a16f61399cbf12c7fee43c66f5ebc034e690ffc602c37d199771b4'
-    $musl='ghcr.io/frenchexdev2/quietcli2-ci-alpine-x64:589f46af81426b1c91b57ac2e833fdfe417599cf3ab704bbc02e39a2ca151636'
+    $glibc='ghcr.io/serard-lab/quietly-ci-debian-x64:125b77f979a16f61399cbf12c7fee43c66f5ebc034e690ffc602c37d199771b4'
+    $musl='ghcr.io/serard-lab/quietly-ci-alpine-x64:589f46af81426b1c91b57ac2e833fdfe417599cf3ab704bbc02e39a2ca151636'
     $bases=@{Debian='docker.io/library/debian:12-slim';Ubuntu='docker.io/library/ubuntu:24.04';Fedora='registry.fedoraproject.org/fedora:43'}
     foreach($target in $Targets|Where-Object {$_ -cne 'Windows'}){
-        $name='quietcli-workstation-'+$target.ToLowerInvariant()+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
+        $name='quietly-workstation-'+$target.ToLowerInvariant()+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
         $row=@{Platform="$target x64";State='Running';Identity=$name;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null};$smokeState.Runs+=,$row;$smokeState.Case="Prepare $target";Write-WorkspaceJson $statusPath $smokeState
         try{
             $image=$musl
@@ -150,11 +150,11 @@ $result=@{Platform=$name;RuntimeIdentifier=[Runtime.InteropServices.RuntimeInfor
                 $recipe=[IO.Path]::Combine($RunDirectory,$target+'.Containerfile');[void][IO.File]::WriteAllTextAsync($recipe,$containerfile+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
                 $image='localhost/'+$name
                 Add-WorkstationResource $RunDirectory Image $image
-                Invoke-SmokeProcess podman @('build','--pull=missing','--label',('io.frenchexdev.quietcli.workstation.run='+$ownership.RunId),'--tag',$image,'--file',$recipe,$RunDirectory)
+                Invoke-SmokeProcess podman @('build','--pull=missing','--label',('io.frenchexdev.quietly.workstation.run='+$ownership.RunId),'--tag',$image,'--file',$recipe,$RunDirectory)
             }
             $smokeState.Case="Install and check $target";Write-WorkspaceJson $statusPath $smokeState
             $bootstrapRuntime=if($target -ceq 'Alpine'){@('--env','DOTNET_ROOT=/usr/lib/dotnet')}else{@()}
-            Invoke-SmokeProcess podman (@('run','--name',$name,'--rm','--label',('io.frenchexdev.quietcli.workstation.run='+$ownership.RunId),'--env',"WORKSTATION_TARGET=$target",'--env','PATH=/opt/powershell:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')+$bootstrapRuntime+@('--volume',([IO.Path]::Combine($RunDirectory,'source')+':/workspace:ro'),'--volume',($RunDirectory+':/evidence:rw'),$image,'-NoProfile','-File','/evidence/guest.ps1'))
+            Invoke-SmokeProcess podman (@('run','--name',$name,'--rm','--label',('io.frenchexdev.quietly.workstation.run='+$ownership.RunId),'--env',"WORKSTATION_TARGET=$target",'--env','PATH=/opt/powershell:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')+$bootstrapRuntime+@('--volume',([IO.Path]::Combine($RunDirectory,'source')+':/workspace:ro'),'--volume',($RunDirectory+':/evidence:rw'),$image,'-NoProfile','-File','/evidence/guest.ps1'))
             $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($RunDirectory,$target+'.json')) -Raw -Encoding utf8|ConvertFrom-Json
             $expectedRid=if($target -ceq 'Alpine'){'linux-musl-x64'}else{'linux-x64'}
             if($receipt.Architecture -cne 'x64' -or $receipt.First.Target.Rid -cne $expectedRid){throw 'GuestArchitectureMismatch'}

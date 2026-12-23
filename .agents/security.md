@@ -59,7 +59,7 @@ $token | docker login ghcr.io -u $actor --password-stdin
 
 - The `psgallery` environment allows the `Quietly/v*` and `Quietly.Git/v*` tag namespaces. A configured approval protection still applies and is never disabled implicitly.
 - Never bypass a check, use a CI-skip commit directive, or merge with `--admin`.
-- Remote `develop` protection requires pull requests and the successful `QuietCli required CI` check, including for administrators.
+- Remote `develop` protection requires pull requests and the successful `Quietly required CI` check, including for administrators.
 
 ## Input handling
 

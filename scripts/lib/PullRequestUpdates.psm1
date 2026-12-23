@@ -60,14 +60,14 @@ function Send-QuietPullRequestUpdate {
     if($pr.headRefOid -cnotmatch '\A[0-9a-f]{40}\z' -or $pr.headRefOid -cne $revision){throw 'PullRequestCheckpointChanged'}
     if($PSBoundParameters.ContainsKey('Description')){
         if([string]::IsNullOrWhiteSpace($Description) -or $Description.Length -gt 60000){throw 'PullRequestDescriptionInvalid'}
-        $descriptionPath=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli-pr-description-'+[guid]::NewGuid().ToString('N')+'.md'))
+        $descriptionPath=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-pr-description-'+[guid]::NewGuid().ToString('N')+'.md'))
         try{
             [IO.File]::WriteAllText($descriptionPath,(ConvertTo-QuietLfText $Description)+"`n",[Text.UTF8Encoding]::new($false))
             $edited=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','edit',$number,'--repo',$repository,'--body-file',$descriptionPath)
             Write-Host ('PR description updated: '+$edited)
         }finally{[IO.File]::Delete($descriptionPath)}
     }
-    $marker='<!-- quietcli:push-update:'+ $pr.headRefOid +' -->'
+    $marker='<!-- quietly:push-update:'+ $pr.headRefOid +' -->'
     $comments=(Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','view',$number,'--repo',$repository,'--json','comments'))|ConvertFrom-Json
     if(@($comments.comments|Where-Object {$_.body.Contains($marker)}).Count){Write-Host ('PR update already exists for '+$pr.headRefOid);return}
     if(!$Body){
@@ -78,7 +78,7 @@ function Send-QuietPullRequestUpdate {
     }
     $text=$marker+"`n"+(ConvertTo-QuietLfText $Body)+"`n"
     if($text.Length -gt 65000){throw 'PullRequestUpdateBodyTooLarge'}
-    $temporary=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli-pr-update-'+[guid]::NewGuid().ToString('N')+'.md'))
+    $temporary=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-pr-update-'+[guid]::NewGuid().ToString('N')+'.md'))
     try{
         [void][IO.File]::WriteAllTextAsync($temporary,$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
         $result=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','comment',$number,'--repo',$repository,'--body-file',$temporary)

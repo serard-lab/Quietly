@@ -116,7 +116,7 @@ function New-QuietVagrantMachineReadablePlan {
     param($Runtime, [string]$Command)
     if ($Runtime.Ui) {
         $vagrantfile = [IO.Path]::Combine($Runtime.Request.WorkingDirectory,'Vagrantfile')
-        $Runtime.Ui.SetHeader([string[]]@("Project: QuietCli Vagrant | Task: $Command", $Runtime.Request.WorkingDirectory, "Vagrantfile path: $vagrantfile", "Mode: $(Get-QuietVagrantProviderLabel)"))
+        $Runtime.Ui.SetHeader([string[]]@("Project: Quietly Vagrant | Task: $Command", $Runtime.Request.WorkingDirectory, "Vagrantfile path: $vagrantfile", "Mode: $(Get-QuietVagrantProviderLabel)"))
     }
     $lines = [Collections.Generic.List[object]]::new()
     $forward=@{}

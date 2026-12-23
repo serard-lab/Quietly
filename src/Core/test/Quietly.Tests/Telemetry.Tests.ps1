@@ -10,7 +10,7 @@ function Test-QuietSqlitePreparation {
     Owned report directory containing isolated databases.
     #>
     param([string]$WorkspaceRoot,[string]$RunDirectory)
-    $fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $dotnet=(Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
     $values=(Get-QuietTestConfiguration).Values
     $previous=@{Mode=$values['engine.hosting'];Enabled=$values['telemetry.enabled'];Database=$values['telemetry.database']}
@@ -40,7 +40,7 @@ function Test-QuietSqlitePreparation {
             Assert-QuietEqual $prepared.Outcome Success
             Assert-QuietEqual $prepared.Data.ObservedReady $true
             Assert-QuietEqual $prepared.Measurement.StorageError $null
-            if((Get-QuietCliGain).Invocations -lt 1){throw 'PreparationLostImmediateMeasurementVisibility'}
+            if((Get-QuietlyGain).Invocations -lt 1){throw 'PreparationLostImmediateMeasurementVisibility'}
             Stop-QuietEngine
             $parent=[IO.Path]::Combine($RunDirectory,($mode+'-blocked'))
             [IO.File]::WriteAllText($parent,'fixture',[Text.UTF8Encoding]::new($false))
@@ -65,7 +65,7 @@ function Test-QuietAllocationTelemetry {
     Workspace whose existing companion launcher owns the visible monitor and private SQLite database.
     #>
     param([string]$WorkspaceRoot)
-    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     $dotnet=(Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
     $previousMode=(Get-QuietTestConfiguration).Values['engine.hosting']
     try{
@@ -93,7 +93,7 @@ function Test-QuietAllocationTelemetry {
                 $allocated+=$r.Measurement.Allocation.AllocatedBytes
                 $completeAllocated+=$r.Measurement.CompleteAllocation.AllocatedBytes
             }
-            $report=Get-QuietCliGain -C $context -AsObject
+            $report=Get-QuietlyGain -C $context -AsObject
             Assert-QuietEqual $report.RootInvocationAllocatedBytes $allocated
             Assert-QuietEqual $report.RootCompleteAllocatedBytes $completeAllocated
             Assert-QuietEqual $report.ReductionBytes $null
@@ -103,12 +103,12 @@ function Test-QuietAllocationTelemetry {
             Assert-QuietEqual $plain.Measurement.Allocation.Status Measured
             $text=Out-QuietResult $plain
             Assert-QuietEqual $plain.Measurement.ReductionBytes (8192-[Text.Encoding]::UTF8.GetByteCount($text))
-            $report=Get-QuietCliGain -C $context -AsObject
+            $report=Get-QuietlyGain -C $context -AsObject
             Assert-QuietEqual $report.SerializedBusinessBytesObserved 8192
             Assert-QuietEqual $report.ReductionBytes (8192-[Text.Encoding]::UTF8.GetByteCount($text))
             Assert-QuietEqual $report.UnserializedRoots 3
             $text2=Out-QuietResult $plain -AsYaml
-            $report=Get-QuietCliGain -C $context -AsObject
+            $report=Get-QuietlyGain -C $context -AsObject
             Assert-QuietEqual $report.RootDeliveries 2
             Assert-QuietEqual $report.ReductionBytes (8192-[Text.Encoding]::UTF8.GetByteCount($text)-[Text.Encoding]::UTF8.GetByteCount($text2))
             $failed=quiet -AsObject -Complete {param($runtime)$buffer=[byte[]]::new(131072);throw 'ExpectedCompleteFailure'} $dotnet $fixture emit 1
@@ -131,7 +131,7 @@ function Measure-QuietProcessAllocations {
     Built workspace whose companion launcher owns the visible monitor and report files.
     #>
     param([string]$WorkspaceRoot)
-    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     $dotnet=(Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
     $previousMode=(Get-QuietTestConfiguration).Values['engine.hosting']
     try{

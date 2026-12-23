@@ -8,7 +8,7 @@ function Invoke-QuietRealStatusIntegration {
     .SYNOPSIS
     Profiles local import controls and tests plain Git status on explicitly selected real repositories.
     .PARAMETER WorkspaceRoot
-    Local QuietCli2 monorepo.
+    Local Quietly monorepo.
     .PARAMETER RunDirectory
     Existing private report directory.
     .PARAMETER RepositoryConfig

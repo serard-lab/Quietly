@@ -1,6 +1,6 @@
 # qualification.yml
 
-<!-- workflow-source-sha256: 182062555F0B28EF1141652973D7666E12675F658E43F9BF8FAE3800017A9F8E -->
+<!-- workflow-source-sha256: 2DE781CD88B234180A12FBBE2188E42C2F6ABA3614EE39B0725B300EC14F094F -->
 
 ## Purpose
 
@@ -41,7 +41,7 @@ flowchart TD
 
 An optional shared resource-archive cache precedes preparation. Cache hits do not qualify the self-hosted runner or bypass resource hash verification.
 
-Requires self-hosted Linux x64 labels podman and kvm, validates discovered project manifests and restores pinned external resources, then calls Invoke-GitQualification with QUIETCLI_QUALIFICATION_CONFIG. Qualification artifacts upload with always(). Internal sources use the checked-out Git revision and generated execution evidence, without a committed workspace source snapshot.
+Requires self-hosted Linux x64 labels podman and kvm, validates discovered project manifests and restores pinned external resources, then calls Invoke-GitQualification with QUIETLY_QUALIFICATION_CONFIG. Qualification artifacts upload with always(). Internal sources use the checked-out Git revision and generated execution evidence, without a committed workspace source snapshot.
 
 ## Validation and limits
 
@@ -50,5 +50,5 @@ Invoke-GitQualification is deliberately unimplemented and fails closed. Runner l
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

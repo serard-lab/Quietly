@@ -147,7 +147,7 @@ function Invoke-QuietScriptNewVersion {
     $ErrorActionPreference = 'Stop'
     # The default is set here rather than in param(), where coverage cannot observe it.
     if (!$PSBoundParameters.ContainsKey('WorkspaceRoot')) {
-        $WorkspaceRoot = if (![string]::IsNullOrWhiteSpace($env:QUIETCLI_WORKSPACE_ROOT)) { $env:QUIETCLI_WORKSPACE_ROOT } else { [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..')) }
+        $WorkspaceRoot = if (![string]::IsNullOrWhiteSpace($env:QUIETLY_WORKSPACE_ROOT)) { $env:QUIETLY_WORKSPACE_ROOT } else { [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..')) }
     }
     $projects = @(Get-QuietWorkspaceProjects -WorkspaceRoot $WorkspaceRoot | Where-Object { !$_.IsTest })
     foreach ($name in $Module) {

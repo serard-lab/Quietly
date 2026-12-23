@@ -1,4 +1,4 @@
-# Troubleshooting QuietCli results
+# Troubleshooting Quietly results
 
 Always read the envelope before the data: `Outcome`, `Execution`, `Completeness.Source`,
 `Completeness.Analysis` and `Error`. Never retry automatically; a failed command may have had an
@@ -20,13 +20,13 @@ effect. Deliver diagnostics with `Out-QuietResult $result -MaxItems 8 -MaxOutput
 | A saved Recall cannot be found | Wrong `-RecallRoot`, or `-RecallName` used as an identity | Use `RecallId` as the identity; a name is only a searchable label |
 | Exception `EngineCommunicationFailed: …; exit=…; stderr=…` | The isolated engine (`engine.hosting: Process`) ended. `exit=0x80008096` (150 on Linux) means that no .NET 11.0 runtime is installed for this architecture | Read the `stderr` part. Install a .NET 11.0 runtime or use `Auto` hosting. Check the effect of the interrupted command before repeating it |
 | `$result` is gone in a later tool call | Each completed shell call started a new PowerShell process | Keep one process alive ([persistent-shell.md](persistent-shell.md)) or use `-SaveRecall` |
-| Telemetry or Recall files appear in the wrong place | `QUIETCLI_CONFIG_DIRECTORY` alone does not relocate default storage | Set the database and Recall root in `config.yaml` and reload with `Import-QuietCliConfiguration` |
+| Telemetry or Recall files appear in the wrong place | `QUIETLY_CONFIG_DIRECTORY` alone does not relocate default storage | Set the database and Recall root in `config.yaml` and reload with `Import-QuietlyConfiguration` |
 
 ## Loading problems
 
 - **Wrong module version loaded.** Check `(Get-Module Quietly).Path`. Do not
   accept an older installed release silently; import the selected source module explicitly.
-- **Legacy modules in the process.** Do not mix QuietCli releases or load archived OPumper modules in the
+- **Legacy modules in the process.** Do not mix Quietly releases or load archived OPumper modules in the
   same process; they share public command names. Start a new process.
 - **Hosting.** Leave `engine.hosting` at `Auto`. A CLR 11+ process selects the `net11.0` build;
   an older CLR fails with `ManagedEngineRequiresNet11OrLater`, and Git's parser with
@@ -45,5 +45,5 @@ effect. Deliver diagnostics with `Out-QuietResult $result -MaxItems 8 -MaxOutput
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

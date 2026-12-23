@@ -22,7 +22,7 @@ script would regenerate, making this a CI-enforced regeneration step, not just a
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
 ```
 
-- `WorkspaceRoot` (string, optional) — the QuietCli monorepo root; defaults to the parent of the
+- `WorkspaceRoot` (string, optional) — the Quietly monorepo root; defaults to the parent of the
   script directory. No other parameters; the source (`docs/agents/AGENTS.md`) and destination
   (`docs/agents/SKILL.md`) paths are hardcoded relative to it.
 
@@ -107,5 +107,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

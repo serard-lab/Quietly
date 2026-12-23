@@ -23,7 +23,7 @@ Uses Common, AgentDocuments and runtime/build manifests. Captures current source
 ## Critical review
 
 - `scripts/New-WorkspacePackage.ps1:26` checks every requested R2R distribution before creating output. Missing slots, false receipts, wrong RIDs/configurations or invalid binaries block packaging.
-- Internal module ZIPs are not the public Gallery identity. New-QuietGalleryPackage.ps1 stages the public QuietCli module separately.
+- Internal module ZIPs are not the public Gallery identity. New-QuietGalleryPackage.ps1 stages the public Quietly module separately.
 - Existing stale generated directories may remain in the checkout; portable manifests control active slot selection. Packaging does not silently rebuild or repair stale outputs.
 
 ## Verdict
@@ -66,5 +66,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

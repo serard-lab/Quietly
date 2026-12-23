@@ -108,7 +108,7 @@ internal static class StatusCases
             Require(GitRepositoryProfile.ParsePackIndexCount(PackIndex(1, 5)[..1023]) is null, "Truncated v1 index accepted");
             var future = PackIndex(2, 5); future[7] = 3;
             Require(GitRepositoryProfile.ParsePackIndexCount(future) is null, "Unknown pack index version accepted");
-            string root = Path.Combine(Path.GetTempPath(), "quietcli-objects-" + Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(Path.GetTempPath(), "quietly-objects-" + Guid.NewGuid().ToString("N"));
             try
             {
                 Require(!(bool)GitRepositoryProfile.CountObjects(root)["Available"]!, "Missing object directory reported available");

@@ -14,7 +14,7 @@ the whole run:
      for net11.0/<RuntimeIdentifier> (every lib/engine/<rid> publication).
 This never installs an SDK or calls dotnet publish; -Update only prints the commands that would close a gap.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace containing global.json and runtime-targets.json.
+Quietly workspace containing global.json and runtime-targets.json.
 .PARAMETER RuntimeIdentifier
 RIDs to check for the net11.0 lib/engine/<rid> publications. Defaults to Build-Workspace.ps1's own default set.
 

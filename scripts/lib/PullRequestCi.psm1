@@ -105,7 +105,7 @@ function Assert-QuietPullRequestCiEvidence {
 
     $directory=[IO.Directory]::CreateTempSubdirectory().FullName
     try{
-        $null=& $GitHubCommand @('run','download',[string]$run.id,'--repo',$Repository,'--name',"serard-lab-quietcli-ci-plan-results-attempt-$($run.run_attempt)",'--dir',$directory)
+        $null=& $GitHubCommand @('run','download',[string]$run.id,'--repo',$Repository,'--name',"serard-lab-quietly-ci-plan-results-attempt-$($run.run_attempt)",'--dir',$directory)
         $path=[IO.Path]::Combine($directory,'receipt.json')
         $file=Get-Item -LiteralPath $path -ErrorAction Stop
         if($file.PSIsContainer -or $file.Length -gt 1MB -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'PullRequestCiReceiptInvalid'}

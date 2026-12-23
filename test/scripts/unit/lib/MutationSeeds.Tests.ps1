@@ -6,7 +6,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:module=Import-QuietTestLibrary -Name 'MutationSeeds'
     $script:seed=Get-QuietTestSeed
-    $script:name='serard-lab-quietcli-script-mutation-seed-Linux-batch-01'
+    $script:name='serard-lab-quietly-script-mutation-seed-Linux-batch-01'
     # One artifact as GitHub lists it. RunId $null leaves workflow_run out; a value of the Run hashtable replaces a field.
     $script:artifact={param([long]$Id,[string]$Name=$script:name,$RunId=500,$Branch='fix/x',$Head=1,[string]$Created='2026-12-20T10:00:00Z',[bool]$Expired=$false,[long]$Bytes=10)
         $entry=[ordered]@{id=$Id;node_id='x';name=$Name;size_in_bytes=$Bytes;url='u';archive_download_url='u';expired=$Expired;created_at=$Created;updated_at=$Created;expires_at=$Created}
@@ -177,8 +177,8 @@ Describe 'Find-QuietMutationSeed' {
     }
 
     It 'refuses a listing that holds an artifact named <Label>' -ForEach @(
-        @{Label='otherwise';Name='serard-lab-quietcli-script-mutation-seed-Linux-batch-02'}
-        @{Label='in another case';Name='serard-lab-quietcli-script-mutation-seed-linux-batch-01'}
+        @{Label='otherwise';Name='serard-lab-quietly-script-mutation-seed-Linux-batch-02'}
+        @{Label='in another case';Name='serard-lab-quietly-script-mutation-seed-linux-batch-01'}
     ) {
         $script:pages=@((& $script:page @((& $script:artifact 1),(& $script:artifact 2 -Name $Name -Expired $true))))
         {& $script:find}|Should -Throw -ExpectedMessage 'MutationSeedListingUnfiltered'
@@ -324,8 +324,8 @@ Describe 'Remove-QuietMutationSeeds' {
         $script:failing=@()
         $script:runPages=@((& $script:runPage @((& $script:run 501),(& $script:run 502))))
         $script:runArtifacts=@{
-            501=@((& $script:page @((& $script:artifact 11 -Bytes 100),(& $script:artifact 12 -Name 'serard-lab-quietcli-script-mutation-abc-batch-01-attempt1' -Bytes 7))))
-            502=@((& $script:page @((& $script:artifact 21 -Name 'serard-lab-quietcli-script-mutation-seed-Linux-batch-02' -Bytes 250),(& $script:artifact 22 -Expired $true -Bytes 9))))
+            501=@((& $script:page @((& $script:artifact 11 -Bytes 100),(& $script:artifact 12 -Name 'serard-lab-quietly-script-mutation-abc-batch-01-attempt1' -Bytes 7))))
+            502=@((& $script:page @((& $script:artifact 21 -Name 'serard-lab-quietly-script-mutation-seed-Linux-batch-02' -Bytes 250),(& $script:artifact 22 -Expired $true -Bytes 9))))
         }
         $script:remove={param([switch]$Apply)Remove-QuietMutationSeeds -Repository 'owner/repository' -Branch 'fix/x' -RepositoryId 1 -Apply:$Apply -Confirm:$false -GitHubCommand $script:command}
         $script:deletions={@($script:calls|Where-Object {$_ -clike 'api --method DELETE *'})}
@@ -436,10 +436,10 @@ Describe 'Remove-QuietMutationSeeds' {
     It 'deletes only the names that start with the seed prefix, with exact case' {
         $script:runPages=@((& $script:runPage @(,(& $script:run 501))))
         $script:runArtifacts=@{501=@((& $script:page @(
-            (& $script:artifact 1 -Name 'serard-lab-quietcli-script-mutation-seed-')
-            (& $script:artifact 2 -Name 'serard-lab-quietcli-script-mutation-Seed-Linux-batch-01')
-            (& $script:artifact 3 -Name 'Xserard-lab-quietcli-script-mutation-seed-Linux-batch-01')
-            (& $script:artifact 4 -Name 'serard-lab-quietcli-script-mutation-seedLinux')
+            (& $script:artifact 1 -Name 'serard-lab-quietly-script-mutation-seed-')
+            (& $script:artifact 2 -Name 'serard-lab-quietly-script-mutation-Seed-Linux-batch-01')
+            (& $script:artifact 3 -Name 'Xserard-lab-quietly-script-mutation-seed-Linux-batch-01')
+            (& $script:artifact 4 -Name 'serard-lab-quietly-script-mutation-seedLinux')
         )))}
         $null=& $script:remove -Apply
         (& $script:deletions) -join ';'|Should -BeExactly 'api --method DELETE repos/owner/repository/actions/artifacts/1'
@@ -515,7 +515,7 @@ Describe 'Remove-QuietMutationSeeds' {
 
     It 'deletes exactly the unexpired seeds of this repository''s runs, whatever the failures' {
         $null=Invoke-QuietProperty -Name 'mutation-seeds-remove' -Seed $script:seed -Count 40 -Generator {param($random)
-            $names=$script:name,'serard-lab-quietcli-script-mutation-abc-batch-01-attempt1','serard-lab-quietcli-script-tests-x'
+            $names=$script:name,'serard-lab-quietly-script-mutation-abc-batch-01-attempt1','serard-lab-quietly-script-tests-x'
             $id=0
             $runs=$random.Next(0,6)
             [pscustomobject]@{Apply=($random.Next(0,4) -gt 0);Runs=@(@(if($runs){1..$runs})|ForEach-Object {

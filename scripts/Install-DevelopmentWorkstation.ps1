@@ -1,14 +1,14 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Installs and checks a complete QuietCli development workstation for the detected host.
+Installs and checks a complete Quietly development workstation for the detected host.
 .DESCRIPTION
-Uses the independent CI process helper, not QuietCli. Install PowerShell 7.7+ first using
+Uses the independent CI process helper, not Quietly. Install PowerShell 7.7+ first using
 README-development-workstation.md. CheckOnly and WhatIf are offline read-only modes.
 The returned report distinguishes Ready, NeedsInstallation, RestartRequired and Failed.
 Failed provisioning throws after emitting its report. A reboot is never initiated automatically.
 .PARAMETER WorkspaceRoot
-QuietCli monorepo containing global.json and reviewed artifact locks.
+Quietly monorepo containing global.json and reviewed artifact locks.
 .PARAMETER InstallRoot
 Isolated user tool directory; defaults to LocalAppData on Windows or ~/.local/share on Linux.
 .PARAMETER Insiders
@@ -54,7 +54,7 @@ $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DevelopmentWorkstation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/EditorExtensions.psm1')) -DisableNameChecking -ErrorAction Stop
 $target=Get-DevelopmentHost
-if(!$InstallRoot){$InstallRoot=if($target.Id -ceq 'windows'){[IO.Path]::Combine($env:LOCALAPPDATA,'QuietCli2/development')}else{[IO.Path]::Combine($HOME,'.local/share/QuietCli2/development')}}
+if(!$InstallRoot){$InstallRoot=if($target.Id -ceq 'windows'){[IO.Path]::Combine($env:LOCALAPPDATA,'Quietly/development')}else{[IO.Path]::Combine($HOME,'.local/share/Quietly/development')}}
 $skipped=@(if($SkipEditor){'Editor'};if($SkipContainers){'Containers'};if($SkipNativeTools){'Native'};if($SkipProfilers){'Profilers'};if($SkipWorkflows){'Workflows'})
 $specification=Get-DevelopmentSpecification $WorkspaceRoot $target
 $extensionIds=@(if(!$SkipEditor){Read-EditorExtensionManifest $ExtensionManifest|ForEach-Object {$_.Id}})

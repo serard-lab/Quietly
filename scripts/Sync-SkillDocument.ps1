@@ -6,7 +6,7 @@ Regenerates docs/agents/SKILL.md from docs/agents/AGENTS.md.
 SKILL.md carries the skill front matter plus the AGENTS.md body, byte for byte. Run this after any
 change to AGENTS.md. Writes UTF-8 without BOM and LF line endings.
 .PARAMETER WorkspaceRoot
-QuietCli monorepo root; defaults to the parent of this script directory.
+Quietly monorepo root; defaults to the parent of this script directory.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))

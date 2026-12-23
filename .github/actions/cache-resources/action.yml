@@ -10,9 +10,9 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .cache/nuget-resources
-        key: serard-lab-quietcli-resources-${{ runner.os }}-${{ hashFiles('src/Core/src/Quietly/resources/dependencies.lock.json') }}
+        key: serard-lab-quietly-resources-${{ runner.os }}-${{ hashFiles('src/Core/src/Quietly/resources/dependencies.lock.json') }}
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: inputs.host-channel != ''
       with:
         path: .cache/powershell-hosts
-        key: serard-lab-quietcli-host-${{ runner.os }}-${{ runner.arch }}-${{ inputs.host-channel }}-${{ hashFiles('build/powershell-hosts.lock.json') }}
+        key: serard-lab-quietly-host-${{ runner.os }}-${{ runner.arch }}-${{ inputs.host-channel }}-${{ hashFiles('build/powershell-hosts.lock.json') }}

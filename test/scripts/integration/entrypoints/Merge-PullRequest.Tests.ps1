@@ -77,7 +77,7 @@ $receipt = @{State=$status} | ConvertTo-Json -Compress
 
     It 'previews without creating report files' {
         $root=[IO.Path]::Combine($TestDrive,'preview')
-        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/QuietCli','-WorkspaceRoot',$root,'-InTerminal','-WhatIf')
+        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/Quietly','-WorkspaceRoot',$root,'-InTerminal','-WhatIf')
         $result.ExitCode | Should -Be 0 -Because $result.Error
         Test-Path -LiteralPath $root | Should -BeFalse
     }
@@ -89,7 +89,7 @@ $receipt = @{State=$status} | ConvertTo-Json -Compress
         $root=[IO.Path]::Combine($TestDrive,$State)
         $environment=@{QUIET_WATCH_FIXTURE_STATE=$State}
         if($State -eq 'Success'){$environment.QUIET_WATCH_FIXTURE_LIVE='1'}
-        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/QuietCli','-WorkspaceRoot',$root,'-InTerminal','-Confirm:$false') -Environment $environment -TimeoutSeconds 35
+        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/Quietly','-WorkspaceRoot',$root,'-InTerminal','-Confirm:$false') -Environment $environment -TimeoutSeconds 35
         $result.ExitCode | Should -Be $ExitCode -Because $result.Error
         $result.Output | Should -Match 'Watching GitHub run 102 in this terminal'
         $result.Output | Should -Match ('"State":"'+$State+'"')

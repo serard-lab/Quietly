@@ -99,7 +99,7 @@ Describe 'Get-QuietCompanionScaffoldPlan and Invoke-QuietScriptNewQuietCompanion
         Mock -ModuleName New-QuietCompanion Get-QuietWorkspaceProjects {}
         $plan = Get-QuietCompanionScaffoldPlan -Name Packer -WorkspaceRoot $root -LicenseCreditsPath $credits -WithCSharp
         $plan.Branch | Should -BeExactly 'companion/packer'
-        $plan.Paths | Should -Contain 'src/Packer/src/Quietly.Packer/engine/QuietCli.Packer.Parser.csproj'
+        $plan.Paths | Should -Contain 'src/Packer/src/Quietly.Packer/engine/Quietly.Packer.Parser.csproj'
         $plan.Paths | Should -Not -Contain '.github/workflows/packer-ci.yml'
         $plan.SharedPaths | Should -Be @('build/companions.yaml', 'Quietly.slnx', 'CREDITS.md', '.github/pull_request_template.md')
         $null = Invoke-QuietScriptNewQuietCompanion -Name Packer -WorkspaceRoot $root -LicenseCreditsPath $credits -WhatIf
@@ -124,7 +124,7 @@ Describe 'Companion generation in process' {
         function New-CompanionWorkspace {
             $root = [IO.Path]::Combine($TestDrive, 'companion-' + [guid]::NewGuid().ToString('N'))
             $core = 'src/Core/src/Quietly'
-            $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'Quietly.psd1')) "@{ ModuleVersion = '2.1.0'; PrivateData = @{ QuietCli = @{ TestsModule = 'Quietly.Tests' } } }"
+            $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'Quietly.psd1')) "@{ ModuleVersion = '2.1.0'; PrivateData = @{ Quietly = @{ TestsModule = 'Quietly.Tests' } } }"
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'README.md')) '# Core'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'resources', 'dependencies.lock.json')) '{}'
             $null = New-QuietTestFile ([IO.Path]::Combine($root, $core, 'resources', 'yaml', 'YamlDotNet.dll')) 'fixture yaml'
@@ -170,8 +170,8 @@ Describe 'Companion generation in process' {
         $product = [IO.Path]::Combine($stage, 'src/Packer/src/Quietly.Packer')
         $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($product, 'Quietly.Packer.psd1'))
         $manifest.RequiredModules[0].ModuleVersion | Should -BeExactly '2.1.0'
-        $manifest.PrivateData.QuietCli.BuildProjects[0].Project | Should -BeExactly 'engine/QuietCli.Packer.Parser.csproj'
-        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'engine', 'Parser.cs')) | Should -Match 'namespace QuietCli\.Packer;'
+        $manifest.PrivateData.Quietly.BuildProjects[0].Project | Should -BeExactly 'engine/Quietly.Packer.Parser.csproj'
+        [IO.File]::ReadAllText([IO.Path]::Combine($product, 'engine', 'Parser.cs')) | Should -Match 'namespace Quietly\.Packer;'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'LICENSE')) | Should -BeExactly 'MIT fixture'
         [IO.File]::ReadAllText([IO.Path]::Combine($product, 'Quietly.Packer.psm1')) | Should -BeExactly "#requires -Version 8.1`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()`n"
         $manifest.PowerShellVersion | Should -BeExactly '8.1'

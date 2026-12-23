@@ -15,9 +15,9 @@ Version numbers and tags: [release](release.md). Supported versions: [SECURITY.m
 | result objects and output schemas | `git.ls-files.v1` | a field is renamed, removed or changes meaning |
 | error codes | `RecallToolsBinaryIntegrityFailed` | a code is renamed or a condition gets another code |
 | handler contract between Core and a companion | `QuietCompanionCommandContractRequired` at import | a companion built for the old contract stops loading |
-| manifest keys | `PrivateData.QuietCli.BuildProjects` | a key is renamed or its shape changes |
+| manifest keys | `PrivateData.Quietly.BuildProjects` | a key is renamed or its shape changes |
 | data file formats | `SchemaVersion = 1` in a run profile | an existing file is read differently |
-| configuration | `QUIETCLI_CONFIG_DIRECTORY`, the only environment override | a location or a precedence changes |
+| configuration | `QUIETLY_CONFIG_DIRECTORY`, the only environment override | a location or a precedence changes |
 | distributed agent documents | `docs/agents/AGENTS.md` | a documented command or example stops working |
 
 An internal function of `scripts/lib` is not a public surface, but its doc and its tests still move with it.

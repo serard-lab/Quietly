@@ -1,6 +1,6 @@
 # preview-psgallery.yml
 
-<!-- workflow-source-sha256: 29BD997E7EF4DAF3532E4EFE73727F6953653BA8B464DAE2E2B8608A7740681D -->
+<!-- workflow-source-sha256: 62FE0EB6E0498047BEFD96912876FCB3DCEE53ED3EA0C938D219A903F79B631A -->
 
 ## Purpose
 
@@ -31,7 +31,7 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| preview | reuses ./.github/workflows/publish-psgallery.yml |  | <code>&#36;{{ github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code> |  |
+| preview | reuses ./.github/workflows/publish-psgallery.yml |  | <code>&#36;{{ github.repository == 'serard-lab/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code> |  |
 
 <!-- workflow-generated:end -->
 
@@ -48,5 +48,5 @@ The reusable workflow qualifies All and validates the prepared checkpoint and by
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

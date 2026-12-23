@@ -83,7 +83,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
     }
 
     It 'checks every batch member on origin and emits the leader outputs' {
-        $script:gitOutput['for-each-ref'] = @('Core 1.2.3 release', '', 'QuietCli-Release-Batch: {}')
+        $script:gitOutput['for-each-ref'] = @('Core 1.2.3 release', '', 'Quietly-Release-Batch: {}')
         $script:gitOutput['ls-remote'] = @(
             ('e' * 40) + "`trefs/tags/$tag"
             $revision + "`trefs/tags/$tag^{}"
@@ -97,7 +97,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $gitCalls[0].WorkingDirectory | Should -BeExactly $workspace
         $gitCalls[0].Timeout | Should -Be 60
         $gitCalls[1].Arguments | Should -Be @('ls-remote', 'origin', "refs/tags/$tag", "refs/tags/$tag^{}", "refs/tags/$gitTag", "refs/tags/$gitTag^{}")
-        $batchRequest.Annotation | Should -BeExactly "Core 1.2.3 release$([Environment]::NewLine)$([Environment]::NewLine)QuietCli-Release-Batch: {}$([Environment]::NewLine)"
+        $batchRequest.Annotation | Should -BeExactly "Core 1.2.3 release$([Environment]::NewLine)$([Environment]::NewLine)Quietly-Release-Batch: {}$([Environment]::NewLine)"
         $batchRequest.Revision | Should -BeExactly $revision
         [IO.File]::ReadAllText($output) | Should -BeExactly "module=Quietly`ncomponent=Core`nversion=1.2.3`nis_leader=true`nrelease_tags=[`"$tag`",`"$gitTag`"]`n"
     }

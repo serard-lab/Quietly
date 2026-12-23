@@ -2,7 +2,7 @@ using System.Reflection;
 
 /// <summary>How a case starts this runner again as a child process.</summary>
 /// <remarks>
-/// The console runner is its own host: <c>dotnet QuietCli.Engine.Tests.dll</c>. An in-process adapter, such as the
+/// The console runner is its own host: <c>dotnet Quietly.Engine.Tests.dll</c>. An in-process adapter, such as the
 /// MSTest project that Stryker.NET drives, runs inside a test host instead, and sets both values before any case.
 /// </remarks>
 internal static class EngineCaseHost

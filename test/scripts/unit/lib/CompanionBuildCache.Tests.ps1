@@ -26,8 +26,8 @@ Describe 'Get-QuietCompanionBuildKey' {
 
     It 'names the version, RID, suite and ReadyToRun flag before the source digest' {
         $key=Get-QuietCompanionBuildKey -WorkspaceRoot 'C:\ws' -Suite 'Git' -RuntimeIdentifier 'linux-x64'
-        $key|Should -Match '\Aquietcli-build-v2-linux-x64-Git-false-[0-9A-F]{64}\z'
-        (Get-QuietCompanionBuildKey -WorkspaceRoot 'C:\ws' -Suite 'Git' -RuntimeIdentifier 'linux-x64' -ReadyToRun)|Should -Match '\Aquietcli-build-v2-linux-x64-Git-true-[0-9A-F]{64}\z'
+        $key|Should -Match '\Aquietly-build-v2-linux-x64-Git-false-[0-9A-F]{64}\z'
+        (Get-QuietCompanionBuildKey -WorkspaceRoot 'C:\ws' -Suite 'Git' -RuntimeIdentifier 'linux-x64' -ReadyToRun)|Should -Match '\Aquietly-build-v2-linux-x64-Git-true-[0-9A-F]{64}\z'
     }
 
     It 'hashes each selected project once, ignoring projects outside the selection' {
@@ -41,7 +41,7 @@ Describe 'Get-QuietCompanionBuildKey' {
     It 'ends with the digest of exactly the selected inputs' {
         $expected=Get-QuietManifestDigest -Files (@($script:inputs['src/Core/engine/Engine.csproj'])+@($script:inputs['src/Git/engine/Git.csproj']))
         $key=Get-QuietCompanionBuildKey -WorkspaceRoot 'C:\ws' -Suite 'Git' -RuntimeIdentifier 'win-x64'
-        $key|Should -BeExactly ('quietcli-build-v2-win-x64-Git-false-'+$expected)
+        $key|Should -BeExactly ('quietly-build-v2-win-x64-Git-false-'+$expected)
     }
 
     It 'changes the key when a selected source changes, and keeps it for an unselected one' {

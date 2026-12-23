@@ -3,14 +3,14 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
     <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
-    <img src="../../../../icons/Quietly.svg" alt="QuietCli logo" width="150px" />
+    <img src="../../../../icons/Quietly.svg" alt="Quietly logo" width="150px" />
   </picture>
 </p>
 <!-- markdownlint-enable MD033 -->
 
 # Quietly Core
 
-**The `Quietly` PowerShell module provides Core, the foundation of the QuietCli ecosystem.** It provides the PowerShell entry point `quiet`, the C# process engine, streaming callbacks, typed execution results and bounded deliveries. Use it directly to turn native output into business data, or as the dependency of a companion module that supplies reusable command handlers.
+**The `Quietly` PowerShell module provides Core, the foundation of the Quietly ecosystem.** It provides the PowerShell entry point `quiet`, the C# process engine, streaming callbacks, typed execution results and bounded deliveries. Use it directly to turn native output into business data, or as the dependency of a companion module that supplies reusable command handlers.
 
 [Quietly overview](../../../../README.md) · [Documentation index](../../../../docs/README.md) · [Local checkout, build and first command](#local-checkout-and-first-command)
 
@@ -19,7 +19,7 @@
 - **Native execution:** process startup, streamed stdout/stderr, stdin, cancellation, timeouts and terminal transports.
 - **Business callbacks:** `-Output`, `-StdOut` and `-StdErr` accumulate caller-local data. `-Complete` can use the command line and exit code when it builds the business result. [Execution metadata in `-Complete`](../../../../docs/README-streaming.md#read-execution-metadata-in--complete)
 - **Handler arguments** — Pass any PowerShell value with `-HandlerArguments`. Handlers, stream callbacks, listeners and `-Complete` read the same value through `$runtime.HandlerArguments`. [Example with a hashtable](../../../../docs/README-streaming.md#pass-a-value-to-handlers-and-callbacks)
-- **Business events:** `$runtime.Emit($kind, $data)` creates a `QuietCli2.Event` with `Type = $kind` and customizable `Data`, then notifies per-call `-Listeners`. Explicit `-CollectEvents` retains ordered events and adds an `Events` snapshot to the result. Default invocations retain none. `-UI` exposes explicit live presentation lanes.
+- **Business events:** `$runtime.Emit($kind, $data)` creates a `Quietly.Event` with `Type = $kind` and customizable `Data`, then notifies per-call `-Listeners`. Explicit `-CollectEvents` retains ordered events and adds an `Events` snapshot to the result. Default invocations retain none. `-UI` exposes explicit live presentation lanes.
 - **Explicit results:** `Outcome`, `ExitCode`, `Execution`, `Completeness` and errors describe the process and analysis.
 - **Controlled delivery:** local objects with `-AsObject`, or bounded JSON/YAML views with measured delivery sizes.
 - **Reusable analysis:** script generation, handler registration, companion-module scaffolding and opt-in Recall evidence.
@@ -27,7 +27,7 @@
 
 Command-specific parsing belongs in callbacks or companion modules. Core does not automatically supply business semantics for every executable.
 
-Call `$runtime.Exit(0)` from `-Output` to stop the running child when the callback has enough information. QuietCli drains pending output and invokes `-Complete`. The result exposes the observed native `ExitCode` and the status supplied by the callback in `RequestedExitCode`. [Streaming and result contract](../../../../docs/README-streaming.md)
+Call `$runtime.Exit(0)` from `-Output` to stop the running child when the callback has enough information. Quietly drains pending output and invokes `-Complete`. The result exposes the observed native `ExitCode` and the status supplied by the callback in `RequestedExitCode`. [Streaming and result contract](../../../../docs/README-streaming.md)
 
 ## Requirements
 
@@ -43,7 +43,7 @@ A built module needs no SDK to import or use. Import does not compile C#, start 
 
 ## Installation
 
-The public module, existing Gallery package and source module share the name `Quietly`. QuietCli is the product name.
+The public module, existing Gallery package and source module share the name `Quietly`. Quietly is the product name.
 
 ### From PowerShell Gallery
 
@@ -60,12 +60,12 @@ Use PowerShell Core 7.7+, Git and the exact .NET SDK pinned in `global.json` (cu
 
 **1. Check out and build.**
 
-The commands start in a parent directory of your choice and clone the whole monorepo into `$HOME/src/QuietCli`. For an existing checkout, set `$checkout` to its root and skip the clone. Git performs this initial bootstrap before local `quiet` is available; the build script uses the engine-independent process helper.
+The commands start in a parent directory of your choice and clone the whole monorepo into `$HOME/src/Quietly`. For an existing checkout, set `$checkout` to its root and skip the clone. Git performs this initial bootstrap before local `quiet` is available; the build script uses the engine-independent process helper.
 
 ```powershell
-$checkout = Join-Path $HOME 'src/QuietCli'
+$checkout = Join-Path $HOME 'src/Quietly'
 New-Item -ItemType Directory -Path (Split-Path $checkout -Parent) -Force | Out-Null
-git clone --branch develop https://github.com/FrenchExDev2/Quietly.git $checkout
+git clone --branch develop https://github.com/serard-lab/Quietly.git $checkout
 if ($LASTEXITCODE -ne 0) { throw 'CheckoutFailed' }
 Set-Location $checkout
 ./scripts/Initialize-Workspace.ps1 -Restore
@@ -79,7 +79,7 @@ All paths are relative to the monorepo root. `Initialize-Workspace.ps1` validate
 **Open a new PowerShell Core 7.7+ session with its normal profile**, then paste the following block. Reassigning `$checkout` makes the new session independent of variables from the build session.
 
 ```powershell
-$checkout = Join-Path $HOME 'src/QuietCli'
+$checkout = Join-Path $HOME 'src/Quietly'
 Set-Location $checkout
 Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
@@ -157,9 +157,9 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 ## Contract
 
-`Invoke-QuietCli`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
+`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
 
-`-Output`, `-StdOut` and `-StdErr` receive an event and the runtime. QuietCli invokes `-Output` first, followed by the matching callback for stdout or stderr. Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-Complete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
+`-Output`, `-StdOut` and `-StdErr` receive an event and the runtime. Quietly invokes `-Output` first, followed by the matching callback for stdout or stderr. Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-Complete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 
 Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental UTF-8 decoding and delimiter framing reject invalid input, incomplete characters and oversized records.
 
@@ -220,7 +220,7 @@ Ctrl+C, `-CancellationToken`, `-CancellationFile` and a pipeline consumer such a
 
 ## Configuration
 
-Settings live in `~/.quietcli/config.yaml`; `QUIETCLI_CONFIG_DIRECTORY` is the sole product configuration environment override. Use `New-QuietCliConfiguration`, `Test-QuietCliConfiguration`, `Get-QuietCliConfiguration` and `Import-QuietCliConfiguration` to manage them explicitly.
+Settings live in `~/.quietly/config.yaml`; `QUIETLY_CONFIG_DIRECTORY` is the sole product configuration environment override. Use `New-QuietlyConfiguration`, `Test-QuietlyConfiguration`, `Get-QuietlyConfiguration` and `Import-QuietlyConfiguration` to manage them explicitly.
 
 Explicit invocation options override the session YAML snapshot, then built-in defaults. See the [configuration reference](../../../../docs/README-configuration.md) for the schema and reload behavior. The [delivery identity contract](../../../../docs/README-measurements-delivery-identity.md) covers `AlreadyDelivered` and encoding-specific token measurements.
 
@@ -302,13 +302,13 @@ keep shared executable semantics and independent tests in companion modules.
 
 ## Measurements
 
-`Get-QuietCliGain` returns a `PSCustomObject` by default (`-AsObject` remains supported). Use `-AsYaml` or `-AsJson` to format the report; `-AsJson -Compress` selects compact JSON. `-Compress` is only valid with `-AsJson`, and output formats are mutually exclusive. Reading or formatting this report never creates invocation or delivery telemetry and does not contribute to measured delivery gains.
+`Get-QuietlyGain` returns a `PSCustomObject` by default (`-AsObject` remains supported). Use `-AsYaml` or `-AsJson` to format the report; `-AsJson -Compress` selects compact JSON. `-Compress` is only valid with `-AsJson`, and output formats are mutually exclusive. Reading or formatting this report never creates invocation or delivery telemetry and does not contribute to measured delivery gains.
 
 Without `-From`, `-To` or `-Days`, the report selects all history. Omitted or null boundaries remain null in the report and do not restrict that side of the time range. `-Days 7` explicitly selects a trailing seven-day window ending at `-To`, or now when omitted. An explicit `-From` overrides `-Days`. `-MaxEvents` still limits the scan; `Complete=false` means the selected history was not fully scanned.
 
 `ReductionBytes` compares deduplicated business sources associated with actual root deliveries against the bytes of every corresponding delivery. It stays null when the scan, source/analysis completeness or required byte measurements do not support that comparison. `Complete=true` describes scan completeness, not source completeness. Object-only calls do not establish delivery savings. `NativeTokens` remains null because native output is not tokenized; optional tokenization counts only actual delivered text. Missing allocation samples also leave the aggregate allocation total null rather than treating missing measurements as zero.
 
-`Get-QuietCliGain` reads all contexts by default. `-C nom`, `-Generic`, `-SessionId`, `-From`, `-To` filter the report. Unique sources are deduplicated; unknown reductions remain null. Auxiliary roles do not inflate business gains.
+`Get-QuietlyGain` reads all contexts by default. `-C nom`, `-Generic`, `-SessionId`, `-From`, `-To` filter the report. Unique sources are deduplicated; unknown reductions remain null. Auxiliary roles do not inflate business gains.
 
 Native token counts remain unknown. Exact tokenization applies to the final delivered text. The default is `o200k_base`; use `-Tokenizer cl100k_base` or `off` to override it.
 
@@ -328,15 +328,15 @@ Detailed diagnostics remain local. SQLite accepts only closed DTOs, including ne
 Import-Module Quietly -ErrorAction Stop
 
 # Goal: preview the explicit purge of the selected database without modifying history.
-Repair-QuietCliMeasurementPrivacy -WhatIf
+Repair-QuietlyMeasurementPrivacy -WhatIf
 
 # Goal: purge old sensitive fields after explicit interactive confirmation.
-Repair-QuietCliMeasurementPrivacy
+Repair-QuietlyMeasurementPrivacy
 ```
 
 This operation permanently modifies rows in the selected database. It does not guarantee physical erasure from backups or storage media. Imports, builds and tests never purge a user database.
 
-`Get-QuietCliGain -MaxEvents 10000` uses cursor pagination and an IPC budget; `Complete=false` indicates a report stopped by its limit. Query errors remain distinct from transport failures.
+`Get-QuietlyGain -MaxEvents 10000` uses cursor pagination and an IPC budget; `Complete=false` indicates a report stopped by its limit. Query errors remain distinct from transport failures.
 
 `resources/dependencies.lock.json` links bundled resources to their versions, hashes and licenses under `third_party`. Integrity is verified before engine startup and tokenizer loading. A bundled SQLite library that is present but invalid causes an explicit failure; fallback is limited to absolute system paths. A checksum proves neither an author's identity nor the absence of known vulnerabilities.
 
@@ -366,7 +366,7 @@ See [local tests and reports](../../../../docs/README-qualification-local.md) fo
 
 | Topic | Guide |
 | --- | --- |
-| Product overview and first examples | [QuietCli](../../../../README.md) |
+| Product overview and first examples | [Quietly](../../../../README.md) |
 | Callbacks, results and bounded delivery | [Streaming](../../../../docs/README-streaming.md) |
 | Engine selection, process isolation and PTY | [Hosting](../../../../docs/README-hosting.md) |
 | Measurements, allocation and retention | [Measurements and privacy](../../../../docs/README-measurements.md), [allocation metrics](../../../../docs/README-allocation-and-delivery-metrics.md) |

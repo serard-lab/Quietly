@@ -39,7 +39,7 @@ internal static class Program
                 }
             }
         }
-        catch (Exception error) { await diagnostics.WriteLineAsync("QuietCli2 protocol stopped: " + error.GetType().Name); return 3; }
+        catch (Exception error) { await diagnostics.WriteLineAsync("Quietly protocol stopped: " + error.GetType().Name); return 3; }
         return 0;
     }
 }

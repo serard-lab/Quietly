@@ -28,13 +28,13 @@ BeforeAll {
         $script:hostLines = [Collections.Generic.List[string]]::new()
         $all = @{ 'Write-Host' = { param($Object) $script:hostLines.Add([string]$Object) } }
         foreach ($key in $Doubles.Keys) { $all[$key] = $Doubles[$key] }
-        $saved = @{ Rendering = $PSStyle.OutputRendering; Seed = $env:QUIETCLI_TEST_SEED; Scripts = $env:QUIETCLI_SCRIPTS_ROOT; Workspace = $env:QUIETCLI_WORKSPACE_ROOT }
+        $saved = @{ Rendering = $PSStyle.OutputRendering; Seed = $env:QUIETLY_TEST_SEED; Scripts = $env:QUIETLY_SCRIPTS_ROOT; Workspace = $env:QUIETLY_WORKSPACE_ROOT }
         try {
             Use-QuietTestFunctionDouble -Module $script:runnerModule -Doubles $all -Action {
                 & $script:runnerModule { param($Name, $Path) & $Name -RequestPath $Path } $Worker $requestPath
             }
         } finally {
-            $PSStyle.OutputRendering = $saved.Rendering; $env:QUIETCLI_TEST_SEED = $saved.Seed; $env:QUIETCLI_SCRIPTS_ROOT = $saved.Scripts; $env:QUIETCLI_WORKSPACE_ROOT = $saved.Workspace
+            $PSStyle.OutputRendering = $saved.Rendering; $env:QUIETLY_TEST_SEED = $saved.Seed; $env:QUIETLY_SCRIPTS_ROOT = $saved.Scripts; $env:QUIETLY_WORKSPACE_ROOT = $saved.Workspace
         }
         $read = { param($Name) $path = [IO.Path]::Combine($fixture.Run, $Name); if ([IO.File]::Exists($path)) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } }
         [pscustomobject]@{ Run = $fixture.Run; Plan = $plan; Lines = @($script:hostLines); Status = & $read 'status.json'; Summary = & $read 'summary.json'; Report = & $read 'report.json'; Commands = & $read 'coverage.commands.json'; Durations = & $read 'durations.json' }
@@ -316,7 +316,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
 
 # This block directly follows the first one of the same function: mutation testing weighs running a function's blocks
 # first on the tests that precede its first block only, so slow tests between the two would run for every mutant.
-Describe 'Invoke-QuietScriptInvokeScriptsTests with a QuietCli setting' {
+Describe 'Invoke-QuietScriptInvokeScriptsTests with a Quietly setting' {
     BeforeEach {
         $script:fixture = New-RunnerFixture
         Mock Write-Host -ModuleName 'Invoke-ScriptsTests' {}
@@ -324,7 +324,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a QuietCli setting' {
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { $null }
         Mock Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' {}
         Mock Invoke-QuietScriptsSupervisedWorker -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ State = [pscustomobject]@{ State = 'Success'; Passed = 1; Failed = 0 } } }
-        $script:invokeRun = { param([string]$Setting) Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -QuietCli $Setting }
+        $script:invokeRun = { param([string]$Setting) Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -Quietly $Setting }
         $script:readRequest = { Get-Content -LiteralPath ([IO.Path]::Combine($fixture.Run, 'request.json')) -Raw | ConvertFrom-Json -AsHashtable }
     }
 
@@ -332,14 +332,14 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a QuietCli setting' {
         Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { throw 'not reached' }
         $null = & $invokeRun 'off'
         (& $readRequest).EngineManifest | Should -BeNullOrEmpty
-        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Runner: direct processes (QuietCli engine unavailable: quietCli: off)' }
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Runner: direct processes (Quietly engine unavailable: quietly: off)' }
     }
 
     It 'uses a current engine when <Setting>' -ForEach @(@{ Setting = 'auto' }, @{ Setting = 'on' }) {
         Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Manifest = 'C:/core/Core.psd1'; Reason = $null } }
         $null = & $invokeRun $Setting
         (& $readRequest).EngineManifest | Should -BeExactly 'C:/core/Core.psd1'
-        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Runner: Invoke-QuietCli (C:/core/Core.psd1)' }
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Runner: Invoke-Quietly (C:/core/Core.psd1)' }
     }
 
     It 'runs without the engine when auto finds none' {
@@ -356,7 +356,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a QuietCli setting' {
 
     It 'fails before any effect when on finds no engine' {
         Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Manifest = $null; Reason = 'StaleBuild: engine' } }
-        { & $invokeRun 'on' } | Should -Throw -ExpectedMessage 'ScriptsTestQuietCliUnavailable: StaleBuild: engine'
+        { & $invokeRun 'on' } | Should -Throw -ExpectedMessage 'ScriptsTestQuietlyUnavailable: StaleBuild: engine'
         Should -Invoke Initialize-QuietTestTools -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
         [IO.Directory]::Exists($fixture.Run) | Should -BeFalse
     }
@@ -438,7 +438,7 @@ Describe 'Invoke-QuietScriptsTestCountWorker in process' {
         $doubles = @{
             'Import-Module' = { param($Name, [switch]$Force, [switch]$Global, [switch]$DisableNameChecking) $script:importedPester = $Name }
             'Measure-QuietScriptsTestCount' = { param($Configuration, $Scope)
-                $script:countSeen = [pscustomobject]@{ Paths = @($Configuration.Run.Path); Scope = $Scope.Name; Seed = $env:QUIETCLI_TEST_SEED; Scripts = $env:QUIETCLI_SCRIPTS_ROOT; Workspace = $env:QUIETCLI_WORKSPACE_ROOT; Temp = $env:TEMP }
+                $script:countSeen = [pscustomobject]@{ Paths = @($Configuration.Run.Path); Scope = $Scope.Name; Seed = $env:QUIETLY_TEST_SEED; Scripts = $env:QUIETLY_SCRIPTS_ROOT; Workspace = $env:QUIETLY_WORKSPACE_ROOT; Temp = $env:TEMP }
                 9 }
         }
         $savedTemp = $env:TEMP; $savedTmp = $env:TMP; $savedTmpDir = $env:TMPDIR
@@ -535,7 +535,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
         [IO.File]::Exists([IO.Path]::Combine($run.Run, 'results.junit.xml')) | Should -BeTrue
     }
 
-    It 'runs each work item through the QuietCli launcher when the request names an engine' {
+    It 'runs each work item through the Quietly launcher when the request names an engine' {
         $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' @{ EngineManifest = 'C:/core/Core.psd1' } $parallel
         $script:shardRequests[0].WorkerFunction | Should -BeExactly 'Invoke-QuietScriptsTestQuietLauncher'
         $run.Report | Should -Not -BeNullOrEmpty
@@ -708,7 +708,7 @@ Describe 'Invoke-QuietScriptsTestWorker' {
     }
 
     It 'runs the planned files with the pinned Pester and saves report, JUnit, status and summary' {
-        $run = Invoke-RunnerWorker "Describe 'a' { It 'sees the seed and scripts root' { `$env:QUIETCLI_TEST_SEED | Should -BeExactly '4242'; `$env:QUIETCLI_SCRIPTS_ROOT | Should -Not -BeNullOrEmpty } }`n"
+        $run = Invoke-RunnerWorker "Describe 'a' { It 'sees the seed and scripts root' { `$env:QUIETLY_TEST_SEED | Should -BeExactly '4242'; `$env:QUIETLY_SCRIPTS_ROOT | Should -Not -BeNullOrEmpty } }`n"
         $run.Status.State | Should -BeExactly 'Success'
         $run.Status.Passed | Should -Be 1
         $run.Summary.State.State | Should -BeExactly 'Success'
@@ -900,7 +900,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker' {
 
     Context 'measuring coverage' {
         BeforeAll {
-            $call = { param([string]$Function) "Describe '$Function' { It 'calls it' { Import-Module ([IO.Path]::Combine(`$env:QUIETCLI_SCRIPTS_ROOT, 'lib', 'Target.psm1')) -Force; $Function | Should -BeGreaterThan 0 } }`n" }
+            $call = { param([string]$Function) "Describe '$Function' { It 'calls it' { Import-Module ([IO.Path]::Combine(`$env:QUIETLY_SCRIPTS_ROOT, 'lib', 'Target.psm1')) -Force; $Function | Should -BeGreaterThan 0 } }`n" }
             # A and B weigh the same and lead; C is the smallest and joins the first group, as light and as small as the second.
             $script:measuredSources = [ordered]@{ 'unit/A.Tests.ps1' = (& $call 'Get-One'); 'unit/B.Tests.ps1' = (& $call 'Get-Two'); 'unit/C.Tests.ps1' = "Describe 'c' { It 'p' { } }`n" }
             $script:covered = Invoke-ParallelRunnerWorker -Sources $measuredSources -CoverageTarget 50
@@ -1129,7 +1129,7 @@ Describe 'Resolve-QuietScriptsTestEngine' {
             $module = [IO.Path]::Combine($root, 'src', 'Core', 'src', 'Quietly')
             [void][IO.Directory]::CreateDirectory($module)
             if (!$NoManifest) {
-                [IO.File]::WriteAllText([IO.Path]::Combine($module, 'Quietly.psd1'), "@{ ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ BuildProjects = @(@{ Project = 'engine/E.csproj'; Outputs = @{ 'net11.0' = 'lib/engine'; 'net12.0' = 'lib/next' } }, @{ Project = 'other/O.csproj'; Outputs = @{ 'net11.0' = 'lib/other' } }) } } }`n")
+                [IO.File]::WriteAllText([IO.Path]::Combine($module, 'Quietly.psd1'), "@{ ModuleVersion = '1.0.0'; PrivateData = @{ Quietly = @{ BuildProjects = @(@{ Project = 'engine/E.csproj'; Outputs = @{ 'net11.0' = 'lib/engine'; 'net12.0' = 'lib/next' } }, @{ Project = 'other/O.csproj'; Outputs = @{ 'net11.0' = 'lib/other' } }) } } }`n")
             }
             # The resolver returns the full path, with the platform's separators.
             [pscustomobject]@{ Root = $root; Manifest = [IO.Path]::Combine($module, 'Quietly.psd1') }
@@ -1169,12 +1169,12 @@ Describe 'Resolve-QuietScriptsTestEngine' {
 
 Describe 'Invoke-QuietScriptsTestQuietLauncher' {
     BeforeAll {
-        # A stand-in engine: its Invoke-QuietCli feeds the scripted child lines to the launcher's callbacks.
+        # A stand-in engine: its Invoke-Quietly feeds the scripted child lines to the launcher's callbacks.
         $script:engineDirectory = [IO.Path]::Combine($TestDrive, 'fake-engine')
         [void][IO.Directory]::CreateDirectory($script:engineDirectory)
         $script:engineManifest = [IO.Path]::Combine($script:engineDirectory, 'FakeEngine.psm1')
         [IO.File]::WriteAllText($script:engineManifest, @(
-            'function Invoke-QuietCli {'
+            'function Invoke-Quietly {'
             '    param([string]$Mode, [switch]$AsObject, [string]$Context, [string]$WorkingDirectory, [int]$TimeoutSeconds, [string]$RecordDelimiter, [int]$MaxRecordBytes, $Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList)'
             '    [AppDomain]::CurrentDomain.SetData(''QuietLauncherCall'', [pscustomobject]@{ Mode = $Mode; AsObject = [bool]$AsObject; Context = $Context; WorkingDirectory = $WorkingDirectory; TimeoutSeconds = $TimeoutSeconds; RecordDelimiter = $RecordDelimiter; MaxRecordBytes = $MaxRecordBytes; FilePath = $FilePath; ArgumentList = $ArgumentList })'
             '    $runtime = [pscustomobject]@{ Data = $Data }'
@@ -1230,15 +1230,15 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         [AppDomain]::CurrentDomain.SetData('QuietLauncherOutcome', 'TimedOut')
         [AppDomain]::CurrentDomain.SetData('QuietLauncherRecords', @())
         $result = Invoke-Launcher 'timed-out'
-        $result.Error | Should -Be @('Invoke-QuietCli outcome: TimedOut')
-        (Get-Content -LiteralPath $result.Status -Raw | ConvertFrom-Json).Error | Should -BeExactly 'Invoke-QuietCli outcome: TimedOut'
+        $result.Error | Should -Be @('Invoke-Quietly outcome: TimedOut')
+        (Get-Content -LiteralPath $result.Status -Raw | ConvertFrom-Json).Error | Should -BeExactly 'Invoke-Quietly outcome: TimedOut'
     }
 
     It 'reports an outcome that names Success in another case' {
         [AppDomain]::CurrentDomain.SetData('QuietLauncherOutcome', 'success')
         [AppDomain]::CurrentDomain.SetData('QuietLauncherRecords', @())
         $result = Invoke-Launcher 'lowercase-outcome'
-        $result.Error | Should -Be @('Invoke-QuietCli outcome: success')
+        $result.Error | Should -Be @('Invoke-Quietly outcome: success')
     }
 
     It 'stops at the request it cannot read' {
@@ -1248,7 +1248,7 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
     It 'reports an engine that cannot load and saves the reason' {
         $result = Invoke-Launcher 'no-engine' -EngineManifest ([IO.Path]::Combine($TestDrive, 'absent', 'Engine.psd1'))
         $result.Error.Count | Should -Be 1
-        $result.Error[0] | Should -BeLike 'QuietCli launcher: *'
+        $result.Error[0] | Should -BeLike 'Quietly launcher: *'
         (Get-Content -LiteralPath $result.Status -Raw | ConvertFrom-Json).Error | Should -BeExactly $result.Error[0]
         $result.Out | Should -Be @()
     }
@@ -1260,7 +1260,7 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         [AppDomain]::CurrentDomain.SetData('QuietLauncherOutcome', 'Failed')
         [AppDomain]::CurrentDomain.SetData('QuietLauncherRecords', @())
         $result = Invoke-Launcher ('kept-' + $File) -Prepare { param($run) [IO.File]::WriteAllText([IO.Path]::Combine($run, $File), $Text) }
-        $result.Error | Should -Be @('Invoke-QuietCli outcome: Failed')
+        $result.Error | Should -Be @('Invoke-Quietly outcome: Failed')
         [IO.File]::ReadAllText([IO.Path]::Combine($result.Run, $File)) | Should -BeExactly $Text
         if ($File -ceq 'report.json') { [IO.File]::Exists($result.Status) | Should -BeFalse }
     }
@@ -1269,14 +1269,14 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         [AppDomain]::CurrentDomain.SetData('QuietLauncherOutcome', 'Failed')
         [AppDomain]::CurrentDomain.SetData('QuietLauncherRecords', @())
         $result = Invoke-Launcher 'blank-status' -Prepare { param($run) [IO.File]::WriteAllText([IO.Path]::Combine($run, 'status.json'), '{"State":"Running","Error":" "}') }
-        (Get-Content -LiteralPath $result.Status -Raw | ConvertFrom-Json).Error | Should -BeExactly 'Invoke-QuietCli outcome: Failed'
+        (Get-Content -LiteralPath $result.Status -Raw | ConvertFrom-Json).Error | Should -BeExactly 'Invoke-Quietly outcome: Failed'
     }
 }
 
 Describe 'Resolve-QuietScriptsTestLocation' {
     BeforeAll {
         function New-Configuration([string]$Location = 'auto', [string]$Image = '', [string]$Runtime = 'auto') {
-            [pscustomobject]@{ Runtime = $Runtime; ScriptsTestsLocation = $Location; ScriptsTestsImage = $Image; ScriptsTestsQuietCli = 'auto' }
+            [pscustomobject]@{ Runtime = $Runtime; ScriptsTestsLocation = $Location; ScriptsTestsImage = $Image; ScriptsTestsQuietly = 'auto' }
         }
     }
     BeforeEach {
@@ -1392,14 +1392,14 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
     }
 
     It 'runs the selection in the container, then the tests it skipped on the Windows host' {
-        $result = & $invokeContainer @{ Kind = 'Unit'; Path = @('unit\lib\', 'unit/W.Tests.ps1'); Seed = 0; Coverage = $true; Headless = $true; TimeoutSeconds = 7200; ThrottleLimit = 3; QuietCli = 'off'; NoDefenderExclusion = $true; Offline = $true }
+        $result = & $invokeContainer @{ Kind = 'Unit'; Path = @('unit\lib\', 'unit/W.Tests.ps1'); Seed = 0; Coverage = $true; Headless = $true; TimeoutSeconds = 7200; ThrottleLimit = 3; Quietly = 'off'; NoDefenderExclusion = $true; Offline = $true }
         Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter {
             $Image -ceq 'sdk:alpine' -and $ContainerRuntime -ceq 'podman' -and !$Pull -and $Kind -ceq 'Unit' -and ($Path -join ',') -ceq 'unit/lib,unit/W.Tests.ps1' -and $Coverage -and $SkipBuild -and $TimeoutSeconds -eq 6600 -and $ThrottleLimit -eq 3 -and !$Monitor -and
             $PesterBoundParameters.ContainsKey('Confirm') -and !$PesterBoundParameters['Confirm']
         }
         Should -Invoke Invoke-QuietScriptInvokeScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter {
             ($Path -join ',') -ceq 'unit/W.Tests.ps1' -and ($FullNameFilter -join ',') -ceq 'W.windows only' -and $Seed -eq 99 -and !$Coverage -and $Headless -and $Offline -and $NoDefenderExclusion -and
-            $ThrottleLimit -eq 3 -and $QuietCli -ceq 'off' -and $TimeoutSeconds -eq 7200 -and $RunDirectory -ceq ([IO.Path]::Combine($fixture.Run, 'host')) -and $Kind -ceq 'Unit'
+            $ThrottleLimit -eq 3 -and $Quietly -ceq 'off' -and $TimeoutSeconds -eq 7200 -and $RunDirectory -ceq ([IO.Path]::Combine($fixture.Run, 'host')) -and $Kind -ceq 'Unit'
         }
         $result.State | Should -BeExactly 'Success'
         $result.Passed, $result.Failed | Should -Be @(6, 0) -Because 'the counts add up both runs'
@@ -1431,11 +1431,11 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
     }
 
     It 'builds in the container when <Case>' -ForEach @(
-        @{ Case = 'the run must use QuietCli'; QuietCli = 'on'; Header = $false }
-        @{ Case = 'a selected test drives the built engine'; QuietCli = 'auto'; Header = $true }
+        @{ Case = 'the run must use Quietly'; Quietly = 'on'; Header = $false }
+        @{ Case = 'a selected test drives the built engine'; Quietly = 'auto'; Header = $true }
     ) {
         if ($Header) { $null = New-QuietTestFile -Path ([IO.Path]::Combine($fixture.Tests, 'integration', 'B.Tests.ps1')) -Text "#ScriptsImpact: RequiresBuild`nDescribe 'b' { }`n" }
-        $null = & $invokeContainer @{ Kind = 'All'; QuietCli = $QuietCli }
+        $null = & $invokeContainer @{ Kind = 'All'; Quietly = $Quietly }
         Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { !$SkipBuild -and $Monitor } -Because 'a run that is not headless watches its container'
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly -ParameterFilter { "$Object" -like 'Build: *' }
     }

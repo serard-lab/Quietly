@@ -10,7 +10,7 @@ internal static class MeasurementStoreCases
     /// <param name="run">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "quietcli-store-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(Path.GetTempPath(), "quietly-store-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {

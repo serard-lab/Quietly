@@ -9,7 +9,7 @@ Source file: [`Initialize-PowerShellHost.ps1`](../../scripts/Initialize-PowerShe
 Prepares a checksum-pinned side-by-side host without a machine installation or profile change. Stable currently selects GA 7.7.0 / CLR 11. Supported RIDs are win-x64, win-arm64, linux-x64 and linux-arm64; Linux musl stays under its separate native-image policy.
 
 ```powershell
-$hostInfo = ./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-powershell-host')
+$hostInfo = ./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-powershell-host')
 ```
 
 Channel, RuntimeIdentifier and a new OutputDirectory are mandatory. WorkspaceRoot defaults to the checkout. ArchiveCacheDirectory defaults to `.cache/powershell-hosts`; files are addressed by locked SHA-256 plus ZIP/tar.gz extension and reverified on every reuse. Linked or corrupted entries fail explicitly. WhatIf performs no read, network request or write.
@@ -57,5 +57,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -22,7 +22,7 @@ $git=(Get-Command git -CommandType Application -ErrorAction Stop|Select-Object -
 $fixtures=New-QuietControlledStatusFixtures -Root ([IO.Path]::Combine($RunDirectory,'fixtures')) -GitPath $git
 Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'fixture-manifest.json')) $fixtures
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
-Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'measurements.sqlite')) -Hosting $(if($env:QUIETCLI_EXPECT_ENGINE_MODE){$env:QUIETCLI_EXPECT_ENGINE_MODE}else{'Auto'})
+Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'measurements.sqlite')) -Hosting $(if($env:QUIETLY_EXPECT_ENGINE_MODE){$env:QUIETLY_EXPECT_ENGINE_MODE}else{'Auto'})
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1'))
 $core=Get-Module Quietly
 $expectedPath=[IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psm1'))
@@ -62,7 +62,7 @@ try{
         if((Get-Module Quietly.Git) -or @(Get-QuietHandler).Count){throw 'ControlledStatusBusinessCompanionLoaded'}
         $engine=Get-QuietEngine
         if($engine.Engine.RuntimeIdentifier -cne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier){throw 'ControlledStatusEngineRidMismatch'}
-        if($env:QUIETCLI_EXPECT_ENGINE_MODE -and $engine.Mode -cne $env:QUIETCLI_EXPECT_ENGINE_MODE){throw 'ControlledStatusEngineModeMismatch'}
+        if($env:QUIETLY_EXPECT_ENGINE_MODE -and $engine.Mode -cne $env:QUIETLY_EXPECT_ENGINE_MODE){throw 'ControlledStatusEngineModeMismatch'}
         $observed.Add(@{Name=$fixture.Name;Oracle=$oracle;Human=$human;Samples=$samples.ToArray();GitModuleLoaded=$false;RegisteredHandlers=0;EngineMode=$engine.Mode;EngineRid=$engine.Engine.RuntimeIdentifier})
         Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'controlled-status.partial.json')) @{Scenarios=$observed.ToArray();Validation=$validation}
         @{Kind='Progress';Scenario=$fixture.Name;Completed=$observed.Count}|ConvertTo-Json -Compress

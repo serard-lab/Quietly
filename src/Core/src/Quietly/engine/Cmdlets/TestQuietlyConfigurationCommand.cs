@@ -3,11 +3,11 @@ using System.Management.Automation;
 namespace Quietly.Cmdlets;
 
 /// <summary>Validates inert YAML without starting an engine or creating any file or database.</summary>
-[Cmdlet(VerbsDiagnostic.Test, "QuietCliConfiguration")]
+[Cmdlet(VerbsDiagnostic.Test, "QuietlyConfiguration")]
 [OutputType(typeof(ConfigurationSnapshot))]
-public sealed class TestQuietCliConfigurationCommand : QuietCmdlet
+public sealed class TestQuietlyConfigurationCommand : QuietCmdlet
 {
-    /// <summary>Configuration path, default ~/.quietcli/config.yaml.</summary>
+    /// <summary>Configuration path, default ~/.quietly/config.yaml.</summary>
     [Parameter(Position = 0)]
     public string? Path { get; set; }
 

@@ -120,11 +120,11 @@ internal static class ScriptDefinitionBuilder
         #requires -PSEdition Core
         <#
         .SYNOPSIS
-        Executes a reusable QuietCli call with fresh business initialization.
+        Executes a reusable Quietly call with fresh business initialization.
         .DESCRIPTION
         External variables, functions and modules used by callbacks must be supplied explicitly.
         Closures are not captured. Explicit option values, including environment values, are stored here.
-        Unspecified options use the active QuietCli configuration when this script executes.
+        Unspecified options use the active Quietly configuration when this script executes.
         .PARAMETER FilePath
         Native executable, resolved only when executing this script.
         .PARAMETER ArgumentList
@@ -149,7 +149,7 @@ internal static class ScriptDefinitionBuilder
         $quietArguments.Add('-ArgumentList')
         $quietArguments.Add($ArgumentList)
         $callArguments = $quietArguments.ToArray()
-        __QUIET_MODULE__\Invoke-QuietCli @callArguments
+        __QUIET_MODULE__\Invoke-Quietly @callArguments
         """;
 
     /// <summary>Validates the options and renders the definition; nothing is executed or written.</summary>

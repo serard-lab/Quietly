@@ -7,10 +7,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <AssemblyName>QuietCli.Engine</AssemblyName>
+    <AssemblyName>Quietly.Engine</AssemblyName>
     <RestoreIgnoreFailedSources>true</RestoreIgnoreFailedSources>
   </PropertyGroup>
-  <ItemGroup><InternalsVisibleTo Include="QuietCli.Engine.Tests" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Quietly.Engine.Tests" /></ItemGroup>
   <ItemGroup>
     <!-- Compile-time only: the PowerShell host supplies the runtime assembly; the isolated engine never loads cmdlet types. -->
     <PackageReference Include="System.Management.Automation" PrivateAssets="all" ExcludeAssets="runtime" />

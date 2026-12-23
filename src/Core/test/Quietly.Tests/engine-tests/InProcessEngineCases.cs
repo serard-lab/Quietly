@@ -320,7 +320,7 @@ internal static class InProcessEngineCases
                 using (var database = new Quietly.Storage.Database(foreign, true)) database.Execute("PRAGMA user_version=0", []);
                 await using var store = new MeasurementStore(foreign);
                 AggregateException? unobserved = null;
-                void Watch(object? sender, UnobservedTaskExceptionEventArgs failure) { if (failure.Exception.InnerExceptions.Any(error => error.Message == "Not a QuietCli2 database.")) unobserved = failure.Exception; }
+                void Watch(object? sender, UnobservedTaskExceptionEventArgs failure) { if (failure.Exception.InnerExceptions.Any(error => error.Message == "Not a Quietly database.")) unobserved = failure.Exception; }
                 TaskScheduler.UnobservedTaskException += Watch;
                 try
                 {
@@ -371,7 +371,7 @@ internal static class InProcessEngineCases
     }
 
     /// <summary>Releases a scan of a foreign file and waits for its failure without observing it; nothing keeps the scan alive afterwards.</summary>
-    /// <param name="store">Store over a file that is not a QuietCli2 database.</param>
+    /// <param name="store">Store over a file that is not a Quietly database.</param>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void AbandonFailingScan(MeasurementStore store)
     {

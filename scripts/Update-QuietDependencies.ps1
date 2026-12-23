@@ -5,7 +5,7 @@ Creates a resource lock from an explicitly supplied inspected source manifest an
 .PARAMETER ReferenceRoot
 Existing source module containing resources/dependencies.json and third_party.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace.
+Quietly workspace.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([Parameter(Mandatory)][string]$ReferenceRoot,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
 Set-StrictMode -Version Latest
@@ -24,7 +24,7 @@ foreach($file in Get-ChildItem ([IO.Path]::Combine($moduleRoot,'resources')) -Re
     $declared=@($source.Files|Where-Object Path -CEQ $original)
     if($declared.Count -eq 1){if($hash -cne $declared[0].SHA256){throw ('ReferenceResourceMismatch: '+$relative)}}
     elseif($relative -notlike 'resources/transport/*.sha256'){throw ('UnattributedResource: '+$relative)}
-    $package=if($relative -like 'resources/runtime/*'){'sqlitepclraw.lib.e_sqlite3'}elseif($relative -like 'resources/transport/*'){'quietcli-pty'}else{
+    $package=if($relative -like 'resources/runtime/*'){'sqlitepclraw.lib.e_sqlite3'}elseif($relative -like 'resources/transport/*'){'quietly-pty'}else{
         switch($file.Name){
             'Microsoft.Bcl.Memory.dll' {'microsoft.bcl.memory'}
             'Microsoft.ML.Tokenizers.dll' {'microsoft.ml.tokenizers'}
@@ -35,10 +35,10 @@ foreach($file in Get-ChildItem ([IO.Path]::Combine($moduleRoot,'resources')) -Re
     }
     $assemblyVersion=$null
     if($relative -like 'resources/tokenizers/*'){$assemblyVersion=[Reflection.AssemblyName]::GetAssemblyName($file.FullName).Version.ToString()}
-    $version=if($package -eq 'quietcli-pty'){'source-build'}else{$source.Packages[$package]}
+    $version=if($package -eq 'quietly-pty'){'source-build'}else{$source.Packages[$package]}
     $files.Add(@{Path=$relative;SHA256=$hash;Bytes=$file.Length;Package=$package;Version=$version;AssemblyVersion=$assemblyVersion;ReferencePath=$original})
     if(!$packages.ContainsKey($package)){
-        $licenseSource=[IO.Path]::Combine($ReferenceRoot,('third_party/'+$(if($package -eq 'quietcli-pty'){'transport'}else{$package})))
+        $licenseSource=[IO.Path]::Combine($ReferenceRoot,('third_party/'+$(if($package -eq 'quietly-pty'){'transport'}else{$package})))
         $licenseDestination=[IO.Path]::Combine($moduleRoot,('third_party/'+$package))
         [void][IO.Directory]::CreateDirectory($licenseDestination)
         foreach($license in Get-ChildItem -LiteralPath $licenseSource -File){
@@ -48,7 +48,7 @@ foreach($file in Get-ChildItem ([IO.Path]::Combine($moduleRoot,'resources')) -Re
         $licenseFiles=@(Get-ChildItem -LiteralPath $licenseDestination -File|ForEach-Object{
             @{Path=[IO.Path]::GetRelativePath($moduleRoot,$_.FullName).Replace('\','/');SHA256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash;OriginalSHA256=(Get-FileHash -LiteralPath ([IO.Path]::Combine($licenseSource,$_.Name)) -Algorithm SHA256).Hash;Normalization='UTF-8 LF'}
         })
-        $packages.Add($package,@{Id=$package;Version=$version;Source=$(if($package -eq 'quietcli-pty'){'resources/transport/*/build.json'}else{"https://api.nuget.org/v3-flatcontainer/$package/$version/$package.$version.nupkg"});LicenseEvidence=$licenseFiles;Provenance='Content matches the inspected local source manifest; package author authenticity is not inferred from a checksum.'})
+        $packages.Add($package,@{Id=$package;Version=$version;Source=$(if($package -eq 'quietly-pty'){'resources/transport/*/build.json'}else{"https://api.nuget.org/v3-flatcontainer/$package/$version/$package.$version.nupkg"});LicenseEvidence=$licenseFiles;Provenance='Content matches the inspected local source manifest; package author authenticity is not inferred from a checksum.'})
     }
 }
 Write-WorkspaceJson ([IO.Path]::Combine($moduleRoot,'resources/dependencies.lock.json')) @{SchemaVersion=1;Files=$files.ToArray();Packages=@($packages.Values);Policy='Verify pinned content before native or managed loading. Updates and advisory review are explicit maintenance operations.'}

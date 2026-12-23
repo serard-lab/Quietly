@@ -81,11 +81,11 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 
 ## Required check
 
-- The required check is `QuietCli required CI`. It must pass on the exact SHA that is merged.
+- The required check is `Quietly required CI`. It must pass on the exact SHA that is merged.
 - The first job of a run, `source-checks`, runs the whole check registry: a stale document, receipt or contract stops the run before any campaign. Run `scripts/Invoke-WorkspaceChecks.ps1` before pushing.
 - A title-only edit of a pull request starts no work: its run skips every job, cancels nothing and reports neither check. Editing the description, or the base, replans.
 - A reusable call passes `prevalidated: true` only when the plan job of its workflow ran the same `Invoke-ComponentCheck.ps1 -ValidateOnly` on the same checkout. `Get-QuietCompanionsCiComponentChecks` lists those calls; add a call there before skipping its validation.
-- A draft pull request runs no job in any workflow. Its companions run reports `QuietCli draft CI`, skipped, never the required check: check the CI options, then mark the pull request ready for review to plan and qualify it.
+- A draft pull request runs no job in any workflow. Its companions run reports `Quietly draft CI`, skipped, never the required check: check the CI options, then mark the pull request ready for review to plan and qualify it.
 - Never bypass it, never use a CI-skip commit directive.
 
 ## Hosted exclusions

@@ -10,7 +10,7 @@ The native PTY bridge and its tests are the only C code. Campaigns and container
 ## Files
 
 ```text
-src/Core/src/<Core module>/native/quietcli-pty.c              the bridge
+src/Core/src/<Core module>/native/quietly-pty.c              the bridge
 src/Core/test/<Core tests>/native-tests/pty-tests.c           examples
 src/Core/test/<Core tests>/native-tests/pty-properties.h      properties
 src/Core/test/<Core tests>/native-tests/pty-oracles.h         independent oracles
@@ -36,7 +36,7 @@ src/Core/test/<Core tests>/native-tests/pty-fuzz.c            fuzzing
 - Check the result of every system call and every allocation. A failure ends with a distinct exit status, never with a continued run.
 - Bound every buffer and every read. No unbounded copy, no format string built from input.
 - No undefined behaviour to satisfy an optimizer: UBSan runs on the test builds.
-- Keep the bridge independent of the product assemblies and manifests. It knows file descriptors and bytes, not QuietCli types.
+- Keep the bridge independent of the product assemblies and manifests. It knows file descriptors and bytes, not Quietly types.
 - Comment the non-obvious: ownership of a descriptor, the order of `fork`, `exec` and close, signal handling.
 
 ## Tests

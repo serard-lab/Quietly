@@ -1,7 +1,7 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Runs the workstation installer for each selected QuietCli companion.
+Runs the workstation installer for each selected Quietly companion.
 .DESCRIPTION
 Select companions that declare workstation support in build/companions.yaml. Each companion owns its
 scripts/Install-Workstation.ps1 implementation.

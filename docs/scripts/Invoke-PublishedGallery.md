@@ -15,7 +15,7 @@ Validates that an already-published version of the Core PowerShell module actual
 ## Usage
 
 Parameters:
-- `WorkspaceRoot` (`string`, optional, default: parent of `$PSScriptRoot`) — QuietCli2 monorepo root.
+- `WorkspaceRoot` (`string`, optional, default: parent of `$PSScriptRoot`) — Quietly monorepo root.
 - `Version` (`string`, **mandatory**, validated against `^\d+\.\d+\.\d+(?:-[A-Za-z][A-Za-z0-9-]*)?$`) — exact published version to validate.
 - `Headless` (`switch`, optional) — reserved for CI without a desktop; on non-Windows without `-Headless`, the script throws.
 
@@ -86,5 +86,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

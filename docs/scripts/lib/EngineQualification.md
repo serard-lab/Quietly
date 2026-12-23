@@ -26,7 +26,7 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-coverage-
 | `Get-QuietEngineCaseModes` | the four runner modes and their arguments, built from the Core module root and a runtime identifier |
 | `ConvertTo-QuietEngineCommandLine` | joins a vector into the one string that coverlet's `--targetargs` takes, quoted by the Windows and .NET rules |
 | `ConvertFrom-QuietEngineCaseSummary` | reads the runner's last `{"Passed":...}` line among a tool's lines |
-| `Get-QuietEngineCoverageArguments` | the coverlet vector of one mode: `--include [QuietCli.Engine]*`, `--exclude-by-file **/obj/**`, JSON and Cobertura, `--merge-with` the previous mode |
+| `Get-QuietEngineCoverageArguments` | the coverlet vector of one mode: `--include [Quietly.Engine]*`, `--exclude-by-file **/obj/**`, JSON and Cobertura, `--merge-with` the previous mode |
 | `ConvertFrom-QuietCoverletReport` | every line and branch arm of a coverlet JSON report by source relative to the workspace, a line of several methods at its highest count, each arm keyed by class, method, line, IL offsets, path and ordinal; refuses a source outside the workspace |
 | `Read-QuietCoveragePoints`, `Write-QuietCoveragePoints` | `coverage/points.json`, schema 1: hits by line number and by arm key, per source |
 | `Merge-QuietCoveragePoints` | the union of the points of several hosts, each line and arm at its highest count |
@@ -36,7 +36,7 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-coverage-
 | `Copy-QuietEngineMutationSources` | copies the Git-listed sources of the engine, the runner, the adapter and `recall-tools`, and points `global.json` SDK paths at the checkout |
 | `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, progress, JSON, HTML and clear-text reporters, console verbosity (`info`, `debug` or `trace`), optional mutate globs |
 | `ConvertFrom-QuietStrykerReport` | counts by status, scores, undetected mutants; drops what the mutate filter removed, and with `-Selected` counts exactly the named files |
-| `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETCLI_ENGINE_CASES_MODULE_ROOT` and `QUIETCLI_RECALL_TEST_ROOT` |
+| `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETLY_ENGINE_CASES_MODULE_ROOT` and `QUIETLY_RECALL_TEST_ROOT` |
 | `Get-QuietEngineMutationBatches` | splits the Git-listed engine sources into batches of similar size, the same for every job of one revision, with globs anchored at `engine/` |
 | `Merge-QuietEngineQualification` | one report from the coverage reports of several hosts (every host once, each with its points, at least two; modes named `<host> <mode>`), or from the reports of every batch (every batch once, the split of the checkout, no file counted twice); every report of the checkout's revision |
 | `Get-QuietEngineQualificationBlockers` | what keeps the measurement from the 100 % requirements |
@@ -77,5 +77,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

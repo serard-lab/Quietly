@@ -19,9 +19,9 @@ Export-ModuleMember -Function 'Initialize-QuietTestConfiguration'
 
 Gives each test worker (a test run, a mutation campaign worker, a profiling probe, etc.) its own
 private, disposable configuration (`config.yaml` pointing at its own SQLite telemetry database) that
-is completely independent of whatever configuration the *product* (QuietCli engine) would use by
+is completely independent of whatever configuration the *product* (Quietly engine) would use by
 default. The business problem: test/profiling/mutation workers must never share state, a database, or
-a configuration directory with each other or with a developer's real QuietCli configuration — doing so
+a configuration directory with each other or with a developer's real Quietly configuration — doing so
 would make concurrent test runs corrupt each other's telemetry or make test runs non-reproducible. It
 is imported (not run standalone) by essentially every test-support/worker script under
 `Quietly.Tests` — `ConfigurationDelivery.Tests.ps1`,
@@ -70,8 +70,8 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
 - No external process is shelled out to.
 - Filesystem assumption: none pre-existing; it creates its own `config-<dbname>` directory next to the
   database path (line 15-16).
-- Environment: sets `$env:QUIETCLI_CONFIG_DIRECTORY` (line 21) as a process-global side effect, which
-  is presumably how the QuietCli engine discovers which configuration directory to load — meaning any
+- Environment: sets `$env:QUIETLY_CONFIG_DIRECTORY` (line 21) as a process-global side effect, which
+  is presumably how the Quietly engine discovers which configuration directory to load — meaning any
   code that subsequently imports/initializes the engine in the same process is affected by this call.
 
 ## Side effects
@@ -81,14 +81,14 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
 - Writes `config.yaml` into that directory (line 20), containing the database path (as a JSON-escaped
   string literal embedded in YAML, line 17) and the hosting/enabled settings — using the async
   `WriteAllTextAsync(...).GetAwaiter().GetResult()` pattern.
-- Mutates the current process's `$env:QUIETCLI_CONFIG_DIRECTORY` (line 21) — a global, not
+- Mutates the current process's `$env:QUIETLY_CONFIG_DIRECTORY` (line 21) — a global, not
   worker-scoped, side effect; calling this function twice in the same process (e.g. from two
   sequential test phases) silently overwrites the previous call's effective configuration directory
   for any code that reads the environment variable afterward.
 
 ## Findings
 
-- DESIGN: `$env:QUIETCLI_CONFIG_DIRECTORY` is a process-wide global. If a single PowerShell process
+- DESIGN: `$env:QUIETLY_CONFIG_DIRECTORY` is a process-wide global. If a single PowerShell process
   ever needs to run two independent "workers" concurrently or sequentially-but-with-overlap (e.g. a
   test harness that spins up a background job in the same process, or parallel Pester containers in
   one runspace), this global would create cross-talk between them — directly contradicting the stated
@@ -123,7 +123,7 @@ Initialize-QuietTestConfiguration -DatabasePath (Join-Path $run 'telemetry.sqlit
 ## Verdict
 
 Functionally adequate for the current single-worker-per-process usage pattern, but the process-global
-`$env:QUIETCLI_CONFIG_DIRECTORY` is a latent correctness risk that contradicts the "owned,
+`$env:QUIETLY_CONFIG_DIRECTORY` is a latent correctness risk that contradicts the "owned,
 worker-private" framing in its own doc comment — the highest-priority fix would be making the
 configuration directory discoverable by the engine through an explicit parameter/handle rather than a
 mutable process environment variable, so two configurations can coexist safely in one process.
@@ -153,5 +153,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

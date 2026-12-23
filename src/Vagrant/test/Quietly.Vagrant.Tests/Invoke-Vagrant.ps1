@@ -8,9 +8,12 @@ tools or change machine-wide configuration. Use -WhatIf to preview without start
 .EXAMPLE
 ./src/Vagrant/test/Quietly.Vagrant.Tests/fixture/Invoke-Vagrant.ps1 -WhatIf
 Previews the fixture run without starting the Podman machine or creating containers.
+.PARAMETER Machine
+Podman machine to use; empty takes 'machine' from .container.yaml, overridden by .container.local.yaml, else
+podman-machine-default.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param()
+param([AllowEmptyString()][string]$Machine='')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..', '..'))
@@ -23,7 +26,10 @@ $fixture = [IO.Path]::Combine(
     'fixture'
 )
 
-if (!$PSCmdlet.ShouldProcess($fixture, 'Start Podman if needed and run Vagrant up')) {
+Import-Module ([IO.Path]::Combine($workspaceRoot, 'scripts', 'lib', 'Podman.psm1')) -DisableNameChecking -ErrorAction Stop
+$machineName = Resolve-QuietPodmanMachineName -Name $Machine -WorkspaceRoot $workspaceRoot
+
+if (!$PSCmdlet.ShouldProcess($fixture, "Start Podman machine $machineName if needed and run Vagrant up")) {
     return
 }
 
@@ -66,27 +72,27 @@ function Get-PodmanMachineState {
     return $matchingMachines[0]
 }
 
-$podmanMachine = Get-PodmanMachineState -Name 'frenchexdev2'
+$podmanMachine = Get-PodmanMachineState -Name $machineName
 if ($podmanMachine.Running) {
-    Write-Host 'Podman machine frenchexdev2 is already running.'
+    Write-Host "Podman machine $machineName is already running."
 } elseif ($podmanMachine.Starting) {
     $deadline = [DateTimeOffset]::UtcNow.AddMinutes(2)
     while ($podmanMachine.Starting -and -not $podmanMachine.Running -and [DateTimeOffset]::UtcNow -lt $deadline) {
         Start-Sleep -Seconds 2
-        $podmanMachine = Get-PodmanMachineState -Name 'frenchexdev2'
+        $podmanMachine = Get-PodmanMachineState -Name $machineName
     }
     if (-not $podmanMachine.Running) {
-        throw 'PodmanMachineStartTimeout: frenchexdev2 did not reach the running state.'
+        throw "PodmanMachineStartTimeout: $machineName did not reach the running state."
     }
 } else {
-    $podmanResult = quiet -AsObject -FilePath podman -ArgumentList @('machine', 'start', 'frenchexdev2') `
+    $podmanResult = quiet -AsObject -FilePath podman -ArgumentList @('machine', 'start', $machineName) `
         -Output { param($outputEvent, $runtime) if ($outputEvent.Text) { Write-Host $outputEvent.Text } } `
         -Complete { param($runtime) $null } -TimeoutSeconds 120
     if ($podmanResult.Outcome -ne 'Success' -or !$podmanResult.Completeness.Source -or !$podmanResult.Completeness.Analysis -or $podmanResult.Error.Count) {
         $details = @($podmanResult.Error | ForEach-Object {$_.Message}) -join '; '
-        $podmanMachine = Get-PodmanMachineState -Name 'frenchexdev2'
+        $podmanMachine = Get-PodmanMachineState -Name $machineName
         if ($podmanMachine.Running) {
-            Write-Host 'Podman machine frenchexdev2 became ready while the start command was running.'
+            Write-Host "Podman machine $machineName became ready while the start command was running."
         } else {
             throw "PodmanMachineStartFailed: $($podmanResult.Outcome); $details"
         }
@@ -95,7 +101,7 @@ if ($podmanMachine.Running) {
 
 $connectionOutput = [Text.StringBuilder]::new()
 $connectionResult = quiet -AsObject -FilePath podman `
-    -ArgumentList @('machine', 'inspect', 'frenchexdev2', '--format', '{{.ConnectionInfo.PodmanPipe.Path}}') `
+    -ArgumentList @('machine', 'inspect', $machineName, '--format', '{{.ConnectionInfo.PodmanPipe.Path}}') `
     -Data $connectionOutput `
     -Output { param($outputEvent, $runtime) if ($outputEvent.Stream -eq 'stdout') { [void]$runtime.Data.AppendLine($outputEvent.Text) } } `
     -Complete { param($runtime) $runtime.Data.ToString().Trim() } -TimeoutSeconds 30
@@ -106,7 +112,7 @@ if ($connectionResult.Outcome -ne 'Success' -or !$connectionResult.Completeness.
 
 $pipePath = [string]$connectionResult.Data
 if ([string]::IsNullOrWhiteSpace($pipePath)) {
-    throw 'PodmanMachinePipeUnavailable: Podman returned an empty Docker-compatible pipe path for frenchexdev2.'
+    throw "PodmanMachinePipeUnavailable: Podman returned an empty Docker-compatible pipe path for $machineName."
 }
 $env:DOCKER_HOST = 'npipe://' + $pipePath.Replace('\', '/')
 $env:VAGRANT_DEFAULT_PROVIDER = 'docker'
@@ -124,10 +130,10 @@ do {
 } while ([DateTimeOffset]::UtcNow -lt $engineDeadline)
 if ($engineResult.Outcome -ne 'Success' -or !$engineResult.Completeness.Source -or !$engineResult.Completeness.Analysis -or $engineResult.Error.Count) {
     $details = @($engineResult.Error | ForEach-Object {$_.Message}) -join '; '
-    throw "DockerApiUnavailable: $($engineResult.Outcome); DOCKER_HOST=$env:DOCKER_HOST; $details. Podman reports frenchexdev2 as running, but its API pipe is unavailable. Restart it with 'podman machine stop frenchexdev2' followed by 'podman machine start frenchexdev2', then retry."
+    throw "DockerApiUnavailable: $($engineResult.Outcome); DOCKER_HOST=$env:DOCKER_HOST; $details. Podman reports $machineName as running, but its API pipe is unavailable. Restart it with 'podman machine stop $machineName' followed by 'podman machine start $machineName', then retry."
 }
 
-$env:QUIETCLI_VAGRANT_PREFIX = 'quietcli-sandbox-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+$env:QUIETLY_VAGRANT_PREFIX = 'quietly-sandbox-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 Push-Location -LiteralPath $fixture
 
 $result = quiet -AsObject -UI vagrant up --provider=docker

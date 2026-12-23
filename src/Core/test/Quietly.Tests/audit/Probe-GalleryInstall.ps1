@@ -47,8 +47,8 @@ try{
     if(Get-Module Quietly.Git){throw 'UnpublishedGitModuleLoaded'}
     $execution=quiet -AsObject -RecordDelimiter "`n" -Data @{Markers=0} -Output {
         param($event,$runtime)
-        if($event.Stream -eq 'stdout' -and $event.Text.TrimEnd([char[]]"`r`n") -ceq 'quietcli-package-ready'){$runtime.Data.Markers++}
-    } -Complete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('quietcli-package-ready')")
+        if($event.Stream -eq 'stdout' -and $event.Text.TrimEnd([char[]]"`r`n") -ceq 'quietly-package-ready'){$runtime.Data.Markers++}
+    } -Complete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('quietly-package-ready')")
     if($execution.Outcome -ne 'Success' -or !$execution.Completeness.Source -or !$execution.Completeness.Analysis -or $execution.Data.Markers -ne 1){throw 'InstalledGalleryCoreFailed'}
     if($core.Name -cne 'Quietly' -or [Quietly.QuietSession]::ModuleName -cne $core.Name){throw 'InstalledGalleryModuleNameMismatch'}
     $generated=quiet -Script ([IO.Path]::Combine($root,'generated-call.ps1')) -AsObject -Data @{Markers=0} -Output {
@@ -56,7 +56,7 @@ try{
         if($event.Stream -eq 'stdout' -and $event.Text.Trim() -ceq 'generated-package-ready'){$runtime.Data.Markers++}
     } -Complete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('generated-package-ready')")
     $generatedText=[IO.File]::ReadAllTextAsync($generated.FullName,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
-    if(!$generatedText.Contains($core.Name+'\Invoke-QuietCli') -or $generatedText.Contains('QuietCli\Invoke-QuietCli')){throw 'InstalledGeneratedScriptUsesWrongIdentity'}
+    if(!$generatedText.Contains($core.Name+'\Invoke-Quietly') -or $generatedText.Contains('QuietCli\Invoke-QuietCli')){throw 'InstalledGeneratedScriptUsesWrongIdentity'}
     $generatedResult=& $generated.FullName
     if($generatedResult.Outcome -cne 'Success' -or $generatedResult.Data.Markers -ne 1){throw 'InstalledGeneratedScriptFailed'}
     $companion=New-QuietModule -Name Package.Sample -Binary package-fixture -OutputPath ([IO.Path]::Combine($root,'generated-modules'))

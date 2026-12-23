@@ -88,7 +88,7 @@ internal static class EngineClientCases
             }
             catch (InvalidOperationException error) when (error.Message == "EngineRequestRejected: TerminalResizeUnavailable")
             {
-                Require(error.Data["QuietCliRequestRejected"] is true && error.Data["Code"] is "InvalidOperationException", "The rejection lost its code");
+                Require(error.Data["QuietlyRequestRejected"] is true && error.Data["Code"] is "InvalidOperationException", "The rejection lost its code");
                 EngineClient.Send(engine, new Hashtable { ["Action"] = "release", ["InvocationId"] = "c2" }, [], 30);
                 // Only the query travels as JSON; a rejected request still counts as exchanged.
                 Require(engine.Requests >= 9 && engine.DirectRequests == engine.Requests - 1 && engine.MetadataJsonRequests == 1 && !engine.Broken, $"Counters {engine.Requests}/{engine.DirectRequests}/{engine.MetadataJsonRequests}");

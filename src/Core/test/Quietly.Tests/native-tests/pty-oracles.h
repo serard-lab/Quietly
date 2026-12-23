@@ -1,6 +1,6 @@
 /* Independent decimal grammar and wire-format expectations shared by test drivers. */
-#ifndef QUIETCLI_PTY_ORACLES_H
-#define QUIETCLI_PTY_ORACLES_H
+#ifndef QUIETLY_PTY_ORACLES_H
+#define QUIETLY_PTY_ORACLES_H
 #include <stdint.h>
 
 static int expected_dimension(const char *text) {

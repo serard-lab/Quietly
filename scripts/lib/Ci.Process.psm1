@@ -127,7 +127,7 @@ function Invoke-CiProcess {
     .SYNOPSIS
     Runs an explicit tool with asynchronous stream draining and an owned-process deadline.
     .DESCRIPTION
-    Uses only PowerShell and System.Diagnostics. It never discovers or loads QuietCli modules,
+    Uses only PowerShell and System.Diagnostics. It never discovers or loads Quietly modules,
     constructs a shell command, retains a full output capture, or retries a failed operation.
     .PARAMETER FilePath
     Native executable resolved as an application, never as a PowerShell alias or function.

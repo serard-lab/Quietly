@@ -29,7 +29,7 @@ All divides its shared worker budget across concurrent Git/Vagrant suite slots. 
 The Core test companion declares its policy in [its PSD1 manifest](../src/Core/test/Quietly.Tests/Quietly.Tests.psd1), which is also exposed as the module's PrivateData. The declaration is inert data:
 
 ```powershell
-PrivateData = @{ QuietCli = @{ TestExecution = @{
+PrivateData = @{ Quietly = @{ TestExecution = @{
     SchemaVersion = 1
     DefaultMode = 'Ordered'
     DefaultReason = 'Preserve existing engine and fixture dependencies.'
@@ -59,7 +59,7 @@ An observed failure with stop-on-first enabled stops new admissions and drains a
 
 ## Concurrency assessment
 
-Assessment of [run 42953228867, job 130302253543](https://github.com/FrenchExDev2/Quietly/actions/runs/42953228867/job/130302253543?pr=2), 11 November 2026: the difference between Running and Passed log timestamps was approximately 275 seconds for the commit-workspace case, 64 seconds for the security audit, 57 seconds for paired import measurements, 38 seconds for reusable scripts and 36 seconds for Recall. These are one job's elapsed intervals, including logging overhead; they are neither CPU billing nor a parallel speedup measurement.
+Assessment of [run 42953228867, job 130302253543](https://github.com/serard-lab/Quietly/actions/runs/42953228867/job/130302253543?pr=2), 11 November 2026: the difference between Running and Passed log timestamps was approximately 275 seconds for the commit-workspace case, 64 seconds for the security audit, 57 seconds for paired import measurements, 38 seconds for reusable scripts and 36 seconds for Recall. These are one job's elapsed intervals, including logging overhead; they are neither CPU billing nor a parallel speedup measurement.
 
 | Cases / family | Observed constraints | Scheduling assessment |
 | --- | --- | --- |
@@ -88,5 +88,5 @@ The nine optional Git compiler-mutation cases are explicitly IsolatedProcess and
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

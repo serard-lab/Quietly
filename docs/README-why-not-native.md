@@ -1,6 +1,6 @@
 # Why `quiet` stays a PowerShell module, not a native binary
 
-`quiet` is the alias exported for `Invoke-QuietCli`, a binary cmdlet hosted inside the `pwsh`
+`quiet` is the alias exported for `Invoke-Quietly`, a binary cmdlet hosted inside the `pwsh`
 process (see [Quietly.psm1](../src/Core/src/Quietly/Quietly.psm1)).
 This note records why a standalone native (AOT or ReadyToRun) `quiet.exe`, called as an external
 command instead, was rejected, and where the actual cold-start lever already lives.
@@ -71,5 +71,5 @@ cost.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

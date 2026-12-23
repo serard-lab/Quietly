@@ -47,7 +47,7 @@ internal static class ConfigurationSchemaCases
                 Require(rule.Type == "enum" && Equals(rule.Default, fallback) && rule.Values!.SequenceEqual(values), $"Enumeration changed: {key}");
             }
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            Require(Equals(ConfigurationSchema.Find("telemetry.database")!.Default, Path.Combine(home, ".quietcli2", "gains.sqlite")), "Database default changed");
+            Require(Equals(ConfigurationSchema.Find("telemetry.database")!.Default, Path.Combine(home, ".quietly", "gains.sqlite")), "Database default changed");
             Require(string.Join(",", ConfigurationSchema.Sections) == "tokenization,delivery,execution,telemetry,engine,streams,recall,gain", "Section list changed");
             Require(keys.All(key => ConfigurationSchema.Sections.Contains(key[..key.IndexOf('.')])), "A key lies outside the sections");
             foreach (var (key, min, max, integer) in Numeric)

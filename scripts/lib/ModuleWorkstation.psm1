@@ -8,8 +8,8 @@ function Get-ModuleWorkstationCacheRoot {
     <# .SYNOPSIS
     Returns the per-user module tool/cache directory without creating it.
     #>
-    if($IsWindows){return ([IO.Path]::Combine($env:LOCALAPPDATA,'QuietCli2/modules'))}
-    [IO.Path]::Combine($HOME,'.local/share/QuietCli2/modules')
+    if($IsWindows){return ([IO.Path]::Combine($env:LOCALAPPDATA,'Quietly/modules'))}
+    [IO.Path]::Combine($HOME,'.local/share/Quietly/modules')
 }
 
 function Get-ModuleWorkstationStatus {

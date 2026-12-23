@@ -17,11 +17,11 @@ internal static class PathIdentityCases
         });
         await run("private terminal directories are new, empty and named by their prefix", () =>
         {
-            string first = PrivateDirectory.Create("quietcli-case-"), second = PrivateDirectory.Create("quietcli-case-");
+            string first = PrivateDirectory.Create("quietly-case-"), second = PrivateDirectory.Create("quietly-case-");
             try
             {
                 foreach (string path in new[] { first, second })
-                    Require(Path.GetDirectoryName(path) == Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) && Path.GetFileName(path).StartsWith("quietcli-case-", StringComparison.Ordinal) && Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length == 0, "A private directory was not created empty under the temporary folder");
+                    Require(Path.GetDirectoryName(path) == Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) && Path.GetFileName(path).StartsWith("quietly-case-", StringComparison.Ordinal) && Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length == 0, "A private directory was not created empty under the temporary folder");
                 Require(first != second, "Two private directories shared a path");
             }
             finally { Directory.Delete(first); Directory.Delete(second); }
@@ -29,7 +29,7 @@ internal static class PathIdentityCases
         });
         await run("probe identity is exact, ordered by path keys and independent of entry order", () =>
         {
-            string file = Path.Combine(Path.GetTempPath(), "quietcli-probe-" + Guid.NewGuid().ToString("N") + ".exe");
+            string file = Path.Combine(Path.GetTempPath(), "quietly-probe-" + Guid.NewGuid().ToString("N") + ".exe");
             File.WriteAllBytes(file, [1, 2, 3]);
             try
             {

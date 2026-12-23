@@ -14,7 +14,7 @@ function Invoke-QuietVagrantTests {
     Runs the Vagrant --machine-readable parser/engine suite: deterministic line cases, the shared
     up/provision engine against the fixture process, and the seeded fuzz campaign.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace root.
+    Quietly workspace root.
     .PARAMETER OnProgress
     Receives name, state, passed and failed counters.
     #>
@@ -25,21 +25,21 @@ function Invoke-QuietVagrantTests {
     [void][IO.Directory]::CreateDirectory($root)
     $RootDirectory = $root
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $cases = [ordered]@{}
     $lineCases = Get-QuietVagrantLineCases -RootDirectory $root -WorkspaceRoot $WorkspaceRoot
     foreach ($entry in $lineCases.GetEnumerator()) { $cases[$entry.Key] = $entry.Value }
     $fuzzCases = Get-QuietVagrantFuzzCases -RootDirectory $root -WorkspaceRoot $WorkspaceRoot
     foreach ($entry in $fuzzCases.GetEnumerator()) { $cases[$entry.Key] = $entry.Value }
-    if ($env:QUIETCLI_VAGRANT_PARSER_MUTATION -eq '1') {
+    if ($env:QUIETLY_VAGRANT_PARSER_MUTATION -eq '1') {
         $cases['Vagrant parser PowerShell-source mutants are detected'] = {
             $mutationRoot = [IO.Path]::Combine($root,'mutation-run')
             [void][IO.Directory]::CreateDirectory($mutationRoot)
             $summary = Invoke-QuietVagrantParserMutation -WorkspaceRoot $WorkspaceRoot -RunDirectory $mutationRoot
             Write-WorkspaceJson ([IO.Path]::Combine($mutationRoot,'summary.json')) $summary
-            if($env:QUIETCLI_CAMPAIGN_REPORT_ROOT){
-                [void][IO.Directory]::CreateDirectory($env:QUIETCLI_CAMPAIGN_REPORT_ROOT)
-                [IO.File]::Copy([IO.Path]::Combine($mutationRoot,'summary.json'),[IO.Path]::Combine($env:QUIETCLI_CAMPAIGN_REPORT_ROOT,'vagrant-parser.json'))
+            if($env:QUIETLY_CAMPAIGN_REPORT_ROOT){
+                [void][IO.Directory]::CreateDirectory($env:QUIETLY_CAMPAIGN_REPORT_ROOT)
+                [IO.File]::Copy([IO.Path]::Combine($mutationRoot,'summary.json'),[IO.Path]::Combine($env:QUIETLY_CAMPAIGN_REPORT_ROOT,'vagrant-parser.json'))
             }
             if ($summary.Failed -gt 0) {
                 $offenders = ($summary.Cases | Where-Object { $_.Outcome -ne 'Killed' } | ForEach-Object { $_.Name + '=' + $_.Outcome }) -join ', '
@@ -48,7 +48,7 @@ function Invoke-QuietVagrantTests {
         }
     }
     $caseMetadata=@{
-        'Vagrant parser PowerShell-source mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState');EnabledWhen='QUIETCLI_VAGRANT_PARSER_MUTATION=1'}
+        'Vagrant parser PowerShell-source mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState');EnabledWhen='QUIETLY_VAGRANT_PARSER_MUTATION=1'}
         'ConvertFrom-QuietVagrantMachineReadableLine matches the independent oracle on interleaved web/db lines'=@{TestKind='Unit';Dependencies=@()}
         'a ui/info Running provisioner line is recognized as the ProvisionerStarted trigger shape'=@{TestKind='Unit';Dependencies=@()}
         'real provisioner prefixes preserve exact machine identity across generated names and malformed messages'=@{TestKind='Unit';Dependencies=@()}
@@ -69,23 +69,23 @@ function Invoke-QuietVagrantTests {
     $selected=[Collections.Generic.List[string]]::new()
     $activeMetadata=Get-QuietActiveCaseMetadata -Metadata $caseMetadata
     Assert-QuietTestCaseMetadata -CaseNames @($cases.Keys) -Metadata $activeMetadata
-    $pattern=$env:QUIETCLI_TEST_CASE;$stopOnFirst=$env:QUIETCLI_TEST_STOP_ON_FIRST_FAILURE -ceq '1'
+    $pattern=$env:QUIETLY_TEST_CASE;$stopOnFirst=$env:QUIETLY_TEST_STOP_ON_FIRST_FAILURE -ceq '1'
     foreach($name in $cases.Keys){
-        if($env:QUIETCLI_TEST_SKIP_TTY -ceq '1' -and $name -clike 'PTY *'){$ttyExcluded++;continue}
+        if($env:QUIETLY_TEST_SKIP_TTY -ceq '1' -and $name -clike 'PTY *'){$ttyExcluded++;continue}
         if($pattern -and $name -notlike $pattern){$skipped++;continue}
         $selected.Add($name)
     }
     $policy=Get-QuietTestExecutionPolicy -ManifestPath $inventory.ManifestPath -CaseNames $inventory.CaseNames
     $budget=1
-    if($env:QUIETCLI_TEST_MAX_CONCURRENCY -and (![int]::TryParse($env:QUIETCLI_TEST_MAX_CONCURRENCY,[ref]$budget) -or $budget -lt 1 -or $budget -gt 32)){throw 'TestMaxConcurrencyInvalid'}
+    if($env:QUIETLY_TEST_MAX_CONCURRENCY -and (![int]::TryParse($env:QUIETLY_TEST_MAX_CONCURRENCY,[ref]$budget) -or $budget -lt 1 -or $budget -gt 32)){throw 'TestMaxConcurrencyInvalid'}
     $plan=Get-QuietTestExecutionPlan -CaseNames $selected.ToArray() -Policy $policy -MaxConcurrency $budget
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'vagrant-execution-plan.json')) $plan
     $batches=[Collections.Generic.List[object]]::new()
     foreach($stage in $plan.Stages){
         if($stoppedAt){$skipped+=$stage.Cases.Count;continue}
-        if($stage.Mode -ceq 'IsolatedProcess' -and $env:QUIETCLI_TEST_CASE_WORKER -cne '1'){
+        if($stage.Mode -ceq 'IsolatedProcess' -and $env:QUIETLY_TEST_CASE_WORKER -cne '1'){
             $counts=@{Passed=$passed;Failed=$failed}
-            $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -SuiteName 'Vagrant' -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETCLI_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETCLI_TEST_EXPECT_RID -OnCase {
+            $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -SuiteName 'Vagrant' -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETLY_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETLY_TEST_EXPECT_RID -OnCase {
                 param($name,$caseState,$caseResult)
                 if($caseState -ceq 'Passed'){$counts.Passed++}elseif($caseState -ceq 'Failed'){$counts.Failed++}
                 if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed}

@@ -27,7 +27,7 @@ function Test-QuietGitMutationScheduling {
     foreach($name in @('global.json','Directory.Build.props','Directory.Packages.props')){Copy-Item ([IO.Path]::Combine($WorkspaceRoot,$name)) $fixture}
     Copy-Item ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/ReportPaths.psm1')) ([IO.Path]::Combine($fixture,'scripts/lib'))
     Copy-Item ([IO.Path]::Combine($WorkspaceRoot,$engine+'/*')) ([IO.Path]::Combine($fixture,$engine)) -Include *.cs,*.csproj
-    [IO.File]::WriteAllText([IO.Path]::Combine($fixture,$tests+'/QuietCli.Git.Parser.Tests.csproj'),'<Project />',[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText([IO.Path]::Combine($fixture,$tests+'/Quietly.Git.Parser.Tests.csproj'),'<Project />',[Text.UTF8Encoding]::new($false))
     $definitions=Get-Content ([IO.Path]::Combine($WorkspaceRoot,'src/Git/test/Quietly.Git.Tests/mutation/catalogues.json')) -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
     Write-WorkspaceJson ([IO.Path]::Combine($fixture,'expected.json')) @{Mutants=$definitions.Catalogues.Query.Mutants;ExpectedCases=$definitions.ExpectedCases;Prefix=$definitions.Catalogues.Query.CasePrefix}
     $mock=@'

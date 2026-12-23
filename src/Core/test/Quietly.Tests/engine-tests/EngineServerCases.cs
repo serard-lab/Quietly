@@ -57,12 +57,12 @@ internal static class EngineServerCases
                 await FrameCodec.WriteAsync(malformed, header, Array.Empty<byte>(), CancellationToken.None);
                 malformed.Position = 0;
                 Require(await Serve(Arguments("malformed.sqlite"), malformed, Stream.Null, diagnostics) == 3
-                    && diagnostics.ToString().Contains("QuietCli2 protocol stopped: InvalidDataException", StringComparison.Ordinal), "A malformed frame: " + diagnostics);
+                    && diagnostics.ToString().Contains("Quietly protocol stopped: InvalidDataException", StringComparison.Ordinal), "A malformed frame: " + diagnostics);
                 foreach (Exception failure in new Exception[] { new OperationCanceledException("SyntheticCancellation"), new TimeoutException("SyntheticTimeout"), new IOException("SyntheticWriteFailure") })
                 {
                     diagnostics.GetStringBuilder().Clear();
                     Require(await Serve(Arguments("unwritable.sqlite"), await Frames(new { Action = "shutdown" }), new FailingStream(failure), diagnostics) == 3
-                        && diagnostics.ToString().Contains("QuietCli2 protocol stopped: " + failure.GetType().Name, StringComparison.Ordinal), "An unwritable reply: " + diagnostics);
+                        && diagnostics.ToString().Contains("Quietly protocol stopped: " + failure.GetType().Name, StringComparison.Ordinal), "An unwritable reply: " + diagnostics);
                 }
             });
 
@@ -77,7 +77,7 @@ internal static class EngineServerCases
                 var diagnostics = new StringWriter();
                 var output = new MemoryStream();
                 int code = await Serve(Arguments("cancelled.sqlite"), await Frames(start, new { Action = "hello" }), output, diagnostics);
-                Require(code == 3 && (await Replies(output)).Count == 0 && diagnostics.ToString().Contains("QuietCli2 protocol stopped: OperationCanceledException", StringComparison.Ordinal),
+                Require(code == 3 && (await Replies(output)).Count == 0 && diagnostics.ToString().Contains("Quietly protocol stopped: OperationCanceledException", StringComparison.Ordinal),
                     "A cancelled request: " + code + " " + diagnostics);
             });
         }

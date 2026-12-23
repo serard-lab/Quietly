@@ -45,7 +45,7 @@ Describe 'New-CoreEvidenceBundle.ps1' {
     It 'copies the bounded report types byte for byte, with literal names and owned hidden evidence' {
         $bytes=[byte[]]::new(4096);[Random]::new(73597).NextBytes($bytes)
         $reports=& $newReports $bytes
-        $literal=@('[Content_Types].xml','nested [é]/[Content_Types].xml','.quietcli-evidence/owned/manifest.json','logs/run.log','notes.txt','table.csv')
+        $literal=@('[Content_Types].xml','nested [é]/[Content_Types].xml','.quietly-evidence/owned/manifest.json','logs/run.log','notes.txt','table.csv')
         foreach($name in $literal){$path=[IO.Path]::Combine($reports,$name);$null=[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path));[IO.File]::WriteAllBytes($path,$bytes)}
         $output=& $outputOf $reports
         $result=& $bundle $reports $output @('-RequireProfiling') @{GITHUB_REPOSITORY='fixture/repo';GITHUB_RUN_ID='42';GITHUB_RUN_ATTEMPT='2'}

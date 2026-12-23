@@ -8,8 +8,8 @@
     <IsPackable>false</IsPackable><IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/Quietly/engine/QuietCli.Engine.csproj" />
-    <ProjectReference Include="../engine-tests/QuietCli.Engine.Tests.csproj" />
+    <ProjectReference Include="../../../src/Quietly/engine/Quietly.Engine.csproj" />
+    <ProjectReference Include="../engine-tests/Quietly.Engine.Tests.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Management.Automation" />

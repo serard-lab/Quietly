@@ -65,7 +65,7 @@ Writes explicitly requested blob output as an owned business artifact, not an en
     Requested object expression.
     #>
     param($Runtime,[string[]]$Arguments,[string]$Object)
-    $owner=[guid]::NewGuid().ToString('N');$directory=[IO.Path]::Combine([IO.Path]::GetTempPath(),'quietcli2-git-artifact-'+$owner)
+    $owner=[guid]::NewGuid().ToString('N');$directory=[IO.Path]::Combine([IO.Path]::GetTempPath(),'quietly-git-artifact-'+$owner)
     if($IsWindows){[void][IO.Directory]::CreateDirectory($directory)}
     else{[void][IO.Directory]::CreateDirectory($directory,([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute))}
     $path=[IO.Path]::Combine($directory,'content.bin')

@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:releaseFlowModule=Import-QuietTestLibrary -Name 'ReleaseFlow'
-    $script:check='QuietCli required CI'
+    $script:check='Quietly required CI'
     $script:tag='Quietly/v1.2.3'
     $script:sha={param([string]$Digit) $Digit*40}
     $script:result={param([string]$Value,[string[]]$Lines=@()) [pscustomobject]@{Value=$Value;HasOutput=[bool]($Value -or $Lines.Count);Lines=$Lines}}
@@ -14,7 +14,7 @@ Describe 'Get-QuietReleaseCheckState' {
     It 'is pending while the required check is absent' {
         Get-QuietReleaseCheckState -Rollup @() -RequiredCheck $script:check|Should -BeExactly 'Pending'
         Get-QuietReleaseCheckState -Rollup $null -RequiredCheck $script:check|Should -BeExactly 'Pending'
-        Get-QuietReleaseCheckState -Rollup @((& $script:run 'Other'),(& $script:run 'quietcli required ci')) -RequiredCheck $script:check|Should -BeExactly 'Pending'
+        Get-QuietReleaseCheckState -Rollup @((& $script:run 'Other'),(& $script:run 'quietly required ci')) -RequiredCheck $script:check|Should -BeExactly 'Pending'
     }
 
     It 'reduces <Label> to <Expected>' -ForEach @(
@@ -30,7 +30,7 @@ Describe 'Get-QuietReleaseCheckState' {
         @{Label='an expected status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='EXPECTED'})};Expected='Pending'}
         @{Label='a pending status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='PENDING'})};Expected='Pending'}
         @{Label='an errored status';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='ERROR'})};Expected='Failure'}
-        @{Label='a status under the name in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context='quietcli required ci';state='SUCCESS'})};Expected='Pending'}
+        @{Label='a status under the name in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context='quietly required ci';state='SUCCESS'})};Expected='Pending'}
         @{Label='a status whose type is spelled in another case';Rollup={@([pscustomobject]@{__typename='statuscontext';context=$script:check;state='SUCCESS'})};Expected='Pending'}
         @{Label='a status pending in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='pending'})};Expected='Failure'}
         @{Label='a status successful in another case';Rollup={@([pscustomobject]@{__typename='StatusContext';context=$script:check;state='success'})};Expected='Failure'}
@@ -56,7 +56,7 @@ Describe 'Get-QuietReleasePullRequestDecision' {
         @{Label='a merge with an abbreviated commit';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid='abc'}};Merge=$false;Expected='Wait/MergeCommitPending'}
         @{Label='a merged PR';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid=('c'*40)}};Merge=$false;Expected='Tag/Merged'}
         @{Label='a SHA-256 merge commit';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid=('c'*64)}};Merge=$false;Expected='Tag/Merged'}
-        @{Label='a failed check';Arguments=@{Rollup=@([pscustomobject]@{__typename='CheckRun';name='QuietCli required CI';status='COMPLETED';conclusion='FAILURE'})};Merge=$true;Expected='Fail/ReleasePullRequestChecksFailed'}
+        @{Label='a failed check';Arguments=@{Rollup=@([pscustomobject]@{__typename='CheckRun';name='Quietly required CI';status='COMPLETED';conclusion='FAILURE'})};Merge=$true;Expected='Fail/ReleasePullRequestChecksFailed'}
         @{Label='a green check with merge authorization';Arguments=@{};Merge=$true;Expected='Merge/RequiredCheckSucceeded'}
         @{Label='a green check without merge authorization';Arguments=@{};Merge=$false;Expected='Wait/AwaitingManualMerge'}
         @{Label='a pending check';Arguments=@{Rollup=@()};Merge=$true;Expected='Wait/RequiredCheckPending'}
@@ -69,7 +69,7 @@ Describe 'Get-QuietReleasePullRequestDecision' {
         @{Label='a merged PR';Arguments=@{State='MERGED';Merge=[pscustomobject]@{oid=('c'*40)}};Check='Merged'}
         @{Label='a merge without commit yet';Arguments=@{State='MERGED'};Check='Merged'}
         @{Label='a green check';Arguments=@{};Check='Success'}
-        @{Label='a failed check';Arguments=@{Rollup=@([pscustomobject]@{__typename='CheckRun';name='QuietCli required CI';status='COMPLETED';conclusion='FAILURE'})};Check='Failure'}
+        @{Label='a failed check';Arguments=@{Rollup=@([pscustomobject]@{__typename='CheckRun';name='Quietly required CI';status='COMPLETED';conclusion='FAILURE'})};Check='Failure'}
         @{Label='a pending check';Arguments=@{Rollup=@()};Check='Pending'}
     ) {
         $decision=Get-QuietReleasePullRequestDecision -View (& $view @Arguments) -CommitRevision $commit -RequiredCheck $script:check -Merge

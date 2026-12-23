@@ -1,10 +1,10 @@
 # ci.yml
 
-<!-- workflow-source-sha256: 0B3741D2820A7D50E87DAFBB74D4AB47E172B363D36F30D511BE3A00640C4152 -->
+<!-- workflow-source-sha256: A86E4A2EBB0BDABF9C9922C54BFC1B7311F11C294D2A15C9A63BC1E0EC7E71A8 -->
 
 ## Purpose
 
-Shared product qualification engine. The same workflow accepts the generated companion profiles and explicit affected CSharp project paths from the PR matrix. Full mode retains locked native Windows/Linux qualification, explicit optional Preview, Core performance evidence, source-bound distributions and the exact-revision gate. Smoke/build modes route to workspace-component-ci.yml. Profile validation runs before expensive work. Build caches are namespaced by target/scope and verified before reuse. Artifacts are suite-scoped to avoid matrix collisions; All retains the legacy serard-lab-quietcli-qualification-gate artifact name consumed by publication.
+Shared product qualification engine. The same workflow accepts the generated companion profiles and explicit affected CSharp project paths from the PR matrix. Full mode retains locked native Windows/Linux qualification, explicit optional Preview, Core performance evidence, source-bound distributions and the exact-revision gate. Smoke/build modes route to workspace-component-ci.yml. Profile validation runs before expensive work. Build caches are namespaced by target/scope and verified before reuse. Artifacts are suite-scoped to avoid matrix collisions; All retains the legacy serard-lab-quietly-qualification-gate artifact name consumed by publication.
 
 ## Triggers
 
@@ -12,7 +12,7 @@ Reusable workflow_call and explicit workflow_dispatch.
 
 ## Scripts and effects
 
-When invoked by a PR with `build_artifact`, the Windows and Linux rows download the producer's immutable artifact and restore the selected NuGet closure. The rows verify the required ReadyToRun RID using `-RequireVerifiedBuild` and execute the existing host matrix with `-SkipBuild`. Standalone invocations retain target-specific build-cache reuse. NuGet packages are cached per runner OS and architecture under `serard-lab-quietcli-nuget-…`: the Windows job through the `cache-nuget` action, the Linux result job through an explicit restore and save of the same key.
+When invoked by a PR with `build_artifact`, the Windows and Linux rows download the producer's immutable artifact and restore the selected NuGet closure. The rows verify the required ReadyToRun RID using `-RequireVerifiedBuild` and execute the existing host matrix with `-SkipBuild`. Standalone invocations retain target-specific build-cache reuse. NuGet packages are cached per runner OS and architecture under `serard-lab-quietly-nuget-…`: the Windows job through the `cache-nuget` action, the Linux result job through an explicit restore and save of the same key.
 
 The `validate` job stops after 10 minutes. A caller whose own plan job already ran the same validation passes `prevalidated: true`, and the job is skipped:
 - `companions-ci.yml` does, for every product row: its planner runs `Invoke-ComponentCheck.ps1 -ValidateOnly` with the arguments of the row before it writes any output ([New-CiImpactPlan](../../scripts/New-CiImpactPlan.md#validated-calls));
@@ -43,7 +43,7 @@ Git-free copy and verifies them there with `Build-Workspace.ps1 -Suite Core -Req
 the copy's own Core closure and restores its packages, so a Core input or reference that needs Git fails the job
 instead of being compiled. `independence.json` then records `ReusedBuild: true`.
 
-Its artifact, `serard-lab-quietcli-core-independence-<suite>`, keeps the top-level JSON reports, receipts and
+Its artifact, `serard-lab-quietly-core-independence-<suite>`, keeps the top-level JSON reports, receipts and
 diagnostic logs and the isolated case-worker reports for fourteen days. It excludes nested fixture workspaces,
 binaries and generated packages, and missing report evidence fails the upload. The gate passes its result as
 `-IndependenceResult`: success is required when the suite declares Core evidence, skipped otherwise.
@@ -52,17 +52,17 @@ binaries and generated packages, and missing report evidence fails the upload. T
 
 With `reuse_results` (default `false`; `companions-ci.yml` sets it on pull requests only), each Windows and Linux row
 first runs the `result-cache-use` action, before the NuGet cache. It restores the newest result entry of its exact
-context (`serard-lab-quietcli-results-v1-product-<digest>-`, the digest naming the job, suite, build projects,
+context (`serard-lab-quietly-results-v1-product-<digest>-`, the digest naming the job, suite, build projects,
 performance flag, matrix row and runner image) and reuses its green result when the change since that result selects
 nothing of the suite ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)). A reused row skips the NuGet
 cache, the build, the image load, the suites and the evidence assembly. It uploads the cached evidence as
-`serard-lab-quietcli-reused-evidence-…` and its reuse receipt as `serard-lab-quietcli-result-reuse-<suite>-…`. A row
+`serard-lab-quietly-reused-evidence-…` and its reuse receipt as `serard-lab-quietly-result-reuse-<suite>-…`. A row
 that collects Core performance never reuses: `performance-results` requires evidence of this revision. A row that ran
 and succeeded records its result with `result-cache-save`, under a key of its run attempt.
 
 With `reuse_results`, `core-independence` also runs `result-cache-use` before the NuGet cache, under the context
 `{"job":"core-independence"}`. Its green result is reused unless the change selects Core or the full tooling; its
-receipt is `serard-lab-quietcli-result-reuse-<suite>-core-independence-…`, and it records a fresh success with
+receipt is `serard-lab-quietly-result-reuse-<suite>-core-independence-…`, and it records a fresh success with
 `result-cache-save`.
 
 The gate downloads the reuse receipts of its suite when `reuse_results` is set and passes them as `-ReuseDirectory`.
@@ -140,5 +140,5 @@ See [companion layout and selective CI](../../README-companion-layout-and-ci.md)
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

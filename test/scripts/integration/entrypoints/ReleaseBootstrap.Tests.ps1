@@ -13,7 +13,7 @@ BeforeAll {
     $null=New-QuietTestFile ([IO.Path]::Combine($script:repository,'README.md')) "Release bootstrap fixture.`n"
     foreach($arguments in @(
         @('init','--quiet','--initial-branch=main'),
-        @('config','user.name','QuietCli fixture'),
+        @('config','user.name','Quietly fixture'),
         @('config','user.email','fixture@example.invalid'),
         @('config','commit.gpgsign','false'),
         @('add','-A'),

@@ -305,7 +305,7 @@ function Assert-QuietGalleryBuildOutputs {
     param([IO.Compression.ZipArchive]$Archive,$Target,[string]$Workspace)
     $sourceProject=[IO.Path]::GetRelativePath($Workspace,(Resolve-QuietWorkspacePath $Workspace $Target.Project)).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
     # A manifest may declare no BuildProjects: the indexers read it as $null, over which foreach does not iterate.
-    foreach($buildProject in $Target.Manifest['PrivateData']?['QuietCli']?['BuildProjects']){
+    foreach($buildProject in $Target.Manifest['PrivateData']?['Quietly']?['BuildProjects']){
         foreach($output in $buildProject.Outputs.Values){
             $prefix=[string]$output+'/'
             $receipt=Read-QuietGalleryEntryText $Archive.GetEntry($prefix+'build-manifest.json') 1MB 'GalleryBusinessBuildManifestMissing'|ConvertFrom-Json
@@ -325,7 +325,7 @@ function Assert-QuietGalleryReadyToRunImage {
     .SYNOPSIS
     Requires a bounded managed image whose CLR header points to a ReadyToRun native header with its RTR signature.
     .PARAMETER Entry
-    Packaged QuietCli.Engine.dll of one runtime slot.
+    Packaged Quietly.Engine.dll of one runtime slot.
     #>
     param([IO.Compression.ZipArchiveEntry]$Entry)
     $bytes=Read-QuietGalleryEntryBytes $Entry 32MB 'GalleryReadyToRunImageMissing'
@@ -351,7 +351,7 @@ function Assert-QuietGalleryReadyToRun {
     $prefix='lib/engine/'+$Rid+'/'
     $build=Read-QuietGalleryEntryText $Archive.GetEntry($prefix+'build-manifest.json') 1MB 'GalleryReadyToRunManifestMissing'|ConvertFrom-Json
     if(!$build.ReadyToRun -or $build.RuntimeIdentifier -cne $Rid -or $build.Configuration -cne 'Release'){throw 'GalleryReadyToRunTargetMismatch'}
-    Assert-QuietGalleryReadyToRunImage $Archive.GetEntry($prefix+'QuietCli.Engine.dll')
+    Assert-QuietGalleryReadyToRunImage $Archive.GetEntry($prefix+'Quietly.Engine.dll')
 }
 
 function Assert-QuietGalleryCorePayload {
@@ -368,18 +368,18 @@ function Assert-QuietGalleryCorePayload {
     Also requires ReadyToRun receipts and images for every target.
     #>
     param([IO.Compression.ZipArchive]$Archive,[Collections.Generic.HashSet[string]]$Names,[object[]]$Targets,[switch]$ReadyToRun)
-    foreach($file in @('QuietCli.Engine.dll','QuietCli.Engine.runtimeconfig.json','protocol.json','build-manifest.json')){
+    foreach($file in @('Quietly.Engine.dll','Quietly.Engine.runtimeconfig.json','protocol.json','build-manifest.json')){
         if(!$Names.Contains('lib/engine/'+$file)){throw ('GalleryIntegratedEngineMissing: lib/engine/'+$file)}
     }
     # A stale local build of the removed net10.0 engine would otherwise ship beside the supported one.
     foreach($name in $Names){if($name.StartsWith('lib/inprocess/',[StringComparison]::Ordinal)){throw ('GalleryRemovedEngineSlotPresent: '+$name)}}
     foreach($target in $Targets){
-        foreach($file in @('QuietCli.Engine.dll',$target.Apphost,'build-manifest.json')){
+        foreach($file in @('Quietly.Engine.dll',$target.Apphost,'build-manifest.json')){
             if(!$Names.Contains('lib/engine/'+$target.Rid+'/'+$file)){throw ('GalleryRuntimeMissing: '+$target.Rid+'/'+$file)}
         }
         $sqlite=if($target.Rid -like 'win-*'){'e_sqlite3.dll'}else{'libe_sqlite3.so'}
         if(!$Names.Contains('resources/runtime/runtimes/'+$target.Rid+'/native/'+$sqlite)){throw 'GallerySqliteMissing'}
-        if($target.Pty -and !$Names.Contains('resources/transport/'+$target.Rid+'/quietcli-pty')){throw 'GalleryPtyMissing'}
+        if($target.Pty -and !$Names.Contains('resources/transport/'+$target.Rid+'/quietly-pty')){throw 'GalleryPtyMissing'}
         if($ReadyToRun){Assert-QuietGalleryReadyToRun $Archive $target.Rid}
     }
 }

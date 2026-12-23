@@ -7,7 +7,7 @@ Builds locally without registry publication. Network access is required by the b
 build caches are retained; runtime probes remove only their own containers. A remaining module RID
 selection finding is recorded separately from image-bootstrap success.
 .PARAMETER WorkspaceRoot
-Selected QuietCli monorepo.
+Selected Quietly monorepo.
 .PARAMETER RuntimeIdentifier
 Alpine architecture to build on the matching native Podman backend.
 .PARAMETER RunDirectory
@@ -37,7 +37,7 @@ if(!$Worker){
 }
 $state=@{Project='Quietly';Task='Alpine image build and runtime smoke';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=$RuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;ProcessId=$PID;Passed=0;Failed=0;Case='Native backend preflight';Error=$null;Cleanup='NotCreated'}
 $status=[IO.Path]::Combine($RunDirectory,'status.json');Write-WorkspaceJson $status $state
-$receipt=$null;$diagnosis=$null;$sdk=$null;$backend=$null;$sdkName='quietcli-sdk-'+[guid]::NewGuid().ToString('N').Substring(0,12);$sdkAttempted=$false
+$receipt=$null;$diagnosis=$null;$sdk=$null;$backend=$null;$sdkName='quietly-sdk-'+[guid]::NewGuid().ToString('N').Substring(0,12);$sdkAttempted=$false
 $checks=[Collections.Generic.List[object]]::new()
 function Invoke-AlpineSmokeNative {
     <# .SYNOPSIS
@@ -95,7 +95,7 @@ try{
     Assert-AlpineSmoke 'Runtime diagnostic container removal was confirmed' ($report.State.Cleanup -ceq 'RemovedOwnedContainer')
     $state.Case='Check the pinned SDK with the same image defaults';$state.ContainerId=$sdkName;Write-WorkspaceJson $status $state
     $sdkAttempted=$true
-    $sdk=Invoke-AlpineSmokeNative @('run','--rm','--network=none','--name',$sdkName,'--label',('org.frenchexdev.quietcli2.owner='+$sdkName),'--entrypoint','dotnet',$receipt.Image,'--version')
+    $sdk=Invoke-AlpineSmokeNative @('run','--rm','--network=none','--name',$sdkName,'--label',('org.frenchexdev.quietly.owner='+$sdkName),'--entrypoint','dotnet',$receipt.Image,'--version')
     $expectedSdk=(Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'global.json')) -Raw -Encoding utf8|ConvertFrom-Json).sdk.version
     Assert-AlpineSmoke 'The .NET CLI still starts the pinned SDK under the same defaults' ($sdk.Outcome -eq 'Success' -and ($sdk.Stdout -join '').Trim() -ceq $expectedSdk)
     $state.Case='Verify offline Gallery compression and hidden-file inspection';Write-WorkspaceJson $status $state
@@ -103,7 +103,7 @@ try{
 $ErrorActionPreference='Stop'
 $root='/tmp/QuietSmoke'
 $null=New-Item -ItemType Directory -Path $root
-New-ModuleManifest -Path "$root/QuietSmoke.psd1" -ModuleVersion '1.0.0' -Author 'QuietCli tests' -Description 'Offline packaging fixture'
+New-ModuleManifest -Path "$root/QuietSmoke.psd1" -ModuleVersion '1.0.0' -Author 'Quietly tests' -Description 'Offline packaging fixture'
 [IO.File]::WriteAllText("$root/.gitattributes", "*.bin binary`n", [Text.UTF8Encoding]::new($false))
 if((Get-Item -LiteralPath "$root/.gitattributes" -Force).Length -le 0){throw 'HiddenFileUnreadable'}
 Compress-PSResource -Path $root -DestinationPath /tmp -ErrorAction Stop

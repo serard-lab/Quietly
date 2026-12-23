@@ -11,17 +11,17 @@ Describe 'Assert-GitHubCiImagePreparationContext' {
     It 'accepts the documented Event parameter for upstream develop dispatches' {
         {
             Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event 'workflow_dispatch' `
-                -Ref 'refs/heads/develop' -Repository 'FrenchExDev2/Quietly'
+                -Ref 'refs/heads/develop' -Repository 'serard-lab/Quietly'
         } | Should -Not -Throw
     }
 
     It 'rejects image-only preparation for <Label>' -ForEach @(
-        @{ Label = 'another event'; Trigger = 'push'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/Quietly' }
-        @{ Label = 'another branch'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/feature/example'; Repository = 'FrenchExDev2/Quietly' }
-        @{ Label = 'another repository'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/Quietly' }
-        @{ Label = 'an event in another case'; Trigger = 'Workflow_Dispatch'; Ref = 'refs/heads/develop'; Repository = 'FrenchExDev2/Quietly' }
-        @{ Label = 'a branch in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/Develop'; Repository = 'FrenchExDev2/Quietly' }
-        @{ Label = 'a repository in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'frenchexdev2/quietly' }
+        @{ Label = 'another event'; Trigger = 'push'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/Quietly' }
+        @{ Label = 'another branch'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/feature/example'; Repository = 'serard-lab/Quietly' }
+        @{ Label = 'another repository'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'example/Quietly' }
+        @{ Label = 'an event in another case'; Trigger = 'Workflow_Dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/Quietly' }
+        @{ Label = 'a branch in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/Develop'; Repository = 'serard-lab/Quietly' }
+        @{ Label = 'a repository in another case'; Trigger = 'workflow_dispatch'; Ref = 'refs/heads/develop'; Repository = 'serard-lab/quietly' }
     ) {
         { Assert-GitHubCiImagePreparationContext -ImagesOnly $true -Event $Trigger -Ref $Ref -Repository $Repository } |
             Should -Throw -ExpectedMessage 'CiImagesOnlyRequiresUpstreamDevelopDispatch'
@@ -41,7 +41,7 @@ Describe 'Get-GitHubCiExecutionMatrix' {
                     Rid=$rid
                     Platform=$(if($rid.Contains('-musl-')){'alpine'}else{'debian'})
                     Runner=$(if($rid.EndsWith('arm64')){'ubuntu-24.04-arm'}else{'ubuntu-26.04'})
-                    Reference=$(if($WithReferences){'ghcr.io/frenchexdev2/quietcli2-ci-'+$rid+'@sha256:'+('a'*64)})
+                    Reference=$(if($WithReferences){'ghcr.io/serard-lab/quietly-ci-'+$rid+'@sha256:'+('a'*64)})
                 }
             }
         }
@@ -52,7 +52,7 @@ Describe 'Get-GitHubCiExecutionMatrix' {
         @($matrix.Container.include|ForEach-Object {$_.rid})|Should -Be @('linux-x64','linux-arm64','linux-musl-x64')
         @($matrix.Container.include|ForEach-Object {$_.dotnet_root})|Should -Be @('/usr/share/dotnet','/usr/share/dotnet','/usr/share/dotnet')
         $matrix.Container.include[1].runner|Should -BeExactly 'ubuntu-24.04-arm'
-        $matrix.Container.include[0].image|Should -BeExactly ('ghcr.io/frenchexdev2/quietcli2-ci-linux-x64@sha256:'+('a'*64))
+        $matrix.Container.include[0].image|Should -BeExactly ('ghcr.io/serard-lab/quietly-ci-linux-x64@sha256:'+('a'*64))
         $matrix.Fallback.include|Should -HaveCount 1
         $matrix.Fallback.include[0].rid|Should -BeExactly 'linux-musl-arm64'
         $matrix.Fallback.include[0].reason|Should -BeExactly 'GitHub JavaScript actions do not support Alpine ARM64'
@@ -76,10 +76,10 @@ Describe 'Get-GitHubCiExecutionMatrix' {
         @{Label='an emulated runner';Change={param($i) $i[3].Runner='ubuntu-26.04';$i};Error='GitHubCiNativeRunnerMismatch'}
         @{Label='a platform in another case';Change={param($i) $i[1].Platform='Debian';$i};Error='GitHubCiNativeRunnerMismatch'}
         @{Label='a runner in another case';Change={param($i) $i[1].Runner='Ubuntu-26.04';$i};Error='GitHubCiNativeRunnerMismatch'}
-        @{Label='a mutable image tag';Change={param($i) $i[1].Reference='ghcr.io/frenchexdev2/quietcli2-ci-linux-x64:latest';$i};Error='GitHubCiMutableImageRejected'}
-        @{Label='a foreign registry';Change={param($i) $i[1].Reference='docker.io/frenchexdev2/quietcli2-ci-x@sha256:'+('a'*64);$i};Error='GitHubCiMutableImageRejected'}
-        @{Label='an uppercase digest';Change={param($i) $i[1].Reference='ghcr.io/frenchexdev2/quietcli2-ci-x@sha256:'+('A'*64);$i};Error='GitHubCiMutableImageRejected'}
-        @{Label='a reference with a line break';Change={param($i) $i[1].Reference="ghcr.io/frenchexdev2/quietcli2-ci-x@sha256:$('a'*64)`nx";$i};Error='GitHubCiMutableImageRejected'}
+        @{Label='a mutable image tag';Change={param($i) $i[1].Reference='ghcr.io/serard-lab/quietly-ci-linux-x64:latest';$i};Error='GitHubCiMutableImageRejected'}
+        @{Label='a foreign registry';Change={param($i) $i[1].Reference='docker.io/serard-lab/quietly-ci-x@sha256:'+('a'*64);$i};Error='GitHubCiMutableImageRejected'}
+        @{Label='an uppercase digest';Change={param($i) $i[1].Reference='ghcr.io/serard-lab/quietly-ci-x@sha256:'+('A'*64);$i};Error='GitHubCiMutableImageRejected'}
+        @{Label='a reference with a line break';Change={param($i) $i[1].Reference="ghcr.io/serard-lab/quietly-ci-x@sha256:$('a'*64)`nx";$i};Error='GitHubCiMutableImageRejected'}
     ) {
         $images=& $Change @(& $newImages)
         {Get-GitHubCiExecutionMatrix -Images $images}|Should -Throw -ExpectedMessage $Error

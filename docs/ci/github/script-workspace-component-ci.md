@@ -1,6 +1,6 @@
 # workspace-component-ci.yml
 
-<!-- workflow-source-sha256: A835D4042CF4C0690803D606155DAB6B3F0B4A5F5F1009C4B116B2E06E0169D8 -->
+<!-- workflow-source-sha256: A09971621DFD1297F473E0C8E8F8E0510F76E052B926DFC00B9348C10E62653C -->
 
 ## Purpose
 
@@ -64,5 +64,5 @@ See [companion layout and selective CI](../../README-companion-layout-and-ci.md)
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

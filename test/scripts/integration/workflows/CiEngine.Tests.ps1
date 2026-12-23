@@ -126,17 +126,17 @@ Describe 'Performance evidence of ci.yml' {
 
     It 'reports the performance of the <Job> job only when a Core run collects it' -ForEach @(@{Job='windows'},@{Job='linux-result'}) {
         $jobSteps=@($engine['jobs'][$Job]['steps'])
-        (@($jobSteps|ForEach-Object {[string]$_['run']}) -join "`n")|Should -Not -BeLike "*if(`$env:QUIETCLI_SUITE -ne 'Git')*"
+        (@($jobSteps|ForEach-Object {[string]$_['run']}) -join "`n")|Should -Not -BeLike "*if(`$env:QUIETLY_SUITE -ne 'Git')*"
         $report=@($jobSteps|Where-Object {[string]$_['run'] -match 'New-CorePerformanceReport\.ps1'})
         $report.Count|Should -Be 1
-        [string]$report[0]['env']['QUIETCLI_COLLECT_PERFORMANCE']|Should -BeExactly '${{ inputs.collect_performance }}'
-        [string]$report[0]['run']|Should -BeLike "*if(`$env:QUIETCLI_COLLECT_PERFORMANCE -ceq 'true' -and `$env:QUIETCLI_SUITE_HAS_CORE -ceq 'true'){*New-CorePerformanceReport.ps1*"
+        [string]$report[0]['env']['QUIETLY_COLLECT_PERFORMANCE']|Should -BeExactly '${{ inputs.collect_performance }}'
+        [string]$report[0]['run']|Should -BeLike "*if(`$env:QUIETLY_COLLECT_PERFORMANCE -ceq 'true' -and `$env:QUIETLY_SUITE_HAS_CORE -ceq 'true'){*New-CorePerformanceReport.ps1*"
     }
 }
 
 Describe 'Core evidence uploads of ci.yml' {
     It 'uploads the evidence of <Job> once, hidden owned files included, and fails without it' -ForEach @(@{Job='windows'},@{Job='linux-result'}) {
-        $uploads=@($engine['jobs'][$Job]['steps']|Where-Object {[string]$_['uses'] -like 'actions/upload-artifact@*' -and [string]$_['with']['name'] -like 'serard-lab-quietcli-core-evidence-*'})
+        $uploads=@($engine['jobs'][$Job]['steps']|Where-Object {[string]$_['uses'] -like 'actions/upload-artifact@*' -and [string]$_['with']['name'] -like 'serard-lab-quietly-core-evidence-*'})
         $uploads.Count|Should -Be 1
         [string]$uploads[0]['with']['include-hidden-files']|Should -BeExactly 'true'
         [string]$uploads[0]['with']['path']|Should -BeExactly 'artifacts/evidence'
@@ -148,20 +148,20 @@ Describe 'Core evidence uploads of ci.yml' {
 Describe 'Result reuse of the product rows of ci.yml' {
     It 'reuses a <Job> row only when the caller asks and the row feeds no performance report' -ForEach @(@{Job='windows'},@{Job='linux-result'}) {
         $job=$engine['jobs'][$Job]
-        [string]$job['env']['QUIETCLI_RESULT_REUSE']|Should -BeExactly "`${{ inputs.reuse_results && !(inputs.collect_performance && needs.linux-matrix.outputs.has_core == 'true') }}"
+        [string]$job['env']['QUIETLY_RESULT_REUSE']|Should -BeExactly "`${{ inputs.reuse_results && !(inputs.collect_performance && needs.linux-matrix.outputs.has_core == 'true') }}"
         $steps=@($job['steps'])
         $use=@($steps|Where-Object {[string]$_['uses'] -ceq './.github/actions/result-cache-use'})
         $use.Count|Should -Be 1
         [string]$use[0]['id']|Should -BeExactly 'reuse'
-        [string]$use[0]['if']|Should -BeExactly "env.QUIETCLI_RESULT_REUSE == 'true'"
+        [string]$use[0]['if']|Should -BeExactly "env.QUIETLY_RESULT_REUSE == 'true'"
         [string]$use[0]['with']['kind']|Should -BeExactly 'product'
         [string]$use[0]['with']['matrix']|Should -BeExactly '${{ toJson(matrix) }}'
         [string]$use[0]['with']['evidence-directory']|Should -BeExactly 'artifacts/reused-evidence'
-        [string]$use[0]['with']['receipt-artifact']|Should -BeLike 'serard-lab-quietcli-result-reuse-${{ inputs.suite || ''All'' }}-*-${{ github.sha }}-attempt${{ github.run_attempt }}'
-        [string]$use[0]['with']['evidence-artifact']|Should -BeLike 'serard-lab-quietcli-reused-evidence-*'
+        [string]$use[0]['with']['receipt-artifact']|Should -BeLike 'serard-lab-quietly-result-reuse-${{ inputs.suite || ''All'' }}-*-${{ github.sha }}-attempt${{ github.run_attempt }}'
+        [string]$use[0]['with']['evidence-artifact']|Should -BeLike 'serard-lab-quietly-reused-evidence-*'
         $save=@($steps|Where-Object {[string]$_['uses'] -ceq './.github/actions/result-cache-save'})
         $save.Count|Should -Be 1
-        [string]$save[0]['if']|Should -BeExactly "success() && env.QUIETCLI_RESULT_REUSE == 'true' && steps.reuse.outputs.reused != 'true'"
+        [string]$save[0]['if']|Should -BeExactly "success() && env.QUIETLY_RESULT_REUSE == 'true' && steps.reuse.outputs.reused != 'true'"
         [string]$save[0]['with']['evidence-directory']|Should -BeExactly 'artifacts/evidence'
         foreach($field in 'kind','job','subject','context','matrix'){[string]$save[0]['with'][$field]|Should -BeExactly ([string]$use[0]['with'][$field]) -Because $field}
         $at=[Array]::IndexOf($steps,$use[0])
@@ -180,7 +180,7 @@ Describe 'Result reuse of the product rows of ci.yml' {
         $download=@($steps|Where-Object {[string]$_['uses'] -like 'actions/download-artifact@*'})
         $download.Count|Should -Be 1
         [string]$download[0]['if']|Should -BeExactly 'inputs.reuse_results'
-        [string]$download[0]['with']['pattern']|Should -BeExactly 'serard-lab-quietcli-result-reuse-${{ inputs.suite || ''All'' }}-*'
+        [string]$download[0]['with']['pattern']|Should -BeExactly 'serard-lab-quietly-result-reuse-${{ inputs.suite || ''All'' }}-*'
         [string]$download[0]['with']['path']|Should -BeExactly 'artifacts/result-reuse'
         [string]$download[0]['with']['merge-multiple']|Should -BeExactly 'true'
         [string]@($steps|Where-Object {$_['id'] -ceq 'gate'})[0]['run']|Should -Match ([regex]::Escape('-ReuseDirectory ./artifacts/result-reuse'))

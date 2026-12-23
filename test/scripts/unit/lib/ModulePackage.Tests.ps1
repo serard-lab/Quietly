@@ -29,7 +29,7 @@ Describe 'Get-QuietModulePackageIdentity' {
     }
 
     It 'reads the version, prerelease label, GUID, publication policy and dependencies from the literal manifest' {
-        $path=& $script:newModule -Manifest (& $script:manifest "    RequiredModules = @(@{ModuleName='Core';ModuleVersion='1.0.0'},'Other')`n    PrivateData = @{ PSData = @{ Prerelease = 'preview2' }; QuietCli = @{ PackageName = 'Sample.Module'; Publishable = `$true } }")
+        $path=& $script:newModule -Manifest (& $script:manifest "    RequiredModules = @(@{ModuleName='Core';ModuleVersion='1.0.0'},'Other')`n    PrivateData = @{ PSData = @{ Prerelease = 'preview2' }; Quietly = @{ PackageName = 'Sample.Module'; Publishable = `$true } }")
         $identity=Get-QuietModulePackageIdentity -Path $path -RequireManifest
         $identity.Version|Should -BeExactly '1.2.3-preview2'
         $identity.GUID|Should -BeExactly '11111111-2222-3333-4444-555555555555'
@@ -39,7 +39,7 @@ Describe 'Get-QuietModulePackageIdentity' {
         $identity.ManifestPath|Should -BeExactly ([IO.Path]::ChangeExtension($path,'.psd1'))
     }
 
-    It 'leaves the publication policy undeclared without a QuietCli section' {
+    It 'leaves the publication policy undeclared without a Quietly section' {
         $identity=Get-QuietModulePackageIdentity -Path (& $script:newModule -Manifest (& $script:manifest ''))
         $identity.Publishable|Should -BeNullOrEmpty
         $identity.Version|Should -BeExactly '1.2.3'
@@ -61,7 +61,7 @@ Describe 'Get-QuietModulePackageIdentity' {
         @{Case='a pipeline';Manifest="@{ RootModule = 'Sample.Module.psm1' } | Out-Null";Error='ModulePackageManifestInvalid'}
         @{Case='an array';Manifest="@('Sample.Module.psm1')";Error='ModulePackageManifestInvalid'}
         @{Case='a syntax error';Manifest="@{ RootModule = ";Error='ModulePackageManifestInvalid'}
-        @{Case='a declared package name of another module';Manifest="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0'; PrivateData = @{ QuietCli = @{ PackageName = 'Other' } } }";Error='ModulePackageDeclaredNameMismatch'}
+        @{Case='a declared package name of another module';Manifest="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0'; PrivateData = @{ Quietly = @{ PackageName = 'Other' } } }";Error='ModulePackageDeclaredNameMismatch'}
     ) {
         {Get-QuietModulePackageIdentity -Path (& $script:newModule -Manifest $Manifest)}|Should -Throw -ExpectedMessage $Error
     }

@@ -14,15 +14,15 @@ function Import-QuietRecallDevelopment {
         $null=Test-QuietBuildManifest -WorkspaceRoot $workspace -Output $output
     }else{
         $manifest=[IO.File]::ReadAllTextAsync([IO.Path]::Combine($directory,'build-manifest.json')).GetAwaiter().GetResult()|ConvertFrom-Json
-        if($manifest.SchemaVersion -ne 1 -or $manifest.Project -cne 'src/Core/test/Quietly.Tests/recall-tools/QuietCli.Recall.Tools.csproj' -or @($manifest.Binaries|Where-Object Path -CEQ 'QuietCli.Recall.Tools.dll').Count -ne 1){throw 'RecallToolsBuildIdentityInvalid'}
+        if($manifest.SchemaVersion -ne 1 -or $manifest.Project -cne 'src/Core/test/Quietly.Tests/recall-tools/Quietly.Recall.Tools.csproj' -or @($manifest.Binaries|Where-Object Path -CEQ 'Quietly.Recall.Tools.dll').Count -ne 1){throw 'RecallToolsBuildIdentityInvalid'}
         foreach($binary in $manifest.Binaries){
             if([string]::IsNullOrWhiteSpace($binary.Path) -or $binary.Path -in @('.','..') -or [IO.Path]::GetFileName($binary.Path) -cne $binary.Path){throw 'RecallToolsUnsafePath'}
             $path=[IO.Path]::Combine($directory,$binary.Path)
             if(!(Test-Path -LiteralPath $path) -or (Get-Item -LiteralPath $path).Length -ne $binary.Bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $binary.SHA256){throw 'RecallToolsBinaryIntegrityFailed'}
         }
     }
-    $assembly=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($directory,'QuietCli.Recall.Tools.dll'))
-    if(![StringComparer]::OrdinalIgnoreCase.Equals($assembly.Location,[IO.Path]::GetFullPath([IO.Path]::Combine($directory,'QuietCli.Recall.Tools.dll')))){throw 'RecallToolsAlreadyLoadedFromAnotherModule'}
+    $assembly=[Reflection.Assembly]::LoadFrom([IO.Path]::Combine($directory,'Quietly.Recall.Tools.dll'))
+    if(![StringComparer]::OrdinalIgnoreCase.Equals($assembly.Location,[IO.Path]::GetFullPath([IO.Path]::Combine($directory,'Quietly.Recall.Tools.dll')))){throw 'RecallToolsAlreadyLoadedFromAnotherModule'}
 }
 function Compare-QuietRecallAnalysis {
     <#

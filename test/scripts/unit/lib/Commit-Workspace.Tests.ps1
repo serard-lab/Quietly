@@ -541,7 +541,7 @@ Describe 'Commit workspace paths in process' {
             $script:checkedRoots | Should -Be @('baseline:True', 'checks', 'baseline:True')
             [IO.Directory]::Exists($script:snapshotSeen) | Should -BeFalse
             $script:diffCall | Should -BeExactly "git -C $TestDrive diff --cached --quiet --exit-code in $TestDrive"
-            [IO.Path]::GetDirectoryName($script:snapshotSeen) | Should -BeExactly ([IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetTempPath(), 'QuietCli2', 'commit-index')))
+            [IO.Path]::GetDirectoryName($script:snapshotSeen) | Should -BeExactly ([IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetTempPath(), 'Quietly', 'commit-index')))
             [IO.Path]::GetFileName($script:snapshotSeen) | Should -MatchExactly '\A[0-9a-f]{32}\z'
             $script:exportCall | Should -BeExactly "git -C $TestDrive checkout-index --all --prefix=$($script:snapshotSeen.Replace('\', '/'))/ in $TestDrive"
         }
@@ -682,7 +682,7 @@ Describe 'Commit workspace paths in process' {
             @($script:sniffImports).Count | Should -Be 1 -Because 'only Core is registered again'
         }
 
-        It 'refuses a QuietCli module whose loaded path is this checkout''s in another case only' {
+        It 'refuses a Quietly module whose loaded path is this checkout''s in another case only' {
             $script:loaded = @([pscustomobject]@{ Name = 'Quietly.Git'; Path = $gitModulePath.ToUpperInvariant() })
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
                 { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: Quietly.Git; start a fresh session.'
@@ -714,7 +714,7 @@ Describe 'Commit workspace paths in process' {
             @($output | ForEach-Object {$_.Message}) | Should -Be @("CommitFileSniffer: could not read 'git status' via quiet (Outcome=Failed); skipping the binary/oversized-file check.")
         }
 
-        It 'refuses a QuietCli module loaded from another checkout' {
+        It 'refuses a Quietly module loaded from another checkout' {
             $script:loaded = @([pscustomobject]@{ Name = 'Quietly.Git'; Path = [IO.Path]::Combine($TestDrive, 'other', 'Git.psm1') })
             Use-QuietTestFunctionDouble -Module $commitModule -Doubles $sniffDoubles -Action {
                 { & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot } | Should -Throw 'CommitLocalModulePathMismatch: Quietly.Git; start a fresh session.'

@@ -190,7 +190,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
     private static bool Rejected(Exception error)
     {
         for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current.Data.Contains("QuietCliRequestRejected")) return true;
+            if (current.Data.Contains("QuietlyRequestRejected")) return true;
         return false;
     }
 

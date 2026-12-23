@@ -13,15 +13,15 @@ companions:
     workstation: true
     mutation:
       environment:
-        QUIETCLI_GIT_PUSH_MUTATION: '1'
-        QUIETCLI_GIT_COMMAND_MUTATION: '1'
-        QUIETCLI_GIT_QUERY_MUTATION: '1'
-        QUIETCLI_GIT_ATTRIBUTION_MUTATION: '1'
-        QUIETCLI_GIT_PATH_QUERY_MUTATION: '1'
-        QUIETCLI_GIT_SCHEMA_MUTATION: '1'
-        QUIETCLI_GIT_INVOCATION_MUTATION: '1'
-        QUIETCLI_GIT_REVISION_MUTATION: '1'
-        QUIETCLI_GIT_STATUS_MUTATION: '1'
+        QUIETLY_GIT_PUSH_MUTATION: '1'
+        QUIETLY_GIT_COMMAND_MUTATION: '1'
+        QUIETLY_GIT_QUERY_MUTATION: '1'
+        QUIETLY_GIT_ATTRIBUTION_MUTATION: '1'
+        QUIETLY_GIT_PATH_QUERY_MUTATION: '1'
+        QUIETLY_GIT_SCHEMA_MUTATION: '1'
+        QUIETLY_GIT_INVOCATION_MUTATION: '1'
+        QUIETLY_GIT_REVISION_MUTATION: '1'
+        QUIETLY_GIT_STATUS_MUTATION: '1'
   Vagrant:
     src: src/Vagrant/src/Quietly.Vagrant
     test: src/Vagrant/test/Quietly.Vagrant.Tests
@@ -30,7 +30,7 @@ companions:
     workstation: true
     mutation:
       environment:
-        QUIETCLI_VAGRANT_PARSER_MUTATION: '1'
+        QUIETLY_VAGRANT_PARSER_MUTATION: '1'
 suites:
   Core:
     test_project: Quietly.Tests
@@ -46,12 +46,12 @@ suites:
       - rid: win-x64
         runtime_major: 11
         environment:
-          QUIETCLI_GIT_PUSH_MUTATION: '1'
-          QUIETCLI_GIT_COMMAND_MUTATION: '1'
-          QUIETCLI_GIT_QUERY_MUTATION: '1'
-          QUIETCLI_GIT_ATTRIBUTION_MUTATION: '1'
-          QUIETCLI_GIT_PATH_QUERY_MUTATION: '1'
-          QUIETCLI_GIT_REVISION_MUTATION: '1'
+          QUIETLY_GIT_PUSH_MUTATION: '1'
+          QUIETLY_GIT_COMMAND_MUTATION: '1'
+          QUIETLY_GIT_QUERY_MUTATION: '1'
+          QUIETLY_GIT_ATTRIBUTION_MUTATION: '1'
+          QUIETLY_GIT_PATH_QUERY_MUTATION: '1'
+          QUIETLY_GIT_REVISION_MUTATION: '1'
   Vagrant:
     test_project: Quietly.Vagrant.Tests
     command: Invoke-QuietVagrantTests

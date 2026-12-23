@@ -37,7 +37,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     /// <summary>Matches the colon form of a switch such as -AsObject:$false.</summary>
     private static readonly Regex Colon = new("^([^:]+):(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
 
-    /// <summary>Original arguments received by Invoke-QuietCli.</summary>
+    /// <summary>Original arguments received by Invoke-Quietly.</summary>
     [Parameter(Position = 0)]
     public object?[] Arguments { get; set; } = [];
 

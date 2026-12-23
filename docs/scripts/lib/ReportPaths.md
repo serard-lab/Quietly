@@ -60,7 +60,7 @@ Fit for purpose as-is; this is a small, correct, well-isolated utility with its 
 
 ## Dependency and regression contract
 
-Path components are passed separately to System.IO.Path.Combine, including the temporary QuietCli2/workspace/category and CI artifacts/category segments. Returned paths use native separators and remain stable across trailing-separator variants.
+Path components are passed separately to System.IO.Path.Combine, including the temporary Quietly/workspace/category and CI artifacts/category segments. Returned paths use native separators and remain stable across trailing-separator variants.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -75,5 +75,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

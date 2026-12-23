@@ -40,7 +40,7 @@ Describe 'Git module CI image plan' {
         $git=& $script:planGit $script:root
         $git.Inputs.Arguments.GIT_URL|Should -BeLike 'https://codeload.github.com/git/git/*'
         @($git.Inputs.InputPaths)|Should -Not -Contain 'build/ci-images.lock.json' -Because 'a Core-owned path never enters the module inputs'
-        $git.Plan.RegistryPath|Should -BeExactly 'frenchexdev2/quietcli2-ci-debian-x64-git'
+        $git.Plan.RegistryPath|Should -BeExactly 'serard-lab/quietly-ci-debian-x64-git'
         $git.Plan.Fingerprint|Should -Match '\A[a-f0-9]{64}\z'
         $git.Plan.ContainerfileText|Should -BeLike '*ARG CORE_IMAGE*'
         $git.Plan.ContainerfileText|Should -BeLike '*FROM ${CORE_IMAGE} AS tools*'

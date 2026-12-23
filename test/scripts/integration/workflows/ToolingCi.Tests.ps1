@@ -128,7 +128,7 @@ Describe 'tooling-ci.yml script tests' {
         $lines[2]|Should -Match ([regex]::Escape("Image=`$env:SCRIPTS_TESTS_IMAGE;Pull=`$true;RunDirectory='./artifacts/script-tests'"))
         $upload=@(& $uses $job 'actions/upload-artifact@')
         $upload.Count|Should -Be 1
-        [string]$upload[0]['with']['name']|Should -BeExactly 'serard-lab-quietcli-script-tests-alpine-workers${{ matrix.workers || ''auto'' }}-${{ github.sha }}-attempt${{ github.run_attempt }}'
+        [string]$upload[0]['with']['name']|Should -BeExactly 'serard-lab-quietly-script-tests-alpine-workers${{ matrix.workers || ''auto'' }}-${{ github.sha }}-attempt${{ github.run_attempt }}'
     }
 
     It 'hands the shared build to the Alpine guest instead of compiling Core and Git in it' {
@@ -250,7 +250,7 @@ Describe 'tooling-ci.yml script mutation' {
         $job=$jobs['script-mutation']
         $campaign=@($job['steps']|Where-Object {$_['id'] -ceq 'script_mutation'})[0]
         @(& $uses $job 'actions/cache').Count|Should -Be 0 -Because 'GitHub evicts a cache of the repository once the image caches fill its 10 GiB'
-        $name='serard-lab-quietcli-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}'
+        $name='serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}'
         $select=@($job['steps']|Where-Object {$_['id'] -ceq 'seed'})
         $select.Count|Should -Be 1
         [string]$select[0]['if']|Should -BeExactly '${{ !inputs.script_mutation_no_input_cache }}'
@@ -301,10 +301,10 @@ Describe 'tooling-ci.yml script mutation' {
 
     It 'names its seed with the prefix the pull request cleanup deletes' {
         $seeds=[IO.File]::ReadAllText([IO.Path]::Combine($root,'scripts','lib','MutationSeeds.psm1'))
-        $seeds|Should -Match ([regex]::Escape("`$artifact.Name.StartsWith('serard-lab-quietcli-script-mutation-seed-',[StringComparison]::Ordinal)"))
+        $seeds|Should -Match ([regex]::Escape("`$artifact.Name.StartsWith('serard-lab-quietly-script-mutation-seed-',[StringComparison]::Ordinal)"))
         $names=@($jobs['script-mutation']['steps']|Where-Object {$_.ContainsKey('with') -and ([string]$_['with']['name']).Contains('-seed-')}|ForEach-Object {[string]$_['with']['name']})
         $names.Count|Should -Be 2
-        foreach($value in $names){$value|Should -BeLike 'serard-lab-quietcli-script-mutation-seed-*'}
+        foreach($value in $names){$value|Should -BeLike 'serard-lab-quietly-script-mutation-seed-*'}
     }
 
     It 'requires every module of this revision and attempt before accepting the campaign' {
@@ -313,9 +313,9 @@ Describe 'tooling-ci.yml script mutation' {
         [string]$complete['if']|Should -BeExactly '${{ always() && !cancelled() && needs.script-selection.outputs.run_mutation != ''false'' }}' -Because 'a failed selection must still fail here'
         [string]@($complete['steps']|Where-Object {$_['env'] -and $_['env'].ContainsKey('MUTATION_TARGETS')})[0]['env']['MUTATION_TARGETS']|Should -BeExactly '${{ needs.script-selection.outputs.targets }}'
         $download=@($complete['steps']|Where-Object {([string]$_['uses']).StartsWith('actions/download-artifact@',[StringComparison]::Ordinal)})[0]
-        [string]$download['with']['pattern']|Should -BeExactly 'serard-lab-quietcli-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}'
+        [string]$download['with']['pattern']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}'
         $upload=@($jobs['script-mutation']['steps']|Where-Object {([string]$_['uses']).StartsWith('actions/upload-artifact@',[StringComparison]::Ordinal)})[0]
-        [string]$upload['with']['name']|Should -BeExactly 'serard-lab-quietcli-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}'
+        [string]$upload['with']['name']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}'
         $commands=& $runs $complete
         $commands|Should -Match "if\(\`$env:SHARD_RESULT -cne 'success'\)\{throw 'ScriptMutationShardJobsRequired'\}"
         $commands|Should -Match ([regex]::Escape('./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards -Target ([string[]](ConvertFrom-Json $env:MUTATION_TARGETS))'))
@@ -374,7 +374,7 @@ Describe 'tooling-ci.yml result reuse' {
         [string]$use[0]['id']|Should -BeExactly 'reuse'
         [string]$use[0]['if']|Should -BeExactly 'inputs.reuse_results'
         [string]$use[0]['with']['kind']|Should -BeExactly $Kind
-        [string]$use[0]['with']['receipt-artifact']|Should -BeLike 'serard-lab-quietcli-result-reuse-tooling-*-${{ github.sha }}-attempt${{ github.run_attempt }}'
+        [string]$use[0]['with']['receipt-artifact']|Should -BeLike 'serard-lab-quietly-result-reuse-tooling-*-${{ github.sha }}-attempt${{ github.run_attempt }}'
         $save=@(& $uses $jobs[$Job] './.github/actions/result-cache-save')
         $save.Count|Should -Be 1
         [string]$save[0]['if']|Should -BeExactly $Recorded
@@ -389,6 +389,6 @@ Describe 'tooling-ci.yml result reuse' {
     It 'records the green script test files from the report of each host' {
         [string]@(& $uses $jobs['script-tests'] './.github/actions/result-cache-save')[0]['with']['report-path']|Should -BeExactly 'artifacts/script-tests/report.json'
         [string]@(& $uses $jobs['script-tests-alpine'] './.github/actions/result-cache-save')[0]['with']['report-path']|Should -BeExactly 'artifacts/script-tests/guest/report.json'
-        [string]$jobs['script-tests-alpine']['env']['QUIETCLI_RESULT_CONTEXT']|Should -BeLike ('*"image":"'+[string]$jobs['script-tests-alpine']['env']['SCRIPTS_TESTS_IMAGE']+'"*')
+        [string]$jobs['script-tests-alpine']['env']['QUIETLY_RESULT_CONTEXT']|Should -BeLike ('*"image":"'+[string]$jobs['script-tests-alpine']['env']['SCRIPTS_TESTS_IMAGE']+'"*')
     }
 }

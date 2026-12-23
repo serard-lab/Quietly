@@ -18,7 +18,7 @@ Optional OutputPath appends two lines to a GitHub output file through ShouldProc
 
 | Output | Value | Use |
 | --- | --- | --- |
-| `cache_key` | `serard-lab-quietcli-component-v3-<rid>-<suite>-<readytorun>-<digest>` | exact key of the build of one suite |
+| `cache_key` | `serard-lab-quietly-component-v3-<rid>-<suite>-<readytorun>-<digest>` | exact key of the build of one suite |
 | `cache_prefix` | the same key without the digest | restore key: the newest build of that suite, verified again before reuse |
 
 The digest covers what the build manifests fingerprint for the selected suite and its dependencies: compiled sources, project files, effective package declarations, the SDK pin and the build scripts. Documentation, tests and other scripts never change it. The shared pull-request build covers the whole workspace and names its cache with `hashFiles` instead, see [companions-ci.yml](../ci/github/script-companions-ci.md).
@@ -48,5 +48,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

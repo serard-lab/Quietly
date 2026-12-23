@@ -31,47 +31,47 @@ function Test-QuietGainOutput {
         $check={
             $options=@{Context=$context;From=$from;To=$to}
             foreach($bounds in @(@{},@{From=$null;To=$null})){
-                $all=Get-QuietCliGain -C $context @bounds
+                $all=Get-QuietlyGain -C $context @bounds
                 if($all.GetType().FullName -ne 'System.Management.Automation.PSCustomObject'){throw 'GainDefaultObjectInvariant'}
                 if($null -ne $all.From -or $null -ne $all.To -or $all.Invocations -ne 1 -or $script:gainTestSelection.From -ne -62135596800000L -or $script:gainTestSelection.To -ne 253402300799999L){throw 'GainUnboundedTimeInvariant'}
             }
-            $since=Get-QuietCliGain -C $context -From $from
+            $since=Get-QuietlyGain -C $context -From $from
             if($since.From -ne $from -or $null -ne $since.To){throw 'GainLowerBoundInvariant'}
-            $until=Get-QuietCliGain -C $context -To $to
+            $until=Get-QuietlyGain -C $context -To $to
             if($null -ne $until.From -or $until.To -ne $to){throw 'GainUpperBoundInvariant'}
             foreach($days in @(1,7,30,365)){
-                $window=Get-QuietCliGain -C $context -Days $days -To $to
+                $window=Get-QuietlyGain -C $context -Days $days -To $to
                 if($window.From -ne $to.AddDays(-$days) -or $window.To -ne $to){throw 'GainExplicitDaysInvariant'}
             }
-            $overridden=Get-QuietCliGain @options -Days 7
+            $overridden=Get-QuietlyGain @options -Days 7
             if($overridden.From -ne $from){throw 'GainFromOverridesDaysInvariant'}
             $rejected=$false
-            try{$null=Get-QuietCliGain -From $to -To $from}catch{$rejected=$_.Exception.Message -eq 'InvalidTimeRange'}
+            try{$null=Get-QuietlyGain -From $to -To $from}catch{$rejected=$_.Exception.Message -eq 'InvalidTimeRange'}
             if(!$rejected){throw 'GainReversedRangeAccepted'}
-            $object=Get-QuietCliGain @options
+            $object=Get-QuietlyGain @options
             if($object.GetType().FullName -ne 'System.Management.Automation.PSCustomObject' -or $object.Invocations -ne 1 -or $object.RootDeliveries -ne 1 -or $object.RootDeliveryBytes -ne 17){throw 'GainDefaultObjectInvariant'}
             foreach($groupBy in @('Context','Command','Session','Module','Role','Outcome')){
-                $report=Get-QuietCliGain @options -GroupBy $groupBy
+                $report=Get-QuietlyGain @options -GroupBy $groupBy
                 if($report.Invocations -ne 1 -or !$report.Complete){throw 'GainFilterProperty'}
             }
-            $json=Get-QuietCliGain @options -AsJson
-            $compact=Get-QuietCliGain @options -AsJson -Compress
+            $json=Get-QuietlyGain @options -AsJson
+            $compact=Get-QuietlyGain @options -AsJson -Compress
             if($json -notmatch '\r?\n' -or $compact -match '\r?\n'){throw 'GainJsonWhitespaceInvariant'}
             if(($json|ConvertFrom-Json).Invocations -ne 1 -or ($compact|ConvertFrom-Json).RootDeliveries -ne 1){throw 'GainJsonCountersInvariant'}
-            $yaml=Get-QuietCliGain @options -AsYaml
+            $yaml=Get-QuietlyGain @options -AsYaml
             if($yaml -notmatch '(?m)^Invocations: 1$' -or $yaml -notmatch '(?m)^Groups:' -or $yaml -match '^\s*\{' -or $yaml.Contains("`r")){throw 'GainYamlMappingInvariant'}
             foreach($invalid in @(@{Compress=$true},@{AsYaml=$true;Compress=$true},@{AsYaml=$true;AsJson=$true},@{AsObject=$true;AsJson=$true},@{AsObject=$true;AsYaml=$true},@{Compress=$false})){
                 $rejected=$false
-                try{$null=Get-QuietCliGain @options @invalid}catch{$rejected=$_.Exception.Message -in @('CompressRequiresAsJson','OutputFormatsAreExclusive')}
+                try{$null=Get-QuietlyGain @options @invalid}catch{$rejected=$_.Exception.Message -in @('CompressRequiresAsJson','OutputFormatsAreExclusive')}
                 if(!$rejected){throw 'GainInvalidFormatsAccepted'}
             }
             $random=[Random]::new(68131)
             foreach($index in 1..16){
                 $absent=$context+'-é-'+$random.Next()
-                $empty=Get-QuietCliGain -C $absent -MaxEvents ($random.Next(1,1000))
+                $empty=Get-QuietlyGain -C $absent -MaxEvents ($random.Next(1,1000))
                 if($empty.GetType().FullName -ne 'System.Management.Automation.PSCustomObject' -or $empty.Invocations -ne 0 -or $empty.Groups.Count -ne 0){throw 'GainEmptyFilterProperty'}
             }
-            $after=Get-QuietCliGain @options -AsObject
+            $after=Get-QuietlyGain @options -AsObject
             if($after.Invocations -ne 1 -or $after.RootDeliveries -ne 1 -or $after.RootDeliveryBytes -ne 17 -or $script:gainTestWrites -ne 0){throw 'GainReportRecordedTelemetry'}
         }
         try{

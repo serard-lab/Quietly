@@ -6,9 +6,9 @@ Source file: [`lib/TestCaseMetadata.psm1`](../../../scripts/lib/TestCaseMetadata
 
 ## Companion ownership and optional registrations
 
-Each test companion declares its own metadata in its own RootModule `.psm1`, with `PrivateData.QuietCli.TestCatalogue={Runner;Sources}` in its manifest. `Get-QuietCompanionTestInventory` reads that inert declaration and the explicitly scoped case-factory helper sources; no product code is imported. The generic parser's RunnerName/CaseSources parameters replace the earlier Core-only assumption. Source paths cannot escape the owning directory, repeat or resolve through file links. Dynamic composition is limited to the reviewed `$cases[$entry.Key]=$entry.Value` merge shape with declared helper sources; dynamic registrations remain rejected.
+Each test companion declares its own metadata in its own RootModule `.psm1`, with `PrivateData.Quietly.TestCatalogue={Runner;Sources}` in its manifest. `Get-QuietCompanionTestInventory` reads that inert declaration and the explicitly scoped case-factory helper sources; no product code is imported. The generic parser's RunnerName/CaseSources parameters replace the earlier Core-only assumption. Source paths cannot escape the owning directory, repeat or resolve through file links. Dynamic composition is limited to the reviewed `$cases[$entry.Key]=$entry.Value` merge shape with declared helper sources; dynamic registrations remain rejected.
 
-`EnabledWhen` supports only a literal `QUIETCLI_...=1` process-environment condition. Static validation independently matches it to the case's actual enclosing registration guard; unknown conditions, wrong flags and metadata-only hiding conditions fail. `Get-QuietActiveCaseMetadata` resolves these declarations without expression evaluation. Runtime validates the exact active catalogue before selection, catching both omissions and unexpected registrations. ProcessEnvironment is an explicit Integration dependency, distinct from a pure Unit body.
+`EnabledWhen` supports only a literal `QUIETLY_...=1` process-environment condition. Static validation independently matches it to the case's actual enclosing registration guard; unknown conditions, wrong flags and metadata-only hiding conditions fail. `Get-QuietActiveCaseMetadata` resolves these declarations without expression evaluation. Runtime validates the exact active catalogue before selection, catching both omissions and unexpected registrations. ProcessEnvironment is an explicit Integration dependency, distinct from a pure Unit body.
 
 ## Purpose and usage
 
@@ -24,7 +24,7 @@ Assert-QuietTestCaseMetadata -CaseNames $inventory.CaseNames -Metadata $inventor
 
 ## Dependencies and side effects
 
-PowerShell AST and .NET UTF-8 file reading only. Import declares and exports the shared validators/readers and active-case selector, with no output or business effects. No compiled QuietCli engine, native process, parser payload or network is required. Assertions return no success-stream output; the inventory returns only names and metadata.
+PowerShell AST and .NET UTF-8 file reading only. Import declares and exports the shared validators/readers and active-case selector, with no output or business effects. No compiled Quietly engine, native process, parser payload or network is required. Assertions return no success-stream output; the inventory returns only names and metadata.
 
 ## Critical review
 
@@ -50,5 +50,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -24,7 +24,7 @@ The unit and integration tests themselves are run by [Invoke-ScriptsTests.ps1](I
 | --- | --- |
 | `Target` | Module base names, as a list or one comma-separated string. An unknown name fails with `ScriptMutationTargetUnknown: <name>`. Every module of the configuration when omitted. |
 | `Workers` | PSMutant workers, each a `pwsh` process with its own sandbox copy of `scripts/` and `test/scripts/`. `0` (default) is the processors less one, at most four. One run dispatches every mutant from a single scheduler: measured on four modules (572 mutants), 1 worker took 186 s, 4 took 123 s, 8 took 160 s and 11 took 181 s. A larger campaign is split into batches (`-Target`) run side by side, as CI does. |
-| `Seed` | Test seed (`QUIETCLI_TEST_SEED`) of the baseline and of every mutant run, so property and fuzz tests see the same cases each time. Generated when omitted, printed and recorded in `request.json` and `result.json`. |
+| `Seed` | Test seed (`QUIETLY_TEST_SEED`) of the baseline and of every mutant run, so property and fuzz tests see the same cases each time. Generated when omitted, printed and recorded in `request.json` and `result.json`. |
 | `Headless` | No monitor and no elevation prompt (CI). A visible monitor requires Windows. |
 | `RunDirectory` | New run directory, resolved against the current PowerShell location; an existing one is rejected with `TestRunDirectoryExists`. Defaults under the `scripts-mutation` report root. |
 | `TimeoutSeconds` | Deadline of PSMutant's mutant loop (`runTimeoutSeconds`), default 3600, range 60–86400. At the deadline PSMutant writes a report in mode `Partial`; `-Resume` continues it. PSMutant counts the deadline from the start of its loop, after the baseline, while the supervisor kills the worker ten minutes after the deadline counted from its start: a long baseline lets the supervisor stop first, without a report, and the run is then judged from `mutants.jsonl` (see Gate). |
@@ -94,7 +94,7 @@ Side effects:
 
 - prepares or downloads the pinned Pester 6.3.0 and PSMutant 0.9.2 into the tools cache, each checked against its SHA-256;
 - creates the run directory with `psmutant.config.json` (the configuration of this run: the selected modules, `workers`, `reportPath`, `runTimeoutSeconds`, without the `_` keys), `request.json`, `status.json`, `summary.json`, `mutants.jsonl` (the verdict of each judged mutant), PSMutant's `report.json`, the judged `result.json` and `report.md`, and the worker's `worker.stdout.log` and `worker.stderr.log`;
-- creates `<run>/tmp`, the `TEMP`, `TMP` and `TMPDIR` of the worker, of PSMutant's worker processes and of every test run, so PSMutant's sandboxes and Pester's `TestDrive` stay there. On Unix, when that path is over 57 bytes, it uses `/tmp/quietcli-mutation-<16 hex digits of the run directory>` instead: PSMutant's pipes are socket files there, and a longer directory would exceed the socket path limit. The worker starts with these variables already set, since .NET on Unix reads the socket directory once, when a process starts;
+- creates `<run>/tmp`, the `TEMP`, `TMP` and `TMPDIR` of the worker, of PSMutant's worker processes and of every test run, so PSMutant's sandboxes and Pester's `TestDrive` stay there. On Unix, when that path is over 57 bytes, it uses `/tmp/quietly-mutation-<16 hex digits of the run directory>` instead: PSMutant's pipes are socket files there, and a longer directory would exceed the socket path limit. The worker starts with these variables already set, since .NET on Unix reads the socket directory once, when a process starts;
 - on Windows, unless `-NoDefenderExclusion` is set, excludes `<run>/tmp` from Defender for the campaign;
 - deletes the temporary directory in a `finally` block, then removes the exclusion, whatever the outcome. A refused exclusion or a failed deletion or removal is reported and the campaign goes on;
 - starts the hidden worker, the visible monitor unless `-Headless` is set, and PSMutant's own worker processes;
@@ -104,7 +104,7 @@ Side effects:
 
 ## Critical review and verdict
 
-- **Isolation.** PSMutant writes each mutant into a sandbox copy. The worker clears `QUIETCLI_SCRIPTS_ROOT`, so the tests resolve `scripts/` next to themselves, in the sandbox, and `QUIETCLI_WORKSPACE_ROOT` points at the repository for the other files they read.
+- **Isolation.** PSMutant writes each mutant into a sandbox copy. The worker clears `QUIETLY_SCRIPTS_ROOT`, so the tests resolve `scripts/` next to themselves, in the sandbox, and `QUIETLY_WORKSPACE_ROOT` points at the repository for the other files they read.
 - **Unit tests only.** A module's `tests` are its unit tests. Integration tests start child processes from the repository's `scripts/`, so they would never see the mutant.
 - **Baseline first.** PSMutant runs the unmutated tests first and stops when they fail (`Baseline suite is not green`): the worker records a `Crash`, and no report is judged.
 - **Undeclared inputs.** A unit test that reads a repository file outside `scripts/` and `test/scripts/` must have it in `_inputs`, otherwise an edit of that file would reuse stale verdicts.
@@ -126,5 +126,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

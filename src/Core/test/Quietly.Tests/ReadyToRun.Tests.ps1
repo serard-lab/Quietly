@@ -55,7 +55,7 @@ function Test-QuietReadyToRunRouting {
         $actual=& ([scriptblock]::Create($mutant)) -RuntimeMajor 11 -ModuleRoot $fixture -RuntimeIdentifier win-x64
         if($actual.Directory -ceq 'lib/engine/win-x64'){throw 'ReadyToRunRoutingMutantSurvived'}
     }
-    $portable=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/lib/engine/QuietCli.Engine.dll')
+    $portable=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/lib/engine/Quietly.Engine.dll')
     if(Test-QuietReadyToRunImage $portable){throw 'ReadyToRunPortableFallbackContaminated'}
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'readytorun-routing.json')) @{RoutingProperties=$properties;MalformedManifests=$malformed;MutantsKilled=2}
 }

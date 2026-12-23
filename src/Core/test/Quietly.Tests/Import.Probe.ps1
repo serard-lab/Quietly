@@ -14,7 +14,7 @@ $ErrorActionPreference='Stop'
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding=$utf8;[Console]::OutputEncoding=$utf8;$OutputEncoding=$utf8
 if(Get-Module Quietly){throw 'ContaminatedImportProbe'}
-if([AppDomain]::CurrentDomain.GetAssemblies().GetName().Name -match '^QuietCli2'){throw 'ContaminatedImportAssembly'}
+if([AppDomain]::CurrentDomain.GetAssemblies().GetName().Name -match '^Quietly'){throw 'ContaminatedImportAssembly'}
 $process=[Diagnostics.Process]::GetCurrentProcess()
 try{
     # Warm measurement APIs equally in both arms; do not force a GC or start an engine.

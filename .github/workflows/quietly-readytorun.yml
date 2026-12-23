@@ -1,4 +1,4 @@
-name: QuietCli2 ReadyToRun profiling
+name: Quietly ReadyToRun profiling
 
 # Measures the same-revision IL/ReadyToRun comparison on Windows and four native Linux targets.
 on:
@@ -60,7 +60,7 @@ jobs:
         env:
           BUILD_ARTIFACT: ${{ inputs.build_artifact }}
         run: |
-          $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietcli-r2r-'+[guid]::NewGuid().ToString('N'))))
+          $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-r2r-'+[guid]::NewGuid().ToString('N'))))
           "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
       - name: Run the paired cold-start comparison
         id: comparison
@@ -92,14 +92,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: serard-lab-quietcli-readytorun-failure-windows-${{ github.sha }}
+          name: serard-lab-quietly-readytorun-failure-windows-${{ github.sha }}
           path: artifacts/ci-failure-readytorun
           if-no-files-found: warn
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.comparison.outcome == 'success' || steps.comparison.outcome == 'failure') }}
         with:
-          name: serard-lab-quietcli-readytorun-windows-${{ github.sha }}
+          name: serard-lab-quietly-readytorun-windows-${{ github.sha }}
           path: artifacts/coldstart
           if-no-files-found: warn
           retention-days: 30
@@ -174,7 +174,7 @@ jobs:
           EXPECTED_RID: ${{ matrix.rid }}
           BUILD_ARTIFACT: ${{ inputs.build_artifact }}
         run: |
-          $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietcli-r2r-'+[guid]::NewGuid().ToString('N'))))
+          $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-r2r-'+[guid]::NewGuid().ToString('N'))))
           "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
       - uses: ./.github/actions/load-ci-image-bundle
         id: image
@@ -221,14 +221,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: serard-lab-quietcli-readytorun-failure-${{ matrix.rid }}-${{ github.sha }}
+          name: serard-lab-quietly-readytorun-failure-${{ matrix.rid }}-${{ github.sha }}
           path: artifacts/ci-failure-readytorun
           if-no-files-found: warn
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.comparison.outcome == 'success' || steps.comparison.outcome == 'failure') }}
         with:
-          name: serard-lab-quietcli-readytorun-${{ matrix.rid }}-${{ github.sha }}
+          name: serard-lab-quietly-readytorun-${{ matrix.rid }}-${{ github.sha }}
           path: artifacts/coldstart-containers
           if-no-files-found: warn
           retention-days: 30

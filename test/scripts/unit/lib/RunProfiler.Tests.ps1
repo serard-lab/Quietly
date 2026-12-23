@@ -52,14 +52,14 @@ Describe 'Invoke-QuietProfiledTestCommand' {
     }
 
     It 'keeps tests in the tracing process, returns their output, and restores the worker environment' {
-        $before=$env:QUIETCLI_TEST_CASE_WORKER
+        $before=$env:QUIETLY_TEST_CASE_WORKER
         try{
-            $env:QUIETCLI_TEST_CASE_WORKER='previous-worker'
+            $env:QUIETLY_TEST_CASE_WORKER='previous-worker'
             Use-QuietTestFunctionDouble -Module $script:profiler -Doubles $script:doubles -Action {
-                $script:result=& $script:profiler {Invoke-QuietProfiledTestCommand -TestCommand {"worker=$env:QUIETCLI_TEST_CASE_WORKER"; 'summary'} -WorkspaceRoot $TestDrive -RunDirectory $TestDrive -Suite Box}
+                $script:result=& $script:profiler {Invoke-QuietProfiledTestCommand -TestCommand {"worker=$env:QUIETLY_TEST_CASE_WORKER"; 'summary'} -WorkspaceRoot $TestDrive -RunDirectory $TestDrive -Suite Box}
             }
-            $env:QUIETCLI_TEST_CASE_WORKER|Should -BeExactly 'previous-worker'
-        }finally{$env:QUIETCLI_TEST_CASE_WORKER=$before}
+            $env:QUIETLY_TEST_CASE_WORKER|Should -BeExactly 'previous-worker'
+        }finally{$env:QUIETLY_TEST_CASE_WORKER=$before}
         $script:result.Output|Should -BeExactly @('worker=1','summary')
         $script:result.Profiling.State|Should -BeExactly 'Success'
         $script:result.Profiling.Companion|Should -BeExactly 'Box'
@@ -70,11 +70,11 @@ Describe 'Invoke-QuietProfiledTestCommand' {
 
     It 'requires a written trace before reporting success and restores the worker environment on failure' {
         $missing=@{'Invoke-RunProfiled'={param($ScriptBlock,$OutputDirectory,$Label,$ProfilerModulePath) [IO.Path]::Combine($OutputDirectory,'missing.json')}}
-        $before=$env:QUIETCLI_TEST_CASE_WORKER
+        $before=$env:QUIETLY_TEST_CASE_WORKER
         Use-QuietTestFunctionDouble -Module $script:profiler -Doubles $missing -Action {
             {& $script:profiler {Invoke-QuietProfiledTestCommand -TestCommand {'summary'} -WorkspaceRoot $TestDrive -RunDirectory $TestDrive -Suite Box}} | Should -Throw '*CompanionProfilingReportMissing*'
         }
-        $env:QUIETCLI_TEST_CASE_WORKER|Should -Be $before
+        $env:QUIETLY_TEST_CASE_WORKER|Should -Be $before
     }
 }
 
@@ -141,11 +141,11 @@ Describe 'Resolve-RunProfilerModule' {
         }
     }
     BeforeEach {
-        $saved=$env:QUIETCLI_PROFILER_MODULE
-        $env:QUIETCLI_PROFILER_MODULE=$null
+        $saved=$env:QUIETLY_PROFILER_MODULE
+        $env:QUIETLY_PROFILER_MODULE=$null
     }
     AfterEach {
-        $env:QUIETCLI_PROFILER_MODULE=$saved
+        $env:QUIETLY_PROFILER_MODULE=$saved
     }
 
     It 'accepts an explicit pinned manifest and returns its full path' {
@@ -159,20 +159,20 @@ Describe 'Resolve-RunProfilerModule' {
         {Resolve-RunProfilerModule -Path $path}|Should -Throw -ExpectedMessage 'RunProfilerVersionMismatch: expected 4.3.0, found 4.2.0'
     }
 
-    It 'uses QUIETCLI_PROFILER_MODULE when no path is given' {
-        $env:QUIETCLI_PROFILER_MODULE=& $newManifest '4.3.0'
-        Resolve-RunProfilerModule|Should -BeExactly $env:QUIETCLI_PROFILER_MODULE
+    It 'uses QUIETLY_PROFILER_MODULE when no path is given' {
+        $env:QUIETLY_PROFILER_MODULE=& $newManifest '4.3.0'
+        Resolve-RunProfilerModule|Should -BeExactly $env:QUIETLY_PROFILER_MODULE
     }
 
     It 'prefers an explicit path over the environment' {
-        $env:QUIETCLI_PROFILER_MODULE=& $newManifest '4.2.0'
+        $env:QUIETLY_PROFILER_MODULE=& $newManifest '4.2.0'
         $explicit=& $newManifest '4.3.0'
         Resolve-RunProfilerModule -Path $explicit|Should -BeExactly $explicit
     }
 
     It 'explains how to install the profiler when the selected manifest is missing' {
         {Resolve-RunProfilerModule -Path ([IO.Path]::Combine($TestDrive,'missing','Profiler.psd1'))}|Should -Throw -ExpectedMessage 'RunProfilerNotFound: run scripts/Initialize-Profilers.ps1*'
-        $env:QUIETCLI_PROFILER_MODULE=[IO.Path]::Combine($TestDrive,'also-missing.psd1')
+        $env:QUIETLY_PROFILER_MODULE=[IO.Path]::Combine($TestDrive,'also-missing.psd1')
         {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
     }
 
@@ -191,10 +191,10 @@ Describe 'Resolve-RunProfilerModule' {
         try{
             foreach($name in $names){[Environment]::SetEnvironmentVariable($name,$temp)}
             {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
-            # A pinned layout outside QuietCli2 is not the cache.
+            # A pinned layout outside Quietly is not the cache.
             $null=& $newManifest '4.3.0' $temp ([IO.Path]::Combine('profilers','pinned','Profiler'))
             {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
-            $cache=[IO.Path]::Combine($temp,'QuietCli2')
+            $cache=[IO.Path]::Combine($temp,'Quietly')
             $null=& $newManifest '4.2.0' $cache 'Profiler'
             {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
             $pinned=& $newManifest '4.3.0' $cache ([IO.Path]::Combine('profilers','pinned','Profiler'))

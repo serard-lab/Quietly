@@ -8,7 +8,7 @@ container names and no plugins. Builds the fixture image, so network access may 
 installs tools or configures the engine. Destroy targets only the copied Vagrant environment;
 downloaded base images and build caches are retained. This is opt-in development evidence, not release qualification.
 .PARAMETER WorkspaceRoot
-Selected QuietCli monorepo.
+Selected Quietly monorepo.
 .PARAMETER RunDirectory
 New external report directory, generated when omitted.
 .PARAMETER Worker
@@ -35,8 +35,8 @@ if(!$Worker){
     if($summary.State.State -ne 'Success'){throw "Provider smoke failed: $RunDirectory"};return
 }
 $fixture=[IO.Path]::Combine($RunDirectory,'fixture')
-$prefix='quietcli-'+[guid]::NewGuid().ToString('N').Substring(0,16)
-$environment=@{QUIETCLI_VAGRANT_PREFIX=$prefix;VAGRANT_HOME=[IO.Path]::Combine($RunDirectory,'vagrant-home');VAGRANT_CHECKPOINT_DISABLE='1';VAGRANT_DEFAULT_PROVIDER='docker'}
+$prefix='quietly-'+[guid]::NewGuid().ToString('N').Substring(0,16)
+$environment=@{QUIETLY_VAGRANT_PREFIX=$prefix;VAGRANT_HOME=[IO.Path]::Combine($RunDirectory,'vagrant-home');VAGRANT_CHECKPOINT_DISABLE='1';VAGRANT_DEFAULT_PROVIDER='docker'}
 $state=@{Project='Quietly.Vagrant';Task='Real Vagrant Docker-provider smoke';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Vagrant/src/Quietly.Vagrant');Platform='Windows x64 / Docker API';State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;ProcessId=$PID;Passed=0;Failed=0;Case='Readiness';Error=$null;ContainerId="$prefix-web + $prefix-db"}
 $statusPath=[IO.Path]::Combine($RunDirectory,'status.json')
 $cases=[Collections.Generic.List[object]]::new()
@@ -88,23 +88,23 @@ try{
         $state.Case='Fixture prefix properties and malformed values';Write-WorkspaceJson $statusPath $state
         $valid=@('a',('a'*56),('a-'+$random.Next()),('z'+$random.Next()+'-end'))
         foreach($value in $valid){
-            $environment.QUIETCLI_VAGRANT_PREFIX=$value
+            $environment.QUIETLY_VAGRANT_PREFIX=$value
             $check=Invoke-ProviderProbe 'vagrant' @('validate')
             Assert-ProviderCase ('Valid fixture prefix: '+$value) ($check.Outcome -eq 'Success')
         }
         foreach($value in @('Upper','../escape',('a'*57),'a/b',"a`n",'été')){
-            $environment.QUIETCLI_VAGRANT_PREFIX=$value
+            $environment.QUIETLY_VAGRANT_PREFIX=$value
             $check=Invoke-ProviderProbe 'vagrant' @('validate')
             Assert-ProviderCase ('Malformed fixture prefix rejected: '+$value.Replace("`n",'\\n')) ($check.Outcome -ne 'Success' -and $check.Data -match 'Invalid fixture prefix')
         }
         $anchor='raise "Invalid fixture prefix" unless prefix.match?(/\A[a-z][a-z0-9-]{0,55}\z/)'
         if(([regex]::Matches($source,[regex]::Escape($anchor))).Count -ne 1){throw 'FixtureMutationAnchorInvalid'}
         [IO.File]::WriteAllTextAsync($vagrantfile,$source.Replace($anchor,'# Prefix guard removed by isolated test mutation.'),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        $environment.QUIETCLI_VAGRANT_PREFIX='Upper'
+        $environment.QUIETLY_VAGRANT_PREFIX='Upper'
         $mutant=Invoke-ProviderProbe 'vagrant' @('validate')
         Assert-ProviderCase 'Fixture prefix guard mutant is detected by the malformed-value invariant' ($mutant.Outcome -eq 'Success')
     }finally{
-        $environment.QUIETCLI_VAGRANT_PREFIX=$prefix
+        $environment.QUIETLY_VAGRANT_PREFIX=$prefix
         [IO.File]::WriteAllTextAsync($vagrantfile,$source,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
     }
     foreach($step in @(@{Name='up-no-provision';Args=@('up','--provider=docker','--no-provision','--no-parallel','--no-install-provider')},@{Name='provision';Args=@('provision')})){

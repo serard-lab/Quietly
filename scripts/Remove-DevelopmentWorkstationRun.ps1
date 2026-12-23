@@ -8,7 +8,7 @@ seven days with three latest runs retained. WhatIf performs no removal; read-onl
 never initialize or start a machine.
 Product installations under LocalAppData or ~/.local/share are outside this cleanup's scope.
 .PARAMETER WorkspaceRoot
-QuietCli source workspace owning these temporary reports.
+Quietly source workspace owning these temporary reports.
 .PARAMETER RetentionDays
 Minimum age before a registered inactive run may be removed.
 .PARAMETER KeepLatest

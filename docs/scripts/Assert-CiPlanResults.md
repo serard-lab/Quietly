@@ -6,7 +6,7 @@ Source file: [`Assert-CiPlanResults.ps1`](../../scripts/Assert-CiPlanResults.ps1
 
 ## Purpose and usage
 
-Verifies actual jobs against the selective execution plan and saves a scoped receipt behind the stable QuietCli required CI check.
+Verifies actual jobs against the selective execution plan and saves a scoped receipt behind the stable Quietly required CI check.
 
 ```powershell
 ./scripts/Assert-CiPlanResults.ps1 -NeedsJson $needsJson -WhatIf
@@ -14,7 +14,7 @@ Verifies actual jobs against the selective execution plan and saves a scoped rec
 
 ## Dependencies and side effects
 
-Requires planning and source checks. Each selected product/smoke/tooling/companion-check/ReadyToRun job must succeed; unselected jobs must be skipped. Missing, failed or cancelled results reject the decision. The receipt explicitly has PublicationQualified=false. For a draft pull request the gate still checks the planned jobs, then saves a receipt with `QualificationMode: draft` and `Ready: false`; the workflow names that job `QuietCli draft CI`, so the required check is not reported.
+Requires planning and source checks. Each selected product/smoke/tooling/companion-check/ReadyToRun job must succeed; unselected jobs must be skipped. Missing, failed or cancelled results reject the decision. The receipt explicitly has PublicationQualified=false. For a draft pull request the gate still checks the planned jobs, then saves a receipt with `QualificationMode: draft` and `Ready: false`; the workflow names that job `Quietly draft CI`, so the required check is not reported.
 
 ## Critical review
 
@@ -39,5 +39,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

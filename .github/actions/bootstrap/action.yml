@@ -1,4 +1,4 @@
-name: Bootstrap a QuietCli job
+name: Bootstrap a Quietly job
 description: Prepare the exact stable PowerShell host, select the GitHub container runtime and reuse the pinned resource archives.
 runs:
   using: composite

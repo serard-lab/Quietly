@@ -37,7 +37,7 @@ Parameters:
 
 Example:
 ```powershell
-./scripts/Invoke-ContainerRuntimeDiagnosis.ps1 -Image quietcli2-debian:local -ExpectedRuntimeIdentifier linux-x64
+./scripts/Invoke-ContainerRuntimeDiagnosis.ps1 -Image quietly-debian:local -ExpectedRuntimeIdentifier linux-x64
 ```
 
 ## Dependencies
@@ -52,7 +52,7 @@ Example:
 ## Side effects
 
 - Worker: writes `request.json`, `status.json`, `inputs.json`/`assets.json`, per-variant probe JSON files, `diagnosis.json`, `commands.json`, `summary.json` under `-RunDirectory` and its `inputs`/`assets` subfolders.
-- Creates and (in `finally`) force-removes an owned, networkless, uniquely-labeled Podman container (`quietcli-runtime-<owner-prefix>`, lines 90, 133, 159).
+- Creates and (in `finally`) force-removes an owned, networkless, uniquely-labeled Podman container (`quietly-runtime-<owner-prefix>`, lines 90, 133, 159).
 - Launcher: starts the background self-relaunched worker process and, unless `-Headless`, a visible `Watch-Tests.ps1` monitor (lines 79–81).
 - Throws `'RuntimeDiagnosisRunExists'` (line 72) if `-RunDirectory` already exists — refuses to overwrite a prior run's artifacts.
 - Throws on the launcher side if the overall `Wait-WorkspaceWorker` summary state isn't `'Success'` (line 84); worker sets `$state.State='Failed'` and overwrites `$state.State` to `'Failed'`/re-marks cleanup `'Unconfirmed'` if container removal itself fails (line 159), which is a secondary failure mode worth noting (a successful diagnosis can be downgraded to `'Failed'` purely due to cleanup trouble, conflating diagnostic result with janitorial result).
@@ -110,5 +110,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

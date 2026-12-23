@@ -79,7 +79,7 @@ function Resolve-QuietGalleryReleaseBatch {
     .PARAMETER Revision
     Exact commit shared by the tags.
     .PARAMETER Annotation
-    Optional tag annotation containing one QuietCli-Release-Batch JSON line.
+    Optional tag annotation containing one Quietly-Release-Batch JSON line.
     .PARAMETER Tags
     Explicit batch members for package validation, instead of annotation parsing.
     #>
@@ -87,7 +87,7 @@ function Resolve-QuietGalleryReleaseBatch {
     param([string]$WorkspaceRoot,[string]$Tag,[ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,[string]$Annotation,[string[]]$Tags)
     if(!$PSBoundParameters.ContainsKey('Tags')){
         $Tags=@($Tag)
-        $records=@([regex]::Matches($Annotation,'(?m)^QuietCli-Release-Batch: (.+)\r?$'))
+        $records=@([regex]::Matches($Annotation,'(?m)^Quietly-Release-Batch: (.+)\r?$'))
         if($records.Count -gt 1 -or $Annotation.Length -gt 32768){throw 'GalleryReleaseBatchInvalid'}
         if($records.Count){
             $json=$records[0].Groups[1].Value

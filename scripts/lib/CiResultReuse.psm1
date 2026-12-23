@@ -55,7 +55,7 @@ function Get-QuietCiResultContext {
     }
     $json=ConvertTo-Json -InputObject $canonical -Compress
     $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($json))).ToLowerInvariant().Substring(0,32)
-    [pscustomobject]@{Kind=$Kind;Context=$canonical;Digest=$digest;Prefix=('serard-lab-quietcli-results-v1-'+$Kind+'-'+$digest+'-')}
+    [pscustomobject]@{Kind=$Kind;Context=$canonical;Digest=$digest;Prefix=('serard-lab-quietly-results-v1-'+$Kind+'-'+$digest+'-')}
 }
 
 function ConvertFrom-QuietCiTreeListing {

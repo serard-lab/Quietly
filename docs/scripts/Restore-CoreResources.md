@@ -11,8 +11,8 @@ platforms, the three Microsoft.ML.Tokenizers packages plus `Microsoft.Bcl.Memory
 their recorded NuGet sources, without checking those binaries into Git. `resources/dependencies.lock.json`
 already records each file's expected SHA256 and the NuGet `.nupkg` URL its package came from; this script
 is the download side of that manifest, and `ResourceVerifier.cs` (the C# engine) is the runtime side that
-re-checks the same hashes before loading. The `quietcli-pty` native binaries are deliberately excluded —
-they are source-built by `Build-PtyBridge.ps1` from `native/quietcli-pty.c`, not downloaded packages, and
+re-checks the same hashes before loading. The `quietly-pty` native binaries are deliberately excluded —
+they are source-built by `Build-PtyBridge.ps1` from `native/quietly-pty.c`, not downloaded packages, and
 stay Git-tracked since they are small and cannot be "restored" from a URL.
 
 
@@ -30,7 +30,7 @@ IncludePackage accepts one or more IDs from the pinned manifest; omitted restore
 [CmdletBinding()]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$Force)
 ```
 
-- `WorkspaceRoot` (string, optional) — QuietCli2 workspace (the module's parent directory); defaults to
+- `WorkspaceRoot` (string, optional) — Quietly workspace (the module's parent directory); defaults to
   the script's parent directory.
 - `Force` (switch, optional) — redownloads and re-extracts every package even when the local file already
   matches its pinned hash. Without it, a file whose on-disk SHA256 already matches the lock is left alone
@@ -146,5 +146,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

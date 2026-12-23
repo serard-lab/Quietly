@@ -25,7 +25,7 @@ $selection=Resolve-QuietCiCompanions $configuration -Suite $Suite -RuntimeIdenti
 $flag=$selection.HasCoreEvidence.ToString().ToLowerInvariant()
 if($OutputPath){[IO.File]::AppendAllText($OutputPath,"has_core=$flag`n",[Text.UTF8Encoding]::new($false))}
 if($EnvironmentPath){
-    $lines=@('QUIETCLI_SUITE_HAS_CORE='+$flag)+@(foreach($key in $selection.Environment.Keys){$key+'='+$selection.Environment[$key]})
+    $lines=@('QUIETLY_SUITE_HAS_CORE='+$flag)+@(foreach($key in $selection.Environment.Keys){$key+'='+$selection.Environment[$key]})
     [IO.File]::AppendAllText($EnvironmentPath,($lines -join "`n")+"`n",[Text.UTF8Encoding]::new($false))
 }
 $selection

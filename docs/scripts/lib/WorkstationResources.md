@@ -11,12 +11,12 @@ Implements ownership tracking and safe, bounded teardown for temporary Podman co
 ## Usage
 
 Exported functions:
-- `Register-WorkstationRun([string] $RunDirectory, [string] $WorkspaceRoot, $PodmanIdentity)` — creates and persists an initial ownership receipt (`Kind='QuietCli.DevelopmentWorkstation'`, `Owner` = current host/user/PID/process-start-time, `State='Running'`).
-- `Add-WorkstationResource([string] $RunDirectory, [ValidateSet('Container','Image')] $Kind, [string] $Name)` — declares a resource *before* creating it; validates `$Name` against `\A(localhost/)?quietcli-workstation-[a-z0-9-]+\z`, throws `WorkstationResourceNameInvalid` otherwise.
+- `Register-WorkstationRun([string] $RunDirectory, [string] $WorkspaceRoot, $PodmanIdentity)` — creates and persists an initial ownership receipt (`Kind='Quietly.DevelopmentWorkstation'`, `Owner` = current host/user/PID/process-start-time, `State='Running'`).
+- `Add-WorkstationResource([string] $RunDirectory, [ValidateSet('Container','Image')] $Kind, [string] $Name)` — declares a resource *before* creating it; validates `$Name` against `\A(localhost/)?quietly-workstation-[a-z0-9-]+\z`, throws `WorkstationResourceNameInvalid` otherwise.
 - `Test-WorkstationOwnerActive($Owner)` — `$true` (treated as "protected / do not touch") unless the recorded PID and exact process-start-time can be matched to a currently-running process; defaults to "active"/protected on any ambiguity.
 - `Test-WorkstationDirectoryBoundary([string] $Root, [string] $Path)` — rejects a path outside `$Root`, or any reparse point found anywhere along the parent chain up to root, or anywhere inside the subtree being considered.
 - `Get-WorkstationCleanupDecision([string] $RunDirectory, [string] $WorkspaceRoot)` — classifies a run as `Unmanaged`, `Protected`, `Active`, or `Inactive`, based on the ownership receipt's internal consistency and the owning process's liveness.
-- `Remove-WorkstationOwnedResource($Resource, [switch] $Preview)` — removes one container/image only after re-verifying its name pattern, confirming it still carries the expected `io.frenchexdev.quietcli.workstation.run` label matching this run, and confirming it is not currently in use (running container, or image with live container references). Returns one of `Unverified`, `Absent`, `Foreign`, `InUse`, `Eligible` (when `-Preview`), `Removed`, `InUseOrFailed`.
+- `Remove-WorkstationOwnedResource($Resource, [switch] $Preview)` — removes one container/image only after re-verifying its name pattern, confirming it still carries the expected `io.frenchexdev.quietly.workstation.run` label matching this run, and confirming it is not currently in use (running container, or image with live container references). Returns one of `Unverified`, `Absent`, `Foreign`, `InUse`, `Eligible` (when `-Preview`), `Removed`, `InUseOrFailed`.
 - `Complete-WorkstationRun([string] $RunDirectory, [string] $State)` — releases every declared resource (re-verifying the Podman engine/store identity first) and writes the terminal receipt.
 - `Get-WorkstationPodmanIdentity` / `Test-WorkstationPodmanIdentity($Expected)` — reads/compares the actual Podman engine hostname + storage graph root, so a later default-connection change can't silently point cleanup at a different engine/store than the one that created the resources.
 
@@ -25,7 +25,7 @@ Example:
 . ./scripts/lib/WorkstationResources.psm1
 $identity = Get-WorkstationPodmanIdentity
 $receipt = Register-WorkstationRun -RunDirectory $runDir -WorkspaceRoot $workspace -PodmanIdentity $identity
-Add-WorkstationResource -RunDirectory $runDir -Kind Container -Name 'quietcli-workstation-abc123'
+Add-WorkstationResource -RunDirectory $runDir -Kind Container -Name 'quietly-workstation-abc123'
 # ... later ...
 Complete-WorkstationRun -RunDirectory $runDir -State 'Succeeded'
 ```
@@ -77,5 +77,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

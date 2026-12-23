@@ -41,12 +41,12 @@ to `monitor*.stderr.log`; repeated monitor failure is bounded and stops the owne
 
 The enclosing workspace's `scripts/Invoke-ArtifactsCleanup.ps1` also calls this cleanup, including
 when its `.artifacts` directory is absent. Use `-Category workstation` to select these runs or
-`-SkipQuietCliWorkstation` to leave them out. Active, foreign, linked or unverifiable runs are kept;
+`-SkipQuietlyWorkstation` to leave them out. Active, foreign, linked or unverifiable runs are kept;
 legacy runs without an ownership receipt are reported as `Unmanaged` and preserved. User tool
 installations under LocalAppData or `~/.local/share` are never treated as disposable smoke artifacts.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -35,7 +35,7 @@ scripts call programmatically — no other `scripts/*.ps1` file in this folder i
 )
 ```
 
-- `WorkspaceRoot` (string, optional) — QuietCli2 workspace containing `global.json` and
+- `WorkspaceRoot` (string, optional) — Quietly workspace containing `global.json` and
   `runtime-targets.json`. Defaults to the script's parent directory.
 - `RuntimeIdentifier` (string array, optional, validated against 6 known RIDs) — RIDs to check for the
   net11.0 `lib/engine/<rid>` publications. Defaults to all 6.
@@ -137,5 +137,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

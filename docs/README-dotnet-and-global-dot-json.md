@@ -1,8 +1,8 @@
 # .NET SDK updates and global.json
 
-Run these commands from the QuietCli checkout in PowerShell **7.7+ / .NET 11+** with
+Run these commands from the Quietly checkout in PowerShell **7.7+ / .NET 11+** with
 the normal profile. These repository scripts use the independent `Ci.Process.ps1`
-helper, so SDK checks and installation do not require a compiled QuietCli engine.
+helper, so SDK checks and installation do not require a compiled Quietly engine.
 
 ## Check the current situation
 
@@ -283,5 +283,5 @@ Official references: [Microsoft SDK/runtime installation](https://learn.microsof
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

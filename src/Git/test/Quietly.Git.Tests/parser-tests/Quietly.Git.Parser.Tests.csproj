@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <AssemblyName>QuietCli.Git.Parser.Tests</AssemblyName>
+    <AssemblyName>Quietly.Git.Parser.Tests</AssemblyName>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../../src/Quietly.Git/engine/QuietCli.Git.Parser.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../src/Quietly.Git/engine/Quietly.Git.Parser.csproj" /></ItemGroup>
 </Project>

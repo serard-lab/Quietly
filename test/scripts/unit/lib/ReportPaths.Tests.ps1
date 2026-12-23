@@ -17,7 +17,7 @@ Describe 'Get-QuietReportRoot' {
         $full=[IO.Path]::GetFullPath($workspace)
         $identity=if($IsWindows){$full.ToUpperInvariant()}else{$full}
         $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity))).Substring(0,12).ToLowerInvariant()
-        $expected=[IO.Path]::Combine([IO.Path]::GetTempPath(),'QuietCli2',$hash,'mutation')
+        $expected=[IO.Path]::Combine([IO.Path]::GetTempPath(),'Quietly',$hash,'mutation')
         Get-QuietReportRoot -WorkspaceRoot $workspace -Category 'mutation' -ContinuousIntegration $false |
             Should -BeExactly $expected
     }
@@ -86,7 +86,7 @@ Describe 'Get-QuietReportRoot' {
         } -Property {
             param($root)
             $local=Get-QuietReportRoot $root tests -ContinuousIntegration $false
-            $local.StartsWith([IO.Path]::Combine($temp,'QuietCli2')+[IO.Path]::DirectorySeparatorChar) -and
+            $local.StartsWith([IO.Path]::Combine($temp,'Quietly')+[IO.Path]::DirectorySeparatorChar) -and
                 $local -cne (Get-QuietReportRoot $root tests -ContinuousIntegration $true) -and
                 (Get-QuietReportRoot $root tests -ContinuousIntegration $true) -ceq [IO.Path]::Combine($root,'artifacts','tests') -and
                 $local -ceq (Get-QuietReportRoot ($root+[IO.Path]::DirectorySeparatorChar) tests -ContinuousIntegration $false) -and

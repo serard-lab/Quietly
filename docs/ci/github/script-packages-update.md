@@ -1,6 +1,6 @@
 # packages-update.yml
 
-<!-- workflow-source-sha256: 5CB6DAE8C93DD85B5561FD7B25484BFBA0D22AE9852645F0EB3CA41F1DC557AA -->
+<!-- workflow-source-sha256: 5ED12D7113A6B0B13F63780C37D6E4A32602B93624548B6401D35EF182496EC5 -->
 
 ## Purpose
 
@@ -47,5 +47,5 @@ The report job fails with `PackageCheckIncomplete` when any row could not be che
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -29,7 +29,7 @@ snapshot supplies the manifest and documentation checks, including during WhatIf
 .PARAMETER Message
 Required commit message, without trailers.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER CiPlanPath
 Markdown plan destination. Relative paths are anchored in WorkspaceRoot, with artifacts/plan.md as the default.
 .PARAMETER Watch

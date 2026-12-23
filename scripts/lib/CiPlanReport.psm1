@@ -33,7 +33,7 @@ function Write-QuietCiPlanReport {
         Write-WorkspaceJson ([IO.Path]::Combine($Directory,'plan.json')) @{Base=$Base;Revision=$Revision;Plan=$Plan}
     }
     $lines=[Collections.Generic.List[string]]::new()
-    $lines.Add('# QuietCli selective CI');$lines.Add('')
+    $lines.Add('# Quietly selective CI');$lines.Add('')
     $lines.Add('Base: '+$Base+'; candidate: '+$Revision+'.');$lines.Add('')
     if($Plan.PSObject.Properties['Draft'] -and $Plan.Draft){
         $lines.Add('Draft pull request: no campaign below starts until it is ready for review. This run qualifies nothing.');$lines.Add('')

@@ -137,7 +137,7 @@ internal static class RecallReplayCases
 
         await run("saved replay opens durable identities and routes quiet -RecallId offline", async () =>
         {
-            string root = Path.Combine(Path.GetTempPath(), "quietcli-replay-" + Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(Path.GetTempPath(), "quietly-replay-" + Guid.NewGuid().ToString("N"));
             try
             {
                 var writer = await RecallStore.CreateAsync(root, null, BytesSettings);
@@ -170,7 +170,7 @@ internal static class RecallReplayCases
 
         await run("replay forwards stream options through a native wrapper and reports a journal that fails mid-read", async () =>
         {
-            string root = Path.Combine(Path.GetTempPath(), "quietcli-replay-" + Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(Path.GetTempPath(), "quietly-replay-" + Guid.NewGuid().ToString("N"));
             try
             {
                 var writer = await RecallStore.CreateAsync(root, null, BytesSettings);

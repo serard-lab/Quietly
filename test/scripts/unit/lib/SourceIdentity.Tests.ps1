@@ -249,7 +249,7 @@ Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
         $script:output = 'src/Core/src/Quietly/lib/engine'
         $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','engine')
         [void][IO.Directory]::CreateDirectory($script:outputDirectory)
-        Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'))
+        Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'Quietly.Engine.dll'))
         $script:inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
     }
 
@@ -260,12 +260,12 @@ Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
         $manifest.SchemaVersion | Should -Be 1
         $manifest.Project | Should -BeExactly $script:ws.Project
         $manifest.SourceSHA256 | Should -BeExactly (& $identityModule { param($i) Get-QuietManifestDigest $i } $script:inputs)
-        @($manifest.Binaries.Path) | Should -Be @('QuietCli.Engine.dll')
+        @($manifest.Binaries.Path) | Should -Be @('Quietly.Engine.dll')
     }
 
     It 'rejects a binary modified after the manifest was written' {
         & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i } $script:ws.Root $script:ws.Project $script:output $script:inputs
-        [IO.File]::AppendAllText([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'),'tamper')
+        [IO.File]::AppendAllText([IO.Path]::Combine($script:outputDirectory,'Quietly.Engine.dll'),'tamper')
         { & $identityModule { param($w,$o) Test-QuietBuildManifest $w $o } $script:ws.Root $script:output } | Should -Throw '*BuildBinaryMismatch*'
     }
 
@@ -371,7 +371,7 @@ Describe 'Test-QuietBuildManifest declared outputs' {
         $script:output = 'src/Core/src/Quietly/lib/engine'
         $script:outputDirectory = [IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','lib','engine')
         [void][IO.Directory]::CreateDirectory($script:outputDirectory)
-        Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'QuietCli.Engine.dll'))
+        Copy-Item -LiteralPath $script:pesterAssembly -Destination ([IO.Path]::Combine($script:outputDirectory,'Quietly.Engine.dll'))
         # The catalogue lies in the project directory, so it is a source input: write it before the manifest.
         $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Root,'src','Core','src','Quietly','runtime-targets.json')) '{"Targets":[{"Rid":"linux-x64","PlatformTarget":"x64"}]}'
         $inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
@@ -386,7 +386,7 @@ Describe 'Test-QuietBuildManifest declared outputs' {
     }
 
     It 'refuses a binary path that is not a plain file name' {
-        & $script:editManifest { param($m) $m.Binaries[0].Path = 'sub/QuietCli.Engine.dll' }
+        & $script:editManifest { param($m) $m.Binaries[0].Path = 'sub/Quietly.Engine.dll' }
         { & $script:test } | Should -Throw '*BuildManifestUnsafePath*'
     }
 

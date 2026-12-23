@@ -35,7 +35,7 @@ With PushTag, atomically push existing local annotated release tags, for example
 
 ## Parameters and discovery
 
-Module accepts exactly one component alias or full package name. Several values or All fail with `PreviewTagRequiresOneModule` before any Git call; use the facade for a multi-module release. Existing WorkspaceProjects/manifests supply module names, dependencies and PrivateData.QuietCli.Publishable; test modules and disabled companions are excluded. build/companions.yaml still owns CI suite/image declarations, without a duplicate publication YAML.
+Module accepts exactly one component alias or full package name. Several values or All fail with `PreviewTagRequiresOneModule` before any Git call; use the facade for a multi-module release. Existing WorkspaceProjects/manifests supply module names, dependencies and PrivateData.Quietly.Publishable; test modules and disabled companions are excluded. build/companions.yaml still owns CI suite/image declarations, without a duplicate publication YAML.
 
 Version is a numeric base or complete Gallery version. A numeric base without Preview/NextPreview requests stable publication and clears the source prerelease label. NextPreview computes the numeric maximum plus one per package/base version from local and remote tags. Preview accepts a positive number or explicit null for NextPreview; PowerShell requires that nullable argument, so NextPreview is the argument-free spelling. Complete suffixed versions cannot also request Preview.
 
@@ -110,5 +110,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

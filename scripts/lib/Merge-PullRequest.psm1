@@ -105,8 +105,8 @@ function Invoke-QuietMergePullRequest {
     $view=Read-QuietWorkspacePullRequest -WorkspaceRoot $WorkspaceRoot -Repository $repository -Number $PullRequest
     if($view.state -cne 'OPEN' -or $view.isDraft -ne $false){throw 'PullRequestNotReady: expected an open, non-draft pull request.'}
     if($ExpectedHead -and $view.headRefOid -cne $ExpectedHead){throw 'PullRequestCheckpointChanged'}
-    if((Get-QuietReleaseCheckState -Rollup @($view.statusCheckRollup) -RequiredCheck 'QuietCli required CI') -cne 'Success'){
-        throw 'PullRequestRequiredCiNotGreen: QuietCli required CI must succeed before merging.'
+    if((Get-QuietReleaseCheckState -Rollup @($view.statusCheckRollup) -RequiredCheck 'Quietly required CI') -cne 'Success'){
+        throw 'PullRequestRequiredCiNotGreen: Quietly required CI must succeed before merging.'
     }
     $head=$view.headRefOid
     $branch=$view.headRefName
@@ -389,7 +389,7 @@ function Invoke-QuietPublishPullRequest {
         $step='verify CI'
         $verified=Read-QuietWorkspacePullRequest $WorkspaceRoot $repository $number
         if(([string]$verified.body).TrimEnd() -cne $description.TrimEnd() -or
-            (Get-QuietReleaseCheckState -Rollup @($verified.statusCheckRollup) -RequiredCheck 'QuietCli required CI') -cne 'Success'){
+            (Get-QuietReleaseCheckState -Rollup @($verified.statusCheckRollup) -RequiredCheck 'Quietly required CI') -cne 'Success'){
             throw 'WorkspacePullRequestRequiredCiNotVerified'
         }
         Assert-QuietPullRequestCiEvidence -WorkspaceRoot $WorkspaceRoot -Repository $repository -Number $number -ExpectedHead $revision -CheckRollup @($verified.statusCheckRollup)

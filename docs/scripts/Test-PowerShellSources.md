@@ -32,7 +32,7 @@ PowerShellSources.Tests.ps1 checks 32 Unicode sources with nested functions, inv
 syntax, missing nested/filter help, malformed encoding, three targeted mutants,
 read-only inspection and a real prepared-index/unstaged-repair commit preview.
 The source-checks job runs the whole check registry alongside planning, on every run but
-that of a title-only edit; QuietCli required CI requires its success even when product
+that of a title-only edit; Quietly required CI requires its success even when product
 suites are skipped. Local checks are not
 hosted platform qualification.
 
@@ -49,5 +49,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

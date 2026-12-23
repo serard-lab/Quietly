@@ -18,7 +18,7 @@ internal static class MeasurementProjection
     }
 
     /// <summary>Explicitly removes legacy exception messages and unknown shapes, preserving known counters.</summary>
-    /// <param name="database">Existing verified QuietCli2 database.</param>
+    /// <param name="database">Existing verified Quietly database.</param>
     internal static int Scrub(Database database)
     {
         int changed = 0; string after = "";

@@ -3,7 +3,7 @@
 .SYNOPSIS
 Validates the published public Core package without changing the user's installed modules.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER Version
 Exact published version.
 .PARAMETER Headless

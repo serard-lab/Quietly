@@ -1,6 +1,6 @@
 # Preview versions and GitHub publication
 
-[Install QuietCli](README-PSGallery.md) · [Hosted qualification](README-qualification-github.md)
+[Install Quietly](README-PSGallery.md) · [Hosted qualification](README-qualification-github.md)
 
 Version-mode operator tags share an annotated batch. One dependency-ordered leader runs release qualification and packaging once, then publishes selected modules in order. Followers validate the plan without another matrix. PR qualification stays independent, with no cross-run receipt reuse. Legacy/manual tags without batch metadata remain standalone; existing immutable tags are not rewritten.
 
@@ -46,7 +46,7 @@ $release = ./scripts/New-QuietPreviewTag.ps1 -Release
 $release.Tag
 ```
 
-Release with the facade: `./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge` (add `-WhatIf` first). After one confirmation it creates a `release/*` branch from origin/develop, commits the version edits, pushes only that branch, opens the pull request, waits for `QuietCli required CI`, merges with a merge commit (only with `-Merge` and a green check), tags the merge commit, pushes only those tags and restores your branch. Ctrl+C, a failure or a timeout leaves `artifacts/releases/<id>/release-flow.json`; continue with `-Resume <receipt>`. See [the facade](scripts/Invoke-QuietRelease.md) and [its phases](scripts/lib/ReleaseFlow.md).
+Release with the facade: `./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge` (add `-WhatIf` first). After one confirmation it creates a `release/*` branch from origin/develop, commits the version edits, pushes only that branch, opens the pull request, waits for `Quietly required CI`, merges with a merge commit (only with `-Merge` and a green check), tags the merge commit, pushes only those tags and restores your branch. Ctrl+C, a failure or a timeout leaves `artifacts/releases/<id>/release-flow.json`; continue with `-Resume <receipt>`. See [the facade](scripts/Invoke-QuietRelease.md) and [its phases](scripts/lib/ReleaseFlow.md).
 
 ```mermaid
 flowchart LR
@@ -83,7 +83,7 @@ $tag.Tag
 The script reads `ModuleVersion` from the Core `.psd1` in the selected repository. For version `0.2.0`,
 an example is `v0.2.0-preview20261108T1330001234567Z`: UTC date/time followed by seven fractional-second
 digits. `-Timestamp <DateTimeOffset>` supplies a reproducible instant; `-WorkspaceRoot <path>` selects another
-QuietCli2 repository root. The default repository is the script's checkout, regardless of the current directory.
+Quietly repository root. The default repository is the script's checkout, regardless of the current directory.
 Creation requires a clean working tree and targets the exact observed HEAD. `-WhatIf` also works in a dirty
 checkout and returns `Clean=false`. Existing tags are rejected without replacement or retry. Nothing is pushed
 or published, and manifests are unchanged. These local Git tags are independent of the CI package counter below;
@@ -97,7 +97,7 @@ creating or pushing a tag does not trigger the develop-branch publication workfl
 From a built checkout, PowerShell 7.7+:
 
 ```powershell
-$packages = Join-Path ([IO.Path]::GetTempPath()) 'quietcli-preview-42-1'
+$packages = Join-Path ([IO.Path]::GetTempPath()) 'quietly-preview-42-1'
 ./scripts/New-QuietPreviewPackage.ps1 -OutputDirectory $packages -BuildNumber 42 -Attempt 1
 ./scripts/Publish-QuietGallery.ps1 -PackageDirectory $packages -Version '0.2.0-preview00000042a0001' -ValidateOnly
 ```
@@ -130,8 +130,8 @@ prepare an annotated batch with one package per selected module. For publication
 qualified revision and verifies the artifact's hashes, versions and package set before uploading the prepared bytes
 in dependency order.
 
-For generated preview artifacts, dispatch **QuietCli2 manual preview artifacts** on `develop`.
-For exact-version artifacts, dispatch **QuietCli2 qualified PowerShell Gallery release** with the source-manifest
+For generated preview artifacts, dispatch **Quietly manual preview artifacts** on `develop`.
+For exact-version artifacts, dispatch **Quietly qualified PowerShell Gallery release** with the source-manifest
 version. Neither manual dispatch publishes. PRs, forks and branch pushes do not publish modules.
 
 ## Repository setup and receipts
@@ -159,5 +159,5 @@ and [deployment environment settings](https://docs.github.com/actions/how-tos/de
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

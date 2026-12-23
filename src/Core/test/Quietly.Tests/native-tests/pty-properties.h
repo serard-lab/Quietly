@@ -1,6 +1,6 @@
 /* Deterministic generated properties; no user-selected executable is ever launched. */
-#ifndef QUIETCLI_PTY_PROPERTIES_H
-#define QUIETCLI_PTY_PROPERTIES_H
+#ifndef QUIETLY_PTY_PROPERTIES_H
+#define QUIETLY_PTY_PROPERTIES_H
 #include "pty-oracles.h"
 #define PROPERTY_SEED UINT32_C(633419)
 static uint32_t property_random = PROPERTY_SEED;
@@ -12,7 +12,7 @@ static uint32_t next_property_random(void) {
 }
 static void property_failure(const char *name, unsigned int index, const void *bytes, size_t length) {
     fprintf(stderr, "PROPERTY_FAILURE name=%s seed=%u case=%u length=%zu\n", name, PROPERTY_SEED, index, length);
-    const char *directory = getenv("QUIETCLI_PTY_EVIDENCE");
+    const char *directory = getenv("QUIETLY_PTY_EVIDENCE");
     if (directory) {
         char path[PATH_MAX];
         int count = snprintf(path, sizeof(path), "%s/property-%s-%08u.bin", directory, name, index);

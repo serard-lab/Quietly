@@ -15,7 +15,7 @@ function Invoke-QuietRecallLargeTests {
     $length=4296015872L
     $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($RunDirectory))
     if($drive.AvailableFreeSpace -lt 12884901888L){throw 'LargeRecallRequiresTwelveGiBFreeSpace'}
-    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     $root=[IO.Path]::Combine($RunDirectory,'large-store')
     if($OnProgress){& $OnProgress 'Recording 4GiB+1MiB; native startup' Running 0 0}
     $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName 'large-4gib' -StdoutMode Bytes -TimeoutSeconds 900 -Data @{N=0L;Last=0L} -Output {

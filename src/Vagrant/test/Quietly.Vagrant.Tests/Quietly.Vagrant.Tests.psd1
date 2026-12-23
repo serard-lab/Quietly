@@ -2,7 +2,7 @@
  RootModule='Quietly.Vagrant.Tests.psm1';ModuleVersion='0.1.0';GUID='3a9c7e21-6b4f-4d2a-9c1e-8f5b2d6a7e30';Author='Stéphane Erard';PowerShellVersion='7.7';CompatiblePSEditions=@('Core')
  RequiredModules=@(@{ModuleName='Quietly.Vagrant';ModuleVersion='0.1.0'},@{ModuleName='Quietly.Tests';ModuleVersion='0.1.0'})
  FunctionsToExport=@('Invoke-QuietVagrantTests');AliasesToExport=@();CmdletsToExport=@();VariablesToExport=@()
- PrivateData=@{QuietCli=@{SolutionGroup='Vagrant';
+ PrivateData=@{Quietly=@{SolutionGroup='Vagrant';
   TestCatalogue=@{Runner='Invoke-QuietVagrantTests';Sources=@('VagrantLine.Tests.ps1','VagrantFuzz.Tests.ps1')}
   TestExecution=@{SchemaVersion=1;DefaultMode='Ordered';DefaultReason='Preserve shared process environment, loaded handlers and native fixture assumptions until isolated-case qualification.';MaxParallelCases=2;Cases=@{
    'ConvertFrom-QuietVagrantMachineReadableLine matches the independent oracle on interleaved web/db lines'=@{Mode='IsolatedProcess';Reason='Pure string parser and independent oracle; all inputs and state are owned by the case.'}

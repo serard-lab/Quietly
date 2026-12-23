@@ -179,7 +179,7 @@ Describe 'Update-DotNetGlobalJson' {
 
     It 'writes the pin after verifying the installed SDK, and backs up the original bytes' {
         $original=[IO.File]::ReadAllBytes($path)
-        $result=Update-DotNetGlobalJson -Path $path -Version '11.0.101' -DotNetPath 'C:\sdk\dotnet.exe' -QuietCliRoot $script:checkout -Confirm:$false
+        $result=Update-DotNetGlobalJson -Path $path -Version '11.0.101' -DotNetPath 'C:\sdk\dotnet.exe' -QuietlyRoot $script:checkout -Confirm:$false
         $result.Status|Should -BeExactly 'Updated'
         $result.PreviousVersion|Should -BeExactly '11.0.100'
         ([IO.File]::ReadAllText($path)|ConvertFrom-Json).sdk.version|Should -BeExactly '11.0.101'
@@ -188,7 +188,7 @@ Describe 'Update-DotNetGlobalJson' {
         Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$DotNetPath -ceq 'C:\sdk\dotnet.exe'}
         Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter $script:declined
         Should -Invoke Get-DotNetSdkRelease -ModuleName DotNetProvisioning -Exactly 0
-        (Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietCliRoot $script:checkout -Confirm:$false).Status|Should -BeExactly 'Unchanged'
+        (Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietlyRoot $script:checkout -Confirm:$false).Status|Should -BeExactly 'Unchanged'
     }
 
     It 'creates an explicitly named missing pin, without a byte order mark, a backup or a leftover' {
@@ -204,10 +204,10 @@ Describe 'Update-DotNetGlobalJson' {
 
     It 'refuses to pin an SDK that is not installed, unless explicitly skipped' {
         $script:installed=& $script:inventory @('11.0.100')
-        {Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Exact SDK 11.0.101 is not verified as installed*'
+        {Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Exact SDK 11.0.101 is not verified as installed*'
         ([IO.File]::ReadAllText($path)|ConvertFrom-Json).sdk.version|Should -BeExactly '11.0.100'
         $script:installed=& $script:inventory @('11.0.101') -Success $false
-        {Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Exact SDK 11.0.101 is not verified as installed*'
+        {Update-DotNetGlobalJson -Path $path -Version '11.0.101' -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Exact SDK 11.0.101 is not verified as installed*'
         (Update-DotNetGlobalJson -Path $path -Version '11.0.101' -SkipInstalledCheck -Confirm:$false).Status|Should -BeExactly 'Updated'
     }
 
@@ -220,7 +220,7 @@ Describe 'Update-DotNetGlobalJson' {
 
     It 'verifies with the dotnet host and the checkout above the module by default' {
         $null=Update-DotNetGlobalJson -Path $path -Version '11.0.101' -Confirm:$false
-        Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$DotNetPath -ceq 'dotnet' -and [IO.Path]::GetFullPath($QuietCliRoot) -ceq $script:checkout}
+        Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$DotNetPath -ceq 'dotnet' -and [IO.Path]::GetFullPath($QuietlyRoot) -ceq $script:checkout}
     }
 
     It 'replaces the roll-forward policy on request' {
@@ -308,7 +308,7 @@ Describe 'Install-DotNetEnvironment' {
     }
 
     It 'stages the archive under its fixed name and writes an LF receipt without BOM' {
-        $null=Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+        $null=Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {[IO.Path]::GetFileName($Destination) -ceq "sdk$extension"}
         Should -Invoke Write-Progress -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$Completed -and $Activity -ceq '.NET SDK installation'}
         Should -Invoke Write-Progress -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$Activity -ceq '.NET SDK installation' -and $Status -ceq "Downloading SDK 11.0.101 ($rid)"}
@@ -334,7 +334,7 @@ Describe 'Install-DotNetEnvironment' {
         $script:installed=& $script:inventory -Runtime '11.0.1'
         $script:installed.Runtime.Records=@($script:installed.Runtime.Records|Where-Object Name -ne 'Microsoft.WindowsDesktop.App')
         $result=Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Linux -ScriptBlock {
-            Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+            Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
         }
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {[IO.Path]::GetFileName($Destination) -ceq 'sdk.tar.gz'}
         $result.DotNetPath|Should -BeExactly ([IO.Path]::Combine($target,'dotnet'))
@@ -346,7 +346,7 @@ Describe 'Install-DotNetEnvironment' {
         [void][IO.Directory]::CreateDirectory($target)
         $path=$env:PATH;$dotnetRoot=$env:DOTNET_ROOT
         try{
-            $result=Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+            $result=Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
             $env:PATH|Should -BeExactly $path
             $env:DOTNET_ROOT|Should -BeExactly $dotnetRoot
         }finally{$env:PATH=$path;$env:DOTNET_ROOT=$dotnetRoot}
@@ -379,7 +379,7 @@ Describe 'Install-DotNetEnvironment' {
     }
 
     It 'downloads, verifies, extracts and promotes the SDK into its version directory' {
-        $result=Install-DotNetEnvironment -Channel '11.0' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+        $result=Install-DotNetEnvironment -Channel '11.0' -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
         $result.Status|Should -BeExactly 'Installed'
         $result.SdkDirectory|Should -BeExactly $target
         $result.DotNetPath|Should -BeExactly ([IO.Path]::Combine($target,$hostName))
@@ -395,7 +395,7 @@ Describe 'Install-DotNetEnvironment' {
 
     It 'reuses a complete installed version after verifying it' {
         [void][IO.Directory]::CreateDirectory($target)
-        $result=Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+        $result=Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
         $result.Status|Should -BeExactly 'AlreadyInstalled'
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 0
         Should -Invoke Get-DotNetInstallation -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {$DotNetPath -ceq [IO.Path]::Combine($target,$hostName)}
@@ -409,7 +409,7 @@ Describe 'Install-DotNetEnvironment' {
     ) {
         [void][IO.Directory]::CreateDirectory($target)
         & $Edit $script:installed
-        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Installed SDK verification failed or was incomplete.'
+        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Installed SDK verification failed or was incomplete.'
     }
 
     It 'requires the Windows Desktop runtime on a Windows host' {
@@ -417,7 +417,7 @@ Describe 'Install-DotNetEnvironment' {
         $script:release.Files[0].name="dotnet-sdk-$rid.zip"
         $script:installed.Runtime.Records=@($script:installed.Runtime.Records|Where-Object Name -ne 'Microsoft.WindowsDesktop.App')
         {Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Windows -ScriptBlock {
-            Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+            Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
         }}|Should -Throw -ExpectedMessage 'Required runtime not verified: Microsoft.WindowsDesktop.App 11.0.1'
     }
 
@@ -432,7 +432,7 @@ Describe 'Install-DotNetEnvironment' {
             [pscustomobject]@{rid=$rid;name="dotnet-sdk-$rid.zip";url='https://builds.dotnet.microsoft.com/dotnet/Sdk/11.0.101/sdk.zip';hash=$hash}
         )}
         $result=Invoke-QuietTestAsPlatform -Module $script:provisioning -Platform Windows -ScriptBlock {
-            Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false
+            Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false
         }
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 1 -ParameterFilter {[IO.Path]::GetFileName($Destination) -ceq 'sdk.zip' -and ([string]$Uri).EndsWith('/sdk.zip',[StringComparison]::Ordinal)}
         $result.DotNetPath|Should -BeExactly ([IO.Path]::Combine($target,'dotnet.exe'))
@@ -446,30 +446,30 @@ Describe 'Install-DotNetEnvironment' {
     It 'refuses an existing version directory whose runtimes are incomplete' {
         [void][IO.Directory]::CreateDirectory($target)
         $script:installed.Runtime.Records=@($script:installed.Runtime.Records|Where-Object Name -ne 'Microsoft.AspNetCore.App')
-        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Required runtime not verified: Microsoft.AspNetCore.App 11.0.1'
+        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Required runtime not verified: Microsoft.AspNetCore.App 11.0.1'
         $script:installed=& $script:inventory @('11.0.100')
-        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Installed SDK verification failed or was incomplete.'
+        {Install-DotNetEnvironment -Version '11.0.101' -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Installed SDK verification failed or was incomplete.'
     }
 
     It 'extracts nothing when the archive digest differs, and removes its staging directory' {
         $script:release.Files[0].hash='0'*128
-        {Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'SDK archive SHA-512 mismatch; nothing was extracted or promoted.'
+        {Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'SDK archive SHA-512 mismatch; nothing was extracted or promoted.'
         Test-Path -LiteralPath $target|Should -BeFalse
         @(Get-ChildItem -LiteralPath $root -Force)|Should -HaveCount 0
     }
 
     It 'does not promote an extracted payload that fails verification' {
         $script:installed=& $script:inventory -Runtime '11.0.0'
-        {Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Required runtime not verified:*'
+        {Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Required runtime not verified:*'
         Test-Path -LiteralPath $target|Should -BeFalse
         @(Get-ChildItem -LiteralPath $root -Force)|Should -HaveCount 0
     }
 
     It 'rejects release metadata without one valid archive for this host' {
         $script:release.Files=@($script:release.Files[1])
-        {Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage "No unique SDK archive for this PowerShell host RID: $rid"
+        {Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage "No unique SDK archive for this PowerShell host RID: $rid"
         $script:release=[pscustomobject]@{Version='11.0.101';RuntimeVersion='11.0.1';Files=@([pscustomobject]@{rid=$rid;name="dotnet-sdk-$rid$extension";url='https://builds.dotnet.microsoft.com/x';hash='abc'})}
-        {Install-DotNetEnvironment -InstallRoot $root -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'No valid published SDK SHA-512.'
+        {Install-DotNetEnvironment -InstallRoot $root -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'No valid published SDK SHA-512.'
     }
 
     It 'pulls every repository for each platform with the resolved runtime' {
@@ -477,7 +477,7 @@ Describe 'Install-DotNetEnvironment' {
         $script:release.Version='11.0.200-rc.1'
         $target=[IO.Path]::Combine($root,'11.0.200-rc.1');[void][IO.Directory]::CreateDirectory($target)
         $script:installed=& $script:inventory @('11.0.200-rc.1')
-        $result=Install-DotNetEnvironment -Preleases -InstallRoot $root -PullImages -Platform 'linux/amd64','linux/arm64','linux/amd64' -ImageVariant 'alpine' -QuietCliRoot $script:checkout -Confirm:$false
+        $result=Install-DotNetEnvironment -Preleases -InstallRoot $root -PullImages -Platform 'linux/amd64','linux/arm64','linux/amd64' -ImageVariant 'alpine' -QuietlyRoot $script:checkout -Confirm:$false
         $result.ContainerRuntime|Should -BeExactly 'podman'
         $result.Images|Should -HaveCount 8
         $result.Images[0].Image|Should -BeExactly 'mcr.microsoft.com/dotnet/sdk:11.0-preview-alpine'
@@ -487,7 +487,7 @@ Describe 'Install-DotNetEnvironment' {
 
     It 'updates the selected pins with the relative SDK directory after installation' {
         $global=& $script:newGlobal '{"sdk":{"version":"11.0.100"}}'
-        $result=Install-DotNetEnvironment -InstallRoot $root -UpdateGlobalJson -GlobalJsonPath $global -QuietCliRoot $script:checkout -Confirm:$false
+        $result=Install-DotNetEnvironment -InstallRoot $root -UpdateGlobalJson -GlobalJsonPath $global -QuietlyRoot $script:checkout -Confirm:$false
         $result.GlobalJson[0].Status|Should -BeExactly 'Updated'
         $sdk=([IO.File]::ReadAllText($global)|ConvertFrom-Json).sdk
         $sdk.version|Should -BeExactly '11.0.101'
@@ -497,7 +497,7 @@ Describe 'Install-DotNetEnvironment' {
 
     It 'validates the pins before downloading anything' {
         $global=& $script:newGlobal '{"sdk":{"version":"11.0.300"}}'
-        {Install-DotNetEnvironment -InstallRoot $root -UpdateGlobalJson -GlobalJsonPath $global -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Downgrade blocked*'
+        {Install-DotNetEnvironment -InstallRoot $root -UpdateGlobalJson -GlobalJsonPath $global -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Downgrade blocked*'
         Should -Invoke Save-DotNetSdkArchive -ModuleName DotNetProvisioning -Exactly 0
         Test-Path -LiteralPath $root|Should -BeFalse
     }
@@ -506,7 +506,7 @@ Describe 'Install-DotNetEnvironment' {
         [void][IO.Directory]::CreateDirectory($target)
         $path=$env:PATH;$dotnetRoot=$env:DOTNET_ROOT
         try{
-            $result=Install-DotNetEnvironment -InstallRoot $root -ActivateSession -QuietCliRoot $script:checkout -Confirm:$false
+            $result=Install-DotNetEnvironment -InstallRoot $root -ActivateSession -QuietlyRoot $script:checkout -Confirm:$false
             $result.SessionActivated|Should -BeTrue
             $env:DOTNET_ROOT|Should -BeExactly $target
             $env:PATH|Should -BeExactly ($target+[IO.Path]::PathSeparator+$path)

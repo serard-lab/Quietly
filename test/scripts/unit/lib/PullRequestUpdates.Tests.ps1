@@ -63,7 +63,7 @@ Describe 'Send-QuietPullRequestUpdate' {
             }
             throw "unexpected call: $FilePath $($ArgumentList -join ' ')"
         }
-        $marker="<!-- quietcli:push-update:$($script:head) -->"
+        $marker="<!-- quietly:push-update:$($script:head) -->"
     }
 
     It 'comments the commit list of the one open PR at the pushed checkpoint' {
@@ -80,7 +80,7 @@ Describe 'Send-QuietPullRequestUpdate' {
             'Validation: no local suite was launched by this push. GitHub checks determine qualification; this comment does not assert success.'
             '') -join "`n")
         [IO.File]::Exists($script:postedFile)|Should -BeFalse
-        $script:postedFile|Should -Match ('\A'+[regex]::Escape([IO.Path]::GetTempPath())+'quietcli-pr-update-[0-9a-f]{32}\.md\z')
+        $script:postedFile|Should -Match ('\A'+[regex]::Escape([IO.Path]::GetTempPath())+'quietly-pr-update-[0-9a-f]{32}\.md\z')
         $script:postedBytes[0]|Should -Be ([byte][char]'<')
         @($script:calls)|Should -Be @(
             'git remote get-url origin'
@@ -136,7 +136,7 @@ Describe 'Send-QuietPullRequestUpdate' {
         $script:description|Should -BeExactly "Summary`nDetails`n"
         $script:descriptionBytes[0]|Should -Be ([byte][char]'S')
         [IO.File]::Exists($script:descriptionFile)|Should -BeFalse
-        $script:descriptionFile|Should -Match ('\A'+[regex]::Escape([IO.Path]::GetTempPath())+'quietcli-pr-description-[0-9a-f]{32}\.md\z')
+        $script:descriptionFile|Should -Match ('\A'+[regex]::Escape([IO.Path]::GetTempPath())+'quietly-pr-description-[0-9a-f]{32}\.md\z')
         $script:calls|Should -Contain "gh pr edit 7 --repo Owner/Repo --body-file $($script:descriptionFile)"
         $script:messages|Should -Contain 'PR description updated: https://github.com/Owner/Repo/pull/7'
         $script:calls.IndexOf(($script:calls|Where-Object {$_ -like 'gh pr edit *'}))|Should -BeLessThan $script:calls.IndexOf(($script:calls|Where-Object {$_ -like 'gh pr comment *'}))
@@ -202,8 +202,8 @@ Describe 'Send-QuietPullRequestUpdate' {
     }
 
     It 'posts a comment of exactly 65000 characters' {
-        # Marker (70) + LF + body + LF.
-        Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Body ('x'*64928) -Confirm:$false
+        # Marker + LF + body + LF.
+        Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Body ('x'*(65000-$marker.Length-2)) -Confirm:$false
         $script:posted.Length|Should -Be 65000
     }
 

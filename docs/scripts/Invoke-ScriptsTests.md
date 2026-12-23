@@ -26,16 +26,16 @@ pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/A.Tests.ps1
 | `Kind` | `Unit` (`test/scripts/unit`), `Integration` (`test/scripts/integration`) or `All` (default). |
 | `Path` | Files or directories inside `TestsRoot`, relative or absolute. Empty values, control characters, `..`, paths outside the root, links and non-`*.Tests.ps1` files are rejected with `ScriptsTestPathInvalid`. An empty selection fails with `ScriptsTestSelectionEmpty`. Any selector makes the run partial. |
 | `FullNameFilter`, `Tag`, `ExcludeTag` | Pester filters. Non-blank values make the run partial. |
-| `Seed` | Exported as `QUIETCLI_TEST_SEED` for property and fuzz tests. It is generated when omitted and recorded in `report.json` and `worker.stdout.log`. |
+| `Seed` | Exported as `QUIETLY_TEST_SEED` for property and fuzz tests. It is generated when omitted and recorded in `report.json` and `worker.stdout.log`. |
 | `Coverage` | Command coverage of the targets in `test/scripts/coverage.targets.psd1`, as Pester counts it. A result below `Threshold` fails the run. With several workers the threshold applies to the merged groups. Outside Windows, lines marked [Windows-only](lib/ScriptsTests.md#windows-only-lines) are left out. |
 | `Headless` | No monitor (CI). A visible monitor requires Windows. |
 | `RunDirectory`, `TimeoutSeconds` | New report directory (an existing one is rejected with `TestRunDirectoryExists`); a relative path is resolved against the current PowerShell location. Worker deadline, default 1800 s, range 1–7200. |
-| `WorkspaceRoot`, `TestsRoot`, `ScriptsRoot` | Roots. `ScriptsRoot` is exported as `QUIETCLI_SCRIPTS_ROOT`; tests import libraries from it, so [mutation testing](Invoke-ScriptsMutation.md) can substitute a mutated copy. |
+| `WorkspaceRoot`, `TestsRoot`, `ScriptsRoot` | Roots. `ScriptsRoot` is exported as `QUIETLY_SCRIPTS_ROOT`; tests import libraries from it, so [mutation testing](Invoke-ScriptsMutation.md) can substitute a mutated copy. |
 | `Offline` | Requires the pinned tools to be cached already. |
 | `ThrottleLimit` | Test files run at once, each in its own worker process; overrides `scriptsTests.throttleLimit` of [`.container.yaml` and `.container.local.yaml`](lib/ContainerConfiguration.md), `0` included. `0`, the shared default, uses every logical processor but two, at least one and never more than the files. Each worker starts processes of its own (child `pwsh`, Git, quiet), and one worker per processor made a file seven times slower than alone: pass a lower limit on a machine that must stay responsive. A `-Coverage` run starts one worker per group of files, never one per file: measuring coverage costs each process a fixed time. |
 | `NoDefenderExclusion` | Keeps Microsoft Defender scanning the run's `tmp` directory. Otherwise that directory is excluded while the run lasts, through an elevated guardian outside the run's process tree: started directly in an elevated session, through one elevation prompt in an interactive run (see below). |
 | `Location` | `host`, `container` or `auto`; overrides `scriptsTests.location` of [`.container.yaml` and `.container.local.yaml`](lib/ContainerConfiguration.md). With `auto`, an interactive run goes into a container when Podman or Docker is found and the image is local. A `-Headless` run stays on the host. In a container, a snapshot of the checkout runs in the .NET SDK Alpine image ([ContainerScriptsTests.psm1](lib/ContainerScriptsTests.md)); on Windows, the tests it skipped then run on the host. A name or tag selection stays on the host. |
-| `QuietCli` | `auto`, `on` or `off`; overrides `scriptsTests.quietCli`. With `auto`, each work item runs through `Invoke-QuietCli` when the checkout's Core engine is built and current. `on` fails before any effect without that engine; `off` starts the workers directly. |
+| `Quietly` | `auto`, `on` or `off`; overrides `scriptsTests.quietly`. With `auto`, each work item runs through `Invoke-Quietly` when the checkout's Core engine is built and current. `on` fails before any effect without that engine; `off` starts the workers directly. |
 
 ```mermaid
 flowchart LR
@@ -86,5 +86,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

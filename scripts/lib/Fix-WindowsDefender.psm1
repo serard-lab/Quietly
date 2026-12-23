@@ -26,7 +26,7 @@ function Invoke-QuietScriptFixWindowsDefender {
             [IO.Path]::Combine($env:APPDATA, 'Code - Insiders')
         }
         # Every local scripts-tests and mutation run directory, logs and shards included (ReportPaths.psm1).
-        [IO.Path]::Combine([IO.Path]::GetTempPath(), 'QuietCli2')
+        [IO.Path]::Combine([IO.Path]::GetTempPath(), 'Quietly')
         'C:\Program Files\dotnet'
     )
     $existingPaths = @(foreach ($path in $paths) {
@@ -182,7 +182,7 @@ function Enter-QuietDefenderTemporaryExclusion {
     if (!$PSCmdlet.ShouldProcess($Path, 'Exclude from Microsoft Defender Antivirus scanning until the run ends')) { return }
     $signals = [IO.Path]::GetDirectoryName($Path)
     # The events are created here, possibly unelevated, so the elevated guardian can open them; a Local name stays in this session.
-    $name = 'Local\QuietCliDefender-' + [guid]::NewGuid().ToString('N')
+    $name = 'Local\QuietlyDefender-' + [guid]::NewGuid().ToString('N')
     $owned = [Collections.Generic.List[IDisposable]]::new()
     $ready = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $name + '-ready'); $owned.Add($ready)
     $release = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $name + '-release')

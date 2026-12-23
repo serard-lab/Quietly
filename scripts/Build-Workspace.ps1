@@ -130,7 +130,7 @@ foreach($distribution in $distributions){
 }
 # Architecture-specific publications require their own compiler/Crossgen2 settings.
 foreach($rid in $RuntimeIdentifier){
-    $buildProject='src/Core/src/Quietly/engine/QuietCli.Engine.csproj'
+    $buildProject='src/Core/src/Quietly/engine/Quietly.Engine.csproj'
     $output='src/Core/src/Quietly/lib/engine/'+$rid
     if($ReuseVerifiedBuild){try{$existing=Test-QuietBuildManifest $WorkspaceRoot $output;if($existing.Configuration -ceq $Configuration -and ($rid -cnotin $ReadyToRunRuntimeIdentifier -or $existing.ReadyToRun)){continue}}catch{$null = $_.Exception.Message; Write-Verbose ('Ignored cleanup or optional metadata error: ' + $_.Exception.Message)}}
     $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $rid

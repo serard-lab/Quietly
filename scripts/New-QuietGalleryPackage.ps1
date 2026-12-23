@@ -3,7 +3,7 @@
 .SYNOPSIS
 Creates one selected business-module nupkg without contacting or publishing to a repository.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace.
+Quietly workspace.
 .PARAMETER OutputDirectory
 New owned directory for package files and a hashed publication plan.
 .PARAMETER Version

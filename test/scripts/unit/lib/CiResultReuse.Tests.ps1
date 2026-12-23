@@ -27,7 +27,7 @@ Describe 'Get-QuietCiResultContext' {
         $identity=Get-QuietCiResultContext -Kind script-tests -Context ([ordered]@{os='ubuntu'})
         $expected=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes('{"kind":"script-tests","os":"ubuntu"}'))).ToLowerInvariant().Substring(0,32)
         $identity.Digest|Should -BeExactly $expected
-        $identity.Prefix|Should -BeExactly "serard-lab-quietcli-results-v1-script-tests-$expected-"
+        $identity.Prefix|Should -BeExactly "serard-lab-quietly-results-v1-script-tests-$expected-"
         $identity.Kind|Should -BeExactly 'script-tests'
     }
 

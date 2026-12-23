@@ -18,16 +18,16 @@ of effect, instead of assuming it.
 
 ## Manual GitHub runs and PR evidence
 
-A PR can request strictly complete reports by checking ReadyToRun in its [CI checklist](README-pull-request-ci.md). For a manual informational run of the [ReadyToRun workflow](../.github/workflows/quietcli2-readytorun.yml), choose the pushed PR branch through **Actions → QuietCli2 ReadyToRun profiling → Run workflow**, or use the existing automation entry point from the workspace root:
+A PR can request strictly complete reports by checking ReadyToRun in its [CI checklist](README-pull-request-ci.md). For a manual informational run of the [ReadyToRun workflow](../.github/workflows/quietly-readytorun.yml), choose the pushed PR branch through **Actions → Quietly ReadyToRun profiling → Run workflow**, or use the existing automation entry point from the workspace root:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Ref fix/develop-pr-gh-wf
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/Quietly -Workflow quietcli2-readytorun.yml -Status
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow quietly-readytorun.yml -Ref fix/develop-pr-gh-wf
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow quietly-readytorun.yml -Status
 ```
 
 Replace the ref with the branch/tag being evaluated. The workflow must already exist on the default branch for dispatch to be available; `-Ref` selects which revision runs. Local unpushed commits are not tested. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
 
-This experiment compares an IL baseline and an R2R candidate built from the same checkout on Windows and four Linux distribution and architecture targets. GitHub runs paired A/B directly by default. For a calibration run, select **Run the A/A control before the paired comparison** when dispatching the workflow. A selected PR check requires a complete A/B report for each target. An inconclusive performance verdict is valid. Download `quietcli2-readytorun-<sha>` and `quietcli2-readytorun-<rid>-<sha>` from the run's **Artifacts** section.
+This experiment compares an IL baseline and an R2R candidate built from the same checkout on Windows and four Linux distribution and architecture targets. GitHub runs paired A/B directly by default. For a calibration run, select **Run the A/A control before the paired comparison** when dispatching the workflow. A selected PR check requires a complete A/B report for each target. An inconclusive performance verdict is valid. Download `quietly-readytorun-<sha>` and `quietly-readytorun-<rid>-<sha>` from the run's **Artifacts** section.
 
 A matching PR push separately runs Core's eight-target PowerShell/CLR profiling (ten with next-version Preview enabled) and combined HTML report. `RunProfiles` is the test suite for profiling tooling; it is not the switch for that Core pass. Keep instrumentation separate from A/A and A/B measured samples. For profiling plus this A/B experiment, let automatic PR qualification run, dispatch this workflow on the pushed PR branch, then link its run in the PR after checking both checkout identities. A manual run targets the selected ref, while PR qualification can target GitHub's merge ref. See [the complete PR procedure](README-qualification-github.md#profiling-reports-and-manual-pr-runs).
 
@@ -45,7 +45,7 @@ the workspace root, with the baseline already built normally
 (`./scripts/Build-Workspace.ps1`, left in place and untouched):
 
 ```powershell
-$candidate = ./scripts/New-ReadyToRunCandidate.ps1 -CandidateRoot (Join-Path $env:TEMP ('quietcli-r2r-'+[guid]::NewGuid().ToString('N')))
+$candidate = ./scripts/New-ReadyToRunCandidate.ps1 -CandidateRoot (Join-Path $env:TEMP ('quietly-r2r-'+[guid]::NewGuid().ToString('N')))
 ```
 
 Pass `-RuntimeIdentifier linux-x64` (or the matching Linux RID) on a Linux machine; it otherwise defaults to this
@@ -169,11 +169,11 @@ rerunning anything.
 - `scripts/Invoke-ContainerColdStart.ps1` / `scripts/Invoke-ContainerColdStartWorker.ps1` — runs the gate inside
   one Linux container.
 - `scripts/Show-ColdStartMatrixReport.ps1` — renders every report found (local and containerized) as one table.
-- `.github/workflows/quietcli2-readytorun.yml` — manual, informational workflow that runs this gate in CI, on
+- `.github/workflows/quietly-readytorun.yml` — manual, informational workflow that runs this gate in CI, on
   Windows and on the same Linux matrix as `Invoke-ColdStartMatrix.ps1`.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

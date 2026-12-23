@@ -87,7 +87,7 @@ $request=Get-Content -LiteralPath ([IO.Path]::Combine($RunDirectory,'request.jso
 $RuntimeRoots=@($request.RuntimeRoots);$ExpectedRuntimeMajor=$request.ExpectedRuntimeMajor
 # The request file is outside the parent's validated parameters, so its roots are checked again before reaching podman.
 Assert-QuietDiagnosisRuntimeRoots $RuntimeRoots
-$owner=[guid]::NewGuid().ToString('N');$name='quietcli-runtime-'+$owner.Substring(0,12)
+$owner=[guid]::NewGuid().ToString('N');$name='quietly-runtime-'+$owner.Substring(0,12)
 $state=@{Project='Quietly';Task='Container runtime and RID diagnosis';Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform=$ExpectedRuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;ProcessId=$PID;ContainerId=$name;Passed=$null;Failed=$null;Case='Inspect immutable image';Error=$null;Cleanup='NotCreated';Runs=@()}
 $status=[IO.Path]::Combine($RunDirectory,'status.json')
 $commands=[Collections.Generic.List[object]]::new();$observations=[Collections.Generic.List[object]]::new()
@@ -130,7 +130,7 @@ try{
         @{Path=$relative;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash;RelevantLines=@(Select-String -LiteralPath $path -Pattern 'RuntimeInformation.RuntimeIdentifier|HostRuntimeMismatch'|ForEach-Object {@{Line=$_.LineNumber;Text=$_.Line.Trim()}})}
     })
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'inputs.json')) @{Image=$imageIdentity;Assets=$inventory;SourceBindings=$bindings;Scripts=@(Get-ChildItem -LiteralPath $stage -File|ForEach-Object {@{Path=$_.Name;SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
-    $creation=Invoke-DiagnosisProcess @('create','--pull=never','--network=none','--name',$name,'--label',('org.frenchexdev.quietcli2.owner='+$owner),'--entrypoint','/bin/sh',$imageIdentity.Id,'-c','sleep 540')
+    $creation=Invoke-DiagnosisProcess @('create','--pull=never','--network=none','--name',$name,'--label',('org.frenchexdev.quietly.owner='+$owner),'--entrypoint','/bin/sh',$imageIdentity.Id,'-c','sleep 540')
     if($creation.Outcome -ne 'Success'){throw 'DiagnosticContainerCreateFailed'};$created=$true
     if((Invoke-DiagnosisProcess @('cp',($stage.Replace([string][IO.Path]::DirectorySeparatorChar,'/')+'/.'),($name+':/diagnostic'))).Outcome -ne 'Success'){throw 'DiagnosticStagingFailed'}
     if((Invoke-DiagnosisProcess @('start',$name)).Outcome -ne 'Success'){throw 'DiagnosticContainerStartFailed'}

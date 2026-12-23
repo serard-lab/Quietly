@@ -11,7 +11,7 @@ hardened, Suite-coupled worker. Completed A/B reports can carry inconclusive or 
 An unsuccessful direct A/B guest exit, a missing report after a clean exit or an architecture mismatch fails the worker.
 
 .PARAMETER WorkspaceRoot
-QuietCli2 root; source of 'scripts' and the already-built baseline module.
+Quietly root; source of 'scripts' and the already-built baseline module.
 
 .PARAMETER RunDirectory
 Dedicated host report directory.
@@ -53,7 +53,7 @@ if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-Container
 $ErrorActionPreference = 'Stop'; Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $WorkspaceRoot = [IO.Path]::GetFullPath($WorkspaceRoot, $PWD.Path)
 $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot
-$owner = [guid]::NewGuid().ToString('N'); $name = 'quietcli2-coldstart-' + $owner.Substring(0, 12)
+$owner = [guid]::NewGuid().ToString('N'); $name = 'quietly-coldstart-' + $owner.Substring(0, 12)
 $moduleName = 'Quietly'
 $baselineRoot = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleName
 $baselineRelative = [IO.Path]::GetRelativePath($WorkspaceRoot, $baselineRoot).Replace('\', '/')
@@ -100,7 +100,7 @@ try {
         '-MeasurePackageSize'
     )
     if ($SkipAaControl) { $guestArguments += '-SkipAaControl' }
-    $null = Invoke-WorkspaceNative $ContainerRuntime (@('create', '--pull=never', '--name', $name, '--label', ('org.frenchexdev.quietcli2.owner=' + $owner), '--network', 'none', '--entrypoint', 'pwsh', $imageState.Id) + $guestArguments) $WorkspaceRoot -TimeoutSeconds 30
+    $null = Invoke-WorkspaceNative $ContainerRuntime (@('create', '--pull=never', '--name', $name, '--label', ('org.frenchexdev.quietly.owner=' + $owner), '--network', 'none', '--entrypoint', 'pwsh', $imageState.Id) + $guestArguments) $WorkspaceRoot -TimeoutSeconds 30
     $created = $true
     $null = Invoke-WorkspaceNative $ContainerRuntime @('cp', ($stage.Replace('\', '/') + '/.'), ($name + ':/workspace')) $WorkspaceRoot -TimeoutSeconds 90
     $state.State = 'Running'; $state.Case = 'Container running; elapsed time is a heartbeat, no test counters apply'; Write-WorkspaceJson $status $state

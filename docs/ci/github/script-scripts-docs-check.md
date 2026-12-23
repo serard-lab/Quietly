@@ -1,6 +1,6 @@
 # scripts-docs-check.yml
 
-<!-- workflow-source-sha256: 4FEA8ADF9A1BDCAA492ACA37189191359EB6EAF4E81CEF0AF90A9B8C89CD8D3D -->
+<!-- workflow-source-sha256: A390E9369E3FEB7BCCE57327231C7DD35D918E3D86A94FB1CF175400960390D6 -->
 
 ## Purpose
 
@@ -58,7 +58,7 @@ The `source-checks` job of [companions-ci.yml](script-companions-ci.md) runs the
 
 The shared registry also enforces RAC-PS-004: Verb-Noun entry points, no functions in scripts, libraries under scripts/lib, explicit quiet imports and System.IO.Path composition. AGENTS.md, `.agents/**` and the automation contract are included in the workflow path filters. The registry check `AgentInstructions` ([Test-AgentInstructions](../../scripts/Test-AgentInstructions.md)) validates the decomposition and the size limits of those agent instruction files.
 
-The `diagrams` job restores the resource cache and runs the exporter against the checked-out workflow and action YAML. It writes `docs/README-github-workflows-diagrams.md` in the job checkout and uploads it as `serard-lab-quietcli-github-workflows-diagrams`. The job fails when the newly generated file differs from the checked-in copy or the copy was missing. [Exporter documentation](../../scripts/Export-GitHubWorkflowMap.md)
+The `diagrams` job restores the resource cache and runs the exporter against the checked-out workflow and action YAML. It writes `docs/README-github-workflows-diagrams.md` in the job checkout and uploads it as `serard-lab-quietly-github-workflows-diagrams`. The job fails when the newly generated file differs from the checked-in copy or the copy was missing. [Exporter documentation](../../scripts/Export-GitHubWorkflowMap.md)
 
 The `diagrams` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
@@ -73,5 +73,5 @@ A missing/stale workflow receipt, generated graph/index, script doc, credits blo
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

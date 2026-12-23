@@ -2,7 +2,7 @@
 #requires -PSEdition Core
 <#
 .SYNOPSIS
-Runs a PowerShell block with the checkout's local QuietCli Core and selected companion modules.
+Runs a PowerShell block with the checkout's local Quietly Core and selected companion modules.
 .DESCRIPTION
 Imports the exact local Core manifest into script scope without rebuilding. ForceReload
 optionally forces module reimport; imports otherwise reuse loaded modules. Selected local
@@ -75,7 +75,7 @@ if($Companion.Count -or $consoleDefaults){
         if(!$moduleNames.Contains($match[0].Name)){$moduleNames.Add($match[0].Name)}
     }
 }
-if (!$PSCmdlet.ShouldProcess($PSCommandPath, ('Import local QuietCli Core{0} and execute Code' -f $(if($Companion.Count){' with '+($Companion -join ', ')}else{''})))) { return }
+if (!$PSCmdlet.ShouldProcess($PSCommandPath, ('Import local Quietly Core{0} and execute Code' -f $(if($Companion.Count){' with '+($Companion -join ', ')}else{''})))) { return }
 $introduced=[Collections.Generic.List[string]]::new()
 $reloaded=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 if($ForceReload){

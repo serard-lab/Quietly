@@ -62,6 +62,6 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 
 - After pushing a PR branch, ask before monitoring its CI. An explicit request to follow the PR already authorizes it.
 - `Commit-Workspace.ps1 -Watch`, when explicitly authorized, pushes the committed SHA to its existing PR and follows its run.
-- `-MergePullRequest` adds the final squash merge, only after the same SHA passes `QuietCli required CI` and its history is linear on the current remote `develop`.
+- `-MergePullRequest` adds the final squash merge, only after the same SHA passes `Quietly required CI` and its history is linear on the current remote `develop`.
 - `Merge-PullRequest.ps1` performs a separate authorized merge. It deletes the source branch unless `-NoBranchDelete`.
 - Never bypass a check, use a CI-skip directive or merge with `--admin`.

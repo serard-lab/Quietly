@@ -20,7 +20,7 @@ Path defaults to this checkout's global.json. Version can be explicit or resolve
 Channel. Preleases controls preview/RC policy; RollForward overrides an existing policy;
 SdkDirectory adds relative sdk.paths plus host fallback; DotNetPath verifies installation.
 SkipInstalledCheck explicitly permits CI pin preparation. Create and AllowDowngrade are
-required for those respective effects. QuietCliRoot selects process infrastructure.
+required for those respective effects. QuietlyRoot selects process infrastructure.
 
 ## Dependencies and effects
 
@@ -66,5 +66,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

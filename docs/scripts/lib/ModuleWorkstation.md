@@ -13,7 +13,7 @@ Provides per-module (currently `Git` or `Vagrant`) tool-installation status chec
 Exported functions (`Export-ModuleMember`, line 123): `Get-ModuleWorkstationCacheRoot`, `Get-ModuleWorkstationStatus`, `Get-ModuleWorkstationArtifact`, `Save-ModuleWorkstationDownload`, `Install-ModuleWorkstationTool`.
 
 Key signatures:
-- `Get-ModuleWorkstationCacheRoot` — no parameters; returns `%LOCALAPPDATA%\QuietCli2\modules` on Windows or `~/.local/share/QuietCli2/modules` elsewhere.
+- `Get-ModuleWorkstationCacheRoot` — no parameters; returns `%LOCALAPPDATA%\Quietly\modules` on Windows or `~/.local/share/Quietly/modules` elsewhere.
 - `Get-ModuleWorkstationStatus -Name {Git|Vagrant} -Target <obj>` — read-only probe; for `Vagrant` also checks a usable `docker` client (including via a Podman socket, detected through `$env:DOCKER_HOST -match 'podman'`, line 39).
 - `Get-ModuleWorkstationArtifact -Name {Git|Vagrant} -Target <obj>` — resolves a checksum-pinned download URL/hash from repo lock files; throws `UnsupportedVagrantInstallerTarget`/`VagrantInstallerPathInvalid` for unsupported platforms or suspicious filenames.
 - `Save-ModuleWorkstationDownload -Name {Git|Vagrant} -Target <obj>` — downloads/verifies into the module cache, reusing `DevelopmentWorkstation.psm1`'s `Get-DevelopmentArchive` via `& $development {...}` module-scoped invocation (line 84).
@@ -67,5 +67,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

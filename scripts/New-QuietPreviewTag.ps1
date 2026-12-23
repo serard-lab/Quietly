@@ -11,7 +11,7 @@ is contained in the remote delivery branch, unless NoPush. With PushTag, atomica
 release tags after the same delivery check. Existing release tags are rejected locally and remotely.
 WhatIf permits a dirty checkout and uses local metadata only, without writes or network calls.
 .PARAMETER WorkspaceRoot
-QuietCli2 repository root; defaults to this script's checkout, independently of the current directory.
+Quietly repository root; defaults to this script's checkout, independently of the current directory.
 .PARAMETER Timestamp
 Optional reproducible instant; defaults to the current UTC time at invocation.
 .PARAMETER Release

@@ -31,7 +31,7 @@ $caseMetadata = @{
 }
 ```
 
-The [test manifest](../src/Vagrant/test/Quietly.Vagrant.Tests/Quietly.Vagrant.Tests.psd1) declares the exported runner and helper sources under `PrivateData.QuietCli.TestCatalogue`. When adding a case to an existing helper, keep that helper in `Sources`. For a new helper, add its path relative to the test module's directory and load and collect its cases from the runner. Vagrant declares the following catalogue:
+The [test manifest](../src/Vagrant/test/Quietly.Vagrant.Tests/Quietly.Vagrant.Tests.psd1) declares the exported runner and helper sources under `PrivateData.Quietly.TestCatalogue`. When adding a case to an existing helper, keep that helper in `Sources`. For a new helper, add its path relative to the test module's directory and load and collect its cases from the runner. Vagrant declares the following catalogue:
 
 ```powershell
 @{
@@ -68,5 +68,5 @@ Use the [hosted qualification guide](README-qualification-github.md) for job and
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

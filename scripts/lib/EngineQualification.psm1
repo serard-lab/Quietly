@@ -94,7 +94,7 @@ function Get-QuietEngineCoverageArguments {
     $vector=[Collections.Generic.List[string]]::new()
     $vector.AddRange([string[]]@($Coverlet,$Assembly,'--target','dotnet','--targetargs',(ConvertTo-QuietEngineCommandLine -Arguments (@($Assembly)+$RunnerArguments))))
     # Only the engine is the subject; the regex source generator's output under obj/ is not first-party code.
-    $vector.AddRange([string[]]@('--include','[QuietCli.Engine]*','--exclude-by-file','**/obj/**','--format','json','--format','cobertura','--output',($OutputDirectory.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar)))
+    $vector.AddRange([string[]]@('--include','[Quietly.Engine]*','--exclude-by-file','**/obj/**','--format','json','--format','cobertura','--output',($OutputDirectory.TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar)))
     if($MergeWith){$vector.AddRange([string[]]@('--merge-with',$MergeWith))}
     ,$vector.ToArray()
 }
@@ -353,12 +353,12 @@ function Invoke-QuietEngineCoverage {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Coverlet,[ValidateRange(30,7200)][int]$TimeoutSeconds=900)
     $built=[IO.Path]::Combine($WorkspaceRoot,'src','Core','test','Quietly.Tests','lib','engine-tests')
-    if(![IO.File]::Exists([IO.Path]::Combine($built,'QuietCli.Engine.Tests.dll'))){throw 'EngineCasesNotBuilt: run scripts/Build-Workspace.ps1'}
+    if(![IO.File]::Exists([IO.Path]::Combine($built,'Quietly.Engine.Tests.dll'))){throw 'EngineCasesNotBuilt: run scripts/Build-Workspace.ps1'}
     $directory=[IO.Path]::Combine($RunDirectory,'coverage')
     $bin=[IO.Path]::Combine($directory,'bin')
     [void][IO.Directory]::CreateDirectory($bin)
     Copy-Item -Path ([IO.Path]::Combine($built,'*')) -Destination $bin -Recurse -Force
-    $assembly=[IO.Path]::Combine($bin,'QuietCli.Engine.Tests.dll')
+    $assembly=[IO.Path]::Combine($bin,'Quietly.Engine.Tests.dll')
     $recallRoot=[IO.Path]::Combine($directory,'recall-root');[void][IO.Directory]::CreateDirectory($recallRoot)
     $modes=[Collections.Generic.List[object]]::new()
     $previous=$null
@@ -368,7 +368,7 @@ function Invoke-QuietEngineCoverage {
         # The block reads locals: the analyzer does not follow a parameter into a script block passed as an argument.
         $state=@{Lines=[Collections.Generic.List[string]]::new();Timeout=$TimeoutSeconds}
         Write-Host ('Coverage: mode '+$mode.Name)
-        $execution=Invoke-QuietEngineEnvironment -Values @{QUIETCLI_RECALL_TEST_ROOT=$recallRoot} -ScriptBlock {
+        $execution=Invoke-QuietEngineEnvironment -Values @{QUIETLY_RECALL_TEST_ROOT=$recallRoot} -ScriptBlock {
             # PSMutant-Equivalent: -ceq -> -eq: Invoke-CiProcess names its streams stdout and stderr, in lowercase only.
             Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -WorkingDirectory $directory -TimeoutSeconds $state.Timeout -State $state -OnOutput {param($e,$s)if($e.Stream -ceq 'stdout'){$s.Lines.Add($e.Text)}}
         }
@@ -384,7 +384,7 @@ function Invoke-QuietEngineCoverage {
     $coverage=ConvertTo-QuietCoverageTotals -Points $points
     # coverlet skips a module whose symbols name sources this host does not have, such as a build compiled on another
     # host: its report is then empty and measures nothing, which is never a pass.
-    if($coverage.LinesValid -lt 1){throw 'EngineCoverageEmpty: coverlet instrumented no line of QuietCli.Engine; build the engine on this host'}
+    if($coverage.LinesValid -lt 1){throw 'EngineCoverageEmpty: coverlet instrumented no line of Quietly.Engine; build the engine on this host'}
     Write-QuietCoveragePoints -Path ([IO.Path]::Combine($directory,'points.json')) -Points $points
     $failed=@($modes|Where-Object {$_.Outcome -cne 'Success' -or !$_.Summary -or $_.Failed -gt 0})
     [pscustomobject]@{
@@ -420,7 +420,7 @@ function Copy-QuietEngineMutationSources {
         $path=[IO.Path]::Combine($root,$single)
         if([IO.File]::Exists($path)){$files+=[pscustomobject]@{Path=$single;Bytes=([IO.FileInfo]::new($path)).Length;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
     }
-    if(!@($files|Where-Object {$_.Path -ceq 'src/Core/test/Quietly.Tests/engine-case-tests/QuietCli.Engine.CaseTests.csproj'}).Count){throw 'EngineCaseAdapterMissing'}
+    if(!@($files|Where-Object {$_.Path -ceq 'src/Core/test/Quietly.Tests/engine-case-tests/Quietly.Engine.CaseTests.csproj'}).Count){throw 'EngineCaseAdapterMissing'}
     foreach($file in $files){
         $target=[IO.Path]::Combine($Destination,$file.Path)
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
@@ -452,8 +452,8 @@ function New-QuietEngineStrykerConfig {
     [CmdletBinding()]
     param([AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$Verbosity='info')
     $config=[ordered]@{
-        project='QuietCli.Engine.csproj'
-        'test-projects'=@('QuietCli.Engine.CaseTests.csproj')
+        project='Quietly.Engine.csproj'
+        'test-projects'=@('Quietly.Engine.CaseTests.csproj')
         configuration='Release'
         'test-runner'='vstest'
         'mutation-level'='Standard'
@@ -558,7 +558,7 @@ function ConvertTo-QuietMutationTally {
 function Invoke-QuietEngineMutation {
     <#
     .SYNOPSIS
-    Runs Stryker.NET over QuietCli.Engine on a scratch copy, through the MSTest adapter of the engine cases.
+    Runs Stryker.NET over Quietly.Engine on a scratch copy, through the MSTest adapter of the engine cases.
     .PARAMETER WorkspaceRoot
     Repository root; never built or mutated.
     .PARAMETER RunDirectory
@@ -588,7 +588,7 @@ function Invoke-QuietEngineMutation {
     $state=@{Tail=[Collections.Generic.Queue[string]]::new();Timeout=$TimeoutSeconds}
     $arguments=@($Stryker,'--output',$output,'--skip-version-check')
     Write-Host ('Mutation: Stryker.NET in '+$adapter)
-    $execution=Invoke-QuietEngineEnvironment -Values @{QUIETCLI_RECALL_TEST_ROOT=$recallRoot;QUIETCLI_ENGINE_CASES_MODULE_ROOT=[IO.Path]::Combine($WorkspaceRoot,'src','Core','src','Quietly');DOTNET_CLI_TELEMETRY_OPTOUT='1'} -ScriptBlock {
+    $execution=Invoke-QuietEngineEnvironment -Values @{QUIETLY_RECALL_TEST_ROOT=$recallRoot;QUIETLY_ENGINE_CASES_MODULE_ROOT=[IO.Path]::Combine($WorkspaceRoot,'src','Core','src','Quietly');DOTNET_CLI_TELEMETRY_OPTOUT='1'} -ScriptBlock {
         Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -WorkingDirectory $adapter -TimeoutSeconds $state.Timeout -State $state -OnOutput {
             param($e,$s)
             # Progress stays visible; only the last lines are kept to explain a failure.
@@ -810,7 +810,7 @@ function Format-QuietEngineQualificationMarkdown {
     $lines.Add('')
     $lines.Add(('Revision `{0}`{1}, {2}, {3}.' -f $Result.Revision,$(if($Result.Dirty){' with uncommitted changes'}else{''}),$Result.Host,$Result.StartedUtc))
     $lines.Add('')
-    $lines.Add('Scope: `QuietCli.Engine` as the C# engine case runner exercises it, in its four modes. Not measured here: the PowerShell Core suite, the isolated engine process it starts, native PTY. Excluded: compiler-generated sources under `obj/`.')
+    $lines.Add('Scope: `Quietly.Engine` as the C# engine case runner exercises it, in its four modes. Not measured here: the PowerShell Core suite, the isolated engine process it starts, native PTY. Excluded: compiler-generated sources under `obj/`.')
     $lines.Add('')
     $coverage=$Result.Coverage
     if($coverage){

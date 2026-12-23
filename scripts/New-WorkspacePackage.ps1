@@ -3,7 +3,7 @@
 .SYNOPSIS
 Packages discovered, independently versioned source/test modules with source evidence; never publishes them.
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 .PARAMETER OutputDirectory
 New artifact directory.
 .PARAMETER RequireReadyToRun

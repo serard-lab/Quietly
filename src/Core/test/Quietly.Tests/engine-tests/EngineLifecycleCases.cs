@@ -39,7 +39,7 @@ internal static class EngineLifecycleCases
                 QuietSession.Initialize(moduleRoot, "Other.Module");
                 QuietSession.Engine = new EngineConnection { Mode = "Process" };
                 QuietSession.Initialize(moduleRoot);
-                Require(QuietSession.Engine is null && QuietSession.ModuleName == "QuietCli", "A fresh session kept the engine or the module name");
+                Require(QuietSession.Engine is null && QuietSession.ModuleName == "Quietly", "A fresh session kept the engine or the module name");
                 // A process engine without a child is released without a shutdown exchange.
                 QuietSession.Engine = new EngineConnection { Mode = "Process" };
                 EngineLifecycle.Stop(1);
@@ -141,15 +141,15 @@ internal static class EngineLifecycleCases
                 [
                     ("undistributed", root => Targets(root, "zz-test"), "RuntimeNotDistributed: " + rid),
                     ("not built", root => Targets(root, rid), "EngineNotBuilt: run scripts/Build-Workspace.ps1."),
-                    ("no manifest", root => { Targets(root, rid); Binary(root, "QuietCli.Engine.dll"); }, "EngineBuildIdentityMissing"),
-                    ("other runtime", root => Build(root, "zz-test", ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b")), "EngineBuildRuntimeMismatch"),
-                    ("no assembly", root => Build(root, rid, ("QuietCli.Engine.exe", "b")), "EngineBuildIdentityInvalid"),
-                    ("two assemblies", root => Build(root, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b")), "EngineBuildIdentityInvalid"),
-                    ("unsafe path", root => Build(root, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b"), ("../escape.dll", "c")), "EngineBuildIdentityUnsafePath"),
-                    ("missing binary", root => Build(root, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b"), ("absent.dll", null)), "EngineBinaryIntegrityFailed"),
-                    ("tampered binary", root => { Build(root, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b")); Binary(root, "QuietCli.Engine.dll", "tampered"); }, "EngineBinaryIntegrityFailed"),
+                    ("no manifest", root => { Targets(root, rid); Binary(root, "Quietly.Engine.dll"); }, "EngineBuildIdentityMissing"),
+                    ("other runtime", root => Build(root, "zz-test", ("Quietly.Engine.dll", "a"), ("Quietly.Engine.exe", "b")), "EngineBuildRuntimeMismatch"),
+                    ("no assembly", root => Build(root, rid, ("Quietly.Engine.exe", "b")), "EngineBuildIdentityInvalid"),
+                    ("two assemblies", root => Build(root, rid, ("Quietly.Engine.dll", "a"), ("Quietly.Engine.dll", "a"), ("Quietly.Engine.exe", "b")), "EngineBuildIdentityInvalid"),
+                    ("unsafe path", root => Build(root, rid, ("Quietly.Engine.dll", "a"), ("Quietly.Engine.exe", "b"), ("../escape.dll", "c")), "EngineBuildIdentityUnsafePath"),
+                    ("missing binary", root => Build(root, rid, ("Quietly.Engine.dll", "a"), ("Quietly.Engine.exe", "b"), ("absent.dll", null)), "EngineBinaryIntegrityFailed"),
+                    ("tampered binary", root => { Build(root, rid, ("Quietly.Engine.dll", "a"), ("Quietly.Engine.exe", "b")); Binary(root, "Quietly.Engine.dll", "tampered"); }, "EngineBinaryIntegrityFailed"),
                 ];
-                if (windows) refused = [.. refused, ("no apphost", root => Build(root, rid, ("QuietCli.Engine.dll", "a")), "EngineApphostIdentityInvalid")];
+                if (windows) refused = [.. refused, ("no apphost", root => Build(root, rid, ("Quietly.Engine.dll", "a")), "EngineApphostIdentityInvalid")];
                 int index = 0;
                 foreach (var (label, arrange, code) in refused)
                 {
@@ -169,7 +169,7 @@ internal static class EngineLifecycleCases
                 catch (InvalidDataException error) when (error.Message == "DependencyManifestMissing") { }
                 // A verified build still needs dotnet on PATH.
                 string bare = FakeRoot(Path.Combine(directory, "fake-no-dotnet"));
-                Build(bare, rid, ("QuietCli.Engine.dll", "a"), ("QuietCli.Engine.exe", "b"));
+                Build(bare, rid, ("Quietly.Engine.dll", "a"), ("Quietly.Engine.exe", "b"));
                 QuietSession.Initialize(bare);
                 string? path = Environment.GetEnvironmentVariable("PATH");
                 try
@@ -221,7 +221,7 @@ internal static class EngineLifecycleCases
     private static void Build(string root, string manifestRid, params (string Name, string? Content)[] binaries)
     {
         Targets(root, RuntimeInformation.RuntimeIdentifier);
-        Binary(root, "QuietCli.Engine.dll");
+        Binary(root, "Quietly.Engine.dll");
         foreach (var (name, content) in binaries) if (content is not null) Binary(root, name, content);
         var listed = binaries.Select(binary => new { Path = binary.Name, SHA256 = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(binary.Content ?? ""))) });
         Write(root, $"lib/engine/{RuntimeInformation.RuntimeIdentifier}/build-manifest.json", JsonSerializer.Serialize(new { RuntimeIdentifier = manifestRid, Binaries = listed }));

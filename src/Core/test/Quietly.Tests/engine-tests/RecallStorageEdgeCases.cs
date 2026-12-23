@@ -1,13 +1,13 @@
 using System.Collections;
 using Quietly;
 
-/// <summary>Journal writer, store, lazy views and reader edges over real capture directories under QUIETCLI_RECALL_TEST_ROOT.</summary>
+/// <summary>Journal writer, store, lazy views and reader edges over real capture directories under QUIETLY_RECALL_TEST_ROOT.</summary>
 internal static class RecallStorageEdgeCases
 {
     /// <summary>Outcome stored with completed captures.</summary>
     private static readonly RecallSourceStatus Executed = new("Success", 0, "Executed");
 
-    /// <summary>Registers the cases; they need QUIETCLI_RECALL_TEST_ROOT.</summary>
+    /// <summary>Registers the cases; they need QUIETLY_RECALL_TEST_ROOT.</summary>
     /// <param name="test">Existing companion assertion runner.</param>
     /// <param name="settings">Analysis settings of new captures.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> test, RecallAnalysisSettings settings)
@@ -219,7 +219,7 @@ internal static class RecallStorageEdgeCases
     /// <summary>A fresh store root under the recall test root.</summary>
     private static string Root()
     {
-        string root = Environment.GetEnvironmentVariable("QUIETCLI_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
+        string root = Environment.GetEnvironmentVariable("QUIETLY_RECALL_TEST_ROOT") ?? throw new InvalidOperationException("RecallTestRootRequired");
         root = Path.Combine(root, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         return root;

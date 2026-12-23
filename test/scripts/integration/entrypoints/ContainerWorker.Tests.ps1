@@ -8,7 +8,7 @@ BeforeAll {
     $testsName = 'Quietly.Tests'
     $manifest = [IO.Path]::Combine($workspace,'src','Core','src',$moduleName,"$moduleName.psd1")
     $testsManifest = [IO.Path]::Combine($workspace,'src','Core','test',$testsName,"$testsName.psd1")
-    $null = New-QuietTestFile $manifest "@{ ModuleVersion='1.0.0'; PrivateData=@{ QuietCli=@{ TestsModule='$testsName' } } }"
+    $null = New-QuietTestFile $manifest "@{ ModuleVersion='1.0.0'; PrivateData=@{ Quietly=@{ TestsModule='$testsName' } } }"
     $null = New-QuietTestFile $testsManifest "@{ ModuleVersion='1.0.0'; RequiredModules=@('$moduleName'); FunctionsToExport=@('Invoke-QuietCoreTests') }"
     $fixtureScripts = [IO.Path]::Combine($workspace,'scripts')
     $fixtureLib = [IO.Path]::Combine($fixtureScripts,'lib')
@@ -46,7 +46,7 @@ Describe 'Invoke-ContainerWorker guest progress' {
         $result = Invoke-QuietTestScript -ScriptPath $worker -ArgumentList @(
             '-WorkspaceRoot',$workspace,'-RunDirectory',$reports,'-Image','fixture:prepared','-Platform','alpine',
             '-ExpectedRuntimeIdentifier','linux-musl-arm64','-ContainerRuntime','docker','-GitHubActions','-Suite','Core'
-        ) -Environment @{ QUIETCLI_FIXTURE_TERMINAL=$Terminal } -TimeoutSeconds 20
+        ) -Environment @{ QUIETLY_FIXTURE_TERMINAL=$Terminal } -TimeoutSeconds 20
         $result.TimedOut | Should -BeFalse
         $result.ExitCode | Should -Be $ExitCode -Because ($result.Output + $result.Error)
         $report = Get-Content -LiteralPath ([IO.Path]::Combine($reports,'summary.json')) -Raw -Encoding utf8 | ConvertFrom-Json

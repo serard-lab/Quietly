@@ -2,39 +2,39 @@
 name: quiet-cli
 description: Use when running a native command (git, dotnet, or any executable) from PowerShell through the `quiet` alias to get a typed business object instead of raw output; covers bounded JSON/YAML delivery, measured gains and Recall evidence for reanalysis.
 ---
-# QuietCli: agent instructions
+# Quietly: agent instructions
 
 `quiet` runs a native command and turns its output into a caller-local business object: typed data
-plus the evidence that it is complete. Source and issues: <https://github.com/FrenchExDev2/Quietly>.
+plus the evidence that it is complete. Source and issues: <https://github.com/serard-lab/Quietly>.
 Use `Get-Help <command> -Full` for command help and `Get-Command -Module Quietly` to list the Core commands.
 
-This file is the whole production contract. It is not the QuietCli repository's maintenance rules.
+This file is the whole production contract. It is not the Quietly repository's maintenance rules.
 
 ## Rules
 
 1. Before executing, define the question, the business data required and the smallest useful delivery. Keep unknown measurements unknown.
-2. Use PowerShell Core 7.7+ with its normal profile and UTF-8 initialization. Import `QuietCli` once per process. Do not mix QuietCli releases or archived OPumper modules in the same process.
+2. Use PowerShell Core 7.7+ with its normal profile and UTF-8 initialization. Import `Quietly` once per process. Do not mix Quietly releases or archived OPumper modules in the same process.
 3. Read the executable's help or official format documentation before writing a parser. A handler listed in the inventory is not proof that a variant or platform is supported.
 4. Run native commands through `quiet` with a registered handler or an explicit `-Output`, `-StdOut`, `-StdErr` or `-Complete` callback. CI orchestration and read-only streaming monitors keep their host's documented exceptions.
-5. Set `-WorkingDirectory`. QuietCli options precede the executable; native arguments follow verbatim. Use `-FilePath` and `-ArgumentList` for exact argument vectors.
+5. Set `-WorkingDirectory`. Quietly options precede the executable; native arguments follow verbatim. Use `-FilePath` and `-ArgumentList` for exact argument vectors.
 6. Use `-Mode Agent` for bounded JSON or `-Mode Agent -AsYaml` for YAML, with the dashboard off by default. For local analysis, use `-Mode Script -AsObject` and keep the result in a named variable. Before using `Data`, check `Outcome`, `Completeness.Source`, `Completeness.Analysis`, `Error` and business scope.
 7. Store business data in `runtime.Data`. Use `[void]` to discard return values from stream callbacks. `-Complete` returns at most one value. Use the unary comma to return an array as one value. Callbacks can inspect `$runtime.Mode` and `$runtime.ArgvString`. Pass a local value with `-HandlerArguments` for handlers, callbacks and listeners to read as `$runtime.HandlerArguments`. Throw when a record cannot be parsed.
 8. Deliver bounded views with `Out-QuietResult` or `ConvertTo-QuietJson`. Never dump `Internal`, callback objects or native evidence. `-AsObject` alone saves nothing on delivery.
 9. Results live in the PowerShell process. Use one persistent process when the client allows it; otherwise keep each call self-contained, or use Recall to survive the process.
 10. Preserve failures and incomplete evidence. Never retry automatically or repeat a mutation whose effect is unknown. A suggestion is not an authorization.
-11. No installation, profile change, hook, network access, push or publication is authorized by QuietCli. Follow the host project's test and monitoring rules.
+11. No installation, profile change, hook, network access, push or publication is authorized by Quietly. Follow the host project's test and monitoring rules.
 12. Run `Add-QuietAgentInstruction` only when the user asks to install these instructions; it writes files. Preview with `-WhatIf`.
 
 ## Commands
 
 | Purpose | Commands |
 | --- | --- |
-| Run | `Invoke-QuietCli` (alias `quiet`) |
+| Run | `Invoke-Quietly` (alias `quiet`) |
 | Deliver | `Out-QuietResult`, `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` |
 | Handlers | `Register-QuietHandler`, `Get-QuietHandler`, `Unregister-QuietHandler`, `New-QuietModule`, `New-QuietByteRecordFramer` |
 | Recall (evidence) | `Get-QuietRecall`, `Invoke-QuietRecall`, `New-QuietRecallReference`, `Save-QuietRecall`, `Get-QuietSavedRecall`, `Export-QuietRecall`, `Import-QuietRecall` |
-| Measure | `Get-QuietCliGain`, `Repair-QuietCliMeasurementPrivacy` |
-| Configuration | `Get-QuietCliConfiguration`, `Test-QuietCliConfiguration`, `New-QuietCliConfiguration`, `Import-QuietCliConfiguration` |
+| Measure | `Get-QuietlyGain`, `Repair-QuietlyMeasurementPrivacy` |
+| Configuration | `Get-QuietlyConfiguration`, `Test-QuietlyConfiguration`, `New-QuietlyConfiguration`, `Import-QuietlyConfiguration` |
 | Engine | `Get-QuietEngine`, `Stop-QuietEngine` |
 | Instructions | `Get-QuietAgentInstruction`, `Add-QuietAgentInstruction` |
 
@@ -43,8 +43,8 @@ This file is the whole production contract. It is not the QuietCli repository's 
   callbacks over that evidence without executing the command. Partial evidence needs `-AllowPartial` and must be
   reported as partial. `-Recall` and `-SaveRecall` require explicit `-AsObject`. Durable evidence and ZIP
   exports include the original command text, which can contain sensitive arguments.
-- **Gains.** `Get-QuietCliGain` reports measured volumes only; native tokens and unmeasured sizes stay unknown. Byte savings are not an API bill.
-- **Configuration.** `QUIETCLI_CONFIG_DIRECTORY` selects the directory holding `config.yaml`. Keep `engine.hosting` at `Auto`. A disposable configuration must also relocate the database and Recall root.
+- **Gains.** `Get-QuietlyGain` reports measured volumes only; native tokens and unmeasured sizes stay unknown. Byte savings are not an API bill.
+- **Configuration.** `QUIETLY_CONFIG_DIRECTORY` selects the directory holding `config.yaml`. Keep `engine.hosting` at `Auto`. A disposable configuration must also relocate the database and Recall root.
 - **Handlers.** `New-QuietModule` generates a business module with its test companion. Reusable executable semantics belong there, not in ad hoc callbacks.
 
 ## Examples
@@ -137,5 +137,5 @@ $compactJson = ConvertTo-QuietJson $recent -MaxItems 5 -MaxOutputBytes 4096
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](https://github.com/FrenchExDev2/Quietly/blob/HEAD/CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](https://github.com/serard-lab/Quietly/blob/HEAD/CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

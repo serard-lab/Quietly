@@ -16,7 +16,7 @@ internal static class EngineCmdletCases
         var state = InitialSessionState.CreateDefault2();
         foreach (var (name, type) in new (string, Type)[] {
             ("Start-QuietEngine", typeof(StartQuietEngineCommand)), ("Send-QuietRequest", typeof(SendQuietRequestCommand)),
-            ("Stop-QuietEngine", typeof(StopQuietEngineCommand)), ("Get-QuietEngine", typeof(GetQuietEngineCommand)), ("Get-QuietCliGain", typeof(GetQuietCliGainCommand)), ("ConvertTo-QuietJson", typeof(ConvertToQuietJsonCommand)) })
+            ("Stop-QuietEngine", typeof(StopQuietEngineCommand)), ("Get-QuietEngine", typeof(GetQuietEngineCommand)), ("Get-QuietlyGain", typeof(GetQuietlyGainCommand)), ("ConvertTo-QuietJson", typeof(ConvertToQuietJsonCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));
         using Runspace runspace = RunspaceFactory.CreateRunspace(state);
         runspace.Open();
@@ -84,7 +84,7 @@ internal static class EngineCmdletCases
                     DeliveryCmdletCases.Expect(runspace, "", "Send-QuietRequest @{Action='hello'}");
                     Require(ReferenceEquals(QuietSession.Engine, dead), "A request replaced an engine whose process ended");
                     dead.Broken = false;
-                    DeliveryCmdletCases.Expect(runspace, "", "Get-QuietCliGain");
+                    DeliveryCmdletCases.Expect(runspace, "", "Get-QuietlyGain");
                     Require(ReferenceEquals(QuietSession.Engine, dead), "A gain report replaced an engine whose process ended");
                     dead.Broken = false;
                     object? telemetry = values["telemetry.enabled"];

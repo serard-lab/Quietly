@@ -32,7 +32,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
         }
         return [pscustomobject]@{Execution=$execution;Report=$capture.Report;Stderr=@($capture.Stderr)}
     }
-    $baseline=& $runCases ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/QuietCli.Engine.Tests.dll'))
+    $baseline=& $runCases ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/Quietly.Engine.Tests.dll'))
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'compiled-baseline.json')) $baseline
     if($baseline.Execution.Outcome -ne 'Success' -or !$baseline.Report -or $baseline.Report.Failed){
         $reason=@($baseline.Stderr|Where-Object {$_.Trim()})|Select-Object -First 3
@@ -122,9 +122,9 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{Name='agent-install-bom-strict';File='Agents/AgentDocuments.cs';From='new(false, true)';To='new(false, false)'},
             @{Name='scaffold-no-overwrite';File='Scaffolding/ModuleScaffold.cs';From='if (Path.Exists(target) || Path.Exists(tests))';To='if (false)'},
             @{Name='scaffold-tests-name';File='Scaffolding/ModuleScaffold.cs';From='name[..^".PoSh".Length] + ".Tests.PoSh"';To='name + ".Tests"'},
-            @{Name='module-session-identity';File='QuietSession.cs';From='ModuleName = moduleName;';To='ModuleName = "QuietCli";'},
+            @{Name='module-session-identity';File='QuietSession.cs';From='ModuleName = moduleName;';To='ModuleName = "Quietly";'},
             @{Name='module-session-validation';File='QuietSession.cs';From='if (!System.Text.RegularExpressions.Regex.IsMatch(moduleName,';To='if (false && !System.Text.RegularExpressions.Regex.IsMatch(moduleName,'},
-            @{Name='script-module-identity';File='Cmdlets/ScriptCommands.cs';From='Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal)';To='Prologue.Replace("__QUIET_MODULE__", "QuietCli", StringComparison.Ordinal)'},
+            @{Name='script-module-identity';File='Cmdlets/ScriptCommands.cs';From='Prologue.Replace("__QUIET_MODULE__", QuietSession.ModuleName, StringComparison.Ordinal)';To='Prologue.Replace("__QUIET_MODULE__", "Quietly", StringComparison.Ordinal)'},
             @{Name='scaffold-module-identity';File='Scaffolding/ModuleScaffold.cs';From='[(QuietSession.ModuleName, "0.2.0")]';To='[("Quietly", "0.2.0")]'},
             @{Name='emit-events-not-recorded';File='Cmdlets/RuntimeCommands.cs';From='Events.Add(value);';To='_ = value;';Case=$emitIdentity},
             @{Name='emit-unrequested-recording';File='Cmdlets/RuntimeCommands.cs';From='if (CollectEvents) Events.Add(value);';To='Events.Add(value);';Case='property: Emit retains nothing and omits Events unless this call explicitly enables collection'},
@@ -181,7 +181,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
             # An empty explicit feed prevents an accidental HTTP fallback on a cache miss.
             $offlineFeed=[IO.Path]::Combine($directory,'offline-feed')
             [void][IO.Directory]::CreateDirectory($offlineFeed)
-            $project=[IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/engine-tests/QuietCli.Engine.Tests.csproj')
+            $project=[IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/engine-tests/Quietly.Engine.Tests.csproj')
             # Keep intermediate paths short inside the Windows report tree. The runner loads the test DLL.
             $buildProperties=@('-p:TargetFrameworks=net11.0','-p:UseAppHost=false','--artifacts-path',([IO.Path]::Combine($directory,'artifacts')))
             $phases=[ordered]@{
@@ -203,7 +203,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
                 }
             }
             $caseName=$mutant['Case']
-            $run=& $runCases ([IO.Path]::Combine($directory,'out','QuietCli.Engine.Tests.dll')) $caseName
+            $run=& $runCases ([IO.Path]::Combine($directory,'out','Quietly.Engine.Tests.dll')) $caseName
             $complete=$run.Report -and !$run.Report.Incomplete
             if($caseName -and $complete){
                 $cases=@($run.Report.Cases)

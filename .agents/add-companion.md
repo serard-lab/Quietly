@@ -31,10 +31,10 @@ src/Packer/src/Quietly.Packer/
 src/Packer/test/Quietly.Packer.Tests/
 ```
 
-3. Declare the product in its manifest: `RequiredModules`, and `PrivateData.QuietCli` with the binary, the test module and the publication eligibility. Publication starts disabled.
+3. Declare the product in its manifest: `RequiredModules`, and `PrivateData.Quietly` with the binary, the test module and the publication eligibility. Publication starts disabled.
 4. Implement the handlers and their parsers: see [companions](companions.md). An import must not rebuild, download or run a native tool.
 5. Write the tests in the companion: examples, properties, fuzzing and mutation of each parser: see [testing](testing.md).
-6. For compiled code, declare `PrivateData.QuietCli.BuildProjects` and regenerate the solutions (RAC-BUILD-001).
+6. For compiled code, declare `PrivateData.Quietly.BuildProjects` and regenerate the solutions (RAC-BUILD-001).
 7. Register the companion in `build/companions.yaml`: `requires` orders the CI image composition; image participation is explicit: see [ci-images](ci-images.md).
 8. Regenerate what derives from the catalogue:
 

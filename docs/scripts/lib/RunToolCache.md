@@ -6,7 +6,7 @@ Source file: [`lib/RunToolCache.psm1`](../../../scripts/lib/RunToolCache.psm1)
 
 ## Purpose
 
-Provides a verified, offline-capable local cache for the two checksum-pinned diagnostic tool packages the run-profile tooling needs (PSProfiler 4.3.0 and `dotnet-trace` 10.0.750501), so profiling can happen without a global/system install and with cryptographic proof that a cached or freshly-downloaded archive matches an exact expected SHA-256. It is the download/verification layer beneath `RunProfiler.psm1`'s `Resolve-RunProfilerModule` convention (same `%TEMP%/QuietCli2` cache root) and is presumably invoked by `scripts/Initialize-Profilers.ps1`. Directly exercised by `test/scripts/unit/lib/RunToolCache.Tests.ps1`.
+Provides a verified, offline-capable local cache for the two checksum-pinned diagnostic tool packages the run-profile tooling needs (PSProfiler 4.3.0 and `dotnet-trace` 10.0.750501), so profiling can happen without a global/system install and with cryptographic proof that a cached or freshly-downloaded archive matches an exact expected SHA-256. It is the download/verification layer beneath `RunProfiler.psm1`'s `Resolve-RunProfilerModule` convention (same `%TEMP%/Quietly` cache root) and is presumably invoked by `scripts/Initialize-Profilers.ps1`. Directly exercised by `test/scripts/unit/lib/RunToolCache.Tests.ps1`.
 
 ## Usage
 
@@ -17,7 +17,7 @@ Exported functions:
 Example:
 ```powershell
 Import-Module ./scripts/lib/RunToolCache.psm1
-$tools = Initialize-RunToolCache -OutputDirectory (Join-Path ([IO.Path]::GetTempPath()) 'QuietCli2/profilers/pinned') -Packages (Get-RunProfilerPackages)
+$tools = Initialize-RunToolCache -OutputDirectory (Join-Path ([IO.Path]::GetTempPath()) 'Quietly/profilers/pinned') -Packages (Get-RunProfilerPackages)
 $tools.ProfilerModulePath   # path to Profiler.psd1, hash-verified
 ```
 
@@ -26,7 +26,7 @@ $tools.ProfilerModulePath   # path to Profiler.psd1, hash-verified
 - Imports `RunEncoding.psm1` for `Write-RunTextFile`.
 - Uses `[Net.Http.HttpClient]` directly (not `Invoke-WebRequest`/`Invoke-RestMethod`) to download package archives when there's a cache miss and no `-DownloadBytes` override and `-Offline` isn't set.
 - Uses `[IO.Compression.ZipFile]::ExtractToDirectoryAsync` to unpack `.nupkg` archives (NuGet packages are zip files) and `[Security.Cryptography.SHA256]` for hashing.
-- Filesystem convention: writes under `$OutputDirectory/<PackageName>/<PackageName>.<Version>.nupkg` plus a `tool-receipt.json` manifest; shares the `%TEMP%/QuietCli2` cache-root naming convention with `RunProfiler.psm1` and `Initialize-Profilers.ps1`, though that convention is not itself encoded in this file (the directory is always caller-supplied).
+- Filesystem convention: writes under `$OutputDirectory/<PackageName>/<PackageName>.<Version>.nupkg` plus a `tool-receipt.json` manifest; shares the `%TEMP%/Quietly` cache-root naming convention with `RunProfiler.psm1` and `Initialize-Profilers.ps1`, though that convention is not itself encoded in this file (the directory is always caller-supplied).
 - Network dependency: `powershellgallery.com` and `api.nuget.org` (see URLs in `Get-RunProfilerPackages`), only reached when `-Offline` is not set and the local cache is empty.
 
 ## Side effects
@@ -93,5 +93,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -29,7 +29,7 @@ resources re-attributed into this repository's `Quietly` module.
 - `ReferenceRoot` (string, mandatory) — an existing source module containing
   `resources/dependencies.json` (the trusted source manifest) and a `third_party/` directory with
   license files.
-- `WorkspaceRoot` (string, optional) — this QuietCli2 workspace; defaults to the script's parent
+- `WorkspaceRoot` (string, optional) — this Quietly workspace; defaults to the script's parent
   directory. The target module is hardcoded as `Quietly` under it (line 18).
 
 Example:
@@ -75,7 +75,7 @@ Example:
   parallel, hand-maintained lookup table in this script).
 - DESIGN: resource classification is done by fragile string-matching on relative *path* prefixes
   (`resources/runtime/*` → `sqlitepclraw.lib.e_sqlite3`, `resources/transport/*` →
-  `quietcli-pty`, line 27) combined with the filename `switch` above for everything else. There is no
+  `quietly-pty`, line 27) combined with the filename `switch` above for everything else. There is no
   single authoritative mapping file read into the script; the mapping is scattered across path
   conventions and a hardcoded switch, making this script to that extent the single point of truth for
   "which package does this file belong to" — fragile if the directory layout under `resources/` is
@@ -153,5 +153,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

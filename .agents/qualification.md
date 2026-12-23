@@ -9,7 +9,7 @@ Guides: [qualification](../docs/README-qualification.md), [local](../docs/README
 
 ## Full qualification
 
-Full qualification covers all first-party QuietCli executable code: the engine, native bridges, companions and repository tooling, across every required platform and host.
+Full qualification covers all first-party Quietly executable code: the engine, native bridges, companions and repository tooling, across every required platform and host.
 
 | Requirement | Blocks qualification |
 | --- | --- |

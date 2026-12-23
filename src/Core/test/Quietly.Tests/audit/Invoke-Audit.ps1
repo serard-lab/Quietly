@@ -3,7 +3,7 @@
 .SYNOPSIS
 Runs isolated security and design checks without modifying product sources.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace to audit.
+Quietly workspace to audit.
 .PARAMETER RunDirectory
 New directory for synthetic fixtures and evidence.
 .PARAMETER SkipBuild

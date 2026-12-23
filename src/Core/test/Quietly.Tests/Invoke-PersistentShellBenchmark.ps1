@@ -47,11 +47,11 @@ if($Role -eq 'Session'){
     Import-Module $manifest -ErrorAction Stop
     $loaded=Get-Module Quietly
     if($loaded.ModuleBase -ne [IO.Path]::GetDirectoryName($manifest)){throw 'PersistentWrongCoreModule'}
-    if(Get-Module '*QuietCli*' | Where-Object Name -NE 'Quietly'){throw 'PersistentUnexpectedCompanion'}
+    if(Get-Module '*Quietly*' | Where-Object Name -NE 'Quietly'){throw 'PersistentUnexpectedCompanion'}
     $importWatch.Stop()
     $token=[guid]::NewGuid().ToString('N');$index=0;$executions=0;$retained=$null;$reference=$null
     try{
-        [Console]::Out.WriteLine('@@BENCH@@'+(ConvertTo-Json @{Kind='Ready';Token=$token;ProcessId=$PID;ImportMs=$importWatch.Elapsed.TotalMilliseconds;PowerShell=$PSVersionTable.PSVersion.ToString();Runtime=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;CorePath=$loaded.Path;Configuration=(Get-QuietCliConfiguration).Path} -Compress))
+        [Console]::Out.WriteLine('@@BENCH@@'+(ConvertTo-Json @{Kind='Ready';Token=$token;ProcessId=$PID;ImportMs=$importWatch.Elapsed.TotalMilliseconds;PowerShell=$PSVersionTable.PSVersion.ToString();Runtime=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;CorePath=$loaded.Path;Configuration=(Get-QuietlyConfiguration).Path} -Compress))
         while($null -ne ($request=[Console]::In.ReadLineAsync().GetAwaiter().GetResult())){
             if($request -cne 'RUN'){throw 'PersistentUnknownRequest'}
             $watch=[Diagnostics.Stopwatch]::StartNew();$index++
@@ -85,13 +85,13 @@ if($Role -eq 'Launch'){
 
 $state=@{Project='Quietly';Task='Persistent PowerShell benchmark';Workspace=$workspace;ProjectDirectory=(Split-Path $manifest -Parent);Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;ProcessId=$PID;State='Running';Passed=0;Failed=0;Case='Preparing isolated configuration and fixture';Error=$null}
 $samples=[Collections.Generic.List[object]]::new();$statistics=@();$comparisons=@();$validation=$null
-$previousConfig=[Environment]::GetEnvironmentVariable('QUIETCLI_CONFIG_DIRECTORY')
+$previousConfig=[Environment]::GetEnvironmentVariable('QUIETLY_CONFIG_DIRECTORY')
 $gitEnvironment=@{}
 try{
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
-    $env:QUIETCLI_CONFIG_DIRECTORY=[IO.Path]::Combine($RunDirectory,'configuration-coordinator')
+    $env:QUIETLY_CONFIG_DIRECTORY=[IO.Path]::Combine($RunDirectory,'configuration-coordinator')
     Import-Module $manifest -ErrorAction Stop
-    $null=Initialize-QuietPersistentConfiguration $env:QUIETCLI_CONFIG_DIRECTORY -Activate
+    $null=Initialize-QuietPersistentConfiguration $env:QUIETLY_CONFIG_DIRECTORY -Activate
     . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
     . ([IO.Path]::Combine($PSScriptRoot,'PersistentShell.Tests.ps1'))
     $validation=@{Statistics=(Test-QuietImportStatistics);Contracts=(Test-QuietPersistentContracts)}
@@ -116,7 +116,7 @@ try{
         param([int]$Count,[string]$Policy)
         $config=[IO.Path]::Combine($RunDirectory,'configuration-'+[guid]::NewGuid().ToString('N'))
         $null=Initialize-QuietPersistentConfiguration $config
-        $environment=$gitEnvironment.Clone();$environment.QUIETCLI_CONFIG_DIRECTORY=$config
+        $environment=$gitEnvironment.Clone();$environment.QUIETLY_CONFIG_DIRECTORY=$config
         $data=@{Ready=$null;Frames=[Collections.Generic.List[object]]::new();ExpectedCount=$Count;Policy=$Policy;SentAt=0L;Diagnostics=[Collections.Generic.Queue[string]]::new()}
         $watch=[Diagnostics.Stopwatch]::StartNew()
         $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 120 -Environment $environment -RecordDelimiter "`n" -Data $data -Interaction {param($runtime)} -Output {
@@ -168,9 +168,9 @@ try{
 }catch{$state.State='Failed';$state.Failed++;$state.Error=$_.Exception.ToString();throw}
 finally{
     $state.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o')
-    $report=@{State=$state;Iterations=$Iterations;WarmupTriplesPerCount=1;CommandCounts=$counts;Statistics=$statistics;Comparisons=$comparisons;Samples=$samples.ToArray();Validation=$validation;Repository=$repository;PowerShell=$PSVersionTable.PSVersion.ToString();CLR=[Environment]::Version.ToString();ScriptSHA256=(Get-FileHash -LiteralPath $self -Algorithm SHA256).Hash;Limits='Local pipes and normal profiles; elapsed includes parent QuietCli dispatch, child startup/profile/import, sequential request/reply and shutdown. Configuration creation and fixture setup are outside samples. Fresh OS caches are not enforced. Codex tool latency, model time, PTY echo, parent memory and aggregate engine-process memory are not measured. Memory is an observed child snapshot, not a retained-memory guarantee. Retained saves native executions and is a separate optimization. No speed threshold. Small iteration counts give descriptive p95 only.'}
+    $report=@{State=$state;Iterations=$Iterations;WarmupTriplesPerCount=1;CommandCounts=$counts;Statistics=$statistics;Comparisons=$comparisons;Samples=$samples.ToArray();Validation=$validation;Repository=$repository;PowerShell=$PSVersionTable.PSVersion.ToString();CLR=[Environment]::Version.ToString();ScriptSHA256=(Get-FileHash -LiteralPath $self -Algorithm SHA256).Hash;Limits='Local pipes and normal profiles; elapsed includes parent Quietly dispatch, child startup/profile/import, sequential request/reply and shutdown. Configuration creation and fixture setup are outside samples. Fresh OS caches are not enforced. Codex tool latency, model time, PTY echo, parent memory and aggregate engine-process memory are not measured. Memory is an observed child snapshot, not a retained-memory guarantee. Retained saves native executions and is a separate optimization. No speed threshold. Small iteration counts give descriptive p95 only.'}
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'summary.json')) $report
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
     if(Get-Module Quietly){Stop-QuietEngine}
-    [Environment]::SetEnvironmentVariable('QUIETCLI_CONFIG_DIRECTORY',$previousConfig)
+    [Environment]::SetEnvironmentVariable('QUIETLY_CONFIG_DIRECTORY',$previousConfig)
 }

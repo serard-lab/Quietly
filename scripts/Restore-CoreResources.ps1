@@ -4,10 +4,10 @@
 Restores Core's pinned managed and native third-party resources (SQLite, tokenizers, YamlDotNet) from
 their recorded NuGet package sources in resources/dependencies.lock.json, verifying every restored
 file's SHA256 against that lock. These binaries are not tracked in Git; this script is the only way to
-populate them in a fresh checkout or CI runner. The source-built quietcli-pty binaries are untouched -
+populate them in a fresh checkout or CI runner. The source-built quietly-pty binaries are untouched -
 they come from scripts/Build-PtyBridge.ps1, not a downloaded package.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace (the module's parent directory).
+Quietly workspace (the module's parent directory).
 .PARAMETER Force
 Redownloads and re-extracts every package even when the local file already matches its pinned hash.
 .PARAMETER IncludePackage
@@ -24,7 +24,7 @@ if(!(Test-Path -LiteralPath $lockPath)){throw 'DependencyManifestMissing'}
 $lock=Get-Content -LiteralPath $lockPath -Encoding utf8 -Raw|ConvertFrom-Json -AsHashtable
 $packagesById=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach($package in $lock.Packages){if($package.Id){$packagesById[$package.Id]=$package}}
-$downloadable=@($lock.Files|Where-Object{$_.Package -ne 'quietcli-pty'})
+$downloadable=@($lock.Files|Where-Object{$_.Package -ne 'quietly-pty'})
 foreach($selection in $IncludePackage){if(!$packagesById.ContainsKey($selection)){throw ('ResourcePackageUnknown: '+$selection)}}
 if($IncludePackage.Count){$downloadable=@($downloadable|Where-Object {$_.Package -in $IncludePackage})}
 if(!$PSCmdlet.ShouldProcess($moduleRoot,('Restore pinned resources: '+$(if($IncludePackage.Count){$IncludePackage -join ', '}else{'all'})))){return}

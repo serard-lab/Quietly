@@ -23,9 +23,9 @@ public abstract class AdminRequestCmdlet : EngineCmdlet
 }
 
 /// <summary>Reports measured counters across contexts, without creating a missing database and without recording a delivery.</summary>
-[Cmdlet(VerbsCommon.Get, "QuietCliGain")]
+[Cmdlet(VerbsCommon.Get, "QuietlyGain")]
 [OutputType(typeof(PSObject), typeof(string))]
-public sealed class GetQuietCliGainCommand : AdminRequestCmdlet
+public sealed class GetQuietlyGainCommand : AdminRequestCmdlet
 {
     /// <summary>Unix milliseconds of the lowest representable instant, used when there is no lower boundary.</summary>
     private static readonly long MinimumMilliseconds = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
@@ -215,9 +215,9 @@ public sealed class GetQuietCliGainCommand : AdminRequestCmdlet
 }
 
 /// <summary>Explicitly expunges legacy persisted diagnostic text; irreversible for the selected engine database.</summary>
-[Cmdlet(VerbsDiagnostic.Repair, "QuietCliMeasurementPrivacy", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.High)]
+[Cmdlet(VerbsDiagnostic.Repair, "QuietlyMeasurementPrivacy", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.High)]
 [OutputType(typeof(PSObject))]
-public sealed class RepairQuietCliMeasurementPrivacyCommand : AdminRequestCmdlet
+public sealed class RepairQuietlyMeasurementPrivacyCommand : AdminRequestCmdlet
 {
     /// <inheritdoc />
     protected override void EndProcessing()

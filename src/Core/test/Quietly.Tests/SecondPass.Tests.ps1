@@ -5,7 +5,7 @@ function Invoke-QuietSecondPassChecks {
     .SYNOPSIS
     Verifies aggregate paging, exact budgets and parser semantics, then compares local mechanism costs.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace whose existing companion runner owns the visible monitor.
+    Quietly workspace whose existing companion runner owns the visible monitor.
     #>
     param([string]$WorkspaceRoot)
     . ([IO.Path]::Combine($PSScriptRoot,'Gain.Output.Tests.ps1'))
@@ -32,7 +32,7 @@ function Invoke-QuietSecondPassChecks {
         foreach($iteration in 1..3){
             foreach($implementation in $(if($iteration%2){@('PowerShell','CSharp')}else{@('CSharp','PowerShell')})){
                 $before=Get-QuietEngine;$watch=[Diagnostics.Stopwatch]::StartNew()
-                $report=if($implementation -eq 'PowerShell'){Get-QuietCliGainBaseline -C $context -GroupBy Command -MaxEvents 512 -AsObject}else{Get-QuietCliGain -C $context -GroupBy Command -MaxEvents 512 -AsObject}
+                $report=if($implementation -eq 'PowerShell'){Get-QuietlyGainBaseline -C $context -GroupBy Command -MaxEvents 512 -AsObject}else{Get-QuietlyGain -C $context -GroupBy Command -MaxEvents 512 -AsObject}
                 $watch.Stop();$after=Get-QuietEngine
                 if(!$report.Complete -or $report.Invocations -ne 256 -or $report.UniqueNativeSources -ne 256 -or $report.BusinessBytesObserved -ne 16384 -or $report.RootDeliveryBytes -ne 4096 -or $report.ReductionBytes -ne 12288 -or $report.Groups.Count -ne 2){throw 'SyntheticGainCounterMismatch'}
                 @{Kind='GainAggregation';Implementation=$implementation;Iteration=$iteration;Mode=$mode;Events=512;Groups=2;ElapsedMs=$watch.Elapsed.TotalMilliseconds;Requests=$after.Requests-$before.Requests;ProtocolBytes=$after.ProtocolInputBytes+$after.ProtocolOutputBytes-$before.ProtocolInputBytes-$before.ProtocolOutputBytes;Scope='Synthetic closed metadata, including database projection and report delivery; no business objects or native output.'}
@@ -40,18 +40,18 @@ function Invoke-QuietSecondPassChecks {
         }
             }
         }finally{Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$previousMode}
-        $limited=Get-QuietCliGain -C $context -MaxEvents 511 -AsObject
+        $limited=Get-QuietlyGain -C $context -MaxEvents 511 -AsObject
         if($limited.Complete -or $null -ne $limited.ReductionBytes){throw 'LimitedGainClaimedCompleteness'}
-        $empty=Get-QuietCliGain -C ($context+'-absent') -AsObject
+        $empty=Get-QuietlyGain -C ($context+'-absent') -AsObject
         if(!$empty.Complete -or $empty.Invocations -ne 0 -or $empty.Groups.Count -ne 0){throw 'EmptyGainReportChanged'}
         $paging=$context+'-groups'
         foreach($index in 0..259){
             $null=Send-QuietRequest @{Action='save';Kind='invocation';Metadata=@{InvocationId='group-'+$index;Context=$paging;Command=('command-'+$index);Outcome='Success'}}
         }
-        $report=Get-QuietCliGain -C $paging -GroupBy Command -MaxEvents 260 -AsObject
+        $report=Get-QuietlyGain -C $paging -GroupBy Command -MaxEvents 260 -AsObject
         if(!$report.Complete -or $report.Invocations -ne 260 -or $report.Groups.Count -ne 260 -or @($report.Groups.Key|Select-Object -Unique).Count -ne 260){throw 'GainGroupPaginationLostCounters'}
         # More than eight complete reports must not consume the eight unfinished report slots.
-        foreach($index in 1..9){$report=Get-QuietCliGain -C $paging -GroupBy Command -MaxEvents 260 -AsObject;if($report.Groups.Count -ne 260){throw 'GainReportSlotNotReleased'}}
+        foreach($index in 1..9){$report=Get-QuietlyGain -C $paging -GroupBy Command -MaxEvents 260 -AsObject;if($report.Groups.Count -ne 260){throw 'GainReportSlotNotReleased'}}
     } ([IO.Path]::Combine($PSScriptRoot,'Gain.Baseline.ps1'))
     & $module {
         foreach($shape in @('ShortRecords','LongFragment')){

@@ -16,7 +16,7 @@ BeforeAll {
             $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.cache', 'test-tools', 'Pester', 'Pester.6.3.0.nupkg')) -Text 'archive'
             $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.cache', 'test-tools', 'Pester', 'Pester.psd1')) -Text 'extracted'
         }
-        foreach ($arguments in @(@('init', '-q'), @('add', '-A'), @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@quietcli.invalid', '-c', 'core.autocrlf=false', 'commit', '-qm', 'fixture'))) {
+        foreach ($arguments in @(@('init', '-q'), @('add', '-A'), @('-c', 'user.name=Fixture', '-c', 'user.email=fixture@quietly.invalid', '-c', 'core.autocrlf=false', 'commit', '-qm', 'fixture'))) {
             & git -C $root @arguments
             if ($LASTEXITCODE) { throw 'GitFixtureFailed' }
         }
@@ -69,7 +69,7 @@ BeforeAll {
                 if ($label -like 'tr -d*') { return [pscustomobject]@{ Command = $label; Outcome = $(if ('status' -in $script:fail) { 'Failed' } else { 'Success' }); ExitCode = 0; ElapsedMs = 1; Lines = @($script:guestLines + $script:guestStatus) } }
                 # A streamed step prints two lines, which reach the callback as they arrive.
                 if ($OnLine) { foreach ($line in 'first', 'second') { $null = & $OnLine $line }; $script:streamed = if ($script:statusPath) { Get-Content -LiteralPath $script:statusPath -Raw | ConvertFrom-Json -DateKind String } }
-                $fromGuest = $verb -eq 'cp' -and $Arguments[1] -like 'quietcli-scripts-*:*'
+                $fromGuest = $verb -eq 'cp' -and $Arguments[1] -like 'quietly-scripts-*:*'
                 $export = $verb -eq 'exec' -and $Arguments[$Arguments.Count - 1] -like '*container-scripts-export*'
                 $failed = $verb -in $script:fail -or @($Arguments | Where-Object { $_ -in $script:fail }).Count -or ($fromGuest -and 'report' -in $script:fail) -or ($export -and 'export' -in $script:fail)
                 if ($fromGuest -and !$failed -and $null -ne $script:report) {
@@ -159,7 +159,7 @@ Describe 'Get-QuietContainerScriptsTestsArguments' {
     }
 
     It 'accepts generated relative paths and refuses generated traversals' {
-        $random = [Random]::new(([int]$env:QUIETCLI_TEST_SEED) -bxor 0x5C17)
+        $random = [Random]::new(([int]$env:QUIETLY_TEST_SEED) -bxor 0x5C17)
         $alphabet = 'abcXYZ019_.-'
         for ($index = 0; $index -lt 50; $index++) {
             $segments = @(for ($part = 0; $part -lt $random.Next(1, 4); $part++) { -join @(for ($char = 0; $char -lt $random.Next(1, 6); $char++) { $alphabet[$random.Next($alphabet.Length)] }) })
@@ -176,7 +176,7 @@ Describe 'Get-QuietContainerScriptsTestsPrepareCommand' {
         $command = Get-QuietContainerScriptsTestsPrepareCommand
         $command | Should -BeLike 'set -eu; apk add --no-cache sqlite-libs >/dev/null; adduser -D -u 1001 runner; cd /workspace; export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=/workspace; tar -xf source.tar; tar -tf source.tar | grep -v "/$" > /tmp/snapshot-files; rm source.tar; git init -q; git --literal-pathspecs add -f --pathspec-from-file=/tmp/snapshot-files; rm /tmp/snapshot-files; git -c gc.auto=0 -c maintenance.auto=false *commit -qm*'
         $command | Should -BeLike '*"$home/pwsh" -Version >/dev/null 2>&1 || ln -sf "$(readlink -f "$(command -v pwsh)")" "$home/pwsh"; "$home/pwsh" -Version; chown -R runner:runner /workspace'
-        $command | Should -BeLike '*user.email=container@quietcli.invalid*'
+        $command | Should -BeLike '*user.email=container@quietly.invalid*'
     }
 }
 
@@ -344,7 +344,7 @@ Describe 'New-QuietContainerScriptsTestsStage' {
         $root = New-GitFixture
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.cache', 'kept.lock')) -Text "kept`n"
         & git -C $root add -f -- .cache/kept.lock
-        & git -C $root -c user.name=Fixture -c user.email=fixture@quietcli.invalid commit -qm kept
+        & git -C $root -c user.name=Fixture -c user.email=fixture@quietly.invalid commit -qm kept
         $withIndex = New-QuietContainerScriptsTestsStage -WorkspaceRoot $root -Destination ([IO.Path]::Combine($TestDrive, 'stage-kept')) -Confirm:$false
         Read-TarText ([IO.Path]::Combine($TestDrive, 'stage-kept', 'source.tar')) '.cache/kept.lock' | Should -BeExactly "kept`n"
         $withIndex.Dirty | Should -BeFalse
@@ -394,7 +394,7 @@ Describe 'New-QuietContainerScriptsTestsStage' {
         $root = New-GitFixture
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, '.cache', 'kept.lock')) -Text "kept`n"
         & git -C $root add -f -- .cache/kept.lock
-        & git -C $root -c user.name=Fixture -c user.email=fixture@quietcli.invalid commit -qm kept
+        & git -C $root -c user.name=Fixture -c user.email=fixture@quietly.invalid commit -qm kept
         $script:realProcess = & $script:library { Get-Command Invoke-QuietContainerScriptsTestsProcess -CommandType Function }
         $doubles = @{ 'Invoke-QuietContainerScriptsTestsProcess' = { param($FilePath, [string[]]$Arguments, $WorkingDirectory, $TimeoutSeconds)
                 $record = & $script:realProcess -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSeconds
@@ -544,15 +544,15 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         $result.Coverage | Should -BeTrue
         $result.SharedBuild | Should -BeFalse
         $script:stageBuild | Should -BeExactly 'unbound' -Because 'without a shared build the stage holds no build archive'
-        $result.Container | Should -Match '\Aquietcli-scripts-[a-f0-9]{12}\z'
+        $result.Container | Should -Match '\Aquietly-scripts-[a-f0-9]{12}\z'
         @($result.Steps.Name) -join ',' | Should -BeExactly 'Create,Copy source,Start,Prepare,Test tools,Resources,Build,Tests,Export report,Copy report'
         $name = $result.Container
         $calls = $outcome.Calls
-        $owner = [regex]::Match($calls[2], 'quietcli2\.owner=([a-f0-9]{32}) ').Groups[1].Value
-        $name | Should -BeExactly ('quietcli-scripts-' + $owner.Substring(0, 12)) -Because 'the name starts the owner label'
+        $owner = [regex]::Match($calls[2], 'quietly\.owner=([a-f0-9]{32}) ').Groups[1].Value
+        $name | Should -BeExactly ('quietly-scripts-' + $owner.Substring(0, 12)) -Because 'the name starts the owner label'
         $calls[0] | Should -BeExactly 'identity mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24 False'
         $calls[1] | Should -BeExactly 'stage'
-        $calls[2] | Should -BeLike ('podman create --pull=never --name ' + $name + ' --label org.frenchexdev.quietcli2.owner=* --init --entrypoint sleep ' + $script:imageId + ' infinity timeout=60 stream=False')
+        $calls[2] | Should -BeLike ('podman create --pull=never --name ' + $name + ' --label org.frenchexdev.quietly.owner=* --init --entrypoint sleep ' + $script:imageId + ' infinity timeout=60 stream=False')
         $calls[3] | Should -BeExactly ('podman cp ' + ([IO.Path]::Combine($outcome.Run, 'stage')).Replace('\', '/') + '/. ' + $name + ':/workspace timeout=600 stream=False')
         $calls[4] | Should -BeExactly ('podman start ' + $name + ' timeout=60 stream=False')
         $calls[5] | Should -BeExactly ('podman exec ' + $name + ' sh -c ' + (Get-QuietContainerScriptsTestsPrepareCommand) + ' timeout=300 stream=False')

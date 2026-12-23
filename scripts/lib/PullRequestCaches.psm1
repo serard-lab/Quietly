@@ -59,7 +59,7 @@ function Remove-QuietPullRequestCaches {
     .PARAMETER Number
     Pull request number; its cache scope is refs/pull/<number>/merge.
     .PARAMETER SupersededFamily
-    Cache key families, such as serard-lab-quietcli-buildkit-v2, whose superseded caches are selected instead of every
+    Cache key families, such as serard-lab-quietly-buildkit-v2, whose superseded caches are selected instead of every
     cache.
     .PARAMETER Apply
     Deletes the selected caches. Without it nothing is deleted.

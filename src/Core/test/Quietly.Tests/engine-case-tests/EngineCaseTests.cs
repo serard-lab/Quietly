@@ -89,7 +89,7 @@ internal static class EngineCaseCatalog
     /// <returns>Native directory, mode switch and inputs.</returns>
     internal static string[] Arguments(string mode)
     {
-        string root = Environment.GetEnvironmentVariable("QUIETCLI_ENGINE_CASES_MODULE_ROOT") is { Length: > 0 } value ? value : throw new InvalidOperationException("EngineCasesModuleRootRequired");
+        string root = Environment.GetEnvironmentVariable("QUIETLY_ENGINE_CASES_MODULE_ROOT") is { Length: > 0 } value ? value : throw new InvalidOperationException("EngineCasesModuleRootRequired");
         string native = Path.Combine(root, "resources", "runtime", "runtimes", RuntimeInformation.RuntimeIdentifier, "native");
         string yaml = Path.Combine(root, "resources", "yaml", "YamlDotNet.dll");
         return mode switch

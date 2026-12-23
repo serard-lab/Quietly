@@ -8,7 +8,7 @@ function Get-QuietRuntimeTargets {
     .SYNOPSIS
     Reads the explicit release platform catalogue without running a binary.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace.
+    Quietly workspace.
     #>
     param([string]$WorkspaceRoot)
     $catalogue=Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/runtime-targets.json')) -Encoding utf8 -Raw -ErrorAction Stop|ConvertFrom-Json
@@ -41,7 +41,7 @@ function Assert-QuietRuntimePublication {
     Explicit catalogue entry.
     #>
     param([string]$Directory,$Target)
-    $assembly=[IO.Path]::Combine($Directory,'QuietCli.Engine.dll')
+    $assembly=[IO.Path]::Combine($Directory,'Quietly.Engine.dll')
     $machine=Get-QuietPeMachine $assembly
     # ReadyToRun encodes Linux in the PE machine using the runtime's native OS override.
     $expected=if($Target.NativeFormat -eq 'ELF' -and (Test-QuietReadyToRunImage $assembly)){$Target.ManagedMachine -bxor 0x7B79}else{$Target.ManagedMachine}
@@ -55,13 +55,13 @@ function Assert-QuietPtyPublications {
     .SYNOPSIS
     Checks that each shipped Linux bridge is static, has the expected machine and matches its source receipt.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace.
+    Quietly workspace.
     #>
     param([string]$WorkspaceRoot)
     $module=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly')
-    $source=(Get-FileHash ([IO.Path]::Combine($module,'native/quietcli-pty.c')) -Algorithm SHA256).Hash
+    $source=(Get-FileHash ([IO.Path]::Combine($module,'native/quietly-pty.c')) -Algorithm SHA256).Hash
     foreach($target in Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Pty){
-        $directory=[IO.Path]::Combine($module,('resources/transport/'+$target.Rid));$path=[IO.Path]::Combine($directory,'quietcli-pty')
+        $directory=[IO.Path]::Combine($module,('resources/transport/'+$target.Rid));$path=[IO.Path]::Combine($directory,'quietly-pty')
         $header=Get-QuietElfHeader $path
         $receipt=Get-Content ([IO.Path]::Combine($directory,'build.json')) -Encoding utf8 -Raw|ConvertFrom-Json
         if($header.Machine -ne $target.NativeMachine -or $header.HasInterpreter -or $receipt.SourceSHA256 -cne $source -or $receipt.ExecutableSHA256 -cne (Get-FileHash $path -Algorithm SHA256).Hash){throw ('PtyPublicationInvalid: '+$target.Rid)}

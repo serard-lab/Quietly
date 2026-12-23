@@ -12,7 +12,7 @@ function Invoke-QuietVagrantParserMutation {
     real, unmutated Commands.ps1 functions this module dot-sourced at import time are never replaced. The
     working copy on disk at src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1 is only ever read, never written.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace root; source of the original Commands.ps1 and the shared native fixture.
+    Quietly workspace root; source of the original Commands.ps1 and the shared native fixture.
     .PARAMETER RunDirectory
     Disposable root for the per-mutant isolated copies.
     .OUTPUTS
@@ -23,7 +23,7 @@ function Invoke-QuietVagrantParserMutation {
     $source = [IO.Path]::Combine($WorkspaceRoot,'src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1')
     $original = [IO.File]::ReadAllText($source)
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $mutants = @(
         @{Name = 'unescape-comma-removed'; File = 'Commands.ps1'; From = ".Replace('%!(VAGRANT_COMMA)', ',')"; To = '' },
         @{Name = 'escaped-newline-not-restored'; File = 'Commands.ps1'; From = '.Replace(''\n'', "`n")'; To = '' },

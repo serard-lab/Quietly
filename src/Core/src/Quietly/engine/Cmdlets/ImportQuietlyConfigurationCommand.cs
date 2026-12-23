@@ -3,10 +3,10 @@ using System.Management.Automation;
 namespace Quietly.Cmdlets;
 
 /// <summary>Atomically replaces the session's YAML snapshot; never restarts an active engine.</summary>
-[Cmdlet(VerbsData.Import, "QuietCliConfiguration")]
-public sealed class ImportQuietCliConfigurationCommand : QuietCmdlet
+[Cmdlet(VerbsData.Import, "QuietlyConfiguration")]
+public sealed class ImportQuietlyConfigurationCommand : QuietCmdlet
 {
-    /// <summary>YAML path, default ~/.quietcli/config.yaml.</summary>
+    /// <summary>YAML path, default ~/.quietly/config.yaml.</summary>
     [Parameter(Position = 0)]
     public string? Path { get; set; }
 
@@ -26,7 +26,7 @@ public sealed class ImportQuietCliConfigurationCommand : QuietCmdlet
                 if (databaseChanged || hostingChanged) throw new InvalidOperationException("ConfigurationEngineChangeRequiresStop-QuietEngine");
             }
             QuietSession.Configuration = candidate;
-            WriteObject(GetQuietCliConfigurationCommand.Describe(candidate));
+            WriteObject(GetQuietlyConfigurationCommand.Describe(candidate));
         } catch (Exception error) when (error is not PipelineStoppedException) { Fail(error); }
     }
 }

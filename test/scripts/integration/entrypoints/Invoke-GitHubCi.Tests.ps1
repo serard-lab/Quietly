@@ -27,7 +27,7 @@ $splat=$Arguments|ConvertFrom-Json -AsHashtable
         $checkout=[IO.Path]::Combine($case,'checkout')
         # One inert companion: the Suite parameter is built from the projects of the checkout.
         foreach($project in @(
-            @{Path='src/Core/src/Quietly';Text="@{ RootModule='Quietly.psm1';ModuleVersion='0.1.0';PrivateData=@{QuietCli=@{TestsModule='Quietly.Tests'}} }"}
+            @{Path='src/Core/src/Quietly';Text="@{ RootModule='Quietly.psm1';ModuleVersion='0.1.0';PrivateData=@{Quietly=@{TestsModule='Quietly.Tests'}} }"}
             @{Path='src/Core/test/Quietly.Tests';Text="@{ RootModule='Quietly.Tests.psm1';ModuleVersion='0.1.0';RequiredModules=@('Quietly');FunctionsToExport=@('Invoke-QuietCoreTests') }"}
         )){
             $directory=[IO.Path]::Combine($checkout,$project.Path)

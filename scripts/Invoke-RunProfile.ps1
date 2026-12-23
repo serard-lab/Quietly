@@ -33,7 +33,7 @@ Optional log file, forwarded to the target when it accepts LogPath.
 Runs the target under PSProfiler. The target's pipeline output is forwarded after the profile ends.
 
 .PARAMETER ProfilerModulePath
-Pinned Profiler manifest; found automatically in the QuietCli2 cache when omitted.
+Pinned Profiler manifest; found automatically in the Quietly cache when omitted.
 
 .PARAMETER ProfilerOutputDirectory
 Directory receiving the profile JSON; defaults to a timestamped folder under the temp directory.
@@ -98,7 +98,7 @@ try {
 
     $logger.Increment('profile.run.started')
     if ($Profiler) {
-        if (-not $ProfilerOutputDirectory) { $ProfilerOutputDirectory = [IO.Path]::Combine(([IO.Path]::GetTempPath()),("QuietCli2-run-profiles/$Name-" + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ'))) }
+        if (-not $ProfilerOutputDirectory) { $ProfilerOutputDirectory = [IO.Path]::Combine(([IO.Path]::GetTempPath()),("Quietly-run-profiles/$Name-" + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ'))) }
         $captured = [Collections.Generic.List[object]]::new()
         $report = Invoke-RunProfiled -ScriptBlock { foreach ($item in (& $target @parameters)) { $captured.Add($item) } } `
             -OutputDirectory $ProfilerOutputDirectory -Label $Name -ProfilerModulePath $ProfilerModulePath -Logger $logger

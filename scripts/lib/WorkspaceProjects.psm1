@@ -40,7 +40,7 @@ function Get-QuietWorkspaceProjects {
         $null=[IO.File]::ReadAllTextAsync($manifestPath,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult()
         $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath -ErrorAction Stop
         $required=@(foreach($entry in $manifest['RequiredModules']){if($entry -is [string]){$entry}else{[string]$entry['ModuleName']}})
-        $metadata=if($manifest['PrivateData'] -and $manifest['PrivateData']['QuietCli']){$manifest['PrivateData']['QuietCli']}else{@{}}
+        $metadata=if($manifest['PrivateData'] -and $manifest['PrivateData']['Quietly']){$manifest['PrivateData']['Quietly']}else{@{}}
         $isTest=$identity.IsTest
         $relative=[IO.Path]::GetRelativePath($root,$directory.FullName).Replace('\','/')
         $segments=$relative.Split('/')
@@ -77,7 +77,7 @@ function Get-QuietWorkspaceBuildProjects {
     .SYNOPSIS
     Resolves declared portable C# distributions without importing modules or executing tools.
     .PARAMETER WorkspaceRoot
-    Selected workspace whose PrivateData.QuietCli.BuildProjects declarations define the outputs.
+    Selected workspace whose PrivateData.Quietly.BuildProjects declarations define the outputs.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot)
@@ -85,7 +85,7 @@ function Get-QuietWorkspaceBuildProjects {
     $pairs=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($package in Get-QuietWorkspaceProjects $WorkspaceRoot){
         $private=$package.Manifest['PrivateData']
-        $metadata=if($private -and $private['QuietCli']){$private['QuietCli']}else{@{}}
+        $metadata=if($private -and $private['Quietly']){$private['Quietly']}else{@{}}
         foreach($entry in $metadata['BuildProjects']){
             if($entry -isnot [System.Collections.IDictionary] -or $entry.Keys.Count -ne 2 -or !$entry.Contains('Project') -or !$entry.Contains('Outputs') -or $entry['Outputs'] -isnot [System.Collections.IDictionary] -or !$entry['Outputs'].Count){throw ('WorkspaceBuildDeclarationInvalid: '+$package.Name)}
             $project=[string]$entry['Project']
@@ -133,7 +133,7 @@ function Get-QuietWorkspaceDotNetHost {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
     $manifestPath=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly.Tests/Quietly.Tests.psd1'
     $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath
-    $fixture=@($manifest.PrivateData.QuietCli.BuildProjects|Where-Object Project -CEQ 'fixture/QuietCli.Fixture.csproj')
+    $fixture=@($manifest.PrivateData.Quietly.BuildProjects|Where-Object Project -CEQ 'fixture/Quietly.Fixture.csproj')
     if($fixture.Count -ne 1 -or $fixture[0].Outputs.Count -ne 1){throw 'WorkspaceFixtureFrameworkAmbiguous'}
     $framework=@($fixture[0].Outputs.Keys)[0]
     if($framework -cnotmatch '\Anet([0-9]+)\.([0-9]+)\z'){throw 'WorkspaceFixtureFrameworkInvalid'}
@@ -200,7 +200,7 @@ function Get-QuietWorkspaceTestSuites {
         $tests=@($projects | Where-Object Name -CEQ $project.TestsModule)
         if($tests.Count -ne 1 -or !$tests[0].IsTest -or $tests[0].Dependencies -cnotcontains $project.Name){throw ('WorkspaceTestModuleInvalid: '+$project.Name)}
         $private=$tests[0].Manifest['PrivateData']
-        $metadata=if($private -and $private['QuietCli']){$private['QuietCli']}else{@{}}
+        $metadata=if($private -and $private['Quietly']){$private['Quietly']}else{@{}}
         $command=if($metadata['TestCatalogue'] -and $metadata['TestCatalogue']['Runner']){[string]$metadata['TestCatalogue']['Runner']}else{$project.TestCommand}
         if($tests[0].Manifest.FunctionsToExport -cnotcontains $command){throw ('WorkspaceTestRunnerNotExported: '+$command)}
         [pscustomobject]@{Name=$project.Suite;Group=$project.SolutionGroup;Project=$project.Name;ProjectDirectory=$project.Directory;TestsModule=$tests[0].Name;TestsManifest=$tests[0].ManifestPath;Command=$command}
@@ -213,7 +213,7 @@ function Get-QuietWorkspacePackages {
     Lists publishable and non-publishable source packages with their explicit eligibility reason.
     .DESCRIPTION
     Test companions are never publishable. Other modules require a boolean Publishable declaration
-    in PrivateData.QuietCli; missing declarations deny publication. Suite modes such as All are
+    in PrivateData.Quietly; missing declarations deny publication. Suite modes such as All are
     not projects and never enter this catalogue. Eligibility never authorizes publication.
     .PARAMETER WorkspaceRoot
     Selected monorepo, defaulting to this script's workspace.
@@ -227,7 +227,7 @@ function Get-QuietWorkspacePackages {
     if($Publishable -and $NonPublishable){throw 'WorkspacePackageFiltersAreExclusive'}
     foreach($project in Get-QuietWorkspaceProjects $WorkspaceRoot){
         $private=$project.Manifest['PrivateData']
-        $metadata=if($private -and $private['QuietCli']){$private['QuietCli']}else{@{}}
+        $metadata=if($private -and $private['Quietly']){$private['Quietly']}else{@{}}
         if($metadata.ContainsKey('Publishable') -and $metadata['Publishable'] -isnot [bool]){throw ('WorkspacePublishableMustBeBoolean: '+$project.Name)}
         $eligible=!$project.IsTest -and $metadata.ContainsKey('Publishable') -and $metadata['Publishable']
         $reason=if($project.IsTest){'TestProject'}elseif(!$metadata.ContainsKey('Publishable')){'PublicationNotDeclared'}elseif(!$eligible){'PublicationDisabled'}else{'ExplicitlyPublishable'}

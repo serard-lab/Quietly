@@ -187,7 +187,7 @@ Describe 'Invoke-QuietScriptNewQuietPreviewTag' {
             $result.ManifestPath | Should -BeExactly ([IO.Path]::Combine($workspace, 'src', 'Core', 'src', $core, "$core.psd1"))
             $result.Clean | Should -Be $true
             $result.Created | Should -Be $true
-            $gitCalls[-1].Arguments | Should -BeExactly @('-c', 'tag.gpgSign=false', 'tag', '--annotate', '--message', 'QuietCli 1.2.3 preview (2026-12-12T08:20:30.1234567+00:00)', '--', $tag, $revision)
+            $gitCalls[-1].Arguments | Should -BeExactly @('-c', 'tag.gpgSign=false', 'tag', '--annotate', '--message', 'Quietly 1.2.3 preview (2026-12-12T08:20:30.1234567+00:00)', '--', $tag, $revision)
             $gitCalls[3].Arguments | Should -BeExactly @('tag', '--list', $tag)
         }
 

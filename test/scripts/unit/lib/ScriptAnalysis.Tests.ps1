@@ -23,7 +23,7 @@ BeforeAll {
         $path=[IO.Path]::Combine($TestDrive,'settings-'+[guid]::NewGuid().ToString('N')+'.psd1');[IO.File]::WriteAllText($path,$text);$path
     }
     $analyzerManifest=[IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'.cache','test-tools','PSScriptAnalyzer','PSScriptAnalyzer.psd1')
-    $rulesPath=[IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'test','scripts','analyzer','QuietCliRules.psm1')
+    $rulesPath=[IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'test','scripts','analyzer','QuietlyRules.psm1')
 }
 
 Describe 'Compare-QuietScriptAnalysisBaseline' {
@@ -298,7 +298,7 @@ Describe 'Get-QuietScriptAnalysisFiles' {
     }
 }
 
-Describe 'QuietCliRules' {
+Describe 'QuietlyRules' {
     BeforeAll {
         $available=[IO.File]::Exists($analyzerManifest)
         if($available){

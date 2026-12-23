@@ -84,7 +84,7 @@ Describe 'publish-psgallery.yml' {
     }
 
     It 'publishes only a requested, non-preview tag push of the canonical repository at the checkpointed revision' {
-        $gallery['jobs']['publish']['if']|Should -BeExactly ('${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == ''FrenchExDev2/Quietly'' && github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/Quietly'') && needs.checkpoint.result == ''success'' && needs.checkpoint.outputs.qualified_sha == github.sha }}')
+        $gallery['jobs']['publish']['if']|Should -BeExactly ('${{ !cancelled() && inputs.publish == true && inputs.preview_build != true && github.repository == ''serard-lab/Quietly'' && github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/Quietly'') && needs.checkpoint.result == ''success'' && needs.checkpoint.outputs.qualified_sha == github.sha }}')
     }
 
     It 'accepts the Gallery key without requiring it, and reads it only in the publish step of the psgallery environment' {
@@ -110,7 +110,7 @@ Describe 'publish-psgallery.yml' {
 Describe 'preview-psgallery.yml' {
     It 'starts only by hand, from develop on the canonical repository' {
         @($preview['on'].Keys) -join ','|Should -BeExactly 'workflow_dispatch'
-        $preview['jobs']['preview']['if']|Should -BeExactly '${{ github.repository == ''FrenchExDev2/Quietly'' && github.ref == ''refs/heads/develop'' }}'
+        $preview['jobs']['preview']['if']|Should -BeExactly '${{ github.repository == ''serard-lab/Quietly'' && github.ref == ''refs/heads/develop'' }}'
     }
 
     It 'builds preview packages without publishing them' {

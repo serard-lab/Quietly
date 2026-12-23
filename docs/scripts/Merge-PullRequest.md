@@ -4,7 +4,7 @@
 Source file: [`Merge-PullRequest.ps1`](../../scripts/Merge-PullRequest.ps1)
 <!-- script-source:end -->
 
-Squash and merge an existing workspace PR by number once `QuietCli required CI` has succeeded and the latest receipt matches its current revision and options. [PR checklist and merge evidence](../README-pull-request-ci.md)
+Squash and merge an existing workspace PR by number once `Quietly required CI` has succeeded and the latest receipt matches its current revision and options. [PR checklist and merge evidence](../README-pull-request-ci.md)
 
 ```powershell
 ./scripts/Merge-PullRequest.ps1 -PullRequest 123 -WhatIf
@@ -31,5 +31,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

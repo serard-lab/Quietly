@@ -14,10 +14,10 @@ function Get-QuietCompanions { param($Configuration,$Name,$Capability) $Configur
     $null=New-QuietTestFile ([IO.Path]::Combine($root,'Build-Workspace.ps1')) 'param($WorkspaceRoot,$Suite,[switch]$ReuseVerifiedBuild,$RuntimeIdentifier)'
     $null=New-QuietTestFile ([IO.Path]::Combine($root,'Invoke-WorkspaceCi.ps1')) @'
 param($WorkspaceRoot,$Suite,[switch]$SkipBuild,[switch]$SkipTty,$MaxConcurrency,$RunDirectory)
-if ($Suite -cne 'Git' -or !$SkipBuild -or !$SkipTty -or $MaxConcurrency -lt 1 -or $MaxConcurrency -gt 4 -or $env:QUIETCLI_PROFILE_COMPANION) {
+if ($Suite -cne 'Git' -or !$SkipBuild -or !$SkipTty -or $MaxConcurrency -lt 1 -or $MaxConcurrency -gt 4 -or $env:QUIETLY_PROFILE_COMPANION) {
     throw 'Unexpected test invocation'
 }
-if ($env:QUIETCLI_COMPONENT_FIXTURE_FAIL -ceq 'true') { throw 'Fixture test failed' }
+if ($env:QUIETLY_COMPONENT_FIXTURE_FAIL -ceq 'true') { throw 'Fixture test failed' }
 Start-Sleep -Milliseconds 5
 '@
     foreach($name in 'TextLines','WorkspaceJson'){Copy-Item -LiteralPath ([IO.Path]::Combine($scripts,'lib',$name+'.psm1')) -Destination ([IO.Path]::Combine($root,'lib'))}
@@ -30,7 +30,7 @@ Describe 'Invoke-ComponentCheck performance campaign' {
         $reports=[IO.Path]::Combine($root,'run-pass')
         $result=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList @(
             '-WorkspaceRoot',$root,'-Suite','Git','-Campaign','performance','-RunDirectory',$reports
-        ) -Environment @{GITHUB_ACTIONS='';QUIETCLI_PROFILE_COMPANION='';QUIETCLI_COMPONENT_FIXTURE_FAIL=''} -TimeoutSeconds 35
+        ) -Environment @{GITHUB_ACTIONS='';QUIETLY_PROFILE_COMPANION='';QUIETLY_COMPONENT_FIXTURE_FAIL=''} -TimeoutSeconds 35
         $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
         $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($reports,'component-performance.json')) -Raw -Encoding utf8|ConvertFrom-Json
         $receipt.Suite|Should -BeExactly 'Git'
@@ -43,7 +43,7 @@ Describe 'Invoke-ComponentCheck performance campaign' {
         $reports=[IO.Path]::Combine($root,'run-fail')
         $result=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList @(
             '-WorkspaceRoot',$root,'-Suite','Git','-Campaign','performance','-RunDirectory',$reports
-        ) -Environment @{GITHUB_ACTIONS='';QUIETCLI_PROFILE_COMPANION='';QUIETCLI_COMPONENT_FIXTURE_FAIL='true'} -TimeoutSeconds 35
+        ) -Environment @{GITHUB_ACTIONS='';QUIETLY_PROFILE_COMPANION='';QUIETLY_COMPONENT_FIXTURE_FAIL='true'} -TimeoutSeconds 35
         $result.ExitCode|Should -Be 1
         ($result.Output+$result.Error)|Should -Match 'Fixture test failed'
         [IO.File]::Exists([IO.Path]::Combine($reports,'component-performance.json'))|Should -BeFalse

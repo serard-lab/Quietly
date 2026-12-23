@@ -28,7 +28,7 @@ internal static class DeliveryCmdletCases
             ("Read-QuietArguments", typeof(ReadQuietArgumentsCommand)),
             ("Invoke-QuietCall", typeof(InvokeQuietCallCommand)), ("Export-QuietCallScript", typeof(ExportQuietCallScriptCommand)), ("Invoke-QuietRecall", typeof(InvokeQuietRecallCommand)),("Register-QuietHandler", typeof(RegisterQuietHandlerCommand)), ("Unregister-QuietHandler", typeof(UnregisterQuietHandlerCommand)),
             ("Get-QuietHandler", typeof(GetQuietHandlerCommand)), ("Resolve-QuietHandler", typeof(ResolveQuietHandlerCommand)),
-            ("Get-QuietCliGain", typeof(GetQuietCliGainCommand)), ("Repair-QuietCliMeasurementPrivacy", typeof(RepairQuietCliMeasurementPrivacyCommand)),
+            ("Get-QuietlyGain", typeof(GetQuietlyGainCommand)), ("Repair-QuietlyMeasurementPrivacy", typeof(RepairQuietlyMeasurementPrivacyCommand)),
             ("Add-QuietAgentInstruction", typeof(AddQuietAgentInstructionCommand)), ("Get-QuietAgentInstruction", typeof(GetQuietAgentInstructionCommand)), ("New-QuietModule", typeof(NewQuietModuleCommand)) })
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));
         using Runspace runspace = RunspaceFactory.CreateRunspace(state);

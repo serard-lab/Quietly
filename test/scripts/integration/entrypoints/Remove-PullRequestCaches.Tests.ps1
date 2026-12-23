@@ -18,13 +18,13 @@ $file=if(([string]$args[3]).EndsWith('/actions/runs')){$env:FAKE_GH_RUNS}elseif(
         $shim=New-QuietTestFile ([IO.Path]::Combine($tools,'gh')) "#!/bin/sh`nexec pwsh -NoProfile -NonInteractive -File `"`$(dirname `"`$0`")/fake.ps1`" `"`$@`"`n"
         [IO.File]::SetUnixFileMode($shim,[IO.UnixFileMode]'UserRead,UserWrite,UserExecute,GroupRead,GroupExecute,OtherRead,OtherExecute')
     }
-    $cache={param([long]$Id,[long]$Bytes,[string]$Ref='refs/pull/7/merge',[string]$Key="serard-lab-quietcli-nuget-Linux-X64-$Id",[string]$Created='2026-12-01T10:00:00Z')
+    $cache={param([long]$Id,[long]$Bytes,[string]$Ref='refs/pull/7/merge',[string]$Key="serard-lab-quietly-nuget-Linux-X64-$Id",[string]$Created='2026-12-01T10:00:00Z')
         [ordered]@{id=$Id;ref=$Ref;key=$Key;version='v';created_at=$Created;size_in_bytes=$Bytes}
     }
     # The pull request runs of branch fix/x, as the run listing projects them, and the artifacts of each run.
     $runs='{"workflow_runs":[{"id":501,"head_branch":"fix/x","event":"pull_request","head_repository_id":1}]}'
     $seed={param([long]$Id,[string]$Name)[ordered]@{id=$Id;name=$Name;size_in_bytes=40;expired=$false;created_at='2026-12-01T10:00:00Z';workflow_run=[ordered]@{id=501;head_branch='fix/x';head_repository_id=1}}}
-    $artifacts=ConvertTo-Json -Depth 5 -Compress -InputObject ([ordered]@{artifacts=@((& $seed 31 'serard-lab-quietcli-script-mutation-seed-Linux-batch-01'),(& $seed 32 'serard-lab-quietcli-script-tests-x'))})
+    $artifacts=ConvertTo-Json -Depth 5 -Compress -InputObject ([ordered]@{artifacts=@((& $seed 31 'serard-lab-quietly-script-mutation-seed-Linux-batch-01'),(& $seed 32 'serard-lab-quietly-script-tests-x'))})
     $run={param([object[]]$Caches,[string[]]$Arguments,[string]$Fail='')
         $case=[IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N'))
         $listing=New-QuietTestFile ([IO.Path]::Combine($case,'listing.json')) (ConvertTo-Json -Depth 5 -Compress -InputObject ([ordered]@{total_count=$Caches.Count;actions_caches=@($Caches)}))
@@ -87,11 +87,11 @@ Describe 'Remove-PullRequestCaches entry point' {
 
     It 'deletes only the image caches that a newer one of the same family and target replaces' {
         $caches=@(
-            (& $cache 11 100 -Key "serard-lab-quietcli-buildkit-v2-linux-x64-$hash" -Created '2026-12-20T10:00:00Z')
-            (& $cache 12 250 -Key "serard-lab-quietcli-buildkit-v2-linux-x64-$hash" -Created '2026-12-21T10:00:00Z')
+            (& $cache 11 100 -Key "serard-lab-quietly-buildkit-v2-linux-x64-$hash" -Created '2026-12-20T10:00:00Z')
+            (& $cache 12 250 -Key "serard-lab-quietly-buildkit-v2-linux-x64-$hash" -Created '2026-12-21T10:00:00Z')
             (& $cache 13 7)
         )
-        $result=& $run $caches @('-Repository','owner/repository','-Number','7','-SupersededFamily','serard-lab-quietcli-buildkit-v2','-Apply','-Confirm:$false')
+        $result=& $run $caches @('-Repository','owner/repository','-Number','7','-SupersededFamily','serard-lab-quietly-buildkit-v2','-Apply','-Confirm:$false')
         $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
         $result.Calls -join ';'|Should -BeExactly ($list+';api --method DELETE repos/owner/repository/actions/caches/11')
         $result.Output|Should -Match ' Found : 1 '

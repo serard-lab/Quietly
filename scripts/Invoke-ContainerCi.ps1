@@ -3,7 +3,7 @@
 .SYNOPSIS
 Runs existing prepared images; no pull, host installation or implicit dependency download.
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 .PARAMETER Image
 Prepared local image containing PowerShell, .NET 11 RC and Git.
 .PARAMETER Platform

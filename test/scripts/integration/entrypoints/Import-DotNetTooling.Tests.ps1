@@ -51,17 +51,17 @@ Describe 'Import-DotNetTooling' {
         [IO.File]::ReadAllBytes([IO.Path]::Combine($destination,'scripts/lib/DotNetReadiness.psm1'))[0]|Should -Not -Be 0xEF
     }
 
-    It 'adapts the module paths of entry points and the checkout paths of libraries' {
+    It 'adapts the module paths of entry points and copies libraries and guides unchanged' {
         $source=& $newSource 'adapt' @{
             'scripts/Install-DotNet.ps1'="Import-Module (Join-Path `$PSScriptRoot 'DotNetReadiness.psm1')`nImport-Module (Join-Path `$PSScriptRoot 'DotNetProvisioning.psm1')`n"
-            'scripts/DotNetProvisioning.psm1'="(Join-Path `$PSScriptRoot '../Net/FrenchExDev/global.json')`n(Join-Path `$PSScriptRoot '../Net/FrenchExDev/.dotnet')`n(Join-Path `$PSScriptRoot '../Net/FrenchExDev')`n(Join-Path `$PSScriptRoot '../PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh')`n"
+            'scripts/DotNetProvisioning.psm1'="(Join-Path `$PSScriptRoot '../Net/FrenchExDev/global.json')`n'DotNetReadiness.psm1'`n"
             'Doc/Net/DotNetReadiness.md'="'DotNetReadiness.psm1' (Join-Path `$PSScriptRoot '../Net/FrenchExDev')`n"
         }
         $destination=[IO.Path]::Combine($TestDrive,'adapt','destination')
         $result=& $import $source $destination
         $result.ExitCode|Should -Be 0 -Because $result.Error
         [IO.File]::ReadAllText([IO.Path]::Combine($destination,'scripts/Install-DotNet.ps1'))|Should -BeExactly "Import-Module (Join-Path `$PSScriptRoot 'lib/DotNetReadiness.psm1')`nImport-Module (Join-Path `$PSScriptRoot 'lib/DotNetProvisioning.psm1')`n"
-        [IO.File]::ReadAllText([IO.Path]::Combine($destination,'scripts/lib/DotNetProvisioning.psm1'))|Should -BeExactly "(Join-Path `$PSScriptRoot '../../global.json')`n(Join-Path `$PSScriptRoot '../../.dotnet')`n(Join-Path `$PSScriptRoot '../..')`n(Join-Path `$PSScriptRoot '../..')`n"
+        [IO.File]::ReadAllText([IO.Path]::Combine($destination,'scripts/lib/DotNetProvisioning.psm1'))|Should -BeExactly "(Join-Path `$PSScriptRoot '../Net/FrenchExDev/global.json')`n'DotNetReadiness.psm1'`n" -Because 'a library is copied without path adaptation'
         [IO.File]::ReadAllText([IO.Path]::Combine($destination,'docs/README-dotnet-readiness.md'))|Should -BeExactly "'DotNetReadiness.psm1' (Join-Path `$PSScriptRoot '../Net/FrenchExDev')`n" -Because 'a guide is copied without path adaptation'
     }
 

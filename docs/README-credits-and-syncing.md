@@ -1,12 +1,12 @@
 # Credits and syncing
 
-Why QuietCli2 ships a generated [`CREDITS.md`](../CREDITS.md), how the two sync scripts and their
+Why Quietly ships a generated [`CREDITS.md`](../CREDITS.md), how the two sync scripts and their
 two companion GitHub workflows keep it and every document's credits footer correct, and how to run
 the sync locally.
 
 ## Why
 
-QuietCli2 drives native third-party executables (`git`, `vagrant`, the .NET/PowerShell host) from
+Quietly drives native third-party executables (`git`, `vagrant`, the .NET/PowerShell host) from
 business modules that each have their own lifecycle. Two separate obligations follow from that:
 
 - **The license itself must stay attributed.** Each business module (`Core`, `Git`, `Vagrant` -
@@ -58,7 +58,7 @@ It checks each one for a regex-identifiable footer:
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->
 ```
 
@@ -126,5 +126,5 @@ system's own templates or wording, which belongs in the scripts themselves.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

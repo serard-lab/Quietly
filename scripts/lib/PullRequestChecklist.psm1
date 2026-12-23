@@ -39,10 +39,10 @@ function Read-QuietPullRequestChecklist {
         # PSMutant-Equivalent: -cmatch -> -match: the opening delimiter contains only backticks or tildes after optional spaces.
         } elseif (!$inside -and $line -cmatch '^ {0,3}(`{3,}|~{3,})') {
             $fence = $Matches[1]
-        } elseif ($line -ceq '<!-- quietcli-ci:begin -->') {
+        } elseif ($line -ceq '<!-- quietly-ci:begin -->') {
             if ($start -ne -1) {throw 'PullRequestCiChecklistDuplicate'}
             $start = $index
-        } elseif ($line -ceq '<!-- quietcli-ci:end -->') {
+        } elseif ($line -ceq '<!-- quietly-ci:end -->') {
             if (!$inside) { throw 'PullRequestCiChecklistIncomplete' }
             if (!$seen.SetEquals($legacy) -and (!$seen.IsSupersetOf($standard) -or $seen.Contains('mutation'))) {
                 throw 'PullRequestCiChecklistIncomplete'
@@ -126,7 +126,7 @@ function New-QuietPullRequestBody {
     }
     $checklist = ($Template -split '\r\n|\n|\r')[$standard.StartLine..$standard.EndLine]
     if ($GuideUrl) {
-        $checklist = $checklist.Replace('https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md', $GuideUrl)
+        $checklist = $checklist.Replace('https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md', $GuideUrl)
     }
     foreach ($id in $selection) {
         # PSMutant-Equivalent: -creplace -> -replace: both the checked identifier and the anchored row suffix passed the lowercase checklist grammar.
@@ -141,7 +141,7 @@ function New-QuietPullRequestBody {
         )
         $parts = @($updated -join "`n"; $Footer)
     } else {
-        $parts = @($Body; ($Template -creplace '(?s)<!-- quietcli-ci:begin -->.*?<!-- quietcli-ci:end -->', ($checklist -join "`n")); $Footer)
+        $parts = @($Body; ($Template -creplace '(?s)<!-- quietly-ci:begin -->.*?<!-- quietly-ci:end -->', ($checklist -join "`n")); $Footer)
     }
     $result = (($parts | Where-Object {![string]::IsNullOrWhiteSpace($_)} | ForEach-Object {$_.TrimEnd("`r", "`n")}) -join "`n`n") + "`n"
     # PSMutant-Equivalent: -creplace -> -replace: the pattern matches only carriage returns and line feeds, which have no case.
@@ -164,12 +164,12 @@ function Expand-QuietPullRequestTemplate {
     $body=Read-QuietPullRequestChecklist $Template
     # PSMutant-Equivalent: -cnotin -> -notin: Available only contains lowercase canonical option names from the parser.
     if('script-mutation' -cnotin $body.Available){throw 'PullRequestCiChecklistTemplateInvalid'}
-    $helpUrl='https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md'
+    $helpUrl='https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md'
     $targets = @($Configuration.Companions.Values | ForEach-Object { $_.Name }) + @('Scripts')
     $effects = Get-QuietPullRequestEffectMap
     $expanded = @(
         if ($body.StartLine -gt 0) { $lines[0..($body.StartLine - 1)] }
-        '<!-- quietcli-ci:begin -->'
+        '<!-- quietly-ci:begin -->'
         ''
         foreach ($target in $targets) {
             foreach ($effect in $effects.Keys) {
@@ -186,7 +186,7 @@ function Expand-QuietPullRequestTemplate {
         "- [ ] **Core** — [Engine mutation testing]($helpUrl#engine-mutation) <!-- ci:engine-mutation -->"
         "- [ ] [Renew images caches]($helpUrl#renew-images-caches) <!-- ci:renew-images-caches -->"
         "- [ ] Run mutation workers sequentially for all targets [Details]($helpUrl#sequential-mutation-workers) <!-- ci:mutation-serial -->"
-        '<!-- quietcli-ci:end -->'
+        '<!-- quietly-ci:end -->'
         if ($body.EndLine + 1 -lt $lines.Count) { $lines[($body.EndLine + 1)..($lines.Count - 1)] }
     )
     $expanded -join [char]10

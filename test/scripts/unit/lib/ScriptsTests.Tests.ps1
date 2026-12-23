@@ -386,11 +386,11 @@ Describe 'ConvertTo-QuietScriptsXmlText' {
     }
 
     It 'always returns text an XML document can hold, on fuzzed input' {
-        $random=[Random]::new([int]$env:QUIETCLI_TEST_SEED)
+        $random=[Random]::new([int]$env:QUIETLY_TEST_SEED)
         for($i=0;$i -lt 200;$i++){
             $text=-join @(for($j=$random.Next(0,40);$j -gt 0;$j--){[char]$random.Next(0,0x10000)})
             $safe=ConvertTo-QuietScriptsXmlText -Text $text
-            {[Xml.XmlConvert]::VerifyXmlChars($safe)}|Should -Not -Throw -Because ('seed '+$env:QUIETCLI_TEST_SEED+', case '+$i)
+            {[Xml.XmlConvert]::VerifyXmlChars($safe)}|Should -Not -Throw -Because ('seed '+$env:QUIETLY_TEST_SEED+', case '+$i)
         }
     }
 }

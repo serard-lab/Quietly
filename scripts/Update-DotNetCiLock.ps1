@@ -3,7 +3,7 @@
 .SYNOPSIS
 Synchronizes SDK/archive locks with global.json and optionally refreshes OS base-image digests.
 .PARAMETER WorkspaceRoot
-QuietCli checkout, default this checkout.
+Quietly checkout, default this checkout.
 .PARAMETER IncludeDevelopmentLock
 Also updates Windows SDK ZIP hashes, preserving unrelated workstation tool pins.
 .PARAMETER RefreshBaseImages

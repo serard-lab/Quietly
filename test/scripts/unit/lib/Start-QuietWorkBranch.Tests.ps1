@@ -218,7 +218,7 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
         It 'shelves pending work, pulls the base and restores the work on a new untracked branch' {
             $result = Invoke-WorkBranch
             $shelfName = $result.ShelfName
-            $shelfName | Should -Match '\Aquietcli-shelf-before-feature/x-\d{8}-\d{6}\z'
+            $shelfName | Should -Match '\Aquietly-shelf-before-feature/x-\d{8}-\d{6}\z'
             @($gitCalls) | Should -BeExactly @(
                 'check-ref-format --branch feature/x'
                 'check-ref-format --branch develop'

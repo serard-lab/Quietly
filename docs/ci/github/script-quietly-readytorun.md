@@ -1,6 +1,6 @@
-# quietcli2-readytorun.yml
+# quietly-readytorun.yml
 
-<!-- workflow-source-sha256: 3070B20EA48DBF769091364B7C8F21C8ED40AB9859CDA7561C3A307A67A07BC5 -->
+<!-- workflow-source-sha256: 7BD0DDE8658688F82D58D908DACBA1DF85BCE1D639D19A7355045253C3966355 -->
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Linux comparisons wait for the Core image handoff. A PR reuses its workspace pro
 
 <!-- workflow-generated:begin -->
 
-[Workflow source](../../../.github/workflows/quietcli2-readytorun.yml)
+[Workflow source](../../../.github/workflows/quietly-readytorun.yml)
 
 ## Jobs and dependencies
 
@@ -80,5 +80,5 @@ Both build variants must complete the requested measurements for strict PR evide
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

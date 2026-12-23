@@ -32,7 +32,7 @@ internal static class GainCmdletCases
                     int? days = random.Next(3) == 0 ? null : random.Next(1, 4000);
                     DateTimeOffset? start = random.Next(3) == 0 ? now.AddMinutes(-random.Next(1, 100000)) : null;
                     DateTimeOffset? end = random.Next(2) == 0 ? now.AddMinutes(-random.Next(0, 100000)) : null;
-                    var (low, high) = GetQuietCliGainCommand.Window(days, start, end, now);
+                    var (low, high) = GetQuietlyGainCommand.Window(days, start, end, now);
                     DateTimeOffset? expectedLow = start ?? (days is { } d ? (end ?? now) - TimeSpan.FromDays(d) : (DateTimeOffset?)null);
                     DateTimeOffset? expectedHigh = start is null && days is not null ? end ?? now : end;
                     Require(low == expectedLow && high == expectedHigh, $"Window wrong for days={days} start={start} end={end}");
@@ -54,7 +54,7 @@ internal static class GainCmdletCases
                         plan.Enqueue(Obj(("Report", page == 0 ? Obj(("Invocations", 7), ("Complete", true)) : null), ("Groups", groups), ("GroupsComplete", page == pages - 1), ("ReportId", "rid"), ("After", page)));
                     }
                     Reset(runspace, plan);
-                    var report = DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain -AsObject").Single();
+                    var report = DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain -AsObject").Single();
                     object[] names = ((IEnumerable<object>)DeliveryCmdletCases.Member(report, "Groups")!).ToArray();
                     Require(names.Length == counter, $"Round {round}: {names.Length} groups for {counter} produced");
                     for (int index = 0; index < names.Length; index++) Require((string)DeliveryCmdletCases.Member(names[index], "Name")! == "g" + index, "Group order changed");
@@ -73,15 +73,15 @@ internal static class GainCmdletCases
             {
                 // A pending reply without an identity is rejected before any release.
                 Reset(runspace, new Queue<object>([Obj(("Pending", true))]));
-                DeliveryCmdletCases.Expect(runspace, "MeasurementPaginationMissingCursor", "Get-QuietCliGain");
+                DeliveryCmdletCases.Expect(runspace, "MeasurementPaginationMissingCursor", "Get-QuietlyGain");
                 Require(Actions(runspace) == "gain", "Pending reply without identity triggered a release");
                 // An incomplete page without a continuation keeps the identity learned from the poll, which is then released.
                 Reset(runspace, new Queue<object>([Obj(("Pending", true), ("ReportId", "rid")), Obj(("Report", Obj(("Invocations", 1))), ("Groups", Array.Empty<object>()), ("GroupsComplete", false), ("ReportId", "rid"))]));
-                DeliveryCmdletCases.Expect(runspace, "MeasurementPaginationMissingCursor", "Get-QuietCliGain");
+                DeliveryCmdletCases.Expect(runspace, "MeasurementPaginationMissingCursor", "Get-QuietlyGain");
                 Require(Actions(runspace) == "gain,gain-poll,gain-release", "Unfinished report was not released: " + Actions(runspace));
                 // A failing exchange mid-pagination still releases the learned identity, and the release failure is swallowed.
                 Reset(runspace, new Queue<object>([Obj(("Report", Obj(("Invocations", 1))), ("Groups", Array.Empty<object>()), ("GroupsComplete", false), ("ReportId", "rid"), ("After", 0))]));
-                try { DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain"); throw new InvalidOperationException("Exhausted engine did not fail"); }
+                try { DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain"); throw new InvalidOperationException("Exhausted engine did not fail"); }
                 catch (InvalidOperationException error) when (error.Message == "Exhausted engine did not fail") { throw; }
                 catch (Exception) { }
                 Require(Actions(runspace) == "gain,gain-next,gain-release" && (string)DeliveryCmdletCases.Script(runspace, "$GainLog[2].ReportId").Single().BaseObject == "rid", "Failure did not release the report: " + Actions(runspace));
@@ -92,20 +92,20 @@ internal static class GainCmdletCases
             {
                 var random = new Random(Seed + 2);
                 Reset(runspace, OnePage());
-                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietCliGain");
+                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietlyGain");
                 Require(Query(runspace, "From") == "-62135596800000" && Query(runspace, "To") == "253402300799999", "Unbounded time constants changed");
                 Require(Query(runspace, "Generic") == "False" && Query(runspace, "GroupBy") == "Context", "Default Generic/GroupBy changed");
                 Require(Query(runspace, "MaxEvents") == Convert.ToString(DeliveryCmdletCases.Script(runspace, "Get-QuietSetting 'gain.maxEvents'").Single().BaseObject), "Default MaxEvents differs from the setting");
                 Require(Query(runspace, "$GainLog[0].ContainsKey('Context')") == "False" && Query(runspace, "$GainLog[0].ContainsKey('SessionId')") == "False" && Query(runspace, "$GainLog[0].ContainsKey('ModuleId')") == "False", "Absent filters were sent");
                 Reset(runspace, OnePage());
-                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietCliGain -C 'é' -SessionId '' -ModuleId 'm' -GroupBy Role -MaxEvents 5");
+                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietlyGain -C 'é' -SessionId '' -ModuleId 'm' -GroupBy Role -MaxEvents 5");
                 Require(Query(runspace, "Context") == "é" && Query(runspace, "Generic") == "False" && Query(runspace, "ModuleId") == "m" && Query(runspace, "GroupBy") == "Role" && Query(runspace, "MaxEvents") == "5", "Filters were not forwarded");
                 Require(Query(runspace, "$GainLog[0].ContainsKey('SessionId')") == "False", "Empty SessionId was sent");
                 Reset(runspace, OnePage());
-                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietCliGain -SessionId 's1'");
+                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietlyGain -SessionId 's1'");
                 Require(Query(runspace, "SessionId") == "s1", "A SessionId filter was not sent");
                 Reset(runspace, OnePage());
-                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietCliGain -Generic");
+                DeliveryCmdletCases.Script(runspace, "$null=Get-QuietlyGain -Generic");
                 Require(Query(runspace, "Generic") == "True" && Query(runspace, "$GainLog[0].ContainsKey('Context')") == "False", "Generic selection not forwarded");
                 for (int round = 0; round < 40; round++)
                 {
@@ -113,7 +113,7 @@ internal static class GainCmdletCases
                     long toMilliseconds = 1_700_000_000_000L + random.NextInt64(0, 100_000_000_000L);
                     DateTimeOffset to = DateTimeOffset.FromUnixTimeMilliseconds(toMilliseconds);
                     Reset(runspace, OnePage());
-                    var report = DeliveryCmdletCases.Script(runspace, "param($to,$days) Get-QuietCliGain -Days $days -To $to", to, days).Single();
+                    var report = DeliveryCmdletCases.Script(runspace, "param($to,$days) Get-QuietlyGain -Days $days -To $to", to, days).Single();
                     Require(Query(runspace, "To") == toMilliseconds.ToString() && Query(runspace, "From") == (toMilliseconds - days * 86_400_000L).ToString(), $"Days={days} To={toMilliseconds} produced the wrong window");
                     Require((DateTimeOffset)DeliveryCmdletCases.Member(report, "To")! == to && (DateTimeOffset)DeliveryCmdletCases.Member(report, "From")! == to.AddDays(-days), "Report window differs from the request");
                 }
@@ -123,19 +123,19 @@ internal static class GainCmdletCases
             await run("gain rejects exclusive options and empty windows before any request", () =>
             {
                 Reset(runspace, OnePage());
-                DeliveryCmdletCases.Expect(runspace, "OutputFormatsAreExclusive", "Get-QuietCliGain -AsJson -AsYaml");
-                DeliveryCmdletCases.Expect(runspace, "OutputFormatsAreExclusive", "Get-QuietCliGain -AsObject -AsJson");
-                DeliveryCmdletCases.Expect(runspace, "OutputFormatsAreExclusive", "Get-QuietCliGain -AsObject -AsYaml");
-                DeliveryCmdletCases.Expect(runspace, "CompressRequiresAsJson", "Get-QuietCliGain -Compress");
-                DeliveryCmdletCases.Expect(runspace, "CompressRequiresAsJson", "Get-QuietCliGain -AsYaml -Compress");
-                DeliveryCmdletCases.Expect(runspace, "CompressRequiresAsJson", "Get-QuietCliGain -Compress:$false");
-                DeliveryCmdletCases.Expect(runspace, "ContextAndGenericAreExclusive", "Get-QuietCliGain -Generic -Context x");
+                DeliveryCmdletCases.Expect(runspace, "OutputFormatsAreExclusive", "Get-QuietlyGain -AsJson -AsYaml");
+                DeliveryCmdletCases.Expect(runspace, "OutputFormatsAreExclusive", "Get-QuietlyGain -AsObject -AsJson");
+                DeliveryCmdletCases.Expect(runspace, "OutputFormatsAreExclusive", "Get-QuietlyGain -AsObject -AsYaml");
+                DeliveryCmdletCases.Expect(runspace, "CompressRequiresAsJson", "Get-QuietlyGain -Compress");
+                DeliveryCmdletCases.Expect(runspace, "CompressRequiresAsJson", "Get-QuietlyGain -AsYaml -Compress");
+                DeliveryCmdletCases.Expect(runspace, "CompressRequiresAsJson", "Get-QuietlyGain -Compress:$false");
+                DeliveryCmdletCases.Expect(runspace, "ContextAndGenericAreExclusive", "Get-QuietlyGain -Generic -Context x");
                 var now = DateTimeOffset.UtcNow;
-                DeliveryCmdletCases.Expect(runspace, "InvalidTimeRange", "param($a,$b) Get-QuietCliGain -From $a -To $b", now, now.AddMinutes(-1));
-                DeliveryCmdletCases.Expect(runspace, "InvalidTimeRange", "param($a) Get-QuietCliGain -From $a -To $a", now);
+                DeliveryCmdletCases.Expect(runspace, "InvalidTimeRange", "param($a,$b) Get-QuietlyGain -From $a -To $b", now, now.AddMinutes(-1));
+                DeliveryCmdletCases.Expect(runspace, "InvalidTimeRange", "param($a) Get-QuietlyGain -From $a -To $a", now);
                 foreach (string invalid in new[] { "-Days 0", "-Days 3650001", "-MaxEvents 0", "-MaxEvents 1000001", "-GroupBy Nothing" })
                 {
-                    try { DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain " + invalid); }
+                    try { DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain " + invalid); }
                     catch (Exception error) when (error.Message.Contains(invalid.Split(' ')[0].TrimStart('-'), StringComparison.Ordinal)) { continue; }
                     throw new InvalidOperationException(invalid + " was accepted");
                 }
@@ -146,14 +146,14 @@ internal static class GainCmdletCases
             await run("gain report is a PSCustomObject and renders compact, indented JSON and YAML without recording", () =>
             {
                 Reset(runspace, OnePage());
-                var report = DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain").Single();
+                var report = DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain").Single();
                 Require(report.BaseObject is PSCustomObject, "Default output is not a PSCustomObject");
                 string[] names = report.Properties.Select(property => property.Name).ToArray();
                 Require(names.SequenceEqual(["Invocations", "Complete", "From", "To", "Groups"]), "Report members differ: " + string.Join(",", names));
                 Require(DeliveryCmdletCases.Member(report, "From") is null && DeliveryCmdletCases.Member(report, "To") is null, "Unbounded window exposed a boundary");
                 // JSON output delegates to ConvertTo-Json, which this minimal runspace lacks; Gain.Output.Tests.ps1 covers it in the real module.
                 Reset(runspace, OnePage());
-                string yaml = (string)DeliveryCmdletCases.Script(runspace, "param($from) Get-QuietCliGain -AsYaml -From $from", DateTimeOffset.Parse("2026-01-02T03:04:05Z")).Single().BaseObject;
+                string yaml = (string)DeliveryCmdletCases.Script(runspace, "param($from) Get-QuietlyGain -AsYaml -From $from", DateTimeOffset.Parse("2026-01-02T03:04:05Z")).Single().BaseObject;
                 Require(yaml.StartsWith("Invocations: 7\n", StringComparison.Ordinal) && yaml.Contains("\nGroups:\n- {Name: a}") && yaml.Contains("2026-01-02T03:04:05") && !yaml.TrimStart().StartsWith('{'), "YAML report shape changed: " + yaml.Replace("\n", "\\n"));
                 Require(Actions(runspace) == "gain", "Formatting a report sent extra requests");
                 return Task.CompletedTask;
@@ -165,11 +165,11 @@ internal static class GainCmdletCases
                 for (int round = 0; round < 200; round++)
                 {
                     (object? input, string json) = Generate(random, 4);
-                    object? graph = GetQuietCliGainCommand.YamlGraph(input);
+                    object? graph = GetQuietlyGainCommand.YamlGraph(input);
                     Require(JsonText.Compress(graph, 20) == json, $"Round {round}: graph JSON {JsonText.Compress(graph, 20)} differs from {json}");
                     Require(!ContainsCustomObject(graph), "A custom object survived normalization");
                 }
-                object?[] nested = (object?[])GetQuietCliGainCommand.YamlGraph(new object[] { Obj(("a", 1)) })!;
+                object?[] nested = (object?[])GetQuietlyGainCommand.YamlGraph(new object[] { Obj(("a", 1)) })!;
                 Require(nested[0] is OrderedDictionary, "Array element was not normalized to a mapping");
                 return Task.CompletedTask;
             });
@@ -177,9 +177,9 @@ internal static class GainCmdletCases
             await run("privacy repair honors -WhatIf and sends a confirmed scrub otherwise", () =>
             {
                 Reset(runspace, new Queue<object>([Obj(("Scrubbed", 3))]));
-                DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -WhatIf");
+                DeliveryCmdletCases.Script(runspace, "Repair-QuietlyMeasurementPrivacy -WhatIf");
                 Require(Actions(runspace) == "", "-WhatIf reached the engine");
-                var result = DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -Confirm:$false").Single();
+                var result = DeliveryCmdletCases.Script(runspace, "Repair-QuietlyMeasurementPrivacy -Confirm:$false").Single();
                 Require(Actions(runspace) == "scrub" && Query(runspace, "Confirmed") == "True", "Scrub request wrong: " + Actions(runspace));
                 Require(Convert.ToInt32(DeliveryCmdletCases.Member(result, "Scrubbed")) == 3, "Scrub reply was not returned");
                 return Task.CompletedTask;
@@ -189,20 +189,20 @@ internal static class GainCmdletCases
             {
                 const string Json = "function ConvertTo-Json { param($InputObject, $Depth, [switch]$Compress) '{0}|{1}|{2}' -f $InputObject.Invocations, $Depth, $Compress }; ";
                 Reset(runspace, OnePage());
-                Require((string)DeliveryCmdletCases.Script(runspace, "& { " + Json + "Get-QuietCliGain -AsJson -Compress }").Single().BaseObject == "7|20|True", "Compressed JSON was not requested");
+                Require((string)DeliveryCmdletCases.Script(runspace, "& { " + Json + "Get-QuietlyGain -AsJson -Compress }").Single().BaseObject == "7|20|True", "Compressed JSON was not requested");
                 Reset(runspace, OnePage());
-                Require((string)DeliveryCmdletCases.Script(runspace, "& { " + Json + "Get-QuietCliGain -AsJson }").Single().BaseObject == "7|20|False", "Indented JSON was not requested");
+                Require((string)DeliveryCmdletCases.Script(runspace, "& { " + Json + "Get-QuietlyGain -AsJson }").Single().BaseObject == "7|20|False", "Indented JSON was not requested");
                 foreach (object page in new object[] { "solo", Obj(("Name", "one")) })
                 {
                     Reset(runspace, new Queue<object>([Obj(("Report", Obj(("Invocations", 1), ("Complete", true))), ("Groups", page), ("GroupsComplete", true))]));
-                    object[] groups = ((IEnumerable<object>)DeliveryCmdletCases.Member(DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain -AsObject").Single(), "Groups")!).ToArray();
+                    object[] groups = ((IEnumerable<object>)DeliveryCmdletCases.Member(DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain -AsObject").Single(), "Groups")!).ToArray();
                     Require(groups.Length == 1 && Equals(PSObject.AsPSObject(groups[0]).BaseObject, PSObject.AsPSObject(page).BaseObject), "A lone group page was not kept whole: " + page);
                 }
-                Require(Equals(GetQuietCliGainCommand.YamlGraph(PSObject.AsPSObject(5)), 5), "A wrapped scalar was not unwrapped");
-                DeliveryCmdletCases.Expect(runspace, "EmptyEngineReply", "& { function Send-QuietRequest { param($Request) }; Get-QuietCliGain }");
-                DeliveryCmdletCases.Expect(runspace, "ScrubSeamFailed", "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietCliMeasurementPrivacy -Confirm:$false }");
-                DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietCliGainCommand), "& { function Send-QuietRequest { param($Request) }; Get-QuietCliGain }");
-                DeliveryCmdletCases.ExpectReported(runspace, typeof(RepairQuietCliMeasurementPrivacyCommand), "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietCliMeasurementPrivacy -Confirm:$false }");
+                Require(Equals(GetQuietlyGainCommand.YamlGraph(PSObject.AsPSObject(5)), 5), "A wrapped scalar was not unwrapped");
+                DeliveryCmdletCases.Expect(runspace, "EmptyEngineReply", "& { function Send-QuietRequest { param($Request) }; Get-QuietlyGain }");
+                DeliveryCmdletCases.Expect(runspace, "ScrubSeamFailed", "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietlyMeasurementPrivacy -Confirm:$false }");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietlyGainCommand), "& { function Send-QuietRequest { param($Request) }; Get-QuietlyGain }");
+                DeliveryCmdletCases.ExpectReported(runspace, typeof(RepairQuietlyMeasurementPrivacyCommand), "& { function Send-QuietRequest { param($Request) throw 'ScrubSeamFailed' }; Repair-QuietlyMeasurementPrivacy -Confirm:$false }");
                 return Task.CompletedTask;
             });
 
@@ -214,7 +214,7 @@ internal static class GainCmdletCases
                 try
                 {
                     Reset(runspace, OnePage());
-                    DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain");
+                    DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain");
                     Require(Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$GainLog[0].MaxEvents").Single().BaseObject) == 7, "The configured event budget was not sent");
                 }
                 finally { values["gain.maxEvents"] = budget; }
@@ -234,7 +234,7 @@ internal static class GainCmdletCases
                 try
                 {
                     Reset(runspace, OnePage());
-                    DeliveryCmdletCases.Expect(runspace, "DependencyIntegrityFailed: resources/yaml/YamlDotNet.dll", "Get-QuietCliGain -AsYaml");
+                    DeliveryCmdletCases.Expect(runspace, "DependencyIntegrityFailed: resources/yaml/YamlDotNet.dll", "Get-QuietlyGain -AsYaml");
                 }
                 finally
                 {
@@ -256,17 +256,17 @@ internal static class GainCmdletCases
                 try
                 {
                     values["telemetry.database"] = Path.Combine(directory, "gain.sqlite");
-                    var report = DeliveryCmdletCases.Script(runspace, "Get-QuietCliGain -AsObject").Single();
+                    var report = DeliveryCmdletCases.Script(runspace, "Get-QuietlyGain -AsObject").Single();
                     Require(QuietSession.Engine is not null && LanguagePrimitives.IsTrue(DeliveryCmdletCases.Member(report, "Complete")), "The engine gain was not reported");
                     Require(((IEnumerable<object>)DeliveryCmdletCases.Member(report, "Groups")!).Count() == 0, "An empty database reported groups");
-                    DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -WhatIf");
-                    var scrub = DeliveryCmdletCases.Script(runspace, "Repair-QuietCliMeasurementPrivacy -Confirm:$false").Single();
+                    DeliveryCmdletCases.Script(runspace, "Repair-QuietlyMeasurementPrivacy -WhatIf");
+                    var scrub = DeliveryCmdletCases.Script(runspace, "Repair-QuietlyMeasurementPrivacy -Confirm:$false").Single();
                     Require(Convert.ToInt32(DeliveryCmdletCases.Member(scrub, "ChangedEvents")) == 0, "The engine scrub reply was lost");
                     // The repair names the database of the running engine, and the configured one only when no engine runs.
                     string Verbose()
                     {
                         using var shell = PowerShell.Create(runspace);
-                        shell.AddScript("Repair-QuietCliMeasurementPrivacy -Confirm:$false -Verbose");
+                        shell.AddScript("Repair-QuietlyMeasurementPrivacy -Confirm:$false -Verbose");
                         shell.Invoke();
                         return string.Join("|", shell.Streams.Verbose.Select(record => record.Message));
                     }

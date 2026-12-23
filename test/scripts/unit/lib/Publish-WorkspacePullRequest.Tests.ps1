@@ -10,11 +10,11 @@ Describe 'Invoke-QuietPublishPullRequest' {
         $workspace=[IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N'))
         $null=New-QuietTestFile ([IO.Path]::Combine($workspace,'.github','pull_request_template.md')) @'
 ## Additional CI validation
-<!-- quietcli-ci:begin -->
+<!-- quietly-ci:begin -->
 - [ ] Mutation <!-- ci:mutation -->
 - [ ] ReadyToRun <!-- ci:readytorun -->
-- [ ] Preview [Details](https://github.com/FrenchExDev2/Quietly/blob/develop/docs/README-pull-request-ci.md#powershell-preview) <!-- ci:preview -->
-<!-- quietcli-ci:end -->
+- [ ] Preview [Details](https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md#powershell-preview) <!-- ci:preview -->
+<!-- quietly-ci:end -->
 '@
         $script:trace=[Collections.Generic.List[string]]::new()
         $script:work='chore/scripts-ci'
@@ -86,7 +86,7 @@ Describe 'Invoke-QuietPublishPullRequest' {
                         'view' {
                             $conclusion=if($script:ready){'SUCCESS'}else{'FAILURE'}
                             $view=@{number=12;url=$script:pr;body=$script:body;headRefOid=$script:remote;headRefName=$script:work;baseRefName='develop'
-                              state='OPEN';isCrossRepository=$false;isDraft=$false;statusCheckRollup=@(@{__typename='CheckRun';name='QuietCli required CI';status='COMPLETED';conclusion=$conclusion})}
+                              state='OPEN';isCrossRepository=$false;isDraft=$false;statusCheckRollup=@(@{__typename='CheckRun';name='Quietly required CI';status='COMPLETED';conclusion=$conclusion})}
                             $changes=if($script:remote -ceq $script:old){$script:existingChanges}else{$script:publishedChanges}
                             foreach($field in $changes.Keys){$view[$field]=$changes[$field]}
                             $view | ConvertTo-Json -Depth 5 -Compress
@@ -148,7 +148,7 @@ Describe 'Invoke-QuietPublishPullRequest' {
         }
         Mock Assert-QuietPullRequestCiEvidence -ModuleName Merge-PullRequest {
             param($WorkspaceRoot,$Repository,$Number,$ExpectedHead,$CheckRollup)
-            $CheckRollup[0].name|Should -BeExactly 'QuietCli required CI'
+            $CheckRollup[0].name|Should -BeExactly 'Quietly required CI'
             $ExpectedHead|Should -BeExactly $script:head
             $Number|Should -Be 12
             $script:trace.Add('receipt')
@@ -176,7 +176,7 @@ Describe 'Invoke-QuietPublishPullRequest' {
         $result=Invoke-QuietPublishPullRequest @run -Options @{mutation=$true;readytorun=$true}
         $script:trace.ToArray()|Should -BeExactly @('commit','push','create','switch','discover','watch','receipt','pull')
         $guide="https://github.com/example/quiet/blob/$script:head/docs/README-pull-request-ci.md#powershell-preview"
-        $script:body|Should -BeExactly (@('Résumé','','## Additional CI validation','<!-- quietcli-ci:begin -->','- [x] Mutation <!-- ci:mutation -->','- [x] ReadyToRun <!-- ci:readytorun -->',"- [ ] Preview [Details]($guide) <!-- ci:preview -->",'<!-- quietcli-ci:end -->','','Validation locale','') -join "`n")
+        $script:body|Should -BeExactly (@('Résumé','','## Additional CI validation','<!-- quietly-ci:begin -->','- [x] Mutation <!-- ci:mutation -->','- [x] ReadyToRun <!-- ci:readytorun -->',"- [ ] Preview [Details]($guide) <!-- ci:preview -->",'<!-- quietly-ci:end -->','','Validation locale','') -join "`n")
         Test-Path -LiteralPath $script:workingPath|Should -BeFalse
         $result.State|Should -BeExactly 'Success'
         $result.Url|Should -BeExactly $script:pr
@@ -203,12 +203,12 @@ Describe 'Invoke-QuietPublishPullRequest' {
         $path=[IO.Path]::Combine($workspace,'.github','pull_request_template.md')
         $run.Body=([IO.File]::ReadAllText($path,[Text.Encoding]::UTF8)).Replace('- [ ] Mutation','- [x] Mutation').Replace('- [ ] Preview','- [x] Preview')
         $template=@'
-<!-- quietcli-ci:begin -->
+<!-- quietly-ci:begin -->
 - [ ] Scripts <!-- ci:script-mutation -->
 - [ ] Serial <!-- ci:mutation-serial -->
 - [ ] ReadyToRun <!-- ci:readytorun -->
 - [ ] Preview <!-- ci:preview -->
-<!-- quietcli-ci:end -->
+<!-- quietly-ci:end -->
 '@
         [IO.File]::WriteAllText($path,$template,[Text.Encoding]::UTF8)
         Mock Get-QuietCiCompanionCataloguePath -ModuleName Merge-PullRequest { 'fixture.yaml' }
@@ -227,11 +227,11 @@ Describe 'Invoke-QuietPublishPullRequest' {
         $script:existing=$true
         $run.Body=@'
 Details
-<!-- quietcli-ci:begin -->
+<!-- quietly-ci:begin -->
 - [x] Mutation <!-- ci:mutation -->
 - [ ] ReadyToRun <!-- ci:readytorun -->
 - [x] Preview <!-- ci:preview -->
-<!-- quietcli-ci:end -->
+<!-- quietly-ci:end -->
 '@
         $null=Invoke-QuietPublishPullRequest @run -Options @{mutation=$false}
         $script:trace.ToArray()|Should -BeExactly @('commit','edit','push','switch','discover','watch','receipt','pull')

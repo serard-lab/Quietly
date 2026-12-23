@@ -91,9 +91,9 @@ Describe 'Job bounds' {
 Describe 'Pull request concurrency' {
     It 'replaces the older run of a pull request in <Name>, and only that one' -ForEach @(
         # Only companions-ci.yml reacts to an edit: a title-only one gets a run of its own, which replaces nothing.
-        @{Name='companions-ci.yml';Group='quietcli-companions';Unless=" && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null)"}
-        @{Name='scripts-docs-check.yml';Group='quietcli-scripts-docs-check';Unless=''}
-        @{Name='sync-credits-check.yml';Group='quietcli-credits-check';Unless=''}
+        @{Name='companions-ci.yml';Group='quietly-companions';Unless=" && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null)"}
+        @{Name='scripts-docs-check.yml';Group='quietly-scripts-docs-check';Unless=''}
+        @{Name='sync-credits-check.yml';Group='quietly-credits-check';Unless=''}
     ) {
         $document=(@($workflows|Where-Object Name -CEQ $Name)[0]).Document
         $document['concurrency']['group']|Should -BeExactly ($Group+"-`${{ github.event_name == 'pull_request'"+$Unless+" && github.ref || github.run_id }}")
@@ -206,7 +206,7 @@ Describe 'PowerShell host archive cache' {
     BeforeAll {
         $setup=(@($actions|Where-Object Name -CEQ 'setup-powershell')[0]).Document['runs']['steps']
         $resources=(@($actions|Where-Object Name -CEQ 'cache-resources')[0]).Document
-        $hostKey={param([string]$Channel)"serard-lab-quietcli-host-`${{ runner.os }}-`${{ runner.arch }}-$Channel-`${{ hashFiles('build/powershell-hosts.lock.json') }}"}
+        $hostKey={param([string]$Channel)"serard-lab-quietly-host-`${{ runner.os }}-`${{ runner.arch }}-$Channel-`${{ hashFiles('build/powershell-hosts.lock.json') }}"}
     }
 
     It 'restores the stable host archive on every OS before preparing the host' {
@@ -429,7 +429,7 @@ Describe 'Job bootstrap' {
 
     It 'is used by exactly the jobs that need its three steps' {
         $users=@($jobs|Where-Object {(& $parts $_.Job).Bootstrap}|ForEach-Object {$_.Owner}|Sort-Object -CaseSensitive)
-        $users -join ','|Should -BeExactly 'ci.yml/core-independence,ci.yml/linux-matrix,ci.yml/linux-result,ci.yml/validate,companions-ci.yml/engine-coverage,companions-ci.yml/engine-mutation,quietcli2-readytorun.yml/readytorun,quietcli2-readytorun.yml/readytorun-linux,tooling-ci.yml/script-mutation,tooling-ci.yml/script-tests,workspace-component-ci.yml/component,workspace-component-ci.yml/validate'
+        $users -join ','|Should -BeExactly 'ci.yml/core-independence,ci.yml/linux-matrix,ci.yml/linux-result,ci.yml/validate,companions-ci.yml/engine-coverage,companions-ci.yml/engine-mutation,quietly-readytorun.yml/readytorun,quietly-readytorun.yml/readytorun-linux,tooling-ci.yml/script-mutation,tooling-ci.yml/script-tests,workspace-component-ci.yml/component,workspace-component-ci.yml/validate'
     }
 
     It 'replaces its three steps in a job, once, before the first script of that job' {

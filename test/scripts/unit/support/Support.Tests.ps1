@@ -13,12 +13,12 @@ Describe 'Generators' {
         $again|Should -Be $first
         ($other -join '|')|Should -Not -Be ($first -join '|')
     }
-    It 'reads a positive QUIETCLI_TEST_SEED and falls back to the fixed seed otherwise' {
-        $saved=$env:QUIETCLI_TEST_SEED
+    It 'reads a positive QUIETLY_TEST_SEED and falls back to the fixed seed otherwise' {
+        $saved=$env:QUIETLY_TEST_SEED
         try{
-            $env:QUIETCLI_TEST_SEED='17';Get-QuietTestSeed|Should -Be 17
-            foreach($value in @('','x','-3','0')){$env:QUIETCLI_TEST_SEED=$value;Get-QuietTestSeed|Should -Be 61207}
-        }finally{$env:QUIETCLI_TEST_SEED=$saved}
+            $env:QUIETLY_TEST_SEED='17';Get-QuietTestSeed|Should -Be 17
+            foreach($value in @('','x','-3','0')){$env:QUIETLY_TEST_SEED=$value;Get-QuietTestSeed|Should -Be 61207}
+        }finally{$env:QUIETLY_TEST_SEED=$saved}
     }
     It 'shuffles into a permutation and keeps subsets ordered' {
         $null=Invoke-QuietProperty -Name 'shuffle is a permutation' -Seed $seed -Count 100 -Generator {param($random)[pscustomobject]@{Random=$random;Items=@($count=$random.Next(0,12);if($count -gt 0){1..$count})}} -Property {param($case)
@@ -61,12 +61,12 @@ Describe 'Invoke-QuietProperty' {
 }
 
 Describe 'TestWorkspace' {
-    It 'resolves the scripts root from QUIETCLI_SCRIPTS_ROOT or the repository' {
-        $saved=$env:QUIETCLI_SCRIPTS_ROOT
+    It 'resolves the scripts root from QUIETLY_SCRIPTS_ROOT or the repository' {
+        $saved=$env:QUIETLY_SCRIPTS_ROOT
         try{
-            $env:QUIETCLI_SCRIPTS_ROOT=$TestDrive;Get-QuietTestScriptsRoot|Should -Be ([IO.Path]::GetFullPath($TestDrive))
-            $env:QUIETCLI_SCRIPTS_ROOT=$null;[IO.File]::Exists([IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-ScriptsTests.ps1'))|Should -BeTrue
-        }finally{$env:QUIETCLI_SCRIPTS_ROOT=$saved}
+            $env:QUIETLY_SCRIPTS_ROOT=$TestDrive;Get-QuietTestScriptsRoot|Should -Be ([IO.Path]::GetFullPath($TestDrive))
+            $env:QUIETLY_SCRIPTS_ROOT=$null;[IO.File]::Exists([IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-ScriptsTests.ps1'))|Should -BeTrue
+        }finally{$env:QUIETLY_SCRIPTS_ROOT=$saved}
     }
     It 'writes LF fixture files without a BOM' {
         $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'a','b.txt')) "x`r`ny"
@@ -79,11 +79,11 @@ Describe 'TestWorkspace' {
     It 'replaces a copy of the library in the scope of the caller, and keeps the functions of the tests themselves' {
         $scripts=[IO.Path]::Combine($TestDrive,'shadowed')
         $path=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','Shadow.psm1')) "function Get-Shadow{1}`nExport-ModuleMember -Function Get-Shadow"
-        $saved=$env:QUIETCLI_SCRIPTS_ROOT
+        $saved=$env:QUIETLY_SCRIPTS_ROOT
         $import={param($command)(& $command -Name 'Shadow').Name}
         $command=Get-Command Import-QuietTestLibrary
         try{
-            $env:QUIETCLI_SCRIPTS_ROOT=$scripts
+            $env:QUIETLY_SCRIPTS_ROOT=$scripts
             $clean=New-Module -ScriptBlock {}
             & $clean $import $command|Should -BeExactly 'Shadow'
             & $clean $import $command|Should -BeExactly 'Shadow' -Because 'a repeated import replaces the previous one'
@@ -99,7 +99,7 @@ Describe 'TestWorkspace' {
             $visible=& $shared {Get-Command Get-Shadow}
             [object]::ReferenceEquals($visible.Module,$stale.Module)|Should -BeFalse
             [object]::ReferenceEquals($visible.Module,(Get-Module Shadow))|Should -BeTrue -Because 'doubles bound to the imported library must reach what the tests run'
-        }finally{$env:QUIETCLI_SCRIPTS_ROOT=$saved;Get-Module Shadow -All|Remove-Module -Force}
+        }finally{$env:QUIETLY_SCRIPTS_ROOT=$saved;Get-Module Shadow -All|Remove-Module -Force}
     }
     It 'removes a copy of the library that another checkout loaded into the scope of the caller' {
         # A checkout script that a test runs from a copy of the workspace imports its libraries from that copy.
@@ -107,15 +107,15 @@ Describe 'TestWorkspace' {
         $text="function Get-Stray{1}`nExport-ModuleMember -Function Get-Stray"
         $null=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','Stray.psm1')) $text
         $copy=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'checkout-copy','scripts','lib','Stray.psm1')) $text
-        $saved=$env:QUIETCLI_SCRIPTS_ROOT
+        $saved=$env:QUIETLY_SCRIPTS_ROOT
         try{
-            $env:QUIETCLI_SCRIPTS_ROOT=$scripts
+            $env:QUIETLY_SCRIPTS_ROOT=$scripts
             $shared=New-Module -ScriptBlock {}
             & $shared {param($path)Import-Module $path -ErrorAction Stop} $copy
             $library=& $shared {param($command)& $command -Name 'Stray'} (Get-Command Import-QuietTestLibrary)
             @(Get-Module -Name Stray -All|ForEach-Object {$_.Path})|Should -BeExactly @($library.Path) -Because 'a double bound by module name must find one copy'
             [object]::ReferenceEquals((& $shared {Get-Command Get-Stray}).Module,$library)|Should -BeTrue
-        }finally{$env:QUIETCLI_SCRIPTS_ROOT=$saved;Get-Module Stray -All|Remove-Module -Force}
+        }finally{$env:QUIETLY_SCRIPTS_ROOT=$saved;Get-Module Stray -All|Remove-Module -Force}
     }
     It 'puts the library ahead of another library that re-exports its functions in the scope of the caller' {
         # A script that a test runs in this process imports Common into the scope all test files share, and Common
@@ -123,11 +123,11 @@ Describe 'TestWorkspace' {
         $scripts=[IO.Path]::Combine($TestDrive,'relayed')
         $null=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','Origin.psm1')) "function Get-Origin{1}`nfunction Get-Kept{2}`nExport-ModuleMember -Function Get-Origin,Get-Kept"
         $relay=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','Relay.psm1')) "Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'Origin.psm1')) -ErrorAction Stop`nExport-ModuleMember -Function Get-Origin"
-        $saved=$env:QUIETCLI_SCRIPTS_ROOT
+        $saved=$env:QUIETLY_SCRIPTS_ROOT
         $import={param($command)& $command -Name 'Origin'}
         $command=Get-Command Import-QuietTestLibrary
         try{
-            $env:QUIETCLI_SCRIPTS_ROOT=$scripts
+            $env:QUIETLY_SCRIPTS_ROOT=$scripts
             $shared=New-Module -ScriptBlock {function Get-Kept{3}}
             & $shared {param($path)Import-Module $path -ErrorAction Stop} $relay
             (& $shared {Get-Command Get-Origin}).Module.Name|Should -BeExactly 'Relay' -Because 'the scope sees the function as one of the re-exporting library'
@@ -140,7 +140,7 @@ Describe 'TestWorkspace' {
             & $blocked {param($path)Import-Module $path -ErrorAction Stop} $relay
             & $blocked {function script:Import-Module{}}
             {& $blocked $import $command}|Should -Throw -ExpectedMessage 'QuietTestLibraryShadowed: Origin: Get-Origin'
-        }finally{$env:QUIETCLI_SCRIPTS_ROOT=$saved;Get-Module Origin,Relay -All|Remove-Module -Force}
+        }finally{$env:QUIETLY_SCRIPTS_ROOT=$saved;Get-Module Origin,Relay -All|Remove-Module -Force}
     }
     It 'unloads the copy of the workspace when the scripts under test are another copy' {
         $workspace=[IO.Path]::Combine($TestDrive,'workspace-copy')
@@ -148,23 +148,23 @@ Describe 'TestWorkspace' {
         $text="function Get-Twin{1}`nExport-ModuleMember -Function Get-Twin"
         $workspaceLibrary=New-QuietTestFile ([IO.Path]::Combine($workspace,'scripts','lib','Twin.psm1')) $text
         $null=New-QuietTestFile ([IO.Path]::Combine($sandbox,'lib','Twin.psm1')) $text
-        $savedScripts=$env:QUIETCLI_SCRIPTS_ROOT;$savedWorkspace=$env:QUIETCLI_WORKSPACE_ROOT
+        $savedScripts=$env:QUIETLY_SCRIPTS_ROOT;$savedWorkspace=$env:QUIETLY_WORKSPACE_ROOT
         try{
-            $env:QUIETCLI_WORKSPACE_ROOT=$workspace
-            $env:QUIETCLI_SCRIPTS_ROOT=$sandbox
+            $env:QUIETLY_WORKSPACE_ROOT=$workspace
+            $env:QUIETLY_SCRIPTS_ROOT=$sandbox
             # A checkout script that a test runs imports the library of the workspace into the scope of another library.
             $null=New-Module -ScriptBlock {param($path)Import-Module $path -ErrorAction Stop} -ArgumentList $workspaceLibrary
             $library=Import-QuietTestLibrary -Name 'Twin'
             @(Get-Module -Name Twin -All|ForEach-Object {$_.Path})|Should -BeExactly @($library.Path) -Because 'a double bound by module name must find one copy'
-        }finally{$env:QUIETCLI_SCRIPTS_ROOT=$savedScripts;$env:QUIETCLI_WORKSPACE_ROOT=$savedWorkspace;Get-Module Twin -All|Remove-Module -Force}
+        }finally{$env:QUIETLY_SCRIPTS_ROOT=$savedScripts;$env:QUIETLY_WORKSPACE_ROOT=$savedWorkspace;Get-Module Twin -All|Remove-Module -Force}
     }
     It 'keeps the functions of a scope that the requested library itself created to run the tests' {
         $scripts=[IO.Path]::Combine($TestDrive,'running')
         $runner=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','Runner.psm1')) "function New-RunnerScope{New-Module -Name RunnerScope -ScriptBlock {}}"
         $helper=New-QuietTestFile ([IO.Path]::Combine($scripts,'Helper.psm1')) "function Get-Helper{7}"
-        $saved=$env:QUIETCLI_SCRIPTS_ROOT
+        $saved=$env:QUIETLY_SCRIPTS_ROOT
         try{
-            $env:QUIETCLI_SCRIPTS_ROOT=$scripts
+            $env:QUIETLY_SCRIPTS_ROOT=$scripts
             Import-Module $runner -Global -DisableNameChecking -ErrorAction Stop
             $running=Get-Module Runner
             $scope=New-RunnerScope
@@ -173,7 +173,7 @@ Describe 'TestWorkspace' {
             $library=& $scope {param($command)& $command -Name 'Runner'} (Get-Command Import-QuietTestLibrary)
             [object]::ReferenceEquals($library,$running)|Should -BeFalse
             & $scope {Get-Helper}|Should -Be 7
-        }finally{$env:QUIETCLI_SCRIPTS_ROOT=$saved;Get-Module Runner,Helper -All|Remove-Module -Force}
+        }finally{$env:QUIETLY_SCRIPTS_ROOT=$saved;Get-Module Runner,Helper -All|Remove-Module -Force}
     }
     It 'copies a fixture tree with its empty and read-only parts, and refuses a missing source or an existing destination' {
         $source=[IO.Path]::Combine($TestDrive,'copy-source')

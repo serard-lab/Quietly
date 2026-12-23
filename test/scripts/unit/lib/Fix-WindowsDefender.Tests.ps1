@@ -61,7 +61,7 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
             [IO.Path]::Combine($env:LOCALAPPDATA, 'npm-cache')
             [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs', 'Microsoft VS Code Insiders')
             [IO.Path]::Combine($env:APPDATA, 'Code - Insiders')
-            [IO.Path]::Combine([IO.Path]::GetTempPath(), 'QuietCli2')
+            [IO.Path]::Combine([IO.Path]::GetTempPath(), 'Quietly')
         )
         Mock -ModuleName Fix-WindowsDefender Test-Path { $true } -ParameterFilter { $LiteralPath -in $expectedPaths }
 
@@ -281,8 +281,8 @@ Describe 'Temporary Defender exclusions' {
             $exclusion.SignalDirectory | Should -BeExactly ([IO.Path]::GetDirectoryName($path))
             $quote = { param([string]$Text) "'" + $Text.Replace("'", "''") + "'" }
             $import = 'Import-Module ' + (& $quote ([IO.Path]::Combine([IO.Path]::GetDirectoryName((Get-Module Fix-WindowsDefender).Path), 'Fix-WindowsDefender.psm1'))) + ' -DisableNameChecking -ErrorAction Stop; '
-            $command | Should -BeLike ($import + 'Invoke-QuietDefenderExclusionGuardian -Path ' + (& $quote $path) + ' -StaleRoot ' + (& $quote $root) + " -OwnerProcessId $PID -SignalDirectory " + (& $quote $exclusion.SignalDirectory) + " -EventName 'Local\QuietCliDefender-*'")
-            $command | Should -Match "-EventName 'Local\\QuietCliDefender-[0-9a-f]{32}'$"
+            $command | Should -BeLike ($import + 'Invoke-QuietDefenderExclusionGuardian -Path ' + (& $quote $path) + ' -StaleRoot ' + (& $quote $root) + " -OwnerProcessId $PID -SignalDirectory " + (& $quote $exclusion.SignalDirectory) + " -EventName 'Local\QuietlyDefender-*'")
+            $command | Should -Match "-EventName 'Local\\QuietlyDefender-[0-9a-f]{32}'$"
             if ($Elevated) { $starter | Should -BeNullOrEmpty }
             else { $starter | Should -BeExactly ($import + 'Invoke-QuietDefenderGuardianStarter -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))) }
             $probe.WaitOne(0) | Should -BeFalse -Because 'the guardian keeps the exclusion until the run ends'
@@ -428,7 +428,7 @@ Describe 'Invoke-QuietDefenderExclusionGuardian' -Skip:(!$IsWindows) {
         $null = [IO.Directory]::CreateDirectory($signals)
         $script:runs = [IO.Path]::Combine($TestDrive, 'runs')
         $script:path = [IO.Path]::Combine($runs, 'run', 'tmp')
-        $script:name = 'Local\QuietCliDefenderTest-' + [guid]::NewGuid().ToString('N')
+        $script:name = 'Local\QuietlyDefenderTest-' + [guid]::NewGuid().ToString('N')
         $script:ready = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $name + '-ready')
         $script:release = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $name + '-release')
         Mock -ModuleName Fix-WindowsDefender Get-MpPreference { [pscustomobject]@{ ExclusionPath = @([IO.Path]::Combine($script:runs, 'old', 'tmp')) } }
@@ -492,7 +492,7 @@ Describe 'Invoke-QuietDefenderExclusionGuardian' -Skip:(!$IsWindows) {
         @{ Case = 'no owner process'; Events = $true; Owner = 'gone' }
     ) {
         $owner = if ($Owner -ceq 'self') { $PID } else { $gone = & { $info = [Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine($env:SystemRoot, 'System32', 'cmd.exe'), '/c exit 0'); $info.CreateNoWindow = $true; $info.UseShellExecute = $false; [Diagnostics.Process]::Start($info) }; $gone.WaitForExit(); $id = $gone.Id; $gone.Dispose(); $id }
-        $eventName = if ($Events) { $name } else { 'Local\QuietCliDefenderTest-absent-' + [guid]::NewGuid().ToString('N') }
+        $eventName = if ($Events) { $name } else { 'Local\QuietlyDefenderTest-absent-' + [guid]::NewGuid().ToString('N') }
         { Invoke-QuietDefenderExclusionGuardian -Path $path -StaleRoot $runs -OwnerProcessId $owner -SignalDirectory $signals -EventName $eventName } | Should -Throw
         Should -Invoke -ModuleName Fix-WindowsDefender Add-MpPreference -Exactly -Times 0
         & $read 'defender-exclusion.ready' | Should -BeNullOrEmpty

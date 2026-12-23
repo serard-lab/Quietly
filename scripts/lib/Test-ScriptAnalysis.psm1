@@ -30,7 +30,7 @@ function Invoke-QuietScriptTestScriptAnalysis {
     $settings=Read-QuietScriptAnalysisSettings ([IO.Path]::Combine($testsRoot,'ScriptAnalyzerSettings.psd1'))
     $baselinePath=[IO.Path]::Combine($testsRoot,'ScriptAnalyzer.baseline.json')
     $baseline=Read-QuietScriptAnalysisBaseline $baselinePath
-    $rulesPath=[IO.Path]::Combine($testsRoot,'analyzer','QuietCliRules.psm1')
+    $rulesPath=[IO.Path]::Combine($testsRoot,'analyzer','QuietlyRules.psm1')
     if(![IO.File]::Exists($rulesPath)){throw 'ScriptAnalysisRulesMissing'}
     $package=@(Get-RunTestToolPackages -Tool scriptanalyzer)[0]
     $analyzer='PSScriptAnalyzer '+$package.Version

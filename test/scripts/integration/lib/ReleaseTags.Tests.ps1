@@ -38,7 +38,7 @@ BeforeAll {
             [void][IO.Directory]::CreateDirectory($directory)
             [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psm1"),"throw 'ReleaseExecutedBusinessModule'`n",[Text.UTF8Encoding]::new($false))
             $flag=if($component -ceq 'Vagrant'){'false'}else{'true'}
-            [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psd1"),"@{RootModule='$name.psm1';ModuleVersion='2.3.4';GUID='fb86bdbe-f964-461c-b144-a655e42df279';PrivateData=@{PSData=@{Prerelease='preview1'};QuietCli=@{Publishable=`$$flag}}}`n",[Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText([IO.Path]::Combine($directory,"$name.psd1"),"@{RootModule='$name.psm1';ModuleVersion='2.3.4';GUID='fb86bdbe-f964-461c-b144-a655e42df279';PrivateData=@{PSData=@{Prerelease='preview1'};Quietly=@{Publishable=`$$flag}}}`n",[Text.UTF8Encoding]::new($false))
         }
         $null=& $script:run @('add','--','.')
         $null=& $script:run @('commit','--quiet','--no-verify','-m','Owned release fixture')

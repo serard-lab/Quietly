@@ -15,7 +15,7 @@ Lists and deletes the GitHub Actions caches saved in the scope of one pull reque
 
 The listing asks GitHub for pages of 100 caches filtered by ref, one bounded request per page, and stops at the first page with fewer than 100. The whole list is read before the first deletion, so pages never shift under the reader. Each cache is then deleted by id.
 
-With `-SupersededFamily` only superseded caches are selected. A key `<family>-<scope>-<64 lowercase hex>[-<suffix>]` belongs to the group of the text before its hash, such as `serard-lab-quietcli-buildkit-v2-linux-x64`; the `-renew-<run>-<attempt>` suffix of a renewed cache stays in the same group. Each group keeps its newest cache by creation instant, then by id, counted in `Kept`; the others are selected. A key of another shape, such as a hash in capitals, stays. A family is text, never a pattern: it must start and end with a letter or digit and hold only letters, digits, `.`, `_` and `-`.
+With `-SupersededFamily` only superseded caches are selected. A key `<family>-<scope>-<64 lowercase hex>[-<suffix>]` belongs to the group of the text before its hash, such as `serard-lab-quietly-buildkit-v2-linux-x64`; the `-renew-<run>-<attempt>` suffix of a renewed cache stays in the same group. Each group keeps its newest cache by creation instant, then by id, counted in `Kept`; the others are selected. A key of another shape, such as a hash in capitals, stays. A family is text, never a pattern: it must start and end with a letter or digit and hold only letters, digits, `.`, `_` and `-`.
 
 | Error | Cause |
 | --- | --- |
@@ -60,5 +60,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

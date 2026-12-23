@@ -68,7 +68,7 @@ function Invoke-TelemetryPowerShellCases {
     param([string]$ModulePath,[string]$DatabasePath)
     $capture=@{Report=$null}
     $scriptPath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/tools/Telemetry.MutationWorker.ps1')
-    $fixturePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixturePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $execution=Invoke-CiProcess -FilePath ([IO.Path]::Combine($PSHOME,'pwsh.exe')) -ArgumentList @('-NoProfile','-File',$scriptPath,'-ModulePath',$ModulePath,'-Fixture',$fixturePath,'-DatabasePath',$DatabasePath) -TimeoutSeconds 60 -State $capture -OnOutput {
         param($line,$capture)
         if($line.Stream -eq 'stdout' -and $line.Text.StartsWith('{"Passed":')){$capture.Report=ConvertFrom-Json -InputObject $line.Text}
@@ -82,7 +82,7 @@ try{
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'source-identity.json')) (Get-QuietWorkspaceIdentity $WorkspaceRoot -IncludeBinaries)
     $native=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/runtime/runtimes/'+$state.Platform+'/native')
     $state.Case='C# deterministic properties, malformed metadata fuzz and SQLite regressions';Write-WorkspaceJson $statusPath $state
-    $baseline=Invoke-TelemetryEngineCases ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/QuietCli.Engine.Tests.dll')) $native
+    $baseline=Invoke-TelemetryEngineCases ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/Quietly.Engine.Tests.dll')) $native
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'baseline.json')) $baseline
     if($baseline.Execution.Outcome -ne 'Success' -or $baseline.Report.Failed -ne 0){throw 'TelemetryBaselineFailed'}
     $state.Passed+=$baseline.Report.Passed
@@ -129,9 +129,9 @@ try{
             $source=[IO.File]::ReadAllTextAsync($path,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
             if(([regex]::Matches($source,[regex]::Escape($mutant.From))).Count -ne 1){throw ('MutantAnchorNotUnique: '+$mutant.Name)}
             [IO.File]::WriteAllTextAsync($path,$source.Replace($mutant.From,$mutant.To).Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-            $build=Invoke-CiProcess -FilePath dotnet -ArgumentList @('build',([IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/engine-tests/QuietCli.Engine.Tests.csproj')),'-f','net11.0','-c','Release','-o',([IO.Path]::Combine($directory,'out')),'--nologo') -WorkingDirectory $directory -TimeoutSeconds 120
+            $build=Invoke-CiProcess -FilePath dotnet -ArgumentList @('build',([IO.Path]::Combine($directory,'src/Core/test/Quietly.Tests/engine-tests/Quietly.Engine.Tests.csproj')),'-f','net11.0','-c','Release','-o',([IO.Path]::Combine($directory,'out')),'--nologo') -WorkingDirectory $directory -TimeoutSeconds 120
             if($build.Outcome -ne 'Success'){throw ('InvalidSourceMutant: '+$mutant.Name)}
-            $run=Invoke-TelemetryEngineCases ([IO.Path]::Combine($directory,'out/QuietCli.Engine.Tests.dll')) $native
+            $run=Invoke-TelemetryEngineCases ([IO.Path]::Combine($directory,'out/Quietly.Engine.Tests.dll')) $native
             $outcome=if($run.Execution.Outcome -eq 'Failed' -and $run.Report.Failed -gt 0){'Killed'}elseif($run.Execution.Outcome -eq 'Success' -and $run.Report.Failed -eq 0){'Survived'}else{'Error'}
             $result=@{Name=$mutant.Name;State=$outcome;SourceSHA256=(Get-FileHash $path -Algorithm SHA256).Hash;Run=$run}
             Write-WorkspaceJson ([IO.Path]::Combine($directory,'result.json')) $result

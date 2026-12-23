@@ -17,7 +17,7 @@ error instead of silently building (which would defeat the point of staying off 
 Exact guest architecture and libc to test.
 
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 
 .PARAMETER RegistryToken
 Optional GHCR read token; anonymous pulls are attempted when omitted, which is sufficient for a public package.
@@ -31,7 +31,7 @@ $image = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-x64
 [CmdletBinding(SupportsShouldProcess)]param(
     [Parameter(Mandatory)][ValidateSet('linux-x64', 'linux-arm64', 'linux-musl-x64', 'linux-musl-arm64')][string]$RuntimeIdentifier,
     [string]$WorkspaceRoot = (Split-Path $PSScriptRoot -Parent),
-    [AllowEmptyString()][string]$RegistryToken = $env:QUIETCLI_REGISTRY_TOKEN
+    [AllowEmptyString()][string]$RegistryToken = $env:QUIETLY_REGISTRY_TOKEN
 )
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-CiImageForDevelopment')){return}
@@ -40,7 +40,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableName
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $plan = Get-QuietCiImagePlan $WorkspaceRoot $RuntimeIdentifier
-$digest = Get-QuietCiRegistryDigest $plan $RegistryToken 'quietcli2-developer'
+$digest = Get-QuietCiRegistryDigest $plan $RegistryToken 'quietly-developer'
 if (-not $digest) { throw "CiImageNotCachedForDevelopment: no published image matches this source fingerprint ($($plan.Fingerprint)) for $RuntimeIdentifier yet. Run .github/workflows/ci.yml's linux-images job (or New-CiImage.ps1 on a native Linux host) first, or wait for main to publish one." }
 $registry = 'ghcr.io/' + $plan.RegistryPath
 $reference = $registry + '@' + $digest
@@ -51,6 +51,6 @@ $inspection = Invoke-CiProcess -FilePath podman -ArgumentList @('image', 'inspec
 if ($inspection.Outcome -ne 'Success') { throw 'CiImageInspectionFailed' }
 $info = @($observed.Json.ToString() | ConvertFrom-Json)[0]
 $expected = if ($plan.Architecture -eq 'x64') { 'amd64' } else { 'arm64' }
-if ($info.Architecture -cne $expected -or $info.Os -cne 'linux' -or $info.Labels.'org.frenchexdev.quietcli2.inputs' -cne $plan.Fingerprint -or $info.Labels.'org.opencontainers.image.source' -cne $plan.Source) { throw 'CiImageIdentityMismatch' }
+if ($info.Architecture -cne $expected -or $info.Os -cne 'linux' -or $info.Labels.'org.frenchexdev.quietly.inputs' -cne $plan.Fingerprint -or $info.Labels.'org.opencontainers.image.source' -cne $plan.Source) { throw 'CiImageIdentityMismatch' }
 
 [pscustomobject]@{ Image = $info.Id; RuntimeIdentifier = $RuntimeIdentifier; Fingerprint = $plan.Fingerprint; Base = $plan.Base; Registry = $registry; RegistryDigest = $digest; CacheHit = $true; Published = $false; RunnerArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString(); Dockerfile = $null }

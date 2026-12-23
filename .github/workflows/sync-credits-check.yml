@@ -1,4 +1,4 @@
-name: QuietCli2 Credits sync check
+name: Quietly Credits sync check
 
 # Report-only: verifies that CREDITS.md still matches every module's LICENSE_CREDITS.md and that
 # every covered Markdown document still carries its mandatory credits footer. Never
@@ -27,7 +27,7 @@ on:
 
 concurrency:
   # A newer push to the same pull request replaces the run; every other run finishes.
-  group: quietcli-credits-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: quietly-credits-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

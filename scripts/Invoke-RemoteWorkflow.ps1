@@ -11,7 +11,7 @@ Required Git ref for dispatch.
 .PARAMETER Status
 Lists recent runs instead of dispatching.
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([Parameter(Mandatory)][ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$Repository,[string]$Workflow='ci.yml',[string]$Ref,[switch]$Status,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent))
 Set-StrictMode -Version Latest

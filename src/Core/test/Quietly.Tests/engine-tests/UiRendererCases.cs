@@ -55,7 +55,7 @@ internal static class UiRendererCases
         {
             var method = typeof(QuietUiRenderer).Assembly.GetType("Quietly.Cmdlets.UiFrameLayout")!
                 .GetMethod("Create", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-            string[] header = ["Project: QuietCli Core | Task: smoke", "C:/workspace/" + new string('x', 150), "C:/module"];
+            string[] header = ["Project: Quietly Core | Task: smoke", "C:/workspace/" + new string('x', 150), "C:/module"];
             var random = new Random(20261109);
             for (int iteration = 0; iteration < 200; iteration++)
             {
@@ -89,7 +89,7 @@ internal static class UiRendererCases
             Rows("hidden lanes are counted on a row of their own", ["H"], [Lane("a", "a1"), Lane("b", "b1"), Lane("c", "c1")], 30, 3, 1, ["H", "* [a] a1", "… 2 more lanes"]);
             Rows("a narrow heading is clipped, not compacted", ["Project: A | Task: B"], [], 10, 1, 1, ["Project: …"]);
             Rows("a heading without a task is clipped", ["abcdefghijkl"], [], 5, 1, 1, ["abcd…"]);
-            Rows("a wide enough heading compacts both parts", ["Project: QuietCli Core | Task: smoke-test-long"], [], 20, 1, 1, ["P:QC Core T:smoke-t…"]);
+            Rows("a wide enough heading compacts both parts", ["Project: Quietly Core | Task: smoke-test-long"], [], 20, 1, 1, ["P:QC Core T:smoke-t…"]);
             string[] headers = ["H0", "H1", "H2"];
             LaneSnapshot[] Lanes(int count) => Enumerable.Range(0, count).Select(i => Lane("l" + i, "x")).ToArray();
             Rows("the protected heading rows give way to one lane and the overflow row", headers, Lanes(3), 40, 4, 2, ["H0", "H1", "* [l0] x", "… 2 more lanes"]);

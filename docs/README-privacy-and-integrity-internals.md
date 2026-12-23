@@ -1,6 +1,6 @@
 # Privacy and integrity internals
 
-[Back to the documentation index](README.md) · [QuietCli overview](../README.md)
+[Back to the documentation index](README.md) · [Quietly overview](../README.md)
 
 The [Core README's "Limits, integrity and privacy" section](../src/Core/src/Quietly/README.md#limits-integrity-and-privacy) states the contract in one paragraph per mechanism. This guide traces each mechanism to the code that implements it, then proposes how a companion module could plug into it without forking Core. Related: [Measurements and privacy](README-measurements.md), [PowerShell and C# boundaries](README-powershell-csharp-boundaries.md), [Companion modules](README-modules.md).
 
@@ -15,7 +15,7 @@ The distinction matters when you design a caller script: a drain cutoff is a *da
 
 ## 2. Every read is projected through a closed DTO, not raw storage
 
-`MeasurementProjection.Read` (`engine\MeasurementProjection.cs:13`) is the single choke point every stored telemetry row passes through before anything PowerShell-visible is built from it (`Get-QuietCliGain`'s report, for example). It:
+`MeasurementProjection.Read` (`engine\MeasurementProjection.cs:13`) is the single choke point every stored telemetry row passes through before anything PowerShell-visible is built from it (`Get-QuietlyGain`'s report, for example). It:
 
 1. Parses the stored JSON with `MaxDepth = 64` — an attacker-controlled or corrupted payload cannot blow the stack through nesting.
 2. Walks it with `Project(node, typeof(MeasurementRecord))`, a reflection-driven copier that only emits properties declared on `MeasurementRecord` (`engine\MeasurementModels.cs:113`) — `InvocationId`, `Context`, `Command`, `Outcome`, `Error`, `Sources`, token/allocation counters, and so on. Anything not on that record — a legacy `Message` field, a free-form `Data` bag — is silently dropped, never surfaced.
@@ -23,9 +23,9 @@ The distinction matters when you design a caller script: a drain cutoff is a *da
 
 This is read-time projection: it does not change what is on disk. It guarantees that *reading* an old or malformed row can never leak a raw exception message, no matter how it got into SQLite.
 
-## 3. `Repair-QuietCliMeasurementPrivacy` is the one-shot, irreversible rewrite
+## 3. `Repair-QuietlyMeasurementPrivacy` is the one-shot, irreversible rewrite
 
-The cmdlet (`RepairQuietCliMeasurementPrivacyCommand`, `engine\Cmdlets\GainCommands.cs:220`) is declared `SupportsShouldProcess` with `ConfirmImpact = High`:
+The cmdlet (`RepairQuietlyMeasurementPrivacyCommand`, `engine\Cmdlets\GainCommands.cs:220`) is declared `SupportsShouldProcess` with `ConfirmImpact = High`:
 
 - `-WhatIf` resolves the target database name from `QuietSession.Engine?.Database` or the `telemetry.database` setting — it **never starts an engine**, so previewing the operation has zero side effects beyond reading configuration.
 - Without `-WhatIf` (and after `ShouldProcess` confirms), it sends `{ Action = "scrub", Confirmed = true }` to the engine, which runs `MeasurementProjection.Scrub(database)` (`MeasurementProjection.cs:21`):
@@ -34,7 +34,7 @@ The cmdlet (`RepairQuietCliMeasurementPrivacyCommand`, `engine\Cmdlets\GainComma
   - Rows are paged 16 at a time (`SELECT id,payload FROM quiet2_events WHERE id>? ORDER BY id LIMIT 16`) rather than loaded in bulk — the table can be scrubbed without a single huge in-memory read.
   - Each row is re-projected through the **same** `Read()` used for ordinary reads, then compared with `JsonElement.DeepEquals` against the original. Only rows that actually differ get an `UPDATE`; the returned count (`changed`) is exactly the number of rewritten rows, not the number scanned.
 
-The practical effect: `Repair-QuietCliMeasurementPrivacy` does not add new redaction rules — it just applies rule #2's projection *permanently and physically* to history that predates a safer projection, instead of only at read time. That is also why the README is explicit that it "does not guarantee physical erasure from backups or storage media": `secure_delete` only addresses the live database file's freed pages.
+The practical effect: `Repair-QuietlyMeasurementPrivacy` does not add new redaction rules — it just applies rule #2's projection *permanently and physically* to history that predates a safer projection, instead of only at read time. That is also why the README is explicit that it "does not guarantee physical erasure from backups or storage media": `secure_delete` only addresses the live database file's freed pages.
 
 ## 4. Nothing loads until its bytes are proven to match the lock file
 
@@ -57,11 +57,11 @@ Everything in the table below is a supported, documented extension point today �
 
 | Need | Knob | Where |
 | --- | --- | --- |
-| Tolerate a slower draining native process | `-DrainTimeoutSeconds` per call, or `execution.drainTimeoutSeconds` in YAML | per-invocation parameter or `~/.quietcli/config.yaml` |
+| Tolerate a slower draining native process | `-DrainTimeoutSeconds` per call, or `execution.drainTimeoutSeconds` in YAML | per-invocation parameter or `~/.quietly/config.yaml` |
 | Tolerate a slower/faster engine round-trip | `engine.ipcTimeoutSeconds` | YAML, 0.05–300 s |
 | Disable telemetry writes entirely (nothing to scrub later) | `telemetry.enabled: false` | YAML |
 | Point the scrub/report at a specific database | `telemetry.database` | YAML |
-| Preview a scrub without side effects | `Repair-QuietCliMeasurementPrivacy -WhatIf` | any caller script |
+| Preview a scrub without side effects | `Repair-QuietlyMeasurementPrivacy -WhatIf` | any caller script |
 | Verify one specific managed resource before loading it yourself | `ResourceVerifier.Verify(root, relativePath)` | companion module C# code |
 
 ## Where there is genuinely no plug point yet
@@ -92,5 +92,5 @@ This is a design proposal, not a shipped API — nothing above exists in the cod
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -63,7 +63,7 @@ Checks the shared envelope invariants without serializing business values.
     Result returned by a candidate handler.
     #>
     [CmdletBinding()]param([Parameter(Mandatory)]$Result)
-    Assert-QuietEqual $Result.PSObject.TypeNames[0] 'QuietCli2.Result'
+    Assert-QuietEqual $Result.PSObject.TypeNames[0] 'Quietly.Result'
     Assert-QuietEqual $Result.Execution.State 'Finalized'
     Assert-QuietEqual $Result.Measurement.OutputBytes $null 'AsObject must not invent a serialized size'
     Assert-QuietEqual $Result.Deliveries.Count 0 'AsObject must not serialize a delivery'
@@ -87,7 +87,7 @@ Executes independent native byte and object invariants in a companion module.
         [void][IO.Directory]::CreateDirectory($RunDirectory)
     }
     $integration=[Collections.Generic.List[object]]::new()
-    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     if(!(Test-Path -LiteralPath $fixture)){throw 'Build the independent C# fixture first.'}
     $dotnet=(Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
     $performance=[Collections.Generic.List[object]]::new()
@@ -250,7 +250,7 @@ Executes independent native byte and object invariants in a companion module.
     }
 
     $cases['C# protocol and concurrent SQLite assertions']={
-        $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/QuietCli.Engine.Tests.dll')
+        $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/Quietly.Engine.Tests.dll')
         $nativeDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/runtime/runtimes/'+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+'/native')
         $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $nativeDirectory
         Assert-QuietEqual $r.Outcome Success
@@ -500,8 +500,8 @@ Executes independent native byte and object invariants in a companion module.
         if([Text.Encoding]::UTF8.GetByteCount($json) -gt 300){throw 'Failure envelope exceeded the final budget'}
     }
     $cases['generic and named gain filters are independent']={
-        $named=Get-QuietCliGain -C named -AsObject
-        $generic=Get-QuietCliGain -Generic -AsObject
+        $named=Get-QuietlyGain -C named -AsObject
+        $generic=Get-QuietlyGain -Generic -AsObject
         if($named.Invocations -lt 1 -or $generic.Invocations -lt 1){throw 'Expected persisted named and generic invocations'}
         Assert-QuietEqual $named.RootDeliveryBytes $null
     }
@@ -669,19 +669,19 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     }
     Assert-QuietTestCaseMetadata -CaseNames @($cases.Keys) -Metadata $caseMetadata
     $passed=0;$failed=0;$results=[Collections.Generic.List[object]]::new()
-    # Development-only selection (QUIETCLI_TEST_CASE wildcard, QUIETCLI_TEST_STOP_ON_FIRST_FAILURE=1); the default run executes every case.
-    $casePattern=$env:QUIETCLI_TEST_CASE;$stopOnFirst=$env:QUIETCLI_TEST_STOP_ON_FIRST_FAILURE -ceq '1'
+    # Development-only selection (QUIETLY_TEST_CASE wildcard, QUIETLY_TEST_STOP_ON_FIRST_FAILURE=1); the default run executes every case.
+    $casePattern=$env:QUIETLY_TEST_CASE;$stopOnFirst=$env:QUIETLY_TEST_STOP_ON_FIRST_FAILURE -ceq '1'
     $stoppedAt=$null;$skipped=0;$ttyExcluded=0
     $selected=[Collections.Generic.List[string]]::new()
     foreach($entry in $cases.GetEnumerator()){
-        if($env:QUIETCLI_TEST_SKIP_TTY -ceq '1' -and $entry.Key -clike 'PTY *'){$ttyExcluded++;continue}
+        if($env:QUIETLY_TEST_SKIP_TTY -ceq '1' -and $entry.Key -clike 'PTY *'){$ttyExcluded++;continue}
         if($casePattern -and $entry.Key -notlike $casePattern){$skipped++;continue}
         $selected.Add($entry.Key)
     }
     $policy=Get-QuietTestExecutionPolicy -ManifestPath ([IO.Path]::Combine($PSScriptRoot,'Quietly.Tests.psd1')) -CaseNames @($cases.Keys)
     $budget=1
-    if($env:QUIETCLI_TEST_MAX_CONCURRENCY -and (![int]::TryParse($env:QUIETCLI_TEST_MAX_CONCURRENCY,[ref]$budget) -or $budget -lt 1 -or $budget -gt 32)){throw 'TestMaxConcurrencyInvalid'}
-    $caseWorker=$env:QUIETCLI_TEST_CASE_WORKER -ceq '1'
+    if($env:QUIETLY_TEST_MAX_CONCURRENCY -and (![int]::TryParse($env:QUIETLY_TEST_MAX_CONCURRENCY,[ref]$budget) -or $budget -lt 1 -or $budget -gt 32)){throw 'TestMaxConcurrencyInvalid'}
+    $caseWorker=$env:QUIETLY_TEST_CASE_WORKER -ceq '1'
     $plan=Get-QuietTestExecutionPlan -CaseNames $selected.ToArray() -Policy $policy -MaxConcurrency $budget
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'core-execution-plan.json')) $plan
     $batches=[Collections.Generic.List[object]]::new()
@@ -689,7 +689,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         if($stoppedAt){$skipped+=$stage.Cases.Count;continue}
         if($stage.Mode -ceq 'IsolatedProcess' -and !$caseWorker){
             $counts=@{Passed=$passed;Failed=$failed}
-            $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETCLI_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETCLI_TEST_EXPECT_RID -OnCase {
+            $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETLY_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETLY_TEST_EXPECT_RID -OnCase {
                 param($name,$caseState,$caseResult)
                 if($caseState -ceq 'Passed'){$counts.Passed++}elseif($caseState -ceq 'Failed'){$counts.Failed++}
                 if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed}

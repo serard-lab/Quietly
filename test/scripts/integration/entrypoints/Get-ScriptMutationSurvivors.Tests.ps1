@@ -19,7 +19,7 @@ BeforeAll {
     $download={param([object[]]$Survivors=@())
         $root=[IO.Path]::Combine($TestDrive,'download-'+[guid]::NewGuid().ToString('N'))
         $result=[ordered]@{SchemaVersion=1;State='Failed';Seed=7;Modules=@('Sign','Size');Passed=$false;Reasons=@();Survivors=@($Survivors)}
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-script-mutation-1','result.json')) ($result|ConvertTo-Json -Depth 6)
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietly-script-mutation-1','result.json')) ($result|ConvertTo-Json -Depth 6)
         $root
     }
     $survivor={param([string]$Name,[int]$Line)[ordered]@{File="scripts/lib/$Name.psm1";Line=$Line;Function="Get-$Name";Operator='StringLiteral';Description="'zero' -> ''"}}
@@ -52,7 +52,7 @@ Describe 'Get-ScriptMutationSurvivors.ps1' {
 
     It 'rejects a result.json that is not JSON' {
         $root=& $download
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietcli-script-mutation-2','result.json')) '{ broken'
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'serard-lab-quietly-script-mutation-2','result.json')) '{ broken'
         $run=& $list $root
         $run.ExitCode|Should -Not -Be 0
         ($run.Output+$run.Error)|Should -Match 'ScriptMutationShardReportInvalid'

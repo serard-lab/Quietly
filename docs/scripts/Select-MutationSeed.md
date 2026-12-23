@@ -6,10 +6,10 @@ Source file: [`Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.ps1)
 
 ## Purpose and usage
 
-Selects the script mutation seed that a batch of [tooling-ci.yml](../ci/github/script-tooling-ci.md) restores before its campaign. A seed is the PSMutant report directory, `.cache/script-mutation`, that an earlier run of the same batch uploaded as the artifact `serard-lab-quietcli-script-mutation-seed-<os>-<batch>`. With it PSMutant reuses the verdicts of the mutants whose code and tests did not change. The batches used to keep that report in a GitHub Actions cache, but image caches fill the 10 GiB of the repository and GitHub evicted it before the next run.
+Selects the script mutation seed that a batch of [tooling-ci.yml](../ci/github/script-tooling-ci.md) restores before its campaign. A seed is the PSMutant report directory, `.cache/script-mutation`, that an earlier run of the same batch uploaded as the artifact `serard-lab-quietly-script-mutation-seed-<os>-<batch>`. With it PSMutant reuses the verdicts of the mutants whose code and tests did not change. The batches used to keep that report in a GitHub Actions cache, but image caches fill the 10 GiB of the repository and GitHub evicted it before the next run.
 
 ```powershell
-pwsh -NoProfile -File scripts/Select-MutationSeed.ps1 -Repository owner/repository -Name serard-lab-quietcli-script-mutation-seed-Linux-batch-01 -RepositoryId 1 -HeadRepositoryId 1 -Branch fix/x -TrustedBranch develop
+pwsh -NoProfile -File scripts/Select-MutationSeed.ps1 -Repository owner/repository -Name serard-lab-quietly-script-mutation-seed-Linux-batch-01 -RepositoryId 1 -HeadRepositoryId 1 -Branch fix/x -TrustedBranch develop
 ```
 
 | Options | Behavior |
@@ -51,5 +51,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

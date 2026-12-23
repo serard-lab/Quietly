@@ -10,7 +10,7 @@ the mirrored documentation and run the repository checks after an initial import
 .PARAMETER SourceWorkspace
 FrenchExDev_i2 workspace containing scripts and Doc/Net.
 .PARAMETER DestinationRoot
-QuietCli checkout receiving missing files; defaults to this checkout.
+Quietly checkout receiving missing files; defaults to this checkout.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$SourceWorkspace,
@@ -39,12 +39,6 @@ foreach($entry in $mapping.GetEnumerator()) {
     $text=Get-Content -LiteralPath ([IO.Path]::Combine($source,$entry.Key)) -Raw -Encoding utf8
     if($entry.Value -like 'scripts/*.ps1' -and $entry.Value -notlike 'scripts/lib/*') {
         $text=$text.Replace("'DotNetReadiness.psm1'","'lib/DotNetReadiness.psm1'").Replace("'DotNetProvisioning.psm1'","'lib/DotNetProvisioning.psm1'")
-    }
-    if($entry.Value -like 'scripts/lib/*') {
-        $text=$text.Replace("(Join-Path `$PSScriptRoot '../Net/FrenchExDev/global.json')","(Join-Path `$PSScriptRoot '../../global.json')")
-        $text=$text.Replace("(Join-Path `$PSScriptRoot '../Net/FrenchExDev/.dotnet')","(Join-Path `$PSScriptRoot '../../.dotnet')")
-        $text=$text.Replace("(Join-Path `$PSScriptRoot '../Net/FrenchExDev')","(Join-Path `$PSScriptRoot '../..')")
-        $text=$text.Replace("(Join-Path `$PSScriptRoot '../PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh')","(Join-Path `$PSScriptRoot '../..')")
     }
     $null=[IO.Directory]::CreateDirectory((Split-Path $target -Parent))
     $null=[IO.File]::WriteAllTextAsync($target,(ConvertTo-QuietLfText $text),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()

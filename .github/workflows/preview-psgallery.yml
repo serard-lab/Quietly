@@ -1,4 +1,4 @@
-name: QuietCli2 manual preview artifacts
+name: Quietly manual preview artifacts
 on:
   workflow_dispatch:
 # actions: read reaches the script mutation batches of the qualification, which read a seed artifact.
@@ -8,7 +8,7 @@ permissions:
   packages: write
 jobs:
   preview:
-    if: ${{ github.repository == 'FrenchExDev2/Quietly' && github.ref == 'refs/heads/develop' }}
+    if: ${{ github.repository == 'serard-lab/Quietly' && github.ref == 'refs/heads/develop' }}
     uses: ./.github/workflows/publish-psgallery.yml
     with:
       preview_build: true

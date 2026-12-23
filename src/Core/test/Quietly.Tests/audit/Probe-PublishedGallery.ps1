@@ -3,7 +3,7 @@
 .SYNOPSIS
 Checks the real public gallery in an owned installation directory; never registers a repository or installs globally.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER RunDirectory
 Owned report and installation directory.
 .PARAMETER Version

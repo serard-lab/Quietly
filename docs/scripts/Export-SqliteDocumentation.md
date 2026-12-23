@@ -14,7 +14,7 @@ Regenerates the [SQLite schema and SQL inventory](../README-sqlite-schema-and-qu
 ./scripts/Export-SqliteDocumentation.ps1 -DatabasePath ./history.sqlite -OutputPath ./schema.md
 ```
 
-- `-DatabasePath` opens an existing QuietCli SQLite database read-only. Omit it to document the schema that the checkout initializes for a new store.
+- `-DatabasePath` opens an existing Quietly SQLite database read-only. Omit it to document the schema that the checkout initializes for a new store.
 - `-OutputPath` defaults to `docs/README-sqlite-schema-and-queries.md`. Specify an existing parent directory and an `.md` filename.
 - `-WhatIf` previews the destination without opening SQLite or writing a file. `-Confirm` prompts once.
 
@@ -33,7 +33,7 @@ Use the default destination for the checked-in reference and an explicit destina
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Exports the QuietCli SQLite schema and source SQL to a Markdown document.
+Purpose: Exports the Quietly SQLite schema and source SQL to a Markdown document.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -43,5 +43,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

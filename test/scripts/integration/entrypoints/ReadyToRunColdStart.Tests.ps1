@@ -18,7 +18,7 @@ BeforeAll {
     $baselineRoot = [IO.Path]::Combine($workspace,$moduleRelative)
     $baselineManifest = [IO.Path]::Combine($baselineRoot,$moduleName+'.psd1')
     $null = New-QuietTestFile $baselineManifest '@{}'
-    $null = New-QuietTestFile ([IO.Path]::Combine($baselineRoot,'engine','QuietCli.Engine.csproj')) '<Project />'
+    $null = New-QuietTestFile ([IO.Path]::Combine($baselineRoot,'engine','Quietly.Engine.csproj')) '<Project />'
     foreach ($file in 'global.json','Directory.Build.props','Directory.Packages.props') {
         $null = New-QuietTestFile ([IO.Path]::Combine($workspace,$file)) $file
     }

@@ -1,4 +1,4 @@
-name: QuietCli2 Scripts docs apply
+name: Quietly Scripts docs apply
 
 # Manual only: regenerates the scripts index and source links from the scripts/ and docs/scripts/ trees actually
 # on disk, then commits and pushes that result directly to the branch this run was dispatched on.

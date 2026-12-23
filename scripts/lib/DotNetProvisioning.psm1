@@ -162,7 +162,7 @@ function Update-DotNetGlobalJson {
     Permits creating an explicitly named missing file.
     .PARAMETER AllowDowngrade
     Explicitly permits lowering existing SDK versions.
-    .PARAMETER QuietCliRoot
+    .PARAMETER QuietlyRoot
     Selected checkout providing engine-independent process infrastructure.
     #>
     [CmdletBinding(SupportsShouldProcess,ConfirmImpact='Medium')]
@@ -171,7 +171,7 @@ function Update-DotNetGlobalJson {
         [Alias('Prerelease','Prereleases')][switch]$Preleases,
         [ValidateSet('patch','feature','minor','major','latestPatch','latestFeature','latestMinor','latestMajor','disable')][string]$RollForward,
         [string]$SdkDirectory,[string]$DotNetPath='dotnet',[switch]$SkipInstalledCheck,[switch]$Create,[switch]$AllowDowngrade,
-        [string]$QuietCliRoot=([IO.Path]::Combine($PSScriptRoot,'../..')))
+        [string]$QuietlyRoot=([IO.Path]::Combine($PSScriptRoot,'../..')))
     $planOptions=@{Path=$Path;Channel=$Channel;Preleases=$Preleases;Create=$Create;AllowDowngrade=$AllowDowngrade;SdkDirectory=$SdkDirectory}
     if($RollForward){$planOptions.RollForward=$RollForward}
     # An explicit version validates the whole batch offline, before the preview.
@@ -182,7 +182,7 @@ function Update-DotNetGlobalJson {
     }
     if(!$Version){$Version=(Get-DotNetSdkRelease -Channel $Channel -Preleases:$Preleases -Confirm:$false).Version; $plans=@(Get-DotNetGlobalJsonPlan @planOptions -Version $Version)}
     if(!$SkipInstalledCheck) {
-        $inventory=Get-DotNetInstallation -DotNetPath $DotNetPath -QuietCliRoot $QuietCliRoot -Confirm:$false
+        $inventory=Get-DotNetInstallation -DotNetPath $DotNetPath -QuietlyRoot $QuietlyRoot -Confirm:$false
         if(!$inventory.Sdk.Success -or $Version -notin @($inventory.Sdk.Records|ForEach-Object {$_.Version})){throw "Exact SDK $Version is not verified as installed using $DotNetPath. Install it first or explicitly use -SkipInstalledCheck."}
     }
     foreach($plan in $plans) {
@@ -245,8 +245,8 @@ function Expand-DotNetSdkArchive {
 
 function Assert-DotNetInstalledPayload {
     <# .SYNOPSIS Requires complete SDK/core/ASP.NET inventories and Windows Desktop where applicable. #>
-    param([string]$DotNetPath,[string]$Version,[string]$RuntimeVersion,[string]$QuietCliRoot)
-    $inventory=Get-DotNetInstallation -DotNetPath $DotNetPath -QuietCliRoot $QuietCliRoot -Confirm:$false
+    param([string]$DotNetPath,[string]$Version,[string]$RuntimeVersion,[string]$QuietlyRoot)
+    $inventory=Get-DotNetInstallation -DotNetPath $DotNetPath -QuietlyRoot $QuietlyRoot -Confirm:$false
     if(!$inventory.Sdk.Success -or !$inventory.Runtime.Success -or $Version -notin @($inventory.Sdk.Records|ForEach-Object {$_.Version})){throw 'Installed SDK verification failed or was incomplete.'}
     $required=@('Microsoft.NETCore.App','Microsoft.AspNetCore.App')
     if($IsWindows){$required+='Microsoft.WindowsDesktop.App'} # coverage: windows-only
@@ -320,7 +320,7 @@ function Install-DotNetEnvironment {
     Explicitly permits lowering selected global.json pins.
     .PARAMETER DownloadTimeoutSeconds
     Bounded SDK download duration; default 900 seconds.
-    .PARAMETER QuietCliRoot
+    .PARAMETER QuietlyRoot
     Selected checkout providing the shared process and runtime-resolution helpers.
     #>
     [CmdletBinding(SupportsShouldProcess,ConfirmImpact='Medium')]
@@ -333,7 +333,7 @@ function Install-DotNetEnvironment {
         [ValidatePattern('^$|^[a-z0-9][a-z0-9.-]*$')][string]$ImageVariant='',
         [switch]$ActivateSession,[switch]$AllowDowngrade,
         [ValidateRange(30,7200)][int]$DownloadTimeoutSeconds=900,
-        [string]$QuietCliRoot=([IO.Path]::Combine($PSScriptRoot,'../..')))
+        [string]$QuietlyRoot=([IO.Path]::Combine($PSScriptRoot,'../..')))
     if($Version){Assert-DotNetSdkVersion -Version $Version -Channel $Channel -Preleases:$Preleases}
     $root=[IO.Path]::TrimEndingDirectorySeparator($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallRoot))
     $requested=if($Version){$Version}else{"latest eligible $Channel"}
@@ -342,7 +342,7 @@ function Install-DotNetEnvironment {
         [pscustomobject]@{Status='NotApplied';Version=$Version;InstallRoot=$root;GlobalJsonPath=$GlobalJsonPath;PullImages=[bool]$PullImages}
         return
     }
-    if($PullImages){$ContainerRuntime=Resolve-DotNetContainerRuntime -ContainerRuntime $ContainerRuntime -WorkspaceRoot $QuietCliRoot}
+    if($PullImages){$ContainerRuntime=Resolve-DotNetContainerRuntime -ContainerRuntime $ContainerRuntime -WorkspaceRoot $QuietlyRoot}
     $release=Get-DotNetSdkRelease -Channel $Channel -Version $Version -Preleases:$Preleases -Confirm:$false
     $Version=$release.Version
     Assert-DotNetSdkVersion -Version $Version -Channel $Channel -Preleases:$Preleases
@@ -361,7 +361,7 @@ function Install-DotNetEnvironment {
     }
     $installationState='AlreadyInstalled'
     if(Test-Path -LiteralPath $target) {
-        Assert-DotNetInstalledPayload -DotNetPath $dotnet -Version $Version -RuntimeVersion $release.RuntimeVersion -QuietCliRoot $QuietCliRoot
+        Assert-DotNetInstalledPayload -DotNetPath $dotnet -Version $Version -RuntimeVersion $release.RuntimeVersion -QuietlyRoot $QuietlyRoot
     }
     else {
         $null=[IO.Directory]::CreateDirectory($root)
@@ -376,7 +376,7 @@ function Install-DotNetEnvironment {
             $null=[IO.Directory]::CreateDirectory($payload)
             Write-Progress -Activity '.NET SDK installation' -Status 'Extracting verified archive and checking SDK/runtimes'
             Expand-DotNetSdkArchive -Archive $archive -Destination $payload
-            Assert-DotNetInstalledPayload -DotNetPath ([IO.Path]::Combine($payload,$hostName)) -Version $Version -RuntimeVersion $release.RuntimeVersion -QuietCliRoot $QuietCliRoot
+            Assert-DotNetInstalledPayload -DotNetPath ([IO.Path]::Combine($payload,$hostName)) -Version $Version -RuntimeVersion $release.RuntimeVersion -QuietlyRoot $QuietlyRoot
             $receipt=@{SdkVersion=$Version;RuntimeVersion=$release.RuntimeVersion;Rid=$rid;ArchiveUrl=$archiveInfo.url;Sha512=$archiveInfo.hash;InstalledUtc=[DateTimeOffset]::UtcNow.ToString('O')}
             $null=[IO.File]::WriteAllTextAsync(([IO.Path]::Combine($payload,'frenchexdev-install.json')),(ConvertTo-QuietLfText ($receipt|ConvertTo-Json))+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
             [IO.Directory]::Move($payload,$target)
@@ -392,13 +392,13 @@ function Install-DotNetEnvironment {
         $tag=$Channel+$(if(([System.Management.Automation.SemanticVersion]$Version).PreReleaseLabel){'-preview'})+$(if($ImageVariant){"-$ImageVariant"})
         foreach($repository in @('sdk','runtime','aspnet','runtime-deps')) {
             foreach($imagePlatform in @($Platform|Select-Object -Unique)) {
-                $images+=Invoke-DotNetContainerPull -ContainerRuntime $ContainerRuntime -Image "mcr.microsoft.com/dotnet/${repository}:$tag" -Platform $imagePlatform -QuietCliRoot $QuietCliRoot -Confirm:$false
+                $images+=Invoke-DotNetContainerPull -ContainerRuntime $ContainerRuntime -Image "mcr.microsoft.com/dotnet/${repository}:$tag" -Platform $imagePlatform -QuietlyRoot $QuietlyRoot -Confirm:$false
             }
         }
     }
     $pins=@()
     if($UpdateGlobalJson) {
-        $pins=@(Update-DotNetGlobalJson -Path $GlobalJsonPath -Version $Version -Channel $Channel -Preleases:$Preleases -SdkDirectory $target -DotNetPath $dotnet -AllowDowngrade:$AllowDowngrade -QuietCliRoot $QuietCliRoot -Confirm:$false)
+        $pins=@(Update-DotNetGlobalJson -Path $GlobalJsonPath -Version $Version -Channel $Channel -Preleases:$Preleases -SdkDirectory $target -DotNetPath $dotnet -AllowDowngrade:$AllowDowngrade -QuietlyRoot $QuietlyRoot -Confirm:$false)
     }
     if($ActivateSession){$env:DOTNET_ROOT=$target;$env:PATH=$target+[IO.Path]::PathSeparator+$env:PATH}
     [pscustomobject]@{Status=$installationState;Version=$Version;RuntimeVersion=$release.RuntimeVersion;SdkDirectory=$target;DotNetPath=$dotnet;Images=$images;ContainerRuntime=$ContainerRuntime;GlobalJson=$pins;SessionActivated=[bool]$ActivateSession}

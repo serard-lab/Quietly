@@ -472,13 +472,13 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
 
     It 'passes the cache checkbox without expanding the selected script mutation targets' {
         $body=@'
-<!-- quietcli-ci:begin -->
+<!-- quietly-ci:begin -->
 - [ ] Script mutation <!-- ci:script-mutation -->
 - [x] Refresh mutation cache <!-- ci:script-mutation-no-input-cache -->
 - [ ] Sequential <!-- ci:mutation-serial -->
 - [ ] ReadyToRun <!-- ci:readytorun -->
 - [ ] Preview <!-- ci:preview -->
-<!-- quietcli-ci:end -->
+<!-- quietly-ci:end -->
 '@
         $observed=& $plan (& $commit 'scripts/lib/SqliteDocumentation.psm1') @('-PullRequestBody',$body) 'pull_request'
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
@@ -543,8 +543,8 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $null=New-QuietTestFile ([IO.Path]::Combine($copy,'Invoke-ComponentCheck.ps1')) @'
 param($WorkspaceRoot,$Suite,$QualificationMode,$SuitesJson,$SolutionPath,$SourcePath,$TestPath,$Campaign,[switch]$ValidateOnly,[switch]$Confirm)
 $line=@($Suite,$QualificationMode,$SuitesJson,$SolutionPath,$SourcePath,$TestPath,$Campaign,[bool]$ValidateOnly,$PSBoundParameters.ContainsKey('Confirm'),[bool]$Confirm,$WorkspaceRoot) -join '|'
-[IO.File]::AppendAllText($env:QUIETCLI_PLAN_CALLS,$line+"`n")
-if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suite)}
+[IO.File]::AppendAllText($env:QUIETLY_PLAN_CALLS,$line+"`n")
+if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suite)}
 '@
         $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
         $checkbox=[regex]::new('(?m)^- \[ \](?= [^\r\n]* <!-- ci:performance-git -->\r?$)')
@@ -554,7 +554,7 @@ if($Suite -ceq $env:QUIETCLI_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Sui
         $run={param([string]$Reject)
             $calls=[IO.Path]::Combine($TestDrive,'calls-'+[guid]::NewGuid().ToString('N')+'.txt')
             $outputPath=[IO.Path]::Combine($TestDrive,'validated-'+[guid]::NewGuid().ToString('N')+'.txt')
-            $result=Invoke-QuietTestScript -ScriptPath ([IO.Path]::Combine($copy,'New-CiImpactPlan.ps1')) -ArgumentList @('-WorkspaceRoot',$workspace,'-Base',$baseRevision,'-Revision',$revision,'-Event','pull_request','-PullRequestBody',$body,'-OutputPath',$outputPath) -Environment @{GITHUB_STEP_SUMMARY='';QUIETCLI_PLAN_CALLS=$calls;QUIETCLI_PLAN_REJECT=$Reject} -TimeoutSeconds 300
+            $result=Invoke-QuietTestScript -ScriptPath ([IO.Path]::Combine($copy,'New-CiImpactPlan.ps1')) -ArgumentList @('-WorkspaceRoot',$workspace,'-Base',$baseRevision,'-Revision',$revision,'-Event','pull_request','-PullRequestBody',$body,'-OutputPath',$outputPath) -Environment @{GITHUB_STEP_SUMMARY='';QUIETLY_PLAN_CALLS=$calls;QUIETLY_PLAN_REJECT=$Reject} -TimeoutSeconds 300
             [pscustomobject]@{Result=$result;OutputPath=$outputPath;Calls=[string[]]@(if([IO.File]::Exists($calls)){[IO.File]::ReadAllLines($calls)})}
         }
 

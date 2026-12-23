@@ -62,7 +62,7 @@ $report = foreach ($file in $files) {
     $relativeDir = [System.IO.Path]::GetRelativePath($file.DirectoryName, (Split-Path -Parent $creditsFullPath)).Split([IO.Path]::DirectorySeparatorChar) -join '/'
     $creditsRelative = if ($relativeDir -eq '.') { $creditsName } else { $relativeDir + '/' + $creditsName }
     $creditsTarget = if ($file.FullName -in $portableAgentDocs) {
-        'https://github.com/FrenchExDev2/Quietly/blob/HEAD/CREDITS.md'
+        'https://github.com/serard-lab/Quietly/blob/HEAD/CREDITS.md'
     } else { $creditsRelative }
     $content = [IO.File]::ReadAllTextAsync($file.FullName, $utf8NoBom).GetAwaiter().GetResult()
     $lineEnding = [regex]::Match($content, '\r?\n').Value
@@ -158,7 +158,7 @@ function Format-QuietDocsCreditsBlock {
         '<!-- credits:begin -->',
         '## Credits',
         '',
-        "This document is covered by the mandatory [CREDITS.md]($Link), which records the licenses of all softwares which have QuietCli companions",
+        "This document is covered by the mandatory [CREDITS.md]($Link), which records the licenses of all softwares which have Quietly companions",
         '<!-- credits:end -->'
     ) -join "`n"
 }

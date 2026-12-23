@@ -173,7 +173,7 @@ Describe 'Get-DotNetReadiness' {
     }
 
     It 'is ready when the SDK, its archives, all images and the local host are available' {
-        $report=Get-DotNetReadiness -Channel '11.0' -Rid 'linux-x64','win-x64','linux-x64' -ProjectPath $project -QuietCliRoot $script:checkout -Confirm:$false
+        $report=Get-DotNetReadiness -Channel '11.0' -Rid 'linux-x64','win-x64','linux-x64' -ProjectPath $project -QuietlyRoot $script:checkout -Confirm:$false
         $report.SelectedSdk|Should -BeExactly '11.0.101'
         $report.PublicationReady|Should -BeTrue
         $report.LocalReady|Should -BeTrue
@@ -194,12 +194,12 @@ Describe 'Get-DotNetReadiness' {
         $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
         $report=Get-DotNetReadiness -Confirm:$false
         @(& $script:select $report 'SdkArchive').Target|Should -Be @($rid)
-        Should -Invoke Get-DotNetReadinessLocal -ModuleName DotNetReadiness -Exactly 1 -ParameterFilter {$ProjectPath -ceq $script:checkout -and [IO.Path]::GetFullPath($QuietCliRoot) -ceq $script:checkout}
+        Should -Invoke Get-DotNetReadinessLocal -ModuleName DotNetReadiness -Exactly 1 -ParameterFilter {$ProjectPath -ceq $script:checkout -and [IO.Path]::GetFullPath($QuietlyRoot) -ceq $script:checkout}
     }
 
     It 'uses the nearest global.json' {
         $nearest=New-QuietTestFile ([IO.Path]::Combine($project,'global.json')) '{"sdk":{"version":"11.0.100"}}'
-        (Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietCliRoot $script:checkout -Confirm:$false).GlobalJson|Should -BeExactly $nearest
+        (Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietlyRoot $script:checkout -Confirm:$false).GlobalJson|Should -BeExactly $nearest
     }
 
     It 'accepts the platform <Platform>' -ForEach @(@{Platform='linux/amd64'},@{Platform='linux/arm64'},@{Platform='windows/amd64'},@{Platform='windows/arm64'}) {
@@ -334,7 +334,7 @@ Describe 'Get-DotNetReadiness' {
         $script:local.Runtime.Records=@([pscustomobject]@{Name='Microsoft.AspNetCore.App';Version='11.0.1'},[pscustomobject]@{Name='Microsoft.NETCore.App';Version='10.0.5'})
         $script:local.Selected=[pscustomobject]@{Success=$false;Records=@();Outcome='Failed'}
         $script:local.Sdk.Records=@([pscustomobject]@{Name='SDK';Version='11.0.200-preview.1'})
-        $report=Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietCliRoot $script:checkout -Confirm:$false
+        $report=Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietlyRoot $script:checkout -Confirm:$false
         (& $script:select $report 'LocalRuntime')[0].Status|Should -BeExactly 'Missing'
         (& $script:select $report 'LocalSelected')[0].Status|Should -BeExactly 'Unknown'
         (& $script:select $report 'LocalSelected')[0].Detail|Should -BeExactly 'dotnet Selected discovery failed or was incomplete.'
@@ -345,7 +345,7 @@ Describe 'Get-DotNetReadiness' {
 
     It 'reports a local discovery error as Unknown' {
         Mock Get-DotNetReadinessLocal -ModuleName DotNetReadiness {throw 'dotnet not found'}
-        $check=(& $script:select (Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietCliRoot $script:checkout -Confirm:$false) 'Local')[0]
+        $check=(& $script:select (Get-DotNetReadiness -Rid 'linux-x64' -ProjectPath $project -QuietlyRoot $script:checkout -Confirm:$false) 'Local')[0]
         $check.Status|Should -BeExactly 'Unknown'
         $check.Detail|Should -BeExactly 'dotnet not found'
     }
@@ -401,7 +401,7 @@ Describe 'Get-DotNetInstallation' {
     }
 
     It 'parses the SDK and runtime inventories without resolving a selected SDK' {
-        $inventory=Get-DotNetInstallation -DotNetPath 'dotnet' -ProjectPath $TestDrive -QuietCliRoot $script:checkout -Confirm:$false
+        $inventory=Get-DotNetInstallation -DotNetPath 'dotnet' -ProjectPath $TestDrive -QuietlyRoot $script:checkout -Confirm:$false
         @($inventory.Keys|Sort-Object)|Should -Be @('Runtime','Sdk')
         $inventory.Sdk.Success|Should -BeTrue
         $inventory.Sdk.Records.Version|Should -Be @('11.0.100','10.0.300')
@@ -415,7 +415,7 @@ Describe 'Get-DotNetInstallation' {
 
     It 'resolves an explicit host path and reports an unsuccessful discovery' {
         $script:outcome='Timeout'
-        $inventory=Get-DotNetInstallation -DotNetPath ([IO.Path]::Combine($TestDrive,'dotnet','dotnet.exe')) -ProjectPath $TestDrive -QuietCliRoot $script:checkout -Confirm:$false
+        $inventory=Get-DotNetInstallation -DotNetPath ([IO.Path]::Combine($TestDrive,'dotnet','dotnet.exe')) -ProjectPath $TestDrive -QuietlyRoot $script:checkout -Confirm:$false
         $inventory.Sdk.Success|Should -BeFalse
         $inventory.Sdk.Outcome|Should -BeExactly 'Timeout'
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -ParameterFilter {$FilePath -ceq [IO.Path]::Combine($TestDrive,'dotnet','dotnet.exe')}
@@ -428,7 +428,7 @@ Describe 'Get-DotNetInstallation' {
 
     It 'resolves a relative host path from the current location' {
         Push-Location -LiteralPath $TestDrive
-        try{$null=Get-DotNetInstallation -DotNetPath 'tools/dotnet.exe' -ProjectPath $TestDrive -QuietCliRoot $script:checkout -Confirm:$false}finally{Pop-Location}
+        try{$null=Get-DotNetInstallation -DotNetPath 'tools/dotnet.exe' -ProjectPath $TestDrive -QuietlyRoot $script:checkout -Confirm:$false}finally{Pop-Location}
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -Exactly 2 -ParameterFilter {$FilePath -ceq [IO.Path]::Combine($TestDrive,'tools','dotnet.exe')}
     }
 
@@ -441,11 +441,11 @@ Describe 'Get-DotNetInstallation' {
         @{Line='11.0.100'},@{Line='SDK 11.0.100 [C:\dotnet]'},@{Line='11.0 [C:\dotnet]'}
     ) {
         $script:output['--list-sdks']=@($Line)
-        {Get-DotNetInstallation -ProjectPath $TestDrive -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage '*Unexpected dotnet Sdk record.*'
+        {Get-DotNetInstallation -ProjectPath $TestDrive -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage '*Unexpected dotnet Sdk record.*'
     }
 
     It 'runs nothing under WhatIf' {
-        Get-DotNetInstallation -ProjectPath $TestDrive -QuietCliRoot $script:checkout -WhatIf|Should -BeNullOrEmpty
+        Get-DotNetInstallation -ProjectPath $TestDrive -QuietlyRoot $script:checkout -WhatIf|Should -BeNullOrEmpty
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -Exactly 0
     }
 }
@@ -457,7 +457,7 @@ Describe 'Get-DotNetReadinessLocal' {
             & $OnOutput ([pscustomobject]@{Stream='stdout';Text=$line}) $State
             [pscustomobject]@{Outcome='Success';ExitCode=1}
         }
-        $local=& $script:readiness {param($p,$r) Get-DotNetReadinessLocal -ProjectPath $p -QuietCliRoot $r} $TestDrive $script:checkout
+        $local=& $script:readiness {param($p,$r) Get-DotNetReadinessLocal -ProjectPath $p -QuietlyRoot $r} $TestDrive $script:checkout
         $local.Selected.Records[0].Version|Should -BeExactly '11.0.100'
         $local.Selected.Success|Should -BeFalse -Because 'a non-zero exit code is not a successful discovery'
     }
@@ -478,7 +478,7 @@ Describe 'Invoke-DotNetContainerPull' {
         @{Runtime='docker';Arguments=@('pull','--quiet','--platform','linux/arm64','mcr.microsoft.com/dotnet/sdk:11.0')}
         @{Runtime='podman';Arguments=@('pull','--quiet','--platform','linux/arm64','--retry=0','mcr.microsoft.com/dotnet/sdk:11.0')}
     ) {
-        $pulled=Invoke-DotNetContainerPull -ContainerRuntime $Runtime -Image 'mcr.microsoft.com/dotnet/sdk:11.0' -Platform 'linux/arm64' -QuietCliRoot $script:checkout -Confirm:$false
+        $pulled=Invoke-DotNetContainerPull -ContainerRuntime $Runtime -Image 'mcr.microsoft.com/dotnet/sdk:11.0' -Platform 'linux/arm64' -QuietlyRoot $script:checkout -Confirm:$false
         $pulled.Status|Should -BeExactly 'Pulled'
         $pulled.Digest|Should -BeExactly ('sha256:'+('e'*64))
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -Exactly 1 -ParameterFilter {$FilePath -ceq $Runtime -and ($ArgumentList -join ' ') -ceq ($Arguments -join ' ') -and $TimeoutSeconds -eq 1800}
@@ -486,16 +486,16 @@ Describe 'Invoke-DotNetContainerPull' {
 
     It 'throws when the pull fails' {
         $script:result=[pscustomobject]@{Outcome='Success';ExitCode=125}
-        {Invoke-DotNetContainerPull -ContainerRuntime docker -Image 'mcr.microsoft.com/dotnet/runtime:11.0' -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Image pull failed or was incomplete: mcr.microsoft.com/dotnet/runtime:11.0 (linux/amd64), outcome Success.'
+        {Invoke-DotNetContainerPull -ContainerRuntime docker -Image 'mcr.microsoft.com/dotnet/runtime:11.0' -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw -ExpectedMessage 'Image pull failed or was incomplete: mcr.microsoft.com/dotnet/runtime:11.0 (linux/amd64), outcome Success.'
     }
 
     It 'refuses an image outside the official dotnet repositories' -ForEach @(@{Image='docker.io/library/debian:12'},@{Image='mcr.microsoft.com/dotnet/sdk'},@{Image='mcr.microsoft.com/dotnet/sdk:11.0@sha256:x'}) {
-        {Invoke-DotNetContainerPull -ContainerRuntime docker -Image $Image -QuietCliRoot $script:checkout -Confirm:$false}|Should -Throw
+        {Invoke-DotNetContainerPull -ContainerRuntime docker -Image $Image -QuietlyRoot $script:checkout -Confirm:$false}|Should -Throw
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -Exactly 0
     }
 
     It 'pulls nothing under WhatIf' {
-        Invoke-DotNetContainerPull -ContainerRuntime docker -Image 'mcr.microsoft.com/dotnet/sdk:11.0' -QuietCliRoot $script:checkout -WhatIf|Should -BeNullOrEmpty
+        Invoke-DotNetContainerPull -ContainerRuntime docker -Image 'mcr.microsoft.com/dotnet/sdk:11.0' -QuietlyRoot $script:checkout -WhatIf|Should -BeNullOrEmpty
         Should -Invoke Invoke-CiProcess -ModuleName DotNetReadiness -Exactly 0
     }
 

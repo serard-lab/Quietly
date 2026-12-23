@@ -533,7 +533,7 @@ function Get-QuietPerformanceHtmlHead {
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer"><title>QuietCli performance evidence</title>
+<meta name="referrer" content="no-referrer"><title>Quietly performance evidence</title>
 <style>
 :root{--page:#f5f7fa;--surface:#fcfcfb;--ink:#17283b;--ink-2:#52514e;--muted:#898781;--grid:#c9d3df;--head:#e5edf7;--title:#123e69;--link:#005fa9;--series:#2a78d6;--hover:#eef3fa}
 @media (prefers-color-scheme:dark){:root{--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink-2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--head:#22262c;--title:#9ec5f4;--link:#86b6ef;--series:#3987e5;--hover:#24272b}}

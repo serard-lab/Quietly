@@ -33,7 +33,7 @@
                 "watch",
                 "run",
                 "--project",
-                "${workspaceFolder}/parser-tests/QuietCli.Git.Parser.Tests.csproj"
+                "${workspaceFolder}/parser-tests/Quietly.Git.Parser.Tests.csproj"
             ],
             "problemMatcher": "$msCompile"
         }

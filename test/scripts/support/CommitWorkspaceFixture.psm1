@@ -29,10 +29,10 @@ function New-QuietCommitWorkspaceTemplate {
         Untested=@('lib/Sync-ScriptsReadme.psm1::Invoke-QuietScriptSyncScriptsReadme','lib/TextLines.psm1::ConvertTo-QuietLfText')
     }
     [IO.File]::Copy([IO.Path]::Combine($workspace,'test','scripts','ScriptAnalyzerSettings.psd1'),[IO.Path]::Combine($tests,'ScriptAnalyzerSettings.psd1'))
-    [IO.File]::Copy([IO.Path]::Combine($workspace,'test','scripts','analyzer','QuietCliRules.psm1'),[IO.Path]::Combine($tests,'analyzer','QuietCliRules.psm1'))
+    [IO.File]::Copy([IO.Path]::Combine($workspace,'test','scripts','analyzer','QuietlyRules.psm1'),[IO.Path]::Combine($tests,'analyzer','QuietlyRules.psm1'))
     foreach($arguments in @(
         @('init','--quiet','--initial-branch=main'),
-        @('config','user.name','QuietCli fixture'),
+        @('config','user.name','Quietly fixture'),
         @('config','user.email','fixture@example.invalid'),
         @('config','commit.gpgsign','false'),
         @('config','core.autocrlf','false')
@@ -43,7 +43,7 @@ function New-QuietCommitWorkspaceTemplate {
     # The shared registry also validates an inert Core catalogue among the exported indexes.
     $catalogue=[IO.Path]::Combine($path,'Quietly.Tests')
     [void][IO.Directory]::CreateDirectory($catalogue)
-    [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'Quietly.Tests.psd1'),"@{ ModuleVersion='1.0.0';RootModule='Quietly.Tests.psm1';PrivateData=@{QuietCli=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}} }`n",$utf8)
+    [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'Quietly.Tests.psd1'),"@{ ModuleVersion='1.0.0';RootModule='Quietly.Tests.psm1';PrivateData=@{Quietly=@{TestCatalogue=@{Runner='Invoke-QuietCoreTests';Sources=@()}}} }`n",$utf8)
     [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'LICENSE_CREDITS.md'),"## Fixture`n`nInert classification fixture ships no dependency.`n",$utf8)
     [IO.File]::WriteAllText([IO.Path]::Combine($catalogue,'Quietly.Tests.psm1'),@'
 function Invoke-QuietCoreTests {
@@ -61,7 +61,7 @@ function Invoke-QuietCoreTests {
     $module=[IO.Path]::Combine($path,'Quietly')
     foreach($directory in @('engine','resources')){[void][IO.Directory]::CreateDirectory([IO.Path]::Combine($module,$directory))}
     [IO.File]::WriteAllText([IO.Path]::Combine($module,'Quietly.psd1'),"@{ ModuleVersion = '1.0.0' }`n",$utf8)
-    [IO.File]::Copy([IO.Path]::Combine($workspace,'src','Core','src','Quietly','engine','QuietCli.Engine.csproj'),[IO.Path]::Combine($module,'engine','QuietCli.Engine.csproj'))
+    [IO.File]::Copy([IO.Path]::Combine($workspace,'src','Core','src','Quietly','engine','Quietly.Engine.csproj'),[IO.Path]::Combine($module,'engine','Quietly.Engine.csproj'))
     [IO.File]::WriteAllText([IO.Path]::Combine($module,'resources','dependencies.lock.json'),"{`"Files`":[],`"Packages`":[]}`n",$utf8)
     [IO.File]::WriteAllText([IO.Path]::Combine($module,'LICENSE_CREDITS.md'),"## Fixture`n`nFixture module ships no third-party native dependency.`n",$utf8)
     $fixtureScripts=[IO.Path]::Combine($path,'scripts')

@@ -1,4 +1,4 @@
-name: QuietCli repository tooling
+name: Quietly repository tooling
 on:
   workflow_call:
     # Callers without inputs run every campaign. The companions plan passes scope scripts when only scripts/ or
@@ -130,7 +130,7 @@ jobs:
         os: [windows-2025, ubuntu-26.04]
         workers: ${{ fromJson(needs.script-selection.outputs.workers) }}
     env:
-      QUIETCLI_RESULT_CONTEXT: '{"job":"script-tests"}'
+      QUIETLY_RESULT_CONTEXT: '{"job":"script-tests"}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,9 +147,9 @@ jobs:
           kind: script-tests
           job: script-tests-${{ matrix.os }}-workers${{ matrix.workers }}
           subject: ${{ needs.script-selection.outputs.tests }}
-          context: ${{ env.QUIETCLI_RESULT_CONTEXT }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
           matrix: ${{ toJson(matrix) }}
-          receipt-artifact: serard-lab-quietcli-result-reuse-tooling-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          receipt-artifact: serard-lab-quietly-result-reuse-tooling-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
       - uses: ./.github/actions/cache-nuget
         if: ${{ needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true' }}
       - uses: ./.github/actions/cache-test-tools
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
         with:
-          name: serard-lab-quietcli-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: |
             artifacts/script-tests/*.json
             artifacts/script-tests/*.xml
@@ -202,7 +202,7 @@ jobs:
           kind: script-tests
           job: script-tests-${{ matrix.os }}-workers${{ matrix.workers }}
           subject: ${{ needs.script-selection.outputs.tests }}
-          context: ${{ env.QUIETCLI_RESULT_CONTEXT }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
           matrix: ${{ toJson(matrix) }}
           report-path: artifacts/script-tests/report.json
   script-tests-alpine:
@@ -224,7 +224,7 @@ jobs:
       # The SDK tag follows global.json; the index digest pins it (ContainerScriptsTests.Tests.ps1 checks both).
       SCRIPTS_TESTS_IMAGE: mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24@sha256:52556c0fb9d0f609ae9aeab9efeeba96f4acc2f7038f7696f2235ccbdbb8e290
       # The guest image is part of the context: a new SDK image never reuses a result of the previous one.
-      QUIETCLI_RESULT_CONTEXT: '{"job":"script-tests-alpine","image":"mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24@sha256:52556c0fb9d0f609ae9aeab9efeeba96f4acc2f7038f7696f2235ccbdbb8e290"}'
+      QUIETLY_RESULT_CONTEXT: '{"job":"script-tests-alpine","image":"mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24@sha256:52556c0fb9d0f609ae9aeab9efeeba96f4acc2f7038f7696f2235ccbdbb8e290"}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,9 +250,9 @@ jobs:
           kind: script-tests
           job: script-tests-alpine-workers${{ matrix.workers }}
           subject: ${{ needs.script-selection.outputs.tests }}
-          context: ${{ env.QUIETCLI_RESULT_CONTEXT }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
           matrix: ${{ toJson(matrix) }}
-          receipt-artifact: serard-lab-quietcli-result-reuse-tooling-script-tests-alpine-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          receipt-artifact: serard-lab-quietly-result-reuse-tooling-script-tests-alpine-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
       - uses: ./.github/actions/cache-test-tools
         if: steps.reuse.outputs.reused != 'true'
       # The host keeps the pinned tool archives that the guest installs offline.
@@ -286,7 +286,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
         with:
-          name: serard-lab-quietcli-script-tests-alpine-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-tests-alpine-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
           # The guest's report stays under guest/, the host's summary beside it.
           path: |
             artifacts/script-tests/*.json
@@ -304,7 +304,7 @@ jobs:
           kind: script-tests
           job: script-tests-alpine-workers${{ matrix.workers }}
           subject: ${{ needs.script-selection.outputs.tests }}
-          context: ${{ env.QUIETCLI_RESULT_CONTEXT }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
           matrix: ${{ toJson(matrix) }}
           report-path: artifacts/script-tests/guest/report.json
   script-mutation:
@@ -353,7 +353,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          SEED_NAME: serard-lab-quietcli-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
+          SEED_NAME: serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
           HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id || github.repository_id }}
           HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
           BASE_BRANCH: ${{ github.base_ref }}
@@ -364,7 +364,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: serard-lab-quietcli-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
+          name: serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
           run-id: ${{ steps.seed.outputs.run-id }}
           github-token: ${{ github.token }}
           path: .cache/script-mutation
@@ -398,7 +398,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.script_mutation.outcome != '' && steps.script_mutation.outcome != 'skipped'
         with:
-          name: serard-lab-quietcli-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}
           path: |
             artifacts/script-mutation/*/result.json
             artifacts/script-mutation/*/report.json
@@ -417,7 +417,7 @@ jobs:
         if: always() && steps.script_mutation.outcome != '' && steps.script_mutation.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: serard-lab-quietcli-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
+          name: serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
           path: .cache/script-mutation
           include-hidden-files: true
           if-no-files-found: ignore
@@ -438,7 +438,7 @@ jobs:
       - uses: ./.github/actions/setup-powershell
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: serard-lab-quietcli-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}
+          pattern: serard-lab-quietly-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}
           path: artifacts/script-mutation-shards
       - name: Verify every selected module from this revision and attempt
         shell: pwsh
@@ -450,7 +450,7 @@ jobs:
           ./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards -Target ([string[]](ConvertFrom-Json $env:MUTATION_TARGETS)) -OutputPath ./artifacts/script-mutation-complete/receipt.json -Confirm:$false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: serard-lab-quietcli-script-mutation-complete-${{ github.sha }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-mutation-complete-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: artifacts/script-mutation-complete
           if-no-files-found: error
           retention-days: 14

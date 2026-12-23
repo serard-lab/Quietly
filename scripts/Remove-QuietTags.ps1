@@ -3,7 +3,7 @@
 .SYNOPSIS
 Removes all local and GitHub tags from one verified checkout, preserving a metadata receipt.
 .PARAMETER WorkspaceRoot
-QuietCli checkout whose local tag references are selected.
+Quietly checkout whose local tag references are selected.
 .PARAMETER Repository
 GitHub owner/repository required to match the configured remote.
 .PARAMETER Remote
@@ -16,7 +16,7 @@ New UTF-8 JSON receipt containing the original reference identities and deletion
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
-    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='FrenchExDev2/Quietly',
+    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='serard-lab/Quietly',
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Remote='origin',
     [switch]$PlanOnly,
     [string]$ReportPath

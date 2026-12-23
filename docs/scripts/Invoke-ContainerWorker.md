@@ -69,7 +69,7 @@ Parameters:
 
 Example (internal invocation shape):
 ```powershell
-pwsh -NoProfile -File ./scripts/Invoke-ContainerWorker.ps1 -WorkspaceRoot C:\repo -RunDirectory C:\run\ctr-1 -Image quietcli2-debian:local -Platform debian -Suite Core
+pwsh -NoProfile -File ./scripts/Invoke-ContainerWorker.ps1 -WorkspaceRoot C:\repo -RunDirectory C:\run\ctr-1 -Image quietly-debian:local -Platform debian -Suite Core
 ```
 
 ## Dependencies
@@ -83,7 +83,7 @@ pwsh -NoProfile -File ./scripts/Invoke-ContainerWorker.ps1 -WorkspaceRoot C:\rep
 ## Side effects
 
 - Writes `status.json` repeatedly as a progress heartbeat, including guest-reported `Passed`/`Failed`/`Case` counters pulled every 2 seconds via the selected engine cp command of the guest's own `status.json` (lines 111–125).
-- Creates and (in `finally`) force-removes an owned, networkless container (`quietcli2-<owner-prefix>`, memory-limited to `1g`/`1g` swap for `Mutation` suite only, line 98).
+- Creates and (in `finally`) force-removes an owned, networkless container (`quietly-<owner-prefix>`, memory-limited to `1g`/`1g` swap for `Mutation` suite only, line 98).
 - For `Mutation`: asserts (line 69) that no `.dll`/`.csproj`/`.psd1`/`.psm1` file exists in the staged tree, throwing `'NativeStageMustNotContainProductBuildsOrModules'` if any are found — an explicit independence guard ensuring the native mutation campaign cannot accidentally be influenced by a pre-built product module.
 - Writes `bootstrap.json` (line 70, Mutation) or `transport-origin.json` (line 73, non-Mutation) recording source identity/hashes.
 - Copies the full guest `artifacts/tests/container-run` tree back to `$RunDirectory/guest` (line 131).
@@ -137,5 +137,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

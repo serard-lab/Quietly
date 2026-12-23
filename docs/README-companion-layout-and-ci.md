@@ -30,7 +30,7 @@ automation (`scripts/`) live under `test/scripts`, outside every product group: 
 [script tests](../test/scripts/README.md).
 
 Module names, GUIDs and Gallery identities do not depend on directory locations.
-PrivateData.QuietCli.SolutionGroup associates each inert manifest with its group.
+PrivateData.Quietly.SolutionGroup associates each inert manifest with its group.
 A group can contain several source modules and several test modules. Register every
 test runner in build/companions.yaml; runners declaring the same group are selected
 together when that product group is qualified. Module RequiredModules still controls
@@ -121,7 +121,7 @@ Image participation per companion is `none` or `overlay` (see
 [Add a companion](README-add-companion.md)). Test files under `test/scripts/` select the
 tooling workflow only.
 
-The final QuietCli required CI check always runs, including documentation-only PRs.
+The final Quietly required CI check always runs, including documentation-only PRs.
 It requires successful planning, source/layout checks and every selected campaign.
 Missing, cancelled, failed or wrongly skipped jobs reject the result. This exact
 check name is also consumed by the release facade.
@@ -182,5 +182,5 @@ and run the shared gates.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -16,7 +16,7 @@ The launcher performs these steps in order:
 2. With `-Resume`, requires `<directory>/report.json` (`ScriptMutationResumeInvalid: <directory>`) and takes the seed of its `request.json` when `-Seed` is 0. Otherwise a seed of 0 is generated.
 3. Resolves the worker count: `Resolve-QuietScriptsMutationWorkers` keeps a positive count, and turns 0 into the processors less one, at least one and at most four.
 4. Refuses a visible monitor outside Windows, then prepares the pinned Pester and PSMutant with `Initialize-QuietTestTools` ([RunToolCache.psm1](RunToolCache.md)).
-5. Creates the run directory (`TestRunDirectoryExists` when it exists) and the temporary directory of the run (`Get-QuietScriptsMutationTemporaryDirectory`): `<run>/tmp`, or on Unix, when that path is over 57 bytes, `/tmp/quietcli-mutation-<first 16 hex of the SHA-256 of the run directory>`. PSMutant reaches its workers over named pipes, which on Unix are socket files in that directory, and a socket path holds at most 104 bytes on macOS and 108 on Linux; the pipe file name takes up to 46 of them.
+5. Creates the run directory (`TestRunDirectoryExists` when it exists) and the temporary directory of the run (`Get-QuietScriptsMutationTemporaryDirectory`): `<run>/tmp`, or on Unix, when that path is over 57 bytes, `/tmp/quietly-mutation-<first 16 hex of the SHA-256 of the run directory>`. PSMutant reaches its workers over named pipes, which on Unix are socket files in that directory, and a socket path holds at most 104 bytes on macOS and 108 on Linux; the pipe file name takes up to 46 of them.
 6. Picks the cache slot: `<CacheDirectory>/<first 16 hex of the SHA-256 of the selected paths>`, none with `-NoCache` or `-Resume`. It fingerprints the `_inputs` files of each module (`Get-QuietScriptMutationInputsFingerprint`). Unless `-RefreshCache` is set, it copies the slot's `report.json` into the run when the slot's `inputs.json` matches those fingerprints (`restored`), and records the copy's hash; a mismatch is `stale`. A run with a cache slot is always incremental.
 7. Writes the run's `psmutant.config.json` (`New-QuietScriptMutationRunConfig`) and `request.json`, then prints `Scripts mutation: modules=… workers=… seed=… cache=<state> run=…`.
 8. On Windows, unless `-NoDefenderExclusion` is set, asks [Fix-WindowsDefender.psm1](Fix-WindowsDefender.md) to exclude `<run>/tmp` (stale exclusions of killed campaigns under the run's parent directory are removed first). A refused or failed exclusion prints `Defender exclusion: not applied (<reason>)` and the campaign goes on.
@@ -30,7 +30,7 @@ The launcher performs these steps in order:
 The worker performs these steps:
 
 1. Writes a running `status.json`.
-2. Points `TEMP`, `TMP` and `TMPDIR` at the request's temporary directory, clears `QUIETCLI_SCRIPTS_ROOT`, and sets `QUIETCLI_WORKSPACE_ROOT` and `QUIETCLI_TEST_SEED`.
+2. Points `TEMP`, `TMP` and `TMPDIR` at the request's temporary directory, clears `QUIETLY_SCRIPTS_ROOT`, and sets `QUIETLY_WORKSPACE_ROOT` and `QUIETLY_TEST_SEED`.
 3. Imports the pinned Pester, then PSMutant, by path and globally, so PSMutant's own worker processes load the same Pester.
 4. Runs `Invoke-PSMutation -ConfigFile <run>/psmutant.config.json -SourceRoot <workspace>`, with `-Incremental` and `-ResumeFrom` as the request says, and keeps the last result object that has an `ExitCode` (`ScriptMutationNoResult` without one). PSMutant's host lines pass through the worker, which writes them again to its log. Each progress line, `[index/total]` followed by `x` (killed, a timeout included), `.` (survived) or `!` (does not compile or load), adds one to the `Killed`, `Survived` or `Errors` counter of `status.json`, sets `Expected` to the total and rewrites the file, so the monitor shows the counters live. The same line appends its record (`Index`, `Total`, `Verdict`, `File`, `Line`, `Description`) to `<run>/mutants.jsonl` as one JSON line, UTF-8 without a byte order mark, so a worker stopped at any moment keeps every verdict before the stop.
 5. Sets the state: `Success` for exit code 0, `Failed` otherwise with PSMutant's `FailureReason`, `Crash` when anything throws (a refused configuration, a red baseline). `status.json` counts killed mutants as `Passed` and survivors as `Failed`. Its final `Killed` and `Survived` are PSMutant's, verdicts reused from the cache included; `Errors` stays the live count, and `Expected` is PSMutant's total when no progress line came.
@@ -76,5 +76,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

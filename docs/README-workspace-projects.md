@@ -57,10 +57,10 @@ For a new compiled consumer such as Packer, add the `.csproj` to `Quietly.slnx` 
 
 ```powershell
 PrivateData = @{
-    QuietCli = @{
+    Quietly = @{
         BuildProjects = @(
             @{
-                Project = 'engine/QuietCli.Packer.Parser.csproj'
+                Project = 'engine/Quietly.Packer.Parser.csproj'
                 Outputs = @{
                     'net11.0' = 'lib/parser/net11.0'
                 }
@@ -78,7 +78,7 @@ Local `Invoke-WorkspaceCi.ps1`, GitHub `Invoke-GitHubCi.ps1` and direct workflow
 
 ## Suites are execution selections
 
-Each business module declares `PrivateData.QuietCli.TestsModule`. Its test companion must depend on
+Each business module declares `PrivateData.Quietly.TestsModule`. Its test companion must depend on
 that module and export `Invoke-Quiet<Suite>Tests`, where `<Suite>` is the business directory's middle
 name (`Core`, `Git`, `Vagrant`, or a newly added companion). Missing or inconsistent declarations fail
 explicitly. The runner is selected through its own module-qualified command.
@@ -99,7 +99,7 @@ Business manifests declare eligibility separately from test selection:
 
 ```powershell
 PrivateData = @{
-    QuietCli = @{
+    Quietly = @{
         TestsModule = 'Quietly.Tests'
         Publishable = $true
         PackageName = 'Quietly'
@@ -134,5 +134,5 @@ does not publish packages or replace the unfiltered `All` regression gate.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

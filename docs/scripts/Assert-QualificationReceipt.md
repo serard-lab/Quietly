@@ -12,7 +12,7 @@ Reuses an existing All qualification only within the same GitHub run, attempt an
 
 ## Usage
 
-The publication workflow downloads `serard-lab-quietcli-qualification-gate` from the current run, then supplies `ReceiptPath`, `Revision`, `RunId`, `RunAttempt` and `OutputPath`. Manual releases without an existing receipt still execute the full qualification workflow.
+The publication workflow downloads `serard-lab-quietly-qualification-gate` from the current run, then supplies `ReceiptPath`, `Revision`, `RunId`, `RunAttempt` and `OutputPath`. Manual releases without an existing receipt still execute the full qualification workflow.
 
 ## Dependencies
 
@@ -43,5 +43,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

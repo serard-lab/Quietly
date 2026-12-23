@@ -1,6 +1,6 @@
 # Streaming, callbacks and results
 
-[Back to the QuietCli overview](../README.md)
+[Back to the Quietly overview](../README.md)
 
 How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/Quietly/README.md).
 
@@ -55,7 +55,7 @@ Nested native calls from callbacks have their own results and retain visible fai
 
 ## Read execution metadata in `-Complete`
 
-QuietCli runs `-Complete` after draining the output and before building the result envelope. The callback can read the final native execution snapshot in a live call, or the recorded source status in a Recall replay.
+Quietly runs `-Complete` after draining the output and before building the result envelope. The callback can read the final native execution snapshot in a live call, or the recorded source status in a Recall replay.
 
 | Value | Live invocation | Recall replay |
 | --- | --- | --- |
@@ -93,9 +93,9 @@ $replay.Data
 
 ## Stop a running child from a callback
 
-Call `$runtime.Exit(0)` from `-Output`, `-StdOut` or `-StdErr` when the native command has produced enough information. QuietCli terminates the owned process tree, drains pending output and runs `-Complete` once. The callback can keep running after the call returns.
+Call `$runtime.Exit(0)` from `-Output`, `-StdOut` or `-StdErr` when the native command has produced enough information. Quietly terminates the owned process tree, drains pending output and runs `-Complete` once. The callback can keep running after the call returns.
 
-The first stop request applies while the child is running. If the child has already exited, QuietCli uses its natural status. When the stop request applies, QuietCli compares `RequestedExitCode` with `-SuccessExitCodes` to determine `Outcome`, and `Completeness.Source` is false. The system-reported `ExitCode` remains available and can differ from `RequestedExitCode`. If you share an output callback with Recall, check `!$runtime.IsRecall` before calling `.Exit()`.
+The first stop request applies while the child is running. If the child has already exited, Quietly uses its natural status. When the stop request applies, Quietly compares `RequestedExitCode` with `-SuccessExitCodes` to determine `Outcome`, and `Completeness.Source` is false. The system-reported `ExitCode` remains available and can differ from `RequestedExitCode`. If you share an output callback with Recall, check `!$runtime.IsRecall` before calling `.Exit()`.
 
 ## Invocation modes
 
@@ -184,7 +184,7 @@ Nested calls have their own listeners and collection settings; collection is not
 JSON/YAML deliveries include `Events` only when requested, apply `MaxItems`, and report omitted
 items without altering the local array. Live listeners and UI do not require collection.
 
-Each emission creates a `QuietCli2.Event` object with `Type = $kind` and `Data = $data`.
+Each emission creates a `Quietly.Event` object with `Type = $kind` and `Data = $data`.
 The type is a caller-defined string; Data can be a custom object, dictionary, array, scalar or null.
 Listeners and collection receive the same envelope. Data stays local by reference, without
 enumeration or serialization during emission. Read payload fields through `$event.Data`.
@@ -201,7 +201,7 @@ history depth per lane when the dashboard is enabled. Call `Ui.Write` to display
 The [Vagrant companion](../src/Vagrant/src/Quietly.Vagrant/README.md)
 supplies both event emission and per-machine presentation.
 
-- **Options precede the executable.** `quiet -AsObject -C label git status`: QuietCli options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
+- **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
 - **Emit nothing from `-Output`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
 - **Return one value from `-Complete`.** Use the unary comma (`,$array`) to return an array as a single value.
 - **Frame records explicitly.** Set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools; unfinished records are bounded by `MaxRecordBytes`.
@@ -217,5 +217,5 @@ Generated native calls preserve explicit `-CollectEvents` values. Offline Recall
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,4 @@
-# QuietCli Core (historical proposal)
+# Quietly Core (historical proposal)
 
 > Historical proposal retained for context. It is not current product documentation; use the
 > maintained [Core README](../src/Core/src/Quietly/README.md) and the
@@ -11,7 +11,7 @@ Start an executable with an argument vector, observe stdout and stderr through c
 Inspect the result locally, deliver a bounded JSON/YAML view, or retain evidence explicitly and analyze it again without rerunning the command.
 Useful for developer scripts, inventories, build automation, diagnostics and agent tooling; no AI service or Git provider is required.
 
-## Why QuietCli Core?
+## Why Quietly Core?
 
 | Approach | A good fit when… | What you still own |
 | --- | --- | --- |
@@ -19,10 +19,10 @@ Useful for developer scripts, inventories, build automation, diagnostics and age
 | `& tool args \| Out-String` | You want a convenient formatted string and its size is acceptable. | This form materializes text; it does not supply an analysis/completeness contract. PowerShell can also stream without `Out-String`. |
 | `Start-Process` | Launching, process control or file redirection is the main requirement. | Streaming analysis, business state and result/delivery contracts. |
 | RTK | Existing command filters meet your need for compact output. | Check supported forms and semantics; RTK and Core solve overlapping, not identical, problems. |
-| QuietCli Core | You want caller-local analysis, execution metadata, explicit completeness and bounded delivery together. | The meaning and correctness of your callbacks or provider, plus their tests. |
+| Quietly Core | You want caller-local analysis, execution metadata, explicit completeness and bounded delivery together. | The meaning and correctness of your callbacks or provider, plus their tests. |
 
 Core does not make a small native JSON response better automatically. It adds execution and analysis controls when your script needs them.
-See the [historical RTK comparison and measurements](https://github.com/FrenchExDev2/Quietly/blob/c4341fa11075dd9215d6dff8539528c8e0ede3b2/QUIET_VS_RTK_MEASURES.md). Token and cost savings require separate measurements.
+See the [historical RTK comparison and measurements](https://github.com/serard-lab/Quietly/blob/c4341fa11075dd9215d6dff8539528c8e0ede3b2/QUIET_VS_RTK_MEASURES.md). Token and cost savings require separate measurements.
 
 ## Requirements and installation
 
@@ -49,8 +49,8 @@ Then start a fresh PowerShell 7.7+ process before importing rebuilt assemblies. 
 ### From PowerShell Gallery, when this preview is published
 
 ```powershell
-Install-PSResource -Name QuietCli -Version '0.2.0-preview' -Prerelease -Repository PSGallery -Scope CurrentUser
-Import-Module QuietCli
+Install-PSResource -Name Quietly -Version '0.2.0-preview' -Prerelease -Repository PSGallery -Scope CurrentUser
+Import-Module Quietly
 ```
 
 The historical stable package is not evidence that this development preview is available. See [package installation](../docs/README-PSGallery.md).
@@ -59,7 +59,7 @@ The historical stable package is not evidence that this development preview is a
 ## Quickstart: Core alone, one native command
 
 From a built checkout, these nine lines count stdout bytes from `pwsh -v`; no business provider is needed.
-For a Gallery installation, replace the first line with `Import-Module QuietCli`.
+For a Gallery installation, replace the first line with `Import-Module Quietly`.
 
 ```powershell
 Import-Module ./Core/src/Quietly/Quietly.psd1
@@ -73,7 +73,7 @@ $r.Data
 ConvertTo-QuietYaml $r -MaxOutputBytes 4096
 ```
 
-`quiet` is the alias of `Invoke-QuietCli`. **QuietCli options precede the executable**; arguments after it belong to the native tool.
+`quiet` is the alias of `Invoke-Quietly`. **Quietly options precede the executable**; arguments after it belong to the native tool.
 For an explicit argument vector, use `-FilePath pwsh -ArgumentList @('-v')` instead of the positional `pwsh -v` suffix.
 The default Pipe transport starts the executable without an intermediary shell. It does not interpret pipes or redirection in native arguments.
 If you deliberately run a shell or interpreter, that executable's parsing rules still apply. Windows PTY uses ConPTY command-line construction.
@@ -179,17 +179,17 @@ See [Recall](README-recall.md) for stores, queries, exports, integrity checks an
 ### Measures and YAML configuration
 
 ```powershell
-Get-QuietCliGain -C version
-Get-QuietCliConfiguration
-Test-QuietCliConfiguration
+Get-QuietlyGain -C version
+Get-QuietlyConfiguration
+Test-QuietlyConfiguration
 ```
 
 Measurements separate native bytes, execution/analysis overhead and actual deliveries. `-AsObject` alone leaves delivery sizes unknown.
 JSON/YAML token counts describe a selected encoding, not model-independent savings. Inspect `Measurement.StorageError` for persistence failures.
 Telemetry writes are enabled by default and use SQLite metadata/counters; raw output retention belongs to explicit Recall, not measurement storage.
 
-Configuration defaults to `~/.quietcli/config.yaml`, loaded lazily and kept as a session snapshot. An absent file uses defaults.
-Explicit parameters override YAML, then built-in defaults. `QUIETCLI_CONFIG_DIRECTORY` selects the containing directory.
+Configuration defaults to `~/.quietly/config.yaml`, loaded lazily and kept as a session snapshot. An absent file uses defaults.
+Explicit parameters override YAML, then built-in defaults. `QUIETLY_CONFIG_DIRECTORY` selects the containing directory.
 For example, this is a partial configuration file, not an extra argument to `quiet`:
 
 ```yaml
@@ -203,7 +203,7 @@ telemetry:
   enabled: false
 ```
 
-`New-QuietCliConfiguration` explicitly creates a template. After editing, validate with `Test-QuietCliConfiguration`, then apply with `Import-QuietCliConfiguration`.
+`New-QuietlyConfiguration` explicitly creates a template. After editing, validate with `Test-QuietlyConfiguration`, then apply with `Import-QuietlyConfiguration`.
 Changing hosting/database while an engine is active requires an explicit `Stop-QuietEngine` before reload. See [configuration](README-configuration.md).
 
 ## Reuse a handler or build a module
@@ -254,5 +254,5 @@ Proposed milestones, not completed release claims:
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

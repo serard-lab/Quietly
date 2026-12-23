@@ -36,7 +36,7 @@ function Invoke-QuietGitTests {
 .SYNOPSIS
 Tests independently prepared repositories, hook counts and local bare push targets.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace root.
+    Quietly workspace root.
     .PARAMETER OnProgress
     Receives name, state, passed and failed counters.
     .PARAMETER RunDirectory
@@ -48,7 +48,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
     $root=[IO.Path]::Combine($RunDirectory,'git-fixtures')
     $repo=[IO.Path]::Combine($root,'working');$bare=[IO.Path]::Combine($root,'remote.git')
     [void][IO.Directory]::CreateDirectory($repo)
-    $environment=@{GIT_CONFIG_NOSYSTEM='1';GIT_CONFIG_GLOBAL=[IO.Path]::Combine($root,'empty.gitconfig');GIT_AUTHOR_NAME='QuietCli2 Test';GIT_AUTHOR_EMAIL='quietcli2@example.invalid';GIT_COMMITTER_NAME='QuietCli2 Test';GIT_COMMITTER_EMAIL='quietcli2@example.invalid';GIT_TERMINAL_PROMPT='0';GIT_EDITOR='false';GIT_SEQUENCE_EDITOR='false'}
+    $environment=@{GIT_CONFIG_NOSYSTEM='1';GIT_CONFIG_GLOBAL=[IO.Path]::Combine($root,'empty.gitconfig');GIT_AUTHOR_NAME='Quietly Test';GIT_AUTHOR_EMAIL='quietly@example.invalid';GIT_COMMITTER_NAME='Quietly Test';GIT_COMMITTER_EMAIL='quietly@example.invalid';GIT_TERMINAL_PROMPT='0';GIT_EDITOR='false';GIT_SEQUENCE_EDITOR='false'}
     Invoke-GitFixture $repo @('init','--initial-branch=main') $environment
     Invoke-GitFixture $repo @('config','commit.gpgsign','false') $environment
     $performance=[Collections.Generic.List[object]]::new()
@@ -56,7 +56,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
     $cases['compiled Git parsers preserve migration vectors and measure local costs']={foreach($sample in Measure-QuietGitMigration){$performance.Add($sample)}}
     $cases['compiled Git formats and argument bindings satisfy independent assertions']={
         $dotnet=(Get-Command dotnet -CommandType Application -ErrorAction Stop|Select-Object -First 1).Source
-        $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/parser-tests/QuietCli.Git.Parser.Tests.dll')
+        $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/parser-tests/Quietly.Git.Parser.Tests.dll')
         $schema=[IO.Path]::Combine($WorkspaceRoot,'src/Git/src/Quietly.Git/metadata/Git.ArgumentSchema.json')
         $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -Output {param($event,$runtime)if($event.Stream -eq 'stdout'){[void]$runtime.Data.Append($event.Text)}} -Complete {param($runtime)$runtime.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $schema
         Assert-QuietEqual $r.Outcome Success 'Compiled Git suite process'
@@ -129,30 +129,30 @@ Tests independently prepared repositories, hook counts and local bare push targe
     $cases['Git reference examples match the native version and exact blob bytes'] = {
         Test-QuietGitDocumentationExamples -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Environment $environment
     }
-    if($env:QUIETCLI_GIT_PUSH_MUTATION -eq '1'){$cases['push targeted mutations are detected by independent assertions']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot}}
-    if($env:QUIETCLI_GIT_COMMAND_MUTATION -eq '1'){$cases['repository command C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Repository}}
+    if($env:QUIETLY_GIT_PUSH_MUTATION -eq '1'){$cases['push targeted mutations are detected by independent assertions']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot}}
+    if($env:QUIETLY_GIT_COMMAND_MUTATION -eq '1'){$cases['repository command C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Repository}}
     $repositoryCases=Get-QuietRepositoryCommandCases -RootDirectory $root -Environment $environment -WorkspaceRoot $WorkspaceRoot
     foreach($entry in $repositoryCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
-    if($env:QUIETCLI_GIT_QUERY_MUTATION -eq '1'){$cases['query parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Query}}
+    if($env:QUIETLY_GIT_QUERY_MUTATION -eq '1'){$cases['query parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Query}}
     $queryCases=Get-QuietGitQueryCases -RootDirectory $root -Environment $environment
     foreach($entry in $queryCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
-    if($env:QUIETCLI_GIT_ATTRIBUTION_MUTATION -eq '1'){$cases['attribution parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Attribution}}
+    if($env:QUIETLY_GIT_ATTRIBUTION_MUTATION -eq '1'){$cases['attribution parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Attribution}}
     $attributionCases=Get-QuietGitAttributionCases -RootDirectory $root -Environment $environment
     foreach($entry in $attributionCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
-    if($env:QUIETCLI_GIT_PATH_QUERY_MUTATION -eq '1'){$cases['pathquery parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue PathQuery}}
+    if($env:QUIETLY_GIT_PATH_QUERY_MUTATION -eq '1'){$cases['pathquery parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue PathQuery}}
     $pathCases=Get-QuietGitPathQueryCases -RootDirectory $root -Environment $environment -WorkspaceRoot $WorkspaceRoot
     foreach($entry in $pathCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
-    if($env:QUIETCLI_GIT_SCHEMA_MUTATION -eq '1'){$cases['argument filter C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue ArgumentFilter}}
-    if($env:QUIETCLI_GIT_SCHEMA_MUTATION -eq '1'){$cases['schema parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Schema}}
-    if($env:QUIETCLI_GIT_INVOCATION_MUTATION -eq '1'){$cases['invocation parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Invocation}}
-    if($env:QUIETCLI_GIT_REVISION_MUTATION -eq '1'){$cases['revision parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Revision}}
+    if($env:QUIETLY_GIT_SCHEMA_MUTATION -eq '1'){$cases['argument filter C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue ArgumentFilter}}
+    if($env:QUIETLY_GIT_SCHEMA_MUTATION -eq '1'){$cases['schema parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Schema}}
+    if($env:QUIETLY_GIT_INVOCATION_MUTATION -eq '1'){$cases['invocation parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Invocation}}
+    if($env:QUIETLY_GIT_REVISION_MUTATION -eq '1'){$cases['revision parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Revision}}
     $revisionCases=Get-QuietGitRevisionCases -RootDirectory $root -Environment $environment
     foreach($entry in $revisionCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
     $indexCases=Get-QuietGitIndexOperationCases -RootDirectory $root -Environment $environment -WorkspaceRoot $WorkspaceRoot
     foreach($entry in $indexCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
     $semanticCases=Get-QuietGitSemanticCases -RootDirectory $root -Environment $environment
     foreach($entry in $semanticCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
-    if($env:QUIETCLI_GIT_STATUS_MUTATION -eq '1'){$cases['status parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Status}}
+    if($env:QUIETLY_GIT_STATUS_MUTATION -eq '1'){$cases['status parser C# mutants are detected']={$null=Invoke-QuietGitParserMutation -WorkspaceRoot $WorkspaceRoot -Catalogue Status}}
     $statusCases=Get-QuietGitStatusCases -RootDirectory $root -Environment $environment
     foreach($entry in $statusCases.GetEnumerator()){$cases[$entry.Key]=$entry.Value}
     $cases['Git audit preserves reference case and private artifact cleanup']={
@@ -221,16 +221,16 @@ Tests independently prepared repositories, hook counts and local bare push targe
         'Git reference generator checks coverage freshness and preview'=@{TestKind='Integration';Dependencies=@('FileSystem','EngineState')}
         'Git reference renderer is deterministic and rejects mutated guidance'=@{TestKind='Integration';Dependencies=@('FileSystem')}
         'Git reference examples match the native version and exact blob bytes'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
-        'push targeted mutations are detected by independent assertions'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_PUSH_MUTATION=1'}
-        'repository command C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_COMMAND_MUTATION=1'}
-        'query parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_QUERY_MUTATION=1'}
-        'attribution parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_ATTRIBUTION_MUTATION=1'}
-        'pathquery parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_PATH_QUERY_MUTATION=1'}
-        'argument filter C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_SCHEMA_MUTATION=1'}
-        'schema parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_SCHEMA_MUTATION=1'}
-        'invocation parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_INVOCATION_MUTATION=1'}
-        'revision parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_REVISION_MUTATION=1'}
-        'status parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETCLI_GIT_STATUS_MUTATION=1'}
+        'push targeted mutations are detected by independent assertions'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_PUSH_MUTATION=1'}
+        'repository command C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_COMMAND_MUTATION=1'}
+        'query parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_QUERY_MUTATION=1'}
+        'attribution parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_ATTRIBUTION_MUTATION=1'}
+        'pathquery parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_PATH_QUERY_MUTATION=1'}
+        'argument filter C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_SCHEMA_MUTATION=1'}
+        'schema parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_SCHEMA_MUTATION=1'}
+        'invocation parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_INVOCATION_MUTATION=1'}
+        'revision parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_REVISION_MUTATION=1'}
+        'status parser C# mutants are detected'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState','DotNetBuild');EnabledWhen='QUIETLY_GIT_STATUS_MUTATION=1'}
         'index update-index observes removal and re-add without altering worktree contents'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'index read-tree empties then restores tree and checkout-index restores file bytes'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
         'index failed native operation retains observed state and never reports success'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','GitProcess','EngineState')}
@@ -315,23 +315,23 @@ Tests independently prepared repositories, hook counts and local bare push targe
     $selected=[Collections.Generic.List[string]]::new()
     $activeMetadata=Get-QuietActiveCaseMetadata -Metadata $caseMetadata
     Assert-QuietTestCaseMetadata -CaseNames @($cases.Keys) -Metadata $activeMetadata
-    $pattern=$env:QUIETCLI_TEST_CASE;$stopOnFirst=$env:QUIETCLI_TEST_STOP_ON_FIRST_FAILURE -ceq '1'
+    $pattern=$env:QUIETLY_TEST_CASE;$stopOnFirst=$env:QUIETLY_TEST_STOP_ON_FIRST_FAILURE -ceq '1'
     foreach($name in $cases.Keys){
-        if($env:QUIETCLI_TEST_SKIP_TTY -ceq '1' -and $name -clike 'PTY *'){$ttyExcluded++;continue}
+        if($env:QUIETLY_TEST_SKIP_TTY -ceq '1' -and $name -clike 'PTY *'){$ttyExcluded++;continue}
         if($pattern -and $name -notlike $pattern){$skipped++;continue}
         $selected.Add($name)
     }
     $policy=Get-QuietTestExecutionPolicy -ManifestPath $inventory.ManifestPath -CaseNames $inventory.CaseNames
     $budget=1
-    if($env:QUIETCLI_TEST_MAX_CONCURRENCY -and (![int]::TryParse($env:QUIETCLI_TEST_MAX_CONCURRENCY,[ref]$budget) -or $budget -lt 1 -or $budget -gt 32)){throw 'TestMaxConcurrencyInvalid'}
+    if($env:QUIETLY_TEST_MAX_CONCURRENCY -and (![int]::TryParse($env:QUIETLY_TEST_MAX_CONCURRENCY,[ref]$budget) -or $budget -lt 1 -or $budget -gt 32)){throw 'TestMaxConcurrencyInvalid'}
     $plan=Get-QuietTestExecutionPlan -CaseNames $selected.ToArray() -Policy $policy -MaxConcurrency $budget
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'git-execution-plan.json')) $plan
     $batches=[Collections.Generic.List[object]]::new()
     foreach($stage in $plan.Stages){
         if($stoppedAt){$skipped+=$stage.Cases.Count;continue}
-        if($stage.Mode -ceq 'IsolatedProcess' -and $env:QUIETCLI_TEST_CASE_WORKER -cne '1'){
+        if($stage.Mode -ceq 'IsolatedProcess' -and $env:QUIETLY_TEST_CASE_WORKER -cne '1'){
             $counts=@{Passed=$passed;Failed=$failed}
-            $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -SuiteName 'Git' -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETCLI_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETCLI_TEST_EXPECT_RID -OnCase {
+            $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -SuiteName 'Git' -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETLY_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETLY_TEST_EXPECT_RID -OnCase {
                 param($name,$caseState,$caseResult)
                 if($caseState -ceq 'Passed'){$counts.Passed++}elseif($caseState -ceq 'Failed'){$counts.Failed++}
                 if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed}

@@ -5,7 +5,7 @@ BeforeDiscovery {
     $script:declaration={param([string]$Field,[string]$Value)
         $fields=[ordered]@{SchemaVersion='1';DefaultMode="'Ordered'";DefaultReason="'Long enough text'";MaxParallelCases='2';Cases='@{}'}
         if($Field){$fields[$Field]=$Value}
-        'PrivateData = @{ QuietCli = @{ TestExecution = @{ '+(($fields.GetEnumerator()|ForEach-Object {$_.Key+' = '+$_.Value})-join '; ')+' } } }'
+        'PrivateData = @{ Quietly = @{ TestExecution = @{ '+(($fields.GetEnumerator()|ForEach-Object {$_.Key+' = '+$_.Value})-join '; ')+' } } }'
     }
     $script:caseDeclaration={param([string]$Entry) & $script:declaration 'Cases' "@{ a = $Entry }"}
 }
@@ -17,13 +17,13 @@ BeforeAll {
         New-QuietTestFile ([IO.Path]::Combine($TestDrive,'m-'+[guid]::NewGuid().ToString('N'),'Box.Tests.psd1')) "@{ RootModule = 'Box.Tests.psm1'; $PrivateData }"
     }
     $script:policy={param([string]$Cases='@{}',[string]$Extra='')
-        "PrivateData = @{ QuietCli = @{ TestExecution = @{ SchemaVersion = 1; DefaultMode = 'Ordered'; DefaultReason = '$($script:reason)'; MaxParallelCases = 4; Cases = $Cases$Extra } } }"
+        "PrivateData = @{ Quietly = @{ TestExecution = @{ SchemaVersion = 1; DefaultMode = 'Ordered'; DefaultReason = '$($script:reason)'; MaxParallelCases = 4; Cases = $Cases$Extra } } }"
     }
     # A complete declaration whose single field is replaced, to test each validation alone.
     $script:declaration={param([string]$Field,[string]$Value)
         $fields=[ordered]@{SchemaVersion='1';DefaultMode="'Ordered'";DefaultReason="'Long enough text'";MaxParallelCases='2';Cases='@{}'}
         if($Field){$fields[$Field]=$Value}
-        'PrivateData = @{ QuietCli = @{ TestExecution = @{ '+(($fields.GetEnumerator()|ForEach-Object {$_.Key+' = '+$_.Value})-join '; ')+' } } }'
+        'PrivateData = @{ Quietly = @{ TestExecution = @{ '+(($fields.GetEnumerator()|ForEach-Object {$_.Key+' = '+$_.Value})-join '; ')+' } } }'
     }
     $script:caseDeclaration={param([string]$Entry) & $script:declaration 'Cases' "@{ a = $Entry }"}
     # Owned worker fixture following the shared worker protocol; behaviour is chosen by case name, or by the
@@ -145,7 +145,7 @@ exit $(if($passed){0}else{1})
 
 Describe 'Get-QuietTestExecutionPolicy' {
     It 'defaults to ordered execution without a declaration' {
-        foreach($privateData in '','PrivateData = @{}',"PrivateData = @{ QuietCli = @{ Tests = 'x' } }"){
+        foreach($privateData in '','PrivateData = @{}',"PrivateData = @{ Quietly = @{ Tests = 'x' } }"){
             $policy=Get-QuietTestExecutionPolicy -ManifestPath (& $script:manifest $privateData) -CaseNames @('a')
             $policy.SchemaVersion|Should -Be 1
             $policy.DefaultMode|Should -BeExactly 'Ordered'
@@ -180,11 +180,11 @@ Describe 'Get-QuietTestExecutionPolicy' {
 
     It 'rejects <Label>' -ForEach @(
         @{Label='non-hashtable private data';PrivateData="PrivateData = 'x'";Error='TestExecutionPolicyPrivateDataInvalid'}
-        @{Label='non-hashtable QuietCli data';PrivateData="PrivateData = @{ QuietCli = 'x' }";Error='TestExecutionPolicyPrivateDataInvalid'}
-        @{Label='a scalar policy';PrivateData="PrivateData = @{ QuietCli = @{ TestExecution = 'Parallel' } }";Error='TestExecutionPolicyInvalid'}
-        @{Label='a policy with a missing field';PrivateData="PrivateData = @{ QuietCli = @{ TestExecution = @{ SchemaVersion = 1 } } }";Error='TestExecutionPolicyInvalid'}
-        @{Label='a policy with an unknown field';PrivateData="PrivateData = @{ QuietCli = @{ TestExecution = @{ SchemaVersion = 1; DefaultMode = 'Ordered'; DefaultReason = 'Long enough text'; MaxParallelCases = 2; Other = @{} } } }";Error='TestExecutionPolicyFieldInvalid'}
-        @{Label='a field in another case';PrivateData="PrivateData = @{ QuietCli = @{ TestExecution = @{ schemaVersion = 1; DefaultMode = 'Ordered'; DefaultReason = 'Long enough text'; MaxParallelCases = 2; Cases = @{} } } }";Error='TestExecutionPolicyFieldInvalid'}
+        @{Label='non-hashtable Quietly data';PrivateData="PrivateData = @{ Quietly = 'x' }";Error='TestExecutionPolicyPrivateDataInvalid'}
+        @{Label='a scalar policy';PrivateData="PrivateData = @{ Quietly = @{ TestExecution = 'Parallel' } }";Error='TestExecutionPolicyInvalid'}
+        @{Label='a policy with a missing field';PrivateData="PrivateData = @{ Quietly = @{ TestExecution = @{ SchemaVersion = 1 } } }";Error='TestExecutionPolicyInvalid'}
+        @{Label='a policy with an unknown field';PrivateData="PrivateData = @{ Quietly = @{ TestExecution = @{ SchemaVersion = 1; DefaultMode = 'Ordered'; DefaultReason = 'Long enough text'; MaxParallelCases = 2; Other = @{} } } }";Error='TestExecutionPolicyFieldInvalid'}
+        @{Label='a field in another case';PrivateData="PrivateData = @{ Quietly = @{ TestExecution = @{ schemaVersion = 1; DefaultMode = 'Ordered'; DefaultReason = 'Long enough text'; MaxParallelCases = 2; Cases = @{} } } }";Error='TestExecutionPolicyFieldInvalid'}
         @{Label='a textual schema';PrivateData=(& $script:declaration 'SchemaVersion' "'1'");Error='TestExecutionPolicyInvalid'}
         @{Label='another schema';PrivateData=(& $script:declaration 'SchemaVersion' '2');Error='TestExecutionPolicyInvalid'}
         @{Label='a parallel default';PrivateData=(& $script:declaration 'DefaultMode' "'IsolatedProcess'");Error='TestExecutionPolicyInvalid'}

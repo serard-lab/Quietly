@@ -9,7 +9,7 @@ the diagnostic then examines that image in a private networkless container.
 
 ## 1. Prepare the host and select a target
 
-Open PowerShell Core 7.7+ with its normal profile in the QuietCli monorepo root: the directory containing
+Open PowerShell Core 7.7+ with its normal profile in the Quietly monorepo root: the directory containing
 `scripts/`, `build/` and `src/Core/src/Quietly/`.
 
 You need:
@@ -24,7 +24,7 @@ You need:
 For workstation setup, see [the installation guide](README-development-workstation.md), especially
 [Windows WSL2 and Podman](README-development-workstation.md#windows-wsl2-and-podman).
 The image build downloads its SDK inside the build stages; the diagnostic does not require importing
-or compiling the QuietCli engine on the host.
+or compiling the Quietly engine on the host.
 
 Choose the intended Linux distribution family and architecture:
 
@@ -213,7 +213,7 @@ versions, the unmodified RID, process/OS architectures, ELF machine, OS release 
 
 It compares SQLite directories named by the reported RID and by the expected portable target. Before
 loading, it verifies the staged SHA-256, ELF architecture and libc family. A successful load calls
-`sqlite3_libversion`; it creates no database and imports no QuietCli engine. Incompatible or incomplete
+`sqlite3_libversion`; it creates no database and imports no Quietly engine. Incompatible or incomplete
 probes are not counted as successful loads. Each phase is saved before loading native code.
 
 The report directory contains:
@@ -289,5 +289,5 @@ regressions and targeted mutants. Its filtered result is partial and does not re
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

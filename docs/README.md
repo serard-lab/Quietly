@@ -1,4 +1,4 @@
-# QuietCli documentation
+# Quietly documentation
 
 Start with the [product README](../README.md) for installation, requirements and a first command. This index links the usage guides, technical contracts, CI instructions and dated evidence available in this repository.
 
@@ -10,7 +10,7 @@ Start with the [product README](../README.md) for installation, requirements and
 - [Hosting and native transports](README-hosting.md): choose engine hosting and understand pipes and PTY.
 - [Configuration](README-configuration.md): create a minimal YAML file, validate it, reload it and inspect active settings.
 - [Measurements and privacy](README-measurements.md): interpret measured volumes, delivery budgets and retention boundaries.
-- [QuietCli with AI agents](README-agents.md): install production instructions for an agent.
+- [Quietly with AI agents](README-agents.md): install production instructions for an agent.
 - [PowerShell Gallery installation](README-PSGallery.md): install packages and check runtime and platform requirements.
 
 ## How to
@@ -53,7 +53,7 @@ The [agent documentation index](agents/README.md) identifies distributed instruc
 - [Allocation costs and actual delivery gains](README-allocation-and-delivery-metrics.md): allocation intervals, serialization measurements and unknown values.
 - [Privacy and integrity internals](README-privacy-and-integrity-internals.md): what timeouts, closed-DTO projection, the explicit scrub and resource verification concretely do, and how a companion module could plug into them.
 - [Native PTY bridge and LLVM fuzzing findings](README-native-pty-and-llvm-fuzzing.md): resize protocol, qualification layers and recorded sanitizer findings.
-- [Static Unix transport bridge notices](../src/Core/src/Quietly/third_party/quietcli-pty/README.md) cover the statically linked Linux bridge.
+- [Static Unix transport bridge notices](../src/Core/src/Quietly/third_party/quietly-pty/README.md) cover the statically linked Linux bridge.
 - [Why `quiet` stays a PowerShell module, not a native binary](README-why-not-native.md): ScriptBlock callbacks, native tab-completion glue and the `InProcess` zero-serialization contract.
 
 ## Development, CI and distribution
@@ -130,5 +130,5 @@ These reports describe their recorded revisions, environments and executed scope
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

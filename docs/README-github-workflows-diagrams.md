@@ -16,7 +16,7 @@
   - [preview-psgallery.yml](#workflow-preview-psgallery-yml-15)
   - [publish-psgallery.yml](#workflow-publish-psgallery-yml-16)
   - [qualification.yml](#workflow-qualification-yml-17)
-  - [quietcli2-readytorun.yml](#workflow-quietcli2-readytorun-yml-18)
+  - [quietly-readytorun.yml](#workflow-quietly-readytorun-yml-18)
   - [release-tags.yml](#workflow-release-tags-yml-19)
   - [scripts-docs-apply.yml](#workflow-scripts-docs-apply-yml-20)
   - [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21)
@@ -90,8 +90,8 @@ flowchart LR
     n17["qualification.yml"]
     click n17 href "#workflow-qualification-yml-17" "Open section" _self
     e0 -->|triggers| n17
-    n18["quietcli2-readytorun.yml"]
-    click n18 href "#workflow-quietcli2-readytorun-yml-18" "Open section" _self
+    n18["quietly-readytorun.yml"]
+    click n18 href "#workflow-quietly-readytorun-yml-18" "Open section" _self
     e0 -->|triggers| n18
     n18 -. calls .-> n12
     n19["release-tags.yml"]
@@ -128,7 +128,7 @@ Events · [workflow&#95;dispatch](#event-workflow-dispatch-e0) · [pull&#95;requ
 
 ### workflow&#95;dispatch
 
-[ci.yml](#workflow-ci-yml-10) · [companions-ci.yml](#workflow-companions-ci-yml-11) · [packages-update.yml](#workflow-packages-update-yml-13) · [preview-psgallery.yml](#workflow-preview-psgallery-yml-15) · [publish-psgallery.yml](#workflow-publish-psgallery-yml-16) · [qualification.yml](#workflow-qualification-yml-17) · [quietcli2-readytorun.yml](#workflow-quietcli2-readytorun-yml-18) · [scripts-docs-apply.yml](#workflow-scripts-docs-apply-yml-20) · [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21) · [sync-credits-apply.yml](#workflow-sync-credits-apply-yml-23) · [sync-credits-check.yml](#workflow-sync-credits-check-yml-24)
+[ci.yml](#workflow-ci-yml-10) · [companions-ci.yml](#workflow-companions-ci-yml-11) · [packages-update.yml](#workflow-packages-update-yml-13) · [preview-psgallery.yml](#workflow-preview-psgallery-yml-15) · [publish-psgallery.yml](#workflow-publish-psgallery-yml-16) · [qualification.yml](#workflow-qualification-yml-17) · [quietly-readytorun.yml](#workflow-quietly-readytorun-yml-18) · [scripts-docs-apply.yml](#workflow-scripts-docs-apply-yml-20) · [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21) · [sync-credits-apply.yml](#workflow-sync-credits-apply-yml-23) · [sync-credits-check.yml](#workflow-sync-credits-check-yml-24)
 
 <a name="event-pull-request-e1"></a>
 
@@ -325,7 +325,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95
 | 3 | Prepare the pinned PowerShell host without installing or changing profiles | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
 | 4 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 5 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETCLI&#95;RESULT&#95;REUSE == 'true'</code> |
+| 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
 | 7 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 8 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 9 | Fingerprint the selected build closure | [scripts/Get-CompanionBuildKey.ps1](scripts/Get-CompanionBuildKey.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
@@ -338,7 +338,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95
 | 16 | Run selected suites with mandatory Core integration evidence | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 17 | Assemble revision-bound report and trace evidence | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 18 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 19 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETCLI&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 19 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 20 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
 | 21 | Save redacted Windows failure diagnostics | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 
@@ -376,7 +376,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETCLI&#95;RESULT&#95;REUSE == 'true'</code> |
+| 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
 | 5 | Restore NuGet packages before build and tests | actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 6 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 7 | Fingerprint the selected build closure | [scripts/Get-CompanionBuildKey.ps1](scripts/Get-CompanionBuildKey.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
@@ -389,7 +389,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 14 | Run selected suites and Core integration in the native image | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md), [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 15 | Assemble revision-bound guest reports and profiling traces | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 16 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 17 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETCLI&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 17 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 18 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
 | 19 | Save redacted Linux failure diagnostics and image identity | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 | 20 | Save NuGet packages using the resolved restore key | actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>&#36;{{ success() &#38;&#38; steps.reuse.outputs.reused != 'true' &#38;&#38; steps.nuget-cache.outputs.cache-hit != 'true' }}</code> |
@@ -517,8 +517,8 @@ flowchart TD
     j9 -. depends on .-> j0
     j9 -. depends on .-> j3
     j9 -. depends on .-> j2
-    j9 -. calls .-> cj9["./.github/workflows/quietcli2-readytorun.yml"]
-    click cj9 href "#workflow-quietcli2-readytorun-yml-18" "Open section" _self
+    j9 -. calls .-> cj9["./.github/workflows/quietly-readytorun.yml"]
+    click cj9 href "#workflow-quietly-readytorun-yml-18" "Open section" _self
     j10 -. depends on .-> j1
     j10 -. depends on .-> j0
     j10 -. depends on .-> j2
@@ -558,7 +558,7 @@ Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workfl
 
 ### source-checks
 
-Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) }}</code>
+Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -573,7 +573,7 @@ Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.e
 
 ### plan
 
-Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) }}</code>
+Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -657,7 +657,7 @@ Calls [./.github/workflows/workspace-component-ci.yml](#workflow-workspace-compo
 
 Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;readytorun == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code>
 
-Calls [./.github/workflows/quietcli2-readytorun.yml](#workflow-quietcli2-readytorun-yml-18).
+Calls [./.github/workflows/quietly-readytorun.yml](#workflow-quietly-readytorun-yml-18).
 
 <a name="workflow-companions-ci-yml-11-job-j10"></a>
 
@@ -698,7 +698,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 
 Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' }}</code>
 
-Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8"&#93;}</code>
+Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"&#93;}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -728,7 +728,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 
 ### ci-status
 
-Condition · <code>&#36;{{ always() &#38;&#38; !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) }}</code>
+Condition · <code>&#36;{{ always() &#38;&#38; !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -900,7 +900,7 @@ Jobs · [preview](#workflow-preview-psgallery-yml-15-job-j0)
 
 ### preview
 
-Condition · <code>&#36;{{ github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code>
+Condition · <code>&#36;{{ github.repository == 'serard-lab/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code>
 
 Calls [./.github/workflows/publish-psgallery.yml](#workflow-publish-psgallery-yml-16).
 
@@ -1030,7 +1030,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.checkpoint.result == 's
 
 ### publish
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&#38; inputs.preview&#95;build != true &#38;&#38; github.repository == 'FrenchExDev2/Quietly' &#38;&#38; github.event&#95;name == 'push' &#38;&#38; startsWith(github.ref, 'refs/tags/Quietly') &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&#38; inputs.preview&#95;build != true &#38;&#38; github.repository == 'serard-lab/Quietly' &#38;&#38; github.event&#95;name == 'push' &#38;&#38; startsWith(github.ref, 'refs/tags/Quietly') &#38;&#38; needs.checkpoint.result == 'success' &#38;&#38; needs.checkpoint.outputs.qualified&#95;sha == github.sha }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1083,11 +1083,11 @@ Jobs · [qualification](#workflow-qualification-yml-17-job-j0)
 | 5 | Qualify every applicable capability | [scripts/Invoke-GitQualification.ps1](scripts/Invoke-GitQualification.md) |  |
 | 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-quietcli2-readytorun-yml-18"></a>
+<a name="workflow-quietly-readytorun-yml-18"></a>
 
-## quietcli2-readytorun.yml
+## quietly-readytorun.yml
 
-[YAML source](../.github/workflows/quietcli2-readytorun.yml) · [Table of contents](#table-of-contents) · [Workflow documentation](ci/github/script-quietcli2-readytorun.md)
+[YAML source](../.github/workflows/quietly-readytorun.yml) · [Table of contents](#table-of-contents) · [Workflow documentation](ci/github/script-quietly-readytorun.md)
 
 | Trigger | Declared filters |
 | --- | --- |
@@ -1096,19 +1096,19 @@ Jobs · [qualification](#workflow-qualification-yml-17-job-j0)
 
 ~~~mermaid
 flowchart TD
-    entry(["quietcli2-readytorun.yml"])
-    click entry href "#workflow-quietcli2-readytorun-yml-18" "Open section" _self
+    entry(["quietly-readytorun.yml"])
+    click entry href "#workflow-quietly-readytorun-yml-18" "Open section" _self
     j0["readytorun"]
-    click j0 href "#workflow-quietcli2-readytorun-yml-18-job-j0" "Open section" _self
+    click j0 href "#workflow-quietly-readytorun-yml-18-job-j0" "Open section" _self
     entry -->|declares| j0
     j1["linux-matrix"]
-    click j1 href "#workflow-quietcli2-readytorun-yml-18-job-j1" "Open section" _self
+    click j1 href "#workflow-quietly-readytorun-yml-18-job-j1" "Open section" _self
     entry -->|declares| j1
     j2["linux-images"]
-    click j2 href "#workflow-quietcli2-readytorun-yml-18-job-j2" "Open section" _self
+    click j2 href "#workflow-quietly-readytorun-yml-18-job-j2" "Open section" _self
     entry -->|declares| j2
     j3["readytorun-linux"]
-    click j3 href "#workflow-quietcli2-readytorun-yml-18-job-j3" "Open section" _self
+    click j3 href "#workflow-quietly-readytorun-yml-18-job-j3" "Open section" _self
     entry -->|declares| j3
     n0["bootstrap"]
     click n0 href "#action-bootstrap-0" "Open section" _self
@@ -1135,9 +1135,9 @@ flowchart TD
     j3 -. uses .-> n6
 ~~~
 
-Jobs · [readytorun](#workflow-quietcli2-readytorun-yml-18-job-j0) · [linux-matrix](#workflow-quietcli2-readytorun-yml-18-job-j1) · [linux-images](#workflow-quietcli2-readytorun-yml-18-job-j2) · [readytorun-linux](#workflow-quietcli2-readytorun-yml-18-job-j3)
+Jobs · [readytorun](#workflow-quietly-readytorun-yml-18-job-j0) · [linux-matrix](#workflow-quietly-readytorun-yml-18-job-j1) · [linux-images](#workflow-quietly-readytorun-yml-18-job-j2) · [readytorun-linux](#workflow-quietly-readytorun-yml-18-job-j3)
 
-<a name="workflow-quietcli2-readytorun-yml-18-job-j0"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j0"></a>
 
 ### readytorun
 
@@ -1157,7 +1157,7 @@ Jobs · [readytorun](#workflow-quietcli2-readytorun-yml-18-job-j0) · [linux-mat
 | 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 | 13 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>&#36;{{ !cancelled() &#38;&#38; (steps.comparison.outcome == 'success' &#124;&#124; steps.comparison.outcome == 'failure') }}</code> |
 
-<a name="workflow-quietcli2-readytorun-yml-18-job-j1"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j1"></a>
 
 ### linux-matrix
 
@@ -1168,7 +1168,7 @@ Jobs · [readytorun](#workflow-quietcli2-readytorun-yml-18-job-j0) · [linux-mat
 | 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 4 | Name the native Linux targets once for the image and report jobs | [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
 
-<a name="workflow-quietcli2-readytorun-yml-18-job-j2"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j2"></a>
 
 ### linux-images
 
@@ -1176,7 +1176,7 @@ Condition · <code>&#36;{{ !inputs.images&#95;prepared }}</code>
 
 Calls [./.github/workflows/linux-images.yml](#workflow-linux-images-yml-12).
 
-<a name="workflow-quietcli2-readytorun-yml-18-job-j3"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j3"></a>
 
 ### readytorun-linux
 
@@ -1241,7 +1241,7 @@ Jobs · [plan](#workflow-release-tags-yml-19-job-j0) · [release](#workflow-rele
 
 ### plan
 
-Condition · <code>github.repository == 'FrenchExDev2/Quietly'</code>
+Condition · <code>github.repository == 'serard-lab/Quietly'</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1315,7 +1315,7 @@ Jobs · [apply](#workflow-scripts-docs-apply-yml-20-job-j0)
 
 | Trigger | Declared filters |
 | --- | --- |
-| pull_request | <code>{"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","&#42;&#42;.ps1","&#42;&#42;.psm1","build/powershell-hosts.lock.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
+| pull_request | <code>{"types"&#58;&#91;"opened","synchronize","reopened","ready&#95;for&#95;review"&#93;,"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","&#42;&#42;.ps1","&#42;&#42;.psm1","build/powershell-hosts.lock.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
 | push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","&#42;&#42;.ps1","&#42;&#42;.psm1","build/powershell-hosts.lock.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
 | workflow_dispatch |  |
 
@@ -1348,6 +1348,8 @@ Jobs · [check](#workflow-scripts-docs-check-yml-21-job-j0) · [diagrams](#workf
 
 ### check
 
+Condition · <code>&#36;{{ !github.event.pull&#95;request.draft }}</code>
+
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
@@ -1360,6 +1362,8 @@ Jobs · [check](#workflow-scripts-docs-check-yml-21-job-j0) · [diagrams](#workf
 <a name="workflow-scripts-docs-check-yml-21-job-j1"></a>
 
 ### diagrams
+
+Condition · <code>&#36;{{ !github.event.pull&#95;request.draft }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1462,7 +1466,7 @@ Jobs · [apply](#workflow-sync-credits-apply-yml-23-job-j0)
 
 | Trigger | Declared filters |
 | --- | --- |
-| pull_request | <code>{"paths"&#58;&#91;"docs/&#42;&#42;","README.md","README-&#42;.md","&#42;&#42;/LICENSE&#95;CREDITS.md","CREDITS.md","scripts/Sync-Credits.ps1","scripts/Sync-DocsCredits.ps1","scripts/lib/Sync-DocsCredits.psm1","scripts/lib/WorkspaceProjects.psm1",".github/workflows/sync-credits-check.yml",".github/workflows/sync-credits-apply.yml"&#93;}</code> |
+| pull_request | <code>{"types"&#58;&#91;"opened","synchronize","reopened","ready&#95;for&#95;review"&#93;,"paths"&#58;&#91;"docs/&#42;&#42;","README.md","README-&#42;.md","&#42;&#42;/LICENSE&#95;CREDITS.md","CREDITS.md","scripts/Sync-Credits.ps1","scripts/Sync-DocsCredits.ps1","scripts/lib/Sync-DocsCredits.psm1","scripts/lib/WorkspaceProjects.psm1",".github/workflows/sync-credits-check.yml",".github/workflows/sync-credits-apply.yml"&#93;}</code> |
 | push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;"docs/&#42;&#42;","README.md","README-&#42;.md","&#42;&#42;/LICENSE&#95;CREDITS.md","CREDITS.md","scripts/Sync-Credits.ps1","scripts/Sync-DocsCredits.ps1","scripts/lib/Sync-DocsCredits.psm1","scripts/lib/WorkspaceProjects.psm1",".github/workflows/sync-credits-check.yml",".github/workflows/sync-credits-apply.yml"&#93;}</code> |
 | workflow_dispatch |  |
 
@@ -1483,6 +1487,8 @@ Jobs · [check](#workflow-sync-credits-check-yml-24-job-j0)
 <a name="workflow-sync-credits-check-yml-24-job-j0"></a>
 
 ### check
+
+Condition · <code>&#36;{{ !github.event.pull&#95;request.draft }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1938,5 +1944,5 @@ sequenceDiagram
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

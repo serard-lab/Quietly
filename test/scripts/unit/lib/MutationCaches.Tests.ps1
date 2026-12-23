@@ -6,7 +6,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'MutationCaches'
     $script:seed=Get-QuietTestSeed
-    $script:current='serard-lab-quietcli-script-mutation-'
+    $script:current='serard-lab-quietly-script-mutation-'
     # One entry of the listing, as GitHub returns it; a null argument leaves the field out.
     $script:cache={param($Key,$Ref='refs/heads/develop',$Bytes=100,$Created='2026-12-01T10:00:00Z')
         $entry=[ordered]@{id=1}
@@ -27,14 +27,14 @@ BeforeAll {
 
 Describe 'ConvertFrom-QuietMutationCacheKey' {
     It 'splits <Key>' -ForEach @(
-        @{Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662-1';Os='Linux';Target='CiImpact';Run=48991936662;Attempt=1}
-        @{Key='serard-lab-quietcli-script-mutation-Windows-ScriptMutation-7-12';Os='Windows';Target='ScriptMutation';Run=7;Attempt=12}
-        @{Key='serard-lab-quietcli-script-mutation-macOS-Ci.Process-10-999999999';Os='macOS';Target='Ci.Process';Run=10;Attempt=999999999}
-        @{Key='serard-lab-quietcli-script-mutation-Linux-Invoke-ScriptsTests-999999999999999999-1';Os='Linux';Target='Invoke-ScriptsTests';Run=999999999999999999;Attempt=1}
-        @{Key='serard-lab-quietcli-script-mutation-Linux-Shard-3-20-4';Os='Linux';Target='Shard-3';Run=20;Attempt=4}
-        @{Key='Linux-quietcli-script-mutation-PublishWorkspacePullRequest-49000621318-1';Os='Linux';Target='PublishWorkspacePullRequest';Run=49000621318;Attempt=1}
-        @{Key='Windows-quietcli-script-mutation-Ci.Process-5-2';Os='Windows';Target='Ci.Process';Run=5;Attempt=2}
-        @{Key='Linux-quietcli-script-mutation-serard-lab-quietcli-script-mutation-Linux-A-1-1';Os='Linux';Target='serard-lab-quietcli-script-mutation-Linux-A';Run=1;Attempt=1}
+        @{Key='serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662-1';Os='Linux';Target='CiImpact';Run=48991936662;Attempt=1}
+        @{Key='serard-lab-quietly-script-mutation-Windows-ScriptMutation-7-12';Os='Windows';Target='ScriptMutation';Run=7;Attempt=12}
+        @{Key='serard-lab-quietly-script-mutation-macOS-Ci.Process-10-999999999';Os='macOS';Target='Ci.Process';Run=10;Attempt=999999999}
+        @{Key='serard-lab-quietly-script-mutation-Linux-Invoke-ScriptsTests-999999999999999999-1';Os='Linux';Target='Invoke-ScriptsTests';Run=999999999999999999;Attempt=1}
+        @{Key='serard-lab-quietly-script-mutation-Linux-Shard-3-20-4';Os='Linux';Target='Shard-3';Run=20;Attempt=4}
+        @{Key='Linux-quietly-script-mutation-PublishWorkspacePullRequest-49000621318-1';Os='Linux';Target='PublishWorkspacePullRequest';Run=49000621318;Attempt=1}
+        @{Key='Windows-quietly-script-mutation-Ci.Process-5-2';Os='Windows';Target='Ci.Process';Run=5;Attempt=2}
+        @{Key='Linux-quietly-script-mutation-serard-lab-quietly-script-mutation-Linux-A-1-1';Os='Linux';Target='serard-lab-quietly-script-mutation-Linux-A';Run=1;Attempt=1}
     ) {
         $name=ConvertFrom-QuietMutationCacheKey -Key $Key
         $name.Os|Should -BeExactly $Os
@@ -49,28 +49,28 @@ Describe 'ConvertFrom-QuietMutationCacheKey' {
     It 'gives nothing for <Label>' -ForEach @(
         @{Label='a null key';Key=$null}
         @{Label='an empty key';Key=''}
-        @{Label='another cache';Key='serard-lab-quietcli-nuget-Linux-X64-abc'}
-        @{Label='the restore prefix';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-'}
-        @{Label='a key without attempt';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662'}
-        @{Label='a key without target';Key='serard-lab-quietcli-script-mutation-Linux-48991936662-1'}
-        @{Label='an empty target';Key='serard-lab-quietcli-script-mutation-Linux--48991936662-1'}
-        @{Label='an empty operating system';Key='serard-lab-quietcli-script-mutation--CiImpact-48991936662-1'}
-        @{Label='a numeric operating system';Key='serard-lab-quietcli-script-mutation-L1nux-48991936662-1'}
-        @{Label='a run with a leading zero';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-048991936662-1'}
-        @{Label='a run of zero';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-0-1'}
-        @{Label='a run of nineteen digits';Key='Linux-quietcli-script-mutation-1234567890123456789-1'}
-        @{Label='an attempt of zero';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662-0'}
-        @{Label='an attempt with a leading zero';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662-01'}
-        @{Label='an attempt of ten digits';Key='Linux-quietcli-script-mutation-1-1234567890'}
-        @{Label='a trailing line feed';Key="serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662-1`n"}
-        @{Label='a trailing suffix';Key='serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662-1-lookup'}
-        @{Label='a leading text';Key='x-serard-lab-quietcli-script-mutation-Linux-CiImpact-48991936662-1'}
-        @{Label='a leading text before the legacy form';Key='x-Linux-quietcli-script-mutation-CiImpact-48991936662-1'}
-        @{Label='an upper-case prefix';Key='Serard-Lab-QuietCli-Script-Mutation-Linux-CiImpact-48991936662-1'}
-        @{Label='an upper-case legacy prefix';Key='Linux-QuietCli-Script-Mutation-CiImpact-48991936662-1'}
-        @{Label='the script analysis cache';Key='serard-lab-quietcli-script-analysis-Linux-48991936662-1'}
-        @{Label='a legacy key without operating system';Key='-quietcli-script-mutation-CiImpact-48991936662-1'}
-        @{Label='a legacy key without target';Key='Linux-quietcli-script-mutation--48991936662-1'}
+        @{Label='another cache';Key='serard-lab-quietly-nuget-Linux-X64-abc'}
+        @{Label='the restore prefix';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-'}
+        @{Label='a key without attempt';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662'}
+        @{Label='a key without target';Key='serard-lab-quietly-script-mutation-Linux-48991936662-1'}
+        @{Label='an empty target';Key='serard-lab-quietly-script-mutation-Linux--48991936662-1'}
+        @{Label='an empty operating system';Key='serard-lab-quietly-script-mutation--CiImpact-48991936662-1'}
+        @{Label='a numeric operating system';Key='serard-lab-quietly-script-mutation-L1nux-48991936662-1'}
+        @{Label='a run with a leading zero';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-048991936662-1'}
+        @{Label='a run of zero';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-0-1'}
+        @{Label='a run of nineteen digits';Key='Linux-quietly-script-mutation-1234567890123456789-1'}
+        @{Label='an attempt of zero';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662-0'}
+        @{Label='an attempt with a leading zero';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662-01'}
+        @{Label='an attempt of ten digits';Key='Linux-quietly-script-mutation-1-1234567890'}
+        @{Label='a trailing line feed';Key="serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662-1`n"}
+        @{Label='a trailing suffix';Key='serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662-1-lookup'}
+        @{Label='a leading text';Key='x-serard-lab-quietly-script-mutation-Linux-CiImpact-48991936662-1'}
+        @{Label='a leading text before the legacy form';Key='x-Linux-quietly-script-mutation-CiImpact-48991936662-1'}
+        @{Label='an upper-case prefix';Key='Serard-Lab-Quietly-Script-Mutation-Linux-CiImpact-48991936662-1'}
+        @{Label='an upper-case legacy prefix';Key='Linux-Quietly-Script-Mutation-CiImpact-48991936662-1'}
+        @{Label='the script analysis cache';Key='serard-lab-quietly-script-analysis-Linux-48991936662-1'}
+        @{Label='a legacy key without operating system';Key='-quietly-script-mutation-CiImpact-48991936662-1'}
+        @{Label='a legacy key without target';Key='Linux-quietly-script-mutation--48991936662-1'}
     ) {
         ConvertFrom-QuietMutationCacheKey -Key $Key|Should -BeNullOrEmpty
     }
@@ -80,7 +80,7 @@ Describe 'ConvertFrom-QuietMutationCacheKey' {
             $target=(New-QuietRandomString $random)+(Get-QuietRandomItem $random @('','-x','.y','-7','-1-2'))
             [pscustomobject]@{Os=(Get-QuietRandomItem $random @('Linux','Windows','macOS'));Target='T'+$target;Run=[long]$random.Next(1,[int]::MaxValue)*$random.Next(1,1000);Attempt=$random.Next(1,50)}
         } -Property {param($case)
-            foreach($key in @(($script:current+$case.Os+'-'+$case.Target+'-'+$case.Run+'-'+$case.Attempt),($case.Os+'-quietcli-script-mutation-'+$case.Target+'-'+$case.Run+'-'+$case.Attempt))){
+            foreach($key in @(($script:current+$case.Os+'-'+$case.Target+'-'+$case.Run+'-'+$case.Attempt),($case.Os+'-quietly-script-mutation-'+$case.Target+'-'+$case.Run+'-'+$case.Attempt))){
                 $name=ConvertFrom-QuietMutationCacheKey -Key $key
                 if(!$name -or $name.Os -cne $case.Os -or $name.Target -cne $case.Target -or $name.Run -ne $case.Run -or $name.Attempt -ne $case.Attempt){throw "lost $key"}
             }
@@ -89,13 +89,13 @@ Describe 'ConvertFrom-QuietMutationCacheKey' {
 
     It 'never throws, and names only keys that rebuild exactly' {
         $null=Invoke-QuietProperty -Name 'mutation-cache-key-fuzz' -Seed $script:seed -Count 300 -Generator {param($random)
-            $parts=@('serard-lab-quietcli-script-mutation-','Linux','-quietcli-script-mutation-','-','1','0','A','.',"`n",' ','48991936662','-1',(New-QuietFuzzPath $random 2))
+            $parts=@('serard-lab-quietly-script-mutation-','Linux','-quietly-script-mutation-','-','1','0','A','.',"`n",' ','48991936662','-1',(New-QuietFuzzPath $random 2))
             -join @(1..$random.Next(1,8)|ForEach-Object {Get-QuietRandomItem $random $parts})
         } -Property {param($case)
             $name=ConvertFrom-QuietMutationCacheKey -Key $case
             if(!$name){return}
             $tail=$name.Target+'-'+$name.Run+'-'+$name.Attempt
-            if($case -cnotin @(($script:current+$name.Os+'-'+$tail),($name.Os+'-quietcli-script-mutation-'+$tail))){throw 'a named key does not rebuild'}
+            if($case -cnotin @(($script:current+$name.Os+'-'+$tail),($name.Os+'-quietly-script-mutation-'+$tail))){throw 'a named key does not rebuild'}
         }
     }
 }
@@ -103,9 +103,9 @@ Describe 'ConvertFrom-QuietMutationCacheKey' {
 Describe 'ConvertFrom-QuietMutationCacheListing' {
     It 'lists the mutation entries of one page, in order, and skips the other caches' {
         $json=& $script:page @(
-            (& $script:cache 'serard-lab-quietcli-script-mutation-Linux-CiImpact-200-2' 'refs/pull/7/merge' 34694 '2026-12-12T17:10:40.766547Z')
-            (& $script:cache 'serard-lab-quietcli-nuget-Linux-X64-abc' 'refs/heads/develop' 469000000 '2026-12-01T10:00:00Z')
-            (& $script:cache 'Windows-quietcli-script-mutation-Ci.Process-100-1' 'refs/heads/develop' 0 '2026-12-11T01:02:03Z')
+            (& $script:cache 'serard-lab-quietly-script-mutation-Linux-CiImpact-200-2' 'refs/pull/7/merge' 34694 '2026-12-12T17:10:40.766547Z')
+            (& $script:cache 'serard-lab-quietly-nuget-Linux-X64-abc' 'refs/heads/develop' 469000000 '2026-12-01T10:00:00Z')
+            (& $script:cache 'Windows-quietly-script-mutation-Ci.Process-100-1' 'refs/heads/develop' 0 '2026-12-11T01:02:03Z')
         )
         $entries=@(ConvertFrom-QuietMutationCacheListing -Json $json)
         $entries.Count|Should -Be 2
@@ -130,9 +130,9 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
     }
 
     It 'reads an array of pages like one page' {
-        $first=& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1'
-        $second=& $script:cache 'serard-lab-quietcli-script-mutation-Linux-B-2-1'
-        $third=& $script:cache 'serard-lab-quietcli-script-mutation-Linux-C-3-1'
+        $first=& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1'
+        $second=& $script:cache 'serard-lab-quietly-script-mutation-Linux-B-2-1'
+        $third=& $script:cache 'serard-lab-quietly-script-mutation-Linux-C-3-1'
         $pages='['+(& $script:page @($first,$second))+','+(& $script:page @())+','+(& $script:page @($third))+']'
         @(ConvertFrom-QuietMutationCacheListing -Json $pages).Target -join ','|Should -BeExactly 'A,B,C'
         @(ConvertFrom-QuietMutationCacheListing -Json (& $script:page @($first,$second,$third))).Target -join ','|Should -BeExactly 'A,B,C'
@@ -141,7 +141,7 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
     It 'lists nothing for <Label>' -ForEach @(
         @{Label='no page';Json='[]'}
         @{Label='an empty page';Json='{"total_count":0,"actions_caches":[]}'}
-        @{Label='other caches only';Json='{"actions_caches":[{"key":"serard-lab-quietcli-nuget-Linux-X64-abc"},{"key":""}]}'}
+        @{Label='other caches only';Json='{"actions_caches":[{"key":"serard-lab-quietly-nuget-Linux-X64-abc"},{"key":""}]}'}
     ) {
         @(ConvertFrom-QuietMutationCacheListing -Json $Json).Count|Should -Be 0
     }
@@ -151,7 +151,7 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
         @{Created='2026-12-01T10:00:00.5Z';Ticks=5000000}
         @{Created='2026-12-01T10:00:00.0000001Z';Ticks=1}
     ) {
-        $entries=@(ConvertFrom-QuietMutationCacheListing -Json (& $script:page @(,(& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1' 'r' 1 $Created))))
+        $entries=@(ConvertFrom-QuietMutationCacheListing -Json (& $script:page @(,(& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1' 'r' 1 $Created))))
         $entries[0].Created.UtcTicks|Should -Be ([datetimeoffset]::new(2026,12,1,10,0,0,[timespan]::Zero).UtcTicks+$Ticks)
     }
 
@@ -179,7 +179,7 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
         @{Label='a nested array';Json='[[]]'}
         @{Label='an object without caches';Json='{"total_count":0}'}
         @{Label='an object with null caches';Json='{"actions_caches":null}'}
-        @{Label='an object with one cache outside an array';Json='{"actions_caches":{"key":"serard-lab-quietcli-script-mutation-Linux-A-1-1"}}'}
+        @{Label='an object with one cache outside an array';Json='{"actions_caches":{"key":"serard-lab-quietly-script-mutation-Linux-A-1-1"}}'}
         @{Label='an object with text caches';Json='{"actions_caches":"none"}'}
         @{Label='valid, followed by a number';Json='[{"actions_caches":[]},7]'}
     ) {
@@ -192,7 +192,7 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
         @{Label='without key';Entry=@{ref='r';size_in_bytes=1;created_at='2026-12-01T10:00:00Z'}}
         @{Label='with a numeric key';Entry=@{key=12;ref='r';size_in_bytes=1;created_at='2026-12-01T10:00:00Z'}}
         @{Label='with a null key';Entry=@{key=$null;ref='r';size_in_bytes=1;created_at='2026-12-01T10:00:00Z'}}
-        @{Label='with a list key';Entry=@{key=@('serard-lab-quietcli-script-mutation-Linux-A-1-1');ref='r';size_in_bytes=1;created_at='2026-12-01T10:00:00Z'}}
+        @{Label='with a list key';Entry=@{key=@('serard-lab-quietly-script-mutation-Linux-A-1-1');ref='r';size_in_bytes=1;created_at='2026-12-01T10:00:00Z'}}
     ) {
         $json=ConvertTo-Json -Depth 5 -Compress -InputObject @{actions_caches=@(,$Entry)}
         {ConvertFrom-QuietMutationCacheListing -Json $json}|Should -Throw -ExpectedMessage 'MutationCacheListingInvalid: entry'
@@ -221,12 +221,12 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
         @{Label='with a month that does not exist';Ref='r';Bytes=1;Created='2026-13-01T10:00:00Z'}
         @{Label='with an hour that does not exist';Ref='r';Bytes=1;Created='2026-12-01T25:00:00Z'}
     ) {
-        $json=& $script:page @(,(& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1' $Ref $Bytes $Created))
+        $json=& $script:page @(,(& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1' $Ref $Bytes $Created))
         {ConvertFrom-QuietMutationCacheListing -Json $json}|Should -Throw -ExpectedMessage 'MutationCacheListingInvalid: entry'
     }
 
     It 'does not validate the fields of another cache' {
-        $json=& $script:page @((& $script:cache 'serard-lab-quietcli-nuget-Linux-X64-abc' $null -1 'yesterday'),(& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1'))
+        $json=& $script:page @((& $script:cache 'serard-lab-quietly-nuget-Linux-X64-abc' $null -1 'yesterday'),(& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1'))
         @(ConvertFrom-QuietMutationCacheListing -Json $json).Target|Should -BeExactly 'A'
     }
 
@@ -234,7 +234,7 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
         $null=Invoke-QuietProperty -Name 'mutation-cache-listing-roundtrip' -Seed $script:seed -Count 60 -Generator {param($random)
             $caches=@(1..$random.Next(1,12)|ForEach-Object {
                 $mutation=$random.Next(0,3) -gt 0
-                $key=if($mutation){(Get-QuietRandomItem $random @($script:current+'Linux-','Windows-quietcli-script-mutation-'))+'T'+(New-QuietRandomString $random)+'-'+$random.Next(1,99999)+'-'+$random.Next(1,9)}else{'serard-lab-quietcli-'+(New-QuietRandomString $random)}
+                $key=if($mutation){(Get-QuietRandomItem $random @($script:current+'Linux-','Windows-quietly-script-mutation-'))+'T'+(New-QuietRandomString $random)+'-'+$random.Next(1,99999)+'-'+$random.Next(1,9)}else{'serard-lab-quietly-'+(New-QuietRandomString $random)}
                 [pscustomobject]@{Mutation=$mutation;Key=$key;Ref=(Get-QuietRandomItem $random @('refs/heads/develop','refs/pull/7/merge'));Bytes=[long]$random.Next(0,100000);Second=$random.Next(0,60)}
             })
             [pscustomobject]@{Caches=[object[]]$caches;Split=$random.Next(0,$caches.Count+1)}
@@ -254,7 +254,7 @@ Describe 'ConvertFrom-QuietMutationCacheListing' {
 
 Describe 'Read-QuietMutationCacheListing' {
     It 'lists the entries of a saved listing' {
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'listing.json')) ('['+(& $script:page @(,(& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1' 'r' 42)))+"]`n")
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'listing.json')) ('['+(& $script:page @(,(& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1' 'r' 42)))+"]`n")
         $entries=@(Read-QuietMutationCacheListing -Path $path)
         $entries.Count|Should -Be 1
         $entries[0].Target|Should -BeExactly 'A'
@@ -267,7 +267,7 @@ Describe 'Read-QuietMutationCacheListing' {
     }
 
     It 'reads a listing of exactly 16 MiB and rejects one byte more' {
-        $json=& $script:page @(,(& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1'))
+        $json=& $script:page @(,(& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1'))
         $limit=[IO.Path]::Combine($TestDrive,'limit.json')
         [IO.File]::WriteAllText($limit,$json+(' '*(16777216-$json.Length)),[Text.UTF8Encoding]::new($false))
         [IO.FileInfo]::new($limit).Length|Should -Be 16777216
@@ -278,7 +278,7 @@ Describe 'Read-QuietMutationCacheListing' {
     }
 
     It 'reads text outside ASCII as UTF-8' {
-        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'accent.json')) (& $script:page @(,(& $script:cache 'serard-lab-quietcli-script-mutation-Linux-A-1-1' ('refs/heads/'+[char]0xE9+[char]0x4E2D))))
+        $path=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'accent.json')) (& $script:page @(,(& $script:cache 'serard-lab-quietly-script-mutation-Linux-A-1-1' ('refs/heads/'+[char]0xE9+[char]0x4E2D))))
         @(Read-QuietMutationCacheListing -Path $path).Ref|Should -BeExactly ('refs/heads/'+[char]0xE9+[char]0x4E2D)
     }
 

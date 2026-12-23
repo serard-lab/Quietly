@@ -11,7 +11,7 @@ internal static class SqlitePersistenceCases
     /// <param name="run">Owning companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "quietcli-sqlite-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(Path.GetTempPath(), "quietly-sqlite-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
@@ -156,13 +156,13 @@ internal static class SqlitePersistenceCases
                 }
                 string newer = Path.Combine(directory, "newer.sqlite");
                 using (var database = new Database(newer, true)) database.Execute("PRAGMA user_version=2", []);
-                Require(Refusal(newer, true) == "Unsupported QuietCli2 schema.", "A newer schema was accepted");
+                Require(Refusal(newer, true) == "Unsupported Quietly schema.", "A newer schema was accepted");
                 string foreign = Path.Combine(directory, "foreign.sqlite");
                 using (var database = new Database(foreign, true)) database.Execute("PRAGMA user_version=0", []);
                 Require(Refusal(foreign, true) == "Foreign database.", "A foreign database was adopted");
                 string empty = Path.Combine(directory, "empty.sqlite");
                 File.WriteAllBytes(empty, []);
-                Require(Refusal(empty, false) == "Not a QuietCli2 database.", "An uninitialized database was read");
+                Require(Refusal(empty, false) == "Not a Quietly database.", "An uninitialized database was read");
 
                 string raced = Path.Combine(directory, "raced.sqlite");
                 using (var holder = new Database(raced, true))
@@ -200,7 +200,7 @@ internal static class SqlitePersistenceCases
                 string bad = "", missing = "";
                 try { Sqlite.Load(invalid, name, []); } catch (BadImageFormatException error) { bad = error.Message; }
                 try { Sqlite.Load("relative", name, ["missing-sqlite-library"]); } catch (DllNotFoundException error) { missing = error.Message; }
-                Require(bad == "BundledSQLiteInvalid" && missing.StartsWith("QuietCli requires the system SQLite library", StringComparison.Ordinal), "Refusals: " + bad + " | " + missing);
+                Require(bad == "BundledSQLiteInvalid" && missing.StartsWith("Quietly requires the system SQLite library", StringComparison.Ordinal), "Refusals: " + bad + " | " + missing);
                 return Task.CompletedTask;
             });
 

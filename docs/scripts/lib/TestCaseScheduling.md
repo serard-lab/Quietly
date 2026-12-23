@@ -8,7 +8,7 @@ Case workers accept the owning declared SuiteName, defaulting to Core for existi
 
 ## Purpose and usage
 
-Resolve a test companion's inert `PrivateData.QuietCli.TestExecution` declaration, prepare an ordered execution plan and run explicitly eligible batches in isolated PowerShell processes.
+Resolve a test companion's inert `PrivateData.Quietly.TestExecution` declaration, prepare an ordered execution plan and run explicitly eligible batches in isolated PowerShell processes.
 
 ```powershell
 Import-Module ./scripts/lib/TestCaseScheduling.psm1
@@ -54,5 +54,5 @@ Read-only property projections use script blocks so metadata remains available d
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

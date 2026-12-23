@@ -5,7 +5,7 @@ BeforeAll {
     $script:module=Import-QuietTestLibrary -Name 'GitHubRelease'
     $script:tag='Quietly.Box/v1.2.3-preview1'
     $script:revision='c'*40
-    $script:api='https://api.github.com/repos/FrenchExDev2/Quietly'
+    $script:api='https://api.github.com/repos/serard-lab/Quietly'
     $script:notFound={[Microsoft.PowerShell.Commands.HttpResponseException]::new('Not Found',[Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::NotFound))}
 }
 
@@ -22,7 +22,7 @@ Describe 'Publish-QuietGitHubRelease' {
         $script:existing=$null
         $script:draft=[pscustomobject]@{id=[long]42;draft=$true;tag_name=$script:tag}
         $script:assetOverride=@{}
-        $script:published=[pscustomobject]@{draft=$false;tag_name=$script:tag;prerelease=$true;html_url='https://github.com/FrenchExDev2/Quietly/releases/tag/x'}
+        $script:published=[pscustomobject]@{draft=$false;tag_name=$script:tag;prerelease=$true;html_url='https://github.com/serard-lab/Quietly/releases/tag/x'}
         Mock Send-QuietGitHubReleaseRequest -ModuleName GitHubRelease {
             $script:requests.Add([pscustomobject]@{Method=$Method;Uri=$Uri;Body=$Body;InFile=$InFile})
             if($Method -ceq 'GET' -and $Uri -like '*/git/ref/tags/*'){return $script:tagObject}
@@ -50,8 +50,8 @@ Describe 'Publish-QuietGitHubRelease' {
             "GET $($script:api)/git/tags/$('d'*40)"
             "GET $($script:api)/releases/tags/$escaped"
             "POST $($script:api)/releases"
-            'POST https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/42/assets?name=Box.1.2.3-preview1.nupkg'
-            'POST https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/42/assets?name=package-set.json'
+            'POST https://uploads.github.com/repos/serard-lab/Quietly/releases/42/assets?name=Box.1.2.3-preview1.nupkg'
+            'POST https://uploads.github.com/repos/serard-lab/Quietly/releases/42/assets?name=package-set.json'
             "PATCH $($script:api)/releases/42")
         $create=$script:requests[3].Body
         $create.draft|Should -BeTrue
@@ -65,7 +65,7 @@ Describe 'Publish-QuietGitHubRelease' {
     It 'accepts the smallest positive draft id' {
         $script:draft.id=[long]1
         $null=Publish-QuietGitHubRelease -Tag $script:tag -Revision $script:revision -Assets @($package) -Version '1.2.3-preview1' -Confirm:$false
-        @($script:requests|ForEach-Object {$_.Uri})|Should -Contain 'https://uploads.github.com/repos/FrenchExDev2/Quietly/releases/1/assets?name=Box.1.2.3-preview1.nupkg'
+        @($script:requests|ForEach-Object {$_.Uri})|Should -Contain 'https://uploads.github.com/repos/serard-lab/Quietly/releases/1/assets?name=Box.1.2.3-preview1.nupkg'
         $script:requests[-1].Uri|Should -BeExactly "$($script:api)/releases/1"
     }
 
@@ -256,7 +256,7 @@ Describe 'GitHub release requests' {
 
 Describe 'Assert-QuietGitHubReleaseContext' {
     BeforeEach {
-        $script:context=@{GITHUB_REPOSITORY='FrenchExDev2/Quietly';GITHUB_EVENT_NAME='push';GITHUB_REF='refs/tags/'+$script:tag;GITHUB_SHA=$script:revision}
+        $script:context=@{GITHUB_REPOSITORY='serard-lab/Quietly';GITHUB_EVENT_NAME='push';GITHUB_REF='refs/tags/'+$script:tag;GITHUB_SHA=$script:revision}
     }
 
     It 'accepts the tag push of the canonical repository at the qualified revision' {

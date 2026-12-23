@@ -19,17 +19,17 @@ $script:ProfilerInitializer = [IO.Path]::Combine($PSScriptRoot,'../Initialize-Pr
 function Resolve-RunProfilerModule {
     <#
     .SYNOPSIS
-    Finds the pinned Profiler manifest: explicit path, then QUIETCLI_PROFILER_MODULE, then the QuietCli2 cache.
+    Finds the pinned Profiler manifest: explicit path, then QUIETLY_PROFILER_MODULE, then the Quietly cache.
     .PARAMETER Path
     Optional explicit manifest path.
     #>
     param([string]$Path)
     $candidates = @()
     if ($Path) { $candidates += $Path }
-    elseif ($env:QUIETCLI_PROFILER_MODULE) { $candidates += $env:QUIETCLI_PROFILER_MODULE }
+    elseif ($env:QUIETLY_PROFILER_MODULE) { $candidates += $env:QUIETLY_PROFILER_MODULE }
     else {
         # A missing cache lists nothing: SilentlyContinue drops the not-found error.
-        $cache = [IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2')
+        $cache = [IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly')
         $candidates += @(Get-ChildItem -LiteralPath $cache -Recurse -Filter Profiler.psd1 -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.FullName -match '[\\/]profilers[\\/]pinned[\\/]Profiler[\\/]' } | Sort-Object LastWriteTimeUtc -Descending | ForEach-Object {$_.FullName})
     }
@@ -131,14 +131,14 @@ function Invoke-QuietProfiledTestCommand {
     $captured=[Collections.Generic.List[object]]::new()
     $boundTest=$TestCommand
     $invoke={foreach($item in (& $boundTest)){$captured.Add($item)}}.GetNewClosure()
-    $caseWorkerBefore=$env:QUIETCLI_TEST_CASE_WORKER
+    $caseWorkerBefore=$env:QUIETLY_TEST_CASE_WORKER
     try{
         # Keep PowerShell assertions in the traced process where the runner supports it.
-        $env:QUIETCLI_TEST_CASE_WORKER='1'
+        $env:QUIETLY_TEST_CASE_WORKER='1'
         $trace=Invoke-RunProfiled -ScriptBlock $invoke -OutputDirectory ([IO.Path]::Combine($RunDirectory,'profiling')) -Label $Suite -ProfilerModulePath $tools.ProfilerModulePath
         if(![IO.File]::Exists($trace)){throw 'CompanionProfilingReportMissing'}
         [pscustomobject]@{Output=$captured.ToArray();Profiling=[pscustomobject]@{State='Success';Companion=$Suite;Report=$trace}}
-    }finally{$env:QUIETCLI_TEST_CASE_WORKER=$caseWorkerBefore}
+    }finally{$env:QUIETLY_TEST_CASE_WORKER=$caseWorkerBefore}
 }
 
 Export-ModuleMember -Function Resolve-RunProfilerModule, Invoke-RunProfiled, Invoke-QuietProfiledTestCommand

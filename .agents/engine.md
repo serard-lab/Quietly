@@ -62,8 +62,8 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation 
 
 ## Configuration
 
-- `QUIETCLI_CONFIG_DIRECTORY` is the only product configuration environment override.
-- Other `QUIETCLI_*` variables are test-worker controls and do not configure the product.
+- `QUIETLY_CONFIG_DIRECTORY` is the only product configuration environment override.
+- Other `QUIETLY_*` variables are test-worker controls and do not configure the product.
 - Do not restore the old database, hosting or tracking environment overrides.
 - The lazy YAML snapshot, the configuration cmdlets, the unique representation receipts and the per-encoding token measurements follow [the configuration contract](../docs/README-configuration.md). No automatic native tokenization or Recall capture is implied.
 

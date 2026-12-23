@@ -3,7 +3,7 @@
 .SYNOPSIS
 Pushes one monorepo branch and summarizes feature, fix, chore, release and companion updates on its existing GitHub PR.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER Remote
 Configured remote name, origin by default.
 .PARAMETER Branch

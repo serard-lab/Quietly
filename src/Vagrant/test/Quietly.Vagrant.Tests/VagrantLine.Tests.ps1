@@ -105,7 +105,7 @@ function Get-QuietVagrantLineCases {
     .PARAMETER RootDirectory
     Disposable fixture root; used as -WorkingDirectory for every nested run below.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace root. Used to dot-source the Vagrant module's own business functions directly:
+    Quietly workspace root. Used to dot-source the Vagrant module's own business functions directly:
     Quietly.Vagrant.psd1's FunctionsToExport is deliberately empty (these are internal
     handler implementations, only ever invoked through the handler registry), so a white-box unit test
     dot-sources the exact same source file the module itself loads at import time, rather than reimplementing
@@ -114,7 +114,7 @@ function Get-QuietVagrantLineCases {
     param([string]$RootDirectory, [string]$WorkspaceRoot)
     . ([IO.Path]::Combine($WorkspaceRoot,'src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1'))
     $dotnet = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
-    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture = [IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $cases = [ordered]@{}
 
     $cases['ConvertFrom-QuietVagrantMachineReadableLine matches the independent oracle on interleaved web/db lines'] = {

@@ -3,7 +3,7 @@
 .SYNOPSIS
 Runs audit regressions; every applicable check must close its finding for this worker to succeed.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace.
+Quietly workspace.
 .PARAMETER RunDirectory
 Dedicated evidence directory; no real secret or user repository is read.
 #>
@@ -25,7 +25,7 @@ function Add-AuditEvidence {
     .PARAMETER Resolved
     Whether the required safety invariant holds.
     .PARAMETER Evidence
-    Small synthetic facts, never a raw QuietCli result.
+    Small synthetic facts, never a raw Quietly result.
     #>
     param([string]$Id,[bool]$Resolved,$Evidence)
     $checks.Add([pscustomobject]@{Id=$Id;Resolved=$Resolved;Evidence=$Evidence})
@@ -36,7 +36,7 @@ $core=$null
 try{
     $core=Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')) -PassThru
     $dotnet=(Get-Command dotnet -CommandType Application|Select-Object -First 1).Source
-    $fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $fault=& $core {
         param($dotnet,$fixture)
         $original=Get-Command Send-QuietRequest -CommandType Cmdlet
@@ -48,7 +48,7 @@ try{
             return $response
         }
         try{
-            $r=Invoke-QuietCli -AsObject -Output {param($e,$r)} $dotnet $fixture emit 3
+            $r=Invoke-Quietly -AsObject -Output {param($e,$r)} $dotnet $fixture emit 3
             @{Outcome=$r.Outcome;Complete=$r.Completeness.Source;Effect=$r.Execution.EffectStatus;Starts=$script:AuditStartCount}
         }finally{Remove-Item Function:Send-QuietRequest -Force;Remove-Variable AuditOriginalSend,AuditStartCount -Scope Script}
     } $dotnet $fixture
@@ -64,7 +64,7 @@ try{
 
     $rejected=& $core {
         try{$null=Send-QuietRequest @{Action='save';Kind='invocation';Metadata=@{InvocationId='nested';Execution=@{Data=@{Synthetic='must-not-be-stored'}}}};$false}
-        catch{$_.Exception.Data.Contains('QuietCliRequestRejected')}
+        catch{$_.Exception.Data.Contains('QuietlyRequestRejected')}
     }
     Add-AuditEvidence SEC-03 $rejected @{NestedBusinessShapeRejected=$rejected}
 
@@ -106,7 +106,7 @@ try{
     Add-AuditEvidence DES-02 ($immutable -and $replaceBlocked -and $r.Execution.Native.Outcome -eq 'Success') @{ImmutableSnapshot=$immutable;ReplacementBlocked=$replaceBlocked;DetachedFromRuntime=($r.Execution.Native.Outcome -eq 'Success')}
 
     # Independent C# stream fixture cancels a source that never returns EOF; no timing-sensitive child process is needed.
-    $assembly=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/QuietCli.Engine.Tests.dll')
+    $assembly=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/Quietly.Engine.Tests.dll')
     $native=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/runtime/runtimes/'+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+'/native')
     $checksResult=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $native
     $drain=@($checksResult.Data.Cases|Where-Object Name -EQ 'drain cancellation cannot claim EOF')
@@ -114,7 +114,7 @@ try{
 
     Stop-QuietEngine
     $ipc=& $core {
-        $name='quietcli2-ipc-audit-'+[guid]::NewGuid().ToString('N')
+        $name='quietly-ipc-audit-'+[guid]::NewGuid().ToString('N')
         $server=[IO.Pipes.NamedPipeServerStream]::new($name,[IO.Pipes.PipeDirection]::In,1,[IO.Pipes.PipeTransmissionMode]::Byte,([IO.Pipes.PipeOptions]::Asynchronous -bor [IO.Pipes.PipeOptions]::CurrentUserOnly))
         $client=[IO.Pipes.NamedPipeClientStream]::new('.',$name,[IO.Pipes.PipeDirection]::Out,[IO.Pipes.PipeOptions]::Asynchronous)
         $accept=$server.WaitForConnectionAsync()

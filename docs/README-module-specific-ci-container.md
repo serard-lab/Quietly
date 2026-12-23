@@ -2,7 +2,7 @@
 
 This is the technical reference for native-tool image declarations and their build/identity contract.
 For the complete product/test onboarding path, YAML suite registration and integration suites, use
-[Add a QuietCli companion](README-add-companion.md).
+[Add a Quietly companion](README-add-companion.md).
 
 Core's own Linux CI images (see [Linux CI images](ci/linux-images.md)) stay independent of every
 Core-consumer module: Core's base image declaration never reads consumer locks or scripts. A module that needs
@@ -86,7 +86,7 @@ actual Containerfile text.
   3. `'CORE_FINGERPRINT '` + the parent's verified fingerprint. The label retains its existing name,
      but the parent can be the preceding overlay. A changed intermediate layer invalidates every
      descendant, as does a change to Core's base.
-  The registry path carries the module suffix: `frenchexdev2/quietcli2-ci-{platform}-{architecture}-{module}`.
+  The registry path carries the module suffix: `serard-lab/quietly-ci-{platform}-{architecture}-{module}`.
 - `Invoke-QuietCiImageBuild` is the shared Docker/Podman build/pull/push/verify/receipt orchestration, reused by
   both Core's own `New-CiImage.ps1` and every module's build — not duplicated per module.
 
@@ -104,7 +104,7 @@ The single, generic entrypoint for every module, parameterized by `-Module`:
    `New-CiImage.ps1`. A supplied parent image is checked for ID, native architecture, input fingerprint
    and source label before use. Metadata reads are bounded.
 4. Tags the prepared parent locally as
-   `localhost/quietcli2-ci-core-<platform>-<arch>:<parent-fingerprint>`. The prefix is retained for
+   `localhost/quietly-ci-core-<platform>-<arch>:<parent-fingerprint>`. The prefix is retained for
    compatibility; the identity belongs to the actual preceding layer. A bare image ID cannot be a
    Containerfile `FROM` target.
 5. Injects the local parent tag into the plan as the
@@ -136,5 +136,5 @@ One native producer matrix prepares the base and required overlays in the same j
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

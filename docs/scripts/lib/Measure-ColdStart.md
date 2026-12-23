@@ -19,7 +19,7 @@ The hosted-path field follows scripts/lib/RunColdStart.psm1 and the module Proto
 
 ## Purpose
 
-Runs the actual A/B performance comparison between two QuietCli Core module builds (typically a baseline vs. a ReadyToRun-compiled candidate), answering "is the candidate's cold start (module import, first native call, second native call) measurably faster or slower, and at what on-disk/package-size cost?" Each sample is a brand-new `pwsh -NoProfile` child process (so OS/CLR-level cold-start effects are real, not simulated), baseline/candidate order is randomized per pair with a fixed seed so machine drift affects both variants equally, and the verdict comes from `RunStatistics.psm1`'s seeded bootstrap. This is the human-facing report generator referenced throughout `docs/README-ab_testing.md` and is the direct consumer of `RunProfiler.psm1`, `RunStatistics.psm1`, and the `RunColdStart`/`RunFormat`/`RunEncoding`/`RunLog` modules. It is run manually or from a profile (see `scripts/RunProfiles/coldstart-100.profile.ps1`, `coldstart-1000.profile.ps1`) via `scripts/Invoke-RunProfile.ps1`.
+Runs the actual A/B performance comparison between two Quietly Core module builds (typically a baseline vs. a ReadyToRun-compiled candidate), answering "is the candidate's cold start (module import, first native call, second native call) measurably faster or slower, and at what on-disk/package-size cost?" Each sample is a brand-new `pwsh -NoProfile` child process (so OS/CLR-level cold-start effects are real, not simulated), baseline/candidate order is randomized per pair with a fixed seed so machine drift affects both variants equally, and the verdict comes from `RunStatistics.psm1`'s seeded bootstrap. This is the human-facing report generator referenced throughout `docs/README-ab_testing.md` and is the direct consumer of `RunProfiler.psm1`, `RunStatistics.psm1`, and the `RunColdStart`/`RunFormat`/`RunEncoding`/`RunLog` modules. It is run manually or from a profile (see `scripts/RunProfiles/coldstart-100.profile.ps1`, `coldstart-1000.profile.ps1`) via `scripts/Invoke-RunProfile.ps1`.
 
 ## Usage
 
@@ -35,7 +35,7 @@ Parameters (all optional except `-CandidateModule`):
 - `-MaxFailedPairs [int]` (default `5`) — campaign aborts past this many discarded pairs.
 - `-BootstrapResamples [int]` (default `2000`, range 100-1,000,000), `-Confidence [double]` (default `0.95`, range 0.5-0.9999).
 - `-ProfileImport [switch]` — also profiles one import per variant with PSProfiler.
-- `-ProfilerModulePath [string]`, `-ProfileDirectory [string]` (default `%TEMP%/QuietCli2-coldstart-profiles`).
+- `-ProfilerModulePath [string]`, `-ProfileDirectory [string]` (default `%TEMP%/Quietly-coldstart-profiles`).
 - `-MeasurePackageSize [switch]` — also runs `Compress-PSResource` per variant (off by default: slower, requires a real publishable manifest).
 - `-OutputPath [string]` — optional JSON dump of parameters/environment/counters/raw pairs.
 - `-LogLevel` (`ValidateSet('Trace','Debug','Info','Warn','Error','Off')`, default `'Info'`), `-LogPath [string]`.
@@ -120,5 +120,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -35,7 +35,7 @@ BeforeAll {
     }
 
     function New-TagRemovalWorld {
-        param([string]$Repository = 'FrenchExDev2/Quietly')
+        param([string]$Repository = 'serard-lab/Quietly')
         $workspace = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
         $script:world = [pscustomobject]@{
             Repository = $Repository; Workspace = $workspace; Toplevel = $workspace
@@ -149,7 +149,7 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
         It 'defaults to the source checkout, the public repository and origin' {
             $world.Toplevel = $layout.SourceRoot
             $plan = Invoke-QuietScriptRemoveQuietTags -PlanOnly
-            $plan.Repository | Should -BeExactly 'FrenchExDev2/Quietly'
+            $plan.Repository | Should -BeExactly 'serard-lab/Quietly'
             $requests[0].WorkingDirectory | Should -BeExactly $layout.SourceRoot
             $calls[1] | Should -BeExactly 'git remote get-url origin'
         }
@@ -234,23 +234,23 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
         }
 
         It 'accepts the remote URL <Url>' -ForEach @(
-            @{ Url = 'https://github.com/FrenchExDev2/Quietly.git' }
-            @{ Url = 'https://github.com/FrenchExDev2/Quietly' }
-            @{ Url = 'https://github.com/FrenchExDev2/Quietly/' }
-            @{ Url = 'git@github.com:FrenchExDev2/Quietly.git' }
-            @{ Url = 'ssh://git@github.com/FrenchExDev2/Quietly.git/' }
+            @{ Url = 'https://github.com/serard-lab/Quietly.git' }
+            @{ Url = 'https://github.com/serard-lab/Quietly' }
+            @{ Url = 'https://github.com/serard-lab/Quietly/' }
+            @{ Url = 'git@github.com:serard-lab/Quietly.git' }
+            @{ Url = 'ssh://git@github.com/serard-lab/Quietly.git/' }
         ) {
             $world.RemoteUrl = $Url
             (Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -PlanOnly).PlanOnly | Should -BeTrue
         }
 
         It 'refuses the remote URL <Url>' -ForEach @(
-            @{ Url = 'https://github.com/FrenchExDev2/Other.git' }
-            @{ Url = 'https://github.com/frenchexdev2/quietly.git' }
-            @{ Url = 'https://gitlab.com/FrenchExDev2/Quietly.git' }
-            @{ Url = 'http://github.com/FrenchExDev2/Quietly.git' }
-            @{ Url = 'https://github.com/FrenchExDev2/Quietly.git/extra' }
-            @{ Url = 'xhttps://github.com/FrenchExDev2/Quietly.git' }
+            @{ Url = 'https://github.com/serard-lab/Other.git' }
+            @{ Url = 'https://github.com/serard-lab/quietly.git' }
+            @{ Url = 'https://gitlab.com/serard-lab/Quietly.git' }
+            @{ Url = 'http://github.com/serard-lab/Quietly.git' }
+            @{ Url = 'https://github.com/serard-lab/Quietly.git/extra' }
+            @{ Url = 'xhttps://github.com/serard-lab/Quietly.git' }
         ) {
             $world.RemoteUrl = $Url
             { Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -PlanOnly } | Should -Throw 'TagRemovalRemoteMismatch'
@@ -271,10 +271,10 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
             $world.Local['refs/tags/v1'] = $shaA
             $world.Local['refs/tags/Core/v2'] = $shaC
             $world.Remote['refs/tags/v1'] = $shaB
-            $before = @([IO.Directory]::GetFiles([IO.Path]::GetTempPath(), 'quietcli-tag-removal-*.json'))
+            $before = @([IO.Directory]::GetFiles([IO.Path]::GetTempPath(), 'quietly-tag-removal-*.json'))
             $plan = Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -PlanOnly
-            @([IO.Directory]::GetFiles([IO.Path]::GetTempPath(), 'quietcli-tag-removal-*.json')).Count | Should -Be $before.Count
-            $plan.Repository | Should -BeExactly 'FrenchExDev2/Quietly'
+            @([IO.Directory]::GetFiles([IO.Path]::GetTempPath(), 'quietly-tag-removal-*.json')).Count | Should -Be $before.Count
+            $plan.Repository | Should -BeExactly 'serard-lab/Quietly'
             $plan.PlanOnly | Should -Be $true
             @($plan.Local.Ref) | Should -BeExactly @('refs/tags/v1', 'refs/tags/Core/v2')
             @($plan.Local.ObjectId) | Should -BeExactly @($shaA, $shaC)
@@ -284,7 +284,7 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
                 'git rev-parse --show-toplevel'
                 'git remote get-url origin'
                 $listLocal
-                'gh api --hostname github.com --paginate repos/FrenchExDev2/Quietly/git/matching-refs/tags/ --jq .[] | [.ref, .object.sha] | @tsv'
+                'gh api --hostname github.com --paginate repos/serard-lab/Quietly/git/matching-refs/tags/ --jq .[] | [.ref, .object.sha] | @tsv'
             )
         }
 
@@ -367,15 +367,15 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
         It 'deletes GitHub tags, then local tags, and verifies nothing remains' {
             $result = Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -ReportPath $world.ReportPath -Confirm:$false
             $calls[4..7] | Should -BeExactly @(
-                'gh api --hostname github.com --method DELETE repos/FrenchExDev2/Quietly/git/refs/tags/Quietly%2Fv1.0.0'
-                'gh api --hostname github.com --method DELETE repos/FrenchExDev2/Quietly/git/refs/tags/v2%2Bbuild'
+                'gh api --hostname github.com --method DELETE repos/serard-lab/Quietly/git/refs/tags/Quietly%2Fv1.0.0'
+                'gh api --hostname github.com --method DELETE repos/serard-lab/Quietly/git/refs/tags/v2%2Bbuild'
                 "git update-ref -d refs/tags/Quietly/v1.0.0 $shaA"
                 "git update-ref -d refs/tags/local-only $shaC"
             )
             $calls.Count | Should -Be 10
             $calls[8] | Should -BeExactly $listLocal
             $calls[9] | Should -BeLike 'gh api --hostname github.com --paginate *'
-            $result.Repository | Should -BeExactly 'FrenchExDev2/Quietly'
+            $result.Repository | Should -BeExactly 'serard-lab/Quietly'
             $result.State | Should -BeExactly 'Success'
             $result.DeletedLocal | Should -Be 2
             $result.DeletedGitHub | Should -Be 2
@@ -396,7 +396,7 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
             $receipt.Text | Should -Match '\A\{\n  "'
             ($receipt.Text -split "`n").Count | Should -BeGreaterThan 20
             $receipt.Text | Should -Match '"StartedUtc": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}\+00:00"'
-            $receipt.Json.Repository | Should -BeExactly 'FrenchExDev2/Quietly'
+            $receipt.Json.Repository | Should -BeExactly 'serard-lab/Quietly'
             $receipt.Json.Workspace | Should -BeExactly $world.Workspace
             $receipt.Json.State | Should -BeExactly 'Success'
             $receipt.Json.Error | Should -BeNullOrEmpty
@@ -483,7 +483,7 @@ Describe 'Invoke-QuietScriptRemoveQuietTags' {
             $result = Invoke-QuietScriptRemoveQuietTags -WorkspaceRoot $world.Workspace -Confirm:$false
             try {
                 [IO.Path]::GetDirectoryName($result.ReportPath) | Should -BeExactly ([IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath())))
-                [IO.Path]::GetFileName($result.ReportPath) | Should -Match '\Aquietcli-tag-removal-[a-f0-9]{32}\.json\z'
+                [IO.Path]::GetFileName($result.ReportPath) | Should -Match '\Aquietly-tag-removal-[a-f0-9]{32}\.json\z'
                 (Read-TagRemovalReceipt $result.ReportPath).Json.State | Should -BeExactly 'Success'
             }
             finally { [IO.File]::Delete($result.ReportPath) }

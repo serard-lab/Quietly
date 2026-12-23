@@ -12,7 +12,7 @@ Pull-only developer helper for an existing Core CI image at the checkout's exact
 $image = ./scripts/Get-CiImageForDevelopment.ps1 -RuntimeIdentifier linux-x64
 ```
 
-RuntimeIdentifier is one of the four Linux targets. WorkspaceRoot defaults to the checkout. Optional RegistryToken defaults to QUIETCLI_REGISTRY_TOKEN for lookup; empty permits anonymous lookup. Missing matching cache throws rather than preparing a replacement.
+RuntimeIdentifier is one of the four Linux targets. WorkspaceRoot defaults to the checkout. Optional RegistryToken defaults to QUIETLY_REGISTRY_TOKEN for lookup; empty permits anonymous lookup. Missing matching cache throws rather than preparing a replacement.
 
 ## Dependencies and side effects
 
@@ -47,5 +47,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

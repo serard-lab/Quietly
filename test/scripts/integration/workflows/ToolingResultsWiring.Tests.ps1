@@ -79,8 +79,8 @@ Describe 'Core independence in the product qualification' {
         $use.Count|Should -Be 1
         [string]$use[0]['if']|Should -BeExactly 'inputs.reuse_results'
         [string]$use[0]['with']['kind']|Should -BeExactly 'core-independence'
-        # The gate downloads serard-lab-quietcli-result-reuse-<suite>-*: a reused result then withholds qualified_sha.
-        [string]$use[0]['with']['receipt-artifact']|Should -BeLike 'serard-lab-quietcli-result-reuse-${{ inputs.suite || ''All'' }}-core-independence-*'
+        # The gate downloads serard-lab-quietly-result-reuse-<suite>-*: a reused result then withholds qualified_sha.
+        [string]$use[0]['with']['receipt-artifact']|Should -BeLike 'serard-lab-quietly-result-reuse-${{ inputs.suite || ''All'' }}-core-independence-*'
         [array]::IndexOf($steps,$use[0])|Should -BeLessThan ([array]::IndexOf($steps,@(& $usesOf './.github/actions/cache-nuget')[0]))
         [string]@(& $usesOf './.github/actions/cache-nuget')[0]['if']|Should -BeExactly "steps.reuse.outputs.reused != 'true'"
         $save=@(& $usesOf './.github/actions/result-cache-save')
@@ -92,6 +92,6 @@ Describe 'Core independence in the product qualification' {
     It 'names its evidence after the suite, so two suites of one run never collide' {
         $upload=@($steps|Where-Object {[string]$_['uses'] -like 'actions/upload-artifact@*'})
         $upload.Count|Should -Be 1
-        [string]$upload[0]['with']['name']|Should -BeExactly 'serard-lab-quietcli-core-independence-${{ inputs.suite || ''All'' }}'
+        [string]$upload[0]['with']['name']|Should -BeExactly 'serard-lab-quietly-core-independence-${{ inputs.suite || ''All'' }}'
     }
 }

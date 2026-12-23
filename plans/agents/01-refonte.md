@@ -1,4 +1,4 @@
-# Refonte des instructions LLM de QuietCli
+# Refonte des instructions LLM de Quietly
 
 ## 1. Objectif
 

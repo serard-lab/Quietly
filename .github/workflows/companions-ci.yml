@@ -1,4 +1,4 @@
-name: QuietCli2 Companions
+name: Quietly Companions
 on:
   pull_request:
     # A draft runs no job at all, so its CI options can be checked first; ready_for_review plans the pull request and
@@ -21,7 +21,7 @@ permissions: {contents: read, actions: read, pull-requests: read}
 concurrency:
   # A title-only edit changes no input of the plan. Its run gets a group of its own, so that it cancels nothing, and
   # every job below is skipped: the run in progress for the same revision keeps going and keeps its required check.
-  group: quietcli-companions-${{ github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && github.ref || github.run_id }}
+  group: quietly-companions-${{ github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   source-checks:
@@ -39,9 +39,9 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/script-analysis/*.json
-          key: serard-lab-quietcli-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            serard-lab-quietcli-script-analysis-${{ runner.os }}-
+            serard-lab-quietly-script-analysis-${{ runner.os }}-
       # The whole shared registry, as scripts-docs-check.yml runs it: a stale document, receipt or contract stops the
       # run here, in seconds, instead of after the campaigns.
       - name: Check sources, documents and automation contracts through the shared registry
@@ -102,7 +102,7 @@ jobs:
         run: ./scripts/Select-GitHubCiMatrix.ps1 -TargetsOnly -OutputPath $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: {name: serard-lab-quietcli-ci-plan, path: artifacts/ci-plan, retention-days: 14}
+        with: {name: serard-lab-quietly-ci-plan, path: artifacts/ci-plan, retention-days: 14}
   build:
     name: Build shared distributions
     needs: [plan, source-checks]
@@ -123,7 +123,7 @@ jobs:
       matrix_json: ${{ needs.plan.outputs.linux_matrix }}
       artifact_scope: workspace
       renew_cache: ${{ needs.plan.outputs.renew_image_caches == 'true' }}
-      publish_cache: ${{ github.repository == 'FrenchExDev2/Quietly' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      publish_cache: ${{ github.repository == 'serard-lab/Quietly' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
   image-caches:
     # An image change saves a BuildKit cache and an image archive under new keys, about 1.5 GB per native Linux
     # target, and the older ones of the pull request stay. Left in place they push the 10 GiB of the repository over,
@@ -148,7 +148,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
-        run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -SupersededFamily serard-lab-quietcli-buildkit-v2,serard-lab-quietcli-ci-archive-v1 -Apply -Confirm:$false
+        run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1 -Apply -Confirm:$false
   products:
     name: Qualify ${{ matrix.suite }}
     needs: [plan, source-checks, images, build]
@@ -225,7 +225,7 @@ jobs:
     needs: [plan, source-checks, images, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_readytorun == 'true' && needs.build.outputs.artifact != '' }}
     permissions: {contents: read, packages: read}
-    uses: ./.github/workflows/quietcli2-readytorun.yml
+    uses: ./.github/workflows/quietly-readytorun.yml
     with:
       require_complete: true
       images_prepared: true
@@ -269,7 +269,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: serard-lab-quietcli-engine-coverage-host-${{ runner.os }}
+          name: serard-lab-quietly-engine-coverage-host-${{ runner.os }}
           # The reports only: the instrumented copy of the runner and the recall fixtures stay on the runner.
           path: |
             artifacts/engine-coverage
@@ -295,7 +295,7 @@ jobs:
       - uses: ./.github/actions/setup-powershell
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: serard-lab-quietcli-engine-coverage-host-*
+          pattern: serard-lab-quietly-engine-coverage-host-*
           path: artifacts/engine-coverage-hosts
       - name: Merge the coverage of both hosts into one report of the engine
         shell: pwsh
@@ -303,7 +303,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: serard-lab-quietcli-engine-coverage-report-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-engine-coverage-report-attempt${{ github.run_attempt }}
           path: artifacts/engine-coverage-report
           if-no-files-found: warn
           retention-days: 14
@@ -341,7 +341,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: serard-lab-quietcli-engine-mutation-${{ runner.os }}-batch${{ matrix.batch }}
+          name: serard-lab-quietly-engine-mutation-${{ runner.os }}-batch${{ matrix.batch }}
           path: |
             artifacts/engine-mutation/engine-qualification.json
             artifacts/engine-mutation/report.md
@@ -365,7 +365,7 @@ jobs:
       - uses: ./.github/actions/setup-powershell
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: serard-lab-quietcli-engine-mutation-Windows-batch*
+          pattern: serard-lab-quietly-engine-mutation-Windows-batch*
           path: artifacts/engine-mutation-batches
       - name: Merge the batch reports into one report of the engine
         shell: pwsh
@@ -373,7 +373,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: serard-lab-quietcli-engine-mutation-report-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-engine-mutation-report-attempt${{ github.run_attempt }}
           path: artifacts/engine-mutation-report
           if-no-files-found: warn
           retention-days: 14
@@ -381,7 +381,7 @@ jobs:
     # A draft runs nothing and qualifies nothing, so it never reports the required check: a green required check
     # left on the revision would otherwise allow a merge before the ready-for-review run finishes. A draft and a
     # title-only edit skip this job under names of their own: a skipped required check would count as a passed one.
-    name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'QuietCli unchanged CI' || (github.event.pull_request.draft || needs.plan.outputs.draft == 'true') && 'QuietCli draft CI' || 'QuietCli required CI' }}
+    name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'Quietly unchanged CI' || (github.event.pull_request.draft || needs.plan.outputs.draft == 'true') && 'Quietly draft CI' || 'Quietly required CI' }}
     needs: [plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun]
     if: ${{ always() && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
@@ -399,7 +399,7 @@ jobs:
         run: ./scripts/Assert-CiPlanResults.ps1 -NeedsJson $env:RESULTS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: serard-lab-quietcli-ci-plan-results-attempt-${{ github.run_attempt }}
+          name: serard-lab-quietly-ci-plan-results-attempt-${{ github.run_attempt }}
           path: artifacts/ci-plan-results/receipt.json
           if-no-files-found: error
           retention-days: 14

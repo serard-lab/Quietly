@@ -11,7 +11,7 @@ internal static class StorageBoundaryCases
     /// <param name="run">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "quietcli-storage-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(Path.GetTempPath(), "quietly-storage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
@@ -22,8 +22,8 @@ internal static class StorageBoundaryCases
                 try
                 {
                     Sqlite.loaded = IntPtr.Zero;
-                    IntPtr first = Sqlite.Resolve("quietcli_sqlite", typeof(Sqlite).Assembly, null);
-                    Require(first != IntPtr.Zero && Sqlite.Resolve("quietcli_sqlite", typeof(Sqlite).Assembly, null) == first, "The alias was not loaded once and kept");
+                    IntPtr first = Sqlite.Resolve("quietly_sqlite", typeof(Sqlite).Assembly, null);
+                    Require(first != IntPtr.Zero && Sqlite.Resolve("quietly_sqlite", typeof(Sqlite).Assembly, null) == first, "The alias was not loaded once and kept");
                 }
                 finally { Sqlite.loaded = kept; }
                 Require(Sqlite.SystemCandidates(false, false, Architecture.X64).SequenceEqual(["/usr/lib/x86_64-linux-gnu/libsqlite3.so.0", "/lib/x86_64-linux-gnu/libsqlite3.so.0", "/usr/lib/libsqlite3.so.0", "/lib/libsqlite3.so.0", "/usr/lib64/libsqlite3.so.0"]),
@@ -106,8 +106,8 @@ internal static class StorageBoundaryCases
                 using (var database = new Database(foreign, true)) database.Execute("PRAGMA user_version=0", []);
                 await using (var store = new MeasurementStore(foreign))
                 {
-                    await Fails("Not a QuietCli2 database.", () => store.QueryAsync(Selection(null)));
-                    await Fails("Not a QuietCli2 database.", () => store.GainAsync(new GainSelection(0, long.MaxValue)));
+                    await Fails("Not a Quietly database.", () => store.QueryAsync(Selection(null)));
+                    await Fails("Not a Quietly database.", () => store.GainAsync(new GainSelection(0, long.MaxValue)));
                 }
 
                 string file = Path.Combine(directory, "gate.sqlite");

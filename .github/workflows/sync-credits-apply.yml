@@ -1,4 +1,4 @@
-name: QuietCli2 Credits sync apply
+name: Quietly Credits sync apply
 
 # Manual only: regenerates CREDITS.md from every module's LICENSE_CREDITS.md and writes the
 # missing/stale credits footers in docs and root READMEs, then commits and

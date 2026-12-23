@@ -11,7 +11,7 @@ Source file: [`New-QuietCompanion.ps1`](../../scripts/New-QuietCompanion.ps1)
 ./scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md
 ~~~
 
-Provide a UTF-8 Markdown file with a level-two heading and links to the native tool's licenses. The executable defaults to the lowercase name. Set `-Executable` to override it, or set `-WorkspaceRoot` to select a different QuietCli checkout.
+Provide a UTF-8 Markdown file with a level-two heading and links to the native tool's licenses. The executable defaults to the lowercase name. Set `-Executable` to override it, or set `-WorkspaceRoot` to select a different Quietly checkout.
 
 The script creates `companion/packer` from updated `origin/develop` via [Start-QuietWorkBranch](Start-QuietWorkBranch.md). Use `-GitBranch packer-parser` or `-GitBranch companion/packer-parser` to choose a different branch. For an active `companion/*` branch, use `-NoGitBranch` to skip branch creation. The two options belong to separate parameter sets.
 
@@ -24,7 +24,7 @@ Use `-WithCSharp` to declare a parser project for both supported .NET targets. T
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Creates and registers a new QuietCli companion on a work branch.
+Purpose: Creates and registers a new Quietly companion on a work branch.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -34,5 +34,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -28,19 +28,19 @@ function Test-QuietAgentReferenceProperties {
     foreach($index in 1..48){
         $newline=if($index%2){"`n"}else{"`r`n"}
         $prefix="# Project é漢 $($random.Next())$newline";$suffix="$newline## Existing footer $index$newline"
-        $original=$prefix+'<!-- quietcli:instructions:begin -->'+$newline+'old'+$newline+'<!-- quietcli:instructions:end -->'+$suffix
+        $original=$prefix+'<!-- quietly:instructions:begin -->'+$newline+'old'+$newline+'<!-- quietly:instructions:end -->'+$suffix
         $reference='./instructions é漢/#percent%/AGENTS.md'
         $updated=& $Builder -Text $original -Reference $reference
         if(!$updated.StartsWith($prefix) -or !$updated.EndsWith($suffix) -or !$updated.Contains('./instructions é漢/%23percent%25/AGENTS.md')){throw 'AgentReferencePreservation: seed 73607'}
         if((& $Builder -Text $updated -Reference $reference) -cne $updated){throw 'AgentReferenceNotIdempotent'}
-        if([regex]::Matches($updated,'<!-- quietcli:instructions:begin -->').Count -ne 1){throw 'AgentReferenceDuplicated'}
+        if([regex]::Matches($updated,'<!-- quietly:instructions:begin -->').Count -ne 1){throw 'AgentReferenceDuplicated'}
         $fresh=& $Builder -Text '' -Reference $reference
         if($fresh.Contains("`r")){throw 'AgentReferenceNewFileNotLf'}
         foreach($bad in @(
-            '<!-- quietcli:instructions:begin -->', '<!-- quietcli:instructions:end -->',
-            '<!-- quietcli:instructions:end --><!-- quietcli:instructions:begin -->',
-            '<!-- quietcli:instructions:begin --><!-- quietcli:instructions:begin --><!-- quietcli:instructions:end -->',
-            '<!-- quietcli:instructions:begin --><!-- quietcli:instructions:end --><!-- quietcli:instructions:end -->'
+            '<!-- quietly:instructions:begin -->', '<!-- quietly:instructions:end -->',
+            '<!-- quietly:instructions:end --><!-- quietly:instructions:begin -->',
+            '<!-- quietly:instructions:begin --><!-- quietly:instructions:begin --><!-- quietly:instructions:end -->',
+            '<!-- quietly:instructions:begin --><!-- quietly:instructions:end --><!-- quietly:instructions:end -->'
         )){
             $rejected=$false;try{$null=& $Builder -Text ($prefix+$bad+$suffix) -Reference $reference}catch{$rejected=$true}
             if(!$rejected){throw 'AgentMalformedMarkersAccepted'}
@@ -67,7 +67,7 @@ function Test-QuietAgentDocumentSet {
     if($AgentsText.Contains("`r") -or $SkillText.Contains("`r")){throw 'AgentDocumentNotLf'}
     if(($AgentsText -split "`n").Count -gt 150){throw 'AgentDocumentNotConcise'}
     if([regex]::IsMatch($AgentsText,'\]\((?!https?://|#)')){throw 'AgentDocumentHasRelativeLink'}
-    foreach($pointer in @('Get-Help','https://github.com/FrenchExDev2/Quietly')){
+    foreach($pointer in @('Get-Help','https://github.com/serard-lab/Quietly')){
         if(!$AgentsText.Contains($pointer)){throw ('AgentDocumentMissingPointer: '+$pointer)}
     }
     foreach($command in $ExportedCommands){
@@ -81,7 +81,7 @@ function Invoke-QuietAgentInstructionTests {
     .SYNOPSIS
     Qualifies production instruction copying, installed resources, malformed inputs and targeted mutations.
     .PARAMETER WorkspaceRoot
-    QuietCli source root.
+    Quietly source root.
     .PARAMETER RunDirectory
     Owned report directory.
     .PARAMETER OnProgress
@@ -127,7 +127,7 @@ function Invoke-QuietAgentInstructionTests {
         $project=[IO.Path]::Combine($root,'preflight');[void][IO.Directory]::CreateDirectory($project)
         $preview=Add-QuietAgentInstruction -Path $project -Agents -WhatIf
         if((Test-Path ([IO.Path]::Combine($project,'.skills'))) -or (Test-Path ([IO.Path]::Combine($project,'AGENTS.md'))) -or $preview.Files[0].Status -ne 'Simulated'){throw 'AgentWhatIfWroteFiles'}
-        foreach($bad in @('<!-- quietcli:instructions:begin -->','<!-- quietcli:instructions:end -->')){
+        foreach($bad in @('<!-- quietly:instructions:begin -->','<!-- quietly:instructions:end -->')){
             [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($project,'AGENTS.md'),$bad,$utf8).GetAwaiter().GetResult()
             $rejected=$false;try{$null=Add-QuietAgentInstruction -Path $project -Agents}catch{$rejected=$true}
             if(!$rejected -or (Test-Path ([IO.Path]::Combine($project,'.skills')))){throw 'AgentMalformedPreflightWroteFiles'};$campaign.MalformedFilesystemCases++

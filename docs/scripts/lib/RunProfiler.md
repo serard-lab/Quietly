@@ -11,7 +11,7 @@ Source file: [`lib/RunProfiler.psm1`](../../../scripts/lib/RunProfiler.psm1)
 ## Usage
 
 Exported functions:
-- `Resolve-RunProfilerModule([string] $Path)` — optional explicit manifest path. Resolution order: `$Path` → `$env:QUIETCLI_PROFILER_MODULE` → newest `Profiler.psd1` under `%TEMP%/QuietCli2/.../profilers/pinned/Profiler/`. Throws `RunProfilerVersionMismatch` if the found manifest's `ModuleVersion` isn't exactly `4.3.0`, or `RunProfilerNotFound` if nothing resolves.
+- `Resolve-RunProfilerModule([string] $Path)` — optional explicit manifest path. Resolution order: `$Path` → `$env:QUIETLY_PROFILER_MODULE` → newest `Profiler.psd1` under `%TEMP%/Quietly/.../profilers/pinned/Profiler/`. Throws `RunProfilerVersionMismatch` if the found manifest's `ModuleVersion` isn't exactly `4.3.0`, or `RunProfilerNotFound` if nothing resolves.
 - `Invoke-QuietProfiledTestCommand` prepares the pinned profiler in the workspace cache, profiles the selected test invocation, and returns its test output and report together. The report describes PowerShell activity in the worker process.
 - `Invoke-RunProfiled` — parameters: `-ScriptBlock` (Mandatory, `[scriptblock]`), `-OutputDirectory` (Mandatory, `[string]`), `-Label` (Mandatory, `[string]`, must match `^[A-Za-z0-9._-]{1,80}\z`), `-ProfilerModulePath` (optional, `[string]`), `-Logger` (optional, duck-typed `Info`/`Increment`). Runs the block under `Trace-Script -DisableWarning`, builds a report (`Label`, `ProfilerVersion`, `PowerShell`, `TotalMs`, `TopLinesBySelfDuration`, `TopFunctionsBySelfDuration`) and writes it to `<OutputDirectory>/<Label>.profile.json`. Returns the written path.
 
@@ -26,7 +26,7 @@ Invoke-RunProfiled -ScriptBlock { Import-Module ./Quietly/Quietly.psd1 -Force } 
 
 - Imports `RunEncoding.psm1` (sibling in `scripts/lib/`) for `Write-RunTextFile` (UTF-8 no-BOM, LF).
 - Depends on the external `Profiler` PowerShell module (version pinned to 4.3.0, installed out-of-band by `scripts/Initialize-Profilers.ps1`), specifically its `Trace-Script` cmdlet and `Profiler.Trace` type.
-- Reads the environment variable `QUIETCLI_PROFILER_MODULE` and probes `[IO.Path]::GetTempPath()/QuietCli2` as a filesystem convention shared with `Initialize-Profilers.ps1`/`RunToolCache.psm1`.
+- Reads the environment variable `QUIETLY_PROFILER_MODULE` and probes `[IO.Path]::GetTempPath()/Quietly` as a filesystem convention shared with `Initialize-Profilers.ps1`/`RunToolCache.psm1`.
 - `Import-PowerShellDataFile` is used to read the candidate manifest (safe, restricted-language parsing).
 - `Invoke-QuietProfiledTestCommand` runs `scripts/Initialize-Profilers.ps1` through the module variable `$script:ProfilerInitializer`, set once at import. Tests replace that variable with a fixture initializer and restore it.
 
@@ -41,7 +41,7 @@ Invoke-RunProfiled -ScriptBlock { Import-Module ./Quietly/Quietly.psd1 -Force } 
 
 - DESIGN: `Invoke-RunProfiled` silently overwrites an existing `<Label>.profile.json` with no `-Force` switch or existence check, unlike the sibling `RunProfileStore.psm1::Write-RunProfile` which explicitly guards against overwriting profiles. This is an inconsistency within the same `lib/` folder's conventions for "write a named artifact file."
 - CONVENTION: Line 96, `Trace-Script -ScriptBlock $ScriptBlock -DisableWarning 6>$null` silently discards PSProfiler's warning stream unconditionally, even when a `-Logger` is present that could have surfaced it as `Logger.Warn`. A caller debugging a `RunProfilerNoTrace` failure (thrown right after, line 98) loses PSProfiler's own diagnostic warning that might explain why no trace object came back.
-- CONVENTION: `Resolve-RunProfilerModule` (lines 32-35) builds the cache-probe path with `[IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2')` — this hardcodes the `QuietCli2` cache directory name inline rather than sourcing it from a single shared constant; the same literal string appears independently in `RunToolCache.psm1`'s comments/callers and `Initialize-Profilers.ps1`. A rename of that cache folder requires a grep across files instead of one constant.
+- CONVENTION: `Resolve-RunProfilerModule` (lines 32-35) builds the cache-probe path with `[IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly')` — this hardcodes the `Quietly` cache directory name inline rather than sourcing it from a single shared constant; the same literal string appears independently in `RunToolCache.psm1`'s comments/callers and `Initialize-Profilers.ps1`. A rename of that cache folder requires a grep across files instead of one constant.
 - No bug found in the row-projection or JSON-writing logic itself; `Convert-RunTraceRows` correctly guards `$Rows` with `@()` to tolerate `$null`/scalar input, and `[Math]::Round` usage is consistent.
 - Testability: `test/scripts/unit/lib/RunProfiler.Tests.ps1` covers the tracing process and its restored environment, the trace required before success, the JSON report and its shortened lines, and the resolution of the pinned manifest. PSMutant mutates the module against those tests (`test/scripts/psmutant.config.json`).
 
@@ -64,5 +64,5 @@ Read-only property projections use script blocks so metadata remains available d
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

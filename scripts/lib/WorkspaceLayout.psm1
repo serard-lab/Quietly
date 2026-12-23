@@ -133,7 +133,7 @@ function Move-QuietWorkspaceProjects {
         $manifest=[IO.Path]::Combine($move.Destination,($move.Project.Name+'.psd1'))
         $text=[IO.File]::ReadAllTextAsync($manifest,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
         if($text -notmatch 'SolutionGroup\s*='){
-            $text=[regex]::Replace($text,'QuietCli\s*=\s*@\{',('QuietCli=@{SolutionGroup='''+$move.Project.SolutionGroup+''';'),1)
+            $text=[regex]::Replace($text,'Quietly\s*=\s*@\{',('Quietly=@{SolutionGroup='''+$move.Project.SolutionGroup+''';'),1)
             [void][IO.File]::WriteAllTextAsync($manifest,$text,$encoding).GetAwaiter().GetResult()
         }
         [pscustomobject]@{Source=$move.Project.Path;Destination=$move.Target}

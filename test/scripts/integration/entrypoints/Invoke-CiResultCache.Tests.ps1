@@ -68,7 +68,7 @@ Describe 'Invoke-CiResultCache.ps1' {
     It 'keys a job context by its inputs and runner image, and one run attempt within it' {
         $key=& $invoke @('-Action','Key','-Kind','product','-ContextJson','{"suite":"Git"}','-RunId','71','-RunAttempt','2')
         $key.ExitCode|Should -Be 0 -Because $key.Text
-        $key.Outputs['prefix']|Should -BeExactly ('serard-lab-quietcli-results-v1-product-'+$key.Outputs['digest']+'-')
+        $key.Outputs['prefix']|Should -BeExactly ('serard-lab-quietly-results-v1-product-'+$key.Outputs['digest']+'-')
         $key.Outputs['key']|Should -BeExactly ($key.Outputs['prefix']+'71-2')
         $key.Outputs['digest']|Should -Match '\A[0-9a-f]{32}\z'
         $image=$runner.Clone();$image.ImageVersion='20261208.1'

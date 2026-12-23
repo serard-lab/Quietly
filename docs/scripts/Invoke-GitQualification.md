@@ -12,7 +12,7 @@ This is a deliberate "qualification gate" that refuses to report success for the
 
 Parameters (all optional):
 - `ConfigurationPath` (`string`, optional) — path to a prepared Podman/Dockur qualification configuration with capability evidence. If omitted or the path does not exist, `ConfigurationAvailable` is `false`.
-- `WorkspaceRoot` (`string`, optional, default: parent of `$PSScriptRoot`) — QuietCli2 workspace root.
+- `WorkspaceRoot` (`string`, optional, default: parent of `$PSScriptRoot`) — Quietly workspace root.
 
 Example:
 ```powershell
@@ -82,5 +82,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -15,11 +15,11 @@ Describe 'Sync-CiBuildArtifact handoff' {
         $archive=[IO.Path]::Combine($fixture,'archive')
         $module='src/Core/src/Quietly'
         $file="$module/lib/engine/runtimes/unix/fixture.dll"
-        $baseline='artifacts/ci-build-baseline/linux-x64/QuietCli.Engine'
+        $baseline='artifacts/ci-build-baseline/linux-x64/Quietly.Engine'
         foreach($workspace in $producer,$consumer){
             $null=New-QuietTestFile ([IO.Path]::Combine($workspace,$module,'Quietly.psd1')) @'
 @{
-    PrivateData=@{QuietCli=@{BuildProjects=@(@{Project='engine/Fixture.csproj';Outputs=@{'net11.0'='lib/engine'}})}}
+    PrivateData=@{Quietly=@{BuildProjects=@(@{Project='engine/Fixture.csproj';Outputs=@{'net11.0'='lib/engine'}})}}
 }
 '@
             $null=New-QuietTestFile ([IO.Path]::Combine($workspace,$module,'engine/Fixture.csproj')) '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>'

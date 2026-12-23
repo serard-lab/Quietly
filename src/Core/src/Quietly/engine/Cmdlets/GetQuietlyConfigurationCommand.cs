@@ -4,8 +4,8 @@ using System.Management.Automation;
 namespace Quietly.Cmdlets;
 
 /// <summary>Returns detached effective values and their origins without starting an engine.</summary>
-[Cmdlet(VerbsCommon.Get, "QuietCliConfiguration")]
-public sealed class GetQuietCliConfigurationCommand : QuietCmdlet
+[Cmdlet(VerbsCommon.Get, "QuietlyConfiguration")]
+public sealed class GetQuietlyConfigurationCommand : QuietCmdlet
 {
     /// <inheritdoc />
     protected override void EndProcessing()

@@ -9,12 +9,12 @@ BeforeAll {
         param([string]$Body,[string]$Name='Invoke-QuietBoxTests')
         New-QuietTestFile ([IO.Path]::Combine($TestDrive,'runner-'+[guid]::NewGuid().ToString('N'),'Box.Tests.psm1')) "function $Name {`n`$cases=@{}`n$Body`n}"
     }
-    $script:metadata="`$caseMetadata=@{alpha=@{TestKind='Unit';Dependencies=@()};extra=@{TestKind='Integration';Dependencies=@('FileSystem','GitProcess');EnabledWhen='QUIETCLI_BOX_EXTRA=1'}}"
+    $script:metadata="`$caseMetadata=@{alpha=@{TestKind='Unit';Dependencies=@()};extra=@{TestKind='Integration';Dependencies=@('FileSystem','GitProcess');EnabledWhen='QUIETLY_BOX_EXTRA=1'}}"
 }
 
 Describe 'Assert-QuietTestCaseMetadata' {
     It 'accepts complete unit and integration classifications' {
-        $metadata=@{a=(& $script:unit);b=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState');NativeTransport='OwnedFixture';EnabledWhen='QUIETCLI_X=1'}}
+        $metadata=@{a=(& $script:unit);b=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState');NativeTransport='OwnedFixture';EnabledWhen='QUIETLY_X=1'}}
         {Assert-QuietTestCaseMetadata -CaseNames @('a','b') -Metadata $metadata}|Should -Not -Throw
     }
 
@@ -33,8 +33,8 @@ Describe 'Assert-QuietTestCaseMetadata' {
         @{Label='an integration test without effects';Names=@('a');Metadata={@{a=@{TestKind='Integration';Dependencies=@()}}};Error='TestCaseMetadataIntegrationNeedsDependencies: a'}
         @{Label='an unknown field';Names=@('a');Metadata={@{a=@{TestKind='Unit';Dependencies=@();Owner='me'}}};Error='TestCaseMetadataFieldInvalid: a / Owner'}
         @{Label='an unknown transport';Names=@('a');Metadata={@{a=@{TestKind='Unit';Dependencies=@();NativeTransport='Real'}}};Error='TestCaseMetadataTransportInvalid: a'}
-        @{Label='a condition outside the QuietCli namespace';Names=@('a');Metadata={@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='PATH=1'}}};Error='TestCaseMetadataConditionInvalid: a'}
-        @{Label='a condition with another value';Names=@('a');Metadata={@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETCLI_X=yes'}}};Error='TestCaseMetadataConditionInvalid: a'}
+        @{Label='a condition outside the Quietly namespace';Names=@('a');Metadata={@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='PATH=1'}}};Error='TestCaseMetadataConditionInvalid: a'}
+        @{Label='a condition with another value';Names=@('a');Metadata={@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETLY_X=yes'}}};Error='TestCaseMetadataConditionInvalid: a'}
         @{Label='an orphan entry';Names=@('a');Metadata={@{a=(& $script:unit);z=(& $script:unit)}};Error='TestCaseMetadataOrphan: z'}
     ) {
         {Assert-QuietTestCaseMetadata -CaseNames $Names -Metadata (& $Metadata)}|Should -Throw -ExpectedMessage $Error
@@ -47,13 +47,13 @@ Describe 'Get-QuietTestCaseInventory' {
         $path=& $script:runner (@(
             "[IO.File]::WriteAllText('$marker','x')"
             "`$cases['alpha']={1}"
-            "if(`$env:QUIETCLI_BOX_EXTRA -eq '1'){`$cases['extra']={2}}"
+            "if(`$env:QUIETLY_BOX_EXTRA -eq '1'){`$cases['extra']={2}}"
             $script:metadata
         ) -join "`n")
         $inventory=Get-QuietTestCaseInventory -Path $path -RunnerName 'Invoke-QuietBoxTests'
         $inventory.CaseNames|Should -Be @('alpha','extra')
         $inventory.Count|Should -Be 2
-        $inventory.Metadata.extra.EnabledWhen|Should -BeExactly 'QUIETCLI_BOX_EXTRA=1'
+        $inventory.Metadata.extra.EnabledWhen|Should -BeExactly 'QUIETLY_BOX_EXTRA=1'
         Test-Path -LiteralPath $marker|Should -BeFalse
     }
 
@@ -70,10 +70,10 @@ Describe 'Get-QuietTestCaseInventory' {
     It 'keeps the guard of a helper registration' {
         $path=& $script:runner (@(
             'foreach($entry in $helper.GetEnumerator()){$cases[$entry.Key]=$entry.Value}'
-            "`$caseMetadata=@{helped=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETCLI_BOX_HELPED=1'}}"
+            "`$caseMetadata=@{helped=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETLY_BOX_HELPED=1'}}"
         ) -join "`n")
-        $helper=New-QuietTestFile ([IO.Path]::Combine([IO.Path]::GetDirectoryName($path),'Cases.ps1')) "if(`$env:QUIETCLI_BOX_HELPED -eq '1'){`$cases['helped']={3}}"
-        (Get-QuietTestCaseInventory -Path $path -RunnerName 'Invoke-QuietBoxTests' -CaseSources @($helper)).Metadata.helped.EnabledWhen|Should -BeExactly 'QUIETCLI_BOX_HELPED=1'
+        $helper=New-QuietTestFile ([IO.Path]::Combine([IO.Path]::GetDirectoryName($path),'Cases.ps1')) "if(`$env:QUIETLY_BOX_HELPED -eq '1'){`$cases['helped']={3}}"
+        (Get-QuietTestCaseInventory -Path $path -RunnerName 'Invoke-QuietBoxTests' -CaseSources @($helper)).Metadata.helped.EnabledWhen|Should -BeExactly 'QUIETLY_BOX_HELPED=1'
     }
 
     It 'rejects <Label>' -ForEach @(
@@ -86,11 +86,11 @@ Describe 'Get-QuietTestCaseInventory' {
         @{Label='computed metadata';Body="`$cases['a']={1}`n`$caseMetadata=New-Metadata";Error='TestCaseMetadataMustBeLiteral'}
         @{Label='metadata reading a variable';Body="`$cases['a']={1}`n`$caseMetadata=@{a=@{TestKind=`$kind;Dependencies=@()}}";Error='TestCaseMetadataMustBeLiteral'}
         @{Label='an incomplete classification';Body="`$cases['a']={1}`n`$caseMetadata=@{a=@{TestKind='Unit'}}";Error='TestCaseMetadataDependenciesInvalid: a'}
-        @{Label='a guard with an else branch';Body="if(`$env:QUIETCLI_A -eq '1'){`$cases['a']={1}}else{}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@()}}";Error='TestCaseMetadataConditionalRegistrationUnsupported'}
-        @{Label='an arbitrary guard';Body="if(`$env:QUIETCLI_A -eq 'yes'){`$cases['a']={1}}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@()}}";Error='TestCaseMetadataConditionalRegistrationUnsupported'}
-        @{Label='a guard missing from the metadata';Body="if(`$env:QUIETCLI_A -ceq '1'){`$cases['a']={1}}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@()}}";Error='TestCaseMetadataConditionMismatch: a'}
-        @{Label='a guard on another variable';Body="if(`$env:QUIETCLI_A -eq '1'){`$cases['a']={1}}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETCLI_B=1'}}";Error='TestCaseMetadataConditionMismatch: a'}
-        @{Label='a condition without a guard';Body="`$cases['a']={1}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETCLI_A=1'}}";Error='TestCaseMetadataUnexpectedCondition: a'}
+        @{Label='a guard with an else branch';Body="if(`$env:QUIETLY_A -eq '1'){`$cases['a']={1}}else{}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@()}}";Error='TestCaseMetadataConditionalRegistrationUnsupported'}
+        @{Label='an arbitrary guard';Body="if(`$env:QUIETLY_A -eq 'yes'){`$cases['a']={1}}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@()}}";Error='TestCaseMetadataConditionalRegistrationUnsupported'}
+        @{Label='a guard missing from the metadata';Body="if(`$env:QUIETLY_A -ceq '1'){`$cases['a']={1}}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@()}}";Error='TestCaseMetadataConditionMismatch: a'}
+        @{Label='a guard on another variable';Body="if(`$env:QUIETLY_A -eq '1'){`$cases['a']={1}}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETLY_B=1'}}";Error='TestCaseMetadataConditionMismatch: a'}
+        @{Label='a condition without a guard';Body="`$cases['a']={1}`n`$caseMetadata=@{a=@{TestKind='Unit';Dependencies=@();EnabledWhen='QUIETLY_A=1'}}";Error='TestCaseMetadataUnexpectedCondition: a'}
     ) {
         $path=& $script:runner $Body
         {Get-QuietTestCaseInventory -Path $path -RunnerName 'Invoke-QuietBoxTests'}|Should -Throw -ExpectedMessage $Error
@@ -114,7 +114,7 @@ Describe 'Get-QuietCompanionTestInventory' {
         $directory=[IO.Path]::Combine($TestDrive,'companion-'+[guid]::NewGuid().ToString('N'))
         $null=New-QuietTestFile ([IO.Path]::Combine($directory,'Box.Tests.psm1')) "function Invoke-QuietBoxTests {`n`$cases=@{}`n`$cases['alpha']={1}`nforeach(`$entry in `$h.GetEnumerator()){`$cases[`$entry.Key]=`$entry.Value}`n`$caseMetadata=@{alpha=@{TestKind='Unit';Dependencies=@()};helped=@{TestKind='Unit';Dependencies=@()}}`n}"
         $null=New-QuietTestFile ([IO.Path]::Combine($directory,'Cases.ps1')) "`$cases['helped']={2}"
-        $writeManifest={param([string]$Catalogue,[string]$Root="'Box.Tests.psm1'") New-QuietTestFile ([IO.Path]::Combine($directory,'Box.Tests.psd1')) "@{ RootModule = $Root; PrivateData = @{ QuietCli = @{ TestCatalogue = $Catalogue } } }"}
+        $writeManifest={param([string]$Catalogue,[string]$Root="'Box.Tests.psm1'") New-QuietTestFile ([IO.Path]::Combine($directory,'Box.Tests.psd1')) "@{ RootModule = $Root; PrivateData = @{ Quietly = @{ TestCatalogue = $Catalogue } } }"}
     }
 
     It 'resolves the declared runner and sources' {
@@ -138,7 +138,7 @@ Describe 'Get-QuietCompanionTestInventory' {
         {Get-QuietCompanionTestInventory -ManifestPath $manifest}|Should -Throw -ExpectedMessage $Error
     }
 
-    It 'rejects a manifest without QuietCli private data' {
+    It 'rejects a manifest without Quietly private data' {
         $manifest=New-QuietTestFile ([IO.Path]::Combine($directory,'Box.Tests.psd1')) "@{ RootModule = 'Box.Tests.psm1' }"
         {Get-QuietCompanionTestInventory -ManifestPath $manifest}|Should -Throw -ExpectedMessage 'TestCaseMetadataCatalogueDeclarationInvalid'
     }
@@ -168,19 +168,19 @@ Describe 'Get-QuietCompanionTestInventory' {
 
 Describe 'Get-QuietActiveCaseMetadata' {
     BeforeEach {
-        $saved=$env:QUIETCLI_BOX_EXTRA
+        $saved=$env:QUIETLY_BOX_EXTRA
     }
     AfterEach {
-        $env:QUIETCLI_BOX_EXTRA=$saved
+        $env:QUIETLY_BOX_EXTRA=$saved
     }
 
     It 'keeps optional cases only when their variable is exactly 1' {
-        $metadata=@{always=(& $script:unit);extra=@{TestKind='Integration';Dependencies=@('FileSystem');EnabledWhen='QUIETCLI_BOX_EXTRA=1'}}
-        $env:QUIETCLI_BOX_EXTRA=$null
+        $metadata=@{always=(& $script:unit);extra=@{TestKind='Integration';Dependencies=@('FileSystem');EnabledWhen='QUIETLY_BOX_EXTRA=1'}}
+        $env:QUIETLY_BOX_EXTRA=$null
         @((Get-QuietActiveCaseMetadata $metadata).Keys)|Should -Be @('always')
-        $env:QUIETCLI_BOX_EXTRA='true'
+        $env:QUIETLY_BOX_EXTRA='true'
         @((Get-QuietActiveCaseMetadata $metadata).Keys)|Should -Be @('always')
-        $env:QUIETCLI_BOX_EXTRA='1'
+        $env:QUIETLY_BOX_EXTRA='1'
         @((Get-QuietActiveCaseMetadata $metadata).Keys|Sort-Object)|Should -Be @('always','extra')
     }
 }

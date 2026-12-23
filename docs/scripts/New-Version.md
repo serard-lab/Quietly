@@ -6,7 +6,7 @@ Source file: [`New-Version.ps1`](../../scripts/New-Version.ps1)
 
 ## Purpose
 
-Update the version of one or more QuietCli business modules in their source manifests.
+Update the version of one or more Quietly business modules in their source manifests.
 The numeric version is stored in `ModuleVersion` and the prerelease label in
 `PrivateData.PSData.Prerelease`, both in the module's `.psd1`.
 
@@ -65,7 +65,7 @@ Use this command to edit local versions. When preparing a published release, use
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Sets or bumps the versions of QuietCli business module manifests.
+Purpose: Sets or bumps the versions of Quietly business module manifests.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -75,5 +75,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

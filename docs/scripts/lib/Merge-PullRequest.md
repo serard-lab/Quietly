@@ -4,7 +4,7 @@
 Source file: [`lib/Merge-PullRequest.psm1`](../../../scripts/lib/Merge-PullRequest.psm1)
 <!-- script-source:end -->
 
-`Invoke-QuietMergePullRequest` implements the [standalone merge command](../Merge-PullRequest.md). It accepts open, same-repository work-branch PRs targeting `develop`. It requires a green `QuietCli required CI` and sends `--match-head-commit` with the verified revision. GitHub still enforces its repository settings and branch protections. The result has a `Merged` state only when GitHub reports a completed merge for that head. When deletion is requested, `BranchDeleted` confirms absence on GitHub and locally. A dirty source checkout or an advanced local source ref blocks deletion before the merge. A failure after GitHub merges is reported separately.
+`Invoke-QuietMergePullRequest` implements the [standalone merge command](../Merge-PullRequest.md). It accepts open, same-repository work-branch PRs targeting `develop`. It requires a green `Quietly required CI` and sends `--match-head-commit` with the verified revision. GitHub still enforces its repository settings and branch protections. The result has a `Merged` state only when GitHub reports a completed merge for that head. When deletion is requested, `BranchDeleted` confirms absence on GitHub and locally. A dirty source checkout or an advanced local source ref blocks deletion before the merge. A failure after GitHub merges is reported separately.
 
 Before the squash merge, the library reads the live `develop` SHA and fetches both exact Git revisions for the history check. The PR head must contain that base and have no merge commits ahead of it. The library reads the base again immediately before invoking `gh pr merge --squash --match-head-commit`. A branch requiring a rebase must receive fresh CI for the rebased head.
 
@@ -31,5 +31,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

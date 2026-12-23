@@ -40,7 +40,7 @@ Describe 'Export-CiFailureDiagnostics.ps1' {
         $script:token='ghs_syntheticExportCredential0123456789'
         $script:encoded=[Convert]::ToBase64String($utf8.GetBytes($token))
         $script:basic=[Convert]::ToBase64String($utf8.GetBytes('fixture-actor:'+$token))
-        $script:environment=@{QUIETCLI_DIAGNOSTIC_TEST_TOKEN=$token;GITHUB_ACTOR='fixture-actor'}
+        $script:environment=@{QUIETLY_DIAGNOSTIC_TEST_TOKEN=$token;GITHUB_ACTOR='fixture-actor'}
     }
 
     It 'redacts known credentials, credential patterns and private keys while keeping the diagnostic' {

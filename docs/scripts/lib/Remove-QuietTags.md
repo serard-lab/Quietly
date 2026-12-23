@@ -19,7 +19,7 @@ remote must identify the selected GitHub repository, and the checkout root must 
 ./scripts/Remove-QuietTags.ps1 -Confirm
 ```
 
-`WorkspaceRoot` defaults to this checkout, `Repository` to `FrenchExDev2/Quietly`,
+`WorkspaceRoot` defaults to this checkout, `Repository` to `serard-lab/Quietly`,
 and `Remote` to `origin`. `ReportPath` selects a new JSON file in an existing directory;
 omitting it generates a unique receipt in the system temporary directory.
 
@@ -99,5 +99,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

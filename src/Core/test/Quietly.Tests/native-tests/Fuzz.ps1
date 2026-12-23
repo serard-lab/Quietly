@@ -6,7 +6,7 @@ function Invoke-PtyFuzz {
     .SYNOPSIS
     Compiles a pure decoder target and requires the requested libFuzzer execution count.
     .PARAMETER WorkspaceRoot
-    QuietCli2 monorepo root.
+    Quietly monorepo root.
     .PARAMETER RunDirectory
     Owned evidence directory for the target, corpus, diagnostics and crash reproducers.
     .PARAMETER Runs
@@ -26,7 +26,7 @@ function Invoke-PtyFuzz {
     $help=Invoke-PtyOperation $compiler @('--help')
     if($help.Outcome -ne 'Success'){throw 'FuzzCompilerHelpUnavailable'}
     $runtime=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-    $resourceDirectory=$env:QUIETCLI_PTY_LLVM_RESOURCE_DIR
+    $resourceDirectory=$env:QUIETLY_PTY_LLVM_RESOURCE_DIR
     $runtimeSource=$null
     if($resourceDirectory){
         $resourceDirectory=[IO.Path]::GetFullPath($resourceDirectory)

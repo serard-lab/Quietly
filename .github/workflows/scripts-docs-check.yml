@@ -1,4 +1,4 @@
-name: QuietCli2 Scripts docs check
+name: Quietly Scripts docs check
 
 # Shared registry: script documentation, workflow source receipts/graphs/index,
 # script layout (Verb-Noun, library functions, imports and IO paths), test classifications,
@@ -36,7 +36,7 @@ on:
 
 concurrency:
   # A newer push to the same pull request replaces the run; every other run finishes.
-  group: quietcli-scripts-docs-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: quietly-scripts-docs-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -60,9 +60,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/script-analysis/*.json
-          key: serard-lab-quietcli-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            serard-lab-quietcli-script-analysis-${{ runner.os }}-
+            serard-lab-quietly-script-analysis-${{ runner.os }}-
       - name: Check repository automation contracts through the shared registry
         shell: pwsh
         run: ./scripts/Invoke-WorkspaceChecks.ps1
@@ -94,7 +94,7 @@ jobs:
       - name: Upload the generated workflow map
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: serard-lab-quietcli-github-workflows-diagrams
+          name: serard-lab-quietly-github-workflows-diagrams
           path: docs/README-github-workflows-diagrams.md
           if-no-files-found: error
       - name: Check that the tracked workflow map is current

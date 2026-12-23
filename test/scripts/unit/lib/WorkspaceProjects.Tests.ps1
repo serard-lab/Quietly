@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $projectsModule = Import-QuietTestLibrary -Name 'WorkspaceProjects'
 
-    # Writes one inert manifest under src/<Group>/<src|test>/<Name>; Quiet is the PrivateData.QuietCli body.
+    # Writes one inert manifest under src/<Group>/<src|test>/<Name>; Quiet is the PrivateData.Quietly body.
     function New-TestProjectManifest {
         param([string]$Root,[string]$Group,[string]$Name,[string[]]$Required=@(),[string[]]$Functions=@(),[string]$Quiet='')
         $category=if($Name.EndsWith('.Tests')){'test'}else{'src'}
@@ -19,7 +19,7 @@ BeforeAll {
     GUID = '$([guid]::NewGuid().ToString())'
     RequiredModules = @($requiredText)
     FunctionsToExport = @($functionText)
-    PrivateData = @{ QuietCli = @{ $Quiet } }
+    PrivateData = @{ Quietly = @{ $Quiet } }
 }
 "@
         [IO.File]::WriteAllText([IO.Path]::Combine($directory,$Name+'.psd1'),$text,[Text.UTF8Encoding]::new($false))
@@ -30,7 +30,7 @@ BeforeAll {
     function New-TestWorkspaceProjects {
         param([string]$Root)
         New-TestProjectManifest $Root 'Core' 'Quietly' -Quiet "Publishable = `$true; PackageName = 'Quietly'; TestsModule = 'Quietly.Tests'"
-        New-TestProjectManifest $Root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = @{ 'net11.0' = 'out' } })"
+        New-TestProjectManifest $Root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/Quietly.Fixture.csproj'; Outputs = @{ 'net11.0' = 'out' } })"
         New-TestProjectManifest $Root 'Git' 'Quietly.Git' -Required @('Quietly') -Quiet "Publishable = `$false; TestsModule = 'Quietly.Git.Tests'"
         New-TestProjectManifest $Root 'Git' 'Quietly.Git.Tests' -Required @('Quietly.Git') -Functions @('Invoke-QuietGitTests')
     }
@@ -454,7 +454,7 @@ Describe 'Get-QuietWorkspaceDotNetHost fixture declarations' {
         @{ Name='two output frameworks'; Outputs="@{ 'net11.0' = 'lib/a'; 'net8.0' = 'lib/b' }"; Expected='WorkspaceFixtureFrameworkAmbiguous' }
         @{ Name='a framework that is not netN.N'; Outputs="@{ 'netstandard2.0' = 'lib/a' }"; Expected='WorkspaceFixtureFrameworkInvalid' }
     ) {
-        New-TestProjectManifest $script:root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/QuietCli.Fixture.csproj'; Outputs = $Outputs })"
+        New-TestProjectManifest $script:root 'Core' 'Quietly.Tests' -Required @('Quietly') -Functions @('Invoke-QuietCoreTests') -Quiet "BuildProjects = @(@{ Project = 'fixture/Quietly.Fixture.csproj'; Outputs = $Outputs })"
         { & $projectsModule { param($r) Get-QuietWorkspaceDotNetHost $r } $script:root } | Should -Throw ('*'+$Expected+'*')
     }
 }

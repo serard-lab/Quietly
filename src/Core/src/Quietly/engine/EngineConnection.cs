@@ -218,7 +218,7 @@ public static class EngineClient
         {
             object? failure = PropertyReader.Get(response, "Error");
             var rejected = new InvalidOperationException("EngineRequestRejected: " + Convert.ToString(PropertyReader.Get(failure, "Message"), System.Globalization.CultureInfo.InvariantCulture));
-            rejected.Data["QuietCliRequestRejected"] = true;
+            rejected.Data["QuietlyRequestRejected"] = true;
             rejected.Data["Code"] = PropertyReader.Get(failure, "Code");
             throw rejected;
         }

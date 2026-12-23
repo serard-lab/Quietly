@@ -27,7 +27,7 @@ internal static class ModuleScaffold
         Write(Path.Combine(target, name + ".psm1"), ModuleSource.Replace("__MODULE__", name));
         Write(Path.Combine(target, "src", "Handler.ps1"), HandlerSource.Replace("__MODULE__", name).Replace("__BINARY__", binary));
         Write(Path.Combine(target, name + ".psd1"), Manifest(name, [(QuietSession.ModuleName, "0.2.0")], "@()",
-            $"@{{QuietCli=@{{Binary='{binary}';TestsModule='{testName}';Qualification='NotImplemented'}}}}"));
+            $"@{{Quietly=@{{Binary='{binary}';TestsModule='{testName}';Qualification='NotImplemented'}}}}"));
         Write(Path.Combine(tests, testName + ".psm1"), TestSource);
         Write(Path.Combine(tests, testName + ".psd1"), Manifest(testName, [(name, "0.1.0"), ("Quietly.Tests", "0.1.0")], "'Invoke-ModuleTests'", null));
         Write(Path.Combine(target, "README.md"), $"# {name}\n\nHandler for {binary}. Qualification: not implemented. Import registers an inert catalogue. Edit src/Handler.ps1: document the official sources, implement ProbeFactory and TestVersion, declare supported forms in Match, then implement CallbackFactory. Return Arguments and Options with PowerShell stream or completion callbacks for Core to execute. Keep business data local and add schemas, examples and qualification limits before general use.");

@@ -26,7 +26,7 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 
 - A runner job prepares the pinned host before its first repository PowerShell, which the runner's older pwsh refuses: `setup-powershell` or `bootstrap` after checkout, or its own `Initialize-PowerShellHost.ps1` step. `WorkflowHygiene.Tests.ps1` checks it.
 - A cache is an accelerator, never a trust boundary. The consumer verifies the payload again after a restore.
-- Every cache key and artifact name starts with `serard-lab-quietcli-`: see [caches](caches.md).
+- Every cache key and artifact name starts with `serard-lab-quietly-`: see [caches](caches.md).
 - Pin every remote action by commit SHA, with the release in a trailing comment: see [security](security.md).
 
 ```yaml

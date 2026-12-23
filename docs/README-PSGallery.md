@@ -1,6 +1,6 @@
-# Installing QuietCli from PSGallery
+# Installing Quietly from PSGallery
 
-QuietCli is the product. Install its Core module as `Quietly`. Add `Quietly.Git` to use the Git handlers.
+Quietly is the product. Install its Core module as `Quietly`. Add `Quietly.Git` to use the Git handlers.
 
 ## Runtime requirements and supported platforms
 
@@ -24,7 +24,7 @@ Install-PSResource -Name Quietly -Repository PSGallery -Scope CurrentUser
 Import-Module Quietly -ErrorAction Stop
 ```
 
-Continue with the [quick start](../README.md#quick-start) or [configure QuietCli](README-configuration.md).
+Continue with the [quick start](../README.md#quick-start) or [configure Quietly](README-configuration.md).
 
 ## Prerelease installation
 
@@ -53,5 +53,5 @@ Maintainers can follow the [release and publication guide](README-preview-releas
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -61,7 +61,7 @@ this integration selects wrkflw only.
 2. These scripts are repository CI orchestration: use engine-independent `scripts/lib/Ci.Process.psm1`,
    `Common.ps1`, `ReportPaths.ps1` and the existing run/monitor helpers. Do not introduce an engine
    dependency into bootstrap or CI. Agent-native analysis still uses `quiet` with explicit callbacks.
-   A later reusable QuietCli business handler belongs in its own companion module with independent
+   A later reusable Quietly business handler belongs in its own companion module with independent
    assertions, not in Core or a collection of ad hoc executable branches.
 3. Keep selection, process execution and output interpretation separate. 0.8.0 has text output;
    do not invent JSON schemas or derive success solely from a human-readable word. Preserve the
@@ -113,5 +113,5 @@ released tool version actually provides that contract.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

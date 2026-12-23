@@ -44,7 +44,7 @@ Describe 'Get-QuietPullRequestCaches' {
     }
 
     It 'lists the caches of the pull request with one request for a short page' {
-        $script:pages=@((& $script:page @((& $script:cache 12022236451 34694 $script:ref 'serard-lab-quietcli-nuget-Linux-X64-abc'),(& $script:cache 1 0 $script:ref ''))))
+        $script:pages=@((& $script:page @((& $script:cache 12022236451 34694 $script:ref 'serard-lab-quietly-nuget-Linux-X64-abc'),(& $script:cache 1 0 $script:ref ''))))
         $caches=@(Get-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -GitHubCommand $script:command)
         $script:calls -join ';'|Should -BeExactly (& $script:listing 1)
         $caches.Count|Should -Be 2
@@ -53,7 +53,7 @@ Describe 'Get-QuietPullRequestCaches' {
         $caches[0].Created|Should -Be ([datetimeoffset]::new(2026,12,1,10,0,0,[timespan]::Zero))
         $caches[0].Id|Should -Be 12022236451
         $caches[0].Id|Should -BeOfType ([long])
-        $caches[0].Key|Should -BeExactly 'serard-lab-quietcli-nuget-Linux-X64-abc'
+        $caches[0].Key|Should -BeExactly 'serard-lab-quietly-nuget-Linux-X64-abc'
         $caches[0].Bytes|Should -Be 34694
         $caches[0].Bytes|Should -BeOfType ([long])
         $caches[1].Id|Should -Be 1
@@ -365,7 +365,7 @@ Describe 'Remove-QuietPullRequestCaches' {
 
 Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
     BeforeAll {
-        $script:families=@('serard-lab-quietcli-buildkit-v2','serard-lab-quietcli-ci-archive-v1')
+        $script:families=@('serard-lab-quietly-buildkit-v2','serard-lab-quietly-ci-archive-v1')
         $script:key={param([string]$Family,[string]$Scope,[int]$Seed,[string]$Suffix='')$Family+'-'+$Scope+'-'+(& $script:hash $Seed)+$Suffix}
         $script:deleted={@($script:calls|Where-Object {$_ -clike 'api --method DELETE *'}|ForEach-Object {[long]($_ -replace '\A.*/','')})}
         $script:remove={param([object[]]$Caches,[string[]]$Family=$script:families)
@@ -380,13 +380,13 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
 
     It 'keeps the newest cache of each family and target, and deletes the older ones in listing order' {
         $report=& $script:remove @(
-            (& $script:cache 1 100 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 1) '2026-12-20T01:00:00Z')
-            (& $script:cache 2 200 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-musl-x64' 2) '2026-12-20T02:00:00Z')
-            (& $script:cache 3 300 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 3) '2026-12-21T01:00:00Z')
-            (& $script:cache 4 400 $script:ref (& $script:key 'serard-lab-quietcli-ci-archive-v1' 'linux-x64' 4) '2026-12-19T01:00:00Z')
-            (& $script:cache 5 500 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-musl-x64' 5) '2026-12-19T02:00:00Z')
-            (& $script:cache 6 600 $script:ref (& $script:key 'serard-lab-quietcli-ci-archive-v1' 'linux-x64' 6) '2026-12-21T05:00:00Z')
-            (& $script:cache 7 700 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 7) '2026-12-19T09:00:00Z')
+            (& $script:cache 1 100 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 1) '2026-12-20T01:00:00Z')
+            (& $script:cache 2 200 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-musl-x64' 2) '2026-12-20T02:00:00Z')
+            (& $script:cache 3 300 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 3) '2026-12-21T01:00:00Z')
+            (& $script:cache 4 400 $script:ref (& $script:key 'serard-lab-quietly-ci-archive-v1' 'linux-x64' 4) '2026-12-19T01:00:00Z')
+            (& $script:cache 5 500 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-musl-x64' 5) '2026-12-19T02:00:00Z')
+            (& $script:cache 6 600 $script:ref (& $script:key 'serard-lab-quietly-ci-archive-v1' 'linux-x64' 6) '2026-12-21T05:00:00Z')
+            (& $script:cache 7 700 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 7) '2026-12-19T09:00:00Z')
         )
         (& $script:deleted) -join ','|Should -BeExactly '1,4,5,7'
         $report.Found|Should -Be 4
@@ -397,18 +397,18 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
 
     It 'leaves a cache of another family or of an unknown shape alone' {
         $report=& $script:remove @(
-            (& $script:cache 1 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 1) '2026-12-20T01:00:00Z')
-            (& $script:cache 2 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 2) '2026-12-21T01:00:00Z')
-            (& $script:cache 3 1 $script:ref (& $script:key 'serard-lab-quietcli-nuget' 'Linux-X64' 3) '2026-12-01T01:00:00Z')
-            (& $script:cache 4 1 $script:ref (& $script:key 'serard-lab-quietcli-nuget' 'Linux-X64' 4) '2026-12-02T01:00:00Z')
-            (& $script:cache 5 1 $script:ref 'serard-lab-quietcli-buildkit-v2-linux-x64-abc' '2026-12-01T01:00:00Z')
-            (& $script:cache 6 1 $script:ref ('serard-lab-quietcli-buildkit-v2-linux-x64-'+(& $script:hash 171).ToUpperInvariant()) '2026-12-01T01:00:00Z')
-            (& $script:cache 7 1 $script:ref ('serard-lab-quietcli-buildkit-v2-'+(& $script:hash 7)) '2026-12-01T01:00:00Z')
-            (& $script:cache 8 1 $script:ref ('Xserard-lab-quietcli-buildkit-v2-linux-x64-'+(& $script:hash 8)) '2026-12-01T01:00:00Z')
-            (& $script:cache 9 1 $script:ref ('serard-lab-quietcli-buildkit-v2-linux-x64-'+(& $script:hash 9)+'0') '2026-12-01T01:00:00Z')
-            (& $script:cache 10 1 $script:ref ('serard-lab-quietcli-buildkit-v2-linux-x64-'+(& $script:hash 10)+"-renew`n") '2026-12-01T01:00:00Z')
-            (& $script:cache 11 1 $script:ref ('serard-lab-quietcli-buildkit-v2-linux x64-'+(& $script:hash 11)) '2026-12-01T01:00:00Z')
-            (& $script:cache 12 1 $script:ref ('serard-lab-quietcli-buildkit-v2--'+(& $script:hash 12)) '2026-12-01T01:00:00Z')
+            (& $script:cache 1 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 1) '2026-12-20T01:00:00Z')
+            (& $script:cache 2 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 2) '2026-12-21T01:00:00Z')
+            (& $script:cache 3 1 $script:ref (& $script:key 'serard-lab-quietly-nuget' 'Linux-X64' 3) '2026-12-01T01:00:00Z')
+            (& $script:cache 4 1 $script:ref (& $script:key 'serard-lab-quietly-nuget' 'Linux-X64' 4) '2026-12-02T01:00:00Z')
+            (& $script:cache 5 1 $script:ref 'serard-lab-quietly-buildkit-v2-linux-x64-abc' '2026-12-01T01:00:00Z')
+            (& $script:cache 6 1 $script:ref ('serard-lab-quietly-buildkit-v2-linux-x64-'+(& $script:hash 171).ToUpperInvariant()) '2026-12-01T01:00:00Z')
+            (& $script:cache 7 1 $script:ref ('serard-lab-quietly-buildkit-v2-'+(& $script:hash 7)) '2026-12-01T01:00:00Z')
+            (& $script:cache 8 1 $script:ref ('Xserard-lab-quietly-buildkit-v2-linux-x64-'+(& $script:hash 8)) '2026-12-01T01:00:00Z')
+            (& $script:cache 9 1 $script:ref ('serard-lab-quietly-buildkit-v2-linux-x64-'+(& $script:hash 9)+'0') '2026-12-01T01:00:00Z')
+            (& $script:cache 10 1 $script:ref ('serard-lab-quietly-buildkit-v2-linux-x64-'+(& $script:hash 10)+"-renew`n") '2026-12-01T01:00:00Z')
+            (& $script:cache 11 1 $script:ref ('serard-lab-quietly-buildkit-v2-linux x64-'+(& $script:hash 11)) '2026-12-01T01:00:00Z')
+            (& $script:cache 12 1 $script:ref ('serard-lab-quietly-buildkit-v2--'+(& $script:hash 12)) '2026-12-01T01:00:00Z')
         )
         (& $script:deleted) -join ','|Should -BeExactly '1'
         $report.Kept|Should -Be 1
@@ -416,9 +416,9 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
 
     It 'reads a renewed archive key as one of its family and target' {
         $report=& $script:remove @(
-            (& $script:cache 1 1 $script:ref (& $script:key 'serard-lab-quietcli-ci-archive-v1' 'linux-arm64' 1) '2026-12-20T01:00:00Z')
-            (& $script:cache 2 1 $script:ref (& $script:key 'serard-lab-quietcli-ci-archive-v1' 'linux-arm64' 2 '-renew-50720626353-1') '2026-12-21T01:00:00Z')
-            (& $script:cache 3 1 $script:ref (& $script:key 'serard-lab-quietcli-ci-archive-v1' 'linux-musl-arm64' 3 '-renew-1-2') '2026-12-19T01:00:00Z')
+            (& $script:cache 1 1 $script:ref (& $script:key 'serard-lab-quietly-ci-archive-v1' 'linux-arm64' 1) '2026-12-20T01:00:00Z')
+            (& $script:cache 2 1 $script:ref (& $script:key 'serard-lab-quietly-ci-archive-v1' 'linux-arm64' 2 '-renew-50720626353-1') '2026-12-21T01:00:00Z')
+            (& $script:cache 3 1 $script:ref (& $script:key 'serard-lab-quietly-ci-archive-v1' 'linux-musl-arm64' 3 '-renew-1-2') '2026-12-19T01:00:00Z')
         )
         (& $script:deleted) -join ','|Should -BeExactly '1'
         $report.Kept|Should -Be 2
@@ -427,9 +427,9 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
     It 'keeps the higher id of two caches saved in the same instant' {
         $at='2026-12-21T01:00:00.5Z'
         $null=& $script:remove @(
-            (& $script:cache 20 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 1) $at)
-            (& $script:cache 30 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 2) $at)
-            (& $script:cache 10 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 3) $at)
+            (& $script:cache 20 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 1) $at)
+            (& $script:cache 30 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 2) $at)
+            (& $script:cache 10 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 3) $at)
         )
         (& $script:deleted) -join ','|Should -BeExactly '20,10'
     }
@@ -437,8 +437,8 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
     It 'compares instants, not the text of their dates' {
         # In text order the date without a fraction comes last, since 'Z' sorts after '.': it is the older one.
         $null=& $script:remove @(
-            (& $script:cache 1 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 1) '2026-12-21T10:00:00.5Z')
-            (& $script:cache 2 1 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 2) '2026-12-21T10:00:00Z')
+            (& $script:cache 1 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 1) '2026-12-21T10:00:00.5Z')
+            (& $script:cache 2 1 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 2) '2026-12-21T10:00:00Z')
         )
         (& $script:deleted) -join ','|Should -BeExactly '2'
     }
@@ -454,7 +454,7 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
     }
 
     It 'deletes nothing and keeps nothing when no cache belongs to a family' {
-        $report=& $script:remove @(,(& $script:cache 1 5 $script:ref 'serard-lab-quietcli-nuget-Linux-X64-abc'))
+        $report=& $script:remove @(,(& $script:cache 1 5 $script:ref 'serard-lab-quietly-nuget-Linux-X64-abc'))
         $report.Found|Should -Be 0
         $report.Kept|Should -Be 0
         $report.Bytes|Should -Be 0
@@ -464,8 +464,8 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
 
     It 'only reports the superseded caches without Apply, and previews them with WhatIf' {
         $caches=@(
-            (& $script:cache 1 7 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 1) '2026-12-20T01:00:00Z')
-            (& $script:cache 2 9 $script:ref (& $script:key 'serard-lab-quietcli-buildkit-v2' 'linux-x64' 2) '2026-12-21T01:00:00Z')
+            (& $script:cache 1 7 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 1) '2026-12-20T01:00:00Z')
+            (& $script:cache 2 9 $script:ref (& $script:key 'serard-lab-quietly-buildkit-v2' 'linux-x64' 2) '2026-12-21T01:00:00Z')
         )
         $script:pages=@((& $script:page $caches))
         $report=Remove-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -SupersededFamily $script:families -GitHubCommand $script:command
@@ -483,7 +483,7 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
     It 'rejects the family <Label>' -ForEach @(
         @{Label='list that is empty';Family=@()}
         @{Label='that is empty';Family=@('')}
-        @{Label='that ends with a hyphen';Family=@('serard-lab-quietcli-buildkit-v2-')}
+        @{Label='that ends with a hyphen';Family=@('serard-lab-quietly-buildkit-v2-')}
         @{Label='that starts with a hyphen';Family=@('-buildkit')}
         @{Label='with a space';Family=@('build kit')}
         @{Label='with a regular expression';Family=@('buildkit.*')}
@@ -493,7 +493,7 @@ Describe 'Remove-QuietPullRequestCaches -SupersededFamily' {
         $script:calls.Count|Should -Be 0
     }
 
-    It 'accepts the family <Family>' -ForEach @(@{Family='a'},@{Family='serard-lab-quietcli-ci-archive-v1'},@{Family='A.b_c-9'}) {
+    It 'accepts the family <Family>' -ForEach @(@{Family='a'},@{Family='serard-lab-quietly-ci-archive-v1'},@{Family='A.b_c-9'}) {
         $script:pages=@((& $script:page @()))
         (Remove-QuietPullRequestCaches -Repository 'owner/repository' -Number 7 -SupersededFamily $Family -GitHubCommand $script:command).Found|Should -Be 0
     }

@@ -78,7 +78,7 @@ function Test-QuietEmitListeners {
     Owned directory for reusable call regressions.
     #>
     param([string]$WorkspaceRoot,[string]$RunDirectory)
-    $fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/QuietCli.Fixture.dll')
+    $fixture=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')
     $dotnet=(Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
     $seen=[Collections.Generic.List[string]]::new()
     $text="été`n漢字`n🙂`nlast"

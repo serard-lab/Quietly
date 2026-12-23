@@ -7,7 +7,7 @@ BeforeAll {
     $available=[IO.File]::Exists([IO.Path]::Combine($repository,'.cache','test-tools','PSScriptAnalyzer','PSScriptAnalyzer.psd1'))
     $newWorkspace={param([hashtable]$Files)
         $root=[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
-        foreach($relative in @('test/scripts/ScriptAnalyzerSettings.psd1','test/scripts/analyzer/QuietCliRules.psm1')){
+        foreach($relative in @('test/scripts/ScriptAnalyzerSettings.psd1','test/scripts/analyzer/QuietlyRules.psm1')){
             $null=New-QuietTestFile ([IO.Path]::Combine($root,$relative)) ([IO.File]::ReadAllText([IO.Path]::Combine($repository,$relative)))
         }
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'test/scripts/ScriptAnalyzer.baseline.json')) '{"SchemaVersion":1,"Analyzer":"PSScriptAnalyzer 1.25.0","Entries":[]}'

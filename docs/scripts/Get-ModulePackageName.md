@@ -6,7 +6,7 @@ Source file: [`Get-ModulePackageName.ps1`](../../scripts/Get-ModulePackageName.p
 
 ## Purpose and usage
 
-Read a `.psm1` without importing it and infer its package name using this repository's matching `.psm1`/`.psd1` filename convention. A sibling manifest, when present, must agree with that filename through `RootModule` and its optional `PrivateData.QuietCli.PackageName` declaration. Arbitrary PowerShell code cannot establish a unique Gallery name by itself; a standalone file returns a candidate name with `HasManifest=false`.
+Read a `.psm1` without importing it and infer its package name using this repository's matching `.psm1`/`.psd1` filename convention. A sibling manifest, when present, must agree with that filename through `RootModule` and its optional `PrivateData.Quietly.PackageName` declaration. Arbitrary PowerShell code cannot establish a unique Gallery name by itself; a standalone file returns a candidate name with `HasManifest=false`.
 
 ```powershell
 ./scripts/Get-ModulePackageName.ps1 -Path ./src/Core/src/Quietly/Quietly.psm1
@@ -48,5 +48,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

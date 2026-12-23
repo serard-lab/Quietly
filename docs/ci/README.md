@@ -37,7 +37,7 @@ flowchart TD
     C -- When required --> T
     PT --> G[Exact-revision qualification receipt]
     T --> G
-    G --> STATUS[QuietCli required CI]
+    G --> STATUS[Quietly required CI]
     T --> STATUS
     SM --> STATUS
     OMIT --> STATUS
@@ -93,5 +93,5 @@ After a source change, review its matching script/workflow document, update auth
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

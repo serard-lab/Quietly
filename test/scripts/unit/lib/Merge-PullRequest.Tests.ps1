@@ -26,7 +26,7 @@ Describe 'Workspace pull request delivery' {
         $script:missingCommits='0'
         $script:mergeCommits='0'
         $script:branch='feature/work'
-        $script:repository='example/QuietCli'
+        $script:repository='example/Quietly'
         $script:localRef="refs/heads/$script:branch $script:head"
         $script:remoteRef=''
         $script:pushRepository=$script:repository
@@ -45,7 +45,7 @@ Describe 'Workspace pull request delivery' {
         $script:view=@{
             number=7;url="https://github.com/$script:repository/pull/7";headRefName=$script:branch;headRefOid=$script:head
             baseRefName='develop';isCrossRepository=$false;isDraft=$false;state='OPEN';mergeCommit=@{oid='c'*40}
-            statusCheckRollup=@(@{__typename='CheckRun';name='QuietCli required CI';status='COMPLETED';conclusion='SUCCESS'
+            statusCheckRollup=@(@{__typename='CheckRun';name='Quietly required CI';status='COMPLETED';conclusion='SUCCESS'
                 detailsUrl="https://github.com/$script:repository/actions/runs/102/job/77"})
         }
         $script:runs=@(@{id=102;event='pull_request';head_branch=$script:branch;head_sha=$script:head;pull_requests=@()})
@@ -150,10 +150,10 @@ Describe 'Workspace pull request delivery' {
             $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq 'for-each-ref --format=%(refname) %(objectname) refs/heads/feature/work'
         }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 2 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr view 7 --repo example/QuietCli --json number,url,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,state,mergeCommit,statusCheckRollup,body'
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr view 7 --repo example/Quietly --json number,url,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,state,mergeCommit,statusCheckRollup,body'
         }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 2 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/QuietCli/git/ref/heads/develop --jq .object.sha'
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/Quietly/git/ref/heads/develop --jq .object.sha'
         }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
             $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq ('fetch --no-tags --no-write-fetch-head --no-recurse-submodules -- origin '+('d'*40)+' '+('a'*40))
@@ -175,7 +175,7 @@ Describe 'Workspace pull request delivery' {
         }
         Should -Invoke Assert-QuietPullRequestCiEvidence -ModuleName 'Merge-PullRequest' -Exactly -Times 1 -ParameterFilter {
             $Number -eq 7 -and $ExpectedHead -ceq ('a'*40) -and $CheckRollup.Count -eq 1 -and
-            $CheckRollup[0].detailsUrl -ceq 'https://github.com/example/QuietCli/actions/runs/102/job/77'
+            $CheckRollup[0].detailsUrl -ceq 'https://github.com/example/Quietly/actions/runs/102/job/77'
         }
     }
 
@@ -185,7 +185,7 @@ Describe 'Workspace pull request delivery' {
         $result.Method | Should -BeExactly squash
         $result.BranchDeleted | Should -BeNullOrEmpty
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/QuietCli --jq {delete_branch_on_merge}'
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/Quietly --jq {delete_branch_on_merge}'
         }
     }
 
@@ -363,10 +363,10 @@ Describe 'Workspace pull request delivery' {
         $result.Count | Should -Be 2
         $result[-1].State | Should -BeExactly Success
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr list --repo example/QuietCli --head feature/work --state open --limit 2 --json number'
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr list --repo example/Quietly --head feature/work --state open --limit 2 --json number'
         }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
-            $expected='api --method GET repos/example/QuietCli/actions/workflows/companions-ci.yml/runs -f event=pull_request -f head_sha='+('a'*40)+' -f per_page=20 --jq .workflow_runs | map(select(.conclusion != "skipped") | {id,head_sha,head_branch,event,pull_requests: [.pull_requests[].number]})'
+            $expected='api --method GET repos/example/Quietly/actions/workflows/companions-ci.yml/runs -f event=pull_request -f head_sha='+('a'*40)+' -f per_page=20 --jq .workflow_runs | map(select(.conclusion != "skipped") | {id,head_sha,head_branch,event,pull_requests: [.pull_requests[].number]})'
             $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq $expected
         }
         Should -Invoke Invoke-QuietPullRequestScript -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
@@ -408,7 +408,7 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'rejects a check URL containing the workflow URL inside a redirect' {
-        $script:view.statusCheckRollup[0].detailsUrl='https://example.invalid/?redirect=https://github.com/example/QuietCli/actions/runs/102/job/77'
+        $script:view.statusCheckRollup[0].detailsUrl='https://example.invalid/?redirect=https://github.com/example/Quietly/actions/runs/102/job/77'
         {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -DiscoverySeconds 0 -Confirm:$false} |
             Should -Throw '*PullRequestRunUnavailable*'
     }

@@ -36,7 +36,7 @@ public static class RecallArchive
             var report = await RecallZipWriter.WriteAsync(capture.StoragePath, path, compression); capture.Transport = report; return report;
         }
         // Stryker disable once String : the prefix and the identifier format only name the private copy; any unique name works.
-        string temporary = Path.Combine(temporaryRoot, "QuietCli2-transport-" + Guid.NewGuid().ToString("N"));
+        string temporary = Path.Combine(temporaryRoot, "Quietly-transport-" + Guid.NewGuid().ToString("N"));
         try { await RecallStore.SaveDirectoryAsync(capture, temporary); var report = await RecallZipWriter.WriteAsync(temporary, path, compression); capture.Transport = report; return report; }
         finally
         {

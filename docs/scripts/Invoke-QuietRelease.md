@@ -6,7 +6,7 @@ Source file: [`Invoke-QuietRelease.ps1`](../../scripts/Invoke-QuietRelease.ps1)
 
 ## Purpose and usage
 
-Recommended release entry point. After one confirmation it creates `release/<components>-<version>-<UTC>-<id>` from the fetched remote delivery branch, commits the selected version edits, pushes only that branch, opens its pull request, waits for the required `QuietCli required CI` check and, with `-Merge`, merges with a merge commit pinned to the release head. It then tags the merge commit, pushes only those tags and restores the original branch. The operation is implemented by [Invoke-QuietRelease.psm1](lib/Invoke-QuietRelease.md) over the [ReleaseFlow](lib/ReleaseFlow.md) phases.
+Recommended release entry point. After one confirmation it creates `release/<components>-<version>-<UTC>-<id>` from the fetched remote delivery branch, commits the selected version edits, pushes only that branch, opens its pull request, waits for the required `Quietly required CI` check and, with `-Merge`, merges with a merge commit pinned to the release head. It then tags the merge commit, pushes only those tags and restores the original branch. The operation is implemented by [Invoke-QuietRelease.psm1](lib/Invoke-QuietRelease.md) over the [ReleaseFlow](lib/ReleaseFlow.md) phases.
 
 ```powershell
 ./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge -WhatIf
@@ -33,5 +33,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

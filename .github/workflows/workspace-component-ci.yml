@@ -1,4 +1,4 @@
-name: QuietCli component build and smoke
+name: Quietly component build and smoke
 on:
   workflow_call:
     inputs:
@@ -125,6 +125,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: serard-lab-quietcli-component-${{ inputs.suite }}-${{ inputs.qualification_mode }}-${{ inputs.campaign }}-${{ runner.os }}-${{ github.run_attempt }}
+          name: serard-lab-quietly-component-${{ inputs.suite }}-${{ inputs.qualification_mode }}-${{ inputs.campaign }}-${{ runner.os }}-${{ github.run_attempt }}
           path: artifacts/component
           retention-days: 14

@@ -10,7 +10,7 @@ Source file: [`lib/GitHubRelease.psm1`](../../../scripts/lib/GitHubRelease.psm1)
 
 ## Dependencies and effects
 
-Import declares functions only. Calls use PowerShell REST APIs with ephemeral GH_TOKEN, explicit UTF-8 JSON and streamed binary InFile uploads. There is no native CLI, engine, rebuild, retry or dependency installation. Standard WhatIf validates local file metadata/hashes but makes no HTTP request or writes. Endpoints are fixed to FrenchExDev2/Quietly; returned upload URLs are not trusted or followed. The existing tag is verified, including up to four annotated tag indirections. Authentication/network failures remain failures; only a release lookup's HTTP 404 means absent.
+Import declares functions only. Calls use PowerShell REST APIs with ephemeral GH_TOKEN, explicit UTF-8 JSON and streamed binary InFile uploads. There is no native CLI, engine, rebuild, retry or dependency installation. Standard WhatIf validates local file metadata/hashes but makes no HTTP request or writes. Endpoints are fixed to serard-lab/Quietly; returned upload URLs are not trusted or followed. The existing tag is verified, including up to four annotated tag indirections. Authentication/network failures remain failures; only a release lookup's HTTP 404 means absent.
 
 Draft creation precedes uploads and final publication. Uploaded name, size, state and GitHub SHA-256 digest must match the local file. At most ten distinct non-link files smaller than 2 GiB are accepted. Versions containing a prerelease suffix become GitHub prereleases. make_latest=false avoids choosing one independently versioned module as the repository-wide latest product.
 
@@ -31,5 +31,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -20,7 +20,7 @@ Identical inputs produce identical file contents; rerunning a prepared preset re
 `-WhatIf`/`-Confirm` use standard PowerShell semantics. The script starts no daemon, installs no tool,
 loads no product engine and makes no network call. It reports only target/runtime/path/change metadata.
 
-`ci.yml` and the manual `quietcli2-readytorun.yml` call the GitHub preset immediately after checkout.
+`ci.yml` and the manual `quietly-readytorun.yml` call the GitHub preset immediately after checkout.
 Their explicit Docker arguments remain overrides. Container transport forwards only the effective
 runtime key into a fresh staged `.env`, never the private source file or unrelated credentials.
 See [the CI environment contract](../ci/environment.md) and RAC-ENV-001.
@@ -48,5 +48,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

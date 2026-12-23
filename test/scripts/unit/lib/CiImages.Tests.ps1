@@ -74,8 +74,8 @@ Describe 'CI image fingerprint' {
 
 Describe 'Unavailable GHCR cache during image preparation' {
   BeforeEach {
-    $previousToken=$env:QUIETCLI_REGISTRY_TOKEN
-    $env:QUIETCLI_REGISTRY_TOKEN=$null
+    $previousToken=$env:QUIETLY_REGISTRY_TOKEN
+    $env:QUIETLY_REGISTRY_TOKEN=$null
     Mock -ModuleName CiImages Invoke-CiProcess {
       & $OnOutput ([pscustomobject]@{Stream='stdout';Text='{"OSType":"linux","Architecture":"aarch64"}'}) $State
       [pscustomobject]@{Outcome='Success'}
@@ -91,7 +91,7 @@ Describe 'Unavailable GHCR cache during image preparation' {
   }
 
   AfterEach {
-    $env:QUIETCLI_REGISTRY_TOKEN=$previousToken
+    $env:QUIETLY_REGISTRY_TOKEN=$previousToken
   }
 
   It 'builds and verifies a local image after a resolved digest fails to download' {
@@ -180,7 +180,7 @@ Describe 'Unavailable GHCR cache during image preparation' {
         [Threading.Tasks.Task]::FromException($timeout).GetAwaiter().GetResult()
       }
     }
-    $variables=@{GITHUB_REPOSITORY='FrenchExDev2/Quietly';GITHUB_REF='refs/heads/develop';GITHUB_EVENT_NAME='push'}
+    $variables=@{GITHUB_REPOSITORY='serard-lab/Quietly';GITHUB_REF='refs/heads/develop';GITHUB_EVENT_NAME='push'}
     $previous=@{}
     try {
       foreach($name in $variables.Keys) {
@@ -260,7 +260,7 @@ Describe 'CI image bundle handoff' {
     $plan=@{Rid='linux-musl-arm64';Fingerprint=('b'*64)}
     $imageId='sha256:'+('c'*64)
     $consumerId='sha256:'+('d'*64)
-    $transferRef='quietcli-ci-transfer:'+('b'*64)
+    $transferRef='quietly-ci-transfer:'+('b'*64)
     $receipts=@([pscustomobject]@{RuntimeIdentifier=$plan.Rid;Fingerprint=$plan.Fingerprint;Image=$imageId})
     Mock -ModuleName CiImages Invoke-WorkspaceNative {
       if($Arguments[1] -ceq 'save') {[IO.File]::WriteAllText($Arguments[3],'archive',[Text.Encoding]::UTF8)}
@@ -407,7 +407,7 @@ Describe 'CI Containerfile stage references' {
     @{Platform='debian';Manager='apt';Mount='--mount=type=cache,target=/var/cache/apt,sharing=locked --mount=type=cache,target=/var/lib/apt,sharing=locked';Install='rm -f /etc/apt/apt.conf.d/docker-clean && apt-get update && apt-get install -y --no-install-recommends git'}
     @{Platform='alpine';Manager='apk';Mount='--mount=type=cache,target=/var/cache/apk,sharing=locked';Install='ln -sf /var/cache/apk /etc/apk/cache && apk update && apk add git'}
   ) {
-    $parent="localhost/quietcli2-ci-core-$Platform-x64:$('a'*64)"
+    $parent="localhost/quietly-ci-core-$Platform-x64:$('a'*64)"
     $stages=@(
       @{Name='build';Args=@('TOOL','');Packages='git';FetchScript='get.sh';Run=@('check','');Env=[ordered]@{A='1';B='2'};PathPrefix='/tools';WorkDir='/work'}
       [pscustomobject]@{Name='final';From='build';Copy=@(@{Stage='build';Spec='/x /y'});Env=[ordered]@{};Entrypoint=@('tool','x')}
@@ -447,7 +447,7 @@ Describe 'CI Containerfile stage references' {
   }
 
   It 'refuses uppercase parent fingerprints' {
-    {Get-QuietModuleContainerfile -Platform debian -Objective x -Stages @(@{Name='final'}) -DefaultCoreImage ('localhost/quietcli2-ci-core-debian-x64:'+('A'*64))} | Should -Throw 'CiImageDefaultParentReferenceRequired'
+    {Get-QuietModuleContainerfile -Platform debian -Objective x -Stages @(@{Name='final'}) -DefaultCoreImage ('localhost/quietly-ci-core-debian-x64:'+('A'*64))} | Should -Throw 'CiImageDefaultParentReferenceRequired'
   }
 
   It 'accepts a reference to a previously declared stage' {
@@ -598,12 +598,12 @@ if(!$PSCmdlet.ShouldProcess($RuntimeIdentifier,'Read Core fixture')){return}
     $plan=Get-QuietCiImagePlan -WorkspaceRoot $checkout -RuntimeIdentifier linux-x64
     $plan.ContainerfileText | Should -BeExactly "# Objective: fixture`nFROM scratch AS base`n"
     $plan.Fingerprint | Should -MatchExactly '^[a-f0-9]{64}$'
-    $plan.RegistryPath | Should -BeExactly 'frenchexdev2/quietcli2-ci-debian-x64'
-    $plan.Source | Should -BeExactly 'https://github.com/FrenchExDev2/Quietly'
+    $plan.RegistryPath | Should -BeExactly 'serard-lab/quietly-ci-debian-x64'
+    $plan.Source | Should -BeExactly 'https://github.com/serard-lab/Quietly'
     $fragment=@{Platform='debian';Objective='derived';Stages=@(@{Name='final'})}
     $child=Get-QuietCiModuleImagePlan -WorkspaceRoot $checkout -RuntimeIdentifier linux-x64 -Module Git -ContainerfileFragment $fragment -ModuleArguments @{} -ModuleInputPaths 'input.lock'
-    $child.ParentReference | Should -BeExactly ('localhost/quietcli2-ci-core-debian-x64:'+$plan.Fingerprint)
-    $child.Source | Should -BeExactly 'https://github.com/FrenchExDev2/Quietly'
+    $child.ParentReference | Should -BeExactly ('localhost/quietly-ci-core-debian-x64:'+$plan.Fingerprint)
+    $child.Source | Should -BeExactly 'https://github.com/serard-lab/Quietly'
   }
 
   It 'throws when Core contract is missing' {
@@ -768,7 +768,7 @@ Describe 'CI images in process' {
       $parent=@{Rid='linux-musl-arm64';Architecture='arm64';Platform='alpine';Fingerprint=('a'*64)}
       $fragment=@{Platform='alpine';Objective='test';Stages=@(@{Name='final'})}
       $parameters=@{WorkspaceRoot=$script:inputRoot;RuntimeIdentifier='linux-musl-arm64';Module='Git';ContainerfileFragment=$fragment;ModuleArguments=@{};ModuleInputPaths=@('build/input.lock');ParentPlan=$parent}
-      (Get-QuietCiModuleImagePlan @parameters).RegistryPath | Should -BeExactly 'frenchexdev2/quietcli2-ci-alpine-arm64-git'
+      (Get-QuietCiModuleImagePlan @parameters).RegistryPath | Should -BeExactly 'serard-lab/quietly-ci-alpine-arm64-git'
       $parent[$Field]=$Value
       {Get-QuietCiModuleImagePlan @parameters} | Should -Throw 'CiModuleParentPlanIdentityMismatch'
     }
@@ -786,7 +786,7 @@ Describe 'CI images in process' {
   Context 'local image identity' {
     BeforeEach {
       $script:inspection=@{Outcome='Success'}
-      $script:inspected=@{Id=('sha256:'+('d'*64));Architecture='amd64';Os='linux';Labels=@{'org.frenchexdev.quietcli2.inputs'=('f'*64);'org.opencontainers.image.source'='https://example.invalid/source'}}
+      $script:inspected=@{Id=('sha256:'+('d'*64));Architecture='amd64';Os='linux';Labels=@{'org.frenchexdev.quietly.inputs'=('f'*64);'org.opencontainers.image.source'='https://example.invalid/source'}}
       $script:inspectDoubles=@{'Invoke-CiProcess'={param($FilePath,$ArgumentList,$TimeoutSeconds,$State,$OnOutput)
           $script:inspectCall="$TimeoutSeconds $FilePath $($ArgumentList -join ' ')"
           $text=if($script:inspected -is [string]){$script:inspected}else{ConvertTo-Json -InputObject @($script:inspected) -Depth 5 -Compress}
@@ -818,7 +818,7 @@ Describe 'CI images in process' {
       @{Field='Id';Value='sha256:'+('D'*64)}
       @{Field='Os';Value='Linux'}
       @{Field='Architecture';Value='AMD64'}
-      @{Field='org.frenchexdev.quietcli2.inputs';Value='F'*64}
+      @{Field='org.frenchexdev.quietly.inputs';Value='F'*64}
       @{Field='org.opencontainers.image.source';Value='https://example.invalid/Source'}
     ) {
       if($script:inspected.ContainsKey($Field)){$script:inspected[$Field]=$Value}else{$script:inspected.Labels[$Field]=$Value}
@@ -857,7 +857,7 @@ Describe 'CI images in process' {
         'arch'{$script:inspected.Architecture='arm64'}
         'os'{$script:inspected.Os='windows'}
         'id'{$script:inspected.Id='mutable:tag'}
-        'fingerprint'{$script:inspected.Labels['org.frenchexdev.quietcli2.inputs']='e'*64}
+        'fingerprint'{$script:inspected.Labels['org.frenchexdev.quietly.inputs']='e'*64}
         'source'{$script:inspected.Labels['org.opencontainers.image.source']='https://example.invalid/other'}
       }
       Use-QuietTestFunctionDouble -Module $script:images -Doubles $script:inspectDoubles -Action {
@@ -902,12 +902,12 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       # Index, platform manifest and configuration of one amd64 image; Case perturbs one step of the protocol.
       function New-RegistryHandler([string]$Case,[string]$Arch='amd64') {
         $handler=[QuietTestRegistryHandler]::new()
-        $labels=@{'org.frenchexdev.quietcli2.inputs'=('f'*64);'org.opencontainers.image.source'=$(if($Case -ceq 'labels'){'https://example.invalid/other'}else{'https://example.invalid/source'})}
+        $labels=@{'org.frenchexdev.quietly.inputs'=('f'*64);'org.opencontainers.image.source'=$(if($Case -ceq 'labels'){'https://example.invalid/other'}else{'https://example.invalid/source'})}
         $configDocument=@{architecture=$Arch;os='linux';config=@{Labels=$labels}}
         switch($Case){
           'config-arch'{$configDocument.architecture=$Arch.ToUpperInvariant()}
           'config-os'{$configDocument.os='Linux'}
-          'config-inputs'{$labels['org.frenchexdev.quietcli2.inputs']='F'*64}
+          'config-inputs'{$labels['org.frenchexdev.quietly.inputs']='F'*64}
           'config-source'{$labels['org.opencontainers.image.source']='https://example.invalid/Source'}
         }
         $config=$configDocument|ConvertTo-Json -Depth 5 -Compress
@@ -1084,18 +1084,18 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
 
   Context 'BuildKit cache of a workflow checkout' {
     BeforeEach {
-      $script:savedCache=@{Dir=$env:QUIETCLI_BUILDKIT_CACHE_DIR;Actions=$env:GITHUB_ACTIONS}
+      $script:savedCache=@{Dir=$env:QUIETLY_BUILDKIT_CACHE_DIR;Actions=$env:GITHUB_ACTIONS}
       $script:checkout=[IO.Path]::Combine($TestDrive,'checkout-'+[guid]::NewGuid().ToString('N'))
       [void][IO.Directory]::CreateDirectory($script:checkout)
-      $env:QUIETCLI_BUILDKIT_CACHE_DIR='.cache/ci-buildkit';$env:GITHUB_ACTIONS='true'
+      $env:QUIETLY_BUILDKIT_CACHE_DIR='.cache/ci-buildkit';$env:GITHUB_ACTIONS='true'
     }
-    AfterEach {$env:QUIETCLI_BUILDKIT_CACHE_DIR=$script:savedCache.Dir;$env:GITHUB_ACTIONS=$script:savedCache.Actions}
+    AfterEach {$env:QUIETLY_BUILDKIT_CACHE_DIR=$script:savedCache.Dir;$env:GITHUB_ACTIONS=$script:savedCache.Actions}
 
     It 'disables caching outside the exact Docker adapter or without a directory' {
       foreach($runtime in 'Docker','podman'){
         Get-QuietCiBuildCacheOptions -Plan (& $script:imagePlan) -WorkspaceRoot $script:checkout -ContainerRuntime $runtime | Should -BeNullOrEmpty
       }
-      $env:QUIETCLI_BUILDKIT_CACHE_DIR=$null
+      $env:QUIETLY_BUILDKIT_CACHE_DIR=$null
       Get-QuietCiBuildCacheOptions -Plan (& $script:imagePlan) -WorkspaceRoot $script:checkout -ContainerRuntime docker | Should -BeNullOrEmpty
     }
 
@@ -1122,7 +1122,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $plan=& $script:imagePlan
       switch($Case){
         'flag'{$env:GITHUB_ACTIONS='True'}
-        'dir'{$env:QUIETCLI_BUILDKIT_CACHE_DIR='.cache/CI-buildkit'}
+        'dir'{$env:QUIETLY_BUILDKIT_CACHE_DIR='.cache/CI-buildkit'}
         'outside'{$env:GITHUB_ACTIONS=$null}
         'scope'{$plan.RegistryPath='Fixture/Image'}
         'link'{$target=[IO.Path]::Combine($TestDrive,'cache-target-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($target);$null=New-Item -ItemType $(if($IsWindows){'Junction'}else{'SymbolicLink'}) -Path ([IO.Path]::Combine($script:checkout,'.cache')) -Target $target}
@@ -1134,9 +1134,9 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
   Context 'image preparation' {
     BeforeEach {
       $script:savedEnvironment=@{}
-      foreach($variable in 'GITHUB_REPOSITORY','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_ACTOR','QUIETCLI_REGISTRY_TOKEN','DOCKER_CONFIG'){$script:savedEnvironment[$variable]=[Environment]::GetEnvironmentVariable($variable)}
-      $env:GITHUB_REPOSITORY='FrenchExDev2/Quietly';$env:GITHUB_REF='refs/heads/develop';$env:GITHUB_EVENT_NAME='push';$env:GITHUB_ACTOR='fixture-actor'
-      $env:QUIETCLI_REGISTRY_TOKEN='fixture-credential';$env:DOCKER_CONFIG='previous-docker-config'
+      foreach($variable in 'GITHUB_REPOSITORY','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_ACTOR','QUIETLY_REGISTRY_TOKEN','DOCKER_CONFIG'){$script:savedEnvironment[$variable]=[Environment]::GetEnvironmentVariable($variable)}
+      $env:GITHUB_REPOSITORY='serard-lab/Quietly';$env:GITHUB_REF='refs/heads/develop';$env:GITHUB_EVENT_NAME='push';$env:GITHUB_ACTOR='fixture-actor'
+      $env:QUIETLY_REGISTRY_TOKEN='fixture-credential';$env:DOCKER_CONFIG='previous-docker-config'
       $script:root=[IO.Path]::Combine($TestDrive,'images-'+[guid]::NewGuid().ToString('N'))
       $null=New-QuietTestFile ([IO.Path]::Combine($script:root,'build','Containerfile')) 'FROM scratch'
       $script:hostArch='amd64';$script:dockerArch=$null;$script:storedCredential=$null;$script:hostOs='linux';$script:infoOutcome='Success';$script:loginOutcome='Success';$script:cacheDigest=$null;$script:received=$true
@@ -1209,7 +1209,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $receipt.LogPath | Should -MatchExactly '[/\\]artifacts[/\\]ci-images[/\\]fixture-[a-f0-9]{32}[/\\]podman\.log$'
       [IO.File]::ReadAllBytes($receipt.Dockerfile)[0] | Should -Be 70
       $script:nativeTimeouts.ToArray() | Should -Be @(300,1800)
-      $script:native[1] | Should -BeExactly "podman build --pull=never --jobs 1 --label org.opencontainers.image.source=$($plan.Source) --label org.frenchexdev.quietcli2.inputs=$($plan.Fingerprint) -f $($receipt.Dockerfile) -t ghcr.io/fixture/image:$($plan.Fingerprint) --build-arg A=1 $script:root"
+      $script:native[1] | Should -BeExactly "podman build --pull=never --jobs 1 --label org.opencontainers.image.source=$($plan.Source) --label org.frenchexdev.quietly.inputs=$($plan.Fingerprint) -f $($receipt.Dockerfile) -t ghcr.io/fixture/image:$($plan.Fingerprint) --build-arg A=1 $script:root"
     }
 
     It 'only uses the cached digest when registry caching is requested' {
@@ -1239,7 +1239,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $script:archs.Clear();$script:archs.Enqueue('arm64');$script:archs.Enqueue('amd64')
       $receipt=& $script:build @{RegistryCache=$true;PublishCache=$true;ContainerRuntime='podman'}
       $private=[IO.Path]::GetDirectoryName($script:storedCredential)
-      [IO.Path]::GetFileName($private) | Should -MatchExactly '^quietcli2-registry-[^\\/]+$'
+      [IO.Path]::GetFileName($private) | Should -MatchExactly '^quietly-registry-[^\\/]+$'
       [IO.Path]::GetFileName($script:storedCredential) | Should -BeExactly 'auth.json'
       $script:loginArguments | Should -BeExactly @('login','--authfile',$script:storedCredential,'--username','fixture-actor','--password-stdin','ghcr.io')
       $script:nativeTimeouts.ToArray() | Should -Be @(300,60,300,1800,600)
@@ -1257,7 +1257,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       ($login|ConvertFrom-Json).Registry | Should -BeExactly 'ghcr.io'
       ($login|ConvertFrom-Json).InputEncoding | Should -BeExactly 'UTF-8 without BOM'
       ($login|ConvertFrom-Json).Diagnostics.Count|Should -Be 12
-      $env:QUIETCLI_REGISTRY_TOKEN|Should -BeNullOrEmpty
+      $env:QUIETLY_REGISTRY_TOKEN|Should -BeNullOrEmpty
       [IO.Directory]::Exists($private) | Should -BeFalse
       # Only a Unix host gives the private directory a file mode; Windows creates it with the inherited access rules.
       if(!$IsWindows){$script:credentialMode | Should -Be ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute)}
@@ -1291,7 +1291,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
 
     It 'emulates another architecture and moves a first BuildKit cache into place' {
       $script:hostArch='arm64'
-      $env:QUIETCLI_REGISTRY_TOKEN=$null
+      $env:QUIETLY_REGISTRY_TOKEN=$null
       $cacheRoot=[IO.Path]::Combine($script:root,'.cache','ci-buildkit')
       $script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($cacheRoot,'fixture-image');Destination=[IO.Path]::Combine($cacheRoot,'fixture-image.next');Arguments=@();Scope='fixture-image'}
       $plan=& $script:imagePlan;$plan.Base=$null
@@ -1328,7 +1328,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       [IO.File]::Exists($script:storedCredential)|Should -BeFalse
       (& $script:build @{RegistryCache=$true;ContainerRuntime='docker'}).Dockerfile|Should -BeExactly 'build/Containerfile'
       $script:verifiedReference|Should -BeExactly ('ghcr.io/fixture/image@'+$script:cacheDigest)
-      $env:QUIETCLI_REGISTRY_TOKEN='fixture-credential'
+      $env:QUIETLY_REGISTRY_TOKEN='fixture-credential'
       $script:received=$false
       & $script:build @{RegistryCache=$true;CacheOnly=$true;ContainerRuntime='docker'}|Should -BeNullOrEmpty
       $script:cacheDigest=$null
@@ -1362,7 +1362,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       $options=@{RegistryCache=$true;PublishCache=$true;ContainerRuntime='docker'}
       $plan=& $script:imagePlan
       switch($Case){
-        'repository'{$env:GITHUB_REPOSITORY='frenchexdev2/Quietly'}
+        'repository'{$env:GITHUB_REPOSITORY='Serard-lab/Quietly'}
         'ref'{$env:GITHUB_REF='refs/heads/Develop'}
         'event-case'{$env:GITHUB_EVENT_NAME='Push'}
         'disabled'{$options.RegistryCache=$false}
@@ -1379,7 +1379,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
         'event'{$env:GITHUB_EVENT_NAME='pull_request'}
         'login'{$script:loginOutcome='Failed'}
         'base'{$script:archs.Clear();$script:archs.Enqueue('arm64');$script:archs.Enqueue('arm64')}
-        'credential'{$env:QUIETCLI_REGISTRY_TOKEN=$null}
+        'credential'{$env:QUIETLY_REGISTRY_TOKEN=$null}
         'receipt'{$script:pushDigest='not-a-digest'}
         'context'{$script:contextLines=@();$script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($script:root,'s');Destination=[IO.Path]::Combine($script:root,'d');Arguments=@()};$options=@{ContainerRuntime='docker'}}
         'export'{$script:createIndex=$false;$script:buildCache=[pscustomobject]@{Source=[IO.Path]::Combine($script:root,'s');Destination=[IO.Path]::Combine($script:root,'d');Arguments=@()};$options=@{ContainerRuntime='docker'}}
@@ -1404,7 +1404,7 @@ public sealed class QuietTestRegistryHandler : HttpMessageHandler {
       Use-QuietTestFunctionDouble -Module $script:images -Doubles $script:bundleDoubles -Action {
         Export-QuietCiImageBundle -WorkspaceRoot $TestDrive -RuntimeIdentifier linux-x64 -Directory $script:bundle -Revision ('1'*40) -RunId 7 -Receipts @((& $script:receiptOf ('a'*64)),(& $script:receiptOf ('b'*64)))
       }
-      $script:tagged[0]|Should -BeExactly ("image tag sha256:$('d'*64) quietcli-ci-transfer:"+('a'*64))
+      $script:tagged[0]|Should -BeExactly ("image tag sha256:$('d'*64) quietly-ci-transfer:"+('a'*64))
       $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($script:bundle,'bundle.json')) -Raw|ConvertFrom-Json
       $receipt.Fingerprints|Should -Be @(('a'*64),('b'*64))
       $receipt.ArchiveSha256|Should -BeExactly (Get-FileHash -LiteralPath ([IO.Path]::Combine($script:bundle,'images.tar'))).Hash

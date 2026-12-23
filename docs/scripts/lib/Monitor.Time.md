@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'ConvertTo-QuietMonitorTimestamp','Get-QuietMonito
 
 ## Purpose
 
-Provides culture-independent elapsed-time computation and formatting for QuietCli2's read-only monitoring windows, so that a run's displayed duration (`1s`, `2m5s`, `1h5m`) is identical regardless of the terminal's current culture (French, English, etc.) and regardless of whether the timestamp came from a live `[DateTimeOffset]`, a `[DateTime]`, or a persisted ISO-8601 string read back out of a run's `status.json`. It is the business logic behind the `Duration`-style columns that the repo's UI conventions (AGENTS.md "Terminal UI" section) require, and is imported directly by `scripts/lib/Watch-Tests.psm1` (line 10) to compute how long a watched test run has been active, and is asserted by `test/scripts/unit/lib/Monitor.Time.Tests.ps1`, which measures a November run under the `fr-FR` and `en-US` cultures from a `[DateTimeOffset]`, a UTC `[DateTime]`, an ISO string and JSON-decoded values.
+Provides culture-independent elapsed-time computation and formatting for Quietly's read-only monitoring windows, so that a run's displayed duration (`1s`, `2m5s`, `1h5m`) is identical regardless of the terminal's current culture (French, English, etc.) and regardless of whether the timestamp came from a live `[DateTimeOffset]`, a `[DateTime]`, or a persisted ISO-8601 string read back out of a run's `status.json`. It is the business logic behind the `Duration`-style columns that the repo's UI conventions (AGENTS.md "Terminal UI" section) require, and is imported directly by `scripts/lib/Watch-Tests.psm1` (line 10) to compute how long a watched test run has been active, and is asserted by `test/scripts/unit/lib/Monitor.Time.Tests.ps1`, which measures a November run under the `fr-FR` and `en-US` cultures from a `[DateTimeOffset]`, a UTC `[DateTime]`, an ISO string and JSON-decoded values.
 
 ## Usage
 
@@ -66,5 +66,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

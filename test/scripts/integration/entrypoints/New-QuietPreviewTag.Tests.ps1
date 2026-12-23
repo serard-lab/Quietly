@@ -9,7 +9,7 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','CommitWorkspaceFixture.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $script:entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'New-QuietPreviewTag.ps1')
     $script:stamp='2026-11-08T14:30:00.1234567+01:00'
-    $script:manifestText="@{RootModule='Quietly.psm1';ModuleVersion='3.4.5';PrivateData=@{PSData=@{Prerelease='preview'};QuietCli=@{Publishable=`$true}}}`n"
+    $script:manifestText="@{RootModule='Quietly.psm1';ModuleVersion='3.4.5';PrivateData=@{PSData=@{Prerelease='preview'};Quietly=@{Publishable=`$true}}}`n"
     $template=[IO.Path]::Combine($TestDrive,'template')
     $null=New-QuietTestFile ([IO.Path]::Combine($template,'Quietly','Quietly.psd1')) $script:manifestText
     $null=New-QuietTestFile ([IO.Path]::Combine($template,'Quietly','Quietly.psm1')) "throw 'TagExecutedModule'`n"

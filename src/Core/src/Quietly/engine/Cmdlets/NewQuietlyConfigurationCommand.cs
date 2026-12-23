@@ -4,9 +4,9 @@ using System.Text;
 namespace Quietly.Cmdlets;
 
 /// <summary>Explicitly creates a complete UTF-8/LF template; never overwrites without Force.</summary>
-[Cmdlet(VerbsCommon.New, "QuietCliConfiguration", SupportsShouldProcess = true)]
+[Cmdlet(VerbsCommon.New, "QuietlyConfiguration", SupportsShouldProcess = true)]
 [OutputType(typeof(FileInfo))]
-public sealed class NewQuietCliConfigurationCommand : QuietCmdlet
+public sealed class NewQuietlyConfigurationCommand : QuietCmdlet
 {
     /// <summary>Destination YAML path.</summary>
     [Parameter(Position = 0)]
@@ -23,7 +23,7 @@ public sealed class NewQuietCliConfigurationCommand : QuietCmdlet
             string resolved = ConfigurationSchema.ResolvePath(Path ?? ConfigurationService.DefaultPath(CurrentDirectory), CurrentDirectory);
             if (File.Exists(resolved) && !Force) throw new InvalidOperationException("ConfigurationFileExists");
             string template = ConfigurationSchema.RenderTemplate();
-            if (!ShouldProcess(resolved, "Write QuietCli configuration")) return;
+            if (!ShouldProcess(resolved, "Write Quietly configuration")) return;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(resolved)!);
             WriteTemplateAsync(resolved, template, Force).GetAwaiter().GetResult();
             WriteObject(new FileInfo(resolved));

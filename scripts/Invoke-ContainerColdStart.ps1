@@ -4,7 +4,7 @@
 Launches Invoke-ContainerColdStartWorker.ps1 in the background with a visible monitor, local only.
 
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 
 .PARAMETER Image
 Prepared local image containing PowerShell and .NET 11 RC (see New-CiImage.ps1).

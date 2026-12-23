@@ -1,12 +1,12 @@
 # pr-cache-cleanup.yml
 
-<!-- workflow-source-sha256: D34178D7AAC58D09DD08C7DB26D3370FF920EB8EF4FBD902C346D27441716CC9 -->
+<!-- workflow-source-sha256: 3E8D779EEFD74023B9CA5C10B2A4DDFC4E93F78E822FFE1218C758FB446D9C8E -->
 
 ## Purpose
 
 Deletes the GitHub Actions caches of a pull request when it closes. A pull request saves its caches in its own scope, `refs/pull/<number>/merge`. Nothing reads that scope after the close, but its caches still count against the 10 GiB of the repository, and GitHub evicts the least recently used caches first, which can be those of `develop`.
 
-It also deletes the script mutation seeds of the pull request runs: the artifacts `serard-lab-quietcli-script-mutation-seed-*` that the batches of [tooling-ci.yml](script-tooling-ci.md) upload for the next run of the branch. No other run trusts them once the pull request is closed.
+It also deletes the script mutation seeds of the pull request runs: the artifacts `serard-lab-quietly-script-mutation-seed-*` that the batches of [tooling-ci.yml](script-tooling-ci.md) upload for the next run of the branch. No other run trusts them once the pull request is closed.
 
 ## Triggers
 
@@ -52,5 +52,5 @@ Right after checkout, the `cleanup` job prepares the pinned stable PowerShell ho
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

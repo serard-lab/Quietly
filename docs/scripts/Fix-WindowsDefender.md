@@ -6,7 +6,7 @@ Source file: [`Fix-WindowsDefender.ps1`](../../scripts/Fix-WindowsDefender.ps1)
 
 Adds Microsoft Defender Antivirus exclusions for the workspace's Windows development
 tools. It adds existing paths from the development defaults, including the local report
-root `<temp>/QuietCli2` that holds every scripts-tests and mutation run, the configured
+root `<temp>/Quietly` that holds every scripts-tests and mutation run, the configured
 process names and the `vhdx` extension.
 
 ```powershell
@@ -40,5 +40,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

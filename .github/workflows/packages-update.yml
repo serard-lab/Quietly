@@ -1,4 +1,4 @@
-name: QuietCli2 NuGet package updates
+name: Quietly NuGet package updates
 
 # Manual only: evaluates every tracked project once per target framework with MSBuild, so each
 # Directory.Packages.props Condition resolves as restore resolves it, and checks each package x

@@ -25,7 +25,7 @@ internal static class ScriptCmdletCases
             var random = new Random(Seed + 2);
             try
             {
-                string[] names = ["QuietCli", "Quietly", new string('Q', 128), .. Enumerable.Range(0, 24).Select(index => "Module" + random.Next(100000) + ".Core_" + index)];
+                string[] names = ["Quietly", "Quietly", new string('Q', 128), .. Enumerable.Range(0, 24).Select(index => "Module" + random.Next(100000) + ".Core_" + index)];
                 foreach (string name in names)
                 {
                     QuietSession.Initialize(savedRoot, name);
@@ -34,8 +34,8 @@ internal static class ScriptCmdletCases
                         ["FilePath"] = "absent", ["Complete"] = ScriptBlock.Create("param($runtime) $runtime.Data"),
                     }, Path.GetTempPath(), out _);
                     Require(source.Contains("Get-Module -Name " + name + ")") && source.Contains("Import-Module " + name + " -MinimumVersion 0.2.0")
-                        && source.Contains(name + "\\Invoke-QuietCli @callArguments") && !source.Contains("__QUIET_MODULE__"), "Generated module identity differs: " + name);
-                    foreach (string invalid in new[] { "", "1bad", "bad name", "QuietCli\n", "QuietCli;throw", "../QuietCli", "éCore", new string('Q', 129) })
+                        && source.Contains(name + "\\Invoke-Quietly @callArguments") && !source.Contains("__QUIET_MODULE__"), "Generated module identity differs: " + name);
+                    foreach (string invalid in new[] { "", "1bad", "bad name", "Quietly\n", "Quietly;throw", "../Quietly", "éCore", new string('Q', 129) })
                     {
                         bool rejected = false;
                         try { QuietSession.Initialize("unexpected-root", invalid); }

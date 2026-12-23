@@ -1,6 +1,6 @@
 # release-tags.yml
 
-<!-- workflow-source-sha256: F3FBBDCBCDE3D1BDD45DCFCB84714B395F2049F6B5EAD2BC1A8FB763BEF0E580 -->
+<!-- workflow-source-sha256: AFBE0F032FDEE2DEFCB68A3F4FC74E5E0B1008EF20E7775D85BCB46DB95D4F47 -->
 
 ## Purpose
 
@@ -39,7 +39,7 @@ flowchart TD
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
 | github-release | runner ubuntu-26.04 | plan, release | <code>needs.release.result == 'success' &#38;&#38; needs.plan.outputs.is&#95;leader == 'true'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Publish-QuietGitHubRelease.ps1`](../../scripts/Publish-QuietGitHubRelease.md) |
-| plan | runner ubuntu-26.04 |  | <code>github.repository == 'FrenchExDev2/Quietly'</code> | [`./scripts/Get-QuietReleasePlan.ps1`](../../scripts/Get-QuietReleasePlan.md) |
+| plan | runner ubuntu-26.04 |  | <code>github.repository == 'serard-lab/Quietly'</code> | [`./scripts/Get-QuietReleasePlan.ps1`](../../scripts/Get-QuietReleasePlan.md) |
 | release | reuses ./.github/workflows/publish-psgallery.yml | plan | <code>needs.plan.outputs.is&#95;leader == 'true'</code> |  |
 
 <!-- workflow-generated:end -->
@@ -67,5 +67,5 @@ Local tests cover dynamic targets, numeric previews, exact versions, disabled ta
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

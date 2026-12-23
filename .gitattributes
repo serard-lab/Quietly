@@ -11,4 +11,4 @@
 *.zip binary
 *.nupkg binary
 *.pdb binary
-**/resources/transport/**/quietcli-pty binary
+**/resources/transport/**/quietly-pty binary

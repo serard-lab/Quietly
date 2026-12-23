@@ -6,11 +6,11 @@ function Assert-PtyHardening {
     .SYNOPSIS
     Checks static PIE, RELRO, immediate binding and a non-executable stack in each shipped bridge.
     .PARAMETER WorkspaceRoot
-    QuietCli2 monorepo root containing the four published Linux bridges.
+    Quietly monorepo root containing the four published Linux bridges.
     #>
     param([Parameter(Mandatory)][string]$WorkspaceRoot)
     foreach($rid in @('linux-x64','linux-musl-x64','linux-arm64','linux-musl-arm64')){
-        $path=[IO.Path]::Combine($WorkspaceRoot,"src/Core/src/Quietly/resources/transport/$rid/quietcli-pty")
+        $path=[IO.Path]::Combine($WorkspaceRoot,"src/Core/src/Quietly/resources/transport/$rid/quietly-pty")
         $bytes=[IO.File]::ReadAllBytes($path)
         if($bytes.Length -lt 64 -or [BitConverter]::ToUInt32($bytes,0) -ne 0x464c457f -or $bytes[4] -ne 2 -or $bytes[5] -ne 1){throw "Expected little-endian ELF64: $rid"}
         $relro=$false;$stack=$false;$now=$false;$interpreter=$false

@@ -12,7 +12,7 @@ Each `third_party/<package>/` directory holds the license evidence of one redist
 ```text
 third_party/yamldotnet/                 license text and package manifest of a NuGet dependency
 third_party/microsoft.ml.tokenizers/    license, third-party notices, .nuspec
-third_party/quietcli-pty/               notices of the statically linked Linux bridge
+third_party/quietly-pty/               notices of the statically linked Linux bridge
 ```
 
 - The directory name is the lower-case package identity.
@@ -30,7 +30,7 @@ third_party/quietcli-pty/               notices of the statically linked Linux b
 | Writer | Writes |
 | --- | --- |
 | `scripts/Update-QuietDependencies.ps1` | the package directories, from an explicitly supplied inspected source manifest, with the resource lock |
-| `scripts/Build-PtyBridge.ps1` | `quietcli-pty`, the notices of the toolchain linked into the bridge |
+| `scripts/Build-PtyBridge.ps1` | `quietly-pty`, the notices of the toolchain linked into the bridge |
 
 Run the writer. Do not copy files in by hand.
 

@@ -5,15 +5,15 @@ function Invoke-QuietRecallTests {
     .SYNOPSIS
     Runs independent Recall regressions and records performance without claiming release qualification.
     .PARAMETER WorkspaceRoot
-    QuietCli2 source root.
+    Quietly source root.
     .PARAMETER RunDirectory
     Shared monitored report directory.
     .PARAMETER OnProgress
     Existing visible monitor callback.
     #>
     [CmdletBinding()]param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[scriptblock]$OnProgress)
-    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/QuietCli.Fixture.dll')
-    $engineTests=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/QuietCli.Engine.Tests.dll')
+    $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
+    $engineTests=[IO.Path]::Combine($PSScriptRoot,'lib/engine-tests/Quietly.Engine.Tests.dll')
     $cases=[ordered]@{};$metrics=[Collections.Generic.List[object]]::new()
     $cases['Recall compiled unit properties and malformed archive fuzz']={
         $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r) if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r) $r.Data.ToString()|ConvertFrom-Json} dotnet $engineTests --recall-only
@@ -312,7 +312,7 @@ throw 'CrashCallbackNotExecuted'
     }
     $passed=0;$failed=0;$ttyExcluded=0;$results=[Collections.Generic.List[object]]::new()
     foreach($case in $cases.GetEnumerator()){
-        if($env:QUIETCLI_TEST_SKIP_TTY -ceq '1' -and $case.Key -clike 'PTY *'){$ttyExcluded++;continue}
+        if($env:QUIETLY_TEST_SKIP_TTY -ceq '1' -and $case.Key -clike 'PTY *'){$ttyExcluded++;continue}
         $errorText=$null
         try{& $case.Value;$passed++;$state='Passed'}catch{$failed++;$state='Failed';$errorText=$_.ToString()+"`n"+$_.ScriptStackTrace}
         $results.Add(@{Name=$case.Key;State=$state;Error=$errorText})

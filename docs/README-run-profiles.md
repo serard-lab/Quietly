@@ -86,7 +86,7 @@ and never between unrelated modules.
 | `RunEncoding.psm1` | The single text-encoding policy. **Files are a fixed contract**: UTF-8 without BOM, LF line endings (CRLF and lone CR are normalized on write), strict decoding on read, strict encoding on write (lone surrogates and malformed bytes are errors, never replacement characters). **The console boundary is a parameter**: `Resolve-RunConsoleEncoding` / `Set-RunConsoleEncoding` accept `utf-8` (default) or `oem`. Every file read, write and append of the tooling goes through it. |
 | `RunStatistics.psm1` | Quantiles with linear interpolation, summaries (N, Min, Q1, Median, Q3, Max), seeded percentile bootstrap of the median of paired differences, and the verdict. |
 | `RunProfileStore.psm1` | Profile names, paths, validation, restricted-language reading, deterministic rendering, writing, argument merging, target resolution and target parameter checks. |
-| `RunProfiler.psm1` | Locates the pinned PSProfiler (explicit path, then `QUIETCLI_PROFILER_MODULE`, then the cache; version must be 4.3.0) and exports the top-50 self-duration lines and functions of a traced script block as `<Label>.profile.json`. |
+| `RunProfiler.psm1` | Locates the pinned PSProfiler (explicit path, then `QUIETLY_PROFILER_MODULE`, then the cache; version must be 4.3.0) and exports the top-50 self-duration lines and functions of a traced script block as `<Label>.profile.json`. |
 | `RunColdStart.psm1` | Validates exactly three finite, nonnegative invariant-culture measurement fields before the benchmark admits a sample. Duplicate result markers are rejected by the benchmark callbacks. |
 | `RunToolCache.psm1` | Owns the pinned package catalogue, digest checks before writes/extraction, offline cache behavior and tool receipt. Its byte-provider boundary allows network-free tests of downloads. |
 
@@ -117,7 +117,7 @@ Use the shared launcher: its process helper explicitly decodes both streams as U
 
 `-Profiler` on `Invoke-RunProfile.ps1`, or `-ProfileImport` on `Measure-ColdStart.ps1`, runs one **extra** profiled
 child per variant. It is not part of the timed samples. The reports are JSON files in the profile output directory
-(`%TEMP%\QuietCli2-coldstart-profiles\import-baseline.profile.json`, `import-same.profile.json`).
+(`%TEMP%\Quietly-coldstart-profiles\import-baseline.profile.json`, `import-same.profile.json`).
 PSProfiler traces PowerShell only: C# time is invisible to it and appears as the cost of the calling line.
 
 ## Tests and mutation testing
@@ -145,5 +145,5 @@ The [ReadyToRun walkthrough](README-readytorun_profiling.md) owns the complete l
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

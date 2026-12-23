@@ -50,7 +50,7 @@ function Invoke-QuietGitParserMutation {
             }
             $log=[Collections.Generic.List[string]]::new()
             $observer={param($record,$state)$state.Add($record.Text)}
-            $buildArguments=@('build',([IO.Path]::Combine($testDirectory,'QuietCli.Git.Parser.Tests.csproj')),'-c','Release','-o',([IO.Path]::Combine($stage,'out')),'--nologo','--no-incremental')
+            $buildArguments=@('build',([IO.Path]::Combine($testDirectory,'Quietly.Git.Parser.Tests.csproj')),'-c','Release','-o',([IO.Path]::Combine($stage,'out')),'--nologo','--no-incremental')
             if($buildCount){$buildArguments+='--no-restore'}else{$restoreCount++}
             $build=Invoke-CiProcess dotnet $buildArguments -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 120 -OnOutput $observer -State $log
             $buildCount++
@@ -61,7 +61,7 @@ function Invoke-QuietGitParserMutation {
                 throw ('InvalidMutationBuild: '+$mutation.Name+'; log='+[IO.Path]::Combine($directory,'build.log')+'; '+$diagnostic)
             }
             $log.Clear()
-            $execution=Invoke-CiProcess dotnet @(([IO.Path]::Combine($stage,'out/QuietCli.Git.Parser.Tests.dll')),([IO.Path]::Combine($WorkspaceRoot,'src/Git/src/Quietly.Git/metadata/Git.ArgumentSchema.json'))) -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 60 -OnOutput $observer -State $log
+            $execution=Invoke-CiProcess dotnet @(([IO.Path]::Combine($stage,'out/Quietly.Git.Parser.Tests.dll')),([IO.Path]::Combine($WorkspaceRoot,'src/Git/src/Quietly.Git/metadata/Git.ArgumentSchema.json'))) -WorkingDirectory $WorkspaceRoot -TimeoutSeconds 60 -OnOutput $observer -State $log
             [void][IO.File]::WriteAllLinesAsync([IO.Path]::Combine($directory,'tests.log'),$log,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
             if($execution.Outcome -eq 'Timeout'){throw ('MutationTimeout: '+$mutation.Name)}
             $report=($log -join "`n") | ConvertFrom-Json -ErrorAction Stop
@@ -83,9 +83,9 @@ function Invoke-QuietGitParserMutation {
     }finally{
         $summary=[ordered]@{Catalogue=$Catalogue;StagingDirectory=$staging;BuildCount=$buildCount;RestoreCount=$restoreCount;ForcedCompilation=$true;Sources=@(foreach($file in @($mutants.File|Sort-Object -Unique)){@{File=$file;SHA256=(Get-FileHash -LiteralPath ([IO.Path]::Combine($production,$file))).Hash}});Selected=$mutants.Count;Killed=@($results|Where-Object State -EQ Killed).Count;Completed=$results.Count;Survived=@($results|Where-Object State -EQ Survived).Count;Invalid=@($results|Where-Object State -EQ Invalid).Count;Timeout=@($results|Where-Object State -EQ Timeout).Count;InfrastructureError=@($results|Where-Object State -EQ InfrastructureError).Count;Results=$results.ToArray()}
         [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($run,'summary.json'),($summary|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-        if($env:QUIETCLI_CAMPAIGN_REPORT_ROOT){
-            [void][IO.Directory]::CreateDirectory($env:QUIETCLI_CAMPAIGN_REPORT_ROOT)
-            [IO.File]::Copy([IO.Path]::Combine($run,'summary.json'),[IO.Path]::Combine($env:QUIETCLI_CAMPAIGN_REPORT_ROOT,"git-$Catalogue.json"))
+        if($env:QUIETLY_CAMPAIGN_REPORT_ROOT){
+            [void][IO.Directory]::CreateDirectory($env:QUIETLY_CAMPAIGN_REPORT_ROOT)
+            [IO.File]::Copy([IO.Path]::Combine($run,'summary.json'),[IO.Path]::Combine($env:QUIETLY_CAMPAIGN_REPORT_ROOT,"git-$Catalogue.json"))
         }
     }
     return $run
