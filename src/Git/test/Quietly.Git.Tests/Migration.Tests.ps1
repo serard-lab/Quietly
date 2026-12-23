@@ -19,12 +19,48 @@ function Measure-QuietGitMigration {
     <#
     .SYNOPSIS
     Compares existing PowerShell bindings/parsers with the local C# companion using authored fixture vectors.
+    .PARAMETER RunDirectory
+    Owned directory for the parser slot-routing fixtures.
     #>
+    param([Parameter(Mandatory)][string]$RunDirectory)
     $canonical=Get-Command ConvertTo-QuietGitTestCanonical
     & (Get-Module Quietly.Git) {
-        param($baseline,$canonical)
+        param($baseline,$canonical,$fixture)
         . $baseline
         Import-QuietGitParser
+        # The loaded parser comes from the directory the routing selects for this host.
+        $selected=[IO.Path]::GetFullPath([IO.Path]::Combine($script:GitRoot,(Resolve-QuietGitParserDirectory)))
+        if([IO.Path]::GetDirectoryName([Quietly.Git.GitArguments].Assembly.Location) -cne $selected){throw 'GitParserLoadedOutsideSelectedSlot'}
+        # Property: a host RID routes to its precompiled slot exactly when the portable build names it.
+        $rids=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')
+        $portable=[IO.Path]::Combine($fixture,'lib/parser/net11.0')
+        foreach($rid in $rids){
+            [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($portable,$rid))
+            [IO.File]::WriteAllText([IO.Path]::Combine($portable,$rid,'build-manifest.json'),(@{RuntimeIdentifier=$rid;ReadyToRun=$true}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+        }
+        foreach($mask in 0..63){
+            $named=@(for($i=0;$i -lt 6;$i++){if($mask -band (1 -shl $i)){$rids[$i]}})
+            [IO.File]::WriteAllText([IO.Path]::Combine($portable,'build-manifest.json'),(@{ReadyToRunTargets=$named}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+            foreach($rid in $rids){
+                $expected=if($rid -cin $named){'lib/parser/net11.0/'+$rid}else{'lib/parser/net11.0'}
+                if((Resolve-QuietGitParserDirectory -ModuleRoot $fixture -Framework 'net11.0' -RuntimeIdentifier $rid) -cne $expected){throw ('GitParserRoutingPropertyFailed: '+$rid+' mask='+$mask)}
+            }
+        }
+        [IO.File]::WriteAllText([IO.Path]::Combine($portable,'build-manifest.json'),'{"Binaries":[]}',[Text.UTF8Encoding]::new($false))
+        if((Resolve-QuietGitParserDirectory -ModuleRoot $fixture -Framework 'net11.0' -RuntimeIdentifier 'win-x64') -cne 'lib/parser/net11.0'){throw 'GitParserRoutedWithoutTargets'}
+        # A named slot whose own manifest is IL, for another RID, or the RID itself malformed, is refused instead of loaded.
+        $refusals=@(
+            @{Targets=@('win-x64');Rid='win-x64';Slot=@{RuntimeIdentifier='win-x64';ReadyToRun=$false};Code='GitParserReadyToRunTargetMismatch'}
+            @{Targets=@('win-x64');Rid='win-x64';Slot=@{RuntimeIdentifier='linux-x64';ReadyToRun=$true};Code='GitParserReadyToRunTargetMismatch'}
+            @{Targets=@('win-x64');Rid='win-x64';Slot=@{RuntimeIdentifier='win-x64'};Code='GitParserReadyToRunTargetMismatch'}
+            @{Targets=@('../escape');Rid='../escape';Slot=$null;Code='GitParserRuntimeIdentifierInvalid'}
+        )
+        foreach($refusal in $refusals){
+            [IO.File]::WriteAllText([IO.Path]::Combine($portable,'build-manifest.json'),(@{ReadyToRunTargets=$refusal.Targets}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+            if($refusal.Slot){[IO.File]::WriteAllText([IO.Path]::Combine($portable,$refusal.Rid,'build-manifest.json'),($refusal.Slot|ConvertTo-Json),[Text.UTF8Encoding]::new($false))}
+            $observed=$null;try{$null=Resolve-QuietGitParserDirectory -ModuleRoot $fixture -Framework 'net11.0' -RuntimeIdentifier $refusal.Rid}catch{$observed=$_.Exception.Message}
+            if($observed -cne $refusal.Code){throw ('GitParserRoutingRefusalChanged: expected '+$refusal.Code+', observed '+$observed)}
+        }
         foreach($major in @(11,12)){
             if((Resolve-QuietGitParserTarget -RuntimeMajor $major) -cne 'net11.0'){throw 'GitParserTargetSelectionChanged'}
         }
@@ -83,5 +119,5 @@ function Measure-QuietGitMigration {
                 }
             }
         }
-    } ([IO.Path]::Combine($PSScriptRoot,'Migration.Baseline.ps1')) $canonical
+    } ([IO.Path]::Combine($PSScriptRoot,'Migration.Baseline.ps1')) $canonical ([IO.Path]::Combine($RunDirectory,'parser-routing'))
 }

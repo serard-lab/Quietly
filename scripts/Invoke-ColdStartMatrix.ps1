@@ -39,7 +39,7 @@ Display name of the ReadyToRun candidate forwarded to every target's gate.
 Quietly root.
 
 .PARAMETER SkipBuild
-Skips rebuilding the baseline (./scripts/Build-Workspace.ps1), reusing whatever is already built.
+Skips rebuilding the IL baseline (./scripts/Build-Workspace.ps1 -NoReadyToRun), reusing whatever is already built.
 
 .PARAMETER Headless
 Suppresses the per-container visible monitor window; the combined matrix progress is still printed to the host
@@ -115,8 +115,9 @@ $results = [Collections.Generic.List[object]]::new()
 
 try {
     if (-not $SkipBuild) {
-        Write-Host "Building the baseline (every distribution) ..."
-        & ([IO.Path]::Combine($PSScriptRoot,'Build-Workspace.ps1'))
+        Write-Host "Building the IL baseline (every distribution) ..."
+        # ReadyToRun is the build default: the baseline the candidate is compared with must stay IL.
+        & ([IO.Path]::Combine($PSScriptRoot,'Build-Workspace.ps1')) -NoReadyToRun
     }
 
     if ($Targets -contains 'windows') {

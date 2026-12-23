@@ -41,8 +41,8 @@ It publishes the chosen RID with `-p:PublishReadyToRun=true` to `lib/engine/<rid
 `Auto` hosting selects on a CLR 11+ host. The publication records
 source hashes, the target architecture and the verified ReadyToRun format. Measurement children use the executable
 from the current PowerShell installation, which keeps the CLR and RID consistent with the benchmark driver. From
-the workspace root, with the baseline already built normally
-(`./scripts/Build-Workspace.ps1`, left in place and untouched):
+the workspace root, with the IL baseline already built (`./scripts/Build-Workspace.ps1 -NoReadyToRun`, left in place
+and untouched; ReadyToRun is the build default, so a plain build would precompile the baseline too):
 
 ```powershell
 $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -CandidateRoot (Join-Path $env:TEMP ('quietly-r2r-'+[guid]::NewGuid().ToString('N')))

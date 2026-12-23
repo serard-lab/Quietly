@@ -50,7 +50,7 @@ jobs:
       - name: Build the baseline module
         if: inputs.build_artifact == ''
         shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release
+        run: ./scripts/Build-Workspace.ps1 -Configuration Release -NoReadyToRun
       - uses: ./.github/actions/load-ci-build
         if: inputs.build_artifact != ''
         with:
@@ -163,7 +163,7 @@ jobs:
       - name: Build the baseline module for every distribution
         if: inputs.build_artifact == ''
         shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release
+        run: ./scripts/Build-Workspace.ps1 -Configuration Release -NoReadyToRun
       - uses: ./.github/actions/load-ci-build
         if: inputs.build_artifact != ''
         with:

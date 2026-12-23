@@ -8,19 +8,27 @@ BeforeAll {
     $allRids=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')
     $engine='src/Core/src/Quietly/engine/Quietly.Engine.csproj'
     $gitProject='src/Git/src/Quietly.Git/engine/Git.csproj'
+    $testProject='src/Git/test/Quietly.Git.Tests/parser-tests/GitTests.csproj'
     $common=@'
 function Write-QuietFixtureCall { param([string]$Kind,$Value) [IO.File]::AppendAllText($env:FIXTURE_LOG,(@{Kind=$Kind;Value=$Value}|ConvertTo-Json -Compress -Depth 6)+"`n") }
-function Get-QuietWorkspaceBuildSelection { param($WorkspaceRoot,$Suite) @('Quietly','Quietly.Git') }
+function Get-QuietWorkspaceBuildSelection { param($WorkspaceRoot,$Suite) @('Quietly','Quietly.Git','Quietly.Git.Tests') }
 function Get-QuietWorkspaceBuildProjects {
     param($WorkspaceRoot)
     [pscustomobject]@{Package='Quietly';Project='src/Core/src/Quietly/engine/Quietly.Engine.csproj';Output='src/Core/src/Quietly/lib/engine';TargetFramework='net11.0'}
     [pscustomobject]@{Package='Quietly.Git';Project='src/Git/src/Quietly.Git/engine/Git.csproj';Output='src/Git/src/Quietly.Git/lib';TargetFramework='net11.0'}
+    [pscustomobject]@{Package='Quietly.Git.Tests';Project='src/Git/test/Quietly.Git.Tests/parser-tests/GitTests.csproj';Output='src/Git/test/Quietly.Git.Tests/lib/parser-tests';TargetFramework='net11.0'}
 }
-function Get-QuietWorkspaceProjects { param($WorkspaceRoot) foreach($group in 'Core','Git'){$name=if($group -ceq 'Core'){'Quietly'}else{"Quietly.$group"};[pscustomobject]@{Name=$name;Path="src/$group/src/$name"}} }
+function Get-QuietWorkspaceProjects {
+    param($WorkspaceRoot)
+    foreach($group in 'Core','Git'){$name=if($group -ceq 'Core'){'Quietly'}else{"Quietly.$group"};[pscustomobject]@{Name=$name;Path="src/$group/src/$name";IsTest=$false}}
+    [pscustomobject]@{Name='Quietly.Git.Tests';Path='src/Git/test/Quietly.Git.Tests';IsTest=$true}
+}
+function Get-QuietReadyToRunTargets { param($WorkspaceRoot) if($env:FIXTURE_HOST_TARGETS){$env:FIXTURE_HOST_TARGETS.Split(',')}else{'win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64'} }
+function Get-QuietProjectAssembly { param($WorkspaceRoot,$Project) [pscustomobject]@{Assembly=[IO.Path]::GetFileNameWithoutExtension($Project)+'.dll';Executable=$Project -clike '*Quietly.Engine.csproj'} }
 function Assert-QuietPtyPublications { param($WorkspaceRoot) Write-QuietFixtureCall 'pty' $null }
 function Get-QuietBinaryInputs { param($WorkspaceRoot,$Project) ,@(@{Path='fixture';SHA256='fixture'}) }
 function Get-QuietRuntimeTargets { param($WorkspaceRoot) foreach($rid in 'win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64'){[pscustomobject]@{Rid=$rid;PlatformTarget=$(if($rid.EndsWith('arm64')){'ARM64'}else{'x64'})}} }
-function Assert-QuietRuntimePublication { param($Directory,$Target) Write-QuietFixtureCall 'runtime' $Target.Rid }
+function Assert-QuietRuntimePublication { param($Directory,$Target,$Assembly='Quietly.Engine.dll',[switch]$Library) Write-QuietFixtureCall $(if($Library){'library'}else{'runtime'}) @{Rid=$Target.Rid;Assembly=$Assembly} }
 function Write-QuietBuildManifest {
     param($WorkspaceRoot,$Project,$Output,$Inputs,$Configuration,$RuntimeIdentifier,$PlatformTarget,[switch]$ReadyToRun,$ReadyToRunTargets)
     Write-QuietFixtureCall 'manifest' @{Output=$Output;Configuration=$Configuration;Rid=$RuntimeIdentifier;ReadyToRun=[bool]$ReadyToRun;Targets=@($ReadyToRunTargets)}
@@ -34,7 +42,8 @@ function Invoke-WorkspaceNative {
 function Test-QuietBuildManifest {
     param($WorkspaceRoot,$Output)
     if($env:FIXTURE_STALE -and $Output -like $env:FIXTURE_STALE){throw 'FixtureManifestStale'}
-    [pscustomobject]@{Configuration='Release';ReadyToRun=$false}
+    $targets=if($env:FIXTURE_UNLISTED -and $Output -like $env:FIXTURE_UNLISTED){@()}else{@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+    [pscustomobject]@{Configuration='Release';ReadyToRun=$false;ReadyToRunTargets=$targets}
 }
 '@
     $publication='function Invoke-WorkspacePublication { param($Arguments,$WorkspaceRoot) Write-QuietFixtureCall ''publish'' @($Arguments) }'
@@ -55,7 +64,7 @@ $splat=$Arguments|ConvertFrom-Json -AsHashtable
         foreach($entry in @{'lib/Common.psm1'=$common;'lib/WorkspacePublication.psm1'=$publication;'lib/CompanionBuildCache.psm1'=$cache;'run.ps1'=$runner}.GetEnumerator()){
             [IO.File]::WriteAllText([IO.Path]::Combine($scripts,$entry.Key),$entry.Value,[Text.UTF8Encoding]::new($false))
         }
-        [IO.File]::WriteAllText([IO.Path]::Combine($checkout,'Quietly.slnx'),"<Solution><Project Path=`"$engine`" /><Project Path=`"$gitProject`" /></Solution>",[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($checkout,'Quietly.slnx'),"<Solution><Project Path=`"$engine`" /><Project Path=`"$gitProject`" /><Project Path=`"$testProject`" /></Solution>",[Text.UTF8Encoding]::new($false))
         [pscustomobject]@{Scripts=$scripts;Checkout=$checkout;Log=[IO.Path]::Combine($case,'calls.log')}
     }
     $build={
@@ -71,15 +80,14 @@ $splat=$Arguments|ConvertFrom-Json -AsHashtable
 
 Describe 'Build-Workspace.ps1' {
     It 'compiles once and precompiles exactly <Label>' -ForEach @(
-        @{Label='nothing without ReadyToRun';Selected=@()}
-        @{Label='one RID';Selected=@('linux-x64')}
-        @{Label='two RIDs of different families';Selected=@('win-arm64','linux-musl-x64')}
-        @{Label='every RID';Selected=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{Label='nothing with NoReadyToRun';Arguments=@{NoReadyToRun=$true};Selected=@()}
+        @{Label='every RID by default';Arguments=@{};Selected=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{Label='every RID with the explicit switch';Arguments=@{ReadyToRun=$true};Selected=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{Label='one RID';Arguments=@{ReadyToRunRuntimeIdentifier=@('linux-x64')};Selected=@('linux-x64')}
+        @{Label='two RIDs of different families';Arguments=@{ReadyToRun=$true;ReadyToRunRuntimeIdentifier=@('win-arm64','linux-musl-x64')};Selected=@('win-arm64','linux-musl-x64')}
     ) {
         $case=& $newCase
-        $arguments=@{}
-        if($Selected.Count){$arguments.ReadyToRun=$true;$arguments.ReadyToRunRuntimeIdentifier=$Selected}
-        $result=& $build $case $arguments
+        $result=& $build $case $Arguments.Clone()
         $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
         $log=& $calls $case
         $native=@($log|Where-Object Kind -CEQ 'native')
@@ -87,24 +95,52 @@ Describe 'Build-Workspace.ps1' {
         @($native[0].Value)|Should -Be @('build',[IO.Path]::Combine($case.Checkout,'Quietly.slnx'),'-c','Release','--nologo')
         $published=@($log|Where-Object Kind -CEQ 'publish'|ForEach-Object {,@($_.Value)})
         $portable=@($published|Where-Object {$_ -contains '--no-build'})
-        $portable.Count|Should -Be 2 -Because 'each declared distribution is copied once from the solution outputs'
-        foreach($project in $engine,$gitProject){
+        $portable.Count|Should -Be 3 -Because 'each declared distribution is copied once from the solution outputs'
+        foreach($project in $engine,$gitProject,$testProject){
             @($portable|Where-Object {[IO.Path]::GetFullPath($_[1]) -ceq [IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$project)) -and (& $optionOf $_ '-f') -ceq 'net11.0'}).Count|Should -Be 1
         }
         $precompiled=@($published|Where-Object {$_ -contains '-p:PublishReadyToRun=true'})
-        $precompiled.Count|Should -Be $Selected.Count -Because 'each selected RID gets one net11.0 engine and no net10.0 one'
+        $precompiled.Count|Should -Be (2*$Selected.Count) -Because 'each selected RID gets one engine and one slot of the shipped library, and none for a test runner'
         foreach($command in $precompiled){
             (& $optionOf $command '-r')|Should -BeIn $Selected
             (& $optionOf $command '-c')|Should -BeExactly 'Release'
             (& $optionOf $command '-f')|Should -BeExactly 'net11.0'
         }
-        $engines=@($published|Where-Object {$_ -notcontains '--no-build'})
+        @($precompiled|Where-Object {[IO.Path]::GetFullPath($_[1]) -ceq [IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$testProject))})|Should -BeNullOrEmpty
+        $slots=@($precompiled|Where-Object {[IO.Path]::GetFullPath($_[1]) -ceq [IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$gitProject))})
+        @($slots|ForEach-Object {& $optionOf $_ '-o'})|Should -Be @($Selected|ForEach-Object {[IO.Path]::Combine($case.Checkout,'src/Git/src/Quietly.Git/lib/'+$_)})
+        $engines=@($published|Where-Object {$_ -notcontains '--no-build' -and [IO.Path]::GetFullPath($_[1]) -ceq [IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$engine))})
         @($engines|ForEach-Object {& $optionOf $_ '-r'})|Should -Be $allRids
         @($engines|ForEach-Object {& $optionOf $_ '-f'}|Select-Object -Unique)|Should -Be @('net11.0')
-        @($log|Where-Object Kind -CEQ 'runtime'|ForEach-Object {$_.Value})|Should -Be $allRids
-        $coreManifest=@($log|Where-Object {$_.Kind -ceq 'manifest' -and $_.Value.Output -ceq 'src/Core/src/Quietly/lib/engine'})
-        $coreManifest.Count|Should -Be 1
-        @($coreManifest[0].Value.Targets)|Should -Be $Selected
+        @($engines|Where-Object {$_ -contains '-p:PublishReadyToRun=true'}|ForEach-Object {& $optionOf $_ '-r'})|Should -Be $Selected
+        @($log|Where-Object Kind -CEQ 'runtime'|ForEach-Object {$_.Value.Rid})|Should -Be $allRids
+        @($log|Where-Object Kind -CEQ 'library'|ForEach-Object {$_.Value.Rid})|Should -Be $Selected
+        @($log|Where-Object Kind -CEQ 'library'|ForEach-Object {$_.Value.Assembly}|Select-Object -Unique)|Should -Be @($(if($Selected.Count){'Git.dll'}))
+        $manifests=@($log|Where-Object Kind -CEQ 'manifest'|ForEach-Object {$_.Value})
+        @(@($manifests|Where-Object Output -CEQ 'src/Core/src/Quietly/lib/engine')[0].Targets)|Should -Be $Selected
+        @(@($manifests|Where-Object Output -CEQ 'src/Git/src/Quietly.Git/lib')[0].Targets)|Should -Be $Selected
+        @(@($manifests|Where-Object Output -CEQ 'src/Git/test/Quietly.Git.Tests/lib/parser-tests')[0].Targets)|Should -BeNullOrEmpty -Because 'a test runner is never precompiled'
+        @($manifests|Where-Object {$_.Output -like 'src/Git/src/Quietly.Git/lib/*'}|ForEach-Object {'{0}={1}' -f $_.Rid,$_.ReadyToRun})|Should -Be @($Selected|ForEach-Object {$_+'=True'})
+    }
+
+    It 'precompiles by default only the published RIDs this host can compile, and honours an explicit list' {
+        $case=& $newCase
+        $result=& $build $case @{RuntimeIdentifier=@('win-x64','linux-x64','linux-arm64')} @{FIXTURE_HOST_TARGETS='linux-x64,linux-arm64,linux-musl-x64,linux-musl-arm64'}
+        $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
+        $precompiled=@(& $calls $case|Where-Object Kind -CEQ 'publish'|ForEach-Object {,@($_.Value)}|Where-Object {$_ -contains '-p:PublishReadyToRun=true'})
+        @($precompiled|ForEach-Object {& $optionOf $_ '-r'}|Select-Object -Unique)|Should -Be @('linux-x64','linux-arm64') -Because 'a Linux host cannot compile Windows targets, and a RID that is not published is never precompiled'
+        $case=& $newCase
+        $result=& $build $case @{ReadyToRunRuntimeIdentifier=@('win-arm64')} @{FIXTURE_HOST_TARGETS='linux-x64'}
+        $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
+        @(& $calls $case|Where-Object Kind -CEQ 'publish'|ForEach-Object {,@($_.Value)}|Where-Object {$_ -contains '-p:PublishReadyToRun=true'}|ForEach-Object {& $optionOf $_ '-r'}|Select-Object -Unique)|Should -Be @('win-arm64')
+    }
+
+    It 'republishes a valid portable build whose manifest does not name every requested slot' {
+        $case=& $newCase
+        $result=& $build $case @{ReuseVerifiedBuild=$true} @{FIXTURE_UNLISTED='src/Git/src/Quietly.Git/lib'}
+        $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
+        $published=@(& $calls $case|Where-Object Kind -CEQ 'publish'|ForEach-Object {,@($_.Value)}|Where-Object {$_ -contains '--no-build'})
+        @($published|ForEach-Object {[IO.Path]::GetFullPath($_[1])})|Should -Be @([IO.Path]::GetFullPath([IO.Path]::Combine($case.Checkout,$gitProject))) -Because 'only the shipped portable build with an incomplete slot list is stale; a test runner names no slot'
     }
 
     It 'restores the whole selection once and stops when the verified build is complete' {
@@ -120,7 +156,7 @@ Describe 'Build-Workspace.ps1' {
 
     It 'restores the whole selection, then builds and republishes only the stale distribution' {
         $case=& $newCase
-        $result=& $build $case @{ReuseVerifiedBuild=$true} @{FIXTURE_STALE='*Git*'}
+        $result=& $build $case @{ReuseVerifiedBuild=$true} @{FIXTURE_STALE='*Quietly.Git/lib'}
         $result.ExitCode|Should -Be 0 -Because ($result.Output+$result.Error)
         $log=& $calls $case
         $native=@($log|Where-Object Kind -CEQ 'native')
@@ -178,11 +214,14 @@ Describe 'Build-Workspace.ps1' {
 
     It 'refuses <Label>' -ForEach @(
         @{Label='a verified build with SolutionOnly';Arguments=@{RequireVerifiedBuild=$true;SolutionOnly=$true};Error='RequireVerifiedBuildIncompatibleOptions'}
-        @{Label='a baseline without ReadyToRun';Arguments=@{ReadyToRunBaselineDirectory='artifacts/base'};Error='ReadyToRunBaselineDirectoryInvalid'}
+        @{Label='a baseline with NoReadyToRun';Arguments=@{NoReadyToRun=$true;ReadyToRunBaselineDirectory='artifacts/base'};Error='ReadyToRunBaselineDirectoryInvalid'}
         @{Label='a baseline outside artifacts';Arguments=@{ReadyToRun=$true;ReadyToRunBaselineDirectory='base'};Error='ReadyToRunBaselineDirectoryInvalid'}
         @{Label='a baseline that climbs out';Arguments=@{ReadyToRun=$true;ReadyToRunBaselineDirectory='artifacts/../base'};Error='ReadyToRunBaselineDirectoryInvalid'}
         @{Label='a precompiled RID that is not published';Arguments=@{ReadyToRun=$true;RuntimeIdentifier=@('win-x64');ReadyToRunRuntimeIdentifier=@('linux-x64')};Error='ReadyToRunTargetNotPublished: linux-x64'}
-        @{Label='precompiled RIDs without the ReadyToRun switch';Arguments=@{ReadyToRunRuntimeIdentifier=@('linux-x64')};Error='ReadyToRunSwitchRequired'}
+        @{Label='precompiled RIDs with NoReadyToRun';Arguments=@{NoReadyToRun=$true;ReadyToRunRuntimeIdentifier=@('linux-x64')};Error='ReadyToRunSwitchConflict'}
+        @{Label='ReadyToRun with NoReadyToRun';Arguments=@{ReadyToRun=$true;NoReadyToRun=$true};Error='ReadyToRunSwitchConflict'}
+        @{Label='NoReadyToRun with SolutionOnly';Arguments=@{SolutionOnly=$true;NoReadyToRun=$true};Error='SolutionOnlyDoesNotPublishRuntimeTargets'}
+        @{Label='ReadyToRun with SolutionOnly';Arguments=@{SolutionOnly=$true;ReadyToRun=$true};Error='SolutionOnlyDoesNotPublishRuntimeTargets'}
         @{Label='runtime targets with SolutionOnly';Arguments=@{SolutionOnly=$true;RuntimeIdentifier=@('win-x64')};Error='SolutionOnlyDoesNotPublishRuntimeTargets'}
         @{Label='a project outside the solution';Arguments=@{Project=@('src/Other/Other.csproj')};Error='WorkspaceRequestedProjectOutsideSelection: src/Other/Other.csproj'}
     ) {

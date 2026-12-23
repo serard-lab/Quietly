@@ -12,7 +12,7 @@ Prepares one selected publishable business-module nupkg and its SHA-256 publicat
 ./scripts/New-QuietGalleryPackage.ps1 -OutputDirectory <new-directory> -Version <exact-version> -RequireReadyToRun
 ```
 
-Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact Version, staged alphanumeric Prerelease override, and RequireReadyToRun. The latter propagates to New-WorkspacePackage.ps1 and records ReadyToRun=true in package-set.json. It requires all six Release R2R net11.0 distributions. Source manifests are unchanged.
+Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact Version, staged alphanumeric Prerelease override, and RequireReadyToRun. The latter propagates to New-WorkspacePackage.ps1 for every module, Git included, and records ReadyToRun=true in package-set.json. It requires all six Release R2R net11.0 distributions of the engine and of every shipped library, such as the Git parser. Source manifests are unchanged.
 
 ## Dependencies and side effects
 

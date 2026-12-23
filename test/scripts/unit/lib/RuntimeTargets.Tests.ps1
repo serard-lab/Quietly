@@ -52,7 +52,7 @@ BeforeAll {
 
 Describe 'RuntimeTargets exports' {
     It 'exports its own checks and the ELF reader kept for existing consumers' {
-        @($runtimeModule.ExportedFunctions.Keys|Sort-Object)|Should -Be @('Assert-QuietPtyPublications','Assert-QuietRuntimePublication','Get-QuietElfHeader','Get-QuietRuntimeTargets','Test-QuietReadyToRunImage')
+        @($runtimeModule.ExportedFunctions.Keys|Sort-Object)|Should -Be @('Assert-QuietPtyPublications','Assert-QuietRuntimePublication','Get-QuietElfHeader','Get-QuietReadyToRunTargets','Get-QuietRuntimeTargets','Test-QuietReadyToRunImage')
     }
 }
 
@@ -70,6 +70,34 @@ Describe 'Get-QuietRuntimeTargets' {
 
     It 'fails when the catalogue is absent' {
         { & $runtimeModule { param($r) Get-QuietRuntimeTargets $r } ([IO.Path]::Combine($TestDrive,'no-catalogue')) } | Should -Throw
+    }
+}
+
+Describe 'Get-QuietReadyToRunTargets' {
+    BeforeAll {
+        $script:catalogueRoot = [IO.Path]::Combine($TestDrive,'r2r-hosts')
+        $dir = [IO.Path]::Combine($script:catalogueRoot,'src','Core','src','Quietly')
+        [void][IO.Directory]::CreateDirectory($dir)
+        Set-Content -LiteralPath ([IO.Path]::Combine($dir,'runtime-targets.json')) -Encoding utf8 -Value '{"SchemaVersion":1,"Targets":[{"Rid":"win-x64"},{"Rid":"win-arm64"},{"Rid":"linux-x64"},{"Rid":"linux-arm64"},{"Rid":"linux-musl-x64"},{"Rid":"linux-musl-arm64"}]}'
+    }
+
+    It 'lets a <HostRid> host precompile <Label>' -ForEach @(
+        @{HostRid='win-x64';Label='every catalogued RID';Expected=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{HostRid='linux-x64';Label='the Linux RIDs only';Expected=@('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{HostRid='linux-arm64';Label='the Linux RIDs only';Expected=@('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{HostRid='linux-musl-x64';Label='the Linux RIDs only';Expected=@('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{HostRid='linux-musl-arm64';Label='the Linux RIDs only';Expected=@('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')}
+        @{HostRid='win-arm64';Label='its own RID, as the documented table has no such host';Expected=@('win-arm64')}
+        @{HostRid='osx-arm64';Label='nothing of the catalogue';Expected=@()}
+        @{HostRid='WIN-X64';Label='nothing, as RIDs compare case-sensitively';Expected=@()}
+    ) {
+        @(& $runtimeModule { param($r,$h) Get-QuietReadyToRunTargets -WorkspaceRoot $r -HostRuntimeIdentifier $h } $script:catalogueRoot $HostRid) | Should -Be $Expected
+    }
+
+    It 'defaults to the RID of the running host' {
+        $own = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        @(& $runtimeModule { param($r) Get-QuietReadyToRunTargets -WorkspaceRoot $r } $script:catalogueRoot) |
+            Should -Be @(& $runtimeModule { param($r,$h) Get-QuietReadyToRunTargets -WorkspaceRoot $r -HostRuntimeIdentifier $h } $script:catalogueRoot $own)
     }
 }
 
@@ -178,6 +206,33 @@ Describe 'Assert-QuietRuntimePublication' {
         $windows = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=$machine;NativeMachine=0x8664;Apphost='Quietly.Engine.exe'}
 
         { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t } $script:publication $windows } | Should -Not -Throw
+    }
+
+    It 'accepts a library publication of the named assembly without any apphost' {
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Git.Parser.dll')) -Machine 0xAA64 | Out-Null
+        $arm = [pscustomobject]@{Rid='win-arm64';NativeFormat='PE';ManagedMachine=0xAA64;NativeMachine=0xAA64;Apphost='Quietly.Engine.exe'}
+
+        { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t -Assembly 'Quietly.Git.Parser.dll' -Library } $script:publication $arm } | Should -Not -Throw
+    }
+
+    It 'still checks the machine of a library publication' {
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Git.Parser.dll')) -Machine 0x8664 | Out-Null
+        $arm = [pscustomobject]@{Rid='win-arm64';NativeFormat='PE';ManagedMachine=0xAA64;NativeMachine=0xAA64;Apphost='Quietly.Engine.exe'}
+
+        { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t -Assembly 'Quietly.Git.Parser.dll' -Library } $script:publication $arm } | Should -Throw '*ManagedArchitectureMismatch: win-arm64*'
+    }
+
+    It 'requires the apphost of a named assembly that is not declared a library' {
+        New-TestPeImage ([IO.Path]::Combine($script:publication,'Quietly.Git.Parser.dll')) -Machine 0x8664 | Out-Null
+        $windows = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=0x8664;NativeMachine=0x8664;Apphost='Quietly.Engine.exe'}
+
+        { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t -Assembly 'Quietly.Git.Parser.dll' } $script:publication $windows } | Should -Throw
+    }
+
+    It 'refuses an assembly name that is a path' {
+        $windows = [pscustomobject]@{Rid='win-x64';NativeFormat='PE';ManagedMachine=0x8664;NativeMachine=0x8664;Apphost='Quietly.Engine.exe'}
+
+        { & $runtimeModule { param($d,$t) Assert-QuietRuntimePublication -Directory $d -Target $t -Assembly '../Quietly.Engine.dll' -Library } $script:publication $windows } | Should -Throw '*Assembly*'
     }
 }
 

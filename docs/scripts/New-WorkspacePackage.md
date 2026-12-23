@@ -14,7 +14,7 @@ Stages and archives independently versioned modules after verifying their compil
 ./scripts/New-WorkspacePackage.ps1 -OutputDirectory <new-directory> -RequireReadyToRun
 ```
 
-`WorkspaceRoot` defaults to the repository root. `OutputDirectory` must be new. `RequireReadyToRun` additionally requires Release R2R publications and current portable slot declarations for the net11.0 engine and all six RIDs. Without it, ordinary local IL package preparation remains supported.
+`WorkspaceRoot` defaults to the repository root. `OutputDirectory` must be new. `RequireReadyToRun` additionally requires Release R2R publications and current portable slot declarations for all six RIDs, for the net11.0 engine and for every shipped library distribution of the selected modules, such as the Git parser slots `lib/parser/net11.0/<rid>`; a test runner is not checked. Without it, ordinary local IL package preparation remains supported.
 
 ## Dependencies and side effects
 

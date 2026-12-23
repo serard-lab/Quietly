@@ -53,7 +53,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
     Invoke-GitFixture $repo @('config','commit.gpgsign','false') $environment
     $performance=[Collections.Generic.List[object]]::new()
     $cases=[ordered]@{}
-    $cases['compiled Git parsers preserve migration vectors and measure local costs']={foreach($sample in Measure-QuietGitMigration){$performance.Add($sample)}}
+    $cases['compiled Git parsers preserve migration vectors and measure local costs']={foreach($sample in Measure-QuietGitMigration -RunDirectory $RunDirectory){$performance.Add($sample)}}
     $cases['compiled Git formats and argument bindings satisfy independent assertions']={
         $dotnet=(Get-Command dotnet -CommandType Application -ErrorAction Stop|Select-Object -First 1).Source
         $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/parser-tests/Quietly.Git.Parser.Tests.dll')

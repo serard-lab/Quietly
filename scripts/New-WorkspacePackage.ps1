@@ -7,7 +7,7 @@ Quietly root.
 .PARAMETER OutputDirectory
 New artifact directory.
 .PARAMETER RequireReadyToRun
-Rejects packages unless the net11.0 engine is verified ReadyToRun for all six release RIDs.
+Rejects packages unless the net11.0 engine, and every shipped library distribution such as the Git parser, is verified ReadyToRun for all six release RIDs.
 .PARAMETER Module
 Optional exact source project names to package; omitted packages are not archived.
 #>
@@ -34,6 +34,17 @@ foreach($rid in @(if($selected -ccontains 'Quietly'){(Get-QuietRuntimeTargets $W
     if($RequireReadyToRun){
         $portable=Test-QuietBuildManifest $WorkspaceRoot 'src/Core/src/Quietly/lib/engine'
         if($rid -cnotin @($portable.ReadyToRunTargets) -or !$build.ReadyToRun -or $build.Configuration -cne 'Release'){throw ('ReadyToRunDistributionMissing: engine/'+$rid)}
+    }
+}
+if($RequireReadyToRun){
+    # A shipped library is precompiled in <output>/<rid> slots that its portable manifest names.
+    $shipped=@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object {$_.Name -cin $selected -and !$_.IsTest}|ForEach-Object {$_.Name})
+    foreach($distribution in @(Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object {$_.Package -cin $shipped -and $_.Project -cne 'src/Core/src/Quietly/engine/Quietly.Engine.csproj'})){
+        $portable=Test-QuietBuildManifest $WorkspaceRoot $distribution.Output
+        foreach($rid in (Get-QuietRuntimeTargets $WorkspaceRoot).Rid){
+            $slot=Test-QuietBuildManifest $WorkspaceRoot ($distribution.Output+'/'+$rid)
+            if($rid -cnotin @($portable.ReadyToRunTargets) -or !$slot.ReadyToRun -or $slot.RuntimeIdentifier -cne $rid -or $slot.Configuration -cne 'Release'){throw ('ReadyToRunDistributionMissing: '+$distribution.Output+'/'+$rid)}
+        }
     }
 }
 if(Test-Path -LiteralPath $OutputDirectory){throw 'PackageOutputAlreadyExists'}

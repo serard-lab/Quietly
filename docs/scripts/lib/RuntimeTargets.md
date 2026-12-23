@@ -11,13 +11,13 @@ Located at `scripts/lib/RuntimeTargets.psm1`. Load with `Import-Module ([IO.Path
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'Get-QuietRuntimeTargets','Get-QuietElfHeader','Test-QuietReadyToRunImage','Assert-QuietRuntimePublication','Assert-QuietPtyPublications'
+Export-ModuleMember -Function 'Get-QuietRuntimeTargets','Get-QuietReadyToRunTargets','Get-QuietElfHeader','Test-QuietReadyToRunImage','Assert-QuietRuntimePublication','Assert-QuietPtyPublications'
 ```
 
 
 ## Purpose and usage
 
-Shared binary checks; imported by Common.ps1. `Get-QuietRuntimeTargets -WorkspaceRoot <root>` reads the six-RID catalogue. `Assert-QuietRuntimePublication -Directory <slot> -Target <row>` checks managed and native architectures. `Test-QuietReadyToRunImage -Path <dll>` reads the CLR native-header directory and RTR signature without loading code. `Assert-QuietPtyPublications -WorkspaceRoot <root>` checks static ELF bridges and source/binary receipts.
+Shared binary checks; imported by Common.ps1. `Get-QuietRuntimeTargets -WorkspaceRoot <root>` reads the six-RID catalogue. `Get-QuietReadyToRunTargets -WorkspaceRoot <root> [-HostRuntimeIdentifier <rid>]` lists the catalogue RIDs the host's Crossgen2 can precompile, from the [documented cross-compilation table](https://learn.microsoft.com/en-us/dotnet/core/deploying/ready-to-run#cross-platformarchitecture-restrictions): all six on Windows x64, the Linux RIDs on a Linux host, the host RID alone on a host the table does not list. `Assert-QuietRuntimePublication -Directory <slot> -Target <row> [-Assembly <file.dll>] [-Library]` checks the managed architecture of the named assembly (the engine by default) and, unless `-Library`, the native architecture of its apphost. `Test-QuietReadyToRunImage -Path <dll>` reads the CLR native-header directory and RTR signature without loading code. `Assert-QuietPtyPublications -WorkspaceRoot <root>` checks static ELF bridges and source/binary receipts.
 
 ## Dependencies and side effects
 

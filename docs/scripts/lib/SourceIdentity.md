@@ -11,7 +11,7 @@ Located at `scripts/lib/SourceIdentity.psm1`. Load with `Import-Module ([IO.Path
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'Get-QuietBinaryInputs','Get-QuietManifestDigest','Get-QuietPeMachine','Get-QuietSourceFiles','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceIdentity','Get-QuietWorkspacePackages','Get-QuietWorkspaceProjects','Get-QuietWorkspaceSuiteNames','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceTestSuites','New-QuietWorkspaceSuiteParameter','Read-QuietRepositoryValue','Test-QuietBuildManifest','Write-QuietBuildManifest'
+Export-ModuleMember -Function 'Get-QuietBinaryInputs','Get-QuietManifestDigest','Get-QuietPeMachine','Get-QuietProjectAssembly','Get-QuietSourceFiles','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceIdentity','Get-QuietWorkspacePackages','Get-QuietWorkspaceProjects','Get-QuietWorkspaceSuiteNames','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceTestSuites','New-QuietWorkspaceSuiteParameter','Read-QuietRepositoryValue','Test-QuietBuildManifest','Write-QuietBuildManifest'
 ```
 
 
@@ -24,7 +24,7 @@ Suite limits binary verification to the selected build closure; source drift sti
 Core protocol inputs resolve by module identity through `WorkspaceLayout`, supporting both the grouped
 checkout and owned legacy fixtures. Binary receipts continue to record the actual physical source paths.
 
-Common.psm1 re-exports the deterministic source/binary identity helpers. `Get-QuietWorkspaceIdentity -WorkspaceRoot <root> -IncludeBinaries` verifies current source associations and output hashes. `Write-QuietBuildManifest` records project, configuration, RID, architecture, sources and direct binary files. Optional `-ReadyToRun` requires a real native R2R header; `-ReadyToRunTargets <rids>` declares selected child slots in portable manifests. `Test-QuietBuildManifest` rejects stale or modified output.
+Common.psm1 re-exports the deterministic source/binary identity helpers. `Get-QuietWorkspaceIdentity -WorkspaceRoot <root> -IncludeBinaries` verifies current source associations and output hashes. `Write-QuietBuildManifest` records project, configuration, RID, architecture, sources and direct binary files. Optional `-ReadyToRun` requires a real native R2R header in the assembly the project declares; `-ReadyToRunTargets <rids>` declares selected child slots in portable manifests. `Get-QuietProjectAssembly -WorkspaceRoot <root> -Project <csproj>` reads that assembly name (`AssemblyName`, else the project file name) and whether `OutputType` is `Exe` or `WinExe`, as inert XML. `Test-QuietBuildManifest` rejects stale or modified output, and checks a RID publication of a library without an apphost.
 
 Portable distributions are supplied by `Get-QuietWorkspaceBuildProjects`, including both recall-tool frameworks and future declared consumers. Compiler inputs recursively follow explicit `ProjectReference` edges and linked `Compile Include` directories within the workspace. `Directory.Build.props` participates when present, so a changed warning policy invalidates existing receipts. DTDs, workspace escapes and dynamic/wildcard explicit include expressions fail. Core's RID publications remain separately verified. The catalogue companion regression includes a synthetic Packer dependency graph and a changed build-policy hash.
 

@@ -49,7 +49,7 @@ Examples (from the file's own help, lines 62–72):
 
 ## Side effects
 
-- Writes/builds the baseline (`Build-Workspace.ps1`), unless skipped.
+- Writes/builds the IL baseline (`Build-Workspace.ps1 -NoReadyToRun`, since ReadyToRun is the build default), unless skipped.
 - Creates per-target temp candidate directories under the system temp path and force-removes the whole `$candidateRoot` tree in a `finally` block (line 178) — `-ErrorAction SilentlyContinue` suppresses cleanup failures silently (see Findings).
 - Writes the combined matrix result JSON to `<WorkspaceRoot>/artifacts/coldstart-matrix/<UTC-stamp>.json` (lines 182–184).
 - Prints a formatted table (`Format-RunTable`, line 188) and guidance to the console.

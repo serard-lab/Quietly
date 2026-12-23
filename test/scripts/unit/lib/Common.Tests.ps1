@@ -15,7 +15,7 @@ Describe 'Common library interface' {
             'Assert-QuietPtyPublications', 'Assert-QuietRuntimePublication', 'ConvertFrom-QuietEnvLiteral'
             'ConvertTo-CiArgument', 'ConvertTo-QuietByteCount', 'Get-QuietBinaryInputs'
             'Get-QuietElfHeader', 'Get-QuietEnvValue', 'Get-QuietListedSourcePaths', 'Get-QuietManifestDigest'
-            'Get-QuietPeMachine', 'Get-QuietReportRoot', 'Get-QuietRuntimeTargets'
+            'Get-QuietPeMachine', 'Get-QuietProjectAssembly', 'Get-QuietReadyToRunTargets', 'Get-QuietReportRoot', 'Get-QuietRuntimeTargets'
             'Get-QuietSourceFiles', 'Get-QuietWorkspaceBuildProjects', 'Get-QuietWorkspaceBuildSelection'
             'Get-QuietWorkspaceDotNetHost', 'Get-QuietWorkspaceIdentity', 'Get-QuietWorkspacePackages'
             'Get-QuietWorkspaceProjects', 'Get-QuietWorkspaceSuiteNames', 'Get-QuietWorkspaceSuiteSelection'

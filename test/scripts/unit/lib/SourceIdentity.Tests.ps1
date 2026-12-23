@@ -13,7 +13,7 @@ BeforeAll {
         [IO.File]::WriteAllText([IO.Path]::Combine($root,'global.json'),'{"sdk":{"version":"10.0.100"}}',[Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText([IO.Path]::Combine($root,'Directory.Packages.props'),'<Project><ItemGroup><PackageVersion Include="Newtonsoft.Json" Version="13.0.3" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText([IO.Path]::Combine($project,'Program.cs'),'class Program {}',[Text.UTF8Encoding]::new($false))
-        [IO.File]::WriteAllText([IO.Path]::Combine($project,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="Program.cs" /><PackageReference Include="Newtonsoft.Json" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText([IO.Path]::Combine($project,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>Quietly.Engine</AssemblyName><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include="Program.cs" /><PackageReference Include="Newtonsoft.Json" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
         [pscustomobject]@{ Root=$root; Project='src/Core/src/Quietly/Proj.csproj'; Directory=$project }
     }
 }
@@ -243,6 +243,35 @@ Describe 'Get-QuietBinaryInputs' {
     }
 }
 
+Describe 'Get-QuietProjectAssembly' {
+    BeforeEach {
+        $script:ws = New-TestWorkspace
+        $script:shapeOf = { param([string]$Xml) [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Directory,'Proj.csproj'),$Xml,[Text.UTF8Encoding]::new($false)); & $identityModule { param($w,$p) Get-QuietProjectAssembly $w $p } $script:ws.Root $script:ws.Project }
+    }
+
+    It 'names the assembly after <Label>' -ForEach @(
+        @{Label='the project file without AssemblyName';Xml='<Project Sdk="Microsoft.NET.Sdk" />';Assembly='Proj.dll';Executable=$false}
+        @{Label='the declared AssemblyName';Xml='<Project><PropertyGroup><AssemblyName>Quietly.Git.Parser</AssemblyName></PropertyGroup></Project>';Assembly='Quietly.Git.Parser.dll';Executable=$false}
+        @{Label='the last AssemblyName';Xml='<Project><PropertyGroup><AssemblyName>First</AssemblyName></PropertyGroup><PropertyGroup><AssemblyName>Last</AssemblyName></PropertyGroup></Project>';Assembly='Last.dll';Executable=$false}
+        @{Label='the project file when AssemblyName is blank';Xml='<Project><PropertyGroup><AssemblyName> </AssemblyName></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
+        @{Label='an Exe output';Xml='<Project><PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Quietly.Engine</AssemblyName></PropertyGroup></Project>';Assembly='Quietly.Engine.dll';Executable=$true}
+        @{Label='a WinExe output';Xml='<Project><PropertyGroup><OutputType>WinExe</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$true}
+        @{Label='a Library output';Xml='<Project><PropertyGroup><OutputType>Library</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
+        @{Label='a lowercase exe, which is not the Exe output kind';Xml='<Project><PropertyGroup><OutputType>exe</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
+    ) {
+        $shape = & $script:shapeOf $Xml
+        $shape.Assembly | Should -BeExactly $Assembly
+        $shape.Executable | Should -Be $Executable
+    }
+
+    It 'refuses <Label>' -ForEach @(
+        @{Label='an AssemblyName that is a path';Xml='<Project><PropertyGroup><AssemblyName>..\escape</AssemblyName></PropertyGroup></Project>';Error='*ProjectAssemblyNameInvalid*'}
+        @{Label='a DTD';Xml='<!DOCTYPE Project><Project />';Error='*ProjectDtdRejected*'}
+    ) {
+        { & $script:shapeOf $Xml } | Should -Throw $Error
+    }
+}
+
 Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
     BeforeEach {
         $script:ws = New-TestWorkspace
@@ -294,6 +323,17 @@ Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
     It 'requires a ReadyToRun native header when ReadyToRun is declared' {
         { & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i -ReadyToRun } $script:ws.Root $script:ws.Project $script:output $script:inputs } |
             Should -Throw '*ReadyToRunImageMissing*'
+    }
+
+    It 'looks for the ReadyToRun image under the assembly name the project declares, and reports it missing' {
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Directory,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>Quietly.Git.Parser</AssemblyName></PropertyGroup><ItemGroup><Compile Include="Program.cs" /><PackageReference Include="Newtonsoft.Json" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
+        $inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
+        { & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i -ReadyToRun } $script:ws.Root $script:ws.Project $script:output $inputs } |
+            Should -Throw '*ReadyToRunImageMissing: src/Core/src/Quietly/lib/engine*'
+        Copy-Item -LiteralPath ([object].Assembly.Location) -Destination ([IO.Path]::Combine($script:outputDirectory,'Quietly.Git.Parser.dll'))
+        { & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i -ReadyToRun } $script:ws.Root $script:ws.Project $script:output $inputs } |
+            Should -Not -Throw
+        (& $identityModule { param($w,$o) Test-QuietBuildManifest $w $o } $script:ws.Root $script:output).ReadyToRun | Should -BeTrue
     }
 
     It 'reports a missing manifest' {
@@ -406,9 +446,19 @@ Describe 'Test-QuietBuildManifest declared outputs' {
     It 'checks a catalogued runtime publication' {
         & $script:editManifest { param($m) $m.RuntimeIdentifier = 'linux-x64'; $m.PlatformTarget = 'x64' }
         $script:checked = $null
-        $manifest = Use-QuietTestFunctionDouble -Module $identityModule -Doubles @{ 'Assert-QuietRuntimePublication' = { param($Directory,$Target) $script:checked = $Target.Rid } } -Action { & $script:test }
+        $manifest = Use-QuietTestFunctionDouble -Module $identityModule -Doubles @{ 'Assert-QuietRuntimePublication' = { param($Directory,$Target,$Assembly,[switch]$Library) $script:checked = '{0} {1} library={2}' -f $Target.Rid,$Assembly,[bool]$Library } } -Action { & $script:test }
         $manifest.RuntimeIdentifier | Should -BeExactly 'linux-x64'
-        $script:checked | Should -BeExactly 'linux-x64'
+        $script:checked | Should -BeExactly 'linux-x64 Quietly.Engine.dll library=False'
+    }
+
+    It 'checks the runtime publication of a library project without its apphost' {
+        [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Directory,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>Quietly.Engine</AssemblyName></PropertyGroup><ItemGroup><Compile Include="Program.cs" /><PackageReference Include="Newtonsoft.Json" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
+        $inputs = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project)
+        & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i } $script:ws.Root $script:ws.Project $script:output $inputs
+        & $script:editManifest { param($m) $m.RuntimeIdentifier = 'linux-x64'; $m.PlatformTarget = 'x64' }
+        $script:checked = $null
+        $null = Use-QuietTestFunctionDouble -Module $identityModule -Doubles @{ 'Assert-QuietRuntimePublication' = { param($Directory,$Target,$Assembly,[switch]$Library) $script:checked = '{0} {1} library={2}' -f $Target.Rid,$Assembly,[bool]$Library } } -Action { & $script:test }
+        $script:checked | Should -BeExactly 'linux-x64 Quietly.Engine.dll library=True'
     }
 }
 

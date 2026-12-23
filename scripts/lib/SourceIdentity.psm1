@@ -164,6 +164,26 @@ function Get-QuietBinaryInputs {
         if(Test-Path -LiteralPath $contract){[pscustomobject]@{Path=$relative;Bytes=(Get-Item $contract).Length;SHA256=(Get-FileHash $contract -Algorithm SHA256).Hash}}
     }
 }
+function Get-QuietProjectAssembly {
+    <#
+    .SYNOPSIS
+    Reads the assembly file name and output kind one project declares, as inert XML, without running MSBuild.
+    .PARAMETER WorkspaceRoot
+    Source workspace.
+    .PARAMETER Project
+    Relative project path; its file name is the assembly name unless the project declares AssemblyName.
+    #>
+    param([string]$WorkspaceRoot,[string]$Project)
+    $path=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $Project
+    $text=[IO.File]::ReadAllText($path,[Text.Encoding]::UTF8)
+    if($text -match '<!DOCTYPE'){throw 'ProjectDtdRejected'}
+    $document=[xml]::new();$document.XmlResolver=$null;$document.LoadXml($text)
+    $name=@($document.SelectNodes('//AssemblyName')|ForEach-Object {$_.InnerText.Trim()}|Where-Object {$_})|Select-Object -Last 1
+    if(!$name){$name=[IO.Path]::GetFileNameWithoutExtension($path)}
+    if($name -cnotmatch '\A[A-Za-z0-9_.-]+\z'){throw ('ProjectAssemblyNameInvalid: '+$Project)}
+    $kind=@($document.SelectNodes('//OutputType')|ForEach-Object {$_.InnerText.Trim()})|Select-Object -Last 1
+    [pscustomobject]@{Assembly=$name+'.dll';Executable=($kind -ceq 'Exe' -or $kind -ceq 'WinExe')}
+}
 function Write-QuietBuildManifest {
     <#
     .SYNOPSIS
@@ -191,7 +211,10 @@ function Write-QuietBuildManifest {
     $after=@(Get-QuietBinaryInputs $WorkspaceRoot $Project)
     if((Get-QuietManifestDigest $Inputs) -cne (Get-QuietManifestDigest $after)){throw ('SourcesChangedDuringBuild: '+$Project)}
     $directory=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $Output)
-    if($ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'Quietly.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
+    if($ReadyToRun){
+        $image=[IO.Path]::Combine($directory,(Get-QuietProjectAssembly $WorkspaceRoot $Project).Assembly)
+        if(![IO.File]::Exists($image) -or !(Test-QuietReadyToRunImage $image)){throw ('ReadyToRunImageMissing: '+$Output)}
+    }
     $binaries=@(Get-ChildItem -LiteralPath $directory -File|Where-Object Name -NE 'build-manifest.json'|Sort-Object Name|ForEach-Object{@{Path=$_.Name;Bytes=$_.Length;SHA256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash}})
     Write-WorkspaceJson ([IO.Path]::Combine($directory,'build-manifest.json')) @{SchemaVersion=1;Project=$Project;Configuration=$Configuration;RuntimeIdentifier=$RuntimeIdentifier;PlatformTarget=$PlatformTarget;ReadyToRun=[bool]$ReadyToRun;ReadyToRunTargets=$ReadyToRunTargets;SourceSHA256=(Get-QuietManifestDigest $Inputs);Inputs=$Inputs;Binaries=$binaries}
 }
@@ -216,11 +239,18 @@ function Test-QuietBuildManifest {
         $binary=[IO.Path]::Combine($directory,$file.Path)
         if(!(Test-Path -LiteralPath $binary) -or (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -cne $file.SHA256){throw ('BuildBinaryMismatch: '+$binary)}
     }
-    if($manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'Quietly.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
-    if($manifest.PSObject.Properties['RuntimeIdentifier'] -and $manifest.RuntimeIdentifier -ne 'portable'){
+    $precompiled=$manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun
+    $published=$manifest.PSObject.Properties['RuntimeIdentifier'] -and $manifest.RuntimeIdentifier -ne 'portable'
+    if($precompiled -or $published){$shape=Get-QuietProjectAssembly $WorkspaceRoot $manifest.Project}
+    if($precompiled){
+        $image=[IO.Path]::Combine($directory,$shape.Assembly)
+        if(![IO.File]::Exists($image) -or !(Test-QuietReadyToRunImage $image)){throw ('ReadyToRunImageMissing: '+$Output)}
+    }
+    if($published){
         $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $manifest.RuntimeIdentifier
         if(!$target -or $manifest.PlatformTarget -cne $target.PlatformTarget){throw 'EnginePublicationTargetInvalid'}
-        Assert-QuietRuntimePublication $directory $target
+        # A library slot, such as a precompiled parser, has no apphost to check.
+        Assert-QuietRuntimePublication $directory $target -Assembly $shape.Assembly -Library:(!$shape.Executable)
     }
     return $manifest
 }
@@ -306,4 +336,4 @@ function Get-QuietWorkspaceIdentity {
     return @{SchemaVersion=3;Repository=$repository;Projects=$projects;Builds=$binaries;TransportOrigin=$origin}
 }
 
-Export-ModuleMember -Function 'Get-QuietBinaryInputs','Get-QuietListedSourcePaths','Get-QuietManifestDigest','Get-QuietPeMachine','Get-QuietSourceFiles','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceIdentity','Get-QuietWorkspacePackages','Get-QuietWorkspaceProjects','Get-QuietWorkspaceSuiteNames','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceTestSuites','New-QuietWorkspaceSuiteParameter','Read-QuietRepositoryValue','Test-QuietBuildManifest','Write-QuietBuildManifest'
+Export-ModuleMember -Function 'Get-QuietBinaryInputs','Get-QuietListedSourcePaths','Get-QuietManifestDigest','Get-QuietPeMachine','Get-QuietProjectAssembly','Get-QuietSourceFiles','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceIdentity','Get-QuietWorkspacePackages','Get-QuietWorkspaceProjects','Get-QuietWorkspaceSuiteNames','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceTestSuites','New-QuietWorkspaceSuiteParameter','Read-QuietRepositoryValue','Test-QuietBuildManifest','Write-QuietBuildManifest'

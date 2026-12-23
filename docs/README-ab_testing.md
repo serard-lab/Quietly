@@ -132,9 +132,10 @@ $candidate = ./scripts/New-ReadyToRunCandidate.ps1
 
 Pass `-RuntimeIdentifier linux-x64` (or the matching Linux RID) to the candidate script on a Linux machine.
 
-`-ReadyToRun` on `scripts/Build-Workspace.ps1` also adds `-p:PublishReadyToRun=true` to every `lib/engine/<rid>`
-publication (net11.0), for a later CLR-11-host comparison; this is unverified against the pinned .NET 11 RC SDK's
-Crossgen2 package availability per RID — see `scripts/Test-SdkReadiness.ps1` and `AGENTS-SDK-READINESS.md`.
+`scripts/Build-Workspace.ps1` precompiles by default: it adds `-p:PublishReadyToRun=true` to every `lib/engine/<rid>`
+publication (net11.0) the host's Crossgen2 can compile, and to the matching Git parser slots. Build the IL baseline
+of a comparison with `-NoReadyToRun`. Crossgen2 package availability per RID is checked by
+`scripts/Test-SdkReadiness.ps1`; see `AGENTS-SDK-READINESS.md`.
 
 ## On-disk footprint and package size
 

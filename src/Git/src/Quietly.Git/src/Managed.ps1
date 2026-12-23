@@ -11,6 +11,29 @@ function Resolve-QuietGitParserTarget {
     if($RuntimeMajor -ge 11){return 'net11.0'}
     throw 'GitParserRequiresNet11OrLater'
 }
+function Resolve-QuietGitParserDirectory {
+    <#
+    .SYNOPSIS
+    Selects the precompiled parser slot of the host RID when the portable build names it, else the portable IL build.
+    .PARAMETER ModuleRoot
+    Module directory containing lib/parser/<framework> and its optional <rid> slots.
+    .PARAMETER Framework
+    Target framework chosen from the host CLR.
+    .PARAMETER RuntimeIdentifier
+    Actual host RID; injectable for platform-selection assertions.
+    #>
+    param([string]$ModuleRoot=$script:GitRoot,[string]$Framework=(Resolve-QuietGitParserTarget),[string]$RuntimeIdentifier=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
+    $portable='lib/parser/'+$Framework
+    $manifest=Get-Content -LiteralPath ([IO.Path]::Combine($ModuleRoot,$portable,'build-manifest.json')) -Raw -Encoding utf8|ConvertFrom-Json
+    $slots=$manifest.PSObject.Properties['ReadyToRunTargets']
+    # A slot the portable build does not name is stale: the portable IL build stays the fallback.
+    if(!$slots -or $RuntimeIdentifier -cnotin @($slots.Value)){return $portable}
+    if($RuntimeIdentifier -cnotmatch '\A(win|linux|linux-musl)-(x64|arm64)\z'){throw 'GitParserRuntimeIdentifierInvalid'}
+    $directory=$portable+'/'+$RuntimeIdentifier
+    $slot=Get-Content -LiteralPath ([IO.Path]::Combine($ModuleRoot,$directory,'build-manifest.json')) -Raw -Encoding utf8|ConvertFrom-Json
+    if(!($slot.PSObject.Properties['ReadyToRun']?.Value -eq $true) -or $slot.PSObject.Properties['RuntimeIdentifier']?.Value -cne $RuntimeIdentifier){throw 'GitParserReadyToRunTargetMismatch'}
+    return $directory
+}
 function Import-QuietGitParser {
     <#
     .SYNOPSIS
@@ -18,7 +41,7 @@ function Import-QuietGitParser {
     #>
     if($script:GitParserAssembly){return}
     $framework=Resolve-QuietGitParserTarget
-    $directory=[IO.Path]::Combine($script:GitRoot,'lib/parser/'+$framework)
+    $directory=[IO.Path]::Combine($script:GitRoot,(Resolve-QuietGitParserDirectory -Framework $framework))
     $manifest=Get-Content -LiteralPath ([IO.Path]::Combine($directory,'build-manifest.json')) -Raw -Encoding utf8|ConvertFrom-Json
     if(@($manifest.Binaries|Where-Object Path -CEQ 'Quietly.Git.Parser.dll').Count -ne 1){throw 'GitParserBuildIdentityInvalid'}
     foreach($file in $manifest.Binaries){
