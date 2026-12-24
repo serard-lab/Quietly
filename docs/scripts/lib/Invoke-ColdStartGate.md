@@ -24,6 +24,7 @@ Parameters
 - `-CandidateModule` (string, **mandatory**) — module manifest of the compared build.
 - `-CandidateLabel` (string, optional, `[ValidateNotNullOrEmpty()]`, default `'candidate'`) — display name of the compared build.
 - `-BaselineModule` (string, optional, default `<repo>/Quietly/Quietly.psd1`) — reference build, used as both sides of the A/A control and as the A/B baseline.
+- `-BaselineLabel` (string, optional, `[ValidateNotNullOrEmpty()]`) — display name of the reference build in the A/B run; omitted, the profile names it.
 - `-ProfileName` (string, optional, `[ValidateNotNullOrEmpty()]`, default `'coldstart-100'`) — run profile for both A/A and A/B.
 - `-ArtifactsDirectory` (string, optional, default `<repo>/artifacts/coldstart`) — per-machine A/A cache and every A/B result; must stay git-ignored.
 - `-MaxAgeDays` (int, optional, `[ValidateRange(1,365)]`, default `14`) — cached A/A staleness threshold.
@@ -37,7 +38,7 @@ Parameters
 The default command runs the A/A control first.
 
 ```powershell
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' -CandidateLabel readytorun
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' -CandidateLabel il
 ```
 
 ## Dependencies

@@ -1,7 +1,7 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Stages a baseline and a ReadyToRun candidate module into a private, networkless container and runs
+Stages the ReadyToRun baseline and an IL candidate module into a private, networkless container and runs
 Invoke-ColdStartGate.ps1 as the guest entrypoint, then retrieves artifacts/coldstart back to the host.
 
 .DESCRIPTION
@@ -11,7 +11,7 @@ hardened, Suite-coupled worker. Completed A/B reports can carry inconclusive or 
 An unsuccessful direct A/B guest exit, a missing report after a clean exit or an architecture mismatch fails the worker.
 
 .PARAMETER WorkspaceRoot
-Quietly root; source of 'scripts' and the already-built baseline module.
+Quietly root; source of 'scripts' and the already-built baseline module, precompiled by default.
 
 .PARAMETER RunDirectory
 Dedicated host report directory.
@@ -23,10 +23,13 @@ Already prepared platform image; never pulled implicitly.
 Declared platform label (alpine/debian), verified against the guest's reported runtime identifier.
 
 .PARAMETER CandidateModule
-Host path to the already-built ReadyToRun candidate module's .psd1 manifest (see New-ReadyToRunCandidate.ps1).
+Host path to the already-built IL candidate module's .psd1 manifest (see New-IlCandidate.ps1).
 
 .PARAMETER CandidateLabel
 Display name of the candidate build forwarded to the gate.
+
+.PARAMETER BaselineLabel
+Display name of the baseline build forwarded to the gate.
 
 .PARAMETER ExpectedRuntimeIdentifier
 Required architecture and libc family in the guest.
@@ -41,7 +44,8 @@ Explicit selection overrides the checkout dotenv key; absent configuration uses 
     [Parameter(Mandatory)][string]$Image,
     [Parameter(Mandatory)][ValidateSet('alpine', 'debian')][string]$Platform,
     [Parameter(Mandatory)][string]$CandidateModule,
-    [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'readytorun',
+    [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'il',
+    [ValidateNotNullOrEmpty()][string]$BaselineLabel = 'readytorun',
     [ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier,
     [switch]$SkipAaControl,
     [AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime
@@ -96,6 +100,7 @@ try {
         '-CandidateModule', "/workspace/candidate/$candidateRelative",
         '-CandidateLabel', $CandidateLabel,
         '-BaselineModule', "/workspace/$baselineRelative/$moduleName.psd1",
+        '-BaselineLabel', $BaselineLabel,
         '-ArtifactsDirectory', '/workspace/artifacts/coldstart',
         '-MeasurePackageSize'
     )

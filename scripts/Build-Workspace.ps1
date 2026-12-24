@@ -12,7 +12,7 @@ Engine distributions to embed. Windows and Linux x64/ARM64, including musl, are 
 States the default explicitly: each ReadyToRunRuntimeIdentifier gets a Crossgen2 net11.0 engine, and every shipped
 library distribution, such as the Git parser, a precompiled <output>/<rid> slot. Portable IL fallbacks remain available.
 .PARAMETER NoReadyToRun
-Publishes the RID engines as IL and no library slot, as the IL baseline of the ReadyToRun benchmark needs.
+Publishes the RID engines as IL and no library slot.
 .PARAMETER ReadyToRunRuntimeIdentifier
 RIDs to precompile. Defaults to every published RuntimeIdentifier that this host's Crossgen2 can compile: all six on
 Windows x64, the four Linux RIDs on a Linux host, the host RID elsewhere. The other RIDs stay IL.
@@ -27,7 +27,8 @@ Reuses verified distributions while restoring the selected solution's package gr
 .PARAMETER RequireVerifiedBuild
 Restores the selected solution's package graph for offline tests and fails if the supplied distributions cannot be reused.
 .PARAMETER ReadyToRunBaselineDirectory
-Workspace-relative directory for the IL apphosts and engine assemblies used in paired profiling.
+Workspace-relative directory for the IL apphosts and engine assemblies that paired profiling compares with the
+precompiled ones.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[ValidateSet('Release','Debug')][string]$Configuration='Release',[Alias('WindowsRuntimeIdentifier')][ValidateSet('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string[]]$RuntimeIdentifier=@('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64'),[switch]$ReadyToRun,[switch]$NoReadyToRun,[ValidateSet('win-x64','win-arm64','linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string[]]$ReadyToRunRuntimeIdentifier=@(),[switch]$SolutionOnly,[string]$Suite='All',[switch]$ReuseVerifiedBuild,[string[]]$Project=@(),[switch]$RequireVerifiedBuild,[string]$ReadyToRunBaselineDirectory)
 Set-StrictMode -Version Latest

@@ -13,10 +13,13 @@ Prepared local image containing PowerShell and .NET 11 RC (see New-CiImage.ps1).
 Platform label for the monitor and runtime-identifier check.
 
 .PARAMETER CandidateModule
-Host path to the already-built ReadyToRun candidate module's .psd1 manifest (see New-ReadyToRunCandidate.ps1).
+Host path to the already-built IL candidate module's .psd1 manifest (see New-IlCandidate.ps1).
 
 .PARAMETER CandidateLabel
 Display name of the candidate build forwarded to the gate.
+
+.PARAMETER BaselineLabel
+Display name of the baseline build forwarded to the gate.
 
 .PARAMETER ExpectedRuntimeIdentifier
 Required guest RID.
@@ -37,7 +40,8 @@ Maximum worker duration, including staging and cleanup.
     [Parameter(Mandatory)][string]$Image,
     [Parameter(Mandatory)][ValidateSet('alpine', 'debian')][string]$Platform,
     [Parameter(Mandatory)][string]$CandidateModule,
-    [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'readytorun',
+    [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'il',
+    [ValidateNotNullOrEmpty()][string]$BaselineLabel = 'readytorun',
     [ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier,
     [switch]$Headless,
     [AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime,
@@ -50,7 +54,7 @@ $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -W
 $run = [IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'coldstart-containers'),($Platform + '-' + [DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)))
 [void][IO.Directory]::CreateDirectory($run)
 $runner = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
-$arguments = @('-NoProfile','-File', (ConvertTo-CiArgument (([IO.Path]::Combine($PSScriptRoot,'Invoke-ContainerColdStartWorker.ps1')))), '-WorkspaceRoot', (ConvertTo-CiArgument ($WorkspaceRoot)), '-RunDirectory', (ConvertTo-CiArgument ($run)), '-Image', (ConvertTo-CiArgument ($Image)), '-Platform', $Platform, '-CandidateModule', (ConvertTo-CiArgument ($CandidateModule)), '-CandidateLabel', (ConvertTo-CiArgument ($CandidateLabel)))
+$arguments = @('-NoProfile','-File', (ConvertTo-CiArgument (([IO.Path]::Combine($PSScriptRoot,'Invoke-ContainerColdStartWorker.ps1')))), '-WorkspaceRoot', (ConvertTo-CiArgument ($WorkspaceRoot)), '-RunDirectory', (ConvertTo-CiArgument ($run)), '-Image', (ConvertTo-CiArgument ($Image)), '-Platform', $Platform, '-CandidateModule', (ConvertTo-CiArgument ($CandidateModule)), '-CandidateLabel', (ConvertTo-CiArgument ($CandidateLabel)), '-BaselineLabel', (ConvertTo-CiArgument ($BaselineLabel)))
 if ($ExpectedRuntimeIdentifier) { $arguments += @('-ExpectedRuntimeIdentifier', $ExpectedRuntimeIdentifier) }
 $arguments+=@('-ContainerRuntime',$ContainerRuntime)
 $options = @{ FilePath = $runner; ArgumentList = $arguments; PassThru = $true; RedirectStandardOutput = ([IO.Path]::Combine($run,'worker.stdout.log')); RedirectStandardError = ([IO.Path]::Combine($run,'worker.stderr.log')) }; if ($IsWindows) { $options.WindowStyle = 'Hidden' }

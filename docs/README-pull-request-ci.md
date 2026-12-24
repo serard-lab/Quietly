@@ -49,7 +49,8 @@ Run companion checks and shards one at a time, with one worker per shard. Use th
 
 ## ReadyToRun performance
 
-Run a paired IL/ReadyToRun cold-start comparison for the same revision on each existing target. Manual ReadyToRun
+Run a paired cold-start comparison of the same revision on each existing target: the default ReadyToRun build is the
+baseline and an IL build the candidate, so a `slower` verdict means that ReadyToRun helps. Manual ReadyToRun
 dispatches can enable an A/A control for calibration.
 
 ## PowerShell Preview

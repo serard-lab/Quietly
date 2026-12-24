@@ -17,7 +17,7 @@ Pass `-SkipAaControl` to measure paired A/B directly, as ReadyToRun CI does by d
 ./scripts/Invoke-ContainerColdStartWorker.ps1 -WorkspaceRoot <root> -RunDirectory <owned-directory> -Image <local-id> -Platform alpine -CandidateModule <manifest> -ExpectedRuntimeIdentifier linux-musl-arm64 -ContainerRuntime docker
 ```
 
-WorkspaceRoot, RunDirectory, Image, Platform and CandidateModule are required. CandidateLabel defaults to readytorun; ExpectedRuntimeIdentifier verifies the guest target. ContainerRuntime accepts Docker/Podman; empty reads checkout `.env`, then discovers Podman before Docker on Windows and Linux using Get-Command. GitHub explicitly selects Docker on native Ubuntu CPU runners and calls this worker without Watch-Tests or an extra launcher PowerShell process.
+WorkspaceRoot, RunDirectory, Image, Platform and CandidateModule are required. CandidateLabel defaults to il and BaselineLabel to readytorun; ExpectedRuntimeIdentifier verifies the guest target. ContainerRuntime accepts Docker/Podman; empty reads checkout `.env`, then discovers Podman before Docker on Windows and Linux using Get-Command. GitHub explicitly selects Docker on native Ubuntu CPU runners and calls this worker without Watch-Tests or an extra launcher PowerShell process.
 
 ## Dependencies and side effects
 
@@ -48,7 +48,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Stages a baseline and a ReadyToRun candidate module into a private, networkless container and runs Invoke-ColdStartGate.ps1 as the guest entrypoint, then retrieves artifacts/coldstart back to the host.
+Purpose: Stages the ReadyToRun baseline and an IL candidate module into a private, networkless container and runs Invoke-ColdStartGate.ps1 as the guest entrypoint, then retrieves artifacts/coldstart back to the host.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

@@ -1,6 +1,6 @@
 # shared-build.yml
 
-<!-- workflow-source-sha256: FCE5E538EBFF8E28D4A0450EE9A58674BAF9BB7002E4156FFAFE1247C12431A7 -->
+<!-- workflow-source-sha256: 1EB1FE1376F15453402919448D3789384682888339C312FD3EF0AB12A8C43A1C -->
 
 ## Purpose
 
@@ -16,7 +16,7 @@ Reusable `workflow_call` only:
 | Input | Effect |
 | --- | --- |
 | `products` | Precompiles the engine of Core with ReadyToRun for every RID of the catalogue. |
-| `baseline` | Also prepares the IL engine publications of the ReadyToRun benchmark. |
+| `baseline` | Also prepares the IL engine publications that the ReadyToRun benchmark compares, as candidates, with the precompiled ones. |
 | `use_cache` | Restores and saves the content-addressed build cache (default). Off, the job always compiles. |
 
 The `artifact` output is the ID of the uploaded artifact.

@@ -46,6 +46,18 @@ Describe 'Cold-start comparison and control' {
         (Get-Content -LiteralPath $cache -Raw -Encoding utf8) | Should -BeExactly 'malformed'
     }
 
+    It 'names the baseline of the A/B run only when it is given' {
+        Invoke-QuietScriptInvokeColdStartGate @options -BaselineLabel 'readytorun' -CandidateLabel 'il' -Arguments @{ FixtureKept = 1 }
+        $read = { param([string]$Filter) (Get-Content -LiteralPath (Get-ChildItem -LiteralPath $artifacts -Filter $Filter -File).FullName -Raw -Encoding utf8 | ConvertFrom-Json).Parameters }
+        $comparison = & $read 'ab-coldstart-100-il-*.json'
+        $comparison.BaselineLabel | Should -BeExactly 'readytorun'
+        $comparison.CandidateLabel | Should -BeExactly 'il'
+        $comparison.FixtureKept | Should -Be 1
+        (& $read 'aa-*.json').PSObject.Properties.Name | Should -Not -Contain 'BaselineLabel'
+        Invoke-QuietScriptInvokeColdStartGate @options -CandidateLabel 'unnamed'
+        (& $read 'ab-coldstart-100-unnamed-*.json').PSObject.Properties.Name | Should -Not -Contain 'BaselineLabel'
+    }
+
     It 'uses the selected baseline as both sides of the default A/A control' {
         Invoke-QuietScriptInvokeColdStartGate @options
         $report = Get-ChildItem -LiteralPath $artifacts -Filter 'aa-*.json' -File

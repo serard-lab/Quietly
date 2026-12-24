@@ -7,11 +7,11 @@ BeforeAll {
     $fixtureScripts = [IO.Path]::Combine($workspace,'scripts')
     $fixtureLib = [IO.Path]::Combine($fixtureScripts,'lib')
     [void][IO.Directory]::CreateDirectory($fixtureLib)
-    foreach ($script in 'New-ReadyToRunCandidate.ps1','Invoke-ContainerColdStartWorker.ps1') {
+    foreach ($script in 'New-IlCandidate.ps1','Invoke-ContainerColdStartWorker.ps1') {
         Copy-Item -LiteralPath ([IO.Path]::Combine($scriptsRoot,$script)) -Destination $fixtureScripts
     }
     foreach ($name in 'TextLines','WorkspaceLayout') { Copy-Item -LiteralPath ([IO.Path]::Combine($scriptsRoot,'lib',$name+'.psm1')) -Destination $fixtureLib }
-    $candidateScript = [IO.Path]::Combine($fixtureScripts,'New-ReadyToRunCandidate.ps1')
+    $candidateScript = [IO.Path]::Combine($fixtureScripts,'New-IlCandidate.ps1')
     $workerScript = [IO.Path]::Combine($fixtureScripts,'Invoke-ContainerColdStartWorker.ps1')
     $moduleName = 'Quietly'
     $moduleRelative = "src/Core/src/$moduleName"
@@ -22,41 +22,95 @@ BeforeAll {
     foreach ($file in 'global.json','Directory.Build.props','Directory.Packages.props') {
         $null = New-QuietTestFile ([IO.Path]::Combine($workspace,$file)) $file
     }
-    $null = New-QuietTestFile ([IO.Path]::Combine($baselineRoot,'lib/engine','build-manifest.json')) '{"ReadyToRunTargets":[]}'
+    $null = New-QuietTestFile ([IO.Path]::Combine($baselineRoot,'lib/engine','build-manifest.json')) '{"ReadyToRunTargets":["linux-x64","linux-musl-arm64"]}'
+    $baselineSlot = [IO.Path]::Combine($baselineRoot,'lib/engine','linux-musl-arm64')
+    $null = New-QuietTestFile ([IO.Path]::Combine($baselineSlot,'precompiled.txt')) 'precompiled'
     Copy-Item -LiteralPath ([IO.Path]::Combine($PSScriptRoot,'..','..','support','ReadyToRunColdStart.Common.psm1')) -Destination ([IO.Path]::Combine($fixtureLib,'Common.psm1'))
 }
 
-Describe 'New-ReadyToRunCandidate.ps1' {
-    It 'publishes the net11.0 engine slot for the requested RID in the grouped copy' {
-        $destination = [IO.Path]::Combine($TestDrive,'candidate')
-        $run = Invoke-QuietTestScript -ScriptPath $candidateScript -ArgumentList @(
-            '-WorkspaceRoot',$workspace,'-CandidateRoot',$destination,'-RuntimeIdentifier','linux-musl-arm64')
-        $run.ExitCode | Should -Be 0 -Because ($run.Output+$run.Error)
-        $module = [IO.Path]::Combine($destination,$moduleRelative)
-        $run.Output.Trim() | Should -BeExactly ([IO.Path]::Combine($module,$moduleName+'.psd1'))
-        [IO.Path]::Combine($module,'lib/inprocess') | Should -Not -Exist
-        $frameworks = @{ 'lib/engine'='net11.0' }
-        foreach ($directory in $frameworks.Keys) {
-            $copied = [IO.Path]::Combine($module,$directory)
-            $publish = Get-Content -LiteralPath ([IO.Path]::Combine($copied,'linux-musl-arm64','publish.json')) -Raw -Encoding utf8 | ConvertFrom-Json
-            $publish.Arguments[3] | Should -BeExactly $frameworks[$directory]
-            $publish.Arguments | Should -Contain '-p:PlatformTarget=ARM64'
-            $publish.Arguments | Should -Contain '-p:PublishReadyToRun=true'
-            $receipt = Get-Content -LiteralPath ([IO.Path]::Combine($copied,'linux-musl-arm64','build-manifest.json')) -Raw -Encoding utf8 | ConvertFrom-Json
-            $receipt.ReadyToRun | Should -BeTrue
-            $selected = Get-Content -LiteralPath ([IO.Path]::Combine($copied,'build-manifest.json')) -Raw -Encoding utf8 | ConvertFrom-Json
-            ($selected.ReadyToRunTargets -join ',') | Should -BeExactly 'linux-musl-arm64'
-            $baseline = Get-Content -LiteralPath ([IO.Path]::Combine($baselineRoot,$directory,'build-manifest.json')) -Raw -Encoding utf8 | ConvertFrom-Json
-            $baseline.ReadyToRunTargets.Count | Should -Be 0
+Describe 'New-IlCandidate.ps1' {
+    BeforeAll {
+        $script:snapshot={ (Get-ChildItem -LiteralPath $baselineRoot -Recurse -File|Sort-Object FullName|ForEach-Object {[IO.Path]::GetRelativePath($baselineRoot,$_.FullName)+'='+(Get-FileHash -LiteralPath $_.FullName).Hash}) -join "`n" }
+        $script:readJson={ param([string[]]$Path) Get-Content -LiteralPath ([IO.Path]::Combine($Path)) -Raw -Encoding utf8|ConvertFrom-Json }
+        $script:il=[IO.Path]::Combine($workspace,'artifacts','ci-build-baseline','linux-musl-arm64')
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:il,'il.txt')) 'shared il'
+        $script:slotManifest={ param([string]$Path,[hashtable]$Change=@{})
+            $manifest=@{Configuration='Release';RuntimeIdentifier='linux-musl-arm64';ReadyToRun=$true}
+            foreach($key in $Change.Keys){$manifest[$key]=$Change[$key]}
+            $null=New-QuietTestFile ([IO.Path]::Combine($Path,'build-manifest.json')) ($manifest|ConvertTo-Json)
         }
+        $script:newCandidate={ param([string]$Name,[string[]]$Extra=@())
+            $destination=[IO.Path]::Combine($TestDrive,$Name)
+            [pscustomobject]@{Destination=$destination;Module=[IO.Path]::Combine($destination,$moduleRelative)
+                Run=Invoke-QuietTestScript -ScriptPath $candidateScript -ArgumentList (@('-WorkspaceRoot',$workspace,'-CandidateRoot',$destination,'-RuntimeIdentifier','linux-musl-arm64')+$Extra)}
+        }
+    }
+    BeforeEach {
+        & $script:slotManifest $baselineSlot
+        & $script:slotManifest $script:il @{ReadyToRun=$false}
+    }
+
+    It 'publishes the slot of the requested RID as IL in the copy and leaves the precompiled baseline untouched' {
+        $before=& $script:snapshot
+        $candidate=& $script:newCandidate 'candidate'
+        $candidate.Run.ExitCode | Should -Be 0 -Because ($candidate.Run.Output+$candidate.Run.Error)
+        $candidate.Run.Output.Trim() | Should -BeExactly ([IO.Path]::Combine($candidate.Module,$moduleName+'.psd1'))
+        $slot=[IO.Path]::Combine($candidate.Module,'lib/engine/linux-musl-arm64')
+        $publish=& $script:readJson $slot,'publish.json'
+        $publish.Arguments[1] | Should -BeExactly ([IO.Path]::Combine($candidate.Destination,"$moduleRelative/engine/Quietly.Engine.csproj"))
+        $publish.Arguments[3] | Should -BeExactly 'net11.0'
+        $publish.Arguments | Should -Contain '-p:PlatformTarget=ARM64'
+        $publish.Arguments | Should -Contain '-p:PublishReadyToRun=false'
+        (& $script:readJson $slot,'build-manifest.json').ReadyToRun | Should -BeFalse
+        [IO.Path]::Combine($slot,'precompiled.txt') | Should -Not -Exist -Because 'no precompiled file stays beside the IL ones'
+        (& $script:readJson $candidate.Module,'lib/engine/build-manifest.json').ReadyToRunTargets -join ',' | Should -BeExactly 'linux-x64' -Because 'the loader falls back to the portable IL engine for this RID only'
+        [IO.Path]::Combine($candidate.Destination,'global.json') | Should -Exist
+        & $script:snapshot | Should -BeExactly $before
+    }
+
+    It 'takes the IL slot of the shared build without compiling or changing the checkout' {
+        $before=& $script:snapshot
+        $candidate=& $script:newCandidate 'shared' @('-SharedBuild')
+        $candidate.Run.ExitCode | Should -Be 0 -Because ($candidate.Run.Output+$candidate.Run.Error)
+        $candidate.Run.Output.Trim() | Should -BeExactly ([IO.Path]::Combine($candidate.Module,$moduleName+'.psd1'))
+        $slot=[IO.Path]::Combine($candidate.Module,'lib/engine/linux-musl-arm64')
+        (Get-ChildItem -LiteralPath $slot -File|Sort-Object Name).Name -join ',' | Should -BeExactly 'build-manifest.json,il.txt'
+        (& $script:readJson $candidate.Module,'lib/engine/build-manifest.json').ReadyToRunTargets -join ',' | Should -BeExactly 'linux-x64'
+        & $script:snapshot | Should -BeExactly $before
+    }
+
+    It 'refuses <Label> and creates nothing' -ForEach @(
+        @{Label='an IL baseline slot';Baseline=@{ReadyToRun=$false};Shared=@{};Expected='IlCandidateBaselineNotReadyToRun: linux-musl-arm64'}
+        @{Label='a baseline slot of another RID';Baseline=@{RuntimeIdentifier='linux-arm64'};Shared=@{};Expected='IlCandidateBaselineNotReadyToRun: linux-musl-arm64'}
+        @{Label='a baseline of another configuration';Baseline=@{Configuration='Debug'};Shared=@{};Expected='IlCandidateBaselineNotReadyToRun: linux-musl-arm64'}
+        @{Label='a precompiled shared slot';Baseline=@{};Shared=@{ReadyToRun=$true};Expected='IlCandidateSharedBuildInvalid: linux-musl-arm64'}
+        @{Label='a shared slot of another RID';Baseline=@{};Shared=@{ReadyToRun=$false;RuntimeIdentifier='linux-arm64'};Expected='IlCandidateSharedBuildInvalid: linux-musl-arm64'}
+        @{Label='a shared slot of another configuration';Baseline=@{};Shared=@{ReadyToRun=$false;Configuration='Debug'};Expected='IlCandidateSharedBuildInvalid: linux-musl-arm64'}
+    ) {
+        & $script:slotManifest $baselineSlot $Baseline
+        if($Shared.Count){& $script:slotManifest $script:il $Shared}
+        $candidate=& $script:newCandidate ('refused-'+[guid]::NewGuid().ToString('N')) @('-SharedBuild')
+        $candidate.Run.ExitCode | Should -Not -Be 0
+        $candidate.Run.Error | Should -Match ([regex]::Escape($Expected))
+        $candidate.Destination | Should -Not -Exist
+    }
+
+    It 'refuses a baseline whose portable manifest does not route the RID to its slot' {
+        $portable=[IO.Path]::Combine($baselineRoot,'lib/engine/build-manifest.json')
+        $kept=[IO.File]::ReadAllText($portable)
+        try{
+            [IO.File]::WriteAllText($portable,'{"ReadyToRunTargets":["linux-x64"]}')
+            $candidate=& $script:newCandidate 'unrouted'
+        }finally{[IO.File]::WriteAllText($portable,$kept)}
+        $candidate.Run.ExitCode | Should -Not -Be 0
+        $candidate.Run.Error | Should -Match 'IlCandidateBaselineNotReadyToRun: linux-musl-arm64'
+        $candidate.Destination | Should -Not -Exist
     }
 
     It 'previews without creating the destination' {
-        $destination = [IO.Path]::Combine($TestDrive,'preview')
-        $run = Invoke-QuietTestScript -ScriptPath $candidateScript -ArgumentList @(
-            '-WorkspaceRoot',$workspace,'-CandidateRoot',$destination,'-RuntimeIdentifier','linux-musl-arm64','-WhatIf')
-        $run.ExitCode | Should -Be 0 -Because $run.Error
-        $destination | Should -Not -Exist
+        $candidate=& $script:newCandidate 'preview' @('-WhatIf')
+        $candidate.Run.ExitCode | Should -Be 0 -Because $candidate.Run.Error
+        $candidate.Destination | Should -Not -Exist
     }
 }
 

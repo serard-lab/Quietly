@@ -436,12 +436,23 @@ param([string]$Base,[string]$Revision,[string]$Event,[string[]]$Suite,[string]$O
             $restore = @($steps | Where-Object { [string]$_['run'] -match '^\./scripts/Initialize-Workspace\.ps1 -Restore\s*$' })
             $restore.Count | Should -Be 1
             $restore[0]['if'] | Should -BeNullOrEmpty
-            $builds = @($steps | Where-Object { [string]$_['run'] -match '\./scripts/(Build-Workspace|New-ReadyToRunCandidate)\.ps1' })
+            $builds = @($steps | Where-Object { [string]$_['run'] -match '\./scripts/(Build-Workspace|New-IlCandidate)\.ps1' })
             $builds.Count | Should -Be 2
             foreach ($build in $builds) {
                 [Array]::IndexOf($steps, $restore[0]) | Should -BeLessThan ([Array]::IndexOf($steps, $build))
             }
         }
+    }
+
+    It 'compares the default ReadyToRun build, as the baseline, with an IL candidate on <Job>' -ForEach @(
+        @{Job='readytorun';Gate='Invoke-ColdStartGate'},@{Job='readytorun-linux';Gate='Invoke-ContainerColdStartWorker'}
+    ) {
+        $runs = @($ready['jobs'][$Job]['steps'] | ForEach-Object { [string]$_['run'] })
+        ($runs -match 'Build-Workspace\.ps1') | Should -BeExactly './scripts/Build-Workspace.ps1 -Configuration Release -ReadyToRun'
+        @($runs -match '\./scripts/New-IlCandidate\.ps1 -SharedBuild:').Count | Should -Be 1
+        $comparison = @($runs -match "\./scripts/$Gate\.ps1")
+        $comparison.Count | Should -Be 1
+        $comparison[0] | Should -Match '-BaselineLabel readytorun -CandidateModule \$env:CANDIDATE_MODULE -CandidateLabel il '
     }
 
     It 'uses direct A/B for PR qualification and offers A/A explicitly on manual dispatch' {

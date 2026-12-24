@@ -1,13 +1,14 @@
 # ReadyToRun cold-start profiling
 
-How to measure whether a ReadyToRun (R2R) build of `Quietly` actually reduces cold-start
-cost, and how to read the resulting `artifacts/coldstart/*.json` file. The [benchmark protocol](README-ab_testing.md)
+How to measure what the ReadyToRun (R2R) build of `Quietly`, the default one, saves in cold-start
+cost over an IL build, and how to read the resulting `artifacts/coldstart/*.json` file. The [benchmark protocol](README-ab_testing.md)
 explains paired comparisons, verdicts and the optional A/A control.
 
 ## Why ReadyToRun is being profiled here
 
-The main GitHub qualification and Gallery package builds now explicitly enable ReadyToRun.
-This on-demand benchmark compares IL and ReadyToRun and can also run as a checked PR option,
+ReadyToRun is the default of every build, and GitHub qualification and Gallery packages enable it explicitly.
+This on-demand benchmark takes that build as the baseline and an IL build as the candidate: it shows what users
+would lose without ReadyToRun. It can also run as a checked PR option,
 and never gates develop delivery. Linux transport explicitly uses Docker on GitHub; local
 callers can select Docker or Podman. See [the CI execution model](ci/execution-model.md).
 
@@ -27,25 +28,24 @@ A PR can request strictly complete reports by checking ReadyToRun in its [CI che
 
 Replace the ref with the branch/tag being evaluated. The workflow must already exist on the default branch for dispatch to be available; `-Ref` selects which revision runs. Local unpushed commits are not tested. See [GitHub's manual-run documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
 
-This experiment compares an IL baseline and an R2R candidate built from the same checkout on Windows and four Linux distribution and architecture targets. GitHub runs paired A/B directly by default. For a calibration run, select **Run the A/A control before the paired comparison** when dispatching the workflow. A selected PR check requires a complete A/B report for each target. An inconclusive performance verdict is valid. Download `quietly-readytorun-<sha>` and `quietly-readytorun-<rid>-<sha>` from the run's **Artifacts** section.
+This experiment compares the R2R baseline and an IL candidate built from the same checkout on Windows and four Linux distribution and architecture targets. GitHub runs paired A/B directly by default. For a calibration run, select **Run the A/A control before the paired comparison** when dispatching the workflow. A selected PR check requires a complete A/B report for each target. An inconclusive performance verdict is valid. Download `quietly-readytorun-<sha>` and `quietly-readytorun-<rid>-<sha>` from the run's **Artifacts** section.
 
 A matching PR push separately runs Core's eight-target PowerShell/CLR profiling (ten with next-version Preview enabled) and combined HTML report. `RunProfiles` is the test suite for profiling tooling; it is not the switch for that Core pass. Keep instrumentation separate from A/A and A/B measured samples. For profiling plus this A/B experiment, let automatic PR qualification run, dispatch this workflow on the pushed PR branch, then link its run in the PR after checking both checkout identities. A manual run targets the selected ref, while PR qualification can target GitHub's merge ref. See [the complete PR procedure](README-qualification-github.md#profiling-reports-and-manual-pr-runs).
 
-## Building the R2R candidate
+## Building the IL candidate
 
 `-CandidateModule` must point at an already-built module manifest; the gate only orchestrates measurement, it does
-not build anything. `scripts/New-ReadyToRunCandidate.ps1` builds that candidate as a **separate copy**, never
+not build anything. `scripts/New-IlCandidate.ps1` builds that candidate as a **separate copy**, never
 overwriting the baseline module you want to compare against — the gate needs both to exist side by side. It copies
 `global.json`, `Directory.Build.props`, `Directory.Packages.props` and the grouped Core module into a new owned directory.
-It publishes the chosen RID with `-p:PublishReadyToRun=true` to `lib/engine/<rid>`, the .NET 11 engine that
-`Auto` hosting selects on a CLR 11+ host. The publication records
-source hashes, the target architecture and the verified ReadyToRun format. Measurement children use the executable
+It publishes the chosen RID with `-p:PublishReadyToRun=false` to `lib/engine/<rid>` and removes that RID from the
+precompiled targets of the copy, which then loads the portable IL engine. The publication records
+source hashes and the target architecture. The script refuses a baseline that is stale or not precompiled for the RID. Measurement children use the executable
 from the current PowerShell installation, which keeps the CLR and RID consistent with the benchmark driver. From
-the workspace root, with the IL baseline already built (`./scripts/Build-Workspace.ps1 -NoReadyToRun`, left in place
-and untouched; ReadyToRun is the build default, so a plain build would precompile the baseline too):
+the workspace root, with the baseline already built (`./scripts/Build-Workspace.ps1`, left in place and untouched):
 
 ```powershell
-$candidate = ./scripts/New-ReadyToRunCandidate.ps1 -CandidateRoot (Join-Path $env:TEMP ('quietly-r2r-'+[guid]::NewGuid().ToString('N')))
+$candidate = ./scripts/New-IlCandidate.ps1 -CandidateRoot (Join-Path $env:TEMP ('quietly-il-'+[guid]::NewGuid().ToString('N')))
 ```
 
 Pass `-RuntimeIdentifier linux-x64` (or the matching Linux RID) on a Linux machine; it otherwise defaults to this
@@ -59,14 +59,14 @@ footprint — see "Reading the output JSON" below for why the two can diverge; i
 first run against a new candidate, so it is included here rather than as an afterthought:
 
 ```powershell
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule $candidate -CandidateLabel readytorun -Arguments @{ MeasurePackageSize = $true }
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule $candidate -CandidateLabel il -Arguments @{ MeasurePackageSize = $true }
 ```
 
 This:
 
 1. Measures or reuses an **A/A control** of the baseline against itself. A detected difference stops this gated
    run with `ColdStartNoiseFloorUnstable`. Pass `-SkipAaControl` to run direct A/B, as GitHub does by default.
-2. Runs the real **A/B comparison** (baseline vs. the R2R candidate) and writes it to
+2. Runs the real **A/B comparison** (R2R baseline vs. the IL candidate) and writes it to
    `artifacts/coldstart/ab-<profile>-<label>-<UTC-stamp>.json` — this is the file analyzed below.
 
 A visible `pwsh` monitoring window is still required for the run (workspace "Test runs" rule in the root
@@ -87,8 +87,8 @@ Each `ab-*.json` file has four top-level sections:
   performance conclusion itself.
 - **`Summary`** — the actual result, one entry per phase:
   - **`Import`** — time to `Import-Module` the manifest.
-  - **`First call`** — the first native call after import: JIT-cold path plus process spawn. This is where R2R
-    is expected to help.
+  - **`First call`** — the first native call after import: JIT-cold path plus process spawn. This is where the
+    IL candidate is expected to be slower.
   - **`Second call`** — the second native call in the same process: JIT already warm, steady-state cost only.
 
   Each phase reports `Baseline`/`Candidate` order statistics (N, Min, Q1, Median, Q3, Max in milliseconds), a
@@ -97,11 +97,13 @@ Each `ab-*.json` file has four top-level sections:
   - `faster` — the confidence interval is entirely negative: candidate is reliably quicker.
   - `slower` — the confidence interval is entirely positive: candidate is reliably slower.
   - `inconclusive` — the interval straddles zero: no reliable difference detected at this sample size.
+
+  The verdict judges the IL candidate: `slower` on `First call` means that ReadyToRun helps.
 - **`Footprint`** — `BaselineBytes`, `CandidateBytes` and `DifferenceBytes`: the total on-disk size of every file
   under each variant's module directory. This is a static build-artifact measurement, not a timed sample, and it
-  is the other half of the ReadyToRun tradeoff: R2R embeds precompiled native code in the assembly, so the
-  candidate is expected to be **larger** on disk even when it is faster to start. A timing win that ignores a
-  large footprint increase is an incomplete comparison — check both. `BaselineHostedBytes`/`CandidateHostedBytes`/
+  is the other half of the ReadyToRun tradeoff: R2R embeds precompiled native code in the assembly, so the IL
+  candidate is expected to be **smaller** on disk even when it is slower to start. Judging R2R by its timing alone
+  is an incomplete comparison — check both. `BaselineHostedBytes`/`CandidateHostedBytes`/
   `HostedDifferenceBytes` narrow that to only the engine files on the hosting path this process actually loads —
   the actual CLR/RID slot selected by the build manifest (or its portable IL fallback) — so the bundled-but-unused
   RIDs that inflate `*Bytes` do not also inflate the number you'd use to judge the candidate's real deployed cost.
@@ -117,7 +119,10 @@ Each `ab-*.json` file has four top-level sections:
 
 ## Worked example
 
-`artifacts/coldstart/ab-coldstart-100-readytorun-20261108T095226Z.json` (100 pairs, baseline vs. an R2R build):
+This report predates the current direction of the comparison: its baseline is the IL build and its candidate the R2R
+one, so a `faster` here reads `slower` for the IL candidate of a current report.
+
+`artifacts/coldstart/ab-coldstart-100-readytorun-20261108T095226Z.json` (100 pairs, IL baseline vs. an R2R build):
 
 | Phase | Baseline median | Candidate median | Difference (95% CI) | Verdict |
 |---|---|---|---|---|
@@ -137,7 +142,7 @@ and it is the number to check before calling the port a pure win — see the not
 ## Running the whole matrix locally
 
 `./scripts/Invoke-ColdStartMatrix.ps1` is the single entry point for everything above, for every platform at
-once, from a developer's own machine: it builds the baseline, builds each requested target's ReadyToRun
+once, from a developer's own machine: it builds the ReadyToRun baseline, builds each requested target's IL
 candidate, and runs the gate on each — directly for `windows`, or inside that Linux distribution's prepared
 container for `debian-x64`/`alpine-x64`/`debian-arm64`/`alpine-arm64`. Linux targets run with configurable
 concurrency (`-MaxConcurrency`, default 2); each target's result is informational, so one failing or
@@ -158,7 +163,7 @@ rerunning anything.
 - `docs/README-ab_testing.md` — paired measurement protocol, optional A/A control, and the example tables this
   page's worked example follows.
 - `docs/README-run-profiles.md` — run profile mechanics (what `coldstart-100` configures) and CI scope.
-- `scripts/New-ReadyToRunCandidate.ps1` — builds the candidate used above (full parameter reference in its own
+- `scripts/New-IlCandidate.ps1` — builds the candidate used above (full parameter reference in its own
   comment-based help).
 - `scripts/Invoke-ColdStartGate.ps1` — the script launched above (full parameter reference in its own
   comment-based help).

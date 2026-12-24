@@ -12,7 +12,7 @@ The shared build job ([shared-build.yml](../ci/github/script-shared-build.md)) e
 ./scripts/Sync-CiBuildArtifact.ps1 -Mode Import -Revision $env:GITHUB_SHA
 ```
 
-Export requires previously built distributions. Pass `-Baseline` when the build produced the IL variants in `artifacts/ci-build-baseline`. Verify checks the receipt and ZIP checksum. Import first verifies the same receipt, extracts to an owned temporary directory and installs the expected library directories into a fresh checkout. Consumers use their normal build-manifest checks before qualifying binaries. `-WhatIf` skips filesystem effects.
+Export requires previously built distributions. Pass `-Baseline` when the build produced the IL variants in `artifacts/ci-build-baseline`, the candidates of the ReadyToRun benchmark. Verify checks the receipt and ZIP checksum. Import first verifies the same receipt, extracts to an owned temporary directory and installs the expected library directories into a fresh checkout. Consumers use their normal build-manifest checks before qualifying binaries. `-WhatIf` skips filesystem effects.
 
 <!-- script-contract:begin -->
 ## Execution contract

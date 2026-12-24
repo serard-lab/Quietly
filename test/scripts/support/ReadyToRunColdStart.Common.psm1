@@ -9,6 +9,10 @@ function Get-QuietBinaryInputs {
     param($WorkspaceRoot,$Project)
     Get-Item -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,$Project)) -ErrorAction Stop
 }
+function Test-QuietBuildManifest {
+    param($WorkspaceRoot,$Output)
+    Get-Content -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,$Output,'build-manifest.json')) -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json
+}
 function Write-WorkspaceJson {
     param($Path,$Value)
     $Value | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $Path -Encoding utf8
@@ -44,6 +48,9 @@ function Invoke-WorkspaceNative {
             $stage = [IO.Path]::Combine($WorkingDirectory,$env:FIXTURE_COLDSTART_RUN,'workspace')
             if (('-SkipAaControl' -cin $Arguments) -ne ($env:FIXTURE_COLDSTART_DIRECT -ceq 'True')) {
                 throw 'FixtureAaControlSettingMismatch'
+            }
+            foreach ($label in @{ '-BaselineLabel'='readytorun'; '-CandidateLabel'='il' }.GetEnumerator()) {
+                if ($Arguments[1+[array]::IndexOf($Arguments,$label.Key)] -cne $label.Value) { throw "FixtureGuestLabelMismatch: $($label.Key)" }
             }
             foreach ($option in '-BaselineModule','-CandidateModule') {
                 $path = $Arguments[1+[array]::IndexOf($Arguments,$option)]

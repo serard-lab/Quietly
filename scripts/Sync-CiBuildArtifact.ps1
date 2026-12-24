@@ -11,7 +11,8 @@ Directory containing build.zip and its checksum receipt.
 .PARAMETER Revision
 Exact checkout revision, normally GITHUB_SHA.
 .PARAMETER Baseline
-Includes the optional IL engine publications in an export or validates the cached variant.
+Includes the optional IL engine publications, the candidates of the ReadyToRun benchmark, in an export or validates
+the cached variant.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

@@ -129,11 +129,11 @@ The tooling is a set of `scripts/` modules and entry points, tested by Pester un
 
 [Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md) runs PSMutant on each of these modules, as on every module of `test/scripts/psmutant.config.json`: every module must score 100 % with no survivor. The [tooling workflow](ci/github/script-tooling-ci.md) runs both campaigns on GitHub. These tests qualify the tooling on their executed host only; they do not replace Core profiling on ten environments.
 
-## ReadyToRun candidate and A/B
+## ReadyToRun baseline, IL candidate and A/B
 
-Use [New-ReadyToRunCandidate](scripts/New-ReadyToRunCandidate.md) to create a separately built candidate, then [Invoke-ColdStartGate](scripts/Invoke-ColdStartGate.md) for the cached/fresh A/A control and paired A/B. The gate refuses an unstable noise floor. A missing/stale control is remeasured explicitly by the gate; failed samples are counted, never retried.
+Use [New-IlCandidate](scripts/New-IlCandidate.md) to create a separate IL copy of the default ReadyToRun build, then [Invoke-ColdStartGate](scripts/Invoke-ColdStartGate.md) for the cached/fresh A/A control and paired A/B. The gate refuses an unstable noise floor. A missing/stale control is remeasured explicitly by the gate; failed samples are counted, never retried.
 
-The [ReadyToRun walkthrough](README-readytorun_profiling.md) owns the complete local commands, report paths and manual GitHub procedure. The manual workflow compares IL and R2R from the same revision; it is informational, separate from mandatory Core profiling and never a develop qualification dependency. Ordinary CI builds precompile only their tested RID; release packaging prepares all required RID/CLR slots.
+The [ReadyToRun walkthrough](README-readytorun_profiling.md) owns the complete local commands, report paths and manual GitHub procedure. The manual workflow compares an IL candidate with the R2R baseline of the same revision; it is informational, separate from mandatory Core profiling and never a develop qualification dependency. Ordinary CI builds precompile only their tested RID; release packaging prepares all required RID/CLR slots.
 
 ## Known gaps
 

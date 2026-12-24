@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       baseline:
-        description: Also prepare the IL engine publications the ReadyToRun benchmark compares against
+        description: Also prepare the IL engine publications the ReadyToRun benchmark compares with the precompiled ones
         type: boolean
         default: false
       use_cache:

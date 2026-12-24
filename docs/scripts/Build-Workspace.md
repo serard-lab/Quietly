@@ -27,7 +27,7 @@ Compiles `Quietly.slnx` once in Release by default, then prepares the portable d
 ./scripts/Build-Workspace.ps1 -SolutionOnly
 # Local build: ReadyToRun by default, for every RID this host can precompile (all six on Windows x64).
 ./scripts/Build-Workspace.ps1 -Configuration Release
-# IL baseline of the ReadyToRun benchmark: no precompiled engine and no library slot.
+# IL only: no precompiled engine and no library slot.
 ./scripts/Build-Workspace.ps1 -Configuration Release -NoReadyToRun
 # GitHub matrix row: precompile the RID actually tested.
 ./scripts/Build-Workspace.ps1 -Suite Core -Configuration Release -RuntimeIdentifier linux-musl-arm64 -ReadyToRun -ReadyToRunRuntimeIdentifier linux-musl-arm64
@@ -69,7 +69,7 @@ RID/ReadyToRun engine and library-slot publications remain separate compilations
 
 ## Verdict
 
-ReadyToRun is the default of every build, local ones included, and GitHub qualification and packaging still enable it explicitly. The manual A/B workflow and `Invoke-ColdStartMatrix.ps1` build their IL baseline with `-NoReadyToRun` and keep a separate candidate; their timings do not gate develop delivery.
+ReadyToRun is the default of every build, local ones included, and GitHub qualification and packaging still enable it explicitly. The manual A/B workflow and `Invoke-ColdStartMatrix.ps1` measure that default build as their baseline and keep a separate IL candidate ([New-IlCandidate](New-IlCandidate.md)); their timings do not gate develop delivery.
 
 
 

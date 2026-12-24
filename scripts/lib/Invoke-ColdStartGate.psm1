@@ -19,6 +19,9 @@ Display name of the compared build, forwarded to the A/B run's CandidateLabel.
 .PARAMETER BaselineModule
 Module manifest of the reference build, used as both sides of the A/A control and as the A/B baseline.
 
+.PARAMETER BaselineLabel
+Display name of the reference build, forwarded to the A/B run's BaselineLabel; the profile names it when omitted.
+
 .PARAMETER ProfileName
 Run profile executed for both the A/A control and the A/B comparison (see scripts/RunProfiles).
 
@@ -50,13 +53,14 @@ Minimum level written to the console log.
 Optional log file.
 
 .EXAMPLE
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' -CandidateLabel readytorun
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' -CandidateLabel il
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$CandidateModule,
     [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'candidate',
     [string]$BaselineModule,
+    [ValidateNotNullOrEmpty()][string]$BaselineLabel,
     [ValidateNotNullOrEmpty()][string]$ProfileName = 'coldstart-100',
     [string]$ArtifactsDirectory,
     [ValidateRange(1, 365)][int]$MaxAgeDays = 14,
@@ -168,6 +172,7 @@ $abArguments = @{} + $Arguments
 $abArguments['CandidateModule'] = $CandidateModule
 $abArguments['CandidateLabel'] = $CandidateLabel
 $abArguments['BaselineModule'] = $baselineFull
+if ($PSBoundParameters.ContainsKey('BaselineLabel')) { $abArguments['BaselineLabel'] = $BaselineLabel }
 $abArguments['OutputPath'] = $abPath
 & $runProfileScript $ProfileName -Arguments $abArguments -LogLevel $LogLevel -LogPath $LogPath | Out-Host
 $logger.Info("A/B result written to $abPath")

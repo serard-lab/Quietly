@@ -1,6 +1,7 @@
 name: Quietly ReadyToRun profiling
 
-# Measures the same-revision IL/ReadyToRun comparison on Windows and four native Linux targets.
+# Compares the default ReadyToRun build, the baseline, with an IL build of the same revision, the candidate, on Windows
+# and four native Linux targets.
 on:
   workflow_dispatch:
     inputs:
@@ -47,20 +48,20 @@ jobs:
       - name: Verify monorepo structure and external resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Build the baseline module
+      - name: Build the ReadyToRun baseline module
         if: inputs.build_artifact == ''
         shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release -NoReadyToRun
+        run: ./scripts/Build-Workspace.ps1 -Configuration Release -ReadyToRun
       - uses: ./.github/actions/load-ci-build
         if: inputs.build_artifact != ''
         with:
           artifact: ${{ inputs.build_artifact }}
-      - name: Build the ReadyToRun candidate
+      - name: Build the IL candidate
         shell: pwsh
         env:
           BUILD_ARTIFACT: ${{ inputs.build_artifact }}
         run: |
-          $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-r2r-'+[guid]::NewGuid().ToString('N'))))
+          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
           "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
       - name: Run the paired cold-start comparison
         id: comparison
@@ -72,7 +73,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           try {
-            ./scripts/Invoke-ColdStartGate.ps1 -CandidateModule $env:CANDIDATE_MODULE -CandidateLabel readytorun -MeasurePackageSize -SkipAaControl:($env:AA_CONTROL -cne 'true')
+            ./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule $env:CANDIDATE_MODULE -CandidateLabel il -MeasurePackageSize -SkipAaControl:($env:AA_CONTROL -cne 'true')
             if (!(Get-ChildItem -LiteralPath ./artifacts/coldstart -Filter 'ab-*.json' -File)) { throw 'ReadyToRunComparisonMissing' }
           } catch {
             if ($env:REQUIRE_COMPLETE -ceq 'true') { throw }
@@ -160,21 +161,21 @@ jobs:
       - name: Verify monorepo structure and external resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Build the baseline module for every distribution
+      - name: Build the ReadyToRun baseline module for every distribution
         if: inputs.build_artifact == ''
         shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release -NoReadyToRun
+        run: ./scripts/Build-Workspace.ps1 -Configuration Release -ReadyToRun
       - uses: ./.github/actions/load-ci-build
         if: inputs.build_artifact != ''
         with:
           artifact: ${{ inputs.build_artifact }}
-      - name: Build the ReadyToRun candidate for this platform's RID
+      - name: Build the IL candidate for this platform's RID
         shell: pwsh
         env:
           EXPECTED_RID: ${{ matrix.rid }}
           BUILD_ARTIFACT: ${{ inputs.build_artifact }}
         run: |
-          $candidate = ./scripts/New-ReadyToRunCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-r2r-'+[guid]::NewGuid().ToString('N'))))
+          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
           "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
       - uses: ./.github/actions/load-ci-image-bundle
         id: image
@@ -198,7 +199,7 @@ jobs:
             if (!$env:NATIVE_IMAGE) { throw 'ReadyToRunImageUnavailable' }
             $run = Join-Path $PWD.Path ('artifacts/coldstart-containers/'+$env:EXPECTED_RID)
             [void][IO.Directory]::CreateDirectory($run)
-            ./scripts/Invoke-ContainerColdStartWorker.ps1 -WorkspaceRoot $PWD.Path -RunDirectory $run -Image $env:NATIVE_IMAGE -Platform $env:PLATFORM -CandidateModule $env:CANDIDATE_MODULE -ExpectedRuntimeIdentifier $env:EXPECTED_RID -ContainerRuntime docker -SkipAaControl:($env:AA_CONTROL -cne 'true')
+            ./scripts/Invoke-ContainerColdStartWorker.ps1 -WorkspaceRoot $PWD.Path -RunDirectory $run -Image $env:NATIVE_IMAGE -Platform $env:PLATFORM -BaselineLabel readytorun -CandidateModule $env:CANDIDATE_MODULE -CandidateLabel il -ExpectedRuntimeIdentifier $env:EXPECTED_RID -ContainerRuntime docker -SkipAaControl:($env:AA_CONTROL -cne 'true')
             $summary=Get-Content (Join-Path $run summary.json) -Raw -Encoding utf8|ConvertFrom-Json
             if ($summary.State.State -cne 'Success') { throw ('Cold-start outcome: '+$summary.State.State+'; '+$summary.State.Error) }
             if (!(Get-ChildItem -LiteralPath $run -Filter 'ab-*.json' -File -Recurse)) { throw 'ReadyToRunComparisonMissing' }

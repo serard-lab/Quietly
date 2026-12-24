@@ -6,12 +6,12 @@ Source file: [`Invoke-ColdStartMatrix.ps1`](../../scripts/Invoke-ColdStartMatrix
 
 ## Purpose
 
-Single entry point that builds the baseline and every requested ReadyToRun candidate, then runs the
+Single entry point that builds the ReadyToRun baseline and every requested IL candidate, then runs the
 cold-start A/A-gated A/B comparison across every requested target — Windows locally and Linux
 distributions (debian/alpine, x64/arm64) in Podman containers — with configurable concurrency, mirroring
 what `.github/workflows/quietly-readytorun.yml`'s Windows job + Linux matrix does, but as one
 repeatable local command (per its own `.DESCRIPTION`, lines 7–16). It solves the problem of manually
-repeating several build/pull/run steps per platform when validating a ReadyToRun candidate. Every
+repeating several build/pull/run steps per platform when measuring what ReadyToRun saves over IL. Every
 target's outcome (unstable noise floor, inconclusive/slower verdict, or outright failure) is
 informational only and never aborts the other targets — the command always finishes and reports what
 happened. No caller inside `scripts/` invokes this script (confirmed via grep); it is a human-run
@@ -24,7 +24,7 @@ Parameters:
 - `-All` (switch, optional) — fills `-Targets` with `'windows'` plus every Linux distribution for the selected `-Platform`(s).
 - `-Platform` (string[], optional, `[ValidateSet('x64','arm')]`) — architectures to include when `-All` is used; ignored otherwise.
 - `-MaxConcurrency` (int, optional, `[ValidateRange(1,8)]`, default `2`) — concurrent Linux container targets.
-- `-CandidateLabel` (string, optional, `[ValidateNotNullOrEmpty()]`, default `'readytorun'`).
+- `-CandidateLabel` (string, optional, `[ValidateNotNullOrEmpty()]`, default `'il'`); the baseline is always named `readytorun`.
 - `-WorkspaceRoot` (string, optional, default `(Split-Path $PSScriptRoot -Parent)`).
 - `-SkipBuild` (switch, optional) — skips `Build-Workspace.ps1`, reusing an existing build.
 - `-Headless` (switch, optional) — suppresses per-container visible monitor windows (combined progress still printed to console).
@@ -42,14 +42,14 @@ Examples (from the file's own help, lines 62–72):
 ## Dependencies
 
 - Imports `lib/Common.psm1` (line 92), then `lib/RunEncoding.psm1` and `lib/RunFormat.psm1` with `-Force` (line 93).
-- Invokes, per target: `Build-Workspace.ps1` (line 119, unless `-SkipBuild`), `New-ReadyToRunCandidate.ps1` (lines 130, 156), `Invoke-ColdStartGate.ps1` (line 131, Windows target), `New-CiImage.ps1` (line 158, `-LocalBuild`) or `Get-CiImageForDevelopment.ps1` (line 161, default), `Invoke-ContainerColdStart.ps1` (line 163, Linux targets).
+- Invokes, per target: `Build-Workspace.ps1` (line 119, unless `-SkipBuild`), `New-IlCandidate.ps1` (lines 130, 156), `Invoke-ColdStartGate.ps1` (line 131, Windows target), `New-CiImage.ps1` (line 158, `-LocalBuild`) or `Get-CiImageForDevelopment.ps1` (line 161, default), `Invoke-ContainerColdStart.ps1` (line 163, Linux targets).
 - Uses PowerShell 7+ `ForEach-Object -Parallel` (line 144) with `-ThrottleLimit $MaxConcurrency` and `$using:` scope capture for the Linux target fan-out.
 - Native tool dependency: Podman (transitively, via `New-CiImage.ps1`/`Invoke-ContainerColdStart.ps1`).
-- Filesystem assumption: a temp directory under `[IO.Path]::GetTempPath()` is created and removed (lines 112–113, 178) for staged ReadyToRun candidates per target.
+- Filesystem assumption: a temp directory under `[IO.Path]::GetTempPath()` is created and removed (lines 112–113, 178) for staged IL candidates per target.
 
 ## Side effects
 
-- Writes/builds the IL baseline (`Build-Workspace.ps1 -NoReadyToRun`, since ReadyToRun is the build default), unless skipped.
+- Builds the baseline (`Build-Workspace.ps1`, ReadyToRun by default), unless skipped. `New-IlCandidate.ps1` refuses a skipped build that is stale or not precompiled for the target.
 - Creates per-target temp candidate directories under the system temp path and force-removes the whole `$candidateRoot` tree in a `finally` block (line 178) — `-ErrorAction SilentlyContinue` suppresses cleanup failures silently (see Findings).
 - Writes the combined matrix result JSON to `<WorkspaceRoot>/artifacts/coldstart-matrix/<UTC-stamp>.json` (lines 182–184).
 - Prints a formatted table (`Format-RunTable`, line 188) and guidance to the console.
@@ -81,7 +81,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Single entry point: builds the baseline and every requested ReadyToRun candidate, then runs the cold-start A/B gate on every requested target (Windows locally, Linux distributions in containers), with configurable con...
+Purpose: Single entry point: builds the ReadyToRun baseline and every requested IL candidate, then runs the cold-start A/B gate on every requested target (Windows locally, Linux distributions in containers), with configurable ...
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

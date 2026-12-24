@@ -102,13 +102,15 @@ Run from the workspace root:
 ```powershell
 # First run on this machine, or after a stale/invalidated cache: measures the A/A control, then the A/B.
 ./scripts/Invoke-ColdStartGate.ps1 `
-    -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' `
-    -CandidateLabel readytorun
+    -BaselineLabel readytorun `
+    -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' `
+    -CandidateLabel il
 
 # Force a fresh A/A control even if a clean cache entry already exists for this machine.
 ./scripts/Invoke-ColdStartGate.ps1 `
-    -CandidateModule 'C:\tmp\r2r\Quietly\Quietly.psd1' `
-    -CandidateLabel readytorun -Force
+    -BaselineLabel readytorun `
+    -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' `
+    -CandidateLabel il -Force
 ```
 
 `-Arguments` forwards overrides (for example `@{ Runs = 1000 }`) to both the A/A and the A/B run; never set
@@ -118,23 +120,24 @@ the same profile writes the A/B report without reading or measuring A/A.
 A visible `pwsh` monitoring window is still required for the run, per the workspace test rules (see the
 [testing instructions](../.agents/testing.md)).
 
-## Setting up a ReadyToRun candidate build
+## Setting up an IL candidate build
 
 Building the candidate itself is outside the gate's scope — it only orchestrates the measurement.
-`scripts/New-ReadyToRunCandidate.ps1` builds it as a separate copy, never overwriting the baseline you want to
+ReadyToRun is the build default, so the comparison measures it as the baseline against an IL candidate.
+`scripts/New-IlCandidate.ps1` builds that candidate as a separate copy, never overwriting the baseline you want to
 compare against — see `docs/README-readytorun_profiling.md` for what it does and why. With the baseline already built
 normally (`./scripts/Build-Workspace.ps1`, left in place):
 
 ```powershell
-$candidate = ./scripts/New-ReadyToRunCandidate.ps1
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule $candidate -CandidateLabel 'readytorun'
+$candidate = ./scripts/New-IlCandidate.ps1
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule $candidate -CandidateLabel il
 ```
 
 Pass `-RuntimeIdentifier linux-x64` (or the matching Linux RID) to the candidate script on a Linux machine.
 
 `scripts/Build-Workspace.ps1` precompiles by default: it adds `-p:PublishReadyToRun=true` to every `lib/engine/<rid>`
-publication (net11.0) the host's Crossgen2 can compile, and to the matching Git parser slots. Build the IL baseline
-of a comparison with `-NoReadyToRun`. Crossgen2 package availability per RID is checked by
+publication (net11.0) the host's Crossgen2 can compile, and to the matching Git parser slots. The
+IL candidate replaces the slot of one RID only. Crossgen2 package availability per RID is checked by
 `scripts/Test-SdkReadiness.ps1`; see `AGENTS-SDK-READINESS.md`.
 
 ## On-disk footprint and package size
@@ -143,7 +146,7 @@ Every run also reports each variant's on-disk footprint — the total size, in b
 module directory (`Footprint.BaselineBytes`/`CandidateBytes`/`DifferenceBytes` in the output JSON, shown as a
 `Module footprint` table in the console output, alongside `Hosted path` and `Package (.nupkg)` columns). This is a
 static build-artifact measurement, not a timed sample: it does not get a bootstrap verdict, because there is
-nothing probabilistic about it. It matters most for a ReadyToRun candidate, which embeds precompiled native code
+nothing probabilistic about it. It matters most when ReadyToRun is one of the sides: it embeds precompiled native code
 and is therefore expected to be **larger** on disk even when it is faster to start — see
 `docs/README-readytorun_profiling.md` for a worked example of that tradeoff.
 
@@ -167,7 +170,7 @@ not requested.
   comment-based help).
 - `scripts/Invoke-ColdStartGate.ps1` — the A/A-gated A/B workflow described above (full parameter reference in its
   own comment-based help).
-- `scripts/New-ReadyToRunCandidate.ps1` — builds the ReadyToRun candidate used above (full parameter reference in
+- `scripts/New-IlCandidate.ps1` — builds the IL candidate used above (full parameter reference in
   its own comment-based help).
 - `.github/workflows/quietly-readytorun.yml` — manual, informational workflow that runs this gate in CI.
 

@@ -26,7 +26,7 @@ The profiling tools themselves are `scripts/` modules. The script tests and the 
 To obtain profiling plus A/B evidence for a PR:
 
 1. Push the intended commits to the PR branch. Matching changes automatically start the qualification/profiling workflow; the pushed revision must include this configuration.
-2. Manually dispatch `quietly-readytorun.yml` on that same pushed branch. It runs paired A/B on IL and ReadyToRun builds from the selected revision. Enable `aa_control` for an A/A calibration before the comparison.
+2. Manually dispatch `quietly-readytorun.yml` on that same pushed branch. It runs paired A/B between the ReadyToRun baseline and an IL candidate built from the selected revision. Enable `aa_control` for an A/A calibration before the comparison.
 3. Check the source revision of both runs, then link the manual run in the PR. A PR-triggered run can use GitHub's merge ref, whereas manual dispatch tests the selected branch/tag; these are distinct checkout identities. The manual A/B run is informational and is not an automatic PR qualification dependency.
 
 From the workspace root, the second step is:

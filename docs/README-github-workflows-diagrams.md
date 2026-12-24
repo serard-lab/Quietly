@@ -1150,9 +1150,9 @@ Jobs · [readytorun](#workflow-quietly-readytorun-yml-18-job-j0) · [linux-matri
 | 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 4 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ inputs.build&#95;artifact == '' }}</code> |
 | 5 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Build the baseline module | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == ''</code> |
+| 6 | Build the ReadyToRun baseline module | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == ''</code> |
 | 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != ''</code> |
-| 8 | Build the ReadyToRun candidate | [scripts/New-ReadyToRunCandidate.ps1](scripts/New-ReadyToRunCandidate.md) |  |
+| 8 | Build the IL candidate | [scripts/New-IlCandidate.ps1](scripts/New-IlCandidate.md) |  |
 | 9 | Run the paired cold-start comparison | [scripts/Invoke-ColdStartGate.ps1](scripts/Invoke-ColdStartGate.md) |  |
 | 10 | Render the latest report | [scripts/Show-ColdStartReport.ps1](scripts/Show-ColdStartReport.md) | <code>always()</code> |
 | 11 | Export redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
@@ -1193,9 +1193,9 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 4 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ inputs.build&#95;artifact == '' }}</code> |
 | 5 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Build the baseline module for every distribution | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == ''</code> |
+| 6 | Build the ReadyToRun baseline module for every distribution | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == ''</code> |
 | 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != ''</code> |
-| 8 | Build the ReadyToRun candidate for this platform's RID | [scripts/New-ReadyToRunCandidate.ps1](scripts/New-ReadyToRunCandidate.md) |  |
+| 8 | Build the IL candidate for this platform's RID | [scripts/New-IlCandidate.ps1](scripts/New-IlCandidate.md) |  |
 | 9 | image | [./.github/actions/load-ci-image-bundle](#action-load-ci-image-bundle-6) |  |
 | 10 | Run the paired cold-start comparison inside the prepared platform image | [scripts/Invoke-ContainerColdStartWorker.ps1](scripts/Invoke-ContainerColdStartWorker.md) |  |
 | 11 | Render the latest report | [scripts/Show-ColdStartReport.ps1](scripts/Show-ColdStartReport.md) | <code>always()</code> |
