@@ -4,12 +4,12 @@ Set-StrictMode -Version Latest
 function Invoke-QuietScriptFixWindowsDefender {
     <#
     .SYNOPSIS
-    Adds the development path, process and extension exclusions and returns the active lists.
+    Adds the development path and extension exclusions and returns the active lists.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param()
 
-    if (!$PSCmdlet.ShouldProcess('Microsoft Defender Antivirus', 'Add development path, process and VHDX exclusions')) { return }
+    if (!$PSCmdlet.ShouldProcess('Microsoft Defender Antivirus', 'Add development path and VHDX exclusions')) { return }
 
     $paths = @(
         'C:\code'
@@ -33,10 +33,7 @@ function Invoke-QuietScriptFixWindowsDefender {
         if (Test-Path -LiteralPath $path -ErrorAction Stop) { $path }
     })
 
-    $exclusions = @{
-        ExclusionProcess = @('dotnet.exe', 'MSBuild.exe', 'VBCSCompiler.exe', 'node.exe', 'code.exe', 'Code - Insiders.exe', 'git.exe', 'codex.exe', 'claude.exe')
-        ExclusionExtension = 'vhdx'
-    }
+    $exclusions = @{ ExclusionExtension = 'vhdx' }
     if ($existingPaths.Count -gt 0) { $exclusions.ExclusionPath = $existingPaths }
 
     Add-MpPreference @exclusions -ErrorAction Stop

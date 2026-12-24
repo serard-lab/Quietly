@@ -17,6 +17,7 @@
         'lib/CiPlanReport.psm1'
         'lib/CiPlanResults.psm1'
         'lib/CiProjectGraph.psm1'
+        'lib/ClaudeConfiguration.psm1'
         'lib/Commit-Workspace.psm1'
         'lib/Common.psm1'
         'lib/ContainerConfiguration.psm1'

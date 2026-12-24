@@ -52,7 +52,7 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
         $env:APPDATA = $previousAppData
     }
 
-    It 'adds only present literal paths plus the existing process and extension defaults' {
+    It 'adds only present literal paths plus the extension default, and no process' {
         $expectedPaths = @(
             'C:\code'
             [IO.Path]::Combine($env:USERPROFILE, 'source', 'repos')
@@ -73,7 +73,7 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
         }
         Should -Invoke -ModuleName Fix-WindowsDefender Add-MpPreference -Exactly -Times 1 -ParameterFilter {
             ($ExclusionPath -join '|') -ceq ($expectedPaths -join '|') -and
-                ($ExclusionProcess -join '|') -ceq 'dotnet.exe|MSBuild.exe|VBCSCompiler.exe|node.exe|code.exe|Code - Insiders.exe|git.exe|codex.exe|claude.exe' -and
+                $null -eq $ExclusionProcess -and
                 $ExclusionExtension -ceq 'vhdx' -and $ErrorAction -eq 'Stop'
         }
         Should -Invoke -ModuleName Fix-WindowsDefender Get-MpPreference -Exactly -Times 1
@@ -92,7 +92,7 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
 
         Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 3
         Should -Invoke -ModuleName Fix-WindowsDefender Add-MpPreference -Exactly -Times 1 -ParameterFilter {
-            $null -eq $ExclusionPath -and $ExclusionExtension -ceq 'vhdx' -and $ExclusionProcess.Count -eq 9
+            $null -eq $ExclusionPath -and $ExclusionExtension -ceq 'vhdx' -and $null -eq $ExclusionProcess
         }
     }
 
@@ -120,7 +120,7 @@ Describe 'Invoke-QuietScriptFixWindowsDefender' {
 
         $preview = Get-Content -LiteralPath $transcript -Raw -Encoding utf8
         $preview | Should -Match 'Microsoft Defender Antivirus'
-        $preview | Should -Match 'Add development path, process and VHDX exclusions'
+        $preview | Should -Match 'Add development path and VHDX exclusions'
 
         Should -Invoke -ModuleName Fix-WindowsDefender Test-Path -Exactly -Times 0
         Should -Invoke -ModuleName Fix-WindowsDefender Add-MpPreference -Exactly -Times 0

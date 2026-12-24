@@ -108,7 +108,8 @@
     "scripts/lib/PowerShellStrictness.psm1",
     "scripts/lib/AstSearch.psm1",
     "scripts/lib/MutationSeeds.psm1",
-    "scripts/lib/EngineQualification.psm1"
+    "scripts/lib/EngineQualification.psm1",
+    "scripts/lib/ClaudeConfiguration.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -438,6 +439,9 @@
     ],
     "scripts/lib/AstSearch.psm1": [
       "test/scripts/unit/lib/AstSearch.Tests.ps1"
+    ],
+    "scripts/lib/ClaudeConfiguration.psm1": [
+      "test/scripts/unit/lib/ClaudeConfiguration.Tests.ps1"
     ]
   },
   "operators": [

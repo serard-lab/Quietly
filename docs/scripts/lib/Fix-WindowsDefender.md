@@ -55,9 +55,10 @@ candidates when their environment variable is empty. The report root holds every
 scripts-tests and mutation run directory ([ReportPaths](ReportPaths.md)). The temporary
 exclusion covers only a run's `tmp` directory; Defender then still scans the worker and shard
 logs beside it, rescanning a growing log at each open. A Defender performance recording of a
-scripts-tests run put about half of the scan time on those files. The [add operation](../../../scripts/lib/Fix-WindowsDefender.psm1#L36-L43)
-submits these paths, the fixed development process names and the `vhdx` extension together
-through `Add-MpPreference`. It adds to the existing preferences. Exclusions reduce
+scripts-tests run put about half of the scan time on those files. The [add operation](../../../scripts/lib/Fix-WindowsDefender.psm1#L36-L40)
+submits these paths and the `vhdx` extension together through `Add-MpPreference`. It excludes no
+process: Defender would then skip every file that process opens, wherever it is. It adds to the
+existing preferences, so a process exclusion added earlier stays until it is removed by hand. Exclusions reduce
 scanning coverage. A failed readback can follow a successful write.
 
 [Unit tests](../../../test/scripts/unit/lib/Fix-WindowsDefender.Tests.ps1) verify the
@@ -79,7 +80,7 @@ again when the launcher alone was killed; with the detached guardian, it was rem
 launcher was killed with its whole process tree, leaving the preferences unchanged.
 
 The two timed waits take their timeout as a `TimeSpan` rather than a product of milliseconds. The wait
-handle that [`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L106-L110)
+handle that [`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefender.psm1#L103-L107)
 creates is a `Mutex`, the one wait handle built without an initial state: the next line replaces its
 handle with the process handle, so an initial state would be a value that nothing waits on, and a
 mutant that no test can kill. The module declares no equivalent mutant. The guardian
@@ -88,7 +89,7 @@ protocol sits in a `# coverage: windows-only` block: only a mutation campaign ru
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Adds the development path, process and extension exclusions and returns the active lists.
+Purpose: Adds the development path and extension exclusions and returns the active lists.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 3.
 

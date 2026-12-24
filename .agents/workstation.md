@@ -1,6 +1,6 @@
 ---
 kind: scope
-scopes: .editorconfig, .gitattributes, .vscode/**, .wsl/**, scripts/Initialize-Workspace.ps1, scripts/Install-DevelopmentWorkstation.ps1, scripts/Set-WslConfiguration.ps1, scripts/New-WslTemplate.ps1, scripts/*-PodmanMachine.ps1, scripts/Switch-Podman.ps1
+scopes: .editorconfig, .gitattributes, .vscode/**, .wsl/**, scripts/Initialize-Workspace.ps1, scripts/Install-DevelopmentWorkstation.ps1, scripts/Set-WslConfiguration.ps1, scripts/New-WslTemplate.ps1, scripts/*-PodmanMachine.ps1, scripts/Switch-Podman.ps1, scripts/Remove-DuplicateClaudeProjects.ps1
 facets: dependencies, platforms
 ---
 # Workstation, editor and daily loop
@@ -35,6 +35,7 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1            # the gates 
 | `New-PodmanMachine.ps1` | creates a Podman machine with its `.wsl/` template; on request makes it the default connection (`-Default`) | resizes, starts or restarts a machine |
 | `Start-`, `Stop-`, `Restart-PodmanMachine.ps1` | start, stop or restart an existing machine, by default the configured one | create or reconfigure a machine |
 | `Switch-Podman.ps1` | writes `machine: <name>` to `.container.local.yaml`; on request starts it (`-Start`) or makes it the default connection (`-Default`) | edits the shared `.container.yaml` |
+| `Remove-DuplicateClaudeProjects.ps1` | removes the projects that `.claude.json` lists under both `c:/` and `C:/`, after a backup; `-Undo` restores it | writes while a `claude` process runs, or merges two entries that differ |
 
 - Nothing is installed as a side effect of a build, a test or a check. Preview first with `-WhatIf`.
 - Pins come from the locks under `build/`: see [build-locks](build-locks.md). The .NET SDK: see [dotnet](dotnet.md).
