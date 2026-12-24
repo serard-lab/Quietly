@@ -709,8 +709,9 @@ Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","
 | 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) |  |
 | 4 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 5 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Mutate one batch of the engine sources | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
-| 7 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 6 | Build the engine that the process cases start | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) |  |
+| 7 | Mutate one batch of the engine sources | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
+| 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-companions-ci-yml-11-job-j13"></a>
 
