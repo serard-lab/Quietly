@@ -626,10 +626,10 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
         $draft.Values['run_engine_coverage']|Should -BeExactly 'false'
         $draft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
         $gitRevision=& $commit 'src/Git/src/Quietly.Git/Private/EngineMeasureFixture.ps1'
-        $git=& $plan $gitRevision @() 'pull_request'
-        $git.Run.ExitCode|Should -Be 0 -Because ($git.Run.Output+$git.Run.Error)
-        $git.Values['run_engine_coverage']|Should -BeExactly 'false' -Because 'Core is not qualified in full'
-        $git.Values['run_engine_mutation']|Should -BeExactly 'false'
+        $companion=& $plan $gitRevision @() 'pull_request'
+        $companion.Run.ExitCode|Should -Be 0 -Because ($companion.Run.Output+$companion.Run.Error)
+        $companion.Values['run_engine_coverage']|Should -BeExactly 'false' -Because 'Core is not qualified in full'
+        $companion.Values['run_engine_mutation']|Should -BeExactly 'false'
         $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
         $body=$body -creplace '(?m)^- \[ \](?= .*<!-- ci:engine-mutation -->)', '- [x]'
         $checked=& $plan $gitRevision @('-PullRequestBody',$body) 'pull_request'
