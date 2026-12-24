@@ -272,7 +272,7 @@ internal sealed class MeasurementStore : IAsyncDisposable
                 if (rows.Count < count) return accumulator.Build(true);
             }
         }
-        // Stryker disable once Statement : the connection is disposed just after, which ends the read transaction too
+        // Stryker disable once Statement,Block : the connection is disposed just after, which ends the read transaction too
         finally { database.TryRollback(); }
     });
     /// <summary>Scrubs legacy diagnostic content only following an explicit caller confirmation.</summary>

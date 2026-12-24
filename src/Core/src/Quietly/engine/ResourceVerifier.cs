@@ -47,6 +47,7 @@ public static partial class ResourceVerifier
             // The full path keys the memo: a copy under another root with the same length and write time is hashed on its own.
             lock (gate) { if (verified.TryGetValue(info.FullName, out string? known) && known == stamp) continue; }
             string hash;
+            // Stryker disable once Boolean : asynchronous reads return the same bytes
             await using (var stream = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true))
                 hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
             if (!string.Equals(hash, file.Sha256, StringComparison.Ordinal)) throw new InvalidDataException("DependencyIntegrityFailed: " + file.Path);

@@ -64,7 +64,9 @@ namespace Quietly {
             System.Net.Sockets.Socket? listener = null; string? socketPath = null;
             // Stryker disable once Conditional : only a Unix terminal request starts the bridge, which this host cannot run
             var start = new ProcessStartInfo(pty ? helper : executable) { WorkingDirectory = directory, UseShellExecute = false,
-                CreateNoWindow = true, RedirectStandardInput = redirectInput || pty, RedirectStandardOutput = true, RedirectStandardError = true };
+                // Stryker disable once Boolean : the flag only hides the console window of a child whose streams are redirected; no stream or status shows it
+                CreateNoWindow = true,
+                RedirectStandardInput = redirectInput || pty, RedirectStandardOutput = true, RedirectStandardError = true };
             // Stryker disable all : the terminal bridge, its control socket and their cleanup run only on Unix, which this host cannot run
             if (pty) {
                 // A private directory keeps other local users from connecting to the control socket.
@@ -86,9 +88,14 @@ namespace Quietly {
                     channel.control.ReceiveTimeout = 10000; channel.control.SendTimeout = 10000;
                 }
                 return channel;
-            // Stryker disable once Statement : on Windows only a failed Process.Start lands here, which leaves no process to kill or release
-            } catch { channel.Kill(); channel.Dispose(); throw;
-            } finally {
+            } catch {
+                // Stryker disable Statement : on Windows only a failed Process.Start lands here, which leaves no process to kill or release
+                channel.Kill(); channel.Dispose();
+                // Stryker restore Statement
+                throw;
+            }
+            // Stryker disable once Block : the listener and the socket exist only for a Unix terminal request
+            finally {
                 // Stryker disable all : the listener and the socket exist only for a Unix terminal request
                 listener?.Dispose();
                 // The private directory holds only the socket, which no one else can remove.

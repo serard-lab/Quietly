@@ -66,6 +66,20 @@ internal static class DeliveryCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("a tokenizer is built with its version label and splits text like the library's own count", () =>
+        {
+            // Load bypasses the process-wide cache, so this case builds the counter whichever case ran before.
+            var (count, version) = Quietly.Cmdlets.DeliveryTokenizers.Load("o200k_base");
+            Require(System.Text.RegularExpressions.Regex.IsMatch(version, @"\AMicrosoft\.ML\.Tokenizers/[0-9]+(\.[0-9]+){3}\z"), "The version label changed: " + version);
+            // The count of "\n//" depends on the pre-tokenization step: without it, merges cross the boundary.
+            foreach (string text in new[] { "\n//", "é漢字😀", "" })
+            {
+                int expected = Convert.ToInt32(Script(runspace, "param($t) [Microsoft.ML.Tokenizers.TiktokenTokenizer]::CreateForEncoding('o200k_base',$null,$null).CountTokens($t)", text).Single().BaseObject);
+                Require(count(text) == expected, $"Counted {count(text)} tokens, not {expected}");
+            }
+            return Task.CompletedTask;
+        });
+
         await run("delivery tokenizer off leaves tokens unknown", () =>
         {
             object result = Result(runspace, new Dictionary<string, object> { ["a"] = 1 });

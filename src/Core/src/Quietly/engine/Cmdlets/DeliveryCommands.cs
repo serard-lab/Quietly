@@ -85,22 +85,31 @@ internal static class DeliveryTokenizers
         lock (Sync)
         {
             if (Cache.TryGetValue(encoding, out var loaded)) return loaded;
-            Assembly? tokenizers = null;
-            foreach (string name in Libraries)
-            {
-                ResourceVerifier.Verify(QuietSession.Root, "resources/tokenizers/" + name + ".dll");
-                Assembly assembly = Assembly.LoadFrom(Path.Combine(QuietSession.Root, "resources", "tokenizers", name + ".dll"));
-                if (name == "Microsoft.ML.Tokenizers") tokenizers = assembly;
-            }
-            // The pinned library declares CreateForEncoding(string, IReadOnlyDictionary<string, int>, Normalizer) and CountTokens(string, bool, bool).
-            Type tiktoken = tokenizers!.GetType("Microsoft.ML.Tokenizers.TiktokenTokenizer")!;
-            Type normalizer = tokenizers.GetType("Microsoft.ML.Tokenizers.Normalizer")!;
-            MethodInfo create = tiktoken.GetMethod("CreateForEncoding", BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(IReadOnlyDictionary<string, int>), normalizer])!;
-            object tokenizer = create.Invoke(null, [encoding, null, null])!;
-            MethodInfo count = tiktoken.GetMethod("CountTokens", BindingFlags.Public | BindingFlags.Instance, [typeof(string), typeof(bool), typeof(bool)])!;
-            Func<string, int> counter = text => (int)count.Invoke(tokenizer, [text, true, true])!;
-            return Cache[encoding] = (counter, "Microsoft.ML.Tokenizers/" + Convert.ToString(tokenizers.GetName().Version, CultureInfo.InvariantCulture));
+            return Cache[encoding] = Load(encoding);
         }
+    }
+
+    /// <summary>Verifies the pinned libraries and builds the counter of an encoding, whatever the cache holds.</summary>
+    /// <param name="encoding">o200k_base or cl100k_base.</param>
+    internal static (Func<string, int> Count, string Version) Load(string encoding)
+    {
+        Assembly? tokenizers = null;
+        foreach (string name in Libraries)
+        {
+            ResourceVerifier.Verify(QuietSession.Root, "resources/tokenizers/" + name + ".dll");
+            Assembly assembly = Assembly.LoadFrom(Path.Combine(QuietSession.Root, "resources", "tokenizers", name + ".dll"));
+            if (name == "Microsoft.ML.Tokenizers") tokenizers = assembly;
+        }
+        // The pinned library declares CreateForEncoding(string, IReadOnlyDictionary<string, int>, Normalizer) and CountTokens(string, bool, bool).
+        Type tiktoken = tokenizers!.GetType("Microsoft.ML.Tokenizers.TiktokenTokenizer")!;
+        Type normalizer = tokenizers.GetType("Microsoft.ML.Tokenizers.Normalizer")!;
+        MethodInfo create = tiktoken.GetMethod("CreateForEncoding", BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(IReadOnlyDictionary<string, int>), normalizer])!;
+        object tokenizer = create.Invoke(null, [encoding, null, null])!;
+        MethodInfo count = tiktoken.GetMethod("CountTokens", BindingFlags.Public | BindingFlags.Instance, [typeof(string), typeof(bool), typeof(bool)])!;
+        // Stryker disable once Boolean : the encodings are created without a normalizer, so asking for normalization changes no count
+        bool normalize = true;
+        Func<string, int> counter = text => (int)count.Invoke(tokenizer, [text, true, normalize])!;
+        return (counter, "Microsoft.ML.Tokenizers/" + Convert.ToString(tokenizers.GetName().Version, CultureInfo.InvariantCulture));
     }
 }
 
@@ -344,6 +353,7 @@ public abstract class ResultDeliveryCmdlet : DeliveryCmdlet
     [Parameter(Position = 2)]
     public int MaxOutputBytes { get; set; }
 
+    // Stryker disable once String : only a bound value is read, so this default is never used
     /// <summary>Encoding override; defaults to the effective configuration.</summary>
     [Parameter(Position = 3)]
     [ValidateSet("off", "o200k_base", "cl100k_base")]

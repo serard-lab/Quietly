@@ -390,6 +390,11 @@ internal static class InvocationCmdletCases
             runtime.Request["Complete"] = ScriptBlock.Create("param($r) $r.Data.Add('complete')");
             DeliveryCmdletCases.Script(runspace, "param($r) $null=$r.StreamBlock('stderr',[byte[]](100)); $null=$r.StreamBlock('stderr',[byte[]](101)); $r.CompleteAnalysis()", runtime);
             Require(!runtime.AnalysisComplete && runtime.Errors.Count == 1 && ((List<string>)runtime.Data).Count == 8 && ((List<string>)runtime.Data)[^1] == "complete", "Callback failure skipped completion or allowed a later stream callback");
+            Require((string)((Hashtable)runtime.Errors[0])["Message"]! == "StopAtGeneralCallback", "The general callback's failure was named after a stream: " + ((Hashtable)runtime.Errors[0])["Message"]);
+            var named = new QuietRuntime();
+            named.Request["StdOut"] = ScriptBlock.Create("throw 'StopAtStdOut'");
+            DeliveryCmdletCases.Script(runspace, "param($r) $null=$r.StreamBlock('stdout',[byte[]](97))", named);
+            Require((string)((Hashtable)named.Errors.Single())["Message"]! == "StdOut: StopAtStdOut", "A stream callback's failure lost its name: " + ((Hashtable)named.Errors.Single())["Message"]);
             return Task.CompletedTask;
         });
 

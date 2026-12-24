@@ -244,8 +244,9 @@ namespace Quietly.Storage {
         static void Protect(string path) {
             string directory = Path.GetDirectoryName(Path.GetFullPath(path));
             if (OperatingSystem.IsWindows()) { Directory.CreateDirectory(directory); return; }
-            // Stryker disable all : Unix only; the Windows mutation run cannot reach it, and the Linux tests cover it.
             const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            // Stryker ignores a comment that leads a constant, so this one leads the first statement.
+            // Stryker disable all : Unix only; the Windows mutation run cannot reach it, and the Linux tests cover it.
             Directory.CreateDirectory(directory, ownerOnly | UnixFileMode.UserExecute);
             if (File.Exists(path)) {
                 if ((File.GetUnixFileMode(path) & ~ownerOnly) != 0) File.SetUnixFileMode(path, ownerOnly);
@@ -285,7 +286,11 @@ namespace Quietly.Storage {
         /// <param name="statement">Owned handle.</param>
         private void Release(string sql, IntPtr statement) {
             // Stryker disable once Boolean,Unary : finalizing a cached handle that is used again crashes the host, which Stryker reports as a timeout
-            if (!statements.ContainsKey(sql)) { Sqlite.sqlite3_finalize(statement); return; }
+            if (!statements.ContainsKey(sql)) {
+                Sqlite.sqlite3_finalize(statement);
+                // Stryker disable once Statement : resetting a finalized handle crashes the host, which Stryker reports as a timeout
+                return;
+            }
             // Stryker disable once Statement : since SQLite 3.6.23.1 a step resets a finished statement itself before its next run
             Sqlite.sqlite3_reset(statement);
             // Stryker disable once Statement : every parameter is bound again before each run; clearing only drops the copies of earlier values sooner

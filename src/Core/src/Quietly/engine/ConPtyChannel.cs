@@ -144,8 +144,9 @@ public int ProcessId, ThreadId; }
                 foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables()) variables[(string)entry.Key] = (string)entry.Value!;
                 foreach (DictionaryEntry entry in environment) { if (entry.Value is null) variables.Remove((string)entry.Key); else variables[(string)entry.Key] = Convert.ToString(entry.Value)!; }
                 variables["QUIETLY_TRACKING"] = "0"; variables["QUIETLY_RECALL"] = "0";
+                var text = new StringBuilder(); foreach (var entry in variables) text.Append(entry.Key).Append('=').Append(entry.Value).Append('\0');
                 // Stryker disable once Statement : StringToHGlobalUni ends the copy with a null character, which completes the double terminator anyway
-                var text = new StringBuilder(); foreach (var entry in variables) text.Append(entry.Key).Append('=').Append(entry.Value).Append('\0'); text.Append('\0');
+                text.Append('\0');
                 block = Marshal.StringToHGlobalUni(text.ToString());
                 var command = new StringBuilder(Quote(executable)); foreach (string argument in arguments) command.Append(' ').Append(Quote(argument));
                 // Prevent Windows from duplicating the redirected host's standard handles
@@ -159,8 +160,11 @@ public int ProcessId, ThreadId; }
                 input = new FileStream(new SafeFileHandle(inWrite, true), FileAccess.Write, 0, false); inWrite = IntPtr.Zero;
                 // Stryker disable once Boolean : a handle the stream does not own is only leaked, and .NET reads a synchronous pipe alike with either flag
                 output = new FileStream(new SafeFileHandle(outRead, true), FileAccess.Read, 4096, false); outRead = IntPtr.Zero;
-            // Stryker disable once Statement : a console left open after a failed start only keeps its conhost alive until the host exits
-            } catch { CloseConsole(); throw; }
+            } catch {
+                // Stryker disable once Statement : a console left open after a failed start only keeps its conhost alive until the host exits
+                CloseConsole();
+                throw;
+            }
             finally {
                 // Stryker disable all : these release native memory only; a leak or a release of nothing changes no observable result
                 if (attributes != IntPtr.Zero) { DeleteProcThreadAttributeList(attributes); Marshal.FreeHGlobal(attributes); }

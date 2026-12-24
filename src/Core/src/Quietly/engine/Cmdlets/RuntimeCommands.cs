@@ -470,7 +470,9 @@ public abstract class RuntimeCmdlet : EngineCmdlet
             Context = request.ContainsKey("Context") ? request["Context"] : parent?.Context,
             State = request.ContainsKey("State") ? request["State"] : new Hashtable(),
             PrepareMeasurements = LanguagePrimitives.IsTrue(Setting("telemetry.enabled")),
-            Mode = policy.Mode, ArgvString = recall?.ArgvString ?? NativeCommandLine.Display(request),
+            Mode = policy.Mode,
+            // A replay request names no executable: only the capture knows the command line, when it saved one.
+            ArgvString = recall is null ? NativeCommandLine.Display(request) : recall.ArgvString,
             IsRecall = recall is not null, Recall = recall, Ui = watchUi,
             // A Watch is refused inside a call: a cycle has no parent and a nested call has no check of its own.
             WatchCancellation = parent is null ? watchCancellation : parent.WatchCancellation,

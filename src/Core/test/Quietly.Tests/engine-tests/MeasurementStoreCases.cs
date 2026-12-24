@@ -124,6 +124,20 @@ internal static class MeasurementStoreCases
                 try { opened[0].Execute("SELECT 1", []); throw new InvalidOperationException("The failed writer stayed open"); }
                 catch (ObjectDisposedException) { }
             });
+
+            await run("a writer checks every statement against the stored tables before its first write", async () =>
+            {
+                string file = Path.Combine(directory, "mismatched.sqlite");
+                using (var foreign = new Database(file, true)) foreign.Execute("CREATE TABLE quiet2_delivery_tokens(other TEXT)", []);
+                await using (var store = new MeasurementStore(file))
+                {
+                    // An invocation touches no token, yet a token table that later deliveries cannot use refuses it.
+                    try { await store.SaveAsync(new MeasurementRecord("mismatched"), "invocation"); throw new InvalidOperationException("A save used mismatched tables"); }
+                    catch (InvalidOperationException error) when (error.Message.StartsWith("SQLite ", StringComparison.Ordinal)) { }
+                }
+                using var stored = new Database(file, false);
+                Require((long)stored.Query("SELECT COUNT(*) AS n FROM quiet2_events", [])[0]["n"] == 0, "A refused writer stored a measurement");
+            });
         }
         finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
     }

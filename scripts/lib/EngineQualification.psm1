@@ -565,6 +565,9 @@ function Invoke-QuietEngineMutation {
     <#
     .SYNOPSIS
     Runs Stryker.NET over Quietly.Engine on a scratch copy, through the MSTest adapter of the engine cases.
+    .DESCRIPTION
+    The cases that start the engine as a process start the module's build for this host, whose mutants would survive
+    without it: Build-Workspace.ps1 owns that build, this function never builds the workspace.
     .PARAMETER WorkspaceRoot
     Repository root; never built or mutated.
     .PARAMETER RunDirectory
@@ -584,6 +587,8 @@ function Invoke-QuietEngineMutation {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][string]$Stryker,[AllowEmptyCollection()][string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[AllowEmptyCollection()][string[]]$Selected,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$Verbosity='info')
+    $moduleRoot=[IO.Path]::Combine($WorkspaceRoot,'src','Core','src','Quietly')
+    if(![IO.File]::Exists([IO.Path]::Combine($moduleRoot,'lib','engine',[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,'Quietly.Engine.dll'))){throw 'EngineNotBuilt: run scripts/Build-Workspace.ps1'}
     $directory=[IO.Path]::Combine($RunDirectory,'mutation')
     $sourceRoot=[IO.Path]::Combine($directory,'src')
     $files=Copy-QuietEngineMutationSources -WorkspaceRoot $WorkspaceRoot -Destination $sourceRoot
@@ -594,7 +599,7 @@ function Invoke-QuietEngineMutation {
     $state=@{Tail=[Collections.Generic.Queue[string]]::new();Timeout=$TimeoutSeconds}
     $arguments=@($Stryker,'--output',$output,'--skip-version-check')
     Write-Host ('Mutation: Stryker.NET in '+$adapter)
-    $execution=Invoke-QuietEngineEnvironment -Values @{QUIETLY_RECALL_TEST_ROOT=$recallRoot;QUIETLY_ENGINE_CASES_MODULE_ROOT=[IO.Path]::Combine($WorkspaceRoot,'src','Core','src','Quietly');DOTNET_CLI_TELEMETRY_OPTOUT='1'} -ScriptBlock {
+    $execution=Invoke-QuietEngineEnvironment -Values @{QUIETLY_RECALL_TEST_ROOT=$recallRoot;QUIETLY_ENGINE_CASES_MODULE_ROOT=$moduleRoot;DOTNET_CLI_TELEMETRY_OPTOUT='1'} -ScriptBlock {
         Invoke-CiProcess -FilePath dotnet -ArgumentList $arguments -WorkingDirectory $adapter -TimeoutSeconds $state.Timeout -State $state -OnOutput {
             param($e,$s)
             # Progress stays visible; only the last lines are kept to explain a failure.

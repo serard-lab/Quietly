@@ -13,6 +13,10 @@ internal static class ConfigurationYamlReaderCases
             Expect(library, "end-early", "ConfigurationStructureLimit", 1, 1);
             Expect(library, "throws", "InvalidYaml", 0, 0);
             Expect(library, "unmarked", "UnexpectedYamlStructure", 0, 0);
+            Expect(library, "no-document", "UnexpectedYamlStructure", 2, 1);
+            Expect(library, "scalar-root", "UnexpectedYamlStructure", 3, 1);
+            Expect(library, "mapping-key", "UnexpectedYamlStructure", 4, 1);
+            Expect(library, "after-root", "UnexpectedYamlStructure", 5, 1);
             var parsed = ConfigurationYaml.Parse(library, "foreign-tag");
             if (parsed.Count != 1 || parsed["a"].Value is not long value || value != 1 || parsed["a"].Line != 3 || parsed["a"].Column != 1) throw new InvalidOperationException("A tag without IsEmpty was not ignored");
             return Task.CompletedTask;
@@ -50,6 +54,10 @@ namespace YamlDotNet.Core
             {
                 "end-early" => [new StreamStart()],
                 "unmarked" => [new Unmarked()],
+                "no-document" => [new StreamStart(), new StreamEnd { Start = new(2, 1) }, new MappingStart(), new MappingEnd(), new DocumentEnd(), new StreamEnd()],
+                "scalar-root" => [new StreamStart(), new DocumentStart(), new Scalar("a", 3), new MappingEnd(), new DocumentEnd(), new StreamEnd()],
+                "mapping-key" => [new StreamStart(), new DocumentStart(), new MappingStart(), new MappingStart { Start = new(4, 1) }, new MappingEnd(), new Scalar("1", 4), new MappingEnd(), new DocumentEnd(), new StreamEnd()],
+                "after-root" => [new StreamStart(), new DocumentStart(), new MappingStart(), new MappingEnd(), new Scalar("a", 5), new StreamEnd()],
                 "foreign-tag" => [new StreamStart(), new DocumentStart(), new MappingStart(), new Scalar("a", 3), new Scalar("1", 3, new ForeignTag()), new MappingEnd(), new DocumentEnd(), new StreamEnd()],
                 _ => [],
             });

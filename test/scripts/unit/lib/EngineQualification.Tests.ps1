@@ -787,6 +787,7 @@ Describe 'Invoke-QuietEngineMutation' {
     BeforeEach {
         $script:workspace=[IO.Path]::Combine($TestDrive,'mut-'+[guid]::NewGuid().ToString('N'))
         $script:run=[IO.Path]::Combine($script:workspace,'run')
+        $script:engineBuild=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','lib','engine',[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,'Quietly.Engine.dll')) 'engine'
         $script:writeReportFile=$true
         $script:seen=$null
         Mock Copy-QuietEngineMutationSources -ModuleName EngineQualification {
@@ -828,6 +829,16 @@ Describe 'Invoke-QuietEngineMutation' {
         $result.Tail.Count|Should -Be 40
         $result.Tail[-1]|Should -BeExactly 'line 45'
         Should -Invoke Write-Host -ModuleName EngineQualification -ParameterFilter {$Object -ceq 'line 45'} -Times 1 -Exactly
+    }
+
+    It 'refuses a module without the engine of this host before any copy or process' {
+        # The files at the root of lib/engine and of another host are no engine of this one.
+        [IO.File]::Delete($script:engineBuild)
+        foreach($other in 'Quietly.Engine.dll','other-rid/Quietly.Engine.dll'){$null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src/Core/src/Quietly/lib/engine',$other)) 'engine'}
+        {Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's'}|Should -Throw -ExpectedMessage 'EngineNotBuilt: run scripts/Build-Workspace.ps1'
+        Should -Invoke Copy-QuietEngineMutationSources -ModuleName EngineQualification -Times 0 -Exactly
+        Should -Invoke Invoke-CiProcess -ModuleName EngineQualification -Times 0 -Exactly
+        [IO.Directory]::Exists($script:run)|Should -BeFalse
     }
 
     It 'reads the report with the batch selection when one is given' {

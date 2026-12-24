@@ -77,8 +77,8 @@ public sealed class SpectreLiveSurface : IUiSurface
         lock (sync)
         {
             if (context is null) return;
+            // UpdateTarget redraws at once.
             context.UpdateTarget(Compose(spinnerGlyph, header, lanes));
-            context.Refresh();
         }
     }
 
@@ -279,16 +279,21 @@ public sealed class QuietUiRenderer : IDisposable
     /// <summary>Draws one serialized snapshot, including the final frame after the timer has drained.</summary>
     private void DrawFrame()
     {
-        string glyph;
-        string[] snapshotHeader;
-        IReadOnlyList<LaneSnapshot> snapshotLanes;
-        lock (sync)
+        var watch = new Stopwatch();
+        // The snapshot is taken inside the guard too: this runs on the timer's thread, where an exception ends the process.
+        try
         {
-            glyph = AnimatedGlyph.Frames[FrameAt(clock.ElapsedMilliseconds)];
-            (snapshotHeader, snapshotLanes) = watchHeader is null ? (header, SnapshotLanes()) : watchFrame;
+            string glyph;
+            string[] snapshotHeader;
+            IReadOnlyList<LaneSnapshot> snapshotLanes;
+            lock (sync)
+            {
+                glyph = AnimatedGlyph.Frames[FrameAt(clock.ElapsedMilliseconds)];
+                (snapshotHeader, snapshotLanes) = watchHeader is null ? (header, SnapshotLanes()) : watchFrame;
+            }
+            watch.Start();
+            surface.Draw(glyph, snapshotHeader, snapshotLanes);
         }
-        var watch = Stopwatch.StartNew();
-        try { surface.Draw(glyph, snapshotHeader, snapshotLanes); }
         catch (Exception error) { failed = true; logFailure("UiRenderFailed", "Ui", error.Message); }
         finally { RenderMs += watch.Elapsed.TotalMilliseconds; }
     }

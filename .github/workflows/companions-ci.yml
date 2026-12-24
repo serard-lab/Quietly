@@ -311,9 +311,10 @@ jobs:
     # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
     # into sixteen batches of similar size, so that each fits its deadline on a four-core runner. Every run that
     # qualifies Core plans it, and so does a pull request that checks Engine mutation testing without qualifying Core.
-    # ci-status requires it and its report. Each batch compiles its own mutants from the sources, so it needs no shared
-    # build. A rerun batch replaces its report, which the merge reads by name. A batch whose killed mutants are under
-    # 100 % fails after uploading its report.
+    # ci-status requires it and its report. Each batch compiles its own mutants from the sources, and builds the Core
+    # module for its host first: the cases that start the engine as a process start that build, and fail without it. It
+    # builds it itself, because the shared build may be skipped. A rerun batch replaces its report, which the merge reads
+    # by name. A batch whose killed mutants are under 100 % fails after uploading its report.
     name: Engine mutation (batch ${{ matrix.batch }} of 16)
     needs: [plan, source-checks]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' }}
@@ -334,6 +335,9 @@ jobs:
       - name: Initialize checkout and restore pinned resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
+      - name: Build the engine that the process cases start
+        shell: pwsh
+        run: ./scripts/Build-Workspace.ps1 -Configuration Release -Suite Core -RuntimeIdentifier win-x64
       - name: Mutate one batch of the engine sources
         shell: pwsh
         env:

@@ -75,13 +75,24 @@ internal static class ConfigurationCmdletCases
                 Reset();
                 var snapshot = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", Write(work, "codes", body))).Single().BaseObject;
                 var error = snapshot.Errors.FirstOrDefault();
+                // An unknown section is reported once, not once more per child.
+                Require(code != "UnknownOrInvalidConfigurationSection" || snapshot.Errors.Length == 1, "An unknown section was reported " + snapshot.Errors.Length + " times");
                 Require(!snapshot.IsValid && error != null && error.Code == code && error.Key == key && error.Line == line && error.Column == column,
                     $"Expected {code} {key} {line}:{column} but got {(error == null ? "none" : $"{error.Code} {error.Key} {error.Line}:{error.Column}")} for: {body.Replace("\n", "\\n")}");
             }
             string directory = Path.Combine(work, "a-directory.yaml"); Directory.CreateDirectory(directory);
             var folder = (ConfigurationSnapshot)Invoke(runspace, "Test-QuietlyConfiguration", ("Path", directory)).Single().BaseObject;
-            Require(folder.Errors.Single().Code == "ConfigurationPathIsDirectory", "Directory path code changed");
+            Require(folder.Errors.Single() is { Code: "ConfigurationPathIsDirectory", Key: "", Line: 0, Column: 0 }, "Directory path code changed: " + folder.Errors.Single());
             return Task.CompletedTask;
+        });
+
+        await run("configuration validation verifies the YAML library before it loads it", async () =>
+        {
+            string staged = Path.Combine(work, "unverified");
+            Directory.CreateDirectory(Path.Combine(staged, "resources"));
+            File.Copy(Path.Combine(root, "resources", "dependencies.lock.json"), Path.Combine(staged, "resources", "dependencies.lock.json"));
+            ConfigurationSnapshot snapshot = await ConfigurationService.ValidateAsync(Write(work, "verified", "schemaVersion: 1\n"), staged);
+            Require(snapshot.Errors.Single() is { Code: "DependencyIntegrityFailed: resources/yaml/YamlDotNet.dll", Key: "", Line: 0, Column: 0 }, "The missing library was not refused by its hash check: " + snapshot.Errors.Single());
         });
 
         await run("a snapshot of the default file never replaces a configuration imported meanwhile", () =>

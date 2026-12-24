@@ -75,10 +75,16 @@ internal static class WatchCmdletCases
                     WatchConsole.OutputRedirected = () => false;
                     WatchConsole.KeyAvailable = () => true;
                     WatchConsole.ReadKey = () => keys++;
-                    Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: true);
                     Register();
                     try
                     {
+                        // Checked first, on a plain console: a cycle that owned a second dashboard would deadlock the live ones below.
+                        Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: false);
+                        Dashboard(runspace, path, "@{UI=$true;HandlerId='probe-watch'}");
+                        Require(output.Text.Contains("| Task: ", StringComparison.Ordinal), "An unwatched UI call drew no dashboard of its own: " + output.Text);
+                        output.Clear();
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: true);
                         List<PSObject> drawn = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(drawn.Count == 0, "A dashboard Watch also wrote its results: " + drawn.Count);
                         Require(output.Text.Contains("| every 30 ms | Ctrl+C to stop") && output.Text.Contains("| Success"), "The dashboard heading or status was not drawn: " + output.Text);

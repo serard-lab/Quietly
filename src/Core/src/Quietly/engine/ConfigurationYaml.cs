@@ -16,6 +16,7 @@ public static class ConfigurationYaml
     /// <param name="libraryPath">Integrity-verified YamlDotNet resource.</param>
     public static async Task<Dictionary<string, ConfigurationValue>> ReadAsync(string path, string libraryPath)
     {
+        // Stryker disable once Boolean : a synchronous handle reads the same bytes; only the completion of each read differs.
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
         // A full buffer reads into an empty slice, which returns 0 and ends the loop one byte past the limit.
         var bytes = new byte[65537]; int count = 0, read;

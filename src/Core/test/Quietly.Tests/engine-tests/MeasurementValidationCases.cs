@@ -48,6 +48,7 @@ internal static class MeasurementValidationCases
                 (basic with { Error = [new DiagnosticCode("C", Long(65))] }, "invocation", "MeasurementTextLimit"),
                 (basic with { Execution = new ExecutionMeasurement(Issues: [new ChildIssue("")]) }, "invocation", "MeasurementTextLimit"),
                 (basic with { Execution = new ExecutionMeasurement(Issues: [new ChildIssue("c", Error: [new DiagnosticCode("C", "a b")])]) }, "invocation", "InvalidDiagnosticCode"),
+                (basic with { Execution = new ExecutionMeasurement(Issues: [new ChildIssue("c", Error: [new DiagnosticCode("a b", "P")])]) }, "invocation", "InvalidDiagnosticCode"),
                 (basic with { OutputTokens = -1 }, "invocation", "NegativeMeasurement"),
                 (basic with { TokenMeasurements = Enumerable.Range(0, 17).Select(i => new TokenMeasurement("o200k_base", i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1)).ToArray() }, "invocation", "TokenMeasurementLimit"),
                 (basic with { TokenMeasurements = [new TokenMeasurement("p50k_base", "1", 1)] }, "invocation", "InvalidTokenMeasurement"),

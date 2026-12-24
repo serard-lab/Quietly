@@ -549,6 +549,21 @@ Describe 'companions-ci.yml script-only plans' {
         @($companions['jobs']['engine-mutation-report']['needs'])|Should -Contain 'engine-mutation'
     }
 
+    It 'builds the engine of its host before each mutation batch, which starts it in the process cases' {
+        $job=$companions['jobs']['engine-mutation']
+        $job['runs-on']|Should -BeExactly 'windows-2025'
+        @($job['needs'])|Should -Not -Contain 'build'
+        $runs=@($job['steps']|ForEach-Object {[string]$_['run']})
+        $build=[array]::IndexOf($runs,'./scripts/Build-Workspace.ps1 -Configuration Release -Suite Core -RuntimeIdentifier win-x64')
+        $restore=[array]::IndexOf($runs,'./scripts/Initialize-Workspace.ps1 -Restore')
+        $measure=[array]::FindIndex([string[]]$runs,[Predicate[string]]{param($run)$run -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})
+        $restore|Should -BeGreaterThan -1
+        $build|Should -BeGreaterThan $restore
+        $measure|Should -BeGreaterThan $build
+        $job['steps'][$build].ContainsKey('continue-on-error')|Should -BeFalse
+        $job['steps'][$build].ContainsKey('if')|Should -BeFalse
+    }
+
     It 'has no layout-tests or distribution job and no output that starts one' {
         foreach($name in 'layout-tests','distribution'){$companions['jobs'].ContainsKey($name)|Should -BeFalse -Because $name}
         foreach($name in 'run_layout','run_distribution'){$companions['jobs']['plan']['outputs'].ContainsKey($name)|Should -BeFalse -Because $name}

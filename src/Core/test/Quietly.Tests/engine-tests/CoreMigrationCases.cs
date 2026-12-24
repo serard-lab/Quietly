@@ -103,6 +103,7 @@ internal static class CoreMigrationCases
             Require(Yaml(Guid.Empty) == "\"00000000-0000-0000-0000-000000000000\"", "The compatibility conversion was not parsed");
             foreach (object integral in new object[] { (byte)1, (sbyte)-2, (short)-3, (ushort)4, 5, 6u, -7L, 8UL, 9.5m })
                 Require(Yaml(integral) == Convert.ToString(integral, System.Globalization.CultureInfo.InvariantCulture), "Integral scalar changed: " + integral);
+            Require(Yaml('1') == "\"1\"" && Yaml('x') == "x", "A character lost its string identity: " + Yaml('1'));
             foreach (string word in new[] { "true", "false", "yes", "no", "on", "off", "y", "n", "null", "~", "<<", "=", ".inf", "+.inf", "-.inf", ".nan", "YES", "Off", "N" })
                 Require(!BoundedYaml.PlainKeepsString(word), "A reserved word stayed plain: " + word);
             Require(BoundedYaml.PlainKeepsString("a b") && BoundedYaml.PlainKeepsString("yes please"), "A printable string was quoted");

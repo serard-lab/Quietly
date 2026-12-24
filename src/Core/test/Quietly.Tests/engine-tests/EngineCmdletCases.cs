@@ -54,6 +54,12 @@ internal static class EngineCmdletCases
                 Require(DeliveryCmdletCases.Script(runspace, "Send-QuietRequest @{Action='hello'} $null").Count == 1, "A request with a null payload was refused");
                 // The payload is sent as given: one byte more than a block is refused before the exchange.
                 DeliveryCmdletCases.ExpectReported(runspace, typeof(SendQuietRequestCommand), "param($p) Send-QuietRequest @{Action='hello'} $p", new byte[ProtocolSpecification.BlockSize + 1]);
+                // With an engine the stop reads the configured timeout, and refuses an invalid one before it touches the engine.
+                EngineConnection timed = QuietSession.Engine ?? throw new InvalidOperationException("The refused payload released the engine");
+                values["engine.ipcTimeoutSeconds"] = "not a number";
+                try { DeliveryCmdletCases.Expect(runspace, "The input string", "Stop-QuietEngine"); }
+                finally { values["engine.ipcTimeoutSeconds"] = 30.0; }
+                Require(ReferenceEquals(QuietSession.Engine, timed), "A stop with an invalid timeout released the engine");
                 DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
                 return Task.CompletedTask;
             });
@@ -68,6 +74,8 @@ internal static class EngineCmdletCases
                     var allocations = (PSObject)identity.Properties["Allocations"].Value;
                     Require(Equals(identity.Properties["Mode"].Value, "Process") && allocations.Properties["SharedProcess"].Value is false
                         && Convert.ToInt32(PropertyReader.Get(allocations.Properties["Engine"].Value, "ProcessId")) == engine.Process!.Id, "The process engine sample was not its own");
+                    Require(PropertyReader.Get(allocations.Properties["Caller"].Value, "Precise") is true
+                        && PropertyReader.Get(allocations.Properties["Engine"].Value, "Precise") is true, "A precise sample was not requested from both processes");
                     engine.Broken = true;
                     DeliveryCmdletCases.Expect(runspace, "EngineDisconnected", "Send-QuietRequest @{Action='hello'}");
                     Require(ReferenceEquals(QuietSession.Engine, engine), "A broken engine was silently replaced");

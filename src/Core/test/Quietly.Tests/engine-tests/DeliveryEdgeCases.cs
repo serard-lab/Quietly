@@ -224,8 +224,13 @@ internal static class DeliveryEdgeCases
             {
                 DeliveryCmdletCases.Script(runspace, "$global:deliverySaves = 0; function global:Send-QuietRequest { param($h) $global:deliverySaves++ }");
                 int Saves() => Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$global:deliverySaves").Single().BaseObject);
-                _ = Deliver(Opened(), "");
-                Require(Saves() == 0, "An offline result was measured");
+                object unsaved = Opened();
+                _ = Deliver(unsaved, "");
+                Require(Saves() == 0 && Equals(Get(unsaved, "$r.Measurement.Status"), "Delivered"), "An offline result was measured: " + Get(unsaved, "$r.Measurement.Status"));
+                values["telemetry.enabled"] = false;
+                _ = Deliver(Opened(offline: "$false"), "");
+                Require(Saves() == 0, "A live result was measured with telemetry disabled");
+                values["telemetry.enabled"] = true;
                 object live = Opened(offline: "$false");
                 _ = Deliver(live, "");
                 _ = Deliver(live, "");
@@ -255,7 +260,7 @@ internal static class DeliveryEdgeCases
             return Task.CompletedTask;
         });
 
-        await run("the tokenizers are verified before they load", () =>
+        await run("the tokenizers and the YAML library are verified before they load", () =>
         {
             string original = QuietSession.Root;
             string staged = Path.Combine(Path.GetTempPath(), "quiet-tokenizers-" + Guid.NewGuid().ToString("N"));
@@ -270,6 +275,7 @@ internal static class DeliveryEdgeCases
                 // An encoding never loaded before cannot come from the cache, so the missing libraries must be found first.
                 try { _ = DeliveryTokenizers.Get("r50k_base"); throw new Exception("Unverified tokenizers were loaded"); }
                 catch (InvalidDataException error) when (error.Message == "DependencyIntegrityFailed: resources/tokenizers/Microsoft.Bcl.Memory.dll") { }
+                DeliveryCmdletCases.Expect(runspace, "DependencyIntegrityFailed: resources/yaml/YamlDotNet.dll", "param($r) ConvertTo-QuietYaml $r -Tokenizer off", Opened());
             }
             finally
             {

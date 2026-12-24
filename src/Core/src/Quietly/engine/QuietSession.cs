@@ -10,12 +10,14 @@ public static class QuietSession
     /// <summary>Module root directory that holds <c>resources</c>, <c>lib</c> and the manifest.</summary>
     public static string Root { get; private set; } = "";
 
+    // Stryker disable once String : the module initializes the session on import, before any reader, so this default is never read
     /// <summary>Imported module identity used by generated scripts and companion dependencies.</summary>
     public static string ModuleName { get; private set; } = "Quietly";
 
     /// <summary>Session configuration snapshot, read lazily from the YAML file.</summary>
     public static ConfigurationSnapshot? Configuration { get; set; }
 
+    // Stryker disable once String : the module initializes the session on import, before any reader, so this default is never read
     /// <summary>Identity of this module session, reported by engine diagnostics.</summary>
     public static string SessionId { get; private set; } = Guid.NewGuid().ToString("N");
 

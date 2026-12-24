@@ -37,6 +37,7 @@ internal sealed class TerminalBridge : IAsyncDisposable
     }
 
     /// <summary>Removes only this engine's private executable directory after its invocations have stopped.</summary>
+    // Stryker disable once Block : only Unix creates the directory, so on Windows there is nothing to remove or forget
     public ValueTask DisposeAsync()
     {
         // Stryker disable once all : only Unix creates the directory, so on Windows it is always null here

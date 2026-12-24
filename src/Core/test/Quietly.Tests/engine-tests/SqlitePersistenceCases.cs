@@ -160,6 +160,9 @@ internal static class SqlitePersistenceCases
                 string foreign = Path.Combine(directory, "foreign.sqlite");
                 using (var database = new Database(foreign, true)) database.Execute("PRAGMA user_version=0", []);
                 Require(Refusal(foreign, true) == "Foreign database.", "A foreign database was adopted");
+                // Windows deletes neither file while a refused connection still holds it.
+                File.Delete(newer);
+                File.Delete(foreign);
                 string empty = Path.Combine(directory, "empty.sqlite");
                 File.WriteAllBytes(empty, []);
                 Require(Refusal(empty, false) == "Not a Quietly database.", "An uninitialized database was read");

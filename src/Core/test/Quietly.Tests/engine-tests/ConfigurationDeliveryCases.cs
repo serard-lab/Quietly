@@ -45,6 +45,29 @@ internal static class ConfigurationDeliveryCases
             try { await ConfigurationYaml.ReadAsync(input, yamlLibrary); } catch (DecoderFallbackException) { utf8Rejected = true; }
             Check(utf8Rejected, "InvalidUtf8Accepted");
         });
+        await run("YAML accepts a file of exactly 64 KiB and codes one byte more without a key", async () => {
+            const string Body = "a: 1\n#";
+            await File.WriteAllTextAsync(input, Body + new string('x', 65536 - Body.Length), new UTF8Encoding(false));
+            Check((await ConfigurationYaml.ReadAsync(input, yamlLibrary))["a"].Value is 1L, "YamlLimitRefused");
+            await File.WriteAllTextAsync(input, Body + new string('x', 65537 - Body.Length), new UTF8Encoding(false));
+            ConfigurationYamlException? refused = null;
+            try { await ConfigurationYaml.ReadAsync(input, yamlLibrary); } catch (ConfigurationYamlException error) { refused = error; }
+            Check(refused is { Code: "ConfigurationSizeLimit", Key: "", Line: 0, Column: 0 }, "YamlSizeLimitCodeChanged");
+        });
+        await run("the YAML parser library is loaded once per path into its own named context", async () => {
+            // Another spelling of the same path is a new key, so this case loads the library whichever case ran before.
+            string path = Path.Combine(Path.GetDirectoryName(yamlLibrary)!, Guid.NewGuid().ToString("N"), "..", Path.GetFileName(yamlLibrary));
+            System.Runtime.Loader.AssemblyLoadContext[] Contexts() => System.Runtime.Loader.AssemblyLoadContext.All
+                .Where(context => context.Assemblies.Any(assembly => assembly.Location == Path.GetFullPath(yamlLibrary))).ToArray();
+            await File.WriteAllTextAsync(input, "a: 1\n", new UTF8Encoding(false));
+            var before = Contexts();
+            _ = await ConfigurationYaml.ReadAsync(input, path);
+            var first = Contexts();
+            _ = await ConfigurationYaml.ReadAsync(input, path);
+            var added = first.Except(before).ToArray();
+            Check(added.Length == 1 && added[0].Name == "QuietConfigurationYaml" && !added[0].IsCollectible, "YamlContextChanged");
+            Check(Contexts().Except(first).Any() == false, "YamlLibraryLoadedAgain");
+        });
         await run("SQLite keeps one delivery, its initial profile and separate encoding measurements", async () => {
             string databasePath = Path.Combine(root, "unique.sqlite");
             await using var store = new MeasurementStore(databasePath);

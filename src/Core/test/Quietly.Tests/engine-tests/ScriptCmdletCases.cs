@@ -28,7 +28,9 @@ internal static class ScriptCmdletCases
                 string[] names = ["Quietly", "Quietly", new string('Q', 128), .. Enumerable.Range(0, 24).Select(index => "Module" + random.Next(100000) + ".Core_" + index)];
                 foreach (string name in names)
                 {
+                    string session = QuietSession.SessionId;
                     QuietSession.Initialize(savedRoot, name);
+                    Require(QuietSession.SessionId != session && QuietSession.SessionId.Length == 32 && QuietSession.SessionId.All(char.IsAsciiHexDigitLower), "The session identity changed its form: " + QuietSession.SessionId);
                     string source = ScriptDefinitionBuilder.Build(new Hashtable {
                         ["Script"] = Path.Combine(Path.GetTempPath(), "identity-" + Guid.NewGuid().ToString("N") + ".ps1"),
                         ["FilePath"] = "absent", ["Complete"] = ScriptBlock.Create("param($runtime) $runtime.Data"),
@@ -39,7 +41,7 @@ internal static class ScriptCmdletCases
                     {
                         bool rejected = false;
                         try { QuietSession.Initialize("unexpected-root", invalid); }
-                        catch (ArgumentException) { rejected = true; }
+                        catch (ArgumentException error) when (error.ParamName == "moduleName" && error.Message.StartsWith("QuietModuleNameInvalid", StringComparison.Ordinal)) { rejected = true; }
                         Require(rejected && QuietSession.ModuleName == name && QuietSession.Root == savedRoot, "Invalid module identity changed the session");
                     }
                 }

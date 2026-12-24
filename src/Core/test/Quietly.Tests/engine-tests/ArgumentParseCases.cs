@@ -33,6 +33,12 @@ internal static class ArgumentParseCases
                 ("WatchCannotCaptureRecall", ["-WatchOnKeypress", "-AsObject", "-Recall", "exe"]),
                 ("QuietScriptUnsupportedOption: RecallName", ["-Script", "s.ps1", "-RecallName", "n", "exe"]),
                 ("QuietScriptUnsupportedOption: Zip", ["-Script", "s.ps1", "-Zip", "exe"]),
+                ("QuietScriptUnsupportedOption: Compress", ["-Script", "s.ps1", "-Compress", "1", "exe"]),
+                ("QuietScriptUnsupportedOption: AllowPartial", ["-Script", "s.ps1", "-AllowPartial", "exe"]),
+                ("QuietScriptUnsupportedOption: CancellationToken", ["-Script", "s.ps1", "-CancellationToken", CancellationToken.None, "exe"]),
+                ("QuietScriptUnsupportedOption: HandlerArguments", ["-Script", "s.ps1", "-HandlerArguments", new Hashtable(), "exe"]),
+                ("QuietScriptUnsupportedOption: Watch", ["-Script", "s.ps1", "-Watch", "1s", "exe"]),
+                ("QuietScriptUnsupportedOption: WatchOnKeypress", ["-Script", "s.ps1", "-WatchOnKeypress", "exe"]),
                 ("AllowPartialRequiresReplay", ["-AllowPartial", "exe"]),
                 ("SaveRecallRequiresExplicitAsObject", ["-SaveRecall", "exe"]),
                 ("InvalidRecallName", ["-RecallName", "n", "exe"]),
@@ -46,6 +52,10 @@ internal static class ArgumentParseCases
                 ("RecallRequiresExplicitAsObject", ["-AsObject", "-RecallMaxBytes", "1KiB", "exe"]),
                 ("RecallRequiresExplicitAsObject", ["-AsObject", "-RecallPolicy", "Tail", "exe"]),
                 ("InputOptionsAreExclusive", ["-InputText", "a", "-InputBytes", new byte[] { 1 }, "exe"]),
+                ("InputOptionsAreExclusive", ["-InputPath", "p", "-InputText", "a", "exe"]),
+                ("InputOptionsAreExclusive", ["-Interaction", block, "-InputText", "a", "exe"]),
+                ("InvalidSourceRole", ["-Role", "Bogus", "exe"]),
+                ("InvalidLimits", ["-MaxItems", -1, "exe"]),
                 ("EmptyExplicitContext", ["-C", " ", "exe"]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", "", "exe"]),
                 ("QuietOptionsMustPrecedeExecutable", ["exe", block]),
@@ -86,6 +96,9 @@ internal static class ArgumentParseCases
             Hashtable defaults = ReadQuietArgumentsCommand.Parse(["-AsObject", "-Recall", "exe"], directory, directory);
             var options = (RecallOptions)defaults["RecallOptions"]!;
             Require(options.MaximumBytes == RecallOptions.DefaultMaximum, "Default recall size: " + options.MaximumBytes);
+            Require(defaults["SuccessExitCodes"] is object[] { Length: 1 } codes && codes[0] is 0, "Exit code 0 is not the default success");
+            Require(((Hashtable)ReadQuietArgumentsCommand.Parse(["-AsObject", "-Recall", "-RecallName", new string('n', 256), "exe"], directory, directory))["RecallName"] is string { Length: 256 }, "A 256-character name was refused");
+            Require(ReadQuietArgumentsCommand.Parse(["-CollectEvents", "exe"], directory, directory)["CollectEvents"] is true, "The event switch was not read");
             Hashtable explicitRecall = ReadQuietArgumentsCommand.Parse(["-AsObject", "-Recall", "-RecallName", "n", "-RecallMaxBytes", "1KiB", "-RecallPolicy", "Tail", "exe"], directory, directory);
             var chosen = (RecallOptions)explicitRecall["RecallOptions"]!;
             Require(chosen.MaximumBytes == 1024 && chosen.Policy.ToString() == "Tail", "Explicit recall options: " + chosen.MaximumBytes + " " + chosen.Policy);

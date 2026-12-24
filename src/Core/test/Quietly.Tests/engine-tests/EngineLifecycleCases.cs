@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Quietly;
+using Quietly.Storage;
 
 /// <summary>Engine start and stop in both modes, and the build identity checks against synthetic module roots.</summary>
 internal static class EngineLifecycleCases
@@ -104,6 +105,7 @@ internal static class EngineLifecycleCases
                         string variable = "DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant();
                         Require(process.StartInfo.Environment[variable] == Path.GetDirectoryName(EngineLifecycle.FindOnPath("dotnet")), "The apphost was not told where dotnet is");
                     }
+                    Require(process.StartInfo.CreateNoWindow, "The engine may open a console window");
                     using var first = System.Diagnostics.Process.GetProcessById(process.Id);
                     // Holding a handle keeps the exit code readable after the engine releases its own.
                     _ = first.Handle;
@@ -113,17 +115,25 @@ internal static class EngineLifecycleCases
                     Require(QuietSession.Engine is null, "The engine stayed registered");
                     try { _ = process.Id; throw new Exception("The stopped engine process was not released"); }
                     catch (InvalidOperationException) { }
+                    // An engine that acknowledged its shutdown gets time to release its store, here held up by another writer, before it could be killed.
+                    string busy = Path.Combine(directory, "busy.sqlite");
+                    using (var other = new Database(busy, true))
+                    {
+                        other.Execute("BEGIN EXCLUSIVE", []);
+                        var slow = EngineLifecycle.Start("Process", busy, 30);
+                        using var draining = System.Diagnostics.Process.GetProcessById(slow.Process!.Id);
+                        _ = draining.Handle;
+                        StartHanging(slow, "draining", prepare: true).Dispose();
+                        // The other writer lets go well after an impatient stop would have killed the engine, and well before the shutdown deadline.
+                        Task release = Task.Run(async () => { await Task.Delay(1000); other.Execute("ROLLBACK", []); });
+                        EngineLifecycle.Stop(30);
+                        Require(draining.WaitForExit(10000) && draining.ExitCode == 0, "An engine was killed while it released its store");
+                        await release;
+                    }
                     var broken = EngineLifecycle.Start("Process", Path.Combine(directory, "process.sqlite"), 30);
                     using var watcher = System.Diagnostics.Process.GetProcessById(broken.Process!.Id);
                     // A broken engine is killed with its whole tree, the native child it started included.
-                    var started = EngineClient.Send(broken, new System.Collections.Hashtable
-                    {
-                        ["Action"] = "start", ["InvocationId"] = "orphan", ["FilePath"] = EngineCaseHost.FileName,
-                        ["ArgumentList"] = EngineCaseHost.PrefixArguments.Append(EngineDiagnosticsCases.StubArgument).Append("hang").ToArray(), ["WorkingDirectory"] = Path.GetTempPath(),
-                        ["Environment"] = new System.Collections.Hashtable(), ["Transport"] = "Pipe", ["Columns"] = 80, ["Rows"] = 24, ["TimeoutSeconds"] = 30.0,
-                        ["SuccessExitCodes"] = new object[] { 0 }, ["KeepInputOpen"] = false,
-                    }, [], 30);
-                    using var orphan = System.Diagnostics.Process.GetProcessById(Convert.ToInt32(PropertyReader.Get(PropertyReader.Get(started.Header, "Data"), "ProcessId"), System.Globalization.CultureInfo.InvariantCulture));
+                    using var orphan = StartHanging(broken, "orphan", prepare: false);
                     broken.Broken = true;
                     EngineLifecycle.Stop(30);
                     Require(QuietSession.Engine is null, "A broken engine stayed registered");
@@ -188,6 +198,22 @@ internal static class EngineLifecycleCases
             await StopAsync(moduleRoot);
             try { Directory.Delete(directory, true); } catch (IOException) { }
         }
+    }
+
+    /// <summary>Starts a native child that never answers in a running engine.</summary>
+    /// <param name="engine">Engine process.</param>
+    /// <param name="invocation">Invocation identity.</param>
+    /// <param name="prepare">Whether the engine also opens its measurement store.</param>
+    private static System.Diagnostics.Process StartHanging(EngineConnection engine, string invocation, bool prepare)
+    {
+        var started = EngineClient.Send(engine, new System.Collections.Hashtable
+        {
+            ["Action"] = "start", ["InvocationId"] = invocation, ["FilePath"] = EngineCaseHost.FileName,
+            ["ArgumentList"] = EngineCaseHost.PrefixArguments.Append(EngineDiagnosticsCases.StubArgument).Append("hang").ToArray(), ["WorkingDirectory"] = Path.GetTempPath(),
+            ["Environment"] = new System.Collections.Hashtable(), ["Transport"] = "Pipe", ["Columns"] = 80, ["Rows"] = 24, ["TimeoutSeconds"] = 30.0,
+            ["SuccessExitCodes"] = new object[] { 0 }, ["KeepInputOpen"] = false, ["PrepareMeasurements"] = prepare,
+        }, [], 30);
+        return System.Diagnostics.Process.GetProcessById(Convert.ToInt32(PropertyReader.Get(PropertyReader.Get(started.Header, "Data"), "ProcessId"), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>Stops any engine and returns the session to the real module root.</summary>
