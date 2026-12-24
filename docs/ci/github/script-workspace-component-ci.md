@@ -1,10 +1,10 @@
 # workspace-component-ci.yml
 
-<!-- workflow-source-sha256: A09971621DFD1297F473E0C8E8F8E0510F76E052B926DFC00B9348C10E62653C -->
+<!-- workflow-source-sha256: 3C50F0025DA345D6BDBDA68F4380FA1E63763FAA6F51CCC4401ED692B048B089 -->
 
 ## Purpose
 
-Shared profile-validated workspace build/smoke engine. Supports individual components and an explicit nonempty SmokeBatch. It verifies paths, prepares source-bound dependencies, restores verified target-scoped caches and uses the common local/headless test runner. Smokes are separate evidence and never publication qualification.
+Shared profile-validated workspace build/smoke engine. Supports individual components and an explicit nonempty SmokeBatch. It verifies paths, installs the shared build of its caller and uses the common local/headless test runner. Smokes are separate evidence and never publication qualification.
 
 ## Triggers
 
@@ -12,22 +12,22 @@ Reusable workflow_call.
 
 ## Scripts and effects
 
-PR smokes and every companion campaign, mutation included, consume the shared build artifact: `load-ci-build` installs it and `Invoke-ComponentCheck.ps1 -SkipBuild` compiles nothing, while the test worker verifies those distributions. The standalone path retains its scoped build cache. A mutation campaign still compiles each mutant, and the unmutated baseline of each catalogue, in its own isolated staging tree: that compilation is the measurement and cannot come from the shared build.
+Every check, smoke and companion campaign, mutation included, tests the shared build whose ID its caller must pass as `build_artifact`: `load-ci-build` installs it and `Invoke-ComponentCheck.ps1 -SkipBuild` compiles nothing, while the test worker verifies those distributions. A `build` check verifies them with `Build-Workspace.ps1 -RequireVerifiedBuild` and runs no test. A mutation campaign still compiles each mutant, and the unmutated baseline of each catalogue, in its own isolated staging tree: that compilation is the measurement and cannot come from the shared build.
 
 The `validate` job stops after 10 minutes, like every other job with a runner: no job relies on the 6 hour default. A caller whose own plan job already ran the same validation passes `prevalidated: true`, and the job is skipped:
 - `companions-ci.yml` does for its smokes and companion checks ([New-CiImpactPlan](../../scripts/New-CiImpactPlan.md#validated-calls)); `ci.yml` hands on the value it received;
 - `component` accepts a passed validation, or a skipped one when `prevalidated` is set, and nothing else;
-- the `component` job still validates its own request first, since `Invoke-ComponentCheck.ps1` checks the profile before it builds.
+- the `component` job still validates its own request first, since `Invoke-ComponentCheck.ps1` checks the profile first.
 
-The `cache-nuget` action runs for standalone builds and isolated mutation campaigns, keyed by runner OS, architecture and the same four dependency files as every other workflow. Other artifact consumers do not need to populate the NuGet packages directory.
+The `cache-nuget` action runs for mutation campaigns, keyed by runner OS, architecture and the same four dependency files as every other workflow. Other artifact consumers do not need to populate the NuGet packages directory.
 
 The optional campaign input runs the requested companion mutation, PowerShell profiling, or mutation with profiling in the same pass. Artifacts include the campaign name to distinguish reports from the same companion.
 
 A `performance` campaign times the companion test pass after the build and emits `component-performance.json`. Selected campaigns publish measurement tables in `report.md` and standalone `report.html` alongside the JSON evidence. When both mutation and profiling run, the report includes both measurements. The renderer keeps the campaign outcome visible in the job summary, including on failure. [Export-CampaignReport](../../scripts/Export-CampaignReport.md)
 
-Before build-cache restoration and execution, the `bootstrap` action prepares the stable host, runs Initialize-CiEnvironment, which selects the checkout's GitHub Docker preset, and restores the resource archives; Initialize-Workspace then restores checksum-pinned runtime resources. A cold cache therefore has the same dependency prerequisites as a product job.
+Before the build is installed, the `bootstrap` action prepares the stable host, runs Initialize-CiEnvironment, which selects the checkout's GitHub Docker preset, and restores the resource archives; Initialize-Workspace then restores checksum-pinned runtime resources. A cold cache therefore has the same dependency prerequisites as a product job.
 
-Uses profile validation, source-bound build preparation, explicit selected qualification/smoke entry points and private artifacts. The PR planner publishes plan.json and impact.md; build_projects_json passes affected CSharp paths to Build-Workspace. GitHub may prepare pinned SDK/PowerShell resources and verified image caches. No module publication or repository setting change is performed here.
+Uses profile validation, source-bound build preparation, explicit selected qualification/smoke entry points and private artifacts. The PR planner publishes plan.json and impact.md. GitHub may prepare pinned SDK/PowerShell resources and verified image caches. No module publication or repository setting change is performed here.
 
 ## Validation and limits
 
@@ -54,7 +54,7 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| component | <code>runner &#36;{{ inputs.runner }}</code> | validate | <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'success' &#124;&#124; (inputs.prevalidated &#38;&#38; needs.validate.result == 'skipped')) }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Get-CompanionBuildKey.ps1`](../../scripts/Get-CompanionBuildKey.md), [`./scripts/Invoke-ComponentCheck.ps1`](../../scripts/Invoke-ComponentCheck.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
+| component | <code>runner &#36;{{ inputs.runner }}</code> | validate | <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'success' &#124;&#124; (inputs.prevalidated &#38;&#38; needs.validate.result == 'skipped')) }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Invoke-ComponentCheck.ps1`](../../scripts/Invoke-ComponentCheck.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
 | validate | runner ubuntu-26.04 |  | <code>&#36;{{ !inputs.prevalidated }}</code> | [`./scripts/Invoke-ComponentCheck.ps1`](../../scripts/Invoke-ComponentCheck.md) |
 
 <!-- workflow-generated:end -->

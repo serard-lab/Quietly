@@ -100,7 +100,7 @@ Describe 'Start-QuietWorkBranch.ps1' {
         & $read $fixture.Work 'notes/untracked.txt'|Should -BeExactly "untracked`n"
         @((& $git $fixture.Work @('stash','list')).Split("`n")).Count|Should -Be 1 -Because 'the shelf is retained'
         & $git $fixture.Work @('rev-parse','fix/old')|Should -Not -BeExactly $tip
-        $run.Text|Should -Match 'Shelf retained: [0-9a-f]{40}'
+        $run.Text|Should -Match 'Shelf retained: (?:[0-9a-f]{40}|[0-9a-f]{64})'
     }
 
     It 'creates <Branch> using <Form> without shelving a clean checkout' -ForEach @(
@@ -197,7 +197,7 @@ Describe 'Start-QuietWorkBranch.ps1' {
 
         $run.ExitCode|Should -Not -Be 0
         $run.Text|Should -Match 'WorkBranchGitFailed: pull'
-        $run.Text|Should -Match 'pending work restored on fix/old; shelf [0-9a-f]{40} retained'
+        $run.Text|Should -Match 'pending work restored on fix/old; shelf (?:[0-9a-f]{40}|[0-9a-f]{64}) retained'
         $after=& $snapshot $fixture
         $after.Branch|Should -BeExactly 'fix/old'
         $after.Status|Should -BeExactly $before.Status

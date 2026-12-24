@@ -87,11 +87,9 @@ internal static class NativeCommandLine
     };
 
     /// <summary>Formats the original executable token and its arguments for inspection.</summary>
-    internal static string? Display(Hashtable request)
-    {
-        if (!request.ContainsKey("FilePath")) return null;
-        return string.Join(" ", Arguments(request["ArgumentList"]).Prepend(Text(request["FilePath"])).Select(Quote));
-    }
+    /// <param name="request">Parsed live request: the parser refuses one without an executable, and a replay has none to display.</param>
+    internal static string Display(Hashtable request) =>
+        string.Join(" ", Arguments(request["ArgumentList"]).Prepend(Text(request["FilePath"])).Select(Quote));
 
     private static string Text(object? value) => InvariantText.Of(QuietRuntime.Unwrap(value));
 

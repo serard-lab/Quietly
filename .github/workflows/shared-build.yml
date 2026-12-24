@@ -1,19 +1,20 @@
 name: Quietly shared build
-# Compiles the Release solution once on Windows x64 and hands its distributions to every job of the caller as one
-# immutable artifact: each consumer installs it with ./.github/actions/load-ci-build and verifies it, and compiles
-# nothing. companions-ci.yml calls it for pull requests, develop and manual runs; publish-psgallery.yml calls it
-# before qualifying and packaging a release.
+# The one place where the workflows compile the Release solution. A call builds on one runner and hands the
+# distributions to every job of the caller as one immutable artifact: each consumer names the calling job in its needs,
+# installs the artifact with ./.github/actions/load-ci-build and verifies it, and compiles nothing.
+# On Windows the build holds every published variant: the engine precompiled with ReadyToRun for the six RIDs, and
+# the IL engine publications that the ReadyToRun benchmark compares with them. It is the build that is qualified and
+# published. On Linux it holds what that host compiles by default; only the engine coverage uses it, since coverlet
+# instruments a module only where the sources its symbols name exist.
+# A run calls it at most once per runner: companions-ci.yml for pull requests, develop and manual runs,
+# publish-psgallery.yml for a release, ci.yml and quietly-readytorun.yml for a run started without a caller's build.
 on:
   workflow_call:
     inputs:
-      products:
-        description: Precompile the engine of Core with ReadyToRun for every RID of the catalogue
-        type: boolean
-        default: false
-      baseline:
-        description: Also prepare the IL engine publications the ReadyToRun benchmark compares with the precompiled ones
-        type: boolean
-        default: false
+      runner:
+        description: Runner that compiles, windows-2025 for the published distributions or ubuntu-26.04
+        type: string
+        default: windows-2025
       use_cache:
         description: Restore and save the content-addressed build cache; off, the job always compiles
         type: boolean
@@ -26,8 +27,8 @@ permissions:
   contents: read
 jobs:
   build:
-    name: Build shared distributions
-    runs-on: windows-2025
+    name: Build shared distributions (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 35
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -43,9 +44,9 @@ jobs:
           # Content-addressed by hashFiles alone: the same compile inputs give the same key, on any commit, and the
           # build is then restored instead of compiled. The first ten patterns cover the compile inputs the build
           # manifests verify (CompanionsCi.Tests.ps1 checks that against the real closure); the last four are what
-          # the archive adds: this workflow, the archive format and the RID catalogue. The variants select its
+          # the archive adds: this workflow, the archive format and the RID catalogue. The runner's OS selects its
           # content. A pull request reads its own scope and the scope of develop, where pushes save their builds.
-          key: serard-lab-quietly-shared-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/**/*.cs', 'src/**/*.csproj', 'Directory.Build.props', 'Directory.Packages.props', 'global.json', 'src/Core/src/Quietly/protocol.json', 'scripts/Build-Workspace.ps1', 'scripts/lib/SourceIdentity.psm1', 'scripts/lib/WorkspaceProjects.psm1', 'scripts/lib/WorkspacePublication.psm1', '.github/workflows/shared-build.yml', 'scripts/Sync-CiBuildArtifact.ps1', 'scripts/lib/RuntimeTargets.psm1', 'src/Core/src/Quietly/runtime-targets.json') }}-products-${{ inputs.products }}-baseline-${{ inputs.baseline }}
+          key: serard-lab-quietly-shared-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/**/*.cs', 'src/**/*.csproj', 'Directory.Build.props', 'Directory.Packages.props', 'global.json', 'src/Core/src/Quietly/protocol.json', 'scripts/Build-Workspace.ps1', 'scripts/lib/SourceIdentity.psm1', 'scripts/lib/WorkspaceProjects.psm1', 'scripts/lib/WorkspacePublication.psm1', '.github/workflows/shared-build.yml', 'scripts/Sync-CiBuildArtifact.ps1', 'scripts/lib/RuntimeTargets.psm1', 'src/Core/src/Quietly/runtime-targets.json') }}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: steps.build_cache.outputs.cache-hit != 'true'
         with:
@@ -54,37 +55,32 @@ jobs:
         if: steps.build_cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/cache-resources
         if: steps.build_cache.outputs.cache-hit != 'true'
-      - name: Compile the solution and prepare the selected engine variants
+      - name: Compile the solution and prepare every engine variant of this host
         if: steps.build_cache.outputs.cache-hit != 'true'
         shell: pwsh
-        env:
-          PRODUCTS: ${{ inputs.products }}
-          BASELINE: ${{ inputs.baseline }}
         run: |
           ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
           ./scripts/Initialize-Workspace.ps1 -Restore
           $parameters=@{Configuration='Release'}
-          if($env:PRODUCTS -ceq 'true' -or $env:BASELINE -ceq 'true'){
+          if($IsWindows){
             Import-Module ./scripts/lib/RuntimeTargets.psm1 -DisableNameChecking -ErrorAction Stop
             $parameters.ReadyToRun=$true
             $parameters.ReadyToRunRuntimeIdentifier=@((Get-QuietRuntimeTargets $PWD.Path).Rid)
+            $parameters.ReadyToRunBaselineDirectory='artifacts/ci-build-baseline'
           }
-          if($env:BASELINE -ceq 'true'){$parameters.ReadyToRunBaselineDirectory='artifacts/ci-build-baseline'}
           ./scripts/Build-Workspace.ps1 @parameters
-          ./scripts/Sync-CiBuildArtifact.ps1 -Mode Export -Baseline:($env:BASELINE -ceq 'true')
+          ./scripts/Sync-CiBuildArtifact.ps1 -Mode Export -Baseline:$IsWindows
       - name: Rebind verified cache to this commit
         if: steps.build_cache.outputs.cache-hit == 'true'
         shell: pwsh
-        env:
-          BASELINE: ${{ inputs.baseline }}
-        run: ./scripts/Sync-CiBuildArtifact.ps1 -Mode Rebind -Baseline:($env:BASELINE -ceq 'true')
+        run: ./scripts/Sync-CiBuildArtifact.ps1 -Mode Rebind -Baseline:$IsWindows
       - name: Verify the revision and archive checksum
         shell: pwsh
         run: ./scripts/Sync-CiBuildArtifact.ps1 -Mode Verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
-          name: serard-lab-quietly-shared-build-${{ github.sha }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-shared-build-${{ runner.os }}-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: artifacts/ci-build
           if-no-files-found: error
           retention-days: 7

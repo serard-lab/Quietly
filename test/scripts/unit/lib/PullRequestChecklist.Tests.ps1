@@ -409,6 +409,14 @@ Describe 'Freshness of the PR CI receipt' {
         {Read-QuietPullRequestCiSnapshot $root 'example/Quietly' 7} | Should -Throw '*PullRequestCiSnapshotUnavailable*'
     }
 
+    It 'accepts the object names of a SHA-256 repository' {
+        $script:head='a'*64;$script:base='b'*64;$script:merge='c'*64
+        $snapshot=Read-QuietPullRequestCiSnapshot $root 'example/Quietly' 7
+        $snapshot.head.sha | Should -BeExactly ($script:head)
+        $snapshot.base.sha | Should -BeExactly ($script:base)
+        $snapshot.merge_commit_sha | Should -BeExactly ($script:merge)
+    }
+
     It 'rejects snapshot field <Key> when it cannot identify the checked revision' -ForEach @(
         @{Key='body';Value=$null},@{Key='number';Value=8},@{Key='head';Value=@{sha='bad'}},@{Key='base';Value=@{sha='bad'}}
         @{Key='state';Value='OPEN'}

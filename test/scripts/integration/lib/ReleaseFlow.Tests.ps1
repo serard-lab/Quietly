@@ -146,7 +146,7 @@ BeforeAll {
         $null=& $script:fixtureGit @('init','--bare','--quiet',('--template='+$world.Template)) $world.Remote
         $null=& $script:fixtureGit @('init','--quiet','--initial-branch=fix/original',('--template='+$world.Template))
         foreach($directory in @($world.Fixture,$world.Remote)){
-            foreach($setting in @(@('core.hooksPath',$world.Template),@('user.name','Release flow fixture'),@('user.email','release-flow@example.invalid'),@('commit.gpgSign','false'),@('tag.gpgSign','false'),@('core.autocrlf','false'))){$null=& $script:fixtureGit (@('config')+$setting) $directory}
+            foreach($setting in @(@('core.hooksPath',$world.Template),@('core.longpaths','true'),@('user.name','Release flow fixture'),@('user.email','release-flow@example.invalid'),@('commit.gpgSign','false'),@('tag.gpgSign','false'),@('core.autocrlf','false'))){$null=& $script:fixtureGit (@('config')+$setting) $directory}
         }
         $null=& $script:fixtureGit @('remote','add','origin',$world.Remote)
         [IO.File]::WriteAllText([IO.Path]::Combine($world.Fixture,'.gitignore'),"artifacts/`n",[Text.UTF8Encoding]::new($false))

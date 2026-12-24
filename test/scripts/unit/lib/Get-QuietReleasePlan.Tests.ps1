@@ -76,6 +76,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         @{ Revision = '' }
         @{ Revision = 'C' * 40 }
         @{ Revision = 'c' * 39 }
+        @{ Revision = 'c' * 52 }
         @{ Revision = ('c' * 40) + "`n" }
     ) {
         { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $Revision -Confirm:$false } | Should -Throw -ExpectedMessage 'ReleaseBatchRevisionRequired'
@@ -100,6 +101,14 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $batchRequest.Annotation | Should -BeExactly "Core 1.2.3 release$([Environment]::NewLine)$([Environment]::NewLine)Quietly-Release-Batch: {}$([Environment]::NewLine)"
         $batchRequest.Revision | Should -BeExactly $revision
         [IO.File]::ReadAllText($output) | Should -BeExactly "module=Quietly`ncomponent=Core`nversion=1.2.3`nis_leader=true`nrelease_tags=[`"$tag`",`"$gitTag`"]`n"
+    }
+
+    It 'reads the batch of a repository that uses SHA-256 object names' {
+        $long = 'c' * 64
+        $script:gitOutput['ls-remote'] = @((('e' * 64) + "`trefs/tags/$tag"), ($long + "`trefs/tags/$tag^{}"), ($long + "`trefs/tags/$gitTag"))
+        $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $long -Confirm:$false
+        $plan.Batch.IsLeader | Should -Be $true
+        $batchRequest.Revision | Should -BeExactly $long
     }
 
     It 'rejects a batch member that origin does not point at the revision (<Case>)' -ForEach @(

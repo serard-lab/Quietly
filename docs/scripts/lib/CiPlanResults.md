@@ -23,10 +23,12 @@ Planning outputs are closed boolean strings. The stable gate requires success fr
 | `tooling-only` | `run_tooling` |
 | `companion-checks` | `run_companion_checks` |
 | `readytorun` | `run_readytorun` |
+| `engine-coverage` | `run_engine_coverage` |
+| `engine-coverage-report` | `run_engine_coverage` |
 | `engine-mutation` | `run_engine_mutation` |
 | `engine-mutation-report` | `run_engine_mutation` |
 
-One flag starts the engine mutation batches and the report that merges them, so a missing or unknown `run_engine_mutation` is reported once for each.
+One flag starts the engine coverage of both hosts and the report that joins them, another the engine mutation batches and the report that merges them, so a missing or unknown flag is reported once for each of its two jobs. A coverage under its target skips the batches: the receipt then names the failed report and the skipped campaign.
 `source-checks` runs every workspace check for every plan, a scripts-only one included.
 
 Failure diagnostics collect every missing prerequisite, invalid planning flag, absent job and

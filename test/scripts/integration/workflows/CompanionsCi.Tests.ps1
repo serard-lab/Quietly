@@ -83,7 +83,7 @@ Describe 'Shared Linux image production' {
         @($ready['jobs']['linux-images']['needs']) -join ','|Should -BeExactly 'linux-matrix'
         [string]$ready['jobs']['linux-images']['with']['matrix_json']|Should -BeExactly '${{ needs.linux-matrix.outputs.matrix }}'
         $report=$ready['jobs']['readytorun-linux']
-        @($report['needs']) -join ','|Should -BeExactly 'linux-matrix,linux-images'
+        @($report['needs']) -join ','|Should -BeExactly 'linux-matrix,linux-images,build'
         [string]$report['strategy']['matrix']|Should -BeExactly '${{ fromJson(needs.linux-matrix.outputs.matrix) }}'
         ([string]$report['if']).Contains("!cancelled() && needs.linux-matrix.result == 'success' && (")|Should -BeTrue
     }
@@ -430,13 +430,13 @@ param([string]$Base,[string]$Revision,[string]$Event,[string[]]$Suite,[string]$O
         }
     }
 
-    It 'restores the pinned Core resources before building either benchmark variant' {
+    It 'restores the pinned Core resources before installing either benchmark variant' {
         foreach ($job in 'readytorun','readytorun-linux') {
             $steps = @($ready['jobs'][$job]['steps'])
             $restore = @($steps | Where-Object { [string]$_['run'] -match '^\./scripts/Initialize-Workspace\.ps1 -Restore\s*$' })
             $restore.Count | Should -Be 1
             $restore[0]['if'] | Should -BeNullOrEmpty
-            $builds = @($steps | Where-Object { [string]$_['run'] -match '\./scripts/(Build-Workspace|New-IlCandidate)\.ps1' })
+            $builds = @($steps | Where-Object { [string]$_['run'] -match '\./scripts/New-IlCandidate\.ps1' -or $_['uses'] -ceq './.github/actions/load-ci-build' })
             $builds.Count | Should -Be 2
             foreach ($build in $builds) {
                 [Array]::IndexOf($steps, $restore[0]) | Should -BeLessThan ([Array]::IndexOf($steps, $build))
@@ -448,8 +448,8 @@ param([string]$Base,[string]$Revision,[string]$Event,[string[]]$Suite,[string]$O
         @{Job='readytorun';Gate='Invoke-ColdStartGate'},@{Job='readytorun-linux';Gate='Invoke-ContainerColdStartWorker'}
     ) {
         $runs = @($ready['jobs'][$Job]['steps'] | ForEach-Object { [string]$_['run'] })
-        ($runs -match 'Build-Workspace\.ps1') | Should -BeExactly './scripts/Build-Workspace.ps1 -Configuration Release -ReadyToRun'
-        @($runs -match '\./scripts/New-IlCandidate\.ps1 -SharedBuild:').Count | Should -Be 1
+        @($runs -match 'Build-Workspace\.ps1').Count | Should -Be 0 -Because 'the installed shared build is the baseline'
+        @($runs -match '\./scripts/New-IlCandidate\.ps1 -SharedBuild ').Count | Should -Be 1
         $comparison = @($runs -match "\./scripts/$Gate\.ps1")
         $comparison.Count | Should -Be 1
         $comparison[0] | Should -Match '-BaselineLabel readytorun -CandidateModule \$env:CANDIDATE_MODULE -CandidateLabel il '
@@ -500,7 +500,7 @@ Describe 'companions-ci.yml script-only plans' {
     It 'starts the tooling after the plan and the source checks' {
         $tooling=$companions['jobs']['tooling-only']
         [string]$tooling['name']|Should -BeExactly 'Development & Infrastructural scripts' -Because 'GitHub shows it before each job of tooling-ci.yml'
-        (@($tooling['needs'])|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'build,plan,source-checks'
+        (@($tooling['needs'])|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'build-windows,plan,source-checks'
         $guard=[string]$tooling['if']
         foreach($clause in @('always()','!cancelled()',"needs.plan.result == 'success'","needs.source-checks.result == 'success'","needs.plan.outputs.run_tooling == 'true'")){
             $guard.Contains($clause)|Should -BeTrue -Because $clause
@@ -549,19 +549,52 @@ Describe 'companions-ci.yml script-only plans' {
         @($companions['jobs']['engine-mutation-report']['needs'])|Should -Contain 'engine-mutation'
     }
 
-    It 'builds the engine of its host before each mutation batch, which starts it in the process cases' {
+    It 'gives each mutation batch the shared build, whose engine its process cases start' {
         $job=$companions['jobs']['engine-mutation']
         $job['runs-on']|Should -BeExactly 'windows-2025'
-        @($job['needs'])|Should -Not -Contain 'build'
-        $runs=@($job['steps']|ForEach-Object {[string]$_['run']})
-        $build=[array]::IndexOf($runs,'./scripts/Build-Workspace.ps1 -Configuration Release -Suite Core -RuntimeIdentifier win-x64')
-        $restore=[array]::IndexOf($runs,'./scripts/Initialize-Workspace.ps1 -Restore')
-        $measure=[array]::FindIndex([string[]]$runs,[Predicate[string]]{param($run)$run -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})
+        @($job['needs'])|Should -Contain 'build-windows'
+        $steps=@($job['steps'])
+        $loads=@($steps|Where-Object {$_['uses'] -ceq './.github/actions/load-ci-build'})
+        $loads.Count|Should -Be 1
+        $loads[0]['with']['artifact']|Should -BeExactly '${{ needs.build-windows.outputs.artifact }}'
+        foreach($key in 'if','continue-on-error'){$loads[0].ContainsKey($key)|Should -BeFalse -Because $key}
+        $restore=[array]::IndexOf($steps,@($steps|Where-Object {$_['run'] -ceq './scripts/Initialize-Workspace.ps1 -Restore'})[0])
+        $measure=[array]::IndexOf($steps,@($steps|Where-Object {[string]$_['run'] -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})[0])
         $restore|Should -BeGreaterThan -1
-        $build|Should -BeGreaterThan $restore
-        $measure|Should -BeGreaterThan $build
-        $job['steps'][$build].ContainsKey('continue-on-error')|Should -BeFalse
-        $job['steps'][$build].ContainsKey('if')|Should -BeFalse
+        [array]::IndexOf($steps,$loads[0])|Should -BeGreaterThan $restore
+        [array]::IndexOf($steps,$loads[0])|Should -BeLessThan $measure
+    }
+
+    It 'starts the mutation batches only after a coverage the run measures has passed: <Case>' -ForEach @(
+        @{Case='coverage passed';Mutation='true';Coverage='true';Report='success';Artifact='7';Starts=$true}
+        @{Case='coverage under its target';Mutation='true';Coverage='true';Report='failure';Artifact='7';Starts=$false}
+        @{Case='coverage cancelled';Mutation='true';Coverage='true';Report='cancelled';Artifact='7';Starts=$false}
+        @{Case='coverage planned but skipped';Mutation='true';Coverage='true';Report='skipped';Artifact='7';Starts=$false}
+        @{Case='campaign alone';Mutation='true';Coverage='false';Report='skipped';Artifact='7';Starts=$true}
+        @{Case='campaign alone, no build to install';Mutation='true';Coverage='false';Report='skipped';Artifact='';Starts=$false}
+        @{Case='no campaign';Mutation='false';Coverage='false';Report='skipped';Artifact='7';Starts=$false}
+    ) {
+        $job=$companions['jobs']['engine-mutation']
+        @($job['needs'])|Should -Contain 'engine-coverage-report'
+        $values=[ordered]@{'!cancelled()'='$true';'needs.plan.result'="'success'";'needs.source-checks.result'="'success'"
+            'needs.plan.outputs.run_engine_mutation'="'$Mutation'";'needs.plan.outputs.run_engine_coverage'="'$Coverage'"
+            'needs.engine-coverage-report.result'="'$Report'";'needs.build-windows.outputs.artifact'="'$Artifact'";'&&'='-and';'||'='-or';'!='='-cne';'=='='-ceq'}
+        $expression=([string]$job['if']) -creplace '\A\$\{\{ | \}\}\z',''
+        foreach($name in $values.Keys){$expression=$expression.Replace($name,$values[$name])}
+        $expression|Should -Not -Match 'needs\.|\(\)|!' -Because 'every term of the condition is known here'
+        (& ([scriptblock]::Create($expression)))|Should -Be $Starts
+    }
+
+    It 'makes the engine coverage of both hosts and its merged report required, at 100 %' {
+        $needs=@($companions['jobs']['ci-status']['needs'])
+        foreach($name in 'engine-coverage','engine-coverage-report'){
+            $needs|Should -Contain $name
+            $companions['jobs'][$name].ContainsKey('continue-on-error')|Should -BeFalse -Because $name
+        }
+        $measures=@($companions['jobs']['engine-coverage-report']['steps']|Where-Object {[string]$_['run'] -clike '*Measure-EngineQualification.ps1*'})
+        $measures.Count|Should -Be 1
+        [string]$measures[0]['run']|Should -Match ' -Target 100$'
+        $measures[0].ContainsKey('continue-on-error')|Should -BeFalse
     }
 
     It 'has no layout-tests or distribution job and no output that starts one' {
@@ -604,19 +637,95 @@ Describe 'ci.yml per-suite producer' {
 }
 
 Describe 'Shared build artifact' {
-    It 'uses the benchmark NuGet cache only when the job builds its own variants' {
-        foreach($name in 'readytorun','readytorun-linux'){
-            $step=@($ready['jobs'][$name]['steps'] | Where-Object {$_['uses'] -ceq './.github/actions/cache-nuget'})
-            $step.Count|Should -Be 1
-            $step[0]['if']|Should -BeExactly "`${{ inputs.build_artifact == '' }}"
-        }
+    It 'compiles product code in shared-build.yml alone: every other workflow only verifies an installed build' {
+        $compilers=@(foreach($file in Get-ChildItem -LiteralPath ([IO.Path]::Combine($root,'.github','workflows')) -Filter '*.yml' -File){
+            $workflow=& $load $file.Name
+            foreach($name in @($workflow['jobs'].Keys)){
+                if(!$workflow['jobs'][$name].ContainsKey('steps')){continue}
+                foreach($step in @($workflow['jobs'][$name]['steps'])){
+                    foreach($line in ([string]$step['run']) -split '\r?\n'){
+                        if($line -cmatch 'Build-Workspace\.ps1' -and $line -cnotmatch '\s-RequireVerifiedBuild(?:\s|$)'){$file.Name+'/'+$name}
+                        if($line -cmatch 'New-IlCandidate\.ps1' -and $line -cnotmatch '\s-SharedBuild(?:\s|$)'){$file.Name+'/'+$name}
+                        if($line -cmatch 'Test-CoreIndependence\.ps1' -and $line -cnotmatch '\s-BuildArtifactDirectory\s'){$file.Name+'/'+$name}
+                        if($line -cmatch 'Invoke-ComponentCheck\.ps1' -and $line -cnotmatch '\s-(?:SkipBuild|ValidateOnly)(?:\s|$)'){$file.Name+'/'+$name}
+                    }
+                }
+            }
+        })
+        $compilers -join ','|Should -BeExactly 'shared-build.yml/build'
     }
 
-    It 'keeps component NuGet caching for standalone builds and isolated mutations' {
+    It 'loads a build only in a job that needs its producer, or in a workflow whose caller must hand it over' {
+        $seen=0
+        foreach($file in Get-ChildItem -LiteralPath ([IO.Path]::Combine($root,'.github','workflows')) -Filter '*.yml' -File){
+            $workflow=& $load $file.Name
+            foreach($name in @($workflow['jobs'].Keys)){
+                $job=$workflow['jobs'][$name]
+                $artifacts=@(if($job.ContainsKey('steps')){$job['steps']|Where-Object {$_['uses'] -ceq './.github/actions/load-ci-build'}|ForEach-Object {[string]$_['with']['artifact']}}elseif($job.ContainsKey('with') -and $job['with'].ContainsKey('build_artifact')){[string]$job['with']['build_artifact']})
+                foreach($artifact in $artifacts){
+                    $seen++
+                    if($artifact -ceq '${{ inputs.build_artifact }}'){
+                        # Neither workflow can start without a caller, and every caller passes the build of its own run.
+                        $file.Name|Should -BeIn 'tooling-ci.yml','workspace-component-ci.yml'
+                        (@($workflow['on'].Keys) -join ',')|Should -BeExactly 'workflow_call'
+                        continue
+                    }
+                    $producers=if($artifact -ceq '${{ needs[matrix.build].outputs.artifact }}'){@($job['strategy']['matrix']['include']|ForEach-Object {[string]$_['build']})}else{
+                        $artifact|Should -Match 'needs\.build(?:-windows)?\.outputs\.artifact \}\}\z'
+                        [regex]::Match($artifact,'needs\.([a-z-]+)\.outputs').Groups[1].Value
+                    }
+                    foreach($producer in $producers){
+                        @($job['needs'])|Should -Contain $producer -Because "$($file.Name)/$name installs the build of $producer"
+                        [string]$workflow['jobs'][$producer]['uses']|Should -BeExactly './.github/workflows/shared-build.yml'
+                    }
+                }
+            }
+        }
+        $seen|Should -BeGreaterThan 15
+    }
+
+    It 'gives every call of a workflow that compiles nothing the build of its run' {
+        foreach($file in Get-ChildItem -LiteralPath ([IO.Path]::Combine($root,'.github','workflows')) -Filter '*.yml' -File){
+            $jobs=(& $load $file.Name)['jobs']
+            foreach($name in @($jobs.Keys)){
+                if(([string]$jobs[$name]['uses']) -cmatch '/(?:tooling-ci|workspace-component-ci)\.yml\z'){$jobs[$name]['with'].ContainsKey('build_artifact')|Should -BeTrue -Because "$($file.Name)/$name"}
+            }
+        }
+        [string](& $load 'workspace-component-ci.yml')['on']['workflow_call']['inputs']['build_artifact']['required']|Should -BeExactly 'true'
+        # An empty ID would make download-artifact fetch every artifact of the run.
+        $action=$parser.Deserialize([IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','actions','load-ci-build','action.yml'),[Text.Encoding]::UTF8))
+        $guard=@($action['runs']['steps'])[0]
+        $guard['if']|Should -BeExactly "inputs.artifact == ''"
+        $guard['run']|Should -BeExactly "throw 'SharedBuildArtifactRequired'"
+    }
+
+    It 'measures the engine coverage of each host on the build of its own system' {
+        $job=$companions['jobs']['engine-coverage']
+        (@($job['strategy']['matrix']['include']|ForEach-Object {[string]$_['runner']+'='+[string]$_['build']}) -join ',')|Should -BeExactly 'windows-2025=build-windows,ubuntu-26.04=build-linux'
+        [string]$job['runs-on']|Should -BeExactly '${{ matrix.runner }}'
+        foreach($producer in 'build-windows','build-linux'){[string]$job['if']|Should -Match ([regex]::Escape("needs.$producer.outputs.artifact != ''"))}
+        $linux=$companions['jobs']['build-linux']
+        $linux['if']|Should -BeExactly "needs.plan.outputs.run_engine_coverage == 'true'"
+        [string]$linux['with']['runner']|Should -BeExactly 'ubuntu-26.04'
+        $companions['jobs']['ci-status']['needs']|Should -Contain 'build-linux'
+    }
+
+    It 'compiles once in a <Name> run that no caller gave a build' -ForEach @(@{Name='ci.yml'},@{Name='quietly-readytorun.yml'}) {
+        $workflow=& $load $Name
+        $call=$workflow['jobs']['build']
+        $call['uses']|Should -BeExactly './.github/workflows/shared-build.yml'
+        [string]$call['if']|Should -Match ([regex]::Escape("inputs.build_artifact == ''"))
+        $accepted="(needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped'))"
+        $users=@($workflow['jobs'].Keys|Where-Object {@($workflow['jobs'][$_]['needs']) -ccontains 'build'})
+        $users.Count|Should -BeGreaterThan 1
+        foreach($user in $users){([string]$workflow['jobs'][$user]['if']).Contains($accepted)|Should -BeTrue -Because "$Name/$user"}
+    }
+
+    It 'keeps component NuGet caching for isolated mutations, which compile their mutants' {
         $workflow=& $load 'workspace-component-ci.yml'
         $step=@($workflow['jobs']['component']['steps'] | Where-Object {$_['uses'] -ceq './.github/actions/cache-nuget'})
         $step.Count|Should -Be 1
-        $step[0]['if']|Should -BeExactly "`${{ inputs.build_artifact == '' || inputs.campaign == 'mutation' || inputs.campaign == 'profiled-mutation' }}"
+        $step[0]['if']|Should -BeExactly "`${{ inputs.campaign == 'mutation' || inputs.campaign == 'profiled-mutation' }}"
     }
 
     It 'loads the shared build for every component campaign, mutation included, before a run that skips the build' {
@@ -624,10 +733,10 @@ Describe 'Shared build artifact' {
         $steps=@($workflow['jobs']['component']['steps'])
         $loads=@($steps|Where-Object {$_['uses'] -ceq './.github/actions/load-ci-build'})
         $loads.Count|Should -Be 1
-        $loads[0]['if']|Should -BeExactly "inputs.build_artifact != ''" -Because 'the test worker verifies the built distributions in every campaign'
+        $loads[0].ContainsKey('if')|Should -BeFalse -Because 'the test worker verifies the built distributions in every campaign'
         $run=[array]::IndexOf($steps,@($steps|Where-Object {$_['id'] -ceq 'campaign'})[0])
         [array]::IndexOf($steps,$loads[0])|Should -BeLessThan $run
-        [string]$steps[$run]['run']|Should -Match ([regex]::Escape('-SkipBuild:([bool]$env:BUILD_ARTIFACT)'))
+        [string]$steps[$run]['run']|Should -Match '\s-SkipBuild(?:\s|$)'
     }
 
     It 'compiles once on a cache miss and uploads an immutable artifact on either path' {
@@ -649,7 +758,14 @@ Describe 'Shared build artifact' {
         $hashed|Should -BeExactly @('src/**/*.cs','src/**/*.csproj','Directory.Build.props','Directory.Packages.props','global.json','src/Core/src/Quietly/protocol.json','scripts/Build-Workspace.ps1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1','.github/workflows/shared-build.yml','scripts/Sync-CiBuildArtifact.ps1','scripts/lib/RuntimeTargets.psm1','src/Core/src/Quietly/runtime-targets.json')
         foreach($path in $hashed|Where-Object {$_ -cnotmatch '\*'}){[IO.File]::Exists([IO.Path]::Combine($root,$path))|Should -BeTrue -Because "$path is hashed into the build key"}
         (& $stepIndex $job {param($step)$step['uses'] -ceq './.github/actions/setup-powershell'})|Should -BeLessThan (& $stepIndex $job {param($step)$step['id'] -ceq 'build_cache'})
-        $key|Should -Match '-products-\$\{\{ inputs\.products \}\}-baseline-\$\{\{ inputs\.baseline \}\}$'
+        $key|Should -Not -Match 'inputs\.' -Because 'a host has one build, every variant included, so one entry per content'
+        [string]$job['runs-on']|Should -BeExactly '${{ inputs.runner }}'
+        (@($shared['on']['workflow_call']['inputs'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'runner,use_cache'
+        # Windows alone precompiles every RID and prepares the IL publications of the benchmark.
+        [string]$build['run']|Should -Match 'if\(\$IsWindows\)\{'
+        foreach($part in '$parameters.ReadyToRun=$true','$parameters.ReadyToRunBaselineDirectory=','-Mode Export -Baseline:$IsWindows'){([string]$build['run']).Contains($part)|Should -BeTrue -Because $part}
+        # A run may hold the build of each system: their artifacts must not share a name.
+        [string]@($steps|Where-Object {$_['id'] -ceq 'upload'})[0]['with']['name']|Should -BeExactly 'serard-lab-quietly-shared-build-${{ runner.os }}-${{ github.sha }}-attempt${{ github.run_attempt }}'
         $cache['if']|Should -BeExactly 'inputs.use_cache'
         $cache['with'].ContainsKey('restore-keys')|Should -BeFalse
         $job['outputs']['artifact']|Should -BeExactly '${{ steps.upload.outputs.artifact-id }}'
@@ -663,17 +779,16 @@ Describe 'Shared build artifact' {
         $save=@($steps|Where-Object {([string]$_['uses']) -clike 'actions/cache/save@*'})
         $save.Count|Should -Be 1
         $save[0]['if']|Should -BeExactly "inputs.use_cache && steps.build_cache.outputs.cache-hit != 'true'"
-        $companions['jobs']['ci-status']['needs']|Should -Contain 'build'
+        $companions['jobs']['ci-status']['needs']|Should -Contain 'build-windows'
     }
 
     It 'builds once for every event that selects a compiled consumer, develop and manual runs included' {
-        $call=$companions['jobs']['build']
+        $call=$companions['jobs']['build-windows']
         $call['uses']|Should -BeExactly './.github/workflows/shared-build.yml'
         $call['if']|Should -BeExactly "needs.plan.outputs.run_shared_build == 'true'"
-        [string]$call['with']['products']|Should -BeExactly "`${{ needs.plan.outputs.run_products == 'true' }}"
-        [string]$call['with']['baseline']|Should -BeExactly "`${{ needs.plan.outputs.run_readytorun == 'true' }}"
+        [string]$call['with']['runner']|Should -BeExactly 'windows-2025'
         $call['with'].ContainsKey('use_cache')|Should -BeFalse
-        foreach($name in 'build','products','smokes','tooling-only','companion-checks','readytorun'){
+        foreach($name in 'build-windows','products','smokes','tooling-only','companion-checks','readytorun'){
             [string]$companions['jobs'][$name]['if']|Should -Not -Match 'github\.event_name' -Because "$name waits for the shared build on every event"
         }
     }
@@ -683,8 +798,6 @@ Describe 'Shared build artifact' {
         $call=$gallery['jobs']['build']
         $call['uses']|Should -BeExactly './.github/workflows/shared-build.yml'
         $call.ContainsKey('if')|Should -BeFalse
-        [string]$call['with']['products']|Should -BeExactly 'true'
-        [string]$call['with']['baseline']|Should -BeExactly 'false'
         [string]$call['with']['use_cache']|Should -BeExactly 'false' -Because 'a release compiles its tagged sources itself'
         $gallery['jobs']['qualification']['needs']|Should -BeExactly 'build'
         $gallery['jobs']['qualification']['with']['build_artifact']|Should -BeExactly '${{ needs.build.outputs.artifact }}'
@@ -704,14 +817,13 @@ Describe 'Shared build artifact' {
     It 'passes the producer ID to each consumer instead of letting a PR fall back to compilation' {
         foreach($name in 'products','smokes','tooling-only','companion-checks','readytorun'){
             $job=$companions['jobs'][$name]
-            $job['needs']|Should -Contain 'build'
-            $job['with']['build_artifact']|Should -BeExactly '${{ needs.build.outputs.artifact }}'
-            $job['if']|Should -Match "needs\.build\.outputs\.artifact != ''"
+            $job['needs']|Should -Contain 'build-windows'
+            $job['with']['build_artifact']|Should -BeExactly '${{ needs.build-windows.outputs.artifact }}'
+            $job['if']|Should -Match "needs\.build-windows\.outputs\.artifact != ''"
         }
         foreach($name in 'windows','linux-result'){
             $steps=@($engine['jobs'][$name]['steps'])
-            ($steps|Where-Object {$_['run'] -match 'Build-Workspace\.ps1.*-ReuseVerifiedBuild'})['if']|Should -BeExactly "inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'"
-            ($steps|Where-Object {$_['run'] -match 'Build-Workspace\.ps1 -RequireVerifiedBuild'})['if']|Should -BeExactly "inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'"
+            ($steps|Where-Object {$_['run'] -match 'Build-Workspace\.ps1 -RequireVerifiedBuild'})['if']|Should -BeExactly "steps.reuse.outputs.reused != 'true'"
         }
     }
 }
@@ -820,16 +932,14 @@ Describe 'Cache keys and artifact names' {
         ($keys.Owner|Sort-Object) -join ','|Should -BeExactly 'actions/cache-nuget,ci.yml/linux-result'
         foreach($entry in $keys){[string]$entry.Step['with']['key']|Should -BeExactly $expected -Because "$($entry.Owner) shares the NuGet cache of its OS and architecture"}
         $users=@($allSteps|Where-Object {([string]$_.Step['uses']) -ceq './.github/actions/cache-nuget'}|ForEach-Object {$_.Owner})
-        foreach($job in 'ci.yml/core-independence','ci.yml/windows','shared-build.yml/build','publish-psgallery.yml/package','quietly-readytorun.yml/readytorun','quietly-readytorun.yml/readytorun-linux','tooling-ci.yml/script-tests','workspace-component-ci.yml/component'){$users|Should -Contain $job}
+        ($users|Sort-Object) -join ','|Should -BeExactly 'ci.yml/core-independence,ci.yml/windows,companions-ci.yml/engine-mutation,publish-psgallery.yml/package,shared-build.yml/build,workspace-component-ci.yml/component' -Because 'a job that only installs the shared build restores no package'
     }
 }
 
 Describe 'ReadyToRun builds in the workflows' {
-    It 'precompiles the tested RID in ci.yml and every RID in publish-psgallery.yml' {
-        foreach($name in 'ci.yml','publish-psgallery.yml'){
-            $text=[IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows',$name),[Text.Encoding]::UTF8)
-            $text|Should -Match 'Build-Workspace\.ps1[^\r\n]*-Configuration Release[^\r\n]*-ReadyToRunRuntimeIdentifier' -Because $name
-        }
+    It 'verifies the ReadyToRun build of the tested RID in ci.yml and of every RID in publish-psgallery.yml' {
+        $ci=[IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows','ci.yml'),[Text.Encoding]::UTF8)
+        $ci|Should -Match 'Build-Workspace\.ps1 -RequireVerifiedBuild [^\r\n]*-ReadyToRunRuntimeIdentifier \$env:MATRIX_RID'
         $publish=[IO.File]::ReadAllText([IO.Path]::Combine($root,'.github','workflows','publish-psgallery.yml'),[Text.Encoding]::UTF8)
         $publish|Should -Match 'Build-Workspace\.ps1[^\r\n]*-ReadyToRunRuntimeIdentifier @\(\(Get-QuietRuntimeTargets \$PWD\.Path\)\.Rid\)'
         $publish|Should -Match 'New-QuietGalleryPackage\.ps1[^\r\n]+-RequireReadyToRun'

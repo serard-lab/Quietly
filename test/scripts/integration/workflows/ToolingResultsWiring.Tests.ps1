@@ -49,23 +49,20 @@ Describe 'Core independence in the product qualification' {
     }
 
     It 'runs once the matrix is known, only for a full qualification of a suite with Core evidence' {
-        [string]$independence['needs']|Should -BeExactly 'linux-matrix'
-        [string]$independence['if']|Should -BeExactly "`${{ !cancelled() && needs.linux-matrix.result == 'success' && needs.linux-matrix.outputs.has_core == 'true' && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}"
+        @($independence['needs']) -join ','|Should -BeExactly 'linux-matrix,build'
+        [string]$independence['if']|Should -BeExactly "`${{ !cancelled() && needs.linux-matrix.result == 'success' && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && needs.linux-matrix.outputs.has_core == 'true' && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}"
         [string]$independence['timeout-minutes']|Should -BeExactly '25'
         @($steps|Where-Object {([string]$_['run']).Contains('./scripts/Test-CoreIndependence.ps1')}).Count|Should -Be 1
     }
 
-    It 'installs the shared build of the caller in its Git-free copy instead of compiling Core again' {
+    It 'installs the shared build in its Git-free copy instead of compiling Core again' {
         $load=@(& $usesOf './.github/actions/load-ci-build')
         $load.Count|Should -Be 1
-        [string]$load[0]['if']|Should -BeExactly "inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'"
-        [string]$load[0]['with']['artifact']|Should -BeExactly '${{ inputs.build_artifact }}'
+        [string]$load[0]['if']|Should -BeExactly "steps.reuse.outputs.reused != 'true'"
+        [string]$load[0]['with']['artifact']|Should -BeExactly '${{ inputs.build_artifact || needs.build.outputs.artifact }}'
         $run=@($steps|Where-Object {([string]$_['run']).Contains('./scripts/Test-CoreIndependence.ps1')})[0]
         [array]::IndexOf($steps,$load[0])|Should -BeLessThan ([array]::IndexOf($steps,$run))
-        [string]$run['env']['BUILD_ARTIFACT']|Should -BeExactly '${{ inputs.build_artifact }}'
-        $lines=@(([string]$run['run']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries))
-        $lines|Should -Contain "if(`$env:BUILD_ARTIFACT){`$options.BuildArtifactDirectory='./artifacts/ci-build'}"
-        $lines[-1]|Should -BeExactly './scripts/Test-CoreIndependence.ps1 @options' -Because 'without a shared build the copy compiles Core itself'
+        [string]$run['run']|Should -BeExactly './scripts/Test-CoreIndependence.ps1 -BuildArtifactDirectory ./artifacts/ci-build'
     }
 
     It 'passes its result to the gate as -IndependenceResult' {

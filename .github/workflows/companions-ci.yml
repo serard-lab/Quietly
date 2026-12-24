@@ -103,15 +103,25 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: serard-lab-quietly-ci-plan, path: artifacts/ci-plan, retention-days: 14}
-  build:
-    name: Build shared distributions
+  build-windows:
+    # The only Windows compile of the run, every variant included. Each job that needs a compiled engine names this job
+    # in its needs and installs its artifact; only the mutants of a mutation campaign compile elsewhere.
+    name: Build on Windows
     needs: [plan, source-checks]
     # Every event that selects a compiled consumer builds once: a pull request, develop and a manual run alike.
     if: needs.plan.outputs.run_shared_build == 'true'
     uses: ./.github/workflows/shared-build.yml
     with:
-      products: ${{ needs.plan.outputs.run_products == 'true' }}
-      baseline: ${{ needs.plan.outputs.run_readytorun == 'true' }}
+      runner: windows-2025
+  build-linux:
+    # The only Linux compile of the run, for the engine coverage of the Linux host: its symbols must name sources that
+    # exist there. Every other job tests the Windows build, whose Linux distributions are the published ones.
+    name: Build on Linux
+    needs: [plan, source-checks]
+    if: needs.plan.outputs.run_engine_coverage == 'true'
+    uses: ./.github/workflows/shared-build.yml
+    with:
+      runner: ubuntu-26.04
   images:
     name: Prepare shared Linux images
     needs: [plan, source-checks]
@@ -151,8 +161,8 @@ jobs:
         run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1 -Apply -Confirm:$false
   products:
     name: Qualify ${{ matrix.suite }}
-    needs: [plan, source-checks, images, build]
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_products == 'true' && needs.build.outputs.artifact != '' }}
+    needs: [plan, source-checks, images, build-windows]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_products == 'true' && needs.build-windows.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -171,14 +181,14 @@ jobs:
       run_preview: ${{ matrix.run_preview }}
       run_tooling: false
       images_prepared: ${{ needs.images.result == 'success' }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
       prevalidated: true
       # Only a pull request reuses earlier green results; develop requalifies everything after the merge.
       reuse_results: ${{ github.event_name == 'pull_request' }}
   smokes:
     name: Dependent smoke (${{ matrix.runner }})
-    needs: [plan, source-checks, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_smokes == 'true' && needs.build.outputs.artifact != '' }}
+    needs: [plan, source-checks, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_smokes == 'true' && needs.build-windows.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,14 +199,14 @@ jobs:
       qualification_mode: smoke
       suites_json: ${{ needs.plan.outputs.smoke_suites }}
       runner: ${{ matrix.runner }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
       prevalidated: true
   tooling-only:
     # The tests and the mutation of scripts/ and test/scripts, the development and infrastructure automation; never
     # a product. GitHub shows this name before each job of tooling-ci.yml.
     name: Development & Infrastructural scripts
-    needs: [plan, source-checks, build]
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_tooling == 'true' && (needs.plan.outputs.tooling_requires_build == 'false' || needs.build.outputs.artifact != '') }}
+    needs: [plan, source-checks, build-windows]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_tooling == 'true' && (needs.plan.outputs.tooling_requires_build == 'false' || needs.build-windows.outputs.artifact != '') }}
     uses: ./.github/workflows/tooling-ci.yml
     with:
       scope: ${{ needs.plan.outputs.tooling_scope }}
@@ -205,11 +215,11 @@ jobs:
       script_mutation_targets: ${{ needs.plan.outputs.script_mutation_targets }}
       mutation_parallel: ${{ needs.plan.outputs.mutation_parallel == 'true' }}
       script_mutation_no_input_cache: ${{ needs.plan.outputs.script_mutation_no_input_cache == 'true' }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
       reuse_results: ${{ github.event_name == 'pull_request' }}
   companion-checks:
-    needs: [plan, source-checks, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_companion_checks == 'true' && (needs.plan.outputs.run_shared_build == 'false' || needs.build.outputs.artifact != '') }}
+    needs: [plan, source-checks, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_companion_checks == 'true' && needs.build-windows.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ needs.plan.outputs.mutation_parallel == 'true' && 6 || 1 }}
@@ -219,28 +229,32 @@ jobs:
       suite: ${{ matrix.suite }}
       campaign: ${{ matrix.campaign }}
       mutation_parallel: ${{ needs.plan.outputs.mutation_parallel == 'true' }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
       prevalidated: true
   readytorun:
-    needs: [plan, source-checks, images, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_readytorun == 'true' && needs.build.outputs.artifact != '' }}
+    needs: [plan, source-checks, images, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_readytorun == 'true' && needs.build-windows.outputs.artifact != '' }}
     permissions: {contents: read, packages: read}
     uses: ./.github/workflows/quietly-readytorun.yml
     with:
       require_complete: true
       images_prepared: true
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
   engine-coverage:
     # Line and branch coverage of the C# engine under its case runner (Measure-EngineQualification.ps1), on both
     # hosts: each covers its own platform branches only, so neither is held to 100 % alone. engine-coverage-report
     # joins the two reports and applies the target; a rerun host replaces its report, which the merge reads by name.
     name: Engine coverage (${{ matrix.runner }})
-    needs: [plan, source-checks, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_coverage == 'true' && needs.build.outputs.artifact != '' }}
+    needs: [plan, source-checks, build-windows, build-linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_coverage == 'true' && needs.build-windows.outputs.artifact != '' && needs.build-linux.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2025, ubuntu-26.04]
+        # Each host measures the build of its own system: coverlet instruments only a module whose symbols name sources
+        # present on the host, and both builds compile at the checkout path of their runner.
+        include:
+          - {runner: windows-2025, build: build-windows}
+          - {runner: ubuntu-26.04, build: build-linux}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -253,16 +267,9 @@ jobs:
       - name: Initialize checkout and restore pinned resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      # coverlet instruments only a module whose symbols name sources present on this host. The shared build is
-      # compiled on windows-2025 at the same checkout path, so Windows instruments it; Linux compiles Core itself.
       - uses: ./.github/actions/load-ci-build
-        if: runner.os == 'Windows'
         with:
-          artifact: ${{ needs.build.outputs.artifact }}
-      - name: Compile Core on this host, whose sources the symbols must name
-        if: runner.os == 'Linux'
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release -Suite Core
+          artifact: ${{ needs[matrix.build].outputs.artifact }}
       - name: Measure the line and branch coverage of the engine
         shell: pwsh
         run: ./scripts/Measure-EngineQualification.ps1 -RunDirectory artifacts/engine-coverage -SummaryPath $env:GITHUB_STEP_SUMMARY
@@ -281,8 +288,8 @@ jobs:
   engine-coverage-report:
     # One coverage report of the engine from both hosts: a line or a branch arm counts as covered when one host covered
     # it. The merge refuses a report of another revision, a host measured twice and a single host; a host whose runner
-    # modes failed fails the report. The job fails when lines or branches are under 100 %, but ci-status does not wait
-    # for it until the gaps are closed (docs/scripts/Measure-EngineQualification.md).
+    # modes failed fails the report. The job fails when lines or branches are under 100 %: ci-status requires it, and
+    # engine-mutation starts no batch without it.
     name: Engine coverage report
     needs: [plan, engine-coverage]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.engine-coverage.result != 'skipped' }}
@@ -311,13 +318,14 @@ jobs:
     # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
     # into sixteen batches of similar size, so that each fits its deadline on a four-core runner. Every run that
     # qualifies Core plans it, and so does a pull request that checks Engine mutation testing without qualifying Core.
-    # ci-status requires it and its report. Each batch compiles its own mutants from the sources, and builds the Core
-    # module for its host first: the cases that start the engine as a process start that build, and fail without it. It
-    # builds it itself, because the shared build may be skipped. A rerun batch replaces its report, which the merge reads
-    # by name. A batch whose killed mutants are under 100 % fails after uploading its report.
+    # ci-status requires it and its report. A run that measures the coverage starts it only once the merged coverage
+    # passed: code that no case reaches leaves mutants alive, and minutes find it instead of hours. Each batch compiles
+    # its own mutants from the sources, but the cases that start the engine as a process start the built Core module, and
+    # fail without it: a batch installs the Windows build. A rerun batch replaces its report, which the merge reads by
+    # name. A batch whose killed mutants are under 100 % fails after uploading its report.
     name: Engine mutation (batch ${{ matrix.batch }} of 16)
-    needs: [plan, source-checks]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' }}
+    needs: [plan, source-checks, build-windows, engine-coverage-report]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' && needs.build-windows.outputs.artifact != '' && (needs.plan.outputs.run_engine_coverage == 'false' || needs.engine-coverage-report.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
@@ -335,9 +343,9 @@ jobs:
       - name: Initialize checkout and restore pinned resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Build the engine that the process cases start
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release -Suite Core -RuntimeIdentifier win-x64
+      - uses: ./.github/actions/load-ci-build
+        with:
+          artifact: ${{ needs.build-windows.outputs.artifact }}
       - name: Mutate one batch of the engine sources
         shell: pwsh
         env:
@@ -387,7 +395,7 @@ jobs:
     # left on the revision would otherwise allow a merge before the ready-for-review run finishes. A draft and a
     # title-only edit skip this job under names of their own: a skipped required check would count as a passed one.
     name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'Quietly unchanged CI' || (github.event.pull_request.draft || needs.plan.outputs.draft == 'true') && 'Quietly draft CI' || 'Quietly required CI' }}
-    needs: [plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun, engine-mutation, engine-mutation-report]
+    needs: [plan, source-checks, build-windows, build-linux, images, products, smokes, tooling-only, companion-checks, readytorun, engine-coverage, engine-coverage-report, engine-mutation, engine-mutation-report]
     if: ${{ always() && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5

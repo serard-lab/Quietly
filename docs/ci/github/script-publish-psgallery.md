@@ -1,6 +1,6 @@
 # publish-psgallery.yml
 
-<!-- workflow-source-sha256: F9EB214F84DAA11D6377DB540B34398C845AA4E25211480ECB8483656C37CACC -->
+<!-- workflow-source-sha256: 3587D90B2C7279BBEA49E9F1F73C81E8C18E1B955B9B1F4C416163C98CE87AF0 -->
 
 ## Purpose
 
@@ -12,7 +12,7 @@ workflow_call accepts module (alias/full name), version, publication intent, qua
 
 ## Qualification, preparation and publication
 
-The `build` job calls [shared-build.yml](script-shared-build.md) with `products: true` and `use_cache: false`: Windows compiles the tagged sources once, with every ReadyToRun RID, and restores no archive from another run. Current-run/current-attempt All evidence must match the exact source revision; otherwise the workflow runs All on that artifact. Develop same-tree reuse cannot substitute for release evidence. The `package` job installs the same artifact, verifies its build manifests against the checkout with `Build-Workspace.ps1 -RequireVerifiedBuild` and validates packaging outputs before preparing the selected package or batch: the packages carry the exact distributions that were qualified. The packaging job restores NuGet packages through the `cache-nuget` action; `setup-dotnet` caches nothing.
+The `build` job calls [shared-build.yml](script-shared-build.md) with `use_cache: false`: Windows compiles the tagged sources once, with every ReadyToRun RID, and restores no archive from another run. Current-run/current-attempt All evidence must match the exact source revision; otherwise the workflow runs All on that artifact. Develop same-tree reuse cannot substitute for release evidence. The `package` job installs the same artifact, verifies its build manifests against the checkout with `Build-Workspace.ps1 -RequireVerifiedBuild` and validates packaging outputs before preparing the selected package or batch: the packages carry the exact distributions that were qualified. The packaging job restores NuGet packages through the `cache-nuget` action; `setup-dotnet` caches nothing.
 
 Workspace initialization validates discovered manifests and pinned external resources. Internal
 sources require no committed workspace lock. Package manifests and package-set.json retain

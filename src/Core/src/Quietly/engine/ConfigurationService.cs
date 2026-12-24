@@ -110,7 +110,7 @@ public static class ConfigurationService
         }
         var view = new PSObject();
         view.Properties.Add(new PSNoteProperty("schemaVersion", 1));
-        foreach (DictionaryEntry section in sections) if ((string)section.Key != "schemaVersion") view.Properties.Add(new PSNoteProperty((string)section.Key, section.Value));
+        foreach (DictionaryEntry section in sections) view.Properties.Add(new PSNoteProperty((string)section.Key, section.Value));
         return view;
     }
 

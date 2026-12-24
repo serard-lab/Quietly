@@ -60,7 +60,7 @@ param(
     [string]$EvidenceDirectory,
     [string]$ReuseDirectory,
     [string]$ReportPath,
-    [ValidatePattern('(?-i)\A[0-9a-f]{40}\z')][string]$Revision,
+    [ValidatePattern('(?-i)\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z')][string]$Revision,
     [ValidatePattern('\A[1-9][0-9]*\z')][string]$RunId,
     [ValidatePattern('\A[1-9][0-9]*\z')][string]$RunAttempt,
     [string]$OutputPath,

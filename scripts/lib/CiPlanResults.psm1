@@ -27,7 +27,8 @@ function Assert-QuietCiPlanResults {
     $renew=$outputs['renew_image_caches'] -ceq 'true'
     $requirements=[ordered]@{
         products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'
-        # One flag starts the batches of the engine and the report that merges them: both must succeed.
+        # One flag starts the measurements of the engine, by host or by batch, and the report that merges them: both must succeed.
+        'engine-coverage'='run_engine_coverage';'engine-coverage-report'='run_engine_coverage'
         'engine-mutation'='run_engine_mutation';'engine-mutation-report'='run_engine_mutation'
     }
     foreach($name in $requirements.Keys){

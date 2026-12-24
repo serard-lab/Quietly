@@ -841,23 +841,24 @@ Describe 'Commit workspace paths in process' {
                         $script:revisionResult } }
             }
 
-            It 'returns the SHA that Git prints on the stream named stdout exactly' {
+            It 'returns the <Length>-character SHA that Git prints on the stream named stdout exactly' -ForEach @(@{ Length = 40 }, @{ Length = 64 }) {
                 $script:revisionRecords = @(
                     @{ Stream = 'stderr'; Text = 'f' * 40 }
-                    @{ Stream = 'stdout'; Text = 'a' * 40 }
+                    @{ Stream = 'stdout'; Text = 'a' * $Length }
                     @{ Stream = 'STDOUT'; Text = 'e' * 40 }
                     @{ Stream = 'stderr'; Text = 'c' * 40 }
                 )
                 $sha = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $revisionDoubles -Action {
                     & $commitModule { param($Root) $WorkspaceRoot = $Root; Get-QuietCommitPlanRevision @('rev-parse', 'HEAD') } $TestDrive
                 }
-                $sha | Should -BeExactly ('a' * 40)
+                $sha | Should -BeExactly ('a' * $Length)
                 $script:revisionCall | Should -BeExactly "git rev-parse HEAD in $TestDrive"
             }
 
             It 'refuses <Name>' -ForEach @(
                 @{ Name = 'an outcome that is Success in another case only'; Result = @{ Outcome = 'success'; ExitCode = 0 }; Text = 'a' * 40; Arguments = @('rev-parse', 'HEAD') }
                 @{ Name = 'a successful query that prints no SHA'; Result = @{ Outcome = 'Success'; ExitCode = 0 }; Text = 'not-a-sha'; Arguments = @('rev-parse', 'HEAD') }
+                @{ Name = 'a SHA of neither object format'; Result = @{ Outcome = 'Success'; ExitCode = 0 }; Text = 'a' * 52; Arguments = @('rev-parse', 'HEAD') }
                 @{ Name = 'a SHA in upper case'; Result = @{ Outcome = 'Success'; ExitCode = 0 }; Text = 'A' * 40; Arguments = @('rev-parse', 'HEAD') }
                 @{ Name = 'a required ref that is missing'; Result = @{ Outcome = 'Failed'; ExitCode = 1 }; Text = ''; Arguments = @('rev-parse', 'HEAD') }
                 @{ Name = 'an optional ref whose query fails otherwise'; Result = @{ Outcome = 'Failed'; ExitCode = 128 }; Text = ''; Arguments = @('rev-parse', '--verify', '--quiet', 'refs/x') }

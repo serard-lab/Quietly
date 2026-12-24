@@ -61,8 +61,6 @@ jobs:
     # use these exact distributions.
     uses: ./.github/workflows/shared-build.yml
     with:
-      products: true
-      baseline: false
       use_cache: false
   qualification:
     needs: build

@@ -28,7 +28,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 | `companions-ci.yml` | single PR and develop entry point; plans and qualifies affected groups |
 | `ci.yml` | shared manual and reusable implementation |
 | `linux-images.yml` | reusable; one image handoff per native Linux RID |
-| `shared-build.yml` | reusable; compiles the Release solution once per run for every consumer of the caller |
+| `shared-build.yml` | reusable; the only place that compiles product code, once per runner OS and run, every variant included |
 | `tooling-ci.yml` | script tests and mutation of `scripts/`, once, outside the product matrix; never a product job |
 | `scripts-docs-check.yml`, `scripts-docs-apply.yml` | check registry and script docs |
 | `sync-credits-check.yml`, `sync-credits-apply.yml` | credits |
@@ -40,7 +40,8 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 ## Execution
 
 - Windows uses native runners and needs no container runtime.
-- Each Linux row builds Release with ReadyToRun for its tested RID, then runs the suites through `Invoke-GitHubCi.ps1` with the producer image loaded into the runner's Docker daemon. Check the actual host and guest RID. No Podman is required.
+- No job compiles product code but `shared-build.yml`. A job that needs the engine names the calling job in its `needs` and installs its artifact with `load-ci-build`. Only the mutants of a mutation campaign compile elsewhere. `CompanionsCi.Tests.ps1` checks it.
+- Each Linux row verifies the ReadyToRun distribution of its tested RID, then runs the suites through `Invoke-GitHubCi.ps1` with the producer image loaded into the runner's Docker daemon. Check the actual host and guest RID. No Podman is required.
 - GitHub execution jobs initialize their Docker preset after checkout: see [environment](environment.md). A job that also needs the resource archives and the stable host uses `./.github/actions/bootstrap` instead of the three steps.
 - The four native Linux targets are named once, by `Get-GitHubCiLinuxMatrix`. A workflow reads them from `Select-GitHubCiMatrix.ps1 -TargetsOnly`, never from a literal matrix.
 - Pass `-SkipTty` through the Windows, container and packaging launchers: see [native-pty](native-pty.md).

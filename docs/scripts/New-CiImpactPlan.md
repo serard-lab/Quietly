@@ -36,7 +36,7 @@ Get-Content $outputs -Encoding utf8
 
 `-WorkingTree` compares the files on disk with `-Base`. The plan includes branch commits, staged and unstaged differences, and non-ignored untracked files. Git applies `.gitignore`, `.git/info/exclude` and its global excludes to untracked files. Tracked paths remain eligible for selection. The plan exposes `ScriptTests`, `ScriptMutationTargets` and `ScriptTestsRequireBuild`. The preview leaves the Git index alone and writes only its reports and output file.
 
-Pass `-Revision (git rev-parse HEAD)` to plan a committed diff. GitHub uses the PR base SHA and its synthetic merge commit. `-WhatIf` skips calculation and writes.
+Pass `-Revision (git rev-parse HEAD)` to plan a committed diff. GitHub uses the PR base SHA and its synthetic merge commit. `-Base` and `-Revision` accept the 40-character SHA-1 and the 64-character SHA-256 object names of Git. `-WhatIf` skips calculation and writes.
 
 Use `-AsObject` to return the same plan object with an omitted or null `-OutputPath`. This skips the job output file, the plan reports and the GitHub step summary. Supplying a path still writes those outputs as before.
 
@@ -73,7 +73,7 @@ Outputs are written once each, in a stable order:
 | `run_tooling` | Whether `tooling-ci.yml` runs at all. |
 | `image_suites` | JSON array of suites needed by the shared Linux producer. Fully qualified suites contribute their image chains. Selecting ReadyToRun also includes Core. A renewal-only PR selects all declared product image chains. |
 | `renew_image_caches` | `true` when the PR requests a fresh Linux image cache. |
-| `run_shared_build` | A selected product, smoke, benchmark, companion campaign (mutation included) or tooling check uses shared compiled binaries. |
+| `run_shared_build` | A selected product, smoke, benchmark, companion campaign (mutation included), engine mutation campaign or tooling check uses shared compiled binaries. |
 | `tooling_requires_build` | Complete tooling or a selected script test needs compiled binaries. |
 | `draft` | `true` for a draft pull request (`-Draft`). Every `run_*` flag, and `renew_image_caches`, is then `false`: the selections stay in the outputs and in the report, and no campaign starts. |
 | `run_smokes`, `smoke_suites` | The dependent smokes. |

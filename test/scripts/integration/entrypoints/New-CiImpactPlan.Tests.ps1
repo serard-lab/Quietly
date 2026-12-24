@@ -636,6 +636,11 @@ if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suit
         $checked.Run.ExitCode|Should -Be 0 -Because ($checked.Run.Output+$checked.Run.Error)
         $checked.Values['run_engine_coverage']|Should -BeExactly 'false'
         $checked.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the box adds the campaign to a pull request without Core'
+        $documentation=& $commit 'docs/README-engine-measure-fixture.md'
+        $alone=& $plan $documentation @('-PullRequestBody',$body) 'pull_request'
+        $alone.Run.ExitCode|Should -Be 0 -Because ($alone.Run.Output+$alone.Run.Error)
+        $alone.Values['run_products']|Should -BeExactly 'false'
+        $alone.Values['run_shared_build']|Should -BeExactly 'true' -Because 'the batches install the shared build and compile no engine of their own'
         $checkedDraft=& $plan $gitRevision @('-PullRequestBody',$body,'-Draft') 'pull_request'
         $checkedDraft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
     }

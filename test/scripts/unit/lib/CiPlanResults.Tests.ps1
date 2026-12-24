@@ -8,10 +8,11 @@ BeforeAll {
     $seed=Get-QuietTestSeed
     $prerequisites=@('plan','source-checks')
     $scoped=[ordered]@{products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'
+        'engine-coverage'='run_engine_coverage';'engine-coverage-report'='run_engine_coverage'
         'engine-mutation'='run_engine_mutation';'engine-mutation-report'='run_engine_mutation'}
-    # The report of the engine mutation batches has no flag of its own: it reads the one of the batches.
-    $declaring=@($scoped.Keys|Where-Object {$_ -cne 'engine-mutation-report'})
-    $flagNameOf={param([string]$Job)if($Job -ceq 'engine-mutation-report'){'engine-mutation'}else{$Job}}
+    # The report that merges the hosts or the batches of the engine has no flag of its own: it reads the one of its measurements.
+    $declaring=@($scoped.Keys|Where-Object {$_ -cnotin 'engine-coverage-report','engine-mutation-report'})
+    $flagNameOf={param([string]$Job)if($Job -cin 'engine-coverage-report','engine-mutation-report'){$Job -creplace '-report\z',''}else{$Job}}
     $results=@('success','skipped','failure','cancelled','Success',$null)
     $flags=@('true','false','True','',$null,'<absent>')
     $draftOf={param([hashtable]$Flag)if($Flag.ContainsKey('draft')){$Flag['draft']}else{'false'}}
@@ -94,7 +95,7 @@ Describe 'Assert-QuietCiPlanResults' {
 
     It 'rejects a draft plan that starts <Job>' -ForEach @(
         foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun'){@{Job=$job;Started=@($job)}}
-        @{Job='engine-mutation';Started=@('engine-mutation','engine-mutation-report')}
+        foreach($job in 'engine-coverage','engine-mutation'){@{Job=$job;Started=@($job,($job+'-report'))}}
     ) {
         $flag=@{draft='true'};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
@@ -125,19 +126,19 @@ Describe 'Assert-QuietCiPlanResults' {
     }
 
     It 'accepts every consistent selective plan' -ForEach @(
-        foreach($mask in 0..63){@{Mask=$mask}}
+        foreach($mask in 0..127){@{Mask=$mask}}
     ) {
         $prerequisite=@{plan='success';'source-checks'='success'}
         $flag=@{};$result=@{};$index=0
         foreach($name in $declaring){$on=($Mask -shr $index) -band 1;$flag[$name]=if($on){'true'}else{'false'};$result[$name]=if($on){'success'}else{'skipped'};$index++}
-        $result['engine-mutation-report']=$result['engine-mutation']
+        foreach($job in 'engine-coverage','engine-mutation'){$result[$job+'-report']=$result[$job]}
         $receipt=Assert-QuietCiPlanResults -Needs (& $newNeeds $prerequisite $flag $result @{images='skipped';'extra-checks'='success'})
         $receipt.Ready|Should -BeTrue
         $receipt.Jobs.Contains('images')|Should -BeTrue
     }
 
     It 'reports exactly the issues of <Job> with flag <FlagValue> and result <ResultValue>' -ForEach @(
-        foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun','engine-mutation'){foreach($f in 'true','false','True','',$null,'<absent>'){foreach($r in 'success','skipped','failure','cancelled','<absent>'){@{Job=$job;FlagValue=$f;ResultValue=$r}}}}
+        foreach($job in 'products','smokes','tooling-only','companion-checks','readytorun','engine-coverage','engine-mutation'){foreach($f in 'true','false','True','',$null,'<absent>'){foreach($r in 'success','skipped','failure','cancelled','<absent>'){@{Job=$job;FlagValue=$f;ResultValue=$r}}}}
     ) {
         $prerequisite=@{plan='success';'source-checks'='success'}
         $flag=@{};$result=@{};foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
@@ -147,15 +148,15 @@ Describe 'Assert-QuietCiPlanResults' {
         ($observed -join "`n")|Should -BeExactly ($expected -join "`n")
     }
 
-    It 'requires the merged engine report beside its batches: a <Result> report fails the plan' -ForEach @(
-        @{Result='failure'},@{Result='cancelled'},@{Result='skipped'}
+    It 'requires the merged <Job> report beside its measurements: a <Result> report fails the plan' -ForEach @(
+        foreach($job in 'engine-coverage','engine-mutation'){foreach($r in 'failure','cancelled','skipped'){@{Job=$job;Result=$r}}}
     ) {
         $flag=@{};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
-        $flag['engine-mutation']='true';$result['engine-mutation']='success';$result['engine-mutation-report']=$Result
+        $flag[$Job]='true';$result[$Job]='success';$result[$Job+'-report']=$Result
         $needs=& $newNeeds @{plan='success';'source-checks'='success'} $flag $result
-        {Assert-QuietCiPlanResults -Needs $needs}|Should -Throw -ExpectedMessage "CiPlanScopeResultMismatch: engine-mutation-report expected success; observed $Result"
-        $needs['engine-mutation-report'].result='success'
+        {Assert-QuietCiPlanResults -Needs $needs}|Should -Throw -ExpectedMessage "CiPlanScopeResultMismatch: $Job-report expected success; observed $Result"
+        $needs[$Job+'-report'].result='success'
         (Assert-QuietCiPlanResults -Needs $needs).Ready|Should -BeTrue
     }
 

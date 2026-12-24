@@ -162,7 +162,7 @@ function Test-QuietCiResultEntry {
     if($null -eq $Entry -or $Entry.SchemaVersion -isnot [long] -or $Entry.SchemaVersion -ne 1 -or $Entry.Kind -cne $Kind -or $Entry.Digest -cne $Digest){return $false}
     $trees=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach($tree in @($Entry.Trees)){
-        if([string]$tree.Revision -cnotmatch '\A[0-9a-f]{40}\z' -or $tree.Entries -isnot [object[]] -or !$trees.Add($tree.Revision)){return $false}
+        if([string]$tree.Revision -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z' -or $tree.Entries -isnot [object[]] -or !$trees.Add($tree.Revision)){return $false}
     }
     foreach($file in @($Entry.Files)){
         if($file.Revision -cnotin $trees -or $file.Path -isnot [string] -or $file.Text -isnot [string]){return $false}
@@ -265,7 +265,7 @@ function New-QuietCiResultEntry {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Kind,[Parameter(Mandatory)][string]$Digest,$Context,$Previous,[AllowEmptyCollection()][object[]]$Carried=@(),
-        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Fresh,[Parameter(Mandatory)][ValidatePattern('(?-i)\A[0-9a-f]{40}\z')][string]$Revision,
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Fresh,[Parameter(Mandatory)][ValidatePattern('(?-i)\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z')][string]$Revision,
         [Parameter(Mandatory)][ValidatePattern('\A[1-9][0-9]*\z')][string]$RunId,[Parameter(Mandatory)][ValidatePattern('\A[1-9][0-9]*\z')][string]$RunAttempt,
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree,[Parameter(Mandatory)][string]$WorkspaceRoot)
     $ErrorActionPreference='Stop'
@@ -357,7 +357,7 @@ function Read-QuietCiResultReuseReceipts {
             try{$receipt=[IO.File]::ReadAllText($file.FullName,$strict)|ConvertFrom-Json}catch{throw ('CiResultReuseReceiptInvalid: '+$file.Name)}
             if($receipt.SchemaVersion -ne 1 -or $receipt.Kind -cnotin (Get-CiResultKindSet) -or $receipt.Job -isnot [string] -or !$receipt.Job -or @($receipt.Results).Count -eq 0){throw ('CiResultReuseReceiptInvalid: '+$file.Name)}
             foreach($result in @($receipt.Results)){
-                if($result.Subject -isnot [string] -or [string]$result.Revision -cnotmatch '\A[0-9a-f]{40}\z' -or [string]$result.RunId -notmatch '\A[1-9][0-9]*\z'){throw ('CiResultReuseReceiptInvalid: '+$file.Name)}
+                if($result.Subject -isnot [string] -or [string]$result.Revision -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z' -or [string]$result.RunId -notmatch '\A[1-9][0-9]*\z'){throw ('CiResultReuseReceiptInvalid: '+$file.Name)}
             }
             $receipts.Add($receipt)
         }

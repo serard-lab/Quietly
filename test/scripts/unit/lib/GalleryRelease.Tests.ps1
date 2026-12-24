@@ -119,6 +119,17 @@ Describe 'Gallery release targets' {
             $batch.Revision|Should -BeExactly $script:revision
         }
 
+        It 'accepts a <Length>-character revision' -ForEach @(@{Length=40},@{Length=64}) {
+            $revision='d'*$Length
+            $json=@{SchemaVersion=1;Revision=$revision;Tags=@($script:core)}|ConvertTo-Json -Compress
+            $batch=Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $revision -Annotation (& $script:annotation $json)
+            $batch.Revision|Should -BeExactly $revision
+        }
+
+        It 'refuses a <Length>-character revision' -ForEach @(@{Length=39},@{Length=52},@{Length=65}) {
+            {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision ('d'*$Length) -Annotation 'manual tag'}|Should -Throw -ExpectedMessage '*does not match*'
+        }
+
         It 'orders the annotated batch by dependency and names its leader' {
             $json=@{SchemaVersion=1;Revision=$script:revision;Tags=@($script:git,$script:core)}|ConvertTo-Json -Compress
             $batch=Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:git -Revision $script:revision -Annotation (& $script:annotation $json)

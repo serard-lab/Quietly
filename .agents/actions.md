@@ -17,7 +17,7 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 | `cache-test-tools` | reuses the pinned Pester, PSScriptAnalyzer and PSMutant archives | skips the SHA-256 check before extraction |
 | `cache-nuget` | reuses the NuGet packages folder per runner OS and architecture | replaces a restore; `setup-dotnet` never caches |
 | `cache-ci-layers` | restores or saves BuildKit caches | depends on product test success |
-| `load-ci-build` | downloads the exact build artifact of the producer | accepts one that differs from the checkout revision |
+| `load-ci-build` | downloads the exact build artifact of the producer | accepts an empty ID, or a build that differs from the checkout revision |
 | `load-ci-image-bundle` | resolves the producer handoff and loads the verified image | loads an unverified image |
 | `result-cache-use` | restores the result cache of a job context, reuses what no change reaches, uploads the reuse receipt and evidence | runs after `cache-nuget` in the same job |
 | `result-cache-save` | records the results that ran green, with those reused, under a key of this run attempt | saves a run that reused everything |

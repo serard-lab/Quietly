@@ -28,8 +28,8 @@ function Read-QuietPullRequestCiSnapshot {
     $json=if($GitHubCommand){& $GitHubCommand $arguments}else{Invoke-QuietPullRequestTool $WorkspaceRoot gh $arguments}
     $item=$json | ConvertFrom-Json -AsHashtable
     if($item.number -ne $Number -or $item.state -cne 'open' -or !$item.Contains('body') -or
-        $item.head.sha -cnotmatch '\A[a-f0-9]{40}\z' -or $item.base.sha -cnotmatch '\A[a-f0-9]{40}\z' -or
-        $item.merge_commit_sha -cnotmatch '\A[a-f0-9]{40}\z'){
+        $item.head.sha -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or $item.base.sha -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or
+        $item.merge_commit_sha -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){
         throw 'PullRequestCiSnapshotUnavailable'
     }
     $item

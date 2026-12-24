@@ -34,8 +34,8 @@ Returns the plan as YAML and allows the output path to be omitted.
 param(
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [Parameter(ParameterSetName='Revision')][ValidateNotNullOrWhiteSpace()][string]$SourceRoot,
-    [ValidatePattern('\A[a-f0-9]{40}\z')][string]$Base,
-    [Parameter(Mandatory,ParameterSetName='Revision')][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,
+    [ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Base,
+    [Parameter(Mandatory,ParameterSetName='Revision')][ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Revision,
     [Parameter(Mandatory,ParameterSetName='WorkingTree')][switch]$WorkingTree,
     [Parameter(ParameterSetName='Revision')][Alias('Event')][ValidateSet('pull_request','push','workflow_dispatch')][string]$processEvent='pull_request',
     [Parameter(ParameterSetName='Revision')][string[]]$Suite,
@@ -146,8 +146,8 @@ $outputs=@{
     run_smokes=($plan.SmokeSuites.Count -gt 0).ToString().ToLowerInvariant()
     run_readytorun=$plan.RunReadyToRun.ToString().ToLowerInvariant()
     # The C# engine is measured with Core: its coverage and its mutation campaign on every run that qualifies Core.
-    # Checking Engine mutation testing adds the campaign to a pull request that does not qualify Core. The campaign
-    # compiles its own mutants, so it needs no Core build. The required check waits for it, not yet for the coverage.
+    # Checking Engine mutation testing adds the campaign to a pull request that does not qualify Core. The required
+    # check waits for both, and a run that measures the coverage starts the campaign only once the coverage passed.
     run_engine_coverage=$engineCoverage.ToString().ToLowerInvariant()
     run_engine_mutation=($engineCoverage -or $plan.RunEngineMutation).ToString().ToLowerInvariant()
     companion_checks=(@{include=$plan.CompanionChecks}|ConvertTo-Json -Depth 4 -Compress)
@@ -168,9 +168,11 @@ $scriptSelection=if($scope -ceq 'scripts' -or (($localPreview -or $MarkdownPath)
     [pscustomobject]@{TestFiles=[string[]]@();MutationTargets=[string[]]@();RequiresBuild=$false}
 }
 $outputs.tooling_requires_build=($scope -ceq 'full' -or $scriptSelection.RequiresBuild).ToString().ToLowerInvariant()
-# Every campaign tests the built distributions, mutation included: only its mutants compile in the job itself.
+# Every campaign tests the built distributions, mutation included, that of the engine too: only its mutants compile in
+# the job itself.
 $componentRequiresBuild=@($plan.CompanionChecks | Where-Object {$_}).Count -gt 0
 $outputs.run_shared_build=($plan.RunProducts -or $plan.SmokeSuites.Count -or $plan.RunReadyToRun -or $componentRequiresBuild -or
+    $outputs.run_engine_mutation -ceq 'true' -or
     $outputs.tooling_requires_build -ceq 'true').ToString().ToLowerInvariant()
 $outputs.draft=([bool]$Draft).ToString().ToLowerInvariant()
 $plan|Add-Member -NotePropertyName Draft -NotePropertyValue ([bool]$Draft)

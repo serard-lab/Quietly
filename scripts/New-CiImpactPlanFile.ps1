@@ -17,7 +17,7 @@ Opens the generated file in VS Code Insiders, falling back to VS Code.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Position = 0)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Base,
+    [Parameter(Position = 0)][ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Base,
     [Parameter(Position = 1)][Alias('Output')][ValidateNotNullOrWhiteSpace()][string]$OutputPath,
     [AllowNull()][AllowEmptyString()][string]$PullRequestBody,
     [switch]$GetContent,
@@ -36,7 +36,7 @@ if (!$Base) {
         param($record, $state)
         if ($record.Stream -ceq 'stdout' -and $state.Lines.Count -lt 2) { $state.Lines.Add($record.Text) }
     }
-    if ($baseResult.Outcome -cne 'Success' -or $baseState.Lines.Count -ne 1 -or $baseState.Lines[0] -cnotmatch '\A[a-f0-9]{40}\z') {
+    if ($baseResult.Outcome -cne 'Success' -or $baseState.Lines.Count -ne 1 -or $baseState.Lines[0] -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z') {
         throw 'CiImpactPlanDefaultBaseUnavailable: supply -Base or update the local origin/develop ref.'
     }
     $Base = $baseState.Lines[0]

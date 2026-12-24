@@ -59,10 +59,11 @@ Describe 'tooling-ci.yml selection' {
 }
 
 Describe 'tooling-ci.yml script tests' {
-    It 'skips the NuGet cache in jobs that only use a shared build' {
-        $scripts=@(& $uses $jobs['script-tests'] './.github/actions/cache-nuget')
-        $scripts.Count|Should -Be 1
-        $scripts[0]['if']|Should -BeExactly "`${{ needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true' }}"
+    It 'compiles nothing: the caller hands over the build' {
+        foreach($name in $jobs.Keys){
+            (& $uses $jobs[$name] './.github/actions/cache-nuget').Count|Should -Be 0 -Because $name
+            @($jobs[$name]['steps']|Where-Object {([string]$_['run']).Contains('Build-Workspace.ps1')}).Count|Should -Be 0 -Because $name
+        }
     }
 
     It 'runs every script test with coverage, or only the selected files, on Windows and Linux' {
@@ -102,19 +103,17 @@ Describe 'tooling-ci.yml script tests' {
         [string]@(& $uses $jobs[$Job] 'actions/upload-artifact@')[0]['with']['name']|Should -Match ([regex]::Escape('-workers${{ matrix.workers || ''auto'' }}-'))
     }
 
-    It 'builds the engine only when a selected test declares it' {
-        $build=@($jobs['script-tests']['steps']|Where-Object {([string]$_['run']).Contains('./scripts/Build-Workspace.ps1')})
-        $build.Count|Should -Be 1
-        [string]$build[0]['if']|Should -BeExactly "needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'"
+    It 'installs the engine only when a selected test declares it' {
         $load=@(& $uses $jobs['script-tests'] './.github/actions/load-ci-build')
         $load.Count|Should -Be 1
-        [string]$load[0]['if']|Should -BeExactly "needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'"
+        [string]$load[0]['if']|Should -BeExactly "needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'"
+        [string]$load[0]['with']['artifact']|Should -BeExactly '${{ inputs.build_artifact }}'
     }
 
     It 'runs the same selection on Alpine musl in the digest-pinned SDK container, with its own bound and artifact' {
         $job=$jobs['script-tests-alpine']
         [string]$job['runs-on']|Should -BeExactly 'ubuntu-26.04'
-        [int]$job['timeout-minutes']|Should -Be 150 -Because 'without a shared build the guest restores the resources and builds Core and Git itself'
+        [int]$job['timeout-minutes']|Should -Be 150 -Because 'the guest prepares its own tools and resources before the tests'
         @($job['strategy']['matrix'].Keys) -join ','|Should -BeExactly 'workers'
         [string]$job['needs']|Should -BeExactly 'script-selection'
         [string]$job['if']|Should -BeExactly 'needs.script-selection.outputs.run_tests == ''true'''
@@ -122,7 +121,6 @@ Describe 'tooling-ci.yml script tests' {
         $step=@($job['steps']|Where-Object {$_['id'] -ceq 'script_tests'})[0]
         [string]$step['env']['SCRIPT_TESTS']|Should -BeExactly '${{ steps.reuse.outputs.tests || needs.script-selection.outputs.tests }}'
         [string]$step['env']['REQUIRES_BUILD']|Should -BeExactly '${{ needs.script-selection.outputs.requires_build }}'
-        [string]$step['env']['BUILD_ARTIFACT']|Should -BeExactly '${{ inputs.build_artifact }}'
         $lines=@(([string]$step['run']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries))
         $lines[-1]|Should -BeExactly './scripts/Invoke-ContainerScriptsTests.ps1 @options'
         $lines[2]|Should -Match ([regex]::Escape("Image=`$env:SCRIPTS_TESTS_IMAGE;Pull=`$true;RunDirectory='./artifacts/script-tests'"))
@@ -135,12 +133,12 @@ Describe 'tooling-ci.yml script tests' {
         $job=$jobs['script-tests-alpine']
         $load=@(& $uses $job './.github/actions/load-ci-build')
         $load.Count|Should -Be 1 -Because 'the six engine publications of the shared build include linux-musl-x64'
-        [string]$load[0]['if']|Should -BeExactly "needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'"
+        [string]$load[0]['if']|Should -BeExactly "needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'"
         [string]$load[0]['with']['artifact']|Should -BeExactly '${{ inputs.build_artifact }}'
         $step=@($job['steps']|Where-Object {$_['id'] -ceq 'script_tests'})[0]
         [array]::IndexOf(@($job['steps']),$load[0])|Should -BeLessThan ([array]::IndexOf(@($job['steps']),$step))
         $lines=@(([string]$step['run']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries))
-        $lines|Should -Contain "if(`$env:REQUIRES_BUILD -ceq 'true' -and `$env:BUILD_ARTIFACT){`$options.BuildArtifactDirectory='./artifacts/ci-build'}"
+        $lines|Should -Contain "if(`$env:REQUIRES_BUILD -ceq 'true'){`$options.BuildArtifactDirectory='./artifacts/ci-build'}"
         (& $uses $job './.github/actions/cache-nuget').Count|Should -Be 0 -Because 'the guest restores its own packages'
     }
 

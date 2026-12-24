@@ -84,7 +84,7 @@ function Resolve-QuietGalleryReleaseBatch {
     Explicit batch members for package validation, instead of annotation parsing.
     #>
     [CmdletBinding()]
-    param([string]$WorkspaceRoot,[string]$Tag,[ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,[string]$Annotation,[string[]]$Tags)
+    param([string]$WorkspaceRoot,[string]$Tag,[ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Revision,[string]$Annotation,[string[]]$Tags)
     if(!$PSBoundParameters.ContainsKey('Tags')){
         $Tags=@($Tag)
         $records=@([regex]::Matches($Annotation,'(?m)^Quietly-Release-Batch: (.+)\r?$'))

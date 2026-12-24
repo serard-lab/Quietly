@@ -12,7 +12,7 @@ on:
   workflow_call:
     inputs:
       build_artifact:
-        description: ID of the optional shared build with both benchmark variants
+        description: ID of the shared build artifact produced by the caller; without one, the run calls shared-build.yml itself
         type: string
         default: ''
       aa_control:
@@ -31,8 +31,16 @@ permissions:
   contents: read
 
 jobs:
+  build:
+    # A manual run compiles both variants once here, on Windows, for every target; both report jobs need this one.
+    name: Build on Windows
+    if: ${{ inputs.build_artifact == '' }}
+    uses: ./.github/workflows/shared-build.yml
+
   readytorun:
     name: ReadyToRun cold-start report (Windows)
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -43,25 +51,16 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-nuget
-        if: ${{ inputs.build_artifact == '' }}
       - name: Verify monorepo structure and external resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Build the ReadyToRun baseline module
-        if: inputs.build_artifact == ''
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release -ReadyToRun
       - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != ''
         with:
-          artifact: ${{ inputs.build_artifact }}
-      - name: Build the IL candidate
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
+      - name: Assemble the IL candidate from the shared build
         shell: pwsh
-        env:
-          BUILD_ARTIFACT: ${{ inputs.build_artifact }}
         run: |
-          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
+          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
           "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
       - name: Run the paired cold-start comparison
         id: comparison
@@ -137,8 +136,8 @@ jobs:
       artifact_scope: readytorun
 
   readytorun-linux:
-    needs: [linux-matrix, linux-images]
-    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && (needs.linux-images.result == 'success' || (inputs.images_prepared && needs.linux-images.result == 'skipped')) }}
+    needs: [linux-matrix, linux-images, build]
+    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && (needs.linux-images.result == 'success' || (inputs.images_prepared && needs.linux-images.result == 'skipped')) }}
     name: ReadyToRun cold-start report (${{ matrix.platform }}, ${{ matrix.rid }})
     permissions:
       contents: read
@@ -156,26 +155,18 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-nuget
-        if: ${{ inputs.build_artifact == '' }}
       - name: Verify monorepo structure and external resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Build the ReadyToRun baseline module for every distribution
-        if: inputs.build_artifact == ''
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Configuration Release -ReadyToRun
       - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != ''
         with:
-          artifact: ${{ inputs.build_artifact }}
-      - name: Build the IL candidate for this platform's RID
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
+      - name: Assemble the IL candidate for this platform's RID from the shared build
         shell: pwsh
         env:
           EXPECTED_RID: ${{ matrix.rid }}
-          BUILD_ARTIFACT: ${{ inputs.build_artifact }}
         run: |
-          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild:([bool]$env:BUILD_ARTIFACT) -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
+          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
           "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
       - uses: ./.github/actions/load-ci-image-bundle
         id: image

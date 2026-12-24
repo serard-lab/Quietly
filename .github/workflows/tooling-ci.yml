@@ -5,7 +5,7 @@ on:
     # test/scripts/ changed: then only the script test files and mutation targets those changes reach run.
     inputs:
       build_artifact:
-        description: ID of the optional shared build artifact
+        description: ID of the shared build artifact produced by the caller, required by a selection that needs the engine
         type: string
         default: ''
       scope:
@@ -150,8 +150,6 @@ jobs:
           context: ${{ env.QUIETLY_RESULT_CONTEXT }}
           matrix: ${{ toJson(matrix) }}
           receipt-artifact: serard-lab-quietly-result-reuse-tooling-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
-      - uses: ./.github/actions/cache-nuget
-        if: ${{ needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true' }}
       - uses: ./.github/actions/cache-test-tools
         if: steps.reuse.outputs.reused != 'true'
       - name: Initialize the checkout and the pinned test tools
@@ -164,13 +162,9 @@ jobs:
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
       - uses: ./.github/actions/load-ci-build
-        if: needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'
         with:
           artifact: ${{ inputs.build_artifact }}
-      - name: Build Core and the Git module for standalone script tests
-        if: needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Suite Git
       # Every test runs once with the global coverage threshold; a selection is a partial run, so it skips coverage.
       # A reused result leaves only the other files: an explicit list, so a partial run without coverage.
       - name: Run the selected script tests
@@ -209,8 +203,8 @@ jobs:
     # The same script tests on Alpine musl x64: a disposable container of the official .NET SDK image, run by the
     # Ubuntu runner's Docker daemon, holds a Git snapshot of the checkout. When the selection needs the engine, the
     # guest restores Core's resources, then installs and verifies the shared build of the caller, whose engine
-    # publications cover every RID of the catalogue, musl included; without one it builds Core and Git itself, hence a
-    # longer deadline than the native rows.
+    # publications cover every RID of the catalogue, musl included. Preparing the guest takes a longer deadline than the
+    # native rows.
     name: Script tests (Alpine container, workers ${{ matrix.workers || 'auto' }})
     needs: script-selection
     if: needs.script-selection.outputs.run_tests == 'true'
@@ -262,7 +256,7 @@ jobs:
         run: ./scripts/Initialize-TestTools.ps1 -Confirm:$false
       # The host verifies the shared build against this revision; the guest receives its archive and installs it.
       - uses: ./.github/actions/load-ci-build
-        if: needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'
         with:
           artifact: ${{ inputs.build_artifact }}
       # Every test runs once with the global coverage threshold; a selection is a partial run, so it skips coverage.
@@ -274,13 +268,12 @@ jobs:
         env:
           SCRIPT_TESTS: ${{ steps.reuse.outputs.tests || needs.script-selection.outputs.tests }}
           REQUIRES_BUILD: ${{ needs.script-selection.outputs.requires_build }}
-          BUILD_ARTIFACT: ${{ inputs.build_artifact }}
           WORKERS: ${{ matrix.workers }}
         run: |
           # The container sees every processor of the runner, but not that it runs on GitHub.
           $workers=if([int]$env:WORKERS){[int]$env:WORKERS}else{[Math]::Max(1,[Environment]::ProcessorCount-1)}
           $options=@{ContainerRuntime='docker';Image=$env:SCRIPTS_TESTS_IMAGE;Pull=$true;RunDirectory='./artifacts/script-tests';SkipBuild=($env:REQUIRES_BUILD -cne 'true');ThrottleLimit=$workers;TimeoutSeconds=6600}
-          if($env:REQUIRES_BUILD -ceq 'true' -and $env:BUILD_ARTIFACT){$options.BuildArtifactDirectory='./artifacts/ci-build'}
+          if($env:REQUIRES_BUILD -ceq 'true'){$options.BuildArtifactDirectory='./artifacts/ci-build'}
           if($env:SCRIPT_TESTS -ceq 'all'){$options.Coverage=$true}else{$options.Path=[string[]](ConvertFrom-Json $env:SCRIPT_TESTS)}
           ./scripts/Invoke-ContainerScriptsTests.ps1 @options
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

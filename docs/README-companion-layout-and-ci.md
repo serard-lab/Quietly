@@ -58,7 +58,7 @@ GitHub workflow files remain under the root .github/workflows directory:
 
 The planner supplies product profiles to the shared CI matrix from the companion catalogue.
 For a manual product smoke or build, use `ci.yml` with `suite`, `qualification_mode` and
-`run_tooling=false`. A group without a companion profile is rejected (`CompanionCiProfileMissing`).
+`run_tooling=false`. The run compiles once, in its own `build` job. A group without a companion profile is rejected (`CompanionCiProfileMissing`).
 
 A change limited to repository scripts (`scripts/**`, `test/scripts/**`) runs only the script tests and
 script mutation targets it reaches, through
@@ -102,8 +102,8 @@ dependent's complete campaign.
 
 The planning check publishes impact.md and plan.json. Every reason identifies the
 changed input, package where applicable, consumer project/module, companion and
-requested action. build_projects_json carries explicit affected project paths into
-the reusable build workflow.
+requested action. No product job compiles these projects: the one Windows build of
+the run does, and build_projects_json only distinguishes the results a pull request may reuse.
 
 Literal imports and references are inspected directly. Property-based references
 and explicit imports use evaluation-only MSBuild queries without executing targets.

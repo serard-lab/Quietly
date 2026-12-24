@@ -52,6 +52,7 @@ flowchart LR
     e0(["workflow_dispatch"])
     click e0 href "#event-workflow-dispatch-e0" "Open section" _self
     e0 -->|triggers| n10
+    n10 -. calls .-> n22
     n10 -. calls .-> n26
     n10 -. calls .-> n25
     n10 -. calls .-> n12
@@ -93,6 +94,7 @@ flowchart LR
     n18["quietly-readytorun.yml"]
     click n18 href "#workflow-quietly-readytorun-yml-18" "Open section" _self
     e0 -->|triggers| n18
+    n18 -. calls .-> n22
     n18 -. calls .-> n12
     n19["release-tags.yml"]
     click n19 href "#workflow-release-tags-yml-19" "Open section" _self
@@ -160,93 +162,104 @@ flowchart TD
     j0["validate"]
     click j0 href "#workflow-ci-yml-10-job-j0" "Open section" _self
     entry -->|declares| j0
-    j1["component-check"]
+    j1["build"]
     click j1 href "#workflow-ci-yml-10-job-j1" "Open section" _self
     entry -->|declares| j1
-    j2["qualification-gate"]
+    j2["component-check"]
     click j2 href "#workflow-ci-yml-10-job-j2" "Open section" _self
     entry -->|declares| j2
-    j3["tooling"]
+    j3["qualification-gate"]
     click j3 href "#workflow-ci-yml-10-job-j3" "Open section" _self
     entry -->|declares| j3
-    j4["core-independence"]
+    j4["tooling"]
     click j4 href "#workflow-ci-yml-10-job-j4" "Open section" _self
     entry -->|declares| j4
-    j5["windows"]
+    j5["core-independence"]
     click j5 href "#workflow-ci-yml-10-job-j5" "Open section" _self
     entry -->|declares| j5
-    j6["linux-matrix"]
+    j6["windows"]
     click j6 href "#workflow-ci-yml-10-job-j6" "Open section" _self
     entry -->|declares| j6
-    j7["linux-images"]
+    j7["linux-matrix"]
     click j7 href "#workflow-ci-yml-10-job-j7" "Open section" _self
     entry -->|declares| j7
-    j8["linux-result"]
+    j8["linux-images"]
     click j8 href "#workflow-ci-yml-10-job-j8" "Open section" _self
     entry -->|declares| j8
-    j9["performance-results"]
+    j9["linux-result"]
     click j9 href "#workflow-ci-yml-10-job-j9" "Open section" _self
     entry -->|declares| j9
+    j10["performance-results"]
+    click j10 href "#workflow-ci-yml-10-job-j10" "Open section" _self
+    entry -->|declares| j10
     n0["bootstrap"]
     click n0 href "#action-bootstrap-0" "Open section" _self
     j0 -. uses .-> n0
     j1 -. depends on .-> j0
-    j1 -. calls .-> cj1["./.github/workflows/workspace-component-ci.yml"]
-    click cj1 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
-    j2 -. depends on .-> j6
-    j2 -. depends on .-> j5
-    j2 -. depends on .-> j8
-    j2 -. depends on .-> j9
-    j2 -. depends on .-> j4
-    j2 -. depends on .-> j3
+    j1 -. calls .-> cj1["./.github/workflows/shared-build.yml"]
+    click cj1 href "#workflow-shared-build-yml-22" "Open section" _self
+    j2 -. depends on .-> j0
+    j2 -. depends on .-> j1
+    j2 -. calls .-> cj2["./.github/workflows/workspace-component-ci.yml"]
+    click cj2 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
+    j3 -. depends on .-> j7
+    j3 -. depends on .-> j6
+    j3 -. depends on .-> j9
+    j3 -. depends on .-> j10
+    j3 -. depends on .-> j5
+    j3 -. depends on .-> j4
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
-    j2 -. uses .-> n9
-    j3 -. calls .-> cj3["./.github/workflows/tooling-ci.yml"]
-    click cj3 href "#workflow-tooling-ci-yml-25" "Open section" _self
-    j4 -. depends on .-> j6
-    j4 -. uses .-> n0
+    j3 -. uses .-> n9
+    j4 -. depends on .-> j1
+    j4 -. calls .-> cj4["./.github/workflows/tooling-ci.yml"]
+    click cj4 href "#workflow-tooling-ci-yml-25" "Open section" _self
+    j5 -. depends on .-> j7
+    j5 -. depends on .-> j1
+    j5 -. uses .-> n0
     n8["result-cache-use"]
     click n8 href "#action-result-cache-use-8" "Open section" _self
-    j4 -. uses .-> n8
+    j5 -. uses .-> n8
     n2["cache-nuget"]
     click n2 href "#action-cache-nuget-2" "Open section" _self
-    j4 -. uses .-> n2
+    j5 -. uses .-> n2
     n5["load-ci-build"]
     click n5 href "#action-load-ci-build-5" "Open section" _self
-    j4 -. uses .-> n5
+    j5 -. uses .-> n5
     n7["result-cache-save"]
     click n7 href "#action-result-cache-save-7" "Open section" _self
-    j4 -. uses .-> n7
-    j5 -. depends on .-> j6
+    j5 -. uses .-> n7
+    j6 -. depends on .-> j7
+    j6 -. depends on .-> j1
     n3["cache-resources"]
     click n3 href "#action-cache-resources-3" "Open section" _self
-    j5 -. uses .-> n3
-    j5 -. uses .-> n8
-    j5 -. uses .-> n2
-    j5 -. uses .-> n5
-    j5 -. uses .-> n7
-    j6 -. depends on .-> j0
-    j6 -. uses .-> n0
-    j7 -. depends on .-> j6
-    j7 -. calls .-> cj7["./.github/workflows/linux-images.yml"]
-    click cj7 href "#workflow-linux-images-yml-12" "Open section" _self
-    j8 -. depends on .-> j6
+    j6 -. uses .-> n3
+    j6 -. uses .-> n8
+    j6 -. uses .-> n2
+    j6 -. uses .-> n5
+    j6 -. uses .-> n7
+    j7 -. depends on .-> j0
+    j7 -. uses .-> n0
     j8 -. depends on .-> j7
-    j8 -. uses .-> n0
-    j8 -. uses .-> n8
-    j8 -. uses .-> n5
+    j8 -. calls .-> cj8["./.github/workflows/linux-images.yml"]
+    click cj8 href "#workflow-linux-images-yml-12" "Open section" _self
+    j9 -. depends on .-> j7
+    j9 -. depends on .-> j8
+    j9 -. depends on .-> j1
+    j9 -. uses .-> n0
+    j9 -. uses .-> n8
+    j9 -. uses .-> n5
     n6["load-ci-image-bundle"]
     click n6 href "#action-load-ci-image-bundle-6" "Open section" _self
-    j8 -. uses .-> n6
-    j8 -. uses .-> n7
-    j9 -. depends on .-> j6
-    j9 -. depends on .-> j5
-    j9 -. depends on .-> j8
-    j9 -. uses .-> n9
+    j9 -. uses .-> n6
+    j9 -. uses .-> n7
+    j10 -. depends on .-> j7
+    j10 -. depends on .-> j6
+    j10 -. depends on .-> j9
+    j10 -. uses .-> n9
 ~~~
 
-Jobs · [validate](#workflow-ci-yml-10-job-j0) · [component-check](#workflow-ci-yml-10-job-j1) · [qualification-gate](#workflow-ci-yml-10-job-j2) · [tooling](#workflow-ci-yml-10-job-j3) · [core-independence](#workflow-ci-yml-10-job-j4) · [windows](#workflow-ci-yml-10-job-j5) · [linux-matrix](#workflow-ci-yml-10-job-j6) · [linux-images](#workflow-ci-yml-10-job-j7) · [linux-result](#workflow-ci-yml-10-job-j8) · [performance-results](#workflow-ci-yml-10-job-j9)
+Jobs · [validate](#workflow-ci-yml-10-job-j0) · [build](#workflow-ci-yml-10-job-j1) · [component-check](#workflow-ci-yml-10-job-j2) · [qualification-gate](#workflow-ci-yml-10-job-j3) · [tooling](#workflow-ci-yml-10-job-j4) · [core-independence](#workflow-ci-yml-10-job-j5) · [windows](#workflow-ci-yml-10-job-j6) · [linux-matrix](#workflow-ci-yml-10-job-j7) · [linux-images](#workflow-ci-yml-10-job-j8) · [linux-result](#workflow-ci-yml-10-job-j9) · [performance-results](#workflow-ci-yml-10-job-j10)
 
 <a name="workflow-ci-yml-10-job-j0"></a>
 
@@ -262,13 +275,21 @@ Condition · <code>&#36;{{ !inputs.prevalidated }}</code>
 
 <a name="workflow-ci-yml-10-job-j1"></a>
 
+### build
+
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'success' &#124;&#124; (inputs.prevalidated &#38;&#38; needs.validate.result == 'skipped')) &#38;&#38; inputs.build&#95;artifact == '' &#38;&#38; !inputs.images&#95;only }}</code>
+
+Calls [./.github/workflows/shared-build.yml](#workflow-shared-build-yml-22).
+
+<a name="workflow-ci-yml-10-job-j2"></a>
+
 ### component-check
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'success' &#124;&#124; (inputs.prevalidated &#38;&#38; needs.validate.result == 'skipped')) &#38;&#38; (inputs.qualification&#95;mode == 'smoke' &#124;&#124; inputs.qualification&#95;mode == 'build') }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'success' &#124;&#124; (inputs.prevalidated &#38;&#38; needs.validate.result == 'skipped')) &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; (inputs.qualification&#95;mode == 'smoke' &#124;&#124; inputs.qualification&#95;mode == 'build') }}</code>
 
 Calls [./.github/workflows/workspace-component-ci.yml](#workflow-workspace-component-ci-yml-26).
 
-<a name="workflow-ci-yml-10-job-j2"></a>
+<a name="workflow-ci-yml-10-job-j3"></a>
 
 ### qualification-gate
 
@@ -283,19 +304,19 @@ Condition · <code>&#36;{{ always() &#38;&#38; !inputs.images&#95;only &#38;&#38
 | 5 | Require successful qualification of this exact revision | [scripts/Assert-QualificationGate.ps1](scripts/Assert-QualificationGate.md) |  |
 | 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-ci-yml-10-job-j3"></a>
+<a name="workflow-ci-yml-10-job-j4"></a>
 
 ### tooling
 
-Condition · <code>inputs.run&#95;tooling &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full')</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; inputs.run&#95;tooling &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') }}</code>
 
 Calls [./.github/workflows/tooling-ci.yml](#workflow-tooling-ci-yml-25).
 
-<a name="workflow-ci-yml-10-job-j4"></a>
+<a name="workflow-ci-yml-10-job-j5"></a>
 
 ### core-independence
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -305,16 +326,16 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 
 | 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results</code> |
 | 5 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 6 | Verify sources and pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 8 | Build only Core, or install its shared build, and run its entire suite | [scripts/Test-CoreIndependence.ps1](scripts/Test-CoreIndependence.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 8 | Install the shared build of Core in its Git-free copy and run its entire suite | [scripts/Test-CoreIndependence.ps1](scripts/Test-CoreIndependence.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 9 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 10 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 
-<a name="workflow-ci-yml-10-job-j5"></a>
+<a name="workflow-ci-yml-10-job-j6"></a>
 
 ### windows
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') }}</code>
 
 Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95;matrix) }}</code>
 
@@ -328,21 +349,18 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95
 | 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
 | 7 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 8 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 9 | Fingerprint the selected build closure | [scripts/Get-CompanionBuildKey.ps1](scripts/Get-CompanionBuildKey.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 10 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 11 | Build all required distributions in Release | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 12 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 13 | Require the shared RID build and restore the selected package graph | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 14 | Resolve declared companion qualification controls | [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 15 | Prepare checksum-pinned PowerShell and CLR profilers | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md) | <code>needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; inputs.collect&#95;performance</code> |
-| 16 | Run selected suites with mandatory Core integration evidence | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 17 | Assemble revision-bound report and trace evidence | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 18 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 19 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 20 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
-| 21 | Save redacted Windows failure diagnostics | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
+| 9 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 10 | Require the shared RID build and restore the selected package graph | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 11 | Resolve declared companion qualification controls | [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 12 | Prepare checksum-pinned PowerShell and CLR profilers | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md) | <code>needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; inputs.collect&#95;performance</code> |
+| 13 | Run selected suites with mandatory Core integration evidence | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 14 | Assemble revision-bound report and trace evidence | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 15 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 16 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 17 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
+| 18 | Save redacted Windows failure diagnostics | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 
-<a name="workflow-ci-yml-10-job-j6"></a>
+<a name="workflow-ci-yml-10-job-j7"></a>
 
 ### linux-matrix
 
@@ -355,7 +373,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'su
 | 3 | Select locked production hosts and optional next-version preview | [scripts/Select-PowerShellCiMatrix.ps1](scripts/Select-PowerShellCiMatrix.md) | <code>&#36;{{ !inputs.images&#95;only }}</code> |
 | 4 | Define the native Linux platform/RID/runner matrix once for every consumer job | [scripts/lib/GitHubCi.psm1](scripts/lib/GitHubCi.md), [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md), [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
 
-<a name="workflow-ci-yml-10-job-j7"></a>
+<a name="workflow-ci-yml-10-job-j8"></a>
 
 ### linux-images
 
@@ -363,11 +381,11 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 
 
 Calls [./.github/workflows/linux-images.yml](#workflow-linux-images-yml-12).
 
-<a name="workflow-ci-yml-10-job-j8"></a>
+<a name="workflow-ci-yml-10-job-j9"></a>
 
 ### linux-result
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.linux-images.result == 'success' &#124;&#124; (inputs.images&#95;prepared &#38;&#38; needs.linux-images.result == 'skipped')) }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; !inputs.images&#95;only &#38;&#38; (inputs.qualification&#95;mode == '' &#124;&#124; inputs.qualification&#95;mode == 'full') &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.linux-images.result == 'success' &#124;&#124; (inputs.images&#95;prepared &#38;&#38; needs.linux-images.result == 'skipped')) }}</code>
 
 Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}</code>
 
@@ -379,22 +397,19 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
 | 5 | Restore NuGet packages before build and tests | actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 6 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 7 | Fingerprint the selected build closure | [scripts/Get-CompanionBuildKey.ps1](scripts/Get-CompanionBuildKey.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 8 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 9 | Build engines for the six distributions | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 10 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 11 | Require the shared RID build and restore NuGet for offline staging | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 12 | image | [./.github/actions/load-ci-image-bundle](#action-load-ci-image-bundle-6) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 13 | Load the verified image produced for this run | `run` | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 14 | Run selected suites and Core integration in the native image | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md), [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 15 | Assemble revision-bound guest reports and profiling traces | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 16 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 17 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 18 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
-| 19 | Save redacted Linux failure diagnostics and image identity | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
-| 20 | Save NuGet packages using the resolved restore key | actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>&#36;{{ success() &#38;&#38; steps.reuse.outputs.reused != 'true' &#38;&#38; steps.nuget-cache.outputs.cache-hit != 'true' }}</code> |
+| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 8 | Require the shared RID build and restore NuGet for offline staging | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 9 | image | [./.github/actions/load-ci-image-bundle](#action-load-ci-image-bundle-6) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 10 | Load the verified image produced for this run | `run` | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 11 | Run selected suites and Core integration in the native image | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md), [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 12 | Assemble revision-bound guest reports and profiling traces | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 13 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 14 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 15 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
+| 16 | Save redacted Linux failure diagnostics and image identity | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
+| 17 | Save NuGet packages using the resolved restore key | actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>&#36;{{ success() &#38;&#38; steps.reuse.outputs.reused != 'true' &#38;&#38; steps.nuget-cache.outputs.cache-hit != 'true' }}</code> |
 
-<a name="workflow-ci-yml-10-job-j9"></a>
+<a name="workflow-ci-yml-10-job-j10"></a>
 
 ### performance-results
 
@@ -431,45 +446,48 @@ flowchart TD
     j1["plan"]
     click j1 href "#workflow-companions-ci-yml-11-job-j1" "Open section" _self
     entry -->|declares| j1
-    j2["build"]
+    j2["build-windows"]
     click j2 href "#workflow-companions-ci-yml-11-job-j2" "Open section" _self
     entry -->|declares| j2
-    j3["images"]
+    j3["build-linux"]
     click j3 href "#workflow-companions-ci-yml-11-job-j3" "Open section" _self
     entry -->|declares| j3
-    j4["image-caches"]
+    j4["images"]
     click j4 href "#workflow-companions-ci-yml-11-job-j4" "Open section" _self
     entry -->|declares| j4
-    j5["products"]
+    j5["image-caches"]
     click j5 href "#workflow-companions-ci-yml-11-job-j5" "Open section" _self
     entry -->|declares| j5
-    j6["smokes"]
+    j6["products"]
     click j6 href "#workflow-companions-ci-yml-11-job-j6" "Open section" _self
     entry -->|declares| j6
-    j7["tooling-only"]
+    j7["smokes"]
     click j7 href "#workflow-companions-ci-yml-11-job-j7" "Open section" _self
     entry -->|declares| j7
-    j8["companion-checks"]
+    j8["tooling-only"]
     click j8 href "#workflow-companions-ci-yml-11-job-j8" "Open section" _self
     entry -->|declares| j8
-    j9["readytorun"]
+    j9["companion-checks"]
     click j9 href "#workflow-companions-ci-yml-11-job-j9" "Open section" _self
     entry -->|declares| j9
-    j10["engine-coverage"]
+    j10["readytorun"]
     click j10 href "#workflow-companions-ci-yml-11-job-j10" "Open section" _self
     entry -->|declares| j10
-    j11["engine-coverage-report"]
+    j11["engine-coverage"]
     click j11 href "#workflow-companions-ci-yml-11-job-j11" "Open section" _self
     entry -->|declares| j11
-    j12["engine-mutation"]
+    j12["engine-coverage-report"]
     click j12 href "#workflow-companions-ci-yml-11-job-j12" "Open section" _self
     entry -->|declares| j12
-    j13["engine-mutation-report"]
+    j13["engine-mutation"]
     click j13 href "#workflow-companions-ci-yml-11-job-j13" "Open section" _self
     entry -->|declares| j13
-    j14["ci-status"]
+    j14["engine-mutation-report"]
     click j14 href "#workflow-companions-ci-yml-11-job-j14" "Open section" _self
     entry -->|declares| j14
+    j15["ci-status"]
+    click j15 href "#workflow-companions-ci-yml-11-job-j15" "Open section" _self
+    entry -->|declares| j15
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
     j0 -. uses .-> n9
@@ -487,74 +505,85 @@ flowchart TD
     click cj2 href "#workflow-shared-build-yml-22" "Open section" _self
     j3 -. depends on .-> j1
     j3 -. depends on .-> j0
-    j3 -. calls .-> cj3["./.github/workflows/linux-images.yml"]
-    click cj3 href "#workflow-linux-images-yml-12" "Open section" _self
+    j3 -. calls .-> cj3["./.github/workflows/shared-build.yml"]
+    click cj3 href "#workflow-shared-build-yml-22" "Open section" _self
     j4 -. depends on .-> j1
-    j4 -. depends on .-> j3
-    j4 -. uses .-> n9
+    j4 -. depends on .-> j0
+    j4 -. calls .-> cj4["./.github/workflows/linux-images.yml"]
+    click cj4 href "#workflow-linux-images-yml-12" "Open section" _self
     j5 -. depends on .-> j1
-    j5 -. depends on .-> j0
-    j5 -. depends on .-> j3
-    j5 -. depends on .-> j2
-    j5 -. calls .-> cj5["./.github/workflows/ci.yml"]
-    click cj5 href "#workflow-ci-yml-10" "Open section" _self
+    j5 -. depends on .-> j4
+    j5 -. uses .-> n9
     j6 -. depends on .-> j1
     j6 -. depends on .-> j0
+    j6 -. depends on .-> j4
     j6 -. depends on .-> j2
-    j6 -. calls .-> cj6["./.github/workflows/workspace-component-ci.yml"]
-    click cj6 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
+    j6 -. calls .-> cj6["./.github/workflows/ci.yml"]
+    click cj6 href "#workflow-ci-yml-10" "Open section" _self
     j7 -. depends on .-> j1
     j7 -. depends on .-> j0
     j7 -. depends on .-> j2
-    j7 -. calls .-> cj7["./.github/workflows/tooling-ci.yml"]
-    click cj7 href "#workflow-tooling-ci-yml-25" "Open section" _self
+    j7 -. calls .-> cj7["./.github/workflows/workspace-component-ci.yml"]
+    click cj7 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
     j8 -. depends on .-> j1
     j8 -. depends on .-> j0
     j8 -. depends on .-> j2
-    j8 -. calls .-> cj8["./.github/workflows/workspace-component-ci.yml"]
-    click cj8 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
+    j8 -. calls .-> cj8["./.github/workflows/tooling-ci.yml"]
+    click cj8 href "#workflow-tooling-ci-yml-25" "Open section" _self
     j9 -. depends on .-> j1
     j9 -. depends on .-> j0
-    j9 -. depends on .-> j3
     j9 -. depends on .-> j2
-    j9 -. calls .-> cj9["./.github/workflows/quietly-readytorun.yml"]
-    click cj9 href "#workflow-quietly-readytorun-yml-18" "Open section" _self
+    j9 -. calls .-> cj9["./.github/workflows/workspace-component-ci.yml"]
+    click cj9 href "#workflow-workspace-component-ci-yml-26" "Open section" _self
     j10 -. depends on .-> j1
     j10 -. depends on .-> j0
+    j10 -. depends on .-> j4
     j10 -. depends on .-> j2
+    j10 -. calls .-> cj10["./.github/workflows/quietly-readytorun.yml"]
+    click cj10 href "#workflow-quietly-readytorun-yml-18" "Open section" _self
+    j11 -. depends on .-> j1
+    j11 -. depends on .-> j0
+    j11 -. depends on .-> j2
+    j11 -. depends on .-> j3
     n0["bootstrap"]
     click n0 href "#action-bootstrap-0" "Open section" _self
-    j10 -. uses .-> n0
+    j11 -. uses .-> n0
     n5["load-ci-build"]
     click n5 href "#action-load-ci-build-5" "Open section" _self
-    j10 -. uses .-> n5
-    j11 -. depends on .-> j1
-    j11 -. depends on .-> j10
-    j11 -. uses .-> n9
+    j11 -. uses .-> n5
     j12 -. depends on .-> j1
-    j12 -. depends on .-> j0
+    j12 -. depends on .-> j11
+    j12 -. uses .-> n9
+    j13 -. depends on .-> j1
+    j13 -. depends on .-> j0
+    j13 -. depends on .-> j2
+    j13 -. depends on .-> j12
     n2["cache-nuget"]
     click n2 href "#action-cache-nuget-2" "Open section" _self
-    j12 -. uses .-> n2
-    j12 -. uses .-> n0
-    j13 -. depends on .-> j1
-    j13 -. depends on .-> j12
-    j13 -. uses .-> n9
+    j13 -. uses .-> n2
+    j13 -. uses .-> n0
+    j13 -. uses .-> n5
     j14 -. depends on .-> j1
-    j14 -. depends on .-> j0
-    j14 -. depends on .-> j2
-    j14 -. depends on .-> j3
-    j14 -. depends on .-> j5
-    j14 -. depends on .-> j6
-    j14 -. depends on .-> j7
-    j14 -. depends on .-> j8
-    j14 -. depends on .-> j9
-    j14 -. depends on .-> j12
     j14 -. depends on .-> j13
     j14 -. uses .-> n9
+    j15 -. depends on .-> j1
+    j15 -. depends on .-> j0
+    j15 -. depends on .-> j2
+    j15 -. depends on .-> j3
+    j15 -. depends on .-> j4
+    j15 -. depends on .-> j6
+    j15 -. depends on .-> j7
+    j15 -. depends on .-> j8
+    j15 -. depends on .-> j9
+    j15 -. depends on .-> j10
+    j15 -. depends on .-> j11
+    j15 -. depends on .-> j12
+    j15 -. depends on .-> j13
+    j15 -. depends on .-> j14
+    j15 -. uses .-> n9
 ~~~
 
-Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build](#workflow-companions-ci-yml-11-job-j2) · [images](#workflow-companions-ci-yml-11-job-j3) · [image-caches](#workflow-companions-ci-yml-11-job-j4) · [products](#workflow-companions-ci-yml-11-job-j5) · [smokes](#workflow-companions-ci-yml-11-job-j6) · [tooling-only](#workflow-companions-ci-yml-11-job-j7) · [companion-checks](#workflow-companions-ci-yml-11-job-j8) · [readytorun](#workflow-companions-ci-yml-11-job-j9) · [engine-coverage](#workflow-companions-ci-yml-11-job-j10) · [engine-coverage-report](#workflow-companions-ci-yml-11-job-j11) · [engine-mutation](#workflow-companions-ci-yml-11-job-j12) · [engine-mutation-report](#workflow-companions-ci-yml-11-job-j13) · [ci-status](#workflow-companions-ci-yml-11-job-j14)
+Jobs · [source-checks](#workflow-companions-ci-yml-11-job-j0) · [plan](#workflow-companions-ci-yml-11-job-j1) · [build-windows](#workflow-companions-ci-yml-11-job-j2) · [build-linux](#workflow-companions-ci-yml-11-job-j3) · [images](#workflow-companions-ci-yml-11-job-j4) · [image-caches](#workflow-companions-ci-yml-11-job-j5) · [products](#workflow-companions-ci-yml-11-job-j6) · [smokes](#workflow-companions-ci-yml-11-job-j7) · [tooling-only](#workflow-companions-ci-yml-11-job-j8) · [companion-checks](#workflow-companions-ci-yml-11-job-j9) · [readytorun](#workflow-companions-ci-yml-11-job-j10) · [engine-coverage](#workflow-companions-ci-yml-11-job-j11) · [engine-coverage-report](#workflow-companions-ci-yml-11-job-j12) · [engine-mutation](#workflow-companions-ci-yml-11-job-j13) · [engine-mutation-report](#workflow-companions-ci-yml-11-job-j14) · [ci-status](#workflow-companions-ci-yml-11-job-j15)
 
 <a name="workflow-companions-ci-yml-11-job-j0"></a>
 
@@ -589,7 +618,7 @@ Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.e
 
 <a name="workflow-companions-ci-yml-11-job-j2"></a>
 
-### build
+### build-windows
 
 Condition · <code>needs.plan.outputs.run&#95;shared&#95;build == 'true'</code>
 
@@ -597,13 +626,21 @@ Calls [./.github/workflows/shared-build.yml](#workflow-shared-build-yml-22).
 
 <a name="workflow-companions-ci-yml-11-job-j3"></a>
 
+### build-linux
+
+Condition · <code>needs.plan.outputs.run&#95;engine&#95;coverage == 'true'</code>
+
+Calls [./.github/workflows/shared-build.yml](#workflow-shared-build-yml-22).
+
+<a name="workflow-companions-ci-yml-11-job-j4"></a>
+
 ### images
 
 Condition · <code>needs.plan.outputs.run&#95;products == 'true' &#124;&#124; needs.plan.outputs.run&#95;readytorun == 'true' &#124;&#124; needs.plan.outputs.renew&#95;image&#95;caches == 'true'</code>
 
 Calls [./.github/workflows/linux-images.yml](#workflow-linux-images-yml-12).
 
-<a name="workflow-companions-ci-yml-11-job-j4"></a>
+<a name="workflow-companions-ci-yml-11-job-j5"></a>
 
 ### image-caches
 
@@ -615,59 +652,59 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 | 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
 | 3 | Delete the image caches that a newer one of the same target replaces | [scripts/Remove-PullRequestCaches.ps1](scripts/Remove-PullRequestCaches.md) |  |
 
-<a name="workflow-companions-ci-yml-11-job-j5"></a>
+<a name="workflow-companions-ci-yml-11-job-j6"></a>
 
 ### products
 
-Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;products == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code>
+Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;products == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code>
 
 Declared matrix · <code>&#36;{{ fromJson(needs.plan.outputs.matrix) }}</code>
 
 Calls [./.github/workflows/ci.yml](#workflow-ci-yml-10).
 
-<a name="workflow-companions-ci-yml-11-job-j6"></a>
+<a name="workflow-companions-ci-yml-11-job-j7"></a>
 
 ### smokes
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;smokes == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;smokes == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code>
 
 Declared matrix · <code>{"runner"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;}</code>
 
 Calls [./.github/workflows/workspace-component-ci.yml](#workflow-workspace-component-ci-yml-26).
 
-<a name="workflow-companions-ci-yml-11-job-j7"></a>
+<a name="workflow-companions-ci-yml-11-job-j8"></a>
 
 ### tooling-only
 
-Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;tooling == 'true' &#38;&#38; (needs.plan.outputs.tooling&#95;requires&#95;build == 'false' &#124;&#124; needs.build.outputs.artifact != '') }}</code>
+Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;tooling == 'true' &#38;&#38; (needs.plan.outputs.tooling&#95;requires&#95;build == 'false' &#124;&#124; needs.build-windows.outputs.artifact != '') }}</code>
 
 Calls [./.github/workflows/tooling-ci.yml](#workflow-tooling-ci-yml-25).
 
-<a name="workflow-companions-ci-yml-11-job-j8"></a>
+<a name="workflow-companions-ci-yml-11-job-j9"></a>
 
 ### companion-checks
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;companion&#95;checks == 'true' &#38;&#38; (needs.plan.outputs.run&#95;shared&#95;build == 'false' &#124;&#124; needs.build.outputs.artifact != '') }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;companion&#95;checks == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code>
 
 Declared matrix · <code>&#36;{{ fromJson(needs.plan.outputs.companion&#95;checks) }}</code>
 
 Calls [./.github/workflows/workspace-component-ci.yml](#workflow-workspace-component-ci-yml-26).
 
-<a name="workflow-companions-ci-yml-11-job-j9"></a>
+<a name="workflow-companions-ci-yml-11-job-j10"></a>
 
 ### readytorun
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;readytorun == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;readytorun == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code>
 
 Calls [./.github/workflows/quietly-readytorun.yml](#workflow-quietly-readytorun-yml-18).
 
-<a name="workflow-companions-ci-yml-11-job-j10"></a>
+<a name="workflow-companions-ci-yml-11-job-j11"></a>
 
 ### engine-coverage
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;coverage == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;coverage == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' &#38;&#38; needs.build-linux.outputs.artifact != '' }}</code>
 
-Declared matrix · <code>{"runner"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;}</code>
+Declared matrix · <code>{"include"&#58;&#91;{"runner"&#58;"windows-2025","build"&#58;"build-windows"},{"runner"&#58;"ubuntu-26.04","build"&#58;"build-linux"}&#93;}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -675,12 +712,11 @@ Declared matrix · <code>{"runner"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;}<
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 3 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 4 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>runner.os == 'Windows'</code> |
-| 6 | Compile Core on this host, whose sources the symbols must name | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>runner.os == 'Linux'</code> |
-| 7 | Measure the line and branch coverage of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
-| 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
+| 6 | Measure the line and branch coverage of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
+| 7 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-companions-ci-yml-11-job-j11"></a>
+<a name="workflow-companions-ci-yml-11-job-j12"></a>
 
 ### engine-coverage-report
 
@@ -694,11 +730,11 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 | 4 | Merge the coverage of both hosts into one report of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
 | 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-companions-ci-yml-11-job-j12"></a>
+<a name="workflow-companions-ci-yml-11-job-j13"></a>
 
 ### engine-mutation
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' &#38;&#38; (needs.plan.outputs.run&#95;engine&#95;coverage == 'false' &#124;&#124; needs.engine-coverage-report.result == 'success') }}</code>
 
 Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"&#93;}</code>
 
@@ -709,11 +745,11 @@ Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","
 | 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) |  |
 | 4 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 5 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Build the engine that the process cases start | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) |  |
+| 6 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
 | 7 | Mutate one batch of the engine sources | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
 | 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-companions-ci-yml-11-job-j13"></a>
+<a name="workflow-companions-ci-yml-11-job-j14"></a>
 
 ### engine-mutation-report
 
@@ -727,7 +763,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 | 4 | Merge the batch reports into one report of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
 | 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
-<a name="workflow-companions-ci-yml-11-job-j14"></a>
+<a name="workflow-companions-ci-yml-11-job-j15"></a>
 
 ### ci-status
 
@@ -1101,66 +1137,77 @@ Jobs · [qualification](#workflow-qualification-yml-17-job-j0)
 flowchart TD
     entry(["quietly-readytorun.yml"])
     click entry href "#workflow-quietly-readytorun-yml-18" "Open section" _self
-    j0["readytorun"]
+    j0["build"]
     click j0 href "#workflow-quietly-readytorun-yml-18-job-j0" "Open section" _self
     entry -->|declares| j0
-    j1["linux-matrix"]
+    j1["readytorun"]
     click j1 href "#workflow-quietly-readytorun-yml-18-job-j1" "Open section" _self
     entry -->|declares| j1
-    j2["linux-images"]
+    j2["linux-matrix"]
     click j2 href "#workflow-quietly-readytorun-yml-18-job-j2" "Open section" _self
     entry -->|declares| j2
-    j3["readytorun-linux"]
+    j3["linux-images"]
     click j3 href "#workflow-quietly-readytorun-yml-18-job-j3" "Open section" _self
     entry -->|declares| j3
+    j4["readytorun-linux"]
+    click j4 href "#workflow-quietly-readytorun-yml-18-job-j4" "Open section" _self
+    entry -->|declares| j4
+    j0 -. calls .-> cj0["./.github/workflows/shared-build.yml"]
+    click cj0 href "#workflow-shared-build-yml-22" "Open section" _self
+    j1 -. depends on .-> j0
     n0["bootstrap"]
     click n0 href "#action-bootstrap-0" "Open section" _self
-    j0 -. uses .-> n0
-    n2["cache-nuget"]
-    click n2 href "#action-cache-nuget-2" "Open section" _self
-    j0 -. uses .-> n2
+    j1 -. uses .-> n0
     n5["load-ci-build"]
     click n5 href "#action-load-ci-build-5" "Open section" _self
-    j0 -. uses .-> n5
+    j1 -. uses .-> n5
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
-    j1 -. uses .-> n9
-    j2 -. depends on .-> j1
-    j2 -. calls .-> cj2["./.github/workflows/linux-images.yml"]
-    click cj2 href "#workflow-linux-images-yml-12" "Open section" _self
-    j3 -. depends on .-> j1
+    j2 -. uses .-> n9
     j3 -. depends on .-> j2
-    j3 -. uses .-> n0
-    j3 -. uses .-> n2
-    j3 -. uses .-> n5
+    j3 -. calls .-> cj3["./.github/workflows/linux-images.yml"]
+    click cj3 href "#workflow-linux-images-yml-12" "Open section" _self
+    j4 -. depends on .-> j2
+    j4 -. depends on .-> j3
+    j4 -. depends on .-> j0
+    j4 -. uses .-> n0
+    j4 -. uses .-> n5
     n6["load-ci-image-bundle"]
     click n6 href "#action-load-ci-image-bundle-6" "Open section" _self
-    j3 -. uses .-> n6
+    j4 -. uses .-> n6
 ~~~
 
-Jobs · [readytorun](#workflow-quietly-readytorun-yml-18-job-j0) · [linux-matrix](#workflow-quietly-readytorun-yml-18-job-j1) · [linux-images](#workflow-quietly-readytorun-yml-18-job-j2) · [readytorun-linux](#workflow-quietly-readytorun-yml-18-job-j3)
+Jobs · [build](#workflow-quietly-readytorun-yml-18-job-j0) · [readytorun](#workflow-quietly-readytorun-yml-18-job-j1) · [linux-matrix](#workflow-quietly-readytorun-yml-18-job-j2) · [linux-images](#workflow-quietly-readytorun-yml-18-job-j3) · [readytorun-linux](#workflow-quietly-readytorun-yml-18-job-j4)
 
 <a name="workflow-quietly-readytorun-yml-18-job-j0"></a>
 
+### build
+
+Condition · <code>&#36;{{ inputs.build&#95;artifact == '' }}</code>
+
+Calls [./.github/workflows/shared-build.yml](#workflow-shared-build-yml-22).
+
+<a name="workflow-quietly-readytorun-yml-18-job-j1"></a>
+
 ### readytorun
+
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 4 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ inputs.build&#95;artifact == '' }}</code> |
-| 5 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Build the ReadyToRun baseline module | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == ''</code> |
-| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != ''</code> |
-| 8 | Build the IL candidate | [scripts/New-IlCandidate.ps1](scripts/New-IlCandidate.md) |  |
-| 9 | Run the paired cold-start comparison | [scripts/Invoke-ColdStartGate.ps1](scripts/Invoke-ColdStartGate.md) |  |
-| 10 | Render the latest report | [scripts/Show-ColdStartReport.ps1](scripts/Show-ColdStartReport.md) | <code>always()</code> |
-| 11 | Export redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
-| 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
-| 13 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>&#36;{{ !cancelled() &#38;&#38; (steps.comparison.outcome == 'success' &#124;&#124; steps.comparison.outcome == 'failure') }}</code> |
+| 4 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
+| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
+| 6 | Assemble the IL candidate from the shared build | [scripts/New-IlCandidate.ps1](scripts/New-IlCandidate.md) |  |
+| 7 | Run the paired cold-start comparison | [scripts/Invoke-ColdStartGate.ps1](scripts/Invoke-ColdStartGate.md) |  |
+| 8 | Render the latest report | [scripts/Show-ColdStartReport.ps1](scripts/Show-ColdStartReport.md) | <code>always()</code> |
+| 9 | Export redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
+| 10 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
+| 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>&#36;{{ !cancelled() &#38;&#38; (steps.comparison.outcome == 'success' &#124;&#124; steps.comparison.outcome == 'failure') }}</code> |
 
-<a name="workflow-quietly-readytorun-yml-18-job-j1"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j2"></a>
 
 ### linux-matrix
 
@@ -1171,7 +1218,7 @@ Jobs · [readytorun](#workflow-quietly-readytorun-yml-18-job-j0) · [linux-matri
 | 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 4 | Name the native Linux targets once for the image and report jobs | [scripts/Select-GitHubCiMatrix.ps1](scripts/Select-GitHubCiMatrix.md) |  |
 
-<a name="workflow-quietly-readytorun-yml-18-job-j2"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j3"></a>
 
 ### linux-images
 
@@ -1179,11 +1226,11 @@ Condition · <code>&#36;{{ !inputs.images&#95;prepared }}</code>
 
 Calls [./.github/workflows/linux-images.yml](#workflow-linux-images-yml-12).
 
-<a name="workflow-quietly-readytorun-yml-18-job-j3"></a>
+<a name="workflow-quietly-readytorun-yml-18-job-j4"></a>
 
 ### readytorun-linux
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.linux-images.result == 'success' &#124;&#124; (inputs.images&#95;prepared &#38;&#38; needs.linux-images.result == 'skipped')) }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; (needs.linux-images.result == 'success' &#124;&#124; (inputs.images&#95;prepared &#38;&#38; needs.linux-images.result == 'skipped')) }}</code>
 
 Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}</code>
 
@@ -1192,17 +1239,15 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 4 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ inputs.build&#95;artifact == '' }}</code> |
-| 5 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Build the ReadyToRun baseline module for every distribution | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>inputs.build&#95;artifact == ''</code> |
-| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != ''</code> |
-| 8 | Build the IL candidate for this platform's RID | [scripts/New-IlCandidate.ps1](scripts/New-IlCandidate.md) |  |
-| 9 | image | [./.github/actions/load-ci-image-bundle](#action-load-ci-image-bundle-6) |  |
-| 10 | Run the paired cold-start comparison inside the prepared platform image | [scripts/Invoke-ContainerColdStartWorker.ps1](scripts/Invoke-ContainerColdStartWorker.md) |  |
-| 11 | Render the latest report | [scripts/Show-ColdStartReport.ps1](scripts/Show-ColdStartReport.md) | <code>always()</code> |
-| 12 | Export redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
-| 13 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
-| 14 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>&#36;{{ !cancelled() &#38;&#38; (steps.comparison.outcome == 'success' &#124;&#124; steps.comparison.outcome == 'failure') }}</code> |
+| 4 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
+| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
+| 6 | Assemble the IL candidate for this platform's RID from the shared build | [scripts/New-IlCandidate.ps1](scripts/New-IlCandidate.md) |  |
+| 7 | image | [./.github/actions/load-ci-image-bundle](#action-load-ci-image-bundle-6) |  |
+| 8 | Run the paired cold-start comparison inside the prepared platform image | [scripts/Invoke-ContainerColdStartWorker.ps1](scripts/Invoke-ContainerColdStartWorker.md) |  |
+| 9 | Render the latest report | [scripts/Show-ColdStartReport.ps1](scripts/Show-ColdStartReport.md) | <code>always()</code> |
+| 10 | Export redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
+| 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
+| 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>&#36;{{ !cancelled() &#38;&#38; (steps.comparison.outcome == 'success' &#124;&#124; steps.comparison.outcome == 'failure') }}</code> |
 
 <a name="workflow-release-tags-yml-19"></a>
 
@@ -1419,7 +1464,7 @@ Jobs · [build](#workflow-shared-build-yml-22-job-j0)
 | 4 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 | <code>steps.build&#95;cache.outputs.cache-hit != 'true'</code> |
 | 5 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.build&#95;cache.outputs.cache-hit != 'true'</code> |
 | 6 |  | [./.github/actions/cache-resources](#action-cache-resources-3) | <code>steps.build&#95;cache.outputs.cache-hit != 'true'</code> |
-| 7 | Compile the solution and prepare the selected engine variants | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md), [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md), [scripts/lib/RuntimeTargets.psm1](scripts/lib/RuntimeTargets.md), [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md), [scripts/Sync-CiBuildArtifact.ps1](scripts/Sync-CiBuildArtifact.md) | <code>steps.build&#95;cache.outputs.cache-hit != 'true'</code> |
+| 7 | Compile the solution and prepare every engine variant of this host | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md), [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md), [scripts/lib/RuntimeTargets.psm1](scripts/lib/RuntimeTargets.md), [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md), [scripts/Sync-CiBuildArtifact.ps1](scripts/Sync-CiBuildArtifact.md) | <code>steps.build&#95;cache.outputs.cache-hit != 'true'</code> |
 | 8 | Rebind verified cache to this commit | [scripts/Sync-CiBuildArtifact.ps1](scripts/Sync-CiBuildArtifact.md) | <code>steps.build&#95;cache.outputs.cache-hit == 'true'</code> |
 | 9 | Verify the revision and archive checksum | [scripts/Sync-CiBuildArtifact.ps1](scripts/Sync-CiBuildArtifact.md) |  |
 | 10 | upload | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
@@ -1547,9 +1592,6 @@ flowchart TD
     n8["result-cache-use"]
     click n8 href "#action-result-cache-use-8" "Open section" _self
     j2 -. uses .-> n8
-    n2["cache-nuget"]
-    click n2 href "#action-cache-nuget-2" "Open section" _self
-    j2 -. uses .-> n2
     n4["cache-test-tools"]
     click n4 href "#action-cache-test-tools-4" "Open section" _self
     j2 -. uses .-> n4
@@ -1613,15 +1655,13 @@ Declared matrix · <code>{"os"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;,"work
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 3 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results</code> |
-| 5 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true' }}</code> |
-| 6 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 7 | Initialize the checkout and the pinned test tools | [scripts/Initialize-TestTools.ps1](scripts/Initialize-TestTools.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 8 | Restore the workspace for the entry points that run quiet git | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 9 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 10 | Build Core and the Git module for standalone script tests | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; inputs.build&#95;artifact == '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 11 | Run the selected script tests | [scripts/Invoke-ScriptsTests.ps1](scripts/Invoke-ScriptsTests.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
-| 13 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>always() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
+| 5 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 6 | Initialize the checkout and the pinned test tools | [scripts/Initialize-TestTools.ps1](scripts/Initialize-TestTools.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 7 | Restore the workspace for the entry points that run quiet git | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 8 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 9 | Run the selected script tests | [scripts/Invoke-ScriptsTests.ps1](scripts/Invoke-ScriptsTests.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 10 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
+| 11 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>always() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
 
 <a name="workflow-tooling-ci-yml-25-job-j3"></a>
 
@@ -1641,7 +1681,7 @@ Declared matrix · <code>{"workers"&#58;"&#36;{{ fromJson(needs.script-selection
 | 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results</code> |
 | 7 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 8 | Initialize the checkout and the pinned test tools | [scripts/Initialize-TestTools.ps1](scripts/Initialize-TestTools.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 9 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; inputs.build&#95;artifact != '' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 9 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>needs.script-selection.outputs.requires&#95;build == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 10 | Run the selected script tests in the Alpine container | [scripts/Invoke-ContainerScriptsTests.ps1](scripts/Invoke-ContainerScriptsTests.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
 | 12 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>always() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
@@ -1740,15 +1780,13 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; (needs.validate.result == 'su
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ inputs.build&#95;artifact == '' &#124;&#124; inputs.campaign == 'mutation' &#124;&#124; inputs.campaign == 'profiled-mutation' }}</code> |
+| 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ inputs.campaign == 'mutation' &#124;&#124; inputs.campaign == 'profiled-mutation' }}</code> |
 | 4 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 5 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 | Compute selected build cache key | [scripts/Get-CompanionBuildKey.ps1](scripts/Get-CompanionBuildKey.md) | <code>inputs.build&#95;artifact == ''</code> |
-| 7 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>inputs.build&#95;artifact == ''</code> |
-| 8 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>inputs.build&#95;artifact != ''</code> |
-| 9 | Run the selected component check | [scripts/Invoke-ComponentCheck.ps1](scripts/Invoke-ComponentCheck.md) |  |
-| 10 | Render companion campaign results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; inputs.campaign != 'qualification' &#38;&#38; steps.campaign.outcome != '' &#38;&#38; steps.campaign.outcome != 'skipped'</code> |
-| 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 6 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
+| 7 | Run the selected component check | [scripts/Invoke-ComponentCheck.ps1](scripts/Invoke-ComponentCheck.md) |  |
+| 8 | Render companion campaign results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; inputs.campaign != 'qualification' &#38;&#38; steps.campaign.outcome != '' &#38;&#38; steps.campaign.outcome != 'skipped'</code> |
+| 9 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="action-bootstrap-0"></a>
 
@@ -1851,14 +1889,16 @@ sequenceDiagram
 ~~~mermaid
 sequenceDiagram
     participant A as load-ci-build
+    A->>A: runs · Require the ID of a shared build
     A->>A: uses · actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
     A->>A: runs · Verify and install compiled distributions
 ~~~
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
-| 1 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
-| 2 | Verify and install compiled distributions | [scripts/Sync-CiBuildArtifact.ps1](scripts/Sync-CiBuildArtifact.md) |  |
+| 1 | Require the ID of a shared build | `run` | <code>inputs.artifact == ''</code> |
+| 2 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
+| 3 | Verify and install compiled distributions | [scripts/Sync-CiBuildArtifact.ps1](scripts/Sync-CiBuildArtifact.md) |  |
 
 <a name="action-load-ci-image-bundle-6"></a>
 

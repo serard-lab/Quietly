@@ -335,6 +335,8 @@ Describe 'Undo' {
         $state.Result | Should -BeNullOrEmpty
         $text | Should -MatchExactly 'Restore .*\.20260101T000000000Z\.bak'
         ($text -cmatch 'Z\.bak after a copy to .*Z\.undone') | Should -Be $Exists
+        # Without a file to replace, the prompt mentions no copy at all.
+        ($text -cmatch 'after a copy to') | Should -Be $Exists
         Get-FileNames $path | Should -BeExactly $names
     }
 }

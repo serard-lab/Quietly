@@ -1,6 +1,6 @@
 # companions-ci.yml
 
-<!-- workflow-source-sha256: 4EEEACFFBDA91F9555DFD619B3EA1EABCB4B6DA20F4A6BB8F8D5DCB284BEEBEB -->
+<!-- workflow-source-sha256: 0CBCD1B1F93BE4F2E1ADA6840D849518E464CF6AB8AFEEE7A0AA6A521BCE2790 -->
 
 ## Purpose
 
@@ -50,11 +50,16 @@ On a pull request from this repository, the `image-caches` job runs after `image
 
 The `products` job grants `actions: read` to [ci.yml](script-ci.md), whose tooling call lists the script mutation seed artifacts, besides `contents: read` and `packages: write`.
 
-When the plan selects a compiled consumer (`run_shared_build`), on a pull request, a push to develop or a manual run alike, the `build` job calls [shared-build.yml](script-shared-build.md) once. It compiles the Release solution on Windows x64, or restores it from the content-addressed cache, and uploads one verified archive for the run. Product and benchmark plans request the six ReadyToRun RIDs (`products`); benchmarks also request the six IL apphost publications (`baseline`). A pull request reads the caches of its own scope and of develop, so the first run of a pull request whose compile inputs match develop compiles nothing. The job passes the immutable artifact ID to product, smoke, tooling and companion campaign consumers, mutation included; a consumer selected for compiled outputs runs only when the artifact exists. Plans containing only source checks skip the build job.
+Product code compiles in two jobs only, once each per run, on a pull request, a push to develop or a manual run alike. Both call [shared-build.yml](script-shared-build.md), which compiles the Release solution or restores it from its content-addressed cache, and uploads one verified archive:
 
-The PR planner publishes plan.json and impact.md with the affected project paths and test scopes. Test runners still qualify the planned suites, host modes and native RIDs. Standalone calls of the reusable workflows retain their own build/cache path. With the shared build, the Git-absent Core copy and the Alpine script tests install and verify it instead of compiling; a mutation campaign compiles only its mutants, in their isolated source copies.
+- `build-windows` runs when the plan selects a compiled consumer (`run_shared_build`). Its archive holds every published variant: the six ReadyToRun RIDs, and the six IL engine publications of the benchmark.
+- `build-linux` runs when the plan measures the engine coverage (`run_engine_coverage`), for the Linux row of that job.
 
-When the plan qualifies Core in full (`run_engine_coverage`), the `engine-coverage` job measures the line and branch coverage of the C# engine on `windows-2025` and `ubuntu-26.04` with [Measure-EngineQualification.ps1](../../scripts/Measure-EngineQualification.md). On Windows it installs the shared build and compiles nothing; on Linux it compiles Core itself with `Build-Workspace.ps1 -Configuration Release -Suite Core`, because coverlet instruments only a module whose symbols name sources present on its host and the shared build is compiled on Windows. It downloads the pinned coverlet.console by SHA-256, appends its report to the job summary and uploads it as `serard-lab-quietly-engine-coverage-host-<os>`, replaced by a rerun. Each host covers only its own platform branches, so `engine-coverage-report` joins the two reports with `-Merge`: a line or a branch arm counts as covered when one host covered it. It refuses a report of another revision, a host measured twice and a single host, and uploads `serard-lab-quietly-engine-coverage-report-attempt<n>`. On every run that qualifies Core, and on a pull request that checks **Engine mutation testing** without qualifying it (`run_engine_mutation`), `engine-mutation` runs the Stryker.NET campaign of the engine in sixteen `windows-2025` batches of similar size (`-Batch <n> -BatchCount 16 -Concurrency 4`), so that each fits its deadline on a four-core runner. Each batch first builds the Core module for its host with `Build-Workspace.ps1 -Configuration Release -Suite Core -RuntimeIdentifier win-x64`, because the cases that start the engine as a process start that build and leave its mutants alive without it. It then compiles its mutants from the sources, needs no shared build, and uploads `serard-lab-quietly-engine-mutation-<os>-batch<n>`, replaced by a rerun. `engine-mutation-report` then merges the sixteen reports with `-Merge`, refuses a batch of another revision, a missing or repeated batch and a file counted twice, and uploads `serard-lab-quietly-engine-mutation-report-attempt<n>`. `engine-coverage-report`, each batch and `engine-mutation-report` pass `-Target 100`: the coverage report fails when the lines or branches of both hosts joined are under 100 %, a batch and the mutation report when killed mutants are, each after uploading its report. `engine-coverage` reports its host without a target. `ci-status` needs `engine-mutation` and `engine-mutation-report`: `Quietly required CI` passes only when every selected batch and the merged report succeed. The coverage jobs are not a need of `ci-status`, so a red one blocks no merge until its gaps are closed.
+A pull request reads the caches of its own scope and of develop, so the first run of a pull request whose compile inputs match develop compiles nothing. Product, smoke, tooling, companion campaign, ReadyToRun, engine coverage and engine mutation jobs name the build they install in their `needs`, receive its immutable artifact ID and run only when that artifact exists. Plans containing only source checks skip both builds.
+
+The PR planner publishes plan.json and impact.md with the affected project paths and test scopes. Test runners still qualify the planned suites, host modes and native RIDs. The Git-absent Core copy and the Alpine script tests install and verify the Windows build too; a mutation campaign compiles only its mutants, in their isolated source copies.
+
+When the plan qualifies Core in full (`run_engine_coverage`), the `engine-coverage` job measures the line and branch coverage of the C# engine on `windows-2025` and `ubuntu-26.04` with [Measure-EngineQualification.ps1](../../scripts/Measure-EngineQualification.md). It compiles nothing: each host installs the build of its own system, `build-windows` or `build-linux`, because coverlet instruments only a module whose symbols name sources present on its host. It downloads the pinned coverlet.console by SHA-256, appends its report to the job summary and uploads it as `serard-lab-quietly-engine-coverage-host-<os>`, replaced by a rerun. Each host covers only its own platform branches, so `engine-coverage-report` joins the two reports with `-Merge`: a line or a branch arm counts as covered when one host covered it. It refuses a report of another revision, a host measured twice and a single host, and uploads `serard-lab-quietly-engine-coverage-report-attempt<n>`. On every run that qualifies Core, and on a pull request that checks **Engine mutation testing** without qualifying it (`run_engine_mutation`), `engine-mutation` runs the Stryker.NET campaign of the engine in sixteen `windows-2025` batches of similar size (`-Batch <n> -BatchCount 16 -Concurrency 4`), so that each fits its deadline on a four-core runner. When the run measures the coverage, the batches start only once `engine-coverage-report` succeeded; a pull request that asks for the campaign alone has no coverage to wait for. The cases that start the engine as a process start the built Core module and leave its mutants alive without it, so each batch installs the Windows build. A failed or cancelled build starts no batch. The batch then compiles its mutants from the sources and uploads `serard-lab-quietly-engine-mutation-<os>-batch<n>`, replaced by a rerun. `engine-mutation-report` then merges the sixteen reports with `-Merge`, refuses a batch of another revision, a missing or repeated batch and a file counted twice, and uploads `serard-lab-quietly-engine-mutation-report-attempt<n>`. `engine-coverage-report`, each batch and `engine-mutation-report` pass `-Target 100`: the coverage report fails when the lines or branches of both hosts joined are under 100 %, a batch and the mutation report when killed mutants are, each after uploading its report. `engine-coverage` reports its host without a target. `ci-status` needs the four jobs: `Quietly required CI` passes only when both coverage hosts, every selected batch and the two merged reports succeed. A coverage under its target therefore skips the batches and fails the required check.
 
 The `ci-status` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
@@ -62,7 +67,7 @@ The `ci-status` job prepares the pinned PowerShell host with `./.github/actions/
 
 The stable automatic gate requires planning, source checks and every selected job. Skipped scopes are untested, not passed. A smoke/build result is not full product or publication qualification. Full native product runs retain their declared host/RID matrix, profiling policy and explicit TTY/Preview exclusions. Cache hits require source/payload/target verification; partial restores rebuild stale distributions.
 
-Only a hosted run proves that the engine coverage runs on the Linux runner, which no local run has measured, and that the branch arm keys of the two hosts match in the merged coverage report, and how long a mutation batch takes. Only a hosted run proves that the campaigns start with their `validate` job skipped. Only a hosted run proves the path of a title-only edit: the `skipped` conclusion of its run, the name of its skipped final job and the untouched run in progress. Local CompanionSmoke reports and the `test/scripts` Pester tests exercise the integration and selection paths. Hosted matrix results must be inspected for the delivered revision. Authored workflow-source-sha256 receipts are reviewed separately from generated YAML and job graphs.
+Only a hosted run proves that coverlet instruments the build that the Linux runner restored from the cache, and that the branch arm keys of the two hosts match in the merged coverage report, and how long a mutation batch takes. Only a hosted run proves that the campaigns start with their `validate` job skipped. Only a hosted run proves the path of a title-only edit: the `skipped` conclusion of its run, the name of its skipped final job and the untouched run in progress. Local CompanionSmoke reports and the `test/scripts` Pester tests exercise the integration and selection paths. Hosted matrix results must be inspected for the delivered revision. Authored workflow-source-sha256 receipts are reviewed separately from generated YAML and job graphs.
 
 <!-- workflow-generated:begin -->
 
@@ -75,7 +80,8 @@ Generated from the workflow by Sync-GitHubWorkflowsReadme.ps1. Conditions can sk
 ~~~mermaid
 flowchart TD
     event["Triggers: pull_request, push, workflow_dispatch"]
-    job_build["build"]
+    job_build_linux["build-linux"]
+    job_build_windows["build-windows"]
     job_ci_status["ci-status"]
     job_companion_checks["companion-checks"]
     job_engine_coverage["engine-coverage"]
@@ -90,29 +96,37 @@ flowchart TD
     job_smokes["smokes"]
     job_source_checks["source-checks"]
     job_tooling_only["tooling-only"]
-    job_plan --> job_build
-    job_source_checks --> job_build
+    job_plan --> job_build_linux
+    job_source_checks --> job_build_linux
+    job_plan --> job_build_windows
+    job_source_checks --> job_build_windows
     job_plan --> job_ci_status
     job_source_checks --> job_ci_status
-    job_build --> job_ci_status
+    job_build_windows --> job_ci_status
+    job_build_linux --> job_ci_status
     job_images --> job_ci_status
     job_products --> job_ci_status
     job_smokes --> job_ci_status
     job_tooling_only --> job_ci_status
     job_companion_checks --> job_ci_status
     job_readytorun --> job_ci_status
+    job_engine_coverage --> job_ci_status
+    job_engine_coverage_report --> job_ci_status
     job_engine_mutation --> job_ci_status
     job_engine_mutation_report --> job_ci_status
     job_plan --> job_companion_checks
     job_source_checks --> job_companion_checks
-    job_build --> job_companion_checks
+    job_build_windows --> job_companion_checks
     job_plan --> job_engine_coverage
     job_source_checks --> job_engine_coverage
-    job_build --> job_engine_coverage
+    job_build_windows --> job_engine_coverage
+    job_build_linux --> job_engine_coverage
     job_plan --> job_engine_coverage_report
     job_engine_coverage --> job_engine_coverage_report
     job_plan --> job_engine_mutation
     job_source_checks --> job_engine_mutation
+    job_build_windows --> job_engine_mutation
+    job_engine_coverage_report --> job_engine_mutation
     job_plan --> job_engine_mutation_report
     job_engine_mutation --> job_engine_mutation_report
     job_plan --> job_image_caches
@@ -123,37 +137,38 @@ flowchart TD
     job_plan --> job_products
     job_source_checks --> job_products
     job_images --> job_products
-    job_build --> job_products
+    job_build_windows --> job_products
     job_plan --> job_readytorun
     job_source_checks --> job_readytorun
     job_images --> job_readytorun
-    job_build --> job_readytorun
+    job_build_windows --> job_readytorun
     job_plan --> job_smokes
     job_source_checks --> job_smokes
-    job_build --> job_smokes
+    job_build_windows --> job_smokes
     event --> job_source_checks
     job_plan --> job_tooling_only
     job_source_checks --> job_tooling_only
-    job_build --> job_tooling_only
+    job_build_windows --> job_tooling_only
 ~~~
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| build | reuses ./.github/workflows/shared-build.yml | plan, source-checks | <code>needs.plan.outputs.run&#95;shared&#95;build == 'true'</code> |  |
-| ci-status | runner ubuntu-26.04 | plan, source-checks, build, images, products, smokes, tooling-only, companion-checks, readytorun, engine-mutation, engine-mutation-report | <code>&#36;{{ always() &#38;&#38; !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code> | [`./scripts/Assert-CiPlanResults.ps1`](../../scripts/Assert-CiPlanResults.md) |
-| companion-checks | reuses ./.github/workflows/workspace-component-ci.yml | plan, source-checks, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;companion&#95;checks == 'true' &#38;&#38; (needs.plan.outputs.run&#95;shared&#95;build == 'false' &#124;&#124; needs.build.outputs.artifact != '') }}</code> |  |
-| engine-coverage | <code>runner &#36;{{ matrix.runner }}</code> | plan, source-checks, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;coverage == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.md) |
+| build-linux | reuses ./.github/workflows/shared-build.yml | plan, source-checks | <code>needs.plan.outputs.run&#95;engine&#95;coverage == 'true'</code> |  |
+| build-windows | reuses ./.github/workflows/shared-build.yml | plan, source-checks | <code>needs.plan.outputs.run&#95;shared&#95;build == 'true'</code> |  |
+| ci-status | runner ubuntu-26.04 | plan, source-checks, build-windows, build-linux, images, products, smokes, tooling-only, companion-checks, readytorun, engine-coverage, engine-coverage-report, engine-mutation, engine-mutation-report | <code>&#36;{{ always() &#38;&#38; !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code> | [`./scripts/Assert-CiPlanResults.ps1`](../../scripts/Assert-CiPlanResults.md) |
+| companion-checks | reuses ./.github/workflows/workspace-component-ci.yml | plan, source-checks, build-windows | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;companion&#95;checks == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code> |  |
+| engine-coverage | <code>runner &#36;{{ matrix.runner }}</code> | plan, source-checks, build-windows, build-linux | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;coverage == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' &#38;&#38; needs.build-linux.outputs.artifact != '' }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.md) |
 | engine-coverage-report | runner ubuntu-26.04 | plan, engine-coverage | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.engine-coverage.result != 'skipped' }}</code> | [`./scripts/Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.md) |
-| engine-mutation | runner windows-2025 | plan, source-checks | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.md) |
+| engine-mutation | runner windows-2025 | plan, source-checks, build-windows, engine-coverage-report | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' &#38;&#38; (needs.plan.outputs.run&#95;engine&#95;coverage == 'false' &#124;&#124; needs.engine-coverage-report.result == 'success') }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.md) |
 | engine-mutation-report | runner ubuntu-26.04 | plan, engine-mutation | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.engine-mutation.result != 'skipped' }}</code> | [`./scripts/Measure-EngineQualification.ps1`](../../scripts/Measure-EngineQualification.md) |
 | image-caches | runner ubuntu-26.04 | plan, images | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.images.result != 'skipped' &#38;&#38; github.event&#95;name == 'pull&#95;request' &#38;&#38; github.event.pull&#95;request.head.repo.full&#95;name == github.repository }}</code> | [`./scripts/Remove-PullRequestCaches.ps1`](../../scripts/Remove-PullRequestCaches.md) |
 | images | reuses ./.github/workflows/linux-images.yml | plan, source-checks | <code>needs.plan.outputs.run&#95;products == 'true' &#124;&#124; needs.plan.outputs.run&#95;readytorun == 'true' &#124;&#124; needs.plan.outputs.renew&#95;image&#95;caches == 'true'</code> |  |
 | plan | runner ubuntu-26.04 |  | <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code> | [`./scripts/Invoke-GitHubCiPlan.ps1`](../../scripts/Invoke-GitHubCiPlan.md), [`./scripts/Select-GitHubCiMatrix.ps1`](../../scripts/Select-GitHubCiMatrix.md) |
-| products | reuses ./.github/workflows/ci.yml | plan, source-checks, images, build | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;products == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code> |  |
-| readytorun | reuses ./.github/workflows/quietly-readytorun.yml | plan, source-checks, images, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;readytorun == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code> |  |
-| smokes | reuses ./.github/workflows/workspace-component-ci.yml | plan, source-checks, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;smokes == 'true' &#38;&#38; needs.build.outputs.artifact != '' }}</code> |  |
+| products | reuses ./.github/workflows/ci.yml | plan, source-checks, images, build-windows | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;products == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code> |  |
+| readytorun | reuses ./.github/workflows/quietly-readytorun.yml | plan, source-checks, images, build-windows | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.images.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;readytorun == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code> |  |
+| smokes | reuses ./.github/workflows/workspace-component-ci.yml | plan, source-checks, build-windows | <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;smokes == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' }}</code> |  |
 | source-checks | runner ubuntu-26.04 |  | <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.event.changes.body == null &#38;&#38; github.event.changes.base == null) &#38;&#38; !github.event.pull&#95;request.draft }}</code> | [`./scripts/Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks.md) |
-| tooling-only | reuses ./.github/workflows/tooling-ci.yml | plan, source-checks, build | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;tooling == 'true' &#38;&#38; (needs.plan.outputs.tooling&#95;requires&#95;build == 'false' &#124;&#124; needs.build.outputs.artifact != '') }}</code> |  |
+| tooling-only | reuses ./.github/workflows/tooling-ci.yml | plan, source-checks, build-windows | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;tooling == 'true' &#38;&#38; (needs.plan.outputs.tooling&#95;requires&#95;build == 'false' &#124;&#124; needs.build-windows.outputs.artifact != '') }}</code> |  |
 
 <!-- workflow-generated:end -->
 

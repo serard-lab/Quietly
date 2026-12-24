@@ -477,7 +477,7 @@ Describe 'Profile validation of the reusable engines' {
     }
 
     It 'validates <Name> unless its caller says the plan already did' -ForEach @(
-        @{Name='ci.yml';Needing='component-check,linux-matrix';After='component-check,core-independence,linux-images,linux-matrix,linux-result,performance-results,qualification-gate,windows'}
+        @{Name='ci.yml';Needing='build,component-check,linux-matrix';After='build,component-check,core-independence,linux-images,linux-matrix,linux-result,performance-results,qualification-gate,tooling,windows'}
         @{Name='workspace-component-ci.yml';Needing='component';After='component'}
     ) {
         $workflow=& $document $Name

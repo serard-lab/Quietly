@@ -487,8 +487,8 @@ Describe 'Get-QuietWorkspaceIdentity of a checkout' {
         $root = & $script:newRepository
         $null = New-QuietTestFile ([IO.Path]::Combine($root,'transport-origin.json')) '{"Source":"fixture"}'
         $identity = & $script:identityOf $root @{}
-        $identity.Repository.Revision | Should -Match '\A[0-9a-f]{40}\z'
-        $identity.Repository.Tree | Should -Match '\A[0-9a-f]{40}\z'
+        $identity.Repository.Revision | Should -Match '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z'
+        $identity.Repository.Tree | Should -Match '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z'
         $identity.Repository.Dirty | Should -BeTrue -Because 'the transport origin is not committed'
         @($identity.Repository.Files.Path) | Should -Contain 'README.md'
         $identity.TransportOrigin.Source | Should -BeExactly 'fixture'

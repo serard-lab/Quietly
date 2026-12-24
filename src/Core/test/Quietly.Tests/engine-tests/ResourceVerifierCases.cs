@@ -76,6 +76,24 @@ internal static class ResourceVerifierCases
                 await ResourceVerifier.VerifyAsync(first, Managed);
                 ResourceVerifier.Reset();
             });
+
+            await run("a new module session verifies its resources again", async () =>
+            {
+                ResourceVerifier.Reset();
+                string savedRoot = QuietSession.Root, savedName = QuietSession.ModuleName;
+                DateTime time = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+                string root = Root(work, "session", new() { [Managed] = "aaaa" }, [(Managed, Digest("aaaa"))], time);
+                try
+                {
+                    await ResourceVerifier.VerifyAsync(root, Managed);
+                    // Same length and write time: the memo of the session still trusts the changed file.
+                    Write(root, Managed, "dddd", time);
+                    await ResourceVerifier.VerifyAsync(root, Managed);
+                    QuietSession.Initialize(root);
+                    await Fails("DependencyIntegrityFailed: " + Managed, () => ResourceVerifier.VerifyAsync(root, Managed));
+                }
+                finally { QuietSession.Initialize(savedRoot, savedName); }
+            });
         }
         finally
         {

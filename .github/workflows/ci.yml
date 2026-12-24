@@ -7,7 +7,7 @@ on:
         value: ${{ jobs.qualification-gate.outputs.qualified_sha }}
     inputs:
       build_artifact:
-        description: ID of the shared build artifact produced by the caller (shared-build.yml)
+        description: ID of the shared build artifact produced by the caller; without one, the run calls shared-build.yml itself
         type: string
         default: ''
       build_projects_json:
@@ -71,10 +71,6 @@ on:
         type: boolean
         required: false
         default: false
-      build_projects_json:
-        type: string
-        required: false
-        default: '[]'
       qualification_mode:
         type: string
         required: false
@@ -114,7 +110,6 @@ on:
 permissions:
   contents: read
 env:
-  QUIETLY_BUILD_PROJECTS: ${{ inputs.build_projects_json || '[]' }}
   QUIETLY_SUITE: ${{ inputs.suite || 'All' }}
 jobs:
   validate:
@@ -138,9 +133,15 @@ jobs:
           SOURCE: ${{ inputs.source_path }}
           TEST: ${{ inputs.test_path }}
         run: ./scripts/Invoke-ComponentCheck.ps1 -Suite $env:SUITE -QualificationMode $env:MODE -SolutionPath $env:SOLUTION -SourcePath $env:SOURCE -TestPath $env:TEST -ValidateOnly
-  component-check:
+  build:
+    # A run that no caller gave a build, such as a manual one, compiles once here; every job below needs this one.
+    name: Build on Windows
     needs: validate
-    if: ${{ !cancelled() && (needs.validate.result == 'success' || (inputs.prevalidated && needs.validate.result == 'skipped')) && (inputs.qualification_mode == 'smoke' || inputs.qualification_mode == 'build') }}
+    if: ${{ !cancelled() && (needs.validate.result == 'success' || (inputs.prevalidated && needs.validate.result == 'skipped')) && inputs.build_artifact == '' && !inputs.images_only }}
+    uses: ./.github/workflows/shared-build.yml
+  component-check:
+    needs: [validate, build]
+    if: ${{ !cancelled() && (needs.validate.result == 'success' || (inputs.prevalidated && needs.validate.result == 'skipped')) && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && (inputs.qualification_mode == 'smoke' || inputs.qualification_mode == 'build') }}
     uses: ./.github/workflows/workspace-component-ci.yml
     with:
       prevalidated: ${{ inputs.prevalidated == true }}
@@ -149,7 +150,7 @@ jobs:
       solution_path: ${{ inputs.solution_path }}
       source_path: ${{ inputs.source_path }}
       test_path: ${{ inputs.test_path }}
-      build_artifact: ${{ inputs.build_artifact }}
+      build_artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
   qualification-gate:
     name: Quietly qualification gate
     needs: [linux-matrix, windows, linux-result, performance-results, core-independence, tooling]
@@ -198,20 +199,21 @@ jobs:
           name: ${{ (inputs.suite == '' || inputs.suite == 'All') && 'serard-lab-quietly-qualification-gate' || format('serard-lab-quietly-qualification-gate-{0}', inputs.suite) }}
           path: artifacts/qualification-gate
   tooling:
-    if: inputs.run_tooling && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full')
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && inputs.run_tooling && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}
     # The script mutation batches read the seed artifact of an earlier run.
     permissions: {contents: read, actions: read}
     uses: ./.github/workflows/tooling-ci.yml
     with:
-      build_artifact: ${{ inputs.build_artifact }}
+      build_artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
   core-independence:
-    # Core must build and pass its whole suite without the Git companion: the copy holds no Git product source. With
-    # the shared build of the caller, the copy installs Core's distributions and verifies them against its Git-free
-    # sources instead of compiling them again. It belongs to the qualification of every suite that declares Core
+    # Core must build and pass its whole suite without the Git companion: the copy holds no Git product source. It
+    # installs Core's distributions from the shared build and verifies them against its Git-free sources instead of
+    # compiling them again. It belongs to the qualification of every suite that declares Core
     # evidence, like performance-results.
     name: Core builds and qualifies without the Git companion
-    needs: linux-matrix
-    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && needs.linux-matrix.outputs.has_core == 'true' && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}
+    needs: [linux-matrix, build]
+    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && needs.linux-matrix.outputs.has_core == 'true' && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}
     runs-on: windows-2025
     timeout-minutes: 25
     env:
@@ -243,18 +245,13 @@ jobs:
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
       - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true'
         with:
-          artifact: ${{ inputs.build_artifact }}
-      - name: Build only Core, or install its shared build, and run its entire suite
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
+      - name: Install the shared build of Core in its Git-free copy and run its entire suite
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
-        env:
-          BUILD_ARTIFACT: ${{ inputs.build_artifact }}
-        run: |
-          $options=@{}
-          if($env:BUILD_ARTIFACT){$options.BuildArtifactDirectory='./artifacts/ci-build'}
-          ./scripts/Test-CoreIndependence.ps1 @options
+        run: ./scripts/Test-CoreIndependence.ps1 -BuildArtifactDirectory ./artifacts/ci-build
       - uses: ./.github/actions/result-cache-save
         if: success() && inputs.reuse_results && steps.reuse.outputs.reused != 'true'
         with:
@@ -277,8 +274,8 @@ jobs:
           retention-days: 14
   windows:
     name: Windows (${{ matrix.rid }}, ${{ matrix.channel }}, ${{ matrix.mode }})
-    needs: linux-matrix
-    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}
+    needs: [linux-matrix, build]
+    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') }}
     env:
       QUIETLY_SUITE_HAS_CORE: ${{ needs.linux-matrix.outputs.has_core }}
       # Read by the build steps instead of an expression pasted into their script text.
@@ -334,29 +331,12 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Fingerprint the selected build closure
-        if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        id: build_key
-        shell: pwsh
-        env:
-          EXPECTED_RID: ${{ matrix.rid }}
-        run: ./scripts/Get-CompanionBuildKey.ps1 -Suite $env:QUIETLY_SUITE -RuntimeIdentifier $env:EXPECTED_RID -ReadyToRun -OutputPath $env:GITHUB_OUTPUT
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        with:
-          path: src/**/lib/
-          key: ${{ steps.build_key.outputs.cache_key }}
-          restore-keys: ${{ steps.build_key.outputs.cache_prefix }}
-      - name: Build all required distributions in Release
-        if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Project @(ConvertFrom-Json $env:QUIETLY_BUILD_PROJECTS) -ReuseVerifiedBuild -Suite $env:QUIETLY_SUITE -Configuration Release -ReadyToRun -RuntimeIdentifier $env:MATRIX_RID -ReadyToRunRuntimeIdentifier $env:MATRIX_RID
       - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true'
         with:
-          artifact: ${{ inputs.build_artifact }}
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
       - name: Require the shared RID build and restore the selected package graph
-        if: inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Build-Workspace.ps1 -RequireVerifiedBuild -Suite $env:QUIETLY_SUITE -ReadyToRun -RuntimeIdentifier $env:MATRIX_RID -ReadyToRunRuntimeIdentifier $env:MATRIX_RID
       - name: Resolve declared companion qualification controls
@@ -493,8 +473,8 @@ jobs:
       images_only: ${{ inputs.images_only == true }}
   linux-result:
     name: Linux test driver (${{ matrix.rid }})
-    needs: [linux-matrix, linux-images]
-    if: ${{ !cancelled() && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') && needs.linux-matrix.result == 'success' && (needs.linux-images.result == 'success' || (inputs.images_prepared && needs.linux-images.result == 'skipped')) }}
+    needs: [linux-matrix, linux-images, build]
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') && needs.linux-matrix.result == 'success' && (needs.linux-images.result == 'success' || (inputs.images_prepared && needs.linux-images.result == 'skipped')) }}
     env:
       QUIETLY_SUITE_HAS_CORE: ${{ needs.linux-matrix.outputs.has_core }}
       # Read by the build steps instead of an expression pasted into their script text.
@@ -539,29 +519,12 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Fingerprint the selected build closure
-        if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        id: build_key
-        shell: pwsh
-        env:
-          EXPECTED_RID: ${{ matrix.rid }}
-        run: ./scripts/Get-CompanionBuildKey.ps1 -Suite $env:QUIETLY_SUITE -RuntimeIdentifier $env:EXPECTED_RID -ReadyToRun -OutputPath $env:GITHUB_OUTPUT
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        with:
-          path: src/**/lib/
-          key: ${{ steps.build_key.outputs.cache_key }}
-          restore-keys: ${{ steps.build_key.outputs.cache_prefix }}
-      - name: Build engines for the six distributions
-        if: inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Project @(ConvertFrom-Json $env:QUIETLY_BUILD_PROJECTS) -ReuseVerifiedBuild -Suite $env:QUIETLY_SUITE -Configuration Release -ReadyToRun -RuntimeIdentifier $env:MATRIX_RID -ReadyToRunRuntimeIdentifier $env:MATRIX_RID
       - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true'
         with:
-          artifact: ${{ inputs.build_artifact }}
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
       - name: Require the shared RID build and restore NuGet for offline staging
-        if: inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Build-Workspace.ps1 -RequireVerifiedBuild -Suite $env:QUIETLY_SUITE -ReadyToRun -RuntimeIdentifier $env:MATRIX_RID -ReadyToRunRuntimeIdentifier $env:MATRIX_RID
       - uses: ./.github/actions/load-ci-image-bundle

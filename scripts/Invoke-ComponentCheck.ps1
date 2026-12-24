@@ -21,7 +21,7 @@ Optional owned report destination.
 .PARAMETER ValidateOnly
 Checks the mode and declared paths without building or running tests.
 .PARAMETER SkipBuild
-Uses distributions supplied by the shared CI artifact.
+Uses distributions supplied by the shared CI artifact and compiles nothing. The build mode verifies them.
 .PARAMETER Campaign
 Selects normal qualification, mutation, profiling, profiled mutation, or a timed unprofiled test run.
 .PARAMETER Parallel
@@ -65,8 +65,10 @@ $entry=if($env:GITHUB_ACTIONS -ceq 'true'){'Invoke-GitHubCi.ps1'}else{'Invoke-Wo
 $launch=[IO.Path]::Combine($PSScriptRoot,$entry)
 $budget=[Math]::Min(4,[Math]::Max(1,[Environment]::ProcessorCount))
 if($PSBoundParameters.ContainsKey('Parallel') -and !$Parallel){$budget=1}
-foreach($selected in $suites|Where-Object {!$SkipBuild}){
-    $parameters=@{WorkspaceRoot=$WorkspaceRoot;Suite=$selected;ReuseVerifiedBuild=$true;RuntimeIdentifier=@([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)}
+# With a supplied build nothing compiles: a build check then verifies its distributions against this checkout.
+$buildSwitch=if(!$SkipBuild){'ReuseVerifiedBuild'}elseif($QualificationMode -ceq 'build'){'RequireVerifiedBuild'}
+foreach($selected in $suites|Where-Object {$buildSwitch}){
+    $parameters=@{WorkspaceRoot=$WorkspaceRoot;Suite=$selected;$buildSwitch=$true;RuntimeIdentifier=@([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)}
     & ([IO.Path]::Combine($PSScriptRoot,'Build-Workspace.ps1')) @parameters
 }
 if($QualificationMode -ceq 'build'){return}

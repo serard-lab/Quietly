@@ -1,6 +1,6 @@
 # quietly-readytorun.yml
 
-<!-- workflow-source-sha256: 237CCE34100DF6852CD64CBC3A47140F40C95FC23B8512586FAB6DC46B7B1422 -->
+<!-- workflow-source-sha256: A3F4A081856608B021DFF79F4116048E8A7549DE69F8A001FDCCE7637C47D0A6 -->
 
 ## Purpose
 
@@ -17,11 +17,11 @@ Manual workflow dispatch is informational and offers the optional `aa_control` s
 
 The reviewed setup-dotnet steps read the checked-out global.json through global-json-file, so the CI, publication preparation and manual ReadyToRun jobs follow the selected SDK instead of embedding an old RC string. This source review does not establish hosted execution or full matrix qualification.
 
-The `cache-nuget` action runs only when the benchmark builds its variants locally. Its key names the runner OS and architecture and hashes the project files, `Directory.Packages.props`, `Directory.Build.props` and `global.json`, like every other workflow, so a central package bump renews it. `setup-dotnet` itself caches nothing. Artifact consumers use the SDK to run the comparison and may finish with no NuGet packages directory.
+The report jobs compile nothing, so they restore no NuGet cache: they use the SDK only to run the comparison. `setup-dotnet` itself caches nothing.
 
 ## Measurement and artifacts
 
-Windows and Linux restore pinned Core resources. Manual runs build the ReadyToRun baseline and its IL candidate locally. PR runs download both sets of binaries from the shared producer: the installed build is the baseline, and the candidate is a copy whose slot for the tested RID is IL, so the profiling jobs compile nothing. A `slower` verdict on the first call therefore means that ReadyToRun helps. Windows and native Linux run paired A/B directly by default and save source-bound reports. Instrumentation runs outside timed samples. [Report and dispatch guide](../../README-readytorun_profiling.md)
+Windows and Linux restore pinned Core resources. Both sets of binaries come from one [shared build](script-shared-build.md): that of the caller, or, in a manual run, that of the `build` job, which both report jobs need. The installed build is the baseline, and the candidate is a copy whose slot for the tested RID is IL, so the profiling jobs compile nothing. A `slower` verdict on the first call therefore means that ReadyToRun helps. Windows and native Linux run paired A/B directly by default and save source-bound reports. Instrumentation runs outside timed samples. [Report and dispatch guide](../../README-readytorun_profiling.md)
 
 Linux comparisons wait for the Core image handoff. A PR reuses its workspace producer. A standalone dispatch calls the same producer for Core. The Linux runner verifies the archive or registry image before executing the comparison. [Linux CI images](../linux-images.md)
 
@@ -36,23 +36,27 @@ Generated from the workflow by Sync-GitHubWorkflowsReadme.ps1. Conditions can sk
 ~~~mermaid
 flowchart TD
     event["Triggers: workflow_call, workflow_dispatch"]
+    job_build["build"]
     job_linux_images["linux-images"]
     job_linux_matrix["linux-matrix"]
     job_readytorun["readytorun"]
     job_readytorun_linux["readytorun-linux"]
+    event --> job_build
     job_linux_matrix --> job_linux_images
     event --> job_linux_matrix
-    event --> job_readytorun
+    job_build --> job_readytorun
     job_linux_matrix --> job_readytorun_linux
     job_linux_images --> job_readytorun_linux
+    job_build --> job_readytorun_linux
 ~~~
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
+| build | reuses ./.github/workflows/shared-build.yml |  | <code>&#36;{{ inputs.build&#95;artifact == '' }}</code> |  |
 | linux-images | reuses ./.github/workflows/linux-images.yml | linux-matrix | <code>&#36;{{ !inputs.images&#95;prepared }}</code> |  |
 | linux-matrix | runner ubuntu-26.04 |  | default success condition | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Select-GitHubCiMatrix.ps1`](../../scripts/Select-GitHubCiMatrix.md) |
-| readytorun | runner windows-2025 |  | default success condition | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/New-IlCandidate.ps1`](../../scripts/New-IlCandidate.md), [`./scripts/Invoke-ColdStartGate.ps1`](../../scripts/Invoke-ColdStartGate.md), [`./scripts/Show-ColdStartReport.ps1`](../../scripts/Show-ColdStartReport.md), [`./scripts/Export-CiFailureDiagnostics.ps1`](../../scripts/Export-CiFailureDiagnostics.md) |
-| readytorun-linux | <code>runner &#36;{{ matrix.runner }}</code> | linux-matrix, linux-images | <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.linux-images.result == 'success' &#124;&#124; (inputs.images&#95;prepared &#38;&#38; needs.linux-images.result == 'skipped')) }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/New-IlCandidate.ps1`](../../scripts/New-IlCandidate.md), [`./scripts/Invoke-ContainerColdStartWorker.ps1`](../../scripts/Invoke-ContainerColdStartWorker.md), [`./scripts/Show-ColdStartReport.ps1`](../../scripts/Show-ColdStartReport.md), [`./scripts/Export-CiFailureDiagnostics.ps1`](../../scripts/Export-CiFailureDiagnostics.md) |
+| readytorun | runner windows-2025 | build | <code>&#36;{{ !cancelled() &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/New-IlCandidate.ps1`](../../scripts/New-IlCandidate.md), [`./scripts/Invoke-ColdStartGate.ps1`](../../scripts/Invoke-ColdStartGate.md), [`./scripts/Show-ColdStartReport.ps1`](../../scripts/Show-ColdStartReport.md), [`./scripts/Export-CiFailureDiagnostics.ps1`](../../scripts/Export-CiFailureDiagnostics.md) |
+| readytorun-linux | <code>runner &#36;{{ matrix.runner }}</code> | linux-matrix, linux-images, build | <code>&#36;{{ !cancelled() &#38;&#38; needs.linux-matrix.result == 'success' &#38;&#38; (needs.build.result == 'success' &#124;&#124; (inputs.build&#95;artifact != '' &#38;&#38; needs.build.result == 'skipped')) &#38;&#38; (needs.linux-images.result == 'success' &#124;&#124; (inputs.images&#95;prepared &#38;&#38; needs.linux-images.result == 'skipped')) }}</code> | [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/New-IlCandidate.ps1`](../../scripts/New-IlCandidate.md), [`./scripts/Invoke-ContainerColdStartWorker.ps1`](../../scripts/Invoke-ContainerColdStartWorker.md), [`./scripts/Show-ColdStartReport.ps1`](../../scripts/Show-ColdStartReport.md), [`./scripts/Export-CiFailureDiagnostics.ps1`](../../scripts/Export-CiFailureDiagnostics.md) |
 
 <!-- workflow-generated:end -->
 

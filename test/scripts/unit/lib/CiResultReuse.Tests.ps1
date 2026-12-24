@@ -237,6 +237,12 @@ Describe 'Test-QuietCiResultEntry' {
         Test-QuietCiResultEntry $empty product ('d'*32)|Should -BeTrue
     }
 
+    It 'accepts the 64-character object names of a SHA-256 repository' {
+        $long='a'*64
+        $entryOfLong=& $entry @((& $result 'Git' $long)) @([ordered]@{Revision=$long;Entries=@((& $line 'p' ('b'*64)))}) @([ordered]@{Revision=$long;Path='Directory.Packages.props';Text='<Project />'})
+        Test-QuietCiResultEntry $entryOfLong product ('d'*32)|Should -BeTrue
+    }
+
     It 'rejects <Case>' -ForEach @(
         @{Case='no entry';Edit={param($e)$null}}
         @{Case='another schema';Edit={param($e)$e.SchemaVersion=2;$e}}
@@ -246,6 +252,7 @@ Describe 'Test-QuietCiResultEntry' {
         @{Case='another digest';Edit={param($e)$e.Digest='e'*32;$e}}
         @{Case='a digest in another case';Edit={param($e)$e.Digest='D'*32;$e}}
         @{Case='a tree without a revision';Edit={param($e)$e.Trees[0].Revision='';$e}}
+        @{Case='a tree, its baseline and its result with a revision between both lengths';Edit={param($e)$e.Trees[0].Revision='a'*50;$e.Files[0].Revision='a'*50;$e.Results[0].Revision='a'*50;$e}}
         @{Case='a tree with a short revision';Edit={param($e)$e.Trees[0].Revision='a'*39;$e}}
         @{Case='a tree with an upper-case revision';Edit={param($e)$e.Trees[0].Revision='A'*40;$e}}
         @{Case='a tree, its baseline and its result with an upper-case revision';Edit={param($e)$e.Trees[0].Revision='A'*40;$e.Files[0].Revision='A'*40;$e.Results[0].Revision='A'*40;$e}}
@@ -516,11 +523,17 @@ Describe 'New-QuietCiResultEntry' {
         (& $new -Previous $null).Results.Count|Should -Be 1
     }
 
+    It 'accepts the 64-character revision of a SHA-256 repository' {
+        $next=New-QuietCiResultEntry -Kind product -Digest ('d'*32) -Previous $null -Fresh @('Core') -Revision ('e'*64) -RunId '9' -RunAttempt '4' -CurrentTree $current -WorkspaceRoot $TestDrive
+        $next.Results[0].Revision|Should -BeExactly ('e'*64)
+    }
+
     It 'rejects the kind <Kind> and the run <RunId> attempt <RunAttempt> revision <Revision>' -ForEach @(
         @{Kind='Product';RunId='9';RunAttempt='4';Revision=('e'*40);Message='CiResultKindInvalid: Product'}
         @{Kind='product';RunId='09';RunAttempt='4';Revision=('e'*40);Message='*RunId*'}
         @{Kind='product';RunId='9';RunAttempt='4x';Revision=('e'*40);Message='*RunAttempt*'}
         @{Kind='product';RunId='9';RunAttempt='4';Revision=('E'*40);Message='*Revision*'}
+        @{Kind='product';RunId='9';RunAttempt='4';Revision=('e'*50);Message='*Revision*'}
     ) {
         {New-QuietCiResultEntry -Kind $Kind -Digest ('d'*32) -Previous $null -Fresh @('Core') -Revision $Revision -RunId $RunId -RunAttempt $RunAttempt -CurrentTree $current -WorkspaceRoot $TestDrive}|Should -Throw -ExpectedMessage $Message
     }
@@ -606,6 +619,12 @@ Describe 'Read-QuietCiResultReuseReceipts' {
         @($receipts|ForEach-Object {$_.Job})|Should -BeExactly @('first','second')
     }
 
+    It 'reads a receipt of a SHA-256 repository' {
+        $root=[IO.Path]::Combine($TestDrive,'long')
+        $null=New-QuietTestFile -Path ([IO.Path]::Combine($root,'a.json')) -Text (& $receipt @{Results=@(@{Subject='Git';Revision=('a'*64);RunId='5';RunAttempt='1'})})
+        (Read-QuietCiResultReuseReceipts -Directory $root)[0].Results[0].Revision|Should -BeExactly ('a'*64)
+    }
+
     It 'returns one receipt as an array' {
         $root=[IO.Path]::Combine($TestDrive,'one')
         $null=New-QuietTestFile -Path ([IO.Path]::Combine($root,'a.json')) -Text (& $receipt)
@@ -622,6 +641,7 @@ Describe 'Read-QuietCiResultReuseReceipts' {
         @{Case='no result';Edit=@{Results=@()}}
         @{Case='a subject that is no text';Edit=@{Results=@(@{Subject=5;Revision=('a'*40);RunId='5'})}}
         @{Case='a short revision';Edit=@{Results=@(@{Subject='Git';Revision=('a'*39);RunId='5'})}}
+        @{Case='a revision between both lengths';Edit=@{Results=@(@{Subject='Git';Revision=('a'*50);RunId='5'})}}
         @{Case='a revision with text after it';Edit=@{Results=@(@{Subject='Git';Revision=('a'*40+'x');RunId='5'})}}
         @{Case='an upper-case revision';Edit=@{Results=@(@{Subject='Git';Revision=('A'*40);RunId='5'})}}
         @{Case='a run identifier of zero';Edit=@{Results=@(@{Subject='Git';Revision=('a'*40);RunId='0'})}}

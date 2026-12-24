@@ -37,7 +37,7 @@ Describe 'NuGet packages of the Linux job' {
     It 'restores once before the builds and saves once, as the last step, after the tests' {
         $restore.Count|Should -Be 1
         $save.Count|Should -Be 1
-        $builds.Count|Should -Be 2
+        $builds.Count|Should -Be 1
         $tests.Count|Should -Be 1
         $restore[0]|Should -BeLessThan $builds[0]
         $builds[-1]|Should -BeLessThan $tests[0]
@@ -62,13 +62,9 @@ Describe 'NuGet packages of the Linux job' {
         $steps[$save[0]]['if']|Should -BeExactly ('${{ success() && steps.reuse.outputs.reused != ''true'' && steps.'+$id+".outputs.cache-hit != 'true' }}")
     }
 
-    It 'restores the packages on both build paths: <Switch> when <Condition>' -ForEach @(
-        @{Switch='-ReuseVerifiedBuild';Condition="inputs.build_artifact == '' && steps.reuse.outputs.reused != 'true'"}
-        @{Switch='-RequireVerifiedBuild';Condition="inputs.build_artifact != '' && steps.reuse.outputs.reused != 'true'"}
-    ) {
-        $step=@($builds|ForEach-Object {$steps[$_]}|Where-Object {[string]$_['run'] -match ('(?:^|\s)'+[regex]::Escape($Switch)+'(?:\s|$)')})
-        $step.Count|Should -Be 1
-        $step[0]['if']|Should -BeExactly $Condition
+    It 'verifies the installed build and compiles nothing' {
+        [string]$steps[$builds[0]]['run']|Should -Match '(?:^|\s)-RequireVerifiedBuild(?:\s|$)'
+        $steps[$builds[0]]['if']|Should -BeExactly "steps.reuse.outputs.reused != 'true'"
     }
 }
 
@@ -169,7 +165,7 @@ Describe 'Result reuse of the product rows of ci.yml' {
         # Every step after the decision that builds, loads or runs is skipped for a reused row.
         foreach($step in $steps[($at+1)..($steps.Count-1)]){
             $text=[string]$step['run']+[string]$step['uses']
-            if($text -cmatch 'Build-Workspace|Invoke-GitHubCi|New-CoreEvidenceBundle|Initialize-Workspace|load-ci-build|load-ci-image-bundle|cache-nuget|Get-CompanionBuildKey'){
+            if($text -cmatch 'Build-Workspace|Invoke-GitHubCi|New-CoreEvidenceBundle|Initialize-Workspace|load-ci-build|load-ci-image-bundle|cache-nuget'){
                 [string]$step['if']|Should -BeLike "*steps.reuse.outputs.reused != 'true'*" -Because $text
             }
         }

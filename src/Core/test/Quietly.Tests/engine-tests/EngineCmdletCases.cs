@@ -79,9 +79,11 @@ internal static class EngineCmdletCases
                     engine.Broken = true;
                     DeliveryCmdletCases.Expect(runspace, "EngineDisconnected", "Send-QuietRequest @{Action='hello'}");
                     Require(ReferenceEquals(QuietSession.Engine, engine), "A broken engine was silently replaced");
-                    // A shutdown that cannot be written fails the stop, which still releases the engine.
+                    // A shutdown that cannot be written fails the stop, which still releases the engine. The real input stays
+                    // open: closing it lets the engine exit first, and stopping an ended process has nothing to fail on.
                     engine.Broken = false;
-                    engine.Input!.Dispose();
+                    using Stream input = engine.Input!;
+                    engine.Input = new MemoryStream([], writable: false);
                     DeliveryCmdletCases.ExpectReported(runspace, typeof(StopQuietEngineCommand), "Stop-QuietEngine");
                     Require(QuietSession.Engine is null, "A failed stop kept the engine");
                     // A registered engine whose process ended is used as is: the request fails instead of starting another engine.

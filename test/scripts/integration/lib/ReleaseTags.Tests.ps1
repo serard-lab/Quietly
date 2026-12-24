@@ -29,7 +29,11 @@ BeforeAll {
         $script:observed=@{Commits=0}
         $null=& $script:run @('init','--bare','--quiet',('--template='+$template)) $script:remote
         $null=& $script:run @('init','--quiet','--initial-branch=fixture-release',('--template='+$template))
-        foreach($directory in @($script:fixture,$script:remote)){$null=& $script:run @('config','core.hooksPath',$template) $directory}
+        foreach($directory in @($script:fixture,$script:remote)){
+            $null=& $script:run @('config','core.hooksPath',$template) $directory
+            # The remote is deep under the temporary directory: the object names of a SHA-256 repository pass 260 characters.
+            $null=& $script:run @('config','core.longpaths','true') $directory
+        }
         foreach($setting in @(@('user.name','Release fixture'),@('user.email','release@example.invalid'),@('commit.gpgSign','false'),@('tag.gpgSign','false'),@('core.autocrlf','false'))){$null=& $script:run (@('config')+$setting)}
         $null=& $script:run @('remote','add','origin',$script:remote)
         [IO.File]::WriteAllText([IO.Path]::Combine($script:fixture,'.gitignore'),"artifacts/`n",[Text.UTF8Encoding]::new($false))

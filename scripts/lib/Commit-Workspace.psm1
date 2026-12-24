@@ -484,7 +484,7 @@ function Get-QuietCommitPlanRevision {
         param($record, $state)
         if ($record.Stream -ceq 'stdout') { $state.Sha = $record.Text }
     }
-    if ($result.Outcome -ceq 'Success' -and $state.Sha -cmatch '\A[a-f0-9]{40}\z') { return $state.Sha }
+    if ($result.Outcome -ceq 'Success' -and $state.Sha -cmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z') { return $state.Sha }
     if ($result.ExitCode -ne 1 -or '--quiet' -cnotin $Arguments) { throw "CommitWorkspacePlanRevisionUnavailable: $($Arguments -join ' ')" }
 }
 
