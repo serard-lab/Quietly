@@ -549,6 +549,15 @@ Describe 'companions-ci.yml script-only plans' {
         @($companions['jobs']['engine-mutation-report']['needs'])|Should -Contain 'engine-mutation'
     }
 
+    It 'runs every batch of the count that the mutation command splits the engine into' {
+        $job=$companions['jobs']['engine-mutation']
+        $run=[string]@($job['steps']|Where-Object {[string]$_['run'] -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})[0]['run']
+        $run|Should -Match ' -BatchCount [0-9]+ '
+        $count=[int][regex]::Match($run,' -BatchCount ([0-9]+) ').Groups[1].Value
+        @($job['strategy']['matrix']['batch'])|Should -Be @(1..$count) -Because 'the merge refuses a missing batch, after hours of mutation'
+        [string]$job['name']|Should -BeExactly ('Engine mutation (batch ${{ matrix.batch }} of '+$count+')')
+    }
+
     It 'gives each mutation batch the shared build, whose engine its process cases start' {
         $job=$companions['jobs']['engine-mutation']
         $job['runs-on']|Should -BeExactly 'windows-2025'

@@ -86,7 +86,7 @@ $receipt = @{State=$status} | ConvertTo-Json -Compress
         $supervisor | Should -BeGreaterThan ($minutes*60)
         $workflow=[IO.File]::ReadAllText([IO.Path]::Combine((Split-Path $script:scripts -Parent),'.github','workflows','companions-ci.yml'))
         $longest=([regex]::Matches($workflow,'(?m)^    timeout-minutes: ([0-9]+)$')|ForEach-Object {[int]$_.Groups[1].Value}|Measure-Object -Maximum).Maximum
-        $minutes | Should -BeGreaterThan (2*$longest) -Because 'the sixteen engine mutation batches can wait for a runner'
+        $minutes | Should -BeGreaterThan (2*$longest) -Because 'the twenty-four engine mutation batches can wait for a runner'
     }
 
     It 'previews without creating report files' {

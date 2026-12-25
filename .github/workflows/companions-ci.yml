@@ -316,20 +316,20 @@ jobs:
           retention-days: 14
   engine-mutation:
     # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
-    # into sixteen batches of similar size, so that each fits its deadline on a four-core runner. Every run that
+    # into twenty-four batches of similar size, so that each fits its deadline on a four-core runner. Every run that
     # qualifies Core plans it, and so does a pull request that checks Engine mutation testing without qualifying Core.
     # ci-status requires it and its report. A run that measures the coverage starts it only once the merged coverage
     # passed: code that no case reaches leaves mutants alive, and minutes find it instead of hours. Each batch compiles
     # its own mutants from the sources, but the cases that start the engine as a process start the built Core module, and
     # fail without it: a batch installs the Windows build. A rerun batch replaces its report, which the merge reads by
     # name. A batch whose killed mutants are under 100 % fails after uploading its report.
-    name: Engine mutation (batch ${{ matrix.batch }} of 16)
+    name: Engine mutation (batch ${{ matrix.batch }} of 24)
     needs: [plan, source-checks, build-windows, engine-coverage-report]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' && needs.build-windows.outputs.artifact != '' && (needs.plan.outputs.run_engine_coverage == 'false' || needs.engine-coverage-report.result == 'success') }}
     strategy:
       fail-fast: false
       matrix:
-        batch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        batch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     runs-on: windows-2025
     timeout-minutes: 150
     steps:
@@ -350,7 +350,7 @@ jobs:
         shell: pwsh
         env:
           BATCH: ${{ matrix.batch }}
-        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 16 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 24 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -363,7 +363,7 @@ jobs:
           overwrite: true
           retention-days: 14
   engine-mutation-report:
-    # One report of the whole engine from the sixteen batches: the merge refuses a batch of another revision, a missing
+    # One report of the whole engine from the twenty-four batches: the merge refuses a batch of another revision, a missing
     # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed. The job fails when
     # the killed mutants of the whole engine are under 100 %.
     name: Engine mutation report

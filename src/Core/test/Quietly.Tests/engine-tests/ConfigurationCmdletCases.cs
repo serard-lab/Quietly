@@ -254,6 +254,22 @@ internal static class ConfigurationCmdletCases
             return Task.CompletedTask;
         });
 
+        await run("the default configuration file lives in the .quietly folder of the user profile without an override", () =>
+        {
+            string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".quietly", "config.yaml");
+            string? before = Environment.GetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY");
+            try
+            {
+                foreach (string? unset in new[] { null, " " })
+                {
+                    Environment.SetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY", unset);
+                    Require(ConfigurationService.DefaultPath(work) == expected, "The default file is not in the user profile: " + ConfigurationService.DefaultPath(work));
+                }
+            }
+            finally { Environment.SetEnvironmentVariable("QUIETLY_CONFIG_DIRECTORY", before); }
+            return Task.CompletedTask;
+        });
+
         await run("Get-QuietlyConfiguration returns a detached view", () =>
         {
             Reset();

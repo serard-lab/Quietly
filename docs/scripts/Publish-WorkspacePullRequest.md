@@ -25,7 +25,7 @@ Explain the change and its local validation.
 - `-Parallel:$false` runs the requested companion checks one at a time and selects one worker per mutation shard. Each mutation matrix also runs one shard at a time in this mode.
 - `-ReadyToRun` checks the IL and ReadyToRun cold-start comparison.
 - `-RenewImageCaches` checks **Renew images caches** for the selected Linux image chains.
-- `-EngineMutation` checks **Engine mutation testing**: the Stryker.NET campaign of the C# engine in sixteen batches, for a pull request that does not qualify Core. One that does always runs it.
+- `-EngineMutation` checks **Engine mutation testing**: the Stryker.NET campaign of the C# engine in twenty-four batches, for a pull request that does not qualify Core. One that does always runs it.
 - `-Preview` checks the extra PowerShell Preview hosts for Core.
 
 Omitted switches preserve any boxes already present in `-Body`. Use `-Preview:$false` or the corresponding false switch to clear a box. `-Footer` appends Markdown. The first line of `-Message` supplies the default title for a new PR. Override it with `-Title`. The checklist links to the guide at the published commit.
