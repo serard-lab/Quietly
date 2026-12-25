@@ -57,7 +57,7 @@ function Send-QuietPullRequestUpdate {
     $number=[string]$item.number
     $pr=(Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','view',$number,'--repo',$repository,'--json','headRefOid,commits'))|ConvertFrom-Json
     $revision=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify',('refs/heads/'+$Branch))
-    if($pr.headRefOid -cnotmatch '\A[0-9a-f]{40}\z' -or $pr.headRefOid -cne $revision){throw 'PullRequestCheckpointChanged'}
+    if($pr.headRefOid -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z' -or $pr.headRefOid -cne $revision){throw 'PullRequestCheckpointChanged'}
     if($PSBoundParameters.ContainsKey('Description')){
         if([string]::IsNullOrWhiteSpace($Description) -or $Description.Length -gt 60000){throw 'PullRequestDescriptionInvalid'}
         $descriptionPath=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-pr-description-'+[guid]::NewGuid().ToString('N')+'.md'))

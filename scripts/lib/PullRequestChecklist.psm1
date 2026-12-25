@@ -105,7 +105,7 @@ function New-QuietPullRequestBody {
         [Parameter(Mandatory)][string]$Template,
         [AllowEmptyString()][string]$Footer,
         [AllowEmptyCollection()][string[]]$CiOption,
-        [ValidatePattern('\Ahttps://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/blob/[a-f0-9]{40}/docs/README-pull-request-ci\.md\z')]
+        [ValidatePattern('\Ahttps://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/blob/(?:[a-f0-9]{40}|[a-f0-9]{64})/docs/README-pull-request-ci\.md\z')]
         [string]$GuideUrl
     )
 

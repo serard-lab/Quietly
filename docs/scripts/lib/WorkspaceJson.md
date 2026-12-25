@@ -26,7 +26,7 @@ no native execution, network access or automatic business-output capture. Its JS
 [`unit/lib/WorkspaceJson.Tests.ps1`](../../../test/scripts/unit/lib/WorkspaceJson.Tests.ps1) checks
 missing parents, BOM-free UTF-8 with LF, relative paths, the 32 levels kept below the root object and the type name written past them, single-move
 replacement, temporary-file cleanup on failure, and the bounded retry while the
-destination is held. The move and the wait are the private `Move-QuietWorkspaceJsonTemporary` and `Wait-QuietWorkspaceJsonRetry -Milliseconds`, so the tests replace both with doubles and judge the whole retry policy on every host: on Windows only, an access refusal (5), a sharing violation (32) or a lock violation (33) on an existing destination is retried five times, 20 ms apart; the sixth failure, any other error code, an absent destination and any failure on another platform are raised at once. Windows tests also hold a real file.
+destination is held. The move and the wait are the private `Move-QuietWorkspaceJsonTemporary` and `Wait-QuietWorkspaceJsonRetry -Milliseconds`, so the tests replace both with doubles and judge the whole retry policy on every host: on Windows only, an access refusal (5), a sharing violation (32) or a lock violation (33) on an existing destination is retried seven times, after waits of 20, 40, 80, 160, 320, 640 and 740 ms, two seconds in all, so that a machine busy with several test runs does not end one of them; the eighth failure, any other error code, an absent destination and any failure on another platform are raised at once. Windows tests also hold a real file.
 Atomic replacement does not promise durable storage after a machine crash.
 
 ## Line endings

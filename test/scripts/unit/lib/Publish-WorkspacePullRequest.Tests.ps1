@@ -381,6 +381,16 @@ Details
         }
     }
 
+    It 'publishes a commit named by SHA-256' {
+        $script:old='a'*64
+        $script:head='b'*64
+        $script:local=$script:old
+        $script:remote=$script:old
+        (Invoke-QuietPublishPullRequest @run).RunId | Should -Be 42
+        $script:remote | Should -BeExactly $script:head
+        $script:body | Should -Match ([regex]::Escape("/blob/$script:head/docs/README-pull-request-ci.md"))
+    }
+
     It 'rejects a noncanonical starting revision before committing' {
         $script:local=$script:head.ToUpperInvariant()
         {Invoke-QuietPublishPullRequest @run}|Should -Throw '*during preflight*WorkspacePullRequestCommitNotVerified*'

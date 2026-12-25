@@ -16,10 +16,14 @@ internal static class InvocationResultCases
     {
         string directory = Path.Combine(Path.GetTempPath(), "quiet-invocation-results-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        IDictionary values = ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values;
-        object? hosting = values["engine.hosting"];
-        values["engine.hosting"] = "InProcess";
-        try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
+        object? hosting = null;
+        var setup = new CaseSetup(() =>
+        {
+            hosting = CaseSetup.Settings["engine.hosting"];
+            CaseSetup.Settings["engine.hosting"] = "InProcess";
+            try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
+        });
+        run = setup.Wrap(run);
         string binary = Path.GetFileNameWithoutExtension(EngineCaseHost.FileName);
         DeliveryCmdletCases.Script(runspace, "param($echo, $hang) $global:quietEcho = $echo; $global:quietEchoArguments = $echo[1..($echo.Count - 1)]; $global:quietHang = $hang", [Stub("echo"), Stub("hang")]);
         try
@@ -30,8 +34,8 @@ internal static class InvocationResultCases
                     + "'-Complete',{param($r) $r.State.K = 2; $r.InvocationId + '|' + $r.RootId},'--') + $global:quietEcho); (Invoke-QuietCall $o).Data + '|' + $global:quietState.K").Single().BaseObject;
                 string[] parts = seen.Split('|');
                 Require(parts.Length == 3 && parts[0].Length == 32 && parts[0].All(char.IsAsciiHexDigitLower) && parts[1] == parts[0] && parts[2] == "2", "Runtime identity and state: " + seen);
-                object? telemetry = values["telemetry.enabled"];
-                values["telemetry.enabled"] = true;
+                object? telemetry = CaseSetup.Settings["telemetry.enabled"];
+                CaseSetup.Settings["telemetry.enabled"] = true;
                 try
                 {
                     // The seam records the start, keeps the engine from preparing storage and answers the save itself, so nothing is measured.
@@ -43,7 +47,7 @@ internal static class InvocationResultCases
                         + "[string]$global:quietPrepared + '|' + ($global:quietBlocks -gt 0) }").Single().BaseObject, System.Globalization.CultureInfo.InvariantCulture) ?? "";
                     Require(observed == "True|True", "The telemetry setting or the seam payloads were lost: " + observed);
                 }
-                finally { values["telemetry.enabled"] = telemetry; }
+                finally { CaseSetup.Settings["telemetry.enabled"] = telemetry; }
                 return Task.CompletedTask;
             });
 
@@ -211,7 +215,7 @@ internal static class InvocationResultCases
         finally
         {
             try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
-            values["engine.hosting"] = hosting;
+            if (setup.Done) CaseSetup.Settings["engine.hosting"] = hosting;
             DeliveryCmdletCases.Script(runspace, "$global:quietEcho = $null; $global:quietEchoArguments = $null; $global:quietHang = $null; $global:quietPlanText = $null");
             try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }

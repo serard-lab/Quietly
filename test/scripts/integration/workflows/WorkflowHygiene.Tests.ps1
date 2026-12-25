@@ -202,6 +202,25 @@ Describe 'Pinned PowerShell host' {
     }
 }
 
+Describe 'Symbolic links on Windows runners' {
+    It 'allows them in every job, right after the pinned host' {
+        $command='./scripts/Enable-WindowsSymbolicLinks.ps1 -Confirm:$false'
+        $setup=@((@($actions|Where-Object Name -CEQ 'setup-powershell')[0]).Document['runs']['steps'])
+        $setup[-1]['run']|Should -BeExactly $command
+        $setup[-1]['if']|Should -BeExactly "runner.os == 'Windows'"
+        $direct=@(foreach($entry in $jobs){
+            $own=@($entry.Job['steps'])
+            $index=@(0..($own.Count-1)|Where-Object {([string]$own[$_]['run']) -match 'Initialize-PowerShellHost\.ps1'})
+            # A job whose image comes from a matrix or an input may run on Windows.
+            if(!$index.Count -or ([string]$entry.Job['runs-on']) -match '\Aubuntu-'){continue}
+            $own[$index[0]+1]['run']|Should -BeExactly $command -Because $entry.Owner
+            $own[$index[0]+1].ContainsKey('if')|Should -BeFalse -Because $entry.Owner
+            $entry.Owner
+        })
+        ($direct|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'ci.yml/windows,publish-psgallery.yml/package,publish-psgallery.yml/publish'
+    }
+}
+
 Describe 'PowerShell host archive cache' {
     BeforeAll {
         $setup=(@($actions|Where-Object Name -CEQ 'setup-powershell')[0]).Document['runs']['steps']
@@ -210,7 +229,7 @@ Describe 'PowerShell host archive cache' {
     }
 
     It 'restores the stable host archive on every OS before preparing the host' {
-        $setup.Count|Should -Be 2
+        $setup.Count|Should -Be 3
         [string]$setup[0]['uses']|Should -Match '\Aactions/cache@[a-f0-9]{40}\z'
         $setup[0].ContainsKey('if')|Should -BeFalse -Because 'a Linux job downloads the archive again without this cache'
         $setup[0]['with']['path']|Should -BeExactly '.cache/powershell-hosts'

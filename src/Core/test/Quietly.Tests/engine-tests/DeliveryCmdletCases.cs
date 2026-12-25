@@ -33,7 +33,7 @@ internal static class DeliveryCmdletCases
             state.Commands.Add(new SessionStateCmdletEntry(name, type, null));
         using Runspace runspace = RunspaceFactory.CreateRunspace(state);
         runspace.Open();
-        ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values["telemetry.enabled"] = false;
+        run = new CaseSetup(() => CaseSetup.Settings["telemetry.enabled"] = false).Wrap(run);
         await InvocationCmdletCases.RunAsync(run, runspace);
         await WatchCmdletCases.RunAsync(run, runspace);
         await NativeCmdletCases.RunAsync(run, runspace);

@@ -10,29 +10,33 @@ namespace Quietly.Cmdlets;
 [OutputType(typeof(Hashtable))]
 public sealed class ReadQuietArgumentsCommand : QuietCmdlet
 {
+    // The option lists are properties, not static fields: mutation testing runs every case against a mutant of a static
+    // initializer, and only the parser cases against these. The compiler caches one array per constant list, so a read
+    // allocates nothing. Keep "new string[]": a mutated element is no constant, and "[...]" would then not compile.
+
     /// <summary>Boolean facade switches; a trailing colon form carries an explicit value.</summary>
-    private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "WatchOnKeypress"];
+    private static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "WatchOnKeypress" };
 
     /// <summary>Facade options that consume the following argument.</summary>
-    private static readonly string[] Values =
-    [
+    private static ReadOnlySpan<string> Values => new string[]
+    {
         "Mode", "Output", "StdOut", "StdErr", "Complete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
         "StdoutMode", "StderrMode", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
         "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Watch",
-    ];
+    };
 
     /// <summary>Options a saved-capture replay may combine with its identifier.</summary>
-    private static readonly string[] ReplayAllowed =
-    [
+    private static ReadOnlySpan<string> ReplayAllowed => new string[]
+    {
         "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode",
         "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
-    ];
+    };
 
     /// <summary>Options forwarded to the offline replay.</summary>
-    private static readonly string[] ReplayForwarded =
-        ["Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial"];
+    private static ReadOnlySpan<string> ReplayForwarded =>
+        new string[] { "Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
 
     /// <summary>Matches the colon form of a switch such as -AsObject:$false.</summary>
     private static readonly Regex Colon = new("^([^:]+):(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -66,7 +70,11 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         topLevel && hostName == "ConsoleHost" && !inputRedirected && !outputRedirected;
 
     /// <summary>Case-insensitive membership, matching PowerShell -in.</summary>
-    private static string? Canonical(string[] names, string name) => names.FirstOrDefault(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+    private static string? Canonical(ReadOnlySpan<string> names, string name)
+    {
+        foreach (string known in names) if (string.Equals(known, name, StringComparison.OrdinalIgnoreCase)) return known;
+        return null;
+    }
 
     /// <summary>Converts with PowerShell string-cast semantics, where null becomes the empty string.</summary>
     private static string Text(object? value) => LanguagePrimitives.ConvertTo<string>(value);

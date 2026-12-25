@@ -12,7 +12,7 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 | Action | Does | Never |
 | --- | --- | --- |
 | `bootstrap` | runs `setup-powershell`, then selects the GitHub container runtime and runs `cache-resources` | takes an input: a job that prepares its own host channel spells its steps out |
-| `setup-powershell` | restores the stable host archive on every OS, then prepares the exact native host | changes a profile or the machine installation |
+| `setup-powershell` | restores the stable host archive on every OS, prepares the exact native host, then on Windows allows symbolic links with `Enable-WindowsSymbolicLinks.ps1` | changes a profile or the installed PowerShell |
 | `cache-resources` | reuses downloaded archives; the host archive only for a job that passes `host-channel` | replaces the hash check of each consumer |
 | `cache-test-tools` | reuses the pinned Pester, PSScriptAnalyzer and PSMutant archives | skips the SHA-256 check before extraction |
 | `cache-nuget` | reuses the NuGet packages folder per runner OS and architecture | replaces a restore; `setup-dotnet` never caches |

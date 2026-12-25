@@ -21,8 +21,9 @@ Describe 'New-PullRequest' {
         [IO.File]::ReadAllText($body,[Text.Encoding]::UTF8)|Should -BeExactly 'Résumé'
     }
 
-    It 'creates a PR from the composed body or preserves the existing PR' {
-        $fixture=[IO.Path]::Combine($TestDrive,'fixture')
+    It 'creates a PR from the composed body or preserves the existing PR, with a head of <Digits> digits' -ForEach @(@{Digits=40},@{Digits=64}) {
+        $head='a'*$Digits
+        $fixture=[IO.Path]::Combine($TestDrive,'fixture-'+$Digits)
         foreach($directory in 'scripts/lib','.github'){
             [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($fixture,$directory))
         }
@@ -36,7 +37,7 @@ function Invoke-QuietPullRequestTool {
         'git remote' {'https://github.com/example/Quietly.git'}
         'git branch' {'chore/work'}
         'git check-ref-format' {return}
-        'git ls-remote' {('a'*40)+[char]9+'refs/heads/chore/work'}
+        'git ls-remote' {$env:FIXTURE_HEAD+[char]9+'refs/heads/chore/work'}
         'gh pr' {
             if($ArgumentList[1] -ceq 'list'){
                 if($env:FIXTURE_EXISTING -ceq 'yes'){
@@ -55,18 +56,18 @@ Export-ModuleMember Invoke-QuietPullRequestTool
         $path=[IO.Path]::Combine($fixture,'scripts','New-PullRequest.ps1')
         $captured=[IO.Path]::Combine($fixture,'captured.md')
         $arguments=@('-Title','Example','-BodyFile',$body,'-FooterFile',$footer,'-CiOption','preview','-Confirm:$false')
-        $created=Invoke-QuietTestScript -ScriptPath $path -ArgumentList $arguments -Environment @{FIXTURE_EXISTING='no';FIXTURE_PR_BODY=$captured} -TimeoutSeconds 30
+        $created=Invoke-QuietTestScript -ScriptPath $path -ArgumentList $arguments -Environment @{FIXTURE_EXISTING='no';FIXTURE_PR_BODY=$captured;FIXTURE_HEAD=$head} -TimeoutSeconds 30
         $created.ExitCode | Should -Be 0 -Because ($created.Output+$created.Error)
         $created.Output | Should -Match '/pull/7'
         $description=[IO.File]::ReadAllText($captured,[Text.Encoding]::UTF8)
         $description | Should -Match '(?ms)Résumé.*^- \[x\] \*\*Core\*\* — \[PowerShell Preview\].*<!-- ci:preview -->.*Pièce jointe'
-        $guide='https://github.com/example/Quietly/blob/'+('a'*40)+'/docs/README-pull-request-ci.md'
+        $guide='https://github.com/example/Quietly/blob/'+$head+'/docs/README-pull-request-ci.md'
         $rows=[regex]::Matches($description,'(?m)^- \[[ x]\].* <!-- ci:[a-z0-9-]+ -->$')
         [regex]::Matches($description,[regex]::Escape($guide)).Count | Should -Be $rows.Count
         $description | Should -Match ([regex]::Escape("$guide#repository-script-mutation"))
         $description | Should -Match ([regex]::Escape("- [ ] [Renew images caches]($guide#renew-images-caches) <!-- ci:renew-images-caches -->"))
         [IO.File]::Delete($captured)
-        $existing=Invoke-QuietTestScript -ScriptPath $path -ArgumentList $arguments -Environment @{FIXTURE_EXISTING='yes';FIXTURE_PR_BODY=$captured} -TimeoutSeconds 30
+        $existing=Invoke-QuietTestScript -ScriptPath $path -ArgumentList $arguments -Environment @{FIXTURE_EXISTING='yes';FIXTURE_PR_BODY=$captured;FIXTURE_HEAD=$head} -TimeoutSeconds 30
         $existing.ExitCode | Should -Be 0 -Because ($existing.Output+$existing.Error)
         $existing.Output | Should -Match '/pull/8'
         Test-Path -LiteralPath $captured | Should -BeFalse

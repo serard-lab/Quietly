@@ -306,6 +306,9 @@ jobs:
           # Objective: Select the checksum-verified host for every subsequent PowerShell step and child.
           $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel $env:HOST_CHANNEL -RuntimeIdentifier $env:HOST_RID -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-powershell-host')
           [void][IO.File]::AppendAllTextAsync($env:GITHUB_PATH,($hostInfo.Directory+"`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+      - name: Allow symbolic links without administrator rights
+        shell: pwsh
+        run: ./scripts/Enable-WindowsSymbolicLinks.ps1 -Confirm:$false
       - name: Initialize deterministic GitHub environment
         shell: pwsh
         run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false

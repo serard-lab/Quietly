@@ -40,13 +40,15 @@ Publishes UTF-8 JSON atomically, creating missing destination directories for re
     try{
         [void][IO.File]::WriteAllTextAsync($temporary,$json,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
         # On Windows a reader can hold the destination for a moment: an access refusal (5), a sharing violation (32) or
-        # a lock violation (33) on an existing destination is retried five times, 20 ms apart. The sixth failure, and
-        # any other one, is raised from the catch.
-        for($attempt=0;$attempt -le 5;$attempt++){
+        # a lock violation (33) on an existing destination is retried after each of these waits, in milliseconds. They
+        # grow to two seconds in all, because a loaded machine can hold a file far longer than a reader needs. The
+        # failure after the last wait, and any other one, is raised from the catch.
+        $delays=@(20,40,80,160,320,640,740)
+        for($attempt=0;$attempt -le $delays.Count;$attempt++){
             try{Move-QuietWorkspaceJsonTemporary -Source $temporary -Destination $Path;break}catch{
                 $code=$_.Exception.GetBaseException().HResult -band 65535
-                if(!$IsWindows -or $attempt -eq 5 -or $code -notin @(5,32,33) -or ![IO.File]::Exists($Path)){throw}
-                Wait-QuietWorkspaceJsonRetry -Milliseconds 20
+                if(!$IsWindows -or $attempt -eq $delays.Count -or $code -notin @(5,32,33) -or ![IO.File]::Exists($Path)){throw}
+                Wait-QuietWorkspaceJsonRetry -Milliseconds $delays[$attempt]
             }
         }
     # File.Delete of an absent file returns without error, so the moved temporary needs no existence check.

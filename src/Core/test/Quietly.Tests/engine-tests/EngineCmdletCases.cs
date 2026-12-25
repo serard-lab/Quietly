@@ -22,14 +22,19 @@ internal static class EngineCmdletCases
         runspace.Open();
         string directory = Path.Combine(Path.GetTempPath(), "quiet-engine-cmdlets-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        IDictionary values = ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values;
-        object? hosting = values["engine.hosting"], database = values["telemetry.database"];
-        values["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+        object? hosting = null, database = null, telemetry = null;
+        var setup = new CaseSetup(() =>
+        {
+            (hosting, database, telemetry) = (CaseSetup.Settings["engine.hosting"], CaseSetup.Settings["telemetry.database"], CaseSetup.Settings["telemetry.enabled"]);
+            CaseSetup.Settings["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+            CaseSetup.Settings["telemetry.enabled"] = false;
+        });
+        run = setup.Wrap(run);
         try
         {
             await run("the engine cmdlets start lazily, send one request, report one shared process and stop in process", () =>
             {
-                values["engine.hosting"] = "InProcess";
+                CaseSetup.Settings["engine.hosting"] = "InProcess";
                 DeliveryCmdletCases.Expect(runspace, "AllocationPrecisionRequiresIncludeAllocations", "Get-QuietEngine -Precise");
                 Require(QuietSession.Engine is null, "A refused identity request started the engine");
                 Require(DeliveryCmdletCases.Script(runspace, "Start-QuietEngine").Count == 0, "Start wrote output");
@@ -40,7 +45,7 @@ internal static class EngineCmdletCases
                     && reply.Properties["Payload"].Value is byte[] { Length: 0 }, "The hello reply lost its data or payload");
                 PSObject identity = DeliveryCmdletCases.Script(runspace, "Get-QuietEngine -IncludeAllocations").Single();
                 Require(Equals(identity.Properties["Mode"].Value, "InProcess") && Equals(identity.Properties["SessionId"].Value, QuietSession.SessionId)
-                    && Equals(identity.Properties["Database"].Value, values["telemetry.database"]) && Convert.ToInt64(identity.Properties["Requests"].Value) >= 2,
+                    && Equals(identity.Properties["Database"].Value, CaseSetup.Settings["telemetry.database"]) && Convert.ToInt64(identity.Properties["Requests"].Value) >= 2,
                     "The identity lost a field");
                 var allocations = (PSObject)identity.Properties["Allocations"].Value;
                 Require(allocations.Properties["SharedProcess"].Value is true && ReferenceEquals(allocations.Properties["Caller"].Value, allocations.Properties["Engine"].Value)
@@ -56,9 +61,9 @@ internal static class EngineCmdletCases
                 DeliveryCmdletCases.ExpectReported(runspace, typeof(SendQuietRequestCommand), "param($p) Send-QuietRequest @{Action='hello'} $p", new byte[ProtocolSpecification.BlockSize + 1]);
                 // With an engine the stop reads the configured timeout, and refuses an invalid one before it touches the engine.
                 EngineConnection timed = QuietSession.Engine ?? throw new InvalidOperationException("The refused payload released the engine");
-                values["engine.ipcTimeoutSeconds"] = "not a number";
+                CaseSetup.Settings["engine.ipcTimeoutSeconds"] = "not a number";
                 try { DeliveryCmdletCases.Expect(runspace, "The input string", "Stop-QuietEngine"); }
-                finally { values["engine.ipcTimeoutSeconds"] = 30.0; }
+                finally { CaseSetup.Settings["engine.ipcTimeoutSeconds"] = 30.0; }
                 Require(ReferenceEquals(QuietSession.Engine, timed), "A stop with an invalid timeout released the engine");
                 DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
                 return Task.CompletedTask;
@@ -66,7 +71,7 @@ internal static class EngineCmdletCases
 
             await run("the engine cmdlets report a separate engine process and keep a broken engine visible", () =>
             {
-                values["engine.hosting"] = "Process";
+                CaseSetup.Settings["engine.hosting"] = "Process";
                 try
                 {
                     PSObject identity = DeliveryCmdletCases.Script(runspace, "Get-QuietEngine -IncludeAllocations -Precise").Single();
@@ -97,8 +102,8 @@ internal static class EngineCmdletCases
                     DeliveryCmdletCases.Expect(runspace, "", "Get-QuietlyGain");
                     Require(ReferenceEquals(QuietSession.Engine, dead), "A gain report replaced an engine whose process ended");
                     dead.Broken = false;
-                    object? telemetry = values["telemetry.enabled"];
-                    values["telemetry.enabled"] = true;
+                    object? enabled = CaseSetup.Settings["telemetry.enabled"];
+                    CaseSetup.Settings["telemetry.enabled"] = true;
                     try
                     {
                         string status = (string)DeliveryCmdletCases.Script(runspace, "$r = [pscustomobject][ordered]@{SchemaVersion=1;Outcome='Success';Data=1;InvocationId='t';Context='c';Error=@();"
@@ -107,7 +112,7 @@ internal static class EngineCmdletCases
                             + "$null = ConvertTo-QuietJson $r -Tokenizer off; $r.Measurement.Status").Single().BaseObject;
                         Require(status == "StorageUnavailable" && ReferenceEquals(QuietSession.Engine, dead), "A delivery measurement replaced an engine whose process ended: " + status);
                     }
-                    finally { values["telemetry.enabled"] = telemetry; }
+                    finally { CaseSetup.Settings["telemetry.enabled"] = enabled; }
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine"); }
                 Require(QuietSession.Engine is null, "Stop left the process engine registered");
@@ -116,20 +121,20 @@ internal static class EngineCmdletCases
 
             await run("the engine cmdlets report an unknown hosting mode with its stable code", () =>
             {
-                values["engine.hosting"] = "Elsewhere";
+                CaseSetup.Settings["engine.hosting"] = "Elsewhere";
                 DeliveryCmdletCases.ExpectReported(runspace, typeof(StartQuietEngineCommand), "Start-QuietEngine");
                 DeliveryCmdletCases.ExpectReported(runspace, typeof(GetQuietEngineCommand), "Get-QuietEngine");
                 DeliveryCmdletCases.ExpectReported(runspace, typeof(SendQuietRequestCommand), "Send-QuietRequest @{Action='hello'}");
                 foreach (string command in new[] { "Start-QuietEngine", "Get-QuietEngine", "Send-QuietRequest @{Action='hello'}" })
                     DeliveryCmdletCases.Expect(runspace, "InvalidEngineMode", command);
-                values["engine.ipcTimeoutSeconds"] = "not a number";
+                CaseSetup.Settings["engine.ipcTimeoutSeconds"] = "not a number";
                 try
                 {
                     // Without an engine the stop never reads the timeout.
                     DeliveryCmdletCases.Script(runspace, "Stop-QuietEngine");
                     DeliveryCmdletCases.Expect(runspace, "The input string", "Start-QuietEngine");
                 }
-                finally { values["engine.ipcTimeoutSeconds"] = 30.0; }
+                finally { CaseSetup.Settings["engine.ipcTimeoutSeconds"] = 30.0; }
                 Require(QuietSession.Engine is null, "A refused start registered an engine");
                 return Task.CompletedTask;
             });
@@ -137,8 +142,7 @@ internal static class EngineCmdletCases
         finally
         {
             try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
-            values["engine.hosting"] = hosting;
-            values["telemetry.database"] = database;
+            if (setup.Done) (CaseSetup.Settings["engine.hosting"], CaseSetup.Settings["telemetry.database"], CaseSetup.Settings["telemetry.enabled"]) = (hosting, database, telemetry);
             try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }

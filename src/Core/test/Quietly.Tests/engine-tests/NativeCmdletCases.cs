@@ -15,9 +15,13 @@ internal static class NativeCmdletCases
     {
         string directory = Path.Combine(Path.GetTempPath(), "quiet-native-cmdlets-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        IDictionary values = ConfigurationService.Snapshot(Directory.GetCurrentDirectory()).Values;
-        object? database = values["telemetry.database"];
-        values["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+        object? database = null;
+        var setup = new CaseSetup(() =>
+        {
+            database = CaseSetup.Settings["telemetry.database"];
+            CaseSetup.Settings["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+        });
+        run = setup.Wrap(run);
         // Handler plans and companion commands run the echo stub with these arguments, after the executable.
         DeliveryCmdletCases.Script(runspace, "param($command) $global:quietStub = $command[1..($command.Count - 1)]; $global:quietCleaned = 0", [StubCommand("echo")]);
         try
@@ -355,7 +359,7 @@ internal static class NativeCmdletCases
 
             await run("an enabled telemetry saves the invocation with its phases, and a failing seam reports StorageUnavailable", () =>
             {
-                values["telemetry.enabled"] = true;
+                CaseSetup.Settings["telemetry.enabled"] = true;
                 try
                 {
                     PSObject measured = Native(runspace, "echo", "'-MeasurePhases','-SuccessExitCodes',@(7),'-StdOut',{}");
@@ -368,7 +372,7 @@ internal static class NativeCmdletCases
                     PSObject measurement = PSObject.AsPSObject(DeliveryCmdletCases.Member(seamed, "Measurement")!);
                     Require(Text(measurement, "Status") == "StorageUnavailable" && Text(measurement, "StorageError") == "seam down", "Seam: " + Text(measurement, "StorageError"));
                 }
-                finally { values["telemetry.enabled"] = false; }
+                finally { CaseSetup.Settings["telemetry.enabled"] = false; }
                 PSObject empty = DeliveryCmdletCases.Script(runspace, "param($command) & { function Send-QuietRequest { param($header, $payload) }; "
                     + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $command); Invoke-QuietCall $o }",
                     [StubCommand("echo")]).Single();
@@ -378,7 +382,7 @@ internal static class NativeCmdletCases
 
             await run("an enabled telemetry saves a delivery once per store and reports an unusable database as StorageUnavailable", () =>
             {
-                values["telemetry.enabled"] = true;
+                CaseSetup.Settings["telemetry.enabled"] = true;
                 DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-telemetry' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
                     + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) 42}}");
                 try
@@ -396,7 +400,7 @@ internal static class NativeCmdletCases
                         "A wrapped seam failure: " + inner);
                     // A directory is no SQLite database: the restarted engine cannot store anything.
                     EngineLifecycle.Stop(30);
-                    values["telemetry.database"] = directory;
+                    CaseSetup.Settings["telemetry.database"] = directory;
                     PSObject broken = DeliveryCmdletCases.Script(runspace, Call, EngineCaseHost.FileName).Single();
                     Require(Text(broken, "Outcome") == "Success" && Text(DeliveryCmdletCases.Member(broken, "Measurement"), "Status") == "StorageUnavailable", "An unusable database saved the invocation");
                     DeliveryCmdletCases.Script(runspace, "param($r) $null = Out-QuietResult $r", broken);
@@ -405,8 +409,8 @@ internal static class NativeCmdletCases
                 }
                 finally
                 {
-                    values["telemetry.enabled"] = false;
-                    values["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+                    CaseSetup.Settings["telemetry.enabled"] = false;
+                    CaseSetup.Settings["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
                     try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
                     DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-telemetry");
                 }
@@ -416,7 +420,7 @@ internal static class NativeCmdletCases
         finally
         {
             try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
-            values["telemetry.database"] = database;
+            if (setup.Done) CaseSetup.Settings["telemetry.database"] = database;
             DeliveryCmdletCases.Script(runspace, "$global:quietNative = $null; $global:quietStub = $null; $global:quietCleaned = $null");
             try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }

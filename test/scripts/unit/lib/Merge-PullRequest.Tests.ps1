@@ -179,6 +179,18 @@ Describe 'Workspace pull request delivery' {
         }
     }
 
+    It 'merges and previews a push with SHA-256 object names' {
+        $script:head='a'*64
+        $script:base='d'*64
+        $script:view.headRefOid=$script:head
+        $script:localRef="refs/heads/$script:branch $script:head"
+        $result=Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -ExpectedHead $script:head -Confirm:$false
+        $result.State | Should -BeExactly Merged
+        $result.Head | Should -BeExactly $script:head
+        ($script:mergeArguments -join ' ') | Should -BeExactly "pr merge 7 --repo $script:repository --squash --match-head-commit $script:head --delete-branch"
+        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -WhatIf} | Should -Not -Throw
+    }
+
     It 'squash-merges and preserves the source branch when requested' {
         $result=Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -NoBranchDelete -Confirm:$false
         ($script:mergeArguments -join ' ') | Should -BeExactly "pr merge 7 --repo $script:repository --squash --match-head-commit $script:head"
@@ -218,6 +230,8 @@ Describe 'Workspace pull request delivery' {
         @{Field='state';Value='open';ErrorId='*PullRequestNotReady*'}
         @{Field='headRefOid';Value='A'*40;ErrorId='*PullRequestTargetInvalid*'}
         @{Field='headRefOid';Value='invalid';ErrorId='*PullRequestTargetInvalid*'}
+        @{Field='headRefOid';Value='a'*41;ErrorId='*PullRequestTargetInvalid*'}
+        @{Field='headRefOid';Value='a'*65;ErrorId='*PullRequestTargetInvalid*'}
         @{Field='isDraft';Value=$true;ErrorId='*PullRequestNotReady*'}
         @{Field='state';Value='CLOSED';ErrorId='*PullRequestNotReady*'}
         @{Field='baseRefName';Value='main';ErrorId='*PullRequestTargetInvalid*'}

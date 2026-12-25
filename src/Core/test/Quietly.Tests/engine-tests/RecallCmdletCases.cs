@@ -90,7 +90,7 @@ internal static class RecallCmdletCases
                 DeliveryCmdletCases.Expect(runspace, "InvalidRecallReference", "param($c) Get-QuietRecall $c -Reference ([pscustomobject]@{CaptureId=$c.CaptureId})", capture);
                 try { RecallCommandSupport.ResolveCapture(null); throw new Exception("A null capture was resolved"); }
                 catch (InvalidOperationException error) when (error.Message == "RecallCaptureRequired") { }
-                var configuration = QuietSession.Configuration ?? throw new Exception("The session configuration is not loaded");
+                var configuration = ConfigurationService.Snapshot(Directory.GetCurrentDirectory());
                 object? configuredRoot = configuration.Values["recall.root"];
                 try
                 {

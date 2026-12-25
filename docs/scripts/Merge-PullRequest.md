@@ -14,7 +14,7 @@ Squash and merge an existing workspace PR by number once `Quietly required CI` h
 
 Before merging, the script verifies that the exact PR head has linear history starting at the current remote `develop`. If the history needs a rebase, rebase and push the branch, then wait for CI to qualify its new head. GitHub merges the approved head into `develop` as one commit.
 
-The script deletes the source branch on GitHub and locally by default. `-NoBranchDelete` preserves it when GitHub's repository-level automatic deletion is disabled. Use `-ExpectedHead` to pin the merge to a reviewed 40-character SHA. The default remote is `origin`.
+The script deletes the source branch on GitHub and locally by default. `-NoBranchDelete` preserves it when GitHub's repository-level automatic deletion is disabled. Use `-ExpectedHead` to pin the merge to a reviewed commit, by its full SHA-1 (40 digits) or SHA-256 (64 digits) name. The default remote is `origin`.
 
 The script uses standard `-WhatIf` and `-Confirm`. Preview makes no Git or GitHub calls. The [library contract](lib/Merge-PullRequest.md) explains the checks, confirmation and results.
 

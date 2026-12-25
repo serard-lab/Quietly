@@ -762,7 +762,6 @@ Describe 'Shared build artifact' {
         $key|Should -Not -Match 'github\.(sha|run_id|run_number|run_attempt)'
         # hashFiles alone names the build: no step has to run, and nothing can differ, before the cache lookup.
         $key|Should -Not -Match 'steps\.'
-        @($steps|Where-Object {$_['run'] -match 'Get-CompanionBuildKey'}).Count|Should -Be 0
         $hashed=@([regex]::Matches($key,"'([^']+)'")|ForEach-Object{$_.Groups[1].Value})
         $hashed|Should -BeExactly @('src/**/*.cs','src/**/*.csproj','Directory.Build.props','Directory.Packages.props','global.json','src/Core/src/Quietly/protocol.json','scripts/Build-Workspace.ps1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1','.github/workflows/shared-build.yml','scripts/Sync-CiBuildArtifact.ps1','scripts/lib/RuntimeTargets.psm1','src/Core/src/Quietly/runtime-targets.json')
         foreach($path in $hashed|Where-Object {$_ -cnotmatch '\*'}){[IO.File]::Exists([IO.Path]::Combine($root,$path))|Should -BeTrue -Because "$path is hashed into the build key"}

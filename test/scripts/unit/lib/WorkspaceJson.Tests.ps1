@@ -154,7 +154,7 @@ Describe 'Write-WorkspaceJson' {
             Write-WorkspaceJson -Path $script:path -Value 'first'
         }
 
-        It 'retries Win32 error <Code> 20 ms apart, then replaces the destination' -ForEach @(
+        It 'retries Win32 error <Code> after growing waits, then replaces the destination' -ForEach @(
             @{ Code = 5 }
             @{ Code = 32 }
             @{ Code = 33 }
@@ -163,7 +163,7 @@ Describe 'Write-WorkspaceJson' {
             $script:failure = & $script:win32Failure $Code
             & $script:writeHeld $script:path
             $script:moves | Should -Be 3
-            $script:delays | Should -Be @(20, 20)
+            $script:delays | Should -Be @(20, 40)
             [IO.File]::ReadAllText($script:path) | Should -BeExactly '"second"'
             & $script:leftovers $directory | Should -HaveCount 0
         }
@@ -176,21 +176,21 @@ Describe 'Write-WorkspaceJson' {
             [IO.File]::ReadAllText($script:path) | Should -BeExactly '"second"'
         }
 
-        It 'replaces the destination on the sixth attempt' {
-            $script:failures = 5
+        It 'replaces the destination on the eighth attempt' {
+            $script:failures = 7
             $script:failure = & $script:win32Failure 32
             & $script:writeHeld $script:path
-            $script:moves | Should -Be 6
-            $script:delays | Should -Be @(20, 20, 20, 20, 20)
+            $script:moves | Should -Be 8
+            $script:delays | Should -Be @(20, 40, 80, 160, 320, 640, 740)
             [IO.File]::ReadAllText($script:path) | Should -BeExactly '"second"'
         }
 
-        It 'raises the sixth failure after five waits, keeping the destination and no temporary file' {
+        It 'raises the eighth failure after seven waits, keeping the destination and no temporary file' {
             $script:failures = 100
             $script:failure = & $script:win32Failure 32
             { & $script:writeHeld $script:path } | Should -Throw -ExpectedMessage 'fixture'
-            $script:moves | Should -Be 6
-            $script:delays | Should -Be @(20, 20, 20, 20, 20)
+            $script:moves | Should -Be 8
+            $script:delays | Should -Be @(20, 40, 80, 160, 320, 640, 740)
             [IO.File]::ReadAllText($script:path) | Should -BeExactly '"first"'
             & $script:leftovers $directory | Should -HaveCount 0
         }
@@ -245,7 +245,7 @@ Describe 'Write-WorkspaceJson' {
         $path = [IO.Path]::Combine($directory, 'state.json')
         Write-WorkspaceJson -Path $path -Value 'first'
         if ($ReadOnly) { [IO.File]::SetAttributes($path, [IO.FileAttributes]::ReadOnly) }
-        # Another runspace holds the destination and releases it after 40 ms, well inside the five 20 ms retries.
+        # Another runspace holds the destination and releases it after 40 ms, well inside the two seconds of retries.
         $ready = [Threading.ManualResetEventSlim]::new($false)
         $runner = [powershell]::Create()
         try {
@@ -264,12 +264,12 @@ Describe 'Write-WorkspaceJson' {
         $handle = [IO.File]::Open($path, 'Open', 'Read', 'None')
         $clock = [Diagnostics.Stopwatch]::StartNew()
         try { { Write-WorkspaceJson -Path $path -Value 'second' } | Should -Throw } finally { $handle.Dispose() }
-        # Five real waits of 20 ms separate the six attempts.
-        $clock.ElapsedMilliseconds | Should -BeGreaterOrEqual 90
+        # Seven real waits, two seconds in all, separate the eight attempts.
+        $clock.ElapsedMilliseconds | Should -BeGreaterOrEqual 1900
         & $script:countWaits
         $handle = [IO.File]::Open($path, 'Open', 'Read', 'None')
         try { { & $script:writeCounted $path 'third' } | Should -Throw } finally { $handle.Dispose(); $waits = & $script:restoreWaits }
-        $waits | Should -Be 5
+        $waits | Should -Be 7
         [IO.File]::ReadAllText($path) | Should -BeExactly '"first"'
         & $script:leftovers $directory | Should -HaveCount 0
     }

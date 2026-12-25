@@ -152,7 +152,6 @@ while compilation remains limited to stale or unpublished projects. Restore fail
 
 ~~~powershell
 ./scripts/Build-Workspace.ps1 -Suite Git -RuntimeIdentifier win-x64 -ReuseVerifiedBuild
-./scripts/Get-CompanionBuildKey.ps1 -Suite Git -RuntimeIdentifier win-x64
 ./scripts/Build-Workspace.ps1 -SolutionOnly
 ~~~
 

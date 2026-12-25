@@ -182,10 +182,10 @@ Describe 'Expandable companion task list' {
         (Read-QuietPullRequestChecklist $spaced).Available|Should -Contain 'performance-box2'
     }
 
-    It 'pins only the managed guide links and sends script mutation to its own section' {
+    It 'pins only the managed guide links and sends script mutation to its own section, at a revision of <Digits> digits' -ForEach @(@{Digits=40},@{Digits=64}) {
         $catalogue=@{Companions=[ordered]@{Core=@{Name='Core';Mutation=$true}}}
         $canonical='https://github.com/serard-lab/Quietly/blob/develop/docs/README-pull-request-ci.md'
-        $guide='https://github.com/example/quiet/blob/'+('a'*40)+'/docs/README-pull-request-ci.md'
+        $guide='https://github.com/example/quiet/blob/'+('a'*$Digits)+'/docs/README-pull-request-ci.md'
         $expanded=Expand-QuietPullRequestTemplate -Template $template -Configuration $catalogue
         $text="See [current guide]($canonical#companion-mutation).`r`nChoose a check.`rReview the results."
         $body=New-QuietPullRequestBody -Body $text -Template $expanded -CiOption script-mutation -GuideUrl $guide

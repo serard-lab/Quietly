@@ -344,21 +344,22 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
 | 3 | Prepare the pinned PowerShell host without installing or changing profiles | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
-| 4 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
-| 5 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 6 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
-| 7 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 8 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 9 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 10 | Require the shared RID build and restore the selected package graph | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 11 | Resolve declared companion qualification controls | [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 12 | Prepare checksum-pinned PowerShell and CLR profilers | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md) | <code>needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; inputs.collect&#95;performance</code> |
-| 13 | Run selected suites with mandatory Core integration evidence | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 14 | Assemble revision-bound report and trace evidence | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 15 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 16 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 17 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
-| 18 | Save redacted Windows failure diagnostics | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
+| 4 | Allow symbolic links without administrator rights | [scripts/Enable-WindowsSymbolicLinks.ps1](scripts/Enable-WindowsSymbolicLinks.md) |  |
+| 5 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
+| 6 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
+| 7 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
+| 8 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 9 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 10 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 11 | Require the shared RID build and restore the selected package graph | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 12 | Resolve declared companion qualification controls | [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 13 | Prepare checksum-pinned PowerShell and CLR profilers | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md) | <code>needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; inputs.collect&#95;performance</code> |
+| 14 | Run selected suites with mandatory Core integration evidence | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 15 | Assemble revision-bound report and trace evidence | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 16 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 17 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 18 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
+| 19 | Save redacted Windows failure diagnostics | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 
 <a name="workflow-ci-yml-10-job-j7"></a>
 
@@ -1055,15 +1056,16 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.checkpoint.result == 's
 | 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) |  |
 | 4 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
 | 5 | Select the checksum-pinned stable PowerShell host | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
-| 6 | Verify the qualified workspace and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
-| 8 | Install the shared build of every embedded engine distribution and restore its packages | [scripts/lib/RuntimeTargets.psm1](scripts/lib/RuntimeTargets.md), [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) |  |
-| 9 | Verify the exact build being packaged | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) |  |
-| 10 | Prepare and validate the unchanged publication artifacts | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/New-QuietPreviewPackage.ps1](scripts/New-QuietPreviewPackage.md), [scripts/New-QuietGalleryPackage.ps1](scripts/New-QuietGalleryPackage.md), [scripts/Publish-QuietGallery.ps1](scripts/Publish-QuietGallery.md) |  |
-| 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
-| 12 | Install the prepared preview outside the checkout and run its engine | `run` | <code>inputs.preview&#95;build == true</code> |
-| 13 | Prepare bounded redacted package failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
-| 14 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
+| 6 | Allow symbolic links without administrator rights | [scripts/Enable-WindowsSymbolicLinks.ps1](scripts/Enable-WindowsSymbolicLinks.md) |  |
+| 7 | Verify the qualified workspace and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
+| 8 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
+| 9 | Install the shared build of every embedded engine distribution and restore its packages | [scripts/lib/RuntimeTargets.psm1](scripts/lib/RuntimeTargets.md), [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) |  |
+| 10 | Verify the exact build being packaged | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) |  |
+| 11 | Prepare and validate the unchanged publication artifacts | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/New-QuietPreviewPackage.ps1](scripts/New-QuietPreviewPackage.md), [scripts/New-QuietGalleryPackage.ps1](scripts/New-QuietGalleryPackage.md), [scripts/Publish-QuietGallery.ps1](scripts/Publish-QuietGallery.md) |  |
+| 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
+| 13 | Install the prepared preview outside the checkout and run its engine | `run` | <code>inputs.preview&#95;build == true</code> |
+| 14 | Prepare bounded redacted package failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
+| 15 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 
 <a name="workflow-publish-psgallery-yml-16-job-j5"></a>
 
@@ -1077,10 +1079,11 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; inputs.publish == true &#38;&
 | 2 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
 | 3 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
 | 4 | Select the checksum-pinned stable PowerShell host | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
-| 5 | Validate the exact downloaded package set | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/Publish-QuietGallery.ps1](scripts/Publish-QuietGallery.md) |  |
-| 6 | Bind the prepared version to the pushed release tag | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/Get-QuietReleasePlan.ps1](scripts/Get-QuietReleasePlan.md) |  |
-| 7 | Publish the selected verified business package | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/Publish-QuietGallery.ps1](scripts/Publish-QuietGallery.md) |  |
-| 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 5 | Allow symbolic links without administrator rights | [scripts/Enable-WindowsSymbolicLinks.ps1](scripts/Enable-WindowsSymbolicLinks.md) |  |
+| 6 | Validate the exact downloaded package set | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/Publish-QuietGallery.ps1](scripts/Publish-QuietGallery.md) |  |
+| 7 | Bind the prepared version to the pushed release tag | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/Get-QuietReleasePlan.ps1](scripts/Get-QuietReleasePlan.md) |  |
+| 8 | Publish the selected verified business package | [scripts/Invoke-QuietGalleryRelease.ps1](scripts/Invoke-QuietGalleryRelease.md), [scripts/Publish-QuietGallery.ps1](scripts/Publish-QuietGallery.md) |  |
+| 9 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-qualification-yml-17"></a>
 
@@ -1977,12 +1980,14 @@ sequenceDiagram
     participant A as setup-powershell
     A->>A: uses · actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
     A->>A: runs · Prepare the selected stable host
+    A->>A: runs · Allow symbolic links without administrator rights
 ~~~
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 |  |
 | 2 | Prepare the selected stable host | [scripts/Initialize-PowerShellHost.ps1](scripts/Initialize-PowerShellHost.md) |  |
+| 3 | Allow symbolic links without administrator rights | [scripts/Enable-WindowsSymbolicLinks.ps1](scripts/Enable-WindowsSymbolicLinks.md) | <code>runner.os == 'Windows'</code> |
 
 <!-- credits:begin -->
 ## Credits

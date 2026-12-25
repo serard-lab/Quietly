@@ -40,6 +40,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 ## Execution
 
 - Windows uses native runners and needs no container runtime.
+- Every Windows job runs `Enable-WindowsSymbolicLinks.ps1` right after the pinned host, through `setup-powershell` or its own step. `WorkflowHygiene.Tests.ps1` checks it.
 - No job compiles product code but `shared-build.yml`. A job that needs the engine names the calling job in its `needs` and installs its artifact with `load-ci-build`. Only the mutants of a mutation campaign compile elsewhere. `CompanionsCi.Tests.ps1` checks it.
 - Each Linux row verifies the ReadyToRun distribution of its tested RID, then runs the suites through `Invoke-GitHubCi.ps1` with the producer image loaded into the runner's Docker daemon. Check the actual host and guest RID. No Podman is required.
 - GitHub execution jobs initialize their Docker preset after checkout: see [environment](environment.md). A job that also needs the resource archives and the stable host uses `./.github/actions/bootstrap` instead of the three steps.

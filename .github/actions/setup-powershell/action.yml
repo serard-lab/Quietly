@@ -1,5 +1,5 @@
 name: Select checksum-pinned production PowerShell
-description: Prepare the exact stable native host, from a cached archive when there is one, without changing profiles or machine installation.
+description: Prepare the exact stable native host, from a cached archive when there is one, without changing profiles or the installed PowerShell, and allow symbolic links on Windows.
 runs:
   using: composite
   steps:
@@ -19,3 +19,8 @@ runs:
         $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
         $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier $rid -OutputDirectory (Join-Path $env:RUNNER_TEMP ('quietly-stable-'+[guid]::NewGuid().ToString('N'))) -Confirm:$false
         [IO.File]::AppendAllText($env:GITHUB_PATH,$hostInfo.Directory+"`n",[Text.UTF8Encoding]::new($false))
+    # After the host: the script requires it. The jobs that prepare their own host run the same step.
+    - name: Allow symbolic links without administrator rights
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./scripts/Enable-WindowsSymbolicLinks.ps1 -Confirm:$false

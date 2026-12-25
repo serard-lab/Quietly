@@ -18,7 +18,7 @@ param(
     [Parameter(Mandatory, Position=0)][ValidateRange(1, [int]::MaxValue)][int]$PullRequest,
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]*\z')][string]$Remote='origin',
-    [ValidatePattern('\A[a-f0-9]{40}\z')][string]$ExpectedHead,
+    [ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$ExpectedHead,
     [switch]$NoBranchDelete
 )
 Set-StrictMode -Version Latest

@@ -16,7 +16,8 @@ public sealed record ConfigurationRule(string Key, string Type, object? Default,
 public static class ConfigurationSchema
 {
     /// <summary>Sections accepted at the top level of the YAML document, in template order.</summary>
-    public static IReadOnlyList<string> Sections { get; } = ["tokenization", "delivery", "execution", "telemetry", "engine", "streams", "recall", "gain"];
+    /// <remarks>Computed, not a static field: mutation testing runs every case against a mutant of a static initializer.</remarks>
+    public static IReadOnlyList<string> Sections => ["tokenization", "delivery", "execution", "telemetry", "engine", "streams", "recall", "gain"];
 
     /// <summary>Builds the ordered rule list; the database default follows the current user profile.</summary>
     public static IReadOnlyList<ConfigurationRule> Rules()

@@ -37,7 +37,7 @@ function Read-QuietWorkspacePullRequest {
     #>
     param([string]$WorkspaceRoot,[string]$Repository,[int]$Number)
     $view=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','view',[string]$Number,'--repo',$Repository,'--json','number,url,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,state,mergeCommit,statusCheckRollup,body') | ConvertFrom-Json
-    if($view.number -ne $Number -or $view.isCrossRepository -ne $false -or $view.baseRefName -cne 'develop' -or $view.headRefOid -cnotmatch '\A[a-f0-9]{40}\z'){
+    if($view.number -ne $Number -or $view.isCrossRepository -ne $false -or $view.baseRefName -cne 'develop' -or $view.headRefOid -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){
         throw 'PullRequestTargetInvalid: expected a same-repository pull request targeting develop.'
     }
     $null=Resolve-QuietWorkBranchName -Branch $view.headRefName
@@ -70,7 +70,7 @@ function Get-QuietPullRequestBaseOid {
     #>
     param([string]$WorkspaceRoot,[string]$Repository)
     $base=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('api',"repos/$Repository/git/ref/heads/develop",'--jq','.object.sha')
-    if($base -cnotmatch '\A[a-f0-9]{40}\z'){throw 'PullRequestBaseUnavailable: could not verify the current develop revision.'}
+    if($base -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){throw 'PullRequestBaseUnavailable: could not verify the current develop revision.'}
     $base
 }
 
@@ -94,7 +94,7 @@ function Invoke-QuietMergePullRequest {
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$PullRequest,
         [string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..'))),
         [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]*\z')][string]$Remote='origin',
-        [ValidatePattern('\A[a-f0-9]{40}\z')][string]$ExpectedHead,
+        [ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$ExpectedHead,
         [switch]$NoBranchDelete
     )
     $ErrorActionPreference=[Management.Automation.ActionPreference]::Stop
@@ -226,7 +226,7 @@ function Invoke-QuietCommitPullRequest {
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)][string]$WorkspaceRoot,
-        [Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,
+        [Parameter(Mandatory)][ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Revision,
         [switch]$MergePullRequest,[switch]$NoBranchDelete,
         [ValidateRange(0,600)][int]$DiscoverySeconds=120
     )
@@ -313,7 +313,7 @@ function Invoke-QuietPublishPullRequest {
         $null=Resolve-QuietWorkBranchName -Branch $branch
         $null=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','refs/heads/develop')
         $before=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','HEAD')
-        if($before -cnotmatch '\A[a-f0-9]{40}\z'){throw 'WorkspacePullRequestCommitNotVerified'}
+        if($before -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){throw 'WorkspacePullRequestCommitNotVerified'}
         $repository=Get-QuietPullRequestRepository -WorkspaceRoot $WorkspaceRoot -Remote origin
         $guideRoot="https://github.com/$repository/blob"
         $guidePath='docs/README-pull-request-ci.md'
@@ -336,13 +336,13 @@ function Invoke-QuietPublishPullRequest {
         Invoke-QuietPullRequestScript -Name 'Commit-Workspace.ps1' -Arguments @{WorkspaceRoot=$WorkspaceRoot;Message=$Message;Confirm=$false}
         $revision=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','HEAD')
         # PSMutant-Equivalent: -ceq -> -eq: Both revisions are validated as lowercase hexadecimal before equality is evaluated.
-        if($revision -cnotmatch '\A[a-f0-9]{40}\z' -or $revision -ceq $before -or
+        if($revision -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or $revision -ceq $before -or
             (Invoke-QuietPullRequestTool $WorkspaceRoot git @('branch','--show-current')) -cne $branch -or
             (Invoke-QuietPullRequestTool $WorkspaceRoot git @('status','--porcelain=v1','--untracked-files=normal'))){
             throw 'WorkspacePullRequestCommitNotVerified'
         }
         $plan=[IO.Path]::Combine($WorkspaceRoot,'artifacts','plan.md')
-        if(![IO.File]::Exists($plan) -or [IO.File]::ReadAllText($plan,$encoding) -cnotmatch "(?m)^Base: [a-f0-9]{40}; candidate: $revision\.\r?$"){
+        if(![IO.File]::Exists($plan) -or [IO.File]::ReadAllText($plan,$encoding) -cnotmatch "(?m)^Base: (?:[a-f0-9]{40}|[a-f0-9]{64}); candidate: $revision\.\r?$"){
             throw 'WorkspacePullRequestPlanUnavailable'
         }
 

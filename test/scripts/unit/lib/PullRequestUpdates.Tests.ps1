@@ -92,6 +92,14 @@ Describe 'Send-QuietPullRequestUpdate' {
         @($script:messages)|Should -Be @('PR update: https://github.com/Owner/Repo/pull/7#issuecomment-1')
     }
 
+    It 'comments on a checkpoint named by SHA-256' {
+        $revision='b'*64
+        $script:view=$script:view.Replace($script:head,$revision)
+        $script:revision=$revision
+        Send-QuietPullRequestUpdate -WorkspaceRoot $TestDrive -Remote origin -Branch 'feature/box' -Confirm:$false
+        $script:posted|Should -Match ([regex]::Escape("Pushed checkpoint ``$revision`` on"))
+    }
+
     It 'comments once, with the pushed head and the Unicode commit headline, on every eligible branch prefix' {
         $script:view=('{"headRefOid":"'+$script:head+'","commits":[{"oid":"'+$script:head+'","messageHeadline":"Synthetic Unicode é漢 change"}]}')
         $null=Invoke-QuietProperty -Name 'pr-update-eligible-branches' -Seed (Get-QuietTestSeed) -Count 32 -Generator {

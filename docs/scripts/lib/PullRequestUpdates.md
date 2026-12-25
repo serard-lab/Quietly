@@ -19,7 +19,7 @@ Export-ModuleMember -Function 'Invoke-QuietPullRequestTool','Send-QuietPullReque
 
 An explicit `-Description <markdown>` replaces the existing PR body through `gh pr edit --body-file` after verifying the exact pushed checkpoint. Unicode and LF are preserved in an owned temporary Markdown file removed in finally. Description editing remains explicit even when a checkpoint comment already exists. Without Description, no PR metadata is changed. The scoped offline regression covers preview, duplicate comments, Unicode and description replacement.
 
-The open pull request must be unique. Its branch must match exactly and the 40 lowercase hexadecimal digits of its head must match the local revision. The 65,000-character comment limit includes the checkpoint marker and both line breaks.
+The open pull request must be unique. Its branch must match exactly and the 40 (SHA-1) or 64 (SHA-256) lowercase hexadecimal digits of its head must match the local revision. The 65,000-character comment limit includes the checkpoint marker and both line breaks.
 
 `Send-QuietPullRequestUpdate -WorkspaceRoot $root -Remote origin -Branch fix/example [-Body $markdown]`
 implements RAC-PR-001 for `Push-Workspace.ps1`. It resolves the selected GitHub remote, reads the one

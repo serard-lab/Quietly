@@ -140,6 +140,9 @@ jobs:
         run: |
           $selected=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-package-host')
           [void][IO.File]::AppendAllTextAsync($env:GITHUB_PATH,($selected.Directory+"`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+      - name: Allow symbolic links without administrator rights
+        shell: pwsh
+        run: ./scripts/Enable-WindowsSymbolicLinks.ps1 -Confirm:$false
       - name: Verify the qualified workspace and external resources
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
@@ -240,6 +243,9 @@ jobs:
         run: |
           $selected=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-publish-host')
           [void][IO.File]::AppendAllTextAsync($env:GITHUB_PATH,($selected.Directory+"`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+      - name: Allow symbolic links without administrator rights
+        shell: pwsh
+        run: ./scripts/Enable-WindowsSymbolicLinks.ps1 -Confirm:$false
       - name: Validate the exact downloaded package set
         shell: pwsh
         env:
