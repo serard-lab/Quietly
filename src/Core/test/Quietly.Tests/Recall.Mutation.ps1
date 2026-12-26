@@ -84,10 +84,18 @@ function Invoke-QuietRecallMutation {
             [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($destination,'build.log'),$log.Text.ToString().Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
             if($build.Outcome -ne 'Success'){$outcome=if($build.Outcome -eq 'Timeout'){'Timeout'}else{'Invalid'};throw 'MutantBuildFailed'}
             $log.Text.Clear()|Out-Null
-            $test=Invoke-CiProcess -FilePath dotnet -ArgumentList @(([IO.Path]::Combine($output,'Quietly.Engine.Tests.dll')),'--recall-only') -WorkingDirectory $destination -TimeoutSeconds 45 -State $log -OnOutput {param($e,$s)[void]$s.Text.AppendLine($e.Text)}
+            # A complete run takes about 10 s on a hosted win-x64 runner. One exceeded 45 s in a job that was slow throughout
+            # (run 51876948455), so the budget is that of the complete engine runs of the configuration campaign. A timeout
+            # names the case it stopped, which tells a stalled case from a slow host.
+            $log.Report=[Text.StringBuilder]::new();$log.Case='none'
+            $test=Invoke-CiProcess -FilePath dotnet -ArgumentList @(([IO.Path]::Combine($output,'Quietly.Engine.Tests.dll')),'--recall-only','--progress') -WorkingDirectory $destination -TimeoutSeconds 180 -State $log -OnOutput {
+                param($e,$s)
+                [void]$s.Text.AppendLine($e.Text)
+                if($e.Stream -eq 'stdout'){[void]$s.Report.AppendLine($e.Text)}elseif($e.Text.StartsWith('Case: ')){$s.Case=$e.Text.Substring(6)}
+            }
             [void][IO.File]::WriteAllTextAsync([IO.Path]::Combine($destination,'test.log'),$log.Text.ToString().Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-            if($test.Outcome -eq 'Timeout'){$outcome='Timeout'}else{
-                $report=$log.Text.ToString()|ConvertFrom-Json
+            if($test.Outcome -eq 'Timeout'){$outcome='Timeout';$detail='RecallSuiteTimedOut: during '+$log.Case}else{
+                $report=$log.Report.ToString()|ConvertFrom-Json
                 if($mutation.Name -eq 'baseline'){$outcome=if($test.Outcome -eq 'Success' -and $report.Failed -eq 0){'Passed'}else{'BaselineFailed'}}
                 else{$outcome=if($report.Failed -gt 0){'Killed'}elseif($test.Outcome -eq 'Success'){'Survived'}else{'Crash'}}
             }
@@ -95,7 +103,7 @@ function Invoke-QuietRecallMutation {
         if($outcome -in @('Passed','Killed')){$passed++}else{$failed++}
         $results.Add(@{Name=$mutation.Name;Outcome=$outcome;Error=$detail})
         Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'recall-mutation.json')) $results.ToArray()
-        if($OnProgress){& $OnProgress ($mutation.Name+': '+$outcome) $outcome $passed $failed}
+        if($OnProgress){& $OnProgress ($mutation.Name+': '+$outcome+$(if($detail){' ('+$detail+')'})) $outcome $passed $failed}
         if($mutation.Name -eq 'baseline' -and $outcome -ne 'Passed'){break}
     }
     [pscustomobject]@{Project='Quietly';Passed=$passed;Failed=$failed;Cases=$results.ToArray();Scope='Twenty-two C# source-checked targeted mutants; replay mutants live in the configuration/delivery catalogue. Not exhaustive mutation coverage.'}

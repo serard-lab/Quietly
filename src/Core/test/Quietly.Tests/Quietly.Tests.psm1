@@ -232,7 +232,10 @@ Executes independent native byte and object invariants in a companion module.
         ) -OnProgress $progress
         $recall=Invoke-QuietRecallMutation -WorkspaceRoot $WorkspaceRoot -RunDirectory ([IO.Path]::Combine($mutationRoot,'recall')) -MutationName 'lose-durable-argv' -OnProgress $progress
         Write-WorkspaceJson ([IO.Path]::Combine($mutationRoot,'campaign.json')) @{Policy=$policy;Recall=$recall}
-        if($policy.Failed -or $recall.Failed){throw 'InvocationMutationFailed'}
+        if($policy.Failed -or $recall.Failed){
+            $failures=@($policy.Mutations|Where-Object State -CNE Killed|ForEach-Object {$_.Name+'='+$_.State})+@($recall.Cases|Where-Object Outcome -CNotIn @('Passed','Killed')|ForEach-Object {$_.Name+'='+$_.Outcome+$(if($_.Error){' ('+$_.Error+')'})})
+            throw ('InvocationMutationFailed: '+($failures -join '; '))
+        }
     }
 
     $cases['cold engine and warm block-size measurements retain no business output']={

@@ -22,13 +22,15 @@ internal static class Program
         // Development-only selection: --case <wildcard> (partial run) and --stop-on-first-failure (incomplete run).
         // The unfiltered run remains the pre-commit gate; the summary reports Partial/Stopped so it is never mistaken for it.
         // --list names the selected cases without running them: the summary is partial and passes none.
-        string? casePattern = null; bool stopOnFirstFailure = false, list = false;
+        // --progress names each case on standard error before it runs, so a run stopped by its deadline still tells where.
+        string? casePattern = null; bool stopOnFirstFailure = false, list = false, progress = false;
         var positional = new List<string>();
         for (int index = 0; index < arguments.Length; index++)
         {
             if (arguments[index] == "--case" && index + 1 < arguments.Length) casePattern = arguments[++index];
             else if (arguments[index] == "--stop-on-first-failure") stopOnFirstFailure = true;
             else if (arguments[index] == "--list") list = true;
+            else if (arguments[index] == "--progress") progress = true;
             else positional.Add(arguments[index]);
         }
         arguments = positional.ToArray();
@@ -46,6 +48,7 @@ internal static class Program
         {
             if (stoppedAt is not null || (caseFilter is not null && !caseFilter.IsMatch(name))) { skipped++; return; }
             if (list) { results.Add(new { Name = name, State = "Listed" }); return; }
+            if (progress) await Console.Error.WriteLineAsync("Case: " + name);
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try { await assertion(); passed++; results.Add(new { Name = name, State = "Passed", Milliseconds = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds }); }
             catch (Exception error) { failed++; results.Add(new { Name = name, State = "Failed", Error = error.Message, Milliseconds = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds }); if (stopOnFirstFailure) stoppedAt = name; }
