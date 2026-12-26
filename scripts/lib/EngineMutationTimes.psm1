@@ -86,7 +86,7 @@ function Update-QuietEngineMutationTimes {
     }
     $measured=[Collections.Generic.SortedDictionary[string,long]]::new([StringComparer]::Ordinal)
     foreach($report in $reports){
-        $document=try{[IO.File]::ReadAllText($report)|ConvertFrom-Json -AsHashtable -Depth 64}catch{$null}
+        $document=try{[IO.File]::ReadAllText($report)|ConvertFrom-Json -AsHashtable}catch{$null}
         if($document -isnot [Collections.IDictionary]){throw ('EngineMutationTimesInputMalformed: '+$report)}
         $files=@($document['Batch']?['Files'])
         $seconds=$document['Mutation']?['TestedSeconds']
@@ -105,6 +105,6 @@ function Update-QuietEngineMutationTimes {
     foreach($file in $measured.Keys){$table[$file]=$measured[$file]}
     $json=ConvertTo-Json -InputObject ([ordered]@{SchemaVersion=1;Files=$table})
     [IO.File]::WriteAllText((Get-QuietEngineMutationTimesPath -WorkspaceRoot $WorkspaceRoot),(ConvertTo-QuietLfText $json)+"`n",[Text.UTF8Encoding]::new($false))
-    foreach($file in $measured.Keys){[pscustomobject]@{File=$file;Previous=if($times.ContainsKey($file)){$times[$file]}else{$null};Seconds=$measured[$file]}}
+    foreach($file in $measured.Keys){[pscustomobject]@{File=$file;Previous=$times[$file];Seconds=$measured[$file]}}
 }
 Export-ModuleMember -Function Read-QuietEngineMutationTimes, Get-QuietEngineMutationWeights, Update-QuietEngineMutationTimes

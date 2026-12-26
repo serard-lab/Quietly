@@ -89,6 +89,7 @@ Describe 'Update-QuietEngineMutationTimes' {
         $rows[1].Previous|Should -Be 10
         $rows[1].Seconds|Should -Be 20
         (& $script:readTable $script:root)|Should -BeExactly "{`n  `"SchemaVersion`": 1,`n  `"Files`": {`n    `"a.cs`": 60,`n    `"b.cs`": 20,`n    `"d.cs`": 40`n  }`n}`n"
+        [IO.File]::ReadAllBytes([IO.Path]::Combine($script:root,'build','engine-mutation-times.json'))[0]|Should -Be 0x7B -Because 'the table has no byte order mark, which a text comparison ignores'
     }
 
     It 'starts a table from the bytes, with one second at least, from a report file named itself' {
@@ -111,6 +112,7 @@ Describe 'Update-QuietEngineMutationTimes' {
     It 'warns about a batch that failed or holds no time, and reads the others below every root' {
         $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'build'))
         $failed=& $script:report $script:root 'failed' @('a.cs') 50 'Failed'
+        $miscased=& $script:report $script:root 'miscased' @('d.cs') 50 'success'
         $untimed=& $script:report $script:root 'untimed' @('b.cs') $null
         $whole=New-QuietTestFile ([IO.Path]::Combine($script:root,'reports','whole','engine-qualification.json')) '{"SchemaVersion":1,"Batch":null,"Mutation":{"Outcome":"Success","TestedSeconds":5}}'
         $coverage=New-QuietTestFile ([IO.Path]::Combine($script:root,'reports','x-coverage','engine-qualification.json')) '{"SchemaVersion":1,"Batch":{"Files":["a.cs"]},"Mutation":null}'
@@ -118,7 +120,7 @@ Describe 'Update-QuietEngineMutationTimes' {
         $other=& $script:report ([IO.Path]::Combine($script:root,'second')) 'good' @('c.cs') 7
         $rows=@(Update-QuietEngineMutationTimes -WorkspaceRoot $script:root -Sources $script:all -Path @($script:reports,$other) -WarningVariable warnings -WarningAction SilentlyContinue)
         @($rows|ForEach-Object {$_.File})|Should -Be @('c.cs')
-        @($warnings|ForEach-Object {$_.Message})|Should -Be @(@($failed,$untimed,$whole,$coverage)|ForEach-Object {'No measured batch in '+[IO.Path]::GetFullPath($_)})
+        @($warnings|ForEach-Object {$_.Message})|Should -Be @(@($failed,$miscased,$untimed,$whole,$coverage)|ForEach-Object {'No measured batch in '+[IO.Path]::GetFullPath($_)})
     }
 
     It 'fails and writes nothing when <Case>' -ForEach @(
