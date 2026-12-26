@@ -13,7 +13,9 @@ $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($WorkspaceRoot,'
 [void][IO.Directory]::CreateDirectory($RunDirectory)
 $state=@{Project='Quietly';Task='Security and software regressions';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;ProcessId=$PID;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;State='Running';Passed=0;Failed=0;Case='Starting independent security checks';Error=$null}
 $checks=[Collections.Generic.List[object]]::new();Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state
-$env:PSModulePath=$WorkspaceRoot+[IO.Path]::PathSeparator+$env:PSModulePath
+# Only the folder that holds Core: PowerShell searches every folder below a PSModulePath entry when it looks up a command,
+# and a used workspace holds hundreds of thousands of them under artifacts.
+$env:PSModulePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src')+[IO.Path]::PathSeparator+$env:PSModulePath
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
 Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'audit.sqlite'))
 function Add-AuditEvidence {
