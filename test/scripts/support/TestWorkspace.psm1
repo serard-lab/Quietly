@@ -113,10 +113,31 @@ function Copy-QuietTestDirectory {
     return $to
 }
 
+function Get-QuietTestProcessTree {
+    # One line per live process of the tree: identifier, parent, age in seconds and the start of its command line.
+    param([Parameter(Mandatory)][int]$Id)
+    $children=@{}
+    foreach($process in Get-Process){$parent=try{$process.Parent.Id}catch{$null};if($parent){$children[$parent]=@($children[$parent])+$process}}
+    $pending=[Collections.Generic.Queue[object]]::new()
+    $pending.Enqueue((Get-Process -Id $Id -ErrorAction Ignore))
+    while($pending.Count){
+        $process=$pending.Dequeue()
+        if(!$process){continue}
+        try{
+            $command=[string]$process.CommandLine
+            '{0} (parent {1}, {2:0} s) {3}' -f $process.Id,$process.Parent.Id,([datetime]::Now-$process.StartTime).TotalSeconds,$command.Substring(0,[Math]::Min(400,$command.Length))
+        }catch{[string]$process.Id+' ended'}
+        foreach($child in $children[$process.Id]){$pending.Enqueue($child)}
+    }
+}
+
 function Invoke-QuietTestScript {
     <#
     .SYNOPSIS
     Runs one entry point in a child pwsh and returns its exit code and captured output.
+    .DESCRIPTION
+    Processes is empty unless the child timed out: it then lists the command lines of the child tree, read just before
+    the tree was killed, one per line and the child first. Its last lines name what the child was waiting for.
     .PARAMETER ScriptPath
     Entry point to run with -File.
     .PARAMETER ArgumentList
@@ -136,8 +157,9 @@ function Invoke-QuietTestScript {
     try{
         $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
         $timedOut=!$process.WaitForExit($TimeoutSeconds*1000)
-        if($timedOut){$process.Kill($true);$process.WaitForExit()}
-        [pscustomobject]@{ExitCode=$process.ExitCode;TimedOut=$timedOut;Output=$stdout.GetAwaiter().GetResult();Error=$stderr.GetAwaiter().GetResult()}
+        $processes=''
+        if($timedOut){$processes=(Get-QuietTestProcessTree -Id $process.Id) -join "`n";$process.Kill($true);$process.WaitForExit()}
+        [pscustomobject]@{ExitCode=$process.ExitCode;TimedOut=$timedOut;Processes=$processes;Output=$stdout.GetAwaiter().GetResult();Error=$stderr.GetAwaiter().GetResult()}
     }finally{$process.Dispose()}
 }
 
@@ -174,7 +196,10 @@ try{& $Entry @splat 3>&1|ForEach-Object {if($_ -is [Management.Automation.Warnin
     }
     $output=[IO.Path]::Combine($Directory,'entry-point-'+[guid]::NewGuid().ToString('N')+'.json')
     $child=Invoke-QuietTestScript -ScriptPath $driver -ArgumentList @('-Entry',$ScriptPath,'-Arguments',(ConvertTo-Json -InputObject $Arguments -Compress -Depth 5),'-OutputPath',$output) -TimeoutSeconds $TimeoutSeconds
-    if($child.TimedOut){throw ('QuietTestEntryPointTimedOut: '+$ScriptPath)}
+    if($child.TimedOut){
+        $said=($child.Output+$child.Error).Trim()
+        throw ('QuietTestEntryPointTimedOut: '+$ScriptPath+"`nProcesses:`n"+$child.Processes+"`nLast output:`n"+$said.Substring([Math]::Max(0,$said.Length-2000)))
+    }
     if(![IO.File]::Exists($output)){throw ('QuietTestEntryPointWroteNothing: '+$child.Error)}
     $result=[IO.File]::ReadAllText($output)|ConvertFrom-Json
     [pscustomobject]@{Results=@($result.Results);Warnings=[string[]]@($result.Warnings);Error=$result.Error;Text=$child.Output+$child.Error}

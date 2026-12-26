@@ -20,7 +20,7 @@ The check performs these steps in order:
 
 The launcher writes `request.json` under `<cache>/runs/<id>` and starts `pwsh -NoProfile -NonInteractive -EncodedCommand`. It throws `ScriptAnalysisTimeout` on expiry (after killing the worker tree) and `ScriptAnalysisWorkerFailed` on a non-zero exit, with the end of the stderr log. It deletes the run directory on success.
 
-The worker imports the pinned analyzer, requires its exact version (`ScriptAnalysisAnalyzerVersionMismatch`), analyzes each file with `Settings` or, for a Pester container, `TestSettings`, plus the custom rules, and writes one cache document per file through `Write-WorkspaceJson`, which is atomic.
+The worker imports the pinned analyzer, requires its exact version (`ScriptAnalysisAnalyzerVersionMismatch`), analyzes each file with `Settings` or, for a Pester container, `TestSettings`, plus the custom rules, in the passes of `Get-QuietScriptAnalysisPasses` ([ScriptAnalysis.psm1](ScriptAnalysis.md)), and writes one cache document per file through `Write-WorkspaceJson`, which is atomic.
 
 ## Dependencies and side effects
 

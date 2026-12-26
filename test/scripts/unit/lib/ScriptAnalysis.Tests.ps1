@@ -269,6 +269,23 @@ b")
     }
 }
 
+Describe 'Get-QuietScriptAnalysisPasses' {
+    It 'runs each of the two rules that read command metadata alone, and every other rule with the custom ones' {
+        $settings=@{Severity=@('Error','Warning');ExcludeRules=@('RuleA')}
+        $passes=@(Get-QuietScriptAnalysisPasses -Settings $settings)
+        $passes.Count|Should -Be 3
+        @($passes|ForEach-Object {$_.CustomRules})|Should -Be @($true,$false,$false)
+        foreach($pass in $passes){$pass.Settings.Severity -join ' '|Should -BeExactly 'Error Warning'}
+        $passes[0].Settings.ExcludeRules -join ' '|Should -BeExactly 'RuleA PSReservedCmdletChar PSUseCmdletCorrectly'
+        $passes[0].Settings.ContainsKey('IncludeRules')|Should -BeFalse
+        foreach($index in 1,2){
+            $passes[$index].Settings.ExcludeRules -join ' '|Should -BeExactly 'RuleA'
+            $passes[$index].Settings.IncludeRules -join ' '|Should -BeExactly $passes[0].Settings.ExcludeRules[$index]
+        }
+        $settings.ExcludeRules -join ' '|Should -BeExactly 'RuleA' -Because 'the settings of the next file stay as they are'
+    }
+}
+
 Describe 'Get-QuietScriptAnalysisFiles' {
     It 'lists only .ps1 and .psm1 under scripts/ and test/scripts/, sorted in ordinal order' {
         $root=[IO.Path]::Combine($TestDrive,'files')

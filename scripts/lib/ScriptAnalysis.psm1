@@ -237,4 +237,23 @@ function Get-QuietScriptAnalysisCacheKey {
     Get-QuietScriptAnalysisSha256 ('v1'+[char]0x1F+$RelativePath.Replace('\','/')+[char]0x1F+$ContentSHA256.ToUpperInvariant()+[char]0x1F+$ConfigurationSHA256.ToUpperInvariant())
 }
 
-Export-ModuleMember -Function Compare-QuietScriptAnalysisBaseline,Get-QuietScriptAnalysisFindingKey,Get-QuietScriptAnalysisSha256,Get-QuietScriptAnalysisFunctionName,ConvertTo-QuietScriptAnalysisFinding,ConvertTo-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisSettings,Test-QuietScriptAnalysisTestContainer,Get-QuietScriptAnalysisFiles,Get-QuietScriptAnalysisCacheKey
+function Get-QuietScriptAnalysisPasses {
+    <#
+    .SYNOPSIS
+    Splits the analysis of one file into passes, so that no two rules read the parameters of a command at the same time.
+    .DESCRIPTION
+    PSScriptAnalyzer 1.25.0 runs its rules in parallel, and two of them that read command metadata together may crash or
+    wait forever (PowerShell/PSScriptAnalyzer issue 2229). The first pass runs every other rule, custom rules included;
+    each of the two rules then runs alone. Every rule still runs exactly once, with the same severities and exclusions.
+    Returns {Settings, CustomRules} for each pass.
+    .PARAMETER Settings
+    Invoke-ScriptAnalyzer settings with Severity and ExcludeRules.
+    #>
+    param([Parameter(Mandatory)][Collections.IDictionary]$Settings)
+    # The rules of the Error and Warning severities that read parameters in the sources of version 1.25.0.
+    $alone=@('PSReservedCmdletChar','PSUseCmdletCorrectly')
+    [pscustomobject]@{Settings=@{Severity=@($Settings['Severity']);ExcludeRules=@($Settings['ExcludeRules'])+$alone};CustomRules=$true}
+    foreach($rule in $alone){[pscustomobject]@{Settings=@{Severity=@($Settings['Severity']);ExcludeRules=@($Settings['ExcludeRules']);IncludeRules=@($rule)};CustomRules=$false}}
+}
+
+Export-ModuleMember -Function Compare-QuietScriptAnalysisBaseline,Get-QuietScriptAnalysisFindingKey,Get-QuietScriptAnalysisSha256,Get-QuietScriptAnalysisFunctionName,ConvertTo-QuietScriptAnalysisFinding,ConvertTo-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisSettings,Test-QuietScriptAnalysisTestContainer,Get-QuietScriptAnalysisFiles,Get-QuietScriptAnalysisCacheKey,Get-QuietScriptAnalysisPasses

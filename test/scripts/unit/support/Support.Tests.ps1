@@ -201,6 +201,32 @@ Describe 'TestWorkspace' {
     }
 }
 
+Describe 'A child that exceeds its limit' {
+    BeforeAll {
+        # The child says something, then waits for a grandchild that never ends by itself.
+        $script:slow=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'slow.ps1')) @"
+[Console]::Out.WriteLine('last words')
+& ([Environment]::ProcessPath) -NoProfile -NonInteractive -Command 'Start-Sleep 300 # grandchild'
+"@
+    }
+    It 'lists its process tree and keeps its output' {
+        $result=Invoke-QuietTestScript -ScriptPath $script:slow -TimeoutSeconds 8
+        $result.TimedOut|Should -BeTrue
+        $result.Output|Should -Match 'last words'
+        $lines=$result.Processes -split "`n"
+        $lines.Count|Should -Be 2
+        $lines[0]|Should -Match 'slow\.ps1'
+        $lines[1]|Should -Match ('^\d+ \(parent '+($lines[0] -split ' ')[0]+', \d+ s\) .*grandchild')
+    }
+    It 'fails an entry point with the tree and the last output' {
+        $message=try{Invoke-QuietTestEntryPoint -ScriptPath $script:slow -Directory $TestDrive -TimeoutSeconds 8}catch{$_.Exception.Message}
+        $message|Should -Match ('(?s)\AQuietTestEntryPointTimedOut: '+[regex]::Escape($script:slow)+'\nProcesses:\n.*grandchild.*\nLast output:\n.*last words')
+    }
+    It 'lists no process for a child that ends in time' {
+        $quick=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'quick.ps1')) 'exit 0'
+        (Invoke-QuietTestScript -ScriptPath $quick).Processes|Should -BeExactly ''
+    }
+}
 Describe 'CiFixtures' {
     It 'builds catalogues with Core as the unique base, acyclic requirements and one suite and two projects per companion' {
         $null=Invoke-QuietProperty -Name 'ci-catalogue' -Seed $seed -Count 50 -Generator {param($random)New-QuietCiCatalogue $random} -Property {param($catalogue)

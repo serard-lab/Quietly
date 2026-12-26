@@ -134,7 +134,10 @@ function Invoke-QuietScriptAnalysisWorker {
     foreach($file in $request.Files){
         $tokens=$null;$errors=$null
         $ast=[Management.Automation.Language.Parser]::ParseFile($file.Path,[ref]$tokens,[ref]$errors)
-        $records=@(Invoke-ScriptAnalyzer -Path $file.Path -Settings $(if($file.Test){$testSettings}else{$settings}) -CustomRulePath $request.RulesPath -IncludeDefaultRules)
+        $records=@(foreach($pass in Get-QuietScriptAnalysisPasses -Settings $(if($file.Test){$testSettings}else{$settings})){
+            $custom=if($pass.CustomRules){@{CustomRulePath=$request.RulesPath;IncludeDefaultRules=$true}}else{@{}}
+            Invoke-ScriptAnalyzer -Path $file.Path -Settings $pass.Settings @custom
+        })
         $findings=@($records|ForEach-Object {ConvertTo-QuietScriptAnalysisFinding -Record $_ -RelativePath $file.RelativePath -Ast $ast})
         Write-WorkspaceJson $file.CachePath ([ordered]@{RelativePath=$file.RelativePath;Findings=$findings})
         Write-Host ('Analyzed: '+$file.RelativePath+' findings='+$findings.Count)

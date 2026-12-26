@@ -23,6 +23,7 @@ Pure functions behind [Test-ScriptAnalysis.ps1](../Test-ScriptAnalysis.md). Impo
 | `Test-QuietScriptAnalysisTestContainer` | True for `test/scripts/**/*.Tests.ps1` (ordinal, case-sensitive suffix). |
 | `Get-QuietScriptAnalysisFiles` | Sorted relative paths of the `.ps1` and `.psm1` files under `scripts/` and `test/scripts/`, skipping links. |
 | `Get-QuietScriptAnalysisCacheKey` | SHA-256 of the relative path, the content hash and the configuration hash. The path separator and the hash case are normalized. |
+| `Get-QuietScriptAnalysisPasses` | Settings of the three passes over one file: every rule but two, custom rules included, then `PSReservedCmdletChar` and `PSUseCmdletCorrectly` alone. Both read command metadata, and together they can crash PSScriptAnalyzer 1.25.0 or make it wait forever ([issue 2229](https://github.com/PowerShell/PSScriptAnalyzer/issues/2229)). |
 
 ## Dependencies and side effects
 

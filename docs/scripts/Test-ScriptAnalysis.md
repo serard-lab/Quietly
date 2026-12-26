@@ -73,7 +73,7 @@ Side effects:
 ## Critical review and verdict
 
 - **Shrink-only baseline.** `-UpdateBaseline` lowers counts and removes entries, and never adds one, so the only way past a new finding is to fix it or to exclude the rule with a reviewed reason in the settings.
-- **Cache.** The key covers the relative path (one rule depends on the location), the file bytes, the settings, the rules module and the analyzer version. Any change to these re-analyzes the affected files. A cold run over the whole repository takes about 70 s; a warm run takes about a second.
+- **Cache.** The key covers the relative path (one rule depends on the location), the file bytes, the settings, the rules module and the analyzer version. Any change to these re-analyzes the affected files. A cold run over the whole repository takes minutes (543 files in 328 s on a Windows host); a warm run takes about a second.
 - **Snapshot safety.** Settings, rules and baseline come from the analyzed tree, so a staged change to them is what gets checked. The tool and cache locations come from the trusted repository.
 - **Limits.** PSScriptAnalyzer is static. It cannot see Pester scopes or dynamic invocations, which is why the two test-only exclusions exist.
 

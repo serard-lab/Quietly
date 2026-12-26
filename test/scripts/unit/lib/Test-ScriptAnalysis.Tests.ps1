@@ -144,7 +144,7 @@ function Invoke-ScriptAnalyzer {
     if ($Path -like '*slow*') { Start-Sleep -Seconds 60 }
     $ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
     $extent = $ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true) | Select-Object -First 1
-    [pscustomobject]@{ RuleName = 'FakeRule'; Extent = $extent.Extent; Line = 2; Column = 5; Severity = 'Warning'; Message = ('excluded=' + ($Settings.ExcludeRules -join ',') + ';rules=' + [IO.Path]::GetFileName($CustomRulePath) + ';defaults=' + [bool]$IncludeDefaultRules) }
+    [pscustomobject]@{ RuleName = 'FakeRule'; Extent = $extent.Extent; Line = 2; Column = 5; Severity = 'Warning'; Message = ('excluded=' + ($Settings.ExcludeRules -join ',') + ';only=' + ($Settings['IncludeRules'] -join ',') + ';rules=' + [IO.Path]::GetFileName($CustomRulePath) + ';defaults=' + [bool]$IncludeDefaultRules) }
 }
 '@
         $script:manifest = [IO.Path]::Combine($fakeRoot, 'PSScriptAnalyzer.psd1')
@@ -171,8 +171,8 @@ function Invoke-ScriptAnalyzer {
         $plain.Findings[0].Rule | Should -BeExactly 'FakeRule'
         $plain.Findings[0].Function | Should -BeExactly 'Get-Inner'
         $plain.Findings[0].Line | Should -Be 2
-        $plain.Findings[0].Message | Should -BeExactly 'excluded=RuleA;rules=QuietlyRules.psm1;defaults=True'
-        (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB;rules=QuietlyRules.psm1;defaults=True'
+        @($plain.Findings | ForEach-Object { $_.Message }) | Should -BeExactly @('excluded=RuleA,PSReservedCmdletChar,PSUseCmdletCorrectly;only=;rules=QuietlyRules.psm1;defaults=True', 'excluded=RuleA;only=PSReservedCmdletChar;rules=;defaults=False', 'excluded=RuleA;only=PSUseCmdletCorrectly;rules=;defaults=False')
+        (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB,PSReservedCmdletChar,PSUseCmdletCorrectly;only=;rules=QuietlyRules.psm1;defaults=True'
         @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($cache, 'runs'))).Count | Should -Be 0
     }
 
@@ -203,11 +203,10 @@ function Invoke-ScriptAnalyzer {
             Invoke-QuietScriptAnalysisWorker -RequestPath $request
             $plain = Get-Content -LiteralPath $files[0].CachePath -Raw | ConvertFrom-Json
             $plain.RelativePath | Should -BeExactly 'scripts/Get-Thing.ps1'
-            @($plain.Findings).Count | Should -Be 1
             $plain.Findings[0].Function | Should -BeExactly 'Get-Inner'
-            $plain.Findings[0].Message | Should -BeExactly 'excluded=RuleA;rules=QuietlyRules.psm1;defaults=True'
-            (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB;rules=QuietlyRules.psm1;defaults=True'
-            @($analyzedLines) | Should -BeExactly @('Analyzed: scripts/Get-Thing.ps1 findings=1', 'Analyzed: test/scripts/unit/Thing.Tests.ps1 findings=1')
+            @($plain.Findings | ForEach-Object { $_.Message }) | Should -BeExactly @('excluded=RuleA,PSReservedCmdletChar,PSUseCmdletCorrectly;only=;rules=QuietlyRules.psm1;defaults=True', 'excluded=RuleA;only=PSReservedCmdletChar;rules=;defaults=False', 'excluded=RuleA;only=PSUseCmdletCorrectly;rules=;defaults=False')
+            (Get-Content -LiteralPath $files[1].CachePath -Raw | ConvertFrom-Json).Findings[0].Message | Should -BeExactly 'excluded=RuleA,RuleB,PSReservedCmdletChar,PSUseCmdletCorrectly;only=;rules=QuietlyRules.psm1;defaults=True'
+            @($analyzedLines) | Should -BeExactly @('Analyzed: scripts/Get-Thing.ps1 findings=3', 'Analyzed: test/scripts/unit/Thing.Tests.ps1 findings=3')
         }
 
         It 'refuses an analyzer of another version before analyzing' {
