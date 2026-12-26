@@ -23,18 +23,21 @@ flowchart TD
 
 ## Bound mutation concurrency
 
-Script mutation runs on tooling runners, apart from product measurements. [tooling-ci.yml](github/script-tooling-ci.md) deals the selected modules of `test/scripts/psmutant.config.json` into sixteen batches balanced by their `_minutes`. Each batch is one PSMutant run with its own green baseline and incremental report cache. Inside a run, PSMutant dispatches every mutant from one scheduler, which stops scaling at about four workers: measured on 572 mutants, 1 worker took 186 s, 4 took 123 s, 8 took 160 s and 11 took 181 s. So parallelism comes from the batches, and each run keeps a small worker count.
+Script mutation runs on tooling runners, apart from product measurements. [tooling-ci.yml](github/script-tooling-ci.md) deals the selected modules of `test/scripts/psmutant.config.json` into sixteen batches balanced by their `_minutes`. The few modules that `_windows` lists there run again in two batches on Windows, for the lines that only Windows runs. Each batch is one PSMutant run with its own green baseline and incremental report cache. Inside a run, PSMutant dispatches every mutant from one scheduler, which stops scaling at about four workers: measured on 572 mutants, 1 worker took 186 s, 4 took 123 s, 8 took 160 s and 11 took 181 s. So parallelism comes from the batches, and each run keeps a small worker count.
 
 ```mermaid
 flowchart TD
     CFG[psmutant.config.json] --> SEL[Modules the diff reaches]
     SEL --> B1[Batch 1: one PSMutant run]
     SEL --> BN[Batch 16: one PSMutant run]
+    SEL --> BW[Windows batches 1 and 2: modules listed under _windows]
     B1 --> R1[result.json]
     BN --> RN[result.json]
+    BW --> RW[result.json]
     R1 --> JOIN[Same SHA and attempt artifact download]
     RN --> JOIN
-    JOIN --> V[Every selected module once, each batch passing]
+    RW --> JOIN
+    JOIN --> V[Every selected module once per host, each batch passing]
     V --> OK[Complete: 100 %, no survivor]
 ```
 

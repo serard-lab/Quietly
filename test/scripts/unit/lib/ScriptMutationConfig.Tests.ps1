@@ -23,6 +23,7 @@ BeforeAll {
             equivalents=[ordered]@{'scripts/lib/Beta.psm1:Get-Beta:0 -> 1'='The value is overwritten before it is read.'}
             '_minutes'=[ordered]@{'scripts/lib/Beta.psm1'=7}
             '_inputs'=[ordered]@{'scripts/lib/Alpha.psm1'=@('build/**','global.json')}
+            '_windows'=@('scripts/lib/Beta.psm1')
         }
     }
     $script:write={param([string]$Root,$Document)
@@ -46,7 +47,7 @@ Describe 'Read-QuietScriptMutationConfig' {
         $document=& $script:newDocument
     }
 
-    It 'returns each module with its tests, minutes, inputs and equivalents, in mutate order' {
+    It 'returns each module with its tests, minutes, inputs, Windows run and equivalents, in mutate order' {
         $config=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
         $config.Path|Should -BeExactly ([IO.Path]::Combine($root,'test','scripts','psmutant.config.json'))
         $config.Document['_comment']|Should -BeExactly 'fixture'
@@ -58,16 +59,28 @@ Describe 'Read-QuietScriptMutationConfig' {
         $alpha.UnitTestFiles|Should -Be @('unit/lib/Alpha.Tests.ps1','unit/lib/Shared.Tests.ps1')
         $alpha.Minutes|Should -Be 1
         $alpha.Inputs|Should -Be @('build/**','global.json')
+        $alpha.Windows|Should -BeExactly $false
         $alpha.Equivalents.Count|Should -Be 0
         $beta.Minutes|Should -Be 7
         $beta.Inputs.Count|Should -Be 0
+        $beta.Windows|Should -BeExactly $true
         @($beta.Equivalents.Keys)|Should -Be @('scripts/lib/Beta.psm1:Get-Beta:0 -> 1')
     }
 
-    It 'accepts a configuration without equivalents, minutes or inputs' {
-        foreach($key in 'equivalents','_minutes','_inputs'){$document.Remove($key)}
+    It 'accepts a configuration without equivalents, minutes, inputs or Windows modules' {
+        foreach($key in 'equivalents','_minutes','_inputs','_windows'){$document.Remove($key)}
         $config=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
         @($config.Modules.Minutes)|Should -Be @(1,1)
+        @($config.Modules.Windows)|Should -Be @($false,$false)
+    }
+
+    It 'accepts <Case> in _windows' -ForEach @(
+        @{Case='no module';Paths=@();Expected=@($false,$false)}
+        @{Case='every module, in another order than mutate';Paths=@('scripts/lib/Beta.psm1','scripts/lib/Alpha.psm1');Expected=@($true,$true)}
+    ) {
+        $document['_windows']=$Paths
+        $config=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
+        @($config.Modules.Windows)|Should -Be $Expected
     }
 
     It 'accepts the bounds: a reason of 20 characters, 1 and 999 minutes' {
@@ -83,7 +96,7 @@ Describe 'Read-QuietScriptMutationConfig' {
         $document.mutate=@('scripts/lib/Alpha.psm1','scripts/lib/Alpha.psm1.psm1')
         $document.tests=[ordered]@{'scripts/lib/Alpha.psm1'=@('test/scripts/unit/lib/Alpha.Tests.ps1');'scripts/lib/Alpha.psm1.psm1'=@('test/scripts/unit/lib/Beta.Tests.ps1')}
         $document.equivalents=[ordered]@{'scripts/lib/Alpha.psm1.psm1:Get-Alpha:0 -> 1'='The value is overwritten before it is read.'}
-        foreach($key in '_minutes','_inputs'){$document.Remove($key)}
+        foreach($key in '_minutes','_inputs','_windows'){$document.Remove($key)}
         $config=Read-QuietScriptMutationConfig -Path (& $script:write $root $document) -WorkspaceRoot $root
         $config.Modules[0].Equivalents.Count|Should -Be 0
         @($config.Modules[1].Equivalents.Keys)|Should -BeExactly @('scripts/lib/Alpha.psm1.psm1:Get-Alpha:0 -> 1')
@@ -154,6 +167,10 @@ Describe 'Read-QuietScriptMutationConfig' {
         @{Case='an input above the workspace';Error='inputs';Edit={param($d)$d['_inputs']['scripts/lib/Alpha.psm1']=@('../x');$d}}
         @{Case='an input listed twice';Error='inputs';Edit={param($d)$d['_inputs']['scripts/lib/Alpha.psm1']=@('x','x');$d}}
         @{Case='an absolute input';Error='inputs';Edit={param($d)$d['_inputs']['scripts/lib/Alpha.psm1']=@('/etc/x');$d}}
+        @{Case='a Windows run of another file';Error='windows';Edit={param($d)$d['_windows']=@('scripts/lib/Beta.psm1','scripts/lib/Gamma.psm1');$d}}
+        @{Case='a Windows run of a file in another case';Error='windows';Edit={param($d)$d['_windows']=@('scripts/lib/beta.psm1');$d}}
+        @{Case='a Windows run listed twice';Error='windows';Edit={param($d)$d['_windows']=@('scripts/lib/Beta.psm1','scripts/lib/Beta.psm1');$d}}
+        @{Case='a null list of Windows runs';Error='windows';Edit={param($d)$d['_windows']=$null;$d}}
     ) {
         $path=& $script:write $root (& $Edit $document $root)
         {Read-QuietScriptMutationConfig -Path $path -WorkspaceRoot $root}|Should -Throw -ExpectedMessage "ScriptMutationConfigInvalid: $Error"

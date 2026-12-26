@@ -83,7 +83,8 @@ handle that [`New-QuietProcessWaitHandle`](../../../scripts/lib/Fix-WindowsDefen
 creates is a `Mutex`, the one wait handle built without an initial state: the next line replaces its
 handle with the process handle, so an initial state would be a value that nothing waits on, and a
 mutant that no test can kill. The module declares no equivalent mutant. The guardian
-protocol sits in a `# coverage: windows-only` block: only a mutation campaign run on Windows judges it.
+protocol sits in a `# coverage: windows-only` block: only a mutation campaign run on Windows judges it. CI
+runs one, since `psmutant.config.json` lists the module under `_windows`.
 
 <!-- script-contract:begin -->
 ## Execution contract

@@ -30,6 +30,20 @@ function Get-QuietReportPath {
 - Comment-based help in English: a synopsis that states the purpose, and one entry per parameter. No objective header.
 - `[CmdletBinding()]` and typed, validated parameters. An entry point, a `.ps1` with a `param` block, sets `$ErrorActionPreference='Stop'`; a dot-sourced part never does.
 
+## Script blocks that PowerShell calls
+
+```powershell
+dynamicparam {
+    Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
+    New-QuietWorkspaceSuiteParameter -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Scope Container
+}
+```
+
+- The body of `dynamicparam`, `[ValidateScript()]`, `[ArgumentCompleter()]` or `Register-ArgumentCompleter` is one call to a named function, and nothing else. An entry point, which holds no function, first imports the library of that function.
+- PowerShell runs such a block itself: no test can call it alone or double what it uses, and mutation judges neither a `param()` line nor an entry point. The function gets its own unit tests, its rejections included.
+- Pass what the block receives (`$_`, `$PSBoundParameters`, `$wordToComplete`, `$fakeBoundParameters`) as arguments; read, compare and choose in the function.
+- Review enforces this: no check does yet. Some older blocks still hold code: move it into a function when you change one.
+
 ## Rules
 
 | Do | Not | Why |

@@ -6,10 +6,10 @@ Source file: [`Assert-ScriptMutationShards.ps1`](../../scripts/Assert-ScriptMuta
 
 ## Purpose and usage
 
-Accepts the script mutation campaign only when the CI batches together cover every selected module once, and each batch passed. The `script-mutation-complete` job of [tooling-ci.yml](../ci/github/script-tooling-ci.md) runs it after the `script-mutation` matrix. Each batch runs [Invoke-ScriptsMutation](Invoke-ScriptsMutation.md) on a few modules and leaves a `result.json`.
+Accepts the script mutation campaign only when the CI batches together cover every selected module once, and each batch passed. The `script-mutation-complete` job of [tooling-ci.yml](../ci/github/script-tooling-ci.md) runs it after the `script-mutation` matrix, once for the Linux batches and once more for the Windows ones when the selection has any: a module mutated on both hosts has two results, which one call would refuse as a duplicate. Each batch runs [Invoke-ScriptsMutation](Invoke-ScriptsMutation.md) on a few modules and leaves a `result.json`.
 
 ```powershell
-./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards -OutputPath ./artifacts/script-mutation-complete/receipt.json -Target RunLog,RunFormat
+./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards/linux -OutputPath ./artifacts/script-mutation-complete/receipt.json -Target RunLog,RunFormat
 ```
 
 | Options | Behavior |

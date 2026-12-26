@@ -1726,8 +1726,9 @@ Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.scr
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
 | 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
-| 4 | Verify every selected module from this revision and attempt | [scripts/Assert-ScriptMutationShards.ps1](scripts/Assert-ScriptMutationShards.md) |  |
-| 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
+| 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>needs.script-selection.outputs.windows&#95;targets != '&#91;&#93;'</code> |
+| 5 | Verify every selected module from this revision and attempt | [scripts/Assert-ScriptMutationShards.ps1](scripts/Assert-ScriptMutationShards.md) |  |
+| 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
 
 <a name="workflow-workspace-component-ci-yml-26"></a>
 

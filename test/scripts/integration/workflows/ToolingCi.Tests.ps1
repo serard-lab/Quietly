@@ -14,6 +14,11 @@ BeforeAll {
     $runs={param($Job)(@($Job['steps']|ForEach-Object {[string]$_['run']})) -join "`n"}
     $uses={param($Job,$Prefix)@($Job['steps']|Where-Object {([string]$_['uses']).StartsWith($Prefix,[StringComparison]::Ordinal)})}
     $indexOf={param($Job,$Step)[Array]::IndexOf(@($Job['steps']),$Step)}
+    # Runs the script of a step in a child process, as a pwsh step does, in the given directory.
+    $runStep={param($Step,[string]$Directory,[hashtable]$Environment)
+        $script=New-QuietTestFile ([IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N')+'.ps1')) ("Set-Location -LiteralPath `$env:STEP_DIRECTORY`n`$ErrorActionPreference='stop'`n"+[string]$Step['run'])
+        Invoke-QuietTestScript -ScriptPath $script -Environment ($Environment+@{STEP_DIRECTORY=$Directory;NO_COLOR='1'}) -TimeoutSeconds 120
+    }
     $targets=@((Read-QuietScriptMutationConfig -Path ([IO.Path]::Combine($root,'test','scripts','psmutant.config.json')) -WorkspaceRoot $root).Modules)
 }
 
@@ -39,16 +44,47 @@ Describe 'tooling-ci.yml selection' {
         $job=$jobs['script-selection']
         $job.ContainsKey('needs')|Should -BeFalse
         $job.ContainsKey('if')|Should -BeFalse -Because 'an invalid selection must fail the campaign, not skip it'
-        (@($job['outputs'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'batches,requires_build,run_mutation,run_tests,targets,tests,workers'
+        (@($job['outputs'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'batches,requires_build,run_mutation,run_tests,targets,tests,windows_targets,workers'
         $step=@($job['steps']|Where-Object {$_['id'] -ceq 'select'})[0]
         [string]$step['env']['TOOLING_SCOPE']|Should -BeExactly '${{ inputs.scope }}'
         [string]$step['env']['SCRIPT_TESTS']|Should -BeExactly '${{ inputs.script_tests }}'
         [string]$step['env']['SCRIPT_TEST_WORKERS']|Should -BeExactly '${{ inputs.script_test_workers }}'
         [string]$step['env']['SCRIPT_MUTATION_TARGETS']|Should -BeExactly '${{ inputs.script_mutation_targets }}'
-        [string]$step['run']|Should -Match ([regex]::Escape('Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -Workers $env:SCRIPT_TEST_WORKERS'))
+        [string]$step['run']|Should -Match ([regex]::Escape('Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -WindowsMutationBatchCount 2 -Workers $env:SCRIPT_TEST_WORKERS'))
         [string]$step['run']|Should -Match ([regex]::Escape('workers=(ConvertTo-Json -InputObject $selection.TestWorkers -Compress);')) -Because 'one count still serializes as a JSON array'
-        [string]$step['run']|Should -Match ([regex]::Escape('ConvertTo-Json -InputObject @($selection.MutationBatches|ForEach-Object {[ordered]@{name=$_.Name;targets=$_.Targets}}) -Compress -Depth 3')) -Because 'the matrix reads lower-case name and targets'
-        [string]$step['run']|Should -Match ([regex]::Escape('batches=$batches;'))
+    }
+
+    It 'writes the outputs of the selection <Selection> for the jobs: <Expected>' -ForEach @(
+        @{Scope='full';Selection='all';Expected='sixteen Linux rows and two Windows rows'}
+        @{Scope='scripts';Selection='["RunLog","Common"]';Expected='a Windows row for Common alone'}
+        @{Scope='scripts';Selection='["RunLog"]';Expected='no Windows row'}
+        @{Scope='scripts';Selection='[]';Expected='no row'}
+    ) {
+        $step=@($jobs['script-selection']['steps']|Where-Object {$_['id'] -ceq 'select'})[0]
+        $file=New-QuietTestFile ([IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N')+'.txt')) ''
+        $tests=if($Scope -ceq 'full'){'all'}else{'[]'}
+        $run=& $runStep $step $root @{TOOLING_SCOPE=$Scope;SCRIPT_TESTS=$tests;SCRIPT_TEST_WORKERS='[]';SCRIPT_MUTATION_TARGETS=$Selection;GITHUB_OUTPUT=$file}
+        $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
+        $outputs=@{};foreach($line in [IO.File]::ReadAllLines($file)){$name,$value=$line.Split('=',2);$outputs[$name]=$value}
+        (@($outputs.Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly ((@($jobs['script-selection']['outputs'].Keys)|Sort-Object -CaseSensitive) -join ',')
+        $outputs['tests']|Should -BeExactly $tests
+        $outputs['workers']|Should -BeExactly '[0]'
+        $all=$Selection -ceq 'all'
+        $names=if($all){@($targets.Name)}else{@($targets.Name|Where-Object {$_ -cin @(ConvertFrom-Json $Selection)})}
+        $onWindows=@($targets|Where-Object {$_.Windows -and $_.Name -cin $names}|ForEach-Object {$_.Name})
+        @(ConvertFrom-Json $outputs['targets']) -join ','|Should -BeExactly ($names -join ',')
+        $outputs['windows_targets']|Should -BeExactly (ConvertTo-Json -InputObject $onWindows -Compress) -Because 'the completion gate compares it with []'
+        $outputs['run_mutation']|Should -BeExactly $(if($names.Count){'true'}else{'false'})
+        $rows=ConvertFrom-Json $outputs['batches'] -NoEnumerate
+        ,$rows|Should -BeOfType [object[]] -Because 'one batch still serializes as a JSON array'
+        foreach($row in $rows){
+            ($row.PSObject.Properties.Name -join ',')|Should -BeExactly 'name,os,targets' -Because 'the matrix reads lower-case members'
+            $row.name|Should -Match $(if($row.os -ceq 'windows-2025'){'\Awindows-\d\d\z'}else{'\Abatch-\d\d\z'})
+            $row.os|Should -BeIn @('ubuntu-26.04','windows-2025')
+        }
+        @($rows|Where-Object {$_.os -ceq 'ubuntu-26.04'}|ForEach-Object {$_.targets}|Sort-Object -CaseSensitive) -join ','|Should -BeExactly (@($names|Sort-Object -CaseSensitive) -join ',')
+        @($rows|Where-Object {$_.os -ceq 'windows-2025'}|ForEach-Object {$_.targets}|Sort-Object -CaseSensitive) -join ','|Should -BeExactly (@($onWindows|Sort-Object -CaseSensitive) -join ',')
+        if($all){@($rows).Count|Should -Be 18 -Because 'max-parallel lets that many run at once'}
     }
 
     It 'leaves the build of Core without Git to the product qualification' {
@@ -157,7 +193,8 @@ Describe 'tooling-ci.yml script mutation' {
         (@($job['strategy']['matrix'].Keys) -join ',')|Should -BeExactly 'batch'
         [string]$job['strategy']['matrix']['batch']|Should -BeExactly '${{ fromJson(needs.script-selection.outputs.batches) }}' -Because 'Resolve-QuietScriptsCiSelection deals the selected targets into batches'
         [string]$job['strategy']['fail-fast']|Should -BeExactly 'false'
-        [string]$job['strategy']['max-parallel']|Should -BeExactly '${{ inputs.mutation_parallel && 16 || 1 }}' -Because 'the sixteen batches of -MutationBatchCount 16 then run at once'
+        [string]$job['strategy']['max-parallel']|Should -BeExactly '${{ inputs.mutation_parallel && 18 || 1 }}' -Because 'the sixteen Linux batches and the two Windows ones then run at once'
+        [string]$job['runs-on']|Should -BeExactly '${{ matrix.batch.os }}' -Because 'each row names its runner image'
         [string]$job['name']|Should -BeExactly 'Script mutation (${{ matrix.batch.name }})'
         (& $runs $job)|Should -Not -Match '-NoCache' -Because 'the previous report is what makes a batch incremental'
         (& $runs $job)|Should -Not -Match '\$\{\{' -Because 'the batch reaches the script through env'
@@ -244,6 +281,13 @@ Describe 'tooling-ci.yml script mutation' {
         ($loads|Measure-Object -Maximum).Maximum|Should -BeLessOrEqual ([Math]::Max($longest,($loads|Measure-Object -Average).Average+1)) -Because 'no batch may wait for another one longer than a single target lasts'
     }
 
+    It 'judges the modules with Windows-only lines on Windows too, in two batches' {
+        $windows=@($targets|Where-Object {$_.Windows})
+        ($windows.Name -join ',')|Should -BeExactly 'Common,EditorExtensions,Fix-WindowsDefender,Unblock-PowerShellHost'
+        $batches=@(Get-QuietScriptMutationBatches -Catalogue $windows -Selected $windows.Name -Count 2 -Prefix windows)
+        (@($batches|ForEach-Object {$_.Name+'='+($_.Targets -join ',')}) -join ';')|Should -BeExactly 'windows-01=Common;windows-02=EditorExtensions,Fix-WindowsDefender,Unblock-PowerShellHost'
+    }
+
     It 'restores the newest seed artifact a run may trust and uploads its own, even after a failed campaign' {
         $job=$jobs['script-mutation']
         $campaign=@($job['steps']|Where-Object {$_['id'] -ceq 'script_mutation'})[0]
@@ -310,13 +354,37 @@ Describe 'tooling-ci.yml script mutation' {
         @($complete['needs'])|Should -Be @('script-selection','script-mutation')
         [string]$complete['if']|Should -BeExactly '${{ always() && !cancelled() && needs.script-selection.outputs.run_mutation != ''false'' }}' -Because 'a failed selection must still fail here'
         [string]@($complete['steps']|Where-Object {$_['env'] -and $_['env'].ContainsKey('MUTATION_TARGETS')})[0]['env']['MUTATION_TARGETS']|Should -BeExactly '${{ needs.script-selection.outputs.targets }}'
-        $download=@($complete['steps']|Where-Object {([string]$_['uses']).StartsWith('actions/download-artifact@',[StringComparison]::Ordinal)})[0]
-        [string]$download['with']['pattern']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}'
+        [string]@($complete['steps']|Where-Object {$_['env'] -and $_['env'].ContainsKey('MUTATION_TARGETS')})[0]['env']['WINDOWS_MUTATION_TARGETS']|Should -BeExactly '${{ needs.script-selection.outputs.windows_targets }}'
+        $linux,$windows=@(& $uses $complete 'actions/download-artifact@')
+        [string]$linux['with']['pattern']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-batch-*-attempt${{ github.run_attempt }}'
+        [string]$linux['with']['path']|Should -BeExactly 'artifacts/script-mutation-shards/linux'
+        $linux.ContainsKey('if')|Should -BeFalse
+        [string]$windows['with']['pattern']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-windows-*-attempt${{ github.run_attempt }}'
+        [string]$windows['with']['path']|Should -BeExactly 'artifacts/script-mutation-shards/windows'
+        [string]$windows['if']|Should -BeExactly 'needs.script-selection.outputs.windows_targets != ''[]''' -Because 'a selection without Windows module has no such batch'
         $upload=@($jobs['script-mutation']['steps']|Where-Object {([string]$_['uses']).StartsWith('actions/upload-artifact@',[StringComparison]::Ordinal)})[0]
         [string]$upload['with']['name']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}'
         $commands=& $runs $complete
         $commands|Should -Match "if\(\`$env:SHARD_RESULT -cne 'success'\)\{throw 'ScriptMutationShardJobsRequired'\}"
-        $commands|Should -Match ([regex]::Escape('./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards -Target ([string[]](ConvertFrom-Json $env:MUTATION_TARGETS))'))
+    }
+
+    It 'verifies the batches of each host apart when the Windows modules are <Windows>' -ForEach @(
+        @{Windows='["Common","Fix-WindowsDefender"]';Calls=@('./artifacts/script-mutation-shards/linux|Common,RunLog|./artifacts/script-mutation-complete/receipt.json','./artifacts/script-mutation-shards/windows|Common,Fix-WindowsDefender|./artifacts/script-mutation-complete/windows-receipt.json')}
+        @{Windows='["Common"]';Calls=@('./artifacts/script-mutation-shards/linux|Common,RunLog|./artifacts/script-mutation-complete/receipt.json','./artifacts/script-mutation-shards/windows|Common|./artifacts/script-mutation-complete/windows-receipt.json')}
+        @{Windows='[]';Calls=@('./artifacts/script-mutation-shards/linux|Common,RunLog|./artifacts/script-mutation-complete/receipt.json')}
+    ) {
+        $step=@($jobs['script-mutation-complete']['steps']|Where-Object {$_['env'] -and $_['env'].ContainsKey('MUTATION_TARGETS')})[0]
+        # A checkout whose assertion is a double that prints what it was asked.
+        $checkout=[IO.Path]::Combine($TestDrive,'checkout-'+[guid]::NewGuid().ToString('N'))
+        $null=New-QuietTestFile ([IO.Path]::Combine($checkout,'scripts','Assert-ScriptMutationShards.ps1')) '[CmdletBinding(SupportsShouldProcess)]param([string]$ReportRoot,[string]$OutputPath,[string[]]$Target) "CALL $ReportRoot|$($Target -join '','')|$OutputPath"'
+        $values=@{SHARD_RESULT='success';MUTATION_TARGETS='["Common","RunLog"]';WINDOWS_MUTATION_TARGETS=$Windows}
+        $run=& $runStep $step $checkout $values
+        $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
+        @($run.Output.Split("`n")|ForEach-Object {$_.Trim()}|Where-Object {$_.StartsWith('CALL ')}|ForEach-Object {$_.Substring(5)})|Should -Be $Calls
+        $values.SHARD_RESULT='failure'
+        $failed=& $runStep $step $checkout $values
+        $failed.ExitCode|Should -Not -Be 0
+        $failed.Output|Should -Not -Match 'CALL' -Because 'a failed batch of either host stops the gate first'
     }
 }
 

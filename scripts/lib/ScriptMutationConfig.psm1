@@ -39,8 +39,9 @@ function Read-QuietScriptMutationConfig {
     and thresholds.break is 100. Each equivalents key starts with a mutate file and a colon, and its reason has at least
     20 characters. The keys PSMutant ignores carry the repository metadata: _minutes (whole minutes, 1 to 999, that
     balance the CI batches; 1 when absent) and _inputs (globs of the files outside scripts and test/scripts that the tests read; '*'
-    within a segment, '**' across segments). Their keys are mutate files. Errors: ScriptMutationConfigMissing and
-    ScriptMutationConfigInvalid: syntax|mutate|tests|operators|coverage|sandbox|threshold|equivalents|minutes|inputs.
+    within a segment, '**' across segments), whose keys are mutate files, and _windows, the distinct mutate files that CI
+    also mutates on a Windows runner. Errors: ScriptMutationConfigMissing and
+    ScriptMutationConfigInvalid: syntax|mutate|tests|operators|coverage|sandbox|threshold|equivalents|minutes|inputs|windows.
     .PARAMETER Path
     Configuration file.
     .PARAMETER WorkspaceRoot
@@ -48,7 +49,8 @@ function Read-QuietScriptMutationConfig {
     .OUTPUTS
     Path, Document (the parsed JSON as ordered dictionaries) and Modules: one object per mutate file, in its order, with
     Name (file base name), Path (as in mutate), Module (relative to scripts/), ModulePath, UnitTestFiles (relative to
-    test/scripts), Minutes, Inputs and Equivalents (its keys of equivalents, with their reasons).
+    test/scripts), Minutes, Inputs, Windows (whether _windows lists it) and Equivalents (its keys of equivalents, with
+    their reasons).
     #>
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$WorkspaceRoot)
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
@@ -82,6 +84,8 @@ function Read-QuietScriptMutationConfig {
         $patterns=@($inputs[$key])
         if($key -cnotin $mutate -or $patterns.Count -eq 0 -or @($patterns|Where-Object {!(Test-QuietScriptMutationInputPattern $_)}).Count -or @($patterns|Sort-Object -Unique -CaseSensitive).Count -ne $patterns.Count){throw 'ScriptMutationConfigInvalid: inputs'}
     }
+    $windows=@(if($document.Contains('_windows')){$document['_windows']})
+    if(@($windows|Where-Object {$_ -cnotin $mutate}).Count -or @($windows|Select-Object -Unique).Count -ne $windows.Count){throw 'ScriptMutationConfigInvalid: windows'}
     $modules=foreach($file in $mutate){
         $files=@($tests[$file])
         if(!$tests.Contains($file) -or $files.Count -eq 0 -or @($files|Where-Object {$_ -isnot [string] -or $_ -cnotmatch '^test/scripts/unit/([A-Za-z0-9][A-Za-z0-9.-]*/)*[A-Za-z0-9][A-Za-z0-9.-]*\.Tests\.ps1$' -or ![IO.File]::Exists([IO.Path]::Combine($WorkspaceRoot,$_))}).Count){throw 'ScriptMutationConfigInvalid: tests'}
@@ -95,6 +99,7 @@ function Read-QuietScriptMutationConfig {
             UnitTestFiles=[string[]]@($files|ForEach-Object {$_.Substring('test/scripts/'.Length)})
             Minutes=[int]$(if($minutes.Contains($file)){$minutes[$file]}else{1})
             Inputs=[string[]]@(if($inputs.Contains($file)){$inputs[$file]})
+            Windows=$windows.Contains($file)
             Equivalents=$declared
         }
     }

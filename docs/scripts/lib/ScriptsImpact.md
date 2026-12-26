@@ -25,9 +25,9 @@ $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope scripts -Test
 | --- | --- |
 | `Get-QuietScriptsTestFiles -TestsRoot` | Every `*.Tests.ps1` under `unit/` and `integration/`, relative to the tests root, in ordinal order. |
 | `Get-QuietScriptsImpact -WorkspaceRoot -ChangedPaths [-PreviousMutationConfig]` | `{SchemaVersion=1; AllTests; AllTargets; TestFiles; MutationTargets; Reasons}`. Files keep their discovery order and targets the order of `mutate`. Each reason is `{Selection; Name; Reason}`, where `Reason` reads `<path>: <code>`. |
-| `Get-QuietScriptMutationBatches -Catalogue -Selected [-Count]` | `Catalogue` takes the modules of `Read-QuietScriptMutationConfig`, with their `Name` and `Minutes`. One `{Name; Targets}` per batch that holds a selected target, in batch order. `Name` reads `batch-01`, `batch-02` and so on; `Targets` keeps the configuration order. |
+| `Get-QuietScriptMutationBatches -Catalogue -Selected [-Count] [-Prefix]` | `Catalogue` takes the modules of `Read-QuietScriptMutationConfig`, with their `Name` and `Minutes`. One `{Name; Targets}` per batch that holds a selected target, in batch order. `Name` reads `batch-01`, `batch-02` and so on, or starts with another `Prefix`, a lower-case word; `Targets` keeps the configuration order. |
 | `Test-QuietScriptsTestsRequireBuild -TestsRoot [-Kind] [-Path]` | `$true` when the tests of the kind (`Unit`, `Integration` or `All`), narrowed to the given files or directories, include one that declares `#ScriptsImpact: RequiresBuild`. A path that names no test selects nothing. A local container run of [Invoke-ScriptsTests.psm1](Invoke-ScriptsTests.md) skips its build when this is `$false`. |
-| `Resolve-QuietScriptsCiSelection -WorkspaceRoot -Scope -Tests -Targets [-MutationBatchCount] [-Workers]` | `{AllTests; TestFiles; MutationTargets; MutationBatches; RequiresBuild; TestWorkers}`. `TestWorkers` lists the requested worker counts, or 0 alone, the default of the test runner. Anything but distinct counts from 1 to 64 fails with `ScriptsCiWorkersInvalid`. `all` expands to every known test or target. `MutationBatches` is the result of `Get-QuietScriptMutationBatches` for the selected targets. |
+| `Resolve-QuietScriptsCiSelection -WorkspaceRoot -Scope -Tests -Targets [-MutationBatchCount] [-WindowsMutationBatchCount] [-Workers]` | `{AllTests; TestFiles; MutationTargets; MutationBatches; WindowsMutationTargets; WindowsMutationBatches; RequiresBuild; TestWorkers}`. `TestWorkers` lists the requested worker counts, or 0 alone, the default of the test runner. Anything but distinct counts from 1 to 64 fails with `ScriptsCiWorkersInvalid`. `all` expands to every known test or target. `MutationBatches` is the result of `Get-QuietScriptMutationBatches` for the selected targets. `WindowsMutationTargets` holds those that `_windows` lists, and `WindowsMutationBatches` their batches. |
 
 ### Mutation batches
 
@@ -37,6 +37,7 @@ One batch is one `script-mutation` job of `tooling-ci.yml`, one PSMutant run wit
 - The targets are dealt from the longest to the shortest by their `_minutes`, in `mutate` order when equal. Each goes to the batch with the fewest minutes so far, the first one when equal.
 - A batch without a selected target is left out, so a partial selection starts fewer jobs.
 - Appending a module at the end of `mutate` without `_minutes`, which counts for one minute, moves no other target. Changing a `_minutes`, or inserting or removing a module, can move others.
+- The modules that `_windows` lists run in a second set of batches, on a Windows runner, besides their Linux batch. These batches are named `windows-01`, `windows-02` and so on. They are dealt by the same rules among these modules alone, two by default, so they move no Linux batch.
 
 | Error | Cause |
 | --- | --- |
@@ -59,7 +60,7 @@ A mutation target is selected (`ReachesTarget`) when a changed path is in one of
 - one of its unit test files;
 - one of its `_inputs` globs, matched against the changed paths themselves (`Test-QuietScriptMutationInputMatch`), without walking the trees they name.
 
-A change to `test/scripts/psmutant.config.json` is compared with its baseline text by `Compare-QuietScriptMutationConfig`. A module is edited when its `tests`, `_minutes`, `_inputs` or equivalents differ. Added or edited modules select their mutation batches and their unit tests with `MutationTargetChanged`. Whitespace and key order do not affect the comparison. The shared-input fallback applies if the baseline is missing or unreadable, if a module was removed, or if a key that is not one module's changed, such as `operators` or `thresholds`.
+A change to `test/scripts/psmutant.config.json` is compared with its baseline text by `Compare-QuietScriptMutationConfig`. A module is edited when its `tests`, `_minutes`, `_inputs`, equivalents or place in `_windows` differ. Added or edited modules select their mutation batches and their unit tests with `MutationTargetChanged`. Whitespace and key order do not affect the comparison. The shared-input fallback applies if the baseline is missing or unreadable, if a module was removed, or if a key that is not one module's changed, such as `operators` or `thresholds`.
 
 Some changes select everything, with the reason recorded:
 
@@ -102,7 +103,7 @@ The module imports [`ScriptMutationConfig.psm1`](ScriptMutationConfig.md), which
   - empty, unsafe and outside paths;
   - monotonicity and order invariance under a seeded property;
   - every `Resolve-QuietScriptsCiSelection` rejection, with fuzzed selections;
-  - the batches: the dealing order, alone targets, partial selections, every rejection, and a seeded property that no selection and no appended target moves a target to another batch.
+  - the Windows modules of a selection and their batches; alone targets, partial selections, every rejection, and a seeded property that no selection and no appended target moves a target to another batch.
 - `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` checks the resulting plan outputs on a real git fixture.
 
 ## Verdict

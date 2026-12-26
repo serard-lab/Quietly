@@ -27,8 +27,8 @@ function Compare-QuietScriptMutationConfig {
     .SYNOPSIS
     Finds the added or edited modules of the PSMutant configuration, from its baseline text and its validated current state.
     .DESCRIPTION
-    A module is edited when its tests, _minutes, _inputs or equivalents differ. Nothing is returned, so every target runs,
-    when the baseline is missing or unreadable, drops a module, or differs in a key that is not one module's: operators,
+    A module is edited when its tests, _minutes, _inputs, equivalents or place in _windows differ. Nothing is returned, so
+    every target runs, when the baseline is missing or unreadable, drops a module, or differs in a key that is not one module's: operators,
     thresholds, coveredLinesOnly or any other.
     .PARAMETER Previous
     The configuration text read from the baseline commit.
@@ -44,7 +44,7 @@ function Compare-QuietScriptMutationConfig {
     # PSMutant-Equivalent: 10 -> 9: the compared values hold 9 nested containers at most, which a depth of 9 still writes whole.
     # PSMutant-Equivalent: 10 -> 11: the compared values hold 9 nested containers at most, so a greater depth writes the same text.
     $json={param($Value) ConvertTo-Json -InputObject $Value -Depth 10 -Compress}
-    $perModule=@('_comment','mutate','tests','equivalents','_minutes','_inputs')
+    $perModule=@('_comment','mutate','tests','equivalents','_minutes','_inputs','_windows')
     foreach($key in @(@($before.Keys)+@($after.Keys)|Select-Object -Unique)){
         if($key -cin $perModule){continue}
         if((& $json $before[$key]) -cne (& $json $after[$key])){return}
@@ -56,7 +56,7 @@ function Compare-QuietScriptMutationConfig {
         $section={param([string]$Name) $value=$Document[$Name];if($value -is [Collections.IDictionary] -and $value.Contains($File)){$value[$File]}}
         $equivalents=[ordered]@{}
         if($Document['equivalents'] -is [Collections.IDictionary]){foreach($entry in $Document['equivalents'].GetEnumerator()){if(([string]$entry.Key).StartsWith($File+':',[StringComparison]::Ordinal)){$equivalents[$entry.Key]=$entry.Value}}}
-        & $json ([ordered]@{tests=(& $section 'tests');minutes=(& $section '_minutes');inputs=(& $section '_inputs');equivalents=$equivalents})
+        & $json ([ordered]@{tests=(& $section 'tests');minutes=(& $section '_minutes');inputs=(& $section '_inputs');windows=@($Document['_windows']).Contains($File);equivalents=$equivalents})
     }
     $changed=@(foreach($module in $Current.Modules){if($module.Path -cnotin $previousFiles -or (& $slice $before $module.Path) -cne (& $slice $after $module.Path)){$module.Name}})
     [pscustomobject]@{ChangedNames=[string[]]$changed}
@@ -217,8 +217,8 @@ function Get-QuietScriptMutationBatches {
     run to the next: the batch of a target depends on the configuration alone, never on the selection. The targets are
     dealt from the longest to the shortest by their _minutes, in configuration order when equal, each into the batch with
     the fewest minutes so far, the first one when equal. Appending a target with the shortest duration, 1 minute,
-    therefore moves no other target. Batches are named batch-01, batch-02 and so on; a batch without a selected target is
-    left out. Errors: ScriptMutationBatchTargetDuplicate for a name given twice and ScriptMutationBatchTargetUnknown for a
+    therefore moves no other target. Batches are named batch-01, batch-02 and so on, or after another Prefix; a batch
+    without a selected target is left out. Errors: ScriptMutationBatchTargetDuplicate for a name given twice and ScriptMutationBatchTargetUnknown for a
     Selected name outside the configuration.
     .PARAMETER Catalogue
     Every target, in configuration order: the Name and Minutes of the modules of Read-QuietScriptMutationConfig.
@@ -226,9 +226,11 @@ function Get-QuietScriptMutationBatches {
     Target names to run.
     .PARAMETER Count
     Number of batches of the whole catalogue.
+    .PARAMETER Prefix
+    Lower-case word before the number in the name of a batch.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object[]]$Catalogue,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Selected,[ValidateRange(1,99)][int]$Count=16)
+    param([Parameter(Mandatory)][object[]]$Catalogue,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Selected,[ValidateRange(1,99)][int]$Count=16,[ValidatePattern('(?-i)\A[a-z]+\z')][string]$Prefix='batch')
     $known=[string[]]@($Catalogue.Name)
     foreach($names in @(,$known)+@(,$Selected)){
         if([Collections.Generic.HashSet[string]]::new([string[]]$names,[StringComparer]::Ordinal).Count -ne $names.Count){throw 'ScriptMutationBatchTargetDuplicate'}
@@ -243,7 +245,7 @@ function Get-QuietScriptMutationBatches {
     }
     foreach($number in 1..$Count){
         $targets=[string[]]@($known|Where-Object {$batchOf[$_] -eq $number-1 -and $_ -cin $Selected})
-        if($targets.Count){[pscustomobject]@{Name='batch-{0:00}' -f $number;Targets=$targets}}
+        if($targets.Count){[pscustomobject]@{Name='{0}-{1:00}' -f $Prefix,$number;Targets=$targets}}
     }
 }
 
@@ -294,7 +296,9 @@ function Resolve-QuietScriptsCiSelection {
     selection is 'all' or a JSON array of names. Tests stay 'all' (one qualifying run with coverage) or become the
     validated test files; targets always become the validated module names of test/scripts/psmutant.config.json, 'all'
     expanding to every module in configuration order. MutationBatches deals the selected targets into the CI jobs of Get-QuietScriptMutationBatches, whose
-    errors pass through. RequiresBuild is true when the tests include one declaring '#ScriptsImpact: RequiresBuild' on a line of
+    errors pass through. A Linux runner sees no line that only Windows executes, so the modules that _windows lists are
+    mutated on Windows as well: WindowsMutationTargets names the selected ones and WindowsMutationBatches deals them into
+    batches named windows-01 and so on. RequiresBuild is true when the tests include one declaring '#ScriptsImpact: RequiresBuild' on a line of
     its own (an entry point that drives the built quiet engine). TestWorkers lists the worker counts the tests run with,
     one CI run each; 0 alone, the default of the test runner, unless requested otherwise. Errors: ToolingScopeInvalid, ToolingFullScopeSelectsAll,
     ScriptsCiSelectionInvalid for a value that is neither, ScriptsCiTestUnknown and ScriptsCiTargetUnknown for a name
@@ -309,11 +313,13 @@ function Resolve-QuietScriptsCiSelection {
     'all' or a JSON array of mutation target names.
     .PARAMETER MutationBatchCount
     Number of mutation batches of the whole catalogue.
+    .PARAMETER WindowsMutationBatchCount
+    Number of mutation batches of the modules that _windows lists.
     .PARAMETER Workers
     JSON array of worker counts; an empty one leaves the count to the test runner.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Scope,[Parameter(Mandatory)][string]$Tests,[Parameter(Mandatory)][string]$Targets,[ValidateRange(1,99)][int]$MutationBatchCount=16,[string]$Workers='[]')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Scope,[Parameter(Mandatory)][string]$Tests,[Parameter(Mandatory)][string]$Targets,[ValidateRange(1,99)][int]$MutationBatchCount=16,[ValidateRange(1,99)][int]$WindowsMutationBatchCount=2,[string]$Workers='[]')
     $ErrorActionPreference='Stop'
     if($Scope -cnotin @('full','scripts')){throw 'ToolingScopeInvalid'}
     # PSMutant-Equivalent: -ceq -> -eq: the check above admits the two lower-case scopes only.
@@ -339,12 +345,16 @@ function Resolve-QuietScriptsCiSelection {
     foreach($name in $targetNames){if($name -cnotin $catalogue){throw ('ScriptsCiTargetUnknown: '+$name)}}
     $selectedTests=if($null -eq $testNames){$knownTests}else{@($knownTests|Where-Object {$_ -cin $testNames})}
     $selectedTargets=if($null -eq $targetNames){$catalogue}else{@($catalogue|Where-Object {$_ -cin $targetNames})}
+    $windows=@($declared|Where-Object {$_.Windows})
+    $windowsTargets=[string[]]@($windows|ForEach-Object {$_.Name}|Where-Object {@($selectedTargets).Contains($_)})
     $build=@($selectedTests|Where-Object {Test-QuietScriptsTestFileRequiresBuild ([IO.Path]::Combine($testsRoot,$_))}).Count -gt 0
     [pscustomobject]@{
         AllTests=$null -eq $testNames
         TestFiles=[string[]]@($selectedTests)
         MutationTargets=[string[]]@($selectedTargets)
         MutationBatches=@(Get-QuietScriptMutationBatches -Catalogue $declared -Selected @($selectedTargets) -Count $MutationBatchCount)
+        WindowsMutationTargets=$windowsTargets
+        WindowsMutationBatches=@(if($windowsTargets.Count){Get-QuietScriptMutationBatches -Catalogue $windows -Selected $windowsTargets -Count $WindowsMutationBatchCount -Prefix windows})
         RequiresBuild=$build
         TestWorkers=[int[]]$(if($counts.Count){$counts}else{0})
     }

@@ -19,7 +19,7 @@ gh run download <run-id> -R <owner>/<repository> -p '*script-mutation*' -D ./.cl
 | `WorkspaceRoot` | Checkout of the revision the batches tested. It supplies the configuration and the inline declarations. Defaults to the parent of `scripts/`. |
 | `ConfigPath` | PSMutant configuration, validated by [ScriptMutationConfig.psm1](lib/ScriptMutationConfig.md). Defaults to `<workspace>/test/scripts/psmutant.config.json`. |
 
-It returns one `{File, Line, Function, Operator, Description}` object per counted survivor, sorted by file, then line. A survivor is left out when the configuration declares its description for its module, or when a `PSMutant-Equivalent` comment right above its line does: `Test-QuietScriptsMutationEquivalent` decides, as the gate does. A survivor of a file outside the configuration is kept. A `result.json` over 4 MiB, a link, or a file that is not UTF-8 JSON fails with `ScriptMutationShardReportInvalid`.
+It returns one `{File, Line, Function, Operator, Description}` object per counted survivor, sorted by file, then line. A survivor is left out when the configuration declares its description for its module, or when a `PSMutant-Equivalent` comment right above its line does: `Test-QuietScriptsMutationEquivalent` decides, as the gate does. A survivor of a file outside the configuration is kept. A mutant that survives on both hosts, in a module that CI also mutates on Windows, appears twice: once per batch. A `result.json` over 4 MiB, a link, or a file that is not UTF-8 JSON fails with `ScriptMutationShardReportInvalid`.
 
 ## Dependencies and side effects
 

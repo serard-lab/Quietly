@@ -1,5 +1,5 @@
 {
-  "_comment": "PSMutant configuration of the scripts/lib modules. _minutes (duration hints that balance the CI batches) and _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
+  "_comment": "PSMutant configuration of the scripts/lib modules. _minutes (duration hints that balance the CI batches), _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) and _windows (modules with lines that only Windows runs, which CI mutates on Windows as well as on Linux) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
   "mutate": [
     "scripts/lib/AgentInstructions.psm1",
     "scripts/lib/BinaryHeaders.psm1",
@@ -581,6 +581,12 @@
       "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
     ]
   },
+  "_windows": [
+    "scripts/lib/Common.psm1",
+    "scripts/lib/EditorExtensions.psm1",
+    "scripts/lib/Fix-WindowsDefender.psm1",
+    "scripts/lib/Unblock-PowerShellHost.psm1"
+  ],
   "equivalents": {
     "scripts/lib/AgentInstructions.psm1:Get-QuietAgentInstructionFiles:-ceq -> -eq": "The compared path is AGENTS.md itself for the first file and starts with .agents/ for every other one, so no path is AGENTS.md in another case.",
     "scripts/lib/AgentInstructions.psm1:Test-QuietAgentInstructionFiles:-cmatch -> -match": "The pattern holds slashes, a backslash, a colon and dots only and no letter, so ignoring case matches the same scopes.",

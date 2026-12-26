@@ -21,7 +21,7 @@ Without `-Coverage`, a run starts one `pwsh` worker per test file, up to one per
 | `integration/` | Real entry points run in a child `pwsh` (`Invoke-QuietTestScript`) against fixture workspaces in `$TestDrive`, plus workflow contracts. |
 | `support/` | Shared helpers, no business logic: `TestWorkspace` (paths, library import, fixture files, child processes and entry points), `Generators` (seeded generators), `Property` (property runner), `CiFixtures` (fixture catalogues and plans for the CI libraries), `CommitWorkspaceFixture` (a Git repository that passes every commit check, and a child run of Commit-Workspace). |
 | `coverage.targets.psd1` | Libraries measured by `-Coverage`, with the minimum line coverage `Threshold` (raise it, never lower it). Outside Windows, lines marked [Windows-only](../../docs/scripts/lib/ScriptsTests.md#windows-only-lines) are left out. |
-| `psmutant.config.json` | PSMutant configuration of [Invoke-ScriptsMutation.ps1](../../docs/scripts/Invoke-ScriptsMutation.md): the modules (`mutate`), their unit tests, the 14 operators, the 100 % break, declared equivalents with their proofs, and the repository keys `_minutes` and `_inputs`. |
+| `psmutant.config.json` | PSMutant configuration of [Invoke-ScriptsMutation.ps1](../../docs/scripts/Invoke-ScriptsMutation.md): the modules (`mutate`), their unit tests, the 14 operators, the 100 % break, declared equivalents with their proofs, and the repository keys `_minutes`, `_inputs` and `_windows`. |
 | `coverage.inventory.json` | Shrink-only list of legacy `scripts/lib` exports that no test names yet. The blocking [ScriptsInventory check](../../docs/scripts/Test-ScriptsInventory.md) fails on any new untested export. After you add a test, run `./scripts/Test-ScriptsInventory.ps1 -UpdateBaseline` to prune the entry. |
 | `ScriptAnalyzerSettings.psd1`, `analyzer/`, `ScriptAnalyzer.baseline.json` | Settings, repository rules and shrink-only baseline of the blocking [ScriptAnalyzer check](../../docs/scripts/Test-ScriptAnalysis.md). |
 
@@ -63,6 +63,8 @@ Invoke-QuietProperty -Name 'order invariance' -Seed $seed -Count 200 `
 
 Mutation runs only unit tests. Lines those tests never reach are outside the mutation score. The coverage campaign measures them separately. Pester instruments no command on a `param()` line. Place a default or a range check that matters in the function body so the tests can detect a change.
 
+A line that only Windows runs gets no mutant on Linux, so CI mutates the modules listed under `_windows` on both hosts. A test that simulates a platform must prove the same thing on every host: a mutant that it kills on Linux alone survives on Windows.
+
 To keep a proof beside a line, place `# PSMutant-Equivalent: <original> -> <mutation>: <proof>` directly above it. The description must identify exactly one mutant there. Use only one form of declaration for each mutant. See the [inline example](../../docs/scripts/Invoke-ScriptsMutation.md#configuration).
 
 ### Incremental cache and `_inputs`
@@ -85,8 +87,8 @@ Over-inclusion only costs reuse, so a broad glob is safer than a missing one. Ke
 The jobs are:
 - `script-tests` runs on Windows and on Linux, with the pinned tools restored by the `cache-test-tools` action. It runs `Invoke-ScriptsTests.ps1 -Headless -Coverage` for every test, or `-Headless -Path <selected files>` for a selection, without coverage.
   By default the workflow uses the processors of the runner minus one; a local run, on the host or in a container, uses the processors minus two. The [script test checkboxes](../../docs/README-pull-request-ci.md#script-test-workers) of a pull request run every test with 1, 3, 5, 8 or 11 workers instead.
-- `script-mutation` deals the selected modules of `psmutant.config.json` into up to sixteen batches balanced by `_minutes`, and runs one PSMutant campaign per batch. Each job downloads the newest report seed of its own batch, an artifact selected by [Select-MutationSeed](../../docs/scripts/Select-MutationSeed.md), and uploads its report afterwards, even after a failure. The PR cache refresh checkbox runs every mutant with `-RefreshCache`, and still uploads the new report.
-- `script-mutation-complete` then requires every selected module exactly once, in a passing batch, through [Assert-ScriptMutationShards](../../docs/scripts/Assert-ScriptMutationShards.md) `-Target`.
+- `script-mutation` deals the selected modules of `psmutant.config.json` into up to sixteen batches balanced by `_minutes`, plus two batches on Windows for the modules of `_windows`, and runs one PSMutant campaign per batch. Each job downloads the newest report seed of its own batch, an artifact selected by [Select-MutationSeed](../../docs/scripts/Select-MutationSeed.md), and uploads its report afterwards, even after a failure. The PR cache refresh checkbox runs every mutant with `-RefreshCache`, and still uploads the new report.
+- `script-mutation-complete` then requires every selected module exactly once per host it runs on, in a passing batch, through [Assert-ScriptMutationShards](../../docs/scripts/Assert-ScriptMutationShards.md) `-Target`.
 
 The selection follows the literal references that [ScriptReferences.psm1](../../docs/scripts/lib/ScriptReferences.md) finds, plus two headers, each on a line of its own near the top of a test file:
 - `#ScriptsImpact: AllScripts` selects the file for any script change. Use it for a test that reads every script without naming it, such as an inventory or an analyzer.

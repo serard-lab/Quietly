@@ -45,12 +45,14 @@ Describe 'Runner images' {
         foreach($entry in $jobs){
             $runner=$entry.Job['runs-on']
             if($runner -is [string]){
-                ($runner -cin $reviewed -or $runner -cmatch '\A\$\{\{ (?:matrix|inputs)\.[a-z_]+ \}\}\z')|Should -BeTrue -Because "$($entry.Owner) runs on '$runner'"
+                ($runner -cin $reviewed -or $runner -cmatch '\A\$\{\{ (?:matrix|inputs)(?:\.[a-z_]+)+ \}\}\z')|Should -BeTrue -Because "$($entry.Owner) runs on '$runner'"
             }else{
                 # A label list selects a self-hosted runner.
                 @($runner)|Should -Contain 'self-hosted' -Because "$($entry.Owner) lists runner labels"
             }
         }
+        # A script that builds a matrix names images too: script-selection of tooling-ci.yml does.
+        foreach($source in @($workflows)+@($actions)){foreach($image in [regex]::Matches($source.Text,'\b(?:ubuntu|windows|macos)-[0-9][0-9A-Za-z.-]*')){$image.Value|Should -BeIn $reviewed -Because "$($source.Name) names it"}}
     }
 
     It 'repeats no native Linux target in a workflow or an action' {

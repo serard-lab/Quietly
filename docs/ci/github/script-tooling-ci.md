@@ -1,6 +1,6 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: D95846F5FE75CB1915D290783104C925F32424BDB0F0B3F864EB5D6D584E9D56 -->
+<!-- workflow-source-sha256: 0989053B422E534596D543C6AE425754651E343923E61926C348004DB627729D -->
 
 ## Purpose
 
@@ -42,7 +42,8 @@ The `script-selection` job always runs. It validates the inputs with `Resolve-Qu
 - `workers`, a JSON array of worker counts, `[0]` by default;
 - `requires_build`;
 - `targets`, a JSON array of module names;
-- `batches`, a JSON array of `{name, targets}`, one entry per mutation job;
+- `windows_targets`, a JSON array of those that are mutated on Windows as well;
+- `batches`, a JSON array of `{name, os, targets}`, one entry per mutation job;
 - `run_mutation`.
 
 An invalid scope, an unknown name, an invalid worker count, or a `full` scope with a partial selection fails this job, and therefore the workflow.
@@ -67,22 +68,24 @@ Some test files drive git through `quiet` and declare `#ScriptsImpact: RequiresB
 
 Each `script-tests` row uploads its report, JUnit, coverage and log as `serard-lab-quietly-script-tests-<os>-workers<count>-<sha>-attempt<n>`, and `script-tests-alpine` as `serard-lab-quietly-script-tests-alpine-workers<count>-<sha>-attempt<n>`, with the guest's files under `guest/`.
 
-The `script-mutation` matrix has one job per batch of selected modules (`fromJson` of the `script-selection` batches), with `fail-fast: false`, on `ubuntu-26.04` within 150 minutes. It runs when `run_mutation` is true and the script tests allow it:
+The `script-mutation` matrix has one job per batch of selected modules (`fromJson` of the `script-selection` batches), with `fail-fast: false`, on the runner image of the batch, within 150 minutes. It runs when `run_mutation` is true and the script tests allow it:
 
 - It waits for every `script-tests` and `script-tests-alpine` row. Mutants measure the tests, so they say nothing while a test fails.
 - When a row fails, no batch starts. `script-mutation-complete` then fails with `ScriptMutationShardJobsRequired`: a campaign that did not run is never a success. A defect that only the mutation shows appears in the next run.
 - When the selection holds modules but no test, both test jobs are skipped and the batches start.
 
-`Get-QuietScriptMutationBatches` of [ScriptsImpact](../../scripts/lib/ScriptsImpact.md) deals the configuration into sixteen batches, `batch-01` to `batch-16`:
+`Get-QuietScriptMutationBatches` of [ScriptsImpact](../../scripts/lib/ScriptsImpact.md) deals the configuration into sixteen batches on `ubuntu-26.04`, `batch-01` to `batch-16`:
 
 - Batches are balanced by duration. A module that lasts about two minutes or more without a previous report declares its `_minutes` in the configuration, as measured on GitHub; the others count for one minute.
 - The longest module is dealt first. Each module goes to the batch with the fewest minutes so far.
 - The batch of a module depends on the configuration alone, never on the selection. A run with a partial selection starts only the batches that hold a selected module.
 - Appending a module at the end of `mutate` without `_minutes` moves no other module. Changing a `_minutes`, or inserting or removing a module, can move others to another batch, whose seed has no report for them. Update `_minutes` when one batch clearly outlasts the others, not at each run.
 
+PSMutant makes no mutant on a line that the tests do not run, and the tests on Linux never run a Windows-only line. The modules that `_windows` of the configuration lists are therefore mutated once more on `windows-2025`, whole, in two batches dealt by the same rules: `windows-01` and `windows-02`. Today they are `Common`, `EditorExtensions`, `Fix-WindowsDefender` and `Unblock-PowerShellHost`. The Windows-only lines of the other modules still have no mutation verdict.
+
 Each job prepares the pinned Pester and PSMutant with [Initialize-TestTools](../../scripts/Initialize-TestTools.md) `-Tool pester,psmutant`. It then restores the pinned YAML parser into the checkout with [Restore-CoreResources](../../scripts/Restore-CoreResources.md) `-IncludePackage yamldotnet`, from the resource archives that the `bootstrap` action restored. The tests of the workflow-map modules read it from the checkout, outside PSMutant's sandbox, so those modules declare it, with the resource lock, in `_inputs`.
 
-The job then runs one [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutation.md) campaign for the whole batch: `-Headless -Offline -Target <modules> -Workers <n> -TimeoutSeconds 8400 -RunDirectory artifacts/script-mutation/<batch> -CacheDirectory .cache/script-mutation`, plus `-RefreshCache` when `script_mutation_no_input_cache` is set. `-Workers` is 0 by default: the processors of the runner less one, at most four. One PSMutant run dispatches every mutant from a single scheduler and stops scaling at about four workers, so the sixteen batches supply the parallelism. With `mutation_parallel` false, it is 1 and the batches run one at a time. A failed campaign fails the step with `ScriptMutationBatchFailed: <batch>`, after the driver has printed the score of each module, each survivor and each failed gate condition.
+The job then runs one [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutation.md) campaign for the whole batch: `-Headless -Offline -Target <modules> -Workers <n> -TimeoutSeconds 8400 -RunDirectory artifacts/script-mutation/<batch> -CacheDirectory .cache/script-mutation`, plus `-RefreshCache` when `script_mutation_no_input_cache` is set. `-Workers` is 0 by default: the processors of the runner less one, at most four. One PSMutant run dispatches every mutant from a single scheduler and stops scaling at about four workers, so the batches, up to eighteen at once, supply the parallelism. With `mutation_parallel` false, it is 1 and the batches run one at a time. A failed campaign fails the step with `ScriptMutationBatchFailed: <batch>`, after the driver has printed the score of each module, each survivor and each failed gate condition.
 
 The render step runs after the campaign, including after a failed step. [Export-CampaignReport](../../scripts/Export-CampaignReport.md) `-Kind ScriptMutation` reads the batch's `result.json` and writes `report.md` and `report.html`: a chart of killed, timed-out and surviving mutants per module, the score table and the survivors. It adds them to the job summary with the outcome of the step. The job uploads one artifact named for the SHA, batch and attempt: `result.json`, PSMutant's `report.json`, `report.md`, `report.html`, the run's `psmutant.config.json`, `mutants.jsonl` and the worker logs. `mutants.jsonl` holds the verdict of each mutant as PSMutant judged it, so a batch stopped before PSMutant wrote its report, by the job's `timeout-minutes` included, still shows which mutants were killed and which survived. That journal is evidence, not a seed: only a complete report is kept for the next run.
 
@@ -99,8 +102,8 @@ Each batch carries the previous PSMutant report of its selection in `.cache/scri
 `script-mutation-complete` runs unless the workflow is cancelled or the selection succeeded with no module. A failed selection therefore still fails it.
 
 1. It first requires the matrix itself to succeed (`ScriptMutationShardJobsRequired`).
-2. It then downloads only this SHA and attempt's batch artifacts.
-3. Finally, [Assert-ScriptMutationShards](../../scripts/Assert-ScriptMutationShards.md) `-Target <selected>` requires exactly the selected modules, each in a batch that passed, and uploads its receipt.
+2. It then downloads only this SHA and attempt's batch artifacts, those of the Windows batches into a directory of their own when the selection has any.
+3. Finally, [Assert-ScriptMutationShards](../../scripts/Assert-ScriptMutationShards.md) `-Target <selected>` requires exactly the selected modules, each in a batch that passed. It runs once for the Linux batches (`receipt.json`) and once for the Windows ones (`windows-receipt.json`), and the job uploads the receipts.
 
 In the `scripts` scope, the result aggregates of the skipped full-only jobs read `skipped`. The caller relies on the reusable workflow's own result, which fails when any job fails.
 
@@ -143,7 +146,7 @@ The `results`, `script-tests-alpine` and `script-mutation-complete` jobs prepare
 flowchart TD
     T[Script tests on Windows, Ubuntu and Alpine] --> M[Script mutation: one PSMutant run per batch]
     M --> R[result.json per SHA, batch and attempt]
-    R --> V[Every selected module once, each batch passing]
+    R --> V[Every selected module once per host, each batch passing]
     V --> C[Completion receipt]
     C --> OK[Reusable workflow success requires all jobs]
 ```
@@ -183,7 +186,7 @@ flowchart TD
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
 | results | runner ubuntu-26.04 | script-tests, script-tests-alpine, script-mutation, script-mutation-complete | <code>&#36;{{ always() }}</code> | [`./scripts/Write-ToolingResults.ps1`](../../scripts/Write-ToolingResults.md) |
-| script-mutation | runner ubuntu-26.04 | script-selection, script-tests, script-tests-alpine | <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) }}</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.md), [`./scripts/Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
+| script-mutation | <code>runner &#36;{{ matrix.batch.os }}</code> | script-selection, script-tests, script-tests-alpine | <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) }}</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.md), [`./scripts/Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
 | script-mutation-complete | runner ubuntu-26.04 | script-selection, script-mutation | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation != 'false' }}</code> | [`./scripts/Assert-ScriptMutationShards.ps1`](../../scripts/Assert-ScriptMutationShards.md) |
 | script-selection | runner ubuntu-26.04 |  | default success condition | [`./scripts/lib/ScriptsImpact.psm1`](../../scripts/lib/ScriptsImpact.md) |
 | script-tests | <code>runner &#36;{{ matrix.os }}</code> | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Invoke-ScriptsTests.ps1`](../../scripts/Invoke-ScriptsTests.md) |

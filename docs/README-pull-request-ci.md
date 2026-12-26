@@ -6,7 +6,7 @@ Click a checkbox in the PR description to request or clear an effect for its nam
 
 ## Repository script mutation
 
-Run PSMutant on every module of `test/scripts/psmutant.config.json`. PSMutant changes one operator, literal or condition of a module at a time in a sandbox copy, and checks that the module's unit tests detect the change. Every module must score 100 % with no survivor.
+Run PSMutant on every module of `test/scripts/psmutant.config.json`. PSMutant changes one operator, literal or condition of a module at a time in a sandbox copy, and checks that the module's unit tests detect the change. Every module must score 100 % with no survivor. The jobs run on Linux; the few modules whose code depends on Windows also run on Windows.
 
 ## Refresh the script mutation cache
 

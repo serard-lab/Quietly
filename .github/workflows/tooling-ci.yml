@@ -89,6 +89,7 @@ jobs:
       workers: ${{ steps.select.outputs.workers }}
       requires_build: ${{ steps.select.outputs.requires_build }}
       targets: ${{ steps.select.outputs.targets }}
+      windows_targets: ${{ steps.select.outputs.windows_targets }}
       batches: ${{ steps.select.outputs.batches }}
       run_mutation: ${{ steps.select.outputs.run_mutation }}
     steps:
@@ -106,12 +107,14 @@ jobs:
           SCRIPT_MUTATION_TARGETS: ${{ inputs.script_mutation_targets }}
         run: |
           Import-Module ./scripts/lib/ScriptsImpact.psm1 -DisableNameChecking -ErrorAction Stop
-          # The batches are balanced by the _minutes that the long modules declare in psmutant.config.json.
-          $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -Workers $env:SCRIPT_TEST_WORKERS
+          # The batches are balanced by the _minutes that the long modules declare in psmutant.config.json. PSMutant skips
+          # a line that the tests do not run on its host, so the modules that _windows lists run again on Windows.
+          $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -WindowsMutationBatchCount 2 -Workers $env:SCRIPT_TEST_WORKERS
           $tests=if($selection.AllTests){'all'}else{ConvertTo-Json -InputObject @($selection.TestFiles) -Compress}
-          $batches=ConvertTo-Json -InputObject @($selection.MutationBatches|ForEach-Object {[ordered]@{name=$_.Name;targets=$_.Targets}}) -Compress -Depth 3
+          $rows={param([string]$Image,[object[]]$Batches)foreach($batch in $Batches){[ordered]@{name=$batch.Name;os=$Image;targets=$batch.Targets}}}
+          $batches=ConvertTo-Json -InputObject @(@(& $rows 'ubuntu-26.04' $selection.MutationBatches)+@(& $rows 'windows-2025' $selection.WindowsMutationBatches)) -Compress -Depth 3
           $flag={param([bool]$Value)$Value.ToString().ToLowerInvariant()}
-          $values=[ordered]@{tests=$tests;run_tests=(& $flag $selection.TestFiles.Count);workers=(ConvertTo-Json -InputObject $selection.TestWorkers -Compress);requires_build=(& $flag $selection.RequiresBuild);targets=(ConvertTo-Json -InputObject @($selection.MutationTargets) -Compress);batches=$batches;run_mutation=(& $flag $selection.MutationTargets.Count)}
+          $values=[ordered]@{tests=$tests;run_tests=(& $flag $selection.TestFiles.Count);workers=(ConvertTo-Json -InputObject $selection.TestWorkers -Compress);requires_build=(& $flag $selection.RequiresBuild);targets=(ConvertTo-Json -InputObject @($selection.MutationTargets) -Compress);windows_targets=(ConvertTo-Json -InputObject @($selection.WindowsMutationTargets) -Compress);batches=$batches;run_mutation=(& $flag $selection.MutationTargets.Count)}
           foreach($key in $values.Keys){[IO.File]::AppendAllText($env:GITHUB_OUTPUT,$key+'='+$values[$key]+"`n",[Text.UTF8Encoding]::new($false))}
   script-tests:
     # Pester 6 unit and integration tests of scripts/ and scripts/lib (test/scripts), on both host families. With
@@ -303,19 +306,20 @@ jobs:
   script-mutation:
     # One job per batch of selected modules of test/scripts/psmutant.config.json, each one PSMutant run. A module keeps
     # its batch from one run to the next, so the cache of the batch holds its previous report; script-mutation-complete
-    # rejects a missing module.
+    # rejects a missing module. The batch-* rows judge every selected module on Linux. The windows-* rows judge again, on
+    # Windows, those that _windows lists, because their Windows-only lines get no mutant on Linux.
     name: Script mutation (${{ matrix.batch.name }})
     # Mutants judge the tests, so they wait until every script test job has passed. Both jobs are skipped when the
     # selection holds no test. After a failed test the batches are skipped and script-mutation-complete fails.
     needs: [script-selection, script-tests, script-tests-alpine]
     if: ${{ !cancelled() && needs.script-selection.outputs.run_mutation == 'true' && contains(fromJson('["success","skipped"]'), needs.script-tests.result) && contains(fromJson('["success","skipped"]'), needs.script-tests-alpine.result) }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.batch.os }}
     timeout-minutes: 150
     # actions: read lists and downloads the seed artifact of an earlier run. Every caller of this workflow grants it.
     permissions: {contents: read, actions: read}
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.mutation_parallel && 16 || 1 }}
+      max-parallel: ${{ inputs.mutation_parallel && 18 || 1 }}
       matrix:
         batch: ${{ fromJson(needs.script-selection.outputs.batches) }}
     steps:
@@ -431,16 +435,25 @@ jobs:
       - uses: ./.github/actions/setup-powershell
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: serard-lab-quietly-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}
-          path: artifacts/script-mutation-shards
+          pattern: serard-lab-quietly-script-mutation-${{ github.sha }}-batch-*-attempt${{ github.run_attempt }}
+          path: artifacts/script-mutation-shards/linux
+      # In a directory of their own: these modules are in a Linux result too, and the check below refuses a module twice.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.script-selection.outputs.windows_targets != '[]'
+        with:
+          pattern: serard-lab-quietly-script-mutation-${{ github.sha }}-windows-*-attempt${{ github.run_attempt }}
+          path: artifacts/script-mutation-shards/windows
       - name: Verify every selected module from this revision and attempt
         shell: pwsh
         env:
           SHARD_RESULT: ${{ needs.script-mutation.result }}
           MUTATION_TARGETS: ${{ needs.script-selection.outputs.targets }}
+          WINDOWS_MUTATION_TARGETS: ${{ needs.script-selection.outputs.windows_targets }}
         run: |
           if($env:SHARD_RESULT -cne 'success'){throw 'ScriptMutationShardJobsRequired'}
-          ./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards -Target ([string[]](ConvertFrom-Json $env:MUTATION_TARGETS)) -OutputPath ./artifacts/script-mutation-complete/receipt.json -Confirm:$false
+          ./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards/linux -Target ([string[]](ConvertFrom-Json $env:MUTATION_TARGETS)) -OutputPath ./artifacts/script-mutation-complete/receipt.json -Confirm:$false
+          $windows=@(ConvertFrom-Json $env:WINDOWS_MUTATION_TARGETS)
+          if($windows.Count){./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards/windows -Target $windows -OutputPath ./artifacts/script-mutation-complete/windows-receipt.json -Confirm:$false}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: serard-lab-quietly-script-mutation-complete-${{ github.sha }}-attempt${{ github.run_attempt }}

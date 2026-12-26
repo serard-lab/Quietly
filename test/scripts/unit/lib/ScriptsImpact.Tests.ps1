@@ -6,14 +6,15 @@ BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name ScriptsImpact
     $seed=Get-QuietTestSeed
-    # The PSMutant configuration of the given modules: Name, Tests (relative to test/scripts), and optional Inputs, Minutes
-    # and Equivalent. Extra replaces top-level keys; Compress writes it on one line.
+    # The PSMutant configuration of the given modules: Name, Tests (relative to test/scripts), and optional Inputs, Minutes,
+    # Windows and Equivalent. Extra replaces top-level keys; Compress writes it on one line.
     $configJson={param([object[]]$Modules,[hashtable]$Extra=@{},[switch]$Compress)
         $document=[ordered]@{
             '_comment'='fixture';mutate=@($Modules|ForEach-Object {"scripts/lib/$($_.Name).psm1"});tests=[ordered]@{}
             operators=@('ArithmeticOperator','BinaryOperator','BitwiseOperator','BooleanLiteral','CaseSensitivity','ComparisonOperator','ConditionalBoundary','ConditionForcing','NegationRemoval','NumberBoundary','NumberLiteral','ReturnValue','StringLiteral','StringOperatorRemoval')
             sandboxSubtrees=@('scripts','test/scripts','.wsl');coveredLinesOnly=$true;thresholds=[ordered]@{high=100;low=100;break=100}
             equivalents=[ordered]@{};'_minutes'=[ordered]@{};'_inputs'=[ordered]@{}
+            '_windows'=@($Modules|Where-Object {$_['Windows']}|ForEach-Object {"scripts/lib/$($_.Name).psm1"})
         }
         foreach($module in $Modules){
             $file="scripts/lib/$($module.Name).psm1"
@@ -165,6 +166,7 @@ Describe 'Get-QuietScriptsImpact' {
         @{Action='minutes';Expected='A'}
         @{Action='equivalent';Expected='A'}
         @{Action='inputs';Expected='A'}
+        @{Action='Windows run';Expected='A'}
         @{Action='tests';Expected='C'}
         @{Action='tests in another case';Expected='A'}
         @{Action='formatting';Expected=''}
@@ -178,6 +180,7 @@ Describe 'Get-QuietScriptsImpact' {
             'addition' {& $configJson @($moduleA)}
             'minutes' {& $configJson @(($moduleA+@{Minutes=3}),$moduleC)}
             'equivalent' {& $configJson @(($moduleA+@{Equivalent=$true}),$moduleC)}
+            'Windows run' {& $configJson @(($moduleA+@{Windows=$true}),$moduleC)}
             'inputs' {& $configJson @(@{Name='A';Tests=@('unit/A.Tests.ps1')},$moduleC)}
             'tests' {& $configJson @($moduleA,@{Name='C';Tests=@('unit/C.Tests.ps1','unit/A.Tests.ps1')})}
             'formatting' {& $configJson @($moduleA,$moduleC) -Compress}
@@ -212,9 +215,9 @@ Describe 'Get-QuietScriptsImpact' {
         @($impact.Reasons|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @("${path}: SharedTestInput")
     }
 
-    It 'compares a baseline that has no equivalents and no _minutes section' {
-        $baseline=(& $configJson @($moduleA,$moduleC) -Compress).Replace('"equivalents":{},"_minutes":{},','')
-        $baseline|Should -Not -Match 'equivalents|_minutes'
+    It 'compares a baseline that has no equivalents, _minutes or _windows section' {
+        $baseline=(& $configJson @($moduleA,$moduleC) -Compress).Replace('"equivalents":{},"_minutes":{},','').Replace(',"_windows":[]','')
+        $baseline|Should -Not -Match 'equivalents|_minutes|_windows'
         $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('test/scripts/psmutant.config.json') -PreviousMutationConfig $baseline
         $impact.AllTests -or $impact.AllTargets|Should -BeFalse
         $impact.TestFiles.Count+$impact.MutationTargets.Count|Should -Be 0
@@ -572,10 +575,40 @@ Describe 'Resolve-QuietScriptsCiSelection' {
 
     It 'selects a test file and a target apart from those whose name differs by case' {
         Mock -ModuleName ScriptsImpact Get-QuietScriptsTestFiles {'unit/A.Tests.ps1','unit/a.Tests.ps1'}
-        Mock -ModuleName ScriptsImpact Read-QuietScriptMutationConfig {[pscustomobject]@{Modules=@([pscustomobject]@{Name='A';Minutes=1},[pscustomobject]@{Name='a';Minutes=1})}}
+        Mock -ModuleName ScriptsImpact Read-QuietScriptMutationConfig {[pscustomobject]@{Modules=@([pscustomobject]@{Name='A';Minutes=1;Windows=$true},[pscustomobject]@{Name='a';Minutes=1;Windows=$true})}}
         $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope scripts -Tests '["unit/A.Tests.ps1"]' -Targets '["a"]'
         $selection.TestFiles -join ','|Should -BeExactly 'unit/A.Tests.ps1'
         $selection.MutationTargets -join ','|Should -BeExactly 'a'
+        $selection.WindowsMutationTargets -join ','|Should -BeExactly 'a'
+    }
+
+    It 'deals the Windows modules of the selection <Targets>: <Batches>' -ForEach @(
+        @{Targets='all';Names='T1,T3,T4';Batches='windows-01=T3;windows-02=T1,T4'}
+        @{Targets='["T4","T2"]';Names='T4';Batches='windows-02=T4'}
+        @{Targets='["T2"]';Names='';Batches=''}
+        @{Targets='[]';Names='';Batches=''}
+    ) {
+        $own=& $newFixture
+        foreach($name in 'T1','T2','T3','T4'){$null=New-QuietTestFile ([IO.Path]::Combine($own,'scripts','lib',"$name.psm1")) "function Get-$name { }"}
+        $modules=@(
+            @{Name='T1';Tests=@('unit/A.Tests.ps1');Windows=$true}
+            @{Name='T2';Tests=@('unit/A.Tests.ps1');Minutes=9}
+            @{Name='T3';Tests=@('unit/A.Tests.ps1');Minutes=5;Windows=$true}
+            @{Name='T4';Tests=@('unit/A.Tests.ps1');Windows=$true}
+        )
+        [IO.File]::WriteAllText([IO.Path]::Combine($own,'test','scripts','psmutant.config.json'),(& $configJson $modules))
+        $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $own -Scope scripts -Tests '[]' -Targets $Targets
+        $selection.WindowsMutationTargets -join ','|Should -BeExactly $Names
+        ,$selection.WindowsMutationTargets|Should -BeOfType [string[]]
+        (@($selection.WindowsMutationBatches|ForEach-Object {$_.Name+'='+($_.Targets -join ',')}) -join ';')|Should -BeExactly $Batches
+        ,$selection.WindowsMutationBatches|Should -BeOfType [object[]] -Because 'one batch still serializes as a JSON array'
+        $single=Resolve-QuietScriptsCiSelection -WorkspaceRoot $own -Scope scripts -Tests '[]' -Targets $Targets -WindowsMutationBatchCount 1
+        (@($single.WindowsMutationBatches|ForEach-Object {$_.Name+'='+($_.Targets -join ',')}) -join ';')|Should -BeExactly $(if($Names){"windows-01=$Names"}else{''})
+    }
+
+    It 'deals no Windows batch when the configuration lists no Windows module' {
+        $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope full -Tests all -Targets all
+        $selection.WindowsMutationTargets.Count+$selection.WindowsMutationBatches.Count|Should -Be 0
     }
 
     It 'runs the tests with the worker counts <Workers>: <Expected>' -ForEach @(
@@ -649,6 +682,12 @@ Describe 'Get-QuietScriptMutationBatches' {
         $batches=@(Get-QuietScriptMutationBatches -Catalogue $targets -Selected $targets.Name)
         $batches.Count|Should -Be 16
         $batches[0].Targets -join ','|Should -BeExactly 'T01,T17'
+    }
+
+    It 'names the batches after the given prefix, a lower-case word' {
+        & $format @(Get-QuietScriptMutationBatches -Catalogue (& $parse 'A,B') -Selected @('A','B') -Count 2 -Prefix windows)|Should -BeExactly 'windows-01=A;windows-02=B'
+        foreach($prefix in '','Windows','a-b',"a
+"){{Get-QuietScriptMutationBatches -Catalogue (& $parse 'A') -Selected @('A') -Prefix $prefix}|Should -Throw -ErrorId 'ParameterArgumentValidationError*'}
     }
 
     It 'returns typed names and targets, a single target included' {

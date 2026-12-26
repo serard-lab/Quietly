@@ -144,9 +144,12 @@ Describe 'Test-QuietDownloadMark' {
     }
 
     It 'reports no mark off Windows, where alternate data streams do not exist' {
-        $file = New-QuietTestFile ([IO.Path]::Combine($TestDrive, 'mark-' + [guid]::NewGuid().ToString('N'), 'pwsh')) 'binary'
-        Invoke-QuietTestAsPlatform -Module $script:unblock -Platform Linux -ScriptBlock {
-            & $script:unblock { param($p) Test-QuietDownloadMark -Path $p } $file | Should -BeExactly $false
+        # A mark that any read would find: only the platform test can answer false, on a Windows host too.
+        $marked = { [CmdletBinding()]param([string]$LiteralPath, [string]$Stream) [pscustomobject]@{LiteralPath=$LiteralPath;Stream=$Stream} }
+        Use-QuietTestFunctionDouble -Module $script:unblock -Doubles @{'Get-Item'=$marked} -Action {
+            Invoke-QuietTestAsPlatform -Module $script:unblock -Platform Linux -ScriptBlock {
+                & $script:unblock { Test-QuietDownloadMark -Path 'marked.dll' } | Should -BeExactly $false
+            }
         }
     }
 }
