@@ -59,6 +59,7 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation 
 - Engine code runs inside a case, never in the setup around it: wrap a group's setup in `CaseSetup`. Prefer a computed property to a static list of constants. Stryker runs every case, about a minute, against each mutant reached outside a case or in a static initializer.
 - The scope is the C# runner: the Core suite's PowerShell paths and native PTY are outside it, and reported so. See [the script](../docs/scripts/Measure-EngineQualification.md).
 - Ask before a full mutation campaign: about 9,400 mutants, hours. CI runs it: `companions-ci.yml` measures coverage and runs the mutation campaign in twenty-four batches (`-Batch`, `-BatchCount`, merged with `-Merge`) whenever it qualifies Core; checking **Engine mutation testing** adds the campaign to a pull request without Core. Both are part of `Quietly required CI`, at 100 %, and the batches start only once the merged coverage passed.
+- A batch reuses its previous report when nothing the campaign reads has changed. Add a new input of the campaign to `Get-QuietEngineMutationInputs`, or a change to it would reuse stale verdicts.
 - Keep `Recall.Mutation.ps1` and `ConfigurationDelivery.Mutation.ps1`: Stryker.NET has no numeric literal mutator, so it does not yet cover their mutants.
 
 ## Configuration

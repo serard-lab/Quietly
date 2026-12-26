@@ -22,6 +22,12 @@ Number of batches the mutation campaign is split into.
 engine-qualification.json files, or directories that hold them, to merge into one report instead of measuring: the
 coverage reports of several hosts, joined line by line and arm by arm, or the batches of one mutation campaign, all
 present, each once. Every report must be of this revision.
+.PARAMETER Reuse
+Directory of the previous report of the batch. The script then only checks whether that report still stands for this
+checkout: if so it writes the report of this revision from it, else it says why and measures nothing. Requires
+-Measure Mutation, -Batch and -BatchCount.
+.PARAMETER OutputPath
+GitHub output file, normally GITHUB_OUTPUT, that -Reuse appends reused=true or reused=false to.
 .PARAMETER Concurrency
 Stryker workers (default 2).
 .PARAMETER StrykerVerbosity
@@ -49,12 +55,14 @@ Repository root; defaults to the parent of this scripts directory.
 .EXAMPLE
 ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch 3 -BatchCount 8 -Concurrency 4
 .EXAMPLE
+./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch 3 -BatchCount 8 -Concurrency 4 -Reuse .cache/engine-mutation
+.EXAMPLE
 ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -Target 100
 .EXAMPLE
 ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-coverage-hosts -Target 100
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$StrykerVerbosity='info',[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
+param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[string]$Reuse,[string]$OutputPath,[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$StrykerVerbosity='info',[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Measure-EngineQualification')){return}
 $ErrorActionPreference='Stop'
@@ -63,17 +71,27 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/EngineQualification.psm1'))
 $Measure=@($Measure|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-Object {$_}|Select-Object -Unique)
 $Mutate=@($Mutate|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-Object {$_})
 $Merge=@($Merge|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-Object {$_})
+if($OutputPath -and !$Reuse){throw 'EngineOutputPathRequiresReuse'}
 $outcome=if($Merge.Count){
     # A merge measures nothing: an option of a measurement beside it would be silently ignored.
     $bound=$PSBoundParameters
-    $measuring=@('Measure','Mutate','Batch','BatchCount','Concurrency','StrykerVerbosity','ToolsDirectory','Offline','TimeoutSeconds'|Where-Object {$bound.ContainsKey($_)})
+    $measuring=@('Measure','Mutate','Batch','BatchCount','Concurrency','StrykerVerbosity','ToolsDirectory','Offline','TimeoutSeconds','Reuse'|Where-Object {$bound.ContainsKey($_)})
     if($measuring.Count){throw ('EngineMergeConflictsWithMeasure: '+($measuring -join ', '))}
     Merge-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Path $Merge -RunDirectory $RunDirectory
+}elseif($Reuse){
+    if(($Measure -join ',') -cne 'Mutation' -or !$PSBoundParameters.ContainsKey('Batch') -or !$PSBoundParameters.ContainsKey('BatchCount')){throw 'EngineReuseRequiresBatch: name -Measure Mutation, -Batch and -BatchCount'}
+    # A reuse runs no tool: an option of the campaign beside it would be silently ignored.
+    $bound=$PSBoundParameters
+    $running=@('Mutate','StrykerVerbosity','ToolsDirectory','Offline','TimeoutSeconds'|Where-Object {$bound.ContainsKey($_)})
+    if($running.Count){throw ('EngineReuseConflictsWithMeasure: '+($running -join ', '))}
+    Restore-QuietEngineMutationBatch -WorkspaceRoot $WorkspaceRoot -Path $Reuse -Batch $Batch -BatchCount $BatchCount -Concurrency $Concurrency -RunDirectory $RunDirectory
 }else{
     $batching=@{}
     foreach($name in 'Batch','BatchCount'){if($PSBoundParameters.ContainsKey($name)){$batching[$name]=$PSBoundParameters[$name]}}
     Invoke-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Measure $Measure -Mutate $Mutate @batching -Concurrency $Concurrency -StrykerVerbosity $StrykerVerbosity -RunDirectory $RunDirectory -ToolsDirectory $ToolsDirectory -Offline:$Offline -TimeoutSeconds $TimeoutSeconds
 }
+if($OutputPath){[IO.File]::AppendAllText([IO.Path]::GetFullPath($OutputPath),$(if($outcome){"reused=true`n"}else{"reused=false`n"}),[Text.UTF8Encoding]::new($false))}
+if(!$outcome){return}
 # The gate line follows the report in the summary, so a job that fails on the target shows why.
 $shortfall=@()
 $gate=$null

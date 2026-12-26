@@ -1,10 +1,11 @@
 #requires -Version 7.7
 <#
 .SYNOPSIS
-Selects the newest script mutation seed artifact a batch may restore and writes its run to the GitHub outputs.
+Selects the newest mutation seed artifact a batch may restore and writes its run to the GitHub outputs.
 .DESCRIPTION
-A seed is the report directory a script mutation batch of tooling-ci.yml uploads after its campaign. The run may
-restore one saved by an earlier run of its own branch and head repository, or by a trusted branch of this repository.
+A seed is the report directory a script mutation batch of tooling-ci.yml, or an engine mutation batch of
+companions-ci.yml, uploads after its campaign. The run may restore one saved by an earlier run of its own branch and
+head repository, or by a trusted branch of this repository.
 The script prints the seed it selects, or that there is none, and writes artifact-id and run-id to OutputPath only
 when it found one.
 .PARAMETER Repository

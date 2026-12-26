@@ -6,7 +6,7 @@ Source file: [`lib/MutationSeeds.psm1`](../../../scripts/lib/MutationSeeds.psm1)
 
 ## Purpose and usage
 
-Finds and deletes the script mutation seeds: the artifacts `serard-lab-quietly-script-mutation-seed-<os>-<batch>` that each batch of [tooling-ci.yml](../../ci/github/script-tooling-ci.md) uploads with its PSMutant report, for the next run to restore. [Select-MutationSeed.ps1](../Select-MutationSeed.md) and [Remove-PullRequestCaches.ps1](../Remove-PullRequestCaches.md) are its entry points. Import is inert.
+Finds and deletes the script mutation seeds: the artifacts `serard-lab-quietly-script-mutation-seed-<os>-<batch>` that each batch of [tooling-ci.yml](../../ci/github/script-tooling-ci.md) uploads with its PSMutant report, for the next run to restore. [Select-MutationSeed.ps1](../Select-MutationSeed.md) and [Remove-PullRequestCaches.ps1](../Remove-PullRequestCaches.md) are its entry points. The engine mutation batches of [companions-ci.yml](../../ci/github/script-companions-ci.md) find their previous report with the same function; those artifacts are not seeds by name, so `Remove-QuietMutationSeeds` leaves them to their 14-day retention. Import is inert.
 
 | Export | Contract |
 | --- | --- |

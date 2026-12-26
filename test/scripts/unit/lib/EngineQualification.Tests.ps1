@@ -1342,13 +1342,16 @@ Describe 'Invoke-QuietEngineQualification' {
         $json.Batch.Index|Should -Be 2
         $json.Batch.Count|Should -Be 2
         $json.Batch.Files|Should -Be @('src/Core/src/Quietly/engine/B.cs','src/Core/src/Quietly/engine/Sub/C.cs')
+        $json.MutationInputs|Should -BeExactly (Get-QuietEngineMutationInputs -WorkspaceRoot $script:workspace -BatchCount 2 -Concurrency 2)
         [IO.File]::ReadAllText($summary.Markdown)|Should -Match '(?m)^Selection: batch 2 of 2, 2 engine sources \(partial\)\. Process: Success\.$'
     }
 
     It 'passes no selection and records no batch without one' {
         $summary=Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -Measure Mutation -Mutate '**/A.cs' -RunDirectory ([IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N')))
         Should -Invoke Invoke-QuietEngineMutation -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {!$PSBoundParameters.ContainsKey('Selected')}
-        ([IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json).Batch|Should -BeNullOrEmpty
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Batch|Should -BeNullOrEmpty
+        $json.MutationInputs|Should -BeNullOrEmpty
     }
 
     It 'defaults the run directory under artifacts/engine-qualification' {
@@ -1398,6 +1401,236 @@ Describe 'Invoke-QuietEngineQualification' {
         $script:tools|Should -BeNullOrEmpty
         $empty=[IO.Path]::Combine($TestDrive,'empty-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($empty)
         (Invoke-QuietEngineQualification -WorkspaceRoot $script:workspace -RunDirectory $empty).Json|Should -BeExactly ([IO.Path]::Combine($empty,'engine-qualification.json'))
+    }
+}
+
+Describe 'Get-QuietEngineMutationInputs' {
+    BeforeAll {
+        $script:covered=@(
+            'src/Core/src/Quietly/Quietly.psm1','src/Core/src/Quietly/engine/Sub/A.cs','src/Core/src/Quietly/resources/dependencies.lock.json'
+            'src/Core/test/Quietly.Tests/engine-tests/Program.cs','src/Core/test/Quietly.Tests/engine-case-tests/Quietly.Engine.CaseTests.csproj','src/Core/test/Quietly.Tests/recall-tools/Recall.cs'
+            'global.json','Directory.Build.props','Directory.Build.targets','Directory.Packages.props','NuGet.config','nuget.config','build/powershell-hosts.lock.json'
+            'scripts/Build-Workspace.ps1','scripts/lib/Ci.Process.psm1','scripts/lib/EngineQualification.psm1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1'
+        )
+        $script:inputs={param([int]$BatchCount=24,[int]$Concurrency=4)Get-QuietEngineMutationInputs -WorkspaceRoot $script:workspace -BatchCount $BatchCount -Concurrency $Concurrency}
+    }
+    BeforeEach {
+        $script:workspace=[IO.Path]::Combine($TestDrive,'inputs-'+[guid]::NewGuid().ToString('N'))
+        foreach($path in $script:covered){$null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$path)) ('content of '+$path)}
+        Mock Get-QuietListedSourcePaths -ModuleName EngineQualification {$null}
+    }
+
+    It 'hashes every covered file, the Stryker package and the settings of the campaign' {
+        # Independent oracle: one "<name> <value>" line per entry, in ordinal order. Where a file system ignores case, one
+        # file answers to both spellings of the NuGet configuration, and is read under each.
+        $lines=@(foreach($path in $script:covered){$path+' '+(Get-FileHash -LiteralPath ([IO.Path]::Combine($script:workspace,$path)) -Algorithm SHA256).Hash})
+        $package=@(& (Get-Module EngineQualification) {Get-RunEngineQualificationPackages -Tool 'stryker'})[0]
+        $lines+=@(('package:dotnet-stryker '+$package.SHA256),('setting:host '+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier),'setting:batches 24','setting:concurrency 4')
+        $sorted=[string[]]$lines;[Array]::Sort($sorted,[StringComparer]::Ordinal)
+        $expected=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($sorted -join "`n"))))
+        (& $script:inputs)|Should -BeExactly $expected
+    }
+
+    It 'changes with the content of <_>' -ForEach @(
+        'src/Core/src/Quietly/Quietly.psm1','src/Core/src/Quietly/engine/Sub/A.cs','src/Core/test/Quietly.Tests/engine-tests/Program.cs','src/Core/test/Quietly.Tests/recall-tools/Recall.cs','global.json','scripts/lib/EngineQualification.psm1'
+    ) {
+        $before=& $script:inputs
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$_)) 'other content'
+        (& $script:inputs)|Should -Not -BeExactly $before
+    }
+
+    It 'changes with a new source, the number of batches and the workers' {
+        $before=& $script:inputs
+        (& $script:inputs 23 4)|Should -Not -BeExactly $before
+        (& $script:inputs 24 3)|Should -Not -BeExactly $before
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src/Core/src/Quietly/engine/B.cs')) 'new'
+        (& $script:inputs)|Should -Not -BeExactly $before
+    }
+
+    It 'keeps its value when a file the campaign does not read changes, or one Git does not list' {
+        Mock Get-QuietListedSourcePaths -ModuleName EngineQualification {
+            $set=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);foreach($path in $script:covered){[void]$set.Add($path)};,$set
+        }
+        $before=& $script:inputs
+        foreach($path in 'README.md','src/Core/test/Quietly.Tests/audit/Invoke-AuditWorker.ps1','src/Git/src/Quietly.Git/Quietly.Git.psm1','src/Core/src/Quietly/engine/Untracked.cs'){$null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$path)) 'other'}
+        (& $script:inputs)|Should -BeExactly $before
+    }
+
+    It 'accepts a checkout without the optional files' {
+        [IO.File]::Delete([IO.Path]::Combine($script:workspace,'Directory.Build.targets'))
+        (& $script:inputs)|Should -Match '\A[0-9A-F]{64}\z'
+    }
+}
+
+Describe 'Reuse of a mutation batch' {
+    BeforeAll {
+        $script:fileB='src/Core/src/Quietly/engine/B.cs'
+        $script:fileC='src/Core/src/Quietly/engine/Sub/C.cs'
+        # The report of a batch that killed every mutant; Change edits the ordered tree.
+        $script:previous={param([scriptblock]$Change)
+            $report=[ordered]@{
+                SchemaVersion=1;Revision='old111';Dirty=$false;Host='win-x64';StartedUtc=[DateTime]::UtcNow.AddDays(-1).ToString('o')
+                Tools=[ordered]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'}
+                Batch=[ordered]@{Index=2;Count=2;Files=@($script:fileB,$script:fileC)};MutationInputs='KEY';Coverage=$null
+                Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Partial=$true;Concurrency=4;Mutation=[ordered]@{
+                    Counts=[ordered]@{Killed=5;Survived=0;NoCoverage=0;Timeout=0;CompileError=2;RuntimeError=0;Ignored=1;Pending=0};Total=8;OutOfSelection=7;Files=@($script:fileB,$script:fileC);StrykerScore=100;KilledPercent=100;Undetected=@()}}
+            }
+            if($Change){$null=& $Change $report}
+            ConvertTo-Json -InputObject $report -Depth 12
+        }
+        $script:refusal={param([string]$Text,[string[]]$Files=@($script:fileB,$script:fileC),[DateTimeOffset]$Now=[DateTimeOffset]::UtcNow)
+            Get-QuietEngineMutationReuseRefusal -Document ($Text|ConvertFrom-Json -DateKind String) -Files $Files -Inputs 'KEY' -Now $Now
+        }
+    }
+
+    Context 'refusal' {
+        It 'accepts a complete batch of the same inputs and sources that killed every mutant' {
+            & $script:refusal (& $script:previous)|Should -BeNullOrEmpty
+        }
+
+        It 'refuses <Case>' -ForEach @(
+            @{Case='another schema';Change={param($r)$r.SchemaVersion=2};Reason='its report is malformed'}
+            @{Case='a report without inputs';Change={param($r)$r.Remove('MutationInputs')};Reason='an input of the campaign changed'}
+            @{Case='other inputs';Change={param($r)$r.MutationInputs='OTHER'};Reason='an input of the campaign changed'}
+            @{Case='the inputs in another case';Change={param($r)$r.MutationInputs='key'};Reason='an input of the campaign changed'}
+            @{Case='no batch';Change={param($r)$r.Batch=$null};Reason='it holds other sources'}
+            @{Case='fewer sources';Change={param($r)$r.Batch.Files=@($script:fileB)};Reason='it holds other sources'}
+            @{Case='sources in another case';Change={param($r)$r.Batch.Files=@($script:fileB.ToLowerInvariant(),$script:fileC)};Reason='it holds other sources'}
+            @{Case='two sources written as one';Change={param($r)$r.Batch.Files=@($script:fileB+$script:fileC)};Reason='it holds other sources'}
+            @{Case='no mutation';Change={param($r)$r.Mutation=$null};Reason='its campaign did not complete'}
+            @{Case='a failed campaign';Change={param($r)$r.Mutation.Outcome='Failed'};Reason='its campaign did not complete'}
+            @{Case='an outcome in another case';Change={param($r)$r.Mutation.Outcome='success'};Reason='its campaign did not complete'}
+            @{Case='no tally';Change={param($r)$r.Mutation.Mutation=$null};Reason='its report is malformed'}
+            @{Case='a count written as text';Change={param($r)$r.Mutation.Mutation.Counts.Killed='5'};Reason='its report is malformed'}
+            @{Case='no kill';Change={param($r)$r.Mutation.Mutation.Counts.Killed=0};Reason='it did not kill every mutant'}
+            @{Case='no date';Change={param($r)$r.Remove('StartedUtc')};Reason='its report is malformed'}
+            @{Case='a date that is none';Change={param($r)$r.StartedUtc='yesterday'};Reason='its report is malformed'}
+        ) {
+            & $script:refusal (& $script:previous $Change)|Should -BeExactly $Reason
+        }
+
+        It 'refuses a report without its <_> count' -ForEach @('Killed','Survived','NoCoverage','Timeout','CompileError','RuntimeError','Ignored','Pending') {
+            $status=$_
+            & $script:refusal (& $script:previous {param($r)$r.Mutation.Mutation.Counts.Remove($status)})|Should -BeExactly 'its report is malformed'
+        }
+
+        It 'refuses a batch with one <_> mutant' -ForEach @('Survived','NoCoverage','Timeout','RuntimeError','Pending') {
+            $status=$_
+            & $script:refusal (& $script:previous {param($r)$r.Mutation.Mutation.Counts[$status]=1})|Should -BeExactly 'it did not kill every mutant'
+        }
+
+        It 'refuses a report that could not be read' {
+            Get-QuietEngineMutationReuseRefusal -Document $null -Files @($script:fileB) -Inputs 'KEY' -Now ([DateTimeOffset]::UtcNow)|Should -BeExactly 'its report is malformed'
+        }
+
+        It 'counts 30 days from the run of the mutants, not from a later reuse' {
+            $measured=[DateTimeOffset]::Parse('2026-11-01T10:00:00.0000000Z',[cultureinfo]::InvariantCulture)
+            $own=& $script:previous {param($r)$r.StartedUtc='2026-11-01T10:00:00.0000000Z'}
+            & $script:refusal $own -Now $measured.AddDays(30)|Should -BeNullOrEmpty
+            & $script:refusal $own -Now $measured.AddDays(30).AddSeconds(1)|Should -BeExactly 'its mutants ran more than 30 days ago'
+            $reused=& $script:previous {param($r)$r.StartedUtc='2026-11-30T10:00:00.0000000Z';$r['Reused']=[ordered]@{Revision='first0';StartedUtc='2026-11-01T10:00:00.0000000Z'}}
+            & $script:refusal $reused -Now $measured.AddDays(30)|Should -BeNullOrEmpty
+            & $script:refusal $reused -Now $measured.AddDays(31)|Should -BeExactly 'its mutants ran more than 30 days ago'
+        }
+    }
+
+    Context 'restoration' {
+        BeforeEach {
+            $script:workspace=[IO.Path]::Combine($TestDrive,'reuse-'+[guid]::NewGuid().ToString('N'))
+            [void][IO.Directory]::CreateDirectory($script:workspace)
+            $script:seed=[IO.Path]::Combine($TestDrive,'seed-'+[guid]::NewGuid().ToString('N'))
+            $script:out=[IO.Path]::Combine($TestDrive,'reused-'+[guid]::NewGuid().ToString('N'))
+            Mock Read-QuietRepositoryValue -ModuleName EngineQualification {switch -CaseSensitive ($Arguments -join ' '){'rev-parse --verify HEAD'{'new222'} 'status --porcelain=v1'{''} default{throw ('unexpected git '+($Arguments -join ' '))}}}
+            Mock Get-QuietEngineMutationInputs -ModuleName EngineQualification {if($BatchCount -eq 2 -and $Concurrency -eq 4){'KEY'}else{'OTHER'}}
+            Mock Get-QuietEngineMutationBatches -ModuleName EngineQualification {
+                [pscustomobject]@{Index=1;Count=$Count;Bytes=9;Files=[string[]]@('src/Core/src/Quietly/engine/A.cs');Mutate=[string[]]@('**/engine/A.cs')}
+                [pscustomobject]@{Index=2;Count=$Count;Bytes=8;Files=[string[]]@($script:fileB,$script:fileC);Mutate=[string[]]@('**/engine/B.cs','**/engine/Sub/C.cs')}
+            }
+            # Returns the summary, if any, and the lines written to the host.
+            $script:restore={param([int]$Batch=2,[int]$BatchCount=2)
+                $records=@(Restore-QuietEngineMutationBatch -WorkspaceRoot $script:workspace -Path $script:seed -Batch $Batch -BatchCount $BatchCount -Concurrency 4 -RunDirectory $script:out 6>&1)
+                [pscustomobject]@{Summary=@($records|Where-Object {$_ -isnot [Management.Automation.InformationRecord]});Text=@($records|Where-Object {$_ -is [Management.Automation.InformationRecord]}|ForEach-Object {[string]$_}) -join "`n"}
+            }
+        }
+
+        It 'writes the report of this revision, names the revision whose mutants ran and keeps the Stryker reports' {
+            $text=& $script:previous {param($r)$r.StartedUtc='2099-01-02T03:04:05.0000000Z'}
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) $text
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'mutation','stryker','reports','mutation-report.html')) 'html'
+            $result=& $script:restore
+            $result.Text|Should -BeExactly 'Mutation batch 2 is reused from revision old111, whose mutants ran on 2099-01-02T03:04:05.0000000Z'
+            $result.Summary.Count|Should -Be 1
+            $result.Summary[0].KilledPercent|Should -Be 100
+            $result.Summary[0].Failed|Should -BeFalse
+            $result.Summary[0].Partial|Should -BeTrue
+            [IO.File]::ReadAllText([IO.Path]::Combine($script:out,'mutation','stryker','reports','mutation-report.html'))|Should -BeExactly 'html'
+            $json=[IO.File]::ReadAllText($result.Summary[0].Json)|ConvertFrom-Json -DateKind String
+            $json.SchemaVersion|Should -Be 1
+            $json.Revision|Should -BeExactly 'new222'
+            $json.Dirty|Should -BeFalse
+            $json.Host|Should -BeExactly ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
+            $json.StartedUtc|Should -Match '\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}Z\z'
+            $json.StartedUtc|Should -Not -BeLike '2099*'
+            $json.Tools.Coverlet|Should -BeNullOrEmpty
+            $json.Tools.Stryker|Should -BeExactly 'dotnet-stryker 5.2.0'
+            $json.Batch.Index|Should -Be 2
+            $json.Batch.Count|Should -Be 2
+            $json.Batch.Files|Should -Be @($script:fileB,$script:fileC)
+            $json.MutationInputs|Should -BeExactly 'KEY'
+            $json.Reused.Revision|Should -BeExactly 'old111'
+            $json.Reused.StartedUtc|Should -BeExactly '2099-01-02T03:04:05.0000000Z'
+            $json.Coverage|Should -BeNullOrEmpty
+            $json.Mutation.Mutation.Total|Should -Be 8
+            $json.RunDirectory|Should -BeExactly $script:out
+            $json.Blockers|Should -Contain 'Mutation selection is partial.'
+            [IO.File]::ReadAllText($result.Summary[0].Markdown)|Should -Match '(?m)^No mutant ran in this run: every input of the campaign is unchanged since revision `old111`, whose mutants ran on 2099-01-02T03:04:05\.0000000Z\.$'
+        }
+
+        It 'reuses a reused report again, naming the first revision, without Stryker reports to keep' {
+            $text=& $script:previous {param($r)$r['Reused']=[ordered]@{Revision='first0';StartedUtc=$r.StartedUtc}}
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) $text
+            $result=& $script:restore
+            $result.Text|Should -Match 'is reused from revision first0,'
+            ([IO.File]::ReadAllText($result.Summary[0].Json)|ConvertFrom-Json).Reused.Revision|Should -BeExactly 'first0'
+            [IO.Directory]::Exists([IO.Path]::Combine($script:out,'mutation'))|Should -BeFalse
+        }
+
+        It 'marks a checkout with changes as dirty' {
+            Mock Read-QuietRepositoryValue -ModuleName EngineQualification {if($Arguments[0] -ceq 'status'){' M file'}else{'new222'}}
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) (& $script:previous)
+            ([IO.File]::ReadAllText((& $script:restore).Summary[0].Json)|ConvertFrom-Json).Dirty|Should -BeTrue
+        }
+
+        It 'says why <Case> runs its mutants, and writes nothing' -ForEach @(
+            @{Case='a batch without a previous report';Text=$null;Expected='Mutation batch 2 runs: it has no previous report'}
+            @{Case='a batch whose report is not JSON';Text='{"Batch":';Expected='Mutation batch 2 runs: the previous report is not reused, its report is malformed'}
+            @{Case='a batch of an older report without inputs';Text='{"SchemaVersion":1}';Expected='Mutation batch 2 runs: the previous report is not reused, an input of the campaign changed'}
+        ) {
+            if($Text){$null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) $Text}
+            $result=& $script:restore
+            $result.Summary.Count|Should -Be 0
+            $result.Text|Should -BeExactly $Expected
+            [IO.Directory]::Exists($script:out)|Should -BeFalse
+        }
+
+        It 'does not take the report of one batch for another' {
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) (& $script:previous)
+            (& $script:restore 1 2).Text|Should -BeExactly 'Mutation batch 1 runs: the previous report is not reused, it holds other sources'
+        }
+
+        It 'reads a report nested 64 levels deep and refuses one level more' {
+            # The report object is the first level.
+            $text={param([int]$Levels)(& $script:previous) -replace '\A\{',('{"Extra":'+(& $script:nested $Levels)+',')}
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) (& $text 64)
+            (& $script:restore).Text|Should -Match 'its report is malformed$'
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) (& $text 63)
+            (& $script:restore).Text|Should -Match 'is reused from'
+        }
+
+        It 'refuses a batch past the count before reading anything' {
+            {& $script:restore 3 2}|Should -Throw -ExpectedMessage 'EngineBatchOutOfRange: 3 of 2'
+            [IO.Directory]::Exists($script:out)|Should -BeFalse
+        }
     }
 }
 
@@ -1485,6 +1718,18 @@ Describe 'Merge-QuietEngineQualification' {
         $markdown=[IO.File]::ReadAllText($summary.Markdown)
         $markdown|Should -Match '(?m)^Selection: every engine source, merged from 2 batches\. Process: Success\.$'
         $markdown|Should -Match '(?m)^\| 1 \| Success \| 2 \| 8 \| win-x64 \|$'
+    }
+
+    It 'names, in the row of a reused batch, the revision whose mutants ran' {
+        $script:second['Reused']=[ordered]@{Revision='old111';StartedUtc='2026-12-20T00:00:00Z'}
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:first,$script:second)) -RunDirectory $script:out
+        $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $json.Mutation.Batches[0].Reused|Should -BeNullOrEmpty
+        $json.Mutation.Batches[1].Reused|Should -BeExactly 'old111'
+        $markdown=[IO.File]::ReadAllText($summary.Markdown)
+        $markdown|Should -Match '(?m)^\| 1 \| Success \| 2 \| 8 \| win-x64 \|$'
+        $markdown|Should -Match '(?m)^\| 2 \| Success, reused from `old111` \| 1 \| 5 \| win-x64 \|$'
+        $markdown|Should -Not -Match 'No mutant ran'
     }
 
     It 'keeps a failed batch as a failure: listed, not counted, the result partial' {

@@ -559,10 +559,10 @@ flowchart TD
     j13 -. depends on .-> j0
     j13 -. depends on .-> j2
     j13 -. depends on .-> j12
+    j13 -. uses .-> n0
     n2["cache-nuget"]
     click n2 href "#action-cache-nuget-2" "Open section" _self
     j13 -. uses .-> n2
-    j13 -. uses .-> n0
     j13 -. uses .-> n5
     j14 -. depends on .-> j1
     j14 -. depends on .-> j13
@@ -742,13 +742,16 @@ Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 3 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) |  |
-| 4 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
-| 5 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 6 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
-| 7 | Mutate one batch of the engine sources | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
-| 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 2 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
+| 3 | Select the batch's previous report | [scripts/Select-MutationSeed.ps1](scripts/Select-MutationSeed.md) | <code>&#36;{{ github.event&#95;name != 'workflow&#95;dispatch' }}</code> |
+| 4 | Download the batch's previous report | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>&#36;{{ steps.seed.outputs.run-id != '' }}</code> |
+| 5 | Reuse the previous report when nothing the campaign reads has changed | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) | <code>&#36;{{ steps.seed.outputs.run-id != '' }}</code> |
+| 6 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 | <code>&#36;{{ steps.reuse.outputs.reused != 'true' }}</code> |
+| 7 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>&#36;{{ steps.reuse.outputs.reused != 'true' }}</code> |
+| 8 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>&#36;{{ steps.reuse.outputs.reused != 'true' }}</code> |
+| 9 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>&#36;{{ steps.reuse.outputs.reused != 'true' }}</code> |
+| 10 | Mutate one batch of the engine sources | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) | <code>&#36;{{ steps.reuse.outputs.reused != 'true' }}</code> |
+| 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-companions-ci-yml-11-job-j14"></a>
 

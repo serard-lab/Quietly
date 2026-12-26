@@ -539,7 +539,7 @@ Describe 'companions-ci.yml script-only plans' {
             $needs|Should -Contain $name
             $job=$companions['jobs'][$name]
             $job.ContainsKey('continue-on-error')|Should -BeFalse -Because $name
-            $measures=@($job['steps']|Where-Object {[string]$_['run'] -clike '*Measure-EngineQualification.ps1*'})
+            $measures=@($job['steps']|Where-Object {[string]$_['run'] -clike '*Measure-EngineQualification.ps1*' -and [string]$_['run'] -cnotlike '* -Reuse *'})
             $measures.Count|Should -Be 1 -Because $name
             [string]$measures[0]['run']|Should -Match ' -Target 100$' -Because $name
             $measures[0].ContainsKey('continue-on-error')|Should -BeFalse -Because $name
@@ -566,12 +566,49 @@ Describe 'companions-ci.yml script-only plans' {
         $loads=@($steps|Where-Object {$_['uses'] -ceq './.github/actions/load-ci-build'})
         $loads.Count|Should -Be 1
         $loads[0]['with']['artifact']|Should -BeExactly '${{ needs.build-windows.outputs.artifact }}'
-        foreach($key in 'if','continue-on-error'){$loads[0].ContainsKey($key)|Should -BeFalse -Because $key}
+        [string]$loads[0]['if']|Should -BeExactly '${{ steps.reuse.outputs.reused != ''true'' }}' -Because 'only a batch that reuses its previous report starts no engine'
+        $loads[0].ContainsKey('continue-on-error')|Should -BeFalse
         $restore=[array]::IndexOf($steps,@($steps|Where-Object {$_['run'] -ceq './scripts/Initialize-Workspace.ps1 -Restore'})[0])
         $measure=[array]::IndexOf($steps,@($steps|Where-Object {[string]$_['run'] -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})[0])
         $restore|Should -BeGreaterThan -1
         [array]::IndexOf($steps,$loads[0])|Should -BeGreaterThan $restore
         [array]::IndexOf($steps,$loads[0])|Should -BeLessThan $measure
+    }
+
+    It 'reuses the previous report of a batch before its setup, never in a manual run' {
+        $job=$companions['jobs']['engine-mutation']
+        $steps=@($job['steps'])
+        $name='serard-lab-quietly-engine-mutation-${{ runner.os }}-batch${{ matrix.batch }}'
+        $seed=@($steps|Where-Object {$_['id'] -ceq 'seed'})
+        $seed.Count|Should -Be 1
+        [string]$seed[0]['if']|Should -BeExactly '${{ github.event_name != ''workflow_dispatch'' }}'
+        [string]$seed[0]['continue-on-error']|Should -BeExactly 'true' -Because 'a failed lookup only costs time: the batch then runs'
+        [string]$seed[0]['env']['SEED_NAME']|Should -BeExactly $name
+        # The same scopes as the script mutation: its own branch, the base branch and the default branch.
+        $script=(& $load 'tooling-ci.yml')['jobs']['script-mutation']
+        $reference=@($script['steps']|Where-Object {$_['id'] -ceq 'seed'})[0]
+        [string]$seed[0]['run']|Should -BeExactly ([string]$reference['run'])
+        foreach($key in 'GH_TOKEN','HEAD_REPOSITORY_ID','HEAD_BRANCH','BASE_BRANCH','DEFAULT_BRANCH'){[string]$seed[0]['env'][$key]|Should -BeExactly ([string]$reference['env'][$key]) -Because $key}
+        $download=@($steps|Where-Object {([string]$_['uses']).StartsWith('actions/download-artifact@',[StringComparison]::Ordinal)})
+        $download.Count|Should -Be 1
+        [string]$download[0]['with']['name']|Should -BeExactly $name
+        [string]$download[0]['with']['run-id']|Should -BeExactly '${{ steps.seed.outputs.run-id }}'
+        [string]$download[0]['continue-on-error']|Should -BeExactly 'true'
+        $upload=@($steps|Where-Object {([string]$_['uses']).StartsWith('actions/upload-artifact@',[StringComparison]::Ordinal)})
+        [string]$upload[0]['with']['name']|Should -BeExactly $name -Because 'the report of this run is the one the next run reuses'
+        $reuse=@($steps|Where-Object {$_['id'] -ceq 'reuse'})
+        $reuse.Count|Should -Be 1
+        foreach($step in $download[0],$reuse[0]){[string]$step['if']|Should -BeExactly '${{ steps.seed.outputs.run-id != '''' }}'}
+        $reuse[0].ContainsKey('continue-on-error')|Should -BeFalse
+        $measure=@($steps|Where-Object {[string]$_['run'] -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})[0]
+        ([string]$reuse[0]['run']).Replace(' -Reuse '+[string]$download[0]['with']['path']+' -OutputPath $env:GITHUB_OUTPUT','')|Should -BeExactly ([string]$measure['run']) -Because 'both must name the same batch, count and workers'
+        $at={param($step)[array]::IndexOf($steps,$step)}
+        (& $at $seed[0])|Should -BeLessThan (& $at $download[0])
+        (& $at $download[0])|Should -BeLessThan (& $at $reuse[0])
+        (& $at $upload[0])|Should -BeGreaterThan (& $at $measure)
+        [string]$upload[0]['if']|Should -BeExactly 'always()'
+        # Everything between the reuse and the upload is the work that a reused batch skips.
+        foreach($step in $steps[((& $at $reuse[0])+1)..(& $at $measure)]){[string]$step['if']|Should -BeExactly '${{ steps.reuse.outputs.reused != ''true'' }}'}
     }
 
     It 'starts the mutation batches only after a coverage the run measures has passed: <Case>' -ForEach @(

@@ -298,6 +298,27 @@ internal static class UiRendererCases
             return Task.CompletedTask;
         });
 
+        await run("the Spectre live surface is attached when its constructor returns", () =>
+        {
+            var previous = Spectre.Console.AnsiConsole.Console;
+            using var returned = new ManualResetEventSlim(false);
+            var output = new HeldWriter(returned);
+            try
+            {
+                Spectre.Console.AnsiConsole.Console = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
+                {
+                    Ansi = Spectre.Console.AnsiSupport.Yes,
+                    Interactive = Spectre.Console.InteractionSupport.Yes,
+                    Out = new Spectre.Console.AnsiConsoleOutput(output),
+                    Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
+                });
+                using (new SpectreLiveSurface()) returned.Set();
+                Require(output.Early == false, "The constructor did not wait for its session: " + (output.Early is null ? "the session wrote nothing" : "it returned first"));
+            }
+            finally { Spectre.Console.AnsiConsole.Console = previous; }
+            return Task.CompletedTask;
+        });
+
         await run("the renderer refuses no history, falls back to a preview, trims a full tail and formats every tolerated event shape", () =>
         {
             string refused = "";
@@ -498,6 +519,21 @@ internal static class UiRendererCases
         {
             DisposeCount++;
             if (ThrowOnDispose) throw new InvalidOperationException("SyntheticDisposeFailure");
+        }
+    }
+
+    /// <summary>Console output that holds the first write of a live session, made before the session attaches, until
+    /// the constructor under test has returned or one second has passed.</summary>
+    /// <param name="returned">Set once the constructor has returned.</param>
+    private sealed class HeldWriter(ManualResetEventSlim returned) : StringWriter
+    {
+        /// <summary>Whether the constructor returned while the session was held; null until the session writes.</summary>
+        public bool? Early { get; private set; }
+
+        public override void Write(string? value)
+        {
+            Early ??= returned.Wait(TimeSpan.FromSeconds(1));
+            base.Write(value);
         }
     }
 

@@ -33,7 +33,10 @@ Describe 'Measure-EngineQualification entry point' {
         @{Case='an unknown measure in a comma list';Arguments=@('-Measure','Coverage,Speed');Pattern='Speed'}
         @{Case='a batch without its count';Arguments=@('-Measure','Mutation','-Batch','1');Pattern='EngineBatchIncomplete'}
         @{Case='a merge beside a measurement option';Arguments=@('-Merge','batches','-Measure','Mutation','-Offline');Pattern='EngineMergeConflictsWithMeasure: Measure, ToolsDirectory, Offline'}
-    ) {
+        @{Case='a reuse without its batch';Arguments=@('-Measure','Mutation','-Reuse','previous');Pattern='EngineReuseRequiresBatch'}
+        @{Case='a reuse of a coverage';Arguments=@('-Batch','1','-BatchCount','2','-Reuse','previous');Pattern='EngineReuseRequiresBatch'}
+        @{Case='a reuse beside a campaign option';Arguments=@('-Measure','Mutation','-Batch','1','-BatchCount','2','-Reuse','previous','-Offline');Pattern='EngineReuseConflictsWithMeasure: ToolsDirectory, Offline'}
+        @{Case='a GitHub output without a reuse';Arguments=@('-OutputPath','outputs');Pattern='EngineOutputPathRequiresReuse'}    ) {
         $before=& $script:snapshot $script:workspace
         $result=& $script:run (@('-WorkspaceRoot',$script:workspace,'-RunDirectory',$script:out,'-ToolsDirectory',$script:tools)+$Arguments)
         $result.ExitCode|Should -Not -Be 0
@@ -86,6 +89,48 @@ Describe 'Measure-EngineQualification entry point' {
         # The error view wraps a long message to the console width, with a '| ' prefix on each line: compare without them.
         $compact=$result.Text -replace '[\s|]',''
         if($ExitCode){$compact|Should -Match ([regex]::Escape((('EngineQualificationBelowTarget: '+$Gate) -replace '\s','')))}else{$compact|Should -Not -Match 'EngineQualificationBelowTarget'}
+    }
+
+    It 'reuses the previous report of a batch until an input of the campaign changes' {
+        $git={param([string[]]$Arguments)$output=& git -C $script:workspace -c user.name=fixture -c user.email=fixture@example.invalid -c core.autocrlf=false @Arguments 2>&1;if($LASTEXITCODE){throw ($output -join "`n")};$output}
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','A.cs')) ('x'*20)
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','B.cs')) ('x'*10)
+        $null=& $git @('init','-q')
+        $null=& $git @('add','-A')
+        $null=& $git @('commit','-q','-m','fixture')
+        $library=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'lib','EngineQualification.psm1')
+        $inputs=& pwsh -NoProfile -Command "Import-Module '$library' -DisableNameChecking; Get-QuietEngineMutationInputs -WorkspaceRoot '$script:workspace' -BatchCount 2 -Concurrency 4"
+        $inputs|Should -Match '\A[0-9A-F]{64}\z'
+        $file='src/Core/src/Quietly/engine/A.cs'
+        $report=[ordered]@{SchemaVersion=1;Revision='old111';Dirty=$false;Host='win-x64';StartedUtc=[DateTime]::UtcNow.ToString('o');Batch=[ordered]@{Index=1;Count=2;Files=@($file)};MutationInputs=$inputs
+            Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Partial=$true;Concurrency=4;Mutation=[ordered]@{Counts=[ordered]@{Killed=2;Survived=0;NoCoverage=0;Timeout=0;CompileError=0;RuntimeError=0;Ignored=0;Pending=0};Total=2;OutOfSelection=0;Files=@($file);StrykerScore=100;KilledPercent=100;Undetected=@()}}}
+        $previous=[IO.Path]::Combine($TestDrive,'previous-'+[guid]::NewGuid().ToString('N'))
+        $null=New-QuietTestFile ([IO.Path]::Combine($previous,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 10)
+        $outputs=[IO.Path]::Combine($TestDrive,'outputs-'+[guid]::NewGuid().ToString('N'))
+        $summary=[IO.Path]::Combine($TestDrive,'summary-'+[guid]::NewGuid().ToString('N')+'.md')
+        $arguments=@('-WorkspaceRoot',$script:workspace,'-Measure','Mutation','-Batch','1','-BatchCount','2','-Concurrency','4','-Reuse',$previous,'-OutputPath',$outputs,'-SummaryPath',$summary,'-Target','100')
+        # A new commit that leaves the campaign alone keeps the report.
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'README.md')) 'changed'
+        $null=& $git @('commit','-q','-a','-m','unrelated')
+        $result=& $script:run ($arguments+@('-RunDirectory',$script:out))
+        $result.ExitCode|Should -Be 0 -Because $result.Text
+        [IO.File]::ReadAllText($outputs)|Should -BeExactly "reused=true`n"
+        $json=[IO.File]::ReadAllText([IO.Path]::Combine($script:out,'engine-qualification.json'))|ConvertFrom-Json
+        $json.Revision|Should -BeExactly ([string](& $git @('rev-parse','HEAD')))
+        $json.Reused.Revision|Should -BeExactly 'old111'
+        $text=[IO.File]::ReadAllText($summary)
+        $text|Should -Match '(?m)^No mutant ran in this run: '
+        $text.EndsWith("`nTarget 100 %: met.`n")|Should -BeTrue -Because $text
+        # An engine source of the other batch changes the inputs of this one too.
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','B.cs')) ('y'*10)
+        $again=[IO.Path]::Combine($script:workspace,'again')
+        $result=& $script:run ($arguments+@('-RunDirectory',$again))
+        $result.ExitCode|Should -Be 0 -Because $result.Text
+        $result.Text|Should -Match 'an input of the campaign changed'
+        [IO.File]::ReadAllText($outputs)|Should -BeExactly "reused=true`nreused=false`n"
+        [IO.Directory]::Exists($again)|Should -BeFalse
+        [IO.File]::ReadAllText($summary)|Should -BeExactly $text
+        [IO.Directory]::Exists([IO.Path]::Combine($script:workspace,'.cache'))|Should -BeFalse -Because 'a reuse downloads no tool'
     }
 
     It 'joins the coverage of two hosts into one report, <Case>' -ForEach @(

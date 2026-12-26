@@ -660,6 +660,146 @@ function Get-QuietEngineMutationBatches {
     }
 }
 
+function Get-QuietEngineMutationInputs {
+    <#
+    .SYNOPSIS
+    Returns one SHA-256 over everything that decides the result of a batch of the engine mutation campaign.
+    .DESCRIPTION
+    Two checkouts with the same value would run the same mutants against the same cases. It covers every file Git lists
+    in the Core module, which the cases that start the engine load, and in the case projects; the SDK, package and
+    PowerShell host pins; the scripts that build the module and run the campaign; and the Stryker package, the host, the
+    number of batches and the workers. A mutant of one source can be killed by a case that reaches it through another,
+    so no part of the engine is left out for a batch: any engine change changes the value of every batch.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER BatchCount
+    Number of batches the campaign is split into.
+    .PARAMETER Concurrency
+    Stryker workers.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency)
+    $root=[IO.Path]::GetFullPath($WorkspaceRoot)
+    $directories=@('src/Core/src/Quietly','src/Core/test/Quietly.Tests/engine-tests','src/Core/test/Quietly.Tests/engine-case-tests','src/Core/test/Quietly.Tests/recall-tools')
+    $entries=@(Get-QuietSourceFiles -Root $root -Directory $directories -Listed (Get-QuietListedSourcePaths $root))
+    foreach($single in 'global.json','Directory.Build.props','Directory.Build.targets','Directory.Packages.props','NuGet.config','nuget.config','build/powershell-hosts.lock.json','scripts/Build-Workspace.ps1','scripts/lib/Ci.Process.psm1','scripts/lib/EngineQualification.psm1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1'){
+        $path=[IO.Path]::Combine($root,$single)
+        if([IO.File]::Exists($path)){$entries+=[pscustomobject]@{Path=$single;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
+    }
+    # The digest joins a name and a value per entry: a setting is one more entry, under a name no path has.
+    foreach($package in @(Get-RunEngineQualificationPackages -Tool 'stryker')){$entries+=[pscustomobject]@{Path='package:'+$package.Name;SHA256=$package.SHA256}}
+    $entries+=[pscustomobject]@{Path='setting:host';SHA256=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier}
+    $entries+=[pscustomobject]@{Path='setting:batches';SHA256=$BatchCount}
+    $entries+=[pscustomobject]@{Path='setting:concurrency';SHA256=$Concurrency}
+    Get-QuietManifestDigest $entries
+}
+
+function Get-QuietEngineMutationOrigin {
+    # The revision and the start of the run whose mutants a report counts: its own, or that of the report it reused.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Document)
+    $field={param($Object,[string]$Name)if($null -ne $Object -and $Object.PSObject.Properties[$Name]){$Object.$Name}}
+    $reused=& $field $Document 'Reused'
+    $source=if($reused){$reused}else{$Document}
+    [pscustomobject]@{Revision=[string](& $field $source 'Revision');StartedUtc=[string](& $field $source 'StartedUtc')}
+}
+
+function Get-QuietEngineMutationReuseRefusal {
+    <#
+    .SYNOPSIS
+    Says why the previous report of a batch cannot stand for this checkout, or returns nothing when it can.
+    .DESCRIPTION
+    Only a complete batch that killed every mutant is reused: one with a survivor, a timeout or a runtime error always
+    runs again. A report is refused 30 days after its mutants ran, however often it was reused since, because the runner
+    image, which the inputs do not cover, changes with time.
+    .PARAMETER Document
+    engine-qualification.json of the previous run, parsed with its dates as text; null when it could not be read.
+    .PARAMETER Files
+    Sources of the batch in this checkout.
+    .PARAMETER Inputs
+    Get-QuietEngineMutationInputs of this checkout.
+    .PARAMETER Now
+    Time that the age of the measurement is counted to.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowNull()]$Document,[Parameter(Mandatory)][string[]]$Files,[Parameter(Mandatory)][string]$Inputs,[Parameter(Mandatory)][DateTimeOffset]$Now)
+    $field={param($Object,[string]$Name)if($null -ne $Object -and $Object.PSObject.Properties[$Name]){$Object.$Name}}
+    if((& $field $Document 'SchemaVersion') -ne 1){return 'its report is malformed'}
+    if([string](& $field $Document 'MutationInputs') -cne $Inputs){return 'an input of the campaign changed'}
+    if((@(& $field (& $field $Document 'Batch') 'Files') -join "`n") -cne ($Files -join "`n")){return 'it holds other sources'}
+    $mutation=& $field $Document 'Mutation'
+    if([string](& $field $mutation 'Outcome') -cne 'Success'){return 'its campaign did not complete'}
+    $counts=& $field (& $field $mutation 'Mutation') 'Counts'
+    foreach($status in 'Killed','Survived','NoCoverage','Timeout','CompileError','RuntimeError','Ignored','Pending'){if((& $field $counts $status) -isnot [long]){return 'its report is malformed'}}
+    if(!$counts.Killed -or $counts.Survived -or $counts.NoCoverage -or $counts.Timeout -or $counts.RuntimeError -or $counts.Pending){return 'it did not kill every mutant'}
+    $measured=[DateTimeOffset]::MinValue
+    if(![DateTimeOffset]::TryParse((Get-QuietEngineMutationOrigin -Document $Document).StartedUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$measured)){return 'its report is malformed'}
+    if(($Now-$measured).TotalDays -gt 30){return 'its mutants ran more than 30 days ago'}
+}
+
+function Restore-QuietEngineMutationBatch {
+    <#
+    .SYNOPSIS
+    Reuses the previous report of one mutation batch when every input of the campaign is unchanged; runs no mutant.
+    .DESCRIPTION
+    Writes the report of this revision into the run directory, naming the revision whose mutants really ran, and returns
+    the same summary as a measurement. When the previous report cannot be reused it says why, writes nothing and returns
+    nothing: the caller then runs the batch.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER Path
+    Directory of the previous report of the batch, as its CI artifact holds it.
+    .PARAMETER Batch
+    Batch, from 1, of Get-QuietEngineMutationBatches.
+    .PARAMETER BatchCount
+    Number of batches the campaign is split into.
+    .PARAMETER Concurrency
+    Stryker workers of the campaign that would run.
+    .PARAMETER RunDirectory
+    New output directory; defaults to artifacts/engine-qualification/<UTC stamp>.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$Batch,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency,[string]$RunDirectory)
+    if($Batch -gt $BatchCount){throw ('EngineBatchOutOfRange: '+$Batch+' of '+$BatchCount)}
+    $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
+    $Path=[IO.Path]::GetFullPath($Path)
+    $file=[IO.Path]::Combine($Path,'engine-qualification.json')
+    if(![IO.File]::Exists($file)){Write-Host ('Mutation batch '+$Batch+' runs: it has no previous report');return}
+    $document=try{[IO.File]::ReadAllText($file)|ConvertFrom-Json -Depth 64 -DateKind String}catch{$null}
+    $started=[DateTime]::UtcNow
+    $selection=@(Get-QuietEngineMutationBatches -WorkspaceRoot $WorkspaceRoot -Count $BatchCount)[$Batch-1]
+    $inputs=Get-QuietEngineMutationInputs -WorkspaceRoot $WorkspaceRoot -BatchCount $BatchCount -Concurrency $Concurrency
+    $refusal=Get-QuietEngineMutationReuseRefusal -Document $document -Files $selection.Files -Inputs $inputs -Now $started
+    if($refusal){Write-Host ('Mutation batch '+$Batch+' runs: the previous report is not reused, '+$refusal);return}
+    $origin=Get-QuietEngineMutationOrigin -Document $document
+    $result=[ordered]@{
+        SchemaVersion=1
+        Revision=Read-QuietRepositoryValue $WorkspaceRoot @('rev-parse','--verify','HEAD')
+        Dirty=![string]::IsNullOrWhiteSpace((Read-QuietRepositoryValue $WorkspaceRoot @('status','--porcelain=v1')))
+        Host=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        StartedUtc=$started.ToString('o')
+        Tools=[ordered]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'}
+        Batch=[pscustomobject]@{Index=$selection.Index;Count=$selection.Count;Files=$selection.Files}
+        MutationInputs=$inputs
+        Reused=$origin
+        Coverage=$null
+        Mutation=$document.Mutation
+        Blockers=@()
+        RunDirectory=Initialize-QuietEngineRunDirectory -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Started $started
+    }
+    # The Stryker reports follow, so that the artifact of this run still shows every mutant.
+    $stryker=[IO.Path]::Combine($Path,'mutation','stryker')
+    if([IO.Directory]::Exists($stryker)){
+        $target=[IO.Path]::Combine($result.RunDirectory,'mutation')
+        [void][IO.Directory]::CreateDirectory($target)
+        Copy-Item -LiteralPath $stryker -Destination $target -Recurse
+    }
+    Write-Host ('Mutation batch '+$Batch+' is reused from revision '+$origin.Revision+', whose mutants ran on '+$origin.StartedUtc)
+    Complete-QuietEngineQualification -Result $result
+}
+
 function Merge-QuietEngineQualification {
     <#
     .SYNOPSIS
@@ -730,7 +870,7 @@ function Merge-QuietEngineQualification {
         $mutation=$item.Document.Mutation
         $tally=& $field $mutation 'Mutation'
         $outcome=[string](& $field $mutation 'Outcome')
-        $rows.Add([pscustomobject]@{Index=$batch.Index;Outcome=$outcome;Sources=$batch.Files.Count;Total=& $field $tally 'Total';Host=[string](& $field $item.Document 'Host')})
+        $rows.Add([pscustomobject]@{Index=$batch.Index;Outcome=$outcome;Sources=$batch.Files.Count;Total=& $field $tally 'Total';Host=[string](& $field $item.Document 'Host');Reused=& $field (& $field $item.Document 'Reused') 'Revision'})
         if($outcome -cne 'Success' -or $null -eq $tally){$failed.Add($batch.Index);continue}
         $allowed=[Collections.Generic.HashSet[string]]::new([string[]]$batch.Files,[StringComparer]::Ordinal)
         foreach($status in $known){$counts[$status]+=[int](& $field $tally.Counts $status)}
@@ -860,11 +1000,19 @@ function Format-QuietEngineQualificationMarkdown {
             elseif($mutation.Partial){'`'+(@($mutation.Mutate) -join '`, `')+'` (partial)'}
             else{'every engine source'}
         $lines.Add('Selection: '+$selection+'. Process: '+$mutation.ProcessOutcome+'.')
+        if($Result.PSObject.Properties['Reused'] -and $Result.Reused){
+            $lines.Add('')
+            $lines.Add(('No mutant ran in this run: every input of the campaign is unchanged since revision `{0}`, whose mutants ran on {1}.' -f $Result.Reused.Revision,$Result.Reused.StartedUtc))
+        }
         $lines.Add('')
         if($batches.Count){
             $lines.Add('| Batch | Outcome | Sources | Mutants | Host |')
             $lines.Add('| ---: | --- | ---: | ---: | --- |')
-            foreach($row in $batches){$lines.Add(('| {0} | {1} | {2} | {3} | {4} |' -f $row.Index,$row.Outcome,$row.Sources,$(if($null -eq $row.Total){'n/a'}else{$row.Total}),$row.Host))}
+            foreach($row in $batches){
+                $outcome=$row.Outcome
+                if($row.PSObject.Properties['Reused'] -and $row.Reused){$outcome+=', reused from `'+$row.Reused+'`'}
+                $lines.Add(('| {0} | {1} | {2} | {3} | {4} |' -f $row.Index,$outcome,$row.Sources,$(if($null -eq $row.Total){'n/a'}else{$row.Total}),$row.Host))
+            }
             $lines.Add('')
         }
         if($mutation.Mutation){
@@ -986,6 +1134,7 @@ function Invoke-QuietEngineQualification {
         StartedUtc=$started.ToString('o')
         Tools=[ordered]@{Coverlet=$(if($withCoverage){'coverlet.console 10.1.1'}else{$null});Stryker=$(if($withMutation){'dotnet-stryker 5.2.0'}else{$null})}
         Batch=if($selection){[pscustomobject]@{Index=$selection.Index;Count=$selection.Count;Files=$selection.Files}}else{$null}
+        MutationInputs=if($selection){Get-QuietEngineMutationInputs -WorkspaceRoot $WorkspaceRoot -BatchCount $BatchCount -Concurrency $Concurrency}else{$null}
         Coverage=$null
         Mutation=$null
         Blockers=@()
@@ -1022,4 +1171,4 @@ function Get-QuietEngineQualificationShortfall {
         if($null -ne $figure.Value -and [double]$figure.Value -lt $Target){'{0} {1} %' -f $figure.Name,([double]$figure.Value).ToString([Globalization.CultureInfo]::InvariantCulture)}
     }
 }
-Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
+Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Get-QuietEngineMutationInputs, Get-QuietEngineMutationReuseRefusal, Restore-QuietEngineMutationBatch, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification

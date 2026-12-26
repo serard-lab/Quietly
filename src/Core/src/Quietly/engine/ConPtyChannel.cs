@@ -138,6 +138,7 @@ public int ProcessId, ThreadId; }
                 Check(CreatePipe(out inRead, out inWrite, IntPtr.Zero, 0)); Check(CreatePipe(out outRead, out outWrite, IntPtr.Zero, 0));
                 Marshal.ThrowExceptionForHR(CreatePseudoConsole(new Coord { X = (short)columns, Y = (short)rows }, inRead, outWrite, 0, out console));
                 IntPtr size = IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size); attributes = Marshal.AllocHGlobal(size);
+                // Stryker disable once Statement : without it the next call reads a header of uninitialized memory and may write outside the list, which crashes the host on some runs only
                 Check(InitializeProcThreadAttributeList(attributes, 1, 0, ref size));
                 Check(UpdateProcThreadAttribute(attributes, 0, new IntPtr(0x00020016), console, new IntPtr(IntPtr.Size), IntPtr.Zero, IntPtr.Zero));
                 var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
