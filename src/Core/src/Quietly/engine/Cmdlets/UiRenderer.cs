@@ -264,7 +264,8 @@ public sealed class QuietUiRenderer : IDisposable
     private static IEnumerable<string> ReadTail(Lane lane)
     {
         int start = lane.Count < lane.Tail.Length ? 0 : lane.Head;
-        for (int i = 0; i < lane.Count; i++) yield return lane.Tail[(start + i) % lane.Tail.Length];
+        // A range, not a counting loop: a loop that never ended would fill the memory of the host with one frame.
+        return Enumerable.Range(start, lane.Count).Select(index => lane.Tail[index % lane.Tail.Length]);
     }
 
     private void Tick()
