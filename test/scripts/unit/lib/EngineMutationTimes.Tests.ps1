@@ -50,11 +50,12 @@ Describe 'Get-QuietEngineMutationWeights' {
     It 'weighs a listed source its seconds and another its size at the average rate of the listed ones, rounded up' {
         # 30 s over 300 bytes: a tenth of a second per byte. The entry of an absent source changes nothing.
         $null=& $script:table $script:root '{"SchemaVersion":1,"Files":{"a.cs":25,"b.cs":5,"gone.cs":9000}}'
-        $weights=Get-QuietEngineMutationWeights -WorkspaceRoot $script:root -Sources @(& $script:sources ([ordered]@{'a.cs'=100;'b.cs'=200;'c.cs'=101;'d.cs'=0}))
-        $weights.Count|Should -Be 4
+        $weights=Get-QuietEngineMutationWeights -WorkspaceRoot $script:root -Sources @(& $script:sources ([ordered]@{'a.cs'=100;'b.cs'=200;'c.cs'=101;'d.cs'=0;'e.cs'=100}))
+        $weights.Count|Should -Be 5
         $weights['a.cs']|Should -Be 25
         $weights['b.cs']|Should -Be 5
         $weights['c.cs']|Should -Be 11
+        $weights['e.cs']|Should -Be 10 -Because 'an exact estimate is not rounded'
         $weights['d.cs']|Should -Be 1 -Because 'an estimate is one second at least'
     }
 
@@ -67,6 +68,38 @@ Describe 'Get-QuietEngineMutationWeights' {
 
     It 'accepts no source' {
         (Get-QuietEngineMutationWeights -WorkspaceRoot $script:root -Sources @()).Count|Should -Be 0
+    }
+}
+
+Describe 'Get-QuietEngineMutationDrift' {
+    It 'compares the prediction with the time of each measured batch and writes nothing' {
+        $root=& $script:newWorkspace
+        $null=& $script:table $root '{"SchemaVersion":1,"Files":{"a.cs":30,"b.cs":15}}'
+        $before=& $script:readTable $root
+        # c.cs has no entry and no byte: it is estimated at one second.
+        $sources=@(& $script:sources ([ordered]@{'a.cs'=100;'b.cs'=50;'c.cs'=0}))
+        $null=& $script:report $root 'batch1' @('a.cs') 40
+        $null=& $script:report $root 'batch2' @('b.cs','c.cs') 8
+        $failed=& $script:report $root 'batch3' @('b.cs') 8 'Failed'
+        $rows=@(Get-QuietEngineMutationDrift -WorkspaceRoot $root -Sources $sources -Path ([IO.Path]::Combine($root,'reports')) -WarningVariable warnings -WarningAction SilentlyContinue)
+        $rows.Count|Should -Be 2
+        $rows[0].Batch|Should -Be 1
+        $rows[0].PredictedSeconds|Should -Be 30
+        $rows[0].MeasuredSeconds|Should -Be 40
+        $rows[0].Ratio|Should -Be 1.33
+        $rows[1].PredictedSeconds|Should -Be 16
+        $rows[1].Ratio|Should -Be 0.5
+        $rows[1].Files -join ' '|Should -BeExactly 'b.cs c.cs'
+        @($warnings|ForEach-Object {$_.Message})|Should -Be @('No measured batch in '+[IO.Path]::GetFullPath($failed))
+        (& $script:readTable $root)|Should -BeExactly $before
+    }
+
+    It 'counts a source without bytes as one second when there is no table' {
+        $root=& $script:newWorkspace
+        $file=& $script:report $root 'batch1' @('a.cs','b.cs') 6
+        $row=Get-QuietEngineMutationDrift -WorkspaceRoot $root -Sources @(& $script:sources ([ordered]@{'a.cs'=0;'b.cs'=0})) -Path $file
+        $row.PredictedSeconds|Should -Be 2
+        $row.Ratio|Should -Be 3
     }
 }
 
@@ -107,6 +140,42 @@ Describe 'Update-QuietEngineMutationTimes' {
         $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'build'))
         $null=& $script:report $script:root 'batch1' @('a.cs','b.cs') 10
         @(Update-QuietEngineMutationTimes -WorkspaceRoot $script:root -Sources @(& $script:sources ([ordered]@{'a.cs'=0;'b.cs'=0})) -Path $script:reports|ForEach-Object {$_.Seconds})|Should -Be @(5,5)
+    }
+
+    It 'tells apart the sources that two campaigns group otherwise' {
+        # The true times are 10, 20, 30 and 40 s; every source starts at the same weight.
+        $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'build'))
+        $first=[IO.Path]::Combine($script:root,'first');$second=[IO.Path]::Combine($script:root,'second')
+        $null=& $script:report $first 'one' @('a.cs','b.cs') 30
+        $null=& $script:report $first 'two' @('c.cs','d.cs') 70
+        $null=& $script:report $second 'one' @('a.cs','c.cs','d.cs') 80
+        $null=& $script:report $second 'two' @('b.cs') 20
+        $rows=@(Update-QuietEngineMutationTimes -WorkspaceRoot $script:root -Sources $script:all -Path $first,$second)
+        @($rows|ForEach-Object {$_.File+'='+$_.Seconds}) -join ' '|Should -BeExactly 'a.cs=10 b.cs=20 c.cs=35 d.cs=35'
+    }
+
+    It 'scales to every batch ten times over and meets the last campaign exactly' {
+        # Campaigns that contradict each other never settle, so the result counts the rounds: b.cs starts at half of the
+        # first batch, and 1/b.cs becomes twice itself plus one hundredth in each later round, in units of 1,535,000 s.
+        $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'build'))
+        $both=& $script:report $script:root 'both' @('a.cs','b.cs') 153500000
+        $alone=& $script:report $script:root 'alone' @('a.cs') 307000000
+        $rows=@(Update-QuietEngineMutationTimes -WorkspaceRoot $script:root -Sources $script:all -Path $both,$alone)
+        $rows[0].Seconds|Should -Be 307000000
+        $rows[1].Seconds|Should -Be 100000
+    }
+
+    It 'counts a batch of no second as one' {
+        $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'build'))
+        $null=& $script:report $script:root 'one' @('a.cs') 0
+        $null=& $script:report $script:root 'two' @('b.cs','c.cs') 0
+        @(Update-QuietEngineMutationTimes -WorkspaceRoot $script:root -Sources $script:all -Path $script:reports|ForEach-Object {$_.Seconds})|Should -Be @(1,1,1)
+    }
+
+    It 'weighs a source without bytes one second beside the bytes of another' {
+        $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($script:root,'build'))
+        $null=& $script:report $script:root 'batch1' @('a.cs','b.cs') 100
+        @(Update-QuietEngineMutationTimes -WorkspaceRoot $script:root -Sources @(& $script:sources ([ordered]@{'a.cs'=0;'b.cs'=3})) -Path $script:reports|ForEach-Object {$_.Seconds})|Should -Be @(25,75)
     }
 
     It 'warns about a batch that failed or holds no time, and reads the others below every root' {

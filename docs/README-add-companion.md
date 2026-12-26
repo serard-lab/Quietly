@@ -229,7 +229,7 @@ To deliberately execute the current Vagrant fixture suite locally:
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite Vagrant -SkipBuild
 ```
 
-An implemented integration suite is selected by its own name. Local reports use the temporary root
+An implemented integration suite is selected by its own name. Local reports use the ignored `.tmp/` root
 printed by the monitored launcher.
 
 ### Understand triggers and qualification

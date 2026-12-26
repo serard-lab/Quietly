@@ -5,9 +5,8 @@ Source file: [`Fix-WindowsDefender.ps1`](../../scripts/Fix-WindowsDefender.ps1)
 <!-- script-source:end -->
 
 Adds Microsoft Defender Antivirus exclusions for the workspace's Windows development
-tools. It adds existing paths from the development defaults, including the local report
-root `<temp>/Quietly` that holds every scripts-tests and mutation run, and the `vhdx`
-extension. It adds no process exclusion, and does not remove one added earlier.
+tools. It adds existing paths from the development defaults, including `C:\code`, whose
+checkouts hold their own test runs in `.tmp/`, and the `vhdx` extension. It adds no process exclusion, and does not remove one added earlier.
 
 ```powershell
 ./scripts/Fix-WindowsDefender.ps1 -WhatIf

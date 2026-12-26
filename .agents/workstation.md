@@ -59,7 +59,7 @@ insert_final_newline = true
 
 ## Local state
 
-- Reports, caches and temporary files live outside the checkout: see [reporting](reporting.md).
+- Reports and temporary files live in the ignored `.tmp/`: see [reporting](reporting.md).
 - The workspace `.env` is local and private: see [environment](environment.md).
 - `artifacts/` is ignored and holds CI outputs. A one-off script goes in the ignored `.claude_tmp/`, previews with `-WhatIf`, and is removed afterwards: see [AGENTS.md](../AGENTS.md) rules 11 and 12.
 

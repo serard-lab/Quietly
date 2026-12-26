@@ -26,7 +26,7 @@ $tools.ProfilerModulePath   # path to Profiler.psd1, hash-verified
 - Imports `RunEncoding.psm1` for `Write-RunTextFile`.
 - Uses `[Net.Http.HttpClient]` directly (not `Invoke-WebRequest`/`Invoke-RestMethod`) to download package archives when there's a cache miss and no `-DownloadBytes` override and `-Offline` isn't set.
 - Uses `[IO.Compression.ZipFile]::ExtractToDirectoryAsync` to unpack `.nupkg` archives (NuGet packages are zip files) and `[Security.Cryptography.SHA256]` for hashing.
-- Filesystem convention: writes under `$OutputDirectory/<PackageName>/<PackageName>.<Version>.nupkg` plus a `tool-receipt.json` manifest; shares the `%TEMP%/Quietly` cache-root naming convention with `RunProfiler.psm1` and `Initialize-Profilers.ps1`, though that convention is not itself encoded in this file (the directory is always caller-supplied).
+- Filesystem convention: writes under `$OutputDirectory/<PackageName>/<PackageName>.<Version>.nupkg` plus a `tool-receipt.json` manifest; shares the `.tmp/profilers` cache root with `RunProfiler.psm1` and `Initialize-Profilers.ps1`, though that convention is not itself encoded in this file (the directory is always caller-supplied).
 - Network dependency: `powershellgallery.com` and `api.nuget.org` (see URLs in `Get-RunProfilerPackages`), only reached when `-Offline` is not set and the local cache is empty.
 
 ## Side effects

@@ -205,7 +205,7 @@ function Resolve-QuietDotNet {
 function Get-QuietCsprojFiles {
     <#
     .SYNOPSIS
-    Lists the tracked .csproj files of the repository; without Git, walks the tree but never enters .claude_tmp,
+    Lists the tracked .csproj files of the repository; without Git, walks the tree but never enters .claude_tmp, .tmp,
     .dotnet, .git, artifacts, bin or obj.
     .PARAMETER WorkspaceRoot
     Repository root.
@@ -222,7 +222,7 @@ function Get-QuietCsprojFiles {
     # The walk never enters an ignored directory, such as the scratch tree .claude_tmp, so its files cost nothing. Names
     # are matched below the root only: a checkout that itself lies under artifacts, as a CI run directory does, still
     # has projects. Like -Recurse, it follows no directory link.
-    $ignored = @('.claude_tmp', '.dotnet', '.git', 'artifacts', 'bin', 'obj')
+    $ignored = @('.claude_tmp', '.tmp', '.dotnet', '.git', 'artifacts', 'bin', 'obj')
     $pending = [Collections.Generic.Stack[string]]::new()
     $pending.Push($WorkspaceRoot)
     $projects = while ($pending.Count) {

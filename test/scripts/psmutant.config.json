@@ -111,7 +111,8 @@
     "scripts/lib/EngineQualification.psm1",
     "scripts/lib/ClaudeConfiguration.psm1",
     "scripts/lib/Enable-WindowsSymbolicLinks.psm1",
-    "scripts/lib/EngineMutationTimes.psm1"
+    "scripts/lib/EngineMutationTimes.psm1",
+    "scripts/lib/EngineMutationRuns.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -450,6 +451,9 @@
     ],
     "scripts/lib/EngineMutationTimes.psm1": [
       "test/scripts/unit/lib/EngineMutationTimes.Tests.ps1"
+    ],
+    "scripts/lib/EngineMutationRuns.psm1": [
+      "test/scripts/unit/lib/EngineMutationRuns.Tests.ps1"
     ]
   },
   "operators": [

@@ -86,7 +86,7 @@ Local suites include TTY by default; `-SkipTty` selects the same TTY exclusion a
 
 ## Read the local reports
 
-Start from the path printed by the launcher. The default suite and container report root is under the system temporary directory, `Quietly/<workspace-id>/<category>/<run-id>`. Open the terminal summary and the suite reports to check completion, case counts, failures and exclusions. For containers, check the guest exit code and actual RID. Retain the revision and source hashes, binary identity, PowerShell and CLR versions, hosting mode, seed and relevant diagnostic files if you need to reproduce a result.
+Start from the path printed by the launcher. The default suite and container report root is `.tmp/<category>/<run-id>` in the checkout, which Git ignores. Open the terminal summary and the suite reports to check completion, case counts, failures and exclusions. For containers, check the guest exit code and actual RID. Retain the revision and source hashes, binary identity, PowerShell and CLR versions, hosting mode, seed and relevant diagnostic files if you need to reproduce a result.
 
 Direct cold-start gates default to `artifacts/coldstart` and accept `-ArtifactsDirectory`. Matrix summaries use `artifacts/coldstart-matrix`. [Show-ColdStartReport](../docs/scripts/Show-ColdStartReport.md) and [Show-ColdStartMatrixReport](../docs/scripts/Show-ColdStartMatrixReport.md) read saved reports. Pass the actual container report root to `Show-ColdStartMatrixReport.ps1 -ContainersDirectory` when reading the local matrix.
 

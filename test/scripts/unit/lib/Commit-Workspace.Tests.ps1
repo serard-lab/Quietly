@@ -530,18 +530,24 @@ Describe 'Commit workspace paths in process' {
                     # A prefix that is not absolute would export into the current directory.
                     if ([IO.Path]::IsPathFullyQualified($prefix)) { $null = New-QuietTestFile ($prefix + 'scripts/lib/A.psm1') 'exported' } }
                 'Assert-QuietCommitScriptAnalysisBaseline' = { param($WorkspaceRoot, $BaselineRoot, [switch]$IndexOnly) $script:checkedRoots.Add('baseline:' + [bool]$IndexOnly) }
-                'Invoke-QuietCommitChecks' = { param($Root) $script:checkedRoots.Add('checks'); $script:snapshotSeen = $Root; [IO.File]::Exists([IO.Path]::Combine($Root, 'scripts', 'lib', 'A.psm1')) | Should -BeTrue }
+                'Invoke-QuietCommitChecks' = { param($Root) $script:checkedRoots.Add('checks'); $script:snapshotSeen = $Root; $script:ceilingSeen = $env:GIT_CEILING_DIRECTORIES; [IO.File]::Exists([IO.Path]::Combine($Root, 'scripts', 'lib', 'A.psm1')) | Should -BeTrue }
             }
         }
 
         It 'checks an exported snapshot of the index and deletes it' {
-            Use-QuietTestFunctionDouble -Module $commitModule -Doubles $indexDoubles -Action {
-                & $commitModule { param($Root) Assert-QuietStagedWorkspaceChecks -WorkspaceRoot $Root } $TestDrive
-            }
+            $savedCeiling = $env:GIT_CEILING_DIRECTORIES
+            try {
+                $env:GIT_CEILING_DIRECTORIES = 'before'
+                Use-QuietTestFunctionDouble -Module $commitModule -Doubles $indexDoubles -Action {
+                    & $commitModule { param($Root) Assert-QuietStagedWorkspaceChecks -WorkspaceRoot $Root } $TestDrive
+                }
+                $env:GIT_CEILING_DIRECTORIES | Should -BeExactly 'before'
+            } finally { $env:GIT_CEILING_DIRECTORIES = $savedCeiling }
+            $script:ceilingSeen | Should -BeExactly ([IO.Path]::GetDirectoryName($script:snapshotSeen)) -Because 'Git must not find the workspace around the snapshot'
             $script:checkedRoots | Should -Be @('baseline:True', 'checks', 'baseline:True')
             [IO.Directory]::Exists($script:snapshotSeen) | Should -BeFalse
             $script:diffCall | Should -BeExactly "git -C $TestDrive diff --cached --quiet --exit-code in $TestDrive"
-            [IO.Path]::GetDirectoryName($script:snapshotSeen) | Should -BeExactly ([IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetTempPath(), 'Quietly', 'commit-index')))
+            [IO.Path]::GetDirectoryName($script:snapshotSeen) | Should -BeExactly ([IO.Path]::Combine([IO.Path]::GetFullPath($TestDrive), '.tmp', 'commit-index'))
             [IO.Path]::GetFileName($script:snapshotSeen) | Should -MatchExactly '\A[0-9a-f]{32}\z'
             $script:exportCall | Should -BeExactly "git -C $TestDrive checkout-index --all --prefix=$($script:snapshotSeen.Replace('\', '/'))/ in $TestDrive"
         }

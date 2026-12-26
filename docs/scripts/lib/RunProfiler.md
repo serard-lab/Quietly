@@ -11,7 +11,7 @@ Source file: [`lib/RunProfiler.psm1`](../../../scripts/lib/RunProfiler.psm1)
 ## Usage
 
 Exported functions:
-- `Resolve-RunProfilerModule([string] $Path)` — optional explicit manifest path. Resolution order: `$Path` → `$env:QUIETLY_PROFILER_MODULE` → newest `Profiler.psd1` under `%TEMP%/Quietly/.../profilers/pinned/Profiler/`. Throws `RunProfilerVersionMismatch` if the found manifest's `ModuleVersion` isn't exactly `4.3.0`, or `RunProfilerNotFound` if nothing resolves.
+- `Resolve-RunProfilerModule([string] $Path)` — optional explicit manifest path. Resolution order: `$Path` → `$env:QUIETLY_PROFILER_MODULE` → newest `Profiler.psd1` under `.tmp/profilers/pinned/Profiler/` of the workspace. Throws `RunProfilerVersionMismatch` if the found manifest's `ModuleVersion` isn't exactly `4.3.0`, or `RunProfilerNotFound` if nothing resolves.
 - `Invoke-QuietProfiledTestCommand` prepares the pinned profiler in the workspace cache, profiles the selected test invocation, and returns its test output and report together. The report describes PowerShell activity in the worker process.
 - `Invoke-RunProfiled` — parameters: `-ScriptBlock` (Mandatory, `[scriptblock]`), `-OutputDirectory` (Mandatory, `[string]`), `-Label` (Mandatory, `[string]`, must match `^[A-Za-z0-9._-]{1,80}\z`), `-ProfilerModulePath` (optional, `[string]`), `-Logger` (optional, duck-typed `Info`/`Increment`). Runs the block under `Trace-Script -DisableWarning`, builds a report (`Label`, `ProfilerVersion`, `PowerShell`, `TotalMs`, `TopLinesBySelfDuration`, `TopFunctionsBySelfDuration`) and writes it to `<OutputDirectory>/<Label>.profile.json`. Returns the written path.
 
@@ -26,7 +26,7 @@ Invoke-RunProfiled -ScriptBlock { Import-Module ./Quietly/Quietly.psd1 -Force } 
 
 - Imports `RunEncoding.psm1` (sibling in `scripts/lib/`) for `Write-RunTextFile` (UTF-8 no-BOM, LF).
 - Depends on the external `Profiler` PowerShell module (version pinned to 4.3.0, installed out-of-band by `scripts/Initialize-Profilers.ps1`), specifically its `Trace-Script` cmdlet and `Profiler.Trace` type.
-- Reads the environment variable `QUIETLY_PROFILER_MODULE` and probes `[IO.Path]::GetTempPath()/Quietly` as a filesystem convention shared with `Initialize-Profilers.ps1`/`RunToolCache.psm1`.
+- Reads the environment variable `QUIETLY_PROFILER_MODULE` and probes `.tmp/profilers` of the workspace, the `profilers` category of `Get-QuietReportRoot`, a convention shared with `Initialize-Profilers.ps1`/`RunToolCache.psm1`.
 - `Import-PowerShellDataFile` is used to read the candidate manifest (safe, restricted-language parsing).
 - `Invoke-QuietProfiledTestCommand` runs `scripts/Initialize-Profilers.ps1` through the module variable `$script:ProfilerInitializer`, set once at import. Tests replace that variable with a fixture initializer and restore it.
 

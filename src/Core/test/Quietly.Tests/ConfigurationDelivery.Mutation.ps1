@@ -37,8 +37,8 @@ function Invoke-QuietConfigurationDeliveryEngine {
     $baseline=& $runCases ([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/Quietly.Engine.Tests.dll'))
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'compiled-baseline.json')) $baseline
     if($baseline.Execution.Outcome -ne 'Success' -or !$baseline.Report -or $baseline.Report.Failed){
-        $reason=@($baseline.Stderr|Where-Object {$_.Trim()})|Select-Object -First 3
-        throw ('ConfigurationDeliveryEngineBaselineFailed: outcome='+$baseline.Execution.Outcome+'; exit='+$baseline.Execution.ExitCode+$(if($reason){'; stderr: '+($reason -join ' | ')}))
+        $reason=@(@($baseline.Report?.Cases|Where-Object State -eq 'Failed'|ForEach-Object {$_.Name+': '+$_.Error})+@($baseline.Stderr|Where-Object {$_.Trim()}))|Select-Object -First 3
+        throw ('ConfigurationDeliveryEngineBaselineFailed: outcome='+$baseline.Execution.Outcome+'; exit='+$baseline.Execution.ExitCode+$(if($reason){'; reason: '+($reason -join ' | ')}))
     }
     $outcomes=[Collections.Generic.List[object]]::new();$passed=$baseline.Report.Passed;$failed=0;$catalogueCount=0
     if($Mutation){

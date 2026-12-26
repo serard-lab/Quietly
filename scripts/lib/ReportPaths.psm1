@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 function Get-QuietReportRoot {
     <#
     .SYNOPSIS
-    Separates local temporary reports by workspace while retaining CI artifact upload paths.
+    Returns the workspace directory of one report category: .tmp locally, artifacts in CI for its upload contracts.
     .PARAMETER WorkspaceRoot
     Absolute or current-directory-relative monorepo root.
     .PARAMETER Category
@@ -14,10 +14,8 @@ function Get-QuietReportRoot {
     #>
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9-]*$',Options='None')][string]$Category,[bool]$ContinuousIntegration=($env:CI -ceq 'true' -or $env:GITHUB_ACTIONS -ceq 'true'))
     $workspace=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path))
-    if($ContinuousIntegration){return [IO.Path]::Combine($workspace,'artifacts',$Category)}
-    $identity=if($IsWindows){$workspace.ToUpperInvariant()}else{$workspace}
-    $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity))).Substring(0,12).ToLowerInvariant()
-    return [IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly',$hash,$Category)
+    # Never the system temporary directory: every temporary file stays in the workspace, under a folder that Git ignores.
+    return [IO.Path]::Combine($workspace,$(if($ContinuousIntegration){'artifacts'}else{'.tmp'}),$Category)
 }
 
 Export-ModuleMember -Function 'Get-QuietReportRoot'

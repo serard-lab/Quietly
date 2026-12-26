@@ -226,7 +226,7 @@ function Get-QuietPowerShellStrictness {
     Returns {Path, Violations} for each .ps1 and .psm1 file, whatever the case of its extension, in ordinal order of
     Path, which is relative with forward slashes. Violations come from Get-QuietPowerShellSourceStrictness, or are one
     of LinkRejected (a linked file or directory, never followed), SourceTooLarge (over MaxBytes) and EncodingInvalid
-    (not UTF-8). The walk skips what Git ignores or does not own: the directories .git, .cache, .claude_tmp, .dotnet,
+    (not UTF-8). The walk skips what Git ignores or does not own: the directories .git, .cache, .claude_tmp, .tmp, .dotnet,
     .vs, .vagrant, .artifacts, artifacts, shards, bin, obj, node_modules and third_party, and every lib directory but
     the versioned scripts/lib, src/<name>/scripts/lib, test/scripts/unit/lib and test/scripts/integration/lib.
     Error: PowerShellStrictnessRootMissing: <root>.
@@ -242,7 +242,7 @@ function Get-QuietPowerShellStrictness {
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     if(![IO.Directory]::Exists($root)){throw ('PowerShellStrictnessRootMissing: '+$root)}
     $encoding=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
-    $pruned=@('.git','.cache','.claude_tmp','.dotnet','.vs','.vagrant','.artifacts','artifacts','shards','bin','obj','node_modules','third_party')
+    $pruned=@('.git','.cache','.claude_tmp','.tmp','.dotnet','.vs','.vagrant','.artifacts','artifacts','shards','bin','obj','node_modules','third_party')
     $results=[Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
     $pending=[Collections.Generic.Stack[string]]::new();$pending.Push($root)
     while($pending.Count){

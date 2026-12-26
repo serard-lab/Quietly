@@ -20,7 +20,7 @@ defines the commands without contacting Defender.
 
 The scripts test runner excludes its run's `tmp` directory, where Pester's `TestDrive` lives, for
 the duration of the run and removes it in a `finally` block. Once `Fix-WindowsDefender.ps1` has
-excluded the report root `<temp>/Quietly` permanently, that temporary exclusion is redundant but harmless.
+excluded `C:\code` permanently, for a checkout below it, that temporary exclusion is redundant but harmless.
 
 **The guardian.** The guardian is a hidden `pwsh -NoProfile -NonInteractive` started through
 `Win32_Process.Create` (private adapter `Start-QuietDetachedProcess`): the WMI provider host is its
@@ -49,9 +49,8 @@ Invoke-QuietScriptFixWindowsDefender -WhatIf
 ## Review and verdict
 
 The [path selection](../../../scripts/lib/Fix-WindowsDefender.psm1#L14-L34) checks the
-fixed repository, .NET, package-cache and VS Code Insiders paths, and the local report root
-`<temp>/Quietly`, literally and only submits the ones it finds. It skips profile-relative
-candidates when their environment variable is empty. The report root holds every local
+fixed repository, .NET, package-cache and VS Code Insiders paths literally and only submits the ones it finds. It skips profile-relative
+candidates when their environment variable is empty. The `.tmp/` of a checkout holds every local
 scripts-tests and mutation run directory ([ReportPaths](ReportPaths.md)). The temporary
 exclusion covers only a run's `tmp` directory; Defender then still scans the worker and shard
 logs beside it, rescanning a growing log at each open. A Defender performance recording of a

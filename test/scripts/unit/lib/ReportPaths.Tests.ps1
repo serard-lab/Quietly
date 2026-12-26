@@ -2,7 +2,7 @@
 Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
-    $script:library = Import-QuietTestLibrary -Name ReportPaths
+    $null=Import-QuietTestLibrary -Name ReportPaths
     $workspace=[IO.Path]::Combine($TestDrive,'workspace')
     [void][IO.Directory]::CreateDirectory($workspace)
 }
@@ -13,26 +13,9 @@ Describe 'Get-QuietReportRoot' {
             Should -BeExactly ([IO.Path]::Combine([IO.Path]::GetFullPath($workspace),'artifacts','mutation'))
     }
 
-    It 'uses a stable workspace-specific temporary path outside CI' {
-        $full=[IO.Path]::GetFullPath($workspace)
-        $identity=if($IsWindows){$full.ToUpperInvariant()}else{$full}
-        $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($identity))).Substring(0,12).ToLowerInvariant()
-        $expected=[IO.Path]::Combine([IO.Path]::GetTempPath(),'Quietly',$hash,'mutation')
+    It 'stays in the ignored .tmp folder of the workspace outside CI' {
         Get-QuietReportRoot -WorkspaceRoot $workspace -Category 'mutation' -ContinuousIntegration $false |
-            Should -BeExactly $expected
-    }
-
-    It 'folds the case of the workspace path on Windows only' {
-        $module=$script:library
-        $lower=[IO.Path]::Combine($TestDrive,'case','workspace')
-        $upper=[IO.Path]::Combine($TestDrive,'case','WORKSPACE')
-        # The command of the shadowed module itself: in a coverage group another file may import a second instance.
-        $get=$module.ExportedCommands['Get-QuietReportRoot']
-        $roots={@((& $get -WorkspaceRoot $lower -Category 'tests' -ContinuousIntegration $false),(& $get -WorkspaceRoot $upper -Category 'tests' -ContinuousIntegration $false))}
-        $windows=Invoke-QuietTestAsPlatform -Module $module -Platform Windows -ScriptBlock $roots
-        $windows[0]|Should -BeExactly $windows[1]
-        $linux=Invoke-QuietTestAsPlatform -Module $module -Platform Linux -ScriptBlock $roots
-        $linux[0]|Should -Not -BeExactly $linux[1]
+            Should -BeExactly ([IO.Path]::Combine([IO.Path]::GetFullPath($workspace),'.tmp','mutation'))
     }
 
     It 'separates local report roots for distinct workspaces' {
@@ -86,7 +69,7 @@ Describe 'Get-QuietReportRoot' {
         } -Property {
             param($root)
             $local=Get-QuietReportRoot $root tests -ContinuousIntegration $false
-            $local.StartsWith([IO.Path]::Combine($temp,'Quietly')+[IO.Path]::DirectorySeparatorChar) -and
+            $local -ceq [IO.Path]::Combine($root,'.tmp','tests') -and
                 $local -cne (Get-QuietReportRoot $root tests -ContinuousIntegration $true) -and
                 (Get-QuietReportRoot $root tests -ContinuousIntegration $true) -ceq [IO.Path]::Combine($root,'artifacts','tests') -and
                 $local -ceq (Get-QuietReportRoot ($root+[IO.Path]::DirectorySeparatorChar) tests -ContinuousIntegration $false) -and

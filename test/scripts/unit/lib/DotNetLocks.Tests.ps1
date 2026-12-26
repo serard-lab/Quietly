@@ -515,7 +515,7 @@ Describe 'Get-DotNetRuntimeFrameworkPlan' {
     }
 
     It 'skips every excluded tool or output directory' {
-        foreach($name in '.git','.dotnet','bin','obj','lib','artifacts','.cache','.vs','.profilers'){
+        foreach($name in '.git','.dotnet','bin','obj','lib','artifacts','.cache','.vs','.profilers','.tmp','.claude_tmp'){
             $null=& $script:project "src/$name/P.csproj" '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>'
         }
         $kept=& $script:project 'src/kept/P.csproj' '<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion></PropertyGroup></Project>'

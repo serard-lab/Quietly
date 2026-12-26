@@ -72,7 +72,7 @@ this integration selects wrkflw only.
 5. An execution that runs tests requires a background worker and a dedicated visible PowerShell
    monitor for its whole lifetime, including terminal success, failure, crash, timeout and cancellation.
    Reuse shared monitoring with project/task/workspace headings, dynamic framing and automatic closure.
-   Save reports under `Get-QuietReportRoot`, outside the checkout. The upstream TUI alone is not the
+   Save reports under `Get-QuietReportRoot`. The upstream TUI alone is not the
    repository's required test monitor.
 6. Treat `run` and `watch` as real workflow execution: do not implicitly select release/publication
    workflows, supply credentials, dispatch remotely, install hooks or change profiles. Pass a specific

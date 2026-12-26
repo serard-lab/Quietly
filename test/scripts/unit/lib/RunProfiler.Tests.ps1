@@ -182,23 +182,18 @@ Describe 'Resolve-RunProfilerModule' {
         {Resolve-RunProfilerModule -Path $directory}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
     }
 
-    It 'probes the pinned profilers of the temporary cache' {
-        # GetTempPath reads TMP and TEMP on Windows and TMPDIR elsewhere; all three point into the test drive.
-        $names='TMP','TEMP','TMPDIR'
-        $savedTemp=@{};foreach($name in $names){$savedTemp[$name]=[Environment]::GetEnvironmentVariable($name)}
-        $temp=[IO.Path]::Combine($TestDrive,'temp-'+[guid]::NewGuid().ToString('N'))
-        [void][IO.Directory]::CreateDirectory($temp)
+    It 'probes the pinned profilers of the workspace cache' {
+        $default=& $script:profiler {$script:ProfilerCache}
+        $default|Should -BeExactly ([IO.Path]::Combine([IO.Path]::GetDirectoryName((Get-QuietTestScriptsRoot)),'.tmp','profilers'))
+        $cache=[IO.Path]::Combine($TestDrive,'cache-'+[guid]::NewGuid().ToString('N'),'profilers')
         try{
-            foreach($name in $names){[Environment]::SetEnvironmentVariable($name,$temp)}
+            & $script:profiler {param($Path)$script:ProfilerCache=$Path} $cache
             {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
-            # A pinned layout outside Quietly is not the cache.
-            $null=& $newManifest '4.3.0' $temp ([IO.Path]::Combine('profilers','pinned','Profiler'))
-            {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
-            $cache=[IO.Path]::Combine($temp,'Quietly')
+            # A manifest outside the pinned layout is not the cached tool.
             $null=& $newManifest '4.2.0' $cache 'Profiler'
             {Resolve-RunProfilerModule}|Should -Throw -ExpectedMessage 'RunProfilerNotFound*'
-            $pinned=& $newManifest '4.3.0' $cache ([IO.Path]::Combine('profilers','pinned','Profiler'))
+            $pinned=New-QuietTestFile ([IO.Path]::Combine($cache,'pinned','Profiler','Profiler.psd1')) "@{ ModuleVersion = '4.3.0'; RootModule = 'Profiler.psm1' }"
             Resolve-RunProfilerModule|Should -BeExactly $pinned
-        }finally{foreach($name in $names){[Environment]::SetEnvironmentVariable($name,$savedTemp[$name])}}
+        }finally{& $script:profiler {param($Path)$script:ProfilerCache=$Path} $default}
     }
 }

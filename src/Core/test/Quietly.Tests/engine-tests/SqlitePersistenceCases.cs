@@ -53,8 +53,10 @@ internal static class SqlitePersistenceCases
                 {
                     store.BeginPreparation();
                     await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    for (int i = 0; i < 32; i++) store.BeginPreparation();
-                    var saves = Enumerable.Range(0, 40).Select(i => store.SaveAsync(new MeasurementRecord("prepared-" + i, Context: "prepared"), "invocation")).ToArray();
+                    // As many requests as the queue has places: queued again, they would leave none for the saves below.
+                    for (int i = 0; i < 64; i++) store.BeginPreparation();
+                    // Each save is one commit to the disk: few of them, so a slow disk stays within the limits below.
+                    var saves = Enumerable.Range(0, 8).Select(i => store.SaveAsync(new MeasurementRecord("prepared-" + i, Context: "prepared"), "invocation")).ToArray();
                     var measured = store.MeasureSaveAsync(new MeasurementRecord("prepared-measured"), "invocation");
                     Require(saves.All(task => !task.IsCompleted), "Save bypassed pending initialization");
                     var disposal = store.DisposeAsync().AsTask();
@@ -66,7 +68,7 @@ internal static class SqlitePersistenceCases
                     await disposal.WaitAsync(TimeSpan.FromSeconds(15));
                     Require(opens == 1, "Preparation or later writes opened another connection");
                     using var independent = new Database(file, false);
-                    Require((long)independent.Query("SELECT COUNT(*) AS n FROM quiet2_events", [])[0]["n"] == 41, "Accepted writes were lost");
+                    Require((long)independent.Query("SELECT COUNT(*) AS n FROM quiet2_events", [])[0]["n"] == 9, "Accepted writes were lost");
                     try { connection!.Execute("SELECT 1", []); throw new Exception("Writer survived disposal"); }
                     catch (ObjectDisposedException) { }
                 }

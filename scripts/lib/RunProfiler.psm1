@@ -15,11 +15,13 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNam
 $script:PinnedVersion = '4.3.0'
 # Entry point that installs the pinned tools; a module variable so a test can run a fixture instead.
 $script:ProfilerInitializer = [IO.Path]::Combine($PSScriptRoot,'../Initialize-Profilers.ps1')
+# Local report category that holds the pinned tools (Get-QuietReportRoot); a module variable for the same reason.
+$script:ProfilerCache = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../.tmp/profilers'))
 
 function Resolve-RunProfilerModule {
     <#
     .SYNOPSIS
-    Finds the pinned Profiler manifest: explicit path, then QUIETLY_PROFILER_MODULE, then the Quietly cache.
+    Finds the pinned Profiler manifest: explicit path, then QUIETLY_PROFILER_MODULE, then the cache of the workspace.
     .PARAMETER Path
     Optional explicit manifest path.
     #>
@@ -29,8 +31,7 @@ function Resolve-RunProfilerModule {
     elseif ($env:QUIETLY_PROFILER_MODULE) { $candidates += $env:QUIETLY_PROFILER_MODULE }
     else {
         # A missing cache lists nothing: SilentlyContinue drops the not-found error.
-        $cache = [IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly')
-        $candidates += @(Get-ChildItem -LiteralPath $cache -Recurse -Filter Profiler.psd1 -File -ErrorAction SilentlyContinue |
+        $candidates += @(Get-ChildItem -LiteralPath $script:ProfilerCache -Recurse -Filter Profiler.psd1 -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.FullName -match '[\\/]profilers[\\/]pinned[\\/]Profiler[\\/]' } | Sort-Object LastWriteTimeUtc -Descending | ForEach-Object {$_.FullName})
     }
     foreach ($candidate in $candidates) {

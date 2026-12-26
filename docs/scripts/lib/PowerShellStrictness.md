@@ -52,7 +52,7 @@ Violations of one file:
 ## Dependencies and boundaries
 
 One module import, [AstSearch.psm1](AstSearch.md), which finds the commands of a source without a PowerShell call per node: the check went from about 17 s to about 6 s on the repository. The walk starts at the workspace root and skips what Git ignores or does not own:
-`.git`, `.cache`, `.claude_tmp`, `.dotnet`, `.vs`, `.vagrant`, `.artifacts`, `artifacts`, `shards`,
+`.git`, `.cache`, `.claude_tmp`, `.tmp`, `.dotnet`, `.vs`, `.vagrant`, `.artifacts`, `artifacts`, `shards`,
 `bin`, `obj`, `node_modules` and `third_party` at any depth, and every `lib` directory but the
 versioned `scripts/lib`, `src/<name>/scripts/lib`, `test/scripts/unit/lib` and
 `test/scripts/integration/lib`. Directory names compare case-sensitively; extensions do not, so

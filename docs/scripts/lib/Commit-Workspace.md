@@ -38,7 +38,7 @@ Prepared-index checks run the trusted registry in a separate PowerShell process 
 profile. The process exits before snapshot cleanup, releasing checksum-pinned YAML parser DLLs
 on Windows. Explicit skips and the original check failure message are preserved; working-tree
 checks continue in the caller process. The timeout fails closed without creating a commit.
-The temporary index snapshot is then deleted; on Windows a file that a scanner or an exiting process
+The temporary index snapshot, under `.tmp/commit-index`, is then deleted; on Windows a file that a scanner or an exiting process
 still holds is retried up to 9 times, 100 ms apart, before the failure is raised.
 The child streams progress as text and returns each check record through a JSON envelope; callers
 retain the structured `Skipped` records used by preview and omission checks.

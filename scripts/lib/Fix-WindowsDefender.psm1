@@ -25,8 +25,6 @@ function Invoke-QuietScriptFixWindowsDefender {
         if ($env:APPDATA) {
             [IO.Path]::Combine($env:APPDATA, 'Code - Insiders')
         }
-        # Every local scripts-tests and mutation run directory, logs and shards included (ReportPaths.psm1).
-        [IO.Path]::Combine([IO.Path]::GetTempPath(), 'Quietly')
         'C:\Program Files\dotnet'
     )
     $existingPaths = @(foreach ($path in $paths) {

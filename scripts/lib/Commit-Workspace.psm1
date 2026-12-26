@@ -336,15 +336,19 @@ function Assert-QuietStagedWorkspaceChecks {
     $changes=Invoke-CiProcess -FilePath git -ArgumentList @('-C',$WorkspaceRoot,'diff','--cached','--quiet','--exit-code') -WorkingDirectory $WorkspaceRoot
     if($changes.ExitCode -eq 0){throw 'CommitWorkspaceNothingStaged'}
     if($changes.ExitCode -ne 1 -or $changes.Outcome -ne 'Failed'){throw 'CommitWorkspaceIndexUnavailable'}
-    $temporaryRoot=[IO.Path]::GetFullPath(([IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly/commit-index')))
+    $temporaryRoot=[IO.Path]::GetFullPath([IO.Path]::Combine('.tmp','commit-index'),[IO.Path]::GetFullPath($WorkspaceRoot))
     $snapshot=[IO.Path]::GetFullPath(([IO.Path]::Combine($temporaryRoot,([guid]::NewGuid().ToString('N')))))
     [void][IO.Directory]::CreateDirectory($snapshot)
+    # The snapshot is no repository. Git must not take the enclosing workspace, which ignores it, for its repository.
+    $ceiling=$env:GIT_CEILING_DIRECTORIES
     try{
+        $env:GIT_CEILING_DIRECTORIES=$temporaryRoot
         $null=Invoke-WorkspaceNative git @('-C',$WorkspaceRoot,'checkout-index','--all',('--prefix='+($snapshot.Split([IO.Path]::DirectorySeparatorChar) -join '/')+'/')) $WorkspaceRoot
         Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $WorkspaceRoot -BaselineRoot $snapshot -IndexOnly
         Invoke-QuietCommitChecks -Root $snapshot
         Assert-QuietCommitScriptAnalysisBaseline -WorkspaceRoot $WorkspaceRoot -BaselineRoot $snapshot -IndexOnly
     }finally{
+        $env:GIT_CEILING_DIRECTORIES=$ceiling
         # The absolute, generated snapshot was checked against its dedicated temporary root above.
         Remove-QuietCommitSnapshot -Path $snapshot
     }

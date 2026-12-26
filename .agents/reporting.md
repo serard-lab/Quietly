@@ -7,12 +7,7 @@ facets: reporting
 
 ## Where local reports live
 
-Store local test progress, summaries, logs and mutation reports outside the checkout.
-
-| Platform | Root |
-| --- | --- |
-| Windows | `%TEMP%\Quietly\<workspace-id>\<category>\<run-id>` |
-| others | the system temporary directory, same layout |
+Store local test progress, summaries, logs and mutation reports under `.tmp/<category>/<run-id>` at the repository root, which Git ignores. Never under the system temporary directory: see [AGENTS.md](../AGENTS.md) rule 11.
 
 ```powershell
 Import-Module ./scripts/lib/ReportPaths.psm1 -DisableNameChecking -ErrorAction Stop
@@ -25,7 +20,7 @@ Get-QuietReportRoot -WorkspaceRoot . -Category tests    # resolve it; never hard
 - Preserve an explicit `-RunDirectory` override. Do not move an active run.
 - CI keeps repository `artifacts/` paths for its upload contracts.
 - Keep toolchains, package outputs and the protected monorepo-migration archive separate from test reports.
-- Temporary storage may be cleared by the operating system. Export evidence that needs durable retention before cleanup. Never silently delete failure diagnostics, seeds or mutation results.
+- `.tmp/` is scratch, cleared by hand. Export evidence that needs durable retention before cleanup. Never silently delete failure diagnostics, seeds or mutation results.
 
 ## Monitors
 

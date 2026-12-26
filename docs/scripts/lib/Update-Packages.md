@@ -61,7 +61,7 @@ The gray note says that a newer version exists, but only for the listed framewor
 ## How it resolves
 
 1. **Inventory (MSBuild).** It lists every tracked `*.csproj` (`git ls-files`, falling back to a scan
-   that never enters `.claude_tmp`, `.dotnet`, `.git`, `artifacts`, `bin` or `obj` inside the checkout, whatever
+   that never enters `.claude_tmp`, `.tmp`, `.dotnet`, `.git`, `artifacts`, `bin` or `obj` inside the checkout, whatever
    the case of the name, and follows no directory link; a checkout that itself lies
    under such a directory, as a CI run directory does, is still scanned). It then evaluates each project once per
    target framework:

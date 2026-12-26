@@ -34,6 +34,7 @@
         'lib/Enable-WindowsLongPaths.psm1'
         'lib/Enable-WindowsPerformanceMode.psm1'
         'lib/Enable-WindowsSymbolicLinks.psm1'
+        'lib/EngineMutationRuns.psm1'
         'lib/EngineMutationTimes.psm1'
         'lib/EngineQualification.psm1'
         'lib/EnvFile.psm1'

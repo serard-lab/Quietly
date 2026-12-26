@@ -19,7 +19,8 @@ Read-QuietEngineMutationTimes -WorkspaceRoot .
 | --- | --- |
 | `Read-QuietEngineMutationTimes` | the table as a case-sensitive dictionary from path to seconds, empty without a file; refuses a malformed one (`EngineMutationTimesMalformed`) |
 | `Get-QuietEngineMutationWeights` | the weight of each source: its seconds, else its size at the average rate of the listed sources, one second at least; bytes when the table names none of them. Whole numbers, so every host computes the same split |
-| `Update-QuietEngineMutationTimes` | shares the time of each batch report among its sources and rewrites the table ([Update-EngineMutationTimes.ps1](../Update-EngineMutationTimes.md)) |
+| `Get-QuietEngineMutationDrift` | the predicted and the measured seconds of each batch report ([Get-EngineMutationDrift.ps1](../Get-EngineMutationDrift.md)) |
+| `Update-QuietEngineMutationTimes` | fits the time of each source to the batch reports of one or more campaigns and rewrites the table ([Update-EngineMutationTimes.ps1](../Update-EngineMutationTimes.md)) |
 
 The table holds `SchemaVersion` 1 and `Files`, whole seconds of at least 1 by workspace path. The seconds are those of a CI batch from the start of its first mutant, without its builds and its coverage, which every batch pays alike.
 

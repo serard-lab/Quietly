@@ -285,7 +285,7 @@ Describe 'Get-QuietPowerShellStrictness' {
     }
 
     It 'skips <Name> directories' -ForEach @(
-        @{Name='.git'};@{Name='.cache'};@{Name='.claude_tmp'};@{Name='.dotnet'};@{Name='.vs'};@{Name='.vagrant'};@{Name='.artifacts'}
+        @{Name='.git'};@{Name='.cache'};@{Name='.claude_tmp'};@{Name='.tmp'};@{Name='.dotnet'};@{Name='.vs'};@{Name='.vagrant'};@{Name='.artifacts'}
         @{Name='artifacts'};@{Name='shards'};@{Name='bin'};@{Name='obj'};@{Name='node_modules'};@{Name='third_party'}
     ) {
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Good.ps1')) $strict

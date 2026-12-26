@@ -272,7 +272,7 @@ function Get-DotNetRuntimeFrameworkPlan {
         $found=[Collections.Generic.List[string]]::new()
         $visit={param([string]$Directory)
             foreach($item in [IO.DirectoryInfo]::new($Directory).EnumerateFileSystemInfos()){
-                if($item.Name -in @('.git','.dotnet','bin','obj','lib','artifacts','.cache','.vs','.profilers')){continue}
+                if($item.Name -in @('.git','.dotnet','bin','obj','lib','artifacts','.cache','.vs','.profilers','.tmp','.claude_tmp')){continue}
                 if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Source project links are not followed.'}
                 if($item -is [IO.DirectoryInfo]){& $visit $item.FullName}elseif($item.Extension -in @('.csproj','.props')){$found.Add($item.FullName)}
             }
