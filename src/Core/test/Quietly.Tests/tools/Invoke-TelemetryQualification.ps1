@@ -117,8 +117,8 @@ try{
             @{Name='process-default-precision';File='ProcessAllocationSnapshot.cs';From='Capture(bool precise = false)';To='Capture(bool precise = true)'},
             @{Name='process-thread-only';File='ProcessAllocationSnapshot.cs';From='GC.GetTotalAllocatedBytes(precise)';To='GC.GetAllocatedBytesForCurrentThread()'},
             # The invocation, Complete and persisted allocations moved from Invoke.ps1 and Gain.ps1 into the compiled cmdlets; only the PowerShell cases observe them.
-            @{Name='invocation-allocation';File='Cmdlets/InvocationCommands.cs';From='Members.SetNote(measurement, "Allocation", allocation.Stop());';To='Members.SetNote(measurement, "Allocation", null);';Judge='PowerShell'},
-            @{Name='complete-allocation';File='Cmdlets/RuntimeCommands.cs';From='CompleteAllocation = allocation.Stop();';To='CompleteAllocation = null;';Judge='PowerShell'},
+            @{Name='invocation-allocation';File='Cmdlets/InvocationExecution.cs';From='Members.SetNote(measurement, "Allocation", allocation.Stop());';To='Members.SetNote(measurement, "Allocation", null);';Judge='PowerShell'},
+            @{Name='complete-allocation';File='Cmdlets/RuntimeExecution.cs';From='CompleteAllocation = allocation.Stop();';To='CompleteAllocation = null;';Judge='PowerShell'},
             @{Name='allocation-persistence';File='Cmdlets/DeliveryCommands.cs';From='["Allocation"] = Members.Get(Members.Get(result, "Measurement"), "Allocation"),';To='["Allocation"] = null,';Judge='PowerShell'}
         )
         $state.Project='Quietly';$state.ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,$state.Project)

@@ -19,6 +19,7 @@ facets: dependencies, security, ci
 | `zig.lock.json` | Zig archives per host, with size and SHA-256 | read by `Build-PtyBridge.ps1` |
 | `vagrant-installers.lock.json` | Vagrant installers | read by `Install-ModuleWorkstation.ps1` |
 | `vscode-extensions.json` | editor extension inventory | `Sync-DevelopmentEditorExtensions.ps1` |
+| `engine-mutation-times.json` | measured mutation seconds of each engine source, which balance the CI batches | `Update-EngineMutationTimes.ps1` |
 | `script-shouldprocess.json` | reviewed read-only exceptions to the preview contract | checked by `Test-ScriptShouldProcess.ps1` |
 
 ## Rules

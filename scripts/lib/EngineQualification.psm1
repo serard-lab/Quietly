@@ -5,6 +5,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNa
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'SourceIdentity.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'EngineMutationTimes.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-QuietEngineCaseModes {
     <#
@@ -596,7 +597,7 @@ function Invoke-QuietEngineMutation {
     Write-WorkspaceJson ([IO.Path]::Combine($adapter,'stryker-config.json')) (New-QuietEngineStrykerConfig -Mutate $Mutate -Concurrency $Concurrency -Verbosity $Verbosity)
     $output=[IO.Path]::Combine($directory,'stryker')
     $recallRoot=[IO.Path]::Combine($directory,'recall-root');[void][IO.Directory]::CreateDirectory($recallRoot)
-    $state=@{Tail=[Collections.Generic.Queue[string]]::new();Timeout=$TimeoutSeconds}
+    $state=@{Tail=[Collections.Generic.Queue[string]]::new();Timeout=$TimeoutSeconds;Tested=$null}
     $arguments=@($Stryker,'--output',$output,'--skip-version-check')
     Write-Host ('Mutation: Stryker.NET in '+$adapter)
     $execution=Invoke-QuietEngineEnvironment -Values @{QUIETLY_RECALL_TEST_ROOT=$recallRoot;QUIETLY_ENGINE_CASES_MODULE_ROOT=$moduleRoot;DOTNET_CLI_TELEMETRY_OPTOUT='1'} -ScriptBlock {
@@ -605,8 +606,11 @@ function Invoke-QuietEngineMutation {
             # Progress stays visible; only the last lines are kept to explain a failure.
             Write-Host $e.Text
             $s.Tail.Enqueue($e.Text);if($s.Tail.Count -gt 40){[void]$s.Tail.Dequeue()}
+            # The builds and the coverage of the cases, the same for every batch, end with this line.
+            if($e.Text.Contains('total mutants will be tested')){$s.Tested=[Diagnostics.Stopwatch]::StartNew()}
         }
     }
+    $tested=if($state.Tested){[long][math]::Ceiling($state.Tested.Elapsed.TotalSeconds)}else{$null}
     $report=@(Get-ChildItem -LiteralPath $output -Filter 'mutation-report.json' -Recurse -File -ErrorAction SilentlyContinue|Sort-Object LastWriteTimeUtc)
     $reading=@{SourceRoot=$sourceRoot;Partial=[bool]$Mutate.Count}
     if($PSBoundParameters.ContainsKey('Selected')){$reading.Selected=@($Selected)}
@@ -617,6 +621,7 @@ function Invoke-QuietEngineMutation {
         Mutate=@($Mutate)
         Partial=[bool]$Mutate.Count
         Concurrency=$Concurrency
+        TestedSeconds=$tested
         SourceFiles=@($files)
         Mutation=if($report.Count){ConvertFrom-QuietStrykerReport -Path $report[-1].FullName @reading}else{$null}
         Report=if($report.Count){$report[-1].FullName}else{$null}
@@ -624,13 +629,27 @@ function Invoke-QuietEngineMutation {
     }
 }
 
+function Get-QuietEngineMutationSources {
+    <#
+    .SYNOPSIS
+    Lists the C# sources of the engine that Git lists, with their path, size and hash.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot)
+    $root=[IO.Path]::GetFullPath($WorkspaceRoot)
+    foreach($file in @(Get-QuietSourceFiles -Root $root -Directory @('src/Core/src/Quietly/engine') -Listed (Get-QuietListedSourcePaths $root))){if($file.Path -cmatch '\.cs\z'){$file}}
+}
+
 function Get-QuietEngineMutationBatches {
     <#
     .SYNOPSIS
-    Splits the engine sources Git lists into batches of similar size, to spread one mutation campaign over several jobs.
+    Splits the engine sources Git lists into batches of similar duration, to spread one mutation campaign over several jobs.
     .DESCRIPTION
-    Every caller of one revision gets the same batches: the files go, largest first and then in ordinal path order,
-    to the batch with the fewest bytes so far, then the fewest files, then the lowest index. No batch is left empty,
+    Every caller of one revision gets the same batches: the files go, heaviest first and then in ordinal path order,
+    to the batch with the least weight so far, then the fewest files, then the lowest index. A file weighs the seconds
+    its mutants took, from build/engine-mutation-times.json (Get-QuietEngineMutationWeights). No batch is left empty,
     where no glob would mean the whole engine. Each batch names its files and the Stryker mutate globs that select
     exactly them, anchored at the engine folder. Sizes are those of the checkout, the same on every host because
     .gitattributes checks text out with LF.
@@ -644,19 +663,21 @@ function Get-QuietEngineMutationBatches {
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     $engine='src/Core/src/Quietly/engine'
     $files=[Collections.Generic.List[object]]::new()
-    foreach($file in @(Get-QuietSourceFiles -Root $root -Directory @($engine) -Listed (Get-QuietListedSourcePaths $root))){if($file.Path -cmatch '\.cs\z'){$files.Add($file)}}
+    foreach($file in @(Get-QuietEngineMutationSources -WorkspaceRoot $root)){$files.Add($file)}
     if($files.Count -lt $Count){throw ('EngineMutationBatchesExceedSources: '+$Count+' batches for '+$files.Count+' sources')}
-    $files.Sort([Comparison[object]]{param($left,$right)$order=([long]$right.Bytes).CompareTo([long]$left.Bytes);if($order){$order}else{[string]::CompareOrdinal($left.Path,$right.Path)}})
-    $bins=@(for($index=1;$index -le $Count;$index++){[pscustomobject]@{Index=$index;Bytes=[long]0;Files=[Collections.Generic.List[string]]::new()}})
+    $weights=Get-QuietEngineMutationWeights -WorkspaceRoot $root -Sources $files.ToArray()
+    $files.Sort([Comparison[object]]{param($left,$right)$order=$weights[$right.Path].CompareTo($weights[$left.Path]);if($order){$order}else{[string]::CompareOrdinal($left.Path,$right.Path)}})
+    $bins=@(for($index=1;$index -le $Count;$index++){[pscustomobject]@{Index=$index;Weight=[long]0;Bytes=[long]0;Files=[Collections.Generic.List[string]]::new()}})
     foreach($file in $files){
         $target=$bins[0]
-        foreach($bin in $bins){if($bin.Bytes -lt $target.Bytes -or ($bin.Bytes -eq $target.Bytes -and $bin.Files.Count -lt $target.Files.Count)){$target=$bin}}
+        foreach($bin in $bins){if($bin.Weight -lt $target.Weight -or ($bin.Weight -eq $target.Weight -and $bin.Files.Count -lt $target.Files.Count)){$target=$bin}}
+        $target.Weight+=$weights[$file.Path]
         $target.Bytes+=[long]$file.Bytes
         $target.Files.Add($file.Path)
     }
     foreach($bin in $bins){
         $paths=$bin.Files.ToArray();[Array]::Sort($paths,[StringComparer]::Ordinal)
-        [pscustomobject]@{Index=$bin.Index;Count=$Count;Bytes=$bin.Bytes;Files=[string[]]$paths;Mutate=[string[]]@($paths|ForEach-Object {'**/engine/'+$_.Substring($engine.Length+1)})}
+        [pscustomobject]@{Index=$bin.Index;Count=$Count;Weight=$bin.Weight;Bytes=$bin.Bytes;Files=[string[]]$paths;Mutate=[string[]]@($paths|ForEach-Object {'**/engine/'+$_.Substring($engine.Length+1)})}
     }
 }
 
@@ -669,7 +690,8 @@ function Get-QuietEngineMutationInputs {
     in the Core module, which the cases that start the engine load, and in the case projects; the SDK, package and
     PowerShell host pins; the scripts that build the module and run the campaign; and the Stryker package, the host, the
     number of batches and the workers. A mutant of one source can be killed by a case that reaches it through another,
-    so no part of the engine is left out for a batch: any engine change changes the value of every batch.
+    so no part of the engine is left out for a batch: any engine change changes the value of every batch. The table of
+    times and its library are left out: they only decide which files a batch holds, which a reuse compares itself.
     .PARAMETER WorkspaceRoot
     Repository root.
     .PARAMETER BatchCount
@@ -1171,4 +1193,4 @@ function Get-QuietEngineQualificationShortfall {
         if($null -ne $figure.Value -and [double]$figure.Value -lt $Target){'{0} {1} %' -f $figure.Name,([double]$figure.Value).ToString([Globalization.CultureInfo]::InvariantCulture)}
     }
 }
-Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationBatches, Get-QuietEngineMutationInputs, Get-QuietEngineMutationReuseRefusal, Restore-QuietEngineMutationBatch, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
+Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationSources, Get-QuietEngineMutationBatches, Get-QuietEngineMutationInputs, Get-QuietEngineMutationReuseRefusal, Restore-QuietEngineMutationBatch, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification

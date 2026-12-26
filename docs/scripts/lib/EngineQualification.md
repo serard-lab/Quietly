@@ -37,8 +37,9 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-coverage-
 | `Copy-QuietEngineMutationSources` | copies the Git-listed sources of the engine, the runner, the adapter and `recall-tools`, and points `global.json` SDK paths at the checkout |
 | `New-QuietEngineStrykerConfig` | `stryker-config.json`: VSTest runner, per-test coverage, Standard level, 100 % thresholds, progress, JSON, HTML and clear-text reporters, console verbosity (`info`, `debug` or `trace`), optional mutate globs |
 | `ConvertFrom-QuietStrykerReport` | counts by status, scores, undetected mutants; drops what the mutate filter removed, and with `-Selected` counts exactly the named files |
-| `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETLY_ENGINE_CASES_MODULE_ROOT` and `QUIETLY_RECALL_TEST_ROOT`; refuses a module without the engine built for this host (`EngineNotBuilt`) |
-| `Get-QuietEngineMutationBatches` | splits the Git-listed engine sources into batches of similar size, the same for every job of one revision, with globs anchored at `engine/` |
+| `Invoke-QuietEngineMutation` | runs Stryker from the adapter copy with `QUIETLY_ENGINE_CASES_MODULE_ROOT` and `QUIETLY_RECALL_TEST_ROOT`; refuses a module without the engine built for this host (`EngineNotBuilt`). `TestedSeconds` counts from the line that starts the mutants, so without the builds and the coverage |
+| `Get-QuietEngineMutationSources` | the Git-listed C# sources of the engine, with path, size and hash |
+| `Get-QuietEngineMutationBatches` | splits those sources into batches of similar duration, by the weights of [EngineMutationTimes.psm1](EngineMutationTimes.md), the same for every job of one revision, with globs anchored at `engine/` |
 | `Get-QuietEngineMutationInputs` | one SHA-256 over everything that decides the result of a batch: the Core module, the case projects, the build and package pins, the scripts of the campaign, the Stryker package, the host, the number of batches and the workers. A batch measurement records it as `MutationInputs` |
 | `Get-QuietEngineMutationReuseRefusal` | why a previous batch report cannot stand for the checkout, or nothing: other inputs or sources, an incomplete campaign, a mutant not killed, mutants that ran more than 30 days ago, a malformed report |
 | `Restore-QuietEngineMutationBatch` | writes the report of this revision from a previous one that nothing refuses, with `Reused` naming the run whose mutants ran, and copies its Stryker reports; otherwise prints the reason and returns nothing |
@@ -50,7 +51,7 @@ Merge-QuietEngineQualification -WorkspaceRoot . -Path artifacts/engine-coverage-
 
 ## Dependencies
 
-`Ci.Process.psm1` (processes), `RunToolCache.psm1` (pinned tools, `Get-RunEngineQualificationPackages`), `WorkspaceJson.psm1`, `RunEncoding.psm1`, `SourceIdentity.psm1` (Git listing and revision). Native: `dotnet` and `git`. Network: nuget.org on a tool cache miss, and NuGet restore of the scratch copy during mutation.
+`Ci.Process.psm1` (processes), `RunToolCache.psm1` (pinned tools, `Get-RunEngineQualificationPackages`), `WorkspaceJson.psm1`, `RunEncoding.psm1`, `SourceIdentity.psm1` (Git listing and revision), `EngineMutationTimes.psm1` (weights of the batches). Native: `dotnet` and `git`. Network: nuget.org on a tool cache miss, and NuGet restore of the scratch copy during mutation.
 
 ## Side effects
 
@@ -58,12 +59,12 @@ Writes only into the run directory and the tool cache; a merge or a reuse only i
 
 ## Findings
 
-- SCOPE: coverage is that of the C# runner only; the Core suite's PowerShell paths and the native PTY path are reported as outside the scope ([EngineQualification.psm1:1073](../../../scripts/lib/EngineQualification.psm1#L1073)).
-- DESIGN: the partial-run rule of `ConvertFrom-QuietStrykerReport` relies on Stryker's status reason text `Removed by mutate filter` ([EngineQualification.psm1:522](../../../scripts/lib/EngineQualification.psm1#L522)); a Stryker release that renames it would count out-of-selection mutants as ignored. The pin to 5.2.0 holds it.
+- SCOPE: coverage is that of the C# runner only; the Core suite's PowerShell paths and the native PTY path are reported as outside the scope ([EngineQualification.psm1:1095](../../../scripts/lib/EngineQualification.psm1#L1095)).
+- DESIGN: the partial-run rule of `ConvertFrom-QuietStrykerReport` relies on Stryker's status reason text `Removed by mutate filter` ([EngineQualification.psm1:523](../../../scripts/lib/EngineQualification.psm1#L523)); a Stryker release that renames it would count out-of-selection mutants as ignored. The pin to 5.2.0 holds it.
 - DESIGN: tool versions in the report text are literal strings beside the catalogue of `RunToolCache.psm1`; a bump changes both.
 - LIMIT: one host per measurement; a coverage merge joins hosts by source path and branch arm key. The keys hold IL offsets, so they match only when the hosts compile the same sources with the same SDK; a mismatch adds arms to cover and never hides one.
 - DESIGN: the inputs of a reuse are listed by hand in `Get-QuietEngineMutationInputs`. A new file that the campaign reads outside the listed folders must be added there, or a change to it would not run the batches again. The module lists itself, so a change here always does.
-- DESIGN: batches are balanced by bytes, a proxy for mutants; a merge recomputes the split from the checkout, so it must run on the measured revision.
+- DESIGN: batches are balanced by a reviewed table of measured times, not by the last run, so every job computes the same split; a merge recomputes the split from the checkout, so it must run on the measured revision.
 
 ## Verdict
 

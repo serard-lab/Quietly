@@ -831,6 +831,24 @@ Describe 'Invoke-QuietEngineMutation' {
         Should -Invoke Write-Host -ModuleName EngineQualification -ParameterFilter {$Object -ceq 'line 45'} -Times 1 -Exactly
     }
 
+    It 'times the campaign from the line that starts the mutants, in whole seconds rounded up' {
+        Mock Invoke-CiProcess -ModuleName EngineQualification {
+            $null=& $OnOutput ([pscustomobject]@{Stream='stdout';Text='[01:36:04 INF] 8679  total mutants are skipped for the above mentioned reasons'}) $State
+            [Threading.Thread]::Sleep(2100)
+            $null=& $OnOutput ([pscustomobject]@{Stream='stdout';Text='[01:36:04 INF] 170   total mutants will be tested'}) $State
+            [pscustomobject]@{Outcome='Success';ExitCode=0}
+        }
+        $result=Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's'
+        $result.TestedSeconds|Should -BeOfType [long]
+        $result.TestedSeconds|Should -BeIn @(1,2) -Because 'the 2.1 seconds before the line do not count'
+    }
+
+    It 'reports no time when Stryker never starts the mutants' {
+        $result=Invoke-QuietEngineMutation -WorkspaceRoot $script:workspace -RunDirectory $script:run -Stryker 's'
+        $result.PSObject.Properties['TestedSeconds']|Should -Not -BeNullOrEmpty
+        $result.TestedSeconds|Should -BeNullOrEmpty
+    }
+
     It 'refuses a module without the engine of this host before any copy or process' {
         # The files at the root of lib/engine and of another host are no engine of this one.
         [IO.File]::Delete($script:engineBuild)
@@ -926,6 +944,26 @@ Describe 'Get-QuietEngineMutationBatches' {
         $batches[1].Index|Should -Be 2
         $batches[1].Files|Should -Be @('src/Core/src/Quietly/engine/B.cs','src/Core/src/Quietly/engine/D.cs')
         $batches[1].Bytes|Should -Be 70
+    }
+
+    It 'lists the C# sources of the engine with their size, whatever folder they are in' {
+        & $script:source 'A.cs' 5;& $script:source 'Sub/C.cs' 7;& $script:source 'notes.md' 9;& $script:source 'Upper.CS' 9
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','Other.cs')) 'x'
+        $sources=@(Get-QuietEngineMutationSources -WorkspaceRoot $script:workspace|Sort-Object Path -CaseSensitive)
+        @($sources|ForEach-Object {$_.Path})|Should -BeExactly @('src/Core/src/Quietly/engine/A.cs','src/Core/src/Quietly/engine/Sub/C.cs')
+        @($sources|ForEach-Object {$_.Bytes})|Should -Be @(5,7)
+    }
+
+    It 'balances the measured seconds of the table instead of the bytes' {
+        & $script:source 'A.cs' 50;& $script:source 'B.cs' 40;& $script:source 'C.cs' 30;& $script:source 'D.cs' 30
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'build','engine-mutation-times.json')) '{"SchemaVersion":1,"Files":{"src/Core/src/Quietly/engine/A.cs":10,"src/Core/src/Quietly/engine/B.cs":5,"src/Core/src/Quietly/engine/C.cs":100,"src/Core/src/Quietly/engine/D.cs":20}}'
+        $batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $script:workspace -Count 2)
+        $batches[0].Mutate|Should -Be @('**/engine/C.cs')
+        $batches[0].Weight|Should -Be 100
+        $batches[0].Bytes|Should -Be 30
+        $batches[1].Mutate|Should -Be @('**/engine/A.cs','**/engine/B.cs','**/engine/D.cs')
+        $batches[1].Weight|Should -Be 35
+        $batches[1].Bytes|Should -Be 120
     }
 
     It 'breaks a tie by the fewest files, then the lowest index, and leaves no batch empty' {

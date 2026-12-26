@@ -78,7 +78,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{Name='script-no-overwrite';File='Cmdlets/ScriptCommands.cs';From='if (File.Exists(path) || Directory.Exists(path)) throw';To='if (false) throw'},
             @{Name='script-link-rejected';File='Cmdlets/ScriptCommands.cs';From='if (PathGuard.HasLinkedAncestor(path)) throw new InvalidOperationException("QuietScriptLinkRejected");';To=''},
             @{Name='pathguard-reparse-bit';File='PathGuard.cs';From='(found & FileAttributes.ReparsePoint) != 0';To='false'},
-            @{Name='input-path-link-rejected';File='Cmdlets/RuntimeCommands.cs';From='if (PathGuard.HasLinkedAncestor(inputPath)) throw new InvalidOperationException("QuietInputPathLinkRejected");';To=''},
+            @{Name='input-path-link-rejected';File='Cmdlets/RuntimeExecution.cs';From='if (PathGuard.HasLinkedAncestor(inputPath)) throw new InvalidOperationException("QuietInputPathLinkRejected");';To=''},
             @{Name='script-callback-required';File='Cmdlets/ScriptCommands.cs';From='if (!QuietRuntime.HasAnalysisCallback(request)) throw new InvalidOperationException("QuietScriptCallbackRequired");';To=''},
             @{Name='script-recall-options';File='Cmdlets/ScriptCommands.cs';From='new("Recall|^(SaveRecall';To='new("^(SaveRecall'},
             @{Name='factory-isolation';File='Cmdlets/InvocationCommands.cs';From='var copy = (Hashtable)request.Clone();';To='var copy = request;'},
@@ -141,7 +141,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{Name='mode-agent-object-allowed';File='Cmdlets/InvocationPolicy.cs';From='defaults.Mode == "Agent" && delivery == InvocationDelivery.Object';To='false';Case=$invocationModePolicy},
             @{
                 Name='stream-callback-runs-before-output'
-                File='Cmdlets/RuntimeCommands.cs'
+                File='Cmdlets/RuntimeExecution.cs'
                 From='DispatchCallback("Output", evt);'
                 To='if (stream == "stdout") DispatchCallback("StdOut", evt); if (stream == "stderr") DispatchCallback("StdErr", evt); DispatchCallback("Output", evt);'
                 Case='stream callbacks receive the same event in order including the final record and skip PTY'

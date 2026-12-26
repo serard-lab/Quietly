@@ -14,7 +14,7 @@ Coverage (default), Mutation, or both, in exactly that case: another case is ref
 .PARAMETER Mutate
 Stryker mutate globs that bound a mutation run, for example '**/RecallOptions.cs'; the result is then partial.
 .PARAMETER Batch
-Mutates only this batch, from 1, of the engine sources split by size into -BatchCount batches; requires
+Mutates only this batch, from 1, of the engine sources split by measured time into -BatchCount batches; requires
 -Measure Mutation and excludes -Mutate.
 .PARAMETER BatchCount
 Number of batches the mutation campaign is split into.

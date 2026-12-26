@@ -36,7 +36,7 @@ function Invoke-QuietRecallMutation {
         @{Name='tail-ignores-checkpoint';File='RecallJournalReader.cs';From='when (recoverTail && start >= durableLength)';To='when (recoverTail)'}
         @{Name='tail-accepts-garbage';File='RecallJournalReader.cs';From='if (zero) return true;';To='return true;'}
         @{Name='input-guard-in-recall';File='Cmdlets/RuntimeCommands.cs';From='if (IsRecall) throw new InvalidOperationException("ProcessInputUnavailableDuringRecall");';To='if (false) throw new InvalidOperationException("ProcessInputUnavailableDuringRecall");'}
-        @{Name='native-guard-in-recall';File='Cmdlets/InvocationCommands.cs';From='if (QuietCallState.RecallDepth > 0) throw new InvalidOperationException("NativeExecutionUnavailableDuringRecall");';To='if (false) throw new InvalidOperationException("NativeExecutionUnavailableDuringRecall");'}
+        @{Name='native-guard-in-recall';File='Cmdlets/InvocationExecution.cs';From='if (QuietCallState.RecallDepth > 0) throw new InvalidOperationException("NativeExecutionUnavailableDuringRecall");';To='if (false) throw new InvalidOperationException("NativeExecutionUnavailableDuringRecall");'}
         @{Name='compression-upper-bound';File='Cmdlets/ArgumentCommands.cs';From='level >= 0 && level <= 9';To='level >= 0'}
         @{Name='tail-accepts-inner-torn-record';File='RecallJournalReader.cs';From='return start + HeaderLength + count + HashLength == limit;';To='return true;'}
     )

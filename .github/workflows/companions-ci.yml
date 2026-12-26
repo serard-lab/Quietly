@@ -316,7 +316,7 @@ jobs:
           retention-days: 14
   engine-mutation:
     # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
-    # into twenty-four batches of similar size, so that each fits its deadline on a four-core runner. Every run that
+    # into twenty-four batches of similar duration, so that each fits its deadline on a four-core runner. Every run that
     # qualifies Core plans it, and so does a pull request that checks Engine mutation testing without qualifying Core.
     # ci-status requires it and its report. A run that measures the coverage starts it only once the merged coverage
     # passed: code that no case reaches leaves mutants alive, and minutes find it instead of hours. Each batch compiles
