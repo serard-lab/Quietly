@@ -177,7 +177,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
         @($result.Files.Name) | Should -Be @('Twin')
         $result.Result | Should -BeExactly ([IO.Path]::Combine($fixture.Run, 'result.json'))
         $judged = Get-Content -LiteralPath $result.Result -Raw | ConvertFrom-Json
-        @($judged.PSObject.Properties.Name) | Should -Be @('SchemaVersion', 'State', 'Seed', 'Modules', 'Passed', 'Reasons', 'Score', 'Total', 'Killed', 'Survived', 'TimedOut', 'Uncovered', 'Reused', 'Files', 'Survivors', 'Expected')
+        @($judged.PSObject.Properties.Name) | Should -Be @('SchemaVersion', 'State', 'Seed', 'Modules', 'Passed', 'Reasons', 'Score', 'Total', 'Killed', 'Survived', 'TimedOut', 'Uncovered', 'Equivalent', 'Reused', 'Files', 'Survivors', 'Expected')
         $judged.Expected | Should -BeNullOrEmpty -Because 'a complete report expects no more mutants than it judged'
         $judged.SchemaVersion, $judged.State, $judged.Seed, $judged.Passed, $judged.Score, $judged.Total, $judged.Killed, $judged.Survived | Should -Be @(1, 'Success', 4242, $true, 100, 3, 3, 0)
         @($judged.Modules) | Should -Be @('Twin')
@@ -195,6 +195,22 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
         @($judged.Reasons) | Should -Be @('Sign 50 %, 1 survived')
         @($judged.Survivors).Count | Should -Be 1
         $judged.Survivors[0].Line | Should -Be 3
+        $script:hostLines | Should -Contain "Survivor: scripts/lib/Sign.psm1:3 StringLiteral 'zero' -> ''"
+        @($script:hostLines | Where-Object { $_ -like 'Declared equivalent:*' }).Count | Should -Be 0
+    }
+
+    It 'prints no survivor for a passed run whose surviving mutants are all declared equivalent, and counts them' {
+        [IO.File]::WriteAllText([IO.Path]::Combine($fixture.Root, 'scripts', 'lib', 'Sign.psm1'), "# PSMutant-Equivalent: 1 -> 0: a proof of the fixture.`nfunction Get-Sign { 1 }`n")
+        $mutant = [ordered]@{ Id = 4; Function = 'Get-Sign'; File = 'scripts/lib/Sign.psm1'; Line = 2; Operator = 'NumberLiteral'; Description = '1 -> 0'; Status = 'Survived'; KilledBy = @() }
+        $script:workerReport = & $script:newReport @((& $script:row 'scripts/lib/Sign.psm1' 4)) @($mutant)
+        $script:workerReport.declaredEquivalent = 1
+        $result = Invoke-QuietScriptInvokeScriptsMutation @common
+        $result.Passed | Should -BeTrue
+        @($script:hostLines | Where-Object { $_ -like 'Survivor:*' }).Count | Should -Be 0
+        $script:hostLines | Should -Contain 'Declared equivalent: 1 surviving mutants, each with a written proof, are not counted'
+        $judged = Get-Content -LiteralPath $result.Result -Raw | ConvertFrom-Json
+        $judged.Survived, $judged.Equivalent, @($judged.Survivors).Count | Should -Be @(0, 1, 0)
+        [IO.File]::ReadAllText($result.Markdown) | Should -Not -Match 'Survivors'
     }
 
     It 'records a crash without a report as a failed result' {

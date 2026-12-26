@@ -22,7 +22,7 @@ Describe 'Write-QuietCampaignReport' {
         $text|Should -Match '\| Timed out \| 1 \|'
         $text|Should -Match '\| Survived \| 1 \|'
         $text|Should -Match '(?m)^# Script mutation \(PSMutant\)$'
-        $text|Should -Match '(?m)^Failed: state Failed, 4 mutants, 3 killed, 1 timed out, 1 survived, 2 not covered by the tests, 0 verdicts reused from the previous report\.$'
+        $text|Should -Match '(?m)^Failed: state Failed, 4 mutants, 3 killed, 1 timed out, 1 survived, 2 not covered by the tests, 0 declared equivalent, 0 verdicts reused from the previous report\.$'
         $text|Should -Match '(?m)^- Example 75 %, 1 survived$'
         $text|Should -Match '\| Example \| 75 % \| 4 \| 3 \| 1 \| 1 \|'
         $text|Should -Match "(?m)^- scripts/lib/Example\.psm1:7 Get-Example StringLiteral: ``'a' -> ''``$"

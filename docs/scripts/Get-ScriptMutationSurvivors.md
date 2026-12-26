@@ -6,7 +6,7 @@ Source file: [`Get-ScriptMutationSurvivors.ps1`](../../scripts/Get-ScriptMutatio
 
 ## Purpose and usage
 
-Lists the surviving script mutants that the mutation gate counts in a failed CI run, so that each one can be killed with a test or declared equivalent. A batch's `result.json` lists every surviving mutant, the declared equivalents included. The job log shows only a few `Mutant survived` warnings, without file or line. This script keeps exactly the survivors that the gate counts.
+Lists the surviving script mutants that the mutation gate counts in a failed CI run, so that each one can be killed with a test or declared equivalent. It gathers the survivors of every batch in one list. The `result.json` of an earlier revision also lists the declared equivalents, which the gate does not count; this script leaves them out.
 
 ```powershell
 gh run download <run-id> -R <owner>/<repository> -p '*script-mutation*' -D ./.claude_tmp/mutation

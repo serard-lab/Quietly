@@ -53,17 +53,25 @@ Describe 'Format-QuietScriptsMutationScore' {
 Describe 'Get-QuietScriptsMutationOutcome' {
     BeforeAll {
         $script:modules = @(
-            [pscustomobject]@{ Name = 'Alpha'; Path = 'scripts/lib/Alpha.psm1' }
-            [pscustomobject]@{ Name = 'Beta'; Path = 'scripts/lib/Beta.psm1' }
+            [pscustomobject]@{ Name = 'Alpha'; Path = 'scripts/lib/Alpha.psm1'; Equivalents = [ordered]@{ 'scripts/lib/Alpha.psm1:Get-Alpha:2 -> 3' = 'proof' } }
+            [pscustomobject]@{ Name = 'Beta'; Path = 'scripts/lib/Beta.psm1'; Equivalents = [ordered]@{} }
         )
+        # Alpha declares '1 -> 0' of its line 2 inline, and '2 -> 3' in its configuration.
+        $script:outcomeRoot = [IO.Path]::Combine($TestDrive, 'outcome-' + [guid]::NewGuid().ToString('N'))
+        $null = New-QuietTestFile ([IO.Path]::Combine($script:outcomeRoot, 'scripts', 'lib', 'Alpha.psm1')) (@(
+            '# PSMutant-Equivalent: 1 -> 0: declared inline.'
+            '$a = 1'
+            '$b = 2'
+            '$c = 3'
+        ) -join "`n")
     }
 
     It 'fails without a report' {
-        $outcome = Get-QuietScriptsMutationOutcome -Report $null -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report $null -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         $outcome.Passed | Should -BeFalse
         $outcome.Reasons | Should -Be @('no report')
         $outcome.Score | Should -BeNullOrEmpty
-        $outcome.Total, $outcome.Killed, $outcome.Survived, $outcome.TimedOut, $outcome.Uncovered, $outcome.Reused | Should -Be @(0, 0, 0, 0, 0, 0)
+        $outcome.Total, $outcome.Killed, $outcome.Survived, $outcome.TimedOut, $outcome.Uncovered, $outcome.Equivalent, $outcome.Reused | Should -Be @(0, 0, 0, 0, 0, 0, 0)
         @($outcome.Files).Count | Should -Be 0
         @($outcome.Survivors).Count | Should -Be 0
         $outcome.PSObject.Properties.Name | Should -Contain 'Expected'
@@ -72,11 +80,11 @@ Describe 'Get-QuietScriptsMutationOutcome' {
 
     It 'passes a full report in which every selected module scores 100 %, a module without mutant included' {
         $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 5 0 1)) @() 3 2 | ConvertTo-Json -Depth 6 | ConvertFrom-Json
-        $outcome = Get-QuietScriptsMutationOutcome -Report $report -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report $report -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         $outcome.Passed | Should -BeTrue
         @($outcome.Reasons).Count | Should -Be 0
         $outcome.Score | Should -Be 100
-        $outcome.Total, $outcome.Killed, $outcome.Survived, $outcome.TimedOut, $outcome.Uncovered, $outcome.Reused | Should -Be @(5, 5, 0, 1, 3, 2)
+        $outcome.Total, $outcome.Killed, $outcome.Survived, $outcome.TimedOut, $outcome.Uncovered, $outcome.Equivalent, $outcome.Reused | Should -Be @(5, 5, 0, 1, 3, 0, 2)
         $outcome.PSObject.Properties.Name | Should -Contain 'Expected'
         $outcome.Expected | Should -BeNullOrEmpty
         $alpha, $beta = $outcome.Files
@@ -88,7 +96,7 @@ Describe 'Get-QuietScriptsMutationOutcome' {
     It 'passes a module whose every mutant is declared equivalent, which PSMutant scores 0' {
         $empty = [ordered]@{ file = 'scripts/lib/Beta.psm1'; score = 0; killed = 0; survived = 0; total = 0; timedOut = 0 }
         $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 2), $empty) | ConvertTo-Json -Depth 6 | ConvertFrom-Json
-        $outcome = Get-QuietScriptsMutationOutcome -Report $report -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report $report -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         $outcome.Passed | Should -BeTrue
         @($outcome.Reasons).Count | Should -Be 0
         $beta = $outcome.Files[1]
@@ -110,14 +118,14 @@ Describe 'Get-QuietScriptsMutationOutcome' {
         $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 4))
         $report.mode = $null
         & $Change $report
-        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         $outcome.Passed | Should -BeFalse
         $outcome.Reasons | Should -Be $Expected
     }
 
     It 'reads no mutant for a module whose row names its file in another case' {
         $report = & $script:newReport @((& $script:row 'scripts/lib/alpha.psm1' 2))
-        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         $alpha = $outcome.Files[0]
         $alpha.Name, $alpha.Total, $alpha.Killed | Should -Be @('Alpha', 0, 0)
         $alpha.Score | Should -BeNullOrEmpty
@@ -125,7 +133,7 @@ Describe 'Get-QuietScriptsMutationOutcome' {
 
     It 'reads the first row of a file reported twice' {
         $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 4), (& $script:row 'scripts/lib/Alpha.psm1' 9))
-        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         $outcome.Passed | Should -BeTrue
         $outcome.Files[0].Total, $outcome.Files[0].Killed | Should -Be @(4, 4)
     }
@@ -133,22 +141,50 @@ Describe 'Get-QuietScriptsMutationOutcome' {
     It 'ignores an empty stale-equivalent entry' {
         $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 4))
         $report.staleEquivalents = @('')
-        (Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules).Passed | Should -BeTrue
+        (Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot).Passed | Should -BeTrue
     }
 
-    It 'lists every survivor and nothing else' {
+    It 'lists every counted survivor and nothing else' {
         $mutants = @(
             [ordered]@{ Id = 1; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 3; Operator = 'StringLiteral'; Description = "'a' -> ''"; Status = 'Survived'; KilledBy = $null }
             [ordered]@{ Id = 2; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 4; Operator = 'ReturnValue'; Description = 'return $null'; Status = 'Killed'; KilledBy = 'kills' }
             [ordered]@{ Id = 3; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 5; Operator = 'NumberLiteral'; Description = '0 -> 1'; Status = 'survived'; KilledBy = $null }
         )
         $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 2 1)) $mutants
-        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules
+        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
         @($outcome.Survivors).Count | Should -Be 1
         $outcome.Total, $outcome.Killed, $outcome.Survived | Should -Be @(3, 2, 1) -Because 'the counts are those of the report'
         $survivor = $outcome.Survivors[0]
         @($survivor.PSObject.Properties.Name) | Should -Be @('File', 'Line', 'Function', 'Operator', 'Description')
         $survivor.File, $survivor.Line, $survivor.Function, $survivor.Operator, $survivor.Description | Should -Be @('scripts/lib/Alpha.psm1', 3, 'Get-Alpha', 'StringLiteral', "'a' -> ''")
+    }
+
+    It 'leaves the declared equivalents out of the survivors of a passed report and counts them' {
+        # PSMutant lists a declared equivalent with the status Survived, and leaves it out of every count.
+        $mutants = @(
+            [ordered]@{ Id = 1; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 2; Operator = 'NumberLiteral'; Description = '1 -> 0'; Status = 'Survived'; KilledBy = @() }
+            [ordered]@{ Id = 2; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 3; Operator = 'NumberLiteral'; Description = '2 -> 3'; Status = 'Survived'; KilledBy = @() }
+            [ordered]@{ Id = 3; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 4; Operator = 'NumberLiteral'; Description = '3 -> 4'; Status = 'Killed'; KilledBy = @('kills') }
+        )
+        $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 1)) $mutants
+        $report.declaredEquivalent = 2
+        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
+        $outcome.Passed | Should -BeTrue
+        $outcome.Survived, $outcome.Equivalent | Should -Be @(0, 2)
+        @($outcome.Survivors).Count | Should -Be 0
+    }
+
+    It 'still lists a survivor beside a declared equivalent of the same line' {
+        $mutants = @(
+            [ordered]@{ Id = 1; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 2; Operator = 'NumberLiteral'; Description = '1 -> 0'; Status = 'Survived'; KilledBy = @() }
+            [ordered]@{ Id = 2; Function = 'Get-Alpha'; File = 'scripts/lib/Alpha.psm1'; Line = 2; Operator = 'NumberLiteral'; Description = '1 -> 2'; Status = 'Survived'; KilledBy = @() }
+        )
+        $report = & $script:newReport @((& $script:row 'scripts/lib/Alpha.psm1' 1 1)) $mutants
+        $report.declaredEquivalent = 1
+        $outcome = Get-QuietScriptsMutationOutcome -Report ($report | ConvertTo-Json -Depth 6 | ConvertFrom-Json) -Modules $script:modules -WorkspaceRoot $script:outcomeRoot
+        $outcome.Passed | Should -BeFalse
+        $outcome.Survived, $outcome.Equivalent | Should -Be @(1, 1)
+        @($outcome.Survivors | ForEach-Object { '{0}:{1} {2}' -f $_.File, $_.Line, $_.Description }) | Should -Be @('scripts/lib/Alpha.psm1:2 1 -> 2')
     }
 }
 
@@ -226,7 +262,7 @@ Describe 'Get-QuietScriptsMutationJournalOutcome' {
         )
         $outcome.Score | Should -BeNullOrEmpty
         $outcome.Expected | Should -Be 40
-        $outcome.Total, $outcome.Killed, $outcome.Survived, $outcome.TimedOut, $outcome.Uncovered, $outcome.Reused | Should -Be @(7, 2, 5, 0, 0, 0)
+        $outcome.Total, $outcome.Killed, $outcome.Survived, $outcome.TimedOut, $outcome.Uncovered, $outcome.Equivalent, $outcome.Reused | Should -Be @(7, 2, 5, 0, 0, 4, 0)
         $alpha, $beta = $outcome.Files
         $alpha.Name, $alpha.File, $alpha.Total, $alpha.Killed, $alpha.Survived, $alpha.TimedOut | Should -Be @('Alpha', 'scripts/lib/Alpha.psm1', 5, 1, 4, 0)
         $alpha.Score | Should -BeNullOrEmpty
@@ -257,7 +293,7 @@ Describe 'Get-QuietScriptsMutationJournalOutcome' {
 Describe 'ConvertTo-QuietScriptsMutationMarkdown' {
     It 'renders a failed outcome with its reasons, modules and survivors' {
         $outcome = [pscustomobject]@{
-            Passed = $false; Reasons = @('Alpha 87.5 %, 1 survived', 'x|y', "two`r`nlines"); Total = 9; Killed = 7; TimedOut = 1; Survived = 1; Uncovered = 2; Reused = 3
+            Passed = $false; Reasons = @('Alpha 87.5 %, 1 survived', 'x|y', "two`r`nlines"); Total = 9; Killed = 7; TimedOut = 1; Survived = 1; Uncovered = 2; Equivalent = 4; Reused = 3
             Files = @(
                 [pscustomobject]@{ Name = 'Alpha'; Score = 87.5; Total = 8; Killed = 7; TimedOut = 1; Survived = 1 }
                 [pscustomobject]@{ Name = 'Beta'; Score = $null; Total = 0; Killed = 0; TimedOut = 0; Survived = 0 }
@@ -267,7 +303,7 @@ Describe 'ConvertTo-QuietScriptsMutationMarkdown' {
         $expected = @(
             '# Script mutation (PSMutant)'
             ''
-            'Failed: state Success, 9 mutants, 7 killed, 1 timed out, 1 survived, 2 not covered by the tests, 3 verdicts reused from the previous report.'
+            'Failed: state Success, 9 mutants, 7 killed, 1 timed out, 1 survived, 2 not covered by the tests, 4 declared equivalent, 3 verdicts reused from the previous report.'
             '- Alpha 87.5 %, 1 survived'
             '- x\|y'
             '- two  lines'
@@ -291,7 +327,7 @@ Describe 'ConvertTo-QuietScriptsMutationMarkdown' {
     ) {
         $outcome = [pscustomobject]@{ Passed = $true; Reasons = @(); Total = 2; Killed = 2; TimedOut = 0; Survived = 0; Uncovered = 0; Reused = 0; Files = @([pscustomobject]@{ Name = 'Alpha'; Score = 100; Total = 2; Killed = 2; TimedOut = 0; Survived = 0 }); Survivors = @() }
         $text = ConvertTo-QuietScriptsMutationMarkdown -Outcome $outcome -State $State
-        $text.Split("`n")[2] | Should -BeExactly "${Verdict}: state $State, 2 mutants, 2 killed, 0 timed out, 0 survived, 0 not covered by the tests, 0 verdicts reused from the previous report."
+        $text.Split("`n")[2] | Should -BeExactly "${Verdict}: state $State, 2 mutants, 2 killed, 0 timed out, 0 survived, 0 not covered by the tests, 0 declared equivalent, 0 verdicts reused from the previous report."
         $text | Should -Not -Match 'Survivors'
         $text | Should -Match '\| Alpha \| 100 % \| 2 \| 2 \| 0 \| 0 \|'
     }
@@ -309,7 +345,7 @@ Describe 'ConvertTo-QuietScriptsMutationMarkdown' {
 
     It 'counts zero for every count an outcome lacks' {
         $text = ConvertTo-QuietScriptsMutationMarkdown -Outcome ([pscustomobject]@{ Passed = $false; Reasons = @('no report'); Files = @([pscustomobject]@{ Name = 'Alpha'; Score = $null }) }) -State 'Crash'
-        $text.Split("`n")[2] | Should -BeExactly 'Failed: state Crash, 0 mutants, 0 killed, 0 timed out, 0 survived, 0 not covered by the tests, 0 verdicts reused from the previous report.'
+        $text.Split("`n")[2] | Should -BeExactly 'Failed: state Crash, 0 mutants, 0 killed, 0 timed out, 0 survived, 0 not covered by the tests, 0 declared equivalent, 0 verdicts reused from the previous report.'
         $text | Should -Match '\| Alpha \| no mutant \| 0 \| 0 \| 0 \| 0 \|'
     }
 
@@ -500,6 +536,18 @@ Describe 'Get-QuietScriptMutationSurvivors' {
         $cased = & $survivor 'scripts/lib/Alpha.psm1' 3 '2 -> 3'
         $cased.Function = 'GET-ALPHA'
         @(Get-QuietScriptMutationSurvivors -Modules $survivorModules -Results @([pscustomobject]@{ Survivors = @($cased) }) -WorkspaceRoot $survivorRoot).Count | Should -Be 0
+    }
+
+    It 'counts a survivor past the end of its source, and reads a declaration down to the last line' {
+        $null = New-QuietTestFile ([IO.Path]::Combine($survivorRoot, 'scripts', 'lib', 'Omega.psm1')) (@(
+            '# PSMutant-Equivalent: 1 -> 0: declares the last line.'
+            '$a = 1'
+        ) -join "`n")
+        $null = New-QuietTestFile ([IO.Path]::Combine($survivorRoot, 'scripts', 'lib', 'Sigma.psm1')) '# PSMutant-Equivalent: 1 -> 0: declares no line.'
+        $modules = @('Omega', 'Sigma' | ForEach-Object { [pscustomobject]@{ Name = $_; Path = "scripts/lib/$_.psm1"; Equivalents = [ordered]@{} } })
+        $listed = @((& $survivor 'scripts/lib/Omega.psm1' 2 '1 -> 0'), (& $survivor 'scripts/lib/Omega.psm1' 9 '1 -> 0'), (& $survivor 'scripts/lib/Sigma.psm1' 2 '1 -> 0'))
+        $counted = @(Get-QuietScriptMutationSurvivors -Modules $modules -Results @([pscustomobject]@{ Survivors = $listed }) -WorkspaceRoot $survivorRoot)
+        @($counted | ForEach-Object { '{0}:{1}' -f $_.File, $_.Line }) | Should -Be @('scripts/lib/Omega.psm1:9', 'scripts/lib/Sigma.psm1:2')
     }
 
     It 'reads no member of a null result, a result without survivors or a null survivor' {

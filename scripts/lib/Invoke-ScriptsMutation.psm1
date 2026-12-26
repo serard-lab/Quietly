@@ -219,7 +219,7 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     $journalPath=[IO.Path]::Combine($RunDirectory,'mutants.jsonl')
     $outcome=if($null -eq $report -and [IO.File]::Exists($journalPath)){
         Get-QuietScriptsMutationJournalOutcome -Journal ([IO.File]::ReadAllLines($journalPath)) -Modules $modules -WorkspaceRoot $WorkspaceRoot
-    }else{Get-QuietScriptsMutationOutcome -Report $report -Modules $modules}
+    }else{Get-QuietScriptsMutationOutcome -Report $report -Modules $modules -WorkspaceRoot $WorkspaceRoot}
     $markdownPath=[IO.Path]::Combine($RunDirectory,'report.md')
     [IO.File]::WriteAllText($markdownPath,(ConvertTo-QuietScriptsMutationMarkdown -Outcome $outcome -State $state),[Text.UTF8Encoding]::new($false))
     # Only a complete report seeds the next run: a Partial one holds counts without verdicts.
@@ -232,13 +232,14 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     foreach($file in $outcome.Files){Write-Host ('Mutation score: {0} {1} mutants={2} killed={3} timeout={4} survived={5}' -f $file.Name,(Format-QuietScriptsMutationScore $file.Score -Partial:($null -ne $outcome.Expected)),$file.Total,$file.Killed,$file.TimedOut,$file.Survived)}
     foreach($survivor in $outcome.Survivors){Write-Host ('Survivor: {0}:{1} {2} {3}' -f $survivor.File,$survivor.Line,$survivor.Operator,$survivor.Description)}
     if($outcome.Uncovered){Write-Host "Not covered: $($outcome.Uncovered) mutants on lines that the tests of their module never run"}
+    if($outcome.Equivalent){Write-Host "Declared equivalent: $($outcome.Equivalent) surviving mutants, each with a written proof, are not counted"}
     if($outcome.Reused){Write-Host "Reused: $($outcome.Reused) verdicts of files whose key did not change"}
     foreach($reason in $outcome.Reasons){Write-Host "Mutation gate: $reason"}
     $passed=$outcome.Passed -and $state -ceq 'Success'
     # The judged outcome of the run: what the CI completeness check and the campaign report read.
     $resultPath=[IO.Path]::Combine($RunDirectory,'result.json')
     $result=[ordered]@{SchemaVersion=1;State=$state;Seed=$Seed;Modules=[string[]]@($modules.Name);Passed=$passed}
-    foreach($name in 'Reasons','Score','Total','Killed','Survived','TimedOut','Uncovered','Reused','Files','Survivors','Expected'){$result[$name]=$outcome.$name}
+    foreach($name in 'Reasons','Score','Total','Killed','Survived','TimedOut','Uncovered','Equivalent','Reused','Files','Survivors','Expected'){$result[$name]=$outcome.$name}
     Write-WorkspaceJson $resultPath $result
     [pscustomobject][ordered]@{
         State=$state;Passed=$passed;Seed=$Seed;RunDirectory=$RunDirectory;Report=$reportPath;Markdown=$markdownPath;Result=$resultPath

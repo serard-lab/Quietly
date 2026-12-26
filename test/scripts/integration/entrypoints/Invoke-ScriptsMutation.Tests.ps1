@@ -69,7 +69,8 @@ Describe 'Invoke-ScriptsMutation.ps1' {
     }
 
     It 'kills every mutant with a strong test and reports the survivors of a weak one' {
-        $workspace=& $newWorkspace @('Strong','Weak')
+        # The one test of Weak never passes 0, so this mutant survives: declared, it is listed as Survived but not counted.
+        $workspace=& $newWorkspace @('Strong','Weak') {param($d) $d.equivalents=[ordered]@{'scripts/lib/Weak.psm1:Get-Sign:-gt -> -ge'='Fixture declaration: the only test of Weak never reaches zero.'}}
         $outcome=& $run $workspace
         $outcome.ExitCode|Should -Be 1 -Because 'the weak module is below 100 %'
         $outcome.Report|Should -Not -BeNullOrEmpty -Because $outcome.Log
@@ -96,6 +97,9 @@ Describe 'Invoke-ScriptsMutation.ps1' {
         @($judged.Files.Name)|Should -Be @('Strong','Weak')
         $judged.Survived|Should -Be $weak.survived
         @($judged.Survivors).Count|Should -Be $weak.survived
+        @($outcome.Report.mutants|Where-Object {$_.Status -ceq 'Survived'}).Count|Should -Be ($weak.survived+1) -Because 'PSMutant lists the declared equivalent too'
+        $judged.Equivalent|Should -Be 1
+        $outcome.Output|Should -Match 'Declared equivalent: 1 surviving mutants'
         [IO.Directory]::Exists([IO.Path]::Combine($outcome.RunDirectory,'tmp'))|Should -BeFalse
         foreach($name in 'Strong','Weak'){[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'scripts','lib',"$name.psm1"))|Should -BeExactly $library.Replace("`r`n","`n")}
     }

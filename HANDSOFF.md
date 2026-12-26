@@ -103,8 +103,8 @@ Patterns that worked:
   `scripts/Invoke-ScriptsMutation.ps1 -Headless -Offline -Target ... -Workers 4` in the kept Podman container
   `quietly-mutation-dev`, from a Git snapshot of the working tree (uncommitted edits included). It copies
   `report.md` and `result.json` to `.claude_tmp/linux-mutation/<UTC stamp>/`. One run at a time; a run of nine
-  modules can exceed its default deadline of 3 000 seconds (`-TimeoutSeconds`), so start it in the background. The table at the top of `report.md` gives the real
-  per-module counts; its "## Survivors" list also includes declared equivalents.
+  modules can exceed its default deadline of 3 000 seconds (`-TimeoutSeconds`), so start it in the background. The table at the top of `report.md` gives the
+  per-module counts; its "## Survivors" list holds only the survivors that the gate counts.
 - Batches 01 and 02 of the hosted run:
   `gh run download 50339902607 -R serard-lab/Quietly -n serard-lab-quietly-script-mutation-f2b8314ae28c701211eb9c68fdfbf9a107edee8a-batch-0N-attempt1 -D .claude_tmp/pr7-mutation/batch-0N`
 

@@ -30,18 +30,22 @@ function Get-QuietScriptsMutationOutcome {
     without any covered mutant passes with no row, and so does a row with no mutant left once the declared equivalents
     are excluded, which PSMutant scores 0. Mutants on lines that the module's tests never run are not scored
     (coveredLinesOnly): they are counted in Uncovered, and the coverage campaign judges those lines. Killed includes
-    TimedOut, as in PSMutant. Reasons lists every failed condition. Expected is null: it belongs to a partial outcome
+    TimedOut, as in PSMutant. PSMutant gives a declared equivalent the status Survived in its list of mutants, although
+    it leaves it out of every count: Survivors leaves it out too (Get-QuietScriptMutationSurvivors), and Equivalent
+    counts it. Reasons lists every failed condition. Expected is null: it belongs to a partial outcome
     (Get-QuietScriptsMutationJournalOutcome).
     .PARAMETER Report
     Parsed report.json, or null when PSMutant wrote none.
     .PARAMETER Modules
-    Selected modules, from Select-QuietScriptMutationModules: Name and Path.
+    Selected modules, from Select-QuietScriptMutationModules: Name, Path and Equivalents.
+    .PARAMETER WorkspaceRoot
+    Repository root that the module paths are relative to, at the tested revision.
     #>
-    param([AllowNull()]$Report,[Parameter(Mandatory)][object[]]$Modules)
+    param([AllowNull()]$Report,[Parameter(Mandatory)][object[]]$Modules,[Parameter(Mandatory)][string]$WorkspaceRoot)
     $reasons=[Collections.Generic.List[string]]::new()
     if($null -eq $Report){
         $reasons.Add('no report')
-        return [pscustomobject][ordered]@{Passed=$false;Reasons=$reasons.ToArray();Score=$null;Total=0;Killed=0;Survived=0;TimedOut=0;Uncovered=0;Reused=0;Files=@();Survivors=@();Expected=$null}
+        return [pscustomobject][ordered]@{Passed=$false;Reasons=$reasons.ToArray();Score=$null;Total=0;Killed=0;Survived=0;TimedOut=0;Uncovered=0;Equivalent=0;Reused=0;Files=@();Survivors=@();Expected=$null}
     }
     $mode=[string]$Report.PSObject.Properties['mode']?.Value
     if($mode){$reasons.Add("mode $mode")}
@@ -62,12 +66,13 @@ function Get-QuietScriptsMutationOutcome {
     if($stale.Count){$reasons.Add("$($stale.Count) stale equivalents")}
     $runtime=[int]($Report.PSObject.Properties['runtimeErrors']?.Value)
     if($runtime){$reasons.Add("$runtime runtime errors")}
-    $survivors=@($Report.PSObject.Properties['mutants']?.Value|Where-Object {$_.Status -ceq 'Survived'}|ForEach-Object {[pscustomobject][ordered]@{File=$_.File;Line=$_.Line;Function=$_.Function;Operator=$_.Operator;Description=$_.Description}})
+    $listed=[pscustomobject]@{Survivors=@($Report.PSObject.Properties['mutants']?.Value|Where-Object {$_.Status -ceq 'Survived'})}
+    $survivors=@(Get-QuietScriptMutationSurvivors -Modules $Modules -Results @($listed) -WorkspaceRoot $WorkspaceRoot)
     [pscustomobject][ordered]@{
         Passed=$reasons.Count -eq 0;Reasons=$reasons.ToArray();Score=$Report.PSObject.Properties['mutationScore']?.Value
         Total=[int]$Report.PSObject.Properties['total']?.Value;Killed=[int]$Report.PSObject.Properties['killed']?.Value;Survived=[int]$Report.PSObject.Properties['survived']?.Value
         TimedOut=[int]$Report.PSObject.Properties['timedOut']?.Value;Uncovered=[int]$Report.PSObject.Properties['skippedAsUncovered']?.Value
-        Reused=[int]$Report.PSObject.Properties['reused']?.Value;Files=@($files);Survivors=$survivors;Expected=$null
+        Equivalent=[int]$Report.PSObject.Properties['declaredEquivalent']?.Value;Reused=[int]$Report.PSObject.Properties['reused']?.Value;Files=@($files);Survivors=$survivors;Expected=$null
     }
 }
 
@@ -97,6 +102,8 @@ function Test-QuietScriptsMutationEquivalent {
     # PSMutant looks a key up in a PowerShell hashtable, which ignores case: so does this match.
     foreach($key in @($Module.Equivalents.Keys)){if($(if($function){[string]::Equals([string]$key,$exact,[StringComparison]::OrdinalIgnoreCase)}else{([string]$key).EndsWith($suffix,[StringComparison]::OrdinalIgnoreCase)})){return $true}}
     $source=[IO.File]::ReadAllLines([IO.Path]::Combine($WorkspaceRoot,$Module.Path))
+    # The source may have been shortened since the run started: a line past its end has no declaration above it.
+    if([int]$Record.Line -gt $source.Count){return $false}
     # A declaration applies to the next line of code: only comments and blank lines may stand between them.
     for($index=[int]$Record.Line-2;$index -ge 0 -and $source[$index] -cmatch '\A\s*(#|\z)';$index--){
         # PSMutant reads the marker in any case.
@@ -113,8 +120,8 @@ function Get-QuietScriptsMutationJournalOutcome {
     Each journal line is the JSON record of one PSMutant progress line: Index, Total, Verdict (Killed, a timeout
     included, Survived or Error), File (the module's file name), Line and Description. A line that does not parse, as
     the last one of a stopped worker may not, is skipped. A survivor declared equivalent (Test-QuietScriptsMutationEquivalent)
-    is not counted, as PSMutant does not count it. Each module row counts the mutants judged before the stop, without a
-    score; Expected is the total PSMutant announced. Reasons: no report, the stop, each module with survivors, each
+    is counted in Equivalent only, as PSMutant does not score it. Each module row counts the mutants judged before the
+    stop, without a score; Expected is the total PSMutant announced. Reasons: no report, the stop, each module with survivors, each
     file outside the selection, and the mutants that did not compile or load.
     .PARAMETER Journal
     Lines of the run's mutants.jsonl.
@@ -129,7 +136,7 @@ function Get-QuietScriptsMutationJournalOutcome {
     foreach($module in $Modules){$rows[[IO.Path]::GetFileName($module.Path)]=[pscustomobject]@{Module=$module;Killed=0;Survived=0}}
     $survivors=[Collections.Generic.List[object]]::new()
     $unselected=[Collections.Generic.List[string]]::new()
-    $judged=0;$expected=0;$errors=0
+    $judged=0;$expected=0;$errors=0;$equivalents=0
     foreach($line in $Journal){
         $record=try{ConvertFrom-Json -InputObject $line}catch{$null}
         if($null -eq $record){continue}
@@ -141,7 +148,7 @@ function Get-QuietScriptsMutationJournalOutcome {
         }
         if([string]$record.Verdict -ceq 'Killed'){$row.Killed++;continue}
         if([string]$record.Verdict -cne 'Survived'){$errors++;continue}
-        if(Test-QuietScriptsMutationEquivalent -Module $row.Module -Record $record -WorkspaceRoot $WorkspaceRoot){continue}
+        if(Test-QuietScriptsMutationEquivalent -Module $row.Module -Record $record -WorkspaceRoot $WorkspaceRoot){$equivalents++;continue}
         $row.Survived++
         $survivors.Add([pscustomobject][ordered]@{File=$row.Module.Path;Line=[int]$record.Line;Function=$null;Operator=$null;Description=[string]$record.Description})
     }
@@ -158,7 +165,7 @@ function Get-QuietScriptsMutationJournalOutcome {
     $killed=[int](@($files.Killed)|Measure-Object -Sum).Sum
     [pscustomobject][ordered]@{
         Passed=$false;Reasons=$reasons.ToArray();Score=$null;Total=$killed+$survivors.Count;Killed=$killed;Survived=$survivors.Count
-        TimedOut=0;Uncovered=0;Reused=0;Files=@($files);Survivors=$survivors.ToArray();Expected=$expected
+        TimedOut=0;Uncovered=0;Equivalent=$equivalents;Reused=0;Files=@($files);Survivors=$survivors.ToArray();Expected=$expected
     }
 }
 
@@ -182,7 +189,7 @@ function ConvertTo-QuietScriptsMutationMarkdown {
     $lines.Add('# Script mutation (PSMutant)')
     $lines.Add('')
     $verdict=if((& $field $Outcome 'Passed') -and $State -ceq 'Success'){'Passed'}else{'Failed'}
-    $lines.Add(('{0}: state {1}, {2} mutants, {3} killed, {4} timed out, {5} survived, {6} not covered by the tests, {7} verdicts reused from the previous report.' -f $verdict,$State,[int](& $field $Outcome 'Total'),[int](& $field $Outcome 'Killed'),[int](& $field $Outcome 'TimedOut'),[int](& $field $Outcome 'Survived'),[int](& $field $Outcome 'Uncovered'),[int](& $field $Outcome 'Reused')))
+    $lines.Add(('{0}: state {1}, {2} mutants, {3} killed, {4} timed out, {5} survived, {6} not covered by the tests, {7} declared equivalent, {8} verdicts reused from the previous report.' -f $verdict,$State,[int](& $field $Outcome 'Total'),[int](& $field $Outcome 'Killed'),[int](& $field $Outcome 'TimedOut'),[int](& $field $Outcome 'Survived'),[int](& $field $Outcome 'Uncovered'),[int](& $field $Outcome 'Equivalent'),[int](& $field $Outcome 'Reused')))
     foreach($reason in (& $field $Outcome 'Reasons')){$lines.Add('- '+(& $cell $reason))}
     $lines.Add('')
     $lines.Add('| Module | Score | Mutants | Killed | Timed out | Survived |')
@@ -274,11 +281,11 @@ function Read-QuietScriptMutationResults {
 function Get-QuietScriptMutationSurvivors {
     <#
     .SYNOPSIS
-    Lists the surviving mutants of CI batch results that the mutation gate counts: every survivor not declared equivalent.
+    Lists the surviving mutants that the mutation gate counts: every survivor not declared equivalent.
     .DESCRIPTION
-    A batch result lists every surviving mutant, the declared equivalents included. A survivor of a configured module is
-    left out when Test-QuietScriptsMutationEquivalent declares it, by a configuration key or by a PSMutant-Equivalent
-    comment right above its line. Those comments are read from WorkspaceRoot, which must therefore hold the revision the
+    PSMutant's list of mutants gives a declared equivalent the status Survived, as did the results of earlier batches.
+    A survivor of a configured module is left out when Test-QuietScriptsMutationEquivalent declares it, by a
+    configuration key or by a PSMutant-Equivalent comment right above its line. Those comments are read from WorkspaceRoot, which must therefore hold the revision the
     batches tested: a later edit that moves a line makes the answer wrong. A survivor of a file outside the configuration
     is kept. Returns {File, Line, Function, Operator, Description}, sorted by file, then line.
     .PARAMETER Modules
