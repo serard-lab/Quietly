@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'Get-QuietReportRoot'
 
 ## Purpose
 
-Provides one shared function, `Get-QuietReportRoot`, that computes a single canonical directory for a given report category (e.g. `workstation`, `coldstart`, `runtime-diagnosis`), separating local developer-machine temp output from CI artifact-upload paths, while keeping separate workspace checkouts from colliding with each other in the shared system temp directory. This is pure plumbing: it solves the problem of "where do I put this output so it doesn't clash with another checkout's output, and so CI can still find it where its upload step expects." It is imported by `Common.ps1` (line 1) and therefore transitively available to almost every other script in this batch, and directly imported by `Remove-DevelopmentWorkstationRun.ps1` (line 22) and by `Probe-ContainerRuntime.ps1`'s caller, `Invoke-ContainerRuntimeDiagnosis.ps1` (via `Common.ps1`).
+Provides one shared function, `Get-QuietReportRoot`, that returns the directory of a report category (such as `workstation`, `coldstart` or `runtime-diagnosis`) inside the workspace: `.tmp/<category>` locally, which Git ignores, and `artifacts/<category>` in CI, where the upload steps expect it. Reports never go to the system temporary directory ([AGENTS.md](../../../AGENTS.md) rule 11). `Common.psm1` re-exports it.
 
 ## Usage
 
@@ -39,7 +39,7 @@ $root = Get-QuietReportRoot -WorkspaceRoot $WorkspaceRoot -Category 'coldstart'
 ## Dependencies
 
 - None — no `Import-Module`, no imported of other files, no external process calls. Pure, self-contained logic using only `[IO.Path]`, `[Security.Cryptography.SHA256]`, and `[Text.Encoding]`.
-- Reads two environment variables, `$env:CI` and `$env:GITHUB_ACTIONS` (line 13), to auto-detect a CI context when `-ContinuousIntegration` is not explicitly passed.
+- Reads two environment variables, `$env:CI` and `$env:GITHUB_ACTIONS` (line 14), to auto-detect a CI context when `-ContinuousIntegration` is not explicitly passed.
 
 ## Side effects
 
@@ -48,24 +48,23 @@ $root = Get-QuietReportRoot -WorkspaceRoot $WorkspaceRoot -Category 'coldstart'
 ## Findings
 
 - No defects found; the function does exactly one well-bounded thing and does it carefully.
-- A deliberate, good design choice: the non-CI branch (lines 16-18) hashes the case-normalized (`ToUpperInvariant` on Windows, line 16) full workspace path with SHA-256 and takes a 12-character hex prefix (line 17) to build a per-workspace-unique subdirectory under the OS temp root. This correctly avoids two different checkouts of the same monorepo (e.g. two worktrees, or CI vs. local) from writing output into the same temp location and corrupting each other's state, while remaining human-debuggable (the hash is short and the category name stays readable in the path).
-- Windows-only case-insensitivity handling (line 16: `if($IsWindows){$workspace.ToUpperInvariant()}else{$workspace}`) correctly reflects that Windows filesystem paths are case-insensitive while Linux paths are case-sensitive, avoiding two differently-cased references to the same Windows workspace path producing two different hash buckets.
-- DESIGN: the CI-path (`Join-Path $workspace ('artifacts/'+$Category)`, line 15) hardcodes the `artifacts/` segment inline rather than sourcing it from a shared constant. Since this convention ("CI artifacts live under `artifacts/<category>`") recurs across other scripts and the CI workflow YAMLs in this ecosystem (e.g. `Show-ColdStartMatrixReport.ps1`'s default `-ArtifactsDirectory`), a future rename here would silently diverge from those other hardcoded occurrences instead of failing fast. This is a DRY concern shared with several other scripts, not unique to this file, but `ReportPaths.psm1` is the natural single place to anchor it since everything else is meant to flow through it.
-- No input-validation gap: `-Category` is restricted by a strict `ValidatePattern` (line 13) to lowercase-alphanumeric-hyphen strings, explicitly preventing path-traversal or absolute-path injection through that parameter. `-WorkspaceRoot` is not similarly pattern-validated, but it is passed through `[IO.Path]::GetFullPath` (line 14), which normalizes it; a caller-supplied `WorkspaceRoot` pointing somewhere unintended is a caller error, not a vulnerability in this function, since the function only derives a path string and never acts on it.
-- Testability: good — `FrenchExDev2.QuietCli.Core.Tests.PoSh\ReportPaths.Tests.ps1` exists and directly targets this file's function.
+- DESIGN: a checkout keeps its reports, so two checkouts never share a directory. A script that walks the workspace without Git's ignore list must skip `.tmp`.
+- DESIGN: the CI-path (`Join-Path $workspace ('artifacts/'+$Category)`, line 16) hardcodes the `artifacts/` segment inline rather than sourcing it from a shared constant. Since this convention ("CI artifacts live under `artifacts/<category>`") recurs across other scripts and the CI workflow YAMLs in this ecosystem (e.g. `Show-ColdStartMatrixReport.ps1`'s default `-ArtifactsDirectory`), a future rename here would silently diverge from those other hardcoded occurrences instead of failing fast. This is a DRY concern shared with several other scripts, not unique to this file, but `ReportPaths.psm1` is the natural single place to anchor it since everything else is meant to flow through it.
+- No input-validation gap: `-Category` is restricted by a strict `ValidatePattern` (line 14) to lowercase-alphanumeric-hyphen strings, explicitly preventing path-traversal or absolute-path injection through that parameter. `-WorkspaceRoot` is not similarly pattern-validated, but it is passed through `[IO.Path]::GetFullPath` (line 15), which normalizes it; a caller-supplied `WorkspaceRoot` pointing somewhere unintended is a caller error, not a vulnerability in this function, since the function only derives a path string and never acts on it.
+- Tests: [`unit/lib/ReportPaths.Tests.ps1`](../../../test/scripts/unit/lib/ReportPaths.Tests.ps1) covers the CI and local paths, workspace isolation, the CI environment defaults, a seeded property over 200 generated Unicode workspaces (local root under `.tmp`, distinct from CI, trailing separator ignored, sibling workspace and category separated) and generated path-like categories rejected in both modes. [`integration/HeadlessMonitorContract.Tests.ps1`](../../../test/scripts/integration/HeadlessMonitorContract.Tests.ps1) checks that the four local launchers open their visible monitor and print its reopening command only under `-not $Headless`. Both moved from the Tooling companion, which ran them from `Core.Tests/ReportPaths.Tests.ps1`.
 
 ## Verdict
 
-Fit for purpose as-is; this is a small, correct, well-isolated utility with its own dedicated test file. No functional rework is needed — the only improvement worth considering is centralizing the hardcoded `artifacts/` segment (line 15) so it cannot silently drift from the same literal used elsewhere.
+Fit for purpose as-is; this is a small, correct, well-isolated utility with its own dedicated test file. No functional rework is needed — the only improvement worth considering is centralizing the hardcoded `artifacts/` segment (line 16) so it cannot silently drift from the same literal used elsewhere.
 
 ## Dependency and regression contract
 
-Path components are passed separately to System.IO.Path.Combine, including the temporary QuietCli2/workspace/category and CI artifacts/category segments. Returned paths use native separators and remain stable across trailing-separator variants.
+Path components are passed separately to System.IO.Path.Combine. Returned paths use native separators and remain stable across trailing-separator variants.
 
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Separates local temporary reports by workspace while retaining CI artifact upload paths.
+Purpose: Returns the workspace directory of one report category: .tmp locally, artifacts in CI for its upload contracts.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 0.
 
@@ -75,5 +74,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

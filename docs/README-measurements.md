@@ -1,8 +1,8 @@
 # Measurements and privacy
 
-[Back to the QuietCli overview](../README.md)
+[Back to the Quietly overview](../README.md)
 
-What QuietCli measures, what it stores and what it never stores. Related: [Configuration](README-configuration.md), [Streaming and callbacks](README-streaming.md).
+What Quietly measures, what it stores and what it never stores. Related: [Configuration](README-configuration.md), [Streaming and callbacks](README-streaming.md).
 
 The result counts stdin bytes actually written, stdout/stderr bytes actually read, and merged terminal bytes for PTY. `Business`, `Probe`, `Observation` and `Infrastructure` roles separate sources. Aggregates deduplicate sources; context subtotals are not necessarily additive. Probes and reanalysis do not inflate business gains.
 
@@ -21,12 +21,12 @@ Tokenization defaults to `o200k_base` and counts the exact final delivery text. 
 
 SQLite stores closed metadata, counters, relationships and structured error codes. It excludes native output, business objects, delivered text, Recall names and callback code. Explicit Recall storage is separate from telemetry and ordinary result serialization. YAML `telemetry.database` selects the database; `telemetry.enabled: false` disables measurement writes. Storage errors remain distinct from business outcomes.
 
-See [allocation and delivery metrics](README-allocation-and-delivery-metrics.md) and [Core performance qualification](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/PERFORMANCES.md) for definitions, measured scope and limitations. The [delivery identity contract](README-measurements-delivery-identity.md) details representation deduplication, per-encoding measurement and SQLite accounting. The [privacy and integrity reference](README-privacy-and-integrity-internals.md) covers the closed-DTO projection, the irreversible scrub and resource-integrity checks.
+See [allocation and delivery metrics](README-allocation-and-delivery-metrics.md) and [Core performance qualification](../src/Core/src/Quietly/PERFORMANCES.md) for definitions, measured scope and limitations. The [delivery identity contract](README-measurements-delivery-identity.md) details representation deduplication, per-encoding measurement and SQLite accounting. The [privacy and integrity reference](README-privacy-and-integrity-internals.md) covers the closed-DTO projection, the irreversible scrub and resource-integrity checks.
 
 `quiet -AsObject -MeasurePhases ...` explicitly adds caller-local diagnostic counters under `Measurement.Phases`. They measure result construction, closed metadata projection and the save round-trip. `Phases.Storage` separates worker queue wait, same-path write-gate wait, validation plus metadata JSON encoding, writer preparation/lookup and SQLite write. These timers never inspect `Data` and are not persisted in SQLite. The save round-trip includes its worker phases; do not add inclusive and nested durations. Queue wait can include preparation already queued in the background. SQLite write includes bindings, stepping, reset and transaction durability, not disk time alone. With telemetry disabled, storage timings remain null. Ordinary invocations do not allocate phase timers.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

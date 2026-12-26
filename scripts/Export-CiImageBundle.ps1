@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Prepares and transfers the verified Linux CI images for one native target.
@@ -45,6 +45,7 @@ param(
     [Parameter(ParameterSetName='Reuse')][string]$RestoredCacheKey,
     [Parameter(Mandatory,ParameterSetName='Reuse')][ValidateScript({$_.IsPresent})][switch]$ReuseArchive
 )
+Set-StrictMode -Version Latest
 if(!$CacheKey){
     $action=if($ReuseArchive){'Verify and bind the cached CI image archive'}else{'Prepare and archive verified CI images'}
     if(!$PSCmdlet.ShouldProcess($OutputDirectory,$action)){return}
@@ -66,7 +67,7 @@ if($CacheKey -or $ReuseArchive){
         $bytes=[Text.Encoding]::UTF8.GetBytes(($fingerprints -join "`n"))
         $fingerprint=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
         if($CacheKey){return $fingerprint}
-        if($RestoredCacheKey -cnotmatch "\Aquietcli-ci-archive-v1-$RuntimeIdentifier-$fingerprint(?:-renew-[0-9]+-[0-9]+)?\z"){throw 'CiImageBundleCacheKeyMismatch'}
+        if($RestoredCacheKey -cnotmatch "\Aserard-lab-quietly-ci-archive-v1-$RuntimeIdentifier-$fingerprint(?:-renew-[0-9]+-[0-9]+)?\z"){throw 'CiImageBundleCacheKeyMismatch'}
     }
     $directory=[IO.Path]::GetFullPath($OutputDirectory,$PWD.ProviderPath)
     Export-QuietCiImageBundle -WorkspaceRoot $root -RuntimeIdentifier $RuntimeIdentifier -Directory $directory -Revision $Revision -RunId $RunId -CachedFingerprints $fingerprints
@@ -82,20 +83,22 @@ if(Test-Path -LiteralPath $directory){throw 'CiImageBundleDirectoryExists'}
 if($RenewCache -and $PublishCache){throw 'CiImageCacheRenewalCannotPublish'}
 $selection=$null
 if($TransferRegistryReferences -and !$RenewCache){
-    $credential=$env:QUIETCLI_REGISTRY_TOKEN
+    $credential=$env:QUIETLY_REGISTRY_TOKEN
     try{
         $selection=Invoke-QuietCiSuiteImages -WorkspaceRoot $root -Configuration $configuration -Suite $Suite -RuntimeIdentifier $RuntimeIdentifier -ContainerRuntime docker -RegistryCache -ProbeOnly -Confirm:$false
     }catch{
         if($PublishCache){throw}
         Write-Host 'Registry metadata probe unavailable. Preparing verified images through the normal image path.'
-    }finally{$env:QUIETCLI_REGISTRY_TOKEN=$credential;$credential=$null}
+    }finally{$env:QUIETLY_REGISTRY_TOKEN=$credential;$credential=$null}
 }
 if(!$selection -or !$selection.CacheHit){
     $selection=Invoke-QuietCiSuiteImages -WorkspaceRoot $root -Configuration $configuration -Suite $Suite -RuntimeIdentifier $RuntimeIdentifier -ContainerRuntime docker -RegistryCache:(!$RenewCache) -PublishCache:$PublishCache -Confirm:$false
 }
+# Strict mode refuses member enumeration on an empty list: the receipts are read chain by chain.
+$receipts=@($selection.Chains|ForEach-Object {$_.Receipt})
 if($TransferRegistryReferences -and $selection.CacheHit){
     $digests=[ordered]@{}
-    foreach($receipt in $selection.Chains.Receipt){
+    foreach($receipt in $receipts){
         if($receipt.Fingerprint -cnotmatch '\A[a-f0-9]{64}\z' -or $receipt.RegistryDigest -cnotmatch '\Asha256:[a-f0-9]{64}\z'){throw 'CiImageRegistryHandoffInvalid'}
         $digests.Add($receipt.Fingerprint,$receipt.RegistryDigest)
     }
@@ -103,6 +106,6 @@ if($TransferRegistryReferences -and $selection.CacheHit){
         SchemaVersion=1;Revision=$Revision;RunId=$RunId;RuntimeIdentifier=$RuntimeIdentifier;RegistryDigests=$digests
     }
 }else{
-    Export-QuietCiImageBundle -WorkspaceRoot $root -RuntimeIdentifier $RuntimeIdentifier -Directory $directory -Revision $Revision -RunId $RunId -Receipts @($selection.Chains.Receipt)
+    Export-QuietCiImageBundle -WorkspaceRoot $root -RuntimeIdentifier $RuntimeIdentifier -Directory $directory -Revision $Revision -RunId $RunId -Receipts $receipts
 }
 if($PassThru){return [pscustomobject]@{CacheHit=$selection.CacheHit}}

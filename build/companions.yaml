@@ -1,46 +1,44 @@
 schema: 1
 companions:
   Core:
-    src: src/Core/src/FrenchExDev2.QuietCli.Core.PoSh
-    test: src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh
+    src: src/Core/src/Quietly
+    test: src/Core/test/Quietly.Tests
     requires: []
     image: base
-    mutation:
-      suite: RunProfilesMutation
   Git:
-    src: src/Git/src/FrenchExDev2.QuietCli.Git.PoSh
-    test: src/Git/test/FrenchExDev2.QuietCli.Git.Tests.PoSh
+    src: src/Git/src/Quietly.Git
+    test: src/Git/test/Quietly.Git.Tests
     requires: [Core]
     image: overlay
     workstation: true
     mutation:
       environment:
-        QUIETCLI_GIT_PUSH_MUTATION: '1'
-        QUIETCLI_GIT_COMMAND_MUTATION: '1'
-        QUIETCLI_GIT_QUERY_MUTATION: '1'
-        QUIETCLI_GIT_ATTRIBUTION_MUTATION: '1'
-        QUIETCLI_GIT_PATH_QUERY_MUTATION: '1'
-        QUIETCLI_GIT_SCHEMA_MUTATION: '1'
-        QUIETCLI_GIT_INVOCATION_MUTATION: '1'
-        QUIETCLI_GIT_REVISION_MUTATION: '1'
-        QUIETCLI_GIT_STATUS_MUTATION: '1'
+        QUIETLY_GIT_PUSH_MUTATION: '1'
+        QUIETLY_GIT_COMMAND_MUTATION: '1'
+        QUIETLY_GIT_QUERY_MUTATION: '1'
+        QUIETLY_GIT_ATTRIBUTION_MUTATION: '1'
+        QUIETLY_GIT_PATH_QUERY_MUTATION: '1'
+        QUIETLY_GIT_SCHEMA_MUTATION: '1'
+        QUIETLY_GIT_INVOCATION_MUTATION: '1'
+        QUIETLY_GIT_REVISION_MUTATION: '1'
+        QUIETLY_GIT_STATUS_MUTATION: '1'
   Vagrant:
-    src: src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh
-    test: src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh
+    src: src/Vagrant/src/Quietly.Vagrant
+    test: src/Vagrant/test/Quietly.Vagrant.Tests
     requires: [Core]
     image: none
     workstation: true
     mutation:
       environment:
-        QUIETCLI_VAGRANT_PARSER_MUTATION: '1'
+        QUIETLY_VAGRANT_PARSER_MUTATION: '1'
 suites:
   Core:
-    test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh
+    test_project: Quietly.Tests
     command: Invoke-QuietCoreTests
     requires: [Core]
     core_evidence: true
   Git:
-    test_project: FrenchExDev2.QuietCli.Git.Tests.PoSh
+    test_project: Quietly.Git.Tests
     command: Invoke-QuietGitTests
     requires: [Git]
     core_evidence: false
@@ -48,14 +46,14 @@ suites:
       - rid: win-x64
         runtime_major: 11
         environment:
-          QUIETCLI_GIT_PUSH_MUTATION: '1'
-          QUIETCLI_GIT_COMMAND_MUTATION: '1'
-          QUIETCLI_GIT_QUERY_MUTATION: '1'
-          QUIETCLI_GIT_ATTRIBUTION_MUTATION: '1'
-          QUIETCLI_GIT_PATH_QUERY_MUTATION: '1'
-          QUIETCLI_GIT_REVISION_MUTATION: '1'
+          QUIETLY_GIT_PUSH_MUTATION: '1'
+          QUIETLY_GIT_COMMAND_MUTATION: '1'
+          QUIETLY_GIT_QUERY_MUTATION: '1'
+          QUIETLY_GIT_ATTRIBUTION_MUTATION: '1'
+          QUIETLY_GIT_PATH_QUERY_MUTATION: '1'
+          QUIETLY_GIT_REVISION_MUTATION: '1'
   Vagrant:
-    test_project: FrenchExDev2.QuietCli.Vagrant.Tests.PoSh
+    test_project: Quietly.Vagrant.Tests
     command: Invoke-QuietVagrantTests
     requires: [Vagrant]
     core_evidence: false

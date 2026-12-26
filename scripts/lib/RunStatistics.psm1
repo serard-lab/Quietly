@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Order statistics and a paired bootstrap used to separate a real difference from measurement noise.
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Order statistics and a paired bootstrap used to separate a real difference from measurement noise.
@@ -30,7 +31,7 @@ function Get-RunQuantile {
     .PARAMETER Probability
     Quantile in the closed range 0..1.
     #>
-    param([Parameter(Mandatory)][AllowEmptyCollection()][double[]]$Values, [Parameter(Mandatory)][ValidateRange(0, 1)][double]$Probability)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][double[]]$Values, [Parameter(Mandatory)][ValidateRange(0.0, 1.0)][double]$Probability)
     if ($Values.Length -eq 0) { throw 'RunStatisticsEmptySample' }
     $sorted = [double[]]$Values.Clone()
     [Array]::Sort($sorted)
@@ -81,7 +82,8 @@ function Get-PairedBootstrapInterval {
         [ValidateRange(0.01, 0.9999)][double]$Confidence = 0.95
     )
     $n = $Differences.Length
-    if ($n -eq 0) { throw 'RunStatisticsEmptySample' }
+    # Get-RunQuantile rejects an empty sample (RunStatisticsEmptySample), here before any resampling.
+    $median = Get-RunQuantile $Differences 0.5
     $random = [Random]::new($Seed)
     $buffer = [double[]]::new($n)
     $medians = [double[]]::new($Resamples)
@@ -95,7 +97,7 @@ function Get-PairedBootstrapInterval {
     $alpha = (1 - $Confidence) / 2
     return [pscustomobject]@{
         Pairs      = $n
-        Median     = (Get-RunQuantile $Differences 0.5)
+        Median     = $median
         Low        = Get-SortedQuantile $medians $alpha
         High       = Get-SortedQuantile $medians (1 - $alpha)
         Confidence = $Confidence

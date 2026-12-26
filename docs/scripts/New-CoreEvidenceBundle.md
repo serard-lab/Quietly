@@ -24,7 +24,7 @@ Only the prepared evidence tree is uploaded, with hidden files explicitly enable
 
 ## Critical review and verdict
 
-`scripts/New-CoreEvidenceBundle.ps1:18` enforces a separate output tree; `:28` rejects links and prunes staged/build inputs. Evidence.Tests includes Unicode, bracketed Gallery XML and hidden-file byte/hash fixtures, missing/modified profiles and no-write previews. SHA-256 detects changes but does not authenticate the manifest author; exact GitHub artifact/run identity remains a separate requirement. See [performance rendering](New-CorePerformanceReport.md).
+`scripts/New-CoreEvidenceBundle.ps1:20` enforces a separate output tree; `:30` rejects links and prunes staged/build inputs. `test/scripts/integration/entrypoints/New-CoreEvidenceBundle.Tests.ps1` covers Unicode, bracketed Gallery XML and hidden-file byte/hash fixtures, each excluded directory and extension, guest and isolated-host profiles, missing or modified profiles, a linked directory, a nested destination and no-write previews. SHA-256 detects changes but does not authenticate the manifest author; exact GitHub artifact/run identity remains a separate requirement. See [performance rendering](New-CorePerformanceReport.md).
 
 
 
@@ -51,5 +51,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

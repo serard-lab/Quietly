@@ -1,7 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Stages a baseline and a ReadyToRun candidate module into a private, networkless container and runs
+Stages the ReadyToRun baseline and an IL candidate module into a private, networkless container and runs
 Invoke-ColdStartGate.ps1 as the guest entrypoint, then retrieves artifacts/coldstart back to the host.
 
 .DESCRIPTION
@@ -11,7 +11,7 @@ hardened, Suite-coupled worker. Completed A/B reports can carry inconclusive or 
 An unsuccessful direct A/B guest exit, a missing report after a clean exit or an architecture mismatch fails the worker.
 
 .PARAMETER WorkspaceRoot
-QuietCli2 root; source of 'scripts' and the already-built baseline module.
+Quietly root; source of 'scripts' and the already-built baseline module, precompiled by default.
 
 .PARAMETER RunDirectory
 Dedicated host report directory.
@@ -23,10 +23,13 @@ Already prepared platform image; never pulled implicitly.
 Declared platform label (alpine/debian), verified against the guest's reported runtime identifier.
 
 .PARAMETER CandidateModule
-Host path to the already-built ReadyToRun candidate module's .psd1 manifest (see New-ReadyToRunCandidate.ps1).
+Host path to the already-built IL candidate module's .psd1 manifest (see New-IlCandidate.ps1).
 
 .PARAMETER CandidateLabel
 Display name of the candidate build forwarded to the gate.
+
+.PARAMETER BaselineLabel
+Display name of the baseline build forwarded to the gate.
 
 .PARAMETER ExpectedRuntimeIdentifier
 Required architecture and libc family in the guest.
@@ -41,19 +44,21 @@ Explicit selection overrides the checkout dotenv key; absent configuration uses 
     [Parameter(Mandatory)][string]$Image,
     [Parameter(Mandatory)][ValidateSet('alpine', 'debian')][string]$Platform,
     [Parameter(Mandatory)][string]$CandidateModule,
-    [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'readytorun',
+    [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'il',
+    [ValidateNotNullOrEmpty()][string]$BaselineLabel = 'readytorun',
     [ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier,
     [switch]$SkipAaControl,
     [AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ContainerColdStartWorker')){return}
 $ErrorActionPreference = 'Stop'; Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $WorkspaceRoot = [IO.Path]::GetFullPath($WorkspaceRoot, $PWD.Path)
 $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot
-$owner = [guid]::NewGuid().ToString('N'); $name = 'quietcli2-coldstart-' + $owner.Substring(0, 12)
-$moduleName = 'FrenchExDev2.QuietCli.Core.PoSh'
+$owner = [guid]::NewGuid().ToString('N'); $name = 'quietly-coldstart-' + $owner.Substring(0, 12)
+$moduleName = 'Quietly'
 $baselineRoot = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleName
 $baselineRelative = [IO.Path]::GetRelativePath($WorkspaceRoot, $baselineRoot).Replace('\', '/')
 $state = @{ Project = $moduleName; Task = 'ReadyToRun cold-start report'; Workspace = $WorkspaceRoot; ProjectDirectory = $baselineRoot; Platform = $Platform; State = 'Preparing'; StartedUtc = [DateTimeOffset]::UtcNow.ToString('o'); ProcessId = $PID; ContainerId = $name; Passed = $null; Failed = $null; Case = 'Staging baseline and candidate modules'; FinishedUtc = $null; Error = $null; Image = $Image; Owner = $owner }
@@ -91,15 +96,16 @@ try {
     $state.ImageId = $imageState.Id
 
     $guestArguments = @(
-        '-File', '/workspace/scripts/Invoke-ColdStartGate.ps1',
+        '-NoProfile', '-File', '/workspace/scripts/Invoke-ColdStartGate.ps1',
         '-CandidateModule', "/workspace/candidate/$candidateRelative",
         '-CandidateLabel', $CandidateLabel,
         '-BaselineModule', "/workspace/$baselineRelative/$moduleName.psd1",
+        '-BaselineLabel', $BaselineLabel,
         '-ArtifactsDirectory', '/workspace/artifacts/coldstart',
         '-MeasurePackageSize'
     )
     if ($SkipAaControl) { $guestArguments += '-SkipAaControl' }
-    $null = Invoke-WorkspaceNative $ContainerRuntime (@('create', '--pull=never', '--name', $name, '--label', ('org.frenchexdev.quietcli2.owner=' + $owner), '--network', 'none', '--entrypoint', 'pwsh', $imageState.Id) + $guestArguments) $WorkspaceRoot -TimeoutSeconds 30
+    $null = Invoke-WorkspaceNative $ContainerRuntime (@('create', '--pull=never', '--name', $name, '--label', ('org.frenchexdev.quietly.owner=' + $owner), '--network', 'none', '--entrypoint', 'pwsh', $imageState.Id) + $guestArguments) $WorkspaceRoot -TimeoutSeconds 30
     $created = $true
     $null = Invoke-WorkspaceNative $ContainerRuntime @('cp', ($stage.Replace('\', '/') + '/.'), ($name + ':/workspace')) $WorkspaceRoot -TimeoutSeconds 90
     $state.State = 'Running'; $state.Case = 'Container running; elapsed time is a heartbeat, no test counters apply'; Write-WorkspaceJson $status $state

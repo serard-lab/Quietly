@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $scriptPath = [IO.Path]::Combine((Get-QuietTestScriptsRoot), 'Export-SqliteDocumentation.ps1')
@@ -45,8 +47,8 @@ Describe 'Export-SqliteDocumentation.ps1' {
 
     It 'inspects the declared constraints of a historical database read-only' {
         $workspace = Get-QuietTestWorkspaceRoot
-        $source = [IO.Path]::Combine($workspace, 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/SqliteNative.cs')
-        $adapterNamespace = "QuietCliDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
+        $source = [IO.Path]::Combine($workspace, 'src/Core/src/Quietly/engine/SqliteNative.cs')
+        $adapterNamespace = "QuietlyDocumentation.Tests_$([guid]::NewGuid().ToString('N'))"
         $adapter = & $script:documentationModule {
             param($adapterSource, $namespace)
             New-QuietSqliteDocumentationAdapter -Source $adapterSource -AdapterNamespace $namespace

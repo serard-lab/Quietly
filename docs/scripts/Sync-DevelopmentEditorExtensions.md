@@ -50,16 +50,16 @@ Examples (from the doc comment):
 
 ## Dependencies
 
-- Imports `lib/EditorExtensions.psm1` (line 36), which itself dot-sources `Ci.Process.ps1` for
+- Imports `lib/EditorExtensions.psm1` (line 37), which itself dot-sources `Ci.Process.ps1` for
   `Invoke-CiProcess`.
 - Shells out to the VS Code / VS Code Insiders CLI (`Code.exe`/`code`, or the discovered
   `resources/app/out/cli.js` via a Node/Electron re-exec on Windows) for `--list-extensions
   --show-versions`, `--install-extension`, `--version`.
 - Filesystem assumptions: reads/writes the extension registry under
   `$HOME/.vscode(-insiders)/extensions/extensions.json` for pre-release metadata
-  (`EditorExtensions.psm1` line 136) and the inventory file at `Path`.
+  (`EditorExtensions.psm1` line 170) and the inventory file at `Path`.
 - Environment: temporarily sets/restores `ELECTRON_RUN_AS_NODE` and `VSCODE_DEV` on Windows
-  (`EditorExtensions.psm1` lines 63-76) to run the Electron app as a plain Node CLI.
+  (`EditorExtensions.psm1` lines 91-104) to run the Electron app as a plain Node CLI.
 
 ## Side effects
 
@@ -72,13 +72,13 @@ Examples (from the doc comment):
 - `-Update`: same as above but forces `--install-extension ID --force` for every listed extension,
   regardless of whether it's already installed, with `--pre-release` when the manifest marks it so.
 - `-WhatIf`: starts no editor process at all (`$cli` is a stub object when `$WhatIfPreference` is set,
-  line 37) and writes no file — matches the doc comment's claim.
+  line 38) and writes no file — matches the doc comment's claim.
 - Throws (propagating a `EditorExtensionSynchronizationFailed` error) if any extension install failed
-  (lines 44), aggregating per-extension errors into the message.
+  (lines 45), aggregating per-extension errors into the message.
 
 ## Findings
 
-- No bugs found in the parameter-set / `-WhatIf` short-circuit logic (line 37) — the stub `$cli` object
+- No bugs found in the parameter-set / `-WhatIf` short-circuit logic (line 38) — the stub `$cli` object
   correctly prevents any editor process from starting during `-WhatIf`, matching the documented
   contract.
 - DESIGN: Version pinning is effectively absent for `-Update`/default-install — `Sync-EditorExtensionManifest`
@@ -91,22 +91,17 @@ Examples (from the doc comment):
   `InstalledVersion` field is write-only observability, never used to pin a specific version on sync —
   worth calling out explicitly in the script's own documentation since it is easy to assume otherwise.
 - CONVENTION: `EditorExtensions.psm1` uses synchronous `Get-Content`/`[IO.File]::WriteAllTextAsync(...).GetAwaiter().GetResult()`
-  inconsistently — `Read-EditorExtensionManifest` (line 108) uses plain synchronous `Get-Content -Raw`,
-  while `Export-EditorExtensionManifest` (line 152) uses the async-then-block pattern. Not a bug, but
+  inconsistently — `Read-EditorExtensionManifest` (line 136) uses plain synchronous `Get-Content -Raw`,
+  while `Export-EditorExtensionManifest` (line 187) uses the async-then-block pattern. Not a bug, but
   an inconsistency against the "always prefer async, even in sync PowerShell use
   `.GetAwaiter().GetResult()`" rule — the read path should match the write path's pattern.
 - Security note: `EditorPath`/`Path` are not validated against path traversal or symlink redirection
-  before being passed to `Test-Path`/`Join-Path`/the CLI process start (`Resolve-DevelopmentEditorCli`,
-  `EditorExtensions.psm1` lines 14-50). This is a low-severity concern since the parameters are
+  before being passed to `Test-Path`/`[IO.Path]::Combine`/the CLI process start (`Resolve-DevelopmentEditorCli`
+  and `Resolve-DevelopmentEditorWindowsCli`, `EditorExtensions.psm1` lines 7-60). This is a low-severity concern since the parameters are
   developer-supplied on a trusted local machine, not attacker input, but note it is strictly weaker
   than the path-safety checks applied elsewhere in this scripts folder (e.g.
   `Test-WorkspacePackage.ps1`'s `Assert-PackageRelativePath`).
-- Testability: `FrenchExDev2.QuietCli.Core.Tests.PoSh\EditorExtensions.Tests.ps1` exists and exercises
-  the `lib/EditorExtensions.psm1` functions (`ConvertFrom-EditorExtensionList`,
-  `Read-EditorExtensionManifest`, etc. — confirmed by grep match). This gives reasonable unit coverage
-  of the manifest parsing/validation logic. However, `Sync-DevelopmentEditorExtensions.ps1` itself (the
-  top-level script, its parameter sets, and its `-WhatIf` short-circuit) has no dedicated test —
-  coverage stops at the library module boundary.
+- Tests: [`unit/lib/EditorExtensions.Tests.ps1`](../../test/scripts/unit/lib/EditorExtensions.Tests.ps1) covers the library functions, including a seeded property over 250 generated records with injected arguments, line breaks and paths. [`integration/entrypoints/Sync-DevelopmentEditorExtensions.Tests.ps1`](../../test/scripts/integration/entrypoints/Sync-DevelopmentEditorExtensions.Tests.ps1) runs the entry point in a child process: an `-Update -WhatIf` preview plans the whole saved inventory without an installed editor, an `-Export -WhatIf` preview writes no file, and neither changes the saved inventory or the editor environment variables. Both moved from the Tooling companion.
 
 ## Verdict
 
@@ -139,5 +134,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

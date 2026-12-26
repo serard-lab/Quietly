@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'Assert-PtyQualification'
 
 ## Purpose
 
-Fails closed a native PTY-bridge qualification run that lacks a complete unit/process-property pass, a full decoder-fuzzing run (at least 20,000 executed iterations), and a 100%-killed mutation campaign. It rejects any native validation phase that is missing or incomplete, per the file's own objective comment (line 1). It is invoked by `scripts/Invoke-ContainerWorker.ps1` (imported and called at lines 126-127) and by `FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/Probe-Independent.ps1` (lines 39-40), which is itself packaged and re-run from several `artifacts/pty-independent/*/workspace/...` snapshot copies.
+Fails closed a native PTY-bridge qualification run that lacks a complete unit/process-property pass, a full decoder-fuzzing run (at least 20,000 executed iterations), and a 100%-killed mutation campaign. It rejects any native validation phase that is missing or incomplete, per its own `.SYNOPSIS` (line 5). It is invoked by `scripts/Invoke-ContainerWorker.ps1` (imported and called at lines 151-152) and by `Quietly.Tests/native-tests/Probe-Independent.ps1` (lines 40-41), which is itself packaged and re-run from several `artifacts/pty-independent/*/workspace/...` snapshot copies.
 
 ## Usage
 
@@ -44,7 +44,9 @@ None beyond throwing on failure.
 - DESIGN: same magic-number smell as `Assert-CoreIntegrationEvidence.ps1` — the thresholds `$Summary.Baseline.Assertions -lt 43`, `.PropertyGroups -lt 6` (line 11), and `$Summary.Fuzz.RequestedRuns -lt 20000` (line 12) are hardcoded with no comment explaining their provenance.
 - All conditions are combined into one giant `-or` chain (lines 10-14) feeding a single generic throw (line 15: `'NativeQualificationIncomplete: unit/process properties, fuzzing and mutation must all pass.'`). This is more descriptive than a bare sentinel, but it still does not say *which* of the five ANDed sub-conditions (state, baseline pass/count, fuzz completeness, mutation selection, mutation outcome) actually failed — a caller must re-inspect `$Summary` by hand to localize the real problem.
 - Unlike `Assert-CoreIntegrationEvidence.ps1`, this file sets neither `$ErrorActionPreference` nor `Set-StrictMode` itself — it relies entirely on the caller's environment. Under default (non-strict) mode, a missing property on `$Summary` (e.g. an absent `.State`) silently evaluates to `$null`, and `$null -cne 'Success'` is still `$true`, so the throw still fires — this is accidental safety from how the comparisons happen to be written, not a deliberate StrictMode guard.
-- Testability: exercised directly from `Probe-Independent.ps1:40` in both the live test tree and multiple packaged `artifacts/` snapshots, giving it reasonable functional coverage, though no isolated unit test asserts the behavior of each individual threshold in this file on its own.
+- Testability: exercised directly from `Probe-Independent.ps1:41` in both the live test tree and multiple packaged `artifacts/` snapshots, giving it reasonable functional coverage, though no isolated unit test asserts the behavior of each individual threshold in this file on its own.
+
+- Tests: `test/scripts/unit/lib/Assert-PtyQualification.Tests.ps1` rejects 22 damaged summaries. These include phases that were not run or not requested, a fuzz timeout, a missing execution count, and coherent but reduced fuzz budgets and mutation catalogues.
 
 ## Verdict
 
@@ -63,5 +65,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

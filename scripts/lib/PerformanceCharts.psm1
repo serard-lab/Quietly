@@ -1,5 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
 Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function ConvertTo-QuietChartText {
     <#
@@ -8,11 +9,15 @@ function ConvertTo-QuietChartText {
     .PARAMETER Value
     Text to sanitize; null becomes '-'.
     .PARAMETER MaxLength
-    Longest kept text; longer text ends with an ellipsis.
+    Longest kept text, from 4 to 512, 64 by default; longer text ends with an ellipsis. Any other length throws
+    ChartTextLengthInvalid.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([AllowNull()]$Value,[ValidateRange(4,512)][int]$MaxLength=64)
+    param([AllowNull()]$Value,[int]$MaxLength)
+    # The default and the range sit in the body: PSMutant never counts a param() line as run, so it cannot score them there.
+    if(!$PSBoundParameters.ContainsKey('MaxLength')){$MaxLength=64}
+    if($MaxLength -lt 4 -or $MaxLength -gt 512){throw ('ChartTextLengthInvalid: '+$MaxLength)}
     $text=[regex]::Replace([string]$Value,'[^A-Za-z0-9 ._=,:/+()\-·–×]','_').Trim()
     if(!$text){return '-'}
     if($text.Length -gt $MaxLength){$text=$text.Substring(0,$MaxLength-1)+'…'}
@@ -40,11 +45,13 @@ function Format-QuietChartNumber {
     .PARAMETER Value
     Finite number.
     .PARAMETER Format
-    .NET numeric format string.
+    .NET numeric format string, '0.00' by default.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][double]$Value,[string]$Format='0.00')
+    param([Parameter(Mandatory)][double]$Value,[string]$Format)
+    # In the body, for the reason ConvertTo-QuietChartText gives.
+    if(!$PSBoundParameters.ContainsKey('Format')){$Format='0.00'}
     $Value.ToString($Format,[Globalization.CultureInfo]::InvariantCulture)
 }
 
@@ -111,7 +118,7 @@ function ConvertTo-QuietPerformanceMermaidChart {
     [void]$text.AppendLine('    y-axis "Median ms" 0 --> '+(Format-QuietChartNumber $top '0'))
     [void]$text.AppendLine('    bar ['+($values -join ', ')+']')
     [void]$text.Append('```')
-    $text.ToString().Replace("`r`n","`n")
+    ConvertTo-QuietLfText $text.ToString()
 }
 
 function Get-QuietPerformanceChartCaption {
@@ -181,7 +188,7 @@ function ConvertTo-QuietPerformanceSvgChart {
         $index++
     }
     [void]$svg.Append('</svg>')
-    $svg.ToString().Replace("`r`n","`n")
+    ConvertTo-QuietLfText $svg.ToString()
 }
 
 function Get-QuietPerformanceWorkloadCoverage {
@@ -229,6 +236,8 @@ function ConvertTo-QuietPerformanceMermaidOverview {
     <#
     .SYNOPSIS
     Renders the workload coverage as a Mermaid flowchart with two lanes: uninstrumented timing and line-profiled runs.
+    .DESCRIPTION
+    Labels are plain text, without HTML: GitHub failed to render this flowchart in a job summary while its labels held <b> and <br/>.
     .PARAMETER Coverage
     Get-QuietPerformanceWorkloadCoverage output.
     #>
@@ -237,14 +246,14 @@ function ConvertTo-QuietPerformanceMermaidOverview {
     param([AllowEmptyCollection()][object[]]$Coverage)
     $text=[Text.StringBuilder]::new()
     [void]$text.AppendLine('```mermaid')
-    [void]$text.AppendLine('flowchart LR')
+    [void]$text.AppendLine('flowchart TD')
     $lanes=@(@{Id='U';Instrumented=$false;Title='Uninstrumented timing (Core tests)'},@{Id='P';Instrumented=$true;Title='Diagnostics and profiling'})
     foreach($lane in $lanes){
         [void]$text.AppendLine('    subgraph '+$lane.Id+'["'+$lane.Title+'"]')
         [void]$text.AppendLine('        direction TB')
         $index=0
         foreach($item in @($Coverage|Where-Object {[bool]$_.Instrumented -eq $lane.Instrumented})){
-            [void]$text.AppendLine('        '+$lane.Id+$index+'["<b>'+(ConvertTo-QuietChartText $item.Workload 40)+'</b><br/>'+(ConvertTo-QuietChartText (Get-QuietCoverageText $item) 80)+'"]')
+            [void]$text.AppendLine('        '+$lane.Id+$index+'["'+(ConvertTo-QuietChartText $item.Workload 40)+': '+(ConvertTo-QuietChartText (Get-QuietCoverageText $item) 80)+'"]')
             if(!$item.Observations){[void]$text.AppendLine('        class '+$lane.Id+$index+' gap')}
             $index++
         }
@@ -253,7 +262,7 @@ function ConvertTo-QuietPerformanceMermaidOverview {
     [void]$text.AppendLine('    U -. "same workloads, separate processes" .-> P')
     [void]$text.AppendLine('    classDef gap stroke-dasharray: 4 3')
     [void]$text.Append('```')
-    $text.ToString().Replace("`r`n","`n")
+    ConvertTo-QuietLfText $text.ToString()
 }
 
 function ConvertTo-QuietPerformanceSvgOverview {
@@ -267,7 +276,8 @@ function ConvertTo-QuietPerformanceSvgOverview {
     [OutputType([string])]
     param([AllowEmptyCollection()][object[]]$Coverage)
     $lanes=@(@{Instrumented=$false;Title='Uninstrumented timing (Core tests)'},@{Instrumented=$true;Title='Diagnostics and profiling'})
-    $columns=[Math]::Max(1,[Math]::Max(@($Coverage|Where-Object {!$_.Instrumented}).Count,@($Coverage|Where-Object {$_.Instrumented}).Count))
+    # No coverage gives 0 columns; the 480 px floor below already keeps that width.
+    $columns=[Math]::Max(@($Coverage|Where-Object {!$_.Instrumented}).Count,@($Coverage|Where-Object {$_.Instrumented}).Count)
     $boxWidth=148;$gap=10;$boxHeight=54;$laneHeight=$boxHeight+34
     $width=[Math]::Max(480,$columns*($boxWidth+$gap)-$gap);$height=$lanes.Count*$laneHeight
     $svg=[Text.StringBuilder]::new()
@@ -290,7 +300,7 @@ function ConvertTo-QuietPerformanceSvgOverview {
         $laneIndex++
     }
     [void]$svg.Append('</svg>')
-    $svg.ToString().Replace("`r`n","`n")
+    ConvertTo-QuietLfText $svg.ToString()
 }
 
 Export-ModuleMember -Function 'ConvertTo-QuietChartText','ConvertTo-QuietChartXml','Get-QuietPerformanceChartSeries','Get-QuietPerformanceChartTitle','ConvertTo-QuietPerformanceMermaidChart','Get-QuietPerformanceChartCaption','ConvertTo-QuietPerformanceSvgChart','Get-QuietPerformanceWorkloadCoverage','ConvertTo-QuietPerformanceMermaidOverview','ConvertTo-QuietPerformanceSvgOverview'

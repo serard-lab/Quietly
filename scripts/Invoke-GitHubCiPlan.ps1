@@ -1,12 +1,13 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Passes the immutable workflow revision and raw pull request body to the selective CI planner.
+Passes the immutable workflow revision, the raw pull request body and its draft state to the selective CI planner.
 .PARAMETER Suite
 Requested companion suites for manual dispatch.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$Suite)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PSCmdlet.ShouldProcess($env:GITHUB_SHA,'Generate GitHub CI plan outputs')){return}
 $root=Split-Path $PSScriptRoot -Parent
@@ -24,7 +25,8 @@ $selection=switch -CaseSensitive ($env:GITHUB_EVENT_NAME) {
             if($pr.merge_commit_sha -cne $env:GITHUB_SHA){throw 'PullRequestCiCheckpointChanged'}
         }
         if($pr.number -ne $number -or $pr.head.sha -cnotmatch '\A[a-f0-9]{40}\z'){throw 'PullRequestCiSnapshotUnavailable'}
-        @{Base=$pr.base.sha;PullRequestBody=$pr.body}
+        # Only an explicit true makes a draft: anything else plans the full selection.
+        @{Base=$pr.base.sha;PullRequestBody=$pr.body;Draft=($pr['draft'] -eq $true)}
     }
     default {throw 'CiImpactUnsupportedEvent'}
 }

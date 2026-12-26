@@ -14,19 +14,21 @@ Read-only by default. The ordered registry is used by standalone checks, Commit-
 ./scripts/Invoke-WorkspaceChecks.ps1 -SkipCheck Credits
 ```
 
+Each check reports its duration: `Summary: <Name> = <State> in <seconds> s`, or `Summary: <Name> = Failed in <seconds> s` before the `Workspace check failed: <Name>; <message>` line, and each result object carries `Seconds`. The run ends with `Summary: workspace checks took <seconds> s`. A skipped check has no duration.
+
 WorkspaceRoot selects the exact working tree or exported index snapshot. Check limits the registry selection; omitted runs all. SkipCheck reports an explicit Skipped result and never a successful check. Unknown names fail. Add future checks in the single registry, without duplicating their sequence in Commit-Workspace or YAML.
 
 Use `-SyncGitHubWorkflowDocs` to regenerate the Mermaid graphs, workflow index and tracked map during the GitHubWorkflowDocs check. The check still requires the authored workflow documents and their source receipts to be current. `-WhatIf` reports `Preview` for this operation and leaves the generated files untouched.
 
 ## Dependencies and side effects
 
-Registry order: WorkspaceSolutions, CompanionWorkflows, ScriptLayout, PowerShellSources, TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, ScriptAnalyzer, ScriptsInventory, Resources, ScriptContracts, DocsCredits, Credits. [ScriptAnalyzer](Test-ScriptAnalysis.md) runs the pinned PSScriptAnalyzer against a shrink-only baseline; it may download the pinned analyzer and writes its per-file cache under `.cache/` of the trusted repository, never in the analyzed snapshot. [ScriptsInventory](Test-ScriptsInventory.md) fails when a `scripts/lib` export is named by no script test and is missing from the shrink-only legacy list; it only reads files. PowerShellSources shares the Tooling syntax/function-help assertion without executing inspected code. It runs during commit preview and against the exported prepared index with NoAll. ScriptLayout retains its separate scripts/library structural checks. TestCaseMetadata statically validates the complete discovered companion catalogues and their optional guards/policies without running cases or loading a product engine. Documentation checks validate by default. Guarded parser preparation may write prerequisite resource/cache files. NoSyncChecks retains the source, classification and safety checks; generic SkipCheck explicitly reports any omission.
+Registry order: WorkspaceSolutions, CompanionWorkflows, ScriptLayout, PowerShellSources, PowerShellStrictness, TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, ScriptAnalyzer, ScriptsInventory, Resources, ScriptContracts, AgentInstructions, DocsCredits, Credits. [AgentInstructions](Test-AgentInstructions.md) validates the decomposition and the size limits of `AGENTS.md` and `.agents/*.md`; it only reads files and is not applicable to an isolated commit fixture. [ScriptAnalyzer](Test-ScriptAnalysis.md) runs the pinned PSScriptAnalyzer against a shrink-only baseline; it may download the pinned analyzer and writes its per-file cache under `.cache/` of the trusted repository, never in the analyzed snapshot. [ScriptsInventory](Test-ScriptsInventory.md) fails when a `scripts/lib` export is named by no script test and is missing from the shrink-only legacy list; it only reads files. PowerShellSources shares the Tooling syntax/function-help assertion without executing inspected code. It runs during commit preview and against the exported prepared index with NoAll. ScriptLayout retains its separate scripts/library structural checks. TestCaseMetadata statically validates the complete discovered companion catalogues and their optional guards/policies without running cases or loading a product engine. Documentation checks validate by default. Guarded parser preparation may write prerequisite resource/cache files. NoSyncChecks retains the source, classification and safety checks; generic SkipCheck explicitly reports any omission.
 
 ## Critical review
 
-- scripts/Invoke-WorkspaceChecks.ps1:17 is the shared extension point. Compatibility No* switches in Commit-Workspace map to SkipCheck names; new generic checks run by default.
+- scripts/Invoke-WorkspaceChecks.ps1:18 is the shared extension point. Compatibility No* switches in Commit-Workspace map to SkipCheck names; new generic checks run by default.
 - Fails at the first failed gate, retaining its error. Skips are explicit and cannot be used as release qualification evidence.
-- AutomationContracts.Tests.ps1 covers a real selected workflow gate, unknown names and skip reporting; CommitWorkspace.Tests.ps1 preserves index/WhatIf/commit-once boundaries and mutation assertions.
+- `test/scripts/integration/entrypoints/Invoke-WorkspaceChecks.Tests.ps1` covers skip reporting and unknown names; `Sync-GitHubWorkflowsReadme.Tests.ps1` runs the real GitHubWorkflowDocs gate on a fixture; `Commit-Workspace.Tests.ps1` runs the registry on staged indexes and preserves index, WhatIf and commit-once boundaries.
 
 ## Verdict
 
@@ -65,5 +67,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

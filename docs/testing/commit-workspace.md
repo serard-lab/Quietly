@@ -6,23 +6,21 @@
 
 Local feature/fix-branch commits and pushes do not require companion execution. Commit-Workspace validates discovered manifests and runs shared source/documentation checks without generating an internal source lock; Push-Workspace only performs the explicitly selected push. Neither script launches companion tests. Full local campaigns require an explicit request or prior agreement. Required qualification belongs to the applicable GitHub workflows and publication gates; a local checkpoint does not claim that qualification passed.
 
-## What the current suite actually does
+## What the tests actually do
 
-Core is a custom PowerShell case runner, not a Pester Describe/It suite. Core and All contain both pure assertions and integration workloads. The special Integration suite selects Core import/performance evidence, not every test that performs integration effects.
+The commit pipeline is automation, so its tests are Pester tests under [test/scripts](../../test/scripts), apart from the product suites of Core and its companions.
 
-| Case or helper | Boundary | Observable effects |
+| Test or helper | Boundary | Observable effects |
 | --- | --- | --- |
-| Test-QuietByteCountParsing | Unit | Parses sizes and rejects malformed values; no file/process operations in the test body |
-| New-QuietCommitWorkspaceFixture | Integration setup | Creates a physical temporary directory, runs git init/config/add/commit and generates source/documentation contracts |
-| Test-QuietCommitWorkspace | Integration plus properties/mutation | Exercises the real commit script, staged indexes, HEAD, file content, warnings and WhatIf against disposable repositories |
-| Test-QuietAutomationCommitChecks | Integration | Checks staged workflow/preview policy and unstaged repair rejection using real Git indexes |
-| Test-QuietResourceCommitChecks | Integration | Checks staged resource/script documentation and explicit skips using real Git indexes |
-| Report streaming checks | Filesystem integration | Appends fragmented UTF-8, truncates files and checks bounded read-only tails |
+| `support/CommitWorkspaceFixture.psm1` | Integration setup | Builds, once per test file, a physical Git repository that passes every commit check: git init/config/add/commit and the real Sync-*.ps1 generators. Each test copies it |
+| `integration/entrypoints/Commit-Workspace.Tests.ps1` | Integration | Runs the real entry point in a fresh pwsh: commit-once, no remote, no source lock, source identity, WhatIf, `-NoAll` prepared indexes, staged project, documentation, workflow, preview and resource defects, explicit skips and drift warnings |
+| `integration/entrypoints/CommitFileSniffer.Tests.ps1` | Integration, built product | The binary and oversized file warning, which reads git status through the built Core and Git modules, and their silent bootstrap in a fresh process |
+| `unit/lib/Commit-Workspace.Tests.ps1` | Unit, with doubles | The decisions of the library; PSMutant judges these tests |
+| `unit/lib/ReportStreaming.Tests.ps1` | Filesystem | Fragmented UTF-8, truncation and bounded read-only tails |
 
-The commit campaign creates fresh repositories for independent scenarios and repeats scenarios against eleven targeted script mutants. These are real Git integration checks, not pure unit tests. Generated properties and mutation are testing techniques; they do not remove filesystem/process dependencies. The repositories live under the run's external temporary report directory and are retained with failure evidence.
+The integration tests are real Git integration checks, not pure unit tests. Each test copies the fixture repository, so the runner may run the tests of one file apart. The repositories live in Pester's TestDrive under the run's temporary directory.
 
-Every Core top-level case reports explicit TestKind and Dependencies, and progress names show the boundary before execution. The static classification gate and runtime guard reject incomplete metadata before filtering. The pure byte-count assertions have their own selectable case; their existing invocation inside the commit campaign remains useful for the full integration baseline. Runner startup and report writing still use the filesystem even for a pure test body. See [classification and concurrency](../README-test-classification-and-concurrency.md).
-
+Mutation testing runs PSMutant on the unit tests of `scripts/lib/Commit-Workspace.psm1`; it does not run the integration tests, which start child processes from the repository's `scripts/`.
 ## Would a virtual PSDrive remove Git I/O?
 
 No. A FileSystem PSDrive maps a PowerShell name to a real directory. Temporary PSDrive names are session-local; native tools and .NET file APIs require a physical path. Microsoft's [New-PSDrive documentation](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/new-psdrive?view=powershell-7.6) describes this boundary.
@@ -53,10 +51,10 @@ This is a source review and classification change. The interrupted All run was e
 
 ## PR 2 Linux regressions
 
-Warning override assertions select ScriptDocDrift or CommitFileSniffer explicitly instead of requiring every warning stream to be empty. A dotfile fixture is created before inspection; Get-Item requires Force for hidden Unix files. Existing .gitattributes exemption coverage and generated hidden binary names exercise this boundary. The drift-override mutation must still be detected.
+Warning override assertions select ScriptDocDrift or CommitFileSniffer explicitly instead of requiring every warning stream to be empty. A dotfile fixture is created before inspection; Get-Item requires Force for hidden Unix files. Existing .gitattributes exemption coverage and generated hidden binary names exercise this boundary. The unit tests of `Commit-Workspace.psm1` must still detect a mutant that ignores the drift override.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

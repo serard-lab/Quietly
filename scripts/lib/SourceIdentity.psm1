@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -13,10 +15,35 @@ function Get-QuietSourceFiles {
     Repository or project directory.
     .PARAMETER ExcludeChildren
     Top-level child repositories excluded from orchestration sources.
+    .PARAMETER Directory
+    Directories relative to Root to enumerate instead of the whole Root; paths stay relative to Root and the same
+    pruning applies. A missing directory contributes nothing; Root itself or a directory outside it fails with
+    SourceDirectoryOutsideRoot, and one that is a link with SourceLinkNotAllowed.
+    .PARAMETER Listed
+    Optional set of the paths Git lists ('/'-separated, relative to the repository). Only those files are hashed, and a
+    directory that holds none of them is not walked, so an ignored scratch tree costs nothing and its links are not
+    refused. Without it, every walked file is hashed.
+    .PARAMETER ListedPrefix
+    Path of Root relative to the repository that Listed is relative to; empty when Root is the repository.
     #>
-    param([string]$Root,[string[]]$ExcludeChildren=@())
+    param([string]$Root,[string[]]$ExcludeChildren=@(),[string[]]$Directory=@(),[Collections.Generic.HashSet[string]]$Listed,[string]$ListedPrefix='')
     $rootPath=[IO.Path]::GetFullPath($Root)
-    $pending=[Collections.Generic.Stack[string]]::new();$pending.Push($rootPath)
+    # Every directory above a listed file, keyed like Listed, so the walk enters only those.
+    $listedDirectories=$null
+    if($null -ne $Listed){
+        $listedDirectories=[Collections.Generic.HashSet[string]]::new($Listed.Comparer)
+        foreach($path in $Listed){for($cut=$path.LastIndexOf([char]'/');$cut -gt 0;$cut=$path.LastIndexOf([char]'/',$cut-1)){[void]$listedDirectories.Add($path.Substring(0,$cut))}}
+    }
+    $prefix=if($ListedPrefix){$ListedPrefix.Replace('\','/').Trim('/')+'/'}else{''}
+    $pending=[Collections.Generic.Stack[string]]::new()
+    if($Directory.Count -eq 0){$pending.Push($rootPath)}
+    foreach($relative in $Directory){
+        $full=[IO.Path]::GetFullPath([IO.Path]::Combine($rootPath,$relative))
+        if(!$full.StartsWith($rootPath.TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw ('SourceDirectoryOutsideRoot: '+$relative)}
+        if(![IO.Directory]::Exists($full)){continue}
+        if([IO.File]::GetAttributes($full) -band [IO.FileAttributes]::ReparsePoint){throw ('SourceLinkNotAllowed: '+$full)}
+        $pending.Push($full)
+    }
     $files=[Collections.Generic.List[string]]::new()
     while($pending.Count){
         $directory=$pending.Pop()
@@ -25,6 +52,10 @@ function Get-QuietSourceFiles {
             if(!$item.PSIsContainer -and $item.Name -match '\.(json|csproj|props)\.bak-'){continue}
             if($item.Name -eq 'lib' -and $item.FullName -ne [IO.Path]::GetFullPath([IO.Path]::Combine($rootPath,'scripts/lib'))){continue}
             if($directory -eq $rootPath -and $item.Name -in $ExcludeChildren){continue}
+            if($null -ne $Listed){
+                $key=$prefix+[IO.Path]::GetRelativePath($rootPath,$item.FullName).Replace('\','/')
+                if(!$(if($item.PSIsContainer){$listedDirectories.Contains($key)}else{$Listed.Contains($key)})){continue}
+            }
             if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw ('SourceLinkNotAllowed: '+$item.FullName)}
             if($item.PSIsContainer){$pending.Push($item.FullName)}else{$files.Add($item.FullName)}
         }
@@ -50,7 +81,7 @@ function Get-QuietBinaryInputs {
     .SYNOPSIS
     Lists the actual source inputs for one compiled project and its engine reference.
     .PARAMETER WorkspaceRoot
-    QuietCli2 workspace.
+    Quietly workspace.
     .PARAMETER Project
     Relative project path.
     #>
@@ -84,7 +115,8 @@ function Get-QuietBinaryInputs {
         }
         if($document.SelectNodes('//Import').Count){$unknownPackages=$true}
         foreach($import in $document.SelectNodes('//Import[@Project]')){
-            $include=$import.GetAttribute('Project')
+            # MSBuild separates with a backslash and reads it as a separator on every host, as here.
+            $include=$import.GetAttribute('Project').Replace('\','/')
             if($include -notmatch '[$*?;]'){
                 $imported=[IO.Path]::GetFullPath($include,$directory)
                 if(!$imported.StartsWith($workspace,[StringComparison]::OrdinalIgnoreCase)){throw 'BinaryInputOutsideWorkspace'}
@@ -92,20 +124,22 @@ function Get-QuietBinaryInputs {
             }
         }
         foreach($reference in $document.SelectNodes('//ProjectReference[@Include]|//Compile[@Include]')){
-            $include=$reference.GetAttribute('Include')
+            $include=$reference.GetAttribute('Include').Replace('\','/')
             if($include -match '[$*?;]'){throw ('BinaryInputExpressionUnsupported: '+$include)}
             $dependency=[IO.Path]::GetFullPath(([IO.Path]::Combine($directory,$include)))
+            # A referenced project is checked when it is taken from the stack, like the selected project.
+            if($reference.Name -ceq 'ProjectReference'){$pending.Push($dependency);continue}
             if(!$dependency.StartsWith($workspace,[StringComparison]::OrdinalIgnoreCase)){throw 'BinaryInputOutsideWorkspace'}
-            if($reference.Name -ceq 'ProjectReference'){$pending.Push($dependency)}else{[void]$roots.Add((Split-Path $dependency -Parent))}
+            [void]$roots.Add((Split-Path $dependency -Parent))
         }
     }
     $files=foreach($root in $roots){foreach($file in Get-QuietSourceFiles $root){$file.Path=[IO.Path]::GetRelativePath($WorkspaceRoot,((Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $file.Path))).Replace('\','/');$file}}
     $sdk=[IO.Path]::Combine($WorkspaceRoot,'global.json')
-    $spec=Resolve-QuietWorkspacePath $WorkspaceRoot 'FrenchExDev2.QuietCli.Core.PoSh/protocol.json'
+    $spec=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly/protocol.json'
     $packages=[IO.Path]::Combine($WorkspaceRoot,'Directory.Packages.props')
     @($files)+@([pscustomobject]@{Path='global.json';Bytes=(Get-Item $sdk).Length;SHA256=(Get-FileHash $sdk -Algorithm SHA256).Hash})
-    if(@($visited|Where-Object {[IO.Path]::GetFileName($_) -ceq 'QuietCli.Engine.csproj'}).Count){
-        [pscustomobject]@{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/protocol.json';Bytes=(Get-Item $spec).Length;SHA256=(Get-FileHash $spec -Algorithm SHA256).Hash}
+    if(@($visited|Where-Object {[IO.Path]::GetFileName($_) -ceq 'Quietly.Engine.csproj'}).Count){
+        [pscustomobject]@{Path='src/Core/src/Quietly/protocol.json';Bytes=(Get-Item $spec).Length;SHA256=(Get-FileHash $spec -Algorithm SHA256).Hash}
     }
     $packageText=[IO.File]::ReadAllText($packages,[Text.Encoding]::UTF8)
     if($packageText -match '<!DOCTYPE'){throw 'BinaryInputDtdRejected'}
@@ -129,6 +163,26 @@ function Get-QuietBinaryInputs {
         $contract=[IO.Path]::Combine($WorkspaceRoot,$relative)
         if(Test-Path -LiteralPath $contract){[pscustomobject]@{Path=$relative;Bytes=(Get-Item $contract).Length;SHA256=(Get-FileHash $contract -Algorithm SHA256).Hash}}
     }
+}
+function Get-QuietProjectAssembly {
+    <#
+    .SYNOPSIS
+    Reads the assembly file name and output kind one project declares, as inert XML, without running MSBuild.
+    .PARAMETER WorkspaceRoot
+    Source workspace.
+    .PARAMETER Project
+    Relative project path; its file name is the assembly name unless the project declares AssemblyName.
+    #>
+    param([string]$WorkspaceRoot,[string]$Project)
+    $path=Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $Project
+    $text=[IO.File]::ReadAllText($path,[Text.Encoding]::UTF8)
+    if($text -match '<!DOCTYPE'){throw 'ProjectDtdRejected'}
+    $document=[xml]::new();$document.XmlResolver=$null;$document.LoadXml($text)
+    $name=@($document.SelectNodes('//AssemblyName')|ForEach-Object {$_.InnerText.Trim()}|Where-Object {$_})|Select-Object -Last 1
+    if(!$name){$name=[IO.Path]::GetFileNameWithoutExtension($path)}
+    if($name -cnotmatch '\A[A-Za-z0-9_.-]+\z'){throw ('ProjectAssemblyNameInvalid: '+$Project)}
+    $kind=@($document.SelectNodes('//OutputType')|ForEach-Object {$_.InnerText.Trim()})|Select-Object -Last 1
+    [pscustomobject]@{Assembly=$name+'.dll';Executable=($kind -ceq 'Exe' -or $kind -ceq 'WinExe')}
 }
 function Write-QuietBuildManifest {
     <#
@@ -157,7 +211,10 @@ function Write-QuietBuildManifest {
     $after=@(Get-QuietBinaryInputs $WorkspaceRoot $Project)
     if((Get-QuietManifestDigest $Inputs) -cne (Get-QuietManifestDigest $after)){throw ('SourcesChangedDuringBuild: '+$Project)}
     $directory=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $Output)
-    if($ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'QuietCli.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
+    if($ReadyToRun){
+        $image=[IO.Path]::Combine($directory,(Get-QuietProjectAssembly $WorkspaceRoot $Project).Assembly)
+        if(![IO.File]::Exists($image) -or !(Test-QuietReadyToRunImage $image)){throw ('ReadyToRunImageMissing: '+$Output)}
+    }
     $binaries=@(Get-ChildItem -LiteralPath $directory -File|Where-Object Name -NE 'build-manifest.json'|Sort-Object Name|ForEach-Object{@{Path=$_.Name;Bytes=$_.Length;SHA256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash}})
     Write-WorkspaceJson ([IO.Path]::Combine($directory,'build-manifest.json')) @{SchemaVersion=1;Project=$Project;Configuration=$Configuration;RuntimeIdentifier=$RuntimeIdentifier;PlatformTarget=$PlatformTarget;ReadyToRun=[bool]$ReadyToRun;ReadyToRunTargets=$ReadyToRunTargets;SourceSHA256=(Get-QuietManifestDigest $Inputs);Inputs=$Inputs;Binaries=$binaries}
 }
@@ -182,11 +239,18 @@ function Test-QuietBuildManifest {
         $binary=[IO.Path]::Combine($directory,$file.Path)
         if(!(Test-Path -LiteralPath $binary) -or (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -cne $file.SHA256){throw ('BuildBinaryMismatch: '+$binary)}
     }
-    if($manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun -and !(Test-QuietReadyToRunImage ([IO.Path]::Combine($directory,'QuietCli.Engine.dll')))){throw ('ReadyToRunImageMissing: '+$Output)}
-    if($manifest.PSObject.Properties['RuntimeIdentifier'] -and $manifest.RuntimeIdentifier -ne 'portable'){
+    $precompiled=$manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun
+    $published=$manifest.PSObject.Properties['RuntimeIdentifier'] -and $manifest.RuntimeIdentifier -ne 'portable'
+    if($precompiled -or $published){$shape=Get-QuietProjectAssembly $WorkspaceRoot $manifest.Project}
+    if($precompiled){
+        $image=[IO.Path]::Combine($directory,$shape.Assembly)
+        if(![IO.File]::Exists($image) -or !(Test-QuietReadyToRunImage $image)){throw ('ReadyToRunImageMissing: '+$Output)}
+    }
+    if($published){
         $target=Get-QuietRuntimeTargets $WorkspaceRoot|Where-Object Rid -CEQ $manifest.RuntimeIdentifier
         if(!$target -or $manifest.PlatformTarget -cne $target.PlatformTarget){throw 'EnginePublicationTargetInvalid'}
-        Assert-QuietRuntimePublication $directory $target
+        # A library slot, such as a precompiled parser, has no apphost to check.
+        Assert-QuietRuntimePublication $directory $target -Assembly $shape.Assembly -Library:(!$shape.Executable)
     }
     return $manifest
 }
@@ -204,12 +268,30 @@ function Read-QuietRepositoryValue {
     $result=Invoke-CiProcess -FilePath git -ArgumentList (@('-c',('safe.directory='+[IO.Path]::GetFullPath($Path)))+$Arguments) -WorkingDirectory $Path -State $state -OnOutput {param($e,$s)if($e.Stream -eq 'stdout'){[void]$s.Value.Append($e.Text)}}
     if($result.Outcome -eq 'Success'){return $state.Value.ToString().Trim()};return $null
 }
+function Get-QuietListedSourcePaths {
+    <#
+    .SYNOPSIS
+    Returns the set of paths Git lists in a checkout: tracked files and untracked files no ignore rule excludes.
+    .DESCRIPTION
+    Returns $null when the root has no .git, so a caller then walks every file. The paths are relative to the root and
+    '/'-separated, as Get-QuietSourceFiles -Listed expects. A failed listing throws MonorepoSourceListUnavailable.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    #>
+    param([string]$WorkspaceRoot)
+    if(!(Test-Path -LiteralPath ([IO.Path]::Combine($WorkspaceRoot,'.git')))){return $null}
+    $selection=@{Files=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)}
+    $listed=Invoke-CiProcess -FilePath git -ArgumentList @('-c',('safe.directory='+[IO.Path]::GetFullPath($WorkspaceRoot)),'-c','core.quotepath=false','ls-files','--cached','--others','--exclude-standard') -WorkingDirectory $WorkspaceRoot -State $selection -OnOutput {param($e,$s)if($e.Stream -eq 'stdout'){[void]$s.Files.Add($e.Text)}}
+    if($listed.Outcome -ne 'Success'){throw 'MonorepoSourceListUnavailable'}
+    # The comma keeps the set whole: the pipeline would otherwise send its paths one by one.
+    return ,$selection.Files
+}
 function Get-QuietWorkspaceIdentity {
     <#
     .SYNOPSIS
     Captures one repository, discovered project identities and the binaries actually tested.
     .PARAMETER WorkspaceRoot
-    QuietCli2 root.
+    Quietly root.
     .PARAMETER IncludeBinaries
     Verifies build/source associations and records binary digests.
     .PARAMETER Suite
@@ -224,28 +306,29 @@ function Get-QuietWorkspaceIdentity {
         $tree=Read-QuietRepositoryValue $WorkspaceRoot @('rev-parse','--verify','HEAD^{tree}')
         $remote=Read-QuietRepositoryValue $WorkspaceRoot @('remote','get-url','origin')
         $dirty=![string]::IsNullOrWhiteSpace((Read-QuietRepositoryValue $WorkspaceRoot @('status','--porcelain=v1')))
-        $selection=@{Files=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)}
-        $listed=Invoke-CiProcess -FilePath git -ArgumentList @('-c',('safe.directory='+[IO.Path]::GetFullPath($WorkspaceRoot)),'-c','core.quotepath=false','ls-files','--cached','--others','--exclude-standard') -WorkingDirectory $WorkspaceRoot -State $selection -OnOutput {param($e,$s)if($e.Stream -eq 'stdout'){[void]$s.Files.Add($e.Text)}}
-        if($listed.Outcome -ne 'Success'){throw 'MonorepoSourceListUnavailable'}
-        $allowedFiles=$selection.Files
+        $allowedFiles=Get-QuietListedSourcePaths $WorkspaceRoot
     }
-    $projects=@(foreach($child in $children){$files=@(Get-QuietSourceFiles $child.Directory|Where-Object {$null -eq $allowedFiles -or $allowedFiles.Contains($child.Path+'/'+$_.Path)});@{Name=$child.Name;Path=$child.Path;SourceSHA256=(Get-QuietManifestDigest $files);Files=$files}})
-    $rootFiles=@(Get-QuietSourceFiles $WorkspaceRoot|Where-Object {$null -eq $allowedFiles -or $allowedFiles.Contains($_.Path)})
-    $repository=@{Name='FrenchExDev2.QuietCli.PoSh';Revision=$revision;Tree=$tree;Remote=$remote;Dirty=$dirty;SourceSHA256=(Get-QuietManifestDigest $rootFiles);Files=$rootFiles}
+    # In a checkout only the files Git lists are hashed: an ignored tree is neither read nor walked.
+    $projects=@(foreach($child in $children){$files=@(Get-QuietSourceFiles $child.Directory -Listed $allowedFiles -ListedPrefix $child.Path);@{Name=$child.Name;Path=$child.Path;SourceSHA256=(Get-QuietManifestDigest $files);Files=$files}})
+    $rootFiles=@(Get-QuietSourceFiles $WorkspaceRoot -Listed $allowedFiles)
+    $repository=@{Name='Quietly';Revision=$revision;Tree=$tree;Remote=$remote;Dirty=$dirty;SourceSHA256=(Get-QuietManifestDigest $rootFiles);Files=$rootFiles}
     $binaries=@()
     if($IncludeBinaries){
         $selectedModules=@(Get-QuietWorkspaceBuildSelection $WorkspaceRoot -Suite $Suite)
         foreach($distribution in Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $selectedModules){$binaries+=Test-QuietBuildManifest $WorkspaceRoot $distribution.Output}
     }
-    if($IncludeBinaries){foreach($rid in (Get-QuietRuntimeTargets $WorkspaceRoot).Rid){
-        $output='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$rid
-        if(Test-Path -LiteralPath ((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $output))){$binaries+=Test-QuietBuildManifest $WorkspaceRoot $output}
-    }}
     if($IncludeBinaries){
-        $portable=Test-QuietBuildManifest $WorkspaceRoot 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess'
+        $rids=@((Get-QuietRuntimeTargets $WorkspaceRoot).Rid)
+        $verified=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach($rid in $rids){
+            $output='src/Core/src/Quietly/lib/engine/'+$rid
+            if(Test-Path -LiteralPath ((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $output))){$binaries+=Test-QuietBuildManifest $WorkspaceRoot $output;[void]$verified.Add($rid)}
+        }
+        # Every ReadyToRun slot the portable engine announces must exist, even one whose directory is missing.
+        $portable=Test-QuietBuildManifest $WorkspaceRoot 'src/Core/src/Quietly/lib/engine'
         foreach($rid in @($(if($portable.PSObject.Properties['ReadyToRunTargets']){$portable.ReadyToRunTargets}))) {
-            if($rid -notin (Get-QuietRuntimeTargets $WorkspaceRoot).Rid){throw 'ReadyToRunTargetInvalid'}
-            $binaries+=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/'+$rid)
+            if($rid -notin $rids){throw 'ReadyToRunTargetInvalid'}
+            if(!$verified.Contains($rid)){$binaries+=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/engine/'+$rid)}
         }
     }
     $originPath=[IO.Path]::Combine($WorkspaceRoot,'transport-origin.json')
@@ -253,4 +336,4 @@ function Get-QuietWorkspaceIdentity {
     return @{SchemaVersion=3;Repository=$repository;Projects=$projects;Builds=$binaries;TransportOrigin=$origin}
 }
 
-Export-ModuleMember -Function 'Get-QuietBinaryInputs','Get-QuietManifestDigest','Get-QuietPeMachine','Get-QuietSourceFiles','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceIdentity','Get-QuietWorkspacePackages','Get-QuietWorkspaceProjects','Get-QuietWorkspaceSuiteNames','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceTestSuites','New-QuietWorkspaceSuiteParameter','Read-QuietRepositoryValue','Test-QuietBuildManifest','Write-QuietBuildManifest'
+Export-ModuleMember -Function 'Get-QuietBinaryInputs','Get-QuietListedSourcePaths','Get-QuietManifestDigest','Get-QuietPeMachine','Get-QuietProjectAssembly','Get-QuietSourceFiles','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceIdentity','Get-QuietWorkspacePackages','Get-QuietWorkspaceProjects','Get-QuietWorkspaceSuiteNames','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceTestSuites','New-QuietWorkspaceSuiteParameter','Read-QuietRepositoryValue','Test-QuietBuildManifest','Write-QuietBuildManifest'

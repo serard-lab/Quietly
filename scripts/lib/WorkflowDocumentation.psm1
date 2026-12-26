@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Format-QuietWorkflowLiteral {
     <#
     .SYNOPSIS
@@ -68,8 +69,8 @@ function Get-QuietWorkflowDocumentation {
     $parser=Get-QuietWorkflowYamlParser @preview
     $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($file in $files){
-        if(!$file.Extension){continue}
         if(!$names.Add($file.BaseName)){throw 'WorkflowDocBasenameCollision'}
+        # PSMutant-Equivalent: $false -> $true: ReadAllTextAsync only decodes input. Encoder preambles do not affect decoding.
         $text=[IO.File]::ReadAllTextAsync($file.FullName,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult()
         $reader=[IO.StringReader]::new($text)
         try{$workflow=$parser.Deserialize($reader,[object])}finally{$reader.Dispose()}
@@ -88,14 +89,14 @@ function Get-QuietWorkflowDocumentation {
         $lines.Add('')
         $lines.Add('~~~mermaid')
         $lines.Add('flowchart TD')
-        $eventLabel=[Net.WebUtility]::HtmlEncode(('Triggers: '+($events -join ', '))).Replace('"','&quot;')
+        $eventLabel=[Net.WebUtility]::HtmlEncode(('Triggers: '+($events -join ', ')))
         $lines.Add('    event["'+$eventLabel+'"]')
         $ids=@{};$usedIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach($name in @($jobs.Keys|Sort-Object)){
             $id='job_'+([regex]::Replace($name,'[^a-zA-Z0-9_]','_'))
             if(!$usedIds.Add($id)){throw 'WorkflowDiagramIdCollision'}
             $ids[$name]=$id
-            $label=[Net.WebUtility]::HtmlEncode([string]$name).Replace('"','&quot;')
+            $label=[Net.WebUtility]::HtmlEncode([string]$name)
             $lines.Add('    '+$id+'["'+$label+'"]')
         }
         foreach($name in @($jobs.Keys|Sort-Object)){

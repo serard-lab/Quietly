@@ -1,6 +1,7 @@
-using module ./RunLog.psm1
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptShowColdStartReport {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Renders an existing Measure-ColdStart.ps1 / Invoke-ColdStartGate.ps1 JSON report as console tables.
@@ -51,14 +52,14 @@ function Get-LatestColdStartReport {
     return $candidate.FullName
 }
 
-$reportPath = if ($Path) { [IO.Path]::GetFullPath($Path) } else { Get-LatestColdStartReport -Directory $ArtifactsDirectory -Pattern $Pattern }
+$reportPath = if ($Path) { [IO.Path]::GetFullPath($Path, $PWD.Path) } else { Get-LatestColdStartReport -Directory $ArtifactsDirectory -Pattern $Pattern }
 $report = Read-RunTextFile -Path $reportPath | ConvertFrom-Json
 
 $baselineLabel = $report.Parameters.BaselineLabel
 $candidateLabel = $report.Parameters.CandidateLabel
 
 ''
-"Project: QuietCli.Core.PoSh | Task: cold-start report ($baselineLabel vs. $candidateLabel)"
+"Project: Quietly | Task: cold-start report ($baselineLabel vs. $candidateLabel)"
 "Report: $reportPath"
 "Machine: $($report.Environment.MachineName) | PowerShell $($report.Environment.PowerShell) | CLR $($report.Environment.Clr) | RID $($report.Environment.RuntimeIdentifier)"
 ''

@@ -1,22 +1,22 @@
 # Credits and syncing
 
-Why QuietCli2 ships a generated [`CREDITS.md`](../CREDITS.md), how the two sync scripts and their
+Why Quietly ships a generated [`CREDITS.md`](../CREDITS.md), how the two sync scripts and their
 two companion GitHub workflows keep it and every document's credits footer correct, and how to run
 the sync locally.
 
 ## Why
 
-QuietCli2 drives native third-party executables (`git`, `vagrant`, the .NET/PowerShell host) from
+Quietly drives native third-party executables (`git`, `vagrant`, the .NET/PowerShell host) from
 business modules that each have their own lifecycle. Two separate obligations follow from that:
 
 - **The license itself must stay attributed.** Each business module (`Core`, `Git`, `Vagrant` -
   never a `.Tests` companion) ships a `LICENSE_CREDITS.md` declaring the license of the native
   dependency it drives, with reference links. This is part of the module contract, alongside its
-  manifest and declared test companion - see [AGENTS.md](../AGENTS.md)'s
-  `module-license-credits` block.
+  manifest and declared test companion - see the
+  [credits instructions](../.agents/credits.md).
 - **Every document must point back to it.** Each `docs/**/*.md` file and root
   `README*.md` file must end with a paragraph linking the mandatory
-  [`CREDITS.md`](../CREDITS.md) - see [AGENTS.md](../AGENTS.md)'s `docs-credits` block.
+  [`CREDITS.md`](../CREDITS.md) - see the [credits instructions](../.agents/credits.md).
 
 Both obligations are enforced the same way: a script that recomputes the expected content, compares
 it against what is on disk, and only writes when told to. Neither script ever reads `CREDITS.md` (or
@@ -58,7 +58,7 @@ It checks each one for a regex-identifiable footer:
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->
 ```
 
@@ -76,7 +76,7 @@ regardless of how deep the document lives under `docs/`.
 
 ## How: running it locally
 
-From the workspace root (`PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh`):
+From the workspace root:
 
 ```powershell
 # Report only - what the check workflow runs, safe to run anytime.
@@ -126,5 +126,5 @@ system's own templates or wording, which belongs in the scripts themselves.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -39,14 +39,14 @@ export of staged sources and documents; unstaged files are outside that snapshot
 
 ## Findings
 
-- `scripts/lib/Sync-ScriptsReadme.psm1:72` derives the link from each document's own directory, including nested libraries and run profiles. It refreshes exactly one managed block per doc and rejects ambiguous markers before writing.
+- `scripts/lib/Sync-ScriptsReadme.psm1:73` derives the link from each document's own directory, including nested libraries and run profiles. It refreshes exactly one managed block per doc and rejects ambiguous markers before writing.
 - **Missing document fixed:** this file supplies the generator's previously missing mirrored doc,
   following the same rule as every other script.
 - **Scope consistency fixed:** `scripts/lib/Sync-ScriptsReadme.psm1` previously excluded its own physical
   `$PSCommandPath`. Running it against another directory, such as a prepared-index snapshot,
   included the copied generator unexpectedly. Enumeration now includes every script consistently,
   so both locations require this doc and produce the same index entries.
-- **Regression fixture:** `FrenchExDev2.QuietCli.Core.Tests.PoSh/CommitWorkspace.Tests.ps1:43` copies
+- **Regression fixture:** `test/scripts/support/CommitWorkspaceFixture.psm1` copies
   the real generator and this document into disposable repositories. Prepared-index properties
   therefore exercise a source tree containing the gate itself, rather than just a placeholder.
 - **Coverage boundary:** the existing commit properties, malformed staged locks and targeted
@@ -57,6 +57,10 @@ export of staged sources and documents; unstaged files are outside that snapshot
 
 The generator is documented and indexed by the same rule it enforces. Check and apply modes keep
 their existing side-effect boundary; working-tree and staged-snapshot checks use one script set.
+
+## Line endings
+
+Line endings are normalized through [`ConvertTo-QuietLfText`](TextLines.md) from [TextLines](TextLines.md), the repository's shared line-ending rule, instead of a local copy of the same CRLF and lone-CR replacement.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -71,5 +75,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

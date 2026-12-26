@@ -1,6 +1,6 @@
 # scripts-docs-check.yml
 
-<!-- workflow-source-sha256: 5F94343AF8AE8FC4450643A75FA430DA6CE65A538C519B6944F596E0E95C4FB2 -->
+<!-- workflow-source-sha256: A390E9369E3FEB7BCCE57327231C7DD35D918E3D86A94FB1CF175400960390D6 -->
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Shared automation-contract pipeline for Core test classifications, script docs, 
 
 ## Triggers
 
-Pull requests and pushes to `develop` use the same path filters. They cover `scripts/`, `test/scripts/`, the workflow guide, generated map and resource guide, workflow and local action YAML, and the other documentation and automation inputs declared in the workflow. Manual dispatch is also available.
+Pull requests and pushes to `develop` use the same path filters. They cover `scripts/`, `test/scripts/`, every `.ps1` and `.psm1` of the tree with `build/powershell-hosts.lock.json` for the `PowerShellStrictness` check, the workflow guide, generated map and resource guide, workflow and local action YAML, and the other documentation and automation inputs declared in the workflow. A draft pull request runs no job; marking it **Ready for review** starts the check. Manual dispatch is also available. A newer push to the same pull request cancels the run in progress; develop and manual runs always finish.
 
 ## Checked scope
 
@@ -41,28 +41,30 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| check | runner ubuntu-latest |  | default success condition | [`./scripts/Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks.md) |
-| diagrams | runner ubuntu-latest |  | default success condition | [`./scripts/Export-GitHubWorkflowMap.ps1`](../../scripts/Export-GitHubWorkflowMap.md) |
+| check | runner ubuntu-26.04 |  | <code>&#36;{{ !github.event.pull&#95;request.draft }}</code> | [`./scripts/Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks.md) |
+| diagrams | runner ubuntu-26.04 |  | <code>&#36;{{ !github.event.pull&#95;request.draft }}</code> | [`./scripts/Export-GitHubWorkflowMap.ps1`](../../scripts/Export-GitHubWorkflowMap.md) |
 
 <!-- workflow-generated:end -->
 
 ## Scripts and effects
 
-After checkout three caches are restored:
+`setup-powershell` first restores the archive of the pinned stable host, keyed by OS, architecture and host lock. Three more caches are then restored:
 
 - `cache-resources` reuses the NuGet resource archives, keyed by OS and resource-lock hash;
-- `cache-test-tools` reuses the pinned Pester and PSScriptAnalyzer archives, keyed by OS and the hash of `scripts/lib/RunToolCache.psm1`. [Initialize-TestTools](../../scripts/Initialize-TestTools.md) re-verifies each SHA-256 before extracting;
+- `cache-test-tools` reuses the pinned Pester, PSScriptAnalyzer and PSMutant archives, keyed by OS and the hash of `scripts/lib/RunToolCache.psm1`. [Initialize-TestTools](../../scripts/Initialize-TestTools.md) re-verifies each SHA-256 before extracting;
 - `.cache/script-analysis/*.json` holds the per-file ScriptAnalyzer findings. A new cache is saved for each run attempt, and the newest one is restored by prefix. Each document is keyed by file path, file SHA-256 and analyzer configuration, so an older cache only costs a re-analysis of the edited files, never a stale finding.
 
-The checks then run in registry order, including [Test-ScriptAnalysis](../../scripts/Test-ScriptAnalysis.md) and the scripts inventory ratchet. The classification gate parses every Core case/metadata declaration without importing Core or running tests; omissions and malformed classifications fail, including cases excluded by a runtime filter. Workflow parsing independently calls Ensure-QuietResource to verify/prepare the pinned YamlDotNet payload; there is no required preceding restore step. Preparation can write only the selected resource and download cache through ShouldProcess. Checks do not Apply documentation, build, stage, commit, push or access Gallery secrets; permissions are contents:read.
+The `source-checks` job of [companions-ci.yml](script-companions-ci.md) runs the same registry with the same preparation before any campaign; it restores the findings cache and leaves its storage to this workflow. The checks then run in registry order, including [Test-ScriptAnalysis](../../scripts/Test-ScriptAnalysis.md) and the scripts inventory ratchet. The classification gate parses every Core case/metadata declaration without importing Core or running tests; omissions and malformed classifications fail, including cases excluded by a runtime filter. Workflow parsing independently calls Ensure-QuietResource to verify/prepare the pinned YamlDotNet payload; there is no required preceding restore step. Preparation can write only the selected resource and download cache through ShouldProcess. Checks do not Apply documentation, build, stage, commit, push or access Gallery secrets; permissions are contents:read.
 
-The shared registry also enforces RAC-PS-004: Verb-Noun entry points, no functions in scripts, libraries under scripts/lib, explicit quiet imports and System.IO.Path composition. AGENTS.md and the automation contract are included in the workflow path filters.
+The shared registry also enforces RAC-PS-004: Verb-Noun entry points, no functions in scripts, libraries under scripts/lib, explicit quiet imports and System.IO.Path composition. AGENTS.md, `.agents/**` and the automation contract are included in the workflow path filters. The registry check `AgentInstructions` ([Test-AgentInstructions](../../scripts/Test-AgentInstructions.md)) validates the decomposition and the size limits of those agent instruction files.
 
-The `diagrams` job restores the resource cache and runs the exporter against the checked-out workflow and action YAML. It writes `docs/README-github-workflows-diagrams.md` in the job checkout and uploads it as `github-workflows-diagrams`. The job fails when the newly generated file differs from the checked-in copy or the copy was missing. [Exporter documentation](../../scripts/Export-GitHubWorkflowMap.md)
+The `diagrams` job restores the resource cache and runs the exporter against the checked-out workflow and action YAML. It writes `docs/README-github-workflows-diagrams.md` in the job checkout and uploads it as `serard-lab-quietly-github-workflows-diagrams`. The job fails when the newly generated file differs from the checked-in copy or the copy was missing. [Exporter documentation](../../scripts/Export-GitHubWorkflowMap.md)
+
+The `diagrams` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 
-Path filters include every FrenchExDev2.QuietCli.*.Tests.PoSh project. The shared metadata gate discovers each owning companion's manifest and local .psm1/helper declarations, including independent optional registration guards and active-case completeness. No product module or SDK is needed for these checks.
+Path filters include every test companion project, under src/*/test. The shared metadata gate discovers each owning companion's manifest and local .psm1/helper declarations, including independent optional registration guards and active-case completeness. No product module or SDK is needed for these checks.
 
 The first shared gate also parses Core.Tests manifest scheduling policy: missing declarations remain sequential, while malformed modes/caps/timeouts, orphan overrides or missing reasons fail. This read-only check loads no product engine. Core/All launchers repeat validation before their build/test effects, and runtime saves the selected plan and enforces barriers and bounded isolation.
 
@@ -71,5 +73,5 @@ A missing/stale workflow receipt, generated graph/index, script doc, credits blo
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

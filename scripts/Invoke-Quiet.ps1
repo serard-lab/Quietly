@@ -1,8 +1,8 @@
-#requires -Version 7.6
+#requires -Version 7.7
 #requires -PSEdition Core
 <#
 .SYNOPSIS
-Runs a PowerShell block with the checkout's local QuietCli Core and selected companion modules.
+Runs a PowerShell block with the checkout's local Quietly Core and selected companion modules.
 .DESCRIPTION
 Imports the exact local Core manifest into script scope without rebuilding. ForceReload
 optionally forces module reimport; imports otherwise reuse loaded modules. Selected local
@@ -42,15 +42,16 @@ param(
         Import-Module ([IO.Path]::Combine($scriptDirectory,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
         Get-QuietWorkspaceProjects ([IO.Path]::GetDirectoryName($scriptDirectory)) |
             Where-Object { !$_.IsTest -and $_.Suite -cne 'Core' -and $_.Suite -like "$wordToComplete*" } |
-            ForEach-Object Suite
+            ForEach-Object {$_.Suite}
     })][string[]]$Companion = @(),
     [switch]$ForceReload
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = Split-Path $PSScriptRoot -Parent
 $moduleNames = [Collections.Generic.List[string]]::new()
-$moduleNames.Add('FrenchExDev2.QuietCli.Core.PoSh')
+$moduleNames.Add('Quietly')
 $consoleDefaults = !$PSBoundParameters.ContainsKey('Companion') -and $Host.Name -eq 'ConsoleHost' -and
     ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected
 if($Companion.Count -or $consoleDefaults){
@@ -74,7 +75,7 @@ if($Companion.Count -or $consoleDefaults){
         if(!$moduleNames.Contains($match[0].Name)){$moduleNames.Add($match[0].Name)}
     }
 }
-if (!$PSCmdlet.ShouldProcess($PSCommandPath, ('Import local QuietCli Core{0} and execute Code' -f $(if($Companion.Count){' with '+($Companion -join ', ')}else{''})))) { return }
+if (!$PSCmdlet.ShouldProcess($PSCommandPath, ('Import local Quietly Core{0} and execute Code' -f $(if($Companion.Count){' with '+($Companion -join ', ')}else{''})))) { return }
 $introduced=[Collections.Generic.List[string]]::new()
 $reloaded=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 if($ForceReload){
@@ -106,7 +107,7 @@ try{
         }
         # Companion RequiredModules resolve exported Core cmdlets from the process-global scope.
         # Core-only use preserves the original local-scope behavior.
-        $scope=if($Companion.Count -and $moduleName -eq 'FrenchExDev2.QuietCli.Core.PoSh'){'Global'}else{'Local'}
+        $scope=if($Companion.Count -and $moduleName -eq 'Quietly'){'Global'}else{'Local'}
         $imported=@(Import-Module ([IO.Path]::Combine($moduleDirectory,($moduleName + '.psd1'))) -Scope $scope -Force:$ForceReload -PassThru -DisableNameChecking -ErrorAction Stop)
         $localModule=@($imported|Where-Object Name -CEQ $moduleName)
         if ($localModule.Count -ne 1 -or $localModule[0].Path -ne $expectedPath) { throw ('QuietLocalModulePathMismatch: '+$moduleName) }

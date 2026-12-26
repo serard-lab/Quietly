@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Reports and cleans expired, registered workstation smoke runs and their labelled disposable resources.
@@ -8,7 +8,7 @@ seven days with three latest runs retained. WhatIf performs no removal; read-onl
 never initialize or start a machine.
 Product installations under LocalAppData or ~/.local/share are outside this cleanup's scope.
 .PARAMETER WorkspaceRoot
-QuietCli source workspace owning these temporary reports.
+Quietly source workspace owning these temporary reports.
 .PARAMETER RetentionDays
 Minimum age before a registered inactive run may be removed.
 .PARAMETER KeepLatest
@@ -18,6 +18,7 @@ Additional recency protection beyond worker identity and the live lease.
 #>
 [CmdletBinding(SupportsShouldProcess,ConfirmImpact='High')]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[ValidateRange(0,3650)][int]$RetentionDays=7,[ValidateRange(0,1000)][int]$KeepLatest=3,[ValidateRange(0,1440)][int]$ActiveGraceMinutes=15)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ReportPaths.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkstationResources.psm1')) -DisableNameChecking -ErrorAction Stop

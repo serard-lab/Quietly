@@ -1,12 +1,14 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptRemoveQuietTags {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Removes all local and GitHub tags from one verified checkout, preserving a metadata receipt.
 .PARAMETER WorkspaceRoot
-QuietCli checkout whose local tag references are selected.
+Quietly checkout whose local tag references are selected.
 .PARAMETER Repository
 GitHub owner/repository required to match the configured remote.
 .PARAMETER Remote
@@ -19,7 +21,7 @@ New UTF-8 JSON receipt containing the original reference identities and deletion
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),
-    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='FrenchExDev2/QuietCli.PoSh',
+    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='serard-lab/Quietly',
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Remote='origin',
     [switch]$PlanOnly,
     [string]$ReportPath
@@ -30,17 +32,18 @@ $ErrorActionPreference='Stop'
 $WorkspaceRoot=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path))
 $sourceRoot=Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
 foreach($name in @('Core','Git')){
-    $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "FrenchExDev2.QuietCli.$name.PoSh/FrenchExDev2.QuietCli.$name.PoSh.psd1")
+    $moduleName=Get-QuietModuleName $name
+    $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$moduleName/$moduleName.psd1")
     $expected=[IO.Path]::GetFullPath([IO.Path]::ChangeExtension($manifest,'.psm1'))
-    $loaded=Get-Module "FrenchExDev2.QuietCli.$name.PoSh"
+    $loaded=Get-Module $moduleName
     $scope=if($name -eq 'Core'){'Global'}else{'Local'}
     if(!$loaded -or $loaded.Path -cne $expected){Import-Module $manifest -Scope $scope -ErrorAction Stop -DisableNameChecking}
-    if((Get-Module "FrenchExDev2.QuietCli.$name.PoSh").Path -cne $expected){throw 'TagRemovalModulePathMismatch'}
+    if((Get-Module $moduleName).Path -cne $expected){throw 'TagRemovalModulePathMismatch'}
 }
 function Invoke-QuietTagCommand {
     <#
     .SYNOPSIS
-    Executes a bounded administrative metadata request through the local QuietCli facade.
+    Executes a bounded administrative metadata request through the local Quietly facade.
     .PARAMETER Executable
     Git or GitHub CLI executable.
     .PARAMETER Arguments
@@ -74,35 +77,42 @@ function Read-QuietTagReferences {
 $actualRoot=Invoke-QuietTagCommand git @('rev-parse','--show-toplevel')
 if(![StringComparer]::OrdinalIgnoreCase.Equals($WorkspaceRoot,[IO.Path]::GetFullPath($actualRoot))){throw 'TagRemovalCheckoutMismatch'}
 $remoteUrl=Invoke-QuietTagCommand git @('remote','get-url',$Remote)
-if($remoteUrl -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z' -or $Matches.repository -cne $Repository){throw 'TagRemovalRemoteMismatch'}
+if($remoteUrl -notmatch '\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?\z' -or $Matches['repository'] -cne $Repository){throw 'TagRemovalRemoteMismatch'}
 $local=@(Read-QuietTagReferences (Invoke-QuietTagCommand git @('for-each-ref','--format=%(refname)%09%(objectname)','refs/tags/')))
 $endpoint="repos/$Repository/git/matching-refs/tags/"
 $remoteTags=@(Read-QuietTagReferences (Invoke-QuietTagCommand gh @('api','--hostname','github.com','--paginate',$endpoint,'--jq','.[] | [.ref, .object.sha] | @tsv')))
 if($PlanOnly){return [pscustomobject]@{Repository=$Repository;Local=$local;GitHub=$remoteTags;PlanOnly=$true}}
-if(!$ReportPath){$ReportPath=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli-tag-removal-'+[guid]::NewGuid().ToString('N')+'.json'))}
+if(!$ReportPath){$ReportPath=[IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-tag-removal-'+[guid]::NewGuid().ToString('N')+'.json'))}
 $ReportPath=[IO.Path]::GetFullPath($ReportPath,$PWD.Path)
 if(Test-Path -LiteralPath $ReportPath){throw 'TagRemovalReceiptAlreadyExists'}
 if(!(Test-Path -LiteralPath (Split-Path $ReportPath -Parent) -PathType Container)){throw 'TagRemovalReceiptParentMissing'}
+function Save-QuietTagRemovalReceipt {
+    <#
+    .SYNOPSIS
+    Rewrites the receipt as UTF-8 JSON with LF line endings on every platform.
+    #>
+    [IO.File]::WriteAllText($ReportPath,(ConvertTo-QuietLfText ($receipt|ConvertTo-Json -Depth 6))+"`n",[Text.UTF8Encoding]::new($false))
+}
 $receipt=@{Repository=$Repository;Workspace=$WorkspaceRoot;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');Local=$local;GitHub=$remoteTags;DeletedLocal=@();DeletedGitHub=@();State='Running';Error=$null}
-[IO.File]::WriteAllText($ReportPath,($receipt|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+Save-QuietTagRemovalReceipt
 try{
     foreach($tag in $remoteTags){
         $name=$tag.Ref.Substring('refs/tags/'.Length)
         $null=Invoke-QuietTagCommand gh @('api','--hostname','github.com','--method','DELETE',"repos/$Repository/git/refs/tags/$([Uri]::EscapeDataString($name))")
         $receipt.DeletedGitHub+=@($tag.Ref)
-        [IO.File]::WriteAllText($ReportPath,($receipt|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+        Save-QuietTagRemovalReceipt
     }
     foreach($tag in $local){
         $null=Invoke-QuietTagCommand git @('update-ref','-d',$tag.Ref,$tag.ObjectId)
         $receipt.DeletedLocal+=@($tag.Ref)
-        [IO.File]::WriteAllText($ReportPath,($receipt|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+        Save-QuietTagRemovalReceipt
     }
     $remainingLocal=@(Read-QuietTagReferences (Invoke-QuietTagCommand git @('for-each-ref','--format=%(refname)%09%(objectname)','refs/tags/')))
     $remainingRemote=@(Read-QuietTagReferences (Invoke-QuietTagCommand gh @('api','--hostname','github.com','--paginate',$endpoint,'--jq','.[] | [.ref, .object.sha] | @tsv')))
     if($remainingLocal.Count -or $remainingRemote.Count){throw 'TagRemovalReferencesRemain'}
     $receipt.State='Success'
 }catch{$receipt.State='Failed';$receipt.Error=$_.Exception.Message;throw}
-finally{[IO.File]::WriteAllText($ReportPath,($receipt|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))}
+finally{Save-QuietTagRemovalReceipt}
 [pscustomobject]@{Repository=$Repository;State=$receipt.State;DeletedLocal=$receipt.DeletedLocal.Count;DeletedGitHub=$receipt.DeletedGitHub.Count;RemainingLocal=0;RemainingGitHub=0;ReportPath=$ReportPath}
 
 }

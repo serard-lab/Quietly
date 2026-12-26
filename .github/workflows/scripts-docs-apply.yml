@@ -1,4 +1,4 @@
-name: QuietCli2 Scripts docs apply
+name: Quietly Scripts docs apply
 
 # Manual only: regenerates the scripts index and source links from the scripts/ and docs/scripts/ trees actually
 # on disk, then commits and pushes that result directly to the branch this run was dispatched on.
@@ -14,12 +14,14 @@ permissions:
 jobs:
   apply:
     name: Apply scripts docs synchronization and push
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Regenerate scripts index and source links
         shell: pwsh
         run: ./scripts/Sync-ScriptsReadme.ps1 -Apply
@@ -33,5 +35,5 @@ jobs:
             Write-Host 'Nothing to commit: scripts index and source links are up to date.'
           } else {
             git commit -m 'Sync scripts index and source links'
-            git push origin "HEAD:${{ github.ref }}"
+            git push origin "HEAD:$env:GITHUB_REF"
           }

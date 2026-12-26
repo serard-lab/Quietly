@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs existing prepared images; no pull, host installation or implicit dependency download.
 .PARAMETER WorkspaceRoot
-QuietCli2 root.
+Quietly root.
 .PARAMETER Image
 Prepared local image containing PowerShell, .NET 11 RC and Git.
 .PARAMETER Platform
@@ -36,6 +36,7 @@ dynamicparam {
     New-QuietWorkspaceSuiteParameter -WorkspaceRoot $selectedRoot -Scope Container
 }
 end {
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ContainerCi')){return}
 $Suite=if($PSBoundParameters.ContainsKey('Suite')){[string]$PSBoundParameters['Suite']}else{'All'}
 if($Case -and $Suite -ne 'Core'){throw 'ContainerCaseRequiresCoreSuite'}
@@ -51,7 +52,7 @@ if($Profiler){
 $run=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'containers'),($Platform+'-'+[DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,6)))
 [void][IO.Directory]::CreateDirectory($run)
 $runner=(Get-Command pwsh -CommandType Application|Select-Object -First 1).Source
-$arguments=@('-File',(ConvertTo-CiArgument (([IO.Path]::Combine($PSScriptRoot,'Invoke-ContainerWorker.ps1')))),'-WorkspaceRoot',(ConvertTo-CiArgument ($WorkspaceRoot)),'-RunDirectory',(ConvertTo-CiArgument ($run)),'-Image',(ConvertTo-CiArgument ($Image)),'-Platform',$Platform)
+$arguments=@('-NoProfile','-File',(ConvertTo-CiArgument (([IO.Path]::Combine($PSScriptRoot,'Invoke-ContainerWorker.ps1')))),'-WorkspaceRoot',(ConvertTo-CiArgument ($WorkspaceRoot)),'-RunDirectory',(ConvertTo-CiArgument ($run)),'-Image',(ConvertTo-CiArgument ($Image)),'-Platform',$Platform)
 if($ExpectedRuntimeIdentifier){$arguments+=@('-ExpectedRuntimeIdentifier',$ExpectedRuntimeIdentifier)}
 if($Profiler){$arguments+=@('-Profiler','-ProfilerModulePath',(ConvertTo-CiArgument ($ProfilerModulePath)),'-ClrProfilerPath',(ConvertTo-CiArgument ($ClrProfilerPath)))}
 if($SkipTty){if($Suite -eq 'Mutation'){throw 'TtyMutationCannotRunWithSkipTty'};$arguments+='-SkipTty'}
@@ -63,7 +64,7 @@ $options=@{FilePath=$runner;ArgumentList=$arguments;PassThru=$true;RedirectStand
 if(!$Headless -and !$IsWindows){throw 'A local visible monitor requires the Windows host launcher.'}
 $worker=Start-Process @options
 $monitor=$null
-if(!$Headless){$monitorPath=[IO.Path]::Combine($PSScriptRoot,'Watch-Tests.ps1');$monitor=Start-Process -FilePath $runner -WindowStyle Normal -ArgumentList @('-File',(ConvertTo-CiArgument ($monitorPath)),'-RunDirectory',(ConvertTo-CiArgument ($run))) -PassThru;"Monitor: pwsh -File `"$monitorPath`" -RunDirectory `"$run`""}
+if(!$Headless){$monitorPath=[IO.Path]::Combine($PSScriptRoot,'Watch-Tests.ps1');$monitor=Start-Process -FilePath $runner -WindowStyle Normal -ArgumentList @('-NoProfile','-File',(ConvertTo-CiArgument ($monitorPath)),'-RunDirectory',(ConvertTo-CiArgument ($run))) -PassThru;"Monitor: pwsh -NoProfile -File `"$monitorPath`" -RunDirectory `"$run`""}
 $summary=Wait-WorkspaceWorker -Worker $worker -RunDirectory $run -WorkspaceRoot $WorkspaceRoot -Runner $runner -Monitor $monitor -TimeoutSeconds $TimeoutSeconds
 [pscustomobject]@{State=$summary.State.State;Platform=$summary.State.Platform;Passed=$summary.State.Passed;Failed=$summary.State.Failed;RunDirectory=$run}
 if($summary.State.State -ne 'Success'){throw "Container tests failed: $run"}

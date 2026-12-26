@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -174,6 +175,18 @@ Describe 'Resolve-QuietScriptsTestPath' {
         {Resolve-QuietScriptsTestPath -Path ([IO.Path]::Combine($sibling,'s.Tests.ps1')) -TestsRoot $root}|Should -Throw -ExpectedMessage 'ScriptsTestPathInvalid: outside-root'
     }
 
+    It 'checks forbidden characters at the first and later positions on every host' {
+        foreach($selector in '<invalid','a<b'){
+            {& $library {param($Path) Assert-QuietScriptsTestPathCharacters -Path $Path -InvalidCharacters @('<','>')} $selector}|Should -Throw -ExpectedMessage 'ScriptsTestPathInvalid: invalid-character'
+        }
+    }
+
+    It 'uses the host case rule for path containment without accessing the path' {
+        $probe={& $library {param($Base) Test-QuietScriptsPathWithin -Path ([IO.Path]::Combine($Base.ToUpperInvariant(),'file')) -Root $Base} $root}
+        Invoke-QuietTestAsPlatform -Module $library -Platform Windows -ScriptBlock $probe|Should -BeTrue
+        Invoke-QuietTestAsPlatform -Module $library -Platform Linux -ScriptBlock $probe|Should -BeFalse
+    }
+
     It 'rejects a character the platform forbids in paths' {
         $forbidden=@([IO.Path]::GetInvalidPathChars()|Where-Object {![char]::IsControl($_)})
         if($forbidden.Count -eq 0){Set-ItResult -Skipped -Because 'every invalid path character is a control character here';return}
@@ -271,6 +284,85 @@ Describe 'Get-QuietScriptsCoverageTargets' {
     }
 }
 
+Describe 'ConvertTo-QuietScriptsCoverageCommands' {
+    It 'parses the exclusions once per library across executed and missed commands' {
+        $file=[IO.Path]::Combine($TestDrive,'sample.psm1')
+        $command=@{File=$file;StartLine=1;StartColumn=1;EndLine=1;EndColumn=2}
+        $value=@{CodeCoverage=@{CommandsExecuted=@($command);CommandsMissed=@($command)}}
+        Mock Get-QuietScriptsCoverageExclusions -ModuleName ScriptsTests {,[int[]]@()}
+        $null=Invoke-QuietTestAsPlatform -Module $library -Platform Linux -ScriptBlock {
+            ConvertTo-QuietScriptsCoverageCommands -Result $value -ScriptsRoot $TestDrive
+        }
+        Should -Invoke Get-QuietScriptsCoverageExclusions -ModuleName ScriptsTests -Exactly -Times 1
+    }
+
+    It 'names each analyzed command by its library and its extent, executed or missed' {
+        $scripts = [IO.Path]::Combine($TestDrive, 'scripts')
+        $command = { param([string]$Name, [int]$Line) [pscustomobject]@{ File = [IO.Path]::Combine($scripts, 'lib', $Name); StartLine = $Line; StartColumn = 5; EndLine = $Line + 1; EndColumn = 9 } }
+        $result = [pscustomobject]@{ CodeCoverage = [pscustomobject]@{ CommandsExecuted = @((& $command 'A.psm1' 3), $null, (& $command 'B.psm1' 7)); CommandsMissed = @((& $command 'A.psm1' 12)) } }
+        # On Windows no source is read, so these libraries need not exist.
+        $commands = Invoke-QuietTestAsPlatform -Module $library -Platform Windows -ScriptBlock { ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $scripts }
+        ($commands.Keys -join ',') | Should -BeExactly 'Executed,Missed'
+        $commands.Executed | Should -BeExactly @(([IO.Path]::Combine('lib', 'A.psm1') + ':3:5:4:9'), ([IO.Path]::Combine('lib', 'B.psm1') + ':7:5:8:9'))
+        $commands.Missed | Should -BeExactly @(([IO.Path]::Combine('lib', 'A.psm1') + ':12:5:13:9'))
+        , $commands.Missed | Should -BeOfType ([string[]])
+    }
+
+    It 'lists no command for a result without coverage data (<Case>)' -ForEach @(
+        @{ Case = 'no result'; Result = $null }
+        @{ Case = 'no coverage'; Result = [pscustomobject]@{ PassedCount = 1 } }
+    ) {
+        $commands = ConvertTo-QuietScriptsCoverageCommands -Result $Result -ScriptsRoot $TestDrive
+        $commands.Executed.Count, $commands.Missed.Count | Should -Be @(0, 0)
+        , $commands.Executed | Should -BeOfType ([string[]])
+    }
+
+    It 'leaves out the commands of lines marked Windows-only outside Windows only' {
+        $scripts = [IO.Path]::Combine($TestDrive, 'marked')
+        $file = New-QuietTestFile ([IO.Path]::Combine($scripts, 'lib', 'M.psm1')) "a`nb # coverage: windows-only`nc`n"
+        $command = { param([int]$Line) [pscustomobject]@{ File = $file; StartLine = $Line; StartColumn = 1; EndLine = $Line; EndColumn = 2 } }
+        $result = [pscustomobject]@{ CodeCoverage = [pscustomobject]@{ CommandsExecuted = @((& $command 1), (& $command 2)); CommandsMissed = @((& $command 2), (& $command 3)) } }
+        $name = [IO.Path]::Combine('lib', 'M.psm1')
+        $linux = Invoke-QuietTestAsPlatform -Module $library -Platform Linux -ScriptBlock { ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $scripts }
+        $linux.Executed | Should -BeExactly @($name + ':1:1:1:2')
+        $linux.Missed | Should -BeExactly @($name + ':3:1:3:2')
+        $windows = Invoke-QuietTestAsPlatform -Module $library -Platform Windows -ScriptBlock { ConvertTo-QuietScriptsCoverageCommands -Result $result -ScriptsRoot $scripts }
+        $windows.Executed | Should -BeExactly @(($name + ':1:1:1:2'), ($name + ':2:1:2:2'))
+        $windows.Missed | Should -BeExactly @(($name + ':2:1:2:2'), ($name + ':3:1:3:2'))
+    }
+}
+
+Describe 'Get-QuietScriptsCoverageExclusions' {
+    BeforeAll {
+        $script:source = { param([string]$Text) New-QuietTestFile ([IO.Path]::Combine($TestDrive, 'exclusions', [guid]::NewGuid().ToString('N') + '.psm1')) $Text }
+    }
+
+    It 'lists marked lines and regions, both ends included, and ignores markers outside comments' {
+        $text = @(
+            '# coverage: windows-only begin', 'a', '# coverage: windows-only end', 'b'
+            'c #  coverage:  windows-only  ', "'d # coverage: windows-only'", '<# coverage: windows-only #>', 'e # coverage: windows-only later'
+        ) -join "`n"
+        $lines = Get-QuietScriptsCoverageExclusions -Path (& $script:source $text)
+        , $lines | Should -BeOfType ([int[]])
+        $lines | Should -Be @(1, 2, 3, 5)
+    }
+
+    It 'lists no line for a library without marker' {
+        $lines = Get-QuietScriptsCoverageExclusions -Path (& $script:source "a`nb # coverage`n")
+        , $lines | Should -BeOfType ([int[]])
+        $lines.Count | Should -Be 0
+    }
+
+    It 'refuses <Case> and names its line' -ForEach @(
+        @{ Case = 'an end without a begin'; Text = "a`n# coverage: windows-only end"; Line = 2 }
+        @{ Case = 'a begin inside an open region'; Text = "# coverage: windows-only begin`n# coverage: windows-only begin`n# coverage: windows-only end"; Line = 2 }
+        @{ Case = 'a region left open'; Text = "a`n# coverage: windows-only begin`nb"; Line = 2 }
+    ) {
+        $path = & $script:source $Text
+        { Get-QuietScriptsCoverageExclusions -Path $path } | Should -Throw -ExpectedMessage ('ScriptsTestCoverageMarkerInvalid: ' + $path + ':' + $Line)
+    }
+}
+
 Describe 'ConvertTo-QuietScriptsXmlText' {
     It 'turns <Case> into the expected text' -ForEach @(
         @{Case='null';Text=$null;Expected=''}
@@ -294,11 +386,11 @@ Describe 'ConvertTo-QuietScriptsXmlText' {
     }
 
     It 'always returns text an XML document can hold, on fuzzed input' {
-        $random=[Random]::new([int]$env:QUIETCLI_TEST_SEED)
+        $random=[Random]::new([int]$env:QUIETLY_TEST_SEED)
         for($i=0;$i -lt 200;$i++){
             $text=-join @(for($j=$random.Next(0,40);$j -gt 0;$j--){[char]$random.Next(0,0x10000)})
             $safe=ConvertTo-QuietScriptsXmlText -Text $text
-            {[Xml.XmlConvert]::VerifyXmlChars($safe)}|Should -Not -Throw -Because ('seed '+$env:QUIETCLI_TEST_SEED+', case '+$i)
+            {[Xml.XmlConvert]::VerifyXmlChars($safe)}|Should -Not -Throw -Because ('seed '+$env:QUIETLY_TEST_SEED+', case '+$i)
         }
     }
 }
@@ -306,6 +398,13 @@ Describe 'ConvertTo-QuietScriptsXmlText' {
 Describe 'Protect-QuietScriptsTestResult' {
     BeforeAll {
         $record={param($message,$stack)[pscustomobject]@{DisplayErrorMessage=$message;DisplayStackTrace=$stack}}
+    }
+
+    It 'counts a case-only correction returned by the text sanitizer' {
+        $test=[pscustomobject]@{ExpandedPath='sample';ErrorRecord=@()}
+        Mock ConvertTo-QuietScriptsXmlText -ModuleName ScriptsTests {'Sample'}
+        Protect-QuietScriptsTestResult -Result @{Tests=@($test);Containers=@()}|Should -Be 1
+        $test.ExpandedPath|Should -BeExactly 'Sample'
     }
 
     It 'cleans test paths and the messages and stack traces of tests and containers, and counts the changes' {
@@ -344,6 +443,19 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
         $plan=[pscustomobject]@{Kind='Unit';Partial=$false;Files=@('a')}
         $result={param($passed,$failed,$skipped,$blocks=0,$containers=0,$outcome='Passed')[pscustomobject]@{PassedCount=$passed;FailedCount=$failed;SkippedCount=$skipped;NotRunCount=0;FailedBlocksCount=$blocks;FailedContainersCount=$containers;Result=$outcome;Tests=@()}}
     }
+    It 'keeps one passed, one failed or one skipped test from cancelling another count' {
+        foreach($pair in @(@(1,1,0),@(1,0,1))){
+            $value=& $result $pair[0] $pair[1] $pair[2]
+            (ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Incomplete|Should -BeFalse
+        }
+    }
+
+    It 'collects failure details only for the exact Failed state' {
+        $value=& $result 1 0 0
+        $value.Tests=@(@{Name='sample';Result='failed';ErrorRecord=@('ignored')})
+        (ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures|Should -BeNullOrEmpty
+    }
+
     It 'reports a green run as Success' {
         $report=ConvertTo-QuietScriptsTestReport -Result (& $result 3 0 1) -Plan $plan -Seed 7
         $report.State|Should -BeExactly 'Success'
@@ -454,6 +566,7 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
     It 'reads coverage <Percent> against 80 as met=<Met> incomplete=<Incomplete>' -ForEach @(
         @{Percent=80;Met=$true;Incomplete=$false;Shown=80}
         @{Percent='80.004';Met=$true;Incomplete=$false;Shown=80}
+        @{Percent='80.126';Met=$true;Incomplete=$false;Shown=80.13}
         @{Percent=79.999;Met=$false;Incomplete=$false;Shown=80}
         @{Percent=$true;Met=$false;Incomplete=$true;Shown=$null}
         @{Percent='x';Met=$false;Incomplete=$true;Shown=$null}
@@ -475,6 +588,18 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
         $missing=ConvertTo-QuietScriptsTestReport -Result (& $result 1 0 0) -Plan $plan -CoverageTarget 10
         $missing.Incomplete|Should -BeTrue
     }
+    It 'computes the percentage from the command lists when given (<Case>)' -ForEach @(
+        @{Case='3 of 4';Executed=@('a:1','a:2','b:3');Missed=@('b:4');Shown=75;Met=$false;Incomplete=$false}
+        @{Case='every command, absent entries ignored';Executed=@('a:1',$null,'');Missed=$null;Shown=100;Met=$true;Incomplete=$false}
+        @{Case='no command';Executed=@();Missed=@();Shown=$null;Met=$false;Incomplete=$true}
+    ) {
+        # Pester's own percentage is ignored once the lists are given.
+        $value=& $result 1 0 0;$value|Add-Member CodeCoverage ([pscustomobject]@{CoveragePercent=100})
+        $report=ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan -CoverageTarget 80 -CoverageCommands ([ordered]@{Executed=$Executed;Missed=$Missed})
+        $report.Coverage.Percent|Should -Be $Shown
+        $report.Coverage.Met|Should -Be $Met
+        $report.Incomplete|Should -Be $Incomplete
+    }
     It 'never throws and keeps Passed + Failed + Skipped = Total on fuzzed results' {
         $null=Invoke-QuietProperty -Name 'report invariant' -Seed $seed -Count 500 -Generator {param($random)
             $values=@($null,-1,0,1,2,7,'3','x',$true,[int]::MaxValue,[long]::MaxValue,1.5,(,@(1,2)),[pscustomobject]@{a=1},'',' 4 ')
@@ -489,6 +614,98 @@ Describe 'ConvertTo-QuietScriptsTestReport' {
             return $report.State -in @('Success','Failed')
         }
     }
+
+    It 'converts failed test error records and ignores records from non-failed tests' {
+        $failedRecord=[pscustomobject]@{DisplayErrorMessage='specific failure';DisplayStackTrace='failed stack'}
+        $blankMessage=[pscustomobject]@{DisplayErrorMessage=' ';DisplayStackTrace='fallback stack'}
+        $ignoredRecord=[pscustomobject]@{DisplayErrorMessage='must not leak';DisplayStackTrace='ignored stack'}
+        $value=& $result 1 1 0 0 0 'Failed'
+        $value.Tests=@(
+            [pscustomobject]@{
+                ExpandedPath='D.failed'
+                Result='Failed'
+                ScriptBlock=[pscustomobject]@{File='failed.Tests.ps1'}
+                ErrorRecord=@($null,$failedRecord,$blankMessage)
+            }
+            [pscustomobject]@{
+                ExpandedPath='D.passed'
+                Result='Passed'
+                ScriptBlock=[pscustomobject]@{File='passed.Tests.ps1'}
+                ErrorRecord=@($ignoredRecord)
+            }
+        )
+
+        $report=ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan
+        $report.Cases.Count|Should -Be 2
+        $report.Failures.Count|Should -Be 2
+        $report.Failures[0].Name|Should -BeExactly 'D.failed'
+        $report.Failures[0].File|Should -BeExactly 'failed.Tests.ps1'
+        $report.Failures[0].Message|Should -BeExactly 'specific failure'
+        $report.Failures[0].StackTrace|Should -BeExactly 'failed stack'
+        $report.Failures[1].Name|Should -BeExactly 'D.failed'
+        $report.Failures[1].File|Should -BeExactly 'failed.Tests.ps1'
+        $report.Failures[1].Message|Should -BeExactly ([string]$blankMessage) -Because 'a blank DisplayErrorMessage must fall back to the ErrorRecord text'
+        $report.Failures[1].StackTrace|Should -BeExactly 'fallback stack'
+        ($report.Failures|Where-Object {$_.Message -eq 'must not leak'}).Count|Should -Be 0
+    }
+
+    It 'converts container error records and skips null records' {
+        $containerRecord=[pscustomobject]@{DisplayErrorMessage='container setup failed';DisplayStackTrace='container stack'}
+        $value=& $result 1 0 0 0 1 'Failed'
+        $value|Add-Member -NotePropertyName Containers -NotePropertyValue @(
+            [pscustomobject]@{Name='setup container';Path='setup.Tests.ps1';ErrorRecord=@($null,$containerRecord)}
+            [pscustomobject]@{Name='clean container';Path='clean.Tests.ps1';ErrorRecord=@()}
+        )
+
+        $report=ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan
+        $report.Failures.Count|Should -Be 1
+        $report.Failures[0].Name|Should -BeExactly 'setup container'
+        $report.Failures[0].File|Should -BeExactly 'setup.Tests.ps1'
+        $report.Failures[0].Message|Should -BeExactly 'container setup failed'
+        $report.Failures[0].StackTrace|Should -BeExactly 'container stack'
+    }
+
+    It 'falls back to the record text for a container record without a message' {
+        $record=[pscustomobject]@{DisplayErrorMessage='';DisplayStackTrace=''}
+        $value=& $result 0 0 0 0 1 'Failed'
+        $value|Add-Member -NotePropertyName Containers -NotePropertyValue @([pscustomobject]@{Name='c';Path='c.Tests.ps1';ErrorRecord=@($record)})
+        (ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures[0].Message|Should -BeExactly ([string]$record)
+    }
+
+    It 'lists a failed test without an error record of its own, once' {
+        $value=& $result 0 2 0 1 0 'Failed'
+        $value.Tests=@(
+            [pscustomobject]@{ExpandedPath='setup.first';Result='Failed';ScriptBlock=[pscustomobject]@{File='s.Tests.ps1'};ErrorRecord=@()}
+            [pscustomobject]@{ExpandedPath='setup.second';Result='Failed';ScriptBlock=[pscustomobject]@{File='s.Tests.ps1'};ErrorRecord=@($null)}
+            [pscustomobject]@{ExpandedPath='setup.recorded';Result='Failed';ScriptBlock=[pscustomobject]@{File='s.Tests.ps1'};ErrorRecord=@([pscustomobject]@{DisplayErrorMessage='own';DisplayStackTrace=''})}
+        )
+        $failures=@((ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures)
+        ($failures|ForEach-Object {$_.Name+'|'+$_.File+'|'+$_.Message+'|'+$_.StackTrace})|Should -Be @(
+            'setup.first|s.Tests.ps1|Failed without an error record of its own: a BeforeAll of its block failed|'
+            'setup.second|s.Tests.ps1|Failed without an error record of its own: a BeforeAll of its block failed|'
+            'setup.recorded|s.Tests.ps1|own|'
+        )
+    }
+
+    It 'lists each error record of a failed block, after the tests, and a failed block without any' {
+        $value=& $result 1 0 0 3 0 'Failed'
+        $value|Add-Member -NotePropertyName FailedBlocks -NotePropertyValue @(
+            $null
+            [pscustomobject]@{ExpandedPath='outer.teardown';Name='teardown';ScriptBlock=[pscustomobject]@{File='t.Tests.ps1'};ErrorRecord=@($null,[pscustomobject]@{DisplayErrorMessage='teardown boom';DisplayStackTrace='teardown stack'},[pscustomobject]@{DisplayErrorMessage='second';DisplayStackTrace=''})}
+            [pscustomobject]@{ExpandedPath='';Name='named';ScriptBlock=$null;ErrorRecord=@()}
+            @{Name='dictionary';ScriptBlock=@{File='d.Tests.ps1'}}
+        )
+        $value.Tests=@([pscustomobject]@{ExpandedPath='outer.test';Result='Failed';ScriptBlock=[pscustomobject]@{File='t.Tests.ps1'};ErrorRecord=@([pscustomobject]@{DisplayErrorMessage='test';DisplayStackTrace=''})})
+        $failures=@((ConvertTo-QuietScriptsTestReport -Result $value -Plan $plan).Failures)
+        ($failures|ForEach-Object {$_.Name+'|'+$_.File+'|'+$_.Message+'|'+$_.StackTrace})|Should -Be @(
+            'outer.test|t.Tests.ps1|test|'
+            'outer.teardown|t.Tests.ps1|teardown boom|teardown stack'
+            'outer.teardown|t.Tests.ps1|second|'
+            'named||Block failed without an error record|'
+            'dictionary|d.Tests.ps1|Block failed without an error record|'
+        )
+    }
+
 }
 
 Describe 'Scripts test status transitions' {
@@ -502,8 +719,8 @@ Describe 'Scripts test status transitions' {
     It 'fills the monitor fields exactly' {
         $started=[DateTimeOffset]::new(2026,1,2,3,4,5,[TimeSpan]::Zero)
         $status=New-QuietScriptsTestStatus -WorkspaceRoot 'W' -Plan $plan -ProcessId 42 -StartedUtc $started
-        $status.Project|Should -BeExactly 'FrenchExDev2.QuietCli.Scripts.Tests'
-        $status.Task|Should -BeExactly 'Tests scripts (All)'
+        $status.Project|Should -BeExactly 'Quietly.Scripts.Tests'
+        $status.Task|Should -BeExactly 'Script tests (All)'
         $status.Workspace|Should -BeExactly 'W'
         $status.ProjectDirectory|Should -BeExactly $root
         $status.StartedUtc|Should -BeExactly $started.ToString('o')
@@ -511,8 +728,12 @@ Describe 'Scripts test status transitions' {
         $status.Case|Should -BeExactly 'Running 2 test file(s)'
         $status.Passed|Should -Be 0
         $status.Failed|Should -Be 0
+        $status.Expected|Should -BeNullOrEmpty
+        $status.ExpectedPartial|Should -BeExactly $false -Because 'no total is announced yet, so none is partial'
         $status.Error|Should -BeNullOrEmpty
         $status.FinishedUtc|Should -BeNullOrEmpty
+        @($status.Counters.Keys)|Should -BeExactly @('Passed','Failed','Skipped','Inconclusive','Items') -Because 'the monitor shows these columns'
+        @($status.Counters.Values)|Should -Be @(0,0,0,0,'-')
     }
     It 'accepts the terminal report state <State> and keeps the other fields' -ForEach @(@{State='Success'},@{State='Failed'},@{State='Crash'},@{State='Timeout'},@{State='Cancelled'}) {
         $status=New-QuietScriptsTestStatus -WorkspaceRoot 'W' -Plan $plan -ProcessId 7
@@ -523,6 +744,16 @@ Describe 'Scripts test status transitions' {
         $terminal.Passed|Should -Be 3
         foreach($field in @('Project','Task','Workspace','ProjectDirectory','Platform','StartedUtc','ProcessId')){$terminal[$field]|Should -Be $status[$field] -Because $field}
         $terminal.Error|Should -BeNullOrEmpty
+        @($terminal.Counters.Values)|Should -Be @(3,0,1,0,'-') -Because 'the columns end with the report counts'
+        $status.Counters.Passed|Should -Be 0 -Because 'the running status keeps its own columns'
+    }
+    It 'adds no columns to a status that has none' {
+        $status=New-QuietScriptsTestStatus -WorkspaceRoot 'W' -Plan $plan -ProcessId 7
+        $status.Remove('Counters')
+        $terminal=Update-QuietScriptsTestStatus -Status $status -Report ([ordered]@{State='Success';Passed=1;Failed=0;Skipped=0;Partial=$false;Incomplete=$false})
+        $terminal.Contains('Counters')|Should -BeFalse
+        $crash=Update-QuietScriptsTestStatus -Status $status -ErrorMessage 'boom'
+        $crash.Contains('Counters')|Should -BeFalse
     }
     It 'summarises partial=<Partial> incomplete=<Incomplete> as <Case>' -ForEach @(
         @{Partial=$false;Incomplete=$false;Case='3 passed, 1 failed, 2 skipped'}
@@ -548,11 +779,20 @@ Describe 'Scripts test status transitions' {
         $crash=Update-QuietScriptsTestStatus -Status (New-QuietScriptsTestStatus -WorkspaceRoot $TestDrive -Plan $plan -ProcessId 1) -ErrorMessage 'boom'
         $crash.State|Should -BeExactly 'Crash'
         $crash.Failed|Should -Be 1
+        $crash.Counters.Failed|Should -Be 1 -Because 'the columns count the crash too'
         $crash.Error|Should -BeExactly 'boom'
         $crash.Case|Should -BeExactly 'Worker failed before a complete report'
         $crash.ProcessId|Should -Be 1
         $crash.FinishedUtc|Should -Match '^\d{4}-\d{2}-\d{2}T'
+        $status=New-QuietScriptsTestStatus -WorkspaceRoot $TestDrive -Plan $plan -ProcessId 1
+        $status.Failed=2
+        (Update-QuietScriptsTestStatus -Status $status -ErrorMessage 'boom').Failed|Should -Be 3 -Because 'the crash adds to the failures already counted'
     }
+    It 'requires exact case at both ends of a status transition' {
+        {Update-QuietScriptsTestStatus -Status @{State='running'} -ErrorMessage 'boom'}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
+        {Update-QuietScriptsTestStatus -Status @{State='Running'} -Report @{State='success'}}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
+    }
+
     It 'rejects a non-terminal report state' {
         {Update-QuietScriptsTestStatus -Status (New-QuietScriptsTestStatus -WorkspaceRoot $TestDrive -Plan $plan -ProcessId 1) -Report ([ordered]@{State='Running'})}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
     }

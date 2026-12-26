@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietDiagnosisValue {
     <# .SYNOPSIS
     Reads optional diagnostic data without treating malformed input as established evidence.
@@ -8,11 +9,9 @@ function Get-QuietDiagnosisValue {
     Expected member name.
     #>
     param($InputObject,[string]$Name)
-    if($null -eq $InputObject){return $null}
     if($InputObject -is [Collections.IDictionary]){return ,($InputObject[$Name])}
-    $property=$InputObject.PSObject.Properties[$Name]
-    if($property){return ,($property.Value)}
-    return $null
+    # A missing member reads as null; a null input has no members to read.
+    if($null -ne $InputObject){,($InputObject.PSObject.Properties[$Name].Value)}
 }
 
 function Get-QuietRuntimeDiagnosis {
@@ -30,31 +29,33 @@ function Get-QuietRuntimeDiagnosis {
     .PARAMETER ExpectedRuntimeIdentifier
     Portable Linux target from the workspace catalogue.
     .PARAMETER ExpectedRuntimeMajor
-    Required CLR major for the selected PowerShell host.
+    Required CLR major for the selected PowerShell host, 11 by default.
     #>
     [CmdletBinding()]
     param($Image,[AllowNull()][AllowEmptyCollection()][object[]]$Observations,
         [Parameter(Mandatory)][ValidatePattern('^linux-(musl-)?(x64|arm64)$')][string]$ExpectedRuntimeIdentifier,
-        [ValidateRange(10,99)][int]$ExpectedRuntimeMajor=10)
+        [ValidateRange(11,99)][int]$ExpectedRuntimeMajor=11)
     $architecture=if($ExpectedRuntimeIdentifier.EndsWith('arm64')){'arm64'}else{'x64'}
     $machine=if($architecture -eq 'arm64'){183}else{62}
     $libc=if($ExpectedRuntimeIdentifier.Contains('-musl-')){'Musl'}else{'Gnu'}
     $imageArch=Get-QuietDiagnosisValue $Image Architecture
-    $imageMismatch=($imageArch -in @('amd64','x64','arm64')) -and $(if($architecture -eq 'arm64'){$imageArch -cne 'arm64'}else{$imageArch -cnotin @('amd64','x64')})
+    # A known name in another case is not the exact identity of the requested architecture, hence a mismatch.
+    $imageKnown=$imageArch -in @('amd64','x64','arm64')
+    $imageMismatch=$imageKnown -and $(if($architecture -eq 'arm64'){$imageArch -cne 'arm64'}else{$imageArch -cnotin @('amd64','x64')})
     $findings=[Collections.Generic.List[string]]::new()
     $usable=[Collections.Generic.List[object]]::new()
-    $launched=0;$successfulProcesses=0
+    $launched=$false;$processSucceeded=$false
     $defaultSucceeded=$false;$defaultObserved=$false
     foreach($observation in $Observations){
         $name=Get-QuietDiagnosisValue $observation Name
         if($name -is [string] -and $name -ceq 'Default'){$defaultObserved=$true}
         $probe=Get-QuietDiagnosisValue $observation Probe
         $outcome=Get-QuietDiagnosisValue $observation Outcome
-        if($outcome -is [string] -and $outcome -ceq 'Success'){$successfulProcesses++}
+        if($outcome -is [string] -and $outcome -ceq 'Success'){$processSucceeded=$true}
         $schema=Get-QuietDiagnosisValue $probe SchemaVersion
         $phase=Get-QuietDiagnosisValue $probe Phase
         if($outcome -isnot [string] -or $outcome -cne 'Success' -or ($schema -isnot [int] -and $schema -isnot [long]) -or $schema -ne 1 -or $phase -isnot [string] -or $phase -cne 'Complete'){continue}
-        $launched++
+        $launched=$true
         $linux=Get-QuietDiagnosisValue $probe Linux
         $processArch=Get-QuietDiagnosisValue $probe ProcessArchitecture
         $osArch=Get-QuietDiagnosisValue $probe OSArchitecture
@@ -75,8 +76,8 @@ function Get-QuietRuntimeDiagnosis {
     $selectionFault=$false;$ridMismatch=$false;$nativeFailure=$false
     foreach($observation in $usable){
         $probe=Get-QuietDiagnosisValue $observation Probe
+        # Every usable probe already reported a non-empty RuntimeIdentifier string.
         $reported=Get-QuietDiagnosisValue $probe RuntimeIdentifier
-        if($reported -isnot [string] -or !$reported){continue}
         $raw=Get-QuietDiagnosisValue $probe RawNative
         $expected=Get-QuietDiagnosisValue $probe ExpectedNative
         $hashMatches=Get-QuietDiagnosisValue $expected HashMatches
@@ -97,8 +98,8 @@ function Get-QuietRuntimeDiagnosis {
     if($nativeFailure){$findings.Add('ExpectedNativeAssetNotSuccessfullyLoaded')}
     $imageOS=Get-QuietDiagnosisValue $Image Os
     $decision=if($imageMismatch){'ArchitectureMismatch'}
-        elseif($imageOS -isnot [string] -or $imageOS -cne 'linux' -or $imageArch -isnot [string] -or $imageArch -cnotin @('amd64','x64','arm64')){'Inconclusive'}
-        elseif(!$launched){if($successfulProcesses){'Inconclusive'}else{'HostUnavailable'}}
+        elseif($imageOS -isnot [string] -or $imageOS -cne 'linux' -or $imageArch -isnot [string] -or !$imageKnown){'Inconclusive'}
+        elseif(!$launched){if($processSucceeded){'Inconclusive'}else{'HostUnavailable'}}
         elseif(!$usable.Count){'Inconclusive'}
         elseif($bootstrapFault -and $selectionFault){'BootstrapAndAssetSelection'}
         elseif($selectionFault){'AssetSelection'}
@@ -113,7 +114,7 @@ function Get-QuietRuntimeDiagnosis {
     [pscustomobject]@{SchemaVersion=1;Decision=$decision;Findings=$findings.ToArray();NextSteps=$next.ToArray();ExpectedRuntimeIdentifier=$ExpectedRuntimeIdentifier;
         BootstrapConfigurationProblem=$bootstrapFault;AssetSelectionProblem=$selectionFault;UsableProbeCount=$usable.Count;
         ReportedRuntimeIdentifiers=@($usable|ForEach-Object {Get-QuietDiagnosisValue (Get-QuietDiagnosisValue $_ Probe) RuntimeIdentifier}|Select-Object -Unique);
-        RecreateUnchangedContainerFixesIssue=if($decision -in @('BootstrapAndAssetSelection','AssetSelection','BootstrapConfiguration','ArchitectureMismatch')){$false}else{$null};
+        RecreateUnchangedContainerFixesIssue=if($decision -in @('BootstrapAndAssetSelection','AssetSelection','BootstrapConfiguration','ArchitectureMismatch')){$false};
         WholeProductCompatibilityProven=$false;Qualification='DiagnosticOnly'}
 }
 function Copy-QuietRuntimeProbeInputs {
@@ -128,7 +129,8 @@ function Copy-QuietRuntimeProbeInputs {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)][string]$Destination)
     if(!$PSCmdlet.ShouldProcess($Destination,'Stage the runtime probe and its library dependencies')){return}
-    $files=@('Probe-ContainerRuntime.ps1','lib/Probe-ContainerRuntime.psm1','lib/Ci.Process.psm1','lib/RuntimeTargets.psm1','lib/BinaryHeaders.psm1','lib/RuntimeDiagnosis.psm1')
+    # The probe's import closure, plus this module: the host re-imports the staged copy to analyse the staged evidence.
+    $files=@('Probe-ContainerRuntime.ps1','lib/Probe-ContainerRuntime.psm1','lib/BinaryHeaders.psm1','lib/TextLines.psm1','lib/RuntimeDiagnosis.psm1')
     foreach($relative in $files){if(!(Test-Path -LiteralPath ([IO.Path]::Combine($ScriptsRoot,$relative)) -PathType Leaf)){throw ('RuntimeProbeInputMissing: '+$relative)}}
     foreach($relative in $files){
         $target=[IO.Path]::Combine($Destination,$relative)

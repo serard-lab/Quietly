@@ -23,10 +23,20 @@ The shared JSON writer creates the receipt's parent directories on a clean check
 workflow preparation step is required. Publication uses a sibling temporary file and atomic rename.
 An optional ephemeral registry credential is held only in memory and is never written to the receipt.
 
-The focused companion case `GitHub CI JSON receipts create missing parents and preserve preview
-boundaries` runs the real selector for Core/Git/All with offline image adapters. It checks receipt
-creation from absent directories, GitHub output append and WhatIf no-write behavior, without GHCR
-access. This is filesystem integration evidence, not a hosted-runner or registry qualification.
+`test/scripts/integration/entrypoints/Select-GitHubCiMatrix.Tests.ps1` runs a copy of the selector
+for Core, Git, Vagrant and All with a stubbed image planner and registry lookup. It checks the suite
+forwarded to the planner, the credential and actor given to the lookup, receipt creation from absent
+directories, GitHub output append, native and fallback rows, and WhatIf, without GHCR access. This is
+filesystem integration evidence, not a hosted-runner or registry qualification.
+
+`-TargetsOnly` writes one output, `matrix`: the four native Linux targets (`platform`, `rid`, `runner`) from
+`Get-GitHubCiLinuxMatrix`. It reads no image declaration, calls no registry and saves no selection. It refuses
+`-Suite` (`GitHubMatrixTargetsOnlyTakesNoSuite`). The image workflow and the Linux jobs fan out over that output,
+so no workflow repeats the rows. `test/scripts/integration/entrypoints/Select-GitHubCiMatrix.Tests.ps1` covers it.
+
+```powershell
+./scripts/Select-GitHubCiMatrix.ps1 -TargetsOnly -OutputPath $env:GITHUB_OUTPUT
+```
 
 `-WorkspaceRoot` defaults to the repository. `-Suite` accepts a suite declared in
 `build/companions.yaml` or `All`, including every declared suite. `-OutputPath` defaults to
@@ -56,5 +66,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

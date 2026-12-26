@@ -6,7 +6,7 @@ Source file: [`Sync-CompanionWorkflows.ps1`](../../scripts/Sync-CompanionWorkflo
 
 ## Purpose and usage
 
-Checks or regenerates readable workflow entry points from the same companion profiles used by automatic PR matrices.
+Checks that every solution group has a companion profile, that declared companion paths exist and that companion images follow the overlay rule, then checks or regenerates the companion checkboxes of the pull request template.
 
 ```powershell
 ./scripts/Sync-CompanionWorkflows.ps1 -Apply -WhatIf
@@ -14,12 +14,12 @@ Checks or regenerates readable workflow entry points from the same companion pro
 
 ## Dependencies and side effects
 
-Generation writes YAML only. Authored workflow documentation and its reviewed source SHA-256 receipt are maintained separately.
+`-Apply` writes only `.github/pull_request_template.md`. No workflow is generated: every companion is qualified by `ci.yml` through the planner.
 
 ## Critical review
 
 - The implementation in scripts/Sync-CompanionWorkflows.ps1 keeps executable orchestration in entry points and helper functions in libraries; imports do not start business operations.
-- WorkspaceLayout.Tests.psm1 covers generated membership, preview behavior, selective package consumption, 120-companion isolation, malformed XML and a targeted selection mutant. CompanionSmoke.Tests.psm1 exercises actual imports and native integration.
+- The `test/scripts` Pester tests cover generated membership, preview behavior, selective package consumption, malformed XML and selection; PSMutant judges the libraries. CompanionSmoke.Tests.psm1 exercises actual imports and native integration.
 - Hosted Windows/Linux matrix and cache-transfer evidence must be read from the revision's CI artifacts; local checks do not establish unexecuted targets.
 
 ## Verdict
@@ -29,7 +29,7 @@ Explicit source-bound automation with a checked scope. Read the selected run's s
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Checks or synchronizes explicit companion workflow entry points.
+Purpose: Checks companion profiles, paths and images, and checks or synchronizes the pull request checklist.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -39,5 +39,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

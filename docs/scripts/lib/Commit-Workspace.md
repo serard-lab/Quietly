@@ -32,16 +32,21 @@ Each successful commit generates a standalone Markdown plan at `artifacts/plan.m
 
 ## Shared checks
 
+When the caller requests delivery with `-Watch`, the private `Send-QuietCommitToPullRequest` asks for separate approval to push and follow the new revision. A preview sends nothing.
+
 Prepared-index checks run the trusted registry in a separate PowerShell process with its normal
 profile. The process exits before snapshot cleanup, releasing checksum-pinned YAML parser DLLs
 on Windows. Explicit skips and the original check failure message are preserved; working-tree
 checks continue in the caller process. The timeout fails closed without creating a commit.
+The temporary index snapshot, under `.tmp/commit-index`, is then deleted; on Windows a file that a scanner or an exiting process
+still holds is retried up to 9 times, 100 ms apart, before the failure is raised.
 The child streams progress as text and returns each check record through a JSON envelope; callers
 retain the structured `Skipped` records used by preview and omission checks.
 
-The [shared registry](../Invoke-WorkspaceChecks.md) runs ScriptAnalyzer and validates ScriptLayout,
-TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, Resources,
-ScriptContracts, DocsCredits and Credits. Commit-Workspace allows a valid empty
+The [shared registry](../Invoke-WorkspaceChecks.md) runs ScriptAnalyzer and validates
+WorkspaceSolutions, CompanionWorkflows, ScriptLayout, PowerShellSources, PowerShellStrictness,
+TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, ScriptsInventory, Resources,
+ScriptContracts, AgentInstructions, DocsCredits and Credits. Commit-Workspace allows a valid empty
 `test/scripts/ScriptAnalyzer.baseline.json`, since it records no accepted findings. A non-empty
 baseline must match `HEAD`, including in the prepared index under `-NoAll`. ScriptAnalyzer still
 fails on every finding that is not covered by the baseline.
@@ -69,7 +74,7 @@ Omitting GitHubWorkflowDocs also skips automatic workflow documentation regenera
 
 The script/doc drift warning compares changed `.ps1` and `.psm1` paths with their mirrored
 Markdown documents. `NoScriptDocDriftWarning` suppresses it. The binary/size warning reads
-pending paths through the local built QuietCli Core/Git modules, samples file content and
+pending paths through the local built Quietly Core/Git modules, samples file content and
 checks `.gitattributes`. `MaxChangedFileSize` defaults to `500KB` and uses
 [Common.psm1](Common.md)'s byte-count parser. `NoCommitFileSnifferWarning` suppresses it.
 Both warnings are informational and do not independently block a commit. Business output is
@@ -90,22 +95,32 @@ Ci.Process library. This command does not infer authorization for a push or publ
 
 ## Validation and limits
 
-The Tooling companion uses disposable Git repositories for commit-once behavior, absence of
-generated internal source locks, Git/dirty-content identity, manifest checks, prepared-index
-isolation, WhatIf, explicit omissions and warnings. Generated filename
-and size cases and targeted mutations verify meaningful failures. Layout policy assertions
-also include malformed PowerShell, nested functions, filters and import variants. Local,
-filtered development runs remain partial evidence; they do not qualify the hosted matrix.
+`test/scripts/unit/lib/Commit-Workspace.Tests.ps1` covers the decisions with doubles; PSMutant judges it.
+`test/scripts/integration/entrypoints/Commit-Workspace.Tests.ps1` runs the entry point in a fresh pwsh on
+disposable Git repositories: commit-once behavior, absence of generated internal source locks, Git/dirty-content
+identity, staged manifest, documentation, workflow, preview and resource defects, prepared-index isolation, WhatIf,
+explicit omissions and drift warnings, with Unicode and space-separated file names.
+`CommitFileSniffer.Tests.ps1` needs the built product: it covers the binary, oversized, exempted and hidden file
+warnings, and the silent bootstrap of Core and Git in a fresh process. Local, filtered development runs remain
+partial evidence; they do not qualify the hosted matrix.
 
 <!-- script-contract:begin -->
 ## Execution contract
 
 Purpose: Commits the monorepo once and optionally pushes and follows its existing pull request.
 
-Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
+Boundary: **Library**. Preview API: **Library**. Guarded functions: 2.
 
 See [the complete review](../preview-support.md) for orchestration guards, delegated effects and static-analysis limits.
 <!-- script-contract:end -->
+
+## Restoration review
+
+Commit `ccb22d1` truncated this module to a single stray `}`, which made every script-layout, parser and mutation check fail. The restored file is byte-identical to its last good version in `b35c5a0`, so this review covers the restored behavior rather than a new implementation.
+
+- Findings: none new in the restored body. The parse check of `scripts/lib/Commit-Workspace.psm1:1` passes, and `Invoke-WorkspaceChecksForCommit` (`scripts/lib/Commit-Workspace.psm1:163`) is mutated with the rest of the module by PSMutant (`test/scripts/psmutant.config.json`).
+- Known gap: the script/doc drift heuristic (`scripts/lib/Commit-Workspace.psm1:255`) only compares change paths. Any restoration of a `.psm1` therefore warns until its mirrored doc changes, as it did here. This doc change records the review instead of suppressing the warning.
+- Verdict: accepted. The restored module passes the shared check registry, and its mutation target lists the commit-check boundary.
 
 ## Fresh-session product loading
 
@@ -134,8 +149,18 @@ See the [layout and selective-CI contract](
 ).
 <!-- grouped-layout-review:end -->
 
+## Mutation gate repair (2026-12-12)
+
+The `CommitWorkflowDocumentation` mutation gate failed in CI because its baseline crashed: the commit checks were nested inside `Invoke-QuietScriptCommitWorkspace`, so `Invoke-WorkspaceChecksForCommit` did not exist at module scope and the unit mocks could not find it. The helpers now live at module scope after the main function, and the main body is otherwise unchanged. The earlier restoration review above is historical evidence and no longer describes the file byte-for-byte.
+
+- Child-process command quoting uses `[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent` instead of hand-written doubled quotes.
+- The in-process registry call moved behind `Invoke-QuietWorkspaceRegistry`, a seam that the unit tests mock and that also has a direct test against a fake registry script.
+- Unit tests cover the child command, skip escaping, checks and errors from child output, and the in-process sync decision (`test/scripts/unit/lib/Commit-Workspace.Tests.ps1`).
+- Evidence: unit file 15/15 passed; `Invoke-ScriptsMutation.ps1 -Target CommitWorkflowDocumentation` killed 73 of 73 mutants (100%, break 100%).
+- Verdict: accepted. The change restores the mutation baseline and gate without changing the commit contract.
+
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

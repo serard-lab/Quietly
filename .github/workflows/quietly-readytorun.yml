@@ -1,0 +1,226 @@
+name: Quietly ReadyToRun profiling
+
+# Compares the default ReadyToRun build, the baseline, with an IL build of the same revision, the candidate, on Windows
+# and four native Linux targets.
+on:
+  workflow_dispatch:
+    inputs:
+      aa_control:
+        description: Run the A/A control before the paired comparison
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      build_artifact:
+        description: ID of the shared build artifact produced by the caller; without one, the run calls shared-build.yml itself
+        type: string
+        default: ''
+      aa_control:
+        description: Run the A/A control before the paired comparison
+        type: boolean
+        default: false
+      images_prepared:
+        type: boolean
+        default: false
+      require_complete:
+        description: Require a complete comparison on every target
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # A manual run compiles both variants once here, on Windows, for every target; both report jobs need this one.
+    name: Build on Windows
+    if: ${{ inputs.build_artifact == '' }}
+    uses: ./.github/workflows/shared-build.yml
+
+  readytorun:
+    name: ReadyToRun cold-start report (Windows)
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bootstrap
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Verify monorepo structure and external resources
+        shell: pwsh
+        run: ./scripts/Initialize-Workspace.ps1 -Restore
+      - uses: ./.github/actions/load-ci-build
+        with:
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
+      - name: Assemble the IL candidate from the shared build
+        shell: pwsh
+        run: |
+          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
+          "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
+      - name: Run the paired cold-start comparison
+        id: comparison
+        shell: pwsh
+        env:
+          CANDIDATE_MODULE: ${{ env.CANDIDATE_MODULE }}
+          REQUIRE_COMPLETE: ${{ inputs.require_complete }}
+          AA_CONTROL: ${{ inputs.aa_control }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            ./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule $env:CANDIDATE_MODULE -CandidateLabel il -MeasurePackageSize -SkipAaControl:($env:AA_CONTROL -cne 'true')
+            if (!(Get-ChildItem -LiteralPath ./artifacts/coldstart -Filter 'ab-*.json' -File)) { throw 'ReadyToRunComparisonMissing' }
+          } catch {
+            if ($env:REQUIRE_COMPLETE -ceq 'true') { throw }
+            Write-Warning "ReadyToRun cold-start report did not complete cleanly: $_"
+          }
+      - name: Render the latest report
+        if: always()
+        shell: pwsh
+        run: |
+          if (Get-ChildItem ./artifacts/coldstart/ab-*.json -ErrorAction SilentlyContinue) {
+            ./scripts/Show-ColdStartReport.ps1
+          }
+      - name: Export redacted failure diagnostics
+        if: failure()
+        shell: pwsh
+        run: ./scripts/Export-CiFailureDiagnostics.ps1 -OutputDirectory ./artifacts/ci-failure-readytorun
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: serard-lab-quietly-readytorun-failure-windows-${{ github.sha }}
+          path: artifacts/ci-failure-readytorun
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.comparison.outcome == 'success' || steps.comparison.outcome == 'failure') }}
+        with:
+          name: serard-lab-quietly-readytorun-windows-${{ github.sha }}
+          path: artifacts/coldstart
+          if-no-files-found: warn
+          retention-days: 30
+
+  linux-matrix:
+    name: Linux matrix
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
+      - name: Initialize deterministic GitHub environment
+        shell: pwsh
+        run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
+      - name: Name the native Linux targets once for the image and report jobs
+        id: matrix
+        shell: pwsh
+        run: ./scripts/Select-GitHubCiMatrix.ps1 -TargetsOnly -OutputPath $env:GITHUB_OUTPUT
+
+  linux-images:
+    name: Prepare ReadyToRun Linux images
+    needs: linux-matrix
+    if: ${{ !inputs.images_prepared }}
+    permissions: {contents: read, packages: read}
+    uses: ./.github/workflows/linux-images.yml
+    with:
+      suites_json: '["Core"]'
+      matrix_json: ${{ needs.linux-matrix.outputs.matrix }}
+      artifact_scope: readytorun
+
+  readytorun-linux:
+    needs: [linux-matrix, linux-images, build]
+    if: ${{ !cancelled() && needs.linux-matrix.result == 'success' && (needs.build.result == 'success' || (inputs.build_artifact != '' && needs.build.result == 'skipped')) && (needs.linux-images.result == 'success' || (inputs.images_prepared && needs.linux-images.result == 'skipped')) }}
+    name: ReadyToRun cold-start report (${{ matrix.platform }}, ${{ matrix.rid }})
+    permissions:
+      contents: read
+      packages: read
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.linux-matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bootstrap
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Verify monorepo structure and external resources
+        shell: pwsh
+        run: ./scripts/Initialize-Workspace.ps1 -Restore
+      - uses: ./.github/actions/load-ci-build
+        with:
+          artifact: ${{ inputs.build_artifact || needs.build.outputs.artifact }}
+      - name: Assemble the IL candidate for this platform's RID from the shared build
+        shell: pwsh
+        env:
+          EXPECTED_RID: ${{ matrix.rid }}
+        run: |
+          $candidate = ./scripts/New-IlCandidate.ps1 -SharedBuild -RuntimeIdentifier $env:EXPECTED_RID -CandidateRoot ([IO.Path]::Combine($env:RUNNER_TEMP,('quietly-il-'+[guid]::NewGuid().ToString('N'))))
+          "CANDIDATE_MODULE=$candidate" | Add-Content $env:GITHUB_ENV -Encoding utf8
+      - uses: ./.github/actions/load-ci-image-bundle
+        id: image
+        continue-on-error: ${{ !inputs.require_complete }}
+        with:
+          suite: Core
+          rid: ${{ matrix.rid }}
+          artifact_scope: ${{ inputs.images_prepared && 'workspace' || 'readytorun' }}
+      - name: Run the paired cold-start comparison inside the prepared platform image
+        id: comparison
+        shell: pwsh
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          EXPECTED_RID: ${{ matrix.rid }}
+          NATIVE_IMAGE: ${{ steps.image.outputs.image }}
+          REQUIRE_COMPLETE: ${{ inputs.require_complete }}
+          AA_CONTROL: ${{ inputs.aa_control }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            if (!$env:NATIVE_IMAGE) { throw 'ReadyToRunImageUnavailable' }
+            $run = Join-Path $PWD.Path ('artifacts/coldstart-containers/'+$env:EXPECTED_RID)
+            [void][IO.Directory]::CreateDirectory($run)
+            ./scripts/Invoke-ContainerColdStartWorker.ps1 -WorkspaceRoot $PWD.Path -RunDirectory $run -Image $env:NATIVE_IMAGE -Platform $env:PLATFORM -BaselineLabel readytorun -CandidateModule $env:CANDIDATE_MODULE -CandidateLabel il -ExpectedRuntimeIdentifier $env:EXPECTED_RID -ContainerRuntime docker -SkipAaControl:($env:AA_CONTROL -cne 'true')
+            $summary=Get-Content (Join-Path $run summary.json) -Raw -Encoding utf8|ConvertFrom-Json
+            if ($summary.State.State -cne 'Success') { throw ('Cold-start outcome: '+$summary.State.State+'; '+$summary.State.Error) }
+            if (!(Get-ChildItem -LiteralPath $run -Filter 'ab-*.json' -File -Recurse)) { throw 'ReadyToRunComparisonMissing' }
+          } catch {
+            if ($env:REQUIRE_COMPLETE -ceq 'true') { throw }
+            Write-Warning "ReadyToRun cold-start report did not complete cleanly: $_"
+          }
+      - name: Render the latest report
+        if: always()
+        shell: pwsh
+        run: |
+          $guest = Get-ChildItem ./artifacts/coldstart-containers -Filter 'guest' -Recurse -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($guest -and (Get-ChildItem (Join-Path $guest.FullName 'ab-*.json') -ErrorAction SilentlyContinue)) {
+            ./scripts/Show-ColdStartReport.ps1 -ArtifactsDirectory $guest.FullName
+          }
+      - name: Export redacted failure diagnostics
+        if: failure()
+        shell: pwsh
+        run: ./scripts/Export-CiFailureDiagnostics.ps1 -OutputDirectory ./artifacts/ci-failure-readytorun
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: serard-lab-quietly-readytorun-failure-${{ matrix.rid }}-${{ github.sha }}
+          path: artifacts/ci-failure-readytorun
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.comparison.outcome == 'success' || steps.comparison.outcome == 'failure') }}
+        with:
+          name: serard-lab-quietly-readytorun-${{ matrix.rid }}-${{ github.sha }}
+          path: artifacts/coldstart-containers
+          if-no-files-found: warn
+          retention-days: 30

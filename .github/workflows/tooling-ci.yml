@@ -1,11 +1,11 @@
-name: QuietCli repository tooling
+name: Quietly repository tooling
 on:
   workflow_call:
     # Callers without inputs run every campaign. The companions plan passes scope scripts when only scripts/ or
     # test/scripts/ changed: then only the script test files and mutation targets those changes reach run.
     inputs:
       build_artifact:
-        description: ID of the optional shared PR build artifact
+        description: ID of the shared build artifact produced by the caller, required by a selection that needs the engine
         type: string
         default: ''
       scope:
@@ -18,39 +18,49 @@ on:
         type: string
         required: false
         default: all
+      script_test_workers:
+        description: JSON array of worker counts; the script tests run once with each, [] with the processors of the runner minus one
+        type: string
+        required: false
+        default: '[]'
       script_mutation_targets:
-        description: all, or a JSON array of mutation target names from test/scripts/mutation.targets.psd1
+        description: all, or a JSON array of module names from test/scripts/psmutant.config.json
         type: string
         required: false
         default: all
       script_mutation_no_input_cache:
-        description: Rerun selected script mutants and save fresh cache entries
+        description: Run every selected script mutant again, without the previous PSMutant report, and save the new one
         type: boolean
         required: false
         default: false
       mutation_parallel:
-        description: Run mutation shards and their workers in parallel
+        description: Run the script mutation batches, and the PSMutant workers of each, in parallel
         type: boolean
         required: false
         default: true
+      reuse_results:
+        description: Reuse a green Core independence or script test result of the same job context that no change since then reaches (pull requests only)
+        type: boolean
+        required: false
+        default: false
     outputs:
       functional_result:
-        description: Aggregate Core independence and functional tooling job result
+        description: Aggregate Core independence and script test job result
         value: ${{ jobs.results.outputs.functional_result }}
       mutation_result:
-        description: Mutation shard execution result
+        description: Script mutation batch result
         value: ${{ jobs.results.outputs.mutation_result }}
       completion_result:
-        description: Exact mutation catalogue completeness result
+        description: Script mutation completeness result
         value: ${{ jobs.results.outputs.completion_result }}
 permissions:
   contents: read
 jobs:
   results:
     name: Report separate tooling qualification results
-    needs: [core-independence, tooling, script-tests, run-profiles-mutation, script-mutation, mutation-complete, script-mutation-complete]
+    needs: [script-tests, script-tests-alpine, script-mutation, script-mutation-complete]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       functional_result: ${{ steps.results.outputs.functional_result }}
@@ -60,6 +70,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Export authoritative prerequisite results even after failure
         id: results
         shell: pwsh
@@ -69,13 +81,15 @@ jobs:
   script-selection:
     # Validates the caller's selection against the catalogues; the script jobs below read only these outputs.
     name: Select script tests and mutation targets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       tests: ${{ steps.select.outputs.tests }}
       run_tests: ${{ steps.select.outputs.run_tests }}
+      workers: ${{ steps.select.outputs.workers }}
       requires_build: ${{ steps.select.outputs.requires_build }}
       targets: ${{ steps.select.outputs.targets }}
+      batches: ${{ steps.select.outputs.batches }}
       run_mutation: ${{ steps.select.outputs.run_mutation }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,211 +102,35 @@ jobs:
         env:
           TOOLING_SCOPE: ${{ inputs.scope }}
           SCRIPT_TESTS: ${{ inputs.script_tests }}
+          SCRIPT_TEST_WORKERS: ${{ inputs.script_test_workers }}
           SCRIPT_MUTATION_TARGETS: ${{ inputs.script_mutation_targets }}
         run: |
           Import-Module ./scripts/lib/ScriptsImpact.psm1 -DisableNameChecking -ErrorAction Stop
-          $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS
+          # The batches are balanced by the _minutes that the long modules declare in psmutant.config.json.
+          $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope $env:TOOLING_SCOPE -Tests $env:SCRIPT_TESTS -Targets $env:SCRIPT_MUTATION_TARGETS -MutationBatchCount 16 -Workers $env:SCRIPT_TEST_WORKERS
           $tests=if($selection.AllTests){'all'}else{ConvertTo-Json -InputObject @($selection.TestFiles) -Compress}
+          $batches=ConvertTo-Json -InputObject @($selection.MutationBatches|ForEach-Object {[ordered]@{name=$_.Name;targets=$_.Targets}}) -Compress -Depth 3
           $flag={param([bool]$Value)$Value.ToString().ToLowerInvariant()}
-          $values=[ordered]@{tests=$tests;run_tests=(& $flag $selection.TestFiles.Count);requires_build=(& $flag $selection.RequiresBuild);targets=(ConvertTo-Json -InputObject @($selection.MutationTargets) -Compress);run_mutation=(& $flag $selection.MutationTargets.Count)}
+          $values=[ordered]@{tests=$tests;run_tests=(& $flag $selection.TestFiles.Count);workers=(ConvertTo-Json -InputObject $selection.TestWorkers -Compress);requires_build=(& $flag $selection.RequiresBuild);targets=(ConvertTo-Json -InputObject @($selection.MutationTargets) -Compress);batches=$batches;run_mutation=(& $flag $selection.MutationTargets.Count)}
           foreach($key in $values.Keys){[IO.File]::AppendAllText($env:GITHUB_OUTPUT,$key+'='+$values[$key]+"`n",[Text.UTF8Encoding]::new($false))}
-  core-independence:
-    name: Core builds and qualifies without the Git companion
-    if: inputs.scope == 'full'
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            Directory.Packages.props
-            Directory.Build.props
-            global.json
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/setup-powershell
-      - name: Verify sources and pinned resources
-        shell: pwsh
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Build only Core and run its entire suite with Git source absent
-        shell: pwsh
-        run: ./scripts/Test-CoreIndependence.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: quietcli-core-independence
-          path: |
-            artifacts/core-independence/*/independence.json
-            artifacts/core-independence/*/tests/*.json
-            artifacts/core-independence/*/tests/*.log
-            artifacts/core-independence/*/tests/core-cases/*/*.json
-            artifacts/core-independence/*/tests/core-cases/*/*.log
-          if-no-files-found: error
-          retention-days: 14
-  tooling:
-    name: Repository automation, distribution independence and run-profile behavior
-    if: inputs.scope == 'full'
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-          cache: ${{ inputs.build_artifact == '' }}
-          cache-dependency-path: |
-            **/*.csproj
-            Directory.Packages.props
-            Directory.Build.props
-            global.json
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/setup-powershell
-      - name: Initialize and verify the checkout
-        shell: pwsh
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-Workspace.ps1 -Restore
-      - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != ''
-        with:
-          artifact: ${{ inputs.build_artifact }}
-      - name: Build the tooling distributions for standalone qualification
-        if: inputs.build_artifact == ''
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1
-      - name: Qualify repository automation once
-        id: tooling_tests
-        shell: pwsh
-        run: ./scripts/Invoke-GitHubCi.ps1 -Suite Tooling -SkipBuild -SkipTty -MaxConcurrency 2 -RunDirectory ./artifacts/tooling/tests
-      - name: Qualify distribution independence without Git or another build
-        id: distribution_independence
-        shell: pwsh
-        run: ./scripts/Test-CoreIndependence.ps1 -Suite Distribution -SkipBuild
-      - name: Prepare exact profiler prerequisites for functional tooling tests
-        shell: pwsh
-        run: |
-          $tools=./scripts/Initialize-Profilers.ps1 -Module profiler,dottrace -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-profilers')
-          [IO.File]::AppendAllText($env:GITHUB_ENV,"QUIETCLI_PROFILER_MODULE=$($tools.ProfilerModulePath)`nQUIETCLI_CLR_PROFILER=$($tools.ClrProfilerPath)`n",[Text.UTF8Encoding]::new($false))
-      - name: Require the complete run-profile tooling suite
-        id: run_profiles
-        shell: pwsh
-        run: ./scripts/Invoke-GitHubCi.ps1 -Suite RunProfiles -SkipBuild -MaxConcurrency 2 -RunDirectory ./artifacts/run-profiles/tests
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && ((steps.tooling_tests.outcome != '' && steps.tooling_tests.outcome != 'skipped') || (steps.run_profiles.outcome != '' && steps.run_profiles.outcome != 'skipped'))
-        with:
-          name: quietcli-tooling-${{ github.sha }}
-          path: |
-            artifacts/tooling/tests/*.json
-            artifacts/tooling/tests/*.log
-            artifacts/tooling/tests/core-cases/*/*.json
-            artifacts/tooling/tests/core-cases/*/*.log
-            artifacts/run-profiles/tests/*.json
-            artifacts/run-profiles/tests/*.log
-            artifacts/core-independence/*/independence.json
-            artifacts/core-independence/*/tests/*.json
-            artifacts/core-independence/*/tests/*.log
-          if-no-files-found: error
-          retention-days: 14
-      - name: Preserve tooling fixtures only after a failed campaign
-        if: failure() && (steps.tooling_tests.outcome == 'failure' || steps.run_profiles.outcome == 'failure')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: quietcli-failed-tooling-fixtures-${{ github.sha }}
-          path: |
-            artifacts/tooling
-            artifacts/run-profiles/tests
-          if-no-files-found: warn
-          retention-days: 7
-          compression-level: 1
-  run-profiles-mutation:
-    name: Run-profile mutation (shard ${{ matrix.shard }}, two isolated workers)
-    if: inputs.scope == 'full'
-    runs-on: windows-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ inputs.mutation_parallel && 2 || 1 }}
-      matrix:
-        shard: [0, 1]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/setup-powershell
-      - name: Verify source inputs without a product build
-        shell: pwsh
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Require every run-profile tooling mutant to be detected
-        id: run_profiles_mutation
-        shell: pwsh
-        env:
-          QUIETCLI_MUTATION_SHARD_INDEX: ${{ matrix.shard }}
-          QUIETCLI_MUTATION_SHARD_COUNT: 2
-          MUTATION_WORKERS: ${{ inputs.mutation_parallel && 2 || 1 }}
-        run: ./scripts/Invoke-GitHubCi.ps1 -Suite RunProfilesMutation -SkipBuild -MaxConcurrency ([int]$env:MUTATION_WORKERS) -RunDirectory ./artifacts/run-profiles/mutation
-      - name: Render run-profile mutation results
-        if: always() && steps.run_profiles_mutation.outcome != '' && steps.run_profiles_mutation.outcome != 'skipped'
-        shell: pwsh
-        env:
-          CAMPAIGN_OUTCOME: ${{ steps.run_profiles_mutation.outcome }}
-        run: ./scripts/Export-CampaignReport.ps1 -Kind RunProfilesMutation -Title 'Run-profile mutation' -Outcome $env:CAMPAIGN_OUTCOME -Directory ./artifacts/run-profiles/mutation -SummaryPath $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.run_profiles_mutation.outcome != '' && steps.run_profiles_mutation.outcome != 'skipped'
-        with:
-          name: quietcli-run-profiles-mutation-${{ github.sha }}-shard${{ matrix.shard }}-attempt${{ github.run_attempt }}
-          path: artifacts/run-profiles
-          if-no-files-found: error
-          retention-days: 14
-  mutation-complete:
-    name: Require the exact complete mutation catalogue
-    needs: run-profiles-mutation
-    if: ${{ always() && !cancelled() && inputs.scope == 'full' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: quietcli-run-profiles-mutation-${{ github.sha }}-shard*-attempt${{ github.run_attempt }}
-          path: artifacts/mutation-shards
-      - name: Verify all shards from this revision and attempt
-        shell: pwsh
-        env:
-          SHARD_RESULT: ${{ needs.run-profiles-mutation.result }}
-        run: |
-          if($env:SHARD_RESULT -cne 'success'){throw 'MutationShardJobsRequired'}
-          ./scripts/Assert-RunProfileMutationShards.ps1 -ReportRoot ./artifacts/mutation-shards -Revision $env:GITHUB_SHA -OutputPath ./artifacts/mutation-complete/receipt.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: quietcli-mutation-complete-${{ github.sha }}-attempt${{ github.run_attempt }}
-          path: artifacts/mutation-complete
-          if-no-files-found: error
-          retention-days: 14
   script-tests:
-    # Pester 6 unit and integration tests of scripts/ and scripts/lib (test/scripts), on both host families.
-    name: Script tests (${{ matrix.os }})
+    # Pester 6 unit and integration tests of scripts/ and scripts/lib (test/scripts), on both host families. With
+    # coverage each worker runs one group of files in one process, so every worker count groups the files differently.
+    # Count 0, named auto, is every processor of the runner but one: nothing else needs it, while a workstation, or a
+    # container on it, keeps two (the default of the test runner). One worker runs the files in a row, for more than
+    # half an hour: hence the deadlines.
+    name: Script tests (${{ matrix.os }}, workers ${{ matrix.workers || 'auto' }})
     needs: script-selection
     if: needs.script-selection.outputs.run_tests == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-2025, ubuntu-26.04]
+        workers: ${{ fromJson(needs.script-selection.outputs.workers) }}
+    env:
+      QUIETLY_RESULT_CONTEXT: '{"job":"script-tests"}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,64 +138,186 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-          cache: ${{ needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == '' }}
-          cache-dependency-path: |
-            **/*.csproj
-            Directory.Packages.props
-            Directory.Build.props
-            global.json
-      - uses: ./.github/actions/cache-resources
+      - uses: ./.github/actions/bootstrap
+      # Before the NuGet cache: a reused run restores no package, and its post step would save an empty folder.
+      - uses: ./.github/actions/result-cache-use
+        id: reuse
+        if: inputs.reuse_results
+        with:
+          kind: script-tests
+          job: script-tests-${{ matrix.os }}-workers${{ matrix.workers }}
+          subject: ${{ needs.script-selection.outputs.tests }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
+          matrix: ${{ toJson(matrix) }}
+          receipt-artifact: serard-lab-quietly-result-reuse-tooling-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
       - uses: ./.github/actions/cache-test-tools
-      - uses: ./.github/actions/setup-powershell
+        if: steps.reuse.outputs.reused != 'true'
       - name: Initialize the checkout and the pinned test tools
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-TestTools.ps1 -Confirm:$false
-      - name: Build Core and Git for the entry points that run quiet git
+        run: ./scripts/Initialize-TestTools.ps1 -Confirm:$false
+      - name: Restore the workspace for the entry points that run quiet git
         # Start-QuietWorkBranch.ps1 drives git through quiet, which needs the built engine; its tests declare it.
-        if: needs.script-selection.outputs.requires_build == 'true'
+        if: needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
       - uses: ./.github/actions/load-ci-build
-        if: needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact != ''
+        if: needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'
         with:
           artifact: ${{ inputs.build_artifact }}
-      - name: Build Core and Git for standalone script tests
-        if: needs.script-selection.outputs.requires_build == 'true' && inputs.build_artifact == ''
-        shell: pwsh
-        run: ./scripts/Build-Workspace.ps1 -Suite Git
       # Every test runs once with the global coverage threshold; a selection is a partial run, so it skips coverage.
+      # A reused result leaves only the other files: an explicit list, so a partial run without coverage.
       - name: Run the selected script tests
         id: script_tests
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         env:
-          SCRIPT_TESTS: ${{ needs.script-selection.outputs.tests }}
+          SCRIPT_TESTS: ${{ steps.reuse.outputs.tests || needs.script-selection.outputs.tests }}
+          WORKERS: ${{ matrix.workers }}
         run: |
-          if($env:SCRIPT_TESTS -ceq 'all'){./scripts/Invoke-ScriptsTests.ps1 -Headless -Coverage -RunDirectory ./artifacts/script-tests}
-          else{./scripts/Invoke-ScriptsTests.ps1 -Headless -Path ([string[]](ConvertFrom-Json $env:SCRIPT_TESTS)) -RunDirectory ./artifacts/script-tests}
+          $workers=if([int]$env:WORKERS){[int]$env:WORKERS}else{[Math]::Max(1,[Environment]::ProcessorCount-1)}
+          $options=@{Headless=$true;RunDirectory='./artifacts/script-tests';ThrottleLimit=$workers;TimeoutSeconds=5400}
+          if($env:SCRIPT_TESTS -ceq 'all'){$options.Coverage=$true}else{$options.Path=[string[]](ConvertFrom-Json $env:SCRIPT_TESTS)}
+          ./scripts/Invoke-ScriptsTests.ps1 @options
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
         with:
-          name: quietcli-script-tests-${{ matrix.os }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-tests-${{ matrix.os }}-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: |
             artifacts/script-tests/*.json
             artifacts/script-tests/*.xml
             artifacts/script-tests/*.log
           if-no-files-found: error
           retention-days: 14
-  script-mutation:
-    # One shard per selected target of test/scripts/mutation.targets.psd1; script-mutation-complete rejects a missing one.
-    name: Script mutation (${{ matrix.target }})
+      # Also after a failure: the files that ran green are recorded, the failed ones run again next time.
+      - uses: ./.github/actions/result-cache-save
+        if: always() && inputs.reuse_results && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
+        with:
+          kind: script-tests
+          job: script-tests-${{ matrix.os }}-workers${{ matrix.workers }}
+          subject: ${{ needs.script-selection.outputs.tests }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
+          matrix: ${{ toJson(matrix) }}
+          report-path: artifacts/script-tests/report.json
+  script-tests-alpine:
+    # The same script tests on Alpine musl x64: a disposable container of the official .NET SDK image, run by the
+    # Ubuntu runner's Docker daemon, holds a Git snapshot of the checkout. When the selection needs the engine, the
+    # guest restores Core's resources, then installs and verifies the shared build of the caller, whose engine
+    # publications cover every RID of the catalogue, musl included. Preparing the guest takes a longer deadline than the
+    # native rows.
+    name: Script tests (Alpine container, workers ${{ matrix.workers || 'auto' }})
     needs: script-selection
-    if: needs.script-selection.outputs.run_mutation == 'true'
-    runs-on: ubuntu-latest
+    if: needs.script-selection.outputs.run_tests == 'true'
+    runs-on: ubuntu-26.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.mutation_parallel && 8 || 1 }}
       matrix:
-        target: ${{ fromJson(needs.script-selection.outputs.targets) }}
+        workers: ${{ fromJson(needs.script-selection.outputs.workers) }}
+    env:
+      # The SDK tag follows global.json; the index digest pins it (ContainerScriptsTests.Tests.ps1 checks both).
+      SCRIPTS_TESTS_IMAGE: mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24@sha256:52556c0fb9d0f609ae9aeab9efeeba96f4acc2f7038f7696f2235ccbdbb8e290
+      # The guest image is part of the context: a new SDK image never reuses a result of the previous one.
+      QUIETLY_RESULT_CONTEXT: '{"job":"script-tests-alpine","image":"mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24@sha256:52556c0fb9d0f609ae9aeab9efeeba96f4acc2f7038f7696f2235ccbdbb8e290"}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # With the host above, the bootstrap without its resource cache: the guest restores Core's resources itself.
+      - name: Initialize deterministic GitHub environment
+        shell: pwsh
+        run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
+      # The reuse decision reads the companion catalogue on the host, with the pinned YAML parser.
+      - name: Restore the pinned YAML parser that the reuse decision loads
+        if: inputs.reuse_results
+        shell: pwsh
+        run: ./scripts/Restore-CoreResources.ps1 -IncludePackage yamldotnet -Confirm:$false
+      - uses: ./.github/actions/result-cache-use
+        id: reuse
+        if: inputs.reuse_results
+        with:
+          kind: script-tests
+          job: script-tests-alpine-workers${{ matrix.workers }}
+          subject: ${{ needs.script-selection.outputs.tests }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
+          matrix: ${{ toJson(matrix) }}
+          receipt-artifact: serard-lab-quietly-result-reuse-tooling-script-tests-alpine-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+      - uses: ./.github/actions/cache-test-tools
+        if: steps.reuse.outputs.reused != 'true'
+      # The host keeps the pinned tool archives that the guest installs offline.
+      - name: Initialize the checkout and the pinned test tools
+        if: steps.reuse.outputs.reused != 'true'
+        shell: pwsh
+        run: ./scripts/Initialize-TestTools.ps1 -Confirm:$false
+      # The host verifies the shared build against this revision; the guest receives its archive and installs it.
+      - uses: ./.github/actions/load-ci-build
+        if: needs.script-selection.outputs.requires_build == 'true' && steps.reuse.outputs.reused != 'true'
+        with:
+          artifact: ${{ inputs.build_artifact }}
+      # Every test runs once with the global coverage threshold; a selection is a partial run, so it skips coverage.
+      # A reused result leaves only the other files: an explicit list, so a partial run without coverage.
+      - name: Run the selected script tests in the Alpine container
+        id: script_tests
+        if: steps.reuse.outputs.reused != 'true'
+        shell: pwsh
+        env:
+          SCRIPT_TESTS: ${{ steps.reuse.outputs.tests || needs.script-selection.outputs.tests }}
+          REQUIRES_BUILD: ${{ needs.script-selection.outputs.requires_build }}
+          WORKERS: ${{ matrix.workers }}
+        run: |
+          # The container sees every processor of the runner, but not that it runs on GitHub.
+          $workers=if([int]$env:WORKERS){[int]$env:WORKERS}else{[Math]::Max(1,[Environment]::ProcessorCount-1)}
+          $options=@{ContainerRuntime='docker';Image=$env:SCRIPTS_TESTS_IMAGE;Pull=$true;RunDirectory='./artifacts/script-tests';SkipBuild=($env:REQUIRES_BUILD -cne 'true');ThrottleLimit=$workers;TimeoutSeconds=6600}
+          if($env:REQUIRES_BUILD -ceq 'true'){$options.BuildArtifactDirectory='./artifacts/ci-build'}
+          if($env:SCRIPT_TESTS -ceq 'all'){$options.Coverage=$true}else{$options.Path=[string[]](ConvertFrom-Json $env:SCRIPT_TESTS)}
+          ./scripts/Invoke-ContainerScriptsTests.ps1 @options
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
+        with:
+          name: serard-lab-quietly-script-tests-alpine-workers${{ matrix.workers || 'auto' }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          # The guest's report stays under guest/, the host's summary beside it.
+          path: |
+            artifacts/script-tests/*.json
+            artifacts/script-tests/*.xml
+            artifacts/script-tests/*.log
+            artifacts/script-tests/guest/*.json
+            artifacts/script-tests/guest/*.xml
+            artifacts/script-tests/guest/*.log
+          if-no-files-found: error
+          retention-days: 14
+      # Also after a failure: the files that ran green are recorded, the failed ones run again next time.
+      - uses: ./.github/actions/result-cache-save
+        if: always() && inputs.reuse_results && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
+        with:
+          kind: script-tests
+          job: script-tests-alpine-workers${{ matrix.workers }}
+          subject: ${{ needs.script-selection.outputs.tests }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
+          matrix: ${{ toJson(matrix) }}
+          report-path: artifacts/script-tests/guest/report.json
+  script-mutation:
+    # One job per batch of selected modules of test/scripts/psmutant.config.json, each one PSMutant run. A module keeps
+    # its batch from one run to the next, so the cache of the batch holds its previous report; script-mutation-complete
+    # rejects a missing module.
+    name: Script mutation (${{ matrix.batch.name }})
+    # Mutants judge the tests, so they wait until every script test job has passed. Both jobs are skipped when the
+    # selection holds no test. After a failed test the batches are skipped and script-mutation-complete fails.
+    needs: [script-selection, script-tests, script-tests-alpine]
+    if: ${{ !cancelled() && needs.script-selection.outputs.run_mutation == 'true' && contains(fromJson('["success","skipped"]'), needs.script-tests.result) && contains(fromJson('["success","skipped"]'), needs.script-tests-alpine.result) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    # actions: read lists and downloads the seed artifact of an earlier run. Every caller of this workflow grants it.
+    permissions: {contents: read, actions: read}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.mutation_parallel && 16 || 1 }}
+      matrix:
+        batch: ${{ fromJson(needs.script-selection.outputs.batches) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -365,73 +325,115 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: ./.github/actions/cache-resources
+      - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/cache-test-tools
-      - uses: ./.github/actions/setup-powershell
       - name: Initialize the checkout and the pinned test tools
         shell: pwsh
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-TestTools.ps1 -Tool pester -Confirm:$false
-      # Outcomes are keyed by everything the target's tests can observe, so the newest cache of the target is
-      # always safe to reuse; a pull request restores develop's cache but can only save into its own scope.
-      - name: Restore the target's incremental mutation cache
+        run: ./scripts/Initialize-TestTools.ps1 -Tool pester,psmutant -Confirm:$false
+      # The workflow-map tests load the pinned YAML parser; _inputs names it for their modules.
+      - name: Restore the pinned YAML parser that the workflow-map tests load
+        shell: pwsh
+        run: ./scripts/Restore-CoreResources.ps1 -IncludePackage yamldotnet -Confirm:$false
+      # PSMutant reuses a verdict only for a file whose key (the file, its tests and the scripts they run) did not
+      # change, so the newest seed of the batch is always safe to reuse. The seed is an artifact, not a cache: the
+      # image caches of a pull request filled the 10 GiB of the repository and GitHub evicted every mutation cache.
+      # A run restores a seed of its own branch first, else one of the base or default branch of this repository: the
+      # scopes in which it could restore a cache. A failed lookup only costs time: every mutant then runs.
+      - name: Select the batch's previous PSMutant report
+        id: seed
         if: ${{ !inputs.script_mutation_no_input_cache }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEED_NAME: serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
+          HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id || github.repository_id }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: ./scripts/Select-MutationSeed.ps1 -Repository $env:GITHUB_REPOSITORY -Name $env:SEED_NAME -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -HeadRepositoryId ([long]$env:HEAD_REPOSITORY_ID) -Branch $env:HEAD_BRANCH -TrustedBranch $env:BASE_BRANCH,$env:DEFAULT_BRANCH -OutputPath $env:GITHUB_OUTPUT -Confirm:$false
+      - name: Download the batch's previous PSMutant report
+        if: ${{ steps.seed.outputs.run-id != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
+          run-id: ${{ steps.seed.outputs.run-id }}
+          github-token: ${{ github.token }}
           path: .cache/script-mutation
-          key: ${{ runner.os }}-quietcli-script-mutation-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ runner.os }}-quietcli-script-mutation-${{ matrix.target }}-
-      - name: Require the target's mutation score
+      # One PSMutant run covers the whole batch: its workers stop scaling at about four, so the batches give the
+      # parallelism, and -Workers 0 takes the processors of the runner less one, at most four.
+      - name: Require 100 % on every module of the batch
         id: script_mutation
         shell: pwsh
         env:
-          MUTATION_TARGET: ${{ matrix.target }}
+          BATCH_NAME: ${{ matrix.batch.name }}
+          MUTATION_TARGETS: ${{ toJson(matrix.batch.targets) }}
           SCRIPT_MUTATION_NO_INPUT_CACHE: ${{ inputs.script_mutation_no_input_cache }}
-          MUTATION_WORKERS: ${{ inputs.mutation_parallel && 4 || 1 }}
-        run: ./scripts/Invoke-ScriptsMutation.ps1 -Headless -Offline -PruneCache -Target $env:MUTATION_TARGET -ThrottleLimit ([int]$env:MUTATION_WORKERS) -TimeoutSeconds 8400 -RunDirectory ./artifacts/script-mutation/$env:MUTATION_TARGET -NoInputCache:($env:SCRIPT_MUTATION_NO_INPUT_CACHE -ceq 'true')
+          # 0 is falsy in an expression, so && cannot select it: the negated condition puts it after ||.
+          MUTATION_WORKERS: ${{ !inputs.mutation_parallel && 1 || 0 }}
+        run: |
+          $targets=[string[]](ConvertFrom-Json $env:MUTATION_TARGETS)
+          $options=@('-Headless','-Offline','-Target',($targets -join ','),'-Workers',$env:MUTATION_WORKERS,'-TimeoutSeconds','8400','-RunDirectory',"./artifacts/script-mutation/$env:BATCH_NAME",'-CacheDirectory','./.cache/script-mutation')
+          if($env:SCRIPT_MUTATION_NO_INPUT_CACHE -ceq 'true'){$options+='-RefreshCache'}
+          pwsh -NoProfile -File ./scripts/Invoke-ScriptsMutation.ps1 @options
+          if($LASTEXITCODE -ne 0){throw "ScriptMutationBatchFailed: $env:BATCH_NAME"}
       - name: Render script mutation results
         if: always() && steps.script_mutation.outcome != '' && steps.script_mutation.outcome != 'skipped'
         shell: pwsh
         env:
-          MUTATION_TARGET: ${{ matrix.target }}
+          BATCH_NAME: ${{ matrix.batch.name }}
           CAMPAIGN_OUTCOME: ${{ steps.script_mutation.outcome }}
-        run: ./scripts/Export-CampaignReport.ps1 -Kind ScriptMutation -Title "Script mutation $env:MUTATION_TARGET" -Outcome $env:CAMPAIGN_OUTCOME -Directory ./artifacts/script-mutation/$env:MUTATION_TARGET -SummaryPath $env:GITHUB_STEP_SUMMARY
-      # Saved even after a failed or timed-out campaign: every outcome already written stays valid for its key.
-      - name: Save the target's incremental mutation cache
-        if: always() && steps.script_mutation.outcome != '' && steps.script_mutation.outcome != 'skipped'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/script-mutation
-          key: ${{ runner.os }}-quietcli-script-mutation-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          # A batch that stopped before its run directory existed has nothing to render.
+          if(![IO.Directory]::Exists([IO.Path]::Combine($PWD.Path,'artifacts','script-mutation',$env:BATCH_NAME))){return}
+          ./scripts/Export-CampaignReport.ps1 -Kind ScriptMutation -Title "Script mutation $env:BATCH_NAME" -Outcome $env:CAMPAIGN_OUTCOME -Directory ./artifacts/script-mutation/$env:BATCH_NAME -SummaryPath $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.script_mutation.outcome != '' && steps.script_mutation.outcome != 'skipped'
         with:
-          name: quietcli-script-mutation-${{ github.sha }}-${{ matrix.target }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}
           path: |
+            artifacts/script-mutation/*/result.json
             artifacts/script-mutation/*/report.json
             artifacts/script-mutation/*/report.md
             artifacts/script-mutation/*/report.html
-            artifacts/script-mutation/*/mutants.json
+            artifacts/script-mutation/*/psmutant.config.json
+            artifacts/script-mutation/*/mutants.jsonl
+            artifacts/script-mutation/*/worker.stdout.log
+            artifacts/script-mutation/*/worker.stderr.log
           if-no-files-found: error
           retention-days: 14
+      # The driver writes only a complete report into the seed directory, so uploading after a failed gate is safe; a
+      # batch stopped before its first complete report uploads nothing. A rerun replaces the seed of its run. The
+      # directory sits under a dot folder, which upload-artifact leaves out unless told otherwise.
+      - name: Upload the batch's PSMutant report for the next run
+        if: always() && steps.script_mutation.outcome != '' && steps.script_mutation.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}
+          path: .cache/script-mutation
+          include-hidden-files: true
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
   script-mutation-complete:
-    name: Require every script mutation target
+    name: Require every selected script mutation module
     needs: [script-selection, script-mutation]
     # Runs unless the selection succeeded with no target, so a failed selection still fails the campaign here.
     if: ${{ always() && !cancelled() && needs.script-selection.outputs.run_mutation != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: quietcli-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}
+          pattern: serard-lab-quietly-script-mutation-${{ github.sha }}-*-attempt${{ github.run_attempt }}
           path: artifacts/script-mutation-shards
-      - name: Verify every selected target from this revision and attempt
+      - name: Verify every selected module from this revision and attempt
         shell: pwsh
         env:
           SHARD_RESULT: ${{ needs.script-mutation.result }}
@@ -441,7 +443,7 @@ jobs:
           ./scripts/Assert-ScriptMutationShards.ps1 -ReportRoot ./artifacts/script-mutation-shards -Target ([string[]](ConvertFrom-Json $env:MUTATION_TARGETS)) -OutputPath ./artifacts/script-mutation-complete/receipt.json -Confirm:$false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: quietcli-script-mutation-complete-${{ github.sha }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-script-mutation-complete-${{ github.sha }}-attempt${{ github.run_attempt }}
           path: artifacts/script-mutation-complete
           if-no-files-found: error
           retention-days: 14

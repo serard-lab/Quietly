@@ -10,7 +10,7 @@ Downloads and verifies two checksum-pinned diagnostic tools — a PowerShell lin
 `dotnet-trace` collector — into an isolated cache directory, without installing them globally on the
 machine. It exists so the profiling pipeline (`Invoke-CoreProfiling.ps1`, `Invoke-ClrCollector.ps1`) can
 rely on exact, reproducible tool versions instead of whatever happens to be on `PATH`. It is invoked by
-`Invoke-ContainerWorker.ps1` (line 41, when `-Profiler` is passed and no explicit
+`Invoke-ContainerCi.ps1` (line 48) and `Invoke-WorkspaceCi.ps1` (line 52) (when `-Profiler` is passed and no explicit
 `-ProfilerModulePath`/`-ClrProfilerPath` is supplied) to prepare the host-side pinned tool cache before it
 is copied into the container.
 
@@ -54,7 +54,7 @@ Fit for purpose as a thin wrapper; its correctness is entirely delegated to and 
 
 Use -Module profiler, -Module dottrace or -Module profiler,dottrace. The string-array parameter validates those two names before effects, defaults to both and deduplicates case-insensitively. Only requested packages are downloaded, verified and extracted. Unselected return paths are null, even if an earlier invocation populated that tool. Offline fails on a missing requested archive, never on a missing unrequested one. WhatIf prepares nothing. Example: ./scripts/Initialize-Profilers.ps1 -OutputDirectory ./cache -Module profiler -Offline.
 
-Review: Initialize-Profilers.ps1:12 delegates selection to Get-RunProfilerPackages; RunProfiles.Profiler.Tests.ps1 covers single/both selections, duplicates, invalid/empty inputs, preview and real offline archives. The cache receipt describes this invocation, not an inventory of every prior cache entry. No global installation or module import is performed by preparation.
+Review: Initialize-Profilers.ps1:13 delegates selection to Get-RunProfilerPackages; test/scripts/integration/entrypoints/RunProfileEntryPoints.Tests.ps1 covers the whole and partial selections, invalid selections, -WhatIf and an offline miss with the real tool cache; test/scripts/unit/lib/RunToolCache.Tests.ps1 covers the catalogue. The cache receipt describes this invocation, not an inventory of every prior cache entry. No global installation or module import is performed by preparation.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
@@ -79,5 +79,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Resolve-QuietVirtEngine {
@@ -25,7 +26,7 @@ function Invoke-WorkspaceNative {
     if ($Arguments[0] -ceq 'cp' -and $Arguments[1] -like '*:/workspace/artifacts/tests/container-run') {
         [void][IO.Directory]::CreateDirectory($Arguments[2])
         $path = [IO.Path]::Combine($Arguments[2],'summary.json')
-        if ($env:QUIETCLI_FIXTURE_TERMINAL -ceq 'malformed') {
+        if ($env:QUIETLY_FIXTURE_TERMINAL -ceq 'malformed') {
             [IO.File]::WriteAllText($path,'{"State":"incomplete',[Text.UTF8Encoding]::new($false))
         } else {
             Write-WorkspaceJson $path @{ State=@{ State='Success'; Platform='linux-musl-arm64'; Passed=42; Failed=0 } }
@@ -39,7 +40,8 @@ function Invoke-CiProcess {
     switch ($ArgumentList[0]) {
         'image' { & $OnOutput @{ Stream='stdout'; Text='sha256:' + ('a' * 64) } $State }
         'cp' {
-            $script:copies = 1 + [int]$script:copies
+            # The first copy finds no count yet: strict mode refuses to read an unset variable, Get-Variable does not.
+            $script:copies = 1 + [int](Get-Variable -Name copies -Scope Script -ValueOnly -ErrorAction Ignore)
             $script:reportDirectory = [IO.Path]::GetDirectoryName($ArgumentList[2])
             if ($script:copies -eq 1) {
                 Write-WorkspaceJson $ArgumentList[2] @{ Task='Core tests'; Case='Last complete progress'; Passed=17; Failed=0; ProcessId=21 }
@@ -53,7 +55,7 @@ function Invoke-CiProcess {
                 if ($status.Passed -ne 17 -or $status.Case -cne 'Last complete progress') { throw 'FixtureProgressLost' }
                 $value = if ($script:copies -eq 1) { 'running' } else { 'exited' }
             } else {
-                $value = if ($env:QUIETCLI_FIXTURE_TERMINAL -ceq 'nonzero') { '1' } else { '0' }
+                $value = if ($env:QUIETLY_FIXTURE_TERMINAL -ceq 'nonzero') { '1' } else { '0' }
             }
             & $OnOutput @{ Stream='stdout'; Text=$value } $State
         }

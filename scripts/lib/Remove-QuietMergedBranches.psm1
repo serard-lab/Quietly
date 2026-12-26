@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 # Deletes the local branches whose pull request GitHub merged into the base branch, keeping every unmerged commit.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -96,7 +97,7 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
         $source='gh pr list --repo '+$Repository
     }
     $pullRequests=ConvertFrom-QuietMergedBranchPullRequests -Json $json -BaseBranch $BaseBranch
-    $listed=@(ConvertFrom-Json -InputObject $json -NoEnumerate).Count
+    $listed=(ConvertFrom-Json -InputObject $json -NoEnumerate).Count
     if(!$PullRequestsPath -and $listed -ge $Limit){Write-Warning ("MergedBranchLimitReached: $listed merged pull requests listed; older ones are ignored, raise -Limit to see them.")}
     $baseRef='refs/remotes/'+$Remote+'/'+$BaseBranch
     # Without IncludeContainedInBase the base only explains a kept branch (ContainedInBaseOnly), so it may be missing.
@@ -140,9 +141,9 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
         Source=$source
         PlanOnly=[bool]$PlanOnly
         MergedPullRequests=$pullRequests.Count
-        Deleted=@(if(!$PlanOnly){$doomed|ForEach-Object Branch})
-        Planned=@(if($PlanOnly){$doomed|ForEach-Object Branch})
-        Kept=@($decisions|Where-Object Action -eq 'Keep'|ForEach-Object Branch)
+        Deleted=@(if(!$PlanOnly){$doomed|ForEach-Object {$_.Branch}})
+        Planned=@(if($PlanOnly){$doomed|ForEach-Object {$_.Branch}})
+        Kept=@($decisions|Where-Object Action -eq 'Keep'|ForEach-Object {$_.Branch})
         Branches=$decisions
     }
 }

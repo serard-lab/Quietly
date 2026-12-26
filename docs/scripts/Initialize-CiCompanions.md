@@ -10,7 +10,7 @@ tests or native tools. Missing pinned parser resources are prepared by the consu
 
 `Suite` accepts a declared suite or All. `RuntimeIdentifier` and `RuntimeMajor` default to the host;
 workflows supply the selected Windows host explicitly. Optional `OutputPath` appends `has_core`
-to a GitHub output file. Optional `EnvironmentPath` appends `QUIETCLI_SUITE_HAS_CORE` and declared,
+to a GitHub output file. Optional `EnvironmentPath` appends `QUIETLY_SUITE_HAS_CORE` and declared,
 target-matched mutation controls in UTF-8/LF, preserving prior content. WhatIf returns before any
 resource preparation or output writes.
 
@@ -44,5 +44,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

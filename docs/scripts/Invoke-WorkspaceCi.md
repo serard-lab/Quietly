@@ -11,10 +11,10 @@ Local build/test supervisor with a background worker and visible read-only monit
 ```powershell
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite Core -SkipBuild
 # Focused development evidence, explicitly partial.
-./scripts/Invoke-WorkspaceCi.ps1 -Suite Tooling -SkipBuild -Case 'CI *'
+./scripts/Invoke-WorkspaceCi.ps1 -Suite Core -SkipBuild -Case '*module scaffolding*'
 ```
 
-`Suite` is discovered through WorkspaceProjects; All is the default. `SkipBuild` reuses prepared binaries. Without it, Build-Workspace builds the selected dependency closure, except DotNet and RunProfilesMutation, which do not request a product build. Ordinary companion selections validate metadata/scheduling before orchestration effects.
+`Suite` is discovered through WorkspaceProjects; All is the default. `SkipBuild` reuses prepared binaries. Without it, Build-Workspace builds the selected dependency closure, except for DotNet and CompanionSmoke, which do not request a product build. Ordinary companion selections validate metadata/scheduling before orchestration effects.
 
 | Options | Behavior |
 | --- | --- |
@@ -79,5 +79,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

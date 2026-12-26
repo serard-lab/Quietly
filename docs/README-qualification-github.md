@@ -9,7 +9,7 @@ Use this guide to follow a pull request, a develop push, a manual run or a relea
 The [Companions workflow](../.github/workflows/companions-ci.yml) plans product qualification and calls the [shared Windows and Linux matrix](../.github/workflows/ci.yml).
 
 - A PR uses its complete diff to select the affected groups. Core changes also request dependent integration smokes. Project references, central package consumers and inherited build files determine the affected build scope. Unclassified shared inputs request a broader product and tooling scope with a reason in the plan.
-- A push to `develop` computes a fresh before/after plan. Verified results from the same source tree may be reused in the supported scope. The plan names the selected actions and evidence. The unconditional `QuietCli required CI` check reports the required scope, including intentional documentation-only omissions.
+- A push to `develop` computes a fresh before/after plan. Verified results from the same source tree may be reused in the supported scope. The plan names the selected actions and evidence. The unconditional `Quietly required CI` check reports the required scope, including intentional documentation-only omissions.
 - Manual dispatch of `companions-ci.yml` accepts `suites` (one or more suite names, `Tooling` or the default `all`). The reusable or manually dispatched `ci.yml` accepts a single `suite`, defaulting to `All`.
 - The [release tag workflow](../.github/workflows/release-tags.yml) selects release packages. [Gallery packaging](../.github/workflows/publish-psgallery.yml) requires current-run, current-attempt `All` evidence for the exact revision before rebuilding and checking the distributions. [The release guide](README-preview-releases.md) covers publication and artifact-only previews.
 
@@ -19,25 +19,25 @@ The [Companions workflow](../.github/workflows/companions-ci.yml) plans product 
 
 ## Profiling reports and manual PR runs
 
-PR scopes declaring Core evidence request collect_performance=true. Core profiling runs across four GA Windows combinations and four Linux containers; explicitly selected next-version Preview adds two Windows combinations. A separate instrumented pass collects PowerShell line profiles and CLR traces outside the ordinary benchmark samples. The `Readable performance evidence for the complete matrix` job verifies the eight production evidence bundles (ten with Preview) and uploads `quietcli-performance-results-<sha>-<suite>`, containing standalone `PERFORMANCES_RESULTS.html`, Markdown, JSON and integrity metadata. Download the artifact from the workflow run's **Artifacts** section and open the HTML locally. Raw profiles remain in the per-environment evidence artifacts. Missing or failed evidence prevents Core qualification; a partial report does not establish a completed matrix.
+PR scopes declaring Core evidence request collect_performance=true. Core profiling runs across four GA Windows combinations and four Linux containers; explicitly selected next-version Preview adds two Windows combinations. A separate instrumented pass collects PowerShell line profiles and CLR traces outside the ordinary benchmark samples. The `Readable performance evidence for the complete matrix` job verifies the eight production evidence bundles (ten with Preview) and uploads `serard-lab-quietly-performance-results-<sha>-<suite>`, containing standalone `PERFORMANCES_RESULTS.html`, Markdown, JSON and integrity metadata. Download the artifact from the workflow run's **Artifacts** section and open the HTML locally. Raw profiles remain in the per-environment evidence artifacts. Missing or failed evidence prevents Core qualification; a partial report does not establish a completed matrix.
 
-`RunProfiles` and `RunProfilesMutation` qualify the profiling tools themselves, in independent tooling jobs, outside the product timing runners. Mutation uses two matrix shards, each with its own green baseline and at most two isolated workers. Completion requires all 92 source-bound mutants exactly once, all Killed, with matching revision, source hashes, seed and iterations. Each shard alone is partial evidence. The GitHub entry accepts only validated partitions under explicit shard controls and retains Partial=true; complete aggregation remains required. See [the shard execution contract](scripts/Invoke-GitHubCi.md#shard-execution-and-completion). The shard design does not enable or replace Core's selected eight- or ten-target profiling evidence. `collect_performance` controls the matrix pass. Use the [local profiling procedure](README-qualification-local.md#core-performance-evidence-and-profiling) for a focused instrumented workload. Keep profiler instrumentation outside A/A and A/B timing samples to avoid measuring the profiler's overhead as product performance.
+The profiling tools themselves are `scripts/` modules. The script tests and the PSMutant campaign of [tooling-ci.yml](ci/github/script-tooling-ci.md) qualify them, outside the product timing runners, and they never replace Core's selected eight- or ten-target profiling evidence. `collect_performance` controls the matrix pass. Use the [local profiling procedure](README-qualification-local.md#core-performance-evidence-and-profiling) for a focused instrumented workload. Keep profiler instrumentation outside A/A and A/B timing samples to avoid measuring the profiler's overhead as product performance.
 
 To obtain profiling plus A/B evidence for a PR:
 
 1. Push the intended commits to the PR branch. Matching changes automatically start the qualification/profiling workflow; the pushed revision must include this configuration.
-2. Manually dispatch `quietcli2-readytorun.yml` on that same pushed branch. It runs paired A/B on IL and ReadyToRun builds from the selected revision. Enable `aa_control` for an A/A calibration before the comparison.
+2. Manually dispatch `quietly-readytorun.yml` on that same pushed branch. It runs paired A/B between the ReadyToRun baseline and an IL candidate built from the selected revision. Enable `aa_control` for an A/A calibration before the comparison.
 3. Check the source revision of both runs, then link the manual run in the PR. A PR-triggered run can use GitHub's merge ref, whereas manual dispatch tests the selected branch/tag; these are distinct checkout identities. The manual A/B run is informational and is not an automatic PR qualification dependency.
 
 From the workspace root, the second step is:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow quietcli2-readytorun.yml -Ref '<pushed-pr-branch>'
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow quietly-readytorun.yml -Ref '<pushed-pr-branch>'
 ```
 
 Replace the ref with the pushed PR branch. To rerun qualification manually as a separate run, use the same command with `-Workflow ci.yml`; that workflow defaults to `All` and `collect_performance=true`. To avoid duplicate qualification costs, the automatic PR run is normally sufficient.
 
-In GitHub, open **Actions**, choose **QuietCli2 ReadyToRun profiling**, click **Run workflow** and select the PR branch. For manual qualification choose **QuietCli2 PR**, keep `suite=All` and `collect_performance` enabled. Dispatch requires the workflow to exist on the default branch, but the selected ref need not be `develop`. See [manual dispatch](scripts/Invoke-RemoteWorkflow.md) and [the A/B report guide](README-readytorun_profiling.md#manual-github-runs-and-pr-evidence).
+In GitHub, open **Actions**, choose **Quietly ReadyToRun profiling**, click **Run workflow** and select the PR branch. For manual qualification choose **Quietly PR**, keep `suite=All` and `collect_performance` enabled. Dispatch requires the workflow to exist on the default branch, but the selected ref need not be `develop`. See [manual dispatch](scripts/Invoke-RemoteWorkflow.md) and [the A/B report guide](README-readytorun_profiling.md#manual-github-runs-and-pr-evidence).
 
 ## How a qualification job executes
 
@@ -75,7 +75,7 @@ The worker resolves the suite through [WorkspaceProjects](../scripts/lib/Workspa
 
 ## Where Windows tests run
 
-Each selected suite has four required native Windows combinations. `run_preview=true` explicitly adds two next-version Preview combinations; the default is false. For **each** of `win-x64` on `windows-latest` and `win-arm64` on `windows-11-arm`, the workflow runs:
+Each selected suite has four required native Windows combinations. `run_preview=true` explicitly adds two next-version Preview combinations; the default is false. For **each** of `win-x64` on `windows-2025` and `win-arm64` on `windows-11-arm`, the workflow runs:
 
 - GA PowerShell 7.7.0 / CLR 11 with `Process`: the engine runs in a separate .NET 11 process.
 - GA PowerShell 7.7.0 / CLR 11 with `InProcess`: the engine uses its .NET 11 build in PowerShell.
@@ -83,18 +83,18 @@ Each selected suite has four required native Windows combinations. `run_preview=
 
 Each native Windows job selects its checksum-pinned PowerShell host, verifies the required distributions and executes the selected suite. The source of exact host versions and archive checksums is [build/powershell-hosts.lock.json](../build/powershell-hosts.lock.json), with the expected versions/modes declared in [the Windows matrix](../.github/workflows/ci.yml).
 
-The host CLR, engine hosting mode and compiled test executable framework are separate facts. In particular, the C# companion executables target .NET 11 while Alpine retains its explicitly accepted 7.6.9 / CLR 10 exception. The SDK comes from [global.json](../global.json).
+The host CLR, engine hosting mode and compiled test executable framework are separate facts. In particular, the C# companion executables target .NET 11, and every Linux guest runs PowerShell 7.7.1 on CLR 11. The SDK comes from [global.json](../global.json).
 
 ## Where Linux tests run
 
 Each selected suite has four native Linux targets:
 
-- Debian x64, `linux-x64`, on an `ubuntu-latest` runner.
-- Alpine x64, `linux-musl-x64`, on an `ubuntu-latest` runner.
+- Debian x64, `linux-x64`, on an `ubuntu-26.04` runner.
+- Alpine x64, `linux-musl-x64`, on an `ubuntu-26.04` runner.
 - Debian ARM64, `linux-arm64`, on an `ubuntu-24.04-arm` runner.
 - Alpine ARM64, `linux-musl-arm64`, on an `ubuntu-24.04-arm` runner.
 
-The runner is the Ubuntu machine providing the CPU and Docker host. Debian/Alpine is the **guest environment where the tests execute**. ARM64 rows use ARM64 runners; an x64 execution is not accepted as ARM64 qualification. Debian uses GA 7.7.0 / CLR 11; Alpine temporarily retains native 7.6.9-r0 / CLR 10 because its GA package and Microsoft musl ARM64 archive are unavailable; Linux does not repeat the Windows Stable/Preview/Process matrix. Image and host pins are in [build/ci-images.lock.json](../build/ci-images.lock.json).
+The runner is the Ubuntu machine providing the CPU and Docker host. Debian/Alpine is the **guest environment where the tests execute**. ARM64 rows use ARM64 runners; an x64 execution is not accepted as ARM64 qualification. Every guest runs GA 7.7.1 / CLR 11: the Microsoft archive on Debian and Alpine x64, and a build from the GA sources on Alpine ARM64, for which Microsoft publishes no archive. Linux does not repeat the Windows Stable/Preview/Process matrix. Image and host pins are in [build/ci-images.lock.json](../build/ci-images.lock.json).
 
 The Ubuntu runner loads the verified image for its target. On a PR, it downloads the compiled distributions and restores the selected NuGet package graph locally for offline staging. The worker copies sources, distributions, build policy and restored package inputs into an owned container and runs the tests with `--network none`. It verifies the guest's terminal report, real exit code and RID.
 
@@ -104,8 +104,8 @@ PR runs do not publish toolchain/consumer images. The image-publication jobs are
 
 Companion runners execute both PowerShell cases and their compiled C# programs:
 
-- Core invokes `QuietCli.Engine.Tests.dll` and its PowerShell cases, including functional integration evidence.
-- Git invokes `QuietCli.Git.Parser.Tests.dll` and its PowerShell fixtures. Selected C# mutation catalogues are additionally enabled in Windows x64 Preview.
+- Core invokes `Quietly.Engine.Tests.dll` and its PowerShell cases, including functional integration evidence.
+- Git invokes `Quietly.Git.Parser.Tests.dll` and its PowerShell fixtures. Selected C# mutation catalogues are additionally enabled in Windows x64 Preview.
 - Vagrant, when selected directly or through `All`, exercises parser/handler fixtures without requiring a real Vagrant provider. Real-provider smoke checks are separate opt-in runs.
 
 The compiled programs are custom executable assertion runners, not a `dotnet test` discovery step. The shared worker evaluates their returned results. Adding a test project to the solution ensures it compiles; executing its tests still requires wiring it into its companion runner.
@@ -129,7 +129,7 @@ The shared gate requires Windows and selected Linux paths, combined profiling fo
 
 Open the PR's checks and expand the relevant workflow:
 
-1. Identify the `QuietCli2 Companions` impact plan, selected suites and Windows host/RID or Linux target. For manual/release runs, inspect explicit caller inputs.
+1. Identify the `Quietly Companions` impact plan, selected suites and Windows host/RID or Linux target. For manual/release runs, inspect explicit caller inputs.
 2. Check the build step separately from `Run selected suites ...`. Build success with a failed/skipped test step is not a passing test suite.
 3. For Linux, inspect selection and the matching `Linux job container` or `Linux Docker fallback` job. Do not infer test coverage from image preparation/publication jobs.
 4. Read case progress and the saved `summary.json` / suite reports. Inspect the uploaded evidence and, on failure, bounded diagnostic artifacts. The fallback worker preserves guest status, exit and identity evidence.
@@ -139,9 +139,9 @@ The shared workflow uploads per-target Core evidence and combined performance re
 
 ## Manual workflows outside the required gate
 
-[ReadyToRun profiling](../.github/workflows/quietcli2-readytorun.yml) compares one Windows x64 target and four Debian/Alpine Linux targets. Inspect the measured intervals and any requested A/A control in the uploaded reports.
+[ReadyToRun profiling](../.github/workflows/quietly-readytorun.yml) compares one Windows x64 target and four Debian/Alpine Linux targets. Inspect the measured intervals and any requested A/A control in the uploaded reports.
 
-The [full Git qualification workflow](../.github/workflows/qualification.yml) expects a self-hosted Linux x64 Podman/KVM runner and `QUIETCLI_QUALIFICATION_CONFIG`. Its [runner](../scripts/Invoke-GitQualification.ps1) reports inventory gaps and currently ends with `QualificationRunnerNotImplemented` after valid prerequisites. Passing Git companion cases cover their reported scenarios.
+The [full Git qualification workflow](../.github/workflows/qualification.yml) expects a self-hosted Linux x64 Podman/KVM runner and `QUIETLY_QUALIFICATION_CONFIG`. Its [runner](../scripts/Invoke-GitQualification.ps1) reports inventory gaps and currently ends with `QualificationRunnerNotImplemented` after valid prerequisites. Passing Git companion cases cover their reported scenarios.
 
 [Invoke-RemoteWorkflow](scripts/Invoke-RemoteWorkflow.md) lists recent runs with `-Status` or dispatches with `-Ref`. [Watch-GitHubRun](scripts/Watch-GitHubRun.md) monitors an existing `-RunId`.
 
@@ -150,5 +150,5 @@ See [the PR checklist and scripted merge guide](../docs/README-pull-request-ci.m
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -6,7 +6,7 @@ Source file: [`Install-ModuleWorkstation.ps1`](../../scripts/Install-ModuleWorks
 
 ## Purpose
 
-Runs the workstation installers owned by the selected QuietCli companions. The `workstation: true` entries in `build/companions.yaml` supply the allowed names, and the script calls their installers in the order requested.
+Runs the workstation installers owned by the selected Quietly companions. The `workstation: true` entries in `build/companions.yaml` supply the allowed names, and the script calls their installers in the order requested.
 
 ## Usage
 
@@ -27,7 +27,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Runs the workstation installer for each selected QuietCli companion.
+Purpose: Runs the workstation installer for each selected Quietly companion.
 
 Boundary: **Executable**. Preview API: **DelegatedShouldProcess**. Guarded functions: 0.
 
@@ -37,7 +37,7 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- grouped-layout-review:begin -->
 ## Grouped workspace contract
 
-Reviewed source: scripts/Install-ModuleWorkstation.ps1:1. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
+Reviewed source: scripts/Install-ModuleWorkstation.ps1:2. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
 
 Build-Workspace supports verified reuse and explicit affected Project paths. New-CiImpactPlan emits separate build/full/smoke selections and reason chains. Cache presence never replaces source, payload, configuration and target verification. The global release check name and publication requirements remain unchanged.
 
@@ -49,5 +49,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

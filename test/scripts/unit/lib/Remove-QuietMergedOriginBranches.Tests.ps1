@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     $support = [IO.Path]::Combine($PSScriptRoot, '..', '..', 'support')
     Import-Module ([IO.Path]::Combine($support, 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -68,6 +69,22 @@ Describe 'Merged origin policy' {
         { & $plan (& $Transform $refs) @() } | Should -Throw -ExpectedMessage "$Pattern*"
     }
 
+    It 'reads the HEAD lines only as Git writes them: <Case>' -ForEach @(
+        @{ Case = 'another case of ref'; Transform = { param($s) $s -creplace '\Aref: ', 'Ref: ' } }
+        @{ Case = 'another case of HEAD after the ref'; Transform = { param($s) $s -creplace '(refs/heads/stable)\tHEAD', "`$1`thead" } }
+        @{ Case = 'another case of HEAD after the hash'; Transform = { param($s) $s -creplace '([a-f0-9]{40})\tHEAD', "`$1`thead" } }
+    ) {
+        $changed = & $Transform $refs
+        $changed | Should -Not -BeExactly $refs
+        { & $plan $changed @() } | Should -Throw -ExpectedMessage 'WorkBranchRemoteOutputInvalid*'
+    }
+
+    It 'protects the default branch by its exact name only' {
+        $rows = & $plan "$refs`n$tip`trefs/heads/Stable" @(& $pr 1 'Stable' $tip)
+        ($rows | Where-Object Branch -ceq 'Stable').Reason | Should -BeExactly 'MergedPullRequest'
+        ($rows | Where-Object Branch -ceq 'stable').Reason | Should -BeExactly 'Protected'
+    }
+
     It 'accepts only matching tips across generated branch and PR names' {
         $random = [Random]::new((Get-QuietTestSeed))
         $records = @()
@@ -103,9 +120,63 @@ Describe 'Merged origin orchestration' {
     }
 
     It 'queries the plan by default without pushing' {
+        $result = Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive -WarningVariable warnings -WarningAction SilentlyContinue
+        ($result | Where-Object Branch -eq 'fix/old').State | Should -BeExactly 'Eligible'
+        @($warnings) | Should -HaveCount 0 -Because 'one pull request is far below the default limit'
+        Should -Invoke Invoke-QuietOriginBranchTool -ModuleName $module.Name -Times 0 -Exactly -ParameterFilter { 'push' -in $ArgumentList }
+    }
+
+    It 'reads the remote with these exact commands, in the workspace' {
+        $null = Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive
+        foreach ($line in @(
+                'git remote get-url --all origin'
+                'git remote get-url --push --all origin'
+                'git ls-remote --symref origin HEAD refs/heads/*'
+                'gh pr list --repo github.com/owner/repo --state merged --base develop --limit 1000 --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository'
+            )) {
+            Should -Invoke Invoke-QuietOriginBranchTool -ModuleName $module.Name -Times 1 -Exactly -ParameterFilter { ($FilePath + ' ' + ($ArgumentList -join ' ')) -ceq $line -and $WorkspaceRoot -ceq $TestDrive }
+        }
+        Should -Invoke Invoke-QuietOriginBranchTool -ModuleName $module.Name -Times 4 -Exactly
+    }
+
+    It 'accepts a push URL that names the same repository in another case' {
+        Mock Invoke-QuietOriginBranchTool -ModuleName $module.Name { 'https://github.com/Owner/Repo' } -ParameterFilter { '--push' -in $ArgumentList }
         $result = Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive
         ($result | Where-Object Branch -eq 'fix/old').State | Should -BeExactly 'Eligible'
-        Should -Invoke Invoke-QuietOriginBranchTool -ModuleName $module.Name -Times 0 -Exactly -ParameterFilter { 'push' -in $ArgumentList }
+    }
+
+    It 'stops at a failed step instead of going on to the next one' {
+        {
+            Use-QuietTestNonTerminatingError -Module $module -Command 'Get-QuietMergedBranchRepository' -Action { Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive }
+        } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        Should -Invoke Invoke-QuietOriginBranchTool -ModuleName $module.Name -Times 0 -Exactly -ParameterFilter { $ArgumentList[0] -eq 'ls-remote' }
+    }
+
+    It 'names the remote and the operation it previews' {
+        $transcript = [IO.Path]::Combine($TestDrive, 'whatif-' + [guid]::NewGuid().ToString('N') + '.txt')
+        $null = Start-Transcript -LiteralPath $transcript
+        try { Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive -Apply -WhatIf } finally { $null = Stop-Transcript }
+        [IO.File]::ReadAllText($transcript) | Should -Match ([regex]::Escape('"Check and optionally remove branches merged into develop" on target "origin"'))
+    }
+
+    It 'names every branch it is about to delete' {
+        Mock Invoke-QuietOriginBranchTool -ModuleName $module.Name { "ref: refs/heads/develop`tHEAD`n$('a'*40)`tHEAD`n$('a'*40)`trefs/heads/develop`n$('b'*40)`trefs/heads/fix/old`n$('c'*40)`trefs/heads/fix/older" } -ParameterFilter { $ArgumentList[0] -eq 'ls-remote' }
+        Mock Invoke-QuietOriginBranchTool -ModuleName $module.Name {
+            '[{"number":42,"headRefName":"fix/old","headRefOid":"' + ('b'*40) + '","baseRefName":"develop","mergedAt":"2026-11-19T09:00:00Z","isCrossRepository":false},' +
+            '{"number":41,"headRefName":"fix/older","headRefOid":"' + ('c'*40) + '","baseRefName":"develop","mergedAt":"2026-11-18T09:00:00Z","isCrossRepository":false}]'
+        } -ParameterFilter { $FilePath -eq 'gh' }
+        Mock Invoke-QuietOriginBranchTool -ModuleName $module.Name {} -ParameterFilter { 'push' -in $ArgumentList }
+        $records = @(Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive -Apply -Confirm:$false -Verbose 4>&1)
+        $messages = @($records | Where-Object { $_ -is [Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message })
+        $messages | Should -Contain 'Performing the operation "Delete branches with an atomic, SHA-guarded Git push" on target "owner/repo on origin (fix/old, fix/older)".'
+        @($records | Where-Object { $_ -isnot [Management.Automation.VerboseRecord] } | Where-Object State -eq 'Deleted').Branch | Should -Be @('fix/old', 'fix/older')
+    }
+
+    It 'warns when the merged pull request listing reaches its limit' {
+        $result = Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive -Limit 1 -WarningVariable warnings -WarningAction SilentlyContinue
+        ($result | Where-Object Branch -eq 'fix/old').State | Should -BeExactly 'Eligible'
+        @($warnings) | Should -HaveCount 1
+        [string]$warnings[0] | Should -BeExactly 'MergedOriginLimitReached: older pull requests might be missing from this plan.'
     }
 
     It 'does not invoke Git or GitHub with WhatIf' {
@@ -134,5 +205,46 @@ Describe 'Merged origin orchestration' {
         Mock Invoke-QuietOriginBranchTool -ModuleName $module.Name { throw 'stale lease' } -ParameterFilter { 'push' -in $ArgumentList }
         { Invoke-QuietScriptRemoveQuietMergedOriginBranches -WorkspaceRoot $TestDrive -Apply -Confirm:$false } | Should -Throw -ExpectedMessage 'MergedOriginDeletionUnconfirmed*stale lease*'
         Should -Invoke Invoke-QuietOriginBranchTool -ModuleName $module.Name -Times 1 -Exactly -ParameterFilter { 'push' -in $ArgumentList }
+    }
+}
+
+Describe 'Invoke-QuietOriginBranchTool' {
+    BeforeEach {
+        $script:toolRecords = @()
+        $script:toolResult = [pscustomobject]@{ Outcome = 'Success'; ExitCode = 0 }
+        Mock Invoke-CiProcess -ModuleName $module.Name {
+            foreach ($record in $script:toolRecords) { & $OnOutput $record $State }
+            $script:toolResult
+        }
+        $script:invokeTool = { & $module { Invoke-QuietOriginBranchTool git @('ls-remote', 'origin') $TestDrive } }
+    }
+
+    It 'returns standard output only, without the trailing line break' {
+        $script:toolRecords = @([pscustomobject]@{ Stream = 'stdout'; Text = 'one' }, [pscustomobject]@{ Stream = 'stderr'; Text = 'noise' }, [pscustomobject]@{ Stream = 'stdout'; Text = 'two' })
+        (& $invokeTool) -replace "`r", '' | Should -BeExactly "one`ntwo"
+    }
+
+    It 'runs the tool in the workspace for two minutes at most, with records of 1 MiB at most' {
+        $null = & $invokeTool
+        Should -Invoke Invoke-CiProcess -ModuleName $module.Name -Times 1 -Exactly -ParameterFilter {
+            $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq 'ls-remote origin' -and $WorkingDirectory -ceq $TestDrive -and $TimeoutSeconds -eq 120 -and $MaxRecordChars -eq 1048576
+        }
+    }
+
+    It 'returns standard output one character short of 1 MiB and refuses 1 MiB' {
+        $script:toolRecords = @([pscustomobject]@{ Stream = 'stdout'; Text = ('x' * 1048575) })
+        (& $invokeTool).Length | Should -Be 1048575
+        $script:toolRecords = @([pscustomobject]@{ Stream = 'stdout'; Text = ('x' * 1048576) })
+        { & $invokeTool } | Should -Throw -ExpectedMessage 'MergedOriginOutputTooLarge'
+    }
+
+    It 'stops before standard output reaches 1 MiB' {
+        $script:toolRecords = @([pscustomobject]@{ Stream = 'stdout'; Text = ('x' * 1048000) }, [pscustomobject]@{ Stream = 'stdout'; Text = ('y' * 576) })
+        { & $invokeTool } | Should -Throw -ExpectedMessage 'MergedOriginOutputTooLarge'
+    }
+
+    It 'reports a failed tool with its first argument' {
+        $script:toolResult = [pscustomobject]@{ Outcome = 'Success'; ExitCode = 2 }
+        { & $invokeTool } | Should -Throw -ExpectedMessage 'MergedOriginToolFailed: git ls-remote (Success, exit 2)'
     }
 }

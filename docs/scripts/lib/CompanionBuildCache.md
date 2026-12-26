@@ -14,12 +14,12 @@ Get-QuietCompanionBuildKey -WorkspaceRoot $checkout -Suite Git -RuntimeIdentifie
 
 ## Dependencies and side effects
 
-Cache presence is insufficient: source digests, payload hashes, configuration, RID and requested ReadyToRun slots must match. Invalidation keeps unrelated package entries outside effective package projections while retaining raw provenance.
+Cache presence is insufficient: source digests, payload hashes, configuration, RID and requested ReadyToRun slots must match. A shipped portable build must name every requested slot, and each shipped library, such as the Git parser, must hold a Release ReadyToRun `<output>/<rid>` slot for each; test runners are never required to. The key prefix is `quietly-build-v3`, since a v2 cache carries no library slot. Invalidation keeps unrelated package entries outside effective package projections while retaining raw provenance.
 
 ## Critical review
 
 - The implementation in scripts/lib/CompanionBuildCache.psm1 keeps executable orchestration in entry points and helper functions in libraries; imports do not start business operations.
-- WorkspaceLayout.Tests.psm1 covers generated membership, preview behavior, selective package consumption, 120-companion isolation, malformed XML and a targeted selection mutant. CompanionSmoke.Tests.psm1 exercises actual imports and native integration.
+- The `test/scripts` Pester tests cover generated membership, preview behavior, selective package consumption, malformed XML and selection; PSMutant judges the libraries. CompanionSmoke.Tests.psm1 exercises actual imports and native integration.
 - Hosted Windows/Linux matrix and cache-transfer evidence must be read from the revision's CI artifacts; local checks do not establish unexecuted targets.
 
 ## Verdict
@@ -39,5 +39,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

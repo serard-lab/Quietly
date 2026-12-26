@@ -1,10 +1,32 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name ScriptsImpact
     $seed=Get-QuietTestSeed
+    # The PSMutant configuration of the given modules: Name, Tests (relative to test/scripts), and optional Inputs, Minutes
+    # and Equivalent. Extra replaces top-level keys; Compress writes it on one line.
+    $configJson={param([object[]]$Modules,[hashtable]$Extra=@{},[switch]$Compress)
+        $document=[ordered]@{
+            '_comment'='fixture';mutate=@($Modules|ForEach-Object {"scripts/lib/$($_.Name).psm1"});tests=[ordered]@{}
+            operators=@('ArithmeticOperator','BinaryOperator','BitwiseOperator','BooleanLiteral','CaseSensitivity','ComparisonOperator','ConditionalBoundary','ConditionForcing','NegationRemoval','NumberBoundary','NumberLiteral','ReturnValue','StringLiteral','StringOperatorRemoval')
+            sandboxSubtrees=@('scripts','test/scripts','.wsl');coveredLinesOnly=$true;thresholds=[ordered]@{high=100;low=100;break=100}
+            equivalents=[ordered]@{};'_minutes'=[ordered]@{};'_inputs'=[ordered]@{}
+        }
+        foreach($module in $Modules){
+            $file="scripts/lib/$($module.Name).psm1"
+            $document.tests[$file]=@($module.Tests|ForEach-Object {"test/scripts/$_"})
+            if($module.Minutes){$document['_minutes'][$file]=$module.Minutes}
+            if($module.Inputs){$document['_inputs'][$file]=@($module.Inputs)}
+            if($module.Equivalent){$document.equivalents["${file}:Get-$($module.Name):1 -> 2"]='The value never reaches any caller of it.'}
+        }
+        foreach($key in $Extra.Keys){$document[$key]=$Extra[$key]}
+        ConvertTo-Json -InputObject $document -Depth 6 -Compress:$Compress
+    }
+    $moduleA=@{Name='A';Tests=@('unit/A.Tests.ps1');Inputs=@('scripts/lib/C.psm1')}
+    $moduleC=@{Name='C';Tests=@('unit/C.Tests.ps1')}
     # A fixture repository: a test runner and a mutation engine with their own libraries, two targets (A reads C as an
     # input), an entry point, a script data file, and tests that reach them directly, through imports, or by header.
     $files=[ordered]@{
@@ -19,7 +41,7 @@ BeforeAll {
         'scripts/lib/C.psm1'='function Get-C { }'
         'scripts/lib/Unused.psm1'='function Get-U { }'
         'scripts/lib/README.md'='# libs'
-        'test/scripts/mutation.targets.psd1'="@{Targets=@(@{Name='A';Module='lib/A.psm1';Functions=@('Get-A');UnitTestFiles=@('unit/A.Tests.ps1');Break=80;Inputs=@('scripts/lib/C.psm1')};@{Name='C';Module='lib/C.psm1';Functions=@('Get-C');UnitTestFiles=@('unit/C.Tests.ps1');Break=80})}"
+        'test/scripts/psmutant.config.json'=(& $configJson @($moduleA,$moduleC))
         'test/scripts/README.md'='# tests'
         'test/scripts/support/Helper.psm1'='function Get-H { }'
         'test/scripts/unit/A.Tests.ps1'="Import-QuietTestLibrary -Name A`nDescribe a { }"
@@ -113,7 +135,7 @@ Describe 'Get-QuietScriptsImpact' {
         @{Path='scripts/lib/Gone.psm1';Why='DeletedScriptInput'}
         @{Path='test/scripts/unit/Gone.Tests.ps1';Why='DeletedScriptInput'}
         @{Path='test/scripts/support/Helper.psm1';Why='SharedTestInput'}
-        @{Path='test/scripts/mutation.targets.psd1';Why='SharedTestInput'}
+        @{Path='test/scripts/psmutant.config.json';Why='SharedTestInput'}
         @{Path='test/scripts/unit/Helper.ps1';Why='SharedTestInput'}
         @{Path='scripts/lib/Runner.psm1';Why='TestRunnerChanged'}
         @{Path='scripts/Invoke-ScriptsTests.ps1';Why='TestRunnerChanged'}
@@ -135,22 +157,33 @@ Describe 'Get-QuietScriptsImpact' {
         $impact.AllTargets|Should -BeTrue
         $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1'
         $impact.MutationTargets -join ','|Should -BeExactly 'A,C'
-        @($impact.Reasons|Where-Object Selection -CEQ 'script-mutation'|ForEach-Object Reason|Sort-Object -Unique)|Should -Be @($Path+': MutationEngineChanged')
+        @($impact.Reasons|Where-Object Selection -CEQ 'script-mutation'|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @($Path+': MutationEngineChanged')
     }
 
-    It 'selects only the added or edited catalogue entries and their tests (<Action>)' -ForEach @(
+    It 'selects only the added or edited modules of the configuration and their tests (<Action>)' -ForEach @(
         @{Action='addition';Expected='C'}
-        @{Action='threshold';Expected='A'}
+        @{Action='minutes';Expected='A'}
+        @{Action='equivalent';Expected='A'}
+        @{Action='inputs';Expected='A'}
+        @{Action='tests';Expected='C'}
+        @{Action='tests in another case';Expected='A'}
         @{Action='formatting';Expected=''}
+        @{Action='module order';Expected=''}
+        @{Action='comment';Expected=''}
     ) {
-        $path='test/scripts/mutation.targets.psd1'
-        $current=$files[$path]
+        $path='test/scripts/psmutant.config.json'
         $baseline=switch($Action){
-            'addition' {"@{Targets=@(@{Name='A';Module='lib/A.psm1';Functions=@('Get-A');UnitTestFiles=@('unit/A.Tests.ps1');Break=80;Inputs=@('scripts/lib/C.psm1')})}"}
-            'threshold' {$current.Replace("Break=80;Inputs","Break=79;Inputs")}
-            'formatting' {$current.Replace("Name='C';Module='lib/C.psm1'","Module='lib/C.psm1'; Name='C'")}
+            'tests in another case' {& $configJson @(@{Name='A';Tests=@('unit/a.Tests.ps1');Inputs=@('scripts/lib/C.psm1')},$moduleC)}
+            'comment' {& $configJson @($moduleA,$moduleC) @{'_comment'='another fixture'}}
+            'addition' {& $configJson @($moduleA)}
+            'minutes' {& $configJson @(($moduleA+@{Minutes=3}),$moduleC)}
+            'equivalent' {& $configJson @(($moduleA+@{Equivalent=$true}),$moduleC)}
+            'inputs' {& $configJson @(@{Name='A';Tests=@('unit/A.Tests.ps1')},$moduleC)}
+            'tests' {& $configJson @($moduleA,@{Name='C';Tests=@('unit/C.Tests.ps1','unit/A.Tests.ps1')})}
+            'formatting' {& $configJson @($moduleA,$moduleC) -Compress}
+            'module order' {& $configJson @($moduleC,$moduleA)}
         }
-        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path) -PreviousMutationCatalogue $baseline
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path) -PreviousMutationConfig $baseline
         $impact.AllTests | Should -BeFalse
         $impact.AllTargets | Should -BeFalse
         ($impact.MutationTargets -join ',') | Should -BeExactly $Expected
@@ -159,20 +192,73 @@ Describe 'Get-QuietScriptsImpact' {
         foreach($reason in $impact.Reasons){$reason.Reason | Should -BeExactly "${path}: MutationTargetChanged"}
     }
 
-    It 'keeps the shared-input fallback for a removed target or malformed baseline' {
-        $path='test/scripts/mutation.targets.psd1'
-        $withRemovedTarget=$files[$path].Replace("Name='A'","Name='Removed'").Replace("Name='C'","Name='A'")
-        foreach($baseline in $withRemovedTarget,'throw "not a literal catalogue"'){
-            $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path) -PreviousMutationCatalogue $baseline
-            $impact.AllTests | Should -BeTrue
-            $impact.AllTargets | Should -BeTrue
-        }
+    It 'keeps the shared-input fallback for <Case>' -ForEach @(
+        @{Case='a removed module';Baseline={& $configJson @($moduleA,$moduleC,@{Name='Removed';Tests=@('unit/A.Tests.ps1')})}}
+        @{Case='other operators';Baseline={& $configJson @($moduleA,$moduleC) @{operators=@('BooleanLiteral')}}}
+        @{Case='another threshold';Baseline={& $configJson @($moduleA,$moduleC) @{thresholds=[ordered]@{high=100;low=100;break=90}}}}
+        @{Case='a key of PSMutant that the current configuration drops';Baseline={& $configJson @($moduleA,$moduleC) @{timeoutFactor=6}}}
+        @{Case='a baseline that is not JSON';Baseline={'@{Targets=@()}'}}
+        @{Case='a baseline that is a JSON list';Baseline={'[1,2]'}}
+        @{Case='a baseline that is a JSON number';Baseline={'1'}}
+        @{Case='a baseline that is the JSON null';Baseline={'null'}}
+        @{Case='a removed module whose path differs by case from a current one';Baseline={& $configJson @(@{Name='a';Tests=@('unit/A.Tests.ps1');Inputs=@('scripts/lib/C.psm1')},$moduleC)}}
+        @{Case='a key that differs by case from a module key';Baseline={'{"Mutate":[],'+(& $configJson @($moduleA,$moduleC) -Compress).Substring(1)}}
+        @{Case='a shared value in another case';Baseline={& $configJson @($moduleA,$moduleC) @{sandboxSubtrees=@('Scripts','test/scripts','.wsl')}}}
+    ) {
+        $path='test/scripts/psmutant.config.json'
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path) -PreviousMutationConfig (& $Baseline)
+        $impact.AllTests | Should -BeTrue
+        $impact.AllTargets | Should -BeTrue
+        @($impact.Reasons|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @("${path}: SharedTestInput")
     }
 
-    It 'combines catalogue targets with the tests and targets reached by changed scripts' {
-        $path='test/scripts/mutation.targets.psd1'
-        $baseline=$files[$path].Replace("Break=80;Inputs","Break=79;Inputs")
-        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path,'scripts/lib/D.psm1') -PreviousMutationCatalogue $baseline
+    It 'compares a baseline that has no equivalents and no _minutes section' {
+        $baseline=(& $configJson @($moduleA,$moduleC) -Compress).Replace('"equivalents":{},"_minutes":{},','')
+        $baseline|Should -Not -Match 'equivalents|_minutes'
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('test/scripts/psmutant.config.json') -PreviousMutationConfig $baseline
+        $impact.AllTests -or $impact.AllTargets|Should -BeFalse
+        $impact.TestFiles.Count+$impact.MutationTargets.Count|Should -Be 0
+    }
+
+    It 'reads a baseline of <Depth> nested containers: <Outcome>' -ForEach @(
+        @{Depth=10;All=$false;Outcome='compared'}
+        @{Depth=11;All=$true;Outcome='not comparable'}
+    ) {
+        $baseline=(& $configJson @($moduleA,$moduleC) -Compress).Replace('"_comment":"fixture"','"_comment":'+('['*($Depth-1))+'1'+(']'*($Depth-1)))
+        $baseline|Should -Match '"_comment":\['
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('test/scripts/psmutant.config.json') -PreviousMutationConfig $baseline
+        $impact.AllTests|Should -Be $All
+        $impact.AllTargets|Should -Be $All
+    }
+
+    It 'takes the configuration path written in another case for a shared input' {
+        $baseline=[IO.File]::ReadAllText([IO.Path]::Combine($root,'test','scripts','psmutant.config.json'))
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('test/scripts/PSMutant.config.json') -PreviousMutationConfig $baseline
+        $impact.AllTests|Should -BeTrue
+        $impact.AllTargets|Should -BeTrue
+    }
+
+    It 'tells the target and the tests of an edited module from those whose name differs by case' {
+        $text='{"mutate":["scripts/lib/A.psm1","scripts/lib/a.psm1"],"_minutes":{}}'
+        $current=[pscustomobject]@{
+            Document=(ConvertFrom-Json -InputObject $text -AsHashtable)
+            Modules=@(
+                [pscustomobject]@{Name='A';Path='scripts/lib/A.psm1';Module='lib/A.psm1';UnitTestFiles=@('unit/A.Tests.ps1');Inputs=@();Minutes=1}
+                [pscustomobject]@{Name='a';Path='scripts/lib/a.psm1';Module='lib/C.psm1';UnitTestFiles=@('unit/C.Tests.ps1');Inputs=@();Minutes=1}
+            )
+        }
+        Mock -ModuleName ScriptsImpact Read-QuietScriptMutationConfig {$current}
+        Mock -ModuleName ScriptsImpact Get-QuietScriptsTestFiles {'unit/A.Tests.ps1','unit/C.Tests.ps1','unit/c.Tests.ps1'}
+        $baseline=$text.Replace('"_minutes":{}','"_minutes":{"scripts/lib/a.psm1":3}')
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('test/scripts/psmutant.config.json') -PreviousMutationConfig $baseline
+        ($impact.TestFiles -join ',')|Should -BeExactly 'unit/C.Tests.ps1'
+        ($impact.MutationTargets -join ',')|Should -BeExactly 'a'
+    }
+
+    It 'combines configuration targets with the tests and targets reached by changed scripts' {
+        $path='test/scripts/psmutant.config.json'
+        $baseline=& $configJson @(($moduleA+@{Minutes=3}),$moduleC)
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @($path,'scripts/lib/D.psm1') -PreviousMutationConfig $baseline
         ($impact.TestFiles -join ',') | Should -BeExactly 'unit/A.Tests.ps1,unit/All.Tests.ps1,unit/C.Tests.ps1'
         ($impact.MutationTargets -join ',') | Should -BeExactly 'A,C'
     }
@@ -190,17 +276,119 @@ Describe 'Get-QuietScriptsImpact' {
         $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/data.json',$Later)
         $impact.TestFiles|Should -Be $allTests
         $impact.MutationTargets -join ','|Should -BeExactly 'A,C'
-        @($impact.Reasons|ForEach-Object Reason|Sort-Object -Unique)|Should -Be @('scripts/data.json: ScriptData')
+        @($impact.Reasons|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @('scripts/data.json: ScriptData')
     }
 
-    It 'reads no closure when no script changed' {
-        Mock -ModuleName ScriptsImpact Get-QuietScriptMutationSourceFiles {throw 'ClosureRead'}
-        Mock -ModuleName ScriptsImpact Get-QuietScriptMutationInputFiles {throw 'InputsRead'}
+    It 'reads no reference and matches no input when no script changed' {
+        Mock -ModuleName ScriptsImpact Get-QuietScriptReferences {throw 'ReferencesRead'}
+        Mock -ModuleName ScriptsImpact Test-QuietScriptMutationInputMatch {throw 'InputsMatched'}
         $none=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @()
         $docs=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/lib/README.md','test/scripts/README.md')
         $none.TestFiles.Count+$none.MutationTargets.Count+$docs.TestFiles.Count+$docs.MutationTargets.Count|Should -Be 0
-        Should -Invoke -ModuleName ScriptsImpact Get-QuietScriptMutationSourceFiles -Times 0 -Exactly
-        Should -Invoke -ModuleName ScriptsImpact Get-QuietScriptMutationInputFiles -Times 0 -Exactly
+        Should -Invoke -ModuleName ScriptsImpact Get-QuietScriptReferences -Times 0 -Exactly
+        Should -Invoke -ModuleName ScriptsImpact Test-QuietScriptMutationInputMatch -Times 0 -Exactly
+    }
+
+    It 'scans each file once for the whole selection' {
+        $scanned=[Collections.Generic.List[string]]::new()
+        $real=& (Get-Module ScriptsImpact) {Get-Command Get-QuietScriptReferences}
+        Mock -ModuleName ScriptsImpact Get-QuietScriptReferences {$scanned.Add($Path);& $real -ScriptsRoot $ScriptsRoot -Path $Path}
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/lib/B.psm1','scripts/lib/D.psm1')
+        $impact.TestFiles -join ','|Should -BeExactly 'unit/A.Tests.ps1,unit/All.Tests.ps1,unit/C.Tests.ps1'
+        @($scanned|Group-Object|Where-Object Count -GT 1).Count|Should -Be 0
+        $scanned|Should -Contain ([IO.Path]::GetFullPath([IO.Path]::Combine($root,'scripts','lib','B.psm1'))) -Because 'a file reached from a start is scanned too'
+    }
+
+    Context 'on a variant of the fixture' {
+        BeforeAll {
+            # The fixture with some files replaced, added or, for a null value, left out.
+            $variant={param([hashtable]$Changes)
+                $variantRoot=[IO.Path]::Combine($TestDrive,'variant-'+[guid]::NewGuid().ToString('N'))
+                $merged=[ordered]@{};foreach($entry in $files.GetEnumerator()){$merged[$entry.Key]=$entry.Value}
+                foreach($entry in $Changes.GetEnumerator()){$merged[$entry.Key]=$entry.Value}
+                foreach($entry in $merged.GetEnumerator()){if($null -ne $entry.Value){$null=New-QuietTestFile ([IO.Path]::Combine([string[]](@($variantRoot)+$entry.Key.Split('/')))) $entry.Value}}
+                $variantRoot
+            }
+            $reasonOf={param($Impact,[string]$Name)@($Impact.Reasons|Where-Object Name -CEQ $Name|ForEach-Object {$_.Reason}) -join '|'}
+        }
+
+        It 'selects everything as a runner change when a support module names the changed script' {
+            $variantRoot=& $variant @{'test/scripts/support/Helper.psm1'="Import-QuietTestLibrary -Name B`nfunction Get-H { }"}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/B.psm1')
+            $impact.AllTests|Should -BeTrue
+            $impact.AllTargets|Should -BeTrue
+            & $reasonOf $impact 'unit/C.Tests.ps1'|Should -BeExactly 'scripts/lib/B.psm1: TestRunnerChanged'
+        }
+
+        It 'selects a target whose module alone reaches the changed script' {
+            $variantRoot=& $variant @{
+                'scripts/lib/E.psm1'="Import-QuietTestLibrary -Name Unused`nfunction Get-E { }"
+                'test/scripts/unit/E.Tests.ps1'='Describe e { }'
+                'test/scripts/psmutant.config.json'=(& $configJson @(@{Name='E';Tests=@('unit/E.Tests.ps1')}))
+            }
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/Unused.psm1')
+            $impact.MutationTargets -join ','|Should -BeExactly 'E'
+            & $reasonOf $impact 'E'|Should -BeExactly 'scripts/lib/Unused.psm1: ReachesTarget'
+            $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1' -Because 'the unit test of E names nothing'
+        }
+
+        It 'selects a target when its second unit test file changes' {
+            $variantRoot=& $variant @{'test/scripts/psmutant.config.json'=(& $configJson @(@{Name='A';Tests=@('unit/C.Tests.ps1','unit/A.Tests.ps1')}))}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('test/scripts/unit/A.Tests.ps1')
+            & $reasonOf $impact 'A'|Should -BeExactly 'test/scripts/unit/A.Tests.ps1: ReachesTarget'
+        }
+
+        It 'names the first changed path that one of the Inputs globs matches' {
+            $variantRoot=& $variant @{
+                'scripts/tools/One.ps1'='# one'
+                'scripts/tools/Two.ps1'='# two'
+                'test/scripts/psmutant.config.json'=(& $configJson @(@{Name='C';Tests=@('unit/C.Tests.ps1');Inputs=@('scripts/tools/*.ps1')}))
+            }
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/tools/Two.ps1','scripts/tools/One.ps1')
+            & $reasonOf $impact 'C'|Should -BeExactly 'scripts/tools/Two.ps1: ReachesTarget'
+        }
+
+        It 'takes <Path>, whose extension is written in another case, for <Why>' -ForEach @(
+            @{Path='test/scripts/unit/Lower.tests.ps1';Why='SharedTestInput'}
+            @{Path='scripts/lib/Upper.PSM1';Why='ScriptData'}
+            @{Path='scripts/Upper.PS1';Why='ScriptData'}
+        ) {
+            $variantRoot=& $variant @{$Path='# another case'}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @($Path)
+            $impact.AllTests|Should -BeTrue
+            & $reasonOf $impact 'unit/C.Tests.ps1'|Should -BeExactly ($Path+': '+$Why)
+            & $reasonOf $impact 'C'|Should -BeExactly ($Path+': '+$Why)
+        }
+
+        It 'does not take a changed script for the module of a target whose path differs by case' {
+            $variantRoot=& $variant @{}
+            $lower=[IO.Path]::Combine($variantRoot,'scripts','lib','a.psm1')
+            # A file system that ignores case already answers with A.psm1.
+            if(![IO.File]::Exists($lower)){$null=New-QuietTestFile $lower 'function Get-Lower { }'}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/a.psm1')
+            $impact.MutationTargets -join ','|Should -BeExactly ''
+            $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1'
+        }
+
+        It 'does not take a header written in another case for the declaration' {
+            $variantRoot=& $variant @{'test/scripts/unit/LowerHeader.Tests.ps1'="#scriptsimpact: allscripts`nDescribe l { }"}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/Unused.psm1')
+            $impact.TestFiles -join ','|Should -BeExactly 'unit/All.Tests.ps1'
+        }
+
+        It 'names the first changed path for a test that reads every script' {
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/lib/Unused.psm1','scripts/lib/B.psm1')
+            & $reasonOf $impact 'unit/All.Tests.ps1'|Should -BeExactly 'scripts/lib/Unused.psm1: ReadsEveryScript'
+        }
+
+        It 'reports a missing <Name> only when a script changed' -ForEach @(
+            @{Name='Invoke-ScriptsTests.ps1'}
+            @{Name='Invoke-ScriptsMutation.ps1'}
+        ) {
+            $variantRoot=& $variant @{('scripts/'+$Name)=$null}
+            {Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/B.psm1')}|Should -Throw -ExpectedMessage ('ScriptsImpactEntryPointMissing: '+$Name)
+            (Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/lib/README.md')).TestFiles.Count|Should -Be 0
+        }
     }
 
     It 'stops at an unreadable test file instead of returning a partial selection' {
@@ -248,6 +436,68 @@ Describe 'Get-QuietScriptsImpact' {
     }
 }
 
+Describe 'Compare-QuietScriptMutationConfig' {
+    BeforeAll {
+        # Compares a baseline text with a current configuration made of the given document alone.
+        $compare={param([string]$Previous,[Collections.IDictionary]$Document)
+            $modules=@($Document['mutate']|ForEach-Object {[pscustomobject]@{Path=$_;Name=[IO.Path]::GetFileNameWithoutExtension($_)}})
+            & (Get-Module ScriptsImpact) {param($Previous,$Current) Compare-QuietScriptMutationConfig -Previous $Previous -Current $Current} $Previous ([pscustomobject]@{Document=$Document;Modules=$modules})
+        }
+    }
+
+    It 'takes a module for added when the baseline holds only a path that differs by case' {
+        $document=@{mutate=@('scripts/lib/A.psm1','scripts/lib/a.psm1')}
+        (& $compare '{"mutate":["scripts/lib/a.psm1"]}' $document).ChangedNames -join ','|Should -BeExactly 'A'
+    }
+
+    It 'keeps the equivalents of a module apart from those of a module whose path starts with its own' {
+        $document=@{mutate=@('scripts/lib/A.psm1','scripts/lib/A.psm1.psm1');equivalents=@{'scripts/lib/A.psm1.psm1:Get-A:1 -> 2'='The value never reaches any caller of it.'}}
+        $previous='{"mutate":["scripts/lib/A.psm1","scripts/lib/A.psm1.psm1"],"equivalents":{}}'
+        (& $compare $previous $document).ChangedNames -join ','|Should -BeExactly 'A.psm1'
+    }
+
+    It 'returns a typed empty list when no module changed' {
+        $result=& $compare '{"mutate":["scripts/lib/A.psm1"]}' @{mutate=@('scripts/lib/A.psm1')}
+        ,$result.ChangedNames|Should -BeOfType [string[]]
+        $result.ChangedNames.Count|Should -Be 0
+    }
+}
+
+Describe 'Test-QuietScriptsTestsRequireBuild' {
+    BeforeAll {
+        $testsRoot=[IO.Path]::Combine((& $newFixture),'test','scripts')
+        # A header in another case declares nothing.
+        $null=New-QuietTestFile ([IO.Path]::Combine($testsRoot,'unit','LowerHeader.Tests.ps1')) "#scriptsimpact: requiresbuild`nDescribe l { }"
+    }
+
+    It 'requires the build for <Case>: <Expected>' -ForEach @(
+        @{Case='every test';Kind='All';Path=@();Expected=$true}
+        @{Case='every test, the kind in lower case';Kind='all';Path=@();Expected=$true}
+        @{Case='the declaring file named in another case';Kind='All';Path=@('integration/entry.tests.ps1');Expected=$false}
+        @{Case='the unit tests';Kind='Unit';Path=@();Expected=$false}
+        @{Case='the integration tests';Kind='Integration';Path=@();Expected=$true}
+        @{Case='a kind in lower case';Kind='integration';Path=@();Expected=$true}
+        @{Case='the directory that holds the declaring file';Kind='All';Path=@('integration');Expected=$true}
+        @{Case='a directory with separators';Kind='All';Path=@('\integration\');Expected=$true}
+        @{Case='a file with a Windows separator';Kind='All';Path=@('integration\Entry.Tests.ps1');Expected=$true}
+        @{Case='the declaring file';Kind='All';Path=@('integration/Entry.Tests.ps1');Expected=$true}
+        @{Case='a partial directory name';Kind='All';Path=@('integ');Expected=$false}
+        @{Case='other files';Kind='All';Path=@('unit','unit/A.Tests.ps1');Expected=$false}
+        @{Case='a declaring file outside the kind';Kind='Unit';Path=@('integration/Entry.Tests.ps1');Expected=$false}
+        @{Case='a path that names no test';Kind='All';Path=@('unit/Missing.Tests.ps1');Expected=$false}
+    ) {
+        Test-QuietScriptsTestsRequireBuild -TestsRoot $testsRoot -Kind $Kind -Path $Path|Should -BeExactly $Expected
+    }
+
+    It 'requires the build for every test by default' {
+        Test-QuietScriptsTestsRequireBuild -TestsRoot $testsRoot|Should -BeTrue
+    }
+
+    It 'ignores a quoted header' {
+        Test-QuietScriptsTestsRequireBuild -TestsRoot $testsRoot -Path @('unit/Quoted.Tests.ps1')|Should -BeFalse
+    }
+}
+
 Describe 'Resolve-QuietScriptsCiSelection' {
     BeforeAll {$root=& $newFixture}
 
@@ -257,6 +507,33 @@ Describe 'Resolve-QuietScriptsCiSelection' {
         $selection.TestFiles|Should -Be $allTests
         $selection.MutationTargets -join ','|Should -BeExactly 'A,C'
         $selection.RequiresBuild|Should -BeTrue -Because 'integration/Entry.Tests.ps1 declares the build'
+    }
+    It 'deals the selected targets <Targets> into <Count> batches on its Minutes: <Expected>' -ForEach @(
+        @{Targets='all';Count=8;Expected='batch-01=A;batch-02=C'}
+        @{Targets='all';Count=1;Expected='batch-01=A,C'}
+        @{Targets='["C"]';Count=2;Expected='batch-02=C'}
+        @{Targets='[]';Count=8;Expected=''}
+    ) {
+        $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope scripts -Tests '[]' -Targets $Targets -MutationBatchCount $Count
+        (@($selection.MutationBatches|ForEach-Object {$_.Name+'='+($_.Targets -join ',')}) -join ';')|Should -BeExactly $Expected
+        ,$selection.MutationBatches|Should -BeOfType [object[]] -Because 'one batch still serializes as a JSON array'
+    }
+
+    It 'deals on the declared minutes, into sixteen batches by default' {
+        $path=[IO.Path]::Combine($root,'test','scripts','psmutant.config.json')
+        $original=[IO.File]::ReadAllText($path)
+        try{
+            [IO.File]::WriteAllText($path,(& $configJson @($moduleA,($moduleC+@{Minutes=2}))))
+            $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope full -Tests all -Targets all
+            (@($selection.MutationBatches|ForEach-Object {$_.Name+'='+($_.Targets -join ',')}) -join ';')|Should -BeExactly 'batch-01=C;batch-02=A' -Because 'the longest target is dealt first'
+            $names=1..17|ForEach-Object {'T'+$_}
+            foreach($name in $names){$null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','lib',"$name.psm1")) "function Get-$name { }"}
+            [IO.File]::WriteAllText($path,(& $configJson @($names|ForEach-Object {@{Name=$_;Tests=@('unit/A.Tests.ps1')}})))
+            $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope full -Tests all -Targets all
+            $selection.MutationBatches.Count|Should -Be 16
+            $selection.MutationBatches[0].Targets -join ','|Should -BeExactly 'T1,T17'
+        }
+        finally{[IO.File]::WriteAllText($path,$original)}
     }
 
     It 'keeps the scripts selection <Tests> / <Targets> in catalogue order, building only for a test that declares it' -ForEach @(
@@ -286,8 +563,36 @@ Describe 'Resolve-QuietScriptsCiSelection' {
         @{Case='an unknown test file';Scope='scripts';Tests='["unit/Helper.ps1"]';Targets='all';Message='ScriptsCiTestUnknown: unit/Helper.ps1'}
         @{Case='a test name of another case';Scope='scripts';Tests='["unit/a.Tests.ps1"]';Targets='all';Message='ScriptsCiTestUnknown: unit/a.Tests.ps1'}
         @{Case='an unknown target';Scope='scripts';Tests='all';Targets='["A","B"]';Message='ScriptsCiTargetUnknown: B'}
+        @{Case='a target name of another case';Scope='scripts';Tests='all';Targets='["a"]';Message='ScriptsCiTargetUnknown: a'}
+        @{Case='a full scope with tests selected in another case';Scope='full';Tests='All';Targets='all';Message='ToolingFullScopeSelectsAll'}
+        @{Case='a full scope with targets selected in another case';Scope='full';Tests='all';Targets='All';Message='ToolingFullScopeSelectsAll'}
     ) {
         {Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope $Scope -Tests $Tests -Targets $Targets}|Should -Throw -ExpectedMessage $Message
+    }
+
+    It 'selects a test file and a target apart from those whose name differs by case' {
+        Mock -ModuleName ScriptsImpact Get-QuietScriptsTestFiles {'unit/A.Tests.ps1','unit/a.Tests.ps1'}
+        Mock -ModuleName ScriptsImpact Read-QuietScriptMutationConfig {[pscustomobject]@{Modules=@([pscustomobject]@{Name='A';Minutes=1},[pscustomobject]@{Name='a';Minutes=1})}}
+        $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope scripts -Tests '["unit/A.Tests.ps1"]' -Targets '["a"]'
+        $selection.TestFiles -join ','|Should -BeExactly 'unit/A.Tests.ps1'
+        $selection.MutationTargets -join ','|Should -BeExactly 'a'
+    }
+
+    It 'runs the tests with the worker counts <Workers>: <Expected>' -ForEach @(
+        @{Workers='[]';Expected='0'}
+        @{Workers='[1]';Expected='1'}
+        @{Workers='[11,1,64]';Expected='11,1,64'}
+    ) {
+        $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope full -Tests all -Targets all -Workers $Workers
+        $selection.TestWorkers -join ','|Should -BeExactly $Expected
+        ,$selection.TestWorkers|Should -BeOfType [int[]]
+        (Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope full -Tests all -Targets all).TestWorkers|Should -BeExactly @(0) -Because 'the runner then derives the count from its processors'
+    }
+
+    It 'rejects the worker counts <Workers>' -ForEach @(
+        @{Workers='three'},@{Workers='3'},@{Workers='{"a":1}'},@{Workers='["3"]'},@{Workers='[1.5]'},@{Workers='[0]'},@{Workers='[65]'},@{Workers='[3,0]'},@{Workers='[3,3]'},@{Workers='[null]'}
+    ) {
+        {Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope full -Tests all -Targets all -Workers $Workers}|Should -Throw -ExpectedMessage 'ScriptsCiWorkersInvalid'
     }
 
     It 'stops at an unreadable selected test file instead of guessing the build' {
@@ -308,6 +613,96 @@ Describe 'Resolve-QuietScriptsCiSelection' {
             foreach($pair in @(@($Case,'all'),@('all',$Case))){
                 try{$null=Resolve-QuietScriptsCiSelection -WorkspaceRoot $root -Scope scripts -Tests $pair[0] -Targets $pair[1]}
                 catch{if($_.Exception.Message -cnotmatch '^(ScriptsCiSelectionInvalid|ScriptsCiTestUnknown: |ScriptsCiTargetUnknown: )'){throw $_}}
+            }
+            $true
+        }|Should -Be 60
+    }
+}
+
+Describe 'Get-QuietScriptMutationBatches' {
+    BeforeAll {
+        # 'T01=5,T02' declares T01 with 5 minutes and T02 with the default of 1.
+        $parse={param([string]$Text)foreach($item in $Text.Split(',')){$name,$minutes=$item.Split('=');[pscustomobject]@{Name=$name;Minutes=if($minutes){[int]$minutes}else{1}}}}
+        $equal='T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11'
+        $format={param([object[]]$Batches)(@($Batches|ForEach-Object {$_.Name+'='+($_.Targets -join ',')}) -join ';')}
+    }
+
+    It 'deals <Case>' -ForEach @(
+        @{Case='equal targets in their order, one batch after the other';Selected='*';Count=3;Expected='batch-01=T01,T04,T07,T10;batch-02=T02,T05,T08,T11;batch-03=T03,T06,T09'}
+        @{Case='every target into one batch';Selected='*';Count=1;Expected='batch-01=T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11'}
+        @{Case='more batches than targets without an empty batch';Selected='T01,T02';Count=99;Expected='batch-01=T01;batch-02=T02'}
+        @{Case='a selection without moving a target to another batch';Selected='T11,T03,T04';Count=3;Expected='batch-01=T04;batch-02=T11;batch-03=T03'}
+        @{Case='a two-digit batch name in ordinal order';Selected='T10,T11';Count=11;Expected='batch-10=T10;batch-11=T11'}
+        @{Case='no batch for an empty selection';Selected='';Count=3;Expected=''}
+        @{Case='the longest target first and the next ones into the lightest batch';Catalogue='A,B=2,C=5,D=3,E';Selected='*';Count=2;Expected='batch-01=A,C;batch-02=B,D,E'}
+        @{Case='a long target into a batch of its own';Catalogue='A,B,C=9,D,E';Selected='*';Count=3;Expected='batch-01=C;batch-02=A,D;batch-03=B,E'}
+        @{Case='on the minutes of the whole catalogue, whatever is selected';Catalogue='A,B=2,C=5,D=3,E';Selected='A,B';Count=2;Expected='batch-01=A;batch-02=B'}
+        @{Case='equal long targets in catalogue order';Catalogue='D=4,A=4,C=4,B=4';Selected='*';Count=4;Expected='batch-01=D;batch-02=A;batch-03=C;batch-04=B'}
+    ) {
+        $targets=@(& $parse $(if($Catalogue){$Catalogue}else{$equal}))
+        $names=[string[]]@(if($Selected -ceq '*'){$targets.Name}else{$Selected.Split(',',[StringSplitOptions]::RemoveEmptyEntries)})
+        & $format @(Get-QuietScriptMutationBatches -Catalogue $targets -Selected $names -Count $Count)|Should -BeExactly $Expected
+    }
+
+    It 'deals into sixteen batches by default' {
+        $targets=@(& $parse ($equal+',T12,T13,T14,T15,T16,T17'))
+        $batches=@(Get-QuietScriptMutationBatches -Catalogue $targets -Selected $targets.Name)
+        $batches.Count|Should -Be 16
+        $batches[0].Targets -join ','|Should -BeExactly 'T01,T17'
+    }
+
+    It 'returns typed names and targets, a single target included' {
+        $batches=@(Get-QuietScriptMutationBatches -Catalogue (& $parse $equal) -Selected @('T05') -Count 3)
+        $batches.Count|Should -Be 1
+        $batches[0].Name|Should -BeOfType [string]
+        ,$batches[0].Targets|Should -BeOfType [string[]]
+        ($batches[0].PSObject.Properties.Name -join ',')|Should -BeExactly 'Name,Targets'
+        (ConvertTo-Json -InputObject $batches -Compress)|Should -BeExactly '[{"Name":"batch-02","Targets":["T05"]}]'
+    }
+
+    It 'tells names apart by case' {
+        & $format @(Get-QuietScriptMutationBatches -Catalogue (& $parse 'a,A=3,b') -Selected @('A') -Count 2)|Should -BeExactly 'batch-01=A'
+        & $format @(Get-QuietScriptMutationBatches -Catalogue (& $parse 'a,A=3,b') -Selected @('a') -Count 2)|Should -BeExactly 'batch-02=a'
+        {Get-QuietScriptMutationBatches -Catalogue (& $parse 'a,b') -Selected @('A') -Count 2}|Should -Throw -ExpectedMessage 'ScriptMutationBatchTargetUnknown: A'
+    }
+
+    It 'rejects <Case>' -ForEach @(
+        @{Case='a catalogue name given twice';Catalogue='A,B,A';Selected=@('A');Message='ScriptMutationBatchTargetDuplicate'}
+        @{Case='a selected name given twice';Catalogue='A,B';Selected=@('B','B');Message='ScriptMutationBatchTargetDuplicate'}
+        @{Case='a selected name outside the catalogue';Catalogue='A,B';Selected=@('C');Message='ScriptMutationBatchTargetUnknown: C'}
+    ) {
+        {Get-QuietScriptMutationBatches -Catalogue (& $parse $Catalogue) -Selected $Selected -Count 2}|Should -Throw -ExpectedMessage $Message
+    }
+
+    It 'rejects <Count> batches' -ForEach @(@{Count=0},@{Count=100}) {
+        {Get-QuietScriptMutationBatches -Catalogue (& $parse 'A') -Selected @('A') -Count $Count}|Should -Throw
+    }
+
+    It 'balances the minutes, keeps every target in its batch whatever is selected, and moves none when a target of 1 minute is appended' {
+        Invoke-QuietProperty -Name 'stable mutation batches' -Seed $seed -Count 60 -Generator {
+            param([Random]$Random)
+            $all=@(1..$Random.Next(1,30)|ForEach-Object {[pscustomobject]@{Name='N{0:00}' -f $_;Minutes=if($Random.Next(0,3)){1}else{$Random.Next(1,40)}}})
+            [pscustomobject]@{All=$all;Count=$Random.Next(1,10);Selected=[string[]]@($all.Name|Where-Object {$Random.Next(0,2) -eq 0})}
+        } -Property {
+            param($Case)
+            $whole=@(Get-QuietScriptMutationBatches -Catalogue $Case.All -Selected $Case.All.Name -Count $Case.Count)
+            $minutes=@{};foreach($target in $Case.All){$minutes[$target.Name]=$target.Minutes}
+            $batchOfTarget=@{};foreach($batch in $whole){foreach($name in $batch.Targets){$batchOfTarget[$name]=$batch.Name}}
+            if($batchOfTarget.Count -ne $Case.All.Count -or @($whole|ForEach-Object {$_.Targets}).Count -ne $Case.All.Count){throw 'a target is missing or dealt twice'}
+            # The target that ends a batch joined it while it was the lightest, so no batch exceeds another by more than its shortest target.
+            $loads=@($whole|ForEach-Object {($_.Targets|ForEach-Object {$minutes[$_]}|Measure-Object -Sum).Sum})
+            $lightest=if($whole.Count -lt $Case.Count){0}else{($loads|Measure-Object -Minimum).Minimum}
+            for($index=0;$index -lt $whole.Count;$index++){
+                $shortest=($whole[$index].Targets|ForEach-Object {$minutes[$_]}|Measure-Object -Minimum).Minimum
+                if($loads[$index]-$shortest -gt $lightest){throw 'the batches are not balanced'}
+            }
+            $seen=[Collections.Generic.List[string]]::new()
+            foreach($batch in @(Get-QuietScriptMutationBatches -Catalogue $Case.All -Selected $Case.Selected -Count $Case.Count)){
+                foreach($name in $batch.Targets){if($batchOfTarget[$name] -cne $batch.Name){throw 'the selection moved a target'};$seen.Add($name)}
+            }
+            if((@($seen|Sort-Object) -join ',') -cne (@($Case.Selected|Sort-Object) -join ',')){throw 'the selection is not dealt exactly'}
+            foreach($batch in @(Get-QuietScriptMutationBatches -Catalogue ($Case.All+[pscustomobject]@{Name='Z99';Minutes=1}) -Selected $Case.All.Name -Count $Case.Count)){
+                foreach($name in $batch.Targets){if($batchOfTarget[$name] -cne $batch.Name){throw 'an appended target moved another'}}
             }
             $true
         }|Should -Be 60

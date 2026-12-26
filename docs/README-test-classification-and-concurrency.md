@@ -2,7 +2,7 @@
 
 ## Classification contract
 
-Each companion owns its catalogue: Core.Tests, Git.Tests, Vagrant.Tests and Tooling.Tests declare their own literal metadata inside their own .psm1. Their manifests declare TestCatalogue (runner and explicitly scoped helper sources) and TestExecution independently. Shared readers validate these declarations without importing product modules or moving Git/Vagrant cases into a Core-owned registry. The default gate discovers all test projects; use -Suite to inspect one.
+Each companion owns its catalogue: Core.Tests, Git.Tests and Vagrant.Tests declare their own literal metadata inside their own .psm1. Their manifests declare TestCatalogue (runner and explicitly scoped helper sources) and TestExecution independently. Shared readers validate these declarations without importing product modules or moving Git/Vagrant cases into a Core-owned registry. The default gate discovers all test projects; use -Suite to inspect one.
 
 Git preserves its shared-repository prerequisites and declares optional mutation cases in its catalogue. Use `./scripts/Test-TestCaseMetadata.ps1 -Suite Git` for current totals and active case counts. Vagrant declares 14 cases, with six pure Unit parsers eligible for isolated processes; its environment/handler/native-fixture cases remain ordered. Both companion caps are two. EnabledWhen declarations are statically matched to actual literal optional registration guards; active runtime catalogues must match exactly before filtering. ProcessEnvironment is an explicit dependency. Filtered/stopped Git/Vagrant runs preserve Partial/Incomplete scope.
 
@@ -15,7 +15,7 @@ Dependencies use `FileSystem`, `NativeProcess`, `GitProcess`, `DotNetBuild` and 
 ```powershell
 ./scripts/Test-TestCaseMetadata.ps1
 ./scripts/Invoke-WorkspaceChecks.ps1 -Check TestCaseMetadata
-./scripts/Invoke-WorkspaceCi.ps1 -Suite Tooling -SkipBuild -SkipTty -Case 'test case classifications*'
+./scripts/Invoke-ScriptsTests.ps1 -Path 'unit/lib/TestCaseMetadata.Tests.ps1','integration/entrypoints/Test-TestCaseMetadata.Tests.ps1'
 ```
 
 `TestCaseMetadata` is first in the shared local/commit/CI registry. The GitHub check workflow includes Core test-source changes in its path filters. The runtime guard remains active for direct Core/All execution, including manual CI invocations. Classification cannot turn a failed/skipped case into success or qualify a partial run.
@@ -26,10 +26,10 @@ The check also executes under inherited WhatIf in commit previews. Its ReadOnly 
 
 All divides its shared worker budget across concurrent Git/Vagrant suite slots. With four slots and two admitted suites, each receives two; individual isolated case workers still receive one. A smaller caller budget wins over every manifest cap. Exclusive/Ordered stages constrain the owning companion; suite-level scheduling remains a separate boundary. Core's measurements and profiling complete outside sibling-suite fan-out.
 
-The Core test companion declares its policy in [its PSD1 manifest](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1), which is also exposed as the module's PrivateData. The declaration is inert data:
+The Core test companion declares its policy in [its PSD1 manifest](../src/Core/test/Quietly.Tests/Quietly.Tests.psd1), which is also exposed as the module's PrivateData. The declaration is inert data:
 
 ```powershell
-PrivateData = @{ QuietCli = @{ TestExecution = @{
+PrivateData = @{ Quietly = @{ TestExecution = @{
     SchemaVersion = 1
     DefaultMode = 'Ordered'
     DefaultReason = 'Preserve existing engine and fixture dependencies.'
@@ -59,7 +59,7 @@ An observed failure with stop-on-first enabled stops new admissions and drains a
 
 ## Concurrency assessment
 
-Assessment of [run 42953228867, job 130302253543](https://github.com/FrenchExDev2/QuietCli.PoSh/actions/runs/42953228867/job/130302253543?pr=2), 11 November 2026: the difference between Running and Passed log timestamps was approximately 275 seconds for the commit-workspace case, 64 seconds for the security audit, 57 seconds for paired import measurements, 38 seconds for reusable scripts and 36 seconds for Recall. These are one job's elapsed intervals, including logging overhead; they are neither CPU billing nor a parallel speedup measurement.
+Assessment of [run 42953228867, job 130302253543](https://github.com/serard-lab/Quietly/actions/runs/42953228867/job/130302253543?pr=2), 11 November 2026: the difference between Running and Passed log timestamps was approximately 275 seconds for the commit-workspace case, 64 seconds for the security audit, 57 seconds for paired import measurements, 38 seconds for reusable scripts and 36 seconds for Recall. These are one job's elapsed intervals, including logging overhead; they are neither CPU billing nor a parallel speedup measurement.
 
 | Cases / family | Observed constraints | Scheduling assessment |
 | --- | --- | --- |
@@ -88,5 +88,5 @@ The nine optional Git compiler-mutation cases are explicitly IsolatedProcess and
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

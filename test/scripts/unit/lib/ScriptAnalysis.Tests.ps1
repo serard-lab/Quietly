@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -22,7 +23,7 @@ BeforeAll {
         $path=[IO.Path]::Combine($TestDrive,'settings-'+[guid]::NewGuid().ToString('N')+'.psd1');[IO.File]::WriteAllText($path,$text);$path
     }
     $analyzerManifest=[IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'.cache','test-tools','PSScriptAnalyzer','PSScriptAnalyzer.psd1')
-    $rulesPath=[IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'test','scripts','analyzer','QuietCliRules.psm1')
+    $rulesPath=[IO.Path]::Combine((Get-QuietTestWorkspaceRoot),'test','scripts','analyzer','QuietlyRules.psm1')
 }
 
 Describe 'Compare-QuietScriptAnalysisBaseline' {
@@ -77,6 +78,19 @@ Describe 'Compare-QuietScriptAnalysisBaseline' {
     It 'passes with no finding and an empty baseline' {
         (Compare-QuietScriptAnalysisBaseline -Findings @() -Baseline ([pscustomobject]@{Analyzer='A';Entries=@()})).Passed|Should -BeTrue
     }
+
+    It 'reports an entry that no finding matches as stale with zero occurrences, and prunes it' {
+        $one=& $newFinding (New-QuietRandom 1)
+        $baseline=ConvertTo-QuietScriptAnalysisBaseline -Findings @($one,$one) -Analyzer 'A 1.0'
+        $result=Compare-QuietScriptAnalysisBaseline -Findings @() -Baseline $baseline
+        $result.Passed|Should -BeFalse
+        $result.Stale.Count|Should -Be 1
+        $result.Stale[0].Expected|Should -Be 2
+        $result.Stale[0].Actual|Should -Be 0
+        $result.Pruned.SchemaVersion|Should -Be 1
+        $result.Pruned.Analyzer|Should -BeExactly 'A 1.0'
+        $result.Pruned.Entries.Count|Should -Be 0
+    }
 }
 
 Describe 'ConvertTo-QuietScriptAnalysisBaseline' {
@@ -88,6 +102,13 @@ Describe 'ConvertTo-QuietScriptAnalysisBaseline' {
             (($entries|Measure-Object Count -Sum).Sum -eq $findings.Count) -and (@($keys|Select-Object -Unique).Count -eq $keys.Count) -and (($keys -join '|') -ceq ($sorted -join '|'))
         }
     }
+
+    It 'writes schema 1 and the analyzer it was given' {
+        $baseline=ConvertTo-QuietScriptAnalysisBaseline -Findings @() -Analyzer 'PSScriptAnalyzer 1.25.0'
+        $baseline.SchemaVersion|Should -Be 1
+        $baseline.Analyzer|Should -BeExactly 'PSScriptAnalyzer 1.25.0'
+        $baseline.Entries.Count|Should -Be 0
+    }
 }
 
 Describe 'Read-QuietScriptAnalysisBaseline' {
@@ -96,6 +117,7 @@ Describe 'Read-QuietScriptAnalysisBaseline' {
         $baseline=Read-QuietScriptAnalysisBaseline $path
         $baseline.Entries.Count|Should -Be 1
         $baseline.Analyzer|Should -BeExactly 'A'
+        $baseline.SchemaVersion|Should -Be 1
     }
     It 'rejects a missing file' {
         {Read-QuietScriptAnalysisBaseline ([IO.Path]::Combine($TestDrive,'none.json'))}|Should -Throw -ExpectedMessage 'ScriptAnalysisBaselineMissing'
@@ -109,6 +131,7 @@ Describe 'Read-QuietScriptAnalysisBaseline' {
         @{Reason='path';Text=('{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"/a.ps1","Function":"","ExtentSHA256":"'+('C'*64)+'","Count":1}]}')}
         @{Reason='path';Text=('{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"C:/a.ps1","Function":"","ExtentSHA256":"'+('C'*64)+'","Count":1}]}')}
         @{Reason='hash';Text='{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"a.ps1","Function":"","ExtentSHA256":"abc","Count":1}]}'}
+        @{Reason='hash';Text=('{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"a.ps1","Function":"","ExtentSHA256":"'+('c'*64)+'","Count":1}]}')}
         @{Reason='count';Text=('{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"a.ps1","Function":"","ExtentSHA256":"'+('C'*64)+'","Count":0}]}')}
         @{Reason='count';Text=('{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"a.ps1","Function":"","ExtentSHA256":"'+('C'*64)+'","Count":"1"}]}')}
         @{Reason='count';Text=('{"SchemaVersion":1,"Entries":[{"Rule":"R","Path":"a.ps1","Function":"","ExtentSHA256":"'+('C'*64)+'","Count":1.5}]}')}
@@ -128,7 +151,8 @@ Describe 'Read-QuietScriptAnalysisBaseline' {
             $document=[ordered]@{SchemaVersion=(Get-QuietRandomItem $random @(1,1,1,0,'1',$null));Entries=@(1..$random.Next(0,4)|ForEach-Object {Get-QuietRandomItem $random @($entry,$null,3,'x')})}
             $text=$document|ConvertTo-Json -Depth 5 -Compress
             if($random.NextDouble() -lt 0.1){$text=$text.Substring(0,$random.Next(0,$text.Length))}
-            $text
+            # A truncated string can end inside a surrogate pair; a file holds only valid UTF-8, so each lone surrogate becomes U+FFFD.
+            $text -replace '[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]',[string][char]0xFFFD
         } -Property {param($text)
             $path=& $writeBaseline $text
             try{$null=Read-QuietScriptAnalysisBaseline $path}catch{if($_.Exception.Message -notmatch $typedBaselineError){throw "untyped error: $($_.Exception.Message)"}}
@@ -163,6 +187,9 @@ Describe 'Read-QuietScriptAnalysisSettings' {
         @{Reason='reasons';Text="@{Severity=@('Error');ExclusionReasons='x'}"}
         @{Reason='reason';Text="@{Severity=@('Error');ExcludeRules=@(' ');ExclusionReasons=@{' '='a reason that is long enough'}}"}
         @{Reason='reason';Text="@{Severity=@('Error');ExcludeRules=@('A');ExclusionReasons=@{A='1234567890123456789'}}"}
+        @{Reason='key';Text="@{severity=@('Error')}"}
+        @{Reason='severity';Text="@{Severity=@('error')}"}
+        @{Reason='orphan-reason';Text="@{Severity=@('Error');ExcludeRules=@('RuleA');ExclusionReasons=@{rulea='aaaaaaaaaaaaaaaaaaaaaaaa'}}"}
     ) {
         $path=& $writeSettings $Text
         {Read-QuietScriptAnalysisSettings $path}|Should -Throw -ExpectedMessage "ScriptAnalysisSettingsInvalid: $Reason"
@@ -207,6 +234,11 @@ Describe 'Findings and keys' {
 b")
         Get-QuietScriptAnalysisFindingKey $one|Should -BeExactly (Get-QuietScriptAnalysisFindingKey $two)
     }
+    It 'separates the four parts of a key with the unit separator, which none of them holds' {
+        $key=Get-QuietScriptAnalysisFindingKey ([pscustomobject]@{Rule='R';Path='scripts/a.ps1';Function='F';ExtentSHA256='H'})
+        # Ordinal: a culture comparison, as -BeExactly makes, ignores control characters and cannot tell one separator from another.
+        [string]::Equals($key,('R'+[char]31+'scripts/a.ps1'+[char]31+'F'+[char]31+'H'),[StringComparison]::Ordinal)|Should -BeTrue
+    }
     It 'names the function enclosing a record extent' {
         $ast=[Management.Automation.Language.Parser]::ParseInput('function F { Join-Path a b }',[ref]$null,[ref]$null)
         $finding=ConvertTo-QuietScriptAnalysisFinding -Record ([pscustomobject]@{RuleName='R';Extent=[pscustomobject]@{Text='Join-Path a b';StartOffset=13;EndOffset=26};Line=1;Column=14;Severity='Warning';Message='m'}) -RelativePath 'a.ps1' -Ast $ast
@@ -237,10 +269,27 @@ b")
     }
 }
 
+Describe 'Get-QuietScriptAnalysisPasses' {
+    It 'runs each of the two rules that read command metadata alone, and every other rule with the custom ones' {
+        $settings=@{Severity=@('Error','Warning');ExcludeRules=@('RuleA')}
+        $passes=@(Get-QuietScriptAnalysisPasses -Settings $settings)
+        $passes.Count|Should -Be 3
+        @($passes|ForEach-Object {$_.CustomRules})|Should -Be @($true,$false,$false)
+        foreach($pass in $passes){$pass.Settings.Severity -join ' '|Should -BeExactly 'Error Warning'}
+        $passes[0].Settings.ExcludeRules -join ' '|Should -BeExactly 'RuleA PSReservedCmdletChar PSUseCmdletCorrectly'
+        $passes[0].Settings.ContainsKey('IncludeRules')|Should -BeFalse
+        foreach($index in 1,2){
+            $passes[$index].Settings.ExcludeRules -join ' '|Should -BeExactly 'RuleA'
+            $passes[$index].Settings.IncludeRules -join ' '|Should -BeExactly $passes[0].Settings.ExcludeRules[$index]
+        }
+        $settings.ExcludeRules -join ' '|Should -BeExactly 'RuleA' -Because 'the settings of the next file stay as they are'
+    }
+}
+
 Describe 'Get-QuietScriptAnalysisFiles' {
     It 'lists only .ps1 and .psm1 under scripts/ and test/scripts/, sorted in ordinal order' {
         $root=[IO.Path]::Combine($TestDrive,'files')
-        foreach($relative in @('scripts/b.ps1','scripts/A.ps1','scripts/lib/c.psm1','scripts/d.psd1','scripts/e.md','test/scripts/unit/x.Tests.ps1','test/other/y.ps1','src/z.ps1')){$null=New-QuietTestFile ([IO.Path]::Combine($root,$relative)) '1'}
+        foreach($relative in @('scripts/b.ps1','scripts/A.ps1','scripts/lib/c.psm1','scripts/d.psd1','scripts/e.md','scripts/Shouted.PS1','scripts/lib/Shouted.PSM1','test/scripts/unit/x.Tests.ps1','test/other/y.ps1','src/z.ps1')){$null=New-QuietTestFile ([IO.Path]::Combine($root,$relative)) '1'}
         @(Get-QuietScriptAnalysisFiles $root)|Should -Be @('scripts/A.ps1','scripts/b.ps1','scripts/lib/c.psm1','test/scripts/unit/x.Tests.ps1')
     }
     It 'returns nothing for a workspace without those areas' {
@@ -266,7 +315,7 @@ Describe 'Get-QuietScriptAnalysisFiles' {
     }
 }
 
-Describe 'QuietCliRules' {
+Describe 'QuietlyRules' {
     BeforeAll {
         $available=[IO.File]::Exists($analyzerManifest)
         if($available){

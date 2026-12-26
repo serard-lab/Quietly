@@ -42,11 +42,9 @@ Integrity manifests remain the build caller's responsibility after successful pr
 - Publication is a sequence of file renames, not a filesystem transaction. Concurrent
   builds/imports into the same output are unsupported. A destination that denies rename
   also fails explicitly; backups are retained if rollback cannot complete.
-- `FrenchExDev2.QuietCli.Core.Tests.PoSh/WorkspacePublication.Tests.ps1` checks a
-  renameable Windows lock, reader continuity, nested files, unrelated slots, failed
-  native publication, promotion rollback, no-effect preview, 24 seeded Unicode payloads,
-  five malformed argument vectors and three targeted mutants. The existing Tooling
-  ReadyToRun case owns this campaign and its saved `publication-campaign.json` report.
+- `test/scripts/unit/lib/WorkspacePublication.Tests.ps1` checks a renameable Windows
+  lock, reader continuity, nested files, unrelated slots, failed native publication,
+  promotion rollback, no-effect preview and malformed argument vectors.
   Windows handle semantics require a Windows execution; other platforms exercise the
   portable rollback fixture. Cross-platform qualification remains the hosted matrix.
 
@@ -63,5 +61,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

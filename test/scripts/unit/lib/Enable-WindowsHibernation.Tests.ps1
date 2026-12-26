@@ -1,7 +1,8 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
-    $null = Import-QuietTestLibrary -Name Enable-WindowsHibernation
+    $script:library = Import-QuietTestLibrary -Name Enable-WindowsHibernation
 }
 
 Describe 'Invoke-QuietScriptEnableWindowsHibernation' {
@@ -35,5 +36,24 @@ Describe 'Invoke-QuietScriptEnableWindowsHibernation' {
     It 'reports a failed powercfg invocation' {
         Mock -ModuleName Enable-WindowsHibernation Invoke-QuietWindowsHibernationCommand { 1 }
         { Invoke-QuietScriptEnableWindowsHibernation -Confirm:$false } | Should -Throw -ExpectedMessage 'WindowsHibernationEnableFailed: powercfg.exe exited with code 1.*'
+    }
+}
+
+Describe 'Windows Hibernation host and command' {
+    It 'refuses a host other than Windows' {
+        $module = $script:library
+        Invoke-QuietTestAsPlatform -Module $module -Platform Linux -ScriptBlock {
+            { & $module { Assert-QuietWindowsHibernationHost } } | Should -Throw -ExpectedMessage 'WindowsHibernationRequiresWindows: this operation is available only on Windows.'
+        }
+        Invoke-QuietTestAsPlatform -Module $module -Platform Windows -ScriptBlock {
+            { & $module { Assert-QuietWindowsHibernationHost } } | Should -Not -Throw
+        }
+    }
+
+    It 'runs powercfg.exe and returns its exit code last' {
+        # The help switch is read-only; elsewhere than Windows the tool is missing, so the call path ends in CommandNotFoundException.
+        $call = { @(& ($script:library) { Invoke-QuietWindowsHibernationCommand -Arguments @('/?') -ErrorAction SilentlyContinue }) }
+        if ($IsWindows) { @(& $call)[-1] | Should -Be 0 }
+        else { $call | Should -Throw -ExceptionType ([Management.Automation.CommandNotFoundException]) }
     }
 }

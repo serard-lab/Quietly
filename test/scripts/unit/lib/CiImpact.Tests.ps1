@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 
 Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
     BeforeAll {
@@ -8,7 +9,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
     It 'uses the catalogue for a new companion and selects mutation and profiling independently' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
             @{Companions=[ordered]@{
-                Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}}}
+                Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}}}
                 Demo=[pscustomobject]@{Name='Demo';Mutation=$null}
             }}
         }
@@ -18,6 +19,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.RunAllScriptMutations|Should -BeTrue
         $plan.ScriptMutationNoInputCache|Should -BeFalse
         $plan.RenewImageCaches|Should -BeFalse
+        $plan.RunEngineMutation|Should -BeFalse
         $plan.CompanionChecks.suite|Should -BeExactly @('Box2','Demo')
         $plan.CompanionChecks.campaign|Should -BeExactly @('mutation','profiling')
         $plan.FullSuites.Count|Should -Be 0
@@ -40,6 +42,33 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.Reasons[0].Action|Should -BeExactly 'renew-images-caches'
     }
 
+    It 'selects the engine mutation campaign without adding product or tooling qualification' {
+        $plan=[pscustomobject]@{RunProducts=$false;RunTooling=$false;FullSuites=@();Reasons=@()}
+        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('engine-mutation')
+        $plan.RunEngineMutation|Should -BeTrue
+        $plan.RunProducts|Should -BeFalse
+        $plan.RunTooling|Should -BeFalse
+        $plan.FullSuites.Count|Should -Be 0
+        $plan.Reasons.Count|Should -Be 1
+        $plan.Reasons[0].Companion|Should -BeExactly 'Core'
+        $plan.Reasons[0].Action|Should -BeExactly 'engine-mutation'
+    }
+
+    It 'reads the requested script test worker counts without adding any other work' {
+        $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
+        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('script-tests-workers-1','script-tests-workers-11')
+        ,$plan.ScriptTestWorkers|Should -BeOfType [int[]]
+        $plan.ScriptTestWorkers|Should -BeExactly @(1,11)
+        $plan.RunTooling|Should -BeFalse
+        $plan.RunAllScriptMutations|Should -BeFalse
+        $plan.Reasons.Companion|Should -BeExactly @('Scripts','Scripts')
+        $plan.Reasons.Action|Should -BeExactly @('script-tests-workers-1','script-tests-workers-11')
+        $none=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
+        Add-QuietCiPullRequestSelection -Plan $none -WorkspaceRoot $TestDrive -Options @('mutation-serial')
+        ,$none.ScriptTestWorkers|Should -BeOfType [int[]]
+        $none.ScriptTestWorkers.Count|Should -Be 0
+    }
+
     It 'bypasses cache input without adding any mutation targets' {
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('script-mutation-no-input-cache')
@@ -53,7 +82,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
 
     It 'schedules performance independently of profiling and mutation on the selected companion' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Companions=[ordered]@{Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETCLI_GIT_MUTATION='1'}}};Demo=[pscustomobject]@{Name='Demo'}}}
+            @{Companions=[ordered]@{Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETLY_GIT_MUTATION='1'}}};Demo=[pscustomobject]@{Name='Demo'}}}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('performance-git','profiling-git','run-profile-mutation-git','performance-demo')
@@ -74,7 +103,7 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
 
     It 'profiles the actual mutation pass when both options select the same companion' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Companions=[ordered]@{Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}}}}}
+            @{Companions=[ordered]@{Box2=[pscustomobject]@{Name='Box2';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}}}}}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@()}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('profiling-box2','run-profile-mutation-box2')
@@ -84,14 +113,14 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.MutationParallel|Should -BeTrue
     }
 
-    It 'covers Core mutation once when Tooling already runs it, but keeps profiled mutation and other companions' {
+    It 'runs the mutation of a companion even when the tooling runs, and the legacy option only turns the tooling on' {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
             @{Companions=[ordered]@{
-                Core=[pscustomobject]@{Name='Core';Mutation=@{suite='RunProfilesMutation'}}
-                Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETCLI_GIT_MUTATION='1'}}}
+                Core=[pscustomobject]@{Name='Core';Mutation=$null}
+                Git=[pscustomobject]@{Name='Git';Mutation=@{environment=@{QUIETLY_GIT_MUTATION='1'}}}
             }}
         }
-        $options=@('mutation','run-profile-mutation-core','run-profile-mutation-git','readytorun')
+        $options=@('mutation','run-profile-mutation-git','readytorun')
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@();Reasons=@([pscustomobject]@{Input='original'})}
         Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options $options
         $plan.RunTooling|Should -BeTrue
@@ -100,15 +129,16 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.CompanionChecks.campaign|Should -BeExactly 'mutation'
         $plan.Reasons[0].Input|Should -BeExactly 'original'
         $optionsReasons=@($plan.Reasons|Select-Object -Skip 1)
-        $optionsReasons.Companion|Should -BeExactly @('Tooling','Core','Git','ReadyToRun')
+        $optionsReasons.Companion|Should -BeExactly @('Tooling','Git','ReadyToRun')
         $optionsReasons.Action|Should -BeExactly $options
         foreach($reason in $optionsReasons){
             $reason.Input|Should -BeExactly 'pull_request.body'
             $reason.Reason|Should -BeExactly 'RequestedByPullRequestChecklist'
         }
         $profiled=[pscustomobject]@{RunTooling=$true;FullSuites=@();Reasons=@()}
-        Add-QuietCiPullRequestSelection -Plan $profiled -WorkspaceRoot $TestDrive -Options @('run-profile-mutation-core','profiling-core')
+        Add-QuietCiPullRequestSelection -Plan $profiled -WorkspaceRoot $TestDrive -Options @('run-profile-mutation-git','profiling-git')
         $profiled.CompanionChecks.campaign|Should -BeExactly 'profiled-mutation'
+        {Add-QuietCiPullRequestSelection -Plan $profiled -WorkspaceRoot $TestDrive -Options @('run-profile-mutation-core')}|Should -Throw '*CiCompanionNotAvailable: core (Mutation)*'
     }
 
     It 'requires Preview qualification exactly once and recomputes the dependent smokes <Case>' -ForEach @(
@@ -117,14 +147,14 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         @{Case='with Core already qualified';Existing=@('Core');Options=@('preview');Full=@('Core');Smokes=@('Demo','Git');Suite='Core';Reads=0}
     ) {
         Mock Read-QuietCiCompanions -ModuleName CiImpact {
-            @{Base='Core';Companions=[ordered]@{
-                Core=[pscustomobject]@{Name='Core';Image='base';requires=@();Mutation=@{suite='RunProfilesMutation'}}
+            @{Base='Core';SHA256=('0'*64);Companions=[ordered]@{
+                Core=[pscustomobject]@{Name='Core';Image='base';requires=@();Mutation=$null}
                 Git=[pscustomobject]@{Name='Git';Image='overlay';requires=@('Core');Mutation=$null}
                 Demo=[pscustomobject]@{Name='Demo';Image='none';requires=@('Git');Mutation=$null}
             };Suites=[ordered]@{
-                Core=@{Group='Core';Requires=@('Core')}
-                Git=@{Group='Git';Requires=@('Git')}
-                Demo=@{Group='Demo';Requires=@('Demo')}
+                Core=@{Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@()}
+                Git=@{Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@()}
+                Demo=@{Group='Demo';Requires=@('Demo');CoreEvidence=$false;Qualification=@()}
             }}
         }
         $plan=[pscustomobject]@{RunTooling=$false;FullSuites=$Existing;SelectedSuites=$Existing;RunProducts=($Reads -eq 0);Suite=$(if($Reads -eq 0){'Core'}else{'None'});SmokeSuites=$(if($Reads -eq 0){$Smokes}else{@()});Reasons=@()}
@@ -137,6 +167,26 @@ Describe 'Add-QuietCiPullRequestSelection companion campaigns' {
         $plan.Suite|Should -BeExactly $Suite
         $plan.Reasons[-1].Companion|Should -BeExactly 'Core'
         Should -Invoke Read-QuietCiCompanions -ModuleName CiImpact -Exactly -Times $Reads
+    }
+
+    It 'ignores every option written with another case' {
+        Mock Read-QuietCiCompanions -ModuleName CiImpact { throw 'CatalogueRead' }
+        $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@('Core');Reasons=@()}
+        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options @('MUTATION','Profiling-git','READYTORUN','Renew-Images-Caches','Engine-Mutation','PREVIEW','Script-Mutation','Script-Mutation-No-Input-Cache','Script-tests-workers-2','Mutation-Serial')
+        $plan.RunTooling|Should -BeFalse
+        @($plan.CompanionChecks).Count|Should -Be 0
+        foreach($flag in 'RunReadyToRun','RenewImageCaches','RunEngineMutation','RunPreview','RunAllScriptMutations','ScriptMutationNoInputCache'){$plan.$flag|Should -BeFalse -Because $flag}
+        @($plan.ScriptTestWorkers).Count|Should -Be 0
+        $plan.MutationParallel|Should -BeTrue
+    }
+
+    It 'adds Core for Preview when the plan names only core in lower case' {
+        Mock Read-QuietCiCompanions -ModuleName CiImpact {
+            @{Base='Core';SHA256=('0'*64);Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';Image='base';requires=@();Mutation=$null}};Suites=[ordered]@{Core=@{Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@()}}}
+        }
+        $plan=[pscustomobject]@{RunTooling=$false;FullSuites=@('core');SelectedSuites=@('core');RunProducts=$true;Suite='core';SmokeSuites=@();Reasons=@()}
+        Add-QuietCiPullRequestSelection -Plan $plan -WorkspaceRoot $TestDrive -Options preview
+        @($plan.FullSuites)|Should -BeExactly @('Core')
     }
 
     It 'fails explicitly when Preview cannot select Core' {
@@ -202,7 +252,7 @@ Describe 'Get-QuietCiImpact' {
             if((@($result.SmokeSuites) -join ',') -cne ($smokes -join ',')){throw "smoke: $(@($result.SmokeSuites) -join ',') expected $($smokes -join ',')"}
             if(@($result.SmokeSuites|Where-Object {$_ -cin @($result.FullSuites)}).Count){throw 'full and smoke overlap'}
             if($result.RunProducts -ne ($order.Count -gt 0)){throw 'RunProducts'}
-            if($result.ConservativeFull -or $result.RunTooling -or $result.RunDistribution){throw 'unexpected flags'}
+            if($result.ConservativeFull -or $result.RunTooling){throw 'unexpected flags'}
             $expectedSuite=if($order.Count -eq 1){$order[0]}elseif($order.Count){'Selected'}else{'None'}
             $result.Suite -ceq $expectedSuite
         }
@@ -226,7 +276,7 @@ Describe 'Get-QuietCiImpact' {
             [pscustomobject]@{Catalogue=$catalogue;Paths=[string[]]$paths}
         } -Property {param($case)
             $result=& $impact $case.Catalogue $case.Paths
-            @($result.FullSuites).Count -eq 0 -and @($result.SmokeSuites).Count -eq 0 -and !$result.RunProducts -and !$result.RunTooling -and !$result.RunDistribution -and !$result.ConservativeFull -and $result.Suite -ceq 'None'
+            @($result.FullSuites).Count -eq 0 -and @($result.SmokeSuites).Count -eq 0 -and !$result.RunProducts -and !$result.RunTooling -and !$result.ConservativeFull -and $result.Suite -ceq 'None'
         }
     }
 
@@ -246,10 +296,30 @@ Describe 'Get-QuietCiImpact' {
         }
     }
 
+    It 'keeps editor and search settings in the diff without changing selection' {
+        $null=Invoke-QuietProperty -Name 'impact-editor-settings-neutral' -Seed $seed -Count 30 -Generator {param($random)
+            $catalogue=& $newCatalogue $random
+            $paths=Get-QuietRandomSubset $random @('scripts/lib/Example.psm1',(& $ownedPath $random $catalogue 'Core'),'docs/a.md','build/x.txt') 0.5
+            $settings=@('.ignore',((New-QuietRandomString $random)+'.code-workspace'),('.vscode/'+(New-QuietRandomString $random)+'.json'),('.vscode/'+(New-QuietRandomString $random)+'/'+(New-QuietRandomString $random)))
+            $added=[string[]](Get-QuietRandomSubset $random $settings 0.5)
+            if(!$added.Count){$added=[string[]]@(Get-QuietRandomItem $random $settings)}
+            [pscustomobject]@{Catalogue=$catalogue;Paths=[string[]]@($paths);Settings=$added}
+        } -Property {param($case)
+            $before=& $impact $case.Catalogue $case.Paths
+            $paths=[string[]](Get-QuietShuffle ([Random]::new($case.Settings.Count)) (@($case.Paths)+@($case.Settings)))
+            $after=& $impact $case.Catalogue $paths
+            if (($after.ChangedPaths -join '|') -cne ($paths -join '|')) { throw 'ChangedPaths lost an input' }
+            $alone=& $impact $case.Catalogue $case.Settings
+            if($alone.RunProducts -or $alone.RunTooling -or $alone.ConservativeFull -or @($alone.Reasons).Count -or @($alone.ScriptPaths).Count){throw 'settings alone selected work'}
+            $project={param($Plan)ConvertTo-Json -InputObject ($Plan | Select-Object Suite,RunProducts,RunTooling,ConservativeFull,FullSuites,SmokeSuites,BuildProjects,@{Name='Scripts';Expression={@($_.ScriptPaths|Sort-Object)}},@{Name='Why';Expression={@($_.Reasons|ForEach-Object {$_.Input+'|'+$_.Reason}|Sort-Object)}}) -Depth 6 -Compress}
+            (& $project $after) -ceq (& $project $before)
+        }
+    }
+
     It 'never removes a selected or smoked suite when a path is added (monotonicity)' {
         $null=Invoke-QuietProperty -Name 'impact-monotonic' -Seed $seed -Count 50 -Generator {param($random)
             $catalogue=& $newCatalogue $random
-            $pool=@(foreach($name in $catalogue.Configuration.Companions.Keys){& $ownedPath $random $catalogue $name})+@('docs/x.md','src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh/a.ps1','build/unknown.txt')
+            $pool=@(foreach($name in $catalogue.Configuration.Companions.Keys){& $ownedPath $random $catalogue $name})+@('docs/x.md','src/Tooling/test/Quietly.Tooling.Tests/a.ps1','build/unknown.txt')
             $paths=[string[]](Get-QuietRandomSubset $random $pool 0.4)
             [pscustomobject]@{Catalogue=$catalogue;Paths=$paths;Extra=[string](Get-QuietRandomItem $random $pool)}
         } -Property {param($case)
@@ -270,7 +340,7 @@ Describe 'Get-QuietCiImpact' {
         } -Property {param($case)
             $left=& $impact $case.Catalogue $case.Paths
             $right=& $impact $case.Catalogue $case.Shuffled
-            foreach($name in 'Suite','RunProducts','RunTooling','RunDistribution','ConservativeFull'){if($left.$name -ne $right.$name){throw $name}}
+            foreach($name in 'Suite','RunProducts','RunTooling','ConservativeFull'){if($left.$name -ne $right.$name){throw $name}}
             (@($left.FullSuites) -join ',') -ceq (@($right.FullSuites) -join ',') -and (@($left.SmokeSuites) -join ',') -ceq (@($right.SmokeSuites) -join ',')
         }
     }
@@ -288,56 +358,95 @@ Describe 'Get-QuietCiImpact' {
         }
     }
 
-    It 'maps <Path> to its scope' -ForEach @(
-        @{Path='src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh/a.ps1';Tooling=$true;Distribution=$false;Full='';Conservative=$false}
-        @{Path='src/Distribution/test/FrenchExDev2.QuietCli.Distribution.Tests.PoSh/a.ps1';Tooling=$false;Distribution=$true;Full='';Conservative=$false}
-        @{Path='.github/workflows/distribution-ci.yml';Tooling=$false;Distribution=$true;Full='';Conservative=$false}
-        @{Path='.github/workflows/tooling-component-ci.yml';Tooling=$true;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/tooling-ci.yml';Tooling=$true;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/core-ci.yml';Tooling=$false;Distribution=$false;Full='Core';Conservative=$false}
-        @{Path='.github/workflows/scripts-docs-check.yml';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/scripts-docs-apply.yml';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/sync-credits-check.yml';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/sync-credits-apply.yml';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/zzz-ci.yml';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='scripts/New-RunProfile.ps1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/Invoke-RunProfile.ps1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/lib/RunProfileStore.psm1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='FrenchExDev2.QuietCli.Tooling.Tests.PoSh/a.ps1';Tooling=$true;Distribution=$false;Full='';Conservative=$false}
-        @{Path='FrenchExDev2.QuietCli.Tooling.Tests.PoShX/a.ps1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoShX/a.ps1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='scripts/RunProfiles/my-profile.profile.psd1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/RunProfiles/My-Profile.profile.psd1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/lib/RunToolCache.psm1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/Build-Workspace.ps1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/nested/data/x.json';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='.gitignore';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='scripts/nested/.gitignore';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='src/Core/.gitignore';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='build/.gitignore.example';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='build/.GITIGNORE';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='Scripts/lib/x.psm1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='scriptsx/a.ps1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='src/Core/scripts/a.ps1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='test/scripts/unit/lib/CiImpact.Tests.ps1';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='test/scripts/coverage.inventory.json';Script=$true;Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='test/scripts/README.md';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='Test/scripts/unit/x.Tests.ps1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='test/scriptsx/a.ps1';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
-        @{Path='src/Git/FrenchExDev2.QuietCli.Git.slnx';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='Quietly.slnx';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='README.MD';Tooling=$false;Distribution=$false;Full='';Conservative=$false}
-        @{Path='build/x.txt';Tooling=$true;Distribution=$false;Full='Core,Git';Conservative=$true}
+    It 'selects no suite for an owner whose <Field> matches a suite only without case' -ForEach @(
+        @{Field='solution group';Module=[pscustomobject]@{Name='Quietly.git';Path='src/git/src/Quietly.git';SolutionGroup='git';IsTest=$false}}
+        @{Field='test module name';Module=[pscustomobject]@{Name='T.GIT';Path='src/Other/test/T.GIT';SolutionGroup='Other';IsTest=$true}}
     ) {
         $catalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
             Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
             Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
-            Modules=@((New-QuietCiProject Tooling -Test),(New-QuietCiProject Distribution -Test))}
+            Modules=@($Module)}
+        $result=& $impact $catalogue @($Module.Path+'/a.ps1')
+        @($result.FullSuites).Count|Should -Be 0
+        $result.RunProducts|Should -BeFalse
+    }
+
+    It 'maps <Path> to its scope' -ForEach @(
+        @{Path='src/Git/src/Quietly.Git/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='src/Tooling/test/Quietly.Tooling.Tests/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Distribution/test/Quietly.Distribution.Tests/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.github/workflows/distribution-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.github/workflows/tooling-component-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.github/workflows/tooling-ci.yml';Tooling=$true;Full='';Conservative=$false}
+        @{Path='.github/workflows/core-ci.yml';Tooling=$false;Full='Core';Conservative=$false}
+        @{Path='.github/workflows/scripts-docs-check.yml';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/scripts-docs-apply.yml';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/sync-credits-check.yml';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/sync-credits-apply.yml';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/zzz-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='scripts/New-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/Invoke-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/lib/RunProfileStore.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='Quietly.Git/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='Quietly.Tooling.TestsX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Tooling/test/Quietly.Tooling.TestsX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='scripts/RunProfiles/my-profile.profile.psd1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/RunProfiles/My-Profile.profile.psd1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/lib/RunToolCache.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/Build-Workspace.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/nested/data/x.json';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.gitignore';Tooling=$false;Full='';Conservative=$false}
+        @{Path='scripts/nested/.gitignore';Tooling=$false;Full='';Conservative=$false}
+        @{Path='src/Core/.gitignore';Tooling=$false;Full='';Conservative=$false}
+        @{Path='build/.gitignore.example';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/.GITIGNORE';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='Scripts/lib/x.psm1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Core/scripts/a.ps1';Tooling=$false;Full='Core';Conservative=$false}
+        @{Path='src/Git/scripts/lib/a.psm1';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='src/Git/scripts/data.json';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='src/Git/scripts/a.cs';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Git/scripts/a.CS';Tooling=$false;Full='Git';Conservative=$false}
+        @{Path='src/Git/Scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='SRC/Git/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.github/workflows/Tooling-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Git/scripts/a.csproj';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Tooling/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/git/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Git/scripts';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Git/scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='lib/src/Git/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.vscode/tasks.json';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.vscode/profiles/settings.json';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.ignore';Tooling=$false;Full='';Conservative=$false}
+        @{Path='Quietly.code-workspace';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.vscode';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.vscodex/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.VSCODE/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Core/.vscode/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/.ignore';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.ignore.bak';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.IGNORE';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/x.code-workspace';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='x.code-workspace.bak';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='test/scripts/unit/lib/CiImpact.Tests.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='test/scripts/coverage.inventory.json';Script=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='test/scripts/README.md';Tooling=$false;Full='';Conservative=$false}
+        @{Path='Test/scripts/unit/x.Tests.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='test/scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='src/Git/Quietly.Git.slnx';Tooling=$false;Full='';Conservative=$false}
+        @{Path='Quietly.slnx';Tooling=$false;Full='';Conservative=$false}
+        @{Path='README.MD';Tooling=$false;Full='';Conservative=$false}
+        @{Path='build/x.txt';Tooling=$true;Full='Core,Git';Conservative=$true}
+    ) {
+        $catalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
+            Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
+            Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
+            Modules=@((New-QuietCiProject Core),(New-QuietCiProject Git))}
         $result=& $impact $catalogue @($Path)
-        # A Tooling or Distribution owner flags its workflow only; it never records a companion reason.
+        # A path that selects nothing records no reason.
         if(!$Conservative -and !$Full){@($result.Reasons).Count|Should -Be 0}
         $result.RunTooling|Should -Be $Tooling
-        $result.RunDistribution|Should -Be $Distribution
         (@($result.FullSuites) -join ',')|Should -BeExactly $Full
         $result.ConservativeFull|Should -Be $Conservative
         # A repository script is handed to the script impact instead of selecting a workflow.
@@ -388,7 +497,6 @@ Describe 'Get-QuietCiDispatchImpact' {
             $Result.SchemaVersion|Should -Be 2
             $Result.RunProducts|Should -Be ($Full.Count -gt 0)
             $Result.RunTooling|Should -Be $Tooling
-            $Result.RunDistribution|Should -BeFalse
             $Result.ConservativeFull|Should -BeFalse
             @($Result.ChangedPaths).Count|Should -Be 0
             @($Result.BuildProjects).Count|Should -Be 0
@@ -397,7 +505,7 @@ Describe 'Get-QuietCiDispatchImpact' {
             $Result.Suite|Should -BeExactly $(if($Full.Count -eq 1){$Full[0]}elseif($Full.Count){'Selected'}else{'None'})
             $explained=@($Full)+@(if($Tooling){'Tooling'})
             (@($Result.Reasons|Where-Object Action -CEQ 'full'|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Reason}) -join ',')|Should -BeExactly ((@($explained|ForEach-Object {'workflow_dispatch|'+$_+'|ManualDispatch'})) -join ',')
-            (@($Result.Reasons|Where-Object Action -CEQ 'smoke'|ForEach-Object Companion|Sort-Object) -join ',')|Should -BeExactly (@($Result.SmokeSuites) -join ',')
+            (@($Result.Reasons|Where-Object Action -CEQ 'smoke'|ForEach-Object {$_.Companion}|Sort-Object) -join ',')|Should -BeExactly (@($Result.SmokeSuites) -join ',')
         }
     }
     BeforeEach {
@@ -484,11 +592,11 @@ Describe 'Get-QuietCiDispatchImpact' {
 
 Describe 'Get-QuietCiImpact over the .NET project graph' {
     BeforeAll {
-        $core='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh';$git='src/Git/src/FrenchExDev2.QuietCli.Git.PoSh'
-        $tool='src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh'
+        $core='src/Core/src/Quietly';$git='src/Git/src/Quietly.Git'
+        $tool='src/Tooling/test/Quietly.Tooling.Tests'
         $package={param([string]$Name,[string]$Version='',[string]$Override='')[pscustomobject]@{Name=$Name;Condition='';Version=$Version;VersionOverride=$Override}}
         $node={param([string]$Path,[string]$Module,[string]$Group,[string[]]$Imports=@(),[object[]]$Packages=@(),[string[]]$References=@(),[string]$Failure)
-            [pscustomobject]@{Path=$Path;Module=$Module;Group=$Group;IsTest=$false;Packages=$Packages;References=$References;Imports=$Imports;Frameworks=@('net10.0');RequiresEvaluation=$false;EvaluationFailure=$(if($Failure){$Failure}else{$null})}
+            [pscustomobject]@{Path=$Path;Module=$Module;Group=$Group;IsTest=$false;Packages=$Packages;References=$References;Imports=$Imports;Frameworks=@('net11.0');RequiresEvaluation=$false;EvaluationFailure=$(if($Failure){$Failure}else{$null})}
         }
         $p=@{
             Native="$core/Net/Core.Native/Core.Native.csproj";Base="$core/Net/Core.Base/Core.Base.csproj";Nat="$core/Net/Core.Nat/Core.Nat.csproj"
@@ -496,19 +604,19 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         }
         # Consumers precede their dependencies so a single directional scan cannot find the full closure.
         $graph=@(
-            (& $node $p.Tool 'FrenchExDev2.QuietCli.Tooling.Tests.PoSh' 'Tooling' @('Directory.Build.props') @() @($p.Git))
-            (& $node $p.Git 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' @('Directory.Packages.props') @((& $package 'Other.Pkg')) @($p.Native))
-            (& $node $p.Native 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' @('Directory.Build.props','Directory.Packages.props') @((& $package 'Foo.Bar')) @($p.Base))
-            (& $node $p.Base 'FrenchExDev2.QuietCli.Core.PoSh' 'Core')
-            (& $node $p.Nat 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '1.0.0')))
-            (& $node $p.Over 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '' '2.0.0')))
+            (& $node $p.Tool 'Quietly.Tooling.Tests' 'Tooling' @('Directory.Build.props') @() @($p.Git))
+            (& $node $p.Git 'Quietly.Git' 'Git' @('Directory.Packages.props') @((& $package 'Other.Pkg')) @($p.Native))
+            (& $node $p.Native 'Quietly' 'Core' @('Directory.Build.props','Directory.Packages.props') @((& $package 'Foo.Bar')) @($p.Base))
+            (& $node $p.Base 'Quietly' 'Core')
+            (& $node $p.Nat 'Quietly' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '1.0.0')))
+            (& $node $p.Over 'Quietly' 'Core' @('Directory.Packages.props') @((& $package 'Foo.Bar' '' '2.0.0')))
             # Same directory as Core.Native but owned by Git, and a central package user that does not import the file.
-            (& $node $p.Shadow 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' @() @((& $package 'Foo.Bar')))
+            (& $node $p.Shadow 'Quietly.Git' 'Git' @() @((& $package 'Foo.Bar')))
         )
         $configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core'
             Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
-            Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='FrenchExDev2.QuietCli.Core.Tests.PoSh'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='FrenchExDev2.QuietCli.Git.Tests.PoSh'}}}
-        $modules=@((New-QuietCiProject Core),(New-QuietCiProject Core -Test),(New-QuietCiProject Git),(New-QuietCiProject Git -Test),(New-QuietCiProject Tooling -Test),(New-QuietCiProject Distribution -Test))
+            Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='Quietly.Tests'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='Quietly.Git.Tests'}}}
+        $modules=@((New-QuietCiProject Core),(New-QuietCiProject Core -Test),(New-QuietCiProject Git),(New-QuietCiProject Git -Test))
         $central={param([string]$Items,[string]$Properties='')
             '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>'+$Properties+'</PropertyGroup><ItemGroup>'+$Items+'</ItemGroup></Project>'
         }
@@ -535,7 +643,7 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'runs every companion conservatively when a project cannot be evaluated' {
-        $script:graph=@((& $node $p.Native 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -Failure 'MSB4025'))
+        $script:graph=@((& $node $p.Native 'Quietly' 'Core' -Failure 'MSB4025'))
         $result=& $run @('docs/a.md')
         (& $text $result.Reasons)|Should -Be @("MSBuildEvaluation|<null>|$($p.Native)|*|full|EvaluationUnavailable: MSB4025")
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
@@ -556,8 +664,31 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         $result.ConservativeFull|Should -BeFalse
     }
 
+    It 'qualifies only the owning companion for its own automation, without building or smoking dependents' {
+        $path='src/Core/scripts/Export-Reference.ps1'
+        $result=& $run @($path)
+        (& $text $result.Reasons)|Should -Be @("$path|<null>|<null>|Core|full|CompanionAutomationChanged")
+        (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
+        @($result.SmokeSuites).Count|Should -Be 0
+        @($result.BuildProjects).Count|Should -Be 0
+        @($result.ScriptPaths).Count|Should -Be 0
+        $result.ConservativeFull|Should -BeFalse
+        $result.RunTooling|Should -BeFalse
+    }
+
+    It 'keeps the conservative plan for an unknown input listed <Order> companion automation' -ForEach @(
+        @{Order='after';Paths=@('src/Git/scripts/Export-Reference.ps1','build/x.txt')}
+        @{Order='before';Paths=@('build/x.txt','src/Git/scripts/Export-Reference.ps1')}
+    ) {
+        $result=& $run $Paths
+        (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+        $result.ConservativeFull|Should -BeTrue
+        $result.RunTooling|Should -BeTrue
+        (@(& $text $result.Reasons|Sort-Object) -join "`n")|Should -BeExactly (@('build/x.txt|<null>|<null>|*|full|SharedOrUnknownInput','src/Git/scripts/Export-Reference.ps1|<null>|<null>|Git|full|CompanionAutomationChanged') -join "`n")
+    }
+
     It 'does not schedule dependent smokes for a Core test-only change' {
-        $path='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/AutomationContracts.Tests.ps1'
+        $path='src/Core/test/Quietly.Tests/ReadyToRun.Tests.ps1'
         $result=& $run @($path)
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
         @($result.SmokeSuites).Count|Should -Be 0
@@ -566,18 +697,18 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'builds a changed Core test project without scheduling dependent runtime smokes' {
-        $testProject='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.csproj'
-        $script:graph=@((& $node $testProject 'FrenchExDev2.QuietCli.Core.Tests.PoSh' 'Core'))
+        $testProject='src/Core/test/Quietly.Tests/Quietly.Tests.csproj'
+        $script:graph=@((& $node $testProject 'Quietly.Tests' 'Core'))
         $script:graph[0].IsTest=$true
-        $result=& $run @('src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/AutomationContracts.cs')
+        $result=& $run @('src/Core/test/Quietly.Tests/AutomationContracts.cs')
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
         @($result.BuildProjects)|Should -BeExactly $testProject
         @($result.SmokeSuites).Count|Should -Be 0
     }
 
     It 'does not smoke dependents when an inherited input only affects a Core test project' {
-        $testProject='src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.csproj'
-        $script:graph=@((& $node $testProject 'FrenchExDev2.QuietCli.Core.Tests.PoSh' 'Core' @('Directory.Build.props')))
+        $testProject='src/Core/test/Quietly.Tests/Quietly.Tests.csproj'
+        $script:graph=@((& $node $testProject 'Quietly.Tests' 'Core' @('Directory.Build.props')))
         $script:graph[0].IsTest=$true
         $result=& $run @('Directory.Build.props')
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
@@ -605,11 +736,11 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
 
     It 'visits cyclic prerequisites once without selecting their unrelated consumers' {
         $script:graph=@(
-            (& $node $p.Shadow 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' -References @($p.Base))
-            (& $node $p.Git 'FrenchExDev2.QuietCli.Git.PoSh' 'Git' -References @($p.Native))
-            (& $node $p.Native 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -References @($p.Base))
-            (& $node $p.Base 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -References @($p.Nat))
-            (& $node $p.Nat 'FrenchExDev2.QuietCli.Core.PoSh' 'Core' -References @($p.Base))
+            (& $node $p.Shadow 'Quietly.Git' 'Git' -References @($p.Base))
+            (& $node $p.Git 'Quietly.Git' 'Git' -References @($p.Native))
+            (& $node $p.Native 'Quietly' 'Core' -References @($p.Base))
+            (& $node $p.Base 'Quietly' 'Core' -References @($p.Nat))
+            (& $node $p.Nat 'Quietly' 'Core' -References @($p.Base))
         )
 
         $result=& $run @("$core/Net/Core.Native/Interop.cs")
@@ -619,9 +750,9 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'owns <Path> by module name only up to a separator' -ForEach @(
-        @{Path='FrenchExDev2.QuietCli.Core.PoSh/a.ps1';Full='Core';Conservative=$false}
-        @{Path='FrenchExDev2.QuietCli.Core.PoShX/a.ps1';Full='Core,Git';Conservative=$true}
-        @{Path='src/Core/src/FrenchExDev2.QuietCli.Core.PoShX/a.ps1';Full='Core,Git';Conservative=$true}
+        @{Path='Quietly/a.ps1';Full='Core';Conservative=$false}
+        @{Path='QuietlyX/a.ps1';Full='Core,Git';Conservative=$true}
+        @{Path='src/Core/src/QuietlyX/a.ps1';Full='Core,Git';Conservative=$true}
     ) {
         $result=& $run @($Path)
         (@($result.FullSuites) -join ',')|Should -BeExactly $Full
@@ -647,6 +778,36 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         (@($result.SmokeSuites) -join ',')|Should -BeExactly 'Git'
         @($result.BuildProjects)|Should -Be @(@($p.Native,$p.Base,$p.Git,$p.Tool)|Sort-Object)
         $result.RunTooling|Should -BeFalse
+    }
+
+    Context 'imports, modules and global.json compared with their exact case' {
+        BeforeEach {
+            # A project that names every input with another case, in the directory of Core.Base.
+            $script:caseProject="$core/Net/Core.Base/Case.csproj"
+            $script:graph=@($graph)+@(& $node $script:caseProject 'quietly' 'Core' @('directory.packages.props','directory.build.props','global.JSON') @((& $package 'Foo.Bar')))
+        }
+
+        It 'never builds the project for <Case>' -ForEach @(
+            @{Case='a central package bump';Paths=@('Directory.Packages.props');After='<PackageVersion Include="Foo.Bar" Version="1.1.0" /><PackageVersion Include="Other.Pkg" Version="3.0.0" />';Properties='';Before=$true}
+            @{Case='a bump under transitive pinning';Paths=@('Directory.Packages.props');After='<PackageVersion Include="Foo.Bar" Version="1.1.0" /><PackageVersion Include="Other.Pkg" Version="3.0.0" />';Properties='<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>';Before=$true}
+            @{Case='a restore policy change';Paths=@('Directory.Packages.props');After='<PackageVersion Include="Foo.Bar" Version="1.0.0" /><PackageVersion Include="Other.Pkg" Version="3.0.0" />';Properties='';Changed='<CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>';Before=$true}
+            @{Case='a central file without baseline';Paths=@('Directory.Packages.props');After='<PackageVersion Include="Foo.Bar" Version="1.0.0" />';Properties='';Before=$false}
+            @{Case='an inherited props file';Paths=@('Directory.Build.props');After=$null;Properties='';Before=$false}
+            @{Case='a global.json spelled with another case';Paths=@('Global.json');After=$null;Properties='';Before=$false}
+            @{Case='a C# change in its directory';Paths=@('src/Core/src/Quietly/Net/Core.Base/a.cs');After=$null;Properties='';Before=$false}
+        ) {
+            # Changed is a property only the new file declares: the restore policy differs from the baseline.
+            if($null -ne $After){[IO.File]::WriteAllText([IO.Path]::Combine($TestDrive,'Directory.Packages.props'),(& $central $After ($Properties+$Changed)),[Text.UTF8Encoding]::new($false))}
+            $previous=if($Before){@{'Directory.Packages.props'=(& $central '<PackageVersion Include="Foo.Bar" Version="1.0.0" /><PackageVersion Include="Other.Pkg" Version="3.0.0" />' $Properties)}}else{@{}}
+            $result=& $run $Paths $previous
+            @($result.BuildProjects)|Should -Not -Contain $script:caseProject
+        }
+
+        It 'reads a central file that changes only by case outside its packages as a restore policy change' {
+            [IO.File]::WriteAllText([IO.Path]::Combine($TestDrive,'Directory.Packages.props'),(& $central '<PackageVersion Include="Foo.Bar" Version="1.1.0" /><PackageVersion Include="Other.Pkg" Version="3.0.0" />').Replace('>true<','>TRUE<'),[Text.UTF8Encoding]::new($false))
+            $result=& $run @('Directory.Packages.props') @{'Directory.Packages.props'=$baseline}
+            @($result.Reasons|Where-Object Action -CEQ 'build'|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -BeExactly @('CentralRestorePolicyChanged')
+        }
     }
 
     Context 'Directory.Packages.props' {
@@ -721,6 +882,49 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 }
 
+Describe 'CiImpact entry points called by a script without try' {
+    BeforeAll {
+        Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
+        $library=Import-QuietTestLibrary -Name CiImpact
+        # New-CiImpactPlan.ps1 stops at errors and calls both functions outside any try. Pester runs every test inside one,
+        # and a try anywhere on the stack ends the function at a .NET exception whatever its preference. A runspace of its
+        # own, set up as that script, has none: only the preference of the function decides whether the first error ends it.
+        $invokeAlone={param([string]$Setup,[string]$Command,[hashtable]$Arguments)
+            $shell=[powershell]::Create()
+            try{
+                $script='param($Path,$Setup,$Command,$Arguments) $ErrorActionPreference=''Stop''; $module=Import-Module -Name $Path -PassThru -DisableNameChecking -ErrorAction Stop; & $module ([scriptblock]::Create($Setup)); & $Command @Arguments'
+                $null=$shell.AddScript($script).AddParameters(@{Path=$library.Path;Setup=$Setup;Command=$Command;Arguments=$Arguments})
+                $output=@($shell.Invoke())
+                [pscustomobject]@{Threw=$false;Output=$output;Message=''}
+            }catch{[pscustomobject]@{Threw=$true;Output=@();Message=[string]$_.Exception.InnerException.Message+' '+$_.Exception.Message}}
+            finally{$shell.Dispose()}
+        }
+    }
+
+    It 'stops Get-QuietCiImpact at a central file it cannot read' {
+        $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($TestDrive,'unreadable','Directory.Packages.props'))
+        # Without a baseline the plan never needs the content, so nothing but the preference turns the failed read into a failure.
+        $setup='function script:Read-QuietCiCompanions {[pscustomobject]@{Base=''Core'';Companions=[ordered]@{Core=[pscustomobject]@{Name=''Core'';requires=@()}};Suites=[ordered]@{}}}
+function script:Get-QuietWorkspaceProjects {@()}
+function script:Get-QuietCiProjectGraph {@()}'
+        $outcome=& $invokeAlone $setup 'Get-QuietCiImpact' @{WorkspaceRoot=$TestDrive;ChangedPaths=@('unreadable/Directory.Packages.props')}
+        $outcome.Threw|Should -BeTrue
+        $outcome.Message|Should -Match 'ReadAllText'
+    }
+
+    It 'stops Get-QuietCiDispatchImpact at a catalogue key that is no name' {
+        # The selection is a set of strings: adding an object key fails, and without the preference the plan would go on.
+        $setup='function script:Read-QuietCiCompanions {
+    $companions=[ordered]@{};$companions[[pscustomobject]@{Name=''Core''}]=$null
+    [pscustomobject]@{Companions=$companions}
+}
+function script:Get-QuietCiDependentSmokes {@()}'
+        $outcome=& $invokeAlone $setup 'Get-QuietCiDispatchImpact' @{WorkspaceRoot=$TestDrive;Suite=@('all')}
+        $outcome.Threw|Should -BeTrue
+        $outcome.Message|Should -BeLike '*"Add"*'
+    }
+}
+
 Describe 'Test-QuietDevelopReceipt' {
     BeforeAll {
         $tree='a'*40
@@ -728,14 +932,40 @@ Describe 'Test-QuietDevelopReceipt' {
             [pscustomobject]@{Tree=$tree;Ready=$true;RunId='17';RunAttempt='2';Windows='success';Linux='success'
                 PerformanceRequired=$Performance;Performance=$(if($Performance){'success'}else{'skipped'})
                 ToolingRequired=$Tooling;Tooling=$(if($Tooling){'success'}else{'skipped'});ToolingMutation=$(if($Tooling){'success'}else{'skipped'})
-                MutationRequired=$Mutation;Mutation=$(if($Mutation){'success'}else{'skipped'})}
+                MutationRequired=$Mutation;Mutation=$(if($Mutation){'success'}else{'skipped'});ReusedResults=@()}
         }
+    }
+
+    It 'rejects a receipt with <Case>' -ForEach @(
+        @{Case='a reused result';Value=@([pscustomobject]@{Job='windows';Subject='Git'})}
+        @{Case='no list of reused results';Value=$null}
+        @{Case='reused results written as text';Value=''}
+    ) {
+        $receipt=& $newReceipt $true $true $true
+        $receipt.ReusedResults=$Value
+        Test-QuietDevelopReceipt -Receipt $receipt -Tree $tree -RunId '17' -RunAttempt '2'|Should -BeFalse
+    }
+
+    It 'rejects a null receipt without reading a member of it' {
+        # Stop turns a member read of $null, which strict mode refuses, into a failure instead of a passing error record.
+        & (Get-Module CiImpact) {param($tree) $ErrorActionPreference='Stop'; Test-QuietDevelopReceipt -Receipt $null -Tree $tree -RunId '17' -RunAttempt '2'} $tree|Should -BeFalse
     }
 
     It 'accepts every consistent receipt for the exact tree and attempt' -ForEach @(
         foreach($p in $false,$true){foreach($t in $false,$true){foreach($m in $false,$true){@{P=$p;T=$t;M=$m}}}}
     ) {
         Test-QuietDevelopReceipt -Receipt (& $newReceipt $P $T $M) -Tree $tree -RunId '17' -RunAttempt '2'|Should -BeTrue
+    }
+
+    It 'rejects a receipt whose <Field> differs only by case' -ForEach @(
+        @{Field='Tree';Value=('A'*40)},@{Field='RunId';Value='R17'},@{Field='RunAttempt';Value='A2'},@{Field='Windows';Value='Success'},@{Field='Linux';Value='Success'}
+        @{Field='Performance';Value='Success'},@{Field='Tooling';Value='Success'},@{Field='ToolingMutation';Value='Success'},@{Field='Mutation';Value='Success'}
+    ) {
+        $receipt=& $newReceipt $true $true $true
+        $runId='r17';$attempt='a2';$receipt.RunId=$runId;$receipt.RunAttempt=$attempt
+        Test-QuietDevelopReceipt -Receipt $receipt -Tree $tree -RunId $runId -RunAttempt $attempt|Should -BeTrue
+        $receipt.$Field=$Value
+        Test-QuietDevelopReceipt -Receipt $receipt -Tree $tree -RunId $runId -RunAttempt $attempt|Should -BeFalse
     }
 
     It 'rejects a receipt when any single field is altered' {

@@ -1,0 +1,12 @@
+# Proposes the reviewed update of every action pinned by commit SHA, with its release comment, in one weekly pull
+# request. A proposal is not a review: read each release, restamp the workflow receipts, then merge.
+# NuGet packages stay with packages-update.yml; scripts/Update-GitHubActions.ps1 applies the same pins by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # "/" covers .github/workflows; the glob covers every composite action.
+    directories: ["/", "/.github/actions/*"]
+    target-branch: develop
+    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}

@@ -45,7 +45,7 @@ $result = ./scripts/Invoke-Quiet.ps1 -Code {
 if ($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or
     !$result.Completeness.Analysis -or $result.Error.Count) { throw 'IncompleteSdkVersion' }
 # The runner imports Core into its own scope. Import it in the caller for delivery commands.
-Import-Module ./src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1
+Import-Module ./src/Core/src/Quietly/Quietly.psd1
 Out-QuietResult $result -AsYaml -MaxItems 5 -MaxOutputBytes 4096
 ```
 
@@ -107,7 +107,7 @@ assembly during import.
 
 ## Dependencies and effects
 
-Requires PowerShell Core 7.6+ and the checkout's existing verified Core/selected companion binaries and
+Requires PowerShell Core 7.7+ and the checkout's existing verified Core/selected companion binaries and
 resources. Imports each `.psd1` rather than globbing `.psm1` files. A different loaded
 source path for any selected module is rejected with a fresh-session instruction.
 The launcher never builds, downloads dependencies, changes the profile or overrides
@@ -121,9 +121,9 @@ directory. Its effects are caller-defined. Pipeline objects and terminating erro
 propagate; results are not automatically enumerated, formatted or serialized by the
 launcher beyond ordinary PowerShell pipeline semantics. Retain `-AsObject` results
 locally and explicitly deliver a bounded view. Child native failures remain ordinary
-QuietCli result envelopes and must be checked by Code or its caller.
+Quietly result envelopes and must be checked by Code or its caller.
 
-Imports use `-DisableNameChecking` to suppress unapproved-verb naming warnings while preserving other warnings and terminating import errors. This launcher imports production modules only; test-companion imports belong to `Invoke-TestWorker.ps1`.
+Imports use `-DisableNameChecking` to suppress unapproved-verb naming warnings while preserving other warnings and terminating import errors. This launcher imports production modules only; test-companion imports belong to `Invoke-TestWorker.ps1`. `test/scripts/integration/entrypoints/Invoke-Quiet.Tests.ps1` loads Git and Vagrant in a fresh pwsh, checks their handlers and that the introduced modules are removed afterwards, and refuses an unknown companion.
 
 ## Findings
 
@@ -158,7 +158,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Runs a PowerShell block with the checkout's local QuietCli Core and selected companion modules.
+Purpose: Runs a PowerShell block with the checkout's local Quietly Core and selected companion modules.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -180,5 +180,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

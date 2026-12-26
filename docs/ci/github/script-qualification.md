@@ -1,12 +1,12 @@
 # qualification.yml
 
-<!-- workflow-source-sha256: 2BDE91932840B2FA6EC4C3D06A6A03795B22E33C28DDC7A2ED8EEBD7E5A1CAF6 -->
+<!-- workflow-source-sha256: 2DE781CD88B234180A12FBBE2188E42C2F6ABA3614EE39B0725B300EC14F094F -->
 
 ## Purpose
 
 Explicit full Git capability qualification on a separately provisioned self-hosted runner.
 
-Native orchestration and test/smoke steps select checksum-pinned GA PowerShell through the local setup-powershell action. Linux guest images retain their own reviewed lock (Debian 7.7.0; accepted Alpine 7.6.10-r0 exception). The setup changes only the job PATH; it does not install a machine-wide host or enable optional Preview.
+Native orchestration and test/smoke steps select checksum-pinned GA PowerShell through the local setup-powershell action. Linux guest images retain their own reviewed lock (7.7.1; Alpine ARM64 built from source). The setup changes only the job PATH; it does not install a machine-wide host or enable optional Preview.
 
 ## Triggers
 
@@ -41,7 +41,7 @@ flowchart TD
 
 An optional shared resource-archive cache precedes preparation. Cache hits do not qualify the self-hosted runner or bypass resource hash verification.
 
-Requires self-hosted Linux x64 labels podman and kvm, validates discovered project manifests and restores pinned external resources, then calls Invoke-GitQualification with QUIETCLI_QUALIFICATION_CONFIG. Qualification artifacts upload with always(). Internal sources use the checked-out Git revision and generated execution evidence, without a committed workspace source snapshot.
+Requires self-hosted Linux x64 labels podman and kvm, validates discovered project manifests and restores pinned external resources, then calls Invoke-GitQualification with QUIETLY_QUALIFICATION_CONFIG. Qualification artifacts upload with always(). Internal sources use the checked-out Git revision and generated execution evidence, without a committed workspace source snapshot.
 
 ## Validation and limits
 
@@ -50,5 +50,5 @@ Invoke-GitQualification is deliberately unimplemented and fails closed. Runner l
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

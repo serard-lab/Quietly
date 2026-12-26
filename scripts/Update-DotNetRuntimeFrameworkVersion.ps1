@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Updates unambiguous RuntimeFrameworkVersion properties for one target framework.
@@ -21,6 +21,7 @@ Return proposed project text and changes without writing.
 param([string]$WorkspaceRoot=$PSScriptRoot+'/..',[string]$Version,[string[]]$Path,
     [string]$Framework='net11.0',[Alias('Prerelease','Prereleases')][switch]$Preleases,
     [switch]$AllowDowngrade,[switch]$PlanOnly)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Update the selected target framework runtime pins with backups')){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetLocks.psm1')) -ErrorAction Stop -DisableNameChecking

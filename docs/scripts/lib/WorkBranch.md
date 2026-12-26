@@ -15,7 +15,7 @@ The work branch policy of [Start-QuietWorkBranch.ps1](../Start-QuietWorkBranch.m
 | `Assert-QuietWorkBranchBase` | A base is a plain branch name, never a work or release branch: `feature/x` or `release/x` as base throws `WorkBranchBaseIsWorkBranch`, a malformed name throws `WorkBranchBaseInvalid`. This is the rule that keeps a feature from starting on a fix branch. |
 | `Get-QuietWorkBranchStatusProblems` | Reads the data of `quiet git status` and lists, in a fixed order, `Detached`, `Unborn`, `Conflicted` and one `Operation:<name>` per in-progress merge, rebase, cherry-pick, revert, am or bisect. A missing status is `Unavailable`. Pending changes are not a problem: they are shelved. |
 | `ConvertFrom-QuietWorkBranchLsRemote` | Parses `git ls-remote` into an ordinal dictionary from ref to id. Lines are `<oid>TAB<ref>` with a lowercase SHA-1 or SHA-256 id, LF or CRLF. Any other line, or the same ref with two ids, throws `WorkBranchRemoteOutputInvalid`. |
-| `Compare-QuietWorkBranchShelf` | Compares the `{Path, Status, Hash}` of each pending path before shelving with what the restore produced, and returns the paths that went missing, appeared twice or changed status or content, in ordinal order. Paths that only exist after the restore are ignored. |
+| `Compare-QuietWorkBranchShelf` | Compares the `{Path, Status, Hash}` of each pending path before shelving with what the restore produced, and returns the paths that went missing, appeared twice or changed status or content, in ordinal order. Each path must have exactly one restored entry with the same case in its status and hash. Paths that only exist after the restore are ignored. |
 
 ```mermaid
 flowchart LR
@@ -57,5 +57,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

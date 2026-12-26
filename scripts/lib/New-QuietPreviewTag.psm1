@@ -1,7 +1,24 @@
-
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseGit.psm1')) -DisableNameChecking -ErrorAction Stop
+function Invoke-QuietPreviewCommitWorkspace {
+    <#
+    .SYNOPSIS
+    Commits the prepared index through the checked Commit-Workspace.ps1 pipeline, without staging anything else.
+    .DESCRIPTION
+    The only external script the release commit runs; kept apart so the orchestration is testable without a repository.
+    .PARAMETER ScriptDirectory
+    Directory holding Commit-Workspace.ps1.
+    .PARAMETER WorkspaceRoot
+    Checkout to commit in.
+    .PARAMETER Message
+    Commit message.
+    #>
+    param([string]$ScriptDirectory,[string]$WorkspaceRoot,[string]$Message)
+    & ([IO.Path]::Combine($ScriptDirectory,'Commit-Workspace.ps1')) -WorkspaceRoot $WorkspaceRoot -NoAll -Message $Message -Confirm:$false | Out-Null
+}
 function Invoke-QuietScriptNewQuietPreviewTag {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Creates a local annotated timestamp preview tag or an exact module release tag.
@@ -14,7 +31,7 @@ is contained in the remote delivery branch, unless NoPush. With PushTag, atomica
 release tags after the same delivery check. Existing release tags are rejected locally and remotely.
 WhatIf permits a dirty checkout and uses local metadata only, without writes or network calls.
 .PARAMETER WorkspaceRoot
-QuietCli2 repository root; defaults to this script's checkout, independently of the current directory.
+Quietly repository root; defaults to this script's checkout, independently of the current directory.
 .PARAMETER Timestamp
 Optional reproducible instant; defaults to the current UTC time at invocation.
 .PARAMETER Release
@@ -45,7 +62,7 @@ Optional release commit message.
 .EXAMPLE
 $tag = ./scripts/New-QuietPreviewTag.ps1
 .EXAMPLE
-./scripts/New-QuietPreviewTag.ps1 -PushTag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1 -WhatIf
+./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.2.0-preview1 -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium',DefaultParameterSetName='Local')]
 param(
@@ -65,7 +82,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # One module per run: several modules share one pull request and one tag batch only through the facade.
-if ($Module.Count -ne 1 -or $Module[0] -eq 'All') {
+if ($Module.Count -ne 1 -or $Module -contains 'All') {
     throw 'PreviewTagRequiresOneModule: pass a single -Module; release several modules with Invoke-QuietRelease.ps1.'
 }
 $sourceRoot = Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
@@ -75,13 +92,14 @@ $savedWhatIf = $WhatIfPreference; $savedConfirm = $ConfirmPreference
 try {
     $WhatIfPreference = $false; $ConfirmPreference = 'None'
     foreach ($component in @('Core', 'Git')) {
-        $name = "FrenchExDev2.QuietCli.$component.PoSh"
+        $name = Get-QuietModuleName $component
         $path = [IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath $name),($name+'.psm1'))
         $loaded = Get-Module -Name $name -All
         if ($loaded -and @($loaded | Where-Object { ![StringComparer]::OrdinalIgnoreCase.Equals($_.Path, $path) }).Count) {
             throw "PreviewTagUnexpectedModulePath: $name; start a fresh PowerShell session."
         }
         $manifest = (Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$name/$name.psd1")
+        # PSMutant-Equivalent: -ceq -> -eq: the loop enumerates only the fixed literals Core and Git, which differ independently of case.
         if ($component -ceq 'Core') { Import-Module $manifest -Scope Global -ErrorAction Stop -DisableNameChecking }
         elseif (!$loaded) { Import-Module $manifest -ErrorAction Stop -DisableNameChecking }
         if (![StringComparer]::OrdinalIgnoreCase.Equals((Get-Module -Name $name).Path, $path)) {
@@ -95,38 +113,20 @@ $WorkspaceRoot = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath(
 function Invoke-QuietPreviewGit {
     <#
     .SYNOPSIS
-    Runs one explicit Git operation, retaining bounded metadata lines, first value and output presence.
+    Runs one explicit Git operation of the tag operator through the shared bounded release Git runner.
     .PARAMETER Arguments
     Exact native arguments; no shell expansion or implicit retries.
     #>
     param([string[]]$Arguments)
-    $result = quiet -AsObject -C preview-tag -WorkingDirectory $WorkspaceRoot -RecordDelimiter "`n" `
-        -Data @{ Value = ''; HasOutput = $false; Lines=[Collections.Generic.List[string]]::new(); Bytes=0L } -Output {
-            param($processEvent, $runtime)
-            if ($processEvent.Stream -ne 'stdout') { return }
-            $line = $processEvent.Text.TrimEnd([char[]]"`r`n")
-            if (!$line.Length) { return }
-            $runtime.Data.Bytes+=[Text.Encoding]::UTF8.GetByteCount($line)
-            if($runtime.Data.Lines.Count -ge 50000 -or $runtime.Data.Bytes -gt 4MB){throw 'ReleaseGitMetadataLimitExceeded'}
-            $runtime.Data.Lines.Add($line)
-            if (!$runtime.Data.HasOutput) {
-                if ($line.Length -gt 4096) { throw 'PreviewTagValueTooLong' }
-                $runtime.Data.Value = $line
-            }
-            $runtime.Data.HasOutput = $true
-        } -Complete { param($runtime) $runtime.Data } -FilePath git -ArgumentList $Arguments
-    if ($result.Outcome -ne 'Success' -or $result.Execution.Native.ExitCode -ne 0 -or
-        !$result.Completeness.Source -or !$result.Completeness.Analysis -or @($result.Error).Count) {
-        throw "PreviewTagGitFailed: $($Arguments[0]); $($result.Outcome). No retry was attempted."
-    }
-    return $result.Data
+    Invoke-QuietReleaseGitOperation -WorkspaceRoot $WorkspaceRoot -Label 'preview-tag' -FailureCode 'PreviewTagGitFailed' -Arguments $Arguments
 }
 
 $repository = (Invoke-QuietPreviewGit @('rev-parse', '--show-toplevel')).Value
-$comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+$comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal } # coverage: windows-only
 if (!$WorkspaceRoot.Equals([IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($repository)), $comparison)) {
     throw 'PreviewTagWorkspaceMustBeRepositoryRoot'
 }
+# PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies the declared spelling of the selected parameter set. No other set differs only in case.
 if($PSCmdlet.ParameterSetName -ceq 'PushTags'){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
     $options=@{Tag=$PushTag;Remote=$Remote;DeliveryBranch=$DeliveryBranch;GitCommand={param($arguments) Invoke-QuietPreviewGit -Arguments $arguments};WhatIf=$WhatIfPreference}
@@ -134,32 +134,29 @@ if($PSCmdlet.ParameterSetName -ceq 'PushTags'){
     Push-QuietReleaseTags @options
     return
 }
+# PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies the declared spelling of the selected parameter set. No other set differs only in case.
 if($PSCmdlet.ParameterSetName -ceq 'Publish'){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
     $scriptDirectory=([IO.Path]::GetDirectoryName($PSScriptRoot))
     $invokeGit={param($arguments) Invoke-QuietPreviewGit -Arguments $arguments}
     $commit={
         param($root,$message,$paths)
-        $allowed=@($paths)
-        $changed=@((Invoke-QuietPreviewGit @('diff','--name-only','HEAD')).Lines)
-        if(@($changed|Where-Object {$_ -cnotin $allowed}).Count){throw 'ReleaseUnrelatedChangesBeforeCommit'}
-        $null=Invoke-QuietPreviewGit (@('add','--')+$allowed)
-        & ([IO.Path]::Combine($scriptDirectory,'Commit-Workspace.ps1')) -WorkspaceRoot $root -NoAll -Message $message -Confirm:$false | Out-Null
+        Add-QuietReleaseCommitPaths -GitCommand $invokeGit -Paths $paths
+        Invoke-QuietPreviewCommitWorkspace -ScriptDirectory $scriptDirectory -WorkspaceRoot $root -Message $message
     }
     $options=@{WorkspaceRoot=$WorkspaceRoot;Module=$Module;Version=$Version;Preview=$Preview;PreviewSpecified=$PSBoundParameters.ContainsKey('Preview');NextPreview=$NextPreview;NoCommit=$NoCommit;NoPush=$NoPush;Remote=$Remote;DeliveryBranch=$DeliveryBranch;Message=$Message;GitCommand=$invokeGit;CommitCommand=$commit;WhatIf=$WhatIfPreference}
     if($PSBoundParameters.ContainsKey('Confirm')){$options.Confirm=$PSBoundParameters['Confirm']}
     Invoke-QuietModuleRelease @options
     return
 }
-$Module=$Module[0]
-if(!$Release -and $Module -cne 'Core'){throw 'CompanionTagRequiresReleaseMode'}
-$project="FrenchExDev2.QuietCli.$Module.PoSh"
-$manifestPath = [IO.Path]::Combine($WorkspaceRoot,"$project/$project.psd1")
+if(!$Release -and $Module -cnotcontains 'Core'){throw 'CompanionTagRequiresReleaseMode'}
+$project=Get-QuietModuleName ([string]$Module)
+$manifestPath = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath "$project/$project.psd1"
 $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath
 $version = [string]$manifest.ModuleVersion
 if($Release){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'ModulePackage.psm1')) -DisableNameChecking -ErrorAction Stop
-    $identity=Get-QuietModulePackageIdentity -Path ([IO.Path]::Combine($WorkspaceRoot,"$project/$project.psm1")) -RequireManifest
+    $identity=Get-QuietModulePackageIdentity -Path ([IO.Path]::ChangeExtension($manifestPath,'.psm1')) -RequireManifest
     $version=$identity.Version
     $publicName=$identity.Name
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -174,7 +171,7 @@ if ($existing.HasOutput) { throw "PreviewTagAlreadyExists: $tag" }
 $created = $false
 if ($PSCmdlet.ShouldProcess("$WorkspaceRoot @ $revision", "Create annotated tag $tag")) {
     if (!$clean) { throw 'PreviewTagDirtyCheckout: commit changes before tagging HEAD.' }
-    $message=if($Release){"$($plan.Module) $version release"}else{"QuietCli $version preview ($($Timestamp.ToUniversalTime().ToString('o')))"}
+    $message=if($Release){"$($plan.Module) $version release"}else{"Quietly $version preview ($($Timestamp.ToUniversalTime().ToString('o')))"}
     $null = Invoke-QuietPreviewGit @('-c', 'tag.gpgSign=false', 'tag', '--annotate', '--message', $message, '--', $tag, $revision)
     $created = $true
 }

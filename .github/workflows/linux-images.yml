@@ -5,6 +5,10 @@ on:
       suites_json:
         type: string
         required: true
+      matrix_json:
+        description: Native Linux targets from scripts/Select-GitHubCiMatrix.ps1 -TargetsOnly
+        type: string
+        required: true
       artifact_scope:
         type: string
         required: true
@@ -21,25 +25,21 @@ jobs:
   prepare:
     name: Prepare Linux images (${{ matrix.rid }})
     concurrency:
-      group: ${{ inputs.publish_cache && format('quietcli2-ci-images-{0}', matrix.rid) || format('quietcli2-ci-images-{0}-{1}-{2}', github.run_id, inputs.artifact_scope, matrix.rid) }}
+      group: ${{ inputs.publish_cache && format('quietly-ci-images-{0}', matrix.rid) || format('quietly-ci-images-{0}-{1}-{2}', github.run_id, inputs.artifact_scope, matrix.rid) }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {rid: linux-x64, runner: ubuntu-latest}
-          - {rid: linux-musl-x64, runner: ubuntu-latest}
-          - {rid: linux-arm64, runner: ubuntu-24.04-arm}
-          - {rid: linux-musl-arm64, runner: ubuntu-24.04-arm}
+      matrix: ${{ fromJson(inputs.matrix_json) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, ref: '${{ github.sha }}'}
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Initialize deterministic GitHub environment
         shell: pwsh
         run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-      - uses: ./.github/actions/setup-powershell
       - name: Fingerprint the selected image chains
         id: image_key
         if: ${{ !inputs.images_only }}
@@ -49,7 +49,7 @@ jobs:
           IMAGE_RID: ${{ matrix.rid }}
         run: |
           $key=./scripts/Export-CiImageBundle.ps1 -Suite ([string[]](ConvertFrom-Json $env:IMAGE_SUITES)) -RuntimeIdentifier $env:IMAGE_RID -CacheKey
-          [IO.File]::AppendAllText($env:GITHUB_OUTPUT,"key=quietcli-ci-archive-v1-$env:IMAGE_RID-$key`n",[Text.UTF8Encoding]::new($false))
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT,"key=serard-lab-quietly-ci-archive-v1-$env:IMAGE_RID-$key`n",[Text.UTF8Encoding]::new($false))
       - name: Restore the exact final image archive
         id: image_cache
         if: ${{ !inputs.images_only && !inputs.renew_cache }}
@@ -66,7 +66,7 @@ jobs:
         with:
           mode: restore
           rid: ${{ matrix.rid }}
-          key: quietcli-buildkit-v2-${{ matrix.rid }}-${{ hashFiles('build/ci-images.lock.json', 'build/companions.yaml', 'global.json', '.github/containers/**', 'src/**/ci/**', 'scripts/lib/CiImages.psm1') }}
+          key: serard-lab-quietly-buildkit-v2-${{ matrix.rid }}-${{ hashFiles('build/ci-images.lock.json', 'build/companions.yaml', 'global.json', '.github/containers/**', 'src/**/ci/**', 'scripts/lib/CiImages.psm1') }}
       - name: Prepare and archive the selected image chains
         id: prepare_bundle
         if: ${{ !inputs.images_only && !steps.image_cache.outputs.cache-matched-key }}
@@ -76,7 +76,7 @@ jobs:
           IMAGE_RID: ${{ matrix.rid }}
           PUBLISH_CACHE: ${{ inputs.publish_cache }}
           RENEW_CACHE: ${{ inputs.renew_cache }}
-          QUIETCLI_REGISTRY_TOKEN: ${{ github.token }}
+          QUIETLY_REGISTRY_TOKEN: ${{ github.token }}
         run: |
           $bundle=./scripts/Export-CiImageBundle.ps1 -Suite ([string[]](ConvertFrom-Json $env:IMAGE_SUITES)) -RuntimeIdentifier $env:IMAGE_RID -OutputDirectory ./artifacts/prepared-ci-images -Revision $env:GITHUB_SHA -RunId $env:GITHUB_RUN_ID -PublishCache:($env:PUBLISH_CACHE -ceq 'true') -RenewCache:($env:RENEW_CACHE -ceq 'true') -TransferRegistryReferences -PassThru
           $cacheHit=([string]$bundle.CacheHit).ToLowerInvariant()
@@ -95,13 +95,13 @@ jobs:
         env:
           IMAGE_SUITES: ${{ inputs.suites_json }}
           IMAGE_RID: ${{ matrix.rid }}
-          QUIETCLI_REGISTRY_TOKEN: ${{ github.token }}
+          QUIETLY_REGISTRY_TOKEN: ${{ github.token }}
         run: ./scripts/New-CiSuiteImage.ps1 -Suite ([string[]](ConvertFrom-Json $env:IMAGE_SUITES)) -RuntimeIdentifier $env:IMAGE_RID -RegistryCache -PublishCache -ResolveOnly -ContainerRuntime docker
       - name: Upload the image handoff for this run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !inputs.images_only }}
         with:
-          name: quietcli-prepared-images-${{ inputs.artifact_scope }}-${{ matrix.rid }}
+          name: serard-lab-quietly-prepared-images-${{ inputs.artifact_scope }}-${{ matrix.rid }}
           path: |
             artifacts/prepared-ci-images/*.json
             ${{ !steps.image_cache.outputs.cache-matched-key && steps.prepare_bundle.outputs.registry-hit == 'false' && 'artifacts/prepared-ci-images/images.tar' || '!artifacts/prepared-ci-images/images.tar' }}
@@ -127,7 +127,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: quietcli-ci-image-receipts-${{ inputs.artifact_scope }}-${{ matrix.rid }}-attempt${{ github.run_attempt }}
+          name: serard-lab-quietly-ci-image-receipts-${{ inputs.artifact_scope }}-${{ matrix.rid }}-attempt${{ github.run_attempt }}
           path: artifacts/ci-images
           if-no-files-found: ignore
           retention-days: 14

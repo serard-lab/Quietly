@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates one selected business-module nupkg without contacting or publishing to a repository.
 .PARAMETER WorkspaceRoot
-QuietCli2 workspace.
+Quietly workspace.
 .PARAMETER OutputDirectory
 New owned directory for package files and a hashed publication plan.
 .PARAMETER Version
@@ -11,11 +11,12 @@ Optional expected package version; source manifests must match unless a staged P
 .PARAMETER Prerelease
 Optional alphanumeric label applied only to staged manifests. Source versions, GUIDs and files stay unchanged.
 .PARAMETER RequireReadyToRun
-Requires verified Release ReadyToRun engines for every packaged RID and CLR before compression.
+Requires verified Release ReadyToRun net11.0 engines, and precompiled slots of every shipped library such as the Git parser, for every packaged RID before compression.
 .PARAMETER Module
 Discovered component alias or full package name; Core by default.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[Parameter(Mandatory)][string]$OutputDirectory,[string]$Version,[string]$Prerelease,[switch]$RequireReadyToRun,[string]$Module='Core')
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: New-QuietGalleryPackage')){return}
@@ -40,7 +41,7 @@ if($PSBoundParameters.ContainsKey('Prerelease')){
 if($Version -and $Version -cne $release){throw 'GalleryReleaseVersionMismatch'}
 $stage=[IO.Path]::Combine($OutputDirectory,'workspace-packages')
 $corePackage=$target[0].Component -ceq 'Core'
-$null=& ([IO.Path]::Combine($PSScriptRoot,'New-WorkspacePackage.ps1')) -WorkspaceRoot $WorkspaceRoot -OutputDirectory $stage -Module $sourceName -RequireReadyToRun:($RequireReadyToRun -and $corePackage)
+$null=& ([IO.Path]::Combine($PSScriptRoot,'New-WorkspacePackage.ps1')) -WorkspaceRoot $WorkspaceRoot -OutputDirectory $stage -Module $sourceName -RequireReadyToRun:$RequireReadyToRun
 $publicStage=[IO.Path]::Combine($OutputDirectory,'public-modules')
 [void][IO.Directory]::CreateDirectory($publicStage)
 Copy-QuietGalleryCoreModule -SourceDirectory ([IO.Path]::Combine($stage,$sourceName)) -ModuleDirectory ([IO.Path]::Combine($publicStage,$publicName))
@@ -57,7 +58,7 @@ try{
     }
 }finally{$env:PSModulePath=$modulePath}
 $sourceIdentity=(Get-QuietWorkspaceIdentity $WorkspaceRoot).Repository
-$plan=@{SchemaVersion=1;Module=$publicName;Version=$release;SourceVersion=$sourceVersion;BaseVersion=$releaseInfo.BaseVersion;ReadyToRun=[bool]($RequireReadyToRun -and $corePackage);Repository='https://www.powershellgallery.com/api/v2';Targets=@(if($corePackage){Get-QuietRuntimeTargets $WorkspaceRoot});Packages=$packages.ToArray();SourceIdentity=@{Revision=$sourceIdentity.Revision;Tree=$sourceIdentity.Tree;Dirty=$sourceIdentity.Dirty;SourceSHA256=$sourceIdentity.SourceSHA256};Published=$false}
+$plan=@{SchemaVersion=1;Module=$publicName;Version=$release;SourceVersion=$sourceVersion;BaseVersion=$releaseInfo.BaseVersion;ReadyToRun=[bool]$RequireReadyToRun;Repository='https://www.powershellgallery.com/api/v2';Targets=@(if($corePackage){Get-QuietRuntimeTargets $WorkspaceRoot});Packages=$packages.ToArray();SourceIdentity=@{Revision=$sourceIdentity.Revision;Tree=$sourceIdentity.Tree;Dirty=$sourceIdentity.Dirty;SourceSHA256=$sourceIdentity.SourceSHA256};Published=$false}
 Write-WorkspaceJson ([IO.Path]::Combine($OutputDirectory,'package-set.json')) $plan
 $verified=Test-QuietGalleryPackageSet $OutputDirectory -Version $release
 [pscustomobject]@{State='Prepared';Version=$verified.Version;Packages=$verified.Packages;Targets=@($verified.Targets|ForEach-Object {$_.Rid});Published=$false}

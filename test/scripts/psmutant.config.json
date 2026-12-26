@@ -1,0 +1,633 @@
+{
+  "_comment": "PSMutant configuration of the scripts/lib modules. _minutes (duration hints that balance the CI batches) and _inputs (files outside scripts and test/scripts that the tests read, which invalidate cached verdicts) belong to scripts/Invoke-ScriptsMutation.ps1; PSMutant ignores keys that start with an underscore.",
+  "mutate": [
+    "scripts/lib/AgentInstructions.psm1",
+    "scripts/lib/BinaryHeaders.psm1",
+    "scripts/lib/CampaignReports.psm1",
+    "scripts/lib/Ci.Process.psm1",
+    "scripts/lib/CiCompanionWorkers.psm1",
+    "scripts/lib/CiCompanions.psm1",
+    "scripts/lib/CiImages.psm1",
+    "scripts/lib/CiImpact.psm1",
+    "scripts/lib/CiPlanReport.psm1",
+    "scripts/lib/CiPlanResults.psm1",
+    "scripts/lib/Commit-Workspace.psm1",
+    "scripts/lib/Common.psm1",
+    "scripts/lib/CompanionWorkflows.psm1",
+    "scripts/lib/ContainerConfiguration.psm1",
+    "scripts/lib/ContainerInputs.psm1",
+    "scripts/lib/ContainerScriptsTests.psm1",
+    "scripts/lib/DotNetLocks.psm1",
+    "scripts/lib/DotNetProvisioning.psm1",
+    "scripts/lib/DotNetReadiness.psm1",
+    "scripts/lib/EditorExtensions.psm1",
+    "scripts/lib/Enable-WindowsHibernation.psm1",
+    "scripts/lib/Enable-WindowsLongPaths.psm1",
+    "scripts/lib/Enable-WindowsPerformanceMode.psm1",
+    "scripts/lib/EnvFile.psm1",
+    "scripts/lib/Fix-WindowsDefender.psm1",
+    "scripts/lib/Gallery.psm1",
+    "scripts/lib/GitHubActionReferences.psm1",
+    "scripts/lib/GitHubActionReleases.psm1",
+    "scripts/lib/GitHubActionUpdates.psm1",
+    "scripts/lib/GitHubCi.psm1",
+    "scripts/lib/GitHubWorkflowMap.psm1",
+    "scripts/lib/Invoke-ColdStartGate.psm1",
+    "scripts/lib/Invoke-ContainerRuntimeDiagnosis.psm1",
+    "scripts/lib/Invoke-ScriptsMutation.psm1",
+    "scripts/lib/Invoke-ScriptsTests.psm1",
+    "scripts/lib/Measure-ColdStart.psm1",
+    "scripts/lib/Merge-PullRequest.psm1",
+    "scripts/lib/MergedBranches.psm1",
+    "scripts/lib/ModuleVersion.psm1",
+    "scripts/lib/ModuleWorkstation.psm1",
+    "scripts/lib/MutationCaches.psm1",
+    "scripts/lib/New-CorePerformanceReport.psm1",
+    "scripts/lib/New-QuietCompanion.psm1",
+    "scripts/lib/New-QuietPreviewTag.psm1",
+    "scripts/lib/PerformanceCharts.psm1",
+    "scripts/lib/PerformanceStatistics.psm1",
+    "scripts/lib/PerformanceWorkloads.psm1",
+    "scripts/lib/Podman.psm1",
+    "scripts/lib/PowerShellReleases.psm1",
+    "scripts/lib/Probe-ContainerRuntime.psm1",
+    "scripts/lib/PullRequestCaches.psm1",
+    "scripts/lib/PullRequestChecklist.psm1",
+    "scripts/lib/PullRequestCi.psm1",
+    "scripts/lib/PullRequestUpdates.psm1",
+    "scripts/lib/ReleaseFlow.psm1",
+    "scripts/lib/ReleaseGit.psm1",
+    "scripts/lib/ReleaseTags.psm1",
+    "scripts/lib/Remove-QuietMergedOriginBranches.psm1",
+    "scripts/lib/Remove-QuietTags.psm1",
+    "scripts/lib/ResourceDocumentation.psm1",
+    "scripts/lib/Resources.psm1",
+    "scripts/lib/RunColdStart.psm1",
+    "scripts/lib/RunEncoding.psm1",
+    "scripts/lib/RunFormat.psm1",
+    "scripts/lib/RunLog.psm1",
+    "scripts/lib/RunProfileStore.psm1",
+    "scripts/lib/RunProfiler.psm1",
+    "scripts/lib/RunStatistics.psm1",
+    "scripts/lib/RunToolCache.psm1",
+    "scripts/lib/RuntimeDiagnosis.psm1",
+    "scripts/lib/RuntimeTargets.psm1",
+    "scripts/lib/ScriptAnalysis.psm1",
+    "scripts/lib/ScriptMutationConfig.psm1",
+    "scripts/lib/ScriptMutationReport.psm1",
+    "scripts/lib/ScriptReferences.psm1",
+    "scripts/lib/ScriptShouldProcess.psm1",
+    "scripts/lib/ScriptsImpact.psm1",
+    "scripts/lib/ScriptsInventory.psm1",
+    "scripts/lib/ScriptsTestShards.psm1",
+    "scripts/lib/ScriptsTests.psm1",
+    "scripts/lib/ScriptsWorker.psm1",
+    "scripts/lib/Show-ColdStartMatrixReport.psm1",
+    "scripts/lib/Show-ColdStartReport.psm1",
+    "scripts/lib/SqliteDocumentation.psm1",
+    "scripts/lib/Start-QuietWorkBranch.psm1",
+    "scripts/lib/Sync-Credits.psm1",
+    "scripts/lib/Sync-DocsCredits.psm1",
+    "scripts/lib/Sync-ScriptsReadme.psm1",
+    "scripts/lib/Test-SdkReadiness.psm1",
+    "scripts/lib/Test-WorkspacePackage.psm1",
+    "scripts/lib/TestCaseScheduling.psm1",
+    "scripts/lib/TextLines.psm1",
+    "scripts/lib/ToolingResults.psm1",
+    "scripts/lib/Unblock-PowerShellHost.psm1",
+    "scripts/lib/Update-GitHubActions.psm1",
+    "scripts/lib/Update-Packages.psm1",
+    "scripts/lib/WorkBranch.psm1",
+    "scripts/lib/WorkflowDocumentation.psm1",
+    "scripts/lib/WorkspaceJson.psm1",
+    "scripts/lib/WorkspaceLayout.psm1",
+    "scripts/lib/WorkstationResources.psm1",
+    "scripts/lib/WslConfiguration.psm1",
+    "scripts/lib/GitHubRelease.psm1",
+    "scripts/lib/CiResultReuse.psm1",
+    "scripts/lib/PowerShellStrictness.psm1",
+    "scripts/lib/AstSearch.psm1",
+    "scripts/lib/MutationSeeds.psm1",
+    "scripts/lib/EngineQualification.psm1",
+    "scripts/lib/ClaudeConfiguration.psm1",
+    "scripts/lib/Enable-WindowsSymbolicLinks.psm1",
+    "scripts/lib/EngineMutationTimes.psm1",
+    "scripts/lib/EngineMutationRuns.psm1"
+  ],
+  "tests": {
+    "scripts/lib/AgentInstructions.psm1": [
+      "test/scripts/unit/lib/AgentInstructions.Tests.ps1"
+    ],
+    "scripts/lib/BinaryHeaders.psm1": [
+      "test/scripts/unit/lib/BinaryHeaders.Tests.ps1"
+    ],
+    "scripts/lib/CampaignReports.psm1": [
+      "test/scripts/unit/lib/CampaignReports.Tests.ps1"
+    ],
+    "scripts/lib/Ci.Process.psm1": [
+      "test/scripts/unit/lib/Ci.Process.Tests.ps1"
+    ],
+    "scripts/lib/CiCompanionWorkers.psm1": [
+      "test/scripts/unit/lib/CiCompanionWorkers.Tests.ps1"
+    ],
+    "scripts/lib/CiCompanions.psm1": [
+      "test/scripts/unit/lib/CiCompanions.Tests.ps1"
+    ],
+    "scripts/lib/CiImages.psm1": [
+      "test/scripts/unit/lib/CiImages.Tests.ps1"
+    ],
+    "scripts/lib/CiImpact.psm1": [
+      "test/scripts/unit/lib/CiImpact.Tests.ps1"
+    ],
+    "scripts/lib/CiPlanReport.psm1": [
+      "test/scripts/unit/lib/CiPlanReport.Tests.ps1"
+    ],
+    "scripts/lib/CiPlanResults.psm1": [
+      "test/scripts/unit/lib/CiPlanResults.Tests.ps1"
+    ],
+    "scripts/lib/Commit-Workspace.psm1": [
+      "test/scripts/unit/lib/Commit-Workspace.Tests.ps1"
+    ],
+    "scripts/lib/Common.psm1": [
+      "test/scripts/unit/lib/Common.Tests.ps1"
+    ],
+    "scripts/lib/CompanionWorkflows.psm1": [
+      "test/scripts/unit/lib/CompanionWorkflows.Tests.ps1"
+    ],
+    "scripts/lib/ContainerConfiguration.psm1": [
+      "test/scripts/unit/lib/ContainerConfiguration.Tests.ps1"
+    ],
+    "scripts/lib/ContainerInputs.psm1": [
+      "test/scripts/unit/lib/ContainerInputs.Tests.ps1"
+    ],
+    "scripts/lib/ContainerScriptsTests.psm1": [
+      "test/scripts/unit/lib/ContainerScriptsTests.Tests.ps1"
+    ],
+    "scripts/lib/DotNetLocks.psm1": [
+      "test/scripts/unit/lib/DotNetLocks.Tests.ps1"
+    ],
+    "scripts/lib/DotNetProvisioning.psm1": [
+      "test/scripts/unit/lib/DotNetProvisioning.Tests.ps1"
+    ],
+    "scripts/lib/DotNetReadiness.psm1": [
+      "test/scripts/unit/lib/DotNetReadiness.Tests.ps1"
+    ],
+    "scripts/lib/EditorExtensions.psm1": [
+      "test/scripts/unit/lib/EditorExtensions.Tests.ps1"
+    ],
+    "scripts/lib/Enable-WindowsHibernation.psm1": [
+      "test/scripts/unit/lib/Enable-WindowsHibernation.Tests.ps1"
+    ],
+    "scripts/lib/Enable-WindowsLongPaths.psm1": [
+      "test/scripts/unit/lib/Enable-WindowsLongPaths.Tests.ps1"
+    ],
+    "scripts/lib/Enable-WindowsPerformanceMode.psm1": [
+      "test/scripts/unit/lib/Enable-WindowsPerformanceMode.Tests.ps1"
+    ],
+    "scripts/lib/Enable-WindowsSymbolicLinks.psm1": [
+      "test/scripts/unit/lib/Enable-WindowsSymbolicLinks.Tests.ps1"
+    ],
+    "scripts/lib/EngineQualification.psm1": [
+      "test/scripts/unit/lib/EngineQualification.Tests.ps1"
+    ],
+    "scripts/lib/EnvFile.psm1": [
+      "test/scripts/unit/lib/EnvFile.Tests.ps1"
+    ],
+    "scripts/lib/Fix-WindowsDefender.psm1": [
+      "test/scripts/unit/lib/Fix-WindowsDefender.Tests.ps1"
+    ],
+    "scripts/lib/Gallery.psm1": [
+      "test/scripts/unit/lib/Gallery.Tests.ps1"
+    ],
+    "scripts/lib/GitHubActionReferences.psm1": [
+      "test/scripts/unit/lib/GitHubActionReferences.Tests.ps1"
+    ],
+    "scripts/lib/GitHubActionReleases.psm1": [
+      "test/scripts/unit/lib/GitHubActionReleases.Tests.ps1"
+    ],
+    "scripts/lib/GitHubActionUpdates.psm1": [
+      "test/scripts/unit/lib/GitHubActionUpdates.Tests.ps1"
+    ],
+    "scripts/lib/GitHubCi.psm1": [
+      "test/scripts/unit/lib/GitHubCi.Tests.ps1"
+    ],
+    "scripts/lib/GitHubWorkflowMap.psm1": [
+      "test/scripts/unit/lib/GitHubWorkflowMap.Tests.ps1"
+    ],
+    "scripts/lib/Invoke-ColdStartGate.psm1": [
+      "test/scripts/unit/lib/Invoke-ColdStartGate.Tests.ps1"
+    ],
+    "scripts/lib/Invoke-ContainerRuntimeDiagnosis.psm1": [
+      "test/scripts/unit/lib/Invoke-ContainerRuntimeDiagnosis.Tests.ps1"
+    ],
+    "scripts/lib/Invoke-ScriptsMutation.psm1": [
+      "test/scripts/unit/lib/Invoke-ScriptsMutation.Tests.ps1"
+    ],
+    "scripts/lib/Invoke-ScriptsTests.psm1": [
+      "test/scripts/unit/lib/Invoke-ScriptsTests.Tests.ps1"
+    ],
+    "scripts/lib/Measure-ColdStart.psm1": [
+      "test/scripts/unit/lib/Measure-ColdStart.Tests.ps1"
+    ],
+    "scripts/lib/Merge-PullRequest.psm1": [
+      "test/scripts/unit/lib/Merge-PullRequest.Tests.ps1",
+      "test/scripts/unit/lib/Publish-WorkspacePullRequest.Tests.ps1"
+    ],
+    "scripts/lib/MergedBranches.psm1": [
+      "test/scripts/unit/lib/MergedBranches.Tests.ps1"
+    ],
+    "scripts/lib/ModuleVersion.psm1": [
+      "test/scripts/unit/lib/ModuleVersion.Tests.ps1"
+    ],
+    "scripts/lib/ModuleWorkstation.psm1": [
+      "test/scripts/unit/lib/ModuleWorkstation.Tests.ps1"
+    ],
+    "scripts/lib/MutationCaches.psm1": [
+      "test/scripts/unit/lib/MutationCaches.Tests.ps1"
+    ],
+    "scripts/lib/MutationSeeds.psm1": [
+      "test/scripts/unit/lib/MutationSeeds.Tests.ps1"
+    ],
+    "scripts/lib/New-CorePerformanceReport.psm1": [
+      "test/scripts/unit/lib/New-CorePerformanceReport.Tests.ps1"
+    ],
+    "scripts/lib/New-QuietCompanion.psm1": [
+      "test/scripts/unit/lib/New-QuietCompanion.Tests.ps1"
+    ],
+    "scripts/lib/New-QuietPreviewTag.psm1": [
+      "test/scripts/unit/lib/New-QuietPreviewTag.Tests.ps1"
+    ],
+    "scripts/lib/PerformanceCharts.psm1": [
+      "test/scripts/unit/lib/PerformanceCharts.Tests.ps1"
+    ],
+    "scripts/lib/PerformanceStatistics.psm1": [
+      "test/scripts/unit/lib/PerformanceStatistics.Tests.ps1"
+    ],
+    "scripts/lib/PerformanceWorkloads.psm1": [
+      "test/scripts/unit/lib/PerformanceWorkloads.Tests.ps1"
+    ],
+    "scripts/lib/Podman.psm1": [
+      "test/scripts/unit/lib/Podman.Tests.ps1"
+    ],
+    "scripts/lib/PowerShellReleases.psm1": [
+      "test/scripts/unit/lib/PowerShellReleases.Tests.ps1"
+    ],
+    "scripts/lib/Probe-ContainerRuntime.psm1": [
+      "test/scripts/unit/lib/Probe-ContainerRuntime.Tests.ps1"
+    ],
+    "scripts/lib/PullRequestCaches.psm1": [
+      "test/scripts/unit/lib/PullRequestCaches.Tests.ps1"
+    ],
+    "scripts/lib/PullRequestChecklist.psm1": [
+      "test/scripts/unit/lib/PullRequestChecklist.Tests.ps1"
+    ],
+    "scripts/lib/PullRequestCi.psm1": [
+      "test/scripts/unit/lib/PullRequestChecklist.Tests.ps1"
+    ],
+    "scripts/lib/PullRequestUpdates.psm1": [
+      "test/scripts/unit/lib/PullRequestUpdates.Tests.ps1"
+    ],
+    "scripts/lib/ReleaseFlow.psm1": [
+      "test/scripts/unit/lib/ReleaseFlow.Tests.ps1"
+    ],
+    "scripts/lib/ReleaseGit.psm1": [
+      "test/scripts/unit/lib/ReleaseGit.Tests.ps1"
+    ],
+    "scripts/lib/ReleaseTags.psm1": [
+      "test/scripts/unit/lib/ReleaseTags.Tests.ps1"
+    ],
+    "scripts/lib/Remove-QuietMergedOriginBranches.psm1": [
+      "test/scripts/unit/lib/Remove-QuietMergedOriginBranches.Tests.ps1"
+    ],
+    "scripts/lib/Remove-QuietTags.psm1": [
+      "test/scripts/unit/lib/Remove-QuietTags.Tests.ps1"
+    ],
+    "scripts/lib/ResourceDocumentation.psm1": [
+      "test/scripts/unit/lib/ReadmeRelocation.Tests.ps1"
+    ],
+    "scripts/lib/Resources.psm1": [
+      "test/scripts/unit/lib/CompanionWorkflows.Tests.ps1",
+      "test/scripts/unit/lib/Resources.Tests.ps1"
+    ],
+    "scripts/lib/RunColdStart.psm1": [
+      "test/scripts/unit/lib/RunColdStart.Tests.ps1"
+    ],
+    "scripts/lib/RunEncoding.psm1": [
+      "test/scripts/unit/lib/RunEncoding.Tests.ps1"
+    ],
+    "scripts/lib/RunFormat.psm1": [
+      "test/scripts/unit/lib/RunFormat.Tests.ps1"
+    ],
+    "scripts/lib/RunLog.psm1": [
+      "test/scripts/unit/lib/RunLog.Tests.ps1"
+    ],
+    "scripts/lib/RunProfileStore.psm1": [
+      "test/scripts/unit/lib/RunProfileStore.Tests.ps1"
+    ],
+    "scripts/lib/RunProfiler.psm1": [
+      "test/scripts/unit/lib/RunProfiler.Tests.ps1"
+    ],
+    "scripts/lib/RunStatistics.psm1": [
+      "test/scripts/unit/lib/RunStatistics.Tests.ps1"
+    ],
+    "scripts/lib/RunToolCache.psm1": [
+      "test/scripts/unit/lib/RunToolCache.Tests.ps1"
+    ],
+    "scripts/lib/RuntimeDiagnosis.psm1": [
+      "test/scripts/unit/lib/RuntimeDiagnosis.Tests.ps1"
+    ],
+    "scripts/lib/RuntimeTargets.psm1": [
+      "test/scripts/unit/lib/RuntimeTargets.Tests.ps1"
+    ],
+    "scripts/lib/ScriptAnalysis.psm1": [
+      "test/scripts/unit/lib/ScriptAnalysis.Tests.ps1"
+    ],
+    "scripts/lib/ScriptMutationConfig.psm1": [
+      "test/scripts/unit/lib/ScriptMutationConfig.Tests.ps1"
+    ],
+    "scripts/lib/ScriptMutationReport.psm1": [
+      "test/scripts/unit/lib/ScriptMutationReport.Tests.ps1"
+    ],
+    "scripts/lib/ScriptReferences.psm1": [
+      "test/scripts/unit/lib/ScriptReferences.Tests.ps1"
+    ],
+    "scripts/lib/ScriptShouldProcess.psm1": [
+      "test/scripts/unit/lib/ScriptShouldProcess.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsImpact.psm1": [
+      "test/scripts/unit/lib/ScriptsImpact.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsInventory.psm1": [
+      "test/scripts/unit/lib/ScriptsInventory.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTestShards.psm1": [
+      "test/scripts/unit/lib/ScriptsTestShards.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsTests.psm1": [
+      "test/scripts/unit/lib/ScriptsTests.Tests.ps1"
+    ],
+    "scripts/lib/ScriptsWorker.psm1": [
+      "test/scripts/unit/lib/ScriptsWorker.Tests.ps1"
+    ],
+    "scripts/lib/Show-ColdStartMatrixReport.psm1": [
+      "test/scripts/unit/lib/Show-ColdStartMatrixReport.Tests.ps1"
+    ],
+    "scripts/lib/Show-ColdStartReport.psm1": [
+      "test/scripts/unit/lib/Show-ColdStartReport.Tests.ps1"
+    ],
+    "scripts/lib/SqliteDocumentation.psm1": [
+      "test/scripts/unit/lib/SqliteDocumentation.Tests.ps1"
+    ],
+    "scripts/lib/Start-QuietWorkBranch.psm1": [
+      "test/scripts/unit/lib/Start-QuietWorkBranch.Tests.ps1"
+    ],
+    "scripts/lib/Sync-Credits.psm1": [
+      "test/scripts/unit/lib/Sync-Credits.Tests.ps1"
+    ],
+    "scripts/lib/Sync-DocsCredits.psm1": [
+      "test/scripts/unit/lib/ReadmeRelocation.Tests.ps1",
+      "test/scripts/unit/lib/Sync-DocsCredits.Tests.ps1"
+    ],
+    "scripts/lib/Sync-ScriptsReadme.psm1": [
+      "test/scripts/unit/lib/Sync-ScriptsReadme.Tests.ps1"
+    ],
+    "scripts/lib/Test-SdkReadiness.psm1": [
+      "test/scripts/unit/lib/Test-SdkReadiness.Tests.ps1"
+    ],
+    "scripts/lib/Test-WorkspacePackage.psm1": [
+      "test/scripts/unit/lib/Test-WorkspacePackage.Tests.ps1"
+    ],
+    "scripts/lib/TestCaseScheduling.psm1": [
+      "test/scripts/unit/lib/TestCaseScheduling.Tests.ps1"
+    ],
+    "scripts/lib/TextLines.psm1": [
+      "test/scripts/unit/lib/TextLines.Tests.ps1"
+    ],
+    "scripts/lib/ToolingResults.psm1": [
+      "test/scripts/unit/lib/ToolingResults.Tests.ps1"
+    ],
+    "scripts/lib/Unblock-PowerShellHost.psm1": [
+      "test/scripts/unit/lib/Unblock-PowerShellHost.Tests.ps1"
+    ],
+    "scripts/lib/Update-GitHubActions.psm1": [
+      "test/scripts/unit/lib/Update-GitHubActions.Tests.ps1"
+    ],
+    "scripts/lib/Update-Packages.psm1": [
+      "test/scripts/unit/lib/Update-Packages.Tests.ps1"
+    ],
+    "scripts/lib/WorkBranch.psm1": [
+      "test/scripts/unit/lib/WorkBranch.Tests.ps1"
+    ],
+    "scripts/lib/WorkflowDocumentation.psm1": [
+      "test/scripts/unit/lib/GitHubWorkflowMap.Tests.ps1",
+      "test/scripts/unit/lib/WorkflowDocumentation.Tests.ps1"
+    ],
+    "scripts/lib/WorkspaceJson.psm1": [
+      "test/scripts/unit/lib/WorkspaceJson.Tests.ps1"
+    ],
+    "scripts/lib/WorkspaceLayout.psm1": [
+      "test/scripts/unit/lib/WorkspaceLayout.Tests.ps1"
+    ],
+    "scripts/lib/WorkstationResources.psm1": [
+      "test/scripts/unit/lib/WorkstationResources.Tests.ps1"
+    ],
+    "scripts/lib/WslConfiguration.psm1": [
+      "test/scripts/unit/lib/WslConfiguration.Tests.ps1"
+    ],
+    "scripts/lib/GitHubRelease.psm1": [
+      "test/scripts/unit/lib/GitHubRelease.Tests.ps1"
+    ],
+    "scripts/lib/CiResultReuse.psm1": [
+      "test/scripts/unit/lib/CiResultReuse.Tests.ps1"
+    ],
+    "scripts/lib/PowerShellStrictness.psm1": [
+      "test/scripts/unit/lib/PowerShellStrictness.Tests.ps1"
+    ],
+    "scripts/lib/AstSearch.psm1": [
+      "test/scripts/unit/lib/AstSearch.Tests.ps1"
+    ],
+    "scripts/lib/ClaudeConfiguration.psm1": [
+      "test/scripts/unit/lib/ClaudeConfiguration.Tests.ps1"
+    ],
+    "scripts/lib/EngineMutationTimes.psm1": [
+      "test/scripts/unit/lib/EngineMutationTimes.Tests.ps1"
+    ],
+    "scripts/lib/EngineMutationRuns.psm1": [
+      "test/scripts/unit/lib/EngineMutationRuns.Tests.ps1"
+    ]
+  },
+  "operators": [
+    "ArithmeticOperator",
+    "BinaryOperator",
+    "BitwiseOperator",
+    "BooleanLiteral",
+    "CaseSensitivity",
+    "ComparisonOperator",
+    "ConditionalBoundary",
+    "ConditionForcing",
+    "NegationRemoval",
+    "NumberBoundary",
+    "NumberLiteral",
+    "ReturnValue",
+    "StringLiteral",
+    "StringOperatorRemoval"
+  ],
+  "sandboxSubtrees": [
+    "scripts",
+    "test/scripts",
+    ".wsl"
+  ],
+  "coveredLinesOnly": true,
+  "thresholds": {
+    "high": 100,
+    "low": 100,
+    "break": 100
+  },
+  "reportPath": "artifacts/script-mutation/report.json",
+  "_minutes": {
+    "scripts/lib/AgentInstructions.psm1": 8,
+    "scripts/lib/BinaryHeaders.psm1": 6,
+    "scripts/lib/CampaignReports.psm1": 6,
+    "scripts/lib/Ci.Process.psm1": 19,
+    "scripts/lib/CiCompanions.psm1": 8,
+    "scripts/lib/CiCompanionWorkers.psm1": 28,
+    "scripts/lib/CiImages.psm1": 12,
+    "scripts/lib/CiImpact.psm1": 10,
+    "scripts/lib/CiPlanReport.psm1": 4,
+    "scripts/lib/Commit-Workspace.psm1": 3,
+    "scripts/lib/Common.psm1": 43,
+    "scripts/lib/ContainerConfiguration.psm1": 8,
+    "scripts/lib/ContainerScriptsTests.psm1": 6,
+    "scripts/lib/DotNetLocks.psm1": 7,
+    "scripts/lib/DotNetProvisioning.psm1": 2,
+    "scripts/lib/DotNetReadiness.psm1": 3,
+    "scripts/lib/EditorExtensions.psm1": 3,
+    "scripts/lib/EnvFile.psm1": 3,
+    "scripts/lib/Gallery.psm1": 13,
+    "scripts/lib/Invoke-ContainerRuntimeDiagnosis.psm1": 2,
+    "scripts/lib/Invoke-ScriptsMutation.psm1": 2,
+    "scripts/lib/Invoke-ScriptsTests.psm1": 89,
+    "scripts/lib/Measure-ColdStart.psm1": 2,
+    "scripts/lib/Merge-PullRequest.psm1": 4,
+    "scripts/lib/New-CorePerformanceReport.psm1": 8,
+    "scripts/lib/New-QuietPreviewTag.psm1": 2,
+    "scripts/lib/Podman.psm1": 2,
+    "scripts/lib/PowerShellReleases.psm1": 6,
+    "scripts/lib/ReleaseFlow.psm1": 21,
+    "scripts/lib/ReleaseTags.psm1": 2,
+    "scripts/lib/RunToolCache.psm1": 2,
+    "scripts/lib/ScriptAnalysis.psm1": 3,
+    "scripts/lib/ScriptsImpact.psm1": 2,
+    "scripts/lib/ScriptsTests.psm1": 2,
+    "scripts/lib/ScriptsTestShards.psm1": 19,
+    "scripts/lib/Test-WorkspacePackage.psm1": 2,
+    "scripts/lib/TestCaseScheduling.psm1": 20,
+    "scripts/lib/Update-Packages.psm1": 7,
+    "scripts/lib/WorkspaceJson.psm1": 2,
+    "scripts/lib/WslConfiguration.psm1": 2
+  },
+  "_inputs": {
+    "scripts/lib/CampaignReports.psm1": [
+      "scripts/lib/PerformanceCharts.psm1",
+      "scripts/lib/ScriptMutationReport.psm1"
+    ],
+    "scripts/lib/CiCompanions.psm1": [
+      ".github/containers/**",
+      "build/**",
+      "build/companions.yaml",
+      "global.json",
+      "src/*/src/**/*.Containerfile",
+      "src/*/src/**/*.Dockerfile",
+      "src/*/src/**/Containerfile*",
+      "src/*/src/**/Dockerfile*",
+      "src/*/src/*/.github/containers/**",
+      "src/*/src/*/ci/**",
+      "src/*/src/*/metadata/locks/**",
+      "src/*/test/*/*.psd1",
+      "src/Core/src/Quietly/resources/dependencies.lock.json"
+    ],
+    "scripts/lib/CompanionWorkflows.psm1": [
+      "src/Core/src/Quietly/resources/dependencies.lock.json"
+    ],
+    "scripts/lib/ContainerConfiguration.psm1": [
+      ".container.yaml",
+      "src/Core/src/Quietly/resources/dependencies.lock.json"
+    ],
+    "scripts/lib/ContainerScriptsTests.psm1": [
+      ".github/workflows/tooling-ci.yml",
+      "global.json"
+    ],
+    "scripts/lib/GitHubWorkflowMap.psm1": [
+      "src/Core/src/Quietly/resources/dependencies.lock.json",
+      "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
+    ],
+    "scripts/lib/Podman.psm1": [
+      ".wsl/podman-machine-default.wsl.conf"
+    ],
+    "scripts/lib/PullRequestChecklist.psm1": [
+      ".github/pull_request_template.md"
+    ],
+    "scripts/lib/PullRequestCi.psm1": [
+      ".github/pull_request_template.md"
+    ],
+    "scripts/lib/RunProfiler.psm1": [
+      "scripts/Initialize-Profilers.ps1"
+    ],
+    "scripts/lib/ScriptAnalysis.psm1": [
+      "scripts/lib/RunToolCache.psm1"
+    ],
+    "scripts/lib/WorkflowDocumentation.psm1": [
+      "src/Core/src/Quietly/resources/dependencies.lock.json",
+      "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
+    ]
+  },
+  "equivalents": {
+    "scripts/lib/AgentInstructions.psm1:Get-QuietAgentInstructionFiles:-ceq -> -eq": "The compared path is AGENTS.md itself for the first file and starts with .agents/ for every other one, so no path is AGENTS.md in another case.",
+    "scripts/lib/AgentInstructions.psm1:Test-QuietAgentInstructionFiles:-cmatch -> -match": "The pattern holds slashes, a backslash, a colon and dots only and no letter, so ignoring case matches the same scopes.",
+    "scripts/lib/EditorExtensions.psm1:ConvertFrom-EditorExtensionList:-cnotmatch -> -notmatch": "Every character class of the pattern lists both cases of the letters it accepts (A-Za-z), so ignoring case matches the same records.",
+    "scripts/lib/EditorExtensions.psm1:Export-EditorExtensionManifest:6 -> 5": "The document nests three levels (document, extensions, one extension of scalar values), so a depth of 5 serializes the same text as 6.",
+    "scripts/lib/EditorExtensions.psm1:Export-EditorExtensionManifest:6 -> 7": "The document nests three levels (document, extensions, one extension of scalar values), so a depth of 7 serializes the same text as 6.",
+    "scripts/lib/GitHubActionReferences.psm1:ConvertFrom-QuietGitHubActionUses:-cin -> -in": "The reserved repository names . and .. hold no letter, so ignoring case selects the same names.",
+    "scripts/lib/GitHubActionReferences.psm1:Format-QuietGitHubActionUses:-cnotmatch -> -notmatch": "The pattern \\A[A-Za-z0-9._/+-]{1,255}\\z lists both cases of every letter it accepts, so ignoring case matches the same refs.",
+    "scripts/lib/New-QuietCompanion.psm1:Resolve-NewCompanionBranch:-cne -> -ne": "Resolve-QuietWorkBranchName accepts a kind only when Get-QuietWorkBranchKinds contains it case-sensitively, and those kinds are lowercase, so no kind differs from companion by case only.",
+    "scripts/lib/GitHubActionReleases.psm1:Assert-QuietGitHubActionTag:-cnotmatch -> -notmatch": "The pattern \\A[A-Za-z0-9][A-Za-z0-9._+-]{0,127}\\z lists both cases of every letter it accepts, so ignoring case matches the same tags.",
+    "scripts/lib/Invoke-ContainerRuntimeDiagnosis.psm1:Assert-QuietDiagnosisRuntimeRoots:-cnotmatch -> -notmatch": "The pattern \\A/[A-Za-z0-9_./-]+\\z lists both cases of every letter it accepts, so ignoring case matches the same roots.",
+    "scripts/lib/ReleaseFlow.psm1:Write-QuietReleaseFlowState:8 -> 7": "The state nests three levels below its root at most (the releases list, one release, its values; the request, its module list), so a depth of 7 serializes the same text as 8.",
+    "scripts/lib/ReleaseFlow.psm1:Write-QuietReleaseFlowState:8 -> 9": "The state nests three levels below its root at most (the releases list, one release, its values; the request, its module list), so a depth of 9 serializes the same text as 8.",
+    "scripts/lib/WorkstationResources.psm1:Write-WorkstationOwnership:'.' -> ''": "The literal only shapes the name of the temporary file, which the same call moves onto ownership.json before it returns.",
+    "scripts/lib/WorkstationResources.psm1:Write-WorkstationOwnership:'N' -> ''": "The format only shapes the name of the temporary file, which the same call moves onto ownership.json before it returns.",
+    "scripts/lib/WorkstationResources.psm1:Write-WorkstationOwnership:12 -> 11": "A receipt nests at most four levels (receipt, resources, one resource, its consumers), so a depth of 11 serializes the same text as 12.",
+    "scripts/lib/WorkstationResources.psm1:Write-WorkstationOwnership:12 -> 13": "A receipt nests at most four levels (receipt, resources, one resource, its consumers), so a depth of 13 serializes the same text as 12.",
+    "scripts/lib/WslConfiguration.psm1:Get-QuietWslTemplate:-cnotmatch -> -notmatch": "The pattern \\A[A-Za-z0-9][A-Za-z0-9._-]*\\z lists both cases of every letter it accepts, so ignoring case matches the same names.",
+    "scripts/lib/WslConfiguration.psm1:ConvertTo-QuietWslLocalTemplateText:-creplace -> -replace": "The pattern matches comment marks, spaces, tabs and line breaks only and holds no letter, so ignoring case replaces the same text.",
+    "scripts/lib/WslConfiguration.psm1:Get-QuietWslDistributionCompletion:-ceq -> -eq": "A template kind is one of the literals Windows and Distribution set by Get-QuietWslTemplate, which do not differ by case only.",
+    "scripts/lib/WslConfiguration.psm1:Invoke-QuietWslCommand:-ceq -> -eq": "Invoke-CiProcess names the stream of a record stdout or stderr, in lowercase, so no record differs from stdout by case only.",
+    "scripts/lib/WslConfiguration.psm1:Get-QuietWslDistribution:-cne -> -ne": "Invoke-CiProcess sets the outcome to one of the literals Success, Timeout and Failed, and none of them differs from Success by case only.",
+    "scripts/lib/WslConfiguration.psm1:Stop-QuietWslDistribution:-cne -> -ne": "Invoke-CiProcess sets the outcome to one of the literals Success, Timeout and Failed, and none of them differs from Success by case only.",
+    "scripts/lib/WslConfiguration.psm1:Read-QuietWslDistributionFile:-cne -> -ne": "Invoke-CiProcess sets the outcome to one of the literals Success, Timeout and Failed, and none of them differs from Success by case only.",
+    "scripts/lib/WslConfiguration.psm1:Write-QuietWslDistributionFile:-cne -> -ne": "Invoke-CiProcess sets the outcome to one of the literals Success, Timeout and Failed, and none of them differs from Success by case only.",
+    "scripts/lib/CiCompanionWorkers.psm1:Invoke-QuietCiCompanionWorkers:-gt -> -ge": "The deadline compares a clock reading in fractional seconds with a whole number of seconds. Two readings of the system clock never differ by exactly that number of ticks, so no run tells the strict comparison from the inclusive one.",
+    "scripts/lib/DotNetReadiness.psm1:Get-DotNetReadiness:16 -> 15": "The report nests three levels below its root: the list of checks, each check, and its list of platform names; every other value is text, a number or a boolean. Any depth of three or more writes the same JSON.",
+    "scripts/lib/DotNetReadiness.psm1:Get-DotNetReadiness:16 -> 17": "The report nests three levels below its root: the list of checks, each check, and its list of platform names; every other value is text, a number or a boolean. Any depth of three or more writes the same JSON.",
+    "scripts/lib/DotNetReadiness.psm1:Get-DotNetRuntimeRelease:0 -> (-1)": "The line above throws unless exactly one release matches the version, so the first match and the last one are the same release.",
+    "scripts/lib/EnvFile.psm1:Read-QuietEnvText:1048577 -> 1048578": "The buffer holds one byte more than the one-MiB limit only to detect an oversized file. A second extra byte is read only from a file whose count already exceeds the limit, so the same files are accepted and rejected.",
+    "scripts/lib/ModuleWorkstation.psm1:Get-ModuleWorkstationArtifact:-cnotmatch -> -notmatch": "The version pattern ^2\\.[34]\\.\\d+$ holds no letter, so ignoring case cannot change which versions it matches.",
+    "scripts/lib/ModuleWorkstation.psm1:Get-ModuleWorkstationArtifact:0 -> (-1)": "The line above throws unless exactly one lock entry matches, so the first entry and the last one are the same entry.",
+    "scripts/lib/ModuleWorkstation.psm1:Get-ModuleWorkstationArtifact:-cne -> -ne": "GetFileName returns the file text itself or a shorter suffix that follows a directory separator. The two are equal only when the text has no separator, and then they are the same string in any case comparison.",
+    "scripts/lib/Remove-QuietTags.psm1:Save-QuietTagRemovalReceipt:6 -> 5": "The receipt nests two levels below its root: the lists of tag references, then the reference objects, whose members and every other value are text or numbers. Any depth of two or more writes the same JSON.",
+    "scripts/lib/Remove-QuietTags.psm1:Save-QuietTagRemovalReceipt:6 -> 7": "The receipt nests two levels below its root: the lists of tag references, then the reference objects, whose members and every other value are text or numbers. Any depth of two or more writes the same JSON.",
+    "scripts/lib/RunToolCache.psm1:Enter-QuietRunToolCacheLock:-ge -> -gt": "The deadline is a clock reading plus the timeout. A later reading of the system clock never equals it to the tick, so no run tells the inclusive comparison from the strict one.",
+    "scripts/lib/RunToolCache.psm1:Get-RunProfilerPackages:1 -> 0": "ValidateNotNullOrEmpty on the same parameter already refuses an empty list, so a minimum count of zero accepts nothing more.",
+    "scripts/lib/RunToolCache.psm1:Get-RunTestToolPackages:1 -> 0": "ValidateNotNullOrEmpty on the same parameter already refuses an empty list, so a minimum count of zero accepts nothing more.",
+    "scripts/lib/RunToolCache.psm1:Get-RunEngineQualificationPackages:1 -> 0": "ValidateNotNullOrEmpty on the same parameter already refuses an empty list, so a minimum count of zero accepts nothing more.",
+    "scripts/lib/RunToolCache.psm1:Initialize-RunToolCache:8 -> 7": "The receipt nests three levels below its root: the list of packages, each package and the map of paths, whose values are text. Any depth of three or more writes the same JSON.",
+    "scripts/lib/RunToolCache.psm1:Initialize-RunToolCache:8 -> 9": "The receipt nests three levels below its root: the list of packages, each package and the map of paths, whose values are text. Any depth of three or more writes the same JSON.",
+    "scripts/lib/SqliteDocumentation.psm1:Get-QuietSqliteSchema:-cne -> -ne": "The compared value is the type column of sqlite_master, which SQLite writes as one of the lowercase words table, index, view or trigger, so no catalog entry differs from table by case only.",
+    "scripts/lib/SqliteDocumentation.psm1:Format-QuietSqliteMarkdownCode:-creplace -> -replace": "The pattern \\r\\n?|\\n matches line breaks only and holds no letter, so ignoring case replaces the same text.",
+    "scripts/lib/SqliteDocumentation.psm1:Format-QuietSqliteCodeBlock:-creplace -> -replace": "The pattern \\r\\n? matches line breaks only and holds no letter, so ignoring case replaces the same text.",
+    "scripts/lib/SqliteDocumentation.psm1:ConvertTo-QuietSqliteMarkdownTable:0 -> (-1)": "The rows are grouped by foreign key id, and SQLite gives every row of one foreign key the same target table, so the first row and the last one name the same target.",
+    "scripts/lib/SqliteDocumentation.psm1:Export-QuietSqliteDocumentation:-ceq -> -eq": "The kind of a statement is one of the literals DDL, Statement and Appended clause set by Get-QuietSqliteSourceStatement, and none of them differs from DDL by case only.",
+    "scripts/lib/SqliteDocumentation.psm1:Export-QuietSqliteDocumentation:'N' -> ''": "The format only shapes the name of the temporary report, a file that the same call moves onto the destination or deletes before it returns.",
+    "scripts/lib/ToolingResults.psm1:Get-QuietToolingResults:-ceq -> -eq": "Every member result is first reduced to one of the lowercase literals success, failure, cancelled or skipped by -cin, and the compared states are the same lowercase literals, so a case-insensitive comparison selects exactly the same members."
+  }
+}

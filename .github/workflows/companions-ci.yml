@@ -1,7 +1,10 @@
-name: QuietCli2 Companions
+name: Quietly Companions
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    # A draft runs no job at all, so its CI options can be checked first; ready_for_review plans the pull request and
+    # starts the selected campaigns. edited replans a changed body (its CI options) or a changed base of a ready pull
+    # request; a title-only edit skips every job below.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches: [develop]
   # A pull request or a push selects work from its diff; repository scripts select only the script tests and
@@ -16,22 +19,38 @@ on:
         default: all
 permissions: {contents: read, actions: read, pull-requests: read}
 concurrency:
-  group: quietcli-companions-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # A title-only edit changes no input of the plan. Its run gets a group of its own, so that it cancels nothing, and
+  # every job below is skipped: the run in progress for the same revision keeps going and keeps its required check.
+  group: quietly-companions-${{ github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   source-checks:
-    name: Check PowerShell sources before expensive campaigns
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    name: Check sources and automation contracts before expensive campaigns
+    if: ${{ !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - name: Validate sources without importing product modules
+      - uses: ./.github/actions/setup-powershell
+      - uses: ./.github/actions/cache-resources
+      - uses: ./.github/actions/cache-test-tools
+      # Restored only: scripts-docs-check.yml stores the ScriptAnalyzer findings, keyed by file and configuration content.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/script-analysis/*.json
+          key: serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            serard-lab-quietly-script-analysis-${{ runner.os }}-
+      # The whole shared registry, as scripts-docs-check.yml runs it: a stale document, receipt or contract stops the
+      # run here, in seconds, instead of after the campaigns.
+      - name: Check sources, documents and automation contracts through the shared registry
         shell: pwsh
-        run: ./scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellSources
+        run: ./scripts/Invoke-WorkspaceChecks.ps1
   plan:
     name: Explain affected projects and select companion work
-    runs-on: ubuntu-latest
+    if: ${{ !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -40,8 +59,9 @@ jobs:
       run_products: ${{ steps.plan.outputs.run_products }}
       run_smokes: ${{ steps.plan.outputs.run_smokes }}
       run_tooling: ${{ steps.plan.outputs.run_tooling }}
-      run_distribution: ${{ steps.plan.outputs.run_distribution }}
       run_readytorun: ${{ steps.plan.outputs.run_readytorun }}
+      run_engine_coverage: ${{ steps.plan.outputs.run_engine_coverage }}
+      run_engine_mutation: ${{ steps.plan.outputs.run_engine_mutation }}
       renew_image_caches: ${{ steps.plan.outputs.renew_image_caches }}
       companion_checks: ${{ steps.plan.outputs.companion_checks }}
       run_companion_checks: ${{ steps.plan.outputs.run_companion_checks }}
@@ -51,12 +71,14 @@ jobs:
       pr_number: ${{ steps.plan.outputs.pr_number }}
       pr_head: ${{ steps.plan.outputs.pr_head }}
       pr_base: ${{ steps.plan.outputs.pr_base }}
-      run_layout: ${{ steps.plan.outputs.run_layout }}
       tooling_scope: ${{ steps.plan.outputs.tooling_scope }}
       script_tests: ${{ steps.plan.outputs.script_tests }}
+      script_test_workers: ${{ steps.plan.outputs.script_test_workers }}
       script_mutation_targets: ${{ steps.plan.outputs.script_mutation_targets }}
       run_shared_build: ${{ steps.plan.outputs.run_shared_build }}
       tooling_requires_build: ${{ steps.plan.outputs.tooling_requires_build }}
+      draft: ${{ steps.plan.outputs.draft }}
+      linux_matrix: ${{ steps.linux_matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -66,100 +88,40 @@ jobs:
         with:
           global-json-file: global.json
       - name: Read complete diff, project references and central packages
-        # MSBuild evaluation is used only for imports and property-based references.
+        # MSBuild evaluation is used only for imports and property-based references. The planner also validates, once,
+        # every reusable call below that passes prevalidated: those calls skip their own validation job.
         id: plan
         shell: pwsh
         env:
           DISPATCH_SUITES: ${{ inputs.suites }}
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/Invoke-GitHubCiPlan.ps1 -Suite $env:DISPATCH_SUITES
+      - name: Name the native Linux targets once for the shared image job
+        id: linux_matrix
+        shell: pwsh
+        run: ./scripts/Select-GitHubCiMatrix.ps1 -TargetsOnly -OutputPath $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: {name: quietcli-ci-plan, path: artifacts/ci-plan, retention-days: 14}
-  layout-tests:
-    name: Verify generated layout and selective planning
-    # Skipped only when script tests are the whole plan; scripts-docs-check still runs every workspace check.
-    needs: plan
-    if: needs.plan.outputs.run_layout == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/setup-powershell
-      - name: Verify generated solutions and companion workflows
-        shell: pwsh
-        run: ./scripts/Invoke-WorkspaceChecks.ps1 -Check WorkspaceSolutions,CompanionWorkflows
-      - name: Run layout, property, malformed-input and mutation checks
-        shell: pwsh
-        run: ./scripts/Invoke-WorkspaceCi.ps1 -Suite WorkspaceLayout -SkipBuild -Headless -TimeoutSeconds 600 -RunDirectory ./artifacts/layout-tests
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with: {name: quietcli-layout-tests, path: artifacts/layout-tests}
-  build:
-    name: Build shared PR distributions
+        with: {name: serard-lab-quietly-ci-plan, path: artifacts/ci-plan, retention-days: 14}
+  build-windows:
+    # The only Windows compile of the run, every variant included. Each job that needs a compiled engine names this job
+    # in its needs and installs its artifact; only the mutants of a mutation campaign compile elsewhere.
+    name: Build on Windows
     needs: [plan, source-checks]
-    if: github.event_name == 'pull_request' && needs.plan.outputs.run_shared_build == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 35
-    outputs:
-      artifact: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - uses: ./.github/actions/setup-powershell
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: build_cache
-        with:
-          path: artifacts/ci-build
-          key: quietcli-pr-build-v1-${{ github.sha }}-${{ needs.plan.outputs.run_products }}-${{ needs.plan.outputs.run_readytorun }}
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        if: steps.build_cache.outputs.cache-hit != 'true'
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            Directory.Packages.props
-            Directory.Build.props
-            global.json
-      - uses: ./.github/actions/cache-resources
-        if: steps.build_cache.outputs.cache-hit != 'true'
-      - name: Compile the solution and prepare the selected engine variants
-        if: steps.build_cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        env:
-          PRODUCTS: ${{ needs.plan.outputs.run_products }}
-          BASELINE: ${{ needs.plan.outputs.run_readytorun }}
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-Workspace.ps1 -Restore
-          $parameters=@{Configuration='Release'}
-          if($env:PRODUCTS -ceq 'true' -or $env:BASELINE -ceq 'true'){
-            Import-Module ./scripts/lib/RuntimeTargets.psm1 -DisableNameChecking -ErrorAction Stop
-            $parameters.ReadyToRun=$true
-            $parameters.ReadyToRunRuntimeIdentifier=@((Get-QuietRuntimeTargets $PWD.Path).Rid)
-          }
-          if($env:BASELINE -ceq 'true'){$parameters.ReadyToRunBaselineDirectory='artifacts/ci-build-baseline'}
-          ./scripts/Build-Workspace.ps1 @parameters
-          ./scripts/Sync-CiBuildArtifact.ps1 -Mode Export -Baseline:($env:BASELINE -ceq 'true')
-      - name: Verify the revision and archive checksum
-        shell: pwsh
-        run: ./scripts/Sync-CiBuildArtifact.ps1 -Mode Verify
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: upload
-        with:
-          name: quietcli-pr-build-${{ github.sha }}-attempt${{ github.run_attempt }}
-          path: artifacts/ci-build
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.build_cache.outputs.cache-hit != 'true'
-        with:
-          path: artifacts/ci-build
-          key: ${{ steps.build_cache.outputs.cache-primary-key }}
+    # Every event that selects a compiled consumer builds once: a pull request, develop and a manual run alike.
+    if: needs.plan.outputs.run_shared_build == 'true'
+    uses: ./.github/workflows/shared-build.yml
+    with:
+      runner: windows-2025
+  build-linux:
+    # The only Linux compile of the run, for the engine coverage of the Linux host: its symbols must name sources that
+    # exist there. Every other job tests the Windows build, whose Linux distributions are the published ones.
+    name: Build on Linux
+    needs: [plan, source-checks]
+    if: needs.plan.outputs.run_engine_coverage == 'true'
+    uses: ./.github/workflows/shared-build.yml
+    with:
+      runner: ubuntu-26.04
   images:
     name: Prepare shared Linux images
     needs: [plan, source-checks]
@@ -168,18 +130,45 @@ jobs:
     uses: ./.github/workflows/linux-images.yml
     with:
       suites_json: ${{ needs.plan.outputs.image_suites }}
+      matrix_json: ${{ needs.plan.outputs.linux_matrix }}
       artifact_scope: workspace
       renew_cache: ${{ needs.plan.outputs.renew_image_caches == 'true' }}
-      publish_cache: ${{ github.repository == 'FrenchExDev2/QuietCli.PoSh' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      publish_cache: ${{ github.repository == 'serard-lab/Quietly' && github.ref == 'refs/heads/develop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+  image-caches:
+    # An image change saves a BuildKit cache and an image archive under new keys, about 1.5 GB per native Linux
+    # target, and the older ones of the pull request stay. Left in place they push the 10 GiB of the repository over,
+    # and GitHub evicts the least recently used caches first: the small ones, such as the NuGet and resource caches.
+    # Each target keeps its newest cache of each family. The token of a fork cannot delete, so its pull request
+    # keeps its caches until it closes. The job runs the pull request's own script: a pull request of this
+    # repository runs its own version of this workflow anyway, so a checkout of the base branch would protect nothing.
+    name: Delete the superseded image caches of the pull request
+    needs: [plan, images]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.images.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions: {contents: read, actions: write}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
+      - name: Delete the image caches that a newer one of the same target replaces
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: ./scripts/Remove-PullRequestCaches.ps1 -Repository $env:GITHUB_REPOSITORY -Number ([int]$env:PULL_REQUEST) -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1 -Apply -Confirm:$false
   products:
     name: Qualify ${{ matrix.suite }}
-    needs: [plan, source-checks, layout-tests, images, build]
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.layout-tests.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_products == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.artifact != '') }}
+    needs: [plan, source-checks, images, build-windows]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_products == 'true' && needs.build-windows.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    permissions: {contents: read, packages: write}
+    # actions: read is what the script mutation job of ci.yml's tooling call asks for, even when that call is skipped.
+    permissions: {contents: read, actions: read, packages: write}
     uses: ./.github/workflows/ci.yml
     with:
       suite: ${{ matrix.suite }}
@@ -192,37 +181,45 @@ jobs:
       run_preview: ${{ matrix.run_preview }}
       run_tooling: false
       images_prepared: ${{ needs.images.result == 'success' }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
+      prevalidated: true
+      # Only a pull request reuses earlier green results; develop requalifies everything after the merge.
+      reuse_results: ${{ github.event_name == 'pull_request' }}
   smokes:
     name: Dependent smoke (${{ matrix.runner }})
-    needs: [plan, source-checks, layout-tests, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.layout-tests.result == 'success' && needs.plan.outputs.run_smokes == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.artifact != '') }}
+    needs: [plan, source-checks, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_smokes == 'true' && needs.build-windows.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest, ubuntu-latest]
+        runner: [windows-2025, ubuntu-26.04]
     uses: ./.github/workflows/workspace-component-ci.yml
     with:
       suite: SmokeBatch
       qualification_mode: smoke
       suites_json: ${{ needs.plan.outputs.smoke_suites }}
       runner: ${{ matrix.runner }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
+      prevalidated: true
   tooling-only:
-    needs: [plan, source-checks, layout-tests, build]
-    # A scripts-only plan skips layout-tests; any other plan still requires it to pass first.
-    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && (needs.layout-tests.result == 'success' || (needs.layout-tests.result == 'skipped' && needs.plan.outputs.run_layout == 'false')) && needs.plan.outputs.run_tooling == 'true' && (github.event_name != 'pull_request' || needs.plan.outputs.tooling_requires_build == 'false' || needs.build.outputs.artifact != '') }}
+    # The tests and the mutation of scripts/ and test/scripts, the development and infrastructure automation; never
+    # a product. GitHub shows this name before each job of tooling-ci.yml.
+    name: Development & Infrastructural scripts
+    needs: [plan, source-checks, build-windows]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_tooling == 'true' && (needs.plan.outputs.tooling_requires_build == 'false' || needs.build-windows.outputs.artifact != '') }}
     uses: ./.github/workflows/tooling-ci.yml
     with:
       scope: ${{ needs.plan.outputs.tooling_scope }}
       script_tests: ${{ needs.plan.outputs.script_tests }}
+      script_test_workers: ${{ needs.plan.outputs.script_test_workers }}
       script_mutation_targets: ${{ needs.plan.outputs.script_mutation_targets }}
       mutation_parallel: ${{ needs.plan.outputs.mutation_parallel == 'true' }}
       script_mutation_no_input_cache: ${{ needs.plan.outputs.script_mutation_no_input_cache == 'true' }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
+      reuse_results: ${{ github.event_name == 'pull_request' }}
   companion-checks:
-    needs: [plan, source-checks, layout-tests, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.layout-tests.result == 'success' && needs.plan.outputs.run_companion_checks == 'true' && (github.event_name != 'pull_request' || needs.plan.outputs.run_shared_build == 'false' || needs.build.outputs.artifact != '') }}
+    needs: [plan, source-checks, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_companion_checks == 'true' && needs.build-windows.outputs.artifact != '' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ needs.plan.outputs.mutation_parallel == 'true' && 6 || 1 }}
@@ -232,32 +229,221 @@ jobs:
       suite: ${{ matrix.suite }}
       campaign: ${{ matrix.campaign }}
       mutation_parallel: ${{ needs.plan.outputs.mutation_parallel == 'true' }}
-      build_artifact: ${{ needs.build.outputs.artifact }}
-  distribution:
-    needs: [plan, source-checks, layout-tests, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.layout-tests.result == 'success' && needs.plan.outputs.run_distribution == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.artifact != '') }}
-    uses: ./.github/workflows/workspace-component-ci.yml
-    with:
-      suite: Distribution
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
+      prevalidated: true
   readytorun:
-    needs: [plan, source-checks, layout-tests, images, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.layout-tests.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_readytorun == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.artifact != '') }}
+    needs: [plan, source-checks, images, build-windows]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.images.result == 'success' && needs.plan.outputs.run_readytorun == 'true' && needs.build-windows.outputs.artifact != '' }}
     permissions: {contents: read, packages: read}
-    uses: ./.github/workflows/quietcli2-readytorun.yml
+    uses: ./.github/workflows/quietly-readytorun.yml
     with:
       require_complete: true
       images_prepared: true
-      build_artifact: ${{ needs.build.outputs.artifact }}
+      build_artifact: ${{ needs.build-windows.outputs.artifact }}
+  engine-coverage:
+    # Line and branch coverage of the C# engine under its case runner (Measure-EngineQualification.ps1), on both
+    # hosts: each covers its own platform branches only, so neither is held to 100 % alone. engine-coverage-report
+    # joins the two reports and applies the target; a rerun host replaces its report, which the merge reads by name.
+    name: Engine coverage (${{ matrix.runner }})
+    needs: [plan, source-checks, build-windows, build-linux]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_coverage == 'true' && needs.build-windows.outputs.artifact != '' && needs.build-linux.outputs.artifact != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each host measures the build of its own system: coverlet instruments only a module whose symbols name sources
+        # present on the host, and both builds compile at the checkout path of their runner.
+        include:
+          - {runner: windows-2025, build: build-windows}
+          - {runner: ubuntu-26.04, build: build-linux}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/bootstrap
+      - name: Initialize checkout and restore pinned resources
+        shell: pwsh
+        run: ./scripts/Initialize-Workspace.ps1 -Restore
+      - uses: ./.github/actions/load-ci-build
+        with:
+          artifact: ${{ needs[matrix.build].outputs.artifact }}
+      - name: Measure the line and branch coverage of the engine
+        shell: pwsh
+        run: ./scripts/Measure-EngineQualification.ps1 -RunDirectory artifacts/engine-coverage -SummaryPath $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: serard-lab-quietly-engine-coverage-host-${{ runner.os }}
+          # The reports only: the instrumented copy of the runner and the recall fixtures stay on the runner.
+          path: |
+            artifacts/engine-coverage
+            !artifacts/engine-coverage/coverage/bin
+            !artifacts/engine-coverage/coverage/recall-root
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+  engine-coverage-report:
+    # One coverage report of the engine from both hosts: a line or a branch arm counts as covered when one host covered
+    # it. The merge refuses a report of another revision, a host measured twice and a single host; a host whose runner
+    # modes failed fails the report. The job fails when lines or branches are under 100 %: ci-status requires it, and
+    # engine-mutation starts no batch without it.
+    name: Engine coverage report
+    needs: [plan, engine-coverage]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.engine-coverage.result != 'skipped' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: serard-lab-quietly-engine-coverage-host-*
+          path: artifacts/engine-coverage-hosts
+      - name: Merge the coverage of both hosts into one report of the engine
+        shell: pwsh
+        run: ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-coverage-hosts -RunDirectory artifacts/engine-coverage-report -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: serard-lab-quietly-engine-coverage-report-attempt${{ github.run_attempt }}
+          path: artifacts/engine-coverage-report
+          if-no-files-found: warn
+          retention-days: 14
+  engine-mutation:
+    # The Stryker.NET campaign of the engine, several hours of runner time, split by Measure-EngineQualification.ps1
+    # into twenty-four batches of similar duration, so that each fits its deadline on a four-core runner. Every run that
+    # qualifies Core plans it, and so does a pull request that checks Engine mutation testing without qualifying Core.
+    # ci-status requires it and its report. A run that measures the coverage starts it only once the merged coverage
+    # passed: code that no case reaches leaves mutants alive, and minutes find it instead of hours. Each batch compiles
+    # its own mutants from the sources, but the cases that start the engine as a process start the built Core module, and
+    # fail without it: a batch installs the Windows build. A rerun batch replaces its report, which the merge reads by
+    # name. A batch whose killed mutants are under 100 % fails after uploading its report.
+    #
+    # A batch first reads the report that the newest run of its branch, else of the base or default branch, uploaded
+    # under the same name. When it killed every mutant and nothing the campaign reads has changed, the batch writes its
+    # own report from it and skips its setup and its mutants. A failed lookup only costs time: the batch then runs. A
+    # manual run never reuses a report.
+    name: Engine mutation (batch ${{ matrix.batch }} of 24)
+    needs: [plan, source-checks, build-windows, engine-coverage-report]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' && needs.build-windows.outputs.artifact != '' && (needs.plan.outputs.run_engine_coverage == 'false' || needs.engine-coverage-report.result == 'success') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    runs-on: windows-2025
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      # First after checkout: it installs the PowerShell that the scripts of the lookup require.
+      - uses: ./.github/actions/bootstrap
+      - name: Select the batch's previous report
+        id: seed
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEED_NAME: serard-lab-quietly-engine-mutation-${{ runner.os }}-batch${{ matrix.batch }}
+          HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id || github.repository_id }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: ./scripts/Select-MutationSeed.ps1 -Repository $env:GITHUB_REPOSITORY -Name $env:SEED_NAME -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -HeadRepositoryId ([long]$env:HEAD_REPOSITORY_ID) -Branch $env:HEAD_BRANCH -TrustedBranch $env:BASE_BRANCH,$env:DEFAULT_BRANCH -OutputPath $env:GITHUB_OUTPUT -Confirm:$false
+      - name: Download the batch's previous report
+        if: ${{ steps.seed.outputs.run-id != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: serard-lab-quietly-engine-mutation-${{ runner.os }}-batch${{ matrix.batch }}
+          run-id: ${{ steps.seed.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: .cache/engine-mutation
+      - name: Reuse the previous report when nothing the campaign reads has changed
+        id: reuse
+        if: ${{ steps.seed.outputs.run-id != '' }}
+        shell: pwsh
+        env:
+          BATCH: ${{ matrix.batch }}
+        run: ./scripts/Measure-EngineQualification.ps1 -Reuse .cache/engine-mutation -OutputPath $env:GITHUB_OUTPUT -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 24 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-nuget
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
+      - name: Initialize checkout and restore pinned resources
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
+        shell: pwsh
+        run: ./scripts/Initialize-Workspace.ps1 -Restore
+      - uses: ./.github/actions/load-ci-build
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
+        with:
+          artifact: ${{ needs.build-windows.outputs.artifact }}
+      - name: Mutate one batch of the engine sources
+        if: ${{ steps.reuse.outputs.reused != 'true' }}
+        shell: pwsh
+        env:
+          BATCH: ${{ matrix.batch }}
+        run: ./scripts/Measure-EngineQualification.ps1 -Measure Mutation -Batch ([int]$env:BATCH) -BatchCount 24 -Concurrency 4 -RunDirectory artifacts/engine-mutation -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: serard-lab-quietly-engine-mutation-${{ runner.os }}-batch${{ matrix.batch }}
+          path: |
+            artifacts/engine-mutation/engine-qualification.json
+            artifacts/engine-mutation/report.md
+            artifacts/engine-mutation/mutation/stryker/**/reports/**
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+  engine-mutation-report:
+    # One report of the whole engine from the twenty-four batches: the merge refuses a batch of another revision, a missing
+    # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed. The job fails when
+    # the killed mutants of the whole engine are under 100 %.
+    name: Engine mutation report
+    needs: [plan, engine-mutation]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.engine-mutation.result != 'skipped' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: serard-lab-quietly-engine-mutation-Windows-batch*
+          path: artifacts/engine-mutation-batches
+      - name: Merge the batch reports into one report of the engine
+        shell: pwsh
+        run: ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -RunDirectory artifacts/engine-mutation-report -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: serard-lab-quietly-engine-mutation-report-attempt${{ github.run_attempt }}
+          path: artifacts/engine-mutation-report
+          if-no-files-found: warn
+          retention-days: 14
   ci-status:
-    name: QuietCli required CI
-    needs: [plan, source-checks, layout-tests, build, images, products, smokes, tooling-only, companion-checks, distribution, readytorun]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
+    # A draft runs nothing and qualifies nothing, so it never reports the required check: a green required check
+    # left on the revision would otherwise allow a merge before the ready-for-review run finishes. A draft and a
+    # title-only edit skip this job under names of their own: a skipped required check would count as a passed one.
+    name: ${{ (github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && 'Quietly unchanged CI' || (github.event.pull_request.draft || needs.plan.outputs.draft == 'true') && 'Quietly draft CI' || 'Quietly required CI' }}
+    needs: [plan, source-checks, build-windows, build-linux, images, products, smokes, tooling-only, companion-checks, readytorun, engine-coverage, engine-coverage-report, engine-mutation, engine-mutation-report]
+    if: ${{ always() && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null) && !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Require selected scopes and preserve the release check name
         shell: pwsh
         env:
@@ -266,7 +452,7 @@ jobs:
         run: ./scripts/Assert-CiPlanResults.ps1 -NeedsJson $env:RESULTS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: quietcli-ci-plan-results-attempt-${{ github.run_attempt }}
+          name: serard-lab-quietly-ci-plan-results-attempt-${{ github.run_attempt }}
           path: artifacts/ci-plan-results/receipt.json
           if-no-files-found: error
           retention-days: 14

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: AllScripts
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -46,13 +47,14 @@ Describe 'Get-QuietScriptsLibraryExports' {
             $null=New-QuietTestFile ([IO.Path]::Combine($root,'lib','nested','Inner.psm1')) 'Export-ModuleMember -Function Not-Counted'
             $expected=foreach($library in @($libraries|Sort-Object File)){foreach($name in $library.Names){'lib/'+$library.File+'::'+$name}}
             $actual=@(Get-QuietScriptsLibraryExports -ScriptsRoot $root)
-            ($actual|ForEach-Object Key) -join '|' | Should -BeExactly (@($expected) -join '|')
+            ($actual|ForEach-Object {$_.Key}) -join '|' | Should -BeExactly (@($expected) -join '|')
             foreach($row in $actual){$row.Key | Should -BeExactly ($row.Library+'::'+$row.Name)}
         }
     }
 
     It 'rejects <Case>' -ForEach @(
         @{Case='no Export-ModuleMember';Export='';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 0 Export-ModuleMember'}
+        @{Case='a lowercase export command';Export='export-modulemember -Function Get-A';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 0 Export-ModuleMember'}
         @{Case='two Export-ModuleMember';Export="Export-ModuleMember -Function Get-A`nExport-ModuleMember -Function Get-B";Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 2 Export-ModuleMember'}
         @{Case='an Export-ModuleMember nested in a function';Export="function Get-B { Export-ModuleMember -Function Get-B }`nExport-ModuleMember -Function Get-A";Message='ScriptsInventoryExportsInvalid: lib/M.psm1 has 2 Export-ModuleMember'}
         @{Case='no -Function';Export='Export-ModuleMember -Variable x';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports no -Function list'}
@@ -62,6 +64,7 @@ Describe 'Get-QuietScriptsLibraryExports' {
         @{Case='an array expression';Export="Export-ModuleMember -Function @('Get-A')";Message="ScriptsInventoryExportsInvalid: lib/M.psm1 exports @('Get-A')"}
         @{Case='an expandable string';Export='Export-ModuleMember -Function Get-A,"$x-B"';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports "$x-B"'}
         @{Case='a name without a dash';Export='Export-ModuleMember -Function GetA';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports GetA'}
+        @{Case='a non-ASCII letter that folds to k';Export='Export-ModuleMember -Function Get-K';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 exports Get-K'}
         @{Case='a parse error';Export='Export-ModuleMember -Function Get-A }';Message='ScriptsInventoryExportsInvalid: lib/M.psm1 does not parse'}
     ) {
         $root=& $newScripts @([pscustomobject]@{File='M.psm1';Text=(& $moduleText @('Get-A') $Export)})
@@ -95,27 +98,36 @@ Describe 'Get-QuietScriptsLibraryExports' {
 }
 
 Describe 'Get-QuietScriptsTestInventory' {
-    It 'lists exactly the test files that name each export as a whole command word' {
+    It 'lists exactly the test files that name each export as a string constant, at any depth' {
         $null=Invoke-QuietProperty -Name 'inventory-references' -Seed $seed -Count 40 -Generator {param($random)
             $names=[string[]]@(1..($random.Next(1,7))|ForEach-Object {& $newName $random}|Sort-Object -Unique)
             $tests=foreach($index in 1..($random.Next(0,5))){
-                $tokens=foreach($pick in 1..($random.Next(0,6))){
+                # Each reference is one statement; Matched tells whether it names the export.
+                $references=foreach($pick in 1..($random.Next(0,6))){
                     $name=Get-QuietRandomItem $random $names
-                    switch($random.Next(0,6)){0{$name}1{$name.ToLowerInvariant()}2{$name+'x'}3{'x'+$name}4{$name+'-Z'}5{'_'+$name}}
+                    switch($random.Next(0,8)){
+                        0{[pscustomobject]@{Name=$name;Matched=$true;Text=$name}}
+                        1{[pscustomobject]@{Name=$name;Matched=$true;Text=$name.ToLowerInvariant()+' -X 1'}}
+                        2{[pscustomobject]@{Name=$name;Matched=$true;Text="`$x = '$name'"}}
+                        3{[pscustomobject]@{Name=$name;Matched=$true;Text="It 'works' { Mock $name -ModuleName L }"}}
+                        4{[pscustomobject]@{Name=$name;Matched=$false;Text="# $name"}}
+                        5{[pscustomobject]@{Name=$name;Matched=$false;Text="It '$name works' { }"}}
+                        6{[pscustomobject]@{Name=$name;Matched=$false;Text=$name+'x'}}
+                        7{[pscustomobject]@{Name=$name;Matched=$false;Text=$name+'-Z'}}
+                    }
                 }
-                [pscustomobject]@{Path=$(if($random.Next(0,2)){"unit/T$index.Tests.ps1"}else{"integration/d/T$index.Tests.ps1"});Tokens=[string[]]@($tokens);Separator=(Get-QuietRandomItem $random @(' ',';',"`n",'(',"'",'|'))}
+                [pscustomobject]@{Path=$(if($random.Next(0,2)){"unit/T$index.Tests.ps1"}else{"integration/d/T$index.Tests.ps1"});References=[object[]]@($references)}
             }
             [pscustomobject]@{Names=$names;Tests=[object[]]@($tests)}
         } -Property {param($case)
             $scripts=& $newScripts @([pscustomobject]@{File='L.psm1';Text=(& $moduleText $case.Names ('Export-ModuleMember -Function '+($case.Names -join ',')))})
             $tests=& $newRoot
-            foreach($test in $case.Tests){$null=New-QuietTestFile ([IO.Path]::Combine($tests,$test.Path)) ('x'+$test.Separator+($test.Tokens -join $test.Separator)+$test.Separator)}
-            $null=New-QuietTestFile ([IO.Path]::Combine($tests,'support','Helper.ps1')) ($case.Names -join ' ')
+            foreach($test in $case.Tests){$null=New-QuietTestFile ([IO.Path]::Combine($tests,$test.Path)) ((@($test.References|ForEach-Object {$_.Text}) -join "`n")+"`n")}
+            $null=New-QuietTestFile ([IO.Path]::Combine($tests,'support','Helper.ps1')) ($case.Names -join "`n")
             $rows=@(Get-QuietScriptsTestInventory -ScriptsRoot $scripts -TestsRoot $tests)
-            ($rows|ForEach-Object Name) -join '|' | Should -BeExactly ($case.Names -join '|')
+            ($rows|ForEach-Object {$_.Name}) -join '|' | Should -BeExactly ($case.Names -join '|')
             foreach($row in $rows){
-                $tokenSet=$null
-                $expected=@($case.Tests|Where-Object {$tokenSet=[Collections.Generic.HashSet[string]]::new([string[]]$_.Tokens,[StringComparer]::OrdinalIgnoreCase);$tokenSet.Contains($row.Name)}|ForEach-Object Path|Sort-Object)
+                $expected=@($case.Tests|Where-Object {@($_.References|Where-Object {$_.Matched -and $_.Name -ceq $row.Name}).Count}|ForEach-Object {$_.Path}|Sort-Object)
                 @($row.Tests|Sort-Object) -join '|' | Should -BeExactly ($expected -join '|') -Because $row.Name
                 $row.Key | Should -BeExactly ('lib/L.psm1::'+$row.Name)
             }
@@ -125,18 +137,50 @@ Describe 'Get-QuietScriptsTestInventory' {
     It 'matches <Text> as <Matched>' -ForEach @(
         @{Text='(Get-Foo -X 1)';Matched=$true}
         @{Text="'Get-Foo'";Matched=$true}
+        @{Text='"Get-Foo"';Matched=$true}
         @{Text='get-foo';Matched=$true}
         @{Text='Mock Get-Foo -ModuleName L';Matched=$true}
+        @{Text='Should -Invoke -CommandName Get-Foo -Times 1';Matched=$true}
+        @{Text="Describe 'd' { It 'i' { Get-Foo } }";Matched=$true}
+        @{Text='function Test-It { & { Get-Foo } }';Matched=$true}
+        @{Text='"$(Get-Foo)"';Matched=$true}
         @{Text='Get-FooBar';Matched=$false}
         @{Text='Get-Foo-Bar';Matched=$false}
         @{Text='My-Get-Foo';Matched=$false}
-        @{Text='$Get-Foo_';Matched=$false}
         @{Text='Get-Fo';Matched=$false}
+        @{Text='# Get-Foo';Matched=$false}
+        @{Text="<# Get-Foo #>";Matched=$false}
+        @{Text="It 'Get-Foo returns one row' { }";Matched=$false}
+        @{Text='"calls Get-Foo"';Matched=$false}
+        @{Text='';Matched=$false}
     ) {
         $scripts=& $newScripts @([pscustomobject]@{File='L.psm1';Text=(& $moduleText @('Get-Foo') 'Export-ModuleMember -Function Get-Foo')})
         $tests=& $newRoot
         $null=New-QuietTestFile ([IO.Path]::Combine($tests,'A.Tests.ps1')) $Text
         @((Get-QuietScriptsTestInventory -ScriptsRoot $scripts -TestsRoot $tests).Tests).Count -eq 1 | Should -Be $Matched
+    }
+
+    It 'lists every test file that names an export, in path order, and reads a file that does not parse' {
+        $scripts=& $newScripts @([pscustomobject]@{File='L.psm1';Text=(& $moduleText @('Get-Foo','Get-Bar') 'Export-ModuleMember -Function Get-Foo,Get-Bar')})
+        $tests=& $newRoot
+        $null=New-QuietTestFile ([IO.Path]::Combine($tests,'b','B.Tests.ps1')) "Get-Foo`nGet-Bar"
+        $null=New-QuietTestFile ([IO.Path]::Combine($tests,'a','A.Tests.ps1')) 'Get-Foo'
+        $null=New-QuietTestFile ([IO.Path]::Combine($tests,'c','C.Tests.ps1')) "Get-Foo`nif("
+        $null=New-QuietTestFile ([IO.Path]::Combine($tests,'d','Empty.Tests.ps1')) ''
+        $rows=@(Get-QuietScriptsTestInventory -ScriptsRoot $scripts -TestsRoot $tests)
+        $rows[0].Name|Should -BeExactly 'Get-Foo'
+        $rows[0].Tests -join '|'|Should -BeExactly 'a/A.Tests.ps1|b/B.Tests.ps1|c/C.Tests.ps1'
+        $rows[1].Tests -join '|'|Should -BeExactly 'b/B.Tests.ps1'
+        ,$rows[1].Tests|Should -BeOfType ([string[]])
+    }
+
+    It 'returns an empty list of tests for an export that no test names' {
+        $scripts=& $newScripts @([pscustomobject]@{File='L.psm1';Text=(& $moduleText @('Get-Foo') 'Export-ModuleMember -Function Get-Foo')})
+        $tests=& $newRoot
+        $null=New-QuietTestFile ([IO.Path]::Combine($tests,'A.Tests.ps1')) 'Get-Bar'
+        $row=Get-QuietScriptsTestInventory -ScriptsRoot $scripts -TestsRoot $tests
+        ,$row.Tests|Should -BeOfType ([string[]])
+        $row.Tests.Count|Should -Be 0
     }
 
     It 'rejects a missing tests root' {
@@ -170,10 +214,12 @@ Describe 'Read-QuietScriptsTestInventoryBaseline' {
         @{Case='a null key';Value='{"SchemaVersion":1,"Untested":null}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a number key';Value='{"SchemaVersion":1,"Untested":[1]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a key outside lib';Value='{"SchemaVersion":1,"Untested":["X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: key'}
+        @{Case='an uppercase directory';Value='{"SchemaVersion":1,"Untested":["LIB/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a nested library';Value='{"SchemaVersion":1,"Untested":["lib/a/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a key without function';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='a key with a trailing newline';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::Get-A\n"]}';Message='ScriptsInventoryBaselineInvalid: key'}
         @{Case='unsorted keys';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::Get-B","lib/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: order'}
+        @{Case='case variants in reverse sort order';Value=(@{SchemaVersion=1;Untested=@('lib/X.psm1::Get-a','lib/X.psm1::Get-A'|Sort-Object -Descending -CaseSensitive)}|ConvertTo-Json);Message='ScriptsInventoryBaselineInvalid: order'}
         @{Case='duplicate keys';Value='{"SchemaVersion":1,"Untested":["lib/X.psm1::Get-A","lib/X.psm1::Get-A"]}';Message='ScriptsInventoryBaselineInvalid: order'}
     ) {
         $path=if($null -eq $Value){
@@ -210,7 +256,7 @@ Describe 'Compare-QuietScriptsTestInventory' {
             $listed=[string[]]@(@([object[]](Get-QuietRandomSubset $random $keys))+$extra|Sort-Object -Unique -CaseSensitive)
             [pscustomobject]@{Rows=[object[]]@($rows);Listed=$listed}
         } -Property {param($case)
-            $untested=@($case.Rows|Where-Object {$_.Tests.Count -eq 0}|ForEach-Object Key)
+            $untested=@($case.Rows|Where-Object {$_.Tests.Count -eq 0}|ForEach-Object {$_.Key})
             $expectedNew=@($untested|Where-Object {$case.Listed -cnotcontains $_}|Sort-Object -CaseSensitive)
             $expectedStale=@($case.Listed|Where-Object {$untested -cnotcontains $_})
             $expectedKept=@($case.Listed|Where-Object {$untested -ccontains $_})

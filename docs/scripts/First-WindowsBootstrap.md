@@ -6,7 +6,7 @@ Source file: [`First-WindowsBootstrap.ps1`](../../scripts/First-WindowsBootstrap
 
 ## Purpose and usage
 
-Runs the initial Windows QuietCli workstation setup, including workstation provisioning,
+Runs the initial Windows Quietly workstation setup, including workstation provisioning,
 Windows configuration, .NET readiness, workspace restore and build. Run it from the repository
 root so its child-script paths resolve correctly.
 
@@ -29,11 +29,11 @@ restore packages and compile the workspace. It does not reboot Windows.
 
 ## Critical review and verdict
 
-- The top-level `ShouldProcess` guard at `scripts/First-WindowsBootstrap.ps1:17` wraps the full
+- The top-level `ShouldProcess` guard at `scripts/First-WindowsBootstrap.ps1:19` wraps the full
   sequence, so preview and confirmation apply before directory creation, package installation,
   configuration or build steps.
 - The script uses paths relative to the current directory for its child scripts
-  (`scripts/First-WindowsBootstrap.ps1:20-28`); invoke it from the repository root.
+  (`scripts/First-WindowsBootstrap.ps1:22-30`); invoke it from the repository root.
 - The sequence is intentionally an all-in-one bootstrap; for later maintenance, use the
   component-specific entry points described by the [workstation guide](../README-development-workstation.md).
 - `test/scripts/integration/entrypoints/First-WindowsBootstrap.Tests.ps1` runs a preview against
@@ -45,7 +45,7 @@ sequence and default direct execution intact.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Bootstraps a Windows workstation for QuietCli development.
+Purpose: Bootstraps a Windows workstation for Quietly development.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -55,5 +55,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,34 +1,56 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Assert-QuietCiPlanResults {
     <#
     .SYNOPSIS
     Rejects failed, cancelled, missing or wrongly skipped jobs required by the selective plan.
+    .DESCRIPTION
+    The plan of a draft pull request starts no campaign (CiPlanDraftStartsCampaign otherwise). Its receipt records
+    QualificationMode 'draft' and Ready false: it proves that the run happened, never that the revision is qualified.
     .PARAMETER Needs
     GitHub needs object with planning outputs and actual results.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][Collections.IDictionary]$Needs)
     $issues=[Collections.Generic.List[string]]::new()
+    # A job is a dictionary from GitHub and may be anything in a malformed input: strict mode refuses an absent member,
+    # so members are read here, $null when absent.
+    $member={param($Value,[string]$Name) if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     foreach($name in @('plan','source-checks')){
-        if(!$Needs.Contains($name) -or $Needs[$name].result -cne 'success'){$issues.Add('CiPlanPrerequisiteRequired: '+$name)}
+        if(!$Needs.Contains($name) -or (& $member $Needs[$name] 'result') -cne 'success'){$issues.Add('CiPlanPrerequisiteRequired: '+$name)}
     }
-    # The generated-layout campaign follows run_layout: a scripts-only change skips it, every other plan requires it.
-    $requirements=[ordered]@{'layout-tests'='run_layout';products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';distribution='run_distribution';readytorun='run_readytorun'}
+    $outputs=& $member $Needs['plan'] 'outputs'
+    if($outputs -isnot [Collections.IDictionary]){$outputs=@{}}
+    $draft=$outputs['draft']
+    if($draft -cnotin @('true','false')){$issues.Add('CiPlanOutputMissing: draft')}
+    $isDraft=$draft -ceq 'true'
+    $renew=$outputs['renew_image_caches'] -ceq 'true'
+    $requirements=[ordered]@{
+        products='run_products';smokes='run_smokes';'tooling-only'='run_tooling';'companion-checks'='run_companion_checks';readytorun='run_readytorun'
+        # One flag starts the measurements of the engine, by host or by batch, and the report that merges them: both must succeed.
+        'engine-coverage'='run_engine_coverage';'engine-coverage-report'='run_engine_coverage'
+        'engine-mutation'='run_engine_mutation';'engine-mutation-report'='run_engine_mutation'
+    }
     foreach($name in $requirements.Keys){
-        $flag=if($Needs.Contains('plan') -and $Needs.plan.outputs){$Needs.plan.outputs[$requirements[$name]]}
+        $flag=$outputs[$requirements[$name]]
         if($flag -cnotin @('true','false')){$issues.Add('CiPlanOutputMissing: '+$requirements[$name])}
         if(!$Needs.Contains($name)){$issues.Add('CiPlanJobMissing: '+$name);continue}
         if($flag -cnotin @('true','false')){continue}
-        $expected=if($flag -ceq 'true'){'success'}else{'skipped'}
-        if($Needs[$name].result -cne $expected){$issues.Add('CiPlanScopeResultMismatch: '+$name+' expected '+$expected+'; observed '+$Needs[$name].result)}
+        # The flag is exactly true or false here.
+        $on=[bool]::Parse($flag)
+        if($isDraft -and $on){$issues.Add('CiPlanDraftStartsCampaign: '+$name)}
+        $expected=if($on){'success'}else{'skipped'}
+        $observed=& $member $Needs[$name] 'result'
+        if($observed -cne $expected){$issues.Add('CiPlanScopeResultMismatch: '+$name+' expected '+$expected+'; observed '+$observed)}
     }
-    if($Needs.plan.outputs.renew_image_caches -ceq 'true' -and (!$Needs.Contains('images') -or $Needs.images.result -cne 'success')){
+    if($renew -and (& $member $Needs['images'] 'result') -cne 'success'){
         $issues.Add('CiPlanImageCacheRenewalRequired')
     }
+    if($isDraft -and $renew){$issues.Add('CiPlanDraftStartsCampaign: images')}
     foreach($name in @($Needs.Keys|Sort-Object)){
-        if($name -cnotin @('plan','source-checks') -and !$requirements.Contains($name) -and $Needs[$name].result -cnotin @('success','skipped')){$issues.Add('CiPlanJobFailed: '+$name)}
+        if($name -cnotin @('plan','source-checks') -and !$requirements.Contains($name) -and (& $member $Needs[$name] 'result') -cnotin @('success','skipped')){$issues.Add('CiPlanJobFailed: '+$name)}
     }
     if($issues.Count){throw ($issues -join "`n")}
-    [pscustomobject]@{SchemaVersion=2;Ready=$true;QualificationMode='selected';Jobs=$Needs}
+    [pscustomobject]@{SchemaVersion=2;Ready=!$isDraft;QualificationMode=$(if($isDraft){'draft'}else{'selected'});Jobs=$Needs}
 }
 Export-ModuleMember -Function Assert-QuietCiPlanResults

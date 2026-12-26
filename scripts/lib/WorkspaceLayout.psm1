@@ -1,4 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 function Resolve-QuietWorkspacePath {
     <#
     .SYNOPSIS
@@ -13,31 +15,58 @@ function Resolve-QuietWorkspacePath {
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     if([IO.Path]::IsPathRooted($RelativePath) -or $RelativePath.Replace('\','/').Split('/') -contains '..'){throw 'WorkspaceRelativePathInvalid'}
     $portable=$RelativePath.Replace('\','/')
-    if($portable -cmatch '\Asrc/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>FrenchExDev2\.QuietCli\.[A-Za-z0-9.]+\.PoSh)(?:/(?<tail>.*))?\z'){
-        $module=$Matches.module;$tail=$Matches.tail
-        $grouped=if($tail){$portable.Substring(0,$portable.Length-$tail.Length-1)}else{$portable}
+    if($portable -cmatch '\A(?<grouped>src/[A-Z][A-Za-z0-9]*/(?:src|test)/(?<module>Quietly(?:\.[A-Za-z0-9.]+)?))(?:/(?<tail>.*))?\z'){
+        $module=$Matches['module'];$tail=$Matches['tail'];$grouped=$Matches['grouped']
         $legacy=[IO.Path]::Combine($root,$module)
         if(!(Test-Path -LiteralPath ([IO.Path]::Combine($root,$grouped)) -PathType Container) -and (Test-Path -LiteralPath $legacy -PathType Container)){
-            if($tail){return [IO.Path]::Combine($legacy,$tail)}
-            return $legacy
+            # Path.Combine ignores an empty child, so a bare module identity resolves to the directory itself.
+            return [IO.Path]::Combine($legacy,[string]$tail)
         }
     }
-    $parts=$RelativePath.Replace('\','/').Split('/',2)
-    if($parts[0] -cnotmatch '\AFrenchExDev2\.QuietCli\.(?<group>[A-Za-z0-9.]+?)(?<test>\.Tests)?\.PoSh\z'){return [IO.Path]::Combine($root,$RelativePath)}
-    $module=$parts[0];$group=$Matches.group;$category=if($Matches.test){'test'}else{'src'}
+    # The empty trailing element stands for an absent child path: strict mode refuses an index past the end.
+    $parts=@($RelativePath.Replace('\','/').Split('/',2))+@('')
+    $identity=ConvertFrom-QuietModuleName $parts[0]
+    if(!$identity){return [IO.Path]::Combine($root,$RelativePath)}
+    $module=$parts[0];$group=$identity.Group;$category=if($identity.IsTest){'test'}else{'src'}
     $conventional=[IO.Path]::Combine($root,'src',$group,$category,$module)
-    if(Test-Path -LiteralPath $conventional -PathType Container){
-        if($parts.Count -eq 2){return [IO.Path]::Combine($conventional,$parts[1])}
-        return $conventional
-    }
+    if(Test-Path -LiteralPath $conventional -PathType Container){return [IO.Path]::Combine($conventional,[string]$parts[1])}
     $homes=@($root);if(Test-Path -LiteralPath ([IO.Path]::Combine($root,'src')) -PathType Container){$homes+=([IO.Path]::Combine($root,'src'))}
     $candidates=@($homes | ForEach-Object {Get-ChildItem -LiteralPath $_ -Directory} | Where-Object Name -CMatch '\A[A-Z][A-Za-z0-9]*\z' | ForEach-Object {
         $candidate=[IO.Path]::Combine($_.FullName,$category,$module)
         if(Test-Path -LiteralPath $candidate -PathType Container){$candidate}
     })
     if($candidates.Count -gt 1){throw ('WorkspaceProjectNameCollision: '+$module)}
+    # PSMutant-Equivalent: 0 -> (-1): the line above throws for more than one candidate, so the first candidate is also the last one.
     $directory=if($candidates.Count){$candidates[0]}elseif(Test-Path -LiteralPath ([IO.Path]::Combine($root,$module)) -PathType Container){[IO.Path]::Combine($root,$module)}else{[IO.Path]::Combine($root,'src',$group,$category,$module)}
-    if($parts.Count -eq 2){[IO.Path]::Combine($directory,$parts[1])}else{$directory}
+    [IO.Path]::Combine($directory,[string]$parts[1])
+}
+
+function Get-QuietModuleName {
+    <#
+    .SYNOPSIS
+    Returns the module name of a solution group: Quietly for Core, Quietly.<Group> for a companion, with .Tests for its test companion.
+    .PARAMETER Group
+    Solution group, such as Core or Git.
+    .PARAMETER Test
+    Returns the test companion of the group.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Group,[switch]$Test)
+    'Quietly'+$(if($Group -cne 'Core'){'.'+$Group})+$(if($Test){'.Tests'})
+}
+
+function ConvertFrom-QuietModuleName {
+    <#
+    .SYNOPSIS
+    Reads the solution group and the test flag of a module name; returns nothing for any other name.
+    .PARAMETER Name
+    Candidate module name, such as Quietly, Quietly.Git or Quietly.Git.Tests.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Name)
+    # Quietly.Tests is the test companion of Core, never a group named Tests. A group starts with a capital, so Quietly.slnx is a file, not a module.
+    if($Name -cnotmatch '\AQuietly(?:\.(?<group>(?!Tests\z)[A-Z][A-Za-z0-9.]*?))?(?<test>\.Tests)?\z'){return}
+    [pscustomobject]@{Group=$(if($Matches['group']){$Matches['group']}else{'Core'});IsTest=[bool]$Matches['test']}
 }
 
 function Move-QuietWorkspaceProjects {
@@ -63,12 +92,13 @@ function Move-QuietWorkspaceProjects {
     })
     if(!$moves.Count){return}
     $files=@(Get-QuietSourceFiles $root)
+    # Strict UTF-8 without a byte-order mark: undecodable files fail instead of being rewritten with replacement characters.
+    $encoding=[Text.UTF8Encoding]::new($false,$true)
     if(!$PSCmdlet.ShouldProcess($root,('Migrate '+$moves.Count+' module directories and their literal path references'))){return}
-    $projects=@(Get-QuietWorkspaceProjects $root)
     foreach($file in $files){
         if($file.Path -match '^docs/audits/' -or [IO.Path]::GetExtension($file.Path) -notin @('.ps1','.psm1','.psd1','.cs','.csproj','.json','.yml','.yaml','.md','.slnx','.props','.targets','.code-workspace','.gitignore','.ignore','.txt')){continue}
         $path=[IO.Path]::Combine($root,$file.Path)
-        $text=[IO.File]::ReadAllTextAsync($path,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult()
+        $text=[IO.File]::ReadAllTextAsync($path,$encoding).GetAwaiter().GetResult()
         $updated=$text
         $newFile=$file.Path
         foreach($move in $moves){if($file.Path.StartsWith($move.Project.Path+'/',[StringComparison]::Ordinal)){$newFile=$move.Target+$file.Path.Substring($move.Project.Path.Length);break}}
@@ -80,21 +110,22 @@ function Move-QuietWorkspaceProjects {
                 $url=$match.Groups['url'].Value;$parts=$url.Split('#',2)
                 $target=[IO.Path]::GetFullPath($parts[0],$oldBase)
                 foreach($move in $moves){if($target.StartsWith($move.Project.Directory+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){$target=$move.Destination+$target.Substring($move.Project.Directory.Length);break}}
-                $relative=[IO.Path]::GetRelativePath($newBase,$target).Replace('\','/')
+                $relative=[IO.Path]::GetRelativePath($newBase,$target).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
                 if($parts.Count -gt 1){$relative+='#'+$parts[1]}
                 ']('+$relative+')'
             })
         }
         foreach($move in $moves){
             $name=$move.Project.Name
-            if($move.Project.Path -cne $name){$updated=[regex]::Replace($updated,'(?<![A-Za-z0-9./])'+[regex]::Escape($move.Project.Path)+'/',($move.Target+'/'))}
-            $updated=[regex]::Replace($updated,'(?:\.\./)+'+[regex]::Escape($name)+'/',([IO.Path]::GetRelativePath($newBase,$move.Destination).Replace('\','/')+'/'))
+            # For a module at the checkout root the previous path is its name: the replacement of the name below then finds nothing left.
+            $updated=[regex]::Replace($updated,'(?<![A-Za-z0-9./])'+[regex]::Escape($move.Project.Path)+'/',($move.Target+'/'))
+            $updated=[regex]::Replace($updated,'(?:\.\./)+'+[regex]::Escape($name)+'/',([IO.Path]::GetRelativePath($newBase,$move.Destination).Replace([string][IO.Path]::DirectorySeparatorChar,'/')+'/'))
             $updated=$updated.Replace('./'+$name+'/',('./'+$move.Target+'/'))
             $updated=[regex]::Replace($updated,'(?<![A-Za-z0-9./])'+[regex]::Escape($name)+'/',($move.Target+'/'))
             # Release tags identify public packages, independently of their source directory.
             $updated=[regex]::Replace($updated,[regex]::Escape($move.Target)+'/v(?=[0-9*])',($name+'/v'))
         }
-        if($updated -cne $text){[void][IO.File]::WriteAllTextAsync($path,$updated.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()}
+        if($updated -cne $text){[void][IO.File]::WriteAllTextAsync($path,(ConvertTo-QuietLfText $updated),$encoding).GetAwaiter().GetResult()}
     }
     foreach($move in $moves){
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($move.Destination))
@@ -102,8 +133,8 @@ function Move-QuietWorkspaceProjects {
         $manifest=[IO.Path]::Combine($move.Destination,($move.Project.Name+'.psd1'))
         $text=[IO.File]::ReadAllTextAsync($manifest,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
         if($text -notmatch 'SolutionGroup\s*='){
-            $text=[regex]::Replace($text,'QuietCli\s*=\s*@\{',('QuietCli=@{SolutionGroup='''+$move.Project.SolutionGroup+''';'),1)
-            [void][IO.File]::WriteAllTextAsync($manifest,$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+            $text=[regex]::Replace($text,'Quietly\s*=\s*@\{',('Quietly=@{SolutionGroup='''+$move.Project.SolutionGroup+''';'),1)
+            [void][IO.File]::WriteAllTextAsync($manifest,$text,$encoding).GetAwaiter().GetResult()
         }
         [pscustomobject]@{Source=$move.Project.Path;Destination=$move.Target}
     }
@@ -117,6 +148,7 @@ function Repair-QuietWorkspaceReferences {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string]$WorkspaceRoot)
+    Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     $files=@(Get-ChildItem ([IO.Path]::Combine($root,'scripts')) -Recurse -File | Where-Object Extension -In @('.ps1','.psm1'))
     $files+=@(Get-ChildItem ([IO.Path]::Combine($root,'src')) -Recurse -File -Include '*.ps1','*.psm1' | Where-Object {$_.FullName -match '[\\/]test[\\/]' -and $_.FullName -notmatch '[\\/](bin|obj|lib)[\\/]'})
@@ -124,10 +156,12 @@ function Repair-QuietWorkspaceReferences {
     foreach($file in $files){
         if($file.Name -ceq 'WorkspaceLayout.psm1'){continue}
         $text=[IO.File]::ReadAllText($file.FullName,[Text.Encoding]::UTF8);$updated=$text
-        $member=@($projects|Where-Object {$file.FullName.StartsWith($_.Directory+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)}|Select-Object -First 1)
-        if($member.Count){
-            $subdirectory=[IO.Path]::GetRelativePath($member[0].Directory,$file.Directory.FullName).Replace('\','/')
-            $oldDepth=1+$(if($subdirectory -ceq '.') {0}else{$subdirectory.Split('/').Count})
+        $member=$null
+        foreach($owner in $projects){if($file.FullName.StartsWith($owner.Directory+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){$member=$owner;break}}
+        if($member){
+            $subdirectory=[IO.Path]::GetRelativePath($member.Directory,$file.Directory.FullName).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
+            # PSMutant-Equivalent: -ceq -> -eq: a dot holds no letter, so ignoring case cannot change the comparison.
+            $oldDepth=if($subdirectory -ceq '.'){1}else{1+$subdirectory.Split('/').Count}
             $updated=[regex]::Replace($updated,'(?<prefix>\$PSScriptRoot[\s,]+[''"])(?<parents>(?:\.\./)+)scripts/',{
                 param($m)
                 if(($m.Groups['parents'].Value.Length/3) -eq $oldDepth){$m.Groups['prefix'].Value+('../'*($oldDepth+3))+'scripts/'}else{$m.Value}
@@ -143,16 +177,17 @@ function Repair-QuietWorkspaceReferences {
         $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<arg>\$[A-Za-z][A-Za-z0-9_.]*)(?<end>[,)])',{
             param($m)
             $resolved='(Resolve-QuietWorkspacePath -WorkspaceRoot '+$m.Groups['root'].Value+' -RelativePath '+$m.Groups['arg'].Value+')'
+            # PSMutant-Equivalent: -ceq -> -eq: a comma holds no letter, so ignoring case cannot change the comparison.
             if($m.Groups['end'].Value -ceq ','){'[IO.Path]::Combine('+$resolved+','}else{$resolved}
         },[Text.RegularExpressions.RegexOptions]::IgnoreCase)
-        $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<q>[''"])(?<path>(?:FrenchExDev2\.QuietCli\.|\$(?:name|moduleName|sourceName)/)[^''"]+)\k<q>\)',{
+        $updated=[regex]::Replace($updated,'\[IO\.Path\]::Combine\((?<root>\$(?:WorkspaceRoot|sourceRoot|root)),(?<q>[''"])(?<path>Quietly(?:[./][^''"]+)?|\$(?:name|moduleName|sourceName)/[^''"]+)\k<q>\)',{
             param($m)
             '(Resolve-QuietWorkspacePath -WorkspaceRoot '+$m.Groups['root'].Value+' -RelativePath '+$m.Groups['q'].Value+$m.Groups['path'].Value+$m.Groups['q'].Value+')'
         },[Text.RegularExpressions.RegexOptions]::IgnoreCase)
         $updated=$updated.Replace('$expected=[IO.Path]::ChangeExtension($manifest,''.psm1'')','$expected=[IO.Path]::GetFullPath([IO.Path]::ChangeExtension($manifest,''.psm1''))')
         if($updated -cne $text){
             if($updated.Contains('Resolve-QuietWorkspacePath') -and !$updated.Contains("'WorkspaceLayout.psm1'" ) -and !$updated.Contains("'lib/WorkspaceLayout.psm1'")){
-                $relative=[IO.Path]::GetRelativePath($file.Directory.FullName,[IO.Path]::Combine($root,'scripts/lib/WorkspaceLayout.psm1')).Replace('\','/')
+                $relative=[IO.Path]::GetRelativePath($file.Directory.FullName,[IO.Path]::Combine($root,'scripts/lib/WorkspaceLayout.psm1')).Replace([string][IO.Path]::DirectorySeparatorChar,'/')
                 $import="Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'$relative')) -DisableNameChecking -ErrorAction Stop`n"
                 # Imports must follow the parameter block; insert before the first executable error-preference/import statement.
                 $tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseInput($updated,[ref]$tokens,[ref]$errors)
@@ -161,8 +196,8 @@ function Repair-QuietWorkspaceReferences {
                 if($end -eq 0 -and $updated.StartsWith('#requires')){$end=$updated.IndexOf("`n")+1}
                 $updated=$updated.Insert($end,"`n"+$import)
             }
-            if($PSCmdlet.ShouldProcess($file.FullName,'Resolve module paths through the workspace catalogue')){[IO.File]::WriteAllText($file.FullName,$updated.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))}
+            if($PSCmdlet.ShouldProcess($file.FullName,'Resolve module paths through the workspace catalogue')){[IO.File]::WriteAllText($file.FullName,(ConvertTo-QuietLfText $updated),[Text.UTF8Encoding]::new($false))}
         }
     }
 }
-Export-ModuleMember -Function Resolve-QuietWorkspacePath,Move-QuietWorkspaceProjects,Repair-QuietWorkspaceReferences
+Export-ModuleMember -Function Resolve-QuietWorkspacePath,Get-QuietModuleName,ConvertFrom-QuietModuleName,Move-QuietWorkspaceProjects,Repair-QuietWorkspaceReferences

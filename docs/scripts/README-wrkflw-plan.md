@@ -61,7 +61,7 @@ this integration selects wrkflw only.
 2. These scripts are repository CI orchestration: use engine-independent `scripts/lib/Ci.Process.psm1`,
    `Common.ps1`, `ReportPaths.ps1` and the existing run/monitor helpers. Do not introduce an engine
    dependency into bootstrap or CI. Agent-native analysis still uses `quiet` with explicit callbacks.
-   A later reusable QuietCli business handler belongs in its own companion module with independent
+   A later reusable Quietly business handler belongs in its own companion module with independent
    assertions, not in Core or a collection of ad hoc executable branches.
 3. Keep selection, process execution and output interpretation separate. 0.8.0 has text output;
    do not invent JSON schemas or derive success solely from a human-readable word. Preserve the
@@ -72,7 +72,7 @@ this integration selects wrkflw only.
 5. An execution that runs tests requires a background worker and a dedicated visible PowerShell
    monitor for its whole lifetime, including terminal success, failure, crash, timeout and cancellation.
    Reuse shared monitoring with project/task/workspace headings, dynamic framing and automatic closure.
-   Save reports under `Get-QuietReportRoot`, outside the checkout. The upstream TUI alone is not the
+   Save reports under `Get-QuietReportRoot`. The upstream TUI alone is not the
    repository's required test monitor.
 6. Treat `run` and `watch` as real workflow execution: do not implicitly select release/publication
    workflows, supply credentials, dispatch remotely, install hooks or change profiles. Pass a specific
@@ -90,7 +90,7 @@ Windows/macOS runner fidelity, reusable workflows, permissions, secrets, service
 repository-specific CI images must each be qualified before any local result is used as evidence.
 The existing GitHub release matrix and `Assert-QualificationGate.ps1` remain authoritative.
 
-Acceptance tests belong in `FrenchExDev2.QuietCli.Core.Tests.PoSh`: generated argument/path/Unicode
+Acceptance tests belong in `Quietly.Tests`: generated argument/path/Unicode
 properties; malformed trigger contexts and workflow corpus; deterministic reproduction seeds;
 targeted mutations of selection, ShouldProcess, exit/completeness handling and cancellation.
 Add an owned minimal Linux workflow for a Podman smoke, then independently exercise Windows-specific
@@ -98,12 +98,12 @@ jobs. Report properties, fuzzing, mutants, real workflow execution and platform 
 
 ## Findings and verdict
 
-- **Version gap:** `scripts/lib/DevelopmentWorkstation.psm1:110` selects reviewed released artifacts;
+- **Version gap:** `scripts/lib/DevelopmentWorkstation.psm1:112` selects reviewed released artifacts;
   the tagged CLI has no planner. A wrapper must not implement `-WhatIf` by executing emulation.
-- **Platform gap:** `scripts/lib/DevelopmentWorkstation.psm1:298` reports missing native artifacts;
+- **Platform gap:** `scripts/lib/DevelopmentWorkstation.psm1:300` reports missing native artifacts;
   `:693` blocks mutating setup before other component effects. Missing platforms are not passes.
-- **Coverage boundary:** `src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/DevelopmentWorkstation.Tests.ps1:1`
-  covers installer properties, malformed identities and targeted mutations. It does not qualify the
+- **Coverage boundary:** `test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1`
+  covers the installer, the exact wrkflw banner, malformed identities and the archive cache. It does not qualify the
   planned helpers or actual repository workflow execution.
 
 Verdict: workstation provisioning is implemented; the five usage helpers remain an explicit backlog.
@@ -113,5 +113,5 @@ released tool version actually provides that contract.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,0 +1,472 @@
+using System.Collections;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+using System.Text.Json;
+using Quietly;
+using Quietly.Cmdlets;
+
+/// <summary>Native calls of the invocation cmdlet against the stub child: input, callbacks, interaction, cancellation, exit and recall.</summary>
+internal static class NativeCmdletCases
+{
+    /// <summary>Runs the native cases on the shared runspace; telemetry must already be disabled.</summary>
+    /// <param name="run">Existing companion assertion runner.</param>
+    /// <param name="runspace">Runspace exposing Read-QuietArguments and Invoke-QuietCall.</param>
+    internal static async Task RunAsync(Func<string, Func<Task>, Task> run, Runspace runspace)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "quiet-native-cmdlets-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        object? database = null;
+        var setup = new CaseSetup(() =>
+        {
+            database = CaseSetup.Settings["telemetry.database"];
+            CaseSetup.Settings["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+        });
+        run = setup.Wrap(run);
+        // Handler plans and companion commands run the echo stub with these arguments, after the executable.
+        DeliveryCmdletCases.Script(runspace, "param($command) $global:quietStub = $command[1..($command.Count - 1)]; $global:quietCleaned = 0", [StubCommand("echo")]);
+        try
+        {
+            await run("a native call feeds its text input, analyses both streams and keeps the completion value", () =>
+            {
+                Reset(runspace);
+                PSObject result = Native(runspace, "echo", "'-InputText','hello','-SuccessExitCodes',@(7),'-Output',{param($e) [void]$global:quietNative.Add(\"$($e.Stream)=$($e.Text)\")},'-StdErr',{param($e) [void]$global:quietNative.Add('E')},'-Complete',{param($rt) 'done'}");
+                Require(Text(result, "Outcome") == "Success" && Text(result, "Data") == "done" && Text(result, "ExitCode") == "7", "Echo: " + Dump(result));
+                Require(Echo(runspace).Input == "hello" && Collected(runspace).Contains("stderr=err") && Collected(runspace).Contains("E"), "Streams: " + string.Join("|", Collected(runspace)));
+                var sources = (IDictionary)((IDictionary)PSObject.AsPSObject(DeliveryCmdletCases.Member(result, "Internal")!).BaseObject)["Sources"]!;
+                var source = (IDictionary)sources.Values.Cast<object>().Single();
+                Require(Equals(source["Role"], "Business") && Convert.ToInt64(source["StdinBytesWritten"]) == 5 && source["Complete"] is true, "The source summary lost a field");
+                return Task.CompletedTask;
+            });
+
+            await run("a native call writes byte input in several blocks, frames records and hands raw stderr bytes", () =>
+            {
+                Reset(runspace);
+                PSObject result = Native(runspace, "echo", "'-InputBytes',[byte[]]::new(40000),'-SuccessExitCodes',@(7),'-RecordDelimiter',',','-StderrMode','Bytes','-Output',{param($e) [void]$global:quietNative.Add(\"$($e.Stream)=$($e.Kind)=$($e.ByteCount)=$($e.Text)\")},'-Complete',{}");
+                Require(Text(result, "Outcome") == "Success" && DeliveryCmdletCases.Member(result, "Data") is null, "Bytes: " + Dump(result));
+                List<string> events = Collected(runspace);
+                Require(events.Count(item => item.StartsWith("stdout=Text==", StringComparison.Ordinal)) >= 7 && events.Contains("stderr=Bytes=3="), "Records: " + string.Join("|", events.Take(12)));
+                return Task.CompletedTask;
+            });
+
+            await run("an interaction writes and closes the input, and its failures cancel the call with InteractionFailed", () =>
+            {
+                Reset(runspace);
+                PSObject result = Native(runspace, "echo", "'-Interaction',{param($rt) $rt.WriteText('ab'); $rt.WriteBytes([byte[]](99)); $rt.CompleteInput()},'-SuccessExitCodes',@(7),'-StdOut',{param($e) [void]$global:quietNative.Add(\"$($e.Stream)=$($e.Text)\")}");
+                Require(Text(result, "Outcome") == "Success" && Echo(runspace).Input == "abc", "Interaction: " + Dump(result));
+                foreach (var (interaction, message) in new[] {
+                    ("{param($rt) $rt.CompleteInput(); $rt.WriteText('x')}", "InputAlreadyClosed"), ("{param($rt) 'noise'}", "InteractionUnexpectedOutput"),
+                    ("'text'", "InteractionMustBeScriptBlock"), ("{param($rt) $rt.Resize(100, 30)}", "TerminalResizeUnavailable") })
+                {
+                    PSObject failed = Native(runspace, "echo", "'-Interaction'," + interaction + ",'-SuccessExitCodes',@(7),'-StdOut',{}");
+                    Require(Text(failed, "Outcome") != "Success" && Dump(failed).Contains("InteractionFailed:", StringComparison.Ordinal) && Dump(failed).Contains(message, StringComparison.Ordinal), message + ": " + Dump(failed));
+                }
+                return Task.CompletedTask;
+            });
+
+            await run("a native call reads an input file and fails on a missing one", () =>
+            {
+                Reset(runspace);
+                string input = Path.Combine(directory, "input.txt");
+                File.WriteAllText(input, "from file");
+                PSObject result = Native(runspace, "echo", "'-InputPath',$args[1],'-SuccessExitCodes',@(7),'-StdOut',{param($e) [void]$global:quietNative.Add(\"$($e.Stream)=$($e.Text)\")}", input);
+                Require(Text(result, "Outcome") == "Success" && Echo(runspace).Input == "from file", "Input file: " + Dump(result));
+                PSObject missing = Native(runspace, "echo", "'-InputPath',$args[1],'-StdOut',{}", Path.Combine(directory, "missing.txt"));
+                Require(Text(missing, "Outcome") != "Success", "A missing input file was accepted: " + Dump(missing));
+                return Task.CompletedTask;
+            });
+
+            await run("a native call is cancelled by its token or file and stopped by an exit request from a callback", () =>
+            {
+                using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+                PSObject token = Native(runspace, "hang", "'-CancellationToken',$args[1],'-StdOut',{}", source.Token);
+                Require(Text(token, "Outcome") == "Cancelled", "Token: " + Dump(token));
+                string stop = Path.Combine(directory, "stop");
+                File.WriteAllText(stop, "");
+                PSObject file = Native(runspace, "hang", "'-CancellationFile',$args[1],'-StdOut',{}", stop);
+                Require(Text(file, "Outcome") == "Cancelled", "File: " + Dump(file));
+                PSObject exited = Native(runspace, "hang", "'-StdOut',{param($e, $rt) $rt.Exit(5)}");
+                Require(Text(exited, "RequestedExitCode") == "5", "Exit: " + Dump(exited));
+                return Task.CompletedTask;
+            });
+
+            await run("a UI call draws live on an interactive console, prints plain lines otherwise and falls back while another live session runs", () =>
+            {
+                var console = Spectre.Console.AnsiConsole.Console;
+                var buffer = new StringWriter();
+                Spectre.Console.IAnsiConsole Create(bool interactive)
+                {
+                    var created = Spectre.Console.AnsiConsole.Create(new Spectre.Console.AnsiConsoleSettings
+                    {
+                        Ansi = Spectre.Console.AnsiSupport.Yes,
+                        Interactive = interactive ? Spectre.Console.InteractionSupport.Yes : Spectre.Console.InteractionSupport.No,
+                        Out = new Spectre.Console.AnsiConsoleOutput(buffer),
+                        // Default enrichers turn a CI host (GITHUB_ACTIONS, TF_BUILD...) non-interactive and would override Interactive.
+                        Enrichment = new Spectre.Console.ProfileEnrichment { UseDefaultEnrichers = false },
+                    });
+                    created.Profile.Width = 400;
+                    return created;
+                }
+                string tool = Path.GetFileName(EngineCaseHost.FileName);
+                try
+                {
+                    Spectre.Console.AnsiConsole.Console = Create(interactive: true);
+                    PSObject live = Native(runspace, "echo", "'-UI','-MaxLines',2,'-WorkingDirectory',$args[1],'-InputText','ui','-SuccessExitCodes',@(7),'-StdOut',{}", directory);
+                    Require(Text(live, "Outcome") == "Success" && buffer.ToString().Contains($"Project: {Path.GetFileName(directory)} | Task: {tool}"), "Live UI: " + Dump(live) + " " + buffer);
+                    buffer.GetStringBuilder().Clear();
+                    using (var held = new SpectreLiveSurface())
+                    {
+                        PSObject fallback = Native(runspace, "echo", "'-UI','-InputText','ui','-SuccessExitCodes',@(7),'-StdOut',{}");
+                        Require(Dump(fallback).Contains("UiRenderUnavailable:", StringComparison.Ordinal) && Phases(fallback).Contains("UiRenderUnavailable/Ui", StringComparison.Ordinal),
+                            "A second live session did not fall back: " + Dump(fallback));
+                    }
+                    Require(buffer.ToString().Contains("Task: " + tool), "The fallback surface printed nothing: " + buffer);
+                    Spectre.Console.AnsiConsole.Console = Create(interactive: false);
+                    buffer.GetStringBuilder().Clear();
+                    PSObject plain = Native(runspace, "echo", "'-UI','-InputText','ui','-SuccessExitCodes',@(7),'-StdOut',{}");
+                    Require(Text(plain, "Outcome") == "Success" && buffer.ToString().Contains("Task: " + tool) && !buffer.ToString().Contains('\u001b'), "Plain UI: " + Dump(plain) + " " + buffer);
+                }
+                finally { Spectre.Console.AnsiConsole.Console = console; }
+                return Task.CompletedTask;
+            });
+
+            await run("an engine that fails mid-call leaves the child cancelled and drained, or its effect unknown, and a failed start unconfirmed", () =>
+            {
+                Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                Require(QuietSession.Engine is not null, "No engine to forward to");
+                // The seam forwards to the live engine and fails the chosen actions.
+                PSObject Seamed(string failing, bool drain) => DeliveryCmdletCases.Script(runspace, "param($command, $failing, $drain) & { $global:seamFail = $false; "
+                    + "function Send-QuietRequest { param($header, $payload) "
+                    + "if ($header.Action -eq $failing) { throw 'seam start failed' }; if ($header.Action -eq 'start') { $global:seamFail = $true }; "
+                    + "if ($header.Action -eq 'next' -and $global:seamFail) { throw 'seam read failed' }; if ($header.Action -eq 'cancel' -and $drain) { $global:seamFail = $false }; "
+                    + "[Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $command); Invoke-QuietCall $o }", [StubCommand("hang"), failing, drain]).Single();
+                string Read(PSObject result, string path) => Convert.ToString(DeliveryCmdletCases.Script(runspace, "param($r) $r." + path, result).SingleOrDefault()?.BaseObject, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                PSObject drained = Seamed("none", true);
+                // A killed child exits with -1 on Windows and with 128 + SIGKILL on Unix.
+                string killedExit = OperatingSystem.IsWindows() ? "-1" : "137";
+                Require(Text(drained, "Outcome") == "Cancelled" && Dump(drained).Contains("InvocationFailed:seam read failed", StringComparison.Ordinal)
+                    && Text(drained, "ExitCode") == killedExit,"Drained: " + Dump(drained) + " " + Read(drained, "Execution.EffectStatus"));
+                PSObject unknown = Seamed("none", false);
+                Require(Text(unknown, "Outcome") == "Failed" && Text(unknown, "ExitCode") == "" && Read(unknown, "Execution.EffectStatus") == "Unknown", "Undrained: " + Dump(unknown) + " " + Read(unknown, "Execution.EffectStatus"));
+                PSObject unstarted = Seamed("start", false);
+                Require(Text(unstarted, "Outcome") == "Failed" && Read(unstarted, "Execution.Native.EffectStatus") == "Unknown" && Read(unstarted, "Execution.Native.Error") == "NativeStartUnconfirmed",
+                    "Unstarted: " + Dump(unstarted) + " " + Read(unstarted, "Execution.Native.Error"));
+                return Task.CompletedTask;
+            });
+
+            await run("stopping the pipeline cancels the running native Watch cycle and starts no other", () =>
+            {
+                using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                using var shell = PowerShell.Create(runspace);
+                shell.AddScript("param($command, $token) $global:watchStarts = 0; $o = Read-QuietArguments -Arguments (@('-AsObject','-Output',{param($e) $global:watchStarts++},'--') + $command); "
+                    + "$o.Watch = [timespan]::FromMilliseconds(10); $o.CancellationToken = $token; Invoke-QuietCall $o").AddArgument(StubCommand("hang")).AddArgument(bound.Token);
+                IAsyncResult pending = shell.BeginInvoke();
+                Thread.Sleep(1500);
+                // The stop cancels the running cycle, so the Watch ends long before the hanging child would exit by itself.
+                var stopping = System.Diagnostics.Stopwatch.StartNew();
+                shell.Stop();
+                Require(pending.AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(20)) && stopping.Elapsed < TimeSpan.FromSeconds(20) && !bound.IsCancellationRequested, "The stopped Watch did not end promptly: " + stopping.Elapsed);
+                Require(shell.InvocationStateInfo.State is PSInvocationState.Stopped or PSInvocationState.Completed, "Watch state: " + shell.InvocationStateInfo.State);
+                Require(shell.Streams.Error.Count == 0, "Stopping reported an error: " + string.Join("; ", shell.Streams.Error));
+                return Task.CompletedTask;
+            });
+
+            await run("a native call keeps an in-memory recall and saves a durable archive", () =>
+            {
+                PSObject memory = Native(runspace, "echo", "'-AsObject','-Recall','-InputText','m','-SuccessExitCodes',@(7),'-StdOut',{}");
+                var capture = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(memory, "Recall")!).BaseObject;
+                Require(Text(memory, "Outcome") == "Success" && capture.RetainedBytes > 0 && capture.StoragePath is null, "Memory recall: " + Dump(memory));
+                string root = Path.Combine(directory, "recalls");
+                PSObject saved = Native(runspace, "echo", "'-AsObject','-SaveRecall','-Recall','-RecallName','native','-RecallRoot',$args[1],'-Zip','-Compress',1,'-InputText','s','-SuccessExitCodes',@(7),'-StdOut',{}", root);
+                var durable = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(saved, "Recall")!).BaseObject;
+                Require(Text(saved, "Outcome") == "Success" && durable.RecallName == "native" && File.Exists(durable.StoragePath + ".zip"), "Saved recall: " + Dump(saved));
+                return Task.CompletedTask;
+            });
+
+            await run("a durable recall that cannot be published or zipped fails the call, and calls that never start still save their recall", () =>
+            {
+                string root = Path.Combine(directory, "failing-recalls");
+                // The completion callback replaces the manifest with a directory, so the final checkpoint cannot publish it.
+                PSObject unpublished = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-InputText','s','-SuccessExitCodes',@(7),'-Complete',{param($r) $d = $r.RecallWriter.DirectoryPath; [IO.File]::Delete($d + '/manifest.json'); $null = [IO.Directory]::CreateDirectory($d + '/manifest.json')}", root);
+                var failedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(unpublished, "Recall")!).BaseObject;
+                Require(Text(unpublished, "Outcome") == "Failed" && Dump(unpublished).Contains("RecallSaveFailed:", StringComparison.Ordinal) && failedRecall.State == "Failed", "An unpublished recall: " + Dump(unpublished));
+                // A directory already holds the archive name, so the export fails after the recall was completed.
+                PSObject unzipped = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-Zip','-InputText','s','-SuccessExitCodes',@(7),'-Complete',{param($r) $null = [IO.Directory]::CreateDirectory($r.RecallWriter.DirectoryPath + '.zip')}", root);
+                var completedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(unzipped, "Recall")!).BaseObject;
+                Require(Text(unzipped, "Outcome") == "Failed" && Dump(unzipped).Contains("RecallSaveFailed:", StringComparison.Ordinal) && completedRecall.State == "Completed", "An unzipped recall: " + Dump(unzipped));
+                PSObject unresolved = DeliveryCmdletCases.Script(runspace, "param($root) $o = Read-QuietArguments -Arguments @('-AsObject','-SaveRecall','-RecallRoot',$root,'-Complete',{},'--','no-such-tool-" + Guid.NewGuid().ToString("N") + "'); Invoke-QuietCall $o", root).Single();
+                var unresolvedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(unresolved, "Recall")!).BaseObject;
+                Require(Text(unresolved, "Outcome") == "Failed" && unresolvedRecall.State == "Completed" && unresolvedRecall.SourceStatus is null && !unresolvedRecall.SourceComplete, "An unresolved call: " + Dump(unresolved));
+                // The engine refuses a start whose transport the seam corrupted: nothing was started.
+                PSObject refused = DeliveryCmdletCases.Script(runspace, "param($command, $root) & { function Send-QuietRequest { param($header, $payload) if ($header.Action -eq 'start') { $header.Transport = 'Bogus' }; "
+                    + "[Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30) }; "
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-SaveRecall','-RecallRoot',$root,'-StdOut',{},'--') + $command); Invoke-QuietCall $o }", StubCommand("echo"), root).Single();
+                var refusedRecall = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(refused, "Recall")!).BaseObject;
+                Require(Text(refused, "Outcome") == "Failed" && refusedRecall.SourceStatus is { EffectStatus: "NotStarted", ExitCode: null }, "A refused start: " + Dump(refused) + " " + refusedRecall.SourceStatus);
+                return Task.CompletedTask;
+            });
+
+            await run("a root call replaces a broken engine before it starts", () =>
+            {
+                Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                EngineConnection broken = QuietSession.Engine ?? throw new Exception("No engine to break");
+                broken.Broken = true;
+                PSObject fresh = Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                Require(Text(fresh, "Outcome") == "Success" && QuietSession.Engine is { Broken: false } && !ReferenceEquals(QuietSession.Engine, broken), "A broken engine was reused: " + Dump(fresh));
+                return Task.CompletedTask;
+            });
+
+            await run("call outcomes keep an earlier failure, and recall, engine seams, cancellation and replays take their remaining forms", () =>
+            {
+                // The native status already failed the call, so a failed analysis or a failed child changes nothing.
+                PSObject both = Native(runspace, "echo", "'-StdOut',{throw 'boom'}");
+                Require(Text(both, "Outcome") == "Failed" && Dump(both).Contains("OutputCallbackFailed", StringComparison.Ordinal), "A failed call with a failed callback: " + Dump(both));
+                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command", [StubCommand("echo")]);
+                PSObject nested = Native(runspace, "echo", "'-Complete',{ $c = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $global:quietChild); $null = Invoke-QuietCall $c }");
+                Require(Text(nested, "Outcome") == "Failed", "A failed call with a failed child: " + Dump(nested));
+                // A successful native status is failed by a failed analysis, or takes the outcome of its first failed child.
+                PSObject analysed = Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{throw 'boom'}");
+                Require(Text(analysed, "Outcome") == "Failed" && Dump(analysed).Contains("OutputCallbackFailed", StringComparison.Ordinal), "A successful call with a failed callback: " + Dump(analysed));
+                PSObject parent = Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-Complete',{ $c = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $global:quietChild); $null = Invoke-QuietCall $c }");
+                Require(Text(parent, "Outcome") == "Failed", "A successful call with a failed child: " + Dump(parent));
+                // SaveRecall alone records a direct call that has no callback and no handler.
+                PSObject recorded = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-SuccessExitCodes',@(7)", Path.Combine(directory, "plain-recall"));
+                Require(Text(recorded, "Outcome") == "Success" && DeliveryCmdletCases.Member(recorded, "Recall") is not null, "A callback-free recorded call: " + Dump(recorded));
+                // A handler call without its own native status reports Unknown when a child timed out; a handler of another binary is skipped.
+                string binary = Path.GetFileNameWithoutExtension(EngineCaseHost.FileName);
+                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietHang = $command; Register-QuietHandler 'probe-other' @{Binary='other-tool';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) 1}}; "
+                    + "Register-QuietHandler 'probe-unknown' @{Binary='" + binary + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) "
+                    + "$c = Read-QuietArguments -Arguments (@('-AsObject','-TimeoutSeconds',1,'-StdOut',{},'--') + $global:quietHang); $null = Invoke-QuietCall $c; 'done'}}", [StubCommand("hang")]);
+                try
+                {
+                    PSObject unknown = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true}", EngineCaseHost.FileName).Single();
+                    string effect = Convert.ToString(Members.Get(Members.Get(unknown, "Execution"), "EffectStatus"), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                    Require(effect == "Unknown" && Text(unknown, "Outcome") == "Timeout", "A handler with a timed-out child: " + effect + " " + Dump(unknown));
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-other; Unregister-QuietHandler probe-unknown"); }
+                // Handler arguments without a registered handler never fall back to a direct call.
+                PSObject orphan = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerArguments=@{V=1}}", EngineCaseHost.FileName).Single();
+                Require(Text(orphan, "Outcome") == "Unsupported" && Dump(orphan).Contains("HandlerNotFound", StringComparison.Ordinal), "Orphan handler arguments: " + Dump(orphan));
+                const string Plain = "$o = Read-QuietArguments -Arguments (@('-AsObject','-SuccessExitCodes',@(7),'-StdOut',{},'--') + $command); ";
+                PSObject unsaved = DeliveryCmdletCases.Script(runspace, "param($command) " + Plain + "$o.SaveRecall = $false; Invoke-QuietCall $o", [StubCommand("echo")]).Single();
+                Require(Text(unsaved, "Outcome") == "Success" && DeliveryCmdletCases.Member(unsaved, "Recall") is null, "SaveRecall false recorded: " + Dump(unsaved));
+                // A seam reply may leave out an empty payload.
+                PSObject seamed = DeliveryCmdletCases.Script(runspace, "param($command) & { function Send-QuietRequest { param($header, $payload) $r = [Quietly.EngineClient]::Send([Quietly.QuietSession]::Engine, $header, $payload, 30); "
+                    + "if ($r.Payload.Length -eq 0) { [pscustomobject]@{ Header = $r.Header } } else { $r } }; " + Plain + "Invoke-QuietCall $o }", [StubCommand("echo")]).Single();
+                Require(Text(seamed, "Outcome") == "Success", "A seam reply without a payload: " + Dump(seamed));
+                // A token cancelled by the first output block stops the call while the remaining blocks drain.
+                PSObject cancelled = DeliveryCmdletCases.Script(runspace, "param($command) $global:quietCts = [Threading.CancellationTokenSource]::new(); "
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-InputText','x','-StdOut',{ $global:quietCts.Cancel() },'--') + $command); $o.CancellationToken = $global:quietCts.Token; Invoke-QuietCall $o", [StubCommand("echo")]).Single();
+                Require(Text(cancelled, "Outcome") == "Cancelled", "A call cancelled by its output: " + Dump(cancelled));
+                // SaveRecall without a root records under the configured one, and the saved command line survives a replay.
+                var configuration = QuietSession.Configuration ?? throw new Exception("The session configuration is not loaded");
+                object? configuredRoot = configuration.Values["recall.root"];
+                string configured = Path.Combine(directory, "configured-recall");
+                try
+                {
+                    configuration.Values["recall.root"] = configured;
+                    PSObject saved = Native(runspace, "echo", "'-SaveRecall','-SuccessExitCodes',@(7),'-StdOut',{}");
+                    var capture = (RecallCapture)PSObject.AsPSObject(DeliveryCmdletCases.Member(saved, "Recall")!).BaseObject;
+                    Require(capture.IsSaved && capture.ArgvString is { Length: > 0 } && Directory.GetDirectories(configured).Length == 1, "The configured recall root was not used: " + Dump(saved));
+                    foreach (string input in new[] { "$c", "([pscustomobject]@{Recall=$c})", "$r" })
+                    {
+                        PSObject replayed = DeliveryCmdletCases.Script(runspace, "param($c, $r) Invoke-QuietRecall " + input + " -StdOut {}", capture, saved).Single();
+                        Require(Text(replayed, "Outcome") == "Success", "A replay of " + input + ": " + Dump(replayed));
+                    }
+                    // A replay runs under the saved command line, not under the display of its own request.
+                    object? replayedArgv = DeliveryCmdletCases.Script(runspace, "param($c) (Invoke-QuietRecall $c -Complete {param($r) $r.ArgvString}).Data", capture).Single().BaseObject;
+                    Require(Equals(replayedArgv, capture.ArgvString), "A replay lost the saved command line: " + replayedArgv);
+                    string chosen = Path.Combine(directory, "chosen-recall");
+                    PSObject rooted = Native(runspace, "echo", "'-SaveRecall','-RecallRoot',$args[1],'-SuccessExitCodes',@(7),'-StdOut',{}", chosen);
+                    Require(Text(rooted, "Outcome") == "Success" && Directory.GetDirectories(chosen).Length == 1 && Directory.GetDirectories(configured).Length == 1, "An explicit recall root was not used: " + Dump(rooted));
+                }
+                finally { configuration.Values["recall.root"] = configuredRoot; }
+                return Task.CompletedTask;
+            });
+
+            await run("handler plans run the stub through Core, finish, clean up and refuse malformed plans", () =>
+            {
+                (string Factory, string Expected)[] plans =
+                [
+                    ("@{Arguments=$global:quietStub;Options=@{InputText='plan';SuccessExitCodes=@(7);StdOut={}};Finish={param($r) 'finished:' + $r.Outcome};Cleanup={$global:quietCleaned++}}", "Success|finished:Success"),
+                    ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);Complete={param($rt) 'arguments:' + $rt.HandlerArguments.Value}}}", "Success|arguments:9"),
+                    ("@{Data=42}", "Success|42"),
+                    ("$null", "Failed|QuietHandlerPlanRequired"),
+                    ("'text'", "Failed|QuietHandlerPlanMustBeHashtable"),
+                    ("@{Arguments=$global:quietStub;Options=@{StdOut={}};Finish='text';Cleanup='text'}", "Failed|CallbackMustBeScriptBlock: Finish"),
+                    ("@{Arguments=$global:quietStub;Options='text'}", "Failed|QuietHandlerPlanRequiresArgumentsAndOptions"),
+                    ("@{Options=@{StdOut={}}}", "Failed|QuietHandlerPlanRequiresArgumentsAndOptions"),
+                    ("@{Arguments=$global:quietStub;Options=@{Nope=1}}", "Failed|InvalidQuietHandlerPlanOption: Nope"),
+                    ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7)}}", "Failed|QuietHandlerPlanRequiresCallbacks"),
+                ];
+                foreach (var (factory, expected) in plans)
+                {
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-plan' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                        + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};CallbackFactory={param($rt) " + factory + "}}");
+                    try
+                    {
+                        PSObject result = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-plan';HandlerArguments=@{Value=9}}", EngineCaseHost.FileName).Single();
+                        string outcome = Text(result, "Outcome");
+                        string actual = outcome + "|" + (outcome == "Success" ? Text(result, "Data") : Dump(result));
+                        Require(outcome == expected.Split('|')[0] && actual.Contains(expected.Split('|')[1], StringComparison.Ordinal), factory + ": " + actual);
+                    }
+                    finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-plan"); }
+                }
+                Require(Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$global:quietCleaned").Single().BaseObject) == 1, "The plan cleanup did not run once");
+                return Task.CompletedTask;
+            });
+
+            await run("a handler runs a companion command only while it is the current call", () =>
+            {
+                DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-companion' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $global:quietRuntime = $rt; $rt.InvokeCompanionCommand(@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);Complete={param($c) 'companion'}}}).Data}}");
+                try
+                {
+                    PSObject result = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-companion'}", EngineCaseHost.FileName).Single();
+                    Require(Text(result, "Outcome") == "Success" && Text(result, "Data") == "companion", "Companion: " + Dump(result));
+                    DeliveryCmdletCases.Expect(runspace, "CompanionCommandUnavailable", "$global:quietRuntime.InvokeCompanionCommand(@{})");
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-companion; $global:quietRuntime = $null"); }
+                return Task.CompletedTask;
+            });
+
+            await run("version probes run through a factory and refuse a malformed, failing or silent probe", () =>
+            {
+                (string Factory, string Expected)[] probes =
+                [
+                    ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);Complete={param($c) '1.0'}}}", "Success"),
+                    ("'text'", "VersionProbeFactoryMustReturnCommand"),
+                    ("@{Arguments=$global:quietStub;Options=@{Complete={param($c) '1.0'}}}", "VersionProbeFailed: probe-factory-2"),
+                    ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);Complete={}}}", "VersionProbeMustReturnOneValue"),
+                    ("", "VersionProbeFactoryMustReturnCommand"),
+                ];
+                for (int index = 0; index < probes.Length; index++)
+                {
+                    // A distinct identity per row keeps the per-handler probe cache out of the comparison.
+                    string id = "probe-factory-" + index;
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietHandler '" + id + "' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                        + "';VersionRange='*';TestVersion={param($v) $v -eq '1.0'};ProbeFactory={param($rt) " + probes[index].Factory + "};Execute={param($rt) 'probed'}}");
+                    try
+                    {
+                        PSObject result = DeliveryCmdletCases.Script(runspace, "param($path, $id) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId=$id}", EngineCaseHost.FileName, id).Single();
+                        string actual = Text(result, "Outcome") == "Success" ? "Success" : Dump(result);
+                        Require(probes[index].Expected == "Success" ? actual == "Success" && Text(result, "Data") == "probed" : actual.Contains(probes[index].Expected, StringComparison.Ordinal), id + ": " + actual);
+                    }
+                    finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler '" + id + "'"); }
+                }
+                return Task.CompletedTask;
+            });
+
+            await run("an enabled telemetry saves the invocation with its phases, and a failing seam reports StorageUnavailable", () =>
+            {
+                CaseSetup.Settings["telemetry.enabled"] = true;
+                try
+                {
+                    PSObject measured = Native(runspace, "echo", "'-MeasurePhases','-SuccessExitCodes',@(7),'-StdOut',{}");
+                    var phases = (Hashtable)PSObject.AsPSObject(DeliveryCmdletCases.Member(DeliveryCmdletCases.Member(measured, "Measurement")!, "Phases")!).BaseObject;
+                    Require(phases["SaveRoundTripMs"] is double && phases["MetadataProjectionMs"] is double && phases["Storage"] is not null, "The phases lost the save");
+                    PSObject plain = Native(runspace, "echo", "'-SuccessExitCodes',@(7),'-StdOut',{}");
+                    Require(Text(DeliveryCmdletCases.Member(plain, "Measurement"), "Status") == "CountersOnly", "A plain save changed the status");
+                    PSObject seamed = DeliveryCmdletCases.Script(runspace, "param($path) & { function Send-QuietRequest { param($header, $payload) if ($header.Action -eq 'save') { throw 'seam down' } }; "
+                        + "Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Data=1} }", EngineCaseHost.FileName).Single();
+                    PSObject measurement = PSObject.AsPSObject(DeliveryCmdletCases.Member(seamed, "Measurement")!);
+                    Require(Text(measurement, "Status") == "StorageUnavailable" && Text(measurement, "StorageError") == "seam down", "Seam: " + Text(measurement, "StorageError"));
+                }
+                finally { CaseSetup.Settings["telemetry.enabled"] = false; }
+                PSObject empty = DeliveryCmdletCases.Script(runspace, "param($command) & { function Send-QuietRequest { param($header, $payload) }; "
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-StdOut',{},'--') + $command); Invoke-QuietCall $o }",
+                    [StubCommand("echo")]).Single();
+                Require(Text(empty, "Outcome") == "Failed" && Dump(empty).Contains("EmptyEngineReply", StringComparison.Ordinal), "An empty seam reply was accepted: " + Dump(empty));
+                return Task.CompletedTask;
+            });
+
+            await run("an enabled telemetry saves a delivery once per store and reports an unusable database as StorageUnavailable", () =>
+            {
+                CaseSetup.Settings["telemetry.enabled"] = true;
+                DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-telemetry' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) 42}}");
+                try
+                {
+                    const string Call = "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-telemetry'}";
+                    PSObject healthy = DeliveryCmdletCases.Script(runspace, Call, EngineCaseHost.FileName).Single();
+                    string first = (string)DeliveryCmdletCases.Script(runspace, "param($r) Out-QuietResult $r", healthy).Single().BaseObject;
+                    string again = (string)DeliveryCmdletCases.Script(runspace, "param($r) Out-QuietResult $r", healthy).Single().BaseObject;
+                    Require(first == again && Text(DeliveryCmdletCases.Member(healthy, "Measurement"), "StorageError") == "", "A healthy delivery save failed: " + Text(DeliveryCmdletCases.Member(healthy, "Measurement"), "StorageError"));
+                    // A .NET failure inside the seam reports its own message, not PowerShell's wrapper.
+                    PSObject wrapped = DeliveryCmdletCases.Script(runspace, Call, EngineCaseHost.FileName).Single();
+                    DeliveryCmdletCases.Script(runspace, "param($r) & { function Send-QuietRequest { param($header) [void][int]::Parse('x') }; $null = Out-QuietResult $r }", wrapped);
+                    string inner = Text(DeliveryCmdletCases.Member(wrapped, "Measurement"), "StorageError");
+                    Require(Text(DeliveryCmdletCases.Member(wrapped, "Measurement"), "Status") == "StorageUnavailable" && inner.Length > 0 && !inner.Contains("Exception calling", StringComparison.Ordinal),
+                        "A wrapped seam failure: " + inner);
+                    // A directory is no SQLite database: the restarted engine cannot store anything.
+                    EngineLifecycle.Stop(30);
+                    CaseSetup.Settings["telemetry.database"] = directory;
+                    PSObject broken = DeliveryCmdletCases.Script(runspace, Call, EngineCaseHost.FileName).Single();
+                    Require(Text(broken, "Outcome") == "Success" && Text(DeliveryCmdletCases.Member(broken, "Measurement"), "Status") == "StorageUnavailable", "An unusable database saved the invocation");
+                    DeliveryCmdletCases.Script(runspace, "param($r) $null = Out-QuietResult $r", broken);
+                    Require(Text(DeliveryCmdletCases.Member(broken, "Measurement"), "Status") == "StorageUnavailable" && Text(DeliveryCmdletCases.Member(broken, "Measurement"), "StorageError").Length > 0,
+                        "An unusable database saved the delivery");
+                }
+                finally
+                {
+                    CaseSetup.Settings["telemetry.enabled"] = false;
+                    CaseSetup.Settings["telemetry.database"] = Path.Combine(directory, "gains.sqlite");
+                    try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
+                    DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-telemetry");
+                }
+                return Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { EngineLifecycle.Stop(1); } catch (Exception) { QuietSession.Engine = null; }
+            if (setup.Done) CaseSetup.Settings["telemetry.database"] = database;
+            DeliveryCmdletCases.Script(runspace, "$global:quietNative = $null; $global:quietStub = $null; $global:quietCleaned = $null");
+            try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Clears the collected callback lines.</summary>
+    private static void Reset(Runspace runspace) => DeliveryCmdletCases.Script(runspace, "$global:quietNative = [Collections.Generic.List[string]]::new()");
+
+    /// <summary>Lines the callbacks collected.</summary>
+    private static List<string> Collected(Runspace runspace) => DeliveryCmdletCases.Script(runspace, "$global:quietNative").Select(item => item.ToString()).ToList();
+
+    /// <summary>Parses the echo child's report from the collected stdout text.</summary>
+    private static (string Input, string[] Arguments) Echo(Runspace runspace)
+    {
+        string text = string.Concat(Collected(runspace).Where(item => item.StartsWith("stdout=", StringComparison.Ordinal)).Select(item => item["stdout=".Length..]));
+        using var document = JsonDocument.Parse(text);
+        return (document.RootElement.GetProperty("Input").GetString()!, document.RootElement.GetProperty("Arguments").EnumerateArray().Select(item => item.GetString()!).ToArray());
+    }
+
+    /// <summary>Runs the stub child in one mode through the facade parser; options read extra arguments from $args[1].</summary>
+    private static PSObject Native(Runspace runspace, string mode, string options, params object[] extra)
+    {
+        string[] command = StubCommand(mode);
+        string script = "$command = $args[0]; $options = @(" + options + "); if ($options -notcontains '-AsObject') { $options = @('-AsObject') + $options }; "
+            + "$o = Read-QuietArguments -Arguments ($options + @('--') + $command); Invoke-QuietCall $o";
+        return DeliveryCmdletCases.Script(runspace, script, [command, .. extra]).Single();
+    }
+
+    /// <summary>The stub child's command line in one mode, executable first.</summary>
+    private static string[] StubCommand(string mode) => [EngineCaseHost.FileName, .. EngineCaseHost.PrefixArguments, EngineDiagnosticsCases.StubArgument, mode];
+
+    /// <summary>Converts a member to invariant text.</summary>
+    private static string Text(object? container, string name) => Convert.ToString(DeliveryCmdletCases.Member(container!, name), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    /// <summary>Comma-joined code/phase pairs of a result's errors.</summary>
+    private static string Phases(object result) => DeliveryCmdletCases.Member(result, "Error") is IEnumerable list
+        ? string.Join(",", list.Cast<object>().Select(item => item is IDictionary map ? $"{map["Code"]}/{map["Phase"]}" : Convert.ToString(item))) : "";
+
+    /// <summary>Summarises a result and its errors for a failure message.</summary>
+    private static string Dump(object result)
+    {
+        string errors = DeliveryCmdletCases.Member(result, "Error") is IEnumerable list
+            ? string.Join(";", list.Cast<object>().Select(item => item is IDictionary map ? $"{map["Code"]}:{map["Message"]}" : Convert.ToString(item))) : "";
+        return $"Outcome={Text(result, "Outcome")} Exit={Text(result, "ExitCode")} Errors=[{errors}]";
+    }
+
+    /// <summary>Throws when an independently known invariant fails.</summary>
+    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+}

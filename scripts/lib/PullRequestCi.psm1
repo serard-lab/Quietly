@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestChecklist.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestUpdates.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -27,8 +28,8 @@ function Read-QuietPullRequestCiSnapshot {
     $json=if($GitHubCommand){& $GitHubCommand $arguments}else{Invoke-QuietPullRequestTool $WorkspaceRoot gh $arguments}
     $item=$json | ConvertFrom-Json -AsHashtable
     if($item.number -ne $Number -or $item.state -cne 'open' -or !$item.Contains('body') -or
-        $item.head.sha -cnotmatch '\A[a-f0-9]{40}\z' -or $item.base.sha -cnotmatch '\A[a-f0-9]{40}\z' -or
-        $item.merge_commit_sha -cnotmatch '\A[a-f0-9]{40}\z'){
+        $item.head.sha -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or $item.base.sha -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or
+        $item.merge_commit_sha -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){
         throw 'PullRequestCiSnapshotUnavailable'
     }
     $item
@@ -37,7 +38,10 @@ function Read-QuietPullRequestCiSnapshot {
 function Test-QuietPullRequestCiSelection {
     <#
     .SYNOPSIS
-    Compares a current pull request snapshot to an exact CI identity and canonical selection.
+    Compares a current pull request snapshot to an exact CI identity, draft state and canonical selection.
+    .DESCRIPTION
+    A draft run starts no campaign, so its evidence never matches a pull request that is ready for review, and the
+    evidence of a full run never matches a draft. Evidence saved before the draft state was recorded reads as not draft.
     .PARAMETER Snapshot
     Open pull request snapshot.
     .PARAMETER Evidence
@@ -51,7 +55,7 @@ function Test-QuietPullRequestCiSelection {
     $observed=ConvertTo-Json -InputObject $Evidence.Options -Compress
     $Evidence.Number -eq $Snapshot.number -and $Evidence.Head -ceq $Snapshot.head.sha -and
         $Evidence.Base -ceq $Snapshot.base.sha -and $Evidence.Revision -ceq $Snapshot.merge_commit_sha -and
-        $expected -ceq $observed
+        ($Evidence['Draft'] -eq $true) -eq ($Snapshot['draft'] -eq $true) -and $expected -ceq $observed
 }
 
 function Assert-QuietPullRequestCiEvidence {
@@ -86,8 +90,9 @@ function Assert-QuietPullRequestCiEvidence {
     if($snapshot.head.sha -cne $ExpectedHead -or $snapshot.draft -ne $false){throw 'PullRequestCiCheckpointChanged'}
     $projection='.workflow_runs | map({id,head_sha,head_branch,event,status,conclusion,run_attempt,pulls:[.pull_requests[].number]})'
     $runs=(& $GitHubCommand @('api','--method','GET',"repos/$Repository/actions/workflows/companions-ci.yml/runs",'-f','event=pull_request','-f',"head_sha=$ExpectedHead",'-f','per_page=30','--jq',$projection)) | ConvertFrom-Json
+    # A title-only edit starts a run whose every job is skipped: it replaces no evidence and is not the latest run.
     $run=$runs | Where-Object {
-        $_.id -gt 0 -and $_.head_sha -ceq $ExpectedHead -and $_.head_branch -ceq $snapshot.head.ref -and $_.event -ceq 'pull_request'
+        $_.id -gt 0 -and $_.head_sha -ceq $ExpectedHead -and $_.head_branch -ceq $snapshot.head.ref -and $_.event -ceq 'pull_request' -and $_.conclusion -cne 'skipped'
     } | Where-Object {
         if($_.pulls.Count){
             $Number -in $_.pulls
@@ -100,7 +105,7 @@ function Assert-QuietPullRequestCiEvidence {
 
     $directory=[IO.Directory]::CreateTempSubdirectory().FullName
     try{
-        $null=& $GitHubCommand @('run','download',[string]$run.id,'--repo',$Repository,'--name',"quietcli-ci-plan-results-attempt-$($run.run_attempt)",'--dir',$directory)
+        $null=& $GitHubCommand @('run','download',[string]$run.id,'--repo',$Repository,'--name',"serard-lab-quietly-ci-plan-results-attempt-$($run.run_attempt)",'--dir',$directory)
         $path=[IO.Path]::Combine($directory,'receipt.json')
         $file=Get-Item -LiteralPath $path -ErrorAction Stop
         if($file.PSIsContainer -or $file.Length -gt 1MB -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'PullRequestCiReceiptInvalid'}

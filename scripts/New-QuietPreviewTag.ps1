@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates a local annotated timestamp preview tag or an exact module release tag.
@@ -11,7 +11,7 @@ is contained in the remote delivery branch, unless NoPush. With PushTag, atomica
 release tags after the same delivery check. Existing release tags are rejected locally and remotely.
 WhatIf permits a dirty checkout and uses local metadata only, without writes or network calls.
 .PARAMETER WorkspaceRoot
-QuietCli2 repository root; defaults to this script's checkout, independently of the current directory.
+Quietly repository root; defaults to this script's checkout, independently of the current directory.
 .PARAMETER Timestamp
 Optional reproducible instant; defaults to the current UTC time at invocation.
 .PARAMETER Release
@@ -42,7 +42,7 @@ Optional release commit message.
 .EXAMPLE
 $tag = ./scripts/New-QuietPreviewTag.ps1
 .EXAMPLE
-./scripts/New-QuietPreviewTag.ps1 -PushTag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1 -WhatIf
+./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.2.0-preview1 -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium',DefaultParameterSetName='Local')]
 param(
@@ -60,5 +60,7 @@ param(
     [Parameter(ParameterSetName='Publish')][Parameter(ParameterSetName='PushTags')][ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch='develop',
     [Parameter(ParameterSetName='Publish')][string]$Message
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-QuietPreviewTag.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewQuietPreviewTag @PSBoundParameters

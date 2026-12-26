@@ -21,6 +21,10 @@ an explicit invocation argument first, then `QUIET_CONTAINER_RUNTIME` from that 
 then application discovery. With no assignment, Windows and Linux probe Podman before Docker. A present invalid/empty value or duplicate assignment fails rather than silently
 changing engines. `-Available` verifies the chosen application exists; it does not start a daemon or
 prove daemon health. A configured unavailable engine does not silently fall back to another one.
+When the engine is Podman, the `machine` key of the checkout's container configuration
+([ContainerConfiguration.psm1](../scripts/lib/ContainerConfiguration.md)) selects the Podman machine:
+it must exist and run, and its connection goes to `CONTAINER_CONNECTION`, which every `podman` child
+inherits. A `CONTAINER_CONNECTION` already set wins. Without `machine`, Podman keeps its default connection.
 
 ```mermaid
 flowchart TD
@@ -38,6 +42,8 @@ flowchart TD
     K -- No --> A[Get-Command: Podman then Docker on Windows and Linux]
     A --> S
     S --> C[Optional application-availability check]
+    C --> M{Podman with a configured machine?}
+    M -- Yes --> N[Machine running: CONTAINER_CONNECTION set, else error]
 ```
 
 `EnvFile.ps1` reads a bounded UTF-8 literal format without variable expansion or shell evaluation.
@@ -55,5 +61,5 @@ ReadyToRun benchmark.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

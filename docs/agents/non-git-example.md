@@ -1,6 +1,6 @@
 # Analyzing a non-Git executable
 
-`AGENTS.md` uses Git for every example. QuietCli itself is not tied to Git: without a registered
+`AGENTS.md` uses Git for every example. Quietly itself is not tied to Git: without a registered
 handler, supply `-Output` and `-Complete` callbacks and the engine runs the command directly.
 
 This example inventories the installed .NET SDKs with `dotnet --list-sdks`. Its output was read
@@ -9,7 +9,7 @@ Read the help or official documentation of any other executable before adapting 
 
 ```powershell
 # Objective: List the installed .NET SDKs as typed objects.
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+Import-Module Quietly -ErrorAction Stop
 $workingDirectory = (Get-Location).Path
 $sdkOutput = {
     param($event, $runtime)
@@ -53,5 +53,5 @@ independently asserted tests, as the project rules require.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

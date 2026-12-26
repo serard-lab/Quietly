@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+    <RollForward>LatestPatch</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AssemblyName>Quietly.Engine</AssemblyName>
+    <RestoreIgnoreFailedSources>true</RestoreIgnoreFailedSources>
+  </PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="Quietly.Engine.Tests" /></ItemGroup>
+  <ItemGroup>
+    <!-- Compile-time only: the PowerShell host supplies the runtime assembly; the isolated engine never loads cmdlet types. -->
+    <PackageReference Include="System.Management.Automation" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="Spectre.Console" />
+  </ItemGroup>
+  <ItemGroup>
+	  <Content Include="../protocol.json" Link="protocol.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

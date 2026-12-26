@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeDiscovery {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-QuietTestLibrary -Name CiCompanions
@@ -11,7 +12,7 @@ BeforeAll {
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'New-CiImpactPlan.ps1')
     $commitEntry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Commit-Workspace.ps1')
     $repository=Get-QuietTestWorkspaceRoot
-    $yaml='src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'
+    $yaml='src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'
     $git={param([string[]]$Arguments)
         $output=& git -C $workspace @Arguments 2>&1
         if($LASTEXITCODE){throw ('git '+($Arguments -join ' ')+': '+($output -join "`n"))}
@@ -35,9 +36,11 @@ BeforeAll {
     $null=& $git @('config','--local','user.email','quiet-test@invalid')
     $null=& $git @('config','--local','core.autocrlf','false')
     $null=& $git @('config','--local','commit.gpgsign','false')
+    # The fixture lives under the run's own temporary directory, deep enough for Windows paths past 260 characters.
+    $null=& $git @('config','--local','core.longpaths','true')
     $null=& $git @('add','-A')
     # The production repository tracks this lock inside the ignored resources directory.
-    $null=& $git @('add','-f','--','src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json')
+    $null=& $git @('add','-f','--','src/Core/src/Quietly/resources/dependencies.lock.json')
     $null=& $git @('commit','-q','-m','base')
     $baseRevision=& $git @('rev-parse','HEAD')
     # The pinned YAML parser is a restored, ignored resource; copy it so the child never restores from the network.
@@ -72,7 +75,7 @@ BeforeAll {
         }
         [pscustomobject]@{Run=$run;Values=$values;OutputPath=$outputPath}
     }
-    $suites={param($Values)[string[]]@(($Values['matrix']|ConvertFrom-Json).include|ForEach-Object suite|Sort-Object -CaseSensitive)}
+    $suites={param($Values)[string[]]@(($Values['matrix']|ConvertFrom-Json).include|ForEach-Object {$_.suite}|Sort-Object -CaseSensitive)}
     $images={param($Values)[string[]]@(($Values['image_suites']|ConvertFrom-Json)|Sort-Object -CaseSensitive)}
     $smokes={param($Values)[string[]]@(($Values['smoke_suites']|ConvertFrom-Json)|Sort-Object -CaseSensitive)}
     $commitPlanDriver=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'commit-plan-driver.ps1')) @'
@@ -88,9 +91,9 @@ $arguments = @{
     MergePullRequest = $MergePullRequest
     NoCommitFileSnifferWarning = $true
     NoScriptDocDriftWarning = $true
-    SkipCheck = @('WorkspaceSolutions','CompanionWorkflows','ScriptLayout','PowerShellSources','TestCaseMetadata',
+    SkipCheck = @('WorkspaceSolutions','CompanionWorkflows','ScriptLayout','PowerShellSources','PowerShellStrictness','TestCaseMetadata',
         'ScriptsReadme','GitHubWorkflowDocs','ScriptShouldProcess','ScriptAnalyzer','ScriptsInventory',
-        'Resources','ScriptContracts','DocsCredits','Credits')
+        'Resources','ScriptContracts','AgentInstructions','DocsCredits','Credits')
 }
 if ($WorkflowDocs) { $arguments.SkipCheck = @($arguments.SkipCheck | Where-Object { $_ -cne 'GitHubWorkflowDocs' }) }
 if ($PlanPath) { $arguments.CiPlanPath = $PlanPath }
@@ -167,7 +170,6 @@ Describe 'New-CiImpactPlan.ps1' {
         $values=[IO.File]::ReadAllLines($output,[Text.Encoding]::UTF8)
         $values | Should -Contain 'tooling_scope=scripts'
         $values | Should -Contain 'run_products=false'
-        $values | Should -Contain 'run_layout=true'
         $values | Should -Contain 'run_readytorun=true'
         $values | Should -Contain 'pr_ci_options=["readytorun"]'
     }
@@ -291,7 +293,8 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
     }
 
     It 'returns YAML with typed fields and leaves explicit job outputs in GitHub format' {
-        $path='test/scripts/unit/YamlPreviewFixture.Tests.ps1'
+        # A companion source change: script changes add a script-test selection this test does not read.
+        $path='src/Core/src/Quietly/Private/YamlPreviewFixture.ps1'
         $revision=& $commit $path
         $summary=[IO.Path]::Combine($TestDrive,'yaml-step-summary.md')
         $outputPath=[IO.Path]::Combine($TestDrive,'yaml-job-outputs.txt')
@@ -299,17 +302,17 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $yaml=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList $arguments -Environment @{GITHUB_STEP_SUMMARY=$summary}
         $yaml.ExitCode | Should -Be 0 -Because ($yaml.Output+$yaml.Error)
         $parsed=[YamlDotNet.Serialization.DeserializerBuilder]::new().WithAttemptingUnquotedStringTypeDeserialization().Build().Deserialize($yaml.Output)
-        $parsed['ToolingScope'] | Should -BeExactly 'scripts'
+        $parsed['ToolingScope'] | Should -BeExactly 'none'
         $parsed['RunProducts'] | Should -BeOfType [bool]
-        $parsed['RunProducts'] | Should -BeFalse
+        $parsed['RunProducts'] | Should -BeTrue
         $parsed['ChangedPaths'] | Should -Be @($path)
-        $parsed['Reasons'][0]['Action'] | Should -BeExactly 'script-test'
+        $parsed['Reasons'][0]['Action'] | Should -BeExactly 'full'
         [IO.File]::Exists($summary) | Should -BeFalse
 
         $file=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList ($arguments+@('-OutputPath',$outputPath)) -Environment @{GITHUB_STEP_SUMMARY=$summary}
         $file.ExitCode | Should -Be 0 -Because ($file.Output+$file.Error)
         $file.Output | Should -BeExactly $yaml.Output
-        [IO.File]::ReadAllText($outputPath,[Text.Encoding]::UTF8) | Should -Match '(?m)^tooling_scope=scripts$'
+        [IO.File]::ReadAllText($outputPath,[Text.Encoding]::UTF8) | Should -Match '(?m)^tooling_scope=none$'
         [IO.File]::Exists($summary) | Should -BeTrue
     }
 
@@ -353,7 +356,7 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
     }
 
     It 'selects exactly <Companion> when only its sources change, and smokes its dependents' -ForEach $companionCases {
-        $source="src/$Companion/src/FrenchExDev2.QuietCli.$Companion.PoSh/Private/ImpactFixture.ps1"
+        $source="src/$Companion/src/$(if($Companion -ceq 'Core'){'Quietly'}else{"Quietly.$Companion"})/Private/ImpactFixture.ps1"
         $observed=& $plan (& $commit $source)
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         (& $suites $observed.Values) -join ','|Should -BeExactly $Companion
@@ -363,9 +366,7 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $observed.Values['suite']|Should -BeExactly $Companion
         $observed.Values['run_products']|Should -BeExactly 'true'
         $observed.Values['run_tooling']|Should -BeExactly 'false'
-        $observed.Values['run_distribution']|Should -BeExactly 'false'
         $observed.Values['run_smokes']|Should -BeExactly $(if($expectedSmokes.Count){'true'}else{'false'})
-        $observed.Values['run_layout']|Should -BeExactly 'true'
         $observed.Values['tooling_scope']|Should -BeExactly 'none'
         $observed.Values['script_tests']|Should -BeExactly '[]'
         $observed.Values['script_mutation_targets']|Should -BeExactly '[]'
@@ -386,11 +387,12 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         @(& $images $observed.Values).Count|Should -Be 0
     }
 
-    It 'keeps the same CI job selection when a script commit also changes .gitignore' {
-        $scriptRevision=& $commit 'scripts/lib/CiPlanResults.psm1'
-        $withoutIgnore=& $plan $scriptRevision
+    It 'keeps the same CI job selection when a companion commit also changes .gitignore' {
+        $sourceRevision=& $commit 'src/Core/src/Quietly/Private/IgnoreFixture.ps1'
+        $withoutIgnore=& $plan $sourceRevision
         $withoutIgnore.Run.ExitCode|Should -Be 0 -Because ($withoutIgnore.Run.Output+$withoutIgnore.Run.Error)
-        $withoutIgnore.Values['tooling_scope']|Should -BeExactly 'scripts'
+        $withoutIgnore.Values['suite']|Should -BeExactly 'Core'
+        $withoutIgnore.Values['tooling_scope']|Should -BeExactly 'none'
 
         Add-Content -LiteralPath ([IO.Path]::Combine($workspace,'.gitignore')) -Encoding utf8 -Value '/ignore-impact-fixture/'
         $null=& $git @('add','--','.gitignore')
@@ -414,10 +416,8 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         $observed.Values['tooling_scope']|Should -BeExactly 'scripts'
         $observed.Values['run_tooling']|Should -BeExactly 'true'
-        $observed.Values['run_layout']|Should -BeExactly 'false' -Because 'script tests are the whole plan'
         $observed.Values['run_products']|Should -BeExactly 'false'
         $observed.Values['run_smokes']|Should -BeExactly 'false'
-        $observed.Values['run_distribution']|Should -BeExactly 'false'
         @(& $suites $observed.Values).Count|Should -Be 0 -Because 'companion qualification after a script change is a manual dispatch'
         @(& $images $observed.Values).Count|Should -Be 0
         $selectedTests=[string[]](ConvertFrom-Json $observed.Values['script_tests'])
@@ -428,21 +428,18 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         (@($selectedTargets) -join ',')|Should -BeExactly ([string]$Targets)
     }
 
-    It 'plans the edited mutation shard and its tests without a product or layout run' {
-        $path='test/scripts/mutation.targets.psd1'
+    It 'plans the edited mutation module and its tests without a product or layout run' {
+        $path='test/scripts/psmutant.config.json'
         $null=& $git @('checkout','-q','--detach',$baseRevision)
         $absolute=[IO.Path]::Combine($workspace,$path)
-        $catalogueText=[IO.File]::ReadAllText($absolute,[Text.Encoding]::UTF8)
-        $pattern=[regex]::new("(?s)(Name = 'SqliteDocumentation'.*?Break = )100")
-        $edited=$pattern.Replace($catalogueText,'${1}99',1)
-        $edited | Should -Not -BeExactly $catalogueText
-        [IO.File]::WriteAllText($absolute,$edited,[Text.UTF8Encoding]::new($false))
+        $document=[IO.File]::ReadAllText($absolute,[Text.Encoding]::UTF8)|ConvertFrom-Json -AsHashtable
+        $document['_minutes']['scripts/lib/SqliteDocumentation.psm1']=[int]$document['_minutes']['scripts/lib/SqliteDocumentation.psm1']+7
+        [IO.File]::WriteAllText($absolute,(ConvertTo-Json -InputObject $document -Depth 10),[Text.UTF8Encoding]::new($false))
         $null=& $git @('add','--',$path)
-        $null=& $git @('commit','-q','-m','change one mutation target')
+        $null=& $git @('commit','-q','-m','change one mutation module')
         $observed=& $plan (& $git @('rev-parse','HEAD'))
         $observed.Run.ExitCode | Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         $observed.Values['run_products'] | Should -BeExactly 'false'
-        $observed.Values['run_layout'] | Should -BeExactly 'false'
         $observed.Values['tooling_scope'] | Should -BeExactly 'scripts'
         $observed.Values['script_mutation_targets'] | Should -BeExactly '["SqliteDocumentation"]'
         $observed.Values['script_tests'] | Should -BeExactly '["unit/lib/SqliteDocumentation.Tests.ps1"]'
@@ -456,7 +453,6 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $observed.Values['tooling_scope']|Should -BeExactly 'scripts'
         $observed.Values['script_tests']|Should -BeExactly 'all'
         $observed.Values['script_mutation_targets']|Should -BeExactly 'all'
-        $observed.Values['run_layout']|Should -BeExactly 'false'
         $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
         $report|Should -Match 'Tooling: scripts\.'
         $report|Should -Match ('\| '+[regex]::Escape($Path)+' \|  \| unit/lib/CiImpact\.Tests\.ps1 \| Scripts \| script-test \| TestRunnerChanged \|')
@@ -471,24 +467,38 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $observed.Values['tooling_scope']|Should -BeExactly 'full'
         $observed.Values['script_tests']|Should -BeExactly 'all'
         $observed.Values['script_mutation_targets']|Should -BeExactly 'all'
-        $observed.Values['run_layout']|Should -BeExactly 'true'
         @(& $smokes $observed.Values).Count|Should -Be 0 -Because 'a fully selected suite is never smoked'
     }
 
     It 'passes the cache checkbox without expanding the selected script mutation targets' {
         $body=@'
-<!-- quietcli-ci:begin -->
+<!-- quietly-ci:begin -->
 - [ ] Script mutation <!-- ci:script-mutation -->
 - [x] Refresh mutation cache <!-- ci:script-mutation-no-input-cache -->
 - [ ] Sequential <!-- ci:mutation-serial -->
 - [ ] ReadyToRun <!-- ci:readytorun -->
 - [ ] Preview <!-- ci:preview -->
-<!-- quietcli-ci:end -->
+<!-- quietly-ci:end -->
 '@
         $observed=& $plan (& $commit 'scripts/lib/SqliteDocumentation.psm1') @('-PullRequestBody',$body) 'pull_request'
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
         $observed.Values['script_mutation_no_input_cache']|Should -BeExactly 'true'
         $observed.Values['script_mutation_targets']|Should -BeExactly '["SqliteDocumentation"]'
+    }
+
+    It 'runs every script test with each checked worker count, whatever <Path> selects' -ForEach @(
+        @{Path='scripts/lib/SqliteDocumentation.psm1';Targets='["SqliteDocumentation"]'}
+        @{Path='docs/README-impact-workers.md';Targets='[]'}
+    ) {
+        $body=[IO.File]::ReadAllText([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -creplace '(?m)^- \[ \](?= .*<!-- ci:script-tests-workers-(1|5) -->)','- [x]'
+        $observed=& $plan (& $commit $Path) @('-PullRequestBody',$body) 'pull_request'
+        $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        $observed.Values['script_test_workers']|Should -BeExactly '[1,5]'
+        $observed.Values['script_tests']|Should -BeExactly 'all'
+        $observed.Values['script_mutation_targets']|Should -BeExactly $Targets
+        $observed.Values['tooling_scope']|Should -BeExactly 'scripts'
+        $observed.Values['run_tooling']|Should -BeExactly 'true'
+        $observed.Values['tooling_requires_build']|Should -BeExactly 'true' -Because 'all the tests include those that drive the built engine'
     }
 
     It 'plans only the selected companion effects from the Git and Vagrant task-list checkboxes' {
@@ -509,6 +519,69 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $observed.Values['script_mutation_targets']|Should -BeExactly '[]'
     }
 
+    It 'builds once for a mutation-only campaign, whose job tests the shared build and compiles only its mutants' {
+        $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
+        $checkbox=[regex]::new('(?m)^- \[ \](?= [^\r\n]* <!-- ci:run-profile-mutation-vagrant -->\r?$)')
+        $checkbox.Matches($body).Count|Should -Be 1 -Because 'the PR template has one unchecked Vagrant mutation item'
+        $body=$checkbox.Replace($body,'- [x]')
+        $observed=& $plan (& $commit 'docs/README-ci-checklist.md') @('-PullRequestBody',$body) 'pull_request'
+        $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        $checks=($observed.Values['companion_checks']|ConvertFrom-Json).include
+        $checks.suite|Should -BeExactly 'Vagrant'
+        $checks.campaign|Should -BeExactly 'mutation'
+        $observed.Values['run_companion_checks']|Should -BeExactly 'true'
+        $observed.Values['run_shared_build']|Should -BeExactly 'true' -Because 'the mutation job loads the shared build instead of compiling the workspace'
+        $observed.Values['run_products']|Should -BeExactly 'false'
+    }
+
+    It 'validates every reusable call of the plan with the command of their validation job, and writes nothing when one is rejected' {
+        # The planner beside its real libraries and a stand-in for Invoke-ComponentCheck.ps1 that records its arguments.
+        $copy=[IO.Path]::Combine($TestDrive,'planner-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($copy)
+        Copy-Item -LiteralPath ([IO.Path]::Combine((Get-QuietTestScriptsRoot),'lib')) -Destination $copy -Recurse
+        Copy-Item -LiteralPath $entry -Destination $copy
+        $null=New-QuietTestFile ([IO.Path]::Combine($copy,'Invoke-ComponentCheck.ps1')) @'
+param($WorkspaceRoot,$Suite,$QualificationMode,$SuitesJson,$SolutionPath,$SourcePath,$TestPath,$Campaign,[switch]$ValidateOnly,[switch]$Confirm)
+$line=@($Suite,$QualificationMode,$SuitesJson,$SolutionPath,$SourcePath,$TestPath,$Campaign,[bool]$ValidateOnly,$PSBoundParameters.ContainsKey('Confirm'),[bool]$Confirm,$WorkspaceRoot) -join '|'
+[IO.File]::AppendAllText($env:QUIETLY_PLAN_CALLS,$line+"`n")
+if($Suite -ceq $env:QUIETLY_PLAN_REJECT){throw ('FixtureProfileRejected: '+$Suite)}
+'@
+        $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
+        $checkbox=[regex]::new('(?m)^- \[ \](?= [^\r\n]* <!-- ci:performance-git -->\r?$)')
+        $checkbox.Matches($body).Count|Should -Be 1
+        $body=$checkbox.Replace($body,'- [x]')
+        $revision=& $commit 'src/Core/src/Quietly/Private/ValidationFixture.ps1'
+        $run={param([string]$Reject)
+            $calls=[IO.Path]::Combine($TestDrive,'calls-'+[guid]::NewGuid().ToString('N')+'.txt')
+            $outputPath=[IO.Path]::Combine($TestDrive,'validated-'+[guid]::NewGuid().ToString('N')+'.txt')
+            $result=Invoke-QuietTestScript -ScriptPath ([IO.Path]::Combine($copy,'New-CiImpactPlan.ps1')) -ArgumentList @('-WorkspaceRoot',$workspace,'-Base',$baseRevision,'-Revision',$revision,'-Event','pull_request','-PullRequestBody',$body,'-OutputPath',$outputPath) -Environment @{GITHUB_STEP_SUMMARY='';QUIETLY_PLAN_CALLS=$calls;QUIETLY_PLAN_REJECT=$Reject} -TimeoutSeconds 300
+            [pscustomobject]@{Result=$result;OutputPath=$outputPath;Calls=[string[]]@(if([IO.File]::Exists($calls)){[IO.File]::ReadAllLines($calls)})}
+        }
+
+        $accepted=& $run ''
+        $accepted.Result.ExitCode|Should -Be 0 -Because ($accepted.Result.Output+$accepted.Result.Error)
+        $values=[ordered]@{}
+        foreach($line in [IO.File]::ReadAllLines($accepted.OutputPath)){$index=$line.IndexOf('=');$values[$line.Substring(0,$index)]=$line.Substring($index+1)}
+        $rows=@(($values['matrix']|ConvertFrom-Json).include)
+        $checks=@(($values['companion_checks']|ConvertFrom-Json).include)
+        ($rows.suite -join ',')|Should -BeExactly 'Core'
+        $values['smoke_suites']|Should -Match '\A\["' -Because 'Core has dependents to smoke'
+        (@($checks|ForEach-Object {$_.suite+':'+$_.campaign}) -join ',')|Should -BeExactly 'Git:performance'
+        # Suite, mode, suites, the three paths and the campaign, then: validation only, an explicit -Confirm:$false, the tree.
+        $expected=@(
+            foreach($row in $rows){@($row.suite,'full','',$row.solution_path,$row.source_path,$row.test_path,'') -join '|'}
+            'SmokeBatch|smoke|'+$values['smoke_suites']+'||||'
+            foreach($check in $checks){$check.suite+'||||||'+$check.campaign}
+        )|ForEach-Object {$_+'|True|True|False|'+$workspace}
+        ($accepted.Calls -join "`n")|Should -BeExactly ($expected -join "`n")
+
+        $rejected=& $run 'SmokeBatch'
+        $rejected.Result.ExitCode|Should -Be 1
+        ($rejected.Result.Output+$rejected.Result.Error)|Should -Match 'FixtureProfileRejected: SmokeBatch'
+        $rejected.Calls.Count|Should -Be 2 -Because 'the plan stops at the first rejected call'
+        [IO.File]::Exists($rejected.OutputPath)|Should -BeFalse -Because 'a plan with a rejected call starts nothing'
+    }
+
     It 'selects image preparation without product tests for a renewal-only PR' {
         $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
         $body=$body -creplace '(?m)^- \[ \](?= .*<!-- ci:renew-images-caches -->)', '- [x]'
@@ -520,17 +593,81 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         (& $images $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
     }
 
+    It 'starts no campaign for a draft pull request and keeps the selection it explains' {
+        $revision=& $commit 'src/Git/src/Quietly.Git/Private/DraftFixture.ps1'
+        $ready=& $plan $revision @() 'pull_request'
+        $ready.Run.ExitCode|Should -Be 0 -Because ($ready.Run.Output+$ready.Run.Error)
+        $ready.Values['draft']|Should -BeExactly 'false'
+        $ready.Values['run_products']|Should -BeExactly 'true'
+        $ready.Values['run_shared_build']|Should -BeExactly 'true'
+        [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Not -Match 'Draft pull request'
+        $draft=& $plan $revision @('-Draft') 'pull_request'
+        $draft.Run.ExitCode|Should -Be 0 -Because ($draft.Run.Output+$draft.Run.Error)
+        $draft.Values['draft']|Should -BeExactly 'true'
+        foreach($key in 'run_products','run_tooling','run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build','run_engine_coverage','run_engine_mutation'){
+            $draft.Values[$key]|Should -BeExactly 'false' -Because $key
+        }
+        (& $suites $draft.Values) -join ','|Should -BeExactly 'Git' -Because 'the plan still explains what the ready pull request will run'
+        foreach($key in @($ready.Values.Keys|Where-Object {$_ -cnotmatch '\A(draft|run_|renew_image_caches)'})){$draft.Values[$key]|Should -BeExactly $ready.Values[$key] -Because $key}
+        (@($draft.Values.Keys) -join ',')|Should -BeExactly (@($ready.Values.Keys) -join ',')
+        [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match 'Draft pull request: no campaign below starts until it is ready for review\. This run qualifies nothing\.'
+    }
+
+    It 'measures the engine with Core: its coverage and its mutation campaign on every event, the campaign alone when only checked' {
+        $revision=& $commit 'src/Core/src/Quietly/Private/EngineMeasureFixture.ps1'
+        $pull=& $plan $revision @() 'pull_request'
+        $pull.Run.ExitCode|Should -Be 0 -Because ($pull.Run.Output+$pull.Run.Error)
+        $pull.Values['run_engine_coverage']|Should -BeExactly 'true'
+        $pull.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the required check waits for the campaign'
+        $push=& $plan $revision @() 'push'
+        $push.Values['run_engine_coverage']|Should -BeExactly 'true'
+        $push.Values['run_engine_mutation']|Should -BeExactly 'true'
+        $draft=& $plan $revision @('-Draft') 'pull_request'
+        $draft.Values['run_engine_coverage']|Should -BeExactly 'false'
+        $draft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
+        $gitRevision=& $commit 'src/Git/src/Quietly.Git/Private/EngineMeasureFixture.ps1'
+        $companion=& $plan $gitRevision @() 'pull_request'
+        $companion.Run.ExitCode|Should -Be 0 -Because ($companion.Run.Output+$companion.Run.Error)
+        $companion.Values['run_engine_coverage']|Should -BeExactly 'false' -Because 'Core is not qualified in full'
+        $companion.Values['run_engine_mutation']|Should -BeExactly 'false'
+        $body=Get-Content -LiteralPath ([IO.Path]::Combine($repository,'.github','pull_request_template.md')) -Raw -Encoding utf8
+        $body=$body -creplace '(?m)^- \[ \](?= .*<!-- ci:engine-mutation -->)', '- [x]'
+        $checked=& $plan $gitRevision @('-PullRequestBody',$body) 'pull_request'
+        $checked.Run.ExitCode|Should -Be 0 -Because ($checked.Run.Output+$checked.Run.Error)
+        $checked.Values['run_engine_coverage']|Should -BeExactly 'false'
+        $checked.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the box adds the campaign to a pull request without Core'
+        $documentation=& $commit 'docs/README-engine-measure-fixture.md'
+        $alone=& $plan $documentation @('-PullRequestBody',$body) 'pull_request'
+        $alone.Run.ExitCode|Should -Be 0 -Because ($alone.Run.Output+$alone.Run.Error)
+        $alone.Values['run_products']|Should -BeExactly 'false'
+        $alone.Values['run_shared_build']|Should -BeExactly 'true' -Because 'the batches install the shared build and compile no engine of their own'
+        $checkedDraft=& $plan $gitRevision @('-PullRequestBody',$body,'-Draft') 'pull_request'
+        $checkedDraft.Values['run_engine_mutation']|Should -BeExactly 'false' -Because 'a draft starts no campaign'
+    }
+
+    It 'starts no script campaign for a draft pull request that only changes a script library' {
+        $revision=& $commit 'scripts/lib/CiPlanResults.psm1'
+        $ready=& $plan $revision @() 'pull_request'
+        $ready.Values['run_tooling']|Should -BeExactly 'true'
+        $draft=& $plan $revision @('-Draft') 'pull_request'
+        $draft.Run.ExitCode|Should -Be 0 -Because ($draft.Run.Output+$draft.Run.Error)
+        $draft.Values['run_tooling']|Should -BeExactly 'false'
+        $draft.Values['tooling_scope']|Should -BeExactly $ready.Values['tooling_scope']
+        $draft.Values['script_mutation_targets']|Should -BeExactly $ready.Values['script_mutation_targets']
+        $draft.Values['draft']|Should -BeExactly 'true'
+    }
+
     It 'writes every output key once, in a stable order' {
         $observed=& $plan (& $commit 'docs/README-impact-keys.md')
         $observed.Values['script_mutation_no_input_cache']|Should -BeExactly 'false'
-        @($observed.Values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_distribution,run_layout,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
+        @($observed.Values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
     }
 
     It 'qualifies <Expected> in full on a manual dispatch of <Suite>, without reading a diff' -ForEach @(
         @{Suite='all';Expected='*';Tooling='full'},@{Suite='core';Expected='Core';Tooling='none'},@{Suite=' Git , Core ';Expected='Core,Git';Tooling='none'}
         @{Suite='Tooling';Expected='';Tooling='full'},@{Suite='core,tooling';Expected='Core';Tooling='full'}
     ) {
-        $revision=& $commit 'docs/README-impact-dispatch.md'
+        $revision=$baseRevision
         $outputPath=[IO.Path]::Combine($TestDrive,'dispatch-'+[guid]::NewGuid().ToString('N')+'.txt')
         $run=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList @('-WorkspaceRoot',$workspace,'-Revision',$revision,'-Event','workflow_dispatch','-Suite',$Suite,'-OutputPath',$outputPath) -Environment @{GITHUB_STEP_SUMMARY=''} -TimeoutSeconds 300
         $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
@@ -545,9 +682,11 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $values['tooling_scope']|Should -BeExactly $Tooling
         $values['script_tests']|Should -BeExactly $(if($Tooling -ceq 'full'){'all'}else{'[]'})
         $values['script_mutation_targets']|Should -BeExactly $(if($Tooling -ceq 'full'){'all'}else{'[]'})
-        $values['run_layout']|Should -BeExactly 'true'
-        $values['run_distribution']|Should -BeExactly 'false'
-        @($values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_distribution,run_layout,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
+        $values['script_test_workers']|Should -BeExactly '[]'
+        $engine=$(if(','+$full+',' -clike '*,Core,*'){'true'}else{'false'})
+        $values['run_engine_coverage']|Should -BeExactly $engine
+        $values['run_engine_mutation']|Should -BeExactly $engine -Because 'a manual run measures the whole engine'
+        @($values.Keys) -join ','|Should -BeExactly 'suite,run_products,run_tooling,companion_checks,draft,image_suites,matrix,mutation_parallel,pr_ci_options,renew_image_caches,run_companion_checks,run_engine_coverage,run_engine_mutation,run_readytorun,run_shared_build,run_smokes,script_mutation_no_input_cache,script_mutation_targets,script_test_workers,script_tests,smoke_suites,tooling_requires_build,tooling_scope'
         $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
         $report|Should -Match 'Base: manual-dispatch;'
         $report|Should -Match '\| workflow_dispatch \|.*\| full \| ManualDispatch \|'
@@ -558,9 +697,11 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         @{Name='a diff event without a base';Arguments=@('-Event','push');Error='CiImpactBaseRequired'}
         @{Name='a suite outside a dispatch';Arguments=@('-Event','pull_request','-Base','BASE','-Suite','Core');Error='CiImpactSuiteRequiresDispatch'}
         @{Name='a dispatch without a suite';Arguments=@('-Event','workflow_dispatch');Error='CiDispatchSuiteRequired'}
+        @{Name='a draft on a push';Arguments=@('-Event','push','-Base','BASE','-Draft');Error='CiImpactDraftRequiresPullRequest'}
+        @{Name='a draft on a dispatch';Arguments=@('-Event','workflow_dispatch','-Suite','all','-Draft');Error='CiImpactDraftRequiresPullRequest'}
         @{Name='a dispatch of an unknown companion';Arguments=@('-Event','workflow_dispatch','-Suite','Nope');Error='CiDispatchSuiteUnknown: Nope'}
     ) {
-        $revision=& $commit 'docs/README-impact-reject.md'
+        $revision=$baseRevision
         $outputPath=[IO.Path]::Combine($TestDrive,'reject-'+[guid]::NewGuid().ToString('N')+'.txt')
         $arguments=@($Arguments|ForEach-Object {if($_ -ceq 'BASE'){$baseRevision}else{$_}})
         $run=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList (@('-WorkspaceRoot',$workspace,'-Revision',$revision,'-OutputPath',$outputPath)+$arguments) -Environment @{GITHUB_STEP_SUMMARY=''} -TimeoutSeconds 300

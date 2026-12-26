@@ -1,7 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Compares the cold-start cost of two QuietCli Core module builds with interleaved, fresh-process, paired runs.
+Compares the cold-start cost of two Quietly Core module builds with interleaved, fresh-process, paired runs.
 
 .DESCRIPTION
 Every sample starts a new `pwsh -NoProfile` child from the current PowerShell installation and reads
@@ -63,7 +63,7 @@ Two-sided confidence level of the interval.
 Also profiles one import per variant with PSProfiler.
 
 .PARAMETER ProfilerModulePath
-Pinned Profiler manifest; found automatically in the QuietCli2 cache when omitted.
+Pinned Profiler manifest; found automatically in the Quietly cache when omitted.
 
 .PARAMETER ProfileDirectory
 Directory receiving the PSProfiler reports.
@@ -83,12 +83,12 @@ Minimum level written to the console log.
 Optional log file.
 
 .EXAMPLE
-./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh.psd1' }
+./scripts/Invoke-RunProfile.ps1 coldstart-100 -Arguments @{ CandidateModule = 'C:\tmp\r2r\Quietly.psd1' }
 #>
 using module ./lib/RunLog.psm1
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')),
+    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'src/Core/src/Quietly/Quietly.psd1')),
     [Parameter(Mandatory)][string]$CandidateModule,
     [ValidateNotNullOrEmpty()][string]$BaselineLabel = 'baseline',
     [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'candidate',
@@ -102,11 +102,13 @@ param(
     [ValidateRange(0.5, 0.9999)][double]$Confidence = 0.95,
     [switch]$ProfileImport,
     [string]$ProfilerModulePath,
-    [string]$ProfileDirectory = ([IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2-coldstart-profiles')),
+    [string]$ProfileDirectory = ([IO.Path]::Combine(([IO.Path]::GetTempPath()),'Quietly-coldstart-profiles')),
     [switch]$MeasurePackageSize,
     [string]$OutputPath,
     [ValidateSet('Trace', 'Debug', 'Info', 'Warn', 'Error', 'Off')][string]$LogLevel = 'Info',
     [string]$LogPath
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Measure-ColdStart.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptMeasureColdStart @PSBoundParameters

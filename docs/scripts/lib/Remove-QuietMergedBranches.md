@@ -63,7 +63,7 @@ The pull request list is a snapshot: a branch that GitHub merges while the scrip
 
 ## Tests
 
-[`integration/entrypoints/Remove-QuietMergedBranches.Tests.ps1`](../../../test/scripts/integration/entrypoints/Remove-QuietMergedBranches.Tests.ps1) runs the entry point in a child `pwsh` on a fixture: a bare origin and a work clone with a merged branch, a branch behind its pull request head, an ahead branch, an unknown head, a pull request into another base, a fork pull request, an unmerged branch, a protected branch, the current branch, a branch checked out in another worktree and a branch contained in the base. It has 10 tests:
+[`integration/entrypoints/Remove-QuietMergedBranches.Tests.ps1`](../../../test/scripts/integration/entrypoints/Remove-QuietMergedBranches.Tests.ps1) runs the entry point in a child `pwsh` on a fixture: a bare origin and a work clone with a merged branch, a branch behind its pull request head, an ahead branch, an unknown head, a pull request into another base, a fork pull request, an unmerged branch, a protected branch, the current branch, a branch checked out in another worktree and a branch contained in the base. The repositories are built once per test file; each test works on its own copy, with its remote pointed back at the copied origin and the worktree added to the copy. It has 10 tests:
 
 - only the merged and behind branches are deleted, with their config sections; every other branch keeps its tip;
 - `-IncludeContainedInBase` also deletes the branch contained in the base;
@@ -84,5 +84,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

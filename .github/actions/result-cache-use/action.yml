@@ -1,0 +1,87 @@
+name: Reuse green job results
+description: Restore the result cache of one job context and reuse the green results that no change since then reaches.
+inputs:
+  kind:
+    description: product, core-independence or script-tests
+    required: true
+  job:
+    description: Name of the job in its receipt and its cache directory (letters, digits, dot, underscore, hyphen)
+    required: true
+  subject:
+    description: JSON array of subjects, or all for every script test file
+    required: true
+  context:
+    description: Flat JSON object naming the job and its inputs
+    required: true
+  matrix:
+    description: Flat JSON object of the matrix row
+    required: false
+    default: '{}'
+  evidence-directory:
+    description: Where reused product or core-independence evidence is restored; empty for script tests
+    required: false
+    default: ''
+  receipt-artifact:
+    description: Name of the uploaded reuse receipt, which the qualification gate reads
+    required: true
+  evidence-artifact:
+    description: Name of the uploaded reused evidence; empty for script tests
+    required: false
+    default: ''
+outputs:
+  reused:
+    description: true when an earlier green result covers every subject
+    value: ${{ steps.use.outputs.reused }}
+  tests:
+    description: Subjects to run, as the job received them when nothing was reused
+    value: ${{ steps.use.outputs.tests }}
+  run_count:
+    description: Number of subjects to run
+    value: ${{ steps.use.outputs.run_count }}
+  reused_count:
+    description: Number of subjects reused
+    value: ${{ steps.use.outputs.reused_count }}
+runs:
+  using: composite
+  steps:
+    - name: Key the results of this job context
+      id: key
+      shell: pwsh
+      env:
+        RESULT_KIND: ${{ inputs.kind }}
+        RESULT_CONTEXT: ${{ inputs.context }}
+        RESULT_MATRIX: ${{ inputs.matrix }}
+      run: ./scripts/Invoke-CiResultCache.ps1 -Action Key -Kind $env:RESULT_KIND -ContextJson $env:RESULT_CONTEXT -MatrixJson $env:RESULT_MATRIX -RunId $env:GITHUB_RUN_ID -RunAttempt $env:GITHUB_RUN_ATTEMPT -OutputPath $env:GITHUB_OUTPUT
+    # The newest entry of this exact context: each run saves under its own key, so the prefix finds the latest one.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/ci-results/${{ inputs.job }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    - name: Reuse the green results that no change since then reaches
+      id: use
+      shell: pwsh
+      env:
+        RESULT_KIND: ${{ inputs.kind }}
+        RESULT_CONTEXT: ${{ inputs.context }}
+        RESULT_MATRIX: ${{ inputs.matrix }}
+        RESULT_JOB: ${{ inputs.job }}
+        RESULT_SUBJECT: ${{ inputs.subject }}
+        RESULT_EVIDENCE: ${{ inputs.evidence-directory }}
+      run: ./scripts/Invoke-CiResultCache.ps1 -Action Use -Kind $env:RESULT_KIND -ContextJson $env:RESULT_CONTEXT -MatrixJson $env:RESULT_MATRIX -Job $env:RESULT_JOB -Subject $env:RESULT_SUBJECT -CacheDirectory ".cache/ci-results/$env:RESULT_JOB" -EvidenceDirectory $env:RESULT_EVIDENCE -ReuseDirectory artifacts/result-reuse -Revision $env:GITHUB_SHA -OutputPath $env:GITHUB_OUTPUT -SummaryPath $env:GITHUB_STEP_SUMMARY
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: steps.use.outputs.reused_count != '0'
+      with:
+        name: ${{ inputs.receipt-artifact }}
+        path: artifacts/result-reuse/${{ inputs.job }}.json
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: steps.use.outputs.reused_count != '0' && inputs.evidence-artifact != ''
+      with:
+        name: ${{ inputs.evidence-artifact }}
+        path: ${{ inputs.evidence-directory }}
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 30
+        compression-level: 1

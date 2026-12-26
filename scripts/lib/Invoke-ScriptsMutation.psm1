@@ -1,141 +1,309 @@
-#Objective: Runs the scripts mutation campaign: incremental cache, persistent slot workers, unmutated baseline, reports.
-#requires -Version 7.6
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutation.psm1')) -DisableNameChecking -ErrorAction Stop
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+#Objective: Runs PSMutant over scripts/lib modules: pinned tools, isolated temporary directory, incremental report cache and the 100 % gate.
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationConfig.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationReport.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReportPaths.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsWorker.psm1')) -DisableNameChecking -ErrorAction Stop
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationSlot.psm1')) -DisableNameChecking -ErrorAction Stop
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptMutationCache.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'Fix-WindowsDefender.psm1')) -DisableNameChecking -ErrorAction Stop
+
+function Test-QuietScriptsMutationWindowsHost {
+    <#
+    .SYNOPSIS
+    Tells whether this process runs on Windows (adapter replaced by test doubles).
+    #>
+    $IsWindows
+}
+
+function Get-QuietScriptsMutationTemporaryDirectory {
+    <#
+    .SYNOPSIS
+    Returns the temporary directory of a mutation run: <run>/tmp, or a short one under /tmp on Unix when that is too long.
+    .DESCRIPTION
+    PSMutant talks to its workers over named pipes. On Unix a pipe is a socket file, <temp>/CoreFxPipe_psmut-worker-
+    <pid>-<worker>-<random>, at most 46 bytes after the directory, and a socket path holds at most 104 bytes with its
+    terminating zero on macOS (108 on Linux). A directory over 57 bytes leaves every worker unreachable, so it is
+    replaced by /tmp/quietly-mutation-<16 hex digits of the run directory's SHA-256>.
+    .PARAMETER RunDirectory
+    Full path of the run directory.
+    .PARAMETER Windows
+    Whether the host is Windows, where a pipe is no file.
+    #>
+    param([Parameter(Mandatory)][string]$RunDirectory,[Parameter(Mandatory)][bool]$Windows)
+    $inside=[IO.Path]::Combine($RunDirectory,'tmp')
+    if($Windows -or [Text.Encoding]::UTF8.GetByteCount($inside) -le 57){return $inside}
+    '/tmp/quietly-mutation-'+[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($RunDirectory))).Substring(0,16).ToLowerInvariant()
+}
+
+function Get-QuietScriptsMutationRandom {
+    <#
+    .SYNOPSIS
+    Returns a random integer from Minimum, included, to Maximum, excluded (adapter replaced by test doubles).
+    .PARAMETER Minimum
+    Smallest value.
+    .PARAMETER Maximum
+    Value above the largest one.
+    #>
+    param([Parameter(Mandatory)][int]$Minimum,[Parameter(Mandatory)][int]$Maximum)
+    [Random]::Shared.Next($Minimum,$Maximum)
+}
+
+function Resolve-QuietScriptsMutationWorkers {
+    <#
+    .SYNOPSIS
+    Resolves the PSMutant worker count of a run.
+    .DESCRIPTION
+    A positive count is kept. Zero means automatic: the processors less one, at most four. One PSMutant run dispatches
+    and collects every mutant from a single scheduler; with fast-killed mutants it stops scaling at about four workers
+    and gets slower beyond (measured on this repository: 186 s with 1 worker, 123 s with 4, 160 s with 8, 181 s
+    with 11). More parallelism comes from more runs, such as CI batches, not from more workers in one run.
+    .PARAMETER Workers
+    Requested count; 0 for automatic.
+    .PARAMETER ProcessorCount
+    Logical processors of the host.
+    #>
+    [OutputType([int])]
+    param([ValidateRange(0,64)][int]$Workers=0,[ValidateRange(1,4096)][int]$ProcessorCount=[Environment]::ProcessorCount)
+    if($Workers -gt 0){return $Workers}
+    [Math]::Max(1,[Math]::Min(4,$ProcessorCount-1))
+}
 
 function Invoke-QuietScriptInvokeScriptsMutation {
     <#
     .SYNOPSIS
-    Validates the targets, prepares the pinned Pester, then launches and supervises one mutation campaign; returns its outcome.
+    Validates the configuration, prepares the pinned tools, then runs one supervised PSMutant campaign and judges its report.
+    .DESCRIPTION
+    The run directory receives psmutant.config.json (the configuration of this run), PSMutant's report.json, the judged
+    outcome in result.json and report.md, the worker logs, and mutants.jsonl: the verdict of every mutant, one JSON line
+    each, written as PSMutant reports it. When PSMutant writes no report, because the worker was stopped at its deadline
+    or crashed, result.json and report.md judge those verdicts instead (Get-QuietScriptsMutationJournalOutcome): a
+    partial outcome, which never passes, but keeps the survivors found before the stop. PSMutant's sandboxes and the TEMP of every process of the campaign live in <run>/tmp, excluded
+    from Defender on Windows until the campaign ends, then deleted. With a cache, PSMutant runs incrementally: it
+    records the key of every file (the file, its tests and the scripts they run) and reuses the verdicts of a file whose
+    key did not change. Each selection has its own slot in the cache; its previous report is restored into the run,
+    unless a file that the _inputs globs name changed. A complete report is saved back to the slot.
     .PARAMETER WorkspaceRoot
-    Repository root: test tools, report root and QUIETCLI_WORKSPACE_ROOT of every test run.
-    .PARAMETER ScriptsRoot
-    Scripts root holding the target libraries; it is copied, never modified.
-    .PARAMETER TestsRoot
-    Tests root holding the unit test files of the targets.
-    .PARAMETER TargetsPath
-    Targets file (mutation.targets.psd1).
+    Repository root: PSMutant's source root and QUIETLY_WORKSPACE_ROOT of every test run.
+    .PARAMETER ConfigPath
+    PSMutant configuration of the repository.
     .PARAMETER Target
-    Optional target names to run (a CI shard); all targets when empty.
-    .PARAMETER ThrottleLimit
-    Persistent slot workers, one isolated scripts copy each.
+    Module base names to mutate (a CI batch); every module of the configuration when empty.
+    .PARAMETER Workers
+    PSMutant workers, each a pwsh process with its own sandbox; 0 means automatic (Resolve-QuietScriptsMutationWorkers).
     .PARAMETER Seed
-    Test seed shared by the baseline and every mutant run; generated when 0.
+    Test seed (QUIETLY_TEST_SEED) of the baseline and of every mutant run; generated when 0.
     .PARAMETER Headless
-    Disables the visible monitor (CI).
+    Disables the visible monitor and any elevation prompt (CI).
     .PARAMETER RunDirectory
-    New run directory; an existing directory is rejected.
+    New run directory; an existing one is rejected.
     .PARAMETER TimeoutSeconds
-    Wall-clock limit of the whole campaign.
+    Wall-clock limit of the mutant loop; the worker gets ten more minutes for the baseline and the report. PSMutant
+    counts its limit from the start of the loop, so a long baseline can let the worker deadline come first: the
+    journaled verdicts are then judged.
     .PARAMETER Offline
-    Requires the pinned test tools to be cached already.
-    .PARAMETER NoCache
-    Neither reads nor writes the incremental cache: every mutant runs (qualification).
-    .PARAMETER NoInputCache
-    Bypasses saved mutant outcomes and baseline evidence while retaining cache writes.
+    Requires the pinned tools to be cached already.
     .PARAMETER CacheDirectory
-    Incremental cache root; defaults to <WorkspaceRoot>/.cache/script-mutation.
-    .PARAMETER PruneCache
-    After a complete campaign, deletes every cache document this run did not key, so the cache holds only the outcomes
-    of the current sources. Every document of targets left out by Target is deleted too: prune a cache dedicated to the
-    selected targets (one per CI shard). Rejected with NoCache.
-    .PARAMETER RecycleAfter
-    Jobs after which a slot worker is replaced by a fresh process.
+    Cache of the previous reports, one slot per selection; defaults to <WorkspaceRoot>/.cache/script-mutation.
+    .PARAMETER NoCache
+    Neither restores nor saves a previous report, and runs PSMutant without -Incremental: every mutant runs.
+    .PARAMETER RefreshCache
+    Does not restore the previous report, so every mutant runs, but saves the new one. Errors:
+    ScriptMutationCacheOptionsConflict with NoCache or Resume.
+    .PARAMETER ToolsDirectory
+    Cache of the pinned test tools; defaults to <WorkspaceRoot>/.cache/test-tools.
+    .PARAMETER NoDefenderExclusion
+    Keeps Defender scanning <run>/tmp.
+    .PARAMETER Resume
+    Earlier run directory whose Partial report.json PSMutant continues (-ResumeFrom); its seed is kept when Seed is 0.
+    The cache is not read then. Errors: ScriptMutationResumeInvalid.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$TargetsPath,[string[]]$Target=@(),[ValidateRange(1,32)][int]$ThrottleLimit=1,[int]$Seed,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=3600,[switch]$Offline,[switch]$NoCache,[switch]$NoInputCache,[string]$CacheDirectory,[switch]$PruneCache,[ValidateRange(1,100000)][int]$RecycleAfter=200)
-    if($NoCache -and ($PruneCache -or $NoInputCache)){throw 'ScriptMutationCacheOptionsConflict'}
-    $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);$ScriptsRoot=[IO.Path]::GetFullPath($ScriptsRoot);$TestsRoot=[IO.Path]::GetFullPath($TestsRoot)
-    if(![IO.Directory]::Exists($ScriptsRoot)){throw 'ScriptMutationPathInvalid: scripts-root'}
-    if(![IO.Directory]::Exists($TestsRoot)){throw 'ScriptMutationPathInvalid: tests-root'}
-    $targets=@(Read-QuietScriptMutationTargets -Path $TargetsPath -ScriptsRoot $ScriptsRoot -TestsRoot $TestsRoot)
-    $selected=@($Target|Where-Object {![string]::IsNullOrWhiteSpace($_)})
-    foreach($name in $selected){if(@($targets|Where-Object Name -CEQ $name).Count -eq 0){throw "ScriptMutationTargetUnknown: $name"}}
-    if($selected.Count){$targets=@($targets|Where-Object {$_.Name -cin $selected})}
-    $platform=Get-QuietScriptsMutationPlatform
-    # A stale Equivalent declaration fails here, before any slot starts.
-    $counts=foreach($entry in $targets){$all=@(Get-QuietScriptMutants -Text ([IO.File]::ReadAllText($entry.ModulePath)) -Functions $entry.Functions -Module $entry.Module);$null=Select-QuietScriptMutationEquivalents -Mutants $all -Equivalent @($entry.Equivalent) -Platform $platform -Target $entry.Name;$all.Count}
-    if($Seed -eq 0){$Seed=[Random]::Shared.Next(1,[int]::MaxValue)}
-    if(!$Headless -and !$IsWindows){throw 'Use the Windows host launcher for a visible local monitor; Headless is reserved for CI.'}
-    $tools=Initialize-QuietTestTools -WorkspaceRoot $WorkspaceRoot -Tool pester -Offline:$Offline
-    if([string]::IsNullOrWhiteSpace($CacheDirectory)){$CacheDirectory=[IO.Path]::Combine($WorkspaceRoot,'.cache','script-mutation')}
-    $cache=if($NoCache){''}else{[IO.Path]::GetFullPath($CacheDirectory)}
-    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'scripts-mutation'),([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,6)))}
-    $RunDirectory=[IO.Path]::GetFullPath($RunDirectory)
+    param(
+        [Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$ConfigPath,[AllowEmptyCollection()][string[]]$Target=@(),
+        [ValidateRange(0,64)][int]$Workers=0,[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Headless,[string]$RunDirectory,
+        [ValidateRange(60,86400)][int]$TimeoutSeconds=3600,[switch]$Offline,[string]$CacheDirectory,[switch]$NoCache,[switch]$RefreshCache,[string]$ToolsDirectory,[switch]$NoDefenderExclusion,[string]$Resume
+    )
+    $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot,$PWD.ProviderPath)
+    $ConfigPath=[IO.Path]::GetFullPath($ConfigPath,$PWD.ProviderPath)
+    $config=Read-QuietScriptMutationConfig -Path $ConfigPath -WorkspaceRoot $WorkspaceRoot
+    $modules=@(Select-QuietScriptMutationModules -Config $config -Name $Target)
+    if($RefreshCache -and ($NoCache -or ![string]::IsNullOrWhiteSpace($Resume))){throw 'ScriptMutationCacheOptionsConflict'}
+    $resumeFrom=''
+    if(![string]::IsNullOrWhiteSpace($Resume)){
+        $resumeRoot=[IO.Path]::GetFullPath($Resume,$PWD.ProviderPath)
+        $resumeFrom=[IO.Path]::Combine($resumeRoot,'report.json')
+        if(![IO.File]::Exists($resumeFrom)){throw "ScriptMutationResumeInvalid: $resumeRoot"}
+        $previous=[IO.Path]::Combine($resumeRoot,'request.json')
+        if($Seed -eq 0 -and [IO.File]::Exists($previous)){$Seed=[int](Get-Content -LiteralPath $previous -Raw -Encoding utf8|ConvertFrom-Json).Seed}
+    }
+    if($Seed -eq 0){$Seed=Get-QuietScriptsMutationRandom -Minimum 1 -Maximum ([int]::MaxValue)}
+    $Workers=Resolve-QuietScriptsMutationWorkers -Workers $Workers
+    $windows=Test-QuietScriptsMutationWindowsHost
+    if(!$Headless -and !$windows){throw 'Use the Windows host launcher for a visible local monitor; Headless is reserved for CI.'}
+    $toolArguments=@{WorkspaceRoot=$WorkspaceRoot;Tool=@('pester','psmutant');Offline=$Offline}
+    if(![string]::IsNullOrWhiteSpace($ToolsDirectory)){$toolArguments.OutputDirectory=[IO.Path]::GetFullPath($ToolsDirectory,$PWD.ProviderPath)}
+    $tools=Initialize-QuietTestTools @toolArguments
+    if([string]::IsNullOrWhiteSpace($RunDirectory)){$RunDirectory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'scripts-mutation'),([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString().Remove(6)))}
+    # Against the PowerShell location, not the process directory, as Invoke-ScriptsTests.psm1 does and for its reason.
+    $RunDirectory=[IO.Path]::GetFullPath($RunDirectory,$PWD.ProviderPath)
     if([IO.Directory]::Exists($RunDirectory) -or [IO.File]::Exists($RunDirectory)){throw 'TestRunDirectoryExists'}
     [void][IO.Directory]::CreateDirectory($RunDirectory)
+    $temporary=Get-QuietScriptsMutationTemporaryDirectory -RunDirectory $RunDirectory -Windows $windows
+    [void][IO.Directory]::CreateDirectory($temporary)
+    $reportPath=[IO.Path]::Combine($RunDirectory,'report.json')
+    $selection=(@($modules.Path) -join "`n")
+    # A resumed run continues its own partial report and never reads the cache.
+    $cache=if($NoCache -or $resumeFrom){''}else{
+        $root=if([string]::IsNullOrWhiteSpace($CacheDirectory)){[IO.Path]::Combine($WorkspaceRoot,'.cache','script-mutation')}else{[IO.Path]::GetFullPath($CacheDirectory,$PWD.ProviderPath)}
+        # One slot per selection, so a run of one module does not evict the report of a batch.
+        [IO.Path]::Combine($root,[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($selection))).Substring(0,16).ToLowerInvariant())
+    }
+    $fingerprints=[ordered]@{Selection=$selection;Inputs=[ordered]@{}}
+    foreach($module in $modules){$fingerprints.Inputs[$module.Path]=Get-QuietScriptMutationInputsFingerprint -WorkspaceRoot $WorkspaceRoot -Inputs $module.Inputs}
+    # PSMutant records the keys that let a later run reuse a verdict only in an incremental run, so a cached run always is one.
+    $incremental=[bool]$cache
+    $cacheState=if(!$cache){'off'}elseif($RefreshCache){'refresh'}else{'empty'}
+    $restoredHash=''
+    if($cache -and !$RefreshCache){
+        $cachedReport=[IO.Path]::Combine($cache,'report.json');$cachedInputs=[IO.Path]::Combine($cache,'inputs.json')
+        if([IO.File]::Exists($cachedReport) -and [IO.File]::Exists($cachedInputs)){
+            # PSMutant's key covers the file, its tests and the scripts they run, not the files that _inputs names:
+            # a change there drops the previous report of the selection.
+            # Two levels, the default depth of ConvertTo-Json: the selection and the fingerprint of each module.
+            $saved=ConvertTo-Json -InputObject (Get-Content -LiteralPath $cachedInputs -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable) -Compress
+            if($saved -ceq (ConvertTo-Json -InputObject $fingerprints -Compress)){[IO.File]::Copy($cachedReport,$reportPath);$cacheState='restored';$restoredHash=(Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash}
+            else{$cacheState='stale';Write-Host 'Mutation cache: an _inputs file changed since the previous report; every mutant runs'}
+        }
+    }
+    $runConfigPath=[IO.Path]::Combine($RunDirectory,'psmutant.config.json')
+    Write-WorkspaceJson $runConfigPath (New-QuietScriptMutationRunConfig -Config $config -Modules $modules -ReportPath $reportPath -Workers $Workers -TimeoutSeconds $TimeoutSeconds)
     $request=[ordered]@{
-        WorkspaceRoot=$WorkspaceRoot;ScriptsRoot=$ScriptsRoot;TestsRoot=$TestsRoot;RunDirectory=$RunDirectory;Seed=$Seed;ThrottleLimit=$ThrottleLimit
-        PesterModulePath=$tools.PesterModulePath;CacheDirectory=$cache;NoInputCache=[bool]$NoInputCache;PruneCache=[bool]$PruneCache;RecycleAfter=$RecycleAfter
-        Targets=@($targets|ForEach-Object {[ordered]@{Name=$_.Name;Module=$_.Module;Functions=$_.Functions;UnitTestFiles=$_.UnitTestFiles;Break=$_.Break;Inputs=[string[]]@($_.Inputs);Equivalent=@($_.Equivalent)}})
+        WorkspaceRoot=$WorkspaceRoot;RunDirectory=$RunDirectory;TempDirectory=$temporary;Seed=$Seed;ConfigPath=$runConfigPath
+        PesterModulePath=$tools.PesterModulePath;PSMutantModulePath=$tools.PSMutantModulePath;Incremental=$incremental;ResumeFrom=$resumeFrom;Modules=[string[]]@($modules.Name)
     }
     $requestPath=[IO.Path]::Combine($RunDirectory,'request.json')
     Write-WorkspaceJson $requestPath $request
-    Write-Host ("Scripts mutation: targets=$(@($targets.Name) -join ',') mutants=$(($counts|Measure-Object -Sum).Sum) throttle=$ThrottleLimit seed=$Seed cache=$(if($cache){if($PruneCache){'on,prune'}else{'on'}}else{'off'}) run=$RunDirectory")
-    $summary=Invoke-QuietScriptsSupervisedWorker -ModulePath ([IO.Path]::Combine($PSScriptRoot,'Invoke-ScriptsMutation.psm1')) -WorkerFunction Invoke-QuietScriptsMutationWorker -RequestPath $requestPath -RunDirectory $RunDirectory -WorkspaceRoot $WorkspaceRoot -Headless:$Headless -TimeoutSeconds $TimeoutSeconds
-    $state=[string]$summary.State.State
-    $reportPath=[IO.Path]::Combine($RunDirectory,'report.json')
-    $report=if([IO.File]::Exists($reportPath)){Get-Content -LiteralPath $reportPath -Raw -Encoding utf8|ConvertFrom-Json}else{$null}
-    foreach($entry in @(if($report){$report.Targets})){Write-Host ('Mutation score: {0} {1:0.##} % (break {2} %) killed={3} timeout={4} survived={5} compile={6} equivalent={7} cached={8}' -f $entry.Name,[double]$entry.Score,$entry.Break,$entry.Killed,$entry.Timeout,$entry.Survived,$entry.CompileError,$entry.Equivalent,$entry.Cached)}
-    $incomplete=$null -eq $report -or $true -eq $report.PSObject.Properties['Incomplete']?.Value
-    if($report -and $incomplete){Write-Host ('Mutation stopped: target={0} not-run={1}; {2}' -f $report.Crash.Target,(@($report.Crash.NotRun) -join ','),$report.Crash.Error)}
-    [pscustomobject][ordered]@{
-        State=$state;Passed=[bool]($report -and $report.Passed);Incomplete=$incomplete;Seed=$Seed;RunDirectory=$RunDirectory;Report=$reportPath
-        Markdown=[IO.Path]::Combine($RunDirectory,'report.md');Targets=@(if($report){$report.Targets|Select-Object Name,Score,Break,Passed,Killed,Timeout,Survived,CompileError,Equivalent,Cached})
-        ExitCode=$(if($state -ceq 'Success' -and $report -and $report.Passed){0}else{1})
+    Write-Host ("Scripts mutation: modules=$(@($modules.Name) -join ',') workers=$Workers seed=$Seed cache=$cacheState run=$RunDirectory")
+    $exclusion=$null
+    if(!$NoDefenderExclusion -and $windows){
+        $reason=if($Headless){'needs an elevated session'}else{'needs Microsoft Defender and its PowerShell cmdlets'}
+        try{$exclusion=Enter-QuietDefenderTemporaryExclusion -Path $temporary -StaleRoot ([IO.Path]::GetDirectoryName($RunDirectory)) -AllowElevationPrompt:(!$Headless) -Confirm:$false}
+        catch{$reason=$_.Exception.Message}
+        Write-Host $(if($exclusion){"Defender exclusion: $temporary until the campaign ends (elevated guardian)"}else{"Defender exclusion: not applied ($reason)"})
     }
-}
-
-function Get-QuietScriptsMutationPlatform {
-    <#
-    .SYNOPSIS
-    Names the current platform as the Equivalent declarations do: Windows, MacOS or Linux.
-    #>
-    if($IsWindows){'Windows'}elseif($IsMacOS){'MacOS'}else{'Linux'}
-}
-
-function Copy-QuietScriptsMutationTree {
-    <#
-    .SYNOPSIS
-    Copies a scripts tree into a new slot directory, skipping links, and returns the copy root.
-    .PARAMETER Source
-    Scripts root to copy.
-    .PARAMETER Destination
-    New directory.
-    #>
-    param([Parameter(Mandatory)][string]$Source,[Parameter(Mandatory)][string]$Destination)
-    [void][IO.Directory]::CreateDirectory($Destination)
-    $pending=[Collections.Generic.Stack[string]]::new();$pending.Push($Source)
-    while($pending.Count){
-        $directory=$pending.Pop()
-        $relative=[IO.Path]::GetRelativePath($Source,$directory)
-        $target=if($relative -ceq '.'){$Destination}else{[IO.Path]::Combine($Destination,$relative)}
-        [void][IO.Directory]::CreateDirectory($target)
-        foreach($entry in [IO.DirectoryInfo]::new($directory).EnumerateFileSystemInfos()){
-            if($entry.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)){continue}
-            if($entry -is [IO.DirectoryInfo]){$pending.Push($entry.FullName)}else{[IO.File]::Copy($entry.FullName,[IO.Path]::Combine($target,$entry.Name))}
+    # Whatever the outcome, the temporary directory is deleted while still excluded, then the exclusion is removed.
+    # The worker starts with it as its temporary directory: on Unix, .NET reads the directory of its pipe sockets from
+    # TMPDIR once, when the process starts, so a TMPDIR changed later sends PSMutant's runspaces to another directory
+    # than the one its workers listen in.
+    $inherited=[ordered]@{}
+    foreach($name in 'TEMP','TMP','TMPDIR'){$inherited[$name]=[Environment]::GetEnvironmentVariable($name);[Environment]::SetEnvironmentVariable($name,$temporary)}
+    try{
+        $summary=Invoke-QuietScriptsSupervisedWorker -ModulePath ([IO.Path]::Combine($PSScriptRoot,'Invoke-ScriptsMutation.psm1')) -WorkerFunction Invoke-QuietScriptsMutationWorker -RequestPath $requestPath -RunDirectory $RunDirectory -WorkspaceRoot $WorkspaceRoot -Headless:$Headless -TimeoutSeconds ($TimeoutSeconds+600)
+    }finally{
+        # PowerShell passes $null to a string argument as an empty string, which would leave an empty variable behind.
+        foreach($name in @($inherited.Keys)){[Environment]::SetEnvironmentVariable($name,$(if($null -eq $inherited[$name]){[NullString]::Value}else{$inherited[$name]}))}
+        try{Remove-QuietScriptsTemporaryDirectory -Path $temporary}catch{Write-Host ('Temporary directory: removal failed ('+$_.Exception.Message+'); delete '+$temporary)}
+        if($exclusion){
+            try{Exit-QuietDefenderTemporaryExclusion -Exclusion $exclusion -Confirm:$false;Write-Host 'Defender exclusion: removed'}
+            catch{Write-Host ('Defender exclusion: removal failed ('+$_.Exception.Message+'); the next run removes it')}
         }
     }
-    $Destination
+    $state=[string]$summary.State.State
+    $report=if([IO.File]::Exists($reportPath)){Get-Content -LiteralPath $reportPath -Raw -Encoding utf8|ConvertFrom-Json}else{$null}
+    # A run that stops before PSMutant writes its report leaves the restored previous one in place: never judge it.
+    if($report -and $restoredHash -and (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash -ceq $restoredHash){
+        $report=$null
+        Write-Host 'Mutation report: PSMutant wrote none; the previous report restored from the cache is not judged'
+    }
+    $journalPath=[IO.Path]::Combine($RunDirectory,'mutants.jsonl')
+    $outcome=if($null -eq $report -and [IO.File]::Exists($journalPath)){
+        Get-QuietScriptsMutationJournalOutcome -Journal ([IO.File]::ReadAllLines($journalPath)) -Modules $modules -WorkspaceRoot $WorkspaceRoot
+    }else{Get-QuietScriptsMutationOutcome -Report $report -Modules $modules}
+    $markdownPath=[IO.Path]::Combine($RunDirectory,'report.md')
+    [IO.File]::WriteAllText($markdownPath,(ConvertTo-QuietScriptsMutationMarkdown -Outcome $outcome -State $state),[Text.UTF8Encoding]::new($false))
+    # Only a complete report seeds the next run: a Partial one holds counts without verdicts.
+    $complete=$report -and !$report.PSObject.Properties['mode']?.Value -and $state -cin @('Success','Failed')
+    if($cache -and $complete){
+        [void][IO.Directory]::CreateDirectory($cache)
+        [IO.File]::Copy($reportPath,[IO.Path]::Combine($cache,'report.json'),$true)
+        Write-WorkspaceJson ([IO.Path]::Combine($cache,'inputs.json')) $fingerprints
+    }
+    foreach($file in $outcome.Files){Write-Host ('Mutation score: {0} {1} mutants={2} killed={3} timeout={4} survived={5}' -f $file.Name,(Format-QuietScriptsMutationScore $file.Score -Partial:($null -ne $outcome.Expected)),$file.Total,$file.Killed,$file.TimedOut,$file.Survived)}
+    foreach($survivor in $outcome.Survivors){Write-Host ('Survivor: {0}:{1} {2} {3}' -f $survivor.File,$survivor.Line,$survivor.Operator,$survivor.Description)}
+    if($outcome.Uncovered){Write-Host "Not covered: $($outcome.Uncovered) mutants on lines that the tests of their module never run"}
+    if($outcome.Reused){Write-Host "Reused: $($outcome.Reused) verdicts of files whose key did not change"}
+    foreach($reason in $outcome.Reasons){Write-Host "Mutation gate: $reason"}
+    $passed=$outcome.Passed -and $state -ceq 'Success'
+    # The judged outcome of the run: what the CI completeness check and the campaign report read.
+    $resultPath=[IO.Path]::Combine($RunDirectory,'result.json')
+    $result=[ordered]@{SchemaVersion=1;State=$state;Seed=$Seed;Modules=[string[]]@($modules.Name);Passed=$passed}
+    foreach($name in 'Reasons','Score','Total','Killed','Survived','TimedOut','Uncovered','Reused','Files','Survivors','Expected'){$result[$name]=$outcome.$name}
+    Write-WorkspaceJson $resultPath $result
+    [pscustomobject][ordered]@{
+        State=$state;Passed=$passed;Seed=$Seed;RunDirectory=$RunDirectory;Report=$reportPath;Markdown=$markdownPath;Result=$resultPath
+        Score=$outcome.Score;Uncovered=$outcome.Uncovered;Reused=$outcome.Reused;Cache=$cacheState;Files=$outcome.Files;ExitCode=$(if($passed){0}else{1})
+    }
+}
+
+function ConvertFrom-QuietScriptsMutationProgress {
+    <#
+    .SYNOPSIS
+    Reads one PSMutant progress line as the verdict of one mutant, or returns nothing for any other line.
+    .DESCRIPTION
+    PSMutant prints a line per finished mutant, in candidate order: "[index/total]", then x for a killed mutant (a
+    timeout included), . for a survivor, ! for a mutant that does not compile or does not load, then the name of the
+    file, the line and the description of the mutation. The record holds Index, Total, Verdict (Killed, Survived or
+    Error), File, Line and Description.
+    .PARAMETER Text
+    One line of PSMutant's output.
+    #>
+    [OutputType([Collections.Specialized.OrderedDictionary])]
+    param([AllowEmptyString()][string]$Text)
+    if($Text -cnotmatch '\A\s*\[(?<index>\d+)/(?<total>\d+)\] (?<mark>[x.!]) (?<file>[^:]+):(?<line>\d+) (?<description>.*)\z'){return}
+    $verdict=switch -CaseSensitive ($Matches['mark']){'x'{'Killed'}'.'{'Survived'}default{'Error'}}
+    [ordered]@{Index=[int]$Matches['index'];Total=[int]$Matches['total'];Verdict=$verdict;File=$Matches['file'];Line=[int]$Matches['line'];Description=$Matches['description']}
+}
+
+function Add-QuietScriptsMutationProgress {
+    <#
+    .SYNOPSIS
+    Counts one PSMutant progress line into the run status, journals its verdict and says whether the line was one.
+    .DESCRIPTION
+    The verdict (ConvertFrom-QuietScriptsMutationProgress) adds one to Killed, Survived or Errors; the total becomes
+    the expected count, and Passed and Failed follow Killed and Survived. Its record is appended to the journal as one
+    JSON line, written whole as it comes, so a worker stopped at any moment keeps every verdict before it.
+    .PARAMETER Status
+    Run status, with a Counters dictionary.
+    .PARAMETER Text
+    One line of PSMutant's output.
+    .PARAMETER JournalPath
+    The run's mutants.jsonl.
+    #>
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][Collections.IDictionary]$Status,[AllowEmptyString()][string]$Text,[Parameter(Mandatory)][string]$JournalPath)
+    $record=ConvertFrom-QuietScriptsMutationProgress -Text $Text
+    if($null -eq $record){return $false}
+    [IO.File]::AppendAllText($JournalPath,(ConvertTo-Json -InputObject $record -Compress)+"`n")
+    $name=@{Killed='Killed';Survived='Survived';Error='Errors'}[$record.Verdict]
+    $Status.Counters[$name]=[int]$Status.Counters[$name]+1
+    $Status.Passed=[int]$Status.Counters.Killed;$Status.Failed=[int]$Status.Counters.Survived
+    $Status.Expected=$record.Total;$Status.ExpectedPartial=$false
+    return $true
 }
 
 function Invoke-QuietScriptsMutationWorker {
     <#
     .SYNOPSIS
-    Worker body: per target reuses cached outcomes, runs the unmutated baseline twice, then the other mutants on persistent slots.
+    Worker body: imports the pinned Pester and PSMutant, runs Invoke-PSMutation, then records its state.
     .DESCRIPTION
-    Each slot owns a scripts copy and one reused pwsh worker (ScriptMutationSlot.psm1). A mutant is written into an idle
-    slot's copy, run with bail-on-first-failure, then the original bytes are restored. A slot that times out or crashes
-    is restarted, and every slot is recycled after RecycleAfter jobs. The second baseline run in the same worker must
-    match the first, which proves that the state reset between runs works for this target. A mutant of a function with
-    its own test blocks runs them first, then the other blocks (Get-QuietScriptMutationFocus), once that split has
-    passed every baseline test on the unmutated sources; the split is recorded with the baseline. Killed and Survived
-    outcomes are written to the cache when it is enabled; with PruneCache, a complete campaign then deletes every cache
-    document it did not key.
+    TEMP, TMP and TMPDIR point into the run's temporary directory, so PSMutant's sandboxes, its worker processes and
+    every TestDrive stay there. QUIETLY_SCRIPTS_ROOT is cleared, so the tests resolve scripts/ next to themselves, in
+    the sandbox; QUIETLY_WORKSPACE_ROOT keeps the repository for the other files they read. State is Success when
+    PSMutant's exit code is 0, Failed otherwise, and Crash when it throws (a refused configuration, a red baseline).
+    PSMutant's host lines are written again as they come, and each progress line rewrites status.json with the live
+    Killed, Survived and Errors counters and appends its verdict to mutants.jsonl (Add-QuietScriptsMutationProgress), so
+    the monitor follows the campaign and a stopped run keeps what it judged.
     .PARAMETER RequestPath
     request.json written by Invoke-QuietScriptInvokeScriptsMutation.
     #>
@@ -143,213 +311,50 @@ function Invoke-QuietScriptsMutationWorker {
     $ErrorActionPreference='Stop'
     $PSStyle.OutputRendering='PlainText'
     $request=Get-Content -LiteralPath $RequestPath -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
-    $runDirectory=$request.RunDirectory
-    $cache=[string]$request.CacheDirectory
-    $readCache=$cache -and !$request.NoInputCache
-    $statusPath=[IO.Path]::Combine($runDirectory,'status.json');$summaryPath=[IO.Path]::Combine($runDirectory,'summary.json')
+    $statusPath=[IO.Path]::Combine($request.RunDirectory,'status.json');$summaryPath=[IO.Path]::Combine($request.RunDirectory,'summary.json')
+    $journalPath=[IO.Path]::Combine($request.RunDirectory,'mutants.jsonl')
     $status=[ordered]@{
-        Project='FrenchExDev2.QuietCli.Scripts.Mutation';Task=('Mutation scripts ('+(@($request.Targets|ForEach-Object {$_.Name}) -join ', ')+')')
-        Workspace=$request.WorkspaceRoot;ProjectDirectory=$request.ScriptsRoot;Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-        StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;State='Running';Case='Preparing slots';Error=$null;FinishedUtc=$null
+        Project='Quietly.Scripts.Mutation';Task=('Script mutation ('+(@($request.Modules) -join ', ')+')')
+        Workspace=$request.WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($request.WorkspaceRoot,'scripts');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');ProcessId=$PID;Passed=0;Failed=0;Expected=$null;ExpectedPartial=$true;Counters=[ordered]@{Killed=0;Survived=0;Errors=0};State='Running';Case='PSMutant';Error=$null;FinishedUtc=$null
     }
     Write-WorkspaceJson $statusPath $status
-    $slotsRoot=[IO.Path]::Combine($runDirectory,'slots')
-    $logsRoot=[IO.Path]::Combine($runDirectory,'logs')
-    $results=[Collections.Generic.List[object]]::new()
-    $usedKeys=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $report=$null
-    # Targets run in request order: the first $finished are complete, $current is the one running (empty outside any).
-    $finished=0;$current=''
-    $writeReports={param($Crash)
-        $built=New-QuietScriptMutationReport -Targets @($request.Targets|Select-Object -First $finished|ForEach-Object {[pscustomobject]@{Name=$_.Name;Module=$_.Module;Functions=[string[]]@($_.Functions);Break=[int]$_.Break}}) -Results $results.ToArray() -Seed ([int]$request.Seed) -Crash $Crash
-        Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'report.json')) $built
-        Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'mutants.json')) @{Mutants=$results.ToArray()}
-        [IO.File]::WriteAllText([IO.Path]::Combine($runDirectory,'report.md'),(ConvertTo-QuietScriptMutationMarkdown $built),[Text.UTF8Encoding]::new($false))
-        $built
-    }
-    $count=[int]$request.ThrottleLimit
-    $roots=[string[]]::new($count);$slots=[object[]]::new($count);$generations=[int[]]::new($count)
-    # The trusted modules that load and run the tests are part of the engine: editing them invalidates the cache.
-    $runner=Get-QuietScriptMutationSha256 (@(foreach($name in 'ScriptMutationSlot.psm1','ScriptsTests.psm1'){(Get-FileHash -LiteralPath ([IO.Path]::Combine($PSScriptRoot,$name)) -Algorithm SHA256).Hash}) -join ',')
-    $engine='Pester=6.2.0;PowerShell='+$PSVersionTable.PSVersion+';Platform='+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+';Runner='+$runner
-    # A baseline duration depends on the machine: its key adds the host, so a cache restored elsewhere (CI) reruns it.
-    $machine=[Environment]::MachineName+';'+[Environment]::ProcessorCount
-    $toResult={param([string]$TargetName,$Mutant,[string]$MutantStatus,[double]$Seconds,[bool]$Cached)
-        $result=[ordered]@{Target=$TargetName}
-        foreach($property in $Mutant.PSObject.Properties){$result[$property.Name]=$property.Value}
-        $result.Status=$MutantStatus;$result.Seconds=$Seconds;$result.Cached=$Cached
-        [pscustomobject]$result
-    }
-    $startSlot={param([int]$Index)
-        $generations[$Index]++
-        $slots[$Index]=Start-QuietScriptsMutationSlot -Index $Index -Directory ([IO.Path]::Combine($slotsRoot,[string]$Index,'control-'+$generations[$Index])) -ScriptsRoot $roots[$Index] -TestsRoot $request.TestsRoot -WorkspaceRoot $request.WorkspaceRoot -PesterModulePath $request.PesterModulePath -Seed ([int]$request.Seed)
-    }
-    $retireSlot={param([int]$Index)
-        $slot=$slots[$Index]
-        if($null -eq $slot){return}
-        Stop-QuietScriptsMutationSlot -Slot $slot
-        # A worker that wrote to stderr (crash, kill) keeps its log for diagnosis; the slot directory itself is deleted.
-        $log=[IO.Path]::Combine($slot.Directory,'worker.stderr.log')
-        if([IO.File]::Exists($log) -and ([IO.FileInfo]::new($log)).Length -gt 0){
-            [void][IO.Directory]::CreateDirectory($logsRoot)
-            [IO.File]::Copy($log,[IO.Path]::Combine($logsRoot,('slot-{0}-{1}.stderr.log' -f $Index,$generations[$Index])),$true)
-        }
-        $slots[$Index]=$null
-    }
-    $runJob={param([int]$Index,[string]$Name,[string[]]$Files,[int]$Timeout)
-        if($null -eq $slots[$Index] -or !$slots[$Index].Alive){& $retireSlot $Index;& $startSlot $Index}
-        Submit-QuietScriptsMutationJob -Slot $slots[$Index] -Name $Name -UnitTestFiles $Files -TimeoutSeconds $Timeout
-        Wait-QuietScriptsMutationJob -Slot $slots[$Index]
-    }
-    # Runs unmutated jobs {Name, Phases} on every slot at once and returns their outcomes by name.
-    $runAll={param([object[]]$Jobs,[string[]]$Files,[int]$Timeout)
-        $pending=[Collections.Generic.Queue[object]]::new($Jobs);$running=@{};$outcomes=@{}
-        while($pending.Count -or $running.Count){
-            for($index=0;$index -lt $count -and $pending.Count;$index++){
-                if($running.ContainsKey($index)){continue}
-                if($null -eq $slots[$index] -or !$slots[$index].Alive -or $slots[$index].Jobs -ge [int]$request.RecycleAfter){& $retireSlot $index;& $startSlot $index}
-                $job=$pending.Dequeue()
-                Submit-QuietScriptsMutationJob -Slot $slots[$index] -Name $job.Name -UnitTestFiles $Files -Phases $job.Phases -TimeoutSeconds $Timeout
-                $running[$index]=$job
-            }
-            foreach($index in @($running.Keys)){
-                $outcome=Receive-QuietScriptsMutationJob -Slot $slots[$index]
-                if($null -eq $outcome){continue}
-                if($outcome.State -cin @('Crash','Corrupted')){$slots[$index].Alive=$false}
-                $outcomes[$running[$index].Name]=$outcome;$running.Remove($index)
-            }
-            if($running.Count){[void][Threading.Tasks.Task]::Delay(20).GetAwaiter().GetResult()}
-        }
-        $outcomes
-    }
     try{
-        Write-Host ("Seed: $($request.Seed) (replay with -Seed $($request.Seed))")
-        Write-Host ('Cache: '+$(if($cache){$cache}else{'disabled'}))
-        if($request.NoInputCache){Write-Host 'Cache: skipping saved outcomes and baselines; writing fresh results.'}
-        for($index=0;$index -lt $count;$index++){
-            $roots[$index]=Copy-QuietScriptsMutationTree -Source $request.ScriptsRoot -Destination ([IO.Path]::Combine($slotsRoot,[string]$index,'scripts'))
-            & $startSlot $index
-        }
-        foreach($targetEntry in @($request.Targets)){
-            $current=[string]$targetEntry.Name
-            $relative=[string]$targetEntry.Module
-            $files=[string[]]@($targetEntry.UnitTestFiles)
-            # Each function's own test blocks run first, then the others: a killed mutant usually stops early.
-            $focus=Get-QuietScriptMutationFocus -Sources @($files|ForEach-Object {[IO.File]::ReadAllText([IO.Path]::Combine($request.TestsRoot,$_))}) -Functions @($targetEntry.Functions)
-            $original=[IO.File]::ReadAllBytes([IO.Path]::Combine($request.ScriptsRoot,$relative))
-            $text=[Text.UTF8Encoding]::new($false).GetString($original)
-            if($text.Length -and $text[0] -eq [char]0xFEFF){$text=$text.Substring(1)}
-            $mutants=@(Get-QuietScriptMutants -Text $text -Functions @($targetEntry.Functions) -Module $relative)
-            $split=Select-QuietScriptMutationEquivalents -Mutants $mutants -Equivalent @($targetEntry.Equivalent) -Platform (Get-QuietScriptsMutationPlatform) -Target $targetEntry.Name
-            foreach($mutant in $split.Equivalent){$results.Add((& $toResult $targetEntry.Name $mutant 'Equivalent' 0 $false))}
-            $fingerprint=if($cache){Get-QuietScriptMutationTargetFingerprint -ScriptsRoot $request.ScriptsRoot -TestsRoot $request.TestsRoot -WorkspaceRoot $request.WorkspaceRoot -Target $targetEntry}else{$null}
-            $keys=if($cache){Get-QuietScriptMutantCacheKeys -Mutants $mutants -TargetFingerprint $fingerprint -EngineFingerprint $engine}else{$null}
-            if($keys){foreach($value in $keys.Values){[void]$usedKeys.Add($value)}}
-            $baselineKey=if($cache){Get-QuietScriptMutationBaselineKey -TargetFingerprint $fingerprint -EngineFingerprint $engine -Machine $machine}else{$null}
-            if($baselineKey){[void]$usedKeys.Add($baselineKey)}
-            $queue=[Collections.Generic.Queue[object]]::new();$reused=0
-            foreach($mutant in $split.Run){
-                $source=New-QuietScriptMutantSource -Text $text -Mutant $mutant
-                if(!$source.Compiles){$results.Add((& $toResult $targetEntry.Name $mutant 'CompileError' 0 $false));continue}
-                $hit=if($readCache){Read-QuietScriptMutantCache -Directory $cache -Key $keys[[string]$mutant.Id]}else{$null}
-                if($null -ne $hit){$results.Add((& $toResult $targetEntry.Name $mutant $hit.Status $hit.Seconds $true));$reused++;continue}
-                $queue.Enqueue([pscustomobject]@{Mutant=$mutant;Text=$source.Text;Retries=0})
-            }
-            if($queue.Count -eq 0){
-                Write-Host ("Progress: Cached $($targetEntry.Name) | mutants=$($mutants.Count) reused=$reused equivalent=$($split.Equivalent.Count)")
-                $finished++
-                continue
-            }
-            # A baseline already proven on this machine for the same engine, sources and tests is not run again.
-            $known=if($readCache){Read-QuietScriptMutationBaseline -Directory $cache -Key $baselineKey}else{$null}
-            if($null -ne $known){
-                $timeout=Get-QuietScriptMutantTimeout $known.Seconds
-                $proven=@($known.Focus|Where-Object {$focus.Contains($_)})
-                Write-Host ("Progress: Baseline $($targetEntry.Name) reused | passed=$($known.Passed) seconds=$($known.Seconds) mutant timeout=${timeout}s focused=$($proven.Count)")
-            }else{
-                $status.Case=('Baseline {0} ({1} mutants, {2} cached)' -f $targetEntry.Name,$mutants.Count,$reused);Write-WorkspaceJson $statusPath $status
-                Write-Host ("Progress: Baseline $($targetEntry.Name) | mutants=$($mutants.Count) cached=$reused")
-                $baseline=& $runJob 0 'baseline' $files 1800
-                if($baseline.State -cne 'Success' -or $baseline.Failed -ne 0 -or $baseline.Passed -eq 0){throw ("ScriptMutationBaselineFailed: {0} state={1} passed={2} failed={3}; {4}" -f $targetEntry.Name,$baseline.State,$baseline.Passed,$baseline.Failed,$baseline.Error)}
-                $reuse=& $runJob 0 'baseline-reuse' $files 1800
-                if($reuse.State -cne 'Success' -or $reuse.Failed -ne 0 -or $reuse.Passed -ne $baseline.Passed){throw ("ScriptMutationSlotStateLeak: {0} first={1} second={2} state={3}; {4}" -f $targetEntry.Name,$baseline.Passed,$reuse.Passed,$reuse.State,$reuse.Error)}
-                $seconds=[Math]::Max($baseline.Seconds,$reuse.Seconds)
-                $timeout=Get-QuietScriptMutantTimeout $seconds
-                # A split is used only once it runs every baseline test and passes: a block that needs another to run
-                # first would otherwise fail and falsely kill the mutants of that function.
-                $checks=@($focus.Keys|ForEach-Object {[pscustomobject]@{Name=$_;Phases=@($focus[$_].Focus,$focus[$_].Rest)}})
-                $outcomes=if($checks.Count){& $runAll $checks $files $timeout}else{@{}}
-                $proven=[Collections.Generic.List[string]]::new()
-                foreach($check in $checks){
-                    $outcome=$outcomes[$check.Name]
-                    if($outcome.State -ceq 'Success' -and $outcome.Failed -eq 0 -and $outcome.Passed -eq $baseline.Passed){$proven.Add($check.Name);continue}
-                    Write-Host ("Progress: Focus dropped $($targetEntry.Name) | $($check.Name) state=$($outcome.State) passed=$($outcome.Passed) failed=$($outcome.Failed) expected=$($baseline.Passed)")
-                }
-                if($baselineKey){$null=Write-QuietScriptMutationBaseline -Directory $cache -Key $baselineKey -Passed $baseline.Passed -Seconds $seconds -Focus $proven.ToArray()}
-                Write-Host ("Progress: Baseline $($targetEntry.Name) passed | passed=$($baseline.Passed) seconds=$($baseline.Seconds) reuse=$($reuse.Seconds) mutant timeout=${timeout}s focused=$($proven.Count)/$($focus.Count)")
-            }
-            $active=@{};$done=0;$total=$queue.Count;$tally=@{Killed=0;Survived=0;Timeout=0}
-            while($queue.Count -or $active.Count){
-                for($slot=0;$slot -lt $count -and $queue.Count;$slot++){
-                    if($active.ContainsKey($slot)){continue}
-                    if($null -eq $slots[$slot] -or !$slots[$slot].Alive -or $slots[$slot].Jobs -ge [int]$request.RecycleAfter){& $retireSlot $slot;& $startSlot $slot}
-                    $item=$queue.Dequeue()
-                    [IO.File]::WriteAllText([IO.Path]::Combine($roots[$slot],$relative),$item.Text,[Text.UTF8Encoding]::new($false))
-                    $phases=if($proven -ccontains $item.Mutant.Function){@($focus[$item.Mutant.Function].Focus,$focus[$item.Mutant.Function].Rest)}else{@()}
-                    Submit-QuietScriptsMutationJob -Slot $slots[$slot] -Name $item.Mutant.Id -UnitTestFiles $files -Bail -Phases $phases -TimeoutSeconds $timeout
-                    $active[$slot]=$item
-                }
-                foreach($slot in @($active.Keys)){
-                    $outcome=Receive-QuietScriptsMutationJob -Slot $slots[$slot]
-                    if($null -eq $outcome){continue}
-                    $item=$active[$slot];$active.Remove($slot)
-                    [IO.File]::WriteAllBytes([IO.Path]::Combine($roots[$slot],$relative),$original)
-                    # A crashed worker may hold broken state; a corrupted one was damaged by an earlier run, so its
-                    # job is replayed on a fresh worker rather than counted against this mutant.
-                    if($outcome.State -cin @('Crash','Corrupted')){$slots[$slot].Alive=$false}
-                    if($outcome.State -ceq 'Corrupted'){
-                        if($item.Retries -ge 1){throw "ScriptMutationSlotCorrupted: $($targetEntry.Name) $($item.Mutant.Id); $($outcome.Error)"}
-                        $item.Retries++;$queue.Enqueue($item)
-                        Write-Host ("Progress: Replay $($targetEntry.Name) | $($item.Mutant.Id) on a fresh slot ($($outcome.Error))")
-                        continue
-                    }
-                    $mutantStatus=Get-QuietScriptMutantStatus -State $outcome.State -Failed $outcome.Failed -TimedOut:$outcome.TimedOut
-                    if($cache){$null=Write-QuietScriptMutantCache -Directory $cache -Key $keys[[string]$item.Mutant.Id] -Status $mutantStatus -Seconds $outcome.Seconds -Seed ([int]$request.Seed)}
-                    $result=& $toResult $targetEntry.Name $item.Mutant $mutantStatus $outcome.Seconds $false
-                    $results.Add($result)
-                    $done++;$tally[$mutantStatus]++
-                    $status.Passed=[int]$status.Passed+$(if($mutantStatus -ceq 'Survived'){0}else{1});$status.Failed=[int]$status.Failed+$(if($mutantStatus -ceq 'Survived'){1}else{0})
-                    $status.Case=('{0} {1}/{2} killed={3} timeout={4} survived={5} cached={6}' -f $targetEntry.Name,$done,$total,$tally.Killed,$tally.Timeout,$tally.Survived,$reused)
-                    Write-WorkspaceJson $statusPath $status
-                    Write-Host ("Progress: Mutate $($targetEntry.Name) | $done/$total $mutantStatus $($result.Mutator) L$($result.Line) killed=$($tally.Killed) timeout=$($tally.Timeout) survived=$($tally.Survived) cached=$reused")
-                }
-                if($active.Count){[void][Threading.Tasks.Task]::Delay(20).GetAwaiter().GetResult()}
-            }
-            $finished++
-        }
-        $current=''
-        $report=& $writeReports $null
-        # Only a campaign that keyed every selected target prunes: an aborted one would drop outcomes it never reached.
-        if($cache -and $request.PruneCache){Write-Host ('Cache: pruned '+(Remove-QuietScriptMutantCacheUnused -Directory $cache -Keys @($usedKeys))+' unused documents, kept '+$usedKeys.Count+' keys')}
-        $status.State=$(if($report.Passed){'Success'}else{'Failed'})
-        $status.Case=((@($report.Targets)|ForEach-Object {'{0} {1:0.##} % (break {2}, cached {3})' -f $_.Name,[double]$_.Score,$_.Break,$_.Cached}) -join '; ')
+        [void][IO.Directory]::CreateDirectory([string]$request.TempDirectory)
+        foreach($name in 'TEMP','TMP','TMPDIR'){[Environment]::SetEnvironmentVariable($name,[string]$request.TempDirectory)}
+        [Environment]::SetEnvironmentVariable('QUIETLY_SCRIPTS_ROOT',$null)
+        $env:QUIETLY_WORKSPACE_ROOT=$request.WorkspaceRoot
+        $env:QUIETLY_TEST_SEED=[string]$request.Seed
+        # PSMutant runs the Pester already loaded, by path, in its workers too.
+        Import-Module ([string]$request.PesterModulePath) -Force -Global -DisableNameChecking -ErrorAction Stop
+        Import-Module ([string]$request.PSMutantModulePath) -Force -Global -DisableNameChecking -ErrorAction Stop
+        $arguments=@{ConfigFile=[string]$request.ConfigPath;SourceRoot=[string]$request.WorkspaceRoot}
+        if($request.Incremental){$arguments.Incremental=$true}
+        if($request.ResumeFrom){$arguments.ResumeFrom=[string]$request.ResumeFrom}
+        # The host lines come through the pipeline to be counted; written again, they still reach the worker log.
+        $result=@(Invoke-PSMutation @arguments 6>&1|ForEach-Object {
+            if($_ -is [Management.Automation.InformationRecord]){
+                if($_.Tags -notcontains 'PSHOST'){Write-Information -MessageData $_.MessageData -Tags $_.Tags;return}
+                # PowerShell reserves the PS tags: only Write-Host tags a record PSHOST, always with a HostInformationMessage.
+                $message=$_.MessageData.Message
+                Write-Host $message -NoNewline:([bool]$_.MessageData.NoNewLine)
+                if(Add-QuietScriptsMutationProgress -Status $status -Text $message -JournalPath $journalPath){Write-WorkspaceJson $statusPath $status}
+            }elseif($_ -is [pscustomobject] -and $_.PSObject.Properties['ExitCode']){$_}
+        })|Select-Object -Last 1
+        if($null -eq $result){throw 'ScriptMutationNoResult'}
+        $status.Passed=[int]$result.Killed;$status.Failed=[int]$result.Survived
+        # PSMutant's totals also hold the verdicts it reused; only the errors come from the live count.
+        $status.Counters=[ordered]@{Killed=[int]$result.Killed;Survived=[int]$result.Survived;Errors=[int]$status.Counters.Errors}
+        if($status.ExpectedPartial){$status.Expected=[int]$result.Total;$status.ExpectedPartial=$false}
+        $status.State=if([int]$result.ExitCode -eq 0){'Success'}else{'Failed'}
+        # PSMutant-Equivalent: -ceq -> -eq: The preceding expression assigns only the literals Success or Failed to this status.
+        if($status.State -ceq 'Failed'){$status.Error=[string]$result.FailureReason}
     }catch{
-        $message=$_.Exception.Message
-        Write-Host ('Worker error: '+$message)
-        $status.State='Crash';$status.Failed=[int]$status.Failed+1;$status.Error=$message
-        $status.Case=('Mutation campaign stopped{0}; {1} of {2} targets finished' -f $(if($current){' in '+$current}),$finished,@($request.Targets).Count)
-        # The finished targets keep their report; a complete report already written (a prune failure) is kept as is.
-        if($null -eq $report){
-            $notRun=[string[]]@($request.Targets|Select-Object -Skip ($finished+[int][bool]$current)|ForEach-Object {[string]$_.Name})
-            try{$null=& $writeReports ([pscustomobject]@{Target=$current;Error=$message;NotRun=$notRun})}catch{Write-Host ('Partial report failed: '+$_.Exception.Message)}
-        }
-    }finally{
-        for($index=0;$index -lt $count;$index++){try{& $retireSlot $index}catch{Write-Host ('Slot stop failed: '+$_.Exception.Message)}}
-        if([IO.Directory]::Exists($slotsRoot)){try{[IO.Directory]::Delete($slotsRoot,$true)}catch{Write-Host ('Slot cleanup failed: '+$_.Exception.Message)}}
+        $status.State='Crash';$status.Error=$_.Exception.Message
     }
     $status.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o')
     Write-WorkspaceJson $statusPath $status
     Write-WorkspaceJson $summaryPath @{State=$status}
 }
 
-Export-ModuleMember -Function Invoke-QuietScriptInvokeScriptsMutation,Copy-QuietScriptsMutationTree,Invoke-QuietScriptsMutationWorker
+Export-ModuleMember -Function Invoke-QuietScriptInvokeScriptsMutation, Invoke-QuietScriptsMutationWorker, Resolve-QuietScriptsMutationWorkers

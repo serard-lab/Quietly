@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestUpdates.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'MergedBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -36,7 +37,7 @@ function Read-QuietWorkspacePullRequest {
     #>
     param([string]$WorkspaceRoot,[string]$Repository,[int]$Number)
     $view=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','view',[string]$Number,'--repo',$Repository,'--json','number,url,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,state,mergeCommit,statusCheckRollup,body') | ConvertFrom-Json
-    if($view.number -ne $Number -or $view.isCrossRepository -ne $false -or $view.baseRefName -cne 'develop' -or $view.headRefOid -cnotmatch '\A[a-f0-9]{40}\z'){
+    if($view.number -ne $Number -or $view.isCrossRepository -ne $false -or $view.baseRefName -cne 'develop' -or $view.headRefOid -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){
         throw 'PullRequestTargetInvalid: expected a same-repository pull request targeting develop.'
     }
     $null=Resolve-QuietWorkBranchName -Branch $view.headRefName
@@ -69,7 +70,7 @@ function Get-QuietPullRequestBaseOid {
     #>
     param([string]$WorkspaceRoot,[string]$Repository)
     $base=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('api',"repos/$Repository/git/ref/heads/develop",'--jq','.object.sha')
-    if($base -cnotmatch '\A[a-f0-9]{40}\z'){throw 'PullRequestBaseUnavailable: could not verify the current develop revision.'}
+    if($base -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){throw 'PullRequestBaseUnavailable: could not verify the current develop revision.'}
     $base
 }
 
@@ -93,7 +94,7 @@ function Invoke-QuietMergePullRequest {
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$PullRequest,
         [string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..'))),
         [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]*\z')][string]$Remote='origin',
-        [ValidatePattern('\A[a-f0-9]{40}\z')][string]$ExpectedHead,
+        [ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$ExpectedHead,
         [switch]$NoBranchDelete
     )
     $ErrorActionPreference=[Management.Automation.ActionPreference]::Stop
@@ -104,8 +105,8 @@ function Invoke-QuietMergePullRequest {
     $view=Read-QuietWorkspacePullRequest -WorkspaceRoot $WorkspaceRoot -Repository $repository -Number $PullRequest
     if($view.state -cne 'OPEN' -or $view.isDraft -ne $false){throw 'PullRequestNotReady: expected an open, non-draft pull request.'}
     if($ExpectedHead -and $view.headRefOid -cne $ExpectedHead){throw 'PullRequestCheckpointChanged'}
-    if((Get-QuietReleaseCheckState -Rollup @($view.statusCheckRollup) -RequiredCheck 'QuietCli required CI') -cne 'Success'){
-        throw 'PullRequestRequiredCiNotGreen: QuietCli required CI must succeed before merging.'
+    if((Get-QuietReleaseCheckState -Rollup @($view.statusCheckRollup) -RequiredCheck 'Quietly required CI') -cne 'Success'){
+        throw 'PullRequestRequiredCiNotGreen: Quietly required CI must succeed before merging.'
     }
     $head=$view.headRefOid
     $branch=$view.headRefName
@@ -128,7 +129,10 @@ function Invoke-QuietMergePullRequest {
     $null=Invoke-QuietPullRequestTool $WorkspaceRoot git @('fetch','--no-tags','--no-write-fetch-head','--no-recurse-submodules','--',$Remote,$base,$head)
     $missing=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-list','--count',"$head..$base")
     $merges=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-list','--count','--merges',"$base..$head")
-    if($missing -cne '0' -or $merges -cne '0'){
+    # PSMutant-Equivalent: -cne -> -ne: The literal count zero contains only a digit and has no case variant.
+    if($missing -cne '0' -or
+        # PSMutant-Equivalent: -cne -> -ne: The literal count zero contains only a digit and has no case variant.
+        $merges -cne '0'){
         throw "PullRequestRebaseRequired: rebase $branch onto $Remote/develop, push the rebased head and qualify it before merging."
     }
     if((Get-QuietPullRequestBaseOid $WorkspaceRoot $repository) -cne $base){
@@ -183,7 +187,7 @@ function Find-QuietPullRequestRun {
     param([string]$WorkspaceRoot,[string]$Repository,[int]$PullRequest,[string]$Branch,[string]$Revision,[int]$DiscoverySeconds)
     $deadline=(Get-Date -AsUTC).AddSeconds($DiscoverySeconds)
     for($remaining=[int][Math]::Ceiling($DiscoverySeconds/5.0)+1;$remaining;$remaining--){
-        $result=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('api','--method','GET',"repos/$Repository/actions/workflows/companions-ci.yml/runs",'-f','event=pull_request','-f',"head_sha=$Revision",'-f','per_page=20','--jq','.workflow_runs | map({id,head_sha,head_branch,event,pull_requests: [.pull_requests[].number]})')
+        $result=Invoke-QuietPullRequestTool $WorkspaceRoot gh @('api','--method','GET',"repos/$Repository/actions/workflows/companions-ci.yml/runs",'-f','event=pull_request','-f',"head_sha=$Revision",'-f','per_page=20','--jq','.workflow_runs | map(select(.conclusion != "skipped") | {id,head_sha,head_branch,event,pull_requests: [.pull_requests[].number]})')
         $runs=@($result | ConvertFrom-Json | Where-Object {$_.event -ceq 'pull_request' -and $_.head_sha -ceq $Revision -and $_.head_branch -ceq $Branch -and $_.id -gt 0} | Sort-Object id -Descending)
         if($runs.Count){
             $view=Read-QuietWorkspacePullRequest -WorkspaceRoot $WorkspaceRoot -Repository $Repository -Number $PullRequest
@@ -222,7 +226,7 @@ function Invoke-QuietCommitPullRequest {
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)][string]$WorkspaceRoot,
-        [Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,
+        [Parameter(Mandatory)][ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Revision,
         [switch]$MergePullRequest,[switch]$NoBranchDelete,
         [ValidateRange(0,600)][int]$DiscoverySeconds=120
     )
@@ -233,7 +237,7 @@ function Invoke-QuietCommitPullRequest {
     $repository=Get-QuietPullRequestRepository -WorkspaceRoot $WorkspaceRoot -Remote origin
     $items=@(Invoke-QuietPullRequestTool $WorkspaceRoot gh @('pr','list','--repo',$repository,'--head',$branch,'--state','open','--limit','2','--json','number') | ConvertFrom-Json)
     if($items.Count -ne 1){throw 'CommitWorkspacePullRequestUnavailable: expected one existing open pull request for this branch.'}
-    $number=[int]$items[0].number
+    $number=[int]$items.number
     $view=Read-QuietWorkspacePullRequest -WorkspaceRoot $WorkspaceRoot -Repository $repository -Number $number
     if($view.state -cne 'OPEN' -or $view.headRefName -cne $branch -or ($MergePullRequest -and $view.isDraft -ne $false)){throw 'CommitWorkspacePullRequestChanged'}
     Invoke-QuietPullRequestScript -Name 'Push-Workspace.ps1' -Arguments @{WorkspaceRoot=$WorkspaceRoot;Remote='origin';Branch=$branch;ExpectedHead=$Revision;Confirm=$false}
@@ -244,7 +248,8 @@ function Invoke-QuietCommitPullRequest {
     $completed=[Collections.Generic.List[object]]::new()
     Invoke-QuietPullRequestScript -Name 'Watch-GitHubRun.ps1' -Arguments @{WorkspaceRoot=$WorkspaceRoot;Repository=$repository;RunId=$runId;Confirm=$false} | ForEach-Object {
         $_
-        if($_.RunId -eq $runId -and $_.State -ceq 'Success'){$completed.Add($_)}
+        # The watcher also streams monitor lines, which strict mode refuses to read as a record.
+        if($_ -isnot [string] -and $_.RunId -eq $runId -and $_.State -ceq 'Success'){$completed.Add($_)}
     }
     if($completed.Count -ne 1){throw 'PullRequestWatchDidNotSucceed'}
     if($MergePullRequest){
@@ -295,19 +300,20 @@ function Invoke-QuietPublishPullRequest {
         $selected.UnionWith((Read-QuietPullRequestChecklist $Body).Selected)
         $available=(Read-QuietPullRequestChecklist $template).Available
         if('script-mutation' -cin $available -and $selected.Remove('mutation')){
-            $selected.UnionWith([string[]]@('script-mutation','run-profile-mutation-core'))
+            $selected.UnionWith([string[]]@('script-mutation'))
         }
         foreach($option in $Options.Keys){
             if($option -cnotin $available){throw 'PullRequestCiChecklistUnknownOption'}
             if($Options[$option]){[void]$selected.Add($option)}else{[void]$selected.Remove($option)}
         }
         $bodyParts=@{Body=$Body;Template=$template;Footer=$Footer;CiOption=[string[]]@($selected)}
-        if(!$Title){$Title=($Message.Trim() -split '\r\n|\r|\n',2)[0]}
+        if(!$Title){$Title=($Message.Trim() -split '\r\n|\r|\n')[0]}
 
         $branch=Invoke-QuietPullRequestTool $WorkspaceRoot git @('branch','--show-current')
         $null=Resolve-QuietWorkBranchName -Branch $branch
         $null=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','refs/heads/develop')
         $before=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','HEAD')
+        if($before -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){throw 'WorkspacePullRequestCommitNotVerified'}
         $repository=Get-QuietPullRequestRepository -WorkspaceRoot $WorkspaceRoot -Remote origin
         $guideRoot="https://github.com/$repository/blob"
         $guidePath='docs/README-pull-request-ci.md'
@@ -317,7 +323,7 @@ function Invoke-QuietPublishPullRequest {
         if($items.Count -gt 1){throw 'WorkspacePullRequestAmbiguous'}
         $number=0
         if($items.Count){
-            $number=[int]$items[0].number
+            $number=[int]$items.number
             $existing=Read-QuietWorkspacePullRequest $WorkspaceRoot $repository $number
             if($existing.state -cne 'OPEN' -or $existing.isDraft -ne $false -or $existing.headRefName -cne $branch){
                 throw 'WorkspacePullRequestNotReady'
@@ -329,13 +335,14 @@ function Invoke-QuietPublishPullRequest {
         $step='commit'
         Invoke-QuietPullRequestScript -Name 'Commit-Workspace.ps1' -Arguments @{WorkspaceRoot=$WorkspaceRoot;Message=$Message;Confirm=$false}
         $revision=Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','HEAD')
-        if($revision -cnotmatch '\A[a-f0-9]{40}\z' -or $revision -ceq $before -or
+        # PSMutant-Equivalent: -ceq -> -eq: Both revisions are validated as lowercase hexadecimal before equality is evaluated.
+        if($revision -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z' -or $revision -ceq $before -or
             (Invoke-QuietPullRequestTool $WorkspaceRoot git @('branch','--show-current')) -cne $branch -or
             (Invoke-QuietPullRequestTool $WorkspaceRoot git @('status','--porcelain=v1','--untracked-files=normal'))){
             throw 'WorkspacePullRequestCommitNotVerified'
         }
         $plan=[IO.Path]::Combine($WorkspaceRoot,'artifacts','plan.md')
-        if(![IO.File]::Exists($plan) -or [IO.File]::ReadAllText($plan,$encoding) -cnotmatch "(?m)^Base: [a-f0-9]{40}; candidate: $revision\.\r?$"){
+        if(![IO.File]::Exists($plan) -or [IO.File]::ReadAllText($plan,$encoding) -cnotmatch "(?m)^Base: (?:[a-f0-9]{40}|[a-f0-9]{64}); candidate: $revision\.\r?$"){
             throw 'WorkspacePullRequestPlanUnavailable'
         }
 
@@ -355,7 +362,7 @@ function Invoke-QuietPublishPullRequest {
             if($url -cnotmatch ('\A'+[regex]::Escape("https://github.com/$repository/pull/")+'(?<number>[1-9][0-9]*)\z')){
                 throw 'WorkspacePullRequestCreationNotVerified'
             }
-            $number=[int]$Matches.number
+            $number=[int]$Matches['number']
         }
         $step='verify pull request'
         $published=Read-QuietWorkspacePullRequest $WorkspaceRoot $repository $number
@@ -382,7 +389,7 @@ function Invoke-QuietPublishPullRequest {
         $step='verify CI'
         $verified=Read-QuietWorkspacePullRequest $WorkspaceRoot $repository $number
         if(([string]$verified.body).TrimEnd() -cne $description.TrimEnd() -or
-            (Get-QuietReleaseCheckState -Rollup @($verified.statusCheckRollup) -RequiredCheck 'QuietCli required CI') -cne 'Success'){
+            (Get-QuietReleaseCheckState -Rollup @($verified.statusCheckRollup) -RequiredCheck 'Quietly required CI') -cne 'Success'){
             throw 'WorkspacePullRequestRequiredCiNotVerified'
         }
         Assert-QuietPullRequestCiEvidence -WorkspaceRoot $WorkspaceRoot -Repository $repository -Number $number -ExpectedHead $revision -CheckRollup @($verified.statusCheckRollup)
@@ -394,7 +401,7 @@ function Invoke-QuietPublishPullRequest {
         $null=Invoke-QuietPullRequestTool $WorkspaceRoot git @('pull','--ff-only','--no-rebase','--no-tags','origin','develop')
         [pscustomobject]@{State='Success';PullRequest=$number;Url=$url;Revision=$revision;RunId=$runId;RunUrl=$runUrl;Develop=(Invoke-QuietPullRequestTool $WorkspaceRoot git @('rev-parse','--verify','HEAD'));Plan=$plan}
     } catch {
-        $context=@(@($branch,$revision,$url,$runUrl) | Where-Object {$_}) -join ' '
+        $context=[string]::Join(' ',[string[]]@(@($branch,$revision,$url,$runUrl) | Where-Object {$_}))
         throw [InvalidOperationException]::new("WorkspacePullRequestHumanActionRequired during $step ($context). $($_.Exception.Message)",$_.Exception)
     } finally {
         if($temporary){[IO.File]::Delete($temporary)}

@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietScriptWatchTests {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Read-only resizing monitor; closes automatically after a saved terminal result.
@@ -56,57 +57,123 @@ Clips and pads a cell without splitting a Unicode text element.
     while($enumerator.MoveNext()){if((Get-DisplayWidth ($result+$enumerator.Current)) -gt $Width-1){break};$result+=$enumerator.Current}
     return $result+'…'+(' '*[Math]::Max(0,$Width-1-(Get-DisplayWidth $result)))
 }
-$interactive=![Console]::IsOutputRedirected
+$interactive=Test-QuietWatchInteractive
 $previousCursor=$true
 $streams=@(New-QuietReportStream ([IO.Path]::Combine($RunDirectory,'worker.stdout.log'));New-QuietReportStream ([IO.Path]::Combine($RunDirectory,'worker.stderr.log')))
 try{
-    if($interactive){$previousCursor=[Console]::CursorVisible;[Console]::CursorVisible=$false}
+    if($interactive){$previousCursor=Set-QuietWatchCursorVisible $false}
     do{
         foreach($stream in $streams){$null=Read-QuietReportStream $stream}
         $path=[IO.Path]::Combine($RunDirectory,'status.json')
         $state=if(Test-Path -LiteralPath $path){try{Read-RunState $path}catch{$null}}else{$null}
-        $width=if($interactive){[Math]::Max(20,[Console]::WindowWidth-1)}else{110}
-        $height=if($interactive){[Math]::Max(5,[Console]::WindowHeight-1)}else{20}
+        $size=if($interactive){Get-QuietWatchConsoleSize}else{[pscustomobject]@{Width=110;Height=20}}
+        $width=$size.Width;$height=$size.Height
         if($state){
-            $duration=Get-QuietMonitorDuration -StartedUtc $state.StartedUtc -FinishedUtc $state.FinishedUtc
-            $title="Projet : $($state.Project) | Tâche : $($state.Task)"
+            # A status names only the fields its writer knows yet: strict mode refuses an absent member, so fields are read by name.
+            $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+            $duration=Get-QuietMonitorDuration -StartedUtc (& $field $state 'StartedUtc') -FinishedUtc (& $field $state 'FinishedUtc')
+            $title="Project: $((& $field $state 'Project')) | Task: $((& $field $state 'Task'))"
             if($interactive){[Console]::Title=$title}
             $lines=[Collections.Generic.List[string]]::new()
-            $heading=if($width -lt 75){'P:'+($state.Project -replace 'FrenchExDev2.QuietCli.','' -replace '\.PoSh','')+' | T:Tests'}else{$title}
-            $lines.Add((Format-Cell $heading $width));$lines.Add((Format-Cell $state.Workspace $width));$lines.Add((Format-Cell $state.ProjectDirectory $width))
+            $heading=if($width -lt 75){'P:'+(& $field $state 'Project')+' | T:Tests'}else{$title}
+            $lines.Add((Format-Cell $heading $width));$lines.Add((Format-Cell (& $field $state 'Workspace') $width));$lines.Add((Format-Cell (& $field $state 'ProjectDirectory') $width))
+            # The expected total, with a + while some work items have not announced their count yet.
+            $expected=& $field $state 'Expected'
+            $total=if($null -eq $expected){'-'}else{[string]$expected+$(if((& $field $state 'ExpectedPartial')){'+'})}
+            # A status may name its own counters (a mutation campaign: Killed, Survived...); they replace Passed and Failed.
+            $counters=[ordered]@{}
+            $declared=& $field $state 'Counters'
+            if($null -ne $declared){foreach($counter in $declared.PSObject.Properties){$counters[$counter.Name]=[string]$counter.Value}}
+            else{$counters['Passed']=if($null -eq (& $field $state 'Passed')){'-'}else{[string](& $field $state 'Passed')};$counters['Failed']=if($null -eq (& $field $state 'Failed')){'-'}else{[string](& $field $state 'Failed')}}
+            $names=[string[]]@($counters.Keys)
             if($width -ge 75){
-                $columns=@([Math]::Max(12,$width-60),12,10,12,8,8)
+                # Two counters keep their historic width of 8; more get 9, so a long name such as Survived fits.
+                $counterWidth=if($names.Count -gt 2){9}else{8}
+                $fixed=12+10+12+$names.Count*$counterWidth+9
+                $columns=@(@([Math]::Max(12,$width-$fixed-$names.Count-8),12,10,12)+@($names|ForEach-Object{$counterWidth})+@(9))
                 $border='┌'+(($columns|ForEach-Object{'─'*$_}) -join '┬')+'┐'
                 $lines.Add((Format-Cell $border $width))
-                $identity=if($state.PSObject.Properties['ContainerId']){$state.ContainerId}else{[string]$state.ProcessId}
-                $passed=if($null -eq $state.Passed){'-'}else{[string]$state.Passed};$failed=if($null -eq $state.Failed){'-'}else{[string]$state.Failed}
-                $rows=[Collections.Generic.List[object]]::new();$rows.Add(@('Platform','State','Duration','Process','Passed','Failed'))
-                if($state.PSObject.Properties['Runs'] -and $state.Runs.Count){
-                    $rows[0]=@('Platform','State','Duration','Job','Passed','Failed')
-                    foreach($run in $state.Runs){$elapsed=if($run.StartedUtc){Get-QuietMonitorDuration -StartedUtc $run.StartedUtc -FinishedUtc $run.FinishedUtc}else{'-'};$rows.Add(@($run.Platform,$run.State,$elapsed,$run.Identity,'-','-'))}
-                }else{$rows.Add(@($state.Platform,$state.State,$duration,$identity,$passed,$failed))}
+                $identity=if($state.PSObject.Properties['ContainerId']){(& $field $state 'ContainerId')}else{[string](& $field $state 'ProcessId')}
+                $rows=[Collections.Generic.List[object]]::new();$rows.Add(@(@('Platform','State','Duration','Process')+$names+@('Total')))
+                # An empty or absent Runs yields nothing; a present one keeps one row per run.
+                $runs=& $field $state 'Runs'
+                if($null -ne $runs -and @($runs).Count){
+                    $rows[0]=@(@('Platform','State','Duration','Job')+$names+@('Total'))
+                    foreach($run in $runs){$elapsed=if((& $field $run 'StartedUtc')){Get-QuietMonitorDuration -StartedUtc (& $field $run 'StartedUtc') -FinishedUtc (& $field $run 'FinishedUtc')}else{'-'};$rows.Add(@(@((& $field $run 'Platform'),(& $field $run 'State'),$elapsed,(& $field $run 'Identity'))+@($names|ForEach-Object{'-'})+@('-')))}
+                }else{$rows.Add(@(@((& $field $state 'Platform'),(& $field $state 'State'),$duration,$identity)+@($names|ForEach-Object{$counters[$_]})+@($total)))}
                 $rowNumber=0
-                foreach($row in $rows){$cells=for($i=0;$i -lt 6;$i++){Format-Cell ([string]$row[$i]) $columns[$i] -Right:($rowNumber -gt 0 -and $i -ge 2)};$rowNumber++;$lines.Add((Format-Cell ('|'+($cells -join '|')+'|') $width))}
+                foreach($row in $rows){$cells=for($i=0;$i -lt $columns.Count;$i++){Format-Cell ([string]$row[$i]) $columns[$i] -Right:($rowNumber -gt 0 -and $i -ge 2)};$rowNumber++;$lines.Add((Format-Cell ('|'+($cells -join '|')+'|') $width))}
                 $lines.Add((Format-Cell ('└'+(($columns|ForEach-Object{'─'*$_}) -join '┴')+'┘') $width))
-            }else{$lines.Add((Format-Cell "$($state.Platform) | $($state.State) | $duration | PID $($state.ProcessId)" $width));$lines.Add((Format-Cell "Passed $($state.Passed) | Failed $($state.Failed)" $width))}
-            $lines.Add((Format-Cell $state.Case $width));$lines.Add((Format-Cell "Rapport : $RunDirectory" $width))
-            if($state.Error){$lines.Add((Format-Cell $state.Error $width))}
+            }else{$lines.Add((Format-Cell "$((& $field $state 'Platform')) | $((& $field $state 'State')) | $duration | PID $((& $field $state 'ProcessId'))" $width));$lines.Add((Format-Cell ((@($names|ForEach-Object{"$_ $($counters[$_])"})+@("Total $total")) -join ' | ') $width))}
+            $lines.Add((Format-Cell (& $field $state 'Case') $width));$lines.Add((Format-Cell "Report: $RunDirectory" $width))
+            if((& $field $state 'Error')){$lines.Add((Format-Cell (& $field $state 'Error') $width))}
             $lines.Add((Format-Cell ('Report activity | bytes='+(($streams|ForEach-Object {$_.TotalBytes}|Measure-Object -Sum).Sum)+' | lines='+(($streams|ForEach-Object {$_.TotalLines}|Measure-Object -Sum).Sum)+' (not test counts)') $width))
             $room=[Math]::Max(0,$height-$lines.Count-1)
             foreach($stream in $streams){
                 foreach($line in @($stream.Lines)|Select-Object -Last ([Math]::Max(1,[int]($room/2)))){
-                    if($lines.Count -lt $height){$lines.Add((Format-Cell $line $width))}
+                    # Colored after the clipping, so the marks' escape sequences never count as width.
+                    if($lines.Count -lt $height){$cell=Format-Cell $line $width;$lines.Add($(if($interactive){Format-QuietReportMarks $cell}else{$cell}))}
                 }
-                if($stream.Pending -and $lines.Count -lt $height){$lines.Add((Format-Cell $stream.Pending $width))}
+                if($stream.Pending -and $lines.Count -lt $height){$cell=Format-Cell $stream.Pending $width;$lines.Add($(if($interactive){Format-QuietReportMarks $cell}else{$cell}))}
             }
-            if($interactive){[Console]::SetCursorPosition(0,0);for($row=0;$row -lt $height;$row++){[Console]::WriteLine($(if($row -lt $lines.Count){$lines[$row]}else{' '*$width}))}}else{$lines|ForEach-Object{[Console]::WriteLine($_)}}
-            $terminal=$state.State -in @('Success','Failed','Crash','Timeout','Cancelled')
+            if($interactive){Write-QuietWatchFrame -Lines $lines -Width $width -Height $height}else{$lines|ForEach-Object{[Console]::WriteLine($_)}}
+            $terminal=(& $field $state 'State') -in @('Success','Failed','Crash','Timeout','Cancelled')
             if($terminal -and (Test-Path -LiteralPath ([IO.Path]::Combine($RunDirectory,'summary.json')))){break}
         }
         if(!$interactive){break}
         [void][Threading.Tasks.Task]::Delay(400).GetAwaiter().GetResult()
     }while($true)
-}finally{if($interactive){[Console]::CursorVisible=$previousCursor}}
+}finally{if($interactive){$null=Set-QuietWatchCursorVisible $previousCursor}}
 
+}
+
+# The interactive monitor's console operations. They fail on a redirected console, so a test replaces them there.
+function Test-QuietWatchInteractive {
+    <#
+    .SYNOPSIS
+    Tells whether the monitor owns an interactive console: redirected output gets one frame per call.
+    #>
+    ![Console]::IsOutputRedirected
+}
+
+function Set-QuietWatchCursorVisible {
+    <#
+    .SYNOPSIS
+    Shows or hides the console cursor and returns its previous visibility.
+    .PARAMETER Visible
+    Requested visibility.
+    .PARAMETER Console
+    Console type; tests pass a fake one, since a redirected console refuses these calls.
+    #>
+    param([bool]$Visible,[type]$Console=[Console])
+    $previous=$Console::CursorVisible
+    $Console::CursorVisible=$Visible
+    $previous
+}
+
+function Get-QuietWatchConsoleSize {
+    <#
+    .SYNOPSIS
+    Returns the usable frame size: one column and one row less than the window, at least 20 by 5.
+    #>
+    [pscustomobject]@{Width=[Math]::Max(20,[Console]::WindowWidth-1);Height=[Math]::Max(5,[Console]::WindowHeight-1)}
+}
+
+function Write-QuietWatchFrame {
+    <#
+    .SYNOPSIS
+    Redraws the whole frame from the top-left corner, blanking the rows below the last line.
+    .PARAMETER Lines
+    Formatted frame lines.
+    .PARAMETER Width
+    Frame width.
+    .PARAMETER Height
+    Frame height.
+    .PARAMETER Console
+    Console type; tests pass a fake one, since a redirected console refuses these calls.
+    #>
+    param([string[]]$Lines,[int]$Width,[int]$Height,[type]$Console=[Console])
+    $Console::SetCursorPosition(0,0)
+    for($row=0;$row -lt $Height;$row++){$Console::WriteLine($(if($row -lt $Lines.Count){$Lines[$row]}else{' '*$Width}))}
 }
 Export-ModuleMember -Function 'Invoke-QuietScriptWatchTests'

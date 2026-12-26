@@ -1,13 +1,13 @@
 # .NET SDK updates and global.json
 
-Run these commands from the QuietCli checkout in PowerShell **7.6+ / .NET 10+** with
+Run these commands from the Quietly checkout in PowerShell **7.7+ / .NET 11+** with
 the normal profile. These repository scripts use the independent `Ci.Process.ps1`
-helper, so SDK checks and installation do not require a compiled QuietCli engine.
+helper, so SDK checks and installation do not require a compiled Quietly engine.
 
 ## Check the current situation
 
 ```powershell
-Set-Location C:/code/FrenchExDev/FrenchExDev_i2/PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh
+Set-Location C:/code/Quietly
 
 # Preview without HTTP/native probes or report writes.
 ./scripts/Test-DotNetReadiness.ps1 -WhatIf
@@ -141,7 +141,7 @@ JSON values, including `msbuild-sdks` and test-runner settings, survive. Existin
 to `latestFeature`. `sdk.allowPrerelease` follows the supplied prerelease policy.
 
 `-SdkDirectory` prepends a relative `sdk.paths` entry for each target and retains
-existing entries plus `$host$` fallback. A **.NET 10+ host** is required for sdk.paths.
+existing entries plus `$host$` fallback. sdk.paths takes effect only through a `dotnet` host that supports it.
 It affects SDK resolution, not application runtime discovery.
 
 Each changed file receives a unique original-byte `global.json.bak-<UTC>-<GUID>` backup,
@@ -176,9 +176,7 @@ $plans = ./scripts/Update-DotNetCiLock.ps1 -IncludeDevelopmentLock `
 
 The command refreshes SDK SHA-512 values for all four Linux RIDs and, when requested,
 Windows x64/ARM64 ZIPs. It retains unrelated Git, Zig, PowerShell and other tool pins.
-The separately pinned .NET 10 runtime serves Alpine PowerShell; it is not the .NET 11
-SDK/runtime used by the projects. Use an explicit `-AlpineRuntimeVersion 10.0.15` when
-you intend to change that host runtime and refresh its two musl hashes.
+Every image runs a self-contained PowerShell, so the lock pins no separate .NET runtime.
 
 The lock's `Base` entries are **OS base images** (Debian/Alpine). The image build then
 downloads the exact .NET SDK archive and verifies its SDK_SHA512 before extraction.
@@ -196,7 +194,7 @@ To inspect available official tags or select a different tag deliberately:
 
 Tag discovery returns one bounded page, with HasMore when another page exists. Updating
 an index digest keeps the selected tag's OS policy. A different Debian codename or Alpine
-release can require adjusting native packages or the pinned PowerShell package: registry
+release can require adjusting native packages or the PowerShell build: registry
 availability is not build compatibility. Build and run the required CI matrix before
 claiming that a new distribution version is qualified. Failed/malformed metadata leaves
 the selected lock batch unchanged. Writes are atomic per file, with unique backups.
@@ -215,6 +213,10 @@ $projects = ./scripts/Update-DotNetRuntimeFrameworkVersion.ps1 -PlanOnly
 # Or select an exact runtime version explicitly.
 ./scripts/Update-DotNetRuntimeFrameworkVersion.ps1 -Version 11.0.0 -Confirm
 ```
+
+`RuntimeFrameworkVersion` is the minimum runtime of an executable, not its exact one: the engine and the
+test executables declare `RollForward` `LatestPatch`, so they start on the latest installed patch of the same
+major and minor version. A machine that only has 11.0.1 runs an engine built for 11.0.0.
 
 The default scope is net11.0 project/props files inside this checkout. Discovery prunes
 generated/toolchain directories. The updater handles an explicit net11.0 property/group
@@ -255,18 +257,14 @@ Import-Module ./scripts/lib/DotNetProvisioning.psm1
 $plan = Get-DotNetGlobalJsonPlan -Path ./global.json -Version 11.0.100
 $setup = Install-DotNetEnvironment -Channel 11.0 -UpdateGlobalJson -WhatIf
 
-./scripts/Invoke-DotNetTests.ps1
-./scripts/Invoke-DotNetTests.ps1 -Suite Provisioning
-./scripts/Invoke-DotNetTests.ps1 -Suite Locks
-# Equivalent shared launcher:
-./scripts/Invoke-WorkspaceCi.ps1 -Suite DotNet -SkipBuild
+./scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/DotNetReadiness.Tests.ps1,unit/lib/DotNetProvisioning.Tests.ps1,unit/lib/DotNetLocks.Tests.ps1
+./scripts/Invoke-ScriptsMutation.ps1 -Target DotNetProvisioning
 ```
 
-The shared launcher opens a visible monitor and saves reports under the checkout's
-external temporary report root. It prints a reopening command. SDK downloads, native
-inventories and pulls are stubbed in the offline suites; actual small archives, file
-hashes, pin updates and policy fixtures are exercised. Targeted mutation counts,
-generated properties and malformed-input counts remain separate. Real installation,
+The Pester tests live under `test/scripts` and PSMutant judges them (see the
+[script tests guide](../test/scripts/README.md)). A path selection is a partial run.
+SDK downloads, native inventories and pulls are doubled in the unit tests; actual small
+archives, file hashes, pin updates and policy fixtures are exercised. Real installation,
 native image pulls, interactive confirmation and unexecuted platforms remain outside
 that offline evidence.
 
@@ -275,7 +273,7 @@ Detailed script reviews and parameter contracts: [script index](scripts/README.m
 [provisioning library](scripts/lib/DotNetProvisioning.md),
 [CI/runtime/base-image library](scripts/lib/DotNetLocks.md).
 The libraries live under `scripts/lib/` as required by **RAC-PS-003**;
-**RAC-NET-001–009** in [AGENTS.md](../AGENTS.md) define their effect boundaries.
+**RAC-NET-001–009** in the [.NET instructions](../.agents/dotnet.md) define their effect boundaries.
 
 Official references: [Microsoft SDK/runtime installation](https://learn.microsoft.com/en-us/dotnet/core/install/windows),
 [global.json](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json),
@@ -285,5 +283,5 @@ Official references: [Microsoft SDK/runtime installation](https://learn.microsof
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

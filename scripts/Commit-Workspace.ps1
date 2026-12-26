@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Commits the monorepo once and optionally pushes and follows its existing pull request.
@@ -29,7 +29,7 @@ snapshot supplies the manifest and documentation checks, including during WhatIf
 .PARAMETER Message
 Required commit message, without trailers.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER CiPlanPath
 Markdown plan destination. Relative paths are anchored in WorkspaceRoot, with artifacts/plan.md as the default.
 .PARAMETER Watch
@@ -119,5 +119,7 @@ param(
     [string]$MaxChangedFileSize = '500KB',
     [switch]$NoCommitFileSnifferWarning
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Commit-Workspace.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptCommitWorkspace @PSBoundParameters

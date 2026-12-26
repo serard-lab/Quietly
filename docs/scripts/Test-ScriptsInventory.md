@@ -25,7 +25,7 @@ Blocking ratchet over the script test platform. Every function exported by a `sc
 flowchart LR
     E[Test-ScriptsInventory.ps1] --> B[Read coverage.inventory.json]
     E --> X[Parse each scripts/lib/*.psm1: its single literal Export-ModuleMember -Function list]
-    X --> R[Scan test/scripts/**/*.Tests.ps1 for each name as a whole word]
+    X --> R[Parse each test/scripts/**/*.Tests.ps1 once: the names it holds as string constants]
     B --> C{Compare}
     R --> C
     C -- untested and not listed --> F[Fail: ScriptsInventoryUntested]
@@ -41,8 +41,8 @@ The check reads files and starts no process. The only write happens with `-Updat
 
 ## Critical review and verdict
 
-- **What "tested" means.** An export counts as tested when its name appears in a test file as a whole command word: case-insensitive, and not part of a longer `Verb-Noun` or variable name. This is a cheap, deterministic proxy. It does not prove that the test asserts anything about the export. That proof comes from line coverage (`coverage.targets.psd1`) and mutation (`mutation.targets.psd1`). The quality test also requires that no library listed as a coverage target keeps an inventory entry.
-- **Dynamic dispatch.** A function called only through a computed name (for example `& ('Find-QuietScriptMutant'+$name)`) is not seen. Its test must name it explicitly, as `ScriptMutators.Tests.ps1` does.
+- **What "tested" means.** An export counts as tested when a test file holds its name, case ignored, as a whole string constant of its parsed source: a command, a bare argument such as `Mock Get-Foo`, or a quoted string such as `-CommandName 'Get-Foo'`, at any depth. A comment, an `It` title or a longer word does not count. This is a cheap, deterministic proxy. It does not prove that the test asserts anything about the export. That proof comes from line coverage (`coverage.targets.psd1`) and mutation (`psmutant.config.json`). The quality test also requires that no library listed as a coverage target keeps an inventory entry.
+- **Dynamic dispatch.** A function called only through a computed name (for example `& ('Get-Quiet'+$name)`) is not seen. Its test must name it explicitly.
 - **Effect wrappers.** Worker and orchestration functions (`Invoke-QuietScript*`, `*Worker`) that are exercised end to end by integration tests through their entry point stay in the legacy list until a test names them.
 - **Strict exports.** A library whose Export-ModuleMember is missing, duplicated, uses a variable or a wildcard, or does not parse fails with `ScriptsInventoryExportsInvalid: <lib>`. The inventory therefore never silently skips a module.
 
@@ -75,5 +75,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

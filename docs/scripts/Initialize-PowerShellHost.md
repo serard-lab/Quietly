@@ -9,7 +9,7 @@ Source file: [`Initialize-PowerShellHost.ps1`](../../scripts/Initialize-PowerShe
 Prepares a checksum-pinned side-by-side host without a machine installation or profile change. Stable currently selects GA 7.7.0 / CLR 11. Supported RIDs are win-x64, win-arm64, linux-x64 and linux-arm64; Linux musl stays under its separate native-image policy.
 
 ```powershell
-$hostInfo = ./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietcli-powershell-host')
+$hostInfo = ./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier win-x64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-powershell-host')
 ```
 
 Channel, RuntimeIdentifier and a new OutputDirectory are mandatory. WorkspaceRoot defaults to the checkout. ArchiveCacheDirectory defaults to `.cache/powershell-hosts`; files are addressed by locked SHA-256 plus ZIP/tar.gz extension and reverified on every reuse. Linked or corrupted entries fail explicitly. WhatIf performs no read, network request or write.
@@ -22,13 +22,17 @@ The setup-powershell composite action prepares stable for native tooling, image 
 
 ## Dependencies and effects
 
-`scripts/Initialize-PowerShellHost.ps1:28` reads build/powershell-hosts.lock.json. Common supplies Write-WorkspaceJson. HTTPS downloads use HttpClient with a five-minute cancellation budget. SHA-256 verification precedes ZIP or .NET tar/gzip extraction. Linux pwsh receives execute permission on Linux. The returned receipt records version, expected CLR major, RID, archive hash, source and executable path; workers separately verify actual runtime identity.
+`scripts/Initialize-PowerShellHost.ps1:26` reads build/powershell-hosts.lock.json. The script imports no library: it runs on the preinstalled pwsh of a runner, so it requires only PowerShell 7.6 (the one exception to [Test-PowerShellStrictness.ps1](Test-PowerShellStrictness.md)) and writes host-receipt.json with .NET directly. HTTPS downloads use HttpClient with a five-minute cancellation budget. SHA-256 verification precedes ZIP or .NET tar/gzip extraction. Linux pwsh receives execute permission on Linux. The returned receipt records version, expected CLR major, RID, archive hash, source and executable path; workers separately verify actual runtime identity.
 
 Creates a new destination, optionally populates the checksum-addressed cache and writes host-receipt.json. An existing destination is rejected. Failed downloads/extractions may leave diagnostic files; no automatic cleanup/retry or installation occurs.
+
+Extracted files carry no downloaded-from-Internet mark: neither HttpClient nor .NET extraction writes a `Zone.Identifier` stream, even when the cached archive itself carries one. A portable PowerShell downloaded with a browser and extracted with Windows Explorer does carry it; clear it with [Unblock-PowerShellHost.ps1](Unblock-PowerShellHost.md).
 
 ## Critical review and verdict
 
 The host lock and digest bind extraction, while execution identity remains the worker's responsibility. Offline ZIP and independently generated tar/gzip fixtures cover cache reuse, corruption and no-effect previews; archive presence is not ARM64 execution evidence. General hostile-archive qualification and hosted transfer speed are outside these checks. The selected release URLs are constructed from validated versions/RIDs rather than caller-provided hosts.
+
+`test/scripts/integration/entrypoints/PowerShellHost.Tests.ps1` runs the script in a child `pwsh` over owned locks and caches, without network: two ZIP and tar/gzip cache hits with receipts, a tampered cache, an unpublished preview, a missing RID, a malformed hash or version, an existing output directory, and WhatIf.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
@@ -53,5 +57,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 # Runs the real entry point in a child pwsh against a fixture clone of a bare origin. The merged pull requests come
 # from a saved gh pr list JSON file (-PullRequestsPath), so no test talks to GitHub.
 BeforeAll {
@@ -24,13 +25,14 @@ BeforeAll {
     $pr={param([long]$Number,[string]$Head,[string]$Oid,[string]$Base='develop',[AllowNull()][string]$MergedAt='2026-11-18T10:00:00Z',[bool]$Fork=$false)
         [ordered]@{number=$Number;headRefName=$Head;headRefOid=$Oid;baseRefName=$Base;mergedAt=$MergedAt;isCrossRepository=$Fork}
     }
-    # One fixture per test: every rule of the policy has a branch, and the work clone is on a merged branch.
-    $newFixture={param([string]$Label)
-        $root=[IO.Path]::Combine($TestDrive,$Label)
-        $fixture=@{Root=$root;Origin=[IO.Path]::Combine($root,'origin.git');Work=[IO.Path]::Combine($root,'work');Prs=[IO.Path]::Combine($root,'prs.json')}
-        [void][IO.Directory]::CreateDirectory($root)
-        $null=& $git $root @('init','-q','--bare','-b','develop',$fixture.Origin)
-        $null=& $git $root @('init','-q','-b','develop',$fixture.Work)
+    # Every rule of the policy has a branch, and the work clone is on a merged branch. The repositories are built once;
+    # each test gets its own copy.
+    $layout={param([string]$Root)@{Root=$Root;Origin=[IO.Path]::Combine($Root,'origin.git');Work=[IO.Path]::Combine($Root,'work');Prs=[IO.Path]::Combine($Root,'prs.json')}}
+    $buildTemplate={param([string]$Root)
+        $fixture=& $layout $Root
+        [void][IO.Directory]::CreateDirectory($Root)
+        $null=& $git $Root @('init','-q','--bare','-b','develop',$fixture.Origin)
+        $null=& $git $Root @('init','-q','-b','develop',$fixture.Work)
         foreach($setting in @(@('user.name','quiet-test'),@('user.email','quiet-test@invalid'),@('commit.gpgsign','false'),@('core.autocrlf','false'))){
             $null=& $git $fixture.Work (@('config')+$setting)
         }
@@ -47,7 +49,6 @@ BeforeAll {
         $null=& $git $fixture.Work @('config','branch.feature/merged.remote','origin')
         $null=& $git $fixture.Work @('config','branch.feature/merged.merge','refs/heads/feature/merged')
         $null=& $git $fixture.Work @('switch','-q','feature/current')
-        $null=& $git $fixture.Work @('worktree','add','-q',[IO.Path]::Combine($root,'elsewhere'),'feature/elsewhere')
         $aheadParent=& $git $fixture.Work @('rev-parse','feature/ahead~1')
         $prs=@(
             & $pr 1 'feature/merged' $tips['feature/merged']
@@ -63,7 +64,16 @@ BeforeAll {
             & $pr 10 'chore/no-pr' $tips['chore/no-pr'] -Base 'main'
         )
         $null=New-QuietTestFile $fixture.Prs (ConvertTo-Json -InputObject $prs -Depth 3)
-        $fixture.Tips=$tips
+        $tips
+    }
+    $template=[IO.Path]::Combine($TestDrive,'template')
+    $templateTips=& $buildTemplate $template
+    $newFixture={param([string]$Label)
+        $fixture=& $layout (Copy-QuietTestDirectory -Source $template -Destination ([IO.Path]::Combine($TestDrive,$Label)))
+        # The copied clone still names the template's origin; the worktree records absolute paths, so it is added here.
+        $null=& $git $fixture.Work @('remote','set-url','origin',$fixture.Origin)
+        $null=& $git $fixture.Work @('worktree','add','-q',[IO.Path]::Combine($fixture.Root,'elsewhere'),'feature/elsewhere')
+        $fixture.Tips=$templateTips
         $fixture
     }
     $run={param($Fixture,[string[]]$Arguments)
@@ -74,6 +84,13 @@ BeforeAll {
     }
     $branches={param($Fixture)@((& $git $Fixture.Work @('for-each-ref','--format=%(refname:short)','refs/heads/')).Split("`n")|Sort-Object)}
     $all=@('chore/in-base','chore/no-pr','develop','feature/ahead','feature/current','feature/elsewhere','feature/fork','feature/merged','fix/behind','fix/unknown-head','fix/unmerged','main')
+}
+
+AfterAll {
+    # Git writes its objects read-only on Windows, in the template and in its copies; clear the flag so TestDrive can be removed.
+    if([IO.Directory]::Exists($TestDrive)){
+        foreach($file in [IO.Directory]::EnumerateFiles($TestDrive,'*',[IO.SearchOption]::AllDirectories)){[IO.File]::SetAttributes($file,[IO.FileAttributes]::Normal)}
+    }
 }
 
 Describe 'Remove-QuietMergedBranches.ps1' {
@@ -147,5 +164,72 @@ Describe 'Remove-QuietMergedBranches.ps1' {
         $result.ExitCode|Should -Not -Be 0 -Because $text
         $text|Should -Match ([regex]::Escape($Expected))
         & $branches $fixture|Should -BeExactly $all
+    }
+}
+
+Describe 'Invoke-QuietScriptRemoveQuietMergedBranches in process' {
+    BeforeAll {
+        # The child runs above are not measured by coverage; these runs take the same paths inside the test process. The
+        # double of Invoke-CiProcess answers only what a test fakes (gh, the remote URL, a failing tool) and runs real git otherwise.
+        $script:mergedLibrary=(Get-Command Invoke-QuietScriptRemoveQuietMergedBranches -CommandType Function).Module
+        $script:realProcess=& $script:mergedLibrary {Get-Command Invoke-CiProcess -CommandType Function}
+        $script:shared=& $newFixture 'in-process'
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:shared.Work,'sub','keep.txt')) "keep`n"
+        $script:githubRemote={param($FilePath,$ArgumentList)
+            if($FilePath -ceq 'gh'){return @{Text=[IO.File]::ReadAllText($script:shared.Prs)}}
+            if($ArgumentList[0] -ceq 'remote'){return @{Text='https://github.com/quiet/repo.git'}}
+        }
+    }
+
+    BeforeEach {
+        $script:fake=$null
+        Mock Invoke-CiProcess -ModuleName Remove-QuietMergedBranches {
+            $answer=if($script:fake){& $script:fake $FilePath $ArgumentList}
+            if($null -eq $answer){return & $script:realProcess @PesterBoundParameters}
+            if($answer['Text']){$null=& $OnOutput ([pscustomobject]@{Stream='stdout';Text=$answer['Text']}) $State}
+            [pscustomobject]@{Outcome='Success';ExitCode=[int]$answer['ExitCode']}
+        }
+    }
+
+    It 'deletes the merged and contained branches with their config' {
+        $fixture=& $newFixture 'in-process-delete'
+        $result=Invoke-QuietScriptRemoveQuietMergedBranches -WorkspaceRoot $fixture.Work -PullRequestsPath $fixture.Prs -IncludeContainedInBase -Confirm:$false 6>$null
+        @($result.Deleted|Sort-Object)|Should -BeExactly @('chore/in-base','feature/merged','fix/behind')
+        $result.Planned.Count|Should -Be 0
+        @($result.Branches|Where-Object Action -eq 'Delete'|ForEach-Object {$_.State}|Sort-Object -Unique)|Should -BeExactly @('Deleted')
+        & $branches $fixture|Should -BeExactly @($all|Where-Object {$_ -notin 'feature/merged','fix/behind','chore/in-base'}|Sort-Object)
+        $null=& git -C $fixture.Work config --get-regexp '^branch\.feature/merged\.'
+        $LASTEXITCODE|Should -Be 1
+    }
+
+    It 'reads the merged pull requests of the github.com remote with gh and warns at the limit' {
+        $script:fake=$script:githubRemote
+        $warnings=$null
+        $result=Invoke-QuietScriptRemoveQuietMergedBranches -WorkspaceRoot $script:shared.Work -Limit 1 -PlanOnly -WarningVariable warnings -WarningAction SilentlyContinue
+        $result.Repository|Should -BeExactly 'quiet/repo'
+        $result.Source|Should -BeExactly 'gh pr list --repo quiet/repo'
+        $result.Planned|Should -BeExactly @('feature/merged','fix/behind')
+        "$($warnings[0])"|Should -BeLike 'MergedBranchLimitReached: 10 merged pull requests listed*'
+        Should -Invoke Invoke-CiProcess -ModuleName Remove-QuietMergedBranches -Exactly 1 -ParameterFilter {$FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -clike 'pr list --repo quiet/repo --state merged --base develop --limit 1 *'}
+    }
+
+    It 'refuses <Case>' -ForEach @(
+        @{Case='an empty protected name';Expected='MergedBranchProtectedInvalid: empty name';Arguments=@{Protected=@('')};Fake=$null}
+        @{Case='a directory inside the checkout';Expected='MergedBranchCheckoutMismatch: *';Arguments=@{Sub=$true};Fake=$null}
+        @{Case='a missing pull request file';Expected='MergedBranchPullRequestsMissing: *';Arguments=@{PullRequestsPath='missing.json'};Fake=$null}
+        @{Case='a remote that is not on github.com';Expected='MergedBranchRemoteNotGitHub: origin';Arguments=@{};Fake={param($FilePath,$ArgumentList) if($ArgumentList[0] -ceq 'remote'){@{Text='file:///srv/origin.git'}}}}
+        @{Case='a remote of another repository';Expected='MergedBranchRemoteMismatch: origin is quiet/repo, not other/repo';Arguments=@{Repository='other/repo'};Fake='github'}
+        @{Case='a missing base with IncludeContainedInBase';Expected='MergedBranchBaseMissing: refs/remotes/upstream/develop';Arguments=@{Remote='upstream';IncludeContainedInBase=$true;PullRequestsPath='prs'};Fake=$null}
+        @{Case='a failing tool';Expected='MergedBranchToolFailed: git rev-parse --show-toplevel exited 1';Arguments=@{};Fake={param($FilePath,$ArgumentList) if($ArgumentList[0] -ceq 'rev-parse'){@{ExitCode=1}}}}
+        @{Case='oversized tool output';Expected='MergedBranchMetadataTooLarge: git rev-parse';Arguments=@{};Fake={param($FilePath,$ArgumentList) if($ArgumentList[0] -ceq 'rev-parse'){@{Text=('x'*8388609)}}}}
+    ) {
+        $script:fake=if($Fake -ceq 'github'){$script:githubRemote}else{$Fake}
+        $parameters=@{WorkspaceRoot=$script:shared.Work;PlanOnly=$true}
+        foreach($name in $Arguments.Keys){$parameters[$name]=$Arguments[$name]}
+        if($parameters.ContainsKey('Sub')){$parameters.Remove('Sub');$parameters.WorkspaceRoot=[IO.Path]::Combine($script:shared.Work,'sub');$parameters.PullRequestsPath=$script:shared.Prs}
+        if($parameters['PullRequestsPath'] -ceq 'missing.json'){$parameters.PullRequestsPath=[IO.Path]::Combine($script:shared.Root,'missing.json')}
+        if($parameters['PullRequestsPath'] -ceq 'prs'){$parameters.PullRequestsPath=$script:shared.Prs}
+        {Invoke-QuietScriptRemoveQuietMergedBranches @parameters}|Should -Throw -ExpectedMessage $Expected
+        & $branches $script:shared|Should -BeExactly $all
     }
 }

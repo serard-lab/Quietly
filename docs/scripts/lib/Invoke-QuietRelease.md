@@ -10,8 +10,8 @@ Implements [Invoke-QuietRelease.ps1](../Invoke-QuietRelease.md). Exports only `I
 
 Wires [ReleaseFlow](ReleaseFlow.md) to the checkout's real tools and asks for one confirmation covering the whole flow:
 
-- Git: an exact-argument `quiet -FilePath git` callback with bounded metadata (50 000 lines, 4 MiB, first value at most 4 KiB). A native failure is reported without retry.
-- Commit: refuses any changed path other than the selected manifests, stages them, then runs `Commit-Workspace.ps1 -NoAll`.
+- Git: an exact-argument callback bound to the shared [ReleaseGit](ReleaseGit.md) runner (label `release-flow`, failure code `ReleaseFlowGitFailed`), with bounded metadata (50 000 lines, 4 MiB, first value at most 4 KiB). A native failure is reported without retry.
+- Commit: [`Add-QuietReleaseCommitPaths`](ReleaseGit.md) refuses any changed path other than the selected manifests and stages them, then `Commit-Workspace.ps1 -NoAll` runs.
 - Branch push: accepts only `release/*` branches and delegates to `Push-Workspace.ps1`, which also posts the RAC-PR-001 checkpoint comment once the pull request exists.
 - GitHub: `Invoke-QuietPullRequestTool` (60-second timeout, 256 KiB of metadata) for `gh pr list/create/view/merge`.
 
@@ -62,6 +62,17 @@ Effects are those of the flow: one `release/*` branch locally and on the remote,
 
 The facade wiring is covered by the workspace contracts (thin entry point, ShouldProcess, documentation). Its behavior is tested through ReleaseFlow with injected callbacks against an owned repository and a scripted GitHub double. The real `gh` integration is checked by operator use, not by the offline suite.
 
+`test/scripts/unit/lib/Invoke-QuietRelease.Tests.ps1` covers the facade itself, using doubles for `quiet`, `Get-Module`/`Import-Module`, `Invoke-QuietReleaseFlow` and `Invoke-QuietPullRequestTool`:
+
+- Core is always reimported globally and Git only when absent; a module from another checkout or a mismatched import is refused; module registration happens under `-WhatIf` and the preview preferences are restored.
+- The checkout must be its repository root: a trailing separator is trimmed, the case comparison is platform-specific, and a relative path resolves against the current location.
+- The preview messages for start and resume, and the confirmed call without its own preview or confirmation.
+- Only the start options that were actually supplied are forwarded, including an explicit null preview; parameter validation is covered too.
+- The Git adapter keeps the first non-empty line as its value, counts UTF-8 bytes, enforces the 4096-character value, 50000-line and 4 MiB bounds, and fails without retry on every failure signal.
+- The GitHub adapter forwarding, and the refusals of the commit and push adapters.
+
+The command adapters resolve the library's nested helpers only while the command runs, so the tests invoke them from inside the flow double. The success paths of the commit and push adapters are not unit tested, because they start the real `Commit-Workspace.ps1` and `Push-Workspace.ps1`. For the same reason the library has no mutation target: those lines would survive without a real repository.
+
 <!-- script-contract:begin -->
 ## Execution contract
 
@@ -87,5 +98,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

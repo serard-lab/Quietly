@@ -63,7 +63,7 @@ export of the prepared Git index, as used by `Commit-Workspace.ps1 -NoAll`.
 
 ## How: running it locally
 
-From the workspace root (`PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh`):
+From the workspace root:
 
 ```powershell
 # Report only - what the check workflow runs, safe to run anytime.
@@ -104,5 +104,5 @@ Use it from the Actions tab on the branch that needs fixing once every script al
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

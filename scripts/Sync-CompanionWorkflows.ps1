@@ -1,14 +1,16 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Checks or synchronizes explicit companion workflow entry points.
+Checks companion profiles, paths and images, and checks or synchronizes the pull request checklist.
 .PARAMETER WorkspaceRoot
 Selected checkout.
 .PARAMETER Apply
-Writes generated YAML; default checks only.
+Writes the pull request checklist; default checks only.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$Apply)
-if($Apply -and !$PSCmdlet.ShouldProcess($WorkspaceRoot,'Synchronize companion workflows')){return}
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if($Apply -and !$PSCmdlet.ShouldProcess($WorkspaceRoot,'Synchronize the companion checklist')){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CompanionWorkflows.psm1')) -DisableNameChecking -ErrorAction Stop
 Sync-QuietCompanionWorkflows -WorkspaceRoot $WorkspaceRoot -Apply:$Apply -WhatIf:$WhatIfPreference -Confirm:$false

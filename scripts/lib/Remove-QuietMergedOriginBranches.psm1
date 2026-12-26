@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'MergedBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -44,10 +45,10 @@ function Get-QuietMergedOriginBranchPlan {
     $refLines = foreach ($line in ($RemoteRefs -split '\r?\n')) {
         if ($line -cmatch '\Aref: (?<ref>refs/heads/\S+)\tHEAD\z') {
             if ($defaultRef) { throw 'MergedOriginDefaultAmbiguous' }
-            $defaultRef = $Matches.ref
+            $defaultRef = $Matches['ref']
         } elseif ($line -cmatch '\A(?<oid>[0-9a-f]{40}(?:[0-9a-f]{24})?)\tHEAD\z') {
             if ($headTip) { throw 'MergedOriginDefaultAmbiguous' }
-            $headTip = $Matches.oid
+            $headTip = $Matches['oid']
         } else {
             $line
         }
@@ -55,6 +56,7 @@ function Get-QuietMergedOriginBranchPlan {
     $heads = ConvertFrom-QuietWorkBranchLsRemote -Text ($refLines -join "`n")
     if (!$heads.ContainsKey('refs/heads/develop')) { throw 'MergedOriginDevelopMissing' }
     $defaultTip = $null
+    # PSMutant-Equivalent: -cne -> -ne: both ids matched a pattern of lowercase hexadecimal digits, so they never differ by case only.
     if (!$heads.TryGetValue($defaultRef, [ref]$defaultTip) -or $defaultTip -cne $headTip) {
         throw 'MergedOriginDefaultUnknown'
     }
@@ -66,6 +68,7 @@ function Get-QuietMergedOriginBranchPlan {
             'Protected'
         } elseif (!$PullRequests.TryGetValue($branch, [ref]$pr)) {
             'NoMergedPullRequest'
+        # PSMutant-Equivalent: -cne -> -ne: the tip and the pull request head both matched a pattern of lowercase hexadecimal digits when they were parsed, so they never differ by case only.
         } elseif ($heads[$ref] -cne $pr.HeadRefOid) {
             'TipDiffersFromPullRequest'
         } else {

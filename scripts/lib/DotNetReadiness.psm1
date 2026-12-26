@@ -1,5 +1,6 @@
-#Requires -Version 7.6
+#requires -Version 7.7
 Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Invoke-DotNetReadinessHttp {
     <#
@@ -16,6 +17,21 @@ function Invoke-DotNetReadinessHttp {
     param([Parameter(Mandatory)][uri]$Uri, [ValidateSet('GET','HEAD')][string]$Method = 'GET',
         [ValidateRange(1,120)][int]$TimeoutSeconds = 20)
     if ($Uri.Scheme -ne 'https') { throw 'Only HTTPS evidence is accepted.' }
+    Send-DotNetReadinessRequest -Uri $Uri -Method $Method -TimeoutSeconds $TimeoutSeconds
+}
+
+function Send-DotNetReadinessRequest {
+    <#
+    .SYNOPSIS
+    Sends one bounded request for evidence Invoke-DotNetReadinessHttp already accepted and returns its status, body and registry digest.
+    .PARAMETER Uri
+    Accepted absolute resource.
+    .PARAMETER Method
+    GET reads the body; HEAD reads only the status and headers.
+    .PARAMETER TimeoutSeconds
+    Maximum duration of the request.
+    #>
+    param([Parameter(Mandatory)][uri]$Uri, [Parameter(Mandatory)][ValidateSet('GET','HEAD')][string]$Method, [Parameter(Mandatory)][int]$TimeoutSeconds)
     $client = [Net.Http.HttpClient]::new()
     $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
     $client.MaxResponseContentBufferSize = 8MB
@@ -24,11 +40,23 @@ function Invoke-DotNetReadinessHttp {
     $response = $null
     try {
         $response = $client.SendAsync($request).GetAwaiter().GetResult()
+        # A HEAD is never read: its answer announces the length of an archive it does not carry, and reading would reserve a buffer of that length.
         $body = if ($Method -eq 'GET') { $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() } else { '' }
         $digest = if ($response.Headers.Contains('Docker-Content-Digest')) { @($response.Headers.GetValues('Docker-Content-Digest'))[0] } else { $null }
         [pscustomobject]@{ StatusCode = [int]$response.StatusCode; Body = $body; Digest = $digest }
     }
-    finally { if ($response) { $response.Dispose() }; $request.Dispose(); $client.Dispose() }
+    finally { ${response}?.Dispose(); $request.Dispose(); $client.Dispose() }
+}
+
+function ConvertFrom-DotNetReadinessJson {
+    <#
+    .SYNOPSIS
+    Parses published JSON evidence into hashtables, nested 64 levels at most.
+    .PARAMETER Text
+    Body of a metadata, manifest or configuration response.
+    #>
+    param([AllowEmptyString()][string]$Text)
+    ConvertFrom-Json -InputObject $Text -AsHashtable -Depth 64 -ErrorAction Stop
 }
 
 function Select-DotNetReadinessSdk {
@@ -83,7 +111,7 @@ function Get-DotNetReadinessImage {
         if ($response.StatusCode -eq 404) { $status = 'Missing'; $detail = 'Registry returned HTTP 404.'; $platforms = @() }
         elseif ($response.StatusCode -ne 200) { throw "Registry returned HTTP $($response.StatusCode)." }
         else {
-            $manifest = ConvertFrom-Json -InputObject $response.Body -AsHashtable -Depth 64 -ErrorAction Stop
+            $manifest = ConvertFrom-DotNetReadinessJson -Text $response.Body
             if ($manifest['schemaVersion'] -ne 2) { throw 'Invalid manifest schema.' }
             $platforms = @(if ($manifest['manifests']) {
                 foreach ($entry in $manifest.manifests) {
@@ -96,7 +124,7 @@ function Get-DotNetReadinessImage {
             elseif ($manifest['config'] -and $manifest.config['digest'] -match '^sha256:[a-f0-9]{64}$') {
                 $configResponse = Invoke-DotNetReadinessHttp -Uri "https://mcr.microsoft.com/v2/dotnet/$Repository/blobs/$($manifest.config.digest)" -TimeoutSeconds $TimeoutSeconds
                 if ($configResponse.StatusCode -ne 200) { throw "Config returned HTTP $($configResponse.StatusCode)." }
-                $config = ConvertFrom-Json -InputObject $configResponse.Body -AsHashtable -Depth 64 -ErrorAction Stop
+                $config = ConvertFrom-DotNetReadinessJson -Text $configResponse.Body
                 if (!$config['os'] -or !$config['architecture']) { throw 'Missing image config platform.' }
                 "$($config.os)/$($config.architecture)"
             }
@@ -135,15 +163,15 @@ function ConvertFrom-DotNetReadinessRecord {
         Selected { "^(?<version>$versionPattern)$" }
     }
     if ($line -notmatch $pattern) { throw "Unexpected dotnet $Kind record." }
-    $parsed = [System.Management.Automation.SemanticVersion]$Matches.version
-    [pscustomobject]@{ Version = $parsed.ToString(); Name = if ($Kind -eq 'Runtime') { $Matches.name } else { 'SDK' } }
+    $parsed = [System.Management.Automation.SemanticVersion]$Matches['version']
+    [pscustomobject]@{ Version = $parsed.ToString(); Name = if ($Kind -eq 'Runtime') { $Matches['name'] } else { 'SDK' } }
 }
 
 function Import-DotNetProcessHelper {
     <# .SYNOPSIS Loads the engine-independent process helper into the dot-sourcing caller. #>
-    param([string]$QuietCliRoot)
-    $QuietCliRoot=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($QuietCliRoot)
-    Import-Module ([IO.Path]::Combine($QuietCliRoot,'scripts/lib/Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
+    param([string]$QuietlyRoot)
+    $QuietlyRoot=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($QuietlyRoot)
+    Import-Module ([IO.Path]::Combine($QuietlyRoot,'scripts/lib/Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 }
 
 function Get-DotNetReadinessLocal {
@@ -152,7 +180,7 @@ function Get-DotNetReadinessLocal {
     Reads SDK/runtime inventories and actual SDK resolution through Ci.Process.psm1.
     .PARAMETER ProjectPath
     Existing directory used for actual dotnet --version and global.json resolution.
-    .PARAMETER QuietCliRoot
+    .PARAMETER QuietlyRoot
     Exact checkout whose engine-independent process helper must be used.
     .PARAMETER DotNetPath
     Exact dotnet host to inspect; defaults to PATH lookup.
@@ -160,8 +188,8 @@ function Get-DotNetReadinessLocal {
     Does not resolve the selected SDK, which can be constrained by global.json.
     #>
     [CmdletBinding()]
-    param([string]$ProjectPath, [string]$QuietCliRoot, [string]$DotNetPath = 'dotnet', [switch]$InventoryOnly)
-    . Import-DotNetProcessHelper -QuietCliRoot $QuietCliRoot
+    param([string]$ProjectPath, [string]$QuietlyRoot, [string]$DotNetPath = 'dotnet', [switch]$InventoryOnly)
+    . Import-DotNetProcessHelper -QuietlyRoot $QuietlyRoot
     $results = @{}
     $kinds = if ($InventoryOnly) { @('Sdk','Runtime') } else { @('Sdk','Runtime','Selected') }
     foreach ($kind in $kinds) {
@@ -205,8 +233,8 @@ function Get-DotNetReadiness {
     Optional UTF-8/LF JSON report. Parent directory must already exist.
     .PARAMETER TimeoutSeconds
     Timeout for each HTTP request; requests are never automatically retried.
-    .PARAMETER QuietCliRoot
-    Exact local QuietCli2 checkout, required only for local native discovery.
+    .PARAMETER QuietlyRoot
+    Exact local Quietly checkout, required only for local native discovery.
     #>
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
     param(
@@ -218,7 +246,7 @@ function Get-DotNetReadiness {
         [string]$ProjectPath = ([IO.Path]::Combine($PSScriptRoot,'../..')),
         [switch]$SkipLocal, [string]$ReportPath,
         [ValidateRange(1,120)][int]$TimeoutSeconds = 20,
-        [string]$QuietCliRoot = ([IO.Path]::Combine($PSScriptRoot,'../..'))
+        [string]$QuietlyRoot = ([IO.Path]::Combine($PSScriptRoot,'../..'))
     )
     $ProjectPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
     if($ReportPath){$ReportPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportPath)}
@@ -235,7 +263,7 @@ function Get-DotNetReadiness {
             }
             elseif ($response.StatusCode -ne 200) { throw "Release metadata returned HTTP $($response.StatusCode)." }
             else {
-                $metadata = ConvertFrom-Json -InputObject $response.Body -AsHashtable -Depth 64 -ErrorAction Stop
+                $metadata = ConvertFrom-DotNetReadinessJson -Text $response.Body
                 $candidate = Select-DotNetReadinessSdk -Metadata $metadata -Channel $Channel -Preleases:$Preleases
                 $status = if ($candidate) { 'Available' } else { 'Missing' }
                 $detail = if ($candidate) { "SDK $($candidate.Version), released $($candidate.ReleaseDate)." } else { 'No eligible SDK published. Use -Preleases to include preview and RC.' }
@@ -270,14 +298,13 @@ function Get-DotNetReadiness {
     else { $checks.Add([pscustomobject]@{Category='Publication';Target=$Channel;Status='NotChecked';Detail='Publication probes were declined or previewed.';Evidence=$metadataUrl}) }
     $globalJson = $null
     if (!$SkipLocal -and $PSCmdlet.ShouldProcess($ProjectPath, 'Read local dotnet SDK/runtime inventories and resolve the selected SDK')) {
-        $directory = Get-Item -LiteralPath $ProjectPath
-        while ($directory) {
+        # The nearest ancestor pin wins, as in dotnet's own resolution.
+        for ($directory = Get-Item -LiteralPath $ProjectPath; $directory -and !$globalJson; $directory = $directory.Parent) {
             $pin = [IO.Path]::Combine($directory.FullName,'global.json')
-            if (Test-Path -LiteralPath $pin -PathType Leaf) { $globalJson = $pin; break }
-            $directory = $directory.Parent
+            if (Test-Path -LiteralPath $pin -PathType Leaf) { $globalJson = $pin }
         }
         try {
-            $local = Get-DotNetReadinessLocal -ProjectPath $ProjectPath -QuietCliRoot $QuietCliRoot
+            $local = Get-DotNetReadinessLocal -ProjectPath $ProjectPath -QuietlyRoot $QuietlyRoot
             foreach ($kind in @('Sdk','Runtime','Selected')) {
                 $records = @($local[$kind].Records)
                 $eligible = @($records | Where-Object {
@@ -299,14 +326,14 @@ function Get-DotNetReadiness {
     $localReady = $localChecks.Count -eq 3 -and @($localChecks | Where-Object Status -ne Available).Count -eq 0
     $report = [pscustomobject]@{
         SchemaVersion = 1; CheckedAtUtc = [DateTimeOffset]::UtcNow.ToString('O'); Channel = $Channel
-        IncludesPrereleases = [bool]$Preleases; SelectedSdk = if ($candidate) { $candidate.Version } else { $null }
+        IncludesPrereleases = [bool]$Preleases; SelectedSdk = if ($candidate) { $candidate.Version }
         RequestedRids = $Rid; RequestedPlatforms = $Platform; GlobalJson = $globalJson
         PublicationReady = $publicationReady; LocalReady = $localReady; Ready = $publicationReady -and $localReady
         Scope = 'Availability only. Local checks accept eligible channel versions; they do not require the latest patch. No restore, build, workload, image pull/run or application compatibility test.'
         Checks = $checks.ToArray()
     }
     if ($ReportPath -and $PSCmdlet.ShouldProcess($ReportPath, 'Write readiness JSON report (replace existing file)')) {
-        $json = ($report | ConvertTo-Json -Depth 16).Replace("`r`n", "`n") + "`n"
+        $json = (ConvertTo-QuietLfText ($report | ConvertTo-Json -Depth 16)) + "`n"
         $null = [IO.File]::WriteAllTextAsync([IO.Path]::GetFullPath($ReportPath), $json, [Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
     }
     $report
@@ -337,11 +364,13 @@ function Get-DotNetSdkRelease {
     $url = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$Channel/releases.json"
     $response = Invoke-DotNetReadinessHttp -Uri $url -TimeoutSeconds $TimeoutSeconds
     if ($response.StatusCode -ne 200) { throw "Release metadata returned HTTP $($response.StatusCode)." }
-    $metadata = ConvertFrom-Json -InputObject $response.Body -AsHashtable -Depth 64 -ErrorAction Stop
+    $metadata = ConvertFrom-DotNetReadinessJson -Text $response.Body
     if ($Version) {
+        # Each release keeps only the requested SDK; a release without it contributes no candidate.
         $metadata['releases'] = @(foreach ($release in $metadata['releases']) {
-            $regexMatches = @(@($release['sdks']) + @($release['sdk']) | Where-Object { $_ -and $_.version -eq $Version })
-            if ($regexMatches.Count) { $copy = @{} + $release; $copy['sdk'] = $null; $copy['sdks'] = $regexMatches; $copy }
+            $copy = @{} + $release; $copy['sdk'] = $null
+            $copy['sdks'] = @(@($release['sdks']) + @($release['sdk']) | Where-Object { $_ -and $_.version -eq $Version })
+            $copy
         })
     }
     $selected = Select-DotNetReadinessSdk -Metadata $metadata -Channel $Channel -Preleases:$Preleases
@@ -357,16 +386,16 @@ function Get-DotNetInstallation {
     Absolute installed host path, or dotnet for PATH lookup.
     .PARAMETER ProjectPath
     Existing working directory. No --version selection is performed.
-    .PARAMETER QuietCliRoot
-    Selected built QuietCli2 checkout.
+    .PARAMETER QuietlyRoot
+    Selected built Quietly checkout.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$DotNetPath = 'dotnet', [string]$ProjectPath = (Get-Location).Path,
-        [string]$QuietCliRoot = ([IO.Path]::Combine($PSScriptRoot,'../..')))
+        [string]$QuietlyRoot = ([IO.Path]::Combine($PSScriptRoot,'../..')))
     $ProjectPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
     if($DotNetPath -ne 'dotnet'){$DotNetPath=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DotNetPath)}
     if ($PSCmdlet.ShouldProcess($DotNetPath,'Read complete installed SDK and runtime inventories')) {
-        Get-DotNetReadinessLocal -ProjectPath $ProjectPath -QuietCliRoot $QuietCliRoot -DotNetPath $DotNetPath -InventoryOnly
+        Get-DotNetReadinessLocal -ProjectPath $ProjectPath -QuietlyRoot $QuietlyRoot -DotNetPath $DotNetPath -InventoryOnly
     }
 }
 
@@ -380,23 +409,22 @@ function Invoke-DotNetContainerPull {
     Fully qualified official dotnet image reference.
     .PARAMETER Platform
     Explicit OCI platform to download.
-    .PARAMETER QuietCliRoot
-    Selected built QuietCli2 checkout.
+    .PARAMETER QuietlyRoot
+    Selected built Quietly checkout.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][ValidateSet('docker','podman')][string]$ContainerRuntime,
         [Parameter(Mandatory)][ValidatePattern('^mcr\.microsoft\.com/dotnet/(sdk|runtime|aspnet|runtime-deps):[A-Za-z0-9_.-]+$')][string]$Image,
         [ValidateSet('linux/amd64','linux/arm64','windows/amd64','windows/arm64')][string]$Platform = 'linux/amd64',
-        [string]$QuietCliRoot = ([IO.Path]::Combine($PSScriptRoot,'../..')))
+        [string]$QuietlyRoot = ([IO.Path]::Combine($PSScriptRoot,'../..')))
     if (!$PSCmdlet.ShouldProcess("$Image ($Platform)","Pull image using $ContainerRuntime")) { return }
-    . Import-DotNetProcessHelper -QuietCliRoot $QuietCliRoot
+    . Import-DotNetProcessHelper -QuietlyRoot $QuietlyRoot
     $arguments = @('pull','--quiet','--platform',$Platform)
     if ($ContainerRuntime -eq 'podman') { $arguments += '--retry=0' }
     $arguments += $Image
-    $data=@{Records=0;Digest=$null}
+    $data=@{Digest=$null}
     $result = Invoke-CiProcess -TimeoutSeconds 1800 -State $data -OnOutput {
         param($processEvent,$state)
-        $state.Records++
         if ($processEvent.Text.Trim() -match '^sha256:[a-f0-9]{64}$') { $state.Digest = $processEvent.Text.Trim() }
     } -FilePath $ContainerRuntime -ArgumentList $arguments
     if ($result.Outcome -ne 'Success' -or $result.ExitCode -ne 0) { throw "Image pull failed or was incomplete: $Image ($Platform), outcome $($result.Outcome)." }
@@ -420,7 +448,7 @@ function Get-DotNetRuntimeRelease {
     if(!$PSCmdlet.ShouldProcess($Version,'Read official runtime metadata')){return}
     $response=Invoke-DotNetReadinessHttp -Uri "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json"
     if($response.StatusCode -ne 200){throw "Runtime metadata returned HTTP $($response.StatusCode)."}
-    $metadata=ConvertFrom-Json $response.Body -AsHashtable -Depth 64
+    $metadata=ConvertFrom-DotNetReadinessJson -Text $response.Body
     if($metadata['channel-version'] -ne $channel){throw 'Runtime metadata channel mismatch.'}
     $regexMatches=@($metadata.releases|Where-Object {$_['runtime'] -and $_.runtime.version -eq $Version})
     if($regexMatches.Count -ne 1){throw 'Runtime version must resolve to one published release.'}

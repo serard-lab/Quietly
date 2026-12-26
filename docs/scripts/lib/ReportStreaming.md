@@ -11,7 +11,7 @@ Located at `scripts/lib/ReportStreaming.psm1`. Load with `Import-Module ([IO.Pat
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream'
+Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks'
 ```
 
 
@@ -21,11 +21,11 @@ imported; create `New-QuietReportStream -Path <run-owned-log>`; poll `Read-Quiet
 
 ## Dependencies and effects
 
-Reads at most 64 KiB per poll with incremental strict UTF-8 decoding; keeps a bounded line tail and partial record. Does not write or start a process. Watch-Tests and Wait-WorkspaceWorker share this implementation.
+Reads at most 64 KiB per poll with incremental strict UTF-8 decoding; keeps a bounded line tail and partial record. Does not write or start a process. Watch-Tests and Wait-WorkspaceWorker share this implementation. `Format-QuietReportMarks -Line` colors the test marks of a line for a terminal: `✓` green, `✗` red, `∞` gray, each followed by a reset. Both callers apply it only on a terminal, so logs, redirected output and CI artifacts keep plain lines.
 
 ## Critical review and verdict
 
-Source: [ReportStreaming.psm1:22](../../../scripts/lib/ReportStreaming.psm1#L22). The bounded tail can omit earlier lines between polls; complete evidence stays in the run's existing log. Activity bytes/lines are not test counts. This helper never enables product event collection or raw business-output capture.
+Source: [ReportStreaming.psm1:22](../../../scripts/lib/ReportStreaming.psm1#L23). The bounded tail can omit earlier lines between polls; complete evidence stays in the run's existing log. Activity bytes/lines are not test counts. This helper never enables product event collection or raw business-output capture.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 
@@ -42,5 +42,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

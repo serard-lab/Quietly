@@ -1,6 +1,18 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Returns checksum-pinned diagnostic and script test packages and prepares them in an isolated verified cache.
-#requires -Version 7.6
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
+
+function Wait-QuietRunToolCacheLock {
+    <#
+    .SYNOPSIS
+    Pauses between two attempts to take the cache lock (adapter replaced by test doubles).
+    .PARAMETER Milliseconds
+    Length of the pause.
+    #>
+    param([Parameter(Mandatory)][int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
+}
 
 function Enter-QuietRunToolCacheLock {
     <#
@@ -12,7 +24,9 @@ function Enter-QuietRunToolCacheLock {
     Maximum seconds to wait for another process to release the lock.
     #>
     param([Parameter(Mandatory)][string]$Path,[int]$TimeoutSeconds=600)
-    if($null -eq $script:RunToolCacheLocks){$script:RunToolCacheLocks=@{}}
+    # Cache locks this process holds, by lock file path. Created by the first lock: strict mode refuses to read it unset,
+    # and a module that runs code at import is no longer a declarative library.
+    if($null -eq (Get-Variable -Name RunToolCacheLocks -Scope Script -ValueOnly -ErrorAction Ignore)){$script:RunToolCacheLocks=@{}}
     if($script:RunToolCacheLocks.ContainsKey($Path)){return $null}
     $deadline=[DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while($true){
@@ -22,7 +36,7 @@ function Enter-QuietRunToolCacheLock {
             return $stream
         }catch [IO.IOException]{
             if([DateTime]::UtcNow -ge $deadline){throw ('RunToolCacheLockTimeout: '+$Path)}
-            [void][Threading.Tasks.Task]::Delay(250).GetAwaiter().GetResult()
+            Wait-QuietRunToolCacheLock -Milliseconds 250
         }
     }
 }
@@ -53,27 +67,48 @@ function Get-RunProfilerPackages {
         @{ Name = 'Profiler'; Version = '4.3.0'; Url = 'https://www.powershellgallery.com/api/v2/package/Profiler/4.3.0'; SHA256 = '4BB44C89117EABAAFDA17B3DFFA622CFDFC770ED05EB6084469203C66DB43E0F'; Entrypoint = 'Profiler.psd1' }
         @{ Name = 'dotnet-trace'; Version = '10.0.750501'; Url = 'https://api.nuget.org/v3-flatcontainer/dotnet-trace/10.0.750501/dotnet-trace.10.0.750501.nupkg'; SHA256 = 'EF17F25724A55F9685BFAF8506A778EA87C2B62783ECA2CA73263226128B0D4E'; Entrypoint = 'tools/net8.0/any/dotnet-trace.dll' }
     )
+    $keys=@{ Profiler = 'profiler'; 'dotnet-trace' = 'dottrace' }
     foreach($package in $catalogue){
-        $key=if($package.Name -ceq 'Profiler'){'profiler'}else{'dottrace'}
-        if($Module -contains $key){$package}
+        if($Module -contains $keys[$package.Name]){$package}
     }
 }
 
 function Get-RunTestToolPackages {
     <#
     .SYNOPSIS
-    Returns the checksum-pinned script test tools (Pester 6.2.0, PSScriptAnalyzer 1.25.0) and their entrypoints.
+    Returns the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.9.2) and their entrypoints.
     .PARAMETER Tool
-    Selects pester and/or scriptanalyzer, once each in catalogue order. Defaults to both.
+    Selects pester, scriptanalyzer and/or psmutant, once each in catalogue order. Defaults to all three.
     #>
-    param([ValidateNotNullOrEmpty()][ValidateCount(1,2)][ValidateSet('pester','scriptanalyzer')][string[]]$Tool=@('pester','scriptanalyzer'))
+    param([ValidateNotNullOrEmpty()][ValidateCount(1,3)][ValidateSet('pester','scriptanalyzer','psmutant')][string[]]$Tool=@('pester','scriptanalyzer','psmutant'))
+    # The PSMutant SHA-256 is that of the archive whose SHA-512 equals the PackageHash of the gallery feed.
     $catalogue=@(
-        @{ Name = 'Pester'; Version = '6.2.0'; Url = 'https://www.powershellgallery.com/api/v2/package/Pester/6.2.0'; SHA256 = 'E6AC7418D4F12500269AACA58AE56CF1CAAFBBF1AFA2CEC334E289D1CF50A239'; Entrypoint = 'Pester.psd1' }
+        @{ Name = 'Pester'; Version = '6.3.0'; Url = 'https://www.powershellgallery.com/api/v2/package/Pester/6.3.0'; SHA256 = 'CB60972ACE947C6F4CA37B4D32FEF91B49BFC317BC3A66FDDF74D4193FC2A3A2'; Entrypoint = 'Pester.psd1' }
         @{ Name = 'PSScriptAnalyzer'; Version = '1.25.0'; Url = 'https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0'; SHA256 = '14E634C828EB98EFB9F40B2918BA90F139ED5ECCDF663A2A747736D996995D60'; Entrypoint = 'PSScriptAnalyzer.psd1' }
+        @{ Name = 'PSMutant'; Version = '0.9.2'; Url = 'https://www.powershellgallery.com/api/v2/package/PSMutant/0.9.2'; SHA256 = '62E72C48E1482C3653249AF535538D64989D7EF5496371271D7D596E582D1913'; Entrypoint = 'PSMutant.psd1' }
     )
+    $keys=@{ Pester = 'pester'; PSScriptAnalyzer = 'scriptanalyzer'; PSMutant = 'psmutant' }
     foreach($package in $catalogue){
-        $key=if($package.Name -ceq 'Pester'){'pester'}else{'scriptanalyzer'}
-        if($Tool -contains $key){$package}
+        if($Tool -contains $keys[$package.Name]){$package}
+    }
+}
+
+function Get-RunEngineQualificationPackages {
+    <#
+    .SYNOPSIS
+    Returns the checksum-pinned engine qualification tools (coverlet.console 10.1.1, dotnet-stryker 5.2.0) and their entrypoints.
+    .PARAMETER Tool
+    Selects coverlet and/or stryker, once each in catalogue order. Defaults to both.
+    #>
+    param([ValidateNotNullOrEmpty()][ValidateCount(1,2)][ValidateSet('coverlet','stryker')][string[]]$Tool=@('coverlet','stryker'))
+    # Each SHA-256 is that of the nuget.org archive whose SHA-512 equals the packageHash of its catalog entry.
+    $catalogue=@(
+        @{ Name = 'coverlet.console'; Version = '10.1.1'; Url = 'https://api.nuget.org/v3-flatcontainer/coverlet.console/10.1.1/coverlet.console.10.1.1.nupkg'; SHA256 = '8B24BA7E593AA85E155A016460AF950CAB5AF3E434B6B6F979516923AFAD7F54'; Entrypoint = 'tools/net10.0/any/coverlet.console.dll' }
+        @{ Name = 'dotnet-stryker'; Version = '5.2.0'; Url = 'https://api.nuget.org/v3-flatcontainer/dotnet-stryker/5.2.0/dotnet-stryker.5.2.0.nupkg'; SHA256 = 'A5085504E781020F9F9096321C4D79AED586714BEF4DF7879526DF90F07846B2'; Entrypoint = 'tools/net10.0/any/Stryker.CLI.dll' }
+    )
+    $keys=@{ 'coverlet.console' = 'coverlet'; 'dotnet-stryker' = 'stryker' }
+    foreach($package in $catalogue){
+        if($Tool -contains $keys[$package.Name]){$package}
     }
 }
 
@@ -97,17 +132,18 @@ function Initialize-QuietTestTools {
     .PARAMETER OutputDirectory
     Optional explicit cache directory.
     .PARAMETER Tool
-    pester and/or scriptanalyzer; defaults to both.
+    pester, scriptanalyzer and/or psmutant; defaults to all three.
     .PARAMETER Offline
     Fails on a cache miss instead of downloading.
     .PARAMETER DownloadBytes
     Optional byte provider (tests); checksum verification is always applied.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$WorkspaceRoot,[string]$OutputDirectory,[ValidateNotNullOrEmpty()][ValidateCount(1,2)][ValidateSet('pester','scriptanalyzer')][string[]]$Tool=@('pester','scriptanalyzer'),[switch]$Offline,[scriptblock]$DownloadBytes)
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$WorkspaceRoot,[string]$OutputDirectory,[ValidateNotNullOrEmpty()][ValidateSet('pester','scriptanalyzer','psmutant')][string[]]$Tool=@('pester','scriptanalyzer','psmutant'),[switch]$Offline,[scriptblock]$DownloadBytes)
+    # Get-RunTestToolPackages bounds the number of tools; its refusal is raised under this command's name.
     if([string]::IsNullOrWhiteSpace($OutputDirectory)){$OutputDirectory=Get-QuietTestToolDirectory -WorkspaceRoot $WorkspaceRoot}
     $cache=Initialize-RunToolCache -OutputDirectory $OutputDirectory -Packages @(Get-RunTestToolPackages -Tool $Tool) -Offline:$Offline -DownloadBytes $DownloadBytes
-    [pscustomobject][ordered]@{ PesterModulePath = $cache.Paths['Pester']; ScriptAnalyzerModulePath = $cache.Paths['PSScriptAnalyzer']; Receipt = $cache.Receipt; Directory = $cache.Directory }
+    [pscustomobject][ordered]@{ PesterModulePath = $cache.Paths['Pester']; ScriptAnalyzerModulePath = $cache.Paths['PSScriptAnalyzer']; PSMutantModulePath = $cache.Paths['PSMutant']; Receipt = $cache.Receipt; Directory = $cache.Directory }
 }
 
 function Test-RunToolTransientDownloadError {
@@ -189,7 +225,7 @@ function Initialize-RunToolCache {
                 if ($Offline) { throw 'ProfilerOfflineCacheMiss' }
                 $fetch = $DownloadBytes
                 if ($null -eq $fetch) {
-                    if ($null -eq $client) { $client = [Net.Http.HttpClient]::new() }
+                    $client ??= [Net.Http.HttpClient]::new()
                     $http = $client
                     $fetch = { param([string]$Url) ,$http.GetByteArrayAsync($Url).GetAwaiter().GetResult() }.GetNewClosure()
                 }
@@ -205,7 +241,8 @@ function Initialize-RunToolCache {
             $paths[$package.Name] = [IO.Path]::GetFullPath($entrypoint)
         }
         }
-        finally { if ($null -ne $client) { $client.Dispose() } }
+        # A cache hit creates no client: the null-conditional call would otherwise emit $null into the result.
+        finally { $null=${client}?.Dispose() }
         $receipt = [IO.Path]::Combine($OutputDirectory,'tool-receipt.json')
         $result = [ordered]@{ ProfilerModulePath = $paths['Profiler']; ClrProfilerPath = $paths['dotnet-trace']; Paths = $paths; Receipt = $receipt; Directory = $OutputDirectory }
         Write-RunTextFile -Path $receipt -Text ((ConvertTo-Json -InputObject @{ Packages = $Packages; ProfilerModulePath = $result.ProfilerModulePath; ClrProfilerPath = $result.ClrProfilerPath; Paths = $paths; GlobalInstallation = $false } -Depth 8) + "`n")
@@ -213,4 +250,4 @@ function Initialize-RunToolCache {
     }
     finally { Exit-QuietRunToolCacheLock -Path $lockPath -Stream $lockStream }
 }
-Export-ModuleMember -Function Get-RunProfilerPackages, Get-RunTestToolPackages, Get-QuietTestToolDirectory, Initialize-QuietTestTools, Test-RunToolTransientDownloadError, Invoke-RunToolDownload, Initialize-RunToolCache
+Export-ModuleMember -Function Get-RunProfilerPackages, Get-RunTestToolPackages, Get-RunEngineQualificationPackages, Get-QuietTestToolDirectory, Initialize-QuietTestTools, Test-RunToolTransientDownloadError, Invoke-RunToolDownload, Initialize-RunToolCache

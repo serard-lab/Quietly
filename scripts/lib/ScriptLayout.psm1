@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Test-QuietScriptLayout {
     <#
     .SYNOPSIS

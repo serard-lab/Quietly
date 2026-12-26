@@ -1,6 +1,6 @@
-# QuietCli configuration reference
+# Quietly configuration reference
 
-[QuietCli overview](../README.md) · [Delivery identity and token measurements](README-measurements-delivery-identity.md)
+[Quietly overview](../README.md) · [Delivery identity and token measurements](README-measurements-delivery-identity.md)
 
 ## Quick start
 
@@ -8,14 +8,14 @@ In PowerShell with the installed Core module, create a template at the configure
 the file does not exist:
 
 ```powershell
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
-$configDirectory = $env:QUIETCLI_CONFIG_DIRECTORY
+Import-Module Quietly -ErrorAction Stop
+$configDirectory = $env:QUIETLY_CONFIG_DIRECTORY
 if ([string]::IsNullOrEmpty($configDirectory)) {
-    $configDirectory = [IO.Path]::Combine($HOME, '.quietcli')
+    $configDirectory = [IO.Path]::Combine($HOME, '.quietly')
 }
 $configPath = [IO.Path]::Combine($configDirectory, 'config.yaml')
 if (-not (Test-Path -LiteralPath $configPath)) {
-    New-QuietCliConfiguration -Path $configPath
+    New-QuietlyConfiguration -Path $configPath
 }
 ```
 
@@ -31,26 +31,26 @@ delivery:
 Validate a saved file, explicitly reload it, and inspect the effective settings:
 
 ```powershell
-$validation = Test-QuietCliConfiguration -Path $configPath
+$validation = Test-QuietlyConfiguration -Path $configPath
 if (-not $validation.IsValid) {
     $validation.Errors
     throw 'Fix the configuration errors before reloading.'
 }
-Import-QuietCliConfiguration -Path $configPath -ErrorAction Stop
-$effective = Get-QuietCliConfiguration
+Import-QuietlyConfiguration -Path $configPath -ErrorAction Stop
+$effective = Get-QuietlyConfiguration
 $effective.Configuration
 $effective.Origins
 ```
 
 ## Loading and precedence
 
-QuietCli reads `~/.quietcli/config.yaml` on first relevant use and keeps a validated snapshot for the session. Importing the module leaves configuration unread. An absent file uses built-in defaults. An invalid existing file fails explicitly before native execution.
+Quietly reads `~/.quietly/config.yaml` on first relevant use and keeps a validated snapshot for the session. Importing the module leaves configuration unread. An absent file uses built-in defaults. An invalid existing file fails explicitly before native execution.
 
-Explicit invocation parameters override YAML values, followed by built-in defaults. `QUIETCLI_CONFIG_DIRECTORY`, the only product configuration environment variable, selects the directory containing `config.yaml`. `New-QuietCliConfiguration`, `Test-QuietCliConfiguration` and `Import-QuietCliConfiguration` also accept `-Path` to select a specific file. `Get-QuietCliConfiguration` reports the active configuration and setting origins. The environment has no `QUIETCLI2_*` aliases. Test-runner variables are separate.
+Explicit invocation parameters override YAML values, followed by built-in defaults. `QUIETLY_CONFIG_DIRECTORY`, the only product configuration environment variable, selects the directory containing `config.yaml`. `New-QuietlyConfiguration`, `Test-QuietlyConfiguration` and `Import-QuietlyConfiguration` also accept `-Path` to select a specific file. `Get-QuietlyConfiguration` reports the active configuration and setting origins. The environment has no `QUIETLY_*` aliases. Test-runner variables are separate.
 
 ## Validation and reload
 
-`New-QuietCliConfiguration -Force` explicitly permits replacing an existing file; `-WhatIf` is supported. Validation returns a `PSCustomObject` with `IsValid`, `Path`, `Exists`, `Errors`, `Warnings` and normalized `Configuration`. Errors identify their key, line and column where available. Validation never creates a configuration file, database or engine. The verified managed parser may be loaded to inspect an existing YAML file.
+`New-QuietlyConfiguration -Force` explicitly permits replacing an existing file; `-WhatIf` is supported. Validation returns a `PSCustomObject` with `IsValid`, `Path`, `Exists`, `Errors`, `Warnings` and normalized `Configuration`. Errors identify their key, line and column where available. Validation never creates a configuration file, database or engine. The verified managed parser may be loaded to inspect an existing YAML file.
 
 Changing the database or hosting setting while an engine is active rejects the reload and requests `Stop-QuietEngine`. It never stops a command or switches a database implicitly. Other settings take effect after explicit reload. Changing the environment directory alone does not replace an already loaded snapshot.
 
@@ -69,7 +69,7 @@ execution:
   drainTimeoutSeconds: 30
 telemetry:
   enabled: true
-  database: ~/.quietcli2/gains.sqlite
+  database: ~/.quietly/gains.sqlite
 engine:
   hosting: Auto
   ipcTimeoutSeconds: 30
@@ -107,5 +107,5 @@ The suite uses owned temporary configuration and database files, both hosting mo
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

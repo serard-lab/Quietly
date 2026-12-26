@@ -9,7 +9,7 @@ Source file: [`lib/DevelopmentWorkstation.psm1`](../../../scripts/lib/Developmen
 Detect native hosts, resolve reviewed toolchain artifacts, inspect component readiness and provision
 approved changes. The public entry point is
 [Install-DevelopmentWorkstation.ps1](../Install-DevelopmentWorkstation.md). The module also supplies
-shared Git/artifact operations to `ModuleWorkstation.psm1` and stays independent of QuietCli's engine.
+shared Git/artifact operations to `ModuleWorkstation.psm1` and stays independent of Quietly's engine.
 
 ## Usage and contracts
 
@@ -40,6 +40,7 @@ checksum/download/extraction helpers. No Cargo or fallback runtime is involved.
 - `global.json`, `build/development-workstation.lock.json`, `build/ci-images.lock.json`,
   `build/zig.lock.json` and Git metadata locks.
 - `RunToolCache.psm1`, `Initialize-Profilers.ps1`, and editor-extension synchronization.
+- Host facts come from small helpers that tests replace: `Get-DevelopmentNativeArchitecture` (refuses a process architecture that differs from the OS architecture with `WorkstationRequiresNativePowerShell`), `Get-DevelopmentWindowsBuild`, `Test-DevelopmentAdministrator`, and `Get-DevelopmentOsReleasePath` (`/etc/os-release`).
 - Host-specific native tools: package managers, Git, tar, Podman and Windows WSL/WinGet as selected.
 - wrkflw 0.8.0 official release archives: `win-x64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`.
   Windows ARM64 and musl ARM64 have no reviewed native artifact; their workflow component must
@@ -60,22 +61,22 @@ approved provisioning before the first component effect, avoiding a partially pr
 
 ## Findings
 
-- **Artifact policy:** `scripts/lib/DevelopmentWorkstation.psm1:110` rejects malformed versions,
+- **Artifact policy:** `scripts/lib/DevelopmentWorkstation.psm1:112` rejects malformed versions,
   provenance URLs, duplicate/unknown RIDs, incomplete sets, wrong asset URLs and malformed digests.
   This fixed release matrix must be deliberately extended when new native artifacts are reviewed.
-- **Reuse boundary:** `scripts/lib/DevelopmentWorkstation.psm1:298` probes only supported native
+- **Reuse boundary:** `scripts/lib/DevelopmentWorkstation.psm1:300` probes only supported native
   wrkflw artifacts, and `:530` reuses verified archive handling. Existing exact-version executables
   are retained by their banner; their content hash is not independently attested by that probe.
-- **Qualification gap:** `scripts/lib/DevelopmentWorkstation.psm1:310` establishes tool version only.
+- **Qualification gap:** `scripts/lib/DevelopmentWorkstation.psm1:312` establishes tool version only.
   It does not prove runner OS fidelity, event semantics, secret/permission behavior or any repository
   workflow. The [helper backlog](../README-wrkflw-plan.md) records the remaining contracts.
 - **Maintainability:** provisioning still combines host/package policy and infrastructure in one
   module. wrkflw reuses existing download/process/activation primitives; further tools should not
   introduce duplicated installers or executable-specific parsing in Core.
-- **Diagnostics:** `scripts/lib/DevelopmentWorkstation.psm1:717` retains the exception message in
+- **Diagnostics:** `scripts/lib/DevelopmentWorkstation.psm1:719` retains the exception message in
   a failed report, but not its stack. Detailed installation stack diagnostics remain a follow-up.
-- **Coverage:** `FrenchExDev2.QuietCli.Core.Tests.PoSh/DevelopmentWorkstation.Tests.ps1:1` covers
-  installer properties, hostile inputs and targeted mutations. Native architecture/platform runs,
+- **Coverage:** `test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1` covers the installer
+  decisions and hostile inputs; the library is not a PSMutant target. Native architecture/platform runs,
   real package-manager installation and local workflow execution are distinct evidence.
 
 ## Verdict
@@ -113,5 +114,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

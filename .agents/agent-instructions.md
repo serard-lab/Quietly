@@ -1,0 +1,70 @@
+---
+kind: scope
+scopes: AGENTS.md, .agents/**, scripts/lib/AgentInstructions.psm1
+facets: documentation, learnings
+---
+# Maintaining AGENTS.md and .agents
+
+The repository instructions for agents. The instructions shipped with the product are elsewhere: see [agent-docs](agent-docs.md).
+
+## Three kinds
+
+| Kind | Answers | Example |
+| --- | --- | --- |
+| `scope` | where you work: rules for a set of paths | [scripts](scripts.md) |
+| `facet` | what you do: rules for one activity, whatever the path | [testing](testing.md) |
+| `procedure` | how to perform one task that touches many places | [add-script](add-script.md) |
+
+A rule is always true. A procedure is a numbered sequence with an end condition, read only when performing that task.
+
+## Front matter
+
+```markdown
+---
+kind: procedure
+scopes: scripts/**, docs/scripts/**
+facets: testing, documentation
+---
+```
+
+- `scopes`: the paths the file governs or touches; `**` means everywhere. The path before the first wildcard must exist.
+- `facets`: the facet files that apply. A facet file lists its own name.
+- A procedure has numbered steps and a `## Done when` section.
+
+## Limits
+
+- 120 lines and about 1500 tokens per file, `AGENTS.md` included. One token is estimated as four characters.
+- A file over the limit holds too many concepts. Split it along a concept boundary; do not compress it.
+- `AGENTS.md` is the only file loaded in every session. It keeps the rules that apply to every task, and one row per file.
+
+```powershell
+pwsh -NoProfile -File scripts/Get-AgentInstructions.ps1      # table: file, kind, scopes, facets, lines, bytes, tokens, budget
+pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also run as check AgentInstructions
+```
+
+## Writing
+
+- State the rule, then show one real example. Cite a script, a parameter or a path only after checking that it exists.
+- Write each rule once, in the file that owns it. Elsewhere, link to it.
+- Link with Markdown. A line that starts with an `@` import is rejected.
+- Cite a requirement as `RAC-<AREA>-<NNN>`. Its row lives in [rac](rac.md).
+- English, UTF-8, LF. Flat `lower-kebab-case.md` names.
+- Describe the current behaviour. History belongs in Git and in [audits](audits.md).
+
+## Adding a file
+
+1. Choose the kind. A path owns it: scope. An activity owns it: facet. A task with an end owns it: procedure.
+2. Write the front matter and the content.
+3. Add its row to the matching table of `AGENTS.md`.
+4. Run the gate above.
+
+## When to change these files
+
+- A behaviour, a script or a path changed: update the owning file in the same change.
+- An agent repeated a mistake: see [learnings](learnings.md).
+- A path has no owner, or an activity has no file: add one.
+
+## Do not
+
+- Copy a README into a file. Link to it and keep only the rules.
+- Keep a rule that no check, test or review can verify without saying so.

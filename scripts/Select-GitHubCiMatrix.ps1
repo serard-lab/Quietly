@@ -1,23 +1,43 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Resolves verified digests and emits disjoint GitHub container and non-publishing Docker matrices.
+.DESCRIPTION
+With -TargetsOnly it writes only the native Linux platform, RID and runner matrix, as the output 'matrix', without
+reading an image declaration or contacting the registry. Image and report jobs fan out over that output instead of
+repeating the four rows.
 .PARAMETER WorkspaceRoot
 Selected checkout, including shared recipe and consumer image declarations.
 .PARAMETER Suite
 Suite whose image requirements are declared in build/companions.yaml.
 .PARAMETER OutputPath
 GitHub output file, normally GITHUB_OUTPUT.
+.PARAMETER TargetsOnly
+Writes the native Linux target matrix alone. It takes no suite: the targets are the same for every suite.
+.EXAMPLE
+./scripts/Select-GitHubCiMatrix.ps1 -TargetsOnly -OutputPath $env:GITHUB_OUTPUT
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$Suite='All',[string]$OutputPath=$env:GITHUB_OUTPUT)
+param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$Suite='All',[string]$OutputPath=$env:GITHUB_OUTPUT,[switch]$TargetsOnly)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/GitHubCi.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/GitHubCi.psm1')) -DisableNameChecking -ErrorAction Stop
+$targets=Get-GitHubCiLinuxMatrix
+if($TargetsOnly){
+    if($PSBoundParameters.ContainsKey('Suite')){throw 'GitHubMatrixTargetsOnlyTakesNoSuite'}
+    if(!$OutputPath){throw 'GitHubOutputPathRequired'}
+    if(!$PSCmdlet.ShouldProcess($OutputPath,'Write the native Linux target matrix to the GitHub outputs')){return}
+    [IO.File]::AppendAllText($OutputPath,"matrix=$($targets|ConvertTo-Json -Depth 4 -Compress)`n",[Text.UTF8Encoding]::new($false))
+    Write-Host ('GitHub Linux targets: '+(@($targets.include|ForEach-Object {$_.rid+'@'+$_.runner}) -join ', '))
+    return
+}
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Resolve registry image identities and write GitHub matrix outputs')){return}
-$images=@(foreach($rid in @('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')){
+$images=@(foreach($target in $targets.include){
+    $rid=$target.rid
     $plan=& ([IO.Path]::Combine($PSScriptRoot,'New-CiSuiteImage.ps1')) -WorkspaceRoot $WorkspaceRoot -RuntimeIdentifier $rid -Suite $Suite -PlanOnly
-    $identity=Get-QuietCiRegistryDigest $plan $env:QUIETCLI_REGISTRY_TOKEN $env:GITHUB_ACTOR -IncludeConfiguration
-    [pscustomobject]@{Rid=$rid;Platform=$plan.Platform;Runner=$(if($rid.EndsWith('arm64')){'ubuntu-24.04-arm'}else{'ubuntu-latest'});Reference=$(if($identity){$identity.Reference}else{$null})}
+    $identity=Get-QuietCiRegistryDigest $plan $env:QUIETLY_REGISTRY_TOKEN $env:GITHUB_ACTOR -IncludeConfiguration
+    [pscustomobject]@{Rid=$rid;Platform=$plan.Platform;Runner=$target.runner;Reference=$(if($identity){$identity.Reference}else{$null})}
 })
 $matrix=Get-GitHubCiExecutionMatrix $images
 Write-WorkspaceJson ([IO.Path]::Combine($WorkspaceRoot,'artifacts/github-matrix/selection.json')) $matrix

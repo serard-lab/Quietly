@@ -1,4 +1,4 @@
-name: QuietCli2 Scripts docs check
+name: Quietly Scripts docs check
 
 # Shared registry: script documentation, workflow source receipts/graphs/index,
 # script layout (Verb-Noun, library functions, imports and IO paths), test classifications,
@@ -6,20 +6,27 @@ name: QuietCli2 Scripts docs check
 # the registry checks the tracked docs and the diagrams job regenerates the workflow map in its checkout.
 on:
   pull_request:
+    # A draft runs nothing: marking it ready for review starts the check.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: &scripts_docs_paths
       - 'scripts/**'
-      - 'FrenchExDev2.QuietCli.*.Tests.PoSh/**'
+      - 'src/*/test/**'
       - 'docs/scripts/**'
       - 'docs/ci/github/**'
       - 'docs/resources/**'
       - 'docs/README-github-workflows-diagrams.md'
       - 'docs/README-github-workflows.md'
       - 'docs/README-resources.md'
-      - 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/**'
+      - 'src/Core/src/Quietly/resources/**'
       - '.github/actions/**'
       - 'build/script-shouldprocess.json'
+      # PowerShellStrictness reads every PowerShell source of the tree against the stable version of this lock.
+      - '**.ps1'
+      - '**.psm1'
+      - 'build/powershell-hosts.lock.json'
       - 'test/scripts/**'
       - 'AGENTS.md'
+      - '.agents/**'
       - 'docs/README-automation-contracts.md'
       - '.github/workflows/**'
   push:
@@ -27,13 +34,19 @@ on:
     paths: *scripts_docs_paths
   workflow_dispatch:
 
+concurrency:
+  # A newer push to the same pull request replaces the run; every other run finishes.
+  group: quietly-scripts-docs-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
   check:
     name: Check test classifications, script docs and automation contracts
-    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,21 +60,24 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/script-analysis/*.json
-          key: ${{ runner.os }}-quietcli-script-analysis-${{ github.run_id }}-${{ github.run_attempt }}
+          key: serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ${{ runner.os }}-quietcli-script-analysis-
+            serard-lab-quietly-script-analysis-${{ runner.os }}-
       - name: Check repository automation contracts through the shared registry
         shell: pwsh
         run: ./scripts/Invoke-WorkspaceChecks.ps1
 
   diagrams:
     name: Generate GitHub workflow diagrams
-    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - uses: ./.github/actions/cache-resources
       - name: Generate the workflow map
         id: generate
@@ -78,7 +94,7 @@ jobs:
       - name: Upload the generated workflow map
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: github-workflows-diagrams
+          name: serard-lab-quietly-github-workflows-diagrams
           path: docs/README-github-workflows-diagrams.md
           if-no-files-found: error
       - name: Check that the tracked workflow map is current

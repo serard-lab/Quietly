@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Removes all local and GitHub tags from one verified checkout, preserving a metadata receipt.
 .PARAMETER WorkspaceRoot
-QuietCli checkout whose local tag references are selected.
+Quietly checkout whose local tag references are selected.
 .PARAMETER Repository
 GitHub owner/repository required to match the configured remote.
 .PARAMETER Remote
@@ -16,10 +16,12 @@ New UTF-8 JSON receipt containing the original reference identities and deletion
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
-    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='FrenchExDev2/QuietCli.PoSh',
+    [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')][string]$Repository='serard-lab/Quietly',
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Remote='origin',
     [switch]$PlanOnly,
     [string]$ReportPath
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Remove-QuietTags.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptRemoveQuietTags @PSBoundParameters

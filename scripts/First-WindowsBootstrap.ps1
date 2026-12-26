@@ -1,7 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Bootstraps a Windows workstation for QuietCli development.
+Bootstraps a Windows workstation for Quietly development.
 .DESCRIPTION
 Runs the workstation setup, Windows configuration, .NET readiness, workspace restore and build
 steps in order. Run from the repository root. -WhatIf previews the complete operation without
@@ -14,7 +14,9 @@ running any step; -Confirm asks once before the bootstrap begins.
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
-if (!$PSCmdlet.ShouldProcess('Windows development workstation', 'Run the complete QuietCli bootstrap')) { return }
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if (!$PSCmdlet.ShouldProcess('Windows development workstation', 'Run the complete Quietly bootstrap')) { return }
 if(-not(test-path c:\code)) { mkdir c:\code }
 winget install --id Redhat.Podman-Desktop
 .\scripts\Install-DevelopmentWorkstation.ps1

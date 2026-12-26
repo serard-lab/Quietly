@@ -1,0 +1,80 @@
+{
+  "folders": [
+    {
+      "name": "Docs",
+      "path": "docs"
+    },
+    {
+      "name": "Agents",
+      "path": ".agents"
+    },
+    {
+      "name": "Scripts",
+      "path": "scripts"
+    },
+    {
+      "name": "Scripts.Tests",
+      "path": "test/scripts"
+    },
+    {
+      "name": "Core",
+      "path": "src/Core/src/Quietly"
+    },
+    {
+      "name": "Core.Tests",
+      "path": "src/Core/test/Quietly.Tests"
+    },
+    {
+      "name": "Git",
+      "path": "src/Git/src/Quietly.Git"
+    },
+    {
+      "name": "Git.Tests",
+      "path": "src/Git/test/Quietly.Git.Tests"
+    },
+    {
+      "name": "Vagrant",
+      "path": "src/Vagrant/src/Quietly.Vagrant"
+    },
+    {
+      "name": "Vagrant.Tests",
+      "path": "src/Vagrant/test/Quietly.Vagrant.Tests"
+    },
+    {
+      "name": "Workspace",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "files.encoding": "utf8",
+    "powershell.cwd": "Workspace",
+    "search.exclude": {
+      "**/bin": true,
+      "**/obj": true,
+      "**/artifacts": true
+    },
+    "dotnet.defaultSolution": "Workspace/Quietly.slnx",
+    "cSpell.words": [
+      "pscustomobject"
+    ],
+    "dockerPodmanStudio.dockerPath": "docker",
+    "dockerPodmanStudio.podmanPath": "podman",
+    "dockerPodmanStudio.composePath": "",
+    "dockerPodmanStudio.composeCommandStyle": "auto",
+    "dockerPodmanStudio.inPod": "default",
+    "dockerPodmanStudio.machineName": "serard-lab",
+    "dockerPodmanStudio.pollingInterval": 500,
+    "dockerPodmanStudio.logBufferSize": 5000,
+    "dockerPodmanStudio.longOperationTimeoutMinutes": 60,
+    "dockerPodmanStudio.autoDetectFiles": true,
+    "dockerPodmanStudio.confirmDeletions": true,
+    "dockerPodmanStudio.logsOutput": "studio",
+    "dockerPodmanStudio.enablePushCommand": true,
+    "dockerPodmanStudio.pushDefaultRegistry": "",
+    "dockerPodmanStudio.registryProvider": "dockerhub",
+    "dockerPodmanStudio.registryUrl": "",
+    "dockerPodmanStudio.registryAuthType": "engineCli",
+    "dockerPodmanStudio.registryUsername": "",
+    "dockerPodmanStudio.registryAutoLogin": true
+  }
+}

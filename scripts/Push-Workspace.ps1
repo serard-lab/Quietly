@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Pushes one monorepo branch and summarizes feature, fix, release and companion updates on its existing GitHub PR.
+Pushes one monorepo branch and summarizes feature, fix, chore, release and companion updates on its existing GitHub PR.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER Remote
 Configured remote name, origin by default.
 .PARAMETER Branch
@@ -17,7 +17,8 @@ Optional UTF-8 Markdown update with implementation details and validation. Other
 .PARAMETER PrDescriptionBodyFile
 Optional reviewed UTF-8 Markdown replacing the existing PR description through GitHub CLI.
 #>
-[CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Remote='origin',[ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$Branch='main',[ValidateSet('Workspace')][string]$Repository='Workspace',[ValidatePattern('\A[a-f0-9]{40}\z')][string]$ExpectedHead,[string]$PrCommentBodyFile,[string]$PrDescriptionBodyFile)
+[CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Remote='origin',[ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$Branch='main',[ValidateSet('Workspace')][string]$Repository='Workspace',[ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$ExpectedHead,[string]$PrCommentBodyFile,[string]$PrDescriptionBodyFile)
+    Set-StrictMode -Version Latest
     $null = $Repository
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Push-Workspace')){return}
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -37,7 +38,7 @@ if($ExpectedHead){
 }else{
     Invoke-WorkspaceNative git @('-C',$WorkspaceRoot,'push','--set-upstream',$Remote,$Branch) $WorkspaceRoot
 }
-if($Branch -cmatch '^(feature|fix|release|companion)/'){
+if($Branch -cmatch '^(feature|fix|chore|release|companion)/'){
     try{
         $update=@{WorkspaceRoot=$WorkspaceRoot;Remote=$Remote;Branch=$Branch;Body=$documents.Comment;Confirm=$false}
         if($PrDescriptionBodyFile){$update.Description=$documents.Description}

@@ -16,7 +16,7 @@ Source review: **12 November 2026**. Dates below come from Git commits, not file
 | 12 Nov., 16:11, `d947f39` | Two run-profile mutation shards and strict completion | Each shard is partial; only their verified complete union satisfies tooling. |
 | 12 Nov., 16:48–16:57, `eac3f7d` / `b0154d1` | Isolated Git mutation batches and aggregation-condition regressions | Two catalogue workers, one restore per catalogue; cache-only mode cannot produce profiling/qualification evidence. |
 
-The shard-entry correction following these checkpoints validates intermediate reports without changing their Partial status; see [validated shard execution](#validated-shard-execution).
+The run-profile mutation shards were later replaced by the PSMutant script mutation, joined by [Assert-ScriptMutationShards](../scripts/Assert-ScriptMutationShards.md); see [scheduling](scalable-companions.md#bound-mutation-concurrency).
 
 Historical [audits](../README.md#dated-audits-and-evidence) retain their original revision and conclusions.
 
@@ -37,7 +37,7 @@ flowchart TD
     C -- When required --> T
     PT --> G[Exact-revision qualification receipt]
     T --> G
-    G --> STATUS[QuietCli required CI]
+    G --> STATUS[Quietly required CI]
     T --> STATUS
     SM --> STATUS
     OMIT --> STATUS
@@ -49,7 +49,7 @@ The stable final check rejects missing required campaigns. Documentation-only om
 
 ## PowerShell resource policy
 
-Production selects locked GA 7.7.0 on Windows and Debian. Alpine keeps the explicitly accepted native 7.6.10-r0 / CLR 10 exception until both native architectures can advance. Next-version Windows Preview is optional (`run_preview=false`); the announced 7.8.0-preview.1 is currently unavailable. Explicit opt-in requires verified published archives. Matrix planning and profile aggregation agree on eight production targets or ten with Preview.
+Production selects locked GA 7.7.1 on Windows, Debian and Alpine; the Alpine ARM64 image builds it from source, since Microsoft publishes no musl ARM64 archive. Next-version Windows Preview is optional (`run_preview=false`); the announced 7.8.0-preview.1 is currently unavailable. Explicit opt-in requires verified published archives. Matrix planning and profile aggregation agree on eight production targets or ten with Preview.
 
 ```mermaid
 flowchart LR
@@ -77,16 +77,13 @@ flowchart LR
 | GA resources, native hosts and optional Preview | [Availability audit](../scripts/Test-PowerShellReleaseAvailability.md), [lock updater](../scripts/Update-PowerShellCiLock.md), [host preparation](../scripts/Initialize-PowerShellHost.md), [Windows selection](../scripts/Select-PowerShellCiMatrix.md) |
 | Linux routing and result policy | [Select-GitHubCiMatrix](../scripts/Select-GitHubCiMatrix.md), [GitHubCi](../scripts/lib/GitHubCi.md) |
 | Core without the Git module | [Test-CoreIndependence](../scripts/Test-CoreIndependence.md) |
-| Mutation partition and completion | [MutationShards](../scripts/lib/MutationShards.md), [Assert-RunProfileMutationShards](../scripts/Assert-RunProfileMutationShards.md) |
+| Script mutation and completion | [Invoke-ScriptsMutation](../scripts/Invoke-ScriptsMutation.md), [Assert-ScriptMutationShards](../scripts/Assert-ScriptMutationShards.md) |
 | Profiles and combined evidence | [New-CoreEvidenceBundle](../scripts/New-CoreEvidenceBundle.md), [New-CorePerformanceReport](../scripts/New-CorePerformanceReport.md) |
 | Qualification and bounded failure diagnostics | [Assert-QualificationGate](../scripts/Assert-QualificationGate.md), [Export-CiFailureDiagnostics](../scripts/Export-CiFailureDiagnostics.md) |
 | Documentation/source checks | [Invoke-WorkspaceChecks](../scripts/Invoke-WorkspaceChecks.md), [workflow generator](../scripts/Sync-GitHubWorkflowsReadme.md) |
 
 Read [execution boundaries](execution-model.md), [scheduling](scalable-companions.md), [Linux caches](linux-images.md), [Windows ARM64](windows-arm64.md) and [environment resolution](environment.md) for the corresponding policies. Exact versions and hashes belong to checked-in locks, rather than copied version numbers in these guides.
 
-## Validated shard execution
-
-The GitHub entry distinguishes validated RunProfilesMutation partitions from complete qualification. Both shard controls, source/revision, exact catalogue partition, green baseline/settings and successful summary counters are checked; intermediate results retain Partial=true. Product partial/incomplete evidence stays rejected. Only the dependent completion job accepts the complete union. See [the entry contract and regression](../scripts/Invoke-GitHubCi.md#shard-execution-and-completion).
 ## Evidence and maintenance
 
 Ordinary tooling artifacts retain reports and logs; failed functional fixtures have a separate seven-day artifact. Product diagnostics, performance bundles and release packages have distinct contracts. A cache hit, successful build or partial test report cannot replace required qualification.
@@ -96,5 +93,5 @@ After a source change, review its matching script/workflow document, update auth
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

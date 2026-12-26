@@ -1,5 +1,7 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Export and synchronize an explicit extension inventory through the selected editor CLI.
-#requires -Version 7.6
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Resolve-DevelopmentEditorCli {
@@ -13,41 +15,67 @@ function Resolve-DevelopmentEditorCli {
     #>
     param([switch]$Insiders,[string]$EditorPath)
     $channel=if($Insiders){'Insiders'}else{'Stable'}
-    if(!$EditorPath){
-        if($IsWindows){
-            $folder=if($Insiders){'Microsoft VS Code Insiders'}else{'Microsoft VS Code'}
-            $name=if($Insiders){'Code - Insiders.exe'}else{'Code.exe'}
-            foreach($base in @($env:LOCALAPPDATA,$env:ProgramFiles)){
-                if(!$base){continue}
-                $candidate=[IO.Path]::Combine($base,$(if($base -eq $env:LOCALAPPDATA){"Programs/$folder/$name"}else{"$folder/$name"}))
-                if(Test-Path -LiteralPath $candidate){$EditorPath=$candidate;break}
-            }
-        }else{$command=Get-Command $(if($Insiders){'code-insiders'}else{'code'}) -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1;if($command){$EditorPath=$command.Source}}
-    }
+    if(!$EditorPath){$EditorPath=Find-DevelopmentEditor -Insiders:$Insiders -Windows $IsWindows -UserPrograms $env:LOCALAPPDATA -MachinePrograms $env:ProgramFiles} # coverage: windows-only
     if(!$EditorPath -or !(Test-Path -LiteralPath $EditorPath -PathType Leaf)){throw "EditorExecutableNotFound: $channel; supply -EditorPath."}
     $EditorPath=[IO.Path]::GetFullPath($EditorPath)
     $prefix=@()
-    if($IsWindows){
-        if([IO.Path]::GetExtension($EditorPath) -ine '.exe'){throw 'EditorNativeExecutableRequired: supply Code.exe or Code - Insiders.exe.'}
-        $base=Split-Path $EditorPath -Parent
-        $cli=[IO.Path]::Combine($base,'resources/app/out/cli.js')
-        if(!(Test-Path -LiteralPath $cli)){
-            $wrapper=[IO.Path]::Combine($base,$(if($Insiders){'bin/code-insiders.cmd'}else{'bin/code.cmd'}))
-            $cli=$null
-            if(Test-Path -LiteralPath $wrapper){
-                $text=[IO.File]::ReadAllTextAsync($wrapper,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
-                $match=[regex]::Match($text,'"%~dp0\.\.[\\/]((?:[a-zA-Z0-9._-]+[\\/])?resources[\\/]app[\\/]out[\\/]cli\.js)"')
-                if($match.Success){$candidate=[IO.Path]::GetFullPath(([IO.Path]::Combine($base,$match.Groups[1].Value)));if($candidate.StartsWith($base+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $candidate)){$cli=$candidate}}
-            }
-            if(!$cli){
-                $candidates=@(Get-ChildItem -LiteralPath $base -Directory|ForEach-Object {[IO.Path]::Combine($_.FullName,'resources/app/out/cli.js')}|Where-Object {Test-Path -LiteralPath $_})
-                if($candidates.Count -ne 1){throw 'EditorCliLayoutAmbiguous: cannot select the current versioned CLI.'}
-                $cli=$candidates[0]
-            }
-        }
-        $prefix=@($cli)
-    }
+    if($IsWindows){$prefix=@(Resolve-DevelopmentEditorWindowsCli -EditorPath $EditorPath -Insiders:$Insiders)} # coverage: windows-only
     [pscustomobject]@{FilePath=$EditorPath;PrefixArguments=$prefix;Channel=$channel;Windows=[bool]$IsWindows}
+}
+
+function Resolve-DevelopmentEditorWindowsCli {
+    <#
+    .SYNOPSIS
+    Finds the CLI script of a Windows editor installation: beside the executable, named by the channel wrapper, or the only versioned one.
+    .PARAMETER EditorPath
+    Full path of the native editor executable.
+    .PARAMETER Insiders
+    Reads the wrapper of the Insiders channel.
+    #>
+    param([Parameter(Mandatory)][string]$EditorPath,[switch]$Insiders)
+    # coverage: windows-only begin
+    if([IO.Path]::GetExtension($EditorPath) -ine '.exe'){throw 'EditorNativeExecutableRequired: supply Code.exe or Code - Insiders.exe.'}
+    $base=Split-Path $EditorPath -Parent
+    $cli=[IO.Path]::Combine($base,'resources/app/out/cli.js')
+    if(!(Test-Path -LiteralPath $cli)){
+        $wrapper=[IO.Path]::Combine($base,$(if($Insiders){'bin/code-insiders.cmd'}else{'bin/code.cmd'}))
+        $cli=$null
+        if(Test-Path -LiteralPath $wrapper){
+            $text=[IO.File]::ReadAllTextAsync($wrapper,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
+            $match=[regex]::Match($text,'"%~dp0\.\.[\\/]((?:[a-zA-Z0-9._-]+[\\/])?resources[\\/]app[\\/]out[\\/]cli\.js)"')
+            # An unmatched wrapper yields the base directory itself, which the containment check below rejects.
+            $candidate=[IO.Path]::GetFullPath(([IO.Path]::Combine($base,$match.Groups[1].Value)))
+            if($candidate.StartsWith($base+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $candidate)){$cli=$candidate}
+        }
+        if(!$cli){
+            $candidates=@(Get-ChildItem -LiteralPath $base -Directory|ForEach-Object {[IO.Path]::Combine($_.FullName,'resources/app/out/cli.js')}|Where-Object {Test-Path -LiteralPath $_})
+            if($candidates.Count -ne 1){throw 'EditorCliLayoutAmbiguous: cannot select the current versioned CLI.'}
+            # The ambiguity refusal above leaves exactly one candidate, which the cast takes whole.
+            $cli=[string]$candidates
+        }
+    }
+    $cli
+    # coverage: windows-only end
+}
+
+function Find-DevelopmentEditor {
+    <#
+    .SYNOPSIS
+    Finds the installed editor of one channel: the per-user then machine Windows layouts, or the PATH CLI elsewhere.
+    .PARAMETER Insiders
+    Selects the Insiders channel.
+    .PARAMETER Windows
+    Selects the Windows installation layouts instead of the PATH lookup.
+    .PARAMETER UserPrograms
+    Per-user application data root (LOCALAPPDATA), searched first on Windows.
+    .PARAMETER MachinePrograms
+    Machine program files root, searched second on Windows.
+    #>
+    param([switch]$Insiders,[bool]$Windows,[string]$UserPrograms,[string]$MachinePrograms)
+    if(!$Windows){return (Get-Command $(if($Insiders){'code-insiders'}else{'code'}) -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1 -ExpandProperty Source)}
+    $relative=if($Insiders){'Microsoft VS Code Insiders/Code - Insiders.exe'}else{'Microsoft VS Code/Code.exe'}
+    $candidates=@(if($UserPrograms){[IO.Path]::Combine($UserPrograms,'Programs',$relative)};if($MachinePrograms){[IO.Path]::Combine($MachinePrograms,$relative)})
+    @($candidates|Where-Object {Test-Path -LiteralPath $_ -PathType Leaf})|Select-Object -First 1
 }
 
 function Invoke-DevelopmentEditorCli {
@@ -73,7 +101,7 @@ function Invoke-DevelopmentEditorCli {
         }
         if($result.Outcome -ne 'Success'){throw "EditorCliFailed: exit $($result.ExitCode); $($state.Errors -join ' | '); $($state.Lines -join ' | ')"}
         [pscustomobject]@{Lines=@($state.Lines)}
-    }finally{if($Cli.Windows){$env:ELECTRON_RUN_AS_NODE=$previousElectron;$env:VSCODE_DEV=$previousDevelopment}}
+    }finally{$env:ELECTRON_RUN_AS_NODE=$previousElectron;$env:VSCODE_DEV=$previousDevelopment}
 }
 
 function ConvertFrom-EditorExtensionList {
@@ -107,13 +135,16 @@ function Read-EditorExtensionManifest {
     if((Get-Item -LiteralPath $Path).Length -gt 4194304){throw 'EditorExtensionManifestTooLarge'}
     $document=Get-Content -LiteralPath $Path -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String
     if($document -isnot [Collections.IDictionary] -or $document.SchemaVersion -ne 1 -or !$document.ContainsKey('Extensions') -or $document.Extensions -isnot [array]){throw 'EditorExtensionManifestInvalid'}
+    $preferences=@{}
     $lines=@(foreach($entry in $document.Extensions){
         if($entry -isnot [Collections.IDictionary] -or !$entry.ContainsKey('Id') -or !$entry.ContainsKey('InstalledVersion') -or !$entry.ContainsKey('PreRelease') -or $entry.PreRelease -isnot [bool]){throw 'EditorExtensionManifestEntryInvalid'}
         if($entry.Id -isnot [string] -or $entry.InstalledVersion -isnot [string]){throw 'EditorExtensionManifestEntryInvalid'}
+        $preferences[$entry.Id]=$entry.PreRelease
         $entry.Id+'@'+$entry.InstalledVersion
     })
     $entries=@(ConvertFrom-EditorExtensionList $lines)
-    foreach($entry in $entries){$original=@($document.Extensions|Where-Object Id -IEQ $entry.Id)[0];$entry.PreRelease=$original.PreRelease}
+    # The identifiers are unique whatever their case, and a hashtable finds its key whatever its case.
+    foreach($entry in $entries){$entry.PreRelease=$preferences[$entry.Id]}
     $entries
 }
 
@@ -127,26 +158,30 @@ function Export-EditorExtensionManifest {
     Repository snapshot destination.
     .PARAMETER ShouldApply
     ShouldProcess callback, evaluated before any CLI invocation or filesystem mutation.
+    .PARAMETER RegistryRoot
+    Home directory holding the editor's installed-extension registry; defaults to the user's home.
     #>
-    param($Cli,[string]$Path,[scriptblock]$ShouldApply)
+    param($Cli,[string]$Path,[scriptblock]$ShouldApply,[string]$RegistryRoot=$HOME)
     if(!(& $ShouldApply $Path ('Export '+$Cli.Channel+' extension inventory'))){return [pscustomobject]@{State='Planned';Path=$Path;Count=$null}}
     $listed=Invoke-DevelopmentEditorCli $Cli @('--list-extensions','--show-versions')
     $entries=@(ConvertFrom-EditorExtensionList $listed.Lines)
     if(!$entries.Count){throw 'EditorExtensionExportEmpty: refusing to replace the saved inventory.'}
-    $registry=[IO.Path]::Combine($HOME,$(if($Cli.Channel -ceq 'Insiders'){'.vscode-insiders/extensions/extensions.json'}else{'.vscode/extensions/extensions.json'}))
+    # PSMutant-Equivalent: -ceq -> -eq: Resolve-DevelopmentEditorCli names a channel Stable or Insiders, and neither differs from Insiders by case only.
+    $registry=[IO.Path]::Combine($RegistryRoot,$(if($Cli.Channel -ceq 'Insiders'){'.vscode-insiders/extensions/extensions.json'}else{'.vscode/extensions/extensions.json'}))
     if(Test-Path -LiteralPath $registry){
         $metadata=@(Get-Content -LiteralPath $registry -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String)
         foreach($entry in $entries){
-            $installed=@($metadata|Where-Object {$_.identifier.id -ieq $entry.Id -and $_.version -ceq $entry.InstalledVersion})
-            if($installed.Count -eq 1 -and $installed[0].ContainsKey('metadata')){
-                $preference=$installed[0].metadata
+            # One matching record is a dictionary; several are an array, which gives no preference.
+            $record=$metadata|Where-Object {$_.identifier.id -ieq $entry.Id -and $_.version -ceq $entry.InstalledVersion}
+            if($record -is [Collections.IDictionary] -and $record.ContainsKey('metadata')){
+                $preference=$record.metadata
                 $entry.PreRelease=($preference['preRelease'] -eq $true -or $preference['isPreReleaseVersion'] -eq $true)
             }
         }
     }
     $version=Invoke-DevelopmentEditorCli $Cli @('--version')
     $document=[ordered]@{SchemaVersion=1;SourceEditor=$Cli.Channel;SourceEditorVersion=($version.Lines|Select-Object -First 1);ExportedUtc=[DateTimeOffset]::UtcNow.ToString('o');Extensions=$entries}
-    $text=($document|ConvertTo-Json -Depth 6).Replace("`r`n","`n")+"`n"
+    $text=(ConvertTo-QuietLfText ($document|ConvertTo-Json -Depth 6))+"`n"
     [void][IO.Directory]::CreateDirectory((Split-Path ([IO.Path]::GetFullPath($Path)) -Parent))
     $temporary=$Path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
     try{[void][IO.File]::WriteAllTextAsync($temporary,$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult();[IO.File]::Move($temporary,$Path,$true)}finally{if(Test-Path -LiteralPath $temporary){Remove-Item -LiteralPath $temporary}}
@@ -174,7 +209,7 @@ function Sync-EditorExtensionManifest {
     $selected=@{}
     foreach($entry in $Entries){$selected[$entry.Id]=$entry}
     foreach($id in $AdditionalExtension){
-        $record=@(ConvertFrom-EditorExtensionList @($id+'@0.0.0'))[0]
+        $record=ConvertFrom-EditorExtensionList @($id+'@0.0.0')
         if(!$selected.ContainsKey($record.Id)){$selected[$record.Id]=$record}
     }
     $installed=@()

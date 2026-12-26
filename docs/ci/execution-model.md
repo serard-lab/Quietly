@@ -8,7 +8,7 @@ One `companions-ci.yml` caller plans the complete diff. Companion paths select d
 
 The shared `ci.yml` selects four native GA Windows host/mode rows and four Linux targets; run_preview=true explicitly adds two next-version Preview rows. Tooling runs once outside this product matrix. All executes complete Core before bounded independent companions on the same prepared image/build.
 
-When a PR plan requires compiled outputs, a single Windows x64 job prepares the shared Release build or restores the exact revision's build cache. Selected consumers download the run's artifact by ID, verify the archive and use the distributions for their configured targets. Standalone calls keep their own build path. [Companions workflow](github/script-companions-ci.md)
+When a plan requires compiled outputs, on a pull request, develop or a manual run, a single Windows x64 job ([shared-build.yml](github/script-shared-build.md)) prepares the shared Release build, every variant included, or restores it from the content-addressed cache. A plan that measures the engine coverage adds one Linux job, for the Linux host of that measurement. A release builds the same way, without the cache, and qualifies and packages that one build. Selected consumers download the run's artifact by ID, verify the archive and use the distributions for their configured targets: product rows, smokes, companion campaigns including mutation, native and Alpine script tests, ReadyToRun, and the Git-free copy of `core-independence`, which verifies Core's distributions against its own sources. A manual run of `ci.yml` or of the ReadyToRun benchmark starts with the same Windows build. No other job compiles product code, except the mutants of a mutation campaign. [Companions workflow](github/script-companions-ci.md)
 
 ```mermaid
 flowchart TD
@@ -17,8 +17,8 @@ flowchart TD
     LW --> REPORT[External reports]
     LOCAL --> MON[Visible read-only monitor]
     REPORT --> MON
-    PR[PR build producer] --> PA[Verified build artifact]
-    GH[GitHub product job] --> GB[Load shared artifact or prepare standalone build]
+    PR[Shared build producer] --> PA[Verified build artifact]
+    GH[GitHub product job] --> GB[Load shared artifact]
     PA --> GB
     GB --> ENTRY[Invoke-GitHubCi.ps1 with SkipBuild]
     ENTRY --> MODE{Image supplied?}
@@ -34,7 +34,7 @@ GitHub direct execution has no desktop monitor or extra local supervision proces
 
 ## Linux selection
 
-[Select-GitHubCiMatrix](../scripts/Select-GitHubCiMatrix.md) saves selection atomically, creating missing parents. Its matrices are disjoint and cover four native targets. Selection failure/cancellation blocks execution; a skipped PR image producer does not implicitly skip tests.
+[Select-GitHubCiMatrix](../scripts/Select-GitHubCiMatrix.md) saves selection atomically, creating missing parents. Its matrices are disjoint and cover four native targets. With `-TargetsOnly` it writes those targets alone, for the image and report jobs. Selection failure/cancellation blocks execution; a skipped PR image producer does not implicitly skip tests.
 
 ```mermaid
 flowchart TD
@@ -61,7 +61,7 @@ flowchart TD
     R --> SHA[qualified_sha only on acceptance]
 ```
 
-Core evidence requires successful combined performance reporting. Git/Vagrant-only scopes expect profiling to be skipped. Required tooling includes functional, distribution, Core-independence and completed run-profile mutation work. The gate records TTY exclusion; it does not silently qualify native PTY campaigns.
+Core evidence requires successful combined performance reporting and Core built and qualified without the Git companion (`core-independence`, a product job of ci.yml). Git/Vagrant-only scopes expect both to be skipped. Required tooling includes the functional script tests and complete PSMutant script mutation work. The gate records TTY exclusion; it does not silently qualify native PTY campaigns.
 
 Product jobs retain functional reports and integrity-checked performance bundles. Failure-only `Export-CiFailureDiagnostics` writes an independently bounded/redacted bundle. Tooling artifacts select reports/logs instead of nested fixture trees; failed functional fixtures have a separate seven-day diagnostic artifact. A cache-only dispatch runs producers but emits no qualification receipt.
 
@@ -70,7 +70,7 @@ Product jobs retain functional reports and integrity-checked performance bundles
 ```mermaid
 flowchart TD
     BUMP[Version commit on a release/* branch: Invoke-QuietRelease] --> PR[Pull request into develop]
-    PR --> REQ[QuietCli required CI]
+    PR --> REQ[Quietly required CI]
     REQ --> MERGE[Merge commit on develop]
     MERGE --> CONTAINED[Tag only a commit contained in origin/develop]
     CONTAINED --> TAG
@@ -85,7 +85,7 @@ flowchart TD
     AUTH -- No --> ART[Artifacts only]
 ```
 
-Core packages embed six RIDs for CLR 10 and 11; Git packages contain their parser outputs and retain the Core dependency. Manifests declare package eligibility; tests are never public targets and Vagrant remains disabled. The packaging job rebuilds after source qualification, rather than assembling the final package from matrix binaries. Its build validation and package hashes remain distinct evidence.
+Core packages embed the net11.0 engine for six RIDs; Git packages contain their parser outputs and retain the Core dependency. Manifests declare package eligibility; tests are never public targets and Vagrant remains disabled. The packaging job rebuilds after source qualification, rather than assembling the final package from matrix binaries. Its build validation and package hashes remain distinct evidence.
 
 Tags are prepared upstream by [Invoke-QuietRelease](../scripts/Invoke-QuietRelease.md): the version commit reaches develop only through its pull request and the required check, and tags are pushed only for the merged commit. Develop pushes, PRs, manual generated-preview preparation and image-cache publication do not publish Gallery modules. Publication requires current-run/current-attempt exact-source evidence and validates the tagged checkpoint, never mutable branch HEAD. See [release tags](github/script-release-tags.md) and [publication](github/script-publish-psgallery.md).
 
@@ -100,5 +100,5 @@ Every workflow has a reviewed source SHA-256 receipt, generated graph and job/sc
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'SourceIdentity.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -20,7 +21,7 @@ function Get-QuietCompanionBuildKey {
     $projects=@(Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $modules|Select-Object -ExpandProperty Project -Unique)
     $inputs=@(foreach($project in $projects){Get-QuietBinaryInputs $WorkspaceRoot $project})
     $digest=Get-QuietManifestDigest $inputs
-    'quietcli-build-v2-'+$RuntimeIdentifier+'-'+$Suite+'-'+$ReadyToRun.ToString().ToLowerInvariant()+'-'+$digest
+    'quietly-build-v3-'+$RuntimeIdentifier+'-'+$Suite+'-'+$ReadyToRun.ToString().ToLowerInvariant()+'-'+$digest
 }
 
 function Test-QuietReusableBuild {
@@ -36,22 +37,28 @@ function Test-QuietReusableBuild {
     .PARAMETER RuntimeIdentifier
     Required engine publications.
     .PARAMETER ReadyToRunRuntimeIdentifier
-    Required precompiled engine publications.
+    Required precompiled engine publications, and precompiled slots of every shipped library distribution.
     #>
     param([string]$WorkspaceRoot,[string[]]$Modules,[string]$Configuration,[string[]]$RuntimeIdentifier,[string[]]$ReadyToRunRuntimeIdentifier)
     try{
+        $shipped=@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object {$_.Name -cin $Modules -and !$_.IsTest}|ForEach-Object {$_.Name})
         foreach($distribution in Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $Modules){
             $manifest=Test-QuietBuildManifest $WorkspaceRoot $distribution.Output
             if($manifest.Configuration -cne $Configuration){return $false}
+            if($distribution.Package -cnotin $shipped){continue}
+            # The portable manifest names the slots its loader routes to.
+            foreach($rid in $ReadyToRunRuntimeIdentifier){if($rid -cnotin @($manifest.ReadyToRunTargets)){return $false}}
+            if($distribution.Project -ceq 'src/Core/src/Quietly/engine/Quietly.Engine.csproj'){continue}
+            foreach($rid in $ReadyToRunRuntimeIdentifier){
+                $slot=Test-QuietBuildManifest $WorkspaceRoot ($distribution.Output+'/'+$rid)
+                if($slot.Configuration -cne $Configuration -or !$slot.ReadyToRun){return $false}
+            }
         }
         foreach($rid in $RuntimeIdentifier){
-            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/engine/'+$rid)
+            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/Quietly/lib/engine/'+$rid)
             if($manifest.Configuration -cne $Configuration -or ($rid -cin $ReadyToRunRuntimeIdentifier -and !$manifest.ReadyToRun)){return $false}
         }
-        foreach($rid in $ReadyToRunRuntimeIdentifier){
-            $manifest=Test-QuietBuildManifest $WorkspaceRoot ('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/lib/inprocess/'+$rid)
-            if($manifest.Configuration -cne $Configuration -or !$manifest.ReadyToRun){return $false}
-        }
+
         return $true
     }catch{return $false}
 }

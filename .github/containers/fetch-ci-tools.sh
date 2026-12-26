@@ -1,5 +1,5 @@
 #!/bin/sh
-# Objectif : Télécharger (avec cache Podman) les archives verrouillées du banc CI, sans compilation.
+# Objective: Download the locked archives of the CI image, with a Podman cache and without compiling anything.
 # All URLs and digests are supplied by scripts/lib/CiImages.psm1 from the reviewed lock.
 set -eu
 # Retries absorb a transient CDN edge failure (e.g. GitHub releases returning 503); the SHA check right
@@ -29,15 +29,11 @@ fetch_cached() {
 
 fetch_cached sha512 "$SDK_URL" /tmp/sdk.tar.gz "$SDK_SHA512"
 tar -xzf /tmp/sdk.tar.gz -C /opt/dotnet
-if [ -n "${RUNTIME_URL:-}" ]; then
-    mkdir -p /opt/pwsh-runtime
-    fetch_cached sha512 "$RUNTIME_URL" /tmp/runtime.tar.gz "$RUNTIME_SHA512"
-    tar -xzf /tmp/runtime.tar.gz -C /opt/pwsh-runtime
-fi
+# POWERSHELL_URL is absent when the image builds PowerShell from source (build-powershell.sh).
 if [ -n "${POWERSHELL_URL:-}" ]; then
     mkdir -p /opt/powershell
     fetch_cached sha256 "$POWERSHELL_URL" /tmp/powershell.tar.gz "$POWERSHELL_SHA256"
     tar -xzf /tmp/powershell.tar.gz -C /opt/powershell
     chmod 755 /opt/powershell/pwsh
 fi
-rm -rf /tmp/sdk.tar.gz /tmp/powershell.tar.gz /tmp/runtime.tar.gz
+rm -rf /tmp/sdk.tar.gz /tmp/powershell.tar.gz

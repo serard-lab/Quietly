@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietCaseRegistrationCondition {
     <#
     .SYNOPSIS
@@ -12,7 +13,7 @@ function Get-QuietCaseRegistrationCondition {
         if($parent -is [Management.Automation.Language.IfStatementAst]){
             if($parent.Clauses.Count -ne 1 -or $parent.ElseClause){throw 'TestCaseMetadataConditionalRegistrationUnsupported'}
             $condition=$parent.Clauses[0].Item1.Extent.Text
-            $match=[regex]::Match($condition,'\A\$env:(QUIETCLI_[A-Z0-9_]+)\s+-c?eq\s+[''"]1[''"]\z')
+            $match=[regex]::Match($condition,'\A\$env:(QUIETLY_[A-Z0-9_]+)\s+-c?eq\s+[''"]1[''"]\z')
             if(!$match.Success){throw 'TestCaseMetadataConditionalRegistrationUnsupported'}
             return $match.Groups[1].Value+'=1'
         }
@@ -45,7 +46,7 @@ function Assert-QuietTestCaseMetadata {
         if($item.TestKind -ceq 'Integration' -and !$dependencies.Count){throw ('TestCaseMetadataIntegrationNeedsDependencies: '+$name)}
         foreach($key in $item.Keys){if($key -cnotin @('TestKind','Dependencies','NativeTransport','EnabledWhen')){throw ('TestCaseMetadataFieldInvalid: '+$name+' / '+$key)}}
         if($item.ContainsKey('NativeTransport') -and $item.NativeTransport -cnotin @('Stubbed','OwnedFixture')){throw ('TestCaseMetadataTransportInvalid: '+$name)}
-        if($item.ContainsKey('EnabledWhen') -and ($item.EnabledWhen -isnot [string] -or $item.EnabledWhen -cnotmatch '\AQUIETCLI_[A-Z0-9_]+=1\z')){throw ('TestCaseMetadataConditionInvalid: '+$name)}
+        if($item.ContainsKey('EnabledWhen') -and ($item.EnabledWhen -isnot [string] -or $item.EnabledWhen -cnotmatch '\AQUIETLY_[A-Z0-9_]+=1\z')){throw ('TestCaseMetadataConditionInvalid: '+$name)}
     }
     foreach($name in $Metadata.Keys){if($name -cnotin $CaseNames){throw ('TestCaseMetadataOrphan: '+$name)}}
 }
@@ -97,8 +98,8 @@ function Get-QuietTestCaseInventory {
     }
     if(!$names.Count -or $declarations.Count -ne 1){throw 'TestCaseMetadataCatalogueMissingOrDuplicate'}
     if($declarations[0] -isnot [Management.Automation.Language.CommandExpressionAst] -or $declarations[0].Expression -isnot [Management.Automation.Language.HashtableAst]){throw 'TestCaseMetadataMustBeLiteral'}
+    # SafeGetValue of a hashtable literal always yields a Hashtable.
     try{$metadata=$declarations[0].Expression.SafeGetValue()}catch{throw 'TestCaseMetadataMustBeLiteral'}
-    if($metadata -isnot [hashtable]){throw 'TestCaseMetadataMustBeHashtable'}
     Assert-QuietTestCaseMetadata -CaseNames $names.ToArray() -Metadata $metadata
     foreach($name in $names){
         $declared=$metadata[$name].ContainsKey('EnabledWhen')
@@ -114,12 +115,12 @@ function Get-QuietCompanionTestInventory {
     .SYNOPSIS
     Resolves an owning test manifest's catalogue without loading that companion or its dependencies.
     .PARAMETER ManifestPath
-    Companion manifest declaring RootModule and PrivateData.QuietCli.TestCatalogue.
+    Companion manifest declaring RootModule and PrivateData.Quietly.TestCatalogue.
     #>
     param([Parameter(Mandatory)][string]$ManifestPath)
     $null=[IO.File]::ReadAllText($ManifestPath,[Text.UTF8Encoding]::new($false,$true))
     $manifest=Import-PowerShellDataFile -LiteralPath $ManifestPath -ErrorAction Stop
-    $declaration=if($manifest['PrivateData'] -and $manifest['PrivateData']['QuietCli']){$manifest['PrivateData']['QuietCli']['TestCatalogue']}else{$null}
+    $declaration=if($manifest['PrivateData'] -and $manifest['PrivateData']['Quietly']){$manifest['PrivateData']['Quietly']['TestCatalogue']}else{$null}
     if($declaration -isnot [hashtable] -or $declaration.Count -ne 2 -or !$declaration.ContainsKey('Runner') -or !$declaration.ContainsKey('Sources') -or $declaration.Runner -cnotmatch '\AInvoke-Quiet[A-Z][A-Za-z0-9]*Tests\z' -or $declaration.Sources -isnot [array]){throw 'TestCaseMetadataCatalogueDeclarationInvalid'}
     $directory=Split-Path ([IO.Path]::GetFullPath($ManifestPath)) -Parent
     if($manifest['RootModule'] -isnot [string] -or !$manifest['RootModule'].EndsWith('.psm1',[StringComparison]::Ordinal)){throw 'TestCaseMetadataRootModuleInvalid'}

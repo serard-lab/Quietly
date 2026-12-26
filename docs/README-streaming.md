@@ -1,8 +1,8 @@
 # Streaming, callbacks and results
 
-[Back to the QuietCli overview](../README.md)
+[Back to the Quietly overview](../README.md)
 
-How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md).
+How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/Quietly/README.md).
 
 Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental UTF-8 decoding and delimiter framing run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete UTF-8 and oversized records fail explicitly.
 
@@ -12,7 +12,32 @@ Without an explicit capture option, stdout/stderr are read once, counted, dispat
 
 `$runtime.IsRecall` is a read-only Boolean. It is true during offline replay and false during a live invocation, including one that records with `-Recall` or `-SaveRecall`.
 
-Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser.
+Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser when `-HandlerArguments` is absent.
+
+## Pass a value to handlers and callbacks
+
+Put `-HandlerArguments` before the executable. It accepts a single PowerShell value, including a string, array, hashtable, dictionary or custom object. For example, with a registered handler for `my-bin`, `quiet -HandlerArguments @("first", "argument") my-bin` passes the array to the handler and supplies zero native arguments.
+
+Use the same option with direct callbacks. Here the listener and `-Complete` read the hashtable supplied to `-Output`. Only `--version` goes to `dotnet`.
+
+```powershell
+$settings = @{ Label = 'SDK'; Versions = [Collections.Generic.List[string]]::new() }
+$result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter "`n" -Output {
+    param($event, $runtime)
+    if ($event.Stream -eq 'stdout') {
+        $runtime.Emit($runtime.HandlerArguments.Label, $event.Text.Trim())
+    }
+} -Listeners {
+    param($event, $runtime)
+    $runtime.HandlerArguments.Versions.Add($event.Data)
+} -Complete {
+    param($runtime)
+    $runtime.HandlerArguments.Versions -join ', '
+} dotnet --version
+$result.Data
+```
+
+`$runtime.HandlerArguments` defaults to `$null`. The value stays local. Mutable objects are shared by reference across the callbacks and Watch cycles of the call. Nested `quiet` calls take their own value. Core excludes it from native arguments, the retained request and Recall evidence. A callback can still choose to return or emit it. Script export and offline replay reject this option.
 
 ## Callback factories for companions
 
@@ -30,7 +55,7 @@ Nested native calls from callbacks have their own results and retain visible fai
 
 ## Read execution metadata in `-Complete`
 
-QuietCli runs `-Complete` after draining the output and before building the result envelope. The callback can read the final native execution snapshot in a live call, or the recorded source status in a Recall replay.
+Quietly runs `-Complete` after draining the output and before building the result envelope. The callback can read the final native execution snapshot in a live call, or the recorded source status in a Recall replay.
 
 | Value | Live invocation | Recall replay |
 | --- | --- | --- |
@@ -68,9 +93,9 @@ $replay.Data
 
 ## Stop a running child from a callback
 
-Call `$runtime.Exit(0)` from `-Output`, `-StdOut` or `-StdErr` when the native command has produced enough information. QuietCli terminates the owned process tree, drains pending output and runs `-Complete` once. The callback can keep running after the call returns.
+Call `$runtime.Exit(0)` from `-Output`, `-StdOut` or `-StdErr` when the native command has produced enough information. Quietly terminates the owned process tree, drains pending output and runs `-Complete` once. The callback can keep running after the call returns.
 
-The first stop request applies while the child is running. If the child has already exited, QuietCli uses its natural status. When the stop request applies, QuietCli compares `RequestedExitCode` with `-SuccessExitCodes` to determine `Outcome`, and `Completeness.Source` is false. The system-reported `ExitCode` remains available and can differ from `RequestedExitCode`. If you share an output callback with Recall, check `!$runtime.IsRecall` before calling `.Exit()`.
+The first stop request applies while the child is running. If the child has already exited, Quietly uses its natural status. When the stop request applies, Quietly compares `RequestedExitCode` with `-SuccessExitCodes` to determine `Outcome`, and `Completeness.Source` is false. The system-reported `ExitCode` remains available and can differ from `RequestedExitCode`. If you share an output callback with Recall, check `!$runtime.IsRecall` before calling `.Exit()`.
 
 ## Invocation modes
 
@@ -159,7 +184,7 @@ Nested calls have their own listeners and collection settings; collection is not
 JSON/YAML deliveries include `Events` only when requested, apply `MaxItems`, and report omitted
 items without altering the local array. Live listeners and UI do not require collection.
 
-Each emission creates a `QuietCli2.Event` object with `Type = $kind` and `Data = $data`.
+Each emission creates a `Quietly.Event` object with `Type = $kind` and `Data = $data`.
 The type is a caller-defined string; Data can be a custom object, dictionary, array, scalar or null.
 Listeners and collection receive the same envelope. Data stays local by reference, without
 enumeration or serialization during emission. Read payload fields through `$event.Data`.
@@ -173,10 +198,10 @@ $runtime.Emit('Progress', [pscustomobject]@{ File = 'rapport.txt'; Percent = 75 
 `-UI` and `-UI:$false` override the mode's dashboard setting. The enabled dashboard provides
 `$runtime.Ui.Write($event, $lane)` and `$runtime.Ui.NewLine($lane)`. `-MaxLines` selects a positive
 history depth per lane when the dashboard is enabled. Call `Ui.Write` to display an emitted event.
-The [Vagrant companion](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md)
+The [Vagrant companion](../src/Vagrant/src/Quietly.Vagrant/README.md)
 supplies both event emission and per-machine presentation.
 
-- **Options precede the executable.** `quiet -AsObject -C label git status`: QuietCli options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
+- **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
 - **Emit nothing from `-Output`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
 - **Return one value from `-Complete`.** Use the unary comma (`,$array`) to return an array as a single value.
 - **Frame records explicitly.** Set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools; unfinished records are bounded by `MaxRecordBytes`.
@@ -187,10 +212,10 @@ supplies both event emission and per-machine presentation.
 
 Generated native calls preserve explicit `-CollectEvents` values. Offline Recall analysis retains its separate Data/cursor contract; it does not accept this native-invocation collection option.
 
-`quiet -Script ./Tool.ps1 ...` writes a readable call definition instead of running it. See the [Core module README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md#reusable-scripts-and-business-factories) for the rules and limits.
+`quiet -Script ./Tool.ps1 ...` writes a readable call definition instead of running it. See the [Core module README](../src/Core/src/Quietly/README.md#reusable-scripts-and-business-factories) for the rules and limits.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

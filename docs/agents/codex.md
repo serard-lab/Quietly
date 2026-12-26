@@ -1,13 +1,13 @@
-# Using QuietCli with Codex
+# Using Quietly with Codex
 
 Repository-only guide; see the [agent documents index](README.md). For Claude Code, read
 [claude.md](claude.md). For failures and incomplete results, read [troubleshooting.md](troubleshooting.md).
 
-QuietCli turns native output into caller-local business objects. Codex can retain those objects
+Quietly turns native output into caller-local business objects. Codex can retain those objects
 inside one PowerShell process and request bounded representations when needed. This avoids
 repeated profile/module initialization and unnecessary native executions.
 
-Use PowerShell Core 7.6+ with QuietCli Core installed. Git is required for the Git examples.
+Use PowerShell Core 7.7+ with Quietly Core installed. Git is required for the Git examples.
 No Codex hook or profile edit is needed. The instructions below use the installed module's
 public commands and the [production agent instructions](AGENTS.md).
 
@@ -16,22 +16,22 @@ public commands and the [production agent instructions](AGENTS.md).
 Open PowerShell in the project that Codex will work on:
 
 ```powershell
-# Objective: Install QuietCli's production instructions in the selected project.
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+# Objective: Install Quietly's production instructions in the selected project.
+Import-Module Quietly -ErrorAction Stop
 $repository = (Get-Location).Path
 $installation = Add-QuietAgentInstruction -Path $repository -Agents
 $installation.Files | Select-Object Path, ReferencePath, Status
 ```
 
 `Add-QuietAgentInstruction` copies the installed production `AGENTS.md` and `SKILL.md` into
-`.skills` and creates or updates only its delimited QuietCli reference block in the project's
+`.skills` and creates or updates only its delimited Quietly reference block in the project's
 `AGENTS.md`. Existing project instructions outside that block are preserved. Repeating the
 same command leaves unchanged files untouched. Use `-WhatIf` to preview the operation and
 `-DocumentDirectory` to choose another copy directory. For example:
 
 ```powershell
 # Objective: Preview project instruction installation without writing files.
-$preview = Add-QuietAgentInstruction -Path $repository -Agents -DocumentDirectory instructions/quietcli -WhatIf
+$preview = Add-QuietAgentInstruction -Path $repository -Agents -DocumentDirectory instructions/quietly -WhatIf
 $preview.Files | Select-Object Path, ReferencePath, Status
 
 # Objective: Read the production rules distributed with the installed module.
@@ -39,9 +39,9 @@ $productionInstructions = Get-QuietAgentInstruction
 ```
 
 These cmdlets manage files and return text or metadata; they do not start a native process or
-return a QuietCli native execution envelope. `-Claude` and `-Skill` optionally select
+return a Quietly native execution envelope. `-Claude` and `-Skill` optionally select
 `CLAUDE.md` and `SKILL.md`; neither registers a native Codex skill. The source of the copied
-rules is the [production AGENTS.md](AGENTS.md), not QuietCli's repository maintenance file.
+rules is the [production AGENTS.md](AGENTS.md), not Quietly's repository maintenance file.
 
 Codex's instruction filename is **`AGENTS.md`**, plural. It discovers instructions from the
 project root toward its working directory, together with global guidance and overrides.
@@ -56,19 +56,19 @@ Run this inside the PowerShell process that Codex will reuse:
 
 ```powershell
 # Objective: Load the installed Core and retain its identity for subsequent work.
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
-$core = Get-Module FrenchExDev2.QuietCli.Core.PoSh
+Import-Module Quietly -ErrorAction Stop
+$core = Get-Module Quietly
 $core.Path
 $PID
 $repository = (Get-Location).Path
 ```
 
 Reuse that module and its `quiet` alias. Keep modules with overlapping public command names in
-separate processes; do not mix QuietCli releases or load archived OPumper modules into this session.
+separate processes; do not mix Quietly releases or load archived OPumper modules into this session.
 An installed module includes its runtime resources; importing it does not compile C#.
 
-Leave `engine.hosting` at `Auto`: a CLR 10 host selects the integrated `net10.0` build;
-CLR 11+ selects the compatible `net11.0` build. Never load a .NET 11 assembly into CLR 10.
+Leave `engine.hosting` at `Auto`: a CLR 11+ host selects the integrated `net11.0` build;
+an older CLR fails with `ManagedEngineRequiresNet11OrLater`.
 Explicit `Process` hosting requires its matching .NET runtime. After engine use,
 `Get-QuietEngine` identifies the selected host; importing Core alone leaves it lazy.
 
@@ -78,7 +78,7 @@ console input, console output and `$OutputEncoding` with UTF-8 before any exchan
 
 ## Select an ephemeral configuration before first use
 
-`QUIETCLI_CONFIG_DIRECTORY` selects the **directory containing `config.yaml`**. It is the sole
+`QUIETLY_CONFIG_DIRECTORY` selects the **directory containing `config.yaml`**. It is the sole
 product configuration environment override. Legacy database, hosting and tracking environment
 variables are not configuration APIs. See the [configuration contract](../README-configuration.md).
 
@@ -86,14 +86,14 @@ For an owned disposable session, create the full default template, then put its 
 that directory. Relative YAML paths resolve against the configuration file's directory:
 
 ```powershell
-$env:QUIETCLI_CONFIG_DIRECTORY = Join-Path ([IO.Path]::GetTempPath()) ('QuietCli2/codex-' + [guid]::NewGuid().ToString('N'))
-$configurationFile = New-QuietCliConfiguration -Confirm:$false
+$env:QUIETLY_CONFIG_DIRECTORY = Join-Path ([IO.Path]::GetTempPath()) ('Quietly/codex-' + [guid]::NewGuid().ToString('N'))
+$configurationFile = New-QuietlyConfiguration -Confirm:$false
 $configurationText = [IO.File]::ReadAllTextAsync($configurationFile.FullName, [Text.Encoding]::UTF8).GetAwaiter().GetResult()
 $configurationText = [regex]::Replace($configurationText, '(?m)^  database:.*$', '  database: gains.sqlite')
 $configurationText = [regex]::Replace($configurationText, '(?m)^  root:.*$', '  root: recall')
 [void][IO.File]::WriteAllTextAsync($configurationFile.FullName, $configurationText, [Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
-Import-QuietCliConfiguration -Path $configurationFile.FullName | Out-Null
-$effectiveConfiguration = Get-QuietCliConfiguration
+Import-QuietlyConfiguration -Path $configurationFile.FullName | Out-Null
+$effectiveConfiguration = Get-QuietlyConfiguration
 $effectiveConfiguration.Path
 ```
 
@@ -115,7 +115,7 @@ process PID. Ordinary completed `exec_command` calls do not share PowerShell sta
 such as `$result` disappear between calls unless one interactive process is kept alive. The
 mechanism, the command loop and its operating rules are in [persistent-shell.md](persistent-shell.md).
 
-## Execute through QuietCli and keep the result local
+## Execute through Quietly and keep the result local
 
 Before execution, identify the question, the required business result and the smallest useful
 delivery. Read the executable's help or official format documentation before writing a parser.
@@ -124,7 +124,7 @@ Facade options precede the executable; native arguments follow it verbatim.
 For documented Git business semantics, import the installed Git companion once:
 
 ```powershell
-Import-Module FrenchExDev2.QuietCli.Git.PoSh -ErrorAction Stop
+Import-Module Quietly.Git -ErrorAction Stop
 $repository = (Get-Location).Path
 $result = quiet -AsObject -C codex-status -WorkingDirectory $repository git status
 ```
@@ -161,7 +161,7 @@ Check the actual result before using it, and expose only a bounded delivery to C
 ```powershell
 if ($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis -or $result.Error.Count) {
     Out-QuietResult $result -MaxItems 8 -MaxOutputBytes 4096
-    throw 'QuietCliExecutionOrAnalysisIncomplete'
+    throw 'QuietlyExecutionOrAnalysisIncomplete'
 }
 $execution = $result.Execution
 $completeness = $result.Completeness
@@ -198,21 +198,21 @@ loading in the total duration; a stopwatch around `quiet` alone misses part of t
 Retain raw paired observations, host identities, sample counts and configuration. Local pipe
 measurements do not include Codex tool transport or model time.
 
-The [reproducible benchmark](../../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-PersistentShellBenchmark.ps1)
-and its [measurement definitions](../../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/README.md#persistent-powershell-benchmark)
+The [reproducible benchmark](../../src/Core/test/Quietly.Tests/Invoke-PersistentShellBenchmark.ps1)
+and its [measurement definitions](../../src/Core/test/Quietly.Tests/README.md#persistent-powershell-benchmark)
 provide a separate validation tool with a disposable Git fixture, private default configurations,
 Core callbacks and a visible monitor. It is a source-distributed benchmark, not an installed
 Core cmdlet. A local run does not establish a universal acceleration factor.
 
-`Get-QuietCliGain` and its rules are covered in [examples.md](examples.md) ("Measure the gain"). It does not replace
+`Get-QuietlyGain` and its rules are covered in [examples.md](examples.md) ("Measure the gain"). It does not replace
 the external process-startup comparison described above.
 
 Use the host project's existing monitored launchers for tests and its documented CI orchestration.
-QuietCli grants no additional permission for network access, retries, hook installation, profile
+Quietly grants no additional permission for network access, retries, hook installation, profile
 edits, pushes or publication.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

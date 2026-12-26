@@ -1,0 +1,93 @@
+# Test-AgentInstructions.ps1
+
+<!-- script-source:begin -->
+Source file: [`Test-AgentInstructions.ps1`](../../scripts/Test-AgentInstructions.ps1)
+<!-- script-source:end -->
+
+## Purpose and usage
+
+Blocking check of the repository development instructions for agents: the root [`AGENTS.md`](../../AGENTS.md) and the flat `.agents/*.md` files it routes to. It validates the decomposition and keeps every file small. A file over the limit holds too many concepts and must be split. These are not the distributed product instructions of [`docs/agents`](../agents/README.md).
+
+```powershell
+./scripts/Test-AgentInstructions.ps1
+./scripts/Invoke-WorkspaceChecks.ps1 -Check AgentInstructions
+./scripts/Get-AgentInstructions.ps1      # sizes and budgets, to see which file to split
+```
+
+| Option | Behavior |
+| --- | --- |
+| `WorkspaceRoot` | Checkout or exported staged snapshot to inspect. Defaults to the parent of this scripts directory. |
+
+Every `.agents/*.md` file starts with a three-key front matter:
+
+```markdown
+---
+kind: scope
+scopes: scripts/**, test/scripts/**
+facets: testing, documentation
+---
+```
+
+- `kind` is `scope` (where you work: a set of paths), `facet` (what you do: one aspect of making software) or `procedure` (how to perform one task: numbered steps and an end condition).
+- `scopes` lists the paths the file governs, or that a procedure touches; `**` means everywhere.
+- `facets` lists the facet files that apply; a facet file lists its own name.
+
+| Rule | Violation text |
+| --- | --- |
+| At most 120 lines per file, `AGENTS.md` included | `<n> lines exceed 120; split it into smaller concepts` |
+| At most about 1500 tokens per file (one token per four characters) | `about <n> tokens exceed 1500; split it into smaller concepts` |
+| `.agents` holds only flat `lower-kebab-case.md` files | `only flat lower-kebab-case Markdown files are allowed` |
+| LF line endings | `CR characters are not allowed; use LF line endings` |
+| No line starts with `@` followed by a path character (a letter, a digit, `_`, `.`, `~` or `/`) | `@ imports are not allowed; use a Markdown link` |
+| Front matter has exactly `kind`, `scopes`, `facets`, once each | `front matter line is invalid: <line>`, `front matter key is missing: <key>` |
+| `kind` is `scope`, `facet` or `procedure` | `kind must be scope, facet or procedure` |
+| A procedure has at least one numbered step: a line that starts with digits, a dot and a space | `a procedure needs numbered steps` |
+| A procedure has a line that is exactly `## Done when` | `a procedure needs a "## Done when" section` |
+| `AGENTS.md` links to every `.agents` file | `AGENTS.md does not link to it` |
+| A facet file lists its own name | `a facet file lists its own name in facets` |
+| Every listed facet is an existing facet file | `unknown facet <name>` |
+| `scopes` is not empty | `scopes is empty; use ** for everywhere` |
+| The path before the first wildcard of a scope exists inside the workspace | `scope matches nothing in the workspace: <scope>` |
+| Every relative Markdown link resolves | `broken link <path>` |
+| Every cited `RAC-<AREA>-<NNN>` has a table row in `.agents/rac.md` | `<id> is not explained in .agents/rac.md` |
+| `.agents/rac.md` explains each identifier once, and another file cites it | `<id> is explained more than once`, `<id> is cited by no other file` |
+
+All violations are reported in one `AgentInstructionsInvalid: <file>: <violation>; ...` error, in file order. A file with a defect of its own (name, line endings, import, front matter) reports only that defect until it is fixed.
+
+## Dependencies and side effects
+
+Delegates to [AgentInstructions.psm1](lib/AgentInstructions.md). The check reads `AGENTS.md`, `.agents/` and tests the existence of linked and scoped paths. It writes nothing, starts no process and uses no network. `-WhatIf` returns before any read.
+
+The check is registered as `AgentInstructions` in [Invoke-WorkspaceChecks](Invoke-WorkspaceChecks.md), so it runs standalone, in Commit-Workspace (including the exported prepared index of `-NoAll`) and in `scripts-docs-check.yml`, whose path filters include `AGENTS.md` and `.agents/**`. `-NoSyncChecks` retains it; `-SkipCheck AgentInstructions` reports an explicit omission.
+
+A workspace without `AGENTS.md`, `.agents/` and `src/` (an isolated commit fixture) is not applicable: the check returns `State = 'NotApplicable'`. A workspace with `.agents/` or `src/` must ship `AGENTS.md` and fails with `AgentInstructionsRootMissing`, so deleting the file never turns the check off.
+
+## Critical review and verdict
+
+- **Tokens are an estimate.** One token per four characters is a stable, tokenizer-independent proxy. A model tokenizer gives a different count, usually within a few tens of percent for English Markdown.
+- **Size is a proxy for concepts.** The limit forces a split; it cannot tell whether the split follows a real concept boundary. That stays a review question.
+- **Links are found by pattern.** A `](target)` sequence inside a code fence or inline code is treated as a link. Write examples without that sequence.
+- **Scopes are existence checks.** Only the literal path before the first wildcard is tested, not the glob itself. A scope pointing at an ignored local directory passes locally and fails in CI.
+- **Requirement ranges.** `RAC-PS-001…004` cites only `RAC-PS-001`; cite each identifier in full where a file owns it.
+- **Procedures are checked for shape only.** One numbered line and the heading satisfy the rule; whether the steps are right and the end condition is verifiable stays a review question.
+- **Not skipped by `-NoSyncChecks`.** Commit-Workspace has no dedicated `-No*Check` switch for this check.
+
+Tests: `test/scripts/unit/lib/AgentInstructions.Tests.ps1` covers every rule with exact messages, the size boundaries, a generated-decomposition property with injected defects and a hostile-content fuzz campaign. `test/scripts/integration/entrypoints/AgentInstructionsEntryPoints.Tests.ps1` runs the entry point and the registry entry in a child process and proves that neither writes. The `AgentInstructions` mutation target has `Break = 100`.
+
+Verdict: fit for purpose as a structural gate.
+
+<!-- script-contract:begin -->
+## Execution contract
+
+Purpose: Checks the decomposition and the size limits of AGENTS.md and .agents/*.md without changing any file.
+
+Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
+
+See [the complete review](preview-support.md) for orchestration guards, delegated effects and static-analysis limits.
+<!-- script-contract:end -->
+
+<!-- credits:begin -->
+## Credits
+
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
+<!-- credits:end -->

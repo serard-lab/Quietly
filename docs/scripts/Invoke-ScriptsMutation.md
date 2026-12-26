@@ -6,115 +6,117 @@ Source file: [`Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation
 
 ## Purpose and usage
 
-Stryker-style mutation testing of the `scripts/lib` libraries listed in `test/scripts/mutation.targets.psd1`. For each target, the engine generates mutants of the named functions, such as `-eq` replaced by `-ne` or a removed `throw`. It then runs the target's unit tests once per mutant, on persistent `pwsh` workers that each own an isolated copy of `scripts/`. Outcomes are cached by content, so a second run reruns only the mutants whose observable inputs changed. A mutant that no test detects survives. The score is the share of detected mutants, and a target below its `Break` fails the run.
+Mutation testing of the `scripts/lib` modules with [PSMutant](https://github.com/Fortigi/PSMutant) 0.9.2 (MIT). PSMutant changes one operator, literal or condition of a module at a time (a mutant), then runs the unit tests of that module against it. A mutant that no test detects survives. Every module listed in [`test/scripts/psmutant.config.json`](../../test/scripts/psmutant.config.json) must score 100 % with no survivor: kill each survivor with a test, or declare it equivalent with its proof.
+
+The unit and integration tests themselves are run by [Invoke-ScriptsTests.ps1](Invoke-ScriptsTests.md). Mutation judges those tests; it does not replace them.
 
 ```powershell
-./scripts/Initialize-TestTools.ps1                          # pinned Pester, once
-./scripts/Invoke-ScriptsMutation.ps1                        # every target, visible monitor
-./scripts/Invoke-ScriptsMutation.ps1 -Target ScriptsTests   # one target (a CI shard)
-./scripts/Invoke-ScriptsMutation.ps1 -Headless -Offline -PruneCache -Target X  # CI shard
-./scripts/Invoke-ScriptsMutation.ps1 -NoCache               # cold campaign, every mutant runs
+./scripts/Initialize-TestTools.ps1 -Tool pester,psmutant      # pinned Pester and PSMutant, once
+./scripts/Invoke-ScriptsMutation.ps1                          # every module, visible monitor
+./scripts/Invoke-ScriptsMutation.ps1 -Target RunLog,RunFormat # two modules (a CI batch)
+./scripts/Invoke-ScriptsMutation.ps1 -Headless -Offline -Target A,B -CacheDirectory ./.cache/script-mutation   # CI batch
+./scripts/Invoke-ScriptsMutation.ps1 -NoCache                 # every mutant runs, the cache is untouched
+./scripts/Invoke-ScriptsMutation.ps1 -RefreshCache            # every mutant runs, the new report is saved
+./scripts/Invoke-ScriptsMutation.ps1 -Resume <run>            # continue a run stopped at its deadline
 ```
 
 | Options | Behavior |
 | --- | --- |
-| `Target` | Target names. An unknown name fails with `ScriptMutationTargetUnknown`. All targets when omitted. |
-| `ThrottleLimit` | Persistent slot workers, each with its own copy of `scripts/`. Default: half the processors, range 1–32. |
-| `RecycleAfter` | Jobs after which a slot worker is replaced by a fresh process. Default 200, range 1–100000. |
-| `Seed` | Test seed shared by the baseline and every mutant run, so property and fuzz tests see the same cases each time. It is generated when omitted and recorded in the report. |
-| `Headless` | No monitor (CI). A visible monitor requires Windows. |
-| `RunDirectory`, `TimeoutSeconds` | New report directory (an existing one is rejected with `TestRunDirectoryExists`). Whole-campaign deadline, default 3600 s, range 60–86400. |
-| `WorkspaceRoot`, `ScriptsRoot`, `TestsRoot`, `TargetsPath` | Roots and targets file. `ScriptsRoot` is copied, never modified. The pinned tools and the report root come from `WorkspaceRoot`. |
+| `Target` | Module base names, as a list or one comma-separated string. An unknown name fails with `ScriptMutationTargetUnknown: <name>`. Every module of the configuration when omitted. |
+| `Workers` | PSMutant workers, each a `pwsh` process with its own sandbox copy of `scripts/` and `test/scripts/`. `0` (default) is the processors less one, at most four. One run dispatches every mutant from a single scheduler: measured on four modules (572 mutants), 1 worker took 186 s, 4 took 123 s, 8 took 160 s and 11 took 181 s. A larger campaign is split into batches (`-Target`) run side by side, as CI does. |
+| `Seed` | Test seed (`QUIETLY_TEST_SEED`) of the baseline and of every mutant run, so property and fuzz tests see the same cases each time. Generated when omitted, printed and recorded in `request.json` and `result.json`. |
+| `Headless` | No monitor and no elevation prompt (CI). A visible monitor requires Windows. |
+| `RunDirectory` | New run directory, resolved against the current PowerShell location; an existing one is rejected with `TestRunDirectoryExists`. Defaults under the `scripts-mutation` report root. |
+| `TimeoutSeconds` | Deadline of PSMutant's mutant loop (`runTimeoutSeconds`), default 3600, range 60–86400. At the deadline PSMutant writes a report in mode `Partial`; `-Resume` continues it. PSMutant counts the deadline from the start of its loop, after the baseline, while the supervisor kills the worker ten minutes after the deadline counted from its start: a long baseline lets the supervisor stop first, without a report, and the run is then judged from `mutants.jsonl` (see Gate). |
+| `WorkspaceRoot`, `ConfigPath` | Repository root (PSMutant's source root) and configuration, default `<WorkspaceRoot>/test/scripts/psmutant.config.json`. |
 | `Offline` | Requires the pinned tools to be cached already. |
-| `CacheDirectory` | Incremental cache root. Default: `<WorkspaceRoot>/.cache/script-mutation` (ignored by Git). |
-| `NoCache` | Runs every mutant with all cache reads and writes disabled. |
-| `NoInputCache` | Runs every mutant and baseline afresh and saves fresh cache entries. Supports `-PruneCache`. Combining it with `-NoCache` is rejected. |
-| `PruneCache` | After a complete campaign, deletes every cache document this run did not key. Documents of targets left out by `Target` are deleted too, so prune a cache dedicated to the selected targets (one per CI shard). Rejected with `NoCache` (`ScriptMutationCacheOptionsConflict`). |
+| `ToolsDirectory` | Cache of the pinned tools, default `<WorkspaceRoot>/.cache/test-tools`. |
+| `CacheDirectory` | Cache of the previous reports, one slot per selection of modules, default `<WorkspaceRoot>/.cache/script-mutation` (ignored by Git). |
+| `NoCache` | Runs PSMutant without `-Incremental`: every mutant runs, and the cache is neither read nor written. |
+| `RefreshCache` | Does not restore the previous report, so every mutant runs, but saves the new one. Rejected with `NoCache` or `Resume` (`ScriptMutationCacheOptionsConflict`). |
+| `NoDefenderExclusion` | Keeps Microsoft Defender scanning `<run>/tmp`. Otherwise, on Windows, that directory is excluded while the campaign lasts, through an elevated guardian outside the campaign's process tree: started directly in an elevated session, through one elevation prompt in an interactive run, not at all in an unelevated `-Headless` run. |
+| `Resume` | Earlier run directory whose `report.json` PSMutant continues (`-ResumeFrom`). Its seed is kept unless `-Seed` is given; the cache is not read. A directory without a report fails with `ScriptMutationResumeInvalid: <directory>`. |
 
-Targets file:
+### Configuration
+
+[`test/scripts/psmutant.config.json`](../../test/scripts/psmutant.config.json) is PSMutant's own configuration, validated by [ScriptMutationConfig.psm1](lib/ScriptMutationConfig.md) before anything runs:
+
+- `mutate`: the modules, as `scripts/lib/<Name>.psm1`; `tests`: the unit test files of each, under `test/scripts/unit/`.
+- `operators`: all 14 PSMutant operators. `coveredLinesOnly`: `true`, so a mutant on a line that the module's tests never run is counted as not covered, not as a survivor; the coverage campaign of [Invoke-ScriptsTests.ps1](Invoke-ScriptsTests.md) judges those lines. A `param()` line is never covered, since Pester instruments no command there, so a default or a validation attribute written in `param()` is judged by neither campaign.
+- `sandboxSubtrees`: `scripts`, `test/scripts` and `.wsl`, the trees copied into each sandbox. `.wsl` holds the WSL templates that `Podman.psm1` reads beside the scripts by default. A test reads any other checkout file, such as a workflow, a Core resource or a tool cache, from the workspace that `Get-QuietTestWorkspaceRoot` returns, so its path does not depend on where the sandbox copied it. `thresholds.break`: 100.
+- `equivalents`: `"<file>:<function>:<description>": "<proof>"`, one entry per equivalent mutant (the description as the report writes it, for example `-ceq -> -eq`), with a proof of at least 20 characters. PSMutant reports an entry that no longer matches a mutant as stale, which fails the gate.
+- `_minutes`, `_inputs`: read by this script, ignored by PSMutant. `_minutes` is the duration hint (1–999) of a long module, which balances the CI batches. `_inputs` lists globs of the files outside `scripts` and `test/scripts` that a module's tests read, such as `build/**`: PSMutant's incremental key does not cover them.
+
+An equivalent can also be documented just above the affected source line. Use the exact description from the report and explain why the result is unchanged.
 
 ```powershell
-@{ Targets = @(
-    @{ Name = 'ScriptsTests'; Module = 'lib/ScriptsTests.psm1'; Functions = @('Get-QuietScriptsTestPlan', '...')
-       UnitTestFiles = @('unit/lib/ScriptsTests.Tests.ps1'); Break = 100 }
-) }
+# PSMutant-Equivalent: $false -> $true: This instance only decodes bytes. The preamble setting affects encoding only.
+$decoder = [Text.UTF8Encoding]::new($false,$true)
 ```
 
-`Module` must be `lib/<name>.psm1`. `UnitTestFiles` must exist under `unit/`. `Break` is an integer from 0 to 100. The optional `Inputs` lists globs, relative to the repository, of the files outside `scripts/` and `test/scripts/` that the unit tests read (`*` within a segment, `**` across segments). It must be a non-empty list without duplicates, `.`, `..` or absolute paths. Any other key, a duplicate name or a function that is not defined exactly once fails before the run starts (`ScriptMutationTargetsInvalid: <reason>`, `ScriptMutationFunctionMissing`).
+Each comment must identify one mutation on the next code line. Stack comments for distinct mutations on that line. If two descriptions collide, split the code so each declaration is unambiguous. Keep a single declaration per mutation, either inline or in the configuration.
 
-Mutators are listed in [ScriptMutators.psm1](lib/ScriptMutators.md):
+### Gate
 
-| Mutator | Mutation |
-| --- | --- |
-| EqualityOperator | `-eq`/`-ne` swapped. `-lt`, `-le`, `-gt` and `-ge` become their boundary and negated forms. The `c`/`i` prefix is kept. |
-| LogicalOperator | `-and` and `-or` swapped. |
-| Regex | `-match` and `-notmatch` swapped. |
-| BooleanLiteral | `$true` and `$false` swapped. A `!` or `-not` negation is removed. |
-| ConditionalExpression | An `if`, `elseif` or ternary condition becomes `$true` or `$false`. A loop condition becomes the value that stops the loop. |
-| StringLiteral | A quoted string becomes `''`, and an empty one becomes a marker. Bare words and hashtable keys are kept. |
-| ArrayDeclaration | `@(...)` becomes `@()`. |
-| BlockStatement | A non-empty block becomes `{}`. `throw`, `continue` and `break` are removed. `return <value>` becomes `return`. |
-| MethodExpression | `StartsWith`/`EndsWith`, `ToUpper*`/`ToLower*` and `Min`/`Max` swapped. A standalone `.Add(...)` statement is removed. |
+The run passes when PSMutant's report is complete and every selected module has zero survivors, and the worker state is `Success`. [ScriptMutationReport.psm1](lib/ScriptMutationReport.md) judges the report and lists every failed condition in `result.json`, `report.md` and the `Mutation gate:` lines: a `Partial` or `Changed` mode, a module with survivors, a file outside the selection, stale equivalents, runtime errors. PSMutant rounds a score to one decimal, so the survivors decide, not the score. PSMutant counts a timed-out mutant as killed.
 
-Nodes inside attributes (`[ValidateSet(...)]`, `[Parameter(...)]`, type constraints) are never mutated.
+The worker appends the verdict of each mutant to `mutants.jsonl` as PSMutant prints it: one JSON line with `Index`, `Total`, `Verdict` (`Killed`, a timeout included, `Survived` or `Error`), `File` (the file name only), `Line` and `Description`. When PSMutant writes no report, because the supervisor stopped the worker or the worker died, `result.json` and `report.md` judge that journal instead of losing the run: the module rows count the mutants judged before the stop and show `partial` instead of a score, each survivor keeps its file, line and description, a survivor declared equivalent (in the configuration or above its line) is left out as PSMutant leaves it out, and `Expected` holds the total PSMutant announced. Such an outcome never passes: its reasons name the missing report and the stop, then the modules with survivors. A journal never seeds the cache.
+
+### Cache
+
+PSMutant's `-Incremental` keys each file by its content, its tests and the scripts they run, and reuses the verdicts of a file whose key did not change. It reads the previous report from the run directory, so the driver keeps one previous report per selection in `<CacheDirectory>/<16 hex>/report.json`:
+
+- `restored`: the previous report of the selection is copied into the run before PSMutant starts.
+- `stale`: a file that `_inputs` names changed, appeared or disappeared since that report, which PSMutant's key cannot see: every mutant runs.
+- `empty`, `refresh`, `off`: no previous report, a `-RefreshCache` run, a `-NoCache` or `-Resume` run.
+
+Every cached run is incremental, because PSMutant records the keys only in an incremental run. Only a complete report (no mode, worker state `Success` or `Failed`) is saved back. A run that ends without writing its own report never judges the restored one.
 
 ```mermaid
 flowchart LR
-    E[Invoke-ScriptsMutation.ps1] --> R[Read-QuietScriptMutationTargets + mutant count]
-    R --> T[Initialize-QuietTestTools: pinned Pester]
-    T --> W[Hidden worker + monitor]
-    W --> S[Copy scripts/ into N slots, one persistent pwsh each]
-    S --> H{Cached outcome for the mutant key?}
-    H -- yes --> K
-    H -- no --> Q{Baseline already proven on this machine?}
-    Q -- yes, with its proven splits --> M
-    Q -- no --> B{Baseline twice: unmutated unit tests pass, same count?}
-    B -- no --> C[Crash: ScriptMutationBaselineFailed, incomplete report of the finished targets]
-    B -- yes --> F[Prove each function's Focus then Rest split on the unmutated tests]
-    F --> M[Each mutant: write into an idle slot, run its function's blocks first, then the rest, with bail, restore]
-    M --> K[Killed / Survived / Timeout / CompileError]
-    K --> P[report.json, report.md, mutants.json, cache writes, optional prune]
-    P --> V{Every target >= Break?}
+    E[Invoke-ScriptsMutation.ps1] --> C[Read and validate psmutant.config.json, select modules]
+    C --> T[Initialize-QuietTestTools: pinned Pester and PSMutant]
+    T --> K{Previous report of this selection, same _inputs?}
+    K -- yes --> R[Copy it into the run]
+    K -- no --> W
+    R --> W[Supervised worker: Invoke-PSMutation -Incremental]
+    W --> J[ScriptMutationReport: judge report.json, or mutants.jsonl without one]
+    J --> O[result.json, report.md, host lines]
+    O --> S{Complete report?}
+    S -- yes --> V[Save it into the cache slot]
 ```
-
-Classification:
-- **Killed.** A failing test, a crash or a worker error.
-- **Survived.** A complete passing run, even one where every test was skipped.
-- **Timeout.** The per-mutant deadline, `max(60, 3 × baseline + 30)` seconds, was reached. This outcome blocks `Break = 100`.
-- **CompileError.** The mutated source fails to parse. This outcome blocks `Break = 100`.
-
-At `Break = 100`, the score is killed divided by all non-equivalent mutants. The exact counts determine the verdict, with at least one executed mutant and every non-equivalent mutant killed. Below `Break = 100`, the legacy formula counts timeouts as detected, excludes compile errors and assigns 100 to a target without valid mutants.
 
 ## Dependencies and side effects
 
-Delegates to [Invoke-ScriptsMutation.psm1](lib/Invoke-ScriptsMutation.md), which uses [ScriptMutation.psm1](lib/ScriptMutation.md), [ScriptMutationCache.psm1](lib/ScriptMutationCache.md), [ScriptMutationSlot.psm1](lib/ScriptMutationSlot.md), [ScriptsWorker.psm1](lib/ScriptsWorker.md) and [RunToolCache.psm1](lib/RunToolCache.md).
+Delegates to [Invoke-ScriptsMutation.psm1](lib/Invoke-ScriptsMutation.md), which uses [ScriptMutationConfig.psm1](lib/ScriptMutationConfig.md), [ScriptMutationReport.psm1](lib/ScriptMutationReport.md), [ScriptsWorker.psm1](lib/ScriptsWorker.md), [RunToolCache.psm1](lib/RunToolCache.md) and [Fix-WindowsDefender.psm1](lib/Fix-WindowsDefender.md).
 
 Side effects:
-- prepares or downloads the pinned Pester into `.cache/test-tools`;
-- creates the run directory under the `scripts-mutation` report root, with `request.json`, `status.json`, `summary.json`, `report.json`, `report.md`, `mutants.json` and the worker logs (`logs/` keeps the stderr of a slot that crashed or was killed);
-- copies `scripts/` once per slot under `<run>/slots`, and deletes the copies at the end;
-- starts the hidden worker, the visible monitor unless `-Headless` is set, and `ThrottleLimit` hidden slot workers, restarted after a crash or timeout and recycled after `RecycleAfter` jobs;
-- reads and writes `<CacheDirectory>/<xx>/<key>.json` by default. `-NoInputCache` bypasses reads and keeps writes. `-NoCache` disables both. `-PruneCache` deletes documents this campaign did not key.
 
-`-WhatIf` returns before any validation output, tool preparation, directory or process. Nothing is staged, committed or published.
+- prepares or downloads the pinned Pester 6.3.0 and PSMutant 0.9.2 into the tools cache, each checked against its SHA-256;
+- creates the run directory with `psmutant.config.json` (the configuration of this run: the selected modules, `workers`, `reportPath`, `runTimeoutSeconds`, without the `_` keys), `request.json`, `status.json`, `summary.json`, `mutants.jsonl` (the verdict of each judged mutant), PSMutant's `report.json`, the judged `result.json` and `report.md`, and the worker's `worker.stdout.log` and `worker.stderr.log`;
+- creates `<run>/tmp`, the `TEMP`, `TMP` and `TMPDIR` of the worker, of PSMutant's worker processes and of every test run, so PSMutant's sandboxes and Pester's `TestDrive` stay there. On Unix, when that path is over 57 bytes, it uses `/tmp/quietly-mutation-<16 hex digits of the run directory>` instead: PSMutant's pipes are socket files there, and a longer directory would exceed the socket path limit. The worker starts with these variables already set, since .NET on Unix reads the socket directory once, when a process starts;
+- on Windows, unless `-NoDefenderExclusion` is set, excludes `<run>/tmp` from Defender for the campaign;
+- deletes the temporary directory in a `finally` block, then removes the exclusion, whatever the outcome. A refused exclusion or a failed deletion or removal is reported and the campaign goes on;
+- starts the hidden worker, the visible monitor unless `-Headless` is set, and PSMutant's own worker processes;
+- reads and writes the cache slot of the selection, unless `-NoCache` or `-Resume` is set.
+
+`-WhatIf` returns before any validation, tool preparation, directory, Defender change or process. Nothing is staged, committed or published.
 
 ## Critical review and verdict
 
-- **Isolation.** A mutant is written only into a slot copy. The engine, the test runner and the test helpers always load from the trusted repository. `QUIETCLI_SCRIPTS_ROOT` points the tests at the slot, so only the library under test is mutated.
-- **Unit tests only.** Integration tests start child processes from the trusted scripts tree, so they cannot see the mutant. A target's `UnitTestFiles` must therefore assert its behavior directly.
-- **Baseline first.** Without a passing unmutated run, every mutant would look killed. The campaign stops with `ScriptMutationBaselineFailed` instead.
-- **Partial report.** A campaign that stops (failed baseline, slot state leak, corrupted slot) still writes `report.json`, `report.md` and `mutants.json`. The report scores only the targets it finished, is `Incomplete` and never `Passed`, and its `Crash` names the target it stopped in, the error and the targets never run. [Assert-ScriptMutationShards](Assert-ScriptMutationShards.md) rejects it as `ScriptMutationShardIncomplete`. A baseline runs only when a target has a mutant to run. A passing baseline is cached with its test count and duration, which sets the mutant timeout. Its key adds the machine identity (host name and processor count, hashed) to the engine and target fingerprints. A later campaign on the same machine, with the same sources and tests, reuses it (`Progress: Baseline <target> reused`). A cache restored on another machine, such as a CI runner, never matches, so the baseline runs there again. Nothing about it is committed.
-- **Equivalent mutants.** Some mutants cannot change behavior, for example `-ge` instead of `-gt` on a value that can never equal the boundary. Investigate every survivor. Add the missing assertion, or declare the equivalence in the target's `Equivalent` list of `mutation.targets.psd1`. Each entry is `{Function, Mutator, Original, Replacement, Reason}`, plus an optional `Platform` (`Windows`, `Linux` or `MacOS`) for a mutant that is only equivalent there, such as `$IsWindows` forced to its own value. An entry matches by exact text inside its function, so it covers every identical mutant of that function. A declared mutant is not run and is reported as `Equivalent`, outside the score. An entry that matches no mutant fails the campaign, so a declaration cannot outlive its code. Never lower `Break`.
-- **Persistent workers.** Pester is imported once per slot. Before every job the slot resets environment variables, globals, the location and the modules under test; the second baseline run proves that reset for each target. A worker damaged by a run is detected (`Corrupted`) and the mutant replayed on a fresh one.
-- **Bail.** A mutant run stops at its first failing test: one failure is enough to kill it.
-- **Incremental cache.** A key covers the engine, the target's source closure, its tests and support files, its `Inputs` and the mutant itself (see [ScriptMutationCache.psm1](lib/ScriptMutationCache.md)). Only `Killed` and `Survived` outcomes and passing baselines are cached. A unit test that reads a repository file must declare it in `Inputs`, otherwise an edit of that file would not invalidate the cache.
+- **Isolation.** PSMutant writes each mutant into a sandbox copy. The worker clears `QUIETLY_SCRIPTS_ROOT`, so the tests resolve `scripts/` next to themselves, in the sandbox, and `QUIETLY_WORKSPACE_ROOT` points at the repository for the other files they read.
+- **Unit tests only.** A module's `tests` are its unit tests. Integration tests start child processes from the repository's `scripts/`, so they would never see the mutant.
+- **Baseline first.** PSMutant runs the unmutated tests first and stops when they fail (`Baseline suite is not green`): the worker records a `Crash`, and no report is judged.
+- **Undeclared inputs.** A unit test that reads a repository file outside `scripts/` and `test/scripts/` must have it in `_inputs`, otherwise an edit of that file would reuse stale verdicts.
+- **Entry points.** PSMutant mutates the `scripts/lib` modules only. Entry points stay thin and delegate to a module.
+- **Measured scaling.** The default of four workers comes from the measurements above, on a 12-thread workstation; four concurrent runs of two workers took longer (142 s) than one run of four, because the slowest module bounds them.
 
-Tests: `test/scripts/unit/lib/ScriptMutationCache.Tests.ps1` and `ScriptMutationSlot.Tests.ps1` (see their docs), `test/scripts/unit/lib/ScriptMutators.Tests.ps1` (each mutator, attribute exclusion, a property that every mutant of a generated program is exact and parses) and `test/scripts/unit/lib/ScriptMutation.Tests.ps1` (mutant ids and order, application, classification, timeout, score property, targets validation and fuzzing, report and Markdown). `test/scripts/integration/entrypoints/Invoke-ScriptsMutation.Tests.ps1` runs the real entry point on a fixture library. A strong test kills every mutant, a weak test leaves the expected survivors, and a failing baseline between two targets stops the campaign with an incomplete report of the first one. A second run reuses every outcome, `-NoCache` reruns everything, an edit of the mutated function invalidates its mutants, and `-PruneCache` keeps exactly the documents still keyed. Invalid targets are rejected before any directory exists, and `-WhatIf` writes nothing.
+Tests: `test/scripts/unit/lib/Invoke-ScriptsMutation.Tests.ps1` (worker count, configuration and request, cache slots and states, the restored report never judged, the save matrix, host lines, `result.json`, the journal of a stopped run, rejections, Defender, resume, and the worker with fake Pester and PSMutant modules). `test/scripts/integration/entrypoints/Invoke-ScriptsMutation.Tests.ps1` runs the entry point with the real PSMutant on a fixture workspace: a strong test kills every mutant and a weak one leaves survivors, the cache restores, goes stale and refreshes, a red baseline crashes without a report, and a run stopped at its deadline resumes to a complete report.
 
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Stryker-style mutation testing of scripts/lib targets: each mutant runs the target's unit tests in an isolated scripts copy on a persistent slot worker, reusing cached outcomes.
+Purpose: Mutation testing of the scripts/lib modules with PSMutant: each mutant runs the module's unit tests in a sandbox copy, and every module must score 100 %.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -124,5 +126,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

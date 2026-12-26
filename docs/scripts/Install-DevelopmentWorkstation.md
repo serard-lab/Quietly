@@ -6,7 +6,7 @@ Source file: [`Install-DevelopmentWorkstation.ps1`](../../scripts/Install-Develo
 
 ## Purpose
 
-Prepare or inspect a QuietCli developer workstation using engine-independent provisioning.
+Prepare or inspect a Quietly developer workstation using engine-independent provisioning.
 The installer selects the native Windows/Linux host, resolves reviewed artifacts and returns one
 report with `Ready`, `NeedsInstallation`, `RestartRequired` or `Failed`. It never runs workflows.
 See the [workstation guide](../README-development-workstation.md) and
@@ -29,7 +29,7 @@ $report = ./scripts/Install-DevelopmentWorkstation.ps1
 
 - `-WorkspaceRoot`: monorepo containing `global.json` and reviewed locks.
 - `-InstallRoot`: absolute private tool root; defaults to LocalAppData on Windows or
-  `~/.local/share/QuietCli2/development` on Linux.
+  `~/.local/share/Quietly/development` on Linux.
 - `-Insiders`: select VS Code Insiders instead of Stable; retain other installations.
 - `-PodmanMachineName`: explicitly select a Windows Podman machine when selection is ambiguous.
 - `-SkipEditor`, `-SkipContainers`, `-SkipNativeTools`, `-SkipProfilers`: exclude those components.
@@ -47,7 +47,7 @@ without it. The installer does not silently compile Rust, install Cargo or subst
 
 The script imports `scripts/lib/DevelopmentWorkstation.psm1` and `EditorExtensions.psm1`.
 The former owns locked SDK/Git/Zig/wrkflw resolution and uses `Ci.Process.ps1` for native commands;
-it does not require a built QuietCli engine. Native archives come from reviewed lock URLs and digests.
+it does not require a built Quietly engine. Native archives come from reviewed lock URLs and digests.
 The wrkflw pin and four artifacts live in `build/development-workstation.lock.json`.
 
 ## Side effects
@@ -60,17 +60,17 @@ triggering, hooks and credentials are outside installation.
 
 ## Findings
 
-- **Control boundary:** `scripts/Install-DevelopmentWorkstation.ps1:63` supplies the caller's
-  ShouldProcess callback; `scripts/lib/DevelopmentWorkstation.psm1:686` returns from read-only modes
+- **Control boundary:** `scripts/Install-DevelopmentWorkstation.ps1:64` supplies the caller's
+  ShouldProcess callback; `scripts/lib/DevelopmentWorkstation.psm1:688` returns from read-only modes
   before provisioning effects. Inventory probes still run; read-only is not an absence of processes.
-- **Platform gap:** `scripts/lib/DevelopmentWorkstation.psm1:693` rejects an unsupported wrkflw RID
+- **Platform gap:** `scripts/lib/DevelopmentWorkstation.psm1:695` rejects an unsupported wrkflw RID
   before any other provisioning effects. Windows ARM64/Alpine ARM64 need `-SkipWorkflows`.
 - **Validation boundary:** the thin entry point delegates string/path validation to
-  `New-DevelopmentPlan` (`scripts/lib/DevelopmentWorkstation.psm1:359`); the native wrkflw lock is
+  `New-DevelopmentPlan` (`scripts/lib/DevelopmentWorkstation.psm1:361`); the native wrkflw lock is
   validated by `Get-DevelopmentWrkflwSpecification` (`:110`).
-- **Coverage:** `src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/DevelopmentWorkstation.Tests.ps1:1` asserts
-  generated version/host policies, malformed lock/banner inputs, checksum cache integrity,
-  activation, control modes, idempotence and targeted mutations. This is not platform-wide
+- **Coverage:** `test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1` and `ModuleWorkstation.Tests.ps1` assert
+  version/host policies, malformed lock/banner inputs, checksum cache integrity, activation,
+  control modes and idempotence; PSMutant judges the ModuleWorkstation tests. This is not platform-wide
   real installation or actual workflow qualification.
 
 ## Verdict
@@ -92,7 +92,7 @@ See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-autom
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Installs and checks a complete QuietCli development workstation for the detected host.
+Purpose: Installs and checks a complete Quietly development workstation for the detected host.
 
 Boundary: **Executable**. Preview API: **DelegatedShouldProcess**. Guarded functions: 0.
 
@@ -102,5 +102,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -16,7 +16,7 @@ Runs selected companion test suites concurrently only after a successful complet
 
 ## Dependencies
 
-`scripts/Ci.Process.ps1` owns asynchronous native startup. The exact current `PSHOME` executable and its normal profile are retained. The default child entry point is `Invoke-TestWorker.ps1`; `WorkerPath` allows explicit owned process fixtures in the test companion.
+`scripts/lib/Ci.Process.psm1` owns asynchronous native startup. Children run the exact current `PSHOME` executable with `-NoProfile`, so no user profile changes their behavior. Three private adapters isolate the platform and process effects: `Get-QuietCiCompanionRunner` (the host's `pwsh`/`pwsh.exe`), `Start-QuietCiCompanionProcess` (wraps `Start-CiProcess`) and `Wait-QuietCiCompanionPoll` (the 100 ms pause between scheduler passes, skipped once nothing is pending or running); unit tests replace them to observe every started process, its release and every pause. The default child entry point is `Invoke-TestWorker.ps1`; `WorkerPath` allows explicit owned process fixtures in the test companion.
 
 ## Side effects
 
@@ -37,16 +37,19 @@ Its existing exit-code/state/suite-count gates remain mandatory. Malformed, dupl
 or invalid case receipts remain explicit errors; completed-case progress is not a
 qualification waiver. The parent writes only its own aggregate, never a child report.
 
-CompanionReports.Tests.ps1 checks 32 Unicode receipts, repeated polls without recounting,
-four malformed/duplicate cases and three targeted mutants. The real two-worker fixture
-holds both mutable status files exclusively locked while publishing terminal case
-receipts, then waits for the parent to observe both before publishing final summaries.
-The old active-status reader fails this Windows reproducer; aggregation requires no
-new report protocol or changes to the shared JSON writer and visible monitor.
+`test/scripts/unit/lib/CiCompanionWorkers.Tests.ps1` checks the progress reader: nothing counted before the
+first receipt, each receipt counted once, a counted receipt never reopened, even rewritten or held exclusively by
+another process, Unicode case names, and invalid, duplicate and malformed receipts. Aggregation reads only the
+immutable case receipts, never a mutable status file, so it needs no new report protocol or change to the shared JSON
+writer and visible monitor.
 
-The Core prerequisite is checked before creating child directories. Each actual child exit code and saved terminal summary must succeed. Reports are returned in declaration order. Real-process regressions require both sibling start markers, distinct PIDs, preserved RID/TTY arguments, rejection of failed/partial Core, failed child rejection and no-effect preview.
+`CoreSummary` is mandatory, so binding refuses null; a summary without `Failed`, with failures, partial or incomplete is rejected before creating child directories. A worker that already exited is released in `finally` too: `Kill` does nothing for an exited process. The Core prerequisite is checked before creating child directories. Each actual child exit code and saved terminal summary must succeed. Reports are returned in declaration order. Real-process regressions require both sibling start markers, distinct PIDs, preserved RID/TTY arguments, rejection of failed/partial Core, failed child rejection and no-effect preview.
 
 Parallelism is within one matrix target, not separate GitHub jobs or agents. This preserves one build and one image download per target. A shared runner remains unsuitable for controlled concurrent performance comparisons; Core's samples finish before companion fan-out.
+
+## Unit tests and mutation
+
+[CiCompanionWorkers.Tests.ps1](../../../test/scripts/unit/lib/CiCompanionWorkers.Tests.ps1) drives the scheduler with a stand-in worker script in its own runspace under a 40-second watchdog, so a mutant that never returns fails instead of hanging. It checks the exact argument vector (`-NoProfile` first), the working directory, declaration-order results, the shared worker budget and measured peak concurrency over seven budget combinations, progress from receipts and summaries (each receipt once, callback output discarded), the existing-directory refusal, every worker failure gate, the deadline and the stop of sibling workers, and that every started process is released. `Read-QuietCiCompanionProgress` is tested directly over valid, rewritten, invalid and duplicate receipts. Further tests cover the default worker path, the `-WhatIf` message and the stop of a worker's own child processes at the deadline. The module is a mutation target (`CiCompanionWorkers`, Break 100); its single declared equivalent is the deadline comparison `-gt`/`-ge`, since two clock readings never meet at the exact tick.
 
 ## Verdict
 
@@ -55,7 +58,7 @@ Suitable for shared-image companion validation. Hosted Linux and ARM64 qualifica
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Counts each published terminal case receipt once without opening mutable worker status files.
+Purpose: Starts one companion worker process with inherited streams (adapter replaced by test doubles).
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 
@@ -65,5 +68,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

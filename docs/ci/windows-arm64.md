@@ -4,9 +4,9 @@ The shared [ci.yml](../../.github/workflows/ci.yml) runs the selected product sc
 
 | Runner / RID | PowerShell host | Engine hosting / build |
 | --- | --- | --- |
-| `windows-latest` / `win-x64` | GA 7.7.0, CLR 11 | Process, .NET 11 |
-| `windows-latest` / `win-x64` | GA 7.7.0, CLR 11 | InProcess, .NET 11 |
-| `windows-latest` / `win-x64` | Optional next-version Preview | InProcess, .NET 11 |
+| `windows-2025` / `win-x64` | GA 7.7.0, CLR 11 | Process, .NET 11 |
+| `windows-2025` / `win-x64` | GA 7.7.0, CLR 11 | InProcess, .NET 11 |
+| `windows-2025` / `win-x64` | Optional next-version Preview | InProcess, .NET 11 |
 | `windows-11-arm` / `win-arm64` | GA 7.7.0, CLR 11 | Process, .NET 11 |
 | `windows-11-arm` / `win-arm64` | GA 7.7.0, CLR 11 | InProcess, .NET 11 |
 | `windows-11-arm` / `win-arm64` | Optional next-version Preview | InProcess, .NET 11 |
@@ -27,7 +27,7 @@ flowchart LR
 
 ## Architecture checks
 
-[Build-Workspace](../scripts/Build-Workspace.md) prepares portable `lib/inprocess` (.NET 10) and `lib/engine` (.NET 11), plus requested RID slots. Matrix calls restrict distribution publication to their tested RID; release packaging separately prepares all six RIDs. Binary manifests bind source, hashes, target architecture and ReadyToRun settings.
+[Build-Workspace](../scripts/Build-Workspace.md) prepares portable `lib/engine` (.NET 11), plus requested RID slots. Matrix calls restrict distribution publication to their tested RID; release packaging separately prepares all six RIDs. Binary manifests bind source, hashes, target architecture and ReadyToRun settings.
 
 Windows PE checks require `0x8664` for x64 and `0xAA64` for ARM64 where applicable. The isolated apphost needs the pinned .NET 11 runtime of the same architecture; the integrated build must match the selected PowerShell CLR. These are framework-dependent distributions, not NativeAOT binaries.
 
@@ -48,5 +48,5 @@ See [qualification and evidence](../README-qualification-github.md) and the [sou
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

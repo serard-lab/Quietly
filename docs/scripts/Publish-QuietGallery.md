@@ -26,7 +26,7 @@ The local publication receipt distinguishes prepared/publishing/published/failed
 
 ## Review and validation
 
-GalleryPreview uses non-secret placeholders and mocked repository/remote/publication commands, independently tests rejection before credentials/network and validates real isolated Core/Git installation. Root tag orchestration and CI remain separate from this final publisher. Never use Gallery as a test target.
+`test/scripts/integration/entrypoints/GalleryPackaging.Tests.ps1` uses non-secret placeholders and mocked repository/remote/publication commands, independently tests rejection before credentials/network and validates real isolated Core/Git installation. Root tag orchestration and CI remain separate from this final publisher. Never use Gallery as a test target.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
@@ -51,5 +51,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

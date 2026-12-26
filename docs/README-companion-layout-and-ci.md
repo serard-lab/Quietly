@@ -12,26 +12,25 @@ global.json
 src/
   Core/
     Core.slnx
-    src/FrenchExDev2.QuietCli.Core.PoSh/
-    test/FrenchExDev2.QuietCli.Core.Tests.PoSh/
+    src/Quietly/
+    test/Quietly.Tests/
   Git/
     Git.slnx
-    src/FrenchExDev2.QuietCli.Git.PoSh/
-    test/FrenchExDev2.QuietCli.Git.Tests.PoSh/
+    src/Quietly.Git/
+    test/Quietly.Git.Tests/
   Vagrant/
     Vagrant.slnx
-    src/FrenchExDev2.QuietCli.Vagrant.PoSh/
-    test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/
-  Tooling/
-    Tooling.slnx
-    test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh/
-  Distribution/
-    Distribution.slnx
-    test/FrenchExDev2.QuietCli.Distribution.Tests.PoSh/
+    src/Quietly.Vagrant/
+    test/Quietly.Vagrant.Tests/
+test/scripts/
 ~~~
 
+Every group under src is a product companion. The tests and mutants of the repository
+automation (`scripts/`) live under `test/scripts`, outside every product group: see
+[script tests](../test/scripts/README.md).
+
 Module names, GUIDs and Gallery identities do not depend on directory locations.
-PrivateData.QuietCli.SolutionGroup associates each inert manifest with its group.
+PrivateData.Quietly.SolutionGroup associates each inert manifest with its group.
 A group can contain several source modules and several test modules. Register every
 test runner in build/companions.yaml; runners declaring the same group are selected
 together when that product group is qualified. Module RequiredModules still controls
@@ -56,12 +55,10 @@ GitHub workflow files remain under the root .github/workflows directory:
 | Core | ci.yml | src/Core/Core.slnx |
 | Git | ci.yml | src/Git/Git.slnx |
 | Vagrant | ci.yml | src/Vagrant/Vagrant.slnx |
-| Tooling | tooling-component-ci.yml | src/Tooling/Tooling.slnx |
-| Distribution | distribution-ci.yml | src/Distribution/Distribution.slnx |
 
 The planner supplies product profiles to the shared CI matrix from the companion catalogue.
 For a manual product smoke or build, use `ci.yml` with `suite`, `qualification_mode` and
-`run_tooling=false`. Tooling and Distribution keep their dedicated component workflows.
+`run_tooling=false`. The run compiles once, in its own `build` job. A group without a companion profile is rejected (`CompanionCiProfileMissing`).
 
 A change limited to repository scripts (`scripts/**`, `test/scripts/**`) runs only the script tests and
 script mutation targets it reaches, through
@@ -105,8 +102,8 @@ dependent's complete campaign.
 
 The planning check publishes impact.md and plan.json. Every reason identifies the
 changed input, package where applicable, consumer project/module, companion and
-requested action. build_projects_json carries explicit affected project paths into
-the reusable build workflow.
+requested action. No product job compiles these projects: the one Windows build of
+the run does, and build_projects_json only distinguishes the results a pull request may reuse.
 
 Literal imports and references are inspected directly. Property-based references
 and explicit imports use evaluation-only MSBuild queries without executing targets.
@@ -124,7 +121,7 @@ Image participation per companion is `none` or `overlay` (see
 [Add a companion](README-add-companion.md)). Test files under `test/scripts/` select the
 tooling workflow only.
 
-The final QuietCli required CI check always runs, including documentation-only PRs.
+The final Quietly required CI check always runs, including documentation-only PRs.
 It requires successful planning, source/layout checks and every selected campaign.
 Missing, cancelled, failed or wrongly skipped jobs reject the result. This exact
 check name is also consumed by the release facade.
@@ -155,7 +152,6 @@ while compilation remains limited to stale or unpublished projects. Restore fail
 
 ~~~powershell
 ./scripts/Build-Workspace.ps1 -Suite Git -RuntimeIdentifier win-x64 -ReuseVerifiedBuild
-./scripts/Get-CompanionBuildKey.ps1 -Suite Git -RuntimeIdentifier win-x64
 ./scripts/Build-Workspace.ps1 -SolutionOnly
 ~~~
 
@@ -163,13 +159,13 @@ while compilation remains limited to stale or unpublished projects. Restore fail
 
 ~~~powershell
 ./scripts/Invoke-WorkspaceChecks.ps1
-./scripts/Invoke-WorkspaceCi.ps1 -Suite WorkspaceLayout -SkipBuild
+./scripts/Invoke-ScriptsTests.ps1 -Path 'unit/lib/WorkspaceLayout.Tests.ps1','unit/lib/WorkspaceSolutions.Tests.ps1','unit/lib/CiImpact.Tests.ps1'
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite CompanionSmoke -SmokeSuitesJson '["Core","Git","Vagrant"]' -SkipBuild
 ~~~
 
 Local suites retain their dedicated visible monitor and saved terminal reports.
-WorkspaceLayout covers 120-companion selection, XML properties/malformed inputs,
-generation previews, multiple modules per group and targeted selection mutations.
+The `test/scripts` Pester tests cover selection, XML properties/malformed inputs,
+generation previews and multiple modules per group; PSMutant judges their libraries.
 Smokes check actual imports and native integration, and are recorded as smokes.
 
 Source policy changes require their affected regression/property/fuzz/mutation
@@ -177,12 +173,13 @@ campaigns. A selective success does not establish global or publication
 qualification. Publication retains the exact-revision, current-run All evidence
 and explicit tag requirements.
 
-Workflow documentation remains authored and reviewed. The workflow generator does
-not refresh source-SHA review receipts. After reviewing the matching document,
-regenerate the workflow graphs/index and run the shared gates.
+Workflow documentation remains authored and reviewed. No workflow is generated from
+the companion catalogue, and the graph generator does not refresh source-SHA review
+receipts. After reviewing the matching document, regenerate the workflow graphs/index
+and run the shared gates.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

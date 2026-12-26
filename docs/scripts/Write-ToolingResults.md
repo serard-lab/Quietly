@@ -8,8 +8,9 @@ Source file: [`Write-ToolingResults.ps1`](../../scripts/Write-ToolingResults.ps1
 
 `./scripts/Write-ToolingResults.ps1 -NeedsJson $env:TOOLING_NEEDS -OutputPath $env:GITHUB_OUTPUT`
 exports independent functional, mutation-shard and catalogue-completeness results.
-The tooling workflow runs its result job with `always()` after all seven prerequisites:
-the run-profile jobs, plus script-tests, script-mutation and script-mutation-complete.
+The tooling workflow runs its result job with `always()` after all four prerequisites:
+script-tests, script-tests-alpine, script-mutation and script-mutation-complete. Core built without the Git
+companion is a product job of ci.yml, which hands it to the gate as `-IndependenceResult`.
 This step reports decisions; it never converts a failed prerequisite to success.
 
 ## Dependencies and effects
@@ -23,9 +24,11 @@ failure; invalid or oversized JSON throws without producing outputs.
 
 The result job may itself be unavailable after cancellation or runner failure. The
 calling gate rejects absent outputs and independently checks overall workflow success.
-The existing Tooling release-gate case tests 750 result combinations: 625 over the
-run-profile jobs and 125 over the script jobs. It also covers malformed input, no-write
-preview, four targeted mutants and independent gate rejection/receipts.
+`test/scripts/unit/lib/ToolingResults.Tests.ps1` tests 250 result combinations, 125 for each of
+two groups of three jobs. It also covers malformed and oversized input, and PSMutant
+mutates `ToolingResults.psm1` against those assertions.
+`test/scripts/integration/entrypoints/QualificationGate.Tests.ps1` runs this script for
+its no-write preview and closed output, and the gate for its rejections and receipts.
 Local fixtures do not qualify GitHub's hosted output propagation after cancellation.
 
 <!-- script-contract:begin -->
@@ -41,5 +44,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

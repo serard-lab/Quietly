@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs one explicit local workflow operation with pinned wrkflw and the shared visible monitor.
@@ -27,6 +27,7 @@ param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[Parameter(Manda
     [ValidateSet('Validate','Run')][string]$Mode='Validate',[ValidatePattern('^[\w.-]+$')][string]$Job,
     [ValidateSet('podman','docker','emulation')][string]$Runtime='podman',
     [ValidateRange(1,1800)][int]$TimeoutSeconds=180,[string]$RunDirectory,[switch]$Worker)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop'
@@ -41,18 +42,18 @@ if(!$Worker){
     if(Test-Path -LiteralPath $RunDirectory){throw 'LocalWorkflowRunDirectoryExists'}
     [void][IO.Directory]::CreateDirectory($RunDirectory)
     $runner=[IO.Path]::Combine($PSHOME,'pwsh.exe')
-    $arguments=@('-File',(ConvertTo-CiArgument $PSCommandPath),'-Worker','-WorkspaceRoot',(ConvertTo-CiArgument $WorkspaceRoot),'-WrkflwPath',(ConvertTo-CiArgument $WrkflwPath),'-Workflow',$Workflow,'-Mode',$Mode,'-Runtime',$Runtime,'-TimeoutSeconds',$TimeoutSeconds,'-RunDirectory',(ConvertTo-CiArgument $RunDirectory))
+    $arguments=@('-NoProfile','-File',(ConvertTo-CiArgument $PSCommandPath),'-Worker','-WorkspaceRoot',(ConvertTo-CiArgument $WorkspaceRoot),'-WrkflwPath',(ConvertTo-CiArgument $WrkflwPath),'-Workflow',$Workflow,'-Mode',$Mode,'-Runtime',$Runtime,'-TimeoutSeconds',$TimeoutSeconds,'-RunDirectory',(ConvertTo-CiArgument $RunDirectory))
     if($Job){$arguments+=@('-Job',$Job)}
     $process=Start-Process -FilePath $runner -WindowStyle Hidden -PassThru -ArgumentList $arguments -RedirectStandardOutput ([IO.Path]::Combine($RunDirectory,'worker.stdout.log')) -RedirectStandardError ([IO.Path]::Combine($RunDirectory,'worker.stderr.log'))
     $monitorPath=[IO.Path]::Combine($PSScriptRoot,'Watch-Tests.ps1')
-    $monitor=Start-Process -FilePath $runner -WindowStyle Normal -PassThru -ArgumentList @('-File',(ConvertTo-CiArgument $monitorPath),'-RunDirectory',(ConvertTo-CiArgument $RunDirectory))
-    "Monitor: pwsh -File `"$monitorPath`" -RunDirectory `"$RunDirectory`""
+    $monitor=Start-Process -FilePath $runner -WindowStyle Normal -PassThru -ArgumentList @('-NoProfile','-File',(ConvertTo-CiArgument $monitorPath),'-RunDirectory',(ConvertTo-CiArgument $RunDirectory))
+    "Monitor: pwsh -NoProfile -File `"$monitorPath`" -RunDirectory `"$RunDirectory`""
     $summary=Wait-WorkspaceWorker -Worker $process -Monitor $monitor -Runner $runner -RunDirectory $RunDirectory -WorkspaceRoot $WorkspaceRoot -TimeoutSeconds ($TimeoutSeconds+15)
     [pscustomobject]@{State=$summary.State.State;ExitCode=$summary.ExitCode;RunDirectory=$RunDirectory;Workflow=$Workflow;Job=$Job;Runtime=$Runtime}
     if($summary.State.State -ne 'Success'){throw "Local workflow failed. See $RunDirectory"}
     return
 }
-$state=@{Project='FrenchExDev2.QuietCli.Core.PoSh';Task="Local workflow $Mode ($Workflow / $Job)";Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh'));Platform='local-'+$Runtime;State='Running';ProcessId=$PID;Passed=$null;Failed=$null;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Error=$null;Case='Verify pinned wrkflw version'}
+$state=@{Project='Quietly';Task="Local workflow $Mode ($Workflow / $Job)";Workspace=$WorkspaceRoot;ProjectDirectory=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'));Platform='local-'+$Runtime;State='Running';ProcessId=$PID;Passed=$null;Failed=$null;StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Error=$null;Case='Verify pinned wrkflw version'}
 $exitCode=$null
 try{
     Write-WorkspaceJson ([IO.Path]::Combine($RunDirectory,'status.json')) $state

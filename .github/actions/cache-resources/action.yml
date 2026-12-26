@@ -2,17 +2,17 @@ name: Cache pinned resource archives
 description: Reuse downloaded archives while resource consumers independently verify payload hashes.
 inputs:
   host-channel:
-    description: Pinned Windows host channel; separate keys avoid immutable stable/preview cache collisions
-    default: stable
+    description: Host channel of a job that prepares its PowerShell host itself (stable or preview). Empty for a job that uses setup-powershell, which caches the stable host.
+    default: ''
 runs:
   using: composite
   steps:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .cache/nuget-resources
-        key: ${{ runner.os }}-quietcli-resources-${{ hashFiles('src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json') }}
+        key: serard-lab-quietly-resources-${{ runner.os }}-${{ hashFiles('src/Core/src/Quietly/resources/dependencies.lock.json') }}
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: runner.os == 'Windows'
+      if: inputs.host-channel != ''
       with:
         path: .cache/powershell-hosts
-        key: ${{ runner.os }}-${{ runner.arch }}-quietcli-host-${{ inputs.host-channel }}-${{ hashFiles('build/powershell-hosts.lock.json') }}
+        key: serard-lab-quietly-host-${{ runner.os }}-${{ runner.arch }}-${{ inputs.host-channel }}-${{ hashFiles('build/powershell-hosts.lock.json') }}

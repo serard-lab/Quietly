@@ -6,13 +6,13 @@ Source file: [`Get-ModulePackageName.ps1`](../../scripts/Get-ModulePackageName.p
 
 ## Purpose and usage
 
-Read a `.psm1` without importing it and infer its package name using this repository's matching `.psm1`/`.psd1` filename convention. A sibling manifest, when present, must agree with that filename through `RootModule` and its optional `PrivateData.QuietCli.PackageName` declaration. Arbitrary PowerShell code cannot establish a unique Gallery name by itself; a standalone file returns a candidate name with `HasManifest=false`.
+Read a `.psm1` without importing it and infer its package name using this repository's matching `.psm1`/`.psd1` filename convention. A sibling manifest, when present, must agree with that filename through `RootModule` and its optional `PrivateData.Quietly.PackageName` declaration. Arbitrary PowerShell code cannot establish a unique Gallery name by itself; a standalone file returns a candidate name with `HasManifest=false`.
 
 ```powershell
-./scripts/Get-ModulePackageName.ps1 -Path ./src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psm1
-# FrenchExDev2.QuietCli.Core.PoSh
+./scripts/Get-ModulePackageName.ps1 -Path ./src/Core/src/Quietly/Quietly.psm1
+# Quietly
 
-./scripts/Get-ModulePackageName.ps1 -Path ./src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psm1 -RequireManifest -AsObject
+./scripts/Get-ModulePackageName.ps1 -Path ./src/Git/src/Quietly.Git/Quietly.Git.psm1 -RequireManifest -AsObject
 ```
 
 `-AsObject` returns Name, complete Version, GUID, ModulePath, ManifestPath, HasManifest, declared Publishable and Dependencies. `-RequireManifest` rejects a standalone script module. Default output is the name string. `-WhatIf` previews the read and returns before importing the helper or reading files.
@@ -23,7 +23,7 @@ Uses [ModulePackage](lib/ModulePackage.md) and PowerShell's parser. No product m
 
 ## Critical review and verdict
 
-`scripts/Get-ModulePackageName.ps1` guards its operation with ShouldProcess. The shared helper parses UTF-8 source and reads only a literal manifest hashtable. Contradictory names, malformed source, invalid UTF-8 and executable manifests fail explicitly. The Gallery identity tests cover Core/Git/Vagrant and an unrelated module name, standalone reads, full metadata, dependency preservation, no-write preview and a module-body execution sentinel. This validates identity inference, not module qualification or remote Gallery availability.
+`scripts/Get-ModulePackageName.ps1` guards its operation with ShouldProcess. The shared helper parses UTF-8 source and reads only a literal manifest hashtable. Contradictory names, malformed source, invalid UTF-8 and executable manifests fail explicitly. `test/scripts/integration/entrypoints/Get-ModulePackageName.Tests.ps1` covers a companion and an unrelated module name, standalone reads, full metadata, contradictory manifests, no-write preview and a module-body execution sentinel; `test/scripts/unit/lib/ModulePackage.Tests.ps1` covers the manifest rules. This validates identity inference, not module qualification or remote Gallery availability.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
@@ -48,5 +48,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

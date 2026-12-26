@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks or writes the mandatory CREDITS.md paragraph in docs and root READMEs.
@@ -45,5 +45,7 @@ param(
     [switch]$NoRecurse,
     [switch]$Apply
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSyncDocsCredits @PSBoundParameters

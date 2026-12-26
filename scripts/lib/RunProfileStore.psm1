@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Standard for run profiles: named, data-only PowerShell files that bind a script to a set of default arguments.
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Standard for run profiles: named, data-only PowerShell files that bind a script to a set of default arguments.
@@ -84,19 +85,31 @@ function Get-RunProfileNames {
     return @($names | Sort-Object -CaseSensitive)
 }
 
-function Test-RunProfileValue {
+function Test-RunProfileScalar {
     <#
     .SYNOPSIS
-    Tells whether a parameter value is representable in a profile: string, integer, double, boolean or arrays of them.
+    Tells whether one value is a representable scalar: string, boolean, integer, long or finite double.
     .PARAMETER Value
     Candidate value.
     #>
     param($Value)
-    if ($null -eq $Value) { return $false }
     if ($Value -is [string] -or $Value -is [bool] -or $Value -is [int] -or $Value -is [long]) { return $true }
     if ($Value -is [double]) { return -not ([double]::IsNaN($Value) -or [double]::IsInfinity($Value)) }
-    if ($Value -is [Array]) { foreach ($item in $Value) { if (-not (Test-RunProfileValue $item)) { return $false } }; return $true }
     return $false
+}
+
+function Test-RunProfileValue {
+    <#
+    .SYNOPSIS
+    Tells whether a parameter value is representable in a profile: string, integer, double, boolean or a flat array of them.
+    .DESCRIPTION
+    Arrays hold scalars only: a nested array does not survive a profile round trip, since @(@(x)) reads back flattened.
+    .PARAMETER Value
+    Candidate value.
+    #>
+    param($Value)
+    if ($Value -is [Array]) { foreach ($item in $Value) { if (-not (Test-RunProfileScalar $item)) { return $false } }; return $true }
+    Test-RunProfileScalar $Value
 }
 
 function Assert-RunProfile {
@@ -138,13 +151,15 @@ function Read-RunProfile {
     $expected = $expected.Substring(0, $expected.Length - '.profile.psd1'.Length)
     try {
         $block = [scriptblock]::Create($text)
-        $block.CheckRestrictedLanguage([string[]]@(), [string[]]@('true', 'false', 'null'), $false)
+        # No command and no variable is allowed; the restricted language always permits $true, $false and $null.
+        $block.CheckRestrictedLanguage([string[]]@(), [string[]]@(), $false)
     }
     catch { throw "RunProfileNotDataOnly: $expected ($($_.Exception.Message))" }
-    $data = @(& $block)
-    if ($data.Count -ne 1) { throw "RunProfileMalformed: $expected yields $($data.Count) values" }
-    Assert-RunProfile -Profile $data[0] -ExpectedName $expected
-    return $data[0]
+    $data = & $block
+    $count = @($data).Count
+    if ($count -ne 1) { throw "RunProfileMalformed: $expected yields $count values" }
+    Assert-RunProfile -Profile $data -ExpectedName $expected
+    return $data
 }
 
 function ConvertTo-RunProfileLiteral {
@@ -155,15 +170,25 @@ function ConvertTo-RunProfileLiteral {
     String, integer, double, boolean or array of them.
     #>
     param($Value)
-    if (-not (Test-RunProfileValue $Value)) { throw "RunProfileUnsupportedValue: $($Value.GetType().FullName)" }
+    if (-not (Test-RunProfileValue $Value)) { throw "RunProfileUnsupportedValue: $(if ($null -eq $Value) { 'null' } else { $Value.GetType().FullName })" }
+    if ($Value -is [Array]) { return '@(' + ((@($Value) | ForEach-Object { ConvertTo-RunProfileScalarLiteral $_ }) -join ', ') + ')' }
+    ConvertTo-RunProfileScalarLiteral $Value
+}
+
+function ConvertTo-RunProfileScalarLiteral {
+    <#
+    .SYNOPSIS
+    Renders one validated scalar as PowerShell source, culture-invariant; never recurses.
+    .PARAMETER Value
+    String, boolean, integer, long or finite double, already accepted by Test-RunProfileScalar.
+    #>
+    param($Value)
     if ($Value -is [string]) { return ConvertTo-RunSingleQuoted $Value }
     if ($Value -is [bool]) { return $(if ($Value) { '$true' } else { '$false' }) }
     if ($Value -is [int] -or $Value -is [long]) { return $Value.ToString([Globalization.CultureInfo]::InvariantCulture) }
-    if ($Value -is [double]) {
-        $text = $Value.ToString('R', [Globalization.CultureInfo]::InvariantCulture)
-        return $(if ($text -match '[.eE]') { $text } else { "$text.0" })
-    }
-    return '@(' + ((@($Value) | ForEach-Object { ConvertTo-RunProfileLiteral $_ }) -join ', ') + ')'
+    # Validation leaves a finite double as the only other scalar.
+    $text = $Value.ToString([Globalization.CultureInfo]::InvariantCulture)
+    if ($text -match '[.eE]') { $text } else { "$text.0" }
 }
 
 function ConvertTo-RunProfileSource {

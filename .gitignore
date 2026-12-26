@@ -4,6 +4,7 @@
 .env
 .env.*
 !.env.example
+/.container.local.yaml
 **/bin/
 **/obj/
 **/lib/
@@ -21,3 +22,7 @@ global.json.bak-*
 *.csproj.bak-*
 *.props.bak-*
 docs/roadmaps/
+shards
+/.claude_tmp/
+/.tmp/
+/.wsl/local/

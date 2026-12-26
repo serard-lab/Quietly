@@ -1,4 +1,4 @@
-name: QuietCli2 NuGet package updates
+name: Quietly NuGet package updates
 
 # Manual only: evaluates every tracked project once per target framework with MSBuild, so each
 # Directory.Packages.props Condition resolves as restore resolves it, and checks each package x
@@ -25,7 +25,7 @@ permissions:
 jobs:
   report:
     name: Report compatible package updates per target framework
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +44,7 @@ jobs:
     name: Apply compatible package updates and push
     needs: report
     if: ${{ inputs.apply }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: write
@@ -71,5 +71,5 @@ jobs:
             Write-Host 'Nothing to commit: every package is already at its newest compatible version.'
           } else {
             git commit -m 'Update NuGet package versions'
-            git push origin "HEAD:${{ github.ref }}"
+            git push origin "HEAD:$env:GITHUB_REF"
           }

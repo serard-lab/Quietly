@@ -1,15 +1,14 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name CiPlanReport
     $newPlan={
         [pscustomobject]@{
             FullSuites=@('Core','Git')
-            SmokeSuites=@('Vagrant','Tooling')
+            SmokeSuites=@('Vagrant','Docs')
             ToolingScope='scripts'
             PullRequestOptions=@('mutation','performance')
-            RunLayout=$false
-            RunDistribution=$true
             ScriptTests=@('one','two')
             ScriptTestsRequireBuild=$true
             ScriptMutationTargets=@('TargetA','TargetB')
@@ -35,16 +34,14 @@ Describe 'Write-QuietCiPlanReport' {
         Write-QuietCiPlanReport -Plan (& $newPlan) -Base base -Revision head -MarkdownPath $target -Confirm:$false
 
         $expected=@'
-# QuietCli selective CI
+# Quietly selective CI
 
 Base: base; candidate: head.
 
 Full suites: Core, Git.
-Smoke suites: Vagrant, Tooling.
+Smoke suites: Vagrant, Docs.
 Tooling: scripts.
 Requested PR options: mutation, performance.
-Layout tests: False.
-Distribution: True.
 Script test files: 2.
 Script tests require a Core/Git build: True.
 Script mutation targets: TargetA, TargetB.
@@ -74,6 +71,17 @@ Unselected scopes were not tested. Build/cache preparation is separate from qual
         $markdown=Get-Content -LiteralPath ([IO.Path]::Combine($directory,'impact.md')) -Raw -Encoding utf8
         $markdown | Should -Not -Match 'Tooling:|Script test files:|Requested PR options:'
         (Get-Content -LiteralPath $summary -Raw -Encoding utf8) | Should -BeExactly ("previous`n"+$markdown)
+    }
+
+    It 'says that a draft starts no campaign, right after the revisions, and says nothing for a ready pull request' {
+        $draft=[pscustomobject]@{FullSuites=@('Git');SmokeSuites=@();Reasons=@();Draft=$true}
+        $target=[IO.Path]::Combine($TestDrive,'draft','plan.md')
+        Write-QuietCiPlanReport -Plan $draft -Base base -Revision head -MarkdownPath $target -Confirm:$false
+        (Get-Content -LiteralPath $target -Raw -Encoding utf8).Replace("`r`n","`n") | Should -BeLike "# Quietly selective CI`n`nBase: base; candidate: head.`n`nDraft pull request: no campaign below starts until it is ready for review. This run qualifies nothing.`n`nFull suites: Git.`n*"
+        $ready=[pscustomobject]@{FullSuites=@('Git');SmokeSuites=@();Reasons=@();Draft=$false}
+        $other=[IO.Path]::Combine($TestDrive,'ready','plan.md')
+        Write-QuietCiPlanReport -Plan $ready -Base base -Revision head -MarkdownPath $other -Confirm:$false
+        (Get-Content -LiteralPath $other -Raw -Encoding utf8).Replace("`r`n","`n") | Should -BeLike "# Quietly selective CI`n`nBase: base; candidate: head.`n`nFull suites: Git.`n*"
     }
 
     It 'lists no requested options and creates the summary without a byte order mark' {

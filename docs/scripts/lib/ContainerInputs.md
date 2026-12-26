@@ -30,7 +30,9 @@ Existing `src/<Group>/scripts` directories for discovered solution groups are co
 
 Grouped solutions and all source `.props`, `.targets` and `NuGet.Config` files retain their relative
 paths, including inherited policies between a companion and its module directories and shared imports.
-Generated directories remain excluded by the source enumerator.
+Generated directories remain excluded by the source enumerator. In a checkout only the files Git lists
+(tracked, or untracked and not ignored) are walked and hashed, through `Get-QuietListedSourcePaths`
+([SourceIdentity.psm1](SourceIdentity.md)), so an ignored scratch tree adds no time.
 
 For ordinary companion suites, the helper reads the host's existing `project.assets.json` files
 and copies only their restored package directories into `artifacts/nuget-cache`. The container sets
@@ -52,10 +54,10 @@ to attempt another download even when the package's assemblies were copied.
 `-WhatIf` returns before creating directories or copying inputs; `-Confirm` uses standard PowerShell
 confirmation. The executable caller guards the overall operation and delegates its approved copy.
 
-The focused Tooling case `GitHub CI container inputs include docs and restored packages without secrets
-or path escapes` uses small filesystem fixtures, including absent-destination preview, a hidden
-extraction-marker hash check, rejection of an incomplete package and hostile package paths.
-It starts no container and performs no network operation.
+`test/scripts/unit/lib/ContainerInputs.Tests.ps1` uses small filesystem fixtures, including
+absent-destination preview, a hidden extraction-marker hash check, rejection of an incomplete package
+and hostile package paths (traversal, absolute, line break). It starts no container and performs no
+network operation.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -82,5 +84,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

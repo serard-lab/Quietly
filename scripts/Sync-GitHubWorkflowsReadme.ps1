@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks workflow documentation receipts, generated job graphs and the regenerable GitHub index.
@@ -9,7 +9,9 @@ Regenerates graph blocks and README after all authored documents match their sou
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$Apply)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkflowDocumentation.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -19,7 +21,7 @@ $updates=[Collections.Generic.List[object]]::new()
 foreach($entry in $entries){
     $path=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $entry.DocRelativePath)
     if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw ('WorkflowDocumentationMissing: '+$entry.RelativePath)}
-    $text=[IO.File]::ReadAllTextAsync($path,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult().Replace("`r`n","`n")
+    $text=ConvertTo-QuietLfText ([IO.File]::ReadAllTextAsync($path,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult())
     $receipt=[regex]::Match($text,'(?m)^<!-- workflow-source-sha256: ([A-F0-9]{64}) -->$')
     if(!$receipt.Success -or $receipt.Groups[1].Value -cne $entry.SourceSHA256){throw ('WorkflowDocumentationStale: review '+$entry.DocRelativePath+' against '+$entry.RelativePath)}
     foreach($heading in @('Purpose','Triggers','Scripts and effects','Validation and limits')){
@@ -38,7 +40,7 @@ $expected=Get-QuietWorkflowReadme $entries
 $relative=[IO.Path]::GetRelativePath((Split-Path $readme -Parent),([IO.Path]::Combine($WorkspaceRoot,'CREDITS.md'))).Replace('\','/')
 $credits=Format-QuietDocsCreditsBlock -Link $relative
 $expected+="`n"+$credits+"`n"
-$current=if(Test-Path -LiteralPath $readme){[IO.File]::ReadAllTextAsync($readme,[Text.Encoding]::UTF8).GetAwaiter().GetResult().Replace("`r`n","`n")}else{$null}
+$current=if(Test-Path -LiteralPath $readme){ConvertTo-QuietLfText ([IO.File]::ReadAllTextAsync($readme,[Text.Encoding]::UTF8).GetAwaiter().GetResult())}else{$null}
 if($current -cne $expected){$updates.Add(@{Path=$readme;Content=$expected})}
 if(!$Apply -and $updates.Count){throw ('WorkflowDocumentationGeneratedContentStale: '+($updates.Path -join ', '))}
 foreach($update in $updates){

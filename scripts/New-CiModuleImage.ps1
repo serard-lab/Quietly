@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds a Core-consumer module's own derived Podman image, from the module's own Containerfile and locks.
@@ -12,13 +12,13 @@ this exact same relative path for every Core-consumer module, no module-name-der
 Core itself renders the actual Containerfile text from that fragment (Get-QuietModuleContainerfile) --
 the module never authors one by hand.
 .PARAMETER Module
-Core-consumer module name (for example 'Git'), matching the FrenchExDev2.QuietCli.<Module>.PoSh directory.
+Core-consumer module name (for example 'Git'), matching the Quietly.<Module> directory.
 .PARAMETER RuntimeIdentifier
 Native Linux RID selected by the GitHub runner matrix.
 .PARAMETER WorkspaceRoot
-QuietCli2 monorepo root.
+Quietly monorepo root.
 .PARAMETER RegistryCache
-Read the GHCR cache (for both Core and the module) with the optional ephemeral QUIETCLI_REGISTRY_TOKEN credential.
+Read the GHCR cache (for both Core and the module) with the optional ephemeral QUIETLY_REGISTRY_TOKEN credential.
 .PARAMETER PublishCache
 Publish a missing module cache entry. Core's own cache is never published from here; that stays the
 exclusive responsibility of the linux-images job calling New-CiImage.ps1 directly.
@@ -32,10 +32,11 @@ Verified preceding image plan when composing declared companion layers; omitted 
 Already prepared image matching ParentPlan; required with ParentPlan for a real build.
 #>
 [CmdletBinding(SupportsShouldProcess)]param([Parameter(Mandatory)][ValidatePattern('\A[A-Z][A-Za-z0-9]*\z')][string]$Module,[Parameter(Mandatory)][ValidateSet('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string]$RuntimeIdentifier,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$RegistryCache,[switch]$PublishCache,[switch]$PlanOnly,[AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime,$ParentPlan,[string]$ParentImage)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiImages.psm1')) -DisableNameChecking -ErrorAction Stop
-$moduleRoot=[IO.Path]::GetRelativePath($WorkspaceRoot,(Resolve-QuietWorkspacePath $WorkspaceRoot "FrenchExDev2.QuietCli.$Module.PoSh")).Replace('\','/')
+$moduleRoot=[IO.Path]::GetRelativePath($WorkspaceRoot,(Resolve-QuietWorkspacePath $WorkspaceRoot (Get-QuietModuleName $Module))).Replace('\','/')
 $moduleContractPath="$moduleRoot/ci/Get-CiImageArguments.ps1"
 $moduleScript=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleContractPath)
 if(!(Test-Path -LiteralPath $moduleScript)){throw "CiModuleContractMissing: $moduleContractPath"}
@@ -49,16 +50,16 @@ if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: New-CiModuleImag
 
 $ContainerRuntime=Resolve-QuietVirtEngine -ContainerRuntime $ContainerRuntime -WorkspaceRoot $WorkspaceRoot
 if($RegistryCache -and !$ParentPlan){
-    $credential=$env:QUIETCLI_REGISTRY_TOKEN
+    $credential=$env:QUIETLY_REGISTRY_TOKEN
     try{$cached=Invoke-QuietCiImageBuild -Plan $plan -ContextDirectory ([IO.Path]::Combine((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $moduleRoot),'.github/containers')) -WorkspaceRoot $WorkspaceRoot -ArtifactPrefix ($Module.ToLowerInvariant()+'-'+$RuntimeIdentifier) -RegistryCache -CacheOnly -PublishCache:$PublishCache -ContainerRuntime $ContainerRuntime}
-    finally{$env:QUIETCLI_REGISTRY_TOKEN=$credential;$credential=$null}
+    finally{$env:QUIETLY_REGISTRY_TOKEN=$credential;$credential=$null}
     if($cached){return $cached}
 }
 if($ParentPlan -and !$ParentImage){throw 'CiModuleParentImageRequired'}
 if($ParentPlan){$ParentImage=(Get-QuietCiVerifiedImage -Plan $ParentPlan -Reference $ParentImage -ContainerRuntime $ContainerRuntime).Id}
-$registryCredential=$env:QUIETCLI_REGISTRY_TOKEN
+$registryCredential=$env:QUIETLY_REGISTRY_TOKEN
 try{$coreImage=if($ParentPlan){[pscustomobject]@{Image=$ParentImage}}else{& ([IO.Path]::Combine($PSScriptRoot,'New-CiImage.ps1')) -RuntimeIdentifier $RuntimeIdentifier -WorkspaceRoot $WorkspaceRoot -RegistryCache:$RegistryCache -ContainerRuntime $ContainerRuntime}}
-finally{$env:QUIETCLI_REGISTRY_TOKEN=$registryCredential;$registryCredential=$null}
+finally{$env:QUIETLY_REGISTRY_TOKEN=$registryCredential;$registryCredential=$null}
 # A bare image ID cannot be a Dockerfile FROM target; this local tag, keyed by Core's own verified
 # fingerprint, works whether that image just arrived by a GHCR pull-by-digest or a fresh local build.
 $coreTag=$plan.ParentReference

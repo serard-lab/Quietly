@@ -20,7 +20,7 @@ The check performs these steps in order:
 
 The launcher writes `request.json` under `<cache>/runs/<id>` and starts `pwsh -NoProfile -NonInteractive -EncodedCommand`. It throws `ScriptAnalysisTimeout` on expiry (after killing the worker tree) and `ScriptAnalysisWorkerFailed` on a non-zero exit, with the end of the stderr log. It deletes the run directory on success.
 
-The worker imports the pinned analyzer, requires its exact version (`ScriptAnalysisAnalyzerVersionMismatch`), analyzes each file with `Settings` or, for a Pester container, `TestSettings`, plus the custom rules, and writes one cache document per file through `Write-WorkspaceJson`, which is atomic.
+The worker imports the pinned analyzer, requires its exact version (`ScriptAnalysisAnalyzerVersionMismatch`), analyzes each file with `Settings` or, for a Pester container, `TestSettings`, plus the custom rules, in the passes of `Get-QuietScriptAnalysisPasses` ([ScriptAnalysis.psm1](ScriptAnalysis.md)), and writes one cache document per file through `Write-WorkspaceJson`, which is atomic.
 
 ## Dependencies and side effects
 
@@ -28,7 +28,7 @@ Imports ScriptAnalysis, RunToolCache, WorkspaceJson and ScriptsTests. Its side e
 
 ## Critical review and verdict
 
-Errors: `ScriptAnalysisRulesMissing`, `ScriptAnalysisCacheMissing: <path>` (a worker that exited 0 without writing a document), and the typed settings and baseline errors of [ScriptAnalysis.psm1](ScriptAnalysis.md). The integration test runs the real entry point in child processes, so this library is covered end to end rather than by line coverage.
+Errors: `ScriptAnalysisRulesMissing`, `ScriptAnalysisCacheMissing: <path>` (a worker that exited 0 without writing a document), and the typed settings and baseline errors of [ScriptAnalysis.psm1](ScriptAnalysis.md). The integration test runs the real entry point in child processes. `test/scripts/unit/lib/Test-ScriptAnalysis.Tests.ps1` also covers each export directly. It drives the check with a worker double over a fixture workspace: not applicable, missing rules, analysis followed by cache reuse, a content change, the default cache, new, baselined and stale findings, pruning, and a missing cache document. It runs the real launcher and worker in a child pwsh against a fake pinned analyzer to check per-file settings routing, the version mismatch and the deadline.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -43,5 +43,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

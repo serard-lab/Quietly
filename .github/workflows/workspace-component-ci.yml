@@ -1,11 +1,11 @@
-name: QuietCli component build and smoke
+name: Quietly component build and smoke
 on:
   workflow_call:
     inputs:
       build_artifact:
-        description: ID of the optional shared PR build artifact
+        description: ID of the shared build artifact produced by the caller; this workflow compiles no distribution
         type: string
-        default: ''
+        required: true
       suite:
         type: string
         required: true
@@ -26,27 +26,31 @@ on:
         default: '[]'
       runner:
         type: string
-        default: windows-latest
+        default: windows-2025
       campaign:
         type: string
         default: qualification
       mutation_parallel:
         type: boolean
         default: true
+      prevalidated:
+        description: The plan job of the caller already ran this validation on the same checkout
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    # companions-ci.yml validates every call of its plan once, in its plan job, and says so with prevalidated. The
+    # job below names the results it accepts: a skipped job otherwise skips every job that needs it.
+    if: ${{ !inputs.prevalidated }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Initialize deterministic GitHub environment
-        shell: pwsh
-        run: ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/setup-powershell
+      - uses: ./.github/actions/bootstrap
       - name: Validate declared scope and paths
         shell: pwsh
         env:
@@ -58,15 +62,9 @@ jobs:
           SUITES_JSON: ${{ inputs.suites_json }}
           CAMPAIGN: ${{ inputs.campaign }}
         run: ./scripts/Invoke-ComponentCheck.ps1 -Suite $env:SUITE -QualificationMode $env:MODE -SolutionPath $env:SOLUTION -SourcePath $env:SOURCE -TestPath $env:TEST -SuitesJson $env:SUITES_JSON -Campaign $env:CAMPAIGN -ValidateOnly
-  tooling:
-    needs: validate
-    if: inputs.suite == 'Tooling' && inputs.qualification_mode == 'full'
-    uses: ./.github/workflows/tooling-ci.yml
-    with:
-      build_artifact: ${{ inputs.build_artifact }}
   component:
     needs: validate
-    if: inputs.suite != 'Tooling' || inputs.qualification_mode != 'full'
+    if: ${{ !cancelled() && (needs.validate.result == 'success' || (inputs.prevalidated && needs.validate.result == 'skipped')) }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     steps:
@@ -76,35 +74,15 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-          cache: ${{ inputs.build_artifact == '' || inputs.campaign == 'mutation' || inputs.campaign == 'profiled-mutation' }}
-          cache-dependency-path: |
-            **/*.csproj
-            **/Directory.Packages.props
-            Directory.Build.props
-            global.json
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/setup-powershell
+      - uses: ./.github/actions/cache-nuget
+        if: ${{ inputs.campaign == 'mutation' || inputs.campaign == 'profiled-mutation' }}
+      - uses: ./.github/actions/bootstrap
       - name: Initialize checkout and restore pinned resources
         shell: pwsh
-        run: |
-          ./scripts/Initialize-CiEnvironment.ps1 -Target GitHub -ContainerRuntime docker -Confirm:$false
-          ./scripts/Initialize-Workspace.ps1 -Restore
-      - name: Compute selected build cache key
-        if: inputs.build_artifact == ''
-        id: build_key
-        shell: pwsh
-        env:
-          SUITE: ${{ inputs.suite }}
-          SUITES_JSON: ${{ inputs.suites_json }}
-        run: ./scripts/Get-CompanionBuildKey.ps1 -Suite $env:SUITE -SuitesJson $env:SUITES_JSON -OutputPath $env:GITHUB_OUTPUT
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.build_artifact == ''
-        with:
-          path: src/**/lib/
-          key: ${{ steps.build_key.outputs.cache_key }}
-          restore-keys: ${{ steps.build_key.outputs.cache_prefix }}
+        run: ./scripts/Initialize-Workspace.ps1 -Restore
+      # Every campaign, mutation included, tests the shared build: -SkipBuild below compiles nothing, and the test worker
+      # verifies these distributions. A mutation compiles only its mutants, in their own staging tree.
       - uses: ./.github/actions/load-ci-build
-        if: inputs.build_artifact != '' && inputs.campaign != 'mutation' && inputs.campaign != 'profiled-mutation'
         with:
           artifact: ${{ inputs.build_artifact }}
       - name: Run the selected component check
@@ -119,8 +97,7 @@ jobs:
           SUITES_JSON: ${{ inputs.suites_json }}
           CAMPAIGN: ${{ inputs.campaign }}
           MUTATION_PARALLEL: ${{ inputs.mutation_parallel }}
-          BUILD_ARTIFACT: ${{ inputs.build_artifact }}
-        run: ./scripts/Invoke-ComponentCheck.ps1 -Suite $env:SUITE -QualificationMode $env:MODE -SolutionPath $env:SOLUTION -SourcePath $env:SOURCE -TestPath $env:TEST -SuitesJson $env:SUITES_JSON -Campaign $env:CAMPAIGN -Parallel:($env:MUTATION_PARALLEL -ceq 'true') -RunDirectory ./artifacts/component -SkipBuild:([bool]$env:BUILD_ARTIFACT)
+        run: ./scripts/Invoke-ComponentCheck.ps1 -Suite $env:SUITE -QualificationMode $env:MODE -SolutionPath $env:SOLUTION -SourcePath $env:SOURCE -TestPath $env:TEST -SuitesJson $env:SUITES_JSON -Campaign $env:CAMPAIGN -Parallel:($env:MUTATION_PARALLEL -ceq 'true') -RunDirectory ./artifacts/component -SkipBuild
       - name: Render companion campaign results
         if: always() && inputs.campaign != 'qualification' && steps.campaign.outcome != '' && steps.campaign.outcome != 'skipped'
         shell: pwsh
@@ -132,6 +109,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: quietcli-component-${{ inputs.suite }}-${{ inputs.qualification_mode }}-${{ inputs.campaign }}-${{ runner.os }}-${{ github.run_attempt }}
+          name: serard-lab-quietly-component-${{ inputs.suite }}-${{ inputs.qualification_mode }}-${{ inputs.campaign }}-${{ runner.os }}-${{ github.run_attempt }}
           path: artifacts/component
           retention-days: 14

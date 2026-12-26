@@ -23,19 +23,10 @@ script.
 
 ## Usage
 
-```
-[CmdletBinding(SupportsShouldProcess)]
-param(
-    [string]$WorkspaceRoot = (Split-Path $PSScriptRoot -Parent),
-    [string]$CreditsPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'CREDITS.md'),
-    [switch]$Apply
-)
-```
-
-- `WorkspaceRoot` (string, optional) — monorepo root containing the `FrenchExDev2.QuietCli.*.PoSh`
-  project directories. Defaults to the script's own parent directory.
-- `CreditsPath` (string, optional) — destination for the generated file. Defaults to
-  `CREDITS.md` at the workspace root.
+- `WorkspaceRoot` (string, optional) — monorepo root containing the `Quietly` and `Quietly.*`
+  project directories. Defaults to the checkout that contains `scripts/`.
+- `OutputPath` (string, optional, alias `CreditsPath`) — destination for the generated file.
+  Defaults to `CREDITS.md` at that checkout root.
 - `Apply` (switch, optional, default `$false`) — without it, the script only reports compliance and
   writes nothing. With it, it writes the regenerated file (honoring `-WhatIf`/`-Confirm` via
   `SupportsShouldProcess`).
@@ -50,12 +41,12 @@ Examples (from the script's own doc comment):
 
 ## Dependencies
 
-- Dot-sources `WorkspaceProjects.ps1` (line 40) for `Get-QuietWorkspaceProjects`.
+- Imports `WorkspaceProjects.psm1` when the command runs, for `Get-QuietWorkspaceProjects`.
 - No external process is shelled out to; pure PowerShell file I/O and regex.
 - Filesystem assumptions: every non-test project returned by `Get-QuietWorkspaceProjects` must contain
-  a `LICENSE_CREDITS.md` with at least one `##`-level Markdown heading (line 88-89); any missing file
-  or missing heading throws and aborts the whole run (lines 83-96), i.e. one incomplete module blocks
-  credits generation for all modules.
+  a `LICENSE_CREDITS.md` with at least one `## ` Markdown heading. Every module missing the file is
+  listed in one `ModuleLicenseCreditsMissing` error; an empty file or one without such a heading
+  throws `ModuleLicenseCreditsHeadingMissing`. One incomplete module blocks generation for all modules.
 
 ## Side effects
 
@@ -68,40 +59,35 @@ Examples (from the script's own doc comment):
 
 ## Findings
 
-- No bugs found in the core comparison/generation logic after reading it closely: the TOC-anchor
-  slugger (lines 61-73), the begin/end marker wrapping (lines 46-59), and the trim-based
-  missing/stale/up-to-date comparison (line 119) are all straightforward and match the documented
-  behavior.
-- CONVENTION: Every file read/write in this script uses synchronous `Get-Content -Raw` /
-  `[System.IO.File]::WriteAllText` (lines 87, 118, 124) rather than the async
-  `.GetAwaiter().GetResult()` pattern AGENTS.md mandates even for synchronous PowerShell. Given the
-  file sizes involved (small Markdown files) this has no practical performance impact, but it is a
-  literal convention violation and inconsistent with sibling scripts such as `Sync-SkillDocument.ps1`
-  and `AgentDocuments.ps1`, which do use `ReadAllTextAsync`/`WriteAllTextAsync` with
-  `.GetAwaiter().GetResult()`.
-- DESIGN: UTF-8/LF discipline is enforced for the *output* (`[System.Text.UTF8Encoding]::new($false)`,
-  line 124) but the *input* reads (`Get-Content -Raw -Encoding UTF8`, line 87) do not verify the source
-  `LICENSE_CREDITS.md` files are LF-only or reject `\r`, unlike `Sync-SkillDocument.ps1`'s explicit
-  `if($agents.Contains("`r")){throw ...}` guard. A module's `LICENSE_CREDITS.md` with CRLF line endings
-  would silently propagate CRLF fragments into the generated `CREDITS.md` blocks, which is exactly the
-  kind of encoding drift the repository's own "Text encoding and line endings" convention is meant to
-  prevent.
-- Testability gap: no Pester test file under `FrenchExDev2.QuietCli.Core.Tests.PoSh` or the other
-  `*.Tests.PoSh` projects references `Sync-Credits.ps1`, `Get-ModuleCreditsBlock`, or
-  `Get-MarkdownHeadingAnchor` (searched `*.Tests.ps1` for the term — no hits). The only verification is
-  the CI workflow running the script itself against real repository content, which is an integration
-  check, not a unit/property test of the anchor-slugging or staleness-comparison logic in isolation
-  (e.g. no test covers a heading with non-Latin characters, duplicate headings producing colliding
-  anchors, or a `LICENSE_CREDITS.md` missing its heading entirely beyond the one `throw`).
+- Fixed while writing the unit tests (2026-12-12), none of which changed the current `CREDITS.md`:
+  - The staleness comparison used the case-insensitive `-ne`, so a case-only edit of `CREDITS.md`
+    was reported `UpToDate`. It now uses `-cne`.
+  - The anchor slugger dropped underscores and collapsed runs of spaces, unlike GitHub: a heading
+    such as `SQLite — e_sqlite3` linked to `#sqlite-e_sqlite3` instead of `#sqlite--e_sqlite3`. It
+    now keeps `_` and maps every space to one hyphen.
+  - CRLF in a module's `LICENSE_CREDITS.md` was copied into the generated blocks. Module content is
+    now normalized to LF before it is wrapped.
+  - An empty `LICENSE_CREDITS.md` crashed with a .NET null-argument error from `Get-Content -Raw`. It
+    is now read with `File.ReadAllText` and reported as `ModuleLicenseCreditsHeadingMissing`.
+- Known limits: duplicate module headings produce colliding anchors (GitHub would append `-1`), and
+  the comparison ignores surrounding whitespace of the existing file by design.
+- CONVENTION: file reads and the write are synchronous; the files are small Markdown documents.
+- Tests: `test/scripts/unit/lib/Sync-Credits.Tests.ps1` drives the command over TestDrive module trees
+  with a `Get-QuietWorkspaceProjects` double. It covers the verbatim generated format, report and
+  apply states, WhatIf, CRLF input, missing credits and headings, GitHub anchors, and a seeded
+  property that every generated block round-trips in suite order. The `SyncCredits` mutation target
+  holds the command to `Break = 100`.
 - No security concern: the script only reads module-local files it already trusts (same monorepo) and
   writes one well-known path; no secrets, no network, no untrusted input.
 
 ## Verdict
 
-Fit for purpose for its narrow job (keep CREDITS.md in sync, gate on staleness in CI); the highest
-priority fix is adding an explicit CRLF/UTF-8 rejection on the `LICENSE_CREDITS.md` inputs (mirroring
-`Sync-SkillDocument.ps1`'s guard) so a module with inconsistent line endings cannot silently corrupt the
-generated root document.
+Fit for purpose for its narrow job: keep CREDITS.md in sync and gate on staleness in CI. The
+remaining gap is anchor de-duplication if two modules ever share a heading.
+
+## Line endings
+
+Fixed finding: line endings were normalized by replacing CRLF only, so a lone CR survived in LF-only output. They now go through [`ConvertTo-QuietLfText`](TextLines.md) from [TextLines](TextLines.md), the repository's shared line-ending rule, which also converts a lone CR and keeps every other character.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -116,5 +102,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

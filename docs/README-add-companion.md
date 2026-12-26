@@ -1,8 +1,8 @@
-# Add a QuietCli companion
+# Add a Quietly companion
 
 The automatic `All` path prepares one shared toolchain image per RID from the declared test requirements. Core's tests require Git even though the Core product does not depend on the Git module. Core validates first, then the other declared suites execute concurrently in separate processes inside the same runner/container. A fixture-only companion can keep `image: none`; adding a native tool requirement extends the shared image without introducing another workflow branch or build.
 
-Use this guide to integrate a companion into the QuietCli monorepo. For a module kept in your own project,
+Use this guide to integrate a companion into the Quietly monorepo. For a module kept in your own project,
 follow the [standalone module walkthrough](README-create-git-handler.md#load-the-handler-from-a-standalone-module).
 Core owns process execution, streaming, hosting, lifecycle and bounded delivery. Keep tool-specific
 argument binding, parsing, projections and version policy in the companion and its assertions in the test project.
@@ -12,14 +12,14 @@ Gallery publication or release. A successful build or catalogue entry does not q
 
 ## Generate the source group
 
-From the QuietCli repository, supply the native tool's reviewed license references as UTF-8 Markdown.
+From the Quietly repository, supply the native tool's reviewed license references as UTF-8 Markdown.
 
 ~~~powershell
 ./scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md -WhatIf
 ./scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md
 ~~~
 
-The script creates `companion/packer` from updated `develop`. Add `-WithCSharp` for a parser project targeting .NET 10 and 11. Use `-GitBranch packer-parser` to select a name or `-NoGitBranch` when already on a companion branch. The initial suite checks module loading and the package starts with publication disabled. See the [generator reference](scripts/New-QuietCompanion.md).
+The script creates `companion/packer` from updated `develop`. Add `-WithCSharp` for a parser project targeting .NET 11. Use `-GitBranch packer-parser` to select a name or `-NoGitBranch` when already on a companion branch. The initial suite checks module loading and the package starts with publication disabled. See the [generator reference](scripts/New-QuietCompanion.md).
 
 ## 1. Define the business boundary
 
@@ -27,8 +27,8 @@ Choose the supported commands, argument forms and tool versions. Describe the bu
 returned to callers and how native failures, incomplete streams and unsupported forms are reported.
 A command inventory is separate from semantic support.
 
-Use [Vagrant](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md) as the pure PowerShell example and
-[Git](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) for compiled parsers and a broader command catalogue.
+Use [Vagrant](../src/Vagrant/src/Quietly.Vagrant/README.md) as the pure PowerShell example and
+[Git](../src/Git/src/Quietly.Git/README.md) for compiled parsers and a broader command catalogue.
 See [companion modules](README-modules.md), [streaming](README-streaming.md) and
 [PowerShell/C# boundaries](README-powershell-csharp-boundaries.md).
 
@@ -39,17 +39,17 @@ Use a group with separate source and test directories:
 ~~~text
 src/<Name>/
   <Name>.slnx
-  src/FrenchExDev2.QuietCli.<Name>.PoSh/
-  test/FrenchExDev2.QuietCli.<Name>.Tests.PoSh/
+  src/Quietly.<Name>/
+  test/Quietly.<Name>.Tests/
 ~~~
 
 Keep product dependencies in the manifests' `RequiredModules`. Product modules contain no tests.
-The product manifest's `PrivateData.QuietCli` identifies its binary, test module and publication
+The product manifest's `PrivateData.Quietly` identifies its binary, test module and publication
 eligibility. Test projects export their actual runner, following existing companions' summary and
 progress contract. Imports must not rebuild, download dependencies or execute a native tool.
 
 For a pure PowerShell companion, no compiled output is needed. For compiled code, add the project
-to the companion group and regenerate its solutions. Declare its `PrivateData.QuietCli.BuildProjects` outputs. The shared build and
+to the companion group and regenerate its solutions. Declare its `PrivateData.Quietly.BuildProjects` outputs. The shared build and
 binary identity checks consume the same declarations:
 [compiled distributions](README-workspace-projects.md#compiled-distributions).
 
@@ -150,7 +150,7 @@ A suite names an existing test project and an exported runner. Vagrant's current
 ```yaml
 suites:
   Vagrant:
-    test_project: FrenchExDev2.QuietCli.Vagrant.Tests.PoSh
+    test_project: Quietly.Vagrant.Tests
     command: Invoke-QuietVagrantTests
     requires: [Vagrant]
     core_evidence: false
@@ -170,7 +170,7 @@ actually exercises their interaction. Once its manifest and runner exist, a decl
 ```yaml
 suites:
   CoreVagrantIntegration:
-    test_project: FrenchExDev2.QuietCli.CoreVagrant.Integration.Tests.PoSh
+    test_project: Quietly.CoreVagrant.Integration.Tests
     command: Invoke-QuietCoreVagrantIntegrationTests
     requires: [Core, Vagrant]
     core_evidence: false
@@ -213,15 +213,15 @@ with `WhatIf` returns before effects. Several suites, as the develop warm-up job
 prepared one chain at a time: base first, then each overlay after its parent. Each layer is
 prepared once.
 
-Run the focused catalogue regression with the visible monitor:
+Run the catalogue tests of the scripts:
 
 ```powershell
-./scripts/Invoke-WorkspaceCi.ps1 -Suite Core -Case 'CI companion declarations*' -SkipBuild -SkipTty
+./scripts/Invoke-ScriptsTests.ps1 -Path 'unit/lib/CiCompanions.Tests.ps1','integration/lib/CiImagePlan.Tests.ps1','integration/entrypoints/CiCompanionPreviews.Tests.ps1','integration/workflows/CompanionsCi.Tests.ps1'
 ```
 
-Existing binaries must match their sources. This case checks generated graphs of 100 companions,
-a dedicated integration runner, malformed YAML, parent identity and targeted mutations. It does not
-replace the new companion's tests or complete platform qualification.
+They read the catalogue and its malformed YAML, resolve suites and their image chains, check that a
+parent fingerprint changes its children's identity, preview the preparation entry points and read the
+shared workflows. They do not replace the new companion's tests or complete platform qualification.
 
 To deliberately execute the current Vagrant fixture suite locally:
 
@@ -229,7 +229,7 @@ To deliberately execute the current Vagrant fixture suite locally:
 ./scripts/Invoke-WorkspaceCi.ps1 -Suite Vagrant -SkipBuild
 ```
 
-An implemented integration suite is selected by its own name. Local reports use the temporary root
+An implemented integration suite is selected by its own name. Local reports use the ignored `.tmp/` root
 printed by the monitored launcher.
 
 ### Understand triggers and qualification
@@ -276,5 +276,5 @@ A commit does not authorize pushing, and a push does not authorize publication.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

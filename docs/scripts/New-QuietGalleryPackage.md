@@ -6,13 +6,13 @@ Source file: [`New-QuietGalleryPackage.ps1`](../../scripts/New-QuietGalleryPacka
 
 ## Purpose and usage
 
-Prepares one selected publishable business-module nupkg and its SHA-256 publication plan, without contacting PSGallery. Module defaults to Core; -Module Git selects FrenchExDev2.QuietCli.Git.PoSh. Workspace manifests and the shared reader derive eligibility/name/version, preserving existing filenames, GUID and dependencies. Core keeps its six RID payloads; Git keeps its declared net10.0/net11.0 parser outputs and Core dependency.
+Prepares one selected publishable business-module nupkg and its SHA-256 publication plan, without contacting PSGallery. Module defaults to Core; -Module Git selects Quietly.Git. Workspace manifests and the shared reader derive eligibility/name/version, preserving existing filenames, GUID and dependencies. Core keeps its six RID payloads; Git keeps its declared net11.0 parser output and Core dependency.
 
 ```powershell
 ./scripts/New-QuietGalleryPackage.ps1 -OutputDirectory <new-directory> -Version <exact-version> -RequireReadyToRun
 ```
 
-Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact Version, staged alphanumeric Prerelease override, and RequireReadyToRun. The latter propagates to New-WorkspacePackage.ps1 and records ReadyToRun=true in package-set.json. It requires all six Release R2R distributions for CLR 10 and CLR 11. Source manifests are unchanged.
+Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact Version, staged alphanumeric Prerelease override, and RequireReadyToRun. The latter propagates to New-WorkspacePackage.ps1 for every module, Git included, and records ReadyToRun=true in package-set.json. It requires all six Release R2R net11.0 distributions of the engine and of every shipped library, such as the Git parser. Source manifests are unchanged.
 
 ## Dependencies and side effects
 
@@ -20,7 +20,7 @@ Uses Common.ps1, lib/Gallery.psm1, GalleryRelease target discovery and Compress-
 
 ## Critical review
 
-- `scripts/New-QuietGalleryPackage.ps1:34` forwards the R2R requirement before compression. A prepared package is not proof of a successful hosted platform matrix.
+- `scripts/New-QuietGalleryPackage.ps1:35` forwards the R2R requirement before compression. A prepared package is not proof of a successful hosted platform matrix.
 - One nupkg contains all RIDs; there is no per-RID Gallery publication. GitHub packaging rebuilds on Windows x64 after exact-source qualification, then publication downloads/hash-verifies those exact bytes.
 - Local preparation can omit RequireReadyToRun. GitHub release/preview preparation explicitly requires it; consumers must inspect the plan rather than infer R2R from a filename.
 
@@ -67,5 +67,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

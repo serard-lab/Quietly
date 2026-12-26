@@ -9,7 +9,7 @@ Source file: [`Publish-QuietGitHubRelease.ps1`](../../scripts/Publish-QuietGitHu
 Create one GitHub Release per independently versioned module tag after successful Gallery publication. The workflow calls this entry point with the qualified revision and downloaded package/publication artifacts. No build or Gallery publication is repeated.
 
 ```powershell
-./scripts/Publish-QuietGitHubRelease.ps1 -TriggerTag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview1 -Revision ('a'*40) -PackageDirectory ./artifacts/gallery -WhatIf
+./scripts/Publish-QuietGitHubRelease.ps1 -TriggerTag Quietly/v0.2.0-preview1 -Revision ('a'*40) -PackageDirectory ./artifacts/gallery -WhatIf
 ```
 
 `ReleaseTagsJson` selects the validated annotated batch and per-module subdirectories; empty selects the standalone package directory. `WorkspaceRoot` selects literal owning manifests. Only the leader can proceed. WhatIf resolves source metadata but performs no HTTP request, credential lookup or file write. Execution requires the original repository's exact push/tag/SHA context and an ephemeral `GH_TOKEN` with contents:write.
@@ -45,5 +45,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

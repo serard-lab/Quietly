@@ -1,4 +1,4 @@
-name: QuietCli2 Credits sync check
+name: Quietly Credits sync check
 
 # Report-only: verifies that CREDITS.md still matches every module's LICENSE_CREDITS.md and that
 # every covered Markdown document still carries its mandatory credits footer. Never
@@ -6,6 +6,8 @@ name: QuietCli2 Credits sync check
 # for the companion workflow that writes the fix.
 on:
   pull_request:
+    # A draft runs nothing: marking it ready for review starts the check.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: &credits_paths
       - 'docs/**'
       - 'README.md'
@@ -23,18 +25,26 @@ on:
     paths: *credits_paths
   workflow_dispatch:
 
+concurrency:
+  # A newer push to the same pull request replaces the run; every other run finishes.
+  group: quietly-credits-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
   check:
     name: Check CREDITS.md and docs/README credits footers
-    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Check module credits aggregation (CREDITS.md)
         shell: pwsh
         run: ./scripts/Sync-Credits.ps1

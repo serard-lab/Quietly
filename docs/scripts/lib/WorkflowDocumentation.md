@@ -4,6 +4,10 @@
 Source file: [`lib/WorkflowDocumentation.psm1`](../../../scripts/lib/WorkflowDocumentation.psm1)
 <!-- script-source:end -->
 
+## Rendering and preview
+
+The catalogue returns early when there are no workflow files. Preview forwards an explicitly supplied confirmation preference to resource preparation. The YAML reader requires valid UTF-8. Mermaid labels use a single HTML encoding pass. The table keeps the declared order of dependencies and links scripts with a matching documentation page.
+
 ## Library boundary
 
 Located at `scripts/lib/WorkflowDocumentation.psm1`. Load with `Import-Module ([IO.Path]::Combine($root,'scripts/lib/WorkflowDocumentation.psm1')) -DisableNameChecking -ErrorAction Stop`. Import defines functions and explicit dependencies without running business operations. Paths use `System.IO.Path`. Effects remain owned by the calling operation and its preview contract.
@@ -29,10 +33,10 @@ Requires the checksum-verified YamlDotNet assembly, prepared on demand through R
 
 ## Critical review
 
-- `scripts/lib/WorkflowDocumentation.psm1:93` derives job IDs and `needs` edges from parsed YAML. Basename and diagram ID collisions and missing dependencies fail explicitly.
+- `scripts/lib/WorkflowDocumentation.psm1:94` derives job IDs and `needs` edges from parsed YAML. Basename and diagram ID collisions and missing dependencies fail explicitly.
 - Workflow conditions and dynamic runners render as literal inline code. Encoding `$` prevents Markdown math parsing, while encoding `|` keeps logical OR within its table cell.
 - Generated edges describe declared needs, not unconditional runtime execution: job conditions may skip nodes. Matrix expansion, expressions and scripts require their own semantic review and actual GitHub qualification.
-- AutomationContracts.Tests.ps1 verifies a literal build-to-verify edge and rejects graph drift. Source receipts bind the reviewed prose to the YAML bytes; a hash is not proof of prose accuracy.
+- `test/scripts/integration/entrypoints/Sync-GitHubWorkflowsReadme.Tests.ps1` verifies a literal build-to-verify edge and rejects graph drift. Source receipts bind the reviewed prose to the YAML bytes; a hash is not proof of prose accuracy.
 
 ## Verdict
 
@@ -55,5 +59,5 @@ Read-only property projections use script blocks, so the ForEach-Object member-a
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

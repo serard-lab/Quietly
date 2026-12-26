@@ -1,7 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Creates and registers a new QuietCli companion on a work branch.
+Creates and registers a new Quietly companion on a work branch.
 .PARAMETER Name
 Companion group, for example Packer.
 .PARAMETER Executable
@@ -9,9 +9,9 @@ Native executable name. Defaults to the lowercase group name.
 .PARAMETER NativeLicensePath
 UTF-8 Markdown containing the native tool's license references and a level-two heading.
 .PARAMETER WorkspaceRoot
-QuietCli checkout. Defaults to the checkout containing this script.
+Quietly checkout. Defaults to the checkout containing this script.
 .PARAMETER WithCSharp
-Adds a parser project targeting .NET 10 and 11.
+Adds a parser project targeting .NET 11.
 .PARAMETER GitBranch
 Optional branch suffix or complete companion/ branch name.
 .PARAMETER NoGitBranch
@@ -30,5 +30,7 @@ param(
     [Parameter(Mandatory, ParameterSetName='Current')][switch]$NoGitBranch
 )
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-QuietCompanion.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewQuietCompanion @PSBoundParameters

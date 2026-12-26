@@ -1,4 +1,4 @@
-#Requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Verifies an SDK, backs up global.json and updates its SDK selection settings.
@@ -25,7 +25,7 @@ Explicitly permit pin preparation without local installation verification.
 Permit creation of an explicitly named missing global.json.
 .PARAMETER AllowDowngrade
 Permit lowering an existing SDK pin.
-.PARAMETER QuietCliRoot
+.PARAMETER QuietlyRoot
 Selected checkout providing independent process infrastructure.
 .EXAMPLE
 ./scripts/Update-DotNetGlobalJson.ps1 -Version 11.0.100 -WhatIf
@@ -34,7 +34,8 @@ Selected checkout providing independent process infrastructure.
 param([string[]]$Path,[string]$Version,[string]$Channel='11.0',
     [Alias('Prerelease','Prereleases')][switch]$Preleases,[string]$RollForward,
     [string]$SdkDirectory,[string]$DotNetPath='dotnet',[switch]$SkipInstalledCheck,
-    [switch]$Create,[switch]$AllowDowngrade,[string]$QuietCliRoot)
+    [switch]$Create,[switch]$AllowDowngrade,[string]$QuietlyRoot)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetProvisioning.psm1')) -ErrorAction Stop -DisableNameChecking
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Verify the selected SDK and update exact global.json targets')){return}

@@ -1,6 +1,8 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Pure settings, finding, cache-key and baseline logic behind Test-ScriptAnalysis.ps1.
-#requires -Version 7.6
 
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 function Compare-QuietScriptAnalysisBaseline {
     <#
     .SYNOPSIS
@@ -24,13 +26,15 @@ function Compare-QuietScriptAnalysisBaseline {
     $new=[Collections.Generic.List[object]]::new();$stale=[Collections.Generic.List[object]]::new();$kept=[Collections.Generic.List[object]]::new();$baselined=0
     foreach($key in @($actual.Keys|Sort-Object -Culture ([cultureinfo]::InvariantCulture) -CaseSensitive)){
         $items=$actual[$key]
-        $allowed=if($expected.ContainsKey($key)){[int]$expected[$key].Count}else{0}
+        # A key outside the baseline has no entry, and the count of none reads as 0.
+        $allowed=[int]$expected[$key]?.Count
         $baselined+=[Math]::Min($allowed,$items.Count)
         foreach($item in ($items | Select-Object -Skip $allowed)){$new.Add($item)}
     }
     foreach($entry in @($Baseline.Entries)){
         $key=Get-QuietScriptAnalysisFindingKey $entry
-        $count=if($actual.ContainsKey($key)){$actual[$key].Count}else{0}
+        # An entry that no finding matches has no list, and the count of none reads as 0.
+        $count=[int]$actual[$key]?.Count
         if($count -lt [int]$entry.Count){$stale.Add([pscustomobject][ordered]@{Rule=$entry.Rule;Path=$entry.Path;Function=$entry.Function;ExtentSHA256=$entry.ExtentSHA256;Expected=[int]$entry.Count;Actual=$count})}
         $remaining=[Math]::Min($count,[int]$entry.Count)
         if($remaining -gt 0){$kept.Add([pscustomobject][ordered]@{Rule=$entry.Rule;Path=$entry.Path;Function=$entry.Function;ExtentSHA256=$entry.ExtentSHA256;Count=$remaining})}
@@ -60,7 +64,7 @@ function Get-QuietScriptAnalysisSha256 {
     Text to hash; null hashes as empty.
     #>
     param([AllowNull()][AllowEmptyString()][string]$Text)
-    $normalized=([string]$Text).Replace("`r`n","`n").Replace("`r","`n")
+    $normalized=ConvertTo-QuietLfText ([string]$Text)
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($normalized)))
 }
 
@@ -136,18 +140,20 @@ function Read-QuietScriptAnalysisBaseline {
     param([Parameter(Mandatory)][string]$Path)
     if(![IO.File]::Exists($Path)){throw 'ScriptAnalysisBaselineMissing'}
     try{$document=[IO.File]::ReadAllText($Path)|ConvertFrom-Json -ErrorAction Stop}catch{throw 'ScriptAnalysisBaselineInvalid: syntax'}
-    if($document -isnot [pscustomobject] -or $document.SchemaVersion -ne 1){throw 'ScriptAnalysisBaselineInvalid: schema'}
+    # A document or an entry may lack any field: strict mode refuses an absent member, so fields are read by name and fail the typed checks.
+    $field={param($Value,[string]$Name) $Value.PSObject.Properties[$Name]?.Value}
+    if($document -isnot [pscustomobject] -or (& $field $document 'SchemaVersion') -ne 1){throw 'ScriptAnalysisBaselineInvalid: schema'}
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $entries=[Collections.Generic.List[object]]::new()
-    foreach($entry in @($document.Entries)){
-        if($entry -isnot [pscustomobject] -or [string]::IsNullOrWhiteSpace([string]$entry.Rule) -or [string]::IsNullOrWhiteSpace([string]$entry.Path) -or $null -eq $entry.Function){throw 'ScriptAnalysisBaselineInvalid: entry'}
-        if([string]$entry.Path -match '(^/|\\|^[A-Za-z]:|(^|/)\.\.(/|$))'){throw 'ScriptAnalysisBaselineInvalid: path'}
-        if([string]$entry.ExtentSHA256 -cnotmatch '^[A-F0-9]{64}$'){throw 'ScriptAnalysisBaselineInvalid: hash'}
-        if($entry.Count -isnot [long] -and $entry.Count -isnot [int] -or [long]$entry.Count -lt 1){throw 'ScriptAnalysisBaselineInvalid: count'}
+    foreach($entry in @((& $field $document 'Entries'))){
+        if($entry -isnot [pscustomobject] -or [string]::IsNullOrWhiteSpace([string](& $field $entry 'Rule')) -or [string]::IsNullOrWhiteSpace([string](& $field $entry 'Path')) -or $null -eq (& $field $entry 'Function')){throw 'ScriptAnalysisBaselineInvalid: entry'}
+        if([string](& $field $entry 'Path') -match '(^/|\\|^[A-Za-z]:|(^|/)\.\.(/|$))'){throw 'ScriptAnalysisBaselineInvalid: path'}
+        if([string](& $field $entry 'ExtentSHA256') -cnotmatch '^[A-F0-9]{64}$'){throw 'ScriptAnalysisBaselineInvalid: hash'}
+        if((& $field $entry 'Count') -isnot [long] -and (& $field $entry 'Count') -isnot [int] -or [long](& $field $entry 'Count') -lt 1){throw 'ScriptAnalysisBaselineInvalid: count'}
         if(!$seen.Add((Get-QuietScriptAnalysisFindingKey $entry))){throw 'ScriptAnalysisBaselineInvalid: duplicate'}
         $entries.Add($entry)
     }
-    [pscustomobject][ordered]@{SchemaVersion=1;Analyzer=[string]$document.Analyzer;Entries=$entries.ToArray()}
+    [pscustomobject][ordered]@{SchemaVersion=1;Analyzer=[string](& $field $document 'Analyzer');Entries=$entries.ToArray()}
 }
 
 function Read-QuietScriptAnalysisSettings {
@@ -163,11 +169,12 @@ function Read-QuietScriptAnalysisSettings {
     if(![IO.File]::Exists($Path)){throw 'ScriptAnalysisSettingsMissing'}
     try{$data=Import-PowerShellDataFile -LiteralPath $Path -ErrorAction Stop}catch{throw 'ScriptAnalysisSettingsInvalid: syntax'}
     foreach($key in $data.Keys){if($key -cnotin @('Severity','ExcludeRules','TestExcludeRules','ExclusionReasons')){throw 'ScriptAnalysisSettingsInvalid: key'}}
-    $severity=@($data.Severity|Where-Object {$null -ne $_}|ForEach-Object {[string]$_})
+    # Every key is optional: the indexer reads an absent one as $null where strict mode refuses the member.
+    $severity=@($data['Severity']|Where-Object {$null -ne $_}|ForEach-Object {[string]$_})
     if(!$severity.Count -or @($severity|Where-Object {$_ -cnotin @('Error','Warning','Information')}).Count){throw 'ScriptAnalysisSettingsInvalid: severity'}
-    $exclude=@($data.ExcludeRules|Where-Object {$null -ne $_}|ForEach-Object {[string]$_})
-    $testExclude=@($data.TestExcludeRules|Where-Object {$null -ne $_}|ForEach-Object {[string]$_})
-    $reasons=if($data.ExclusionReasons -is [hashtable]){$data.ExclusionReasons}elseif($null -eq $data.ExclusionReasons){@{}}else{throw 'ScriptAnalysisSettingsInvalid: reasons'}
+    $exclude=@($data['ExcludeRules']|Where-Object {$null -ne $_}|ForEach-Object {[string]$_})
+    $testExclude=@($data['TestExcludeRules']|Where-Object {$null -ne $_}|ForEach-Object {[string]$_})
+    $reasons=if($data['ExclusionReasons'] -is [hashtable]){$data['ExclusionReasons']}elseif($null -eq $data['ExclusionReasons']){@{}}else{throw 'ScriptAnalysisSettingsInvalid: reasons'}
     $all=@($exclude)+@($testExclude)
     if(@($all|Select-Object -Unique).Count -ne $all.Count){throw 'ScriptAnalysisSettingsInvalid: duplicate'}
     foreach($rule in $all){if([string]::IsNullOrWhiteSpace($rule) -or !$reasons.ContainsKey($rule) -or ([string]$reasons[$rule]).Trim().Length -lt 20){throw 'ScriptAnalysisSettingsInvalid: reason'}}
@@ -230,4 +237,23 @@ function Get-QuietScriptAnalysisCacheKey {
     Get-QuietScriptAnalysisSha256 ('v1'+[char]0x1F+$RelativePath.Replace('\','/')+[char]0x1F+$ContentSHA256.ToUpperInvariant()+[char]0x1F+$ConfigurationSHA256.ToUpperInvariant())
 }
 
-Export-ModuleMember -Function Compare-QuietScriptAnalysisBaseline,Get-QuietScriptAnalysisFindingKey,Get-QuietScriptAnalysisSha256,Get-QuietScriptAnalysisFunctionName,ConvertTo-QuietScriptAnalysisFinding,ConvertTo-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisSettings,Test-QuietScriptAnalysisTestContainer,Get-QuietScriptAnalysisFiles,Get-QuietScriptAnalysisCacheKey
+function Get-QuietScriptAnalysisPasses {
+    <#
+    .SYNOPSIS
+    Splits the analysis of one file into passes, so that no two rules read the parameters of a command at the same time.
+    .DESCRIPTION
+    PSScriptAnalyzer 1.25.0 runs its rules in parallel, and two of them that read command metadata together may crash or
+    wait forever (PowerShell/PSScriptAnalyzer issue 2229). The first pass runs every other rule, custom rules included;
+    each of the two rules then runs alone. Every rule still runs exactly once, with the same severities and exclusions.
+    Returns {Settings, CustomRules} for each pass.
+    .PARAMETER Settings
+    Invoke-ScriptAnalyzer settings with Severity and ExcludeRules.
+    #>
+    param([Parameter(Mandatory)][Collections.IDictionary]$Settings)
+    # The rules of the Error and Warning severities that read parameters in the sources of version 1.25.0.
+    $alone=@('PSReservedCmdletChar','PSUseCmdletCorrectly')
+    [pscustomobject]@{Settings=@{Severity=@($Settings['Severity']);ExcludeRules=@($Settings['ExcludeRules'])+$alone};CustomRules=$true}
+    foreach($rule in $alone){[pscustomobject]@{Settings=@{Severity=@($Settings['Severity']);ExcludeRules=@($Settings['ExcludeRules']);IncludeRules=@($rule)};CustomRules=$false}}
+}
+
+Export-ModuleMember -Function Compare-QuietScriptAnalysisBaseline,Get-QuietScriptAnalysisFindingKey,Get-QuietScriptAnalysisSha256,Get-QuietScriptAnalysisFunctionName,ConvertTo-QuietScriptAnalysisFinding,ConvertTo-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisBaseline,Read-QuietScriptAnalysisSettings,Test-QuietScriptAnalysisTestContainer,Get-QuietScriptAnalysisFiles,Get-QuietScriptAnalysisCacheKey,Get-QuietScriptAnalysisPasses

@@ -1,0 +1,70 @@
+---
+kind: scope
+scopes: scripts/**
+facets: rac, coding, testing, documentation
+---
+# Repository scripts
+
+Docs: [script-docs](script-docs.md). Tests: [script-tests](script-tests.md). Adding one: [add-script](add-script.md), [add-check](add-check.md).
+
+## Layout (RAC-PS-003, RAC-PS-004)
+
+```powershell
+# scripts/Get-Report.ps1: entry point, orchestration only
+[CmdletBinding(SupportsShouldProcess)]
+param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
+if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Write the report')){return}
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Report.psm1')) -DisableNameChecking -ErrorAction Stop
+Write-QuietReport -WorkspaceRoot $WorkspaceRoot
+
+# scripts/lib/Report.psm1: every function, explicit exports, no effect at import
+function Write-QuietReport { param([Parameter(Mandatory)][string]$WorkspaceRoot) <# ... #> }
+Export-ModuleMember -Function Write-QuietReport
+```
+
+- `scripts/**/*.ps1` holds entry-point orchestration only: no function, even in a nested script block.
+- `scripts/lib/**/*.psm1` holds every function. Keep exports and dependencies explicit, and imports free of business effects.
+- Name entry points `Verb-Noun`: capitalized alphabetic verb, alphanumeric noun. Custom verbs such as `Commit` are allowed.
+- Store inert run-profile data as `.profile.psd1`.
+- Import libraries with `-DisableNameChecking -ErrorAction Stop`. Reuse a loaded helper module; never force a reload that removes the caller's commands.
+- Compose paths with `System.IO.Path`, never `Join-Path`.
+- Review cohesive libraries for extraction into independent companion modules as their use grows.
+- `Test-ScriptLayout.ps1` parses sources without executing them. It rejects functions in entry points, misplaced modules, unsafe imports, invalid names, invalid syntax and links, independently of legacy preview waivers.
+
+## Preview (RAC-PS-001)
+
+- A new executable script supports `-WhatIf` and `-Confirm` wherever possible: `CmdletBinding(SupportsShouldProcess)` and `$PSCmdlet.ShouldProcess` before any effect.
+- Add a runtime no-write preview test.
+- Function-only libraries delegate effects to their caller.
+- A purely read-only entry point needs a justified, hash-bound exception in `build/script-shouldprocess.json`.
+- `Test-ScriptShouldProcess.ps1` enforces this for new scripts; `-NoScriptShouldProcessCheck` reports its omission. The frozen legacy inventory stays explicitly unqualified; never extend it to waive a new script.
+
+## Help and output (RAC-PS-002)
+
+- No objective comment header and no automatic objective announcement. Describe the purpose in English comment-based help.
+- `Sync-ScriptContracts.ps1` removes obsolete headers and announcements, and generates the preview review and the mirrored execution contracts. `Test-ScriptContracts.ps1` checks them; `-NoScriptContractsCheck` reports its omission.
+- Keep purposeful progress lines and terminal summaries, including failures, crashes and timeouts, without an objective tag.
+- A long run streams its own existing reports. Never capture native business output or collect product events for logging.
+- English objective comments on agent tool commands are separate from script source and output.
+
+## Native tools
+
+- CI and build orchestration calls tools directly through the engine-independent `scripts/lib/Ci.Process.psm1`.
+- It never loads the Quietly engine and never discovers pump or `quiet` aliases to run a tool.
+- One exception dogfoods the product: `Invoke-ScriptsTests.ps1` runs each work item through `Invoke-Quietly` when `Resolve-QuietScriptsTestEngine` finds the checkout's engine built and current. Otherwise it starts the workers itself. `scriptsTests.quietly` in `.container.yaml` (or `-Quietly`) can require (`on`) or forbid (`off`) the engine; only `on` fails a run without it.
+- Where scripts run `pwsh`, host or container, is read from `.container.yaml` and the untracked `.container.local.yaml` ([ContainerConfiguration](../docs/scripts/lib/ContainerConfiguration.md)); an unset value is probed.
+- `Initialize-CiProcess.ps1` is only a compatibility entry point: it defines no alias, provider catalogue or analysis contract.
+- Product functional and import tests may load the product as their subject.
+
+## Check registry
+
+```powershell
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1                       # every check, in order
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptLayout   # one check
+```
+
+- `Invoke-WorkspaceChecks.ps1` is the single ordered registry for local validation, `Commit-Workspace.ps1`, the prepared index and `scripts-docs-check.yml`. Register a new check there, once.
+- `-SkipCheck` reports an explicit omission; it never marks a check successful.
+- `-NoSyncChecks` skips documentation checks and retains script safety, including layout validation.
+- `-NoAll` checks the exported prepared index, with its manifests and policy, not the unstaged fixes.
+- A new policy assertion ships with generated inputs, malformed syntax and targeted mutations.

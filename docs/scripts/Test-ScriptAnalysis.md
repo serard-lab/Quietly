@@ -29,14 +29,14 @@ Files read from `test/scripts/`:
 | File | Content |
 | --- | --- |
 | `ScriptAnalyzerSettings.psd1` | `Severity` (Error, Warning), `ExcludeRules`, `TestExcludeRules` (Pester containers only) and `ExclusionReasons`. Every excluded rule needs a reason of at least 20 characters, and no other key is accepted. |
-| `analyzer/QuietCliRules.psm1` | Repository rules: `QuietJoinPath` (RAC-PS-004), `QuietEntryPointFunction` (no function in `scripts/*.ps1`, RAC-PS-003) and `QuietImportErrorAction` (`Import-Module ... -ErrorAction Stop`). `-DisableNameChecking` is already enforced by [ScriptLayout](Test-ScriptLayout.md) and ShouldProcess by [ScriptShouldProcess](Test-ScriptShouldProcess.md), so neither is repeated here. |
+| `analyzer/QuietlyRules.psm1` | Repository rules: `QuietJoinPath` (RAC-PS-004), `QuietEntryPointFunction` (no function in `scripts/*.ps1`, RAC-PS-003) and `QuietImportErrorAction` (`Import-Module ... -ErrorAction Stop`). `-DisableNameChecking` is already enforced by [ScriptLayout](Test-ScriptLayout.md) and ShouldProcess by [ScriptShouldProcess](Test-ScriptShouldProcess.md), so neither is repeated here. |
 | `ScriptAnalyzer.baseline.json` | Legacy findings keyed by rule, path, enclosing function and SHA-256 of the flagged text, with a count. Line numbers are not part of the key, so moving code does not invalidate it. |
 
 Exclusions and their reasons:
 
 | Rule | Scope | Reason |
 | --- | --- | --- |
-| `PSAvoidUsingWriteHost` | all | `Progress:`, `Summary:` and `[report]` lines are the host protocol read by monitors and CI logs. |
+| `PSAvoidUsingWriteHost` | all | `Progress:` and `Summary:` lines and the relayed report lines are the host protocol read by monitors and CI logs. |
 | `PSUseSingularNouns` | all | Plural nouns are part of the published API; renaming breaks callers. |
 | `PSUseBOMForUnicodeEncodedFile` | all | Sources are UTF-8 without BOM, enforced by the PowerShellSources check. |
 | `PSUseShouldProcessForStateChangingFunctions` | all | ShouldProcess is enforced at the entry-point boundary (RAC-PS-001). |
@@ -73,7 +73,7 @@ Side effects:
 ## Critical review and verdict
 
 - **Shrink-only baseline.** `-UpdateBaseline` lowers counts and removes entries, and never adds one, so the only way past a new finding is to fix it or to exclude the rule with a reviewed reason in the settings.
-- **Cache.** The key covers the relative path (one rule depends on the location), the file bytes, the settings, the rules module and the analyzer version. Any change to these re-analyzes the affected files. A cold run over the whole repository takes about 70 s; a warm run takes about a second.
+- **Cache.** The key covers the relative path (one rule depends on the location), the file bytes, the settings, the rules module and the analyzer version. Any change to these re-analyzes the affected files. A cold run over the whole repository takes minutes (543 files in 328 s on a Windows host); a warm run takes about a second.
 - **Snapshot safety.** Settings, rules and baseline come from the analyzed tree, so a staged change to them is what gets checked. The tool and cache locations come from the trusted repository.
 - **Limits.** PSScriptAnalyzer is static. It cannot see Pester scopes or dynamic invocations, which is why the two test-only exclusions exist.
 
@@ -92,5 +92,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

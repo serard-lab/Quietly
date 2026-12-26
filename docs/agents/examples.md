@@ -1,4 +1,4 @@
-# Extended QuietCli examples: gains, Recall, evidence transfer
+# Extended Quietly examples: gains, Recall, evidence transfer
 
 Repository-only guide. It continues the four examples of [AGENTS.md](AGENTS.md) and reuses their
 variables (`$repository`, `$commitOutput`, `$commitComplete`, `$recent`). `AgentInstructions.Tests.ps1`
@@ -21,19 +21,19 @@ $reviewJson = ConvertTo-QuietJson $recent -MaxItems 5 -MaxOutputBytes 4096
 `-MaxItems` bounds each presented container; `-MaxOutputBytes` bounds the final UTF-8 envelope.
 Neither reduces the underlying object or refreshes the repository state. Do not serialize the
 envelope with a general-purpose serializer. `quiet -AsJson` and `quiet -AsYaml` execute the native
-command anew; convert the retained object instead. QuietCli JSON is already compact:
-`ConvertTo-QuietJson` and `Out-QuietResult` take no `-Compress`, while `Get-QuietCliGain -AsJson` does.
+command anew; convert the retained object instead. Quietly JSON is already compact:
+`ConvertTo-QuietJson` and `Out-QuietResult` take no `-Compress`, while `Get-QuietlyGain -AsJson` does.
 
 ## Measure the gain
 
 <!-- quiet-example: gain -->
 ```powershell
 # Objective: Compare measured business-source volume with actual deliveries for this context.
-$gain = Get-QuietCliGain -C release-review
-$gainObject = Get-QuietCliGain -C release-review -AsObject
-$gainYaml = Get-QuietCliGain -C release-review -AsYaml
-$gainJson = Get-QuietCliGain -C release-review -AsJson
-$gainCompactJson = Get-QuietCliGain -C release-review -AsJson -Compress
+$gain = Get-QuietlyGain -C release-review
+$gainObject = Get-QuietlyGain -C release-review -AsObject
+$gainYaml = Get-QuietlyGain -C release-review -AsYaml
+$gainJson = Get-QuietlyGain -C release-review -AsJson
+$gainCompactJson = Get-QuietlyGain -C release-review -AsJson -Compress
 ```
 
 Object output is the default; JSON is indented unless `-Compress` is given, and `-Compress` requires
@@ -83,7 +83,7 @@ budgets, and `New-QuietRecallReference` for stable evidence ranges.
 <!-- quiet-example: durable -->
 ```powershell
 # Objective: Record release-review evidence in an explicitly selected persistent workspace directory.
-$recallRoot = Join-Path $repository '.quietcli-evidence'
+$recallRoot = Join-Path $repository '.quietly-evidence'
 $recorded = quiet -AsObject -SaveRecall -RecallRoot $recallRoot -RecallName release-review -C release-review -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -Output $commitOutput -Complete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
 $recallId = $recorded.Recall.RecallId
 $savedEvidence = Get-QuietSavedRecall -RecallRoot $recallRoot -RecallId $recallId
@@ -113,7 +113,7 @@ Working captures stay uncompressed. Export a directory by default, or ask for a 
 <!-- quiet-example: export -->
 ```powershell
 # Objective: Export evidence for transfer and verify import into a separate owned catalog.
-$transferRoot = Join-Path ([IO.Path]::GetTempPath()) ('QuietCli-transfer-' + [guid]::NewGuid().ToString('N'))
+$transferRoot = Join-Path ([IO.Path]::GetTempPath()) ('Quietly-transfer-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($transferRoot)
 $archive = Join-Path $transferRoot 'release-review.zip'
 $transport = Export-QuietRecall -InputObject $recorded -Path $archive -Zip -Compress 6 -PassThru
@@ -130,5 +130,5 @@ author authentication. Recall retains native content, so export only what may be
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

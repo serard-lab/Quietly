@@ -6,7 +6,7 @@ Source file: [`Sync-ResourcesReadme.ps1`](../../scripts/Sync-ResourcesReadme.ps1
 
 ## Usage
 
-`./scripts/Sync-ResourcesReadme.ps1` checks; `-Apply -WhatIf` previews; `-Apply -Confirm` regenerates.
+`./scripts/Sync-ResourcesReadme.ps1` checks; `-Apply -WhatIf` previews; `-Apply -Confirm` regenerates. `-SourceDirectory <dir>,…` names the directories, relative to the workspace root, whose PowerShell and C# sources are searched for resource references; it defaults to `scripts`, `src` and `test`, so scratch trees such as `.claude_tmp` (copies left by mutation slots, for instance) never reach the inventory.
 
 ## Dependencies and effects
 
@@ -14,7 +14,7 @@ Writes `docs/resources/README.md` after ShouldProcess. The default check reports
 
 ## Critical review and verdict
 
-Source: [Sync-ResourcesReadme.ps1:22](../../scripts/Sync-ResourcesReadme.ps1#L22). A source-only inventory cannot prove binary readiness. Hashes of dependency readers/writers intentionally make their changes invalidate the document.
+Source: [Sync-ResourcesReadme.ps1:23](../../scripts/Sync-ResourcesReadme.ps1#L23). A source-only inventory cannot prove binary readiness. Hashes of dependency readers/writers intentionally make their changes invalidate the document.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 
@@ -27,6 +27,10 @@ Direct library contracts [ResourceDocumentation.psm1](lib/ResourceDocumentation.
 
 See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-automation-contracts.md) for dependency, preview and source-layout obligations.
 <!-- script-library-boundary:end -->
+
+## Line endings
+
+Fixed finding: line endings were normalized by replacing CRLF only, so a lone CR survived in LF-only output. They now go through [`ConvertTo-QuietLfText`](lib/TextLines.md) from [TextLines](lib/TextLines.md), the repository's shared line-ending rule, which also converts a lone CR and keeps every other character.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -41,5 +45,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

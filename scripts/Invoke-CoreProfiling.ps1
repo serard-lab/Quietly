@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs separate PowerShell line profiling and real CLR EventPipe collectors for every owned target PID.
@@ -12,6 +13,7 @@ Pinned dotnet-trace 10.0.750501 DLL.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot,[string]$RunDirectory,[string]$ProfilerModulePath,[string]$ClrProfilerPath)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-CoreProfiling')){return}
 $ErrorActionPreference='Stop'
 $env:DOTNET_ROLL_FORWARD_TO_PRERELEASE='1'
@@ -23,7 +25,7 @@ $runner=[IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))
 $owned=[Collections.Generic.List[Diagnostics.Process]]::new();$collectors=[Collections.Generic.List[object]]::new()
 $report=@{State='Running';ProfilerVersion='4.3.0';ClrProfilerVersion='10.0.750501';Instrumented=$true;PowerShellLineReport='powershell-lines.json';Collectors=@();Error=$null}
 try{
-    $arguments=@('-NoProfile','-File',(ConvertTo-CiArgument (([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Profiler.Target.ps1')))),'-WorkspaceRoot',(ConvertTo-CiArgument ($WorkspaceRoot)),'-RunDirectory',(ConvertTo-CiArgument ($directory)),'-RepositoryPath',(ConvertTo-CiArgument ($repository)),'-ProfilerModulePath',(ConvertTo-CiArgument ($ProfilerModulePath)))
+    $arguments=@('-NoProfile','-File',(ConvertTo-CiArgument (([IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/Profiler.Target.ps1')))),'-WorkspaceRoot',(ConvertTo-CiArgument ($WorkspaceRoot)),'-RunDirectory',(ConvertTo-CiArgument ($directory)),'-RepositoryPath',(ConvertTo-CiArgument ($repository)),'-ProfilerModulePath',(ConvertTo-CiArgument ($ProfilerModulePath)))
     $options=@{FilePath=$runner;ArgumentList=$arguments;PassThru=$true;RedirectStandardOutput=([IO.Path]::Combine($directory,'target.stdout.log'));RedirectStandardError=([IO.Path]::Combine($directory,'target.stderr.log'))}
     if($IsWindows){$options.WindowStyle='Hidden'}
     $target=Start-Process @options;$owned.Add($target)
@@ -39,7 +41,7 @@ try{
     foreach($processId in @($identity.PowerShellProcessId,$identity.EngineProcessId)|Select-Object -Unique){
         $path=[IO.Path]::Combine($directory,("clr-$processId.nettrace"))
         $signal=[IO.Path]::Combine($directory,("clr-$processId.ready"))
-        $collectorArguments=@('-File',(ConvertTo-CiArgument (([IO.Path]::Combine($PSScriptRoot,'Invoke-ClrCollector.ps1')))),'-ClrProfilerPath',(ConvertTo-CiArgument ($ClrProfilerPath)),'-TargetProcessId',[string]$processId,'-OutputPath',(ConvertTo-CiArgument ($path)),'-ReadyPath',(ConvertTo-CiArgument ($signal)))
+        $collectorArguments=@('-NoProfile','-File',(ConvertTo-CiArgument (([IO.Path]::Combine($PSScriptRoot,'Invoke-ClrCollector.ps1')))),'-ClrProfilerPath',(ConvertTo-CiArgument ($ClrProfilerPath)),'-TargetProcessId',[string]$processId,'-OutputPath',(ConvertTo-CiArgument ($path)),'-ReadyPath',(ConvertTo-CiArgument ($signal)))
         $options=@{FilePath=$runner;ArgumentList=$collectorArguments;PassThru=$true;RedirectStandardOutput=($path+'.stdout.log');RedirectStandardError=($path+'.stderr.log')}
         if($IsWindows){$options.WindowStyle='Hidden'}
         $process=Start-Process @options;$owned.Add($process)
@@ -73,7 +75,7 @@ try{
         if(!$view.profiles.Count -or !$view.shared.frames.Count){throw 'ClrManagedFramesMissing'}
         $buckets=@{CoreCSharp=0;PowerShellRuntime=0;DotNetLibraries=0;OtherOrUnresolved=0}
         foreach($frame in $view.shared.frames){
-            if($frame.name -match 'FrenchExDev2\.QuietCli'){$buckets.CoreCSharp++}
+            if($frame.name -match 'Quietly'){$buckets.CoreCSharp++}
             elseif($frame.name -match 'System\.Management\.Automation|Microsoft\.PowerShell'){$buckets.PowerShellRuntime++}
             elseif($frame.name -match 'System\.|CoreLib'){$buckets.DotNetLibraries++}
             else{$buckets.OtherOrUnresolved++}

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietModulePackageIdentity {
     <#
     .SYNOPSIS
@@ -38,7 +39,7 @@ function Get-QuietModulePackageIdentity {
         $version=[string]$manifest['ModuleVersion'];$guid=[string]$manifest['GUID']
         $private=$manifest['PrivateData']
         if($private -is [Collections.IDictionary]){
-            $psData=$private['PSData'];$policy=$private['QuietCli']
+            $psData=$private['PSData'];$policy=$private['Quietly']
             if($psData -is [Collections.IDictionary] -and $psData['Prerelease']){$version+='-'+[string]$psData['Prerelease']}
             if($policy -is [Collections.IDictionary]){
                 if($policy.Contains('PackageName') -and $policy['PackageName'] -cne $name){throw 'ModulePackageDeclaredNameMismatch'}

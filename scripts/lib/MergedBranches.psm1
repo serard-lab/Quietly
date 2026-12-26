@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 # Merged branch policy: parses Git and GitHub metadata and decides which local branches to delete, without effects.
 
 function Get-QuietMergedBranchRepository {
@@ -81,6 +82,7 @@ function ConvertFrom-QuietMergedBranchPullRequests {
         if($item.isCrossRepository -isnot [bool]){throw ('MergedBranchPullRequestsInvalid: isCrossRepository of #'+$number)}
         if([string]::IsNullOrEmpty($item.mergedAt) -or $item.baseRefName -cne $BaseBranch -or $item.isCrossRepository){continue}
         $previous=$null
+        # PSMutant-Equivalent: -gt -> -ge: The set of pull request numbers rejects duplicates before this comparison.
         if($latest.TryGetValue($item.headRefName,[ref]$previous) -and $previous.Number -gt $number){continue}
         $latest[$item.headRefName]=[pscustomobject]@{Number=$number;HeadRefName=$item.headRefName;HeadRefOid=$item.headRefOid;MergedAt=$item.mergedAt}
     }
@@ -158,8 +160,8 @@ function Get-QuietMergedBranchDecision {
         switch($Relation){
             {$_ -in 'Same','Contained'}{return & $decide 'Delete' 'MergedPullRequest'}
             'Diverged'{return & $decide 'Keep' 'AheadOfPullRequest'}
-            default{return & $decide 'Keep' 'PullRequestHeadUnknown'}
         }
+        return & $decide 'Keep' 'PullRequestHeadUnknown'
     }
     if($ContainedInBase){return & $decide $(if($IncludeContainedInBase){'Delete'}else{'Keep'}) $(if($IncludeContainedInBase){'ContainedInBase'}else{'ContainedInBaseOnly'})}
     & $decide 'Keep' 'NoMergedPullRequest'

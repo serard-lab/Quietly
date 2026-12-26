@@ -1,21 +1,14 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: 4D70D3FF4C5B3D573142FBFC0A60AA3059B803D615E7C8F94642897B849A680D -->
+<!-- workflow-source-sha256: D95846F5FE75CB1915D290783104C925F32424BDB0F0B3F864EB5D6D584E9D56 -->
 
 ## Purpose
 
-Reusable private repository-automation qualification, run once independently of the product matrix. Tooling.Tests owns its .psm1 catalogue and metadata; Core.Tests retains private assertion helpers. The complete functional RunProfiles suite follows tooling tests. The single complete tooling build supplies the independently declared Distribution.Tests catalogue. Test-CoreIndependence -Suite Distribution -SkipBuild verifies/copies Core/Core.Tests libraries to an owned checkout without Git, then runs every distribution case once, without another build. The mutation matrix declares two shards, each with a green baseline and at most two isolated process/sandbox pairs, accepting only Killed outcomes. Measurements and product profiling occur on separate runners.
+Reusable repository-automation qualification, run once independently of the product matrix. The Pester tests of `test/scripts` qualify `scripts/`, including packaging and distribution entry points that need the built checkout. The script tests run on Windows, Ubuntu and Alpine; the script mutation runs [PSMutant](https://github.com/Fortigi/PSMutant) over the `scripts/lib` modules in balanced batches and requires 100 % with no survivor on each. Measurements and product profiling occur on separate runners.
 
-A separate job builds and runs complete Core qualification in a fresh source copy without the real Git module. Git remains an executable fixture dependency. It uses a short temporary path to avoid Windows native-library path limits. Saved evidence records the isolated source/binary identity and generated scripted companion regression.
+Core built without the Git companion is product qualification: [ci.yml](script-ci.md#core-without-the-git-companion) runs it for every suite that declares Core evidence.
 
-The automation job's displayed name explicitly includes distribution independence. Its separately
-identified `distribution_independence` step runs the complete Distribution catalogue in the owned
-Git-free source copy. A passing Tooling catalogue followed by a failed distribution probe still
-fails the job; the named step distinguishes those results without weakening qualification.
-
-Mutation uses Ci.Process exclusively and performs no product build or import. Functional RunProfiles explicitly prepares both pinned profiler tools. New native build jobs reuse the common NuGet cache.
-
-Run-profile mutation uses two independent matrix shards, each with two isolated workers and its own successful baseline. `QUIETCLI_MUTATION_SHARD_INDEX`/`QUIETCLI_MUTATION_SHARD_COUNT` configure only the mutation test launcher; local defaults still execute the entire catalogue. Each shard is partial evidence. A dependent completion job downloads only this SHA/attempt's artifacts and requires the exact union of the source-controlled catalogue, matching input hashes and fixed qualification settings. A missing, duplicate, stale, invalid or surviving result blocks the reusable workflow. Sharding changes scheduling, not the catalogue, seeds, iterations or acceptance criteria.
+The run-profile tooling is a set of `scripts/` modules, qualified by the script tests and the script mutation. No job here compiles product code: the caller passes the ID of its shared build as `build_artifact`, and a selection that needs the engine fails without it (`SharedBuildArtifactRequired`).
 
 ## Scope and selection
 
@@ -23,75 +16,114 @@ Optional `workflow_call` inputs choose what runs and how the mutation jobs execu
 
 | Input | Default | Values |
 | --- | --- | --- |
-| `scope` | `full` | `full` runs every job. `scripts` runs only the script tests and the script mutation targets. |
+| `scope` | `full` | `full` runs every job. `scripts` runs only the script tests and the script mutation. |
 | `script_tests` | `all` | `all`, or a JSON array of test files relative to `test/scripts`. |
-| `script_mutation_targets` | `all` | `all`, or a JSON array of target names from `test/scripts/mutation.targets.psd1`. |
-| `script_mutation_no_input_cache` | `false` | `true` skips cache restoration and runs each selected script mutant and baseline afresh. The shard still saves fresh cache entries. |
+| `script_test_workers` | `[]` | JSON array of distinct worker counts, from 1 to 64. The script tests run once with each; an empty array selects the processors of the runner minus one, at least one. |
+| `script_mutation_targets` | `all` | `all`, or a JSON array of module names from `test/scripts/psmutant.config.json`. |
+| `script_mutation_no_input_cache` | `false` | `true` skips the seed download and runs every selected mutant again (`-RefreshCache`). The batch still uploads its new report. |
+| `mutation_parallel` | `true` | `false` runs one batch at a time, each with one PSMutant worker. |
+| `reuse_results` | `false` | `true`, on pull requests only, reuses each green script test file of an earlier run of the same job context that no change since then reaches. |
 
-`companions-ci.yml` passes `scope: scripts` when only `scripts/` or `test/scripts/` changed. It then passes the files and targets those changes reach, as computed by [ScriptsImpact](../../scripts/lib/ScriptsImpact.md). In that case `core-independence`, `tooling`, `run-profiles-mutation` and `mutation-complete` are skipped. A manual `Tooling` dispatch of `companions-ci.yml` runs them again.
+With `reuse_results`, each script test row runs the `result-cache-use` action before the NuGet
+cache ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)). A script test file of a selection is reused unless the change selects that file or
+the full tooling; the files left run as an explicit list, a partial run without coverage, and a row with none left
+skips its run. A run of every script test (`all`) reuses nothing: only it measures the coverage, so a coverage failure
+never turns green on a later run. The Alpine row restores the pinned YAML parser first, since the decision reads the companion catalogue on the
+host, and its context names the SDK image. Each row records what ran green with `result-cache-save` after every completed run, from `report.json` of the host or the guest, so a
+failed file runs again next time while the green ones are kept. A reuse uploads its receipt as
+`serard-lab-quietly-result-reuse-tooling-…`.
 
-The `script-selection` job always runs. It validates the inputs with `Resolve-QuietScriptsCiSelection` and expands `all` to the whole catalogue. Its outputs are:
+`companions-ci.yml` passes `scope: scripts` when only `scripts/` or `test/scripts/` changed. It then passes the files and modules those changes reach, as computed by [ScriptsImpact](../../scripts/lib/ScriptsImpact.md). A manual `Tooling` dispatch of `companions-ci.yml` runs every script test and mutation target again.
+
+The `script-selection` job always runs. It validates the inputs with `Resolve-QuietScriptsCiSelection` and expands `all` to every test file and every module. Its outputs are:
+
 - `tests`;
 - `run_tests`;
+- `workers`, a JSON array of worker counts, `[0]` by default;
 - `requires_build`;
-- `targets`, a JSON array;
+- `targets`, a JSON array of module names;
+- `batches`, a JSON array of `{name, targets}`, one entry per mutation job;
 - `run_mutation`.
 
-An invalid scope, an unknown name, or a `full` scope with a partial selection fails this job, and therefore the workflow.
+An invalid scope, an unknown name, an invalid worker count, or a `full` scope with a partial selection fails this job, and therefore the workflow.
 
 ## Script tests and script mutation
 
-The `script-tests` job runs [Invoke-ScriptsTests](../../scripts/Invoke-ScriptsTests.md) once on Windows and once on Linux, when `run_tests` is true. How it runs depends on the selection:
+Two jobs run the script tests when `run_tests` is true, each with its own bound:
+
+- `script-tests` runs [Invoke-ScriptsTests](../../scripts/Invoke-ScriptsTests.md) on the runner itself, on `windows-2025` and `ubuntu-26.04`, within 120 minutes.
+- `script-tests-alpine` runs the same selection on Alpine musl x64, on `ubuntu-26.04` through [Invoke-ContainerScriptsTests](../../scripts/Invoke-ContainerScriptsTests.md) `-ContainerRuntime docker -Pull`, within 150 minutes. The guest is the official .NET SDK Alpine image of `SCRIPTS_TESTS_IMAGE`: its tag follows `global.json` and its index digest pins it, and `ContainerScriptsTests.Tests.ps1` fails when the tag and `global.json` part ways. The host only restores and verifies the pinned tool archives; the guest installs them offline and restores the workspace. When the selection needs the engine, the host verifies the shared build with `load-ci-build`, and the guest receives its archive (`-BuildArtifactDirectory ./artifacts/ci-build`), installs it and verifies it with `Build-Workspace.ps1 -Suite Git -RequireVerifiedBuild`: its six engine publications include `linux-musl-x64`. A selection that needs no build skips it (`-SkipBuild`). Its report lands under `artifacts/script-tests/guest`.
+
+Both are matrices with one row per worker count (`fromJson` of the `script-selection` workers, `fail-fast: false`), passed as `-ThrottleLimit`. The default, 0, becomes every processor of the runner but one, at least one; names and artifacts show it as `auto`. Outside GitHub, on a workstation or in a container on it, `Invoke-ScriptsTests.ps1` leaves two processors free. The [script test checkboxes](../../README-pull-request-ci.md#script-test-workers) of a pull request request other counts. The deadlines leave room for one worker, which runs every file in a row.
+
+How each job runs depends on the selection:
+
 - With `all`, it runs every test with `-Headless -Coverage`. This is the only qualifying run with coverage.
 - Otherwise it runs `-Headless -Path <selected files>`. That is a partial run, without coverage, because coverage is global.
 
 Its tools come from [Initialize-TestTools](../../scripts/Initialize-TestTools.md), after the `cache-test-tools` action has restored the pinned archives. The archives are keyed by OS and the hash of `scripts/lib/RunToolCache.psm1`, and each SHA-256 is re-verified before extraction.
 
-Some test files drive git through `quiet` and declare `#ScriptsImpact: RequiresBuild`, such as the [Start-QuietWorkBranch](../../scripts/Start-QuietWorkBranch.md) integration tests. When one is selected, the job restores the workspace and uses the shared PR artifact or builds the Git suite on a standalone run. Full functional tooling uses the same PR artifact. The Core independence job builds and runs in its own copy with Git source absent.
+Some test files drive git through `quiet` and declare `#ScriptsImpact: RequiresBuild`, such as the [Start-QuietWorkBranch](../../scripts/Start-QuietWorkBranch.md) integration tests. When one is selected, a `script-tests` row restores the workspace and installs the shared build of the caller.
 
-The setup-dotnet NuGet cache runs for the Core independence build, standalone functional tooling and standalone script tests whose selected cases require a build.
+Each `script-tests` row uploads its report, JUnit, coverage and log as `serard-lab-quietly-script-tests-<os>-workers<count>-<sha>-attempt<n>`, and `script-tests-alpine` as `serard-lab-quietly-script-tests-alpine-workers<count>-<sha>-attempt<n>`, with the guest's files under `guest/`.
 
-The job uploads the report, JUnit, coverage and log.
+The `script-mutation` matrix has one job per batch of selected modules (`fromJson` of the `script-selection` batches), with `fail-fast: false`, on `ubuntu-26.04` within 150 minutes. It runs when `run_mutation` is true and the script tests allow it:
 
-The `script-mutation` matrix has one job per selected target (`fromJson` of the `script-selection` targets), with `fail-fast: false`. It runs when `run_mutation` is true. Each job runs [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutation.md) `-Offline -PruneCache -Target <name>` and uploads an artifact named for the SHA, target and attempt.
+- It waits for every `script-tests` and `script-tests-alpine` row. Mutants measure the tests, so they say nothing while a test fails.
+- When a row fails, no batch starts. `script-mutation-complete` then fails with `ScriptMutationShardJobsRequired`: a campaign that did not run is never a success. A defect that only the mutation shows appears in the next run.
+- When the selection holds modules but no test, both test jobs are skipped and the batches start.
 
-Each script mutation target and each run-profile mutation shard publishes measurement tables in `report.md` and `report.html` alongside the JSON evidence. The renderer runs after the campaign, including after a failed step, and adds the outcome and tables to the job summary. Run-profile tables cover the individual shard. [Export-CampaignReport](../../scripts/Export-CampaignReport.md)
+`Get-QuietScriptMutationBatches` of [ScriptsImpact](../../scripts/lib/ScriptsImpact.md) deals the configuration into sixteen batches, `batch-01` to `batch-16`:
 
-Each shard also keeps its own incremental mutation cache in `.cache/script-mutation`:
+- Batches are balanced by duration. A module that lasts about two minutes or more without a previous report declares its `_minutes` in the configuration, as measured on GitHub; the others count for one minute.
+- The longest module is dealt first. Each module goes to the batch with the fewest minutes so far.
+- The batch of a module depends on the configuration alone, never on the selection. A run with a partial selection starts only the batches that hold a selected module.
+- Appending a module at the end of `mutate` without `_minutes` moves no other module. Changing a `_minutes`, or inserting or removing a module, can move others to another batch, whose seed has no report for them. Update `_minutes` when one batch clearly outlasts the others, not at each run.
 
-- `actions/cache/restore` restores the newest cache of the same target (prefix `<os>-quietcli-script-mutation-<target>-`). A pull request can read develop's cache but saves only into its own scope.
-- Outcomes are keyed by the engine, the target's sources, tests and declared `Inputs`, and the mutant itself, so a restored outcome is reused only when nothing its tests observe has changed.
-- `-PruneCache` drops the documents no current mutant uses, once the campaign has keyed every target, so the cache does not grow with each run.
-- `actions/cache/save` stores the cache under a key unique to the run and attempt, even when the campaign failed or timed out: every outcome already written stays valid for its key.
+Each job prepares the pinned Pester and PSMutant with [Initialize-TestTools](../../scripts/Initialize-TestTools.md) `-Tool pester,psmutant`. It then restores the pinned YAML parser into the checkout with [Restore-CoreResources](../../scripts/Restore-CoreResources.md) `-IncludePackage yamldotnet`, from the resource archives that the `bootstrap` action restored. The tests of the workflow-map modules read it from the checkout, outside PSMutant's sandbox, so those modules declare it, with the resource lock, in `_inputs`.
 
-`script-mutation-complete` runs unless the workflow is cancelled or the selection succeeded with no target. A failed selection therefore still fails it.
+The job then runs one [Invoke-ScriptsMutation](../../scripts/Invoke-ScriptsMutation.md) campaign for the whole batch: `-Headless -Offline -Target <modules> -Workers <n> -TimeoutSeconds 8400 -RunDirectory artifacts/script-mutation/<batch> -CacheDirectory .cache/script-mutation`, plus `-RefreshCache` when `script_mutation_no_input_cache` is set. `-Workers` is 0 by default: the processors of the runner less one, at most four. One PSMutant run dispatches every mutant from a single scheduler and stops scaling at about four workers, so the sixteen batches supply the parallelism. With `mutation_parallel` false, it is 1 and the batches run one at a time. A failed campaign fails the step with `ScriptMutationBatchFailed: <batch>`, after the driver has printed the score of each module, each survivor and each failed gate condition.
+
+The render step runs after the campaign, including after a failed step. [Export-CampaignReport](../../scripts/Export-CampaignReport.md) `-Kind ScriptMutation` reads the batch's `result.json` and writes `report.md` and `report.html`: a chart of killed, timed-out and surviving mutants per module, the score table and the survivors. It adds them to the job summary with the outcome of the step. The job uploads one artifact named for the SHA, batch and attempt: `result.json`, PSMutant's `report.json`, `report.md`, `report.html`, the run's `psmutant.config.json`, `mutants.jsonl` and the worker logs. `mutants.jsonl` holds the verdict of each mutant as PSMutant judged it, so a batch stopped before PSMutant wrote its report, by the job's `timeout-minutes` included, still shows which mutants were killed and which survived. That journal is evidence, not a seed: only a complete report is kept for the next run.
+
+Each batch carries the previous PSMutant report of its selection in `.cache/script-mutation`, as an artifact named `serard-lab-quietly-script-mutation-seed-<os>-<batch>`: the seed. It used to be a GitHub Actions cache, but the image caches fill the 10 GiB of the repository and GitHub evicted the report before the next run, which then printed `cache=empty`. Artifacts have their own storage.
+
+- [Select-MutationSeed](../../scripts/Select-MutationSeed.md) picks the newest unexpired seed of the batch, unless `script_mutation_no_input_cache` is set. It trusts the run's own branch and head repository first, then the base and default branches of this repository: the scopes in which the run could read a cache. A fork's branch named like `develop` is refused.
+- `actions/download-artifact` extracts that seed into `.cache/script-mutation`. The selection and the download run with `continue-on-error`: without a seed the campaign reruns every mutant.
+- PSMutant reuses the verdicts of a module whose key, its content, its tests and the scripts they run, did not change. The driver drops the cached report when a file that `_inputs` names changed.
+- A partial selection is its own slot of the directory, keyed by the selected paths, so it never replaces the report of the whole batch.
+- `actions/upload-artifact` uploads the directory under the same name after the campaign, even after a failure, with hidden files, `overwrite` for a rerun and 30 days of retention. The driver writes only a complete report into it, never a partial one or a crash; an empty directory uploads nothing.
+- The job asks for `actions: read` to list the artifacts, so each workflow that calls `tooling-ci.yml` grants it to the calling job.
+- [pr-cache-cleanup.yml](script-pr-cache-cleanup.md) deletes the seeds of a pull request's runs once it closes.
+
+`script-mutation-complete` runs unless the workflow is cancelled or the selection succeeded with no module. A failed selection therefore still fails it.
+
 1. It first requires the matrix itself to succeed (`ScriptMutationShardJobsRequired`).
-2. It then downloads only this SHA and attempt's shard artifacts.
-3. Finally, [Assert-ScriptMutationShards](../../scripts/Assert-ScriptMutationShards.md) `-Target <selected>` requires exactly the selected target set, each target at or above its break.
+2. It then downloads only this SHA and attempt's batch artifacts.
+3. Finally, [Assert-ScriptMutationShards](../../scripts/Assert-ScriptMutationShards.md) `-Target <selected>` requires exactly the selected modules, each in a batch that passed, and uploads its receipt.
 
 In the `scripts` scope, the result aggregates of the skipped full-only jobs read `skipped`. The caller relies on the reusable workflow's own result, which fails when any job fails.
 
 ## Validation and limits
 
-An always-running result job observes the seven jobs: core-independence, tooling,
-script-tests, the two mutation matrices and their two completion jobs. It exports
+An always-running result job observes the four jobs:
+script-tests, script-tests-alpine, script-mutation and script-mutation-complete. It exports
 functional_result, mutation_result and completion_result through workflow_call.
 Each result is the worst of its members:
-- functional covers independence, tooling and script tests;
-- mutation covers both mutation matrices;
-- completion covers both completion jobs.
 
-Mutation execution and exact catalogue verification remain distinct.
+- functional covers both script test jobs;
+- mutation covers the script mutation matrix;
+- completion covers its completion job.
+
+Mutation execution and exact module verification remain distinct.
 The job writes only closed result strings through Write-ToolingResults.ps1.
 Unknown or absent prerequisite fields become failure. A missing result job/output
 also blocks the caller, which separately requires overall workflow success.
 Cancellation may prevent hosted output delivery; missing evidence never qualifies.
 
-Failures in any job fail this reusable workflow and its calling gate. Artifact uploads require started test campaigns; skipped run-profile steps cannot create empty-artifact failures. Local partial tests do not establish the complete hosted catalogue or a measured speedup. This workflow never publishes packages.
+Failures in any job fail this reusable workflow and its calling gate. Artifact uploads require started campaigns, so a skipped step cannot create an empty-artifact failure. Local partial tests do not establish the complete hosted campaign or a measured speedup. This workflow never publishes packages.
 
-Ordinary tooling and independence artifacts select top-level JSON reports, receipts and diagnostic logs, plus isolated case-worker reports. They exclude nested fixture workspaces, binaries and generated packages. Functional tooling failures additionally upload their existing fixture trees under a separate seven-day diagnostic artifact; those trees are never uploaded on success. Missing required report evidence still fails the ordinary artifact upload. Product/release package artifacts are unaffected.
-
-Native orchestration and test/smoke steps select checksum-pinned GA PowerShell through the local setup-powershell action. Linux guest images retain their own reviewed lock (Debian 7.7.0; accepted Alpine 7.6.10-r0 exception). The setup changes only the job PATH; it does not install a machine-wide host or enable optional Preview.
+Native orchestration and test/smoke steps select checksum-pinned GA PowerShell through the local setup-powershell action. The jobs that also need the container runtime preset and the resource archives use the `bootstrap` action, which runs the three in that order. Linux guest images retain their own reviewed lock (7.7.1; Alpine ARM64 built from source). The setup changes only the job PATH; it does not install a machine-wide host or enable optional Preview.
 
 ## Triggers
 
@@ -99,31 +131,24 @@ Reusable workflow_call from CI or the tooling-only entry point; no independent p
 
 ## Scripts and effects
 
-The mutation_parallel input limits shard scheduling and worker counts. Full tooling still requires the complete Core profile catalogue and script mutation evidence.
+Script tests with coverage run one worker per group of files and merge the commands the groups executed: see [Invoke-ScriptsTests](../../scripts/Invoke-ScriptsTests.md). The mutation_parallel input limits the batches and the PSMutant workers of each. Full tooling still requires the script mutation evidence of every module.
 
 Uses the shared scripts/ entry points, discovered manifests, selected source-bound builds and private artifacts described above. Git identifies committed internal sources; generated execution receipts retain actual source hashes and dirty state. Pinned external resources retain their dedicated locks. Network access is limited to pinned dependency preparation, verified image caches and explicit GitHub evidence reads. No module publication occurs here.
+
+The `results`, `script-tests-alpine` and `script-mutation-complete` jobs prepare the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Mutation completion and artifact flow
 
 ```mermaid
 flowchart TD
-    F[Tooling and RunProfiles functional runner] --> D[Distribution once with verified IL outputs]
-    I[Separate Core source copy without Git] --> IC[Build and run full Core]
-    A[Mutation shard 0 with baseline and two workers] --> AR[Partial SHA, shard and attempt artifact]
-    B[Mutation shard 1 with baseline and two workers] --> BR[Partial SHA, shard and attempt artifact]
-    AR --> V[Verify exact source-bound catalogue union]
-    BR --> V
-    V --> C[Complete mutation receipt]
-    D --> OK[Reusable workflow success requires all jobs]
-    IC --> OK
-    C --> OK
+    T[Script tests on Windows, Ubuntu and Alpine] --> M[Script mutation: one PSMutant run per batch]
+    M --> R[result.json per SHA, batch and attempt]
+    R --> V[Every selected module once, each batch passing]
+    V --> C[Completion receipt]
+    C --> OK[Reusable workflow success requires all jobs]
 ```
 
-The mutation campaign can run four workers across two runners. Its 92 definitions, seed 61207, 120 iterations and Killed-only acceptance remain unchanged. Ordinary tooling/independence reports retain fourteen days; failed functional fixture trees have a separate seven-day diagnostic artifact. Mutation download matches the current SHA/attempt and requires both shard artifacts. See [script responsibilities and dates](../README.md).
-
-## Shard execution boundary
-
-The GitHub entry accepts only source-validated RunProfilesMutation partitions under explicit shard controls. Each summary and the entry result remain Partial=true; product partial/incomplete reports remain rejected. Bounded report reads, exact partition/source/SHA checks, green baselines, fixed settings and consistent successful counters precede intermediate acceptance. The completion job still requires both successful shard jobs and the exact complete union. See [the shared entry contract and regression](../../scripts/Invoke-GitHubCi.md#shard-execution-and-completion).
+The completion job downloads only the current SHA/attempt and requires every selected module. See [script responsibilities and dates](../README.md).
 <!-- workflow-generated:begin -->
 
 [Workflow source](../../../.github/workflows/tooling-ci.yml)
@@ -135,49 +160,39 @@ Generated from the workflow by Sync-GitHubWorkflowsReadme.ps1. Conditions can sk
 ~~~mermaid
 flowchart TD
     event["Triggers: workflow_call"]
-    job_core_independence["core-independence"]
-    job_mutation_complete["mutation-complete"]
     job_results["results"]
-    job_run_profiles_mutation["run-profiles-mutation"]
     job_script_mutation["script-mutation"]
     job_script_mutation_complete["script-mutation-complete"]
     job_script_selection["script-selection"]
     job_script_tests["script-tests"]
-    job_tooling["tooling"]
-    event --> job_core_independence
-    job_run_profiles_mutation --> job_mutation_complete
-    job_core_independence --> job_results
-    job_tooling --> job_results
+    job_script_tests_alpine["script-tests-alpine"]
     job_script_tests --> job_results
-    job_run_profiles_mutation --> job_results
+    job_script_tests_alpine --> job_results
     job_script_mutation --> job_results
-    job_mutation_complete --> job_results
     job_script_mutation_complete --> job_results
-    event --> job_run_profiles_mutation
     job_script_selection --> job_script_mutation
+    job_script_tests --> job_script_mutation
+    job_script_tests_alpine --> job_script_mutation
     job_script_selection --> job_script_mutation_complete
     job_script_mutation --> job_script_mutation_complete
     event --> job_script_selection
     job_script_selection --> job_script_tests
-    event --> job_tooling
+    job_script_selection --> job_script_tests_alpine
 ~~~
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| core-independence | runner windows-latest |  | <code>inputs.scope == 'full'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Test-CoreIndependence.ps1`](../../scripts/Test-CoreIndependence.md) |
-| mutation-complete | runner ubuntu-latest | run-profiles-mutation | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; inputs.scope == 'full' }}</code> | [`./scripts/Assert-RunProfileMutationShards.ps1`](../../scripts/Assert-RunProfileMutationShards.md) |
-| results | runner ubuntu-latest | core-independence, tooling, script-tests, run-profiles-mutation, script-mutation, mutation-complete, script-mutation-complete | <code>&#36;{{ always() }}</code> | [`./scripts/Write-ToolingResults.ps1`](../../scripts/Write-ToolingResults.md) |
-| run-profiles-mutation | runner windows-latest |  | <code>inputs.scope == 'full'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Invoke-GitHubCi.ps1`](../../scripts/Invoke-GitHubCi.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
-| script-mutation | runner ubuntu-latest | script-selection | <code>needs.script-selection.outputs.run&#95;mutation == 'true'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
-| script-mutation-complete | runner ubuntu-latest | script-selection, script-mutation | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation != 'false' }}</code> | [`./scripts/Assert-ScriptMutationShards.ps1`](../../scripts/Assert-ScriptMutationShards.md) |
-| script-selection | runner ubuntu-latest |  | default success condition | [`./scripts/lib/ScriptsImpact.psm1`](../../scripts/lib/ScriptsImpact.md) |
-| script-tests | <code>runner &#36;{{ matrix.os }}</code> | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/Invoke-ScriptsTests.ps1`](../../scripts/Invoke-ScriptsTests.md) |
-| tooling | runner windows-latest |  | <code>inputs.scope == 'full'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Build-Workspace.ps1`](../../scripts/Build-Workspace.md), [`./scripts/Invoke-GitHubCi.ps1`](../../scripts/Invoke-GitHubCi.md), [`./scripts/Test-CoreIndependence.ps1`](../../scripts/Test-CoreIndependence.md), [`./scripts/Initialize-Profilers.ps1`](../../scripts/Initialize-Profilers.md) |
+| results | runner ubuntu-26.04 | script-tests, script-tests-alpine, script-mutation, script-mutation-complete | <code>&#36;{{ always() }}</code> | [`./scripts/Write-ToolingResults.ps1`](../../scripts/Write-ToolingResults.md) |
+| script-mutation | runner ubuntu-26.04 | script-selection, script-tests, script-tests-alpine | <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) }}</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.md), [`./scripts/Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
+| script-mutation-complete | runner ubuntu-26.04 | script-selection, script-mutation | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation != 'false' }}</code> | [`./scripts/Assert-ScriptMutationShards.ps1`](../../scripts/Assert-ScriptMutationShards.md) |
+| script-selection | runner ubuntu-26.04 |  | default success condition | [`./scripts/lib/ScriptsImpact.psm1`](../../scripts/lib/ScriptsImpact.md) |
+| script-tests | <code>runner &#36;{{ matrix.os }}</code> | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Invoke-ScriptsTests.ps1`](../../scripts/Invoke-ScriptsTests.md) |
+| script-tests-alpine | runner ubuntu-26.04 | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Invoke-ContainerScriptsTests.ps1`](../../scripts/Invoke-ContainerScriptsTests.md) |
 
 <!-- workflow-generated:end -->
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

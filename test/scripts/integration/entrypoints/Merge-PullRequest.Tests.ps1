@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:scripts=Get-QuietTestScriptsRoot
@@ -74,9 +75,23 @@ $receipt = @{State=$status} | ConvertTo-Json -Compress
 '@
     }
 
+    It 'waits longer than the longest job of the plan, and lets the worker report its own deadline first' {
+        $read={param([string]$Path)$tokens=$null;$errors=$null;[Management.Automation.Language.Parser]::ParseFile($Path,[ref]$tokens,[ref]$errors)}
+        $worker=& $read ([IO.Path]::Combine($script:scripts,'lib','Invoke-GitHubRunWorker.psm1'))
+        $parameter=@($worker.FindAll({param($node)$node -is [Management.Automation.Language.ParameterAst] -and $node.Name.VariablePath.UserPath -ceq 'Minutes'},$true))
+        $parameter.Count | Should -Be 1
+        $minutes=[int]$parameter[0].DefaultValue.Extent.Text
+        [IO.File]::ReadAllText($script:watcher) -cmatch '-TimeoutSeconds (?<Seconds>[0-9]+) ' | Should -BeTrue
+        $supervisor=[int]$Matches['Seconds']
+        $supervisor | Should -BeGreaterThan ($minutes*60)
+        $workflow=[IO.File]::ReadAllText([IO.Path]::Combine((Split-Path $script:scripts -Parent),'.github','workflows','companions-ci.yml'))
+        $longest=([regex]::Matches($workflow,'(?m)^    timeout-minutes: ([0-9]+)$')|ForEach-Object {[int]$_.Groups[1].Value}|Measure-Object -Maximum).Maximum
+        $minutes | Should -BeGreaterThan (2*$longest) -Because 'the twenty-four engine mutation batches can wait for a runner'
+    }
+
     It 'previews without creating report files' {
         $root=[IO.Path]::Combine($TestDrive,'preview')
-        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/QuietCli','-WorkspaceRoot',$root,'-InTerminal','-WhatIf')
+        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/Quietly','-WorkspaceRoot',$root,'-InTerminal','-WhatIf')
         $result.ExitCode | Should -Be 0 -Because $result.Error
         Test-Path -LiteralPath $root | Should -BeFalse
     }
@@ -88,7 +103,7 @@ $receipt = @{State=$status} | ConvertTo-Json -Compress
         $root=[IO.Path]::Combine($TestDrive,$State)
         $environment=@{QUIET_WATCH_FIXTURE_STATE=$State}
         if($State -eq 'Success'){$environment.QUIET_WATCH_FIXTURE_LIVE='1'}
-        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/QuietCli','-WorkspaceRoot',$root,'-InTerminal','-Confirm:$false') -Environment $environment -TimeoutSeconds 35
+        $result=Invoke-QuietTestScript $script:watcher @('-RunId','102','-Repository','example/Quietly','-WorkspaceRoot',$root,'-InTerminal','-Confirm:$false') -Environment $environment -TimeoutSeconds 35
         $result.ExitCode | Should -Be $ExitCode -Because $result.Error
         $result.Output | Should -Match 'Watching GitHub run 102 in this terminal'
         $result.Output | Should -Match ('"State":"'+$State+'"')

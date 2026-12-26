@@ -31,8 +31,8 @@ atomically replaces changed files. No compilation or image build occurs.
 
 ## Findings
 
-- scripts/Update-DotNetRuntimeFrameworkVersion.ps1:25 guards delegation. The planner at
-  scripts/lib/DotNetLocks.psm1:210 rejects outside-root paths, links, DTDs, unsupported
+- scripts/Update-DotNetRuntimeFrameworkVersion.ps1:26 guards delegation. The planner at
+  scripts/lib/DotNetLocks.psm1:245 rejects outside-root paths, links, DTDs, unsupported
   XML forms and ambiguous multi-target/condition semantics.
 - Explicit target-framework property/group conditions and single-target project pins
   are supported. Literal property values are changed by source spans, preserving XML
@@ -69,5 +69,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

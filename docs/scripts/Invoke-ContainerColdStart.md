@@ -14,7 +14,7 @@ Local monitored launcher for a private cold-start container. GitHub invokes the 
 ./scripts/Invoke-ContainerColdStart.ps1 -Image <verified-local-id> -Platform debian -CandidateModule <manifest> -ExpectedRuntimeIdentifier linux-x64 -ContainerRuntime docker
 ```
 
-WorkspaceRoot is optional; Image, Platform and CandidateModule are required. Platform accepts debian/alpine. CandidateLabel defaults to readytorun. ContainerRuntime accepts Docker/Podman; empty reads checkout `.env`, then discovers Podman before Docker on Windows and Linux using Get-Command. TimeoutSeconds defaults to 1200. Headless is retained for compatibility; the GitHub profiling workflow no longer uses this launcher.
+WorkspaceRoot is optional; Image, Platform and CandidateModule are required. Platform accepts debian/alpine. CandidateLabel defaults to il and BaselineLabel to readytorun. ContainerRuntime accepts Docker/Podman; empty reads checkout `.env`, then discovers Podman before Docker on Windows and Linux using Get-Command. TimeoutSeconds defaults to 1200. Headless is retained for compatibility; the GitHub profiling workflow no longer uses this launcher.
 
 ## Dependencies and side effects
 
@@ -53,5 +53,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

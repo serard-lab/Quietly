@@ -1,0 +1,55 @@
+name: Record green job results
+description: Record the results that ran green in this job, with those it reused, for later runs of the same job context.
+inputs:
+  kind:
+    description: product, core-independence or script-tests
+    required: true
+  job:
+    description: Name of the job, as passed to result-cache-use
+    required: true
+  subject:
+    description: JSON array of subjects, or all for every script test file, as passed to result-cache-use
+    required: true
+  context:
+    description: Flat JSON object naming the job and its inputs, as passed to result-cache-use
+    required: true
+  matrix:
+    description: Flat JSON object of the matrix row, as passed to result-cache-use
+    required: false
+    default: '{}'
+  evidence-directory:
+    description: Evidence of this run, kept with a product or core-independence result; empty for script tests
+    required: false
+    default: ''
+  report-path:
+    description: report.json of the script test run; empty for other kinds
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Key the results of this job context
+      id: key
+      shell: pwsh
+      env:
+        RESULT_KIND: ${{ inputs.kind }}
+        RESULT_CONTEXT: ${{ inputs.context }}
+        RESULT_MATRIX: ${{ inputs.matrix }}
+      run: ./scripts/Invoke-CiResultCache.ps1 -Action Key -Kind $env:RESULT_KIND -ContextJson $env:RESULT_CONTEXT -MatrixJson $env:RESULT_MATRIX -RunId $env:GITHUB_RUN_ID -RunAttempt $env:GITHUB_RUN_ATTEMPT -OutputPath $env:GITHUB_OUTPUT
+    - name: Record the green results of this run
+      id: save
+      shell: pwsh
+      env:
+        RESULT_KIND: ${{ inputs.kind }}
+        RESULT_CONTEXT: ${{ inputs.context }}
+        RESULT_MATRIX: ${{ inputs.matrix }}
+        RESULT_JOB: ${{ inputs.job }}
+        RESULT_SUBJECT: ${{ inputs.subject }}
+        RESULT_EVIDENCE: ${{ inputs.evidence-directory }}
+        RESULT_REPORT: ${{ inputs.report-path }}
+      run: ./scripts/Invoke-CiResultCache.ps1 -Action Save -Kind $env:RESULT_KIND -ContextJson $env:RESULT_CONTEXT -MatrixJson $env:RESULT_MATRIX -Job $env:RESULT_JOB -Subject $env:RESULT_SUBJECT -CacheDirectory ".cache/ci-results/$env:RESULT_JOB" -EvidenceDirectory $env:RESULT_EVIDENCE -ReportPath $env:RESULT_REPORT -ReuseDirectory artifacts/result-reuse -Revision $env:GITHUB_SHA -RunId $env:GITHUB_RUN_ID -RunAttempt $env:GITHUB_RUN_ATTEMPT -OutputPath $env:GITHUB_OUTPUT
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: steps.save.outputs.saved == 'true'
+      with:
+        path: .cache/ci-results/${{ inputs.job }}
+        key: ${{ steps.key.outputs.key }}

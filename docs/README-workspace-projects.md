@@ -47,7 +47,7 @@ are separate from publicly installable Gallery packages.
 
 ## Scoped builds and private tooling
 
-Build-Workspace -Suite selects the test manifest and transitive RequiredModules, then builds an owned scoped solution with cross-project reference validation. Core selects Core/Core.Tests only. Tooling.Tests owns repository automation and has its own metadata; it is never a public package or product All member. Existing application modules consume Core plus separately generated native companions.
+Build-Workspace -Suite selects the test manifest and transitive RequiredModules, then builds an owned scoped solution with cross-project reference validation. Core selects Core/Core.Tests only. The repository automation is tested under `test/scripts`, outside every product group and every public package. Existing application modules consume Core plus separately generated native companions.
 
 ## Compiled distributions
 
@@ -57,12 +57,11 @@ For a new compiled consumer such as Packer, add the `.csproj` to `Quietly.slnx` 
 
 ```powershell
 PrivateData = @{
-    QuietCli = @{
+    Quietly = @{
         BuildProjects = @(
             @{
-                Project = 'engine/QuietCli.Packer.Parser.csproj'
+                Project = 'engine/Quietly.Packer.Parser.csproj'
                 Outputs = @{
-                    'net10.0' = 'lib/parser/net10.0'
                     'net11.0' = 'lib/parser/net11.0'
                 }
             }
@@ -73,13 +72,13 @@ PrivateData = @{
 
 Project and output paths are relative to that package. Projects must exist, declared frameworks must match the project XML, outputs must be distinct non-overlapping paths under `lib/`, and links, traversal, DTDs, unknown declaration fields and malformed values fail explicitly. Existing suite/dependency/publication declarations remain independent. This example does not create or qualify a Packer module or authorize publication. Declare its group in build/companions.yaml. The shared workflow takes its product profile from the project catalogue.
 
-`Build-Workspace.ps1` compiles the solution once, then uses `dotnet publish --no-build` to prepare each declared distribution and its integrity receipt. Source identity follows explicit `ProjectReference` edges and linked `Compile Include` paths, rather than consumer names, and hashes `Directory.Build.props` with the SDK/package/protocol inputs. Dynamic MSBuild expressions and wildcard includes in those explicit edges are not supported by this input resolver and fail rather than silently dropping evidence. Core's architecture-specific ReadyToRun publications retain their separate RID policy.
+`Build-Workspace.ps1` compiles the solution once, then uses `dotnet publish --no-build` to prepare each declared distribution and its integrity receipt. ReadyToRun is the build default: a declared library of a shipped module also gets one Crossgen2 slot per precompiled RID at `<output>/<rid>`, such as `lib/parser/net11.0/linux-x64`, and its portable manifest names those slots in `ReadyToRunTargets`. Its loader routes to the host RID's slot only when that list names it, and otherwise loads the portable IL build, as the Git module's `Managed.ps1` does. A test companion's distribution is never precompiled. Source identity follows explicit `ProjectReference` edges and linked `Compile Include` paths, rather than consumer names, and hashes `Directory.Build.props` with the SDK/package/protocol inputs. Dynamic MSBuild expressions and wildcard includes in those explicit edges are not supported by this input resolver and fail rather than silently dropping evidence. Core's architecture-specific ReadyToRun publications retain their separate RID policy.
 
 Local `Invoke-WorkspaceCi.ps1`, GitHub `Invoke-GitHubCi.ps1` and direct workflow build steps already delegate to this shared script. Container staging carries the solution and warning policy as well as the manifests and distributions. The PR orchestrator inspects the complete diff without trigger path filters, then resolves project and package consumers. See [grouped layout and selective CI](README-companion-layout-and-ci.md).
 
 ## Suites are execution selections
 
-Each business module declares `PrivateData.QuietCli.TestsModule`. Its test companion must depend on
+Each business module declares `PrivateData.Quietly.TestsModule`. Its test companion must depend on
 that module and export `Invoke-Quiet<Suite>Tests`, where `<Suite>` is the business directory's middle
 name (`Core`, `Git`, `Vagrant`, or a newly added companion). Missing or inconsistent declarations fail
 explicitly. The runner is selected through its own module-qualified command.
@@ -100,16 +99,16 @@ Business manifests declare eligibility separately from test selection:
 
 ```powershell
 PrivateData = @{
-    QuietCli = @{
-        TestsModule = 'FrenchExDev2.QuietCli.Core.Tests.PoSh'
+    Quietly = @{
+        TestsModule = 'Quietly.Tests'
         Publishable = $true
-        PackageName = 'FrenchExDev2.QuietCli.Core.PoSh'
+        PackageName = 'Quietly'
     }
 }
 ```
 
 `Publishable` must be a boolean. Missing declarations deny publication. Test companions, identified
-by the `.Tests.PoSh` suffix without case sensitivity, always return `Publishable = $false`, even if
+by the `.Tests` suffix of their name, always return `Publishable = $false`, even if
 their metadata asks for publication. The reasons are:
 
 | Reason | Meaning |
@@ -135,5 +134,5 @@ does not publish packages or replace the unfiltered `All` regression gate.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

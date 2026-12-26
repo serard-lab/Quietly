@@ -26,9 +26,9 @@ Uses the WorkflowDocumentation library and its checksum-pinned YamlDotNet resour
 
 ## Critical review
 
-- scripts/Sync-GitHubWorkflowsReadme.ps1:21 blocks unreviewed source drift before regeneration; Apply cannot silently requalify a changed workflow.
+- scripts/Sync-GitHubWorkflowsReadme.ps1:22 blocks unreviewed source drift before regeneration; Apply cannot silently requalify a changed workflow.
 - The generated graph/table compares exactly against parsed YAML. Authored semantics still require review; the gate does not prove workflow correctness or render the diagram graphically.
-- AutomationContracts.Tests.ps1 covers no-write preview, regeneration, literal dependency edges and graph/receipt/heading/index failures.
+- `test/scripts/integration/entrypoints/Sync-GitHubWorkflowsReadme.Tests.ps1` covers no-write preview, regeneration, literal dependency edges, graph/receipt/heading/index/source drift and malformed YAML.
 
 ## Verdict
 
@@ -43,6 +43,10 @@ Direct library contracts [WorkflowDocumentation.psm1](lib/WorkflowDocumentation.
 
 See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-automation-contracts.md) for dependency, preview and source-layout obligations.
 <!-- script-library-boundary:end -->
+
+## Line endings
+
+Fixed finding: line endings were normalized by replacing CRLF only, so a lone CR survived in LF-only output. They now go through [`ConvertTo-QuietLfText`](lib/TextLines.md) from [TextLines](lib/TextLines.md), the repository's shared line-ending rule, which also converts a lone CR and keeps every other character.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -69,5 +73,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

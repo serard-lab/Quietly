@@ -1,6 +1,6 @@
 # How to support multiple versions of a native executable
 
-QuietCli can register several handlers for the same executable name. Each invocation resolves one executable path, detects a version through a handler's probe, and selects the registered handler whose version and argument checks accept the call.
+Quietly can register several handlers for the same executable name. Each invocation resolves one executable path, detects a version through a handler's probe, and selects the registered handler whose version and argument checks accept the call.
 
 ## Run two installations in the same session
 
@@ -11,9 +11,9 @@ $older = quiet -AsObject -FilePath $git244 -ArgumentList @('status')
 $newer = quiet -AsObject -FilePath $git245 -ArgumentList @('status')
 ```
 
-Run those calls from a Git working tree or supply `-WorkingDirectory`. Inspect each result's `Outcome`, `Error`, `Execution` and both `Completeness` flags before consuming `Data`. With `-FilePath git`, QuietCli uses the first executable found in the host's `PATH`. The path you pass should retain the registered executable name. On Windows, `git.exe` matches `Binary = 'git'`.
+Run those calls from a Git working tree or supply `-WorkingDirectory`. Inspect each result's `Outcome`, `Error`, `Execution` and both `Completeness` flags before consuming `Data`. With `-FilePath git`, Quietly uses the first executable found in the host's `PATH`. The path you pass should retain the registered executable name. On Windows, `git.exe` matches `Binary = 'git'`.
 
-The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psm1#L23) · [Git status probe](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/src/StatusState.ps1#L61) · [Vagrant registrations](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/FrenchExDev2.QuietCli.Vagrant.PoSh.psm1#L30)
+The published Git companion registers one handler and accepts stable Git from 2.40.0 up to, but excluding, 2.57.0, including Git for Windows builds. It adapts its internal `status` probe from 2.45.0 onward by adding `rev-parse --show-ref-format`. Vagrant's `up` and `provision` handlers have distinct IDs and argument checks and share a version policy. [Git version policy](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L24) · [Git status probe](../src/Git/src/Quietly.Git/src/StatusState.ps1#L63) · [Vagrant registrations](../src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psm1#L31)
 
 ## How the resolver decides
 
@@ -34,7 +34,7 @@ flowchart TD
 
 `TestVersion` and `Match` each return one Boolean. `Match` receives the request and detected version. A missing `Match` accepts every argument form for a compatible version. `VersionRange` and `SupportedForms` are descriptive metadata. Use `Get-QuietHandler -Binary git` to inspect them without running a probe. `-HandlerId` restricts the candidate set while retaining executable, version and argument checks.
 
-The probe cache key includes the handler ID, resolved path, file size, last-write timestamp and explicit child environment overrides. Two handler IDs can therefore run the same probe separately on their first call. Two executable paths get separate cache entries. An ambiguous selection or a callback error surfaces as `InvocationFailed`, with the reason in the error message. A valid `-SaveRecall -AsObject` call can run directly when zero handlers match. [Selection and diagnostics](README-companion-handler-selection.md) · [Probe cache identity](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/engine/ProbeIdentity.cs#L14)
+The probe cache key includes the handler ID, resolved path, file size, last-write timestamp and explicit child environment overrides. Two handler IDs can therefore run the same probe separately on their first call. Two executable paths get separate cache entries. An ambiguous selection or a callback error surfaces as `InvocationFailed`, with the reason in the error message. A valid `-SaveRecall -AsObject` call can run directly when zero handlers match. [Selection and diagnostics](README-companion-handler-selection.md) · [Probe cache identity](../src/Core/src/Quietly/engine/ProbeIdentity.cs#L14)
 
 ## Register two handlers for the same Git command
 
@@ -43,11 +43,11 @@ Use a fresh PowerShell session with Core installed and leave the Git companion u
 Set `$gitPaths` to both binary paths to exercise both routes in one session. The default uses the Git on your `PATH`.
 
 ```powershell
-if (-not (Get-Module FrenchExDev2.QuietCli.Core.PoSh)) {
-    Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+if (-not (Get-Module Quietly)) {
+    Import-Module Quietly -ErrorAction Stop
 }
 if (Get-QuietHandler -Binary git) {
-    throw 'Run the example in a session with only QuietCli Core loaded.'
+    throw 'Run the example in a session with only Quietly Core loaded.'
 }
 
 $gitPaths = @((Get-Command git -CommandType Application -ErrorAction Stop)[0].Source)
@@ -136,7 +136,7 @@ flowchart LR
     G["git 2.45.0 / argv: version --build-options"] --> F
 ```
 
-A companion module should register the IDs during import and unregister its own IDs on removal. If you introduce these variants into the production Git companion, narrow its current registration's `Match` so only the variants accept the migrated form. Include that remaining registration in the overlap tests. For production Git forms, reuse the companion's argument binding to handle global flags, options and literal `--`. Use a local capability check within a single handler when only one internal native argument changes. Split handlers when versions require materially different native forms or parsers, and keep the documented result contract stable. [Standalone companion setup](README-create-git-handler.md#load-the-handler-from-a-standalone-module) · [Git argument binding](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/FrenchExDev2.QuietCli.Git.PoSh.psm1#L34)
+A companion module should register the IDs during import and unregister its own IDs on removal. If you introduce these variants into the production Git companion, narrow its current registration's `Match` so only the variants accept the migrated form. Include that remaining registration in the overlap tests. For production Git forms, reuse the companion's argument binding to handle global flags, options and literal `--`. Use a local capability check within a single handler when only one internal native argument changes. Split handlers when versions require materially different native forms or parsers, and keep the documented result contract stable. [Standalone companion setup](README-create-git-handler.md#load-the-handler-from-a-standalone-module) · [Git argument binding](../src/Git/src/Quietly.Git/Quietly.Git.psm1#L35)
 
 ## What to improve and test
 
@@ -147,10 +147,10 @@ A companion module should register the IDs during import and unregister its own 
 | **Declare and explain route selection.** Add typed version constraints and optional argument metadata for prefiltering candidates. Preserve callback-based registrations. Report the resolved path, observed version when available, selected or conflicting IDs and the stage that rejected the call. | A declarative policy with a boundary at 2.45.0 routes the boundary once. Generated version and argument vectors preserve the single-match rule. Fuzz malformed version and argument data. Mutation tests detect removed argument checks, widened version bounds, first-match selection and a cache key that ignores the executable path. |
 | **Qualify actual Git versions.** Add Git companion cases using two real, explicitly selected installations in the same test process. Start with one read-only command and a disposable repository. Pin the exact versions and record the paths, platform, observed version, selected route and scenario outcome. | Alternate calls between the two paths to catch cross-installation cache reuse. Assert equivalent business results using independent native observations, and check the actual argument difference where applicable. Include an outside-range case. Report missing binaries or unexecuted matrix rows explicitly. |
 
-The generic selection tests belong to [Core.Tests](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/README.md). The native version and argument tests belong to [Git.Tests](../src/Git/test/FrenchExDev2.QuietCli.Git.Tests.PoSh/README.md). Wire each new case into its [companion test catalogue](README-add-companion-tests.md). A fixture probe tests routing. Qualification requires executing the native versions and command forms claimed in the report.
+The generic selection tests belong to [Core.Tests](../src/Core/test/Quietly.Tests/README.md). The native version and argument tests belong to [Git.Tests](../src/Git/test/Quietly.Git.Tests/README.md). Wire each new case into its [companion test catalogue](README-add-companion-tests.md). A fixture probe tests routing. Qualification requires executing the native versions and command forms claimed in the report.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

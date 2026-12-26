@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates a bounded, credential-redacted failure bundle from an allowlist of CI report filenames.
@@ -12,8 +12,10 @@ Maximum source-file size accepted before parsing and redaction.
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$OutputDirectory,
     [ValidateRange(1024,2097152)][int]$MaxFileBytes=1048576)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 if(!$OutputDirectory){$OutputDirectory=[IO.Path]::Combine($WorkspaceRoot,'artifacts/failure-diagnostics')}
 $source=[IO.Path]::GetFullPath(([IO.Path]::Combine($WorkspaceRoot,'artifacts')))
 $destination=[IO.Path]::GetFullPath($OutputDirectory,$PWD.Path)
@@ -63,7 +65,7 @@ while($pending.Count -and $records.Count -lt 64){
         $text=[regex]::Replace($text,'(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)','[REDACTED]')
         $text=[regex]::Replace($text,'(?i)(authorization\s*[:=]\s*["'']?(?:Bearer|Basic)\s+)[^\s"'']+','$1[REDACTED]')
         $text=[regex]::Replace($text,'(?i)((?:password|token|secret|api[_-]?key)\s*["'']?\s*[:=]\s*["'']?)[^\s,"'']+','$1[REDACTED]')
-        $text=[regex]::Replace($text,'\x1B\[[0-?]*[ -/]*[@-~]','').Replace("`r`n","`n").Replace("`r","`n")
+        $text=ConvertTo-QuietLfText ([regex]::Replace($text,'\x1B\[[0-?]*[ -/]*[@-~]',''))
         $lines=@($text -split "`n")
         $truncated=$lines.Count -gt 120 -or $text.Length -gt 32768 -or @($lines|Where-Object Length -GT 2048).Count -gt 0
         $tail=@($lines|Select-Object -Last 120|ForEach-Object {if($_.Length -gt 2048){$_.Substring(0,2048)+'…'}else{$_}}) -join "`n"

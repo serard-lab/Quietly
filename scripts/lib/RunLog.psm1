@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Leveled logging with named counters for the run-profile tooling.
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Leveled logging with named counters for the run-profile tooling.
@@ -28,13 +29,8 @@ class ConsoleLogSink : RunLogSink {
 # Appends UTF-8 lines with LF endings to a file.
 class FileLogSink : RunLogSink {
     [string]$Path
-    FileLogSink([string]$path) {
-        $this.Path = [IO.Path]::GetFullPath($path)
-        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($this.Path))
-    }
-    [void] Write([string]$Line) {
-        Add-RunTextLine -Path $this.Path -Line $Line
-    }
+    FileLogSink([string]$path) { $this.Path = Initialize-RunLogFile -Path $path }
+    [void] Write([string]$Line) { Write-RunLogFileLine -Path $this.Path -Line $Line }
 }
 
 # Keeps lines in memory; used by tests to assert on emitted events.
@@ -44,6 +40,7 @@ class MemoryLogSink : RunLogSink {
 }
 
 # Leveled logger with named counters. Children share sinks and counters with their parent.
+# The methods only delegate: the behaviour lives in the functions below, which the script mutation engine can mutate.
 class RunLogger {
     [RunLogLevel]$Level
     [string]$Component
@@ -57,69 +54,166 @@ class RunLogger {
         $this.Counters = $counters
     }
 
-    # Creates a logger for a sub-component that shares sinks and counters.
-    [RunLogger] Child([string]$component) {
-        return [RunLogger]::new($this.Level, ($this.Component + '.' + $component), $this.Sinks, $this.Counters)
+    [RunLogger] Child([string]$component) { return New-RunChildLogger -Parent $this -Component $component }
+    [void] Add([string]$name, [long]$amount) { Add-RunLogCount -Counters $this.Counters -Name $name -Amount $amount }
+    [void] Increment([string]$name) { Add-RunLogCount -Counters $this.Counters -Name $name -Amount 1 }
+    [long] Get([string]$name) { return Get-RunLogCount -Counters $this.Counters -Name $name }
+    [void] Write([RunLogLevel]$level, [string]$message) { Write-RunLogEvent -Logger $this -Level $level -Message $message }
+    [void] Trace([string]$message) { Write-RunLogEvent -Logger $this -Level ([RunLogLevel]::Trace) -Message $message }
+    [void] Debug([string]$message) { Write-RunLogEvent -Logger $this -Level ([RunLogLevel]::Debug) -Message $message }
+    [void] Info([string]$message) { Write-RunLogEvent -Logger $this -Level ([RunLogLevel]::Info) -Message $message }
+    [void] Warn([string]$message) { Write-RunLogEvent -Logger $this -Level ([RunLogLevel]::Warn) -Message $message }
+    [void] Error([string]$message) { Write-RunLogEvent -Logger $this -Level ([RunLogLevel]::Error) -Message $message }
+    [object] Time([string]$name, [scriptblock]$body) { return (Invoke-RunLogTimed -Logger $this -Name $name -Body $body).Value }
+    [Collections.Specialized.OrderedDictionary] Snapshot() { return Get-RunLogSnapshot -Counters $this.Counters }
+}
+
+function Initialize-RunLogFile {
+    <#
+    .SYNOPSIS
+    Returns the full path of a log file and creates its directory.
+    .PARAMETER Path
+    Log file, relative to the current directory or absolute.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $full = [IO.Path]::GetFullPath($Path)
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($full))
+    $full
+}
+
+function Write-RunLogFileLine {
+    <#
+    .SYNOPSIS
+    Appends one log line to a file under the UTF-8 and LF policy of RunEncoding.
+    .PARAMETER Path
+    Full path of the log file.
+    .PARAMETER Line
+    Formatted line; its CR characters are normalized by Add-RunTextLine.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [AllowEmptyString()][string]$Line)
+    Add-RunTextLine -Path $Path -Line $Line
+}
+
+function New-RunChildLogger {
+    <#
+    .SYNOPSIS
+    Creates the logger of a sub-component, sharing the level, the sinks and the counters of its parent.
+    .PARAMETER Parent
+    Logger whose component prefixes the child's.
+    .PARAMETER Component
+    Name of the sub-component.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][RunLogger]$Parent, [Parameter(Mandatory)][string]$Component)
+    [RunLogger]::new($Parent.Level, ($Parent.Component + '.' + $Component), $Parent.Sinks, $Parent.Counters)
+}
+
+function Add-RunLogCount {
+    <#
+    .SYNOPSIS
+    Adds an amount to a named counter, creating it when missing.
+    .PARAMETER Counters
+    Ordinal counter table of a logger.
+    .PARAMETER Name
+    Counter name.
+    .PARAMETER Amount
+    Amount to add.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Collections.Generic.Dictionary[string, long]]$Counters, [Parameter(Mandatory)][string]$Name, [long]$Amount)
+    $current = [long]::new()
+    [void]$Counters.TryGetValue($Name, [ref]$current)
+    $Counters[$Name] = $current + $Amount
+}
+
+function Get-RunLogCount {
+    <#
+    .SYNOPSIS
+    Returns the value of a counter, or zero when it was never touched.
+    .PARAMETER Counters
+    Ordinal counter table of a logger.
+    .PARAMETER Name
+    Counter name.
+    #>
+    [CmdletBinding()]
+    [OutputType([long])]
+    param([Parameter(Mandatory)][Collections.Generic.Dictionary[string, long]]$Counters, [Parameter(Mandatory)][string]$Name)
+    $current = [long]::new()
+    [void]$Counters.TryGetValue($Name, [ref]$current)
+    $current
+}
+
+function Write-RunLogEvent {
+    <#
+    .SYNOPSIS
+    Emits one event: counts it, then formats and dispatches it when its level passes the logger's filter.
+    .DESCRIPTION
+    A sink that fails is counted in log.sinkfailed and never fails the caller; the other sinks still receive the line.
+    .PARAMETER Logger
+    Logger that owns the level filter, the component, the sinks and the counters.
+    .PARAMETER Level
+    Level of the event.
+    .PARAMETER Message
+    Text of the event.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][RunLogger]$Logger, [Parameter(Mandatory)][RunLogLevel]$Level, [AllowEmptyString()][string]$Message)
+    Add-RunLogCount -Counters $Logger.Counters -Name ('log.' + $Level.ToString().ToLowerInvariant()) -Amount 1
+    if ($Level -lt $Logger.Level) { Add-RunLogCount -Counters $Logger.Counters -Name 'log.suppressed' -Amount 1; return }
+    $stamp = [DateTime]::Now.ToString('HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture)
+    $line = '{0} [{1}] {2}: {3}' -f $stamp, $Level.ToString().ToUpperInvariant().PadRight(5), $Logger.Component, $Message
+    foreach ($sink in $Logger.Sinks) {
+        try { $sink.Write($line) } catch { Add-RunLogCount -Counters $Logger.Counters -Name 'log.sinkfailed' -Amount 1 }
     }
+}
 
-    # Adds an amount to a named counter, creating it when missing.
-    [void] Add([string]$name, [long]$amount) {
-        [long]$current = 0
-        [void]$this.Counters.TryGetValue($name, [ref]$current)
-        $this.Counters[$name] = $current + $amount
+function Invoke-RunLogTimed {
+    <#
+    .SYNOPSIS
+    Runs a script block while counting calls (name.count), failures (name.failed), successes (name.ok) and elapsed milliseconds (name.ms).
+    .DESCRIPTION
+    Returns @{ Value = <result> }: the wrapper keeps the result exactly as the block produced it, a one-item array
+    included, where the pipeline would unroll it. A failure is counted, then rethrown unchanged.
+    .PARAMETER Logger
+    Logger whose counters receive the measurements.
+    .PARAMETER Name
+    Counter prefix.
+    .PARAMETER Body
+    Block to run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][RunLogger]$Logger, [Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Body)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $result = & $Body
+        Add-RunLogCount -Counters $Logger.Counters -Name ($Name + '.ok') -Amount 1
+        @{ Value = $result }
     }
-
-    # Increments a named counter by one.
-    [void] Increment([string]$name) { $this.Add($name, 1) }
-
-    # Returns the value of a counter, or zero when it was never touched.
-    [long] Get([string]$name) {
-        [long]$current = 0
-        [void]$this.Counters.TryGetValue($name, [ref]$current)
-        return $current
+    catch {
+        Add-RunLogCount -Counters $Logger.Counters -Name ($Name + '.failed') -Amount 1
+        throw
     }
-
-    # Emits one event: counts it, then formats and dispatches it when the level passes the filter.
-    [void] Write([RunLogLevel]$level, [string]$message) {
-        $this.Add('log.' + $level.ToString().ToLowerInvariant(), 1)
-        if ($level -lt $this.Level) { $this.Add('log.suppressed', 1); return }
-        $stamp = [DateTime]::Now.ToString('HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture)
-        $line = '{0} [{1}] {2}: {3}' -f $stamp, $level.ToString().ToUpperInvariant().PadRight(5), $this.Component, $message
-        foreach ($sink in $this.Sinks) {
-            try { $sink.Write($line) } catch { $this.Add('log.sinkfailed', 1) }
-        }
+    finally {
+        Add-RunLogCount -Counters $Logger.Counters -Name ($Name + '.count') -Amount 1
+        Add-RunLogCount -Counters $Logger.Counters -Name ($Name + '.ms') -Amount ([long]$clock.ElapsedMilliseconds)
     }
+}
 
-    [void] Trace([string]$message) { $this.Write([RunLogLevel]::Trace, $message) }
-    [void] Debug([string]$message) { $this.Write([RunLogLevel]::Debug, $message) }
-    [void] Info([string]$message) { $this.Write([RunLogLevel]::Info, $message) }
-    [void] Warn([string]$message) { $this.Write([RunLogLevel]::Warn, $message) }
-    [void] Error([string]$message) { $this.Write([RunLogLevel]::Error, $message) }
-
-    # Runs a script block while counting calls (name.count), failures (name.failed), successes (name.ok) and elapsed milliseconds (name.ms).
-    [object] Time([string]$name, [scriptblock]$body) {
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        try {
-            $result = & $body
-            $this.Add($name + '.ok', 1)
-            return $result
-        }
-        catch {
-            $this.Add($name + '.failed', 1)
-            throw
-        }
-        finally {
-            $this.Add($name + '.count', 1)
-            $this.Add($name + '.ms', [long]$clock.ElapsedMilliseconds)
-        }
-    }
-
-    # Returns an ordinal-sorted copy of all counters.
-    [Collections.Specialized.OrderedDictionary] Snapshot() {
-        $copy = [Collections.Specialized.OrderedDictionary]::new()
-        foreach ($key in ($this.Counters.Keys | Sort-Object -CaseSensitive)) { $copy[$key] = $this.Counters[$key] }
-        return $copy
-    }
+function Get-RunLogSnapshot {
+    <#
+    .SYNOPSIS
+    Returns an ordinal-sorted copy of a counter table.
+    .PARAMETER Counters
+    Ordinal counter table of a logger.
+    #>
+    [CmdletBinding()]
+    [OutputType([Collections.Specialized.OrderedDictionary])]
+    param([Parameter(Mandatory)][Collections.Generic.Dictionary[string, long]]$Counters)
+    $copy = [Collections.Specialized.OrderedDictionary]::new()
+    foreach ($key in ($Counters.Keys | Sort-Object -CaseSensitive)) { $copy[$key] = $Counters[$key] }
+    $copy
 }
 
 function New-RunLogger {

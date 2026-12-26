@@ -2,15 +2,15 @@
 
 ## RAC-BUILD-001: one solution build and declared consumer distributions
 
-Local and GitHub build paths delegate to `Build-Workspace.ps1`. It compiles `Quietly.slnx` exactly once for portable outputs, with `TreatWarningsAsErrors=true`, then prepares each declared distribution using `dotnet publish --no-build`. `Get-QuietWorkspaceBuildProjects` reads inert `PrivateData.QuietCli.BuildProjects` declarations and supplies the same project/framework/output values to the build and binary identity. A future compiled consumer joins the solution and declares its outputs without edits to launcher lists; pure PowerShell consumers declare no compiled outputs. Core RID/ReadyToRun publications retain their architecture-specific builds.
+Local and GitHub build paths delegate to `Build-Workspace.ps1`. It compiles `Quietly.slnx` exactly once for portable outputs, with `TreatWarningsAsErrors=true`, then prepares each declared distribution using `dotnet publish --no-build`. `Get-QuietWorkspaceBuildProjects` reads inert `PrivateData.Quietly.BuildProjects` declarations and supplies the same project/framework/output values to the build and binary identity. A future compiled consumer joins the solution and declares its outputs without edits to launcher lists; pure PowerShell consumers declare no compiled outputs. Core RID/ReadyToRun publications retain their architecture-specific builds.
 
 Acceptance evidence is executable in the Core companion: the solution-build catalogue case discovers a synthetic Packer consumer, exercises 32 generated output paths, malformed declarations and three targeted source mutants, and checks generic dependency/policy hashing. The ReadyToRun case checks one solution compilation and all declared no-build portable publications for each of 64 RID subsets, no-effect WhatIf, SolutionOnly isolation and no publication after compilation failure. Container-input assertions require the solution and build policy in staged workspaces. Workflow filters include shared solution/build/package inputs, and the existing workflow documentation gate checks their receipts. Focused runs remain partial development evidence; successful hosted execution is established only by the GitHub matrix.
 
 Shared workers import companion modules with `-DisableNameChecking`; the isolated helper-import regression rejects warning output from that import. Other PowerShell warnings remain visible.
 
-## RAC-PR-001: feature/fix push reporting
+## RAC-PR-001: work branch push reporting
 
-After authorized feature/fix pushes to GitHub, the [push script](scripts/Push-Workspace.md) uses the
+After authorized pushes of `feature/*`, `fix/*`, `chore/*`, `companion/*` and `release/*` branches to GitHub, the [push script](scripts/Push-Workspace.md) uses the
 [shared reporting helper](scripts/lib/PullRequestUpdates.md) to read the PR, verify its checkpoint and
 comment via GitHub CLI. Pass a reviewed Markdown body to document implementation details and actual
 validation; the default lists current PR commits without claiming qualification. WhatIf performs
@@ -99,9 +99,9 @@ evidence; GitHub qualification remains separate.
 
 ## Shared check pipeline
 
-The TestCaseMetadata gate also validates the test manifest's inert `PrivateData.QuietCli.TestExecution` declarations. Only explicitly isolated Core cases can share a bounded batch; Ordered defaults and Exclusive measurement/source-lock barriers preserve their order. `-Plan` exposes the prepared stages without execution; every actual Core run saves the resolved plan. Child workers receive one internal slot, private configuration/database/reports, exact case selection and the same host/RID expectations. Failure, timeout, cancellation and receipt mismatches cannot yield qualification. See [classification and concurrency](README-test-classification-and-concurrency.md).
+The TestCaseMetadata gate also validates the test manifest's inert `PrivateData.Quietly.TestExecution` declarations. Only explicitly isolated Core cases can share a bounded batch; Ordered defaults and Exclusive measurement/source-lock barriers preserve their order. `-Plan` exposes the prepared stages without execution; every actual Core run saves the resolved plan. Child workers receive one internal slot, private configuration/database/reports, exact case selection and the same host/RID expectations. Failure, timeout, cancellation and receipt mismatches cannot yield qualification. See [classification and concurrency](README-test-classification-and-concurrency.md).
 
-Invoke-WorkspaceChecks.ps1 is the ordered registry: ScriptLayout, TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, Resources, ScriptContracts, DocsCredits and Credits. Check selects names; SkipCheck explicitly reports omissions. TestCaseMetadata reads the complete Core case catalogue without executing it; missing or invalid metadata fails before costly tests. Core's runtime guard also precedes selection and TTY exclusion. See [classification and concurrency](README-test-classification-and-concurrency.md). Add a gate once in that registry. scripts-docs-check.yml invokes it on applicable PR/develop/manual events, including Core test-source changes; only guarded parser preparation can write prerequisite resource/cache files, never generated documentation or repository metadata.
+Invoke-WorkspaceChecks.ps1 is the ordered registry: WorkspaceSolutions, CompanionWorkflows, ScriptLayout, PowerShellSources, PowerShellStrictness, TestCaseMetadata, ScriptsReadme, GitHubWorkflowDocs, ScriptShouldProcess, ScriptAnalyzer, ScriptsInventory, Resources, ScriptContracts, AgentInstructions, DocsCredits and Credits. Check selects names; SkipCheck explicitly reports omissions. TestCaseMetadata reads the complete Core case catalogue without executing it; missing or invalid metadata fails before costly tests. Core's runtime guard also precedes selection and TTY exclusion. See [classification and concurrency](README-test-classification-and-concurrency.md). Add a gate once in that registry. scripts-docs-check.yml invokes it on applicable PR/develop/manual events, including Core test-source changes; only guarded parser preparation can write prerequisite resource/cache files, never generated documentation or repository metadata.
 
 Commit-Workspace validates inert project manifests and uses the same registry. Its default mode checks the working tree before guarded staging/commit, without refreshing an internal source lock. NoAll exports the prepared index and checks that snapshot's manifests, documentation and policy; unstaged repairs cannot qualify a bad index. WhatIf still runs checks, but performs no repository mutation. Temporary index exports are retained only for the duration of validation and removed from their checked owned root. External inputs retain dedicated locks; actual internal source identities are generated build/test/package evidence.
 
@@ -124,7 +124,7 @@ flowchart LR
 
 ## Acceptance evidence
 
-AutomationContracts.Tests.ps1 checks Docker/Podman availability combinations, generated ShouldProcess scripts, malformed contracts, actual WhatIf no-write execution, source/graph/index drift and explicit skip reporting. CommitWorkspace.Tests.ps1 checks disposable repositories, prepared-index isolation, WhatIf, commit-once behavior, documentation failures and targeted mutants. Local launchers retain visible monitoring and saved reports. Neither documentation generation nor a targeted campaign substitutes for the release qualification matrix.
+The Pester tests under [test/scripts](../test/scripts) check these contracts: `unit/lib/Common.Tests.ps1` the Docker/Podman availability and selection, `unit/lib/ScriptShouldProcess.Tests.ps1` guarded scripts, malformed contracts and stale exceptions, `integration/entrypoints/Sync-GitHubWorkflowsReadme.Tests.ps1` source, graph, section and index drift, `integration/entrypoints/Invoke-WorkspaceChecks.Tests.ps1` explicit skip reporting, and `integration/entrypoints/Commit-Workspace.Tests.ps1` disposable repositories, prepared-index isolation, WhatIf, commit-once behavior and staged documentation failures. PSMutant judges the unit tests of each library listed in `test/scripts/psmutant.config.json`. Local launchers retain visible monitoring and saved reports. Neither documentation generation nor a targeted campaign substitutes for the release qualification matrix.
 
 [Workflow index](ci/github/README.md) · [Execution model](ci/execution-model.md) · [Script index](scripts/README.md).
 
@@ -135,5 +135,5 @@ Fixture copies must preserve the imported library graph under scripts/lib. Modul
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

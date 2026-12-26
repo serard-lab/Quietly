@@ -9,16 +9,16 @@ Implements [Update-Packages.ps1](../Update-Packages.md). Exports only "Invoke-Qu
 ## Purpose
 
 Keeps `Directory.Packages.props` (NuGet Central Package Management) current without proposing a
-version that a target framework cannot restore. The repository pins some packages per framework with
-a `Condition`, for example:
+version that a target framework cannot restore. The repository now pins each package once, but a
+multi-target workspace can pin a package per framework with a `Condition`, for example:
 
 ```xml
-<PackageVersion Include="System.Management.Automation" Version="7.6.10" Condition="'$(TargetFramework)' == 'net10.0'" />
-<PackageVersion Include="System.Management.Automation" Version="7.7.0"  Condition="'$(TargetFramework)' == 'net11.0'" />
+<PackageVersion Include="System.Management.Automation" Version="7.7.1" Condition="'$(TargetFramework)' == 'net11.0'" />
+<PackageVersion Include="System.Management.Automation" Version="7.8.0" Condition="'$(TargetFramework)' == 'net12.0'" />
 ```
 
-System.Management.Automation 7.7.0 only ships `net11.0` assets, so moving the `net10.0` pin to 7.7.0
-fails restore with NU1202. The module therefore reasons per **package x target framework**: one row
+If System.Management.Automation 7.8.0 shipped only `net12.0` assets, moving such a `net11.0` pin to 7.8.0
+would fail restore with NU1202. The module therefore reasons per **package x target framework**: one row
 per pin and framework, and a proposal only when the newer version has assets for that framework.
 
 ## Usage
@@ -45,15 +45,15 @@ param(
 - **`-NoRestore`:** skips the restore check after writing.
 - **`-ParallelMax`:** bounds concurrent MSBuild evaluations and nuget.org requests.
 
-Example output (`-WhatIf`):
+Example output (`-WhatIf`, for the conditional pins above):
 
-```
+```powershell
   Version  Status              Package [tfm]
   ───────  ──────────────────  ──────────────────────────────────────────
-  0.57.2   ✓                   Spectre.Console [net10.0]
   0.57.2   ✓                   Spectre.Console [net11.0]
-  7.6.10   ✓ (7.7.0: net11.0)  System.Management.Automation [net10.0]
-  7.7.0    ✓                   System.Management.Automation [net11.0]
+  0.57.2   ✓                   Spectre.Console [net12.0]
+  7.7.1    ✓ (7.8.0: net12.0)  System.Management.Automation [net11.0]
+  7.8.0    ✓                   System.Management.Automation [net12.0]
 ```
 
 The gray note says that a newer version exists, but only for the listed frameworks.
@@ -61,10 +61,12 @@ The gray note says that a newer version exists, but only for the listed framewor
 ## How it resolves
 
 1. **Inventory (MSBuild).** It lists every tracked `*.csproj` (`git ls-files`, falling back to a scan
-   that skips `.dotnet`, `.git`, `artifacts`, `bin` and `obj`). It then evaluates each project once per
+   that never enters `.claude_tmp`, `.tmp`, `.dotnet`, `.git`, `artifacts`, `bin` or `obj` inside the checkout, whatever
+   the case of the name, and follows no directory link; a checkout that itself lies
+   under such a directory, as a CI run directory does, is still scanned). It then evaluates each project once per
    target framework:
 
-   ```
+   ```powershell
    dotnet msbuild <proj> -nologo -getItem:PackageVersion -getItem:PackageReference -getProperty:TargetFramework -p:TargetFramework=<tfm>
    ```
 
@@ -74,7 +76,7 @@ The gray note says that a newer version exists, but only for the listed framewor
 2. **Rows.** Each `<PackageVersion>` element is matched to the evaluated pins by `Id` and `Version`.
    It gets one row per framework that references it. If nothing references it, every framework where
    it is defined gets a row, marked `(unreferenced)`.
-3. **Versions.** One `v3-flatcontainer/{id}/index.json` request per distinct id.
+3. **Versions.** One `v3-flatcontainer/{id}/index.json` request per distinct id. Pre-release labels follow SemVer 2 precedence: dot-separated identifiers, numeric ones compared as numbers (`preview.10` is newer than `preview.9`).
 4. **Frameworks of a candidate.** The module reads `registration5-gz-semver2/{id}/{version}.json`,
    then its `catalogEntry` leaf. The frameworks come from the `lib/<tfm>/`, `ref/<tfm>/` and
    `runtimes/*/lib/<tfm>/` paths in `packageEntries`. When there are none, it uses
@@ -82,7 +84,7 @@ The gray note says that a newer version exists, but only for the listed framewor
    every element is prefetched in parallel.
 5. **Compatibility.**
    - `netX.Y` and `netcoreappX.Y` are compatible with a target of the same or a later version.
-   - A platform-specific framework (`net10.0-windows`) needs the same platform on the target.
+   - A platform-specific framework (`net11.0-windows`) needs the same platform on the target.
    - `netstandard*` is compatible.
    - .NET Framework (`net4*`) is not.
    - A package with no recognized framework (tools, analyzers, content only) is treated as compatible.
@@ -103,6 +105,7 @@ The gray note says that a newer version exists, but only for the listed framewor
 | `no tfm` | No evaluated framework defines this pin (its condition matches none of them). |
 | `fetch error` | nuget.org version list unavailable after three attempts. |
 | `lookup error` | Catalog leaf unavailable for a candidate. |
+| `not literal` | The `Version` attribute is a range or an MSBuild property (`$(...)`); it is neither compared nor rewritten. |
 
 Projects that fail evaluation are listed as `eval error <project>: <message>` after the table.
 
@@ -126,47 +129,37 @@ Projects that fail evaluation are listed as `eval error <project>: <message>` af
 
 ## Findings
 
-- **Report job stays green on errors.** `eval error`, `fetch error` and `lookup error` are printed,
-  but the function still returns normally (lines 593-597). It throws only for a missing props file
-  or project, a rewrite mismatch, or a failed restore. A dispatched `-WhatIf` can therefore succeed
-  while some rows were never checked. The yellow "Some rows could not be checked" line (line 595) is
-  the only signal.
-- **Rollback leaves the obj/ assets behind.** A failed restore check rewrites the props file
-  (line 652), but the `obj/project.assets.json` files of the projects that did restore keep the
-  rejected versions until the next restore. That is harmless for the file in git, but a local build
-  run right after a rollback without a restore can see the stale assets.
-- **The compatibility rules are an approximation of NuGet's.** `Test-QuietTfmCompatible`
-  (lines 31-54) does not model fallbacks such as `netcoreapp` to `netstandard2.1` priority,
-  `portable-*` frameworks or `native`. It errs toward "compatible", and the restore check catches
-  the rest. Packages with only `build/` or `analyzers/` content are always "compatible" (line 62).
-- **Ambiguity by `Id` + `Version`.** Two elements with the same id and version under different
-  conditions cannot be distinguished from MSBuild's output (lines 480-481) and are reported as
-  `ambiguous` rather than guessed. Distinct versions per condition, the case this module exists for,
-  are unaffected.
-- **Synchronous file I/O.** The module uses `ReadAllBytes`, `ReadAllText`, `WriteAllText` and
-  `AppendAllText` (lines 460-463, 590, 635, 652), not the async `.GetAwaiter().GetResult()`
-  convention. The props file is small, so there is no practical impact, but it is inconsistent with
-  the stated convention, like `Sync-Credits.psm1`.
-- **`ForEach-Object <MemberName>` is unsafe under `-WhatIf`.** That form honors `ShouldProcess` and
-  returns nothing under `-WhatIf`. The module uses scriptblocks (`ForEach-Object { $_.Tfm }`) for this
-  reason. Any future edit must keep that form, or `-WhatIf` silently yields empty id lists.
-- **Network trust.** Only `api.nuget.org` is contacted, over HTTPS, and responses are parsed as JSON.
-  No secret is read or sent. Private feeds from `nuget.config` are not consulted, so a package
-  published only there shows `fetch error`.
-- **Test coverage.** No Pester test covers the internal helpers. They were checked manually:
-  - TFM rules, for example net11 to net10 false and netstandard2.0 true;
-  - SemVer ordering;
-  - targeted rewrite across attribute orders and commented-out elements;
-  - an end-to-end `-WhatIf` run and an `-Apply` run on a lowered pin.
+- **Rollback leaves the obj/ assets behind.** A failed restore check rewrites the props file, but the `obj/project.assets.json` files of the projects that did restore keep the rejected versions until the next restore. Harmless for the file in git; a local build right after a rollback without a restore can see the stale assets.
+- **The compatibility rules are an approximation of NuGet's.** `Test-QuietTfmCompatible` does not model fallbacks such as `portable-*` frameworks or `native`. It errs toward "compatible", and the restore check catches the rest. Packages with only `build/` or `analyzers/` content are always "compatible".
+- **Ambiguity by `Id` + `Version`.** Two elements with the same id and version under different conditions cannot be distinguished from MSBuild's output and are reported as `ambiguous` rather than guessed.
+- **Only double-quoted attributes are read.** An element written with single-quoted attributes is ignored (neither reported nor rewritten).
+- **Candidate lookups are sequential after the prefetch.** Only the newest candidate of each element is fetched in parallel; walking older candidates for an incompatible framework issues one catalog request per version.
+- **Synchronous file I/O.** The props file is small, so there is no practical impact, but it is inconsistent with the async convention, like `Sync-Credits.psm1`.
+- **Network trust.** Only `api.nuget.org` is contacted, over HTTPS, and responses are parsed as JSON. No secret is read or sent. Private feeds from `nuget.config` are not consulted, so a package published only there shows `fetch error`.
+
+### Fixed
+
+- The framework cache was a generic `Dictionary`, which PowerShell copies when it binds it to the `[hashtable]` cache parameters: every prefetched and looked-up result was discarded and each candidate was fetched again. The cache is now a hashtable shared by the whole run, and duplicate id/version pairs are prefetched once.
+- Pre-release labels were compared as one string, so `preview.9` ranked above `preview.10`. They now follow SemVer 2 identifier precedence.
+- A `Version` that is a range or an MSBuild property made `Compare-QuietSemVer` throw during the prefetch and aborted the whole run. Such elements now get the `not literal` status.
+- `<PackageVersion` and its `Version` attribute were matched case-sensitively, while MSBuild names are case-insensitive: a lowercase element was skipped, and an upper-case `VERSION` attribute was counted as rewritten without changing. Both now match case-insensitively (`PackageVersionOverride` stays excluded).
+- A restore check that could not run at all (missing `dotnet`) left the props file updated; it now writes the original back and throws `PackageRestoreFailed`.
+- Relative `-WorkspaceRoot` and `-PropsPath` now resolve against the PowerShell location, not the process directory.
+- Every package id now has a version entry even if its parallel lookup produced no result, so such an id reads as `fetch error` instead of failing on a missing key. The framework cache key is built by one helper (`Get-QuietPackageTfmKey`) for lookup and storage.
+- An element is proposed only from rows that were all checked: a row that could not be checked keeps its `Latest` at the current version or unset, which vetoes the element.
+- A failed version lookup no longer sleeps after its third and last attempt.
+- The job summary converts the platform directory separator to `/` instead of a hard-coded `\`, so a Linux file name containing a backslash is no longer rewritten.
+- **Incomplete reports failed silently.** A run with `eval error`, `fetch error`, `lookup error`, `not literal`, `no tfm` or `ambiguous` rows still printed "All packages are up to date" and returned normally, so a dispatched `-WhatIf` job stayed green while some rows were never checked. Such a run now prints the table and errors, writes an `Incomplete check: N row(s) could not be checked and E project evaluation(s) failed` line to the job summary instead of "up to date", then throws `PackageCheckIncomplete` before any selection, so nothing is written and the job fails.
+- The interactive `none` answer no longer has its own exit: it selects nothing and ends through the shared `No updates selected.` exit.
+- Element parsing is shared by the inventory and the rewrite (`Read-QuietPackageVersionElement`), and parallel work goes through one runner (`Invoke-QuietPackageParallel`) that copies a self-contained module function into each runspace. Each runspace runs the text of `Invoke-QuietPackageParallelItem`, which unit tests also call in process.
+
+### Tests
+
+`test/scripts/unit/lib/Update-Packages.Tests.ps1` covers every function: framework parsing and compatibility tables, SemVer precedence with a seeded total-order property, literal versions, element parsing and targeted rewrites, catalog and flat-container reads with retries (a module-scoped `Invoke-RestMethod` double, never the network), the parallel runner, MSBuild evaluation through a fake `dotnet` script, tool discovery through fake `git`/`dotnet` scripts, and the whole command: exact console table and colors, statuses, prerelease rules, the lowest compatible proposal across frameworks, job summary, interactive selection, `-WhatIf`, `-Apply` with BOM preservation, restore failures and rollback. Parallel work runs sequentially through a mock of `Invoke-QuietPackageParallel`. Mutation target: `PackageUpdates`.
 
 ## Verdict
 
-Fit for purpose: it resolves CPM conditions the way restore does and never proposes a version a
-framework cannot use. Any heuristic gap is caught by the restore check, with rollback. The
-highest-priority improvement is to make the report fail, or at least exit non-zero, when rows could
-not be checked, so a dispatched report cannot hide a nuget.org or evaluation outage. Pester coverage
-of `Test-QuietTfmCompatible` and `Set-QuietPackageVersion` comes next.
-
+Fit for purpose: it resolves CPM conditions the way restore does and never proposes a version a framework cannot use. Heuristic gaps are caught by the restore check, with rollback. A run in which any row or project could not be checked fails with `PackageCheckIncomplete` and writes nothing.
 <!-- script-contract:begin -->
 ## Execution contract
 
@@ -180,5 +173,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

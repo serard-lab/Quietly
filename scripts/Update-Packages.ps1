@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks and applies NuGet updates for Directory.Packages.props per package and target framework, honoring CPM conditions.
@@ -47,5 +47,7 @@ param(
     [ValidateRange(1, 32)][int]$ParallelMax = 4,
     [switch]$NoRestore
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Update-Packages.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptUpdatePackages @PSBoundParameters

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MSTest adapter over the engine case runner: one test per case, so that Stryker.NET (VSTest runner) maps each
+       mutant to the cases that reach it. The runner in ../engine-tests stays the single source of the cases. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion><RollForward>LatestPatch</RollForward>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable><IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Quietly/engine/Quietly.Engine.csproj" />
+    <ProjectReference Include="../engine-tests/Quietly.Engine.Tests.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Management.Automation" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="MSTest.TestAdapter" />
+    <PackageReference Include="MSTest.TestFramework" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine session reads its identity beside its assembly. This stand-in names the adapter, never a verified build. -->
+    <Content Include="adapter-build-manifest.json" Link="build-manifest.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

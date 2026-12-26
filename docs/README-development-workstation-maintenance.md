@@ -9,10 +9,10 @@ Use the commands from the monorepo root to verify the workstation installer with
 From a Windows host with working Podman, run the companion smoke launcher:
 
 ```powershell
-./src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-DevelopmentWorkstationSmoke.ps1
+./src/Core/test/Quietly.Tests/Invoke-DevelopmentWorkstationSmoke.ps1
 
 # Windows controls and wrkflw archive/list/validation smoke only; no Podman required.
-./src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-DevelopmentWorkstationSmoke.ps1 -Targets Windows
+./src/Core/test/Quietly.Tests/Invoke-DevelopmentWorkstationSmoke.ps1 -Targets Windows
 ```
 
 It opens the shared visible monitor. Windows exercises read-only control modes, installs only the
@@ -41,12 +41,12 @@ to `monitor*.stderr.log`; repeated monitor failure is bounded and stops the owne
 
 The enclosing workspace's `scripts/Invoke-ArtifactsCleanup.ps1` also calls this cleanup, including
 when its `.artifacts` directory is absent. Use `-Category workstation` to select these runs or
-`-SkipQuietCliWorkstation` to leave them out. Active, foreign, linked or unverifiable runs are kept;
+`-SkipQuietlyWorkstation` to leave them out. Active, foreign, linked or unverifiable runs are kept;
 legacy runs without an ownership receipt are reported as `Unmanaged` and preserved. User tool
 installations under LocalAppData or `~/.local/share` are never treated as disposable smoke artifacts.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

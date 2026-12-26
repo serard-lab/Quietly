@@ -10,7 +10,7 @@ This entry point preserves its parameters and defaults and forwards explicitly b
 
 ## Dependencies and effects
 
-Imports its local library using `-DisableNameChecking -ErrorAction Stop` and invokes `Invoke-QuietScriptWatchTests`. The library retains the original operation guards and output contract. Import alone does not run the operation.
+Imports its local library using `-DisableNameChecking -ErrorAction Stop` and invokes `Invoke-QuietScriptWatchTests`. Before that, a session without a profile switches its console to UTF-8 ([`Initialize-CiConsoleEncoding`](lib/Ci.Process.md)): the monitor opens a new console window on the OEM code page, which would print the live marks `✓`, `✗` and `∞` as look-alike letters. The library retains the original operation guards and output contract. Import alone does not run the operation.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -25,5 +25,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

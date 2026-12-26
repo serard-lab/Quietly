@@ -10,11 +10,11 @@ Read-only RaC gate: ./scripts/Test-ScriptShouldProcess.ps1 [-WorkspaceRoot <root
 
 ## Dependencies and side effects
 
-Uses the PowerShell AST and checked-in policy. Does not execute inspected scripts or change files. This gate itself has a hash-bound read-only exception rather than cosmetic WhatIf/Confirm switches.
+Uses the PowerShell AST and checked-in policy. In a Git checkout it skips the paths Git ignores, listed with `git ls-files`. Does not execute inspected scripts or change files. This gate itself has a hash-bound read-only exception rather than cosmetic WhatIf/Confirm switches.
 
 ## Critical review
 
-- scripts/Test-ScriptShouldProcess.ps1:12 delegates to one shared policy implementation.
+- scripts/Test-ScriptShouldProcess.ps1:13 delegates to one shared policy implementation.
 - Reports guarded scripts, function-only libraries, reviewed read-only entry points and unqualified legacy files separately. Those counts are not proof that all side effects are guarded at runtime.
 - The shared campaign tests generated contracts, a malformed corpus, no-write execution and targeted mutations. Add runtime WhatIf tests for each newly mutating entry point.
 
@@ -45,5 +45,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,6 +1,6 @@
 # linux-images.yml
 
-<!-- workflow-source-sha256: A40D8C5672F8DE4C7F8C800846B9C533A5B1DB12F3825BFE298678CEBD6051E2 -->
+<!-- workflow-source-sha256: 5A8F879B425EAFBA213C296608B4DC0EF520004F35FA790D669AA10593794F53 -->
 
 ## Purpose
 
@@ -8,13 +8,15 @@ Provides the selected Linux image chains once per RID on native Ubuntu runners. 
 
 ## Triggers
 
-Reusable `workflow_call` from companion CI, standalone qualification or ReadyToRun.
+Reusable `workflow_call` from companion CI, standalone qualification or ReadyToRun. Each caller passes the native targets as the required `matrix_json` input, written by `Select-GitHubCiMatrix.ps1 -TargetsOnly`; the workflow holds no copy of the rows.
 
 ## Scripts and effects
 
 For test runs, the producer fingerprints the exact image recipes selected per RID. A verified Actions archive supplies a current-run receipt and cache key. On a miss, the producer supplies GHCR digests if every required image came from GHCR. It uploads an archive only after a local build. [Export-CiImageBundle](../../scripts/Export-CiImageBundle.md) prepares the handoff. A PR renewal skips all cache reads and saves a new archive key scoped to the run and attempt. Cache-only preparation checks GHCR and uploads receipts without exporting the test archive.
 
 Trusted runs publish an image to GHCR when its fingerprint tag is missing. The workflow reuses the original restore key to save intermediate BuildKit layers after successful preparation, when the exact key missed and the local cache indexes changed.
+
+The `prepare` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 
@@ -44,5 +46,5 @@ flowchart TD
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->
