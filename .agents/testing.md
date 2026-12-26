@@ -55,6 +55,7 @@ dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-fa
 - Use the shared test launcher. Local runs require the visible PowerShell monitor, the normal profile, UTF-8, stable framing and automatic closure after a saved terminal report. Headless mode is for CI: see [reporting](reporting.md).
 - `-Case <wildcard>` runs only matching cases; the report is flagged partial.
 - `-StopOnFirstFailure` stops at the first failing case so it can be fixed at once; the report states "stopped at case N of M" and is flagged incomplete. Both options combine.
+- `--progress`, on `Quietly.Engine.Tests.dll` only, writes `Case: <name>` to standard error as each case starts. After a timeout, the last name is the case that was running.
 - Both apply to the owning Core, Git or Vagrant runner through `QUIETLY_TEST_CASE` and `QUIETLY_TEST_STOP_ON_FIRST_FAILURE`. Summaries carry `Partial`, `Incomplete`, `StoppedAt` and `Skipped`.
 - Ask before launching a full local companion or mutation campaign, unless the user explicitly requested that run.
 
