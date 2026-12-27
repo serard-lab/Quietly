@@ -210,10 +210,12 @@ function Test-QuietErrorActionStop {
 function Get-QuietMemberForEach {
     <#
     .SYNOPSIS
-    Finds every ForEach-Object command of a parsed source that binds MemberName, at any depth, in source order.
+    Finds every ForEach-Object command of a parsed source that binds MemberName or cannot be bound, at any depth, in source order.
     .DESCRIPTION
     Matches ForEach-Object, a module-qualified ForEach-Object and the % and foreach aliases, binds each one statically,
-    without running anything, and returns {Command, Binding} for those that bind MemberName.
+    without running anything, and returns {Command, Binding} for those that bind MemberName. The static binder throws on
+    some calls, such as an unknown parameter written twice: Binding is then null. Such a call either passes a member name,
+    whose method gets the other words as text, or is refused when it runs.
     .PARAMETER Ast
     Parsed source.
     #>
@@ -221,8 +223,8 @@ function Get-QuietMemberForEach {
     param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Ast)
     foreach($command in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.CommandAst])){
         if($command.GetCommandName() -notmatch '(?:\A|\\)(?:ForEach-Object|%|foreach)\z'){continue}
-        $binding=[Management.Automation.Language.StaticParameterBinder]::BindCommand($command,$true)
-        if($binding.BoundParameters.ContainsKey('MemberName')){[pscustomobject]@{Command=$command;Binding=$binding}}
+        $binding=try{[Management.Automation.Language.StaticParameterBinder]::BindCommand($command,$true)}catch{$null}
+        if(!$binding -or $binding.BoundParameters.ContainsKey('MemberName')){[pscustomobject]@{Command=$command;Binding=$binding}}
     }
 }
 
@@ -598,6 +600,7 @@ function Edit-QuietMemberForEach {
     $ast=[Management.Automation.Language.Parser]::ParseInput($Text,[ref]$tokens,[ref]$errors)
     $edits=[Collections.Generic.List[object]]::new()
     foreach($member in @(Get-QuietMemberForEach $ast)){
+        if(!$member.Binding){continue}
         $bound=$member.Binding.BoundParameters
         $value=$bound['MemberName'].Value
         if($bound.ContainsKey('ArgumentList') -or $value -isnot [Management.Automation.Language.StringConstantExpressionAst] -or [WildcardPattern]::ContainsWildcardCharacters($value.Value)){continue}

@@ -191,9 +191,16 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
         @{Case='a method with arguments';Command='$x|ForEach-Object Substring 0 3'}
         @{Case='a wildcard';Command='$x|ForEach-Object Na*'}
         @{Case='a name in a variable';Command='$x|ForEach-Object -MemberName $name'}
+        @{Case='a method with an argument written like a parameter, twice';Command='$x|ForEach-Object Replace -X -X'}
+        @{Case='an unknown parameter written twice, which cannot be bound';Command='$x|ForEach-Object -Off -Off'}
     ) {
         $result=Get-QuietPowerShellSourceStrictness -Text ($strict+$Command) -LatestVersion $latest
         ($result -join '|')|Should -BeExactly 'MemberForEach line 5'
+    }
+
+    It 'judges the calls around one that cannot be bound' {
+        $text=$strict+'$x|ForEach-Object Name'+"`n"+'$x|ForEach-Object Replace -X -X'+"`n"+'$x|ForEach-Object {$_.Name}'+"`n"+'$x|ForEach-Object Name'
+        ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest) -join '|')|Should -BeExactly 'MemberForEach line 5|MemberForEach line 6|MemberForEach line 8'
     }
 
     It 'accepts a script block passed to ForEach-Object through <Case>' -ForEach @(
@@ -709,10 +716,17 @@ Describe 'ConvertTo-QuietStrictPowerShellSource' {
         @{Case='a method with arguments';Command='$x|ForEach-Object Substring 0 3'}
         @{Case='a wildcard';Command='$x|ForEach-Object Na*'}
         @{Case='a name in a variable';Command='$x|ForEach-Object -MemberName $name'}
+        @{Case='a method with an argument written like a parameter, twice';Command='$x|ForEach-Object Replace -X -X'}
     ) {
         $result=ConvertTo-QuietStrictPowerShellSource -Text ($strict+$Command) -LatestVersion $latest
         $result.Text|Should -BeExactly ($strict+$Command)
         $result.Changes.Count|Should -Be 0
+    }
+
+    It 'replaces the member name that follows a call that cannot be bound' {
+        $result=ConvertTo-QuietStrictPowerShellSource -Text ($strict+'$x|ForEach-Object Replace -X -X'+"`n"+'$x|ForEach-Object Name') -LatestVersion $latest
+        $result.Text|Should -BeExactly ($strict+'$x|ForEach-Object Replace -X -X'+"`n"+'$x|ForEach-Object {$_.Name}')
+        ($result.Changes -join ',')|Should -BeExactly 'MemberForEachReplaced'
     }
 
     It 'names every change in order when an entry point needs them all' {

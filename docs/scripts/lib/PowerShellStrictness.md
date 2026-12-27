@@ -45,7 +45,7 @@ Violations of one file:
 | `StrictModeLate` | it is not the first statement starting at line 2, column 1; or, in a source with a `param` block, a `using` statement or a named block, not the first statement after them |
 | `StrictModeOverridden line <n>` | any other `Set-StrictMode` command, at any depth, module-qualified or not |
 | `ErrorActionNotStopped` | an entry point, a `.ps1` file other than a `*.Tests.ps1` one, declares a `param` block but no top-level statement assigns `'Stop'` to `$ErrorActionPreference` |
-| `MemberForEach line <n>` | a `ForEach-Object`, `%` or `foreach` command, at any depth, binds `MemberName`: under `-WhatIf`, `ForEach-Object Name` outputs nothing |
+| `MemberForEach line <n>` | a `ForEach-Object`, `%` or `foreach` command, at any depth, binds `MemberName`: under `-WhatIf`, `ForEach-Object Name` outputs nothing. Also a call that PowerShell's static binder cannot read, such as one with an unknown parameter written twice (`ForEach-Object Replace -X -X`): it passes a member name or cannot run. The rewrite leaves that one to a person |
 | `InlineBlock line <n>` | a script block that PowerShell calls itself, at any depth, is not one call to a named function: see [below](#script-blocks-that-powershell-calls) |
 | `LinkRejected` | a linked file or directory; never followed |
 | `SourceTooLarge` | over `MaxBytes` (8 MiB by default); never read |
@@ -83,7 +83,7 @@ keeping its byte order mark and its line breaks.
 
 ## Critical review and tests
 
-- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:323`).
+- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:325`).
   That keeps the check free of processes, but a new ignored directory holding PowerShell files
   shows up as violations until it is added here. It fails closed: it never hides a tracked file.
 - Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:122`).
@@ -128,7 +128,7 @@ keeping its byte order mark and its line breaks.
   declarations, a declaration at the end of a module or behind a blank or comment line, every requirement form,
   a requirement moved up from a later line or indented on the first one, a requirement after code on its line or repeated,
   which are raised in place, a one-number requirement of a latest X.0, the error preference after or with the
-  declaration and with its indentation, every member form, a repeated `-MemberName`, another command that binds
+  declaration and with its indentation, every member form, a repeated `-MemberName`, a call that cannot be bound, another command that binds
   `MemberName`),
   the `#!` sources and the named blocks without a statement it leaves alone, and two 200-case properties, whose
   generator also puts a comment above the requirement: a rewritten source, entry point or not, passes the check,
