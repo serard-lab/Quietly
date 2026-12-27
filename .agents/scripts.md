@@ -35,7 +35,7 @@ The first lines are those of [powershell](powershell.md): the `PowerShellStrictn
 - Store inert run-profile data as `.profile.psd1`.
 - Import libraries with `-DisableNameChecking -ErrorAction Stop`. Reuse a loaded helper module; never force a reload that removes the caller's commands.
 - Compose paths with `System.IO.Path`: the reason is in [powershell](powershell.md).
-- Review cohesive libraries for extraction into independent companion modules as their use grows.
+- When several libraries serve one purpose and their use grows, tell the user that they could become a companion module. Do not extract them unasked.
 - `Test-ScriptLayout.ps1` parses sources without executing them. It rejects functions in entry points, misplaced modules, unsafe imports, invalid names, invalid syntax and links, independently of legacy preview waivers.
 
 ## Preview (RAC-PS-001)

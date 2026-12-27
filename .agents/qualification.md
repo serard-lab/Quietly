@@ -60,7 +60,7 @@ Focused suites give development evidence for one component. They keep the shared
 | `Measure-EngineQualification.ps1` | C# engine line, branch and mutation figures: see [engine](engine.md) |
 
 - The run-profile tooling is a set of `scripts/` modules: the script tests and the PSMutant campaign qualify it, see [script-tests](script-tests.md).
-- Benchmark properties and malformed samples, native-boundary fixtures, profiler and cache unit cases and actual-process smoke tests are distinct evidence.
+- Benchmark properties and malformed samples, native-boundary fixtures, profiler and cache unit cases, and actual-process smoke tests are four kinds of evidence. Report each one apart; never let one stand for another.
 
 ## Wording a claim
 

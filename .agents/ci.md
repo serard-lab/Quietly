@@ -32,7 +32,7 @@ Then:
 - An affected group is qualified once. Dependency smokes run for its runtime consumers.
 - Unknown shared inputs use an explained conservative fallback.
 - Repository scripts (`scripts/**`, `test/scripts/**`) select only the script tests and script mutation targets they reach (`ScriptsImpact.psm1`).
-- The PowerShell planner supplies generated product profiles to the shared workflow.
+- `New-CiImpactPlan.ps1` writes one matrix row per fully qualified suite. `companions-ci.yml` passes each row to the shared `ci.yml`.
 - Suite order and the independence of Core: see [workspace](workspace.md).
 
 ```powershell

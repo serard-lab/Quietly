@@ -49,7 +49,7 @@ pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -WhatIf
 - RAC-NET-009: `Update-DotNetRuntimeFrameworkVersion.ps1` updates explicit target-framework runtime properties, or an unambiguous single-target project, preserving other frameworks and the surrounding XML.
   - Reject DTDs, links, ambiguous MSBuild conditions, targets outside the selected checkout and implicit downgrades before writing the batch.
   - Back up original bytes and replace changed files atomically per file.
-  - SDK and runtime source declarations are versioned in Git without duplicate workspace-lock labels.
+- A version is declared once: the SDK in `global.json`, a runtime in its project file. `build/ci-images.lock.json` follows `global.json`: change its SDK only through `Update-DotNetCiLock.ps1`.
 
 ## Tooling boundaries
 

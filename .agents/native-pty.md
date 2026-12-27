@@ -42,13 +42,11 @@ pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRu
 - Native mutation containers have a 1 GiB cgroup memory limit.
 - On musl the fuzzer requires that external limit before disabling its defective internal RSS-monitor thread. ASan, UBSan and LeakSanitizer stay enabled.
 - The delivery guard requires at least 20,000 executed fuzz inputs, all process properties and all 31 targeted mutants.
-- Runtime-leak reproducers are retained for the separate future libFuzzer patch.
 
 ## Independence
 
 - Native staging copies only C sources, C-only test drivers and C transport resources. It never requests compiled .NET build manifests.
-- `src/Core/test/Quietly.Tests/native-tests/Probe-Independent.ps1` rejects product assemblies and manifests, and traps accidental AI command calls.
-- Its independence receipt and the real guest exit code are required for CI success.
+- The independence receipt of `src/Core/test/Quietly.Tests/native-tests/Probe-Independent.ps1` and the real guest exit code are required for CI success.
 
 ## Hosted scope
 

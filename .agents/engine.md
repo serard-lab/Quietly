@@ -54,7 +54,9 @@ Coverage and mutation of the C# engine, and how to write a case that mutation ca
 - `QUIETLY_CONFIG_DIRECTORY` is the only product configuration environment override.
 - Other `QUIETLY_*` variables are test-worker controls and do not configure the product.
 - Do not restore the old database, hosting or tracking environment overrides.
-- The lazy YAML snapshot, the configuration cmdlets, the unique representation receipts and the per-encoding token measurements follow [the configuration contract](../docs/README-configuration.md). No automatic native tokenization or Recall capture is implied.
+- `quiet` counts the tokens of a text delivery, `-AsYaml` or `-AsJson`. It counts none with `-AsObject`.
+- Recall settings capture nothing without an explicit `-Recall` or `-SaveRecall`.
+- The settings and their cmdlets: [the configuration contract](../docs/README-configuration.md).
 
 ```powershell
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite ConfigurationDelivery

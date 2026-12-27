@@ -1,7 +1,7 @@
 # Quietly monorepo: agent instructions
 
 Rules for developing this repository. To use the product elsewhere, read [docs/agents/AGENTS.md](docs/agents/AGENTS.md).
-Start with [README.md](README.md), then the README of the module you touch. Preserve the original modules outside this root.
+Start with [README.md](README.md), then the README of the module you touch.
 What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](.agents/workstation.md).
 
 ## Always
