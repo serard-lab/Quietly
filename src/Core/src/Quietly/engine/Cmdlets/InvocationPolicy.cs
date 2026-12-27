@@ -21,9 +21,9 @@ internal sealed record InvocationPolicy(string Mode, int? UiMaxLines, Invocation
     internal static InvocationPolicy ForRequest(Hashtable request) =>
         request["InvocationPolicy"] as InvocationPolicy ?? Resolve(request, false);
 
-    /// <summary>True when the caller requested timer or keyboard repetition.</summary>
+    /// <summary>True when the caller requested repetition by timer, by key or by file-system change.</summary>
     /// <param name="request">Facade options.</param>
-    internal static bool IsWatch(Hashtable request) => request.ContainsKey("Timer") || Flag(request, "KeyPress");
+    internal static bool IsWatch(Hashtable request) => request.ContainsKey("Timer") || Flag(request, "KeyPress") || request.ContainsKey("Watch");
 
     /// <summary>Validates explicit overrides and supplies the defaults for the selected mode.</summary>
     /// <param name="request">Validated facade options.</param>

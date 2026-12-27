@@ -22,6 +22,8 @@ public sealed partial class QuietRuntime
     internal bool PrepareMeasurements { get; set; }
     /// <summary>Watch cancellation shared by a cycle and any native children it owns.</summary>
     internal Func<bool>? WatchCancellation { get; init; }
+    /// <summary>Why this cycle of a repeated call runs and what changed on disk before it; null outside a repetition.</summary>
+    public WatchBatch? Watch { get; internal init; }
 
     /// <summary>Unique identity of this invocation.</summary>
     public string InvocationId { get; internal set; } = "";
@@ -273,8 +275,9 @@ public abstract class RuntimeCmdlet : EngineCmdlet
     /// <param name="recall">Captured evidence for an offline replay, or null for a live invocation.</param>
     /// <param name="watchUi">Shared dashboard owned by the watcher.</param>
     /// <param name="watchCancellation">Cancellation check owned by the watcher.</param>
+    /// <param name="watch">Trigger and disk changes of the Watch cycle.</param>
     internal QuietRuntime CreateRuntime(Hashtable request, QuietRuntime? parent, object? sessionId, RecallCapture? recall = null,
-        QuietUiRenderer? watchUi = null, Func<bool>? watchCancellation = null)
+        QuietUiRenderer? watchUi = null, Func<bool>? watchCancellation = null, WatchBatch? watch = null)
     {
         string id = Guid.NewGuid().ToString("N");
         InvocationPolicy policy = InvocationPolicy.ForRequest(request);
@@ -290,6 +293,7 @@ public abstract class RuntimeCmdlet : EngineCmdlet
             IsRecall = recall is not null, Recall = recall, Ui = watchUi,
             // A Watch is refused inside a call: a cycle has no parent and a nested call has no check of its own.
             WatchCancellation = parent is null ? watchCancellation : parent.WatchCancellation,
+            Watch = parent is null ? watch : parent.Watch,
         };
         if (request.ContainsKey("Data")) runtime.Data = request["Data"];
         runtime.CollectEvents = request.ContainsKey("CollectEvents") && LanguagePrimitives.IsTrue(request["CollectEvents"]);

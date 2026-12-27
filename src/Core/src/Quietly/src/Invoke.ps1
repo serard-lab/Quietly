@@ -19,7 +19,12 @@ Executes a streaming command or registered handler; options precede the binary.
     -DataFactory and -StateFactory initialize fresh business values once per real call.
     -Timer 200ms or -Timer 1s repeats the call after each completed execution.
     -KeyPress runs again on a console key and can be combined with -Timer.
-    Watch defaults to a live dashboard in an attached console, including from a script.
+    -Watch path runs again when a file changes under a path; a directory includes its subdirectories.
+    -OnWatch receives the changes first, as Trigger, Changes (Kind, Path, OldPath, Time) and Overflow,
+    and returns nothing. Callbacks read the same value as $runtime.Watch.
+    -WatchSkip and -WatchOnly take patterns written as in a .gitignore; -WatchSkipFromFile and
+    -WatchOnlyFromFile read them from a file. -WatchSettle 500ms sets the quiet period before a run.
+    A repeated call defaults to a live dashboard in an attached console, including from a script.
     Selecting a delivery format streams one result per execution.
     Press Ctrl+C to stop, or supply -CancellationToken or -CancellationFile.
     .EXAMPLE
@@ -27,6 +32,9 @@ Executes a streaming command or registered handler; options precede the binary.
     .EXAMPLE
     quiet -Timer 200ms -KeyPress git status
     With the Git companion imported, refreshes the working-tree dashboard every 200 ms or on a keypress.
+    .EXAMPLE
+    quiet -Watch . -WatchSkipFromFile .gitignore -WatchSkip .git/ -OnWatch {param($watch) $watch.Changes | Out-Host} git status
+    Refreshes the dashboard when a file that Git does not ignore changes, after listing the changes.
     #>
     $interactivePrompt = $Host.Name -eq 'ConsoleHost' -and !$MyInvocation.ScriptName -and
         ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and

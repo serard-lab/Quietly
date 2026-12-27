@@ -20,6 +20,7 @@
 - **Business callbacks:** `-Output`, `-StdOut` and `-StdErr` accumulate caller-local data. `-Complete` can use the command line and exit code when it builds the business result. [Execution metadata in `-Complete`](../../../../docs/README-streaming.md#read-execution-metadata-in--complete)
 - **Handler arguments** — Pass any PowerShell value with `-HandlerArguments`. Handlers, stream callbacks, listeners and `-Complete` read the same value through `$runtime.HandlerArguments`. [Example with a hashtable](../../../../docs/README-streaming.md#pass-a-value-to-handlers-and-callbacks)
 - **Business events:** `$runtime.Emit($kind, $data)` creates a `Quietly.Event` with `Type = $kind` and customizable `Data`, then notifies per-call `-Listeners`. Explicit `-CollectEvents` retains ordered events and adds an `Events` snapshot to the result. Default invocations retain none. `-UI` exposes explicit live presentation lanes.
+- **Repetition:** `-Timer`, `-KeyPress` and `-Watch` run a command again after a delay, on a key or when files change, and `$runtime.Watch` tells each execution what changed. [Watch a command](#watch-a-command)
 - **Explicit results:** `Outcome`, `ExitCode`, `Execution`, `Completeness` and errors describe the process and analysis.
 - **Controlled delivery:** local objects with `-AsObject`, or bounded JSON/YAML views with measured delivery sizes.
 - **Reusable analysis:** script generation, handler registration, companion-module scaffolding and opt-in Recall evidence.
@@ -202,21 +203,118 @@ These presentation limits do not truncate business events explicitly retained wi
 
 ### Watch a command
 
-`-Timer` starts the command immediately and waits the requested delay after each completed execution. Use a positive whole number with an `ms` or `s` suffix, such as `200ms` or `1s`. Executions are sequential. `-KeyPress` starts immediately and waits for a console key between executions. Combine both options to refresh on a keypress or when the delay expires, whichever comes first.
+Three options run a command again and again. Each one starts the command immediately, and executions never overlap. You can combine them: the first trigger that fires starts the next execution.
+
+| Option | Starts the next execution |
+| --- | --- |
+| `-Timer 200ms` | after this delay, counted from the end of the previous execution. Use a positive whole number with an `ms` or `s` suffix. |
+| `-KeyPress` | when you press a key in the console. |
+| `-Watch <path>` | when a file changes under one of these paths. |
 
 ```powershell
 Import-Module Quietly.Git
 quiet -Timer 200ms git status
 quiet -KeyPress git status
+quiet -Watch . -WatchSkip .git/ git status
 quiet -Timer 1s -KeyPress git status
 quiet -Timer 200ms -AsObject git status | Select-Object -First 3
 quiet -Timer 1s -AsJson git status
 quiet -Timer 1s -AsYaml git status
 ```
 
+#### Watch files
+
+`-Watch` takes one path or several. A directory is watched with all its subdirectories, a file alone. Every path must exist when the command starts.
+
+The changes are grouped in a batch. A batch is ready when nothing has changed for a quiet period, 100 ms by default. Set another period with `-WatchSettle`, from `1ms` to `60s`. Files that change without a pause do not postpone the batch for ever: it is ready at the latest twenty quiet periods after its first change.
+
+| Batch property | Value |
+| --- | --- |
+| `Trigger` | `Start`, `Timer`, `KeyPress` or `FileSystem`: what started this execution. |
+| `Changes` | The changes since the previous execution, in the order they arrived. |
+| `Overflow` | `$true` when changes are missing: a batch keeps 1,000 changes, and the system can lose notifications under load. |
+
+| Change property | Value |
+| --- | --- |
+| `Kind` | `Created`, `Updated`, `Deleted`, `Renamed` or `Metadata` (attributes, access rules, creation time). |
+| `Path` | Full path, after the change. |
+| `OldPath` | Full path before a rename; `$null` for the other kinds. |
+| `Time` | When the notification arrived, in UTC. |
+
+Read the batch in two places:
+
+- `-OnWatch {param($watch) ...}` is called before each execution that has changes to report. It must write no output. If it throws, the repetition stops with `OnWatchFailed`.
+- `$runtime.Watch` holds the batch of the current execution, in callbacks, handlers, listeners and nested calls. It is `$null` when the command is not repeated.
+
+The delivered result does not change: it has no list of changes.
+
+```powershell
+quiet -Watch src, tests -WatchSkipFromFile .gitignore -OnWatch {
+    param($watch)
+    $watch.Changes | ForEach-Object { Write-Host "$($_.Kind) $($_.Path)" }
+} dotnet test
+```
+
+When an execution starts for another reason, such as the timer, its batch takes the changes that were waiting. They do not start one more execution.
+
+#### Choose what to watch
+
+| Option | Effect |
+| --- | --- |
+| `-WatchSkip <pattern>` | Ignores the paths that match one of these patterns. |
+| `-WatchSkipFromFile <file>` | Reads such patterns from a file written like a `.gitignore`. |
+| `-WatchOnly <pattern>` | Keeps only the paths that match one of these patterns. |
+| `-WatchOnlyFromFile <file>` | Reads such patterns from a file. |
+
+A change is kept when its path matches the only patterns, if you gave any, and no skip pattern. A rename is kept when its old path or its new path is.
+
+Patterns use the syntax of `.gitignore`:
+
+- A blank line, or a line that starts with `#`, is ignored.
+- `*` matches any text inside one name, `?` one character, `[a-z]` one character of a set.
+- `**` matches across directories: `**/bin`, `logs/**`, `a/**/b`.
+- A `/` at the start or in the middle ties the pattern to the base folder. Without one, the pattern matches at any depth.
+- A `/` at the end matches directories only. A matched directory covers everything under it.
+- `!` at the start restores a path that an earlier pattern matched. The last pattern that matches a path decides.
+- Names compare without case on Windows, with case on Linux.
+
+The base folder depends on where the pattern comes from:
+
+- A pattern on the command line is read from each watched directory.
+- A pattern in a file is read from the folder of that file, as Git reads a `.gitignore`. So `-WatchSkipFromFile .gitignore` skips what Git ignores at the top of a repository. A pattern file does not apply to paths outside its folder.
+
+Limits to know:
+
+- Only the files you name are read. A `.gitignore` in a subdirectory is not found by itself.
+- A character class such as `[[:alpha:]]` is refused with `UnsupportedWatchPattern`.
+- A path that was removed is matched as a directory, because nothing says what it was. A skipped directory stays silent when it is deleted.
+- A directory reports no `Updated` change when one of its entries changes: the entry reports its own.
+- **A command that writes under a watched path starts itself again.** Skip its output, for example `-WatchSkip bin/, obj/`.
+- **A skip does not lighten the watch.** The system still watches the whole tree and the changes are dropped afterwards. On Linux each directory uses one inotify watch, so a very large tree can reach the limit of the system: the command stops with `WatchUnavailable` and the message of the system.
+- On Linux an attribute change is reported twice, as `Metadata` and as `Updated`: inotify does not tell the two apart. On Windows it is `Metadata` only.
+- On Windows the repetition stops with `WatchUnavailable` when a watched directory is removed.
+
+| Error code | Cause |
+| --- | --- |
+| `WatchRequired: <option>` | `-OnWatch`, `-WatchSettle` or a pattern option without `-Watch`. |
+| `InvalidWatchPath` | A path that is empty or is not text. |
+| `WatchPathNotFound: <path>` | A watched path does not exist. |
+| `InvalidWatchSettle` | A quiet period that is not a whole number of `ms` or `s`, from 1 ms to 60 s. |
+| `InvalidWatchPattern: <pattern>` | An empty pattern, a `!` alone, a `[` that is not closed or a `\` at the end. |
+| `UnsupportedWatchPattern: <pattern>` | A pattern with a `[[:class:]]`. |
+| `WatchPatternFileNotFound: <file>` | A pattern file does not exist. |
+| `WatchPatternFileTooLarge: <file>` | A pattern file is larger than 1 MiB. |
+| `WatchPatternFileInvalid: <file>` | A pattern file is not UTF-8. |
+| `WatchUnavailable: <path>: <message>` | The system cannot watch a directory, or stopped watching it. |
+| `OnWatchFailed: <message>` | The `-OnWatch` script block threw. |
+| `CallbackMustBeScriptBlock: OnWatch` | `-OnWatch` is not a script block. |
+| `CallbackUnexpectedOutput` | The `-OnWatch` script block wrote output. |
+
+#### Display and stop
+
 In an attached interactive console, one Spectre dashboard refreshes the latest snapshot in place, including when a script calls `quiet`. The Git view includes the branch, change counts and the presented paths. Use `-UI` or `-UI:$false` to override the dashboard default for the selected mode. Choose an explicit format (`-AsObject`, `-AsJson` or `-AsYaml`) to stream one result per execution using the normal delivery limits. JSON emits one compact document per result, and YAML starts each document with `---`. When terminal rendering is unavailable, Watch uses the selected mode's delivery defaults.
 
-Ctrl+C, `-CancellationToken`, `-CancellationFile` and a pipeline consumer such as `Select-Object -First 3` can stop the watcher. A failed execution remains visible in its own result and later cycles can recover. A command with no available handler or callback returns `Unsupported` and ends the watcher. Use `-DataFactory` and `-StateFactory` for fresh per-execution values when callbacks mutate data or state. Watch is a top-level invocation option and requires a console input stream for keypresses.
+Ctrl+C, `-CancellationToken`, `-CancellationFile` and a pipeline consumer such as `Select-Object -First 3` can stop the repetition. A failed execution remains visible in its own result and later cycles can recover. A command with no available handler or callback returns `Unsupported` and ends the repetition. Use `-DataFactory` and `-StateFactory` for fresh per-execution values when callbacks mutate data or state. The three options work at the top level only: a call made inside another `quiet` call is refused with `WatchRequiresTopLevelInvocation`. `-KeyPress` needs a console input stream. None of them can be combined with `-Recall`, `-SaveRecall` or `-Script`.
 
 ## Configuration
 

@@ -30,7 +30,6 @@ internal static class ArgumentParseCases
                 ("QuietFactoryConflict: Data", ["-Data", 1, "-DataFactory", block, "exe"]),
                 ("QuietFactoryMustBeScriptBlock: StateFactory", ["-StateFactory", "text", "exe"]),
                 ("UnknownQuietOption: -WatchOnKeypress", ["-WatchOnKeypress", "exe"]),
-                ("UnknownQuietOption: -Watch", ["-Watch", "1s", "exe"]),
                 ("WatchCannotCaptureRecall", ["-Timer", "1s", "-AsObject", "-SaveRecall", "exe"]),
                 ("WatchCannotCaptureRecall", ["-KeyPress", "-AsObject", "-Recall", "exe"]),
                 ("QuietScriptUnsupportedOption: RecallName", ["-Script", "s.ps1", "-RecallName", "n", "exe"]),
@@ -39,6 +38,22 @@ internal static class ArgumentParseCases
                 ("QuietScriptUnsupportedOption: AllowPartial", ["-Script", "s.ps1", "-AllowPartial", "exe"]),
                 ("QuietScriptUnsupportedOption: CancellationToken", ["-Script", "s.ps1", "-CancellationToken", CancellationToken.None, "exe"]),
                 ("QuietScriptUnsupportedOption: HandlerArguments", ["-Script", "s.ps1", "-HandlerArguments", new Hashtable(), "exe"]),
+                ("WatchCannotCaptureRecall", ["-Watch", ".", "-AsObject", "-Recall", "exe"]),
+                ("WatchRequired: OnWatch", ["-OnWatch", block, "exe"]),
+                ("WatchRequired: WatchSkip", ["-WatchSkip", "a", "exe"]),
+                ("WatchRequired: WatchSkipFromFile", ["-WatchSkipFromFile", "a", "exe"]),
+                ("WatchRequired: WatchOnly", ["-WatchOnly", "a", "exe"]),
+                ("WatchRequired: WatchOnlyFromFile", ["-WatchOnlyFromFile", "a", "exe"]),
+                ("WatchRequired: WatchSettle", ["-WatchSettle", "1s", "exe"]),
+                ("CallbackMustBeScriptBlock: OnWatch", ["-Watch", ".", "-OnWatch", "text", "exe"]),
+                ("InvalidWatchPath", ["-Watch", "", "exe"]),
+                ("InvalidWatchPath", ["-Watch", " ", "exe"]),
+                ("InvalidWatchPath", ["-Watch", Array.Empty<object>(), "exe"]),
+                ("InvalidWatchPath", ["-Watch", new object?[] { "a", null }, "exe"]),
+                ("InvalidWatchPath", ["-Watch", TimeSpan.FromSeconds(1), "exe"]),
+                ("InvalidWatchPath", ["-Watch", ".", "-WatchSkipFromFile", "", "exe"]),
+                ("InvalidWatchPath", ["-Watch", ".", "-WatchOnlyFromFile", 5, "exe"]),
+                ("QuietScriptUnsupportedOption: Watch", ["-Script", "s.ps1", "-Watch", ".", "exe"]),
                 ("QuietScriptUnsupportedOption: Timer", ["-Script", "s.ps1", "-Timer", "1s", "exe"]),
                 ("QuietScriptUnsupportedOption: KeyPress", ["-Script", "s.ps1", "-KeyPress", "exe"]),
                 ("AllowPartialRequiresReplay", ["-AllowPartial", "exe"]),
@@ -76,6 +91,33 @@ internal static class ArgumentParseCases
                 try { ReadQuietArgumentsCommand.Parse(["-Timer", interval, "exe"], directory, directory); throw new Exception("Accepted interval: " + interval); }
                 catch (InvalidOperationException error) when (error.Message.StartsWith("InvalidTimerInterval: use a positive number", StringComparison.Ordinal)) { }
             }
+            foreach (string settle in new[] { "x", "0ms", "5m", "200", "60001ms", "61s", "2147484s" })
+            {
+                try { ReadQuietArgumentsCommand.Parse(["-Watch", ".", "-WatchSettle", settle, "exe"], directory, directory); throw new Exception("Accepted quiet period: " + settle); }
+                catch (InvalidOperationException error) when (error.Message.StartsWith("InvalidWatchSettle: use 1 ms to 60 s", StringComparison.Ordinal)) { }
+            }
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads watched paths as full paths, patterns as text and the quiet period as a time", () =>
+        {
+            string elsewhere = Path.Combine(directory, "elsewhere");
+            Hashtable one = ReadQuietArgumentsCommand.Parse(["-AsObject", "-Watch", "sub", "exe"], elsewhere, directory);
+            Require(one["Watch"] is string[] { Length: 1 } single && single[0] == Path.Combine(elsewhere, "sub"), "A relative watched path was not anchored to the current directory");
+            Require(!one.ContainsKey("WatchSettle") && !one.ContainsKey("WatchSkip"), "An absent Watch option was invented");
+            Hashtable several = ReadQuietArgumentsCommand.Parse(["-Watch", new object[] { "a", new PSObject(new DirectoryInfo(elsewhere)) }, "-OnWatch", block,
+                "-WatchSkip", "*.tmp", "-WatchOnly", new object[] { "*.cs", "src/" }, "-WatchSkipFromFile", "skip.txt", "-WatchOnlyFromFile", new object[] { new FileInfo(Path.Combine(elsewhere, "only.txt")) },
+                "-WatchSettle", "500ms", "exe"], elsewhere, directory);
+            Require(several["Watch"] is string[] { Length: 2 } paths && paths[0] == Path.Combine(elsewhere, "a") && paths[1] == elsewhere, "Several watched paths changed");
+            Require(several["WatchSkip"] is string[] { Length: 1 } skip && skip[0] == "*.tmp" && several["WatchOnly"] is string[] { Length: 2 } only && only[1] == "src/", "Inline patterns changed");
+            Require(several["WatchSkipFromFile"] is string[] { Length: 1 } skipFiles && skipFiles[0] == Path.Combine(elsewhere, "skip.txt")
+                && several["WatchOnlyFromFile"] is string[] { Length: 1 } onlyFiles && onlyFiles[0] == Path.Combine(elsewhere, "only.txt"), "A pattern file path was not made full");
+            Require(several["WatchSettle"] is TimeSpan settle && settle == TimeSpan.FromMilliseconds(500) && ReferenceEquals(QuietRuntime.Unwrap(several["OnWatch"]), block), "The quiet period or the callback changed");
+            foreach (var (text, milliseconds) in new[] { ("1ms", 1.0), ("60s", 60000.0), ("60000ms", 60000.0) })
+                Require((TimeSpan)ReadQuietArgumentsCommand.Parse(["-Watch", ".", "-WatchSettle", text, "exe"], directory, directory)["WatchSettle"]! == TimeSpan.FromMilliseconds(milliseconds), "Quiet period " + text);
+            // A watched path alone makes the call a repetition: on a console it gets the dashboard, as a timer does.
+            var policy = (InvocationPolicy)ReadQuietArgumentsCommand.Parse(["-Watch", ".", "exe"], directory, directory, interactiveConsole: true)["InvocationPolicy"]!;
+            Require(policy.UiMaxLines == 1, "A watched path did not make the call a repetition");
             return Task.CompletedTask;
         });
 

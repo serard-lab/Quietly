@@ -122,9 +122,9 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             InvocationPolicy policy = InvocationPolicy.ForRequest(Request);
             bool watching = InvocationPolicy.IsWatch(Request);
 
-            bool Execute(QuietUiRenderer? ui, Func<bool>? cancelled)
+            bool Execute(QuietUiRenderer? ui, Func<bool>? cancelled, WatchBatch? watch)
             {
-                PSObject result = RunInvocation(Request, ui, cancelled);
+                PSObject result = RunInvocation(Request, ui, cancelled, watch);
                 var call = (Hashtable)Members.Get(Members.Get(result, "Internal"), "Request")!;
                 string outcome = Text(Members.Get(result, "Outcome"));
                 // A stopped pipeline takes no output; the Watch loop sees the stop through its own cancellation check.
@@ -139,7 +139,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
             }
 
             if (watching) RunWatch(Request, policy.UiMaxLines, Execute);
-            else Execute(null, null);
+            else Execute(null, null, null);
         }
         catch (Exception error) when (error is not PipelineStoppedException) { FailWith(error); }
     }

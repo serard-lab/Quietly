@@ -36,6 +36,8 @@ internal static class DeliveryCmdletCases
         run = new CaseSetup(() => CaseSetup.Settings["telemetry.enabled"] = false).Wrap(run);
         await InvocationCmdletCases.RunAsync(run, runspace);
         await WatchCmdletCases.RunAsync(run, runspace);
+        await WatchFilterCases.RunAsync(run);
+        await WatchChangeCases.RunAsync(run);
         await NativeCmdletCases.RunAsync(run, runspace);
         await InvocationResultCases.RunAsync(run, runspace);
         await InvocationResultCases.RunUnitsAsync(run, runspace);

@@ -11,7 +11,8 @@ public sealed partial class InvokeQuietCallCommand
     /// <param name="original">Validated facade options.</param>
     /// <param name="watchUi">Caller-owned dashboard shared by all Watch cycles.</param>
     /// <param name="watchCancellation">Stop check for the Watch cycle and its native children.</param>
-    private PSObject RunInvocation(Hashtable original, QuietUiRenderer? watchUi = null, Func<bool>? watchCancellation = null)
+    /// <param name="watchBatch">Trigger and disk changes of the Watch cycle, exposed as the runtime's Watch.</param>
+    private PSObject RunInvocation(Hashtable original, QuietUiRenderer? watchUi = null, Func<bool>? watchCancellation = null, WatchBatch? watchBatch = null)
     {
         bool measurePhases = original.ContainsKey("MeasurePhases") && LanguagePrimitives.IsTrue(original["MeasurePhases"]);
         if (QuietCallState.RecallDepth > 0) throw new InvalidOperationException("NativeExecutionUnavailableDuringRecall");
@@ -22,7 +23,7 @@ public sealed partial class InvokeQuietCallCommand
         // A new root request may establish a fresh engine; no outstanding invocation is retried.
         if (QuietCallState.Depth == 0 && QuietSession.Engine is { Broken: true }) EngineLifecycle.Stop(IpcTimeout);
         QuietRuntime runtime = CreateRuntime(request, QuietCallState.Current, QuietSession.SessionId,
-            watchUi: watchUi, watchCancellation: watchCancellation);
+            watchUi: watchUi, watchCancellation: watchCancellation, watch: watchBatch);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         string outcome = "Success";
         PSObject result;

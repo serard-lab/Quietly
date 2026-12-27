@@ -38,6 +38,7 @@ if($sourceWorkspace){
 . ([IO.Path]::Combine($PSScriptRoot,'SecondPass.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Control.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Timer.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'Watch.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'CoreMigration.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'ConfigurationDelivery.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'AgentInstructions.Tests.ps1'))
@@ -98,6 +99,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases['native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries']={Test-QuietEmitListeners -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory}
     $cases['HandlerArguments preserve caller values across handlers, callbacks and listeners']={Test-QuietHandlerArguments -Fixture $fixture -Dotnet $dotnet}
     $cases['Timer streams independent native results with bounded delivery and cancellation']={Test-QuietTimer -Fixture $fixture -Dotnet $dotnet}
+    $cases['Watch runs a native command again when a watched file changes and tells what changed']={Test-QuietWatch -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
 
     $cases['configuration and unique tokenized deliveries preserve their contracts']={
         $configuration=Invoke-QuietConfigurationDeliveryTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory
@@ -630,6 +632,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         'native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess')}
         'HandlerArguments preserve caller values across handlers, callbacks and listeners'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Timer streams independent native results with bounded delivery and cancellation'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
+        'Watch runs a native command again when a watched file changes and tells what changed'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'configuration and unique tokenized deliveries preserve their contracts'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'reusable scripts, factories and literal property regressions'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'Recall capture and offline analysis regressions'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

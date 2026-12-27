@@ -283,7 +283,7 @@ Use [`New-QuietModule`](docs/README-modules.md#write-your-own-module) to start y
 
 ### Automate a code review task
 
-Run `quiet -Timer 1s git status` to refresh the working tree until you press Ctrl+C. A listener can also react to individual changes, for example by linting a PowerShell file after you edit it.
+Run `quiet -Timer 1s git status` to refresh the working tree every second until you press Ctrl+C, or `quiet -Watch . -WatchSkip .git/ git status` to refresh it only when a file changes. A listener can also react to individual changes, for example by linting a PowerShell file after you edit it.
 
 <!-- markdownlint-disable MD033 -->
 <details>

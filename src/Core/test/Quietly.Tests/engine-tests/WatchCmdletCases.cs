@@ -1,8 +1,9 @@
+using System.Diagnostics;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using Quietly.Cmdlets;
 
-/// <summary>Watch cycles of the invocation cmdlet without a console: interval, idle poll, cancellation and refusals.</summary>
+/// <summary>Watch cycles of the invocation cmdlet without a console: interval, file changes, idle poll, cancellation and refusals.</summary>
 internal static class WatchCmdletCases
 {
     /// <summary>Runs the Watch cases; telemetry must already be disabled for the shared configuration snapshot.</summary>
@@ -16,9 +17,13 @@ internal static class WatchCmdletCases
         Directory.CreateDirectory(directory);
         string stop = Path.Combine(directory, "stop");
         // The handler counts its cycles and asks for cancellation through the file on the third one; it also matches the bare runner binary.
-        void Register() => DeliveryCmdletCases.Script(runspace, "param($stop) $global:watchCycles = 0; $global:watchStop = $stop; Register-QuietHandler 'probe-watch' @{Binary='" + binary
-            + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $global:watchCycles++; if ($global:watchCycles -ge 3) { [IO.File]::WriteAllText($global:watchStop, '') }; $global:watchCycles}}", stop);
-        void Unregister() => DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-watch; $global:watchCycles = $null; $global:watchStop = $null");
+        // It also notes what its runtime says of each cycle: the trigger, the number of changes and the overflow.
+        void Register() => DeliveryCmdletCases.Script(runspace, "param($stop) $global:watchCycles = 0; $global:watchStop = $stop; $global:watchSeen = [Collections.Generic.List[string]]::new(); Register-QuietHandler 'probe-watch' @{Binary='" + binary
+            + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $global:watchCycles++; $global:watchSeen.Add(\"$($rt.Watch.Trigger) $($rt.Watch.Changes.Count) $($rt.Watch.Overflow)\");"
+            + " if ($global:watchCycles -ge 3) { [IO.File]::WriteAllText($global:watchStop, '') }; $global:watchCycles}}", stop);
+        void Unregister() => DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-watch; $global:watchCycles = $null; $global:watchStop = $null; $global:watchSeen = $null");
+        // What the handler noted since the last question.
+        string Seen() => (string)DeliveryCmdletCases.Script(runspace, "$global:watchSeen -join ','; $global:watchSeen.Clear()").Single().BaseObject;
         try
         {
             await run("Watch repeats a call at its interval until the cancellation file appears", () =>
@@ -28,6 +33,9 @@ internal static class WatchCmdletCases
                 {
                     List<PSObject> results = Watch(runspace, path, "@{Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                     Require(string.Join(",", results.Select(result => DeliveryCmdletCases.Member(result, "Data"))) == "1,2,3", "Watch cycles: " + results.Count);
+                    // Each cycle knows what started it; without a watched path it has no change to tell.
+                    string seen = Seen();
+                    Require(seen == "Start 0 False,Timer 0 False,Timer 0 False", "The cycles did not read their trigger: " + seen);
                     Require(QuietCallState.Depth == 0, "Watch leaked a call");
                     List<PSObject> none = Watch(runspace, path, "@{Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                     Require(none.Count == 0, "Watch ran although cancellation was already requested");
@@ -91,8 +99,25 @@ internal static class WatchCmdletCases
                         File.Delete(stop);
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        _ = Seen();
                         Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromSeconds(30);KeyPress=$true;CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(output.Text.Contains("| every 30000 ms or press any key |") && keys == 2, "A keypress did not trigger the next cycle: " + keys);
+                        string pressed = Seen();
+                        Require(pressed == "Start 0 False,KeyPress 0 False,KeyPress 0 False", "The cycles did not read their keypress: " + pressed);
+                        File.Delete(stop);
+                        // A watched path joins the heading between the interval and the key. The stop file lies outside it.
+                        string watched = Path.Combine(directory, "heading");
+                        Directory.CreateDirectory(watched);
+                        output.Clear();
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
+                        Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromSeconds(30);Watch=$args[3];KeyPress=$true;CancellationFile=$args[2];HandlerId='probe-watch'}", stop, watched);
+                        Require(output.Text.Contains("| every 30000 ms or on file changes or press any key |"), "The heading did not name the three triggers: " + output.Text);
+                        File.Delete(stop);
+                        output.Clear();
+                        // Alone, a watched path has nothing to start a second cycle here: the handler stops at its first one.
+                        DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 2");
+                        Dashboard(runspace, path, "@{UI=$true;Watch=$args[3];CancellationFile=$args[2];HandlerId='probe-watch'}", stop, watched);
+                        Require(output.Text.Contains("| on file changes | Ctrl+C to stop"), "The heading did not name the file changes: " + output.Text);
                         File.Delete(stop);
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
@@ -174,6 +199,91 @@ internal static class WatchCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("Watch runs a cycle when a file changes under its path, and OnWatch, the cycle and its nested calls read the same batch", () =>
+            {
+                string tree = Path.Combine(directory, "cycle"), a = Path.Combine(tree, "a.txt");
+                Directory.CreateDirectory(tree);
+                Followed followed = Follow(runspace, path, stop, "@{Watch=$extra[0];OnWatch={param($watch) $global:fsNotified.Add($watch)}}", [tree],
+                    (() => File.WriteAllText(a, "one"), change => change.Kind == "Created" && change.Path == a),
+                    (() => File.AppendAllText(a, "two"), change => change.Kind == "Updated" && change.Path == a));
+                Require(followed.Error is null && followed.Finished, "The file changes did not run their cycles: " + followed);
+                WatchBatch first = followed.Batches[0];
+                Require(first.Trigger == "Start" && first.Changes.Count == 0 && !first.Overflow, "The first cycle did not start empty: " + followed);
+                Require(followed.Batches.Skip(1).All(batch => batch.Trigger == "FileSystem" && batch.Changes.Count > 0 && !batch.Overflow), "A later cycle had another trigger or no change: " + followed);
+                // OnWatch is told of every batch that holds changes, before its cycle, and of no other.
+                Require(followed.Notified.Count == followed.Batches.Count - 1 && followed.Notified.Select((batch, index) => ReferenceEquals(batch, followed.Batches[index + 1])).All(same => same),
+                    "OnWatch did not receive the batch of each cycle: " + followed.Notified.Count + " for " + followed);
+                Require(followed.Nested.Count == followed.Batches.Count && followed.Nested.Select((batch, index) => ReferenceEquals(batch, followed.Batches[index])).All(same => same),
+                    "A nested call did not read the batch of its cycle: " + followed.Nested.Count + " for " + followed);
+                Require(followed.Results == followed.Batches.Count && QuietCallState.Depth == 0, "The cycles did not deliver one result each, or leaked a call: " + followed.Results);
+
+                // Outside a repetition a runtime has no batch.
+                var alone = new List<object?> { "unset" };
+                Func<QuietRuntime, object?> note = runtime => alone[0] = runtime.Watch;
+                DeliveryCmdletCases.Script(runspace, "param($note) $global:fsNote = $note; Register-QuietHandler 'probe-fs-alone' @{Binary='" + binary
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $null = $global:fsNote.Invoke($rt); 1}}", note);
+                try { DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-fs-alone'}", path); }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-fs-alone; $global:fsNote = $null"); }
+                Require(alone[0] is null, "A call outside a repetition read a batch: " + alone[0]);
+                return Task.CompletedTask;
+            });
+
+            await run("Watch waits for its quiet period, and a cycle of another trigger takes the changes that wait", () =>
+            {
+                string tree = Path.Combine(directory, "settle"), a = Path.Combine(tree, "a.txt"), b = Path.Combine(tree, "b.txt");
+                Directory.CreateDirectory(tree);
+                Followed quiet = Follow(runspace, path, stop, "@{Watch=$extra[0];WatchSettle=[timespan]::FromMilliseconds(600)}", [tree],
+                    (() => File.WriteAllText(a, "one"), change => change.Kind == "Created" && change.Path == a));
+                Require(quiet.Error is null && quiet.Finished && quiet.Batches[^1].Trigger == "FileSystem", "The file change did not run its cycle: " + quiet);
+                Require(quiet.Waits[0] >= TimeSpan.FromMilliseconds(600), "The cycle did not wait for its quiet period: " + quiet.Waits[0].TotalMilliseconds + " ms");
+                File.Delete(stop);
+
+                // With a quiet period of thirty seconds the change cannot start a cycle itself: the interval does, and its cycle takes the change.
+                Followed taken = Follow(runspace, path, stop, "@{Watch=$extra[0];WatchSettle=[timespan]::FromSeconds(30);Timer=[timespan]::FromMilliseconds(300)}", [tree],
+                    (() => File.WriteAllText(b, "one"), change => change.Kind == "Created" && change.Path == b));
+                Require(taken.Error is null && taken.Finished, "The interval did not run the cycle that takes the change: " + taken);
+                Require(taken.Batches.Skip(1).All(batch => batch.Trigger == "Timer") && taken.Batches.Any(batch => batch.Changes.Any(change => change.Path == b)),
+                    "The waiting change was not taken by the cycle of the interval: " + taken);
+                return Task.CompletedTask;
+            });
+
+            await run("Watch refuses a missing path, a value that is no path, a bad pattern, and an OnWatch that fails or writes", () =>
+            {
+                string tree = Path.Combine(directory, "refused"), a = Path.Combine(tree, "a.txt"), missing = Path.Combine(directory, "missing");
+                Directory.CreateDirectory(tree);
+                const string call = "param($path, $watch, $more) $o = @{FilePath=$path;Environment=@{};AsObject=$true;Watch=$watch}; foreach ($key in $more.Keys) { $o[$key] = $more[$key] }; Invoke-QuietCall $o";
+                DeliveryCmdletCases.Expect(runspace, "WatchPathNotFound: " + missing, call, path, missing, new System.Collections.Hashtable());
+                DeliveryCmdletCases.Expect(runspace, "InvalidWatchPath", call, path, TimeSpan.FromMilliseconds(200), new System.Collections.Hashtable());
+                DeliveryCmdletCases.Expect(runspace, "InvalidWatchPattern: !", call, path, tree, new System.Collections.Hashtable { ["WatchSkip"] = "!" });
+                DeliveryCmdletCases.Expect(runspace, "InvalidWatchPattern: [", call, path, tree, new System.Collections.Hashtable { ["WatchOnly"] = "[" });
+                DeliveryCmdletCases.Expect(runspace, "WatchPatternFileNotFound: " + missing, call, path, tree, new System.Collections.Hashtable { ["WatchSkipFromFile"] = missing });
+                DeliveryCmdletCases.Expect(runspace, "WatchPatternFileNotFound: " + missing, call, path, tree, new System.Collections.Hashtable { ["WatchOnlyFromFile"] = missing });
+
+                // The former interval form now names a path, which does not exist: it stops before the command runs.
+                string former = "";
+                try { DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall (Read-QuietArguments -Arguments @('-AsObject','-Watch','200ms','--',$path))", path); }
+                catch (Exception error) { former = Quietly.ConfigurationService.Innermost(error).Message; }
+                Require(former.StartsWith("WatchPathNotFound: ", StringComparison.Ordinal) && former.EndsWith(Path.DirectorySeparatorChar + "200ms", StringComparison.Ordinal), "The former interval form was not refused as a missing path: " + former);
+
+                Followed failing = Follow(runspace, path, stop, "@{Watch=$extra[0];OnWatch={ throw 'boom' }}", [tree],
+                    (() => File.WriteAllText(a, "one"), _ => false));
+                Require(failing.Error == "OnWatchFailed: boom" && failing.Batches.Count == 1, "A failing OnWatch did not stop the repetition before its cycle: " + failing);
+                Followed writing = Follow(runspace, path, stop, "@{Watch=$extra[0];OnWatch={ 1 }}", [tree],
+                    (() => File.AppendAllText(a, "two"), _ => false));
+                Require(writing.Error == "CallbackUnexpectedOutput" && writing.Batches.Count == 1, "An OnWatch that writes output was not refused: " + writing);
+                Require(QuietCallState.Depth == 0, "A refused repetition leaked a call");
+
+                if (OperatingSystem.IsWindows())
+                {
+                    // Windows only: removing the watched folder ends its watcher, and the repetition stops with the reason.
+                    string lost = Path.Combine(directory, "lost");
+                    Directory.CreateDirectory(lost);
+                    Followed ended = Follow(runspace, path, stop, "@{Watch=$extra[0]}", [lost], (() => Directory.Delete(lost), _ => false));
+                    Require(ended.Error is { } reason && reason.StartsWith("WatchUnavailable: " + lost + ": ", StringComparison.Ordinal), "A lost folder did not stop the repetition: " + ended);
+                }
+                return Task.CompletedTask;
+            });
+
             await run("Watch is refused inside a call, during a recall and for keypresses without console input", () =>
             {
                 QuietCallState.Push(new QuietRuntime());
@@ -199,6 +309,87 @@ internal static class WatchCmdletCases
         using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         return DeliveryCmdletCases.Script(runspace, "$o = " + options + "; $o.FilePath = $args[0]; $o.Environment = @{}; $o.AsObject = $true; if (-not $o.ContainsKey('CancellationToken')) { $o.CancellationToken = $args[1] }; Invoke-QuietCall $o",
             [path, bound.Token, .. extra]);
+    }
+
+    /// <summary>What one Watch call on real files did.</summary>
+    /// <param name="Batches">The batch each cycle read from its runtime.</param>
+    /// <param name="Notified">What OnWatch received, when the options store it in $global:fsNotified.</param>
+    /// <param name="Nested">The batch a call nested in each cycle read.</param>
+    /// <param name="Waits">For each step, the time from its change to the cycle that read it.</param>
+    /// <param name="Results">Number of delivered results.</param>
+    /// <param name="Finished">True when every step was seen and the last cycle asked to stop.</param>
+    /// <param name="Error">The code the call failed with, or null.</param>
+    private sealed record Followed(List<WatchBatch> Batches, List<object?> Notified, List<WatchBatch?> Nested, List<TimeSpan> Waits, int Results, bool Finished, string? Error)
+    {
+        /// <inheritdoc />
+        public override string ToString() => $"finished={Finished} error={Error} " + string.Join(" / ", Batches.Select(batch =>
+            batch.Trigger + (batch.Overflow ? " overflow" : "") + "[" + string.Join(", ", batch.Changes.Select(change => change.Kind + " " + Path.GetFileName(change.Path))) + "]"));
+    }
+
+    /// <summary>Runs one Watch call on real files, bounded to thirty seconds. Every cycle notes its batch; once the change of the
+    /// previous step has been read, the cycle performs the next step, and after the last one it asks for cancellation.</summary>
+    /// <param name="runspace">Runspace exposing the invocation and handler cmdlets.</param>
+    /// <param name="path">Runner binary, which the probe handlers match.</param>
+    /// <param name="stop">Cancellation file; deleted before the call.</param>
+    /// <param name="options">Hashtable literal of the Watch options; it reads its values from $extra.</param>
+    /// <param name="extra">Values for the options.</param>
+    /// <param name="steps">What to change on disk, and the change that shows the cycle read it.</param>
+    private static Followed Follow(Runspace runspace, string path, string stop, string options, object[] extra, params (Action Act, Func<WatchChange, bool> Seen)[] steps)
+    {
+        string binary = Path.GetFileNameWithoutExtension(path);
+        var batches = new List<WatchBatch>();
+        var nested = new List<WatchBatch?>();
+        var notified = new List<object?>();
+        var waits = new List<TimeSpan>();
+        var since = new List<WatchChange>();
+        var clock = new Stopwatch();
+        int next = 0;
+        bool finished = false;
+        Func<QuietRuntime, object?> inner = runtime => { nested.Add(runtime.Watch); return 0; };
+        Func<QuietRuntime, object?> cycle = runtime =>
+        {
+            WatchBatch batch = runtime.Watch ?? throw new InvalidOperationException("A cycle had no batch");
+            batches.Add(batch);
+            since.AddRange(batch.Changes);
+            if (next > 0 && !since.Any(steps[next - 1].Seen)) return batches.Count;
+            if (next > 0) waits.Add(clock.Elapsed);
+            since.Clear();
+            if (next == steps.Length)
+            {
+                finished = true;
+                File.WriteAllText(stop, "");
+            }
+            else
+            {
+                clock.Restart();
+                steps[next++].Act();
+            }
+            return batches.Count;
+        };
+        const string probe = "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) ";
+        File.Delete(stop);
+        DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-fs' @{Binary='" + binary + probe
+            + "$null = Invoke-QuietCall @{FilePath=$global:fsPath;Environment=@{};AsObject=$true;HandlerId='probe-fs-inner'}; $global:fsCycle.Invoke($rt)}};"
+            + " Register-QuietHandler 'probe-fs-inner' @{Binary='" + binary + probe + "$global:fsInner.Invoke($rt)}}");
+        try
+        {
+            using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            int results = 0;
+            string? code = null;
+            try
+            {
+                results = DeliveryCmdletCases.Script(runspace, "param($path, $token, $stop, $cycle, $inner, $notified, $extra) $global:fsPath = $path; $global:fsCycle = $cycle; $global:fsInner = $inner; $global:fsNotified = $notified;"
+                    + " $o = " + options + "; $o.FilePath = $path; $o.Environment = @{}; $o.AsObject = $true; $o.CancellationToken = $token; $o.CancellationFile = $stop; $o.HandlerId = 'probe-fs'; Invoke-QuietCall $o",
+                    [path, bound.Token, stop, cycle, inner, notified, extra]).Count;
+            }
+            catch (Exception error) { code = Quietly.ConfigurationService.Innermost(error).Message; }
+            return new Followed(batches, notified.Select(item => item is PSObject wrapped ? wrapped.BaseObject : item).ToList(), nested, waits, results, finished, code);
+        }
+        finally
+        {
+            DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-fs; Unregister-QuietHandler probe-fs-inner; $global:fsPath = $null; $global:fsCycle = $null; $global:fsInner = $null; $global:fsNotified = $null");
+            File.Delete(stop);
+        }
     }
 
     /// <summary>Runs one dashboard Watch call without an output format, bounded to a minute; warnings join the output.</summary>

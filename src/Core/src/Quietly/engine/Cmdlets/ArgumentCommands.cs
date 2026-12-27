@@ -25,7 +25,14 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
         "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
+        "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     };
+
+    /// <summary>Options that only mean something with -Watch.</summary>
+    private static ReadOnlySpan<string> WatchDependent => new string[] { "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle" };
+
+    /// <summary>Longest quiet period of -WatchSettle.</summary>
+    private static TimeSpan LongestSettle => TimeSpan.FromSeconds(60);
 
     /// <summary>Options a saved-capture replay may combine with its identifier.</summary>
     private static ReadOnlySpan<string> ReplayAllowed => new string[]
@@ -115,7 +122,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             index++;
         }
         if (index < args.Length && QuietRuntime.Unwrap(args[index]) is string separator && separator == "--") index++;
-        foreach (string callback in new[] { "StdOut", "StdErr" })
+        foreach (string callback in new[] { "StdOut", "StdErr", "OnWatch" })
             if (request.ContainsKey(callback) && QuietRuntime.Unwrap(request[callback]) is not ScriptBlock)
                 throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
         if (request.ContainsKey("RecallId"))
@@ -149,12 +156,25 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         if (InvocationPolicy.IsWatch(request))
             if (saving || Flag(request, "Recall")) throw new InvalidOperationException("WatchCannotCaptureRecall");
         if (request.ContainsKey("Timer"))
-            request["Timer"] = ParseWatchInterval(Text(request["Timer"]));
+            request["Timer"] = ParseWatchInterval(Text(request["Timer"]), "InvalidTimerInterval: use a positive number of milliseconds (200ms) or seconds (1s).");
+        foreach (string option in WatchDependent)
+            if (request.ContainsKey(option) && !request.ContainsKey("Watch")) throw new InvalidOperationException("WatchRequired: " + option);
+        foreach (string option in new[] { "Watch", "WatchSkipFromFile", "WatchOnlyFromFile" })
+            if (request.ContainsKey(option)) request[option] = WatchPaths(request[option], currentDirectory);
+        foreach (string option in new[] { "WatchSkip", "WatchOnly" })
+            if (request.ContainsKey(option)) request[option] = NativeCommandLine.Arguments(request[option]);
+        if (request.ContainsKey("WatchSettle"))
+        {
+            const string invalid = "InvalidWatchSettle: use 1 ms to 60 s, as milliseconds (500ms) or seconds (1s).";
+            TimeSpan settle = ParseWatchInterval(Text(request["WatchSettle"]), invalid);
+            if (settle > LongestSettle) throw new InvalidOperationException(invalid);
+            request["WatchSettle"] = settle;
+        }
         Hashtable? exportRequest = null;
         if (request.ContainsKey("Script"))
         {
             foreach (string key in request.Keys)
-                if (key.Contains("Recall", StringComparison.OrdinalIgnoreCase) || Canonical(["Zip", "Compress", "AllowPartial", "CancellationToken", "HandlerArguments", "Timer", "KeyPress"], key) is not null)
+                if (key.Contains("Recall", StringComparison.OrdinalIgnoreCase) || key.Contains("Watch", StringComparison.OrdinalIgnoreCase) || Canonical(["Zip", "Compress", "AllowPartial", "CancellationToken", "HandlerArguments", "Timer", "KeyPress"], key) is not null)
                     throw new InvalidOperationException("QuietScriptUnsupportedOption: " + key);
             exportRequest = (Hashtable)request.Clone();
         }
@@ -238,16 +258,34 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     public static bool TryParseCompression(string text, out int level) =>
         int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out level) && level >= 0 && level <= 9;
 
+    /// <summary>Reads the paths of -Watch or of a pattern-file option as full paths.</summary>
+    /// <param name="value">One path or several, as text or as file-system items.</param>
+    /// <param name="currentDirectory">Directory that anchors relative paths.</param>
+    /// <exception cref="InvalidOperationException">InvalidWatchPath for no path, an empty one, or a value that is not a path.</exception>
+    internal static string[] WatchPaths(object? value, string currentDirectory)
+    {
+        object? unwrapped = QuietRuntime.Unwrap(value);
+        IEnumerable<object?> items = unwrapped is IEnumerable sequence and not string ? sequence.Cast<object?>() : [unwrapped];
+        string[] paths = items.Select(item => QuietRuntime.Unwrap(item) switch
+        {
+            string text when !string.IsNullOrWhiteSpace(text) => Path.GetFullPath(text, currentDirectory),
+            FileSystemInfo entry => entry.FullName,
+            _ => throw new InvalidOperationException("InvalidWatchPath"),
+        }).ToArray();
+        return paths.Length > 0 ? paths : throw new InvalidOperationException("InvalidWatchPath");
+    }
+
     /// <summary>Reads a positive whole number with an explicit ms or s suffix.</summary>
     /// <param name="text">Invariant-culture interval, such as 200ms or 1s.</param>
-    private static TimeSpan ParseWatchInterval(string text)
+    /// <param name="invalid">Code and advice raised for any other text.</param>
+    private static TimeSpan ParseWatchInterval(string text, string invalid)
     {
         int unit = text.EndsWith("ms", StringComparison.OrdinalIgnoreCase) ? 1
             : text.EndsWith("s", StringComparison.OrdinalIgnoreCase) ? 1000 : 0;
         int suffixLength = unit == 1 ? 2 : 1;
         if (unit == 0 || !int.TryParse(text.AsSpan(0, text.Length - suffixLength), NumberStyles.None, CultureInfo.InvariantCulture, out int amount)
             || amount < 1 || amount > int.MaxValue / unit)
-            throw new InvalidOperationException("InvalidTimerInterval: use a positive number of milliseconds (200ms) or seconds (1s).");
+            throw new InvalidOperationException(invalid);
         return TimeSpan.FromMilliseconds(amount * unit);
     }
 
