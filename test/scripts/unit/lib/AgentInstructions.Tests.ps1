@@ -32,10 +32,11 @@ BeforeAll {
 }
 
 Describe 'Get-QuietAgentInstructionLimits' {
-    It 'limits one file to 120 lines and about 1500 tokens' {
+    It 'limits one file to 120 lines and about 1500 tokens, and one line to 400 characters' {
         $limits=Get-QuietAgentInstructionLimits
         $limits.MaxLines|Should -Be 120
         $limits.MaxTokens|Should -Be 1500
+        $limits.MaxLineLength|Should -Be 400
     }
 }
 
@@ -68,6 +69,20 @@ Describe 'Get-QuietAgentInstructionFiles' {
         $file.Lines|Should -Be $Lines
         $file.Bytes|Should -Be $Bytes
         $file.Tokens|Should -Be $Tokens
+    }
+
+    It 'measures a longest line of <Longest> characters for <Label>' -ForEach @(
+        @{Label='an empty file';Text='';Longest=0}
+        @{Label='one line with its newline';Text="abc`n";Longest=3}
+        @{Label='a longer last line without a newline';Text="ab`ncdef";Longest=4}
+        @{Label='a longer first line';Text="abcde`nxy`n";Longest=5}
+        @{Label='a longer middle line';Text="a`nbcdefg`nhi`n";Longest=6}
+        @{Label='empty lines only';Text="`n`n";Longest=0}
+        @{Label='a two-byte character';Text=([string][char]0xE9+[char]0xE9+"`n");Longest=2}
+    ) {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' $Text
+        @(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0].LongestLine|Should -Be $Longest
     }
 
     It 'counts <Steps> numbered steps and reads the Done when heading as <Done> for <Label>' -ForEach @(
@@ -179,7 +194,7 @@ Describe 'Get-QuietAgentInstructionFiles' {
         $files[1].Kind|Should -BeExactly ''
         $files[1].Problems|Should -Be @('only flat lower-kebab-case Markdown files are allowed')
         $files[1].DoneWhen|Should -BeFalse
-        foreach($name in 'Lines','Bytes','Tokens','Steps'){$files[1].$name|Should -Be 0 -Because $name}
+        foreach($name in 'Lines','Bytes','Tokens','LongestLine','Steps'){$files[1].$name|Should -Be 0 -Because $name}
         foreach($name in 'Scopes','Facets','Links','Requirements','Explains'){$files[1].$name.Count|Should -Be 0 -Because $name}
     }
 
@@ -250,10 +265,55 @@ Describe 'Test-QuietAgentInstructionFiles' {
         $root=& $newWorkspace
         $limits=Get-QuietAgentInstructionLimits
         $links="[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"
-        & $write $root 'AGENTS.md' ($links+('x'*(4*$limits.MaxTokens-$links.Length)))
+        # Lines of 100 characters, so that only the token limit is reached.
+        $fill={param([int]$Length)(('x'*99+"`n")*[Math]::Floor($Length/100))+('x'*($Length%100))}
+        & $write $root 'AGENTS.md' ($links+(& $fill (4*$limits.MaxTokens-$links.Length)))
         (& $failure $root)|Should -BeExactly 'no error'
-        & $write $root 'AGENTS.md' ($links+('x'*(4*$limits.MaxTokens-$links.Length+1)))
+        & $write $root 'AGENTS.md' ($links+(& $fill (4*$limits.MaxTokens-$links.Length+1)))
         (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: AGENTS.md: about 1501 tokens exceed 1500; split it into smaller concepts'
+    }
+
+    It 'accepts a line at the length limit and rejects one more character in <Path>' -ForEach @(
+        @{Path='AGENTS.md';Head="[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"}
+        @{Path='.agents/testing.md';Head="---`nkind: facet`nscopes: **`nfacets: testing`n---`n"}
+    ) {
+        $root=& $newWorkspace
+        $limits=Get-QuietAgentInstructionLimits
+        & $write $root $Path ($Head+('x'*$limits.MaxLineLength)+"`nshort`n")
+        (& $failure $root)|Should -BeExactly 'no error'
+        & $write $root $Path ($Head+"short`n"+('x'*($limits.MaxLineLength+1)))
+        (& $failure $root)|Should -BeExactly ('AgentInstructionsInvalid: '+$Path+': a line of 401 characters exceeds 400; give each rule its own bullet')
+    }
+
+    It 'requires .agents/workflows.md to name every workflow file between backticks, in ordinal order' {
+        $root=& $newWorkspace
+        & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [w](.agents/workflows.md)`n"
+        foreach($name in 'b.yml','a.yml','CI.yml','deep.yaml'){& $write $root ('.github/workflows/'+$name) 'on: push'}
+        & $write $root '.github/workflows/nested/inner.yml' 'on: push'
+        & $write $root '.agents/workflows.md' (& $front 'scope' '.github/workflows/**' 'testing' ('| `a.yml` | x |'+"`n"+'| `b.yml` | y |'+"`n"+'`CI.yml` and `deep.yaml`'+"`n"))
+        (& $failure $root)|Should -BeExactly 'no error'
+        & $write $root '.agents/workflows.md' (& $front 'scope' '.github/workflows/**' 'testing' ('a.yml `xa.yml` `a.ymlx` `ci.yml` `deep.yaml`'+"`n"))
+        (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: .agents/workflows.md: workflow CI.yml is not listed; .agents/workflows.md: workflow a.yml is not listed; .agents/workflows.md: workflow b.yml is not listed'
+    }
+
+    It 'skips the workflow rule without <Missing>' -ForEach @(@{Missing='.agents/workflows.md'},@{Missing='.github/workflows'}) {
+        $root=& $newWorkspace
+        if($Missing -cne '.agents/workflows.md'){
+            & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [w](.agents/workflows.md)`n"
+            & $write $root '.agents/workflows.md' (& $front 'scope' '**' 'testing' "No workflow here.`n")
+            & $write $root '.github/other/a.yml' 'on: push'
+        }
+        if($Missing -cne '.github/workflows'){& $write $root '.github/workflows/a.yml' 'on: push'}
+        (& $failure $root)|Should -BeExactly 'no error'
+    }
+
+    It 'reports the file violations first, then the unlisted workflows, then the requirement index' {
+        $root=& $newWorkspace
+        & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [w](.agents/workflows.md)`n"
+        & $write $root '.github/workflows/a.yml' 'on: push'
+        & $write $root '.agents/workflows.md' (& $front 'scope' 'missing/**' 'testing' "None.`n")
+        & $write $root '.agents/rac.md' (& $front 'facet' '**' 'rac' "| ID | Rule |`n| --- | --- |`n| RAC-PS-001 | a |`n| RAC-PS-009 | b |`n")
+        (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: .agents/workflows.md: scope matches nothing in the workspace: missing/**; .agents/workflows.md: workflow a.yml is not listed; .agents/rac.md: RAC-PS-009 is cited by no other file'
     }
 
     It 'reports the problems of a file and skips its other rules' {

@@ -10,7 +10,7 @@ Implements [Test-AgentInstructions.ps1](../Test-AgentInstructions.md) and [Get-A
 
 | Export | Behavior |
 | --- | --- |
-| `Get-QuietAgentInstructionLimits` | Returns `{MaxLines = 120; MaxTokens = 1500}`, the single source of the per-file limits. |
+| `Get-QuietAgentInstructionLimits` | Returns `{MaxLines = 120; MaxTokens = 1500; MaxLineLength = 400}`, the single source of the per-file and per-line limits. |
 | `Get-QuietAgentInstructionFiles -WorkspaceRoot <root>` | Returns one record for `AGENTS.md`, then one per entry of `.agents/` in ordinal order. Throws `AgentInstructionsRootMissing` without `AGENTS.md`. |
 | `Test-QuietAgentInstructionFiles -WorkspaceRoot <root>` | Applies the rules listed in [Test-AgentInstructions](../Test-AgentInstructions.md). Returns `{Check = 'AgentInstructions'; Files; Tokens; State}` with `State` `Success` or `NotApplicable`, or throws `AgentInstructionsInvalid: ...` with every violation. |
 | `Format-QuietAgentInstructionTable -File <records>` | Returns the lines of an aligned Markdown table, with a `Budget` column and a `Total` row. |
@@ -23,6 +23,7 @@ A record has these properties:
 | `Kind` | `root` for `AGENTS.md`, otherwise the front matter `kind` (several values are joined with `,`). |
 | `Scopes`, `Facets` | Trimmed, non-empty items of the comma-separated front matter lists. |
 | `Lines`, `Bytes`, `Tokens` | Line count, size on disk, and `ceiling(characters / 4)`. |
+| `LongestLine` | Length of the longest line, in characters, without its line feed. |
 | `Links` | Workspace-relative targets of the relative Markdown links, without anchor. URLs and pure anchors are ignored. |
 | `Requirements` | Distinct `RAC-<AREA>-<NNN>` identifiers cited, sorted. |
 | `Explains` | Identifiers that start a table row (`| RAC-PS-001 |`), in order, duplicates kept. |
@@ -33,7 +34,7 @@ An entry of `.agents/` that is a directory or is not named `lower-kebab-case.md`
 
 ## Dependencies and side effects
 
-Uses only .NET file APIs; no other library, native executable, product engine or network. It reads the supplied tree and writes nothing. A link or scope base is checked with `File.Exists` and `Directory.Exists`, which answer false for a name the file system rejects; `Test-Path` would raise an untyped error on Linux for a component longer than 255 bytes.
+Uses only .NET file APIs; no other library, native executable, product engine or network. It reads the supplied tree and writes nothing. The workflow rule lists the file names of `.github/workflows`, without reading the files, and reads `.agents/workflows.md` a second time. A link or scope base is checked with `File.Exists` and `Directory.Exists`, which answer false for a name the file system rejects; `Test-Path` would raise an untyped error on Linux for a component longer than 255 bytes.
 
 ## Critical review and verdict
 
@@ -41,6 +42,8 @@ Uses only .NET file APIs; no other library, native executable, product engine or
 - **A duplicate key keeps the first value** and reports the second line, so the record stays stable while the file is being fixed.
 - **Link targets end at whitespace, `)`, `#` or a control character.** The fuzz campaign found that a null character in a target reached `GetFullPath` and raised an untyped error; the regression is `ends a link target at a control character`.
 - **Lenient decoding.** Invalid UTF-8 is read with replacement characters and is not reported.
+- **A workflow is listed by its file name between backticks.** The rule finds the name anywhere in `.agents/workflows.md`, not only in its table, and does not check what the row says about the workflow.
+- **The line limit counts characters, not rules.** A table row or a command counts like a bullet.
 - **Limits are code, not configuration.** Changing them is a reviewed change to `Get-QuietAgentInstructionLimits` and its test.
 
 Tests: `test/scripts/unit/lib/AgentInstructions.Tests.ps1`, mutation target `AgentInstructions` (`Break = 100`, no equivalent mutant declared), coverage target `lib/AgentInstructions.psm1`.

@@ -31,8 +31,7 @@ Import-Module Quietly
 
 ## History
 
-- Preserve dated audits as historical evidence.
-- Record new results separately; never rewrite an audit's original scope or outcomes.
+A dated audit is immutable, and a new result is a new file: see [audits](audits.md).
 
 ## Which document
 

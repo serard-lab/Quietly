@@ -22,7 +22,8 @@ Authorization is explicit, scoped and never inherited. Git commands: [git](git.m
 | --- | --- |
 | run a script or command that could switch branches | preserve the user's checkout and pending work, as required by [AGENTS.md](../AGENTS.md#always) |
 | push a branch, open a pull request, post a comment | outward-facing; a commit authorizes no push |
-| follow the CI of a pushed branch | a request to follow the PR already authorizes it |
+| follow the CI of a pushed branch, unless the request was to follow the pull request | a push authorizes no monitoring |
+| run a mutation campaign on the workstation | it takes hours, and CI owns it: see [testing](testing.md) |
 | merge, tag, release, publish | each is a separate authorization |
 | install a tool, an SDK or an editor extension; pull an image; start a daemon | changes the machine |
 | `Fix-WindowsDefender.ps1`, or anything that needs elevation | changes a system security setting |

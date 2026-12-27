@@ -5,10 +5,12 @@ function Get-QuietAgentInstructionLimits {
     <#
     .SYNOPSIS
     Returns the size limits of one repository agent instruction file; a larger file holds too many concepts.
+    .DESCRIPTION
+    MaxLineLength bounds one line, in characters: a longer bullet packs several rules into one.
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{MaxLines=120;MaxTokens=1500}
+    [pscustomobject]@{MaxLines=120;MaxTokens=1500;MaxLineLength=400}
 }
 
 function Get-QuietAgentInstructionFiles {
@@ -18,7 +20,8 @@ function Get-QuietAgentInstructionFiles {
     .DESCRIPTION
     Tokens is an estimate (one token per four characters), not the count of a model tokenizer. Links are the
     workspace-relative targets of the relative Markdown links. Steps counts the numbered list lines and DoneWhen
-    tells whether a "## Done when" heading exists, as a procedure requires. Problems lists the defects of the file itself.
+    tells whether a "## Done when" heading exists, as a procedure requires. LongestLine is the length of the longest
+    line, in characters. Problems lists the defects of the file itself.
     .PARAMETER WorkspaceRoot
     Checkout or exported staged snapshot holding AGENTS.md.
     #>
@@ -39,7 +42,7 @@ function Get-QuietAgentInstructionFiles {
         $name=[IO.Path]::GetFileNameWithoutExtension($path)
         $isRoot=$relative -ceq 'AGENTS.md'
         if(!$isRoot -and ($relative -cnotmatch '\A\.agents/[a-z][a-z0-9-]*\.md\z' -or ![IO.File]::Exists($path))){
-            [pscustomobject][ordered]@{Path=$relative;Name=$name;Kind='';Scopes=@();Facets=@();Lines=0;Bytes=0;Tokens=0;Steps=0;DoneWhen=$false;Links=@();Requirements=@();Explains=@();Problems=@('only flat lower-kebab-case Markdown files are allowed')}
+            [pscustomobject][ordered]@{Path=$relative;Name=$name;Kind='';Scopes=@();Facets=@();Lines=0;Bytes=0;Tokens=0;LongestLine=0;Steps=0;DoneWhen=$false;Links=@();Requirements=@();Explains=@();Problems=@('only flat lower-kebab-case Markdown files are allowed')}
             continue
         }
         $text=[IO.File]::ReadAllText($path)
@@ -74,6 +77,8 @@ function Get-QuietAgentInstructionFiles {
             Lines=[regex]::Matches($text,'[^\n]*\n|[^\n]+\z').Count
             Bytes=[IO.FileInfo]::new($path).Length
             Tokens=[int][Math]::Ceiling($text.Length/4)
+            # Split always returns one item at least, so Measure-Object always has input.
+            LongestLine=[int]($text.Split("`n")|ForEach-Object {$_.Length}|Measure-Object -Maximum).Maximum
             Steps=[regex]::Matches($text,'(?m)^\d+\. ').Count
             DoneWhen=$text -cmatch '(?m)^## Done when$'
             Links=$links
@@ -90,7 +95,8 @@ function Test-QuietAgentInstructionFiles {
     Validates the decomposition and the size limits of AGENTS.md and .agents/*.md; reports every violation at once.
     .DESCRIPTION
     A workspace without AGENTS.md, .agents and src (an isolated commit fixture) is not applicable. A grouped
-    workspace must ship AGENTS.md, so deleting it never turns the check off.
+    workspace must ship AGENTS.md, so deleting it never turns the check off. When both .agents/workflows.md and
+    .github/workflows exist, that file names every workflow file between backticks.
     .PARAMETER WorkspaceRoot
     Checkout or exported staged snapshot to inspect. No file is written.
     #>
@@ -109,6 +115,7 @@ function Test-QuietAgentInstructionFiles {
     foreach($file in $files){
         if($file.Lines -gt $limits.MaxLines){$violations.Add($file.Path+': '+$file.Lines+' lines exceed '+$limits.MaxLines+'; split it into smaller concepts')}
         if($file.Tokens -gt $limits.MaxTokens){$violations.Add($file.Path+': about '+$file.Tokens+' tokens exceed '+$limits.MaxTokens+'; split it into smaller concepts')}
+        if($file.LongestLine -gt $limits.MaxLineLength){$violations.Add($file.Path+': a line of '+$file.LongestLine+' characters exceeds '+$limits.MaxLineLength+'; give each rule its own bullet')}
         foreach($problem in $file.Problems){$violations.Add($file.Path+': '+$problem)}
         if($file.Problems.Count){continue}
         foreach($link in $file.Links){
@@ -134,6 +141,16 @@ function Test-QuietAgentInstructionFiles {
             $base=[regex]::Match($scope,'\A(?:[^*/]+(?:/|\z))*').Value
             $target=[IO.Path]::Combine($root,$base)
             if($scope -cmatch '(\A/|\\|:|(\A|/)\.\.(/|\z))' -or (![IO.File]::Exists($target) -and ![IO.Directory]::Exists($target))){$violations.Add($file.Path+': scope matches nothing in the workspace: '+$scope)}
+        }
+    }
+    $index=[IO.Path]::Combine($root,'.agents','workflows.md')
+    $workflows=[IO.Path]::Combine($root,'.github','workflows')
+    if([IO.File]::Exists($index) -and [IO.Directory]::Exists($workflows)){
+        $listed=[IO.File]::ReadAllText($index)
+        $names=[string[]]@([IO.Directory]::EnumerateFiles($workflows)|ForEach-Object {[IO.Path]::GetFileName($_)})
+        [Array]::Sort($names,[StringComparer]::Ordinal)
+        foreach($name in $names){
+            if(!$listed.Contains('`'+$name+'`',[StringComparison]::Ordinal)){$violations.Add('.agents/workflows.md: workflow '+$name+' is not listed')}
         }
     }
     foreach($group in $explained|Group-Object -CaseSensitive){

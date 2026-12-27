@@ -8,7 +8,7 @@ Start with [README.md](README.md), then the README of the module you touch. Pres
 1. **Stay on the current branch.** Never switch branches automatically. Ask for the user's explicit approval before running any script or command that could switch branches. Never edit, commit or push on `develop`. See [Git](.agents/git.md).
 2. **Script first.** A repeatable operation runs through `scripts/` ([index](docs/scripts/README.md)). Extend a script before adding one. A one-off goes in a temporary `.ps1` under `.claude_tmp/` (rules 11 and 12).
 3. **One fresh process per command**: `pwsh -NoProfile -File scripts/<Script>.ps1`. Never nest it or reuse a session.
-4. **Native commands go through `quiet`.** Import the local Core manifest once per process (and Git's for Git commands). Rebuild stale binaries first. Automation scripts are the exception.
+4. **Native commands go through `quiet`.** Import the local Core manifest once per process (and Git's for Git commands). Rebuild stale binaries first. Automation scripts are the exception. Example: [reporting](.agents/reporting.md).
 5. **Nothing is implicit.** A build or a test never commits, pushes or publishes. A commit never pushes; a push never tags.
 6. **Honest evidence.** Skipped, filtered, partial or timed-out is never success. Report local and hosted results separately.
 7. **Bounded output.** Deliver a summary, not a dump. Never spool native output.
@@ -17,8 +17,6 @@ Start with [README.md](README.md), then the README of the module you touch. Pres
 10. **Docs move with behaviour**, in the same change.
 11. **Temporary files stay in the workspace.** Write scratch files, intermediate outputs and throwaway scripts under `.claude_tmp/` or `.tmp/` at the repository root (both gitignored), never under `%TMP%`, `%TEMP%`, the system temp folder or `%LOCALAPPDATA%/Temp/claude/`, even when a harness offers a scratchpad there.
 12. **Every script previews.** Each `.ps1` you write, even a throwaway such as `.claude_tmp/list-survivor-candidates.ps1`, declares `[CmdletBinding(SupportsShouldProcess)]` and guards its effects with `$PSCmdlet.ShouldProcess`, so `-WhatIf` runs it without changing anything.
-
-What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](.agents/workstation.md).
 
 ## Scopes: read the file of every path you touch
 
@@ -31,7 +29,7 @@ What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](
 | `*.ps1`, `*.psm1`, `*.psd1` | [powershell](.agents/powershell.md) |
 | `*.cs` | [csharp](.agents/csharp.md) |
 | `*.c`, `*.h` | [c](.agents/c.md) |
-| `src/Core/**` | [engine](.agents/engine.md) |
+| `src/Core/**` | [engine](.agents/engine.md), [engine-qualification](.agents/engine-qualification.md) |
 | `src/Git/**`, `src/Vagrant/**` | [companions](.agents/companions.md) |
 | modules, solutions, build | [workspace](.agents/workspace.md) |
 | native PTY sources and tests | [native-pty](.agents/native-pty.md) |
@@ -47,7 +45,7 @@ What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](
 | `docs/audits/**` | [audits](.agents/audits.md) |
 | `docs/agents/**` | [agent-docs](.agents/agent-docs.md) |
 | `AGENTS.md`, `.agents/**` | [agent-instructions](.agents/agent-instructions.md) |
-| editor settings, setup | [workstation](.agents/workstation.md) |
+| editor settings, setup, daily loop | [workstation](.agents/workstation.md) |
 
 ## Facets: read the file of every activity involved
 

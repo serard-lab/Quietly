@@ -32,7 +32,7 @@ Task WaitAsync(CancellationToken token);
 - Honour nullability: no `!` to silence a warning that reports a real null.
 - Bound every buffer, loop and wait: see [errors](errors.md).
 - Dispose what you open. A process handle, a stream and a pipe each have one owner.
-- Keep allocation out of the protected hot paths: see [performance](performance.md).
+- Keep allocation, and any serialization of business objects, out of the protected paths: see [engine](engine.md) and [performance](performance.md).
 
 ## PowerShell boundary
 
@@ -44,8 +44,11 @@ Task WaitAsync(CancellationToken token);
 
 ```powershell
 pwsh -NoProfile -File scripts/Build-Workspace.ps1
-pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/DotNetReadiness.Tests.ps1,unit/lib/DotNetProvisioning.Tests.ps1,unit/lib/DotNetLocks.Tests.ps1   # focused, partial
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core                        # the suite that runs the C# engine cases
+dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*"                          # C# cases by name, through quiet: partial
 ```
+
+- `-Case` of the launcher never selects a C# case: see [testing](testing.md). Coverage and mutation of the engine: [engine-qualification](engine-qualification.md).
 
 - Build through `Build-Workspace.ps1` (RAC-BUILD-001), not an ad hoc `dotnet build` of one project.
 - A new compiled project is declared in its module manifest and joins the solution: see [workspace](workspace.md).
@@ -54,5 +57,4 @@ pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/DotNetReadi
 ## Do not
 
 - Pin a package version in a project file.
-- Add a business-object serialization step to the direct read path.
 - Catch `Exception` to continue. Catch the specific failure, or let it surface with its code.

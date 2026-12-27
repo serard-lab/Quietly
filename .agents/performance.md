@@ -23,7 +23,7 @@ pwsh -File scripts/Invoke-WorkspaceCi.ps1 -Suite Integration -SkipBuild -Profile
 
 ## Profiling in CI
 
-- The shared `ci.yml` prepares checksum-pinned Profiler 4.3.0 and dotnet-trace 10.0.750501 in a private runner cache. Linux stages them into the networkless guest.
+- The shared `ci.yml` prepares the checksum-pinned Profiler and dotnet-trace of `scripts/lib/RunToolCache.psm1` in a private runner cache. Linux stages them into the networkless guest.
 - PowerShell line data and CLR traces are collected separately from ordinary benchmark samples.
 - Isolated hosting requires both owned target PIDs.
 - Each Core matrix job builds integrity-checked evidence and HTML, Markdown and JSON reports, and uploads them with `if: always()`.
@@ -40,7 +40,7 @@ Missing jobs, failed functional checks, absent profiles and modified trace files
 
 ## ReadyToRun
 
-- `publish-psgallery.yml` rebuilds all six RIDs as ReadyToRun `net11.0` engines on Windows x64, verifies the Windows build and requires those distributions before packaging one public nupkg.
+- `publish-psgallery.yml` requires the ReadyToRun distributions of every RID before it packages: see [publication](publication.md).
 - The separate `quietly-readytorun.yml` A/B benchmark is informational when manually dispatched. It requires complete evidence when a PR selects it. It stays outside develop qualification.
 - `Test-SdkReadiness.ps1` reports whether ReadyToRun is publishable for every target, without building: see [dotnet](dotnet.md).
 
@@ -57,6 +57,4 @@ right: "import, fresh session, Windows x64, PowerShell GA, InProcess vs Process,
 
 ## Hot paths to protect
 
-- Never add a business-object serialization step to the direct read path.
-- `-AsObject` never enumerates business `Data`, even for metrics.
-- Never capture or spool native output; count bytes and release bounded blocks: see [engine](engine.md).
+The direct read path, `-AsObject` and native output. Their rules are in [engine](engine.md): no serialization of business objects, no enumeration of business `Data`, no capture of native output.

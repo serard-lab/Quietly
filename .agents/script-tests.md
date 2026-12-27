@@ -13,13 +13,14 @@ Guide: [test/scripts/README.md](../test/scripts/README.md). Strategy: [testing](
 pwsh -NoProfile -File scripts/Initialize-TestTools.ps1                    # pinned Pester, PSScriptAnalyzer and PSMutant
 pwsh -File scripts/Invoke-ScriptsTests.ps1                                # unit and integration, visible monitor
 pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/CiImpact.Tests.ps1 -Seed 61207
-pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/A.Tests.ps1,unit/lib/B.Tests.ps1   # several files, one run
-pwsh -File scripts/Invoke-ScriptsMutation.ps1 -Target CiImpact            # PSMutant on one module
+pwsh -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path 'unit/lib/A.Tests.ps1','unit/lib/B.Tests.ps1'"   # several files, one run
+pwsh -File scripts/Invoke-ScriptsMutation.ps1 -Target CiImpact            # PSMutant on one module: CI runs it, the workstation only on request
 pwsh -NoProfile -File scripts/Invoke-ContainerScriptsTests.ps1 -Coverage  # Linux, in a disposable Alpine SDK container
 ```
 
-- Tests are Pester 6.3.0 `Describe`/`It` files, imported from the pinned `Initialize-TestTools.ps1` cache, never from a global module.
+- Tests are Pester `Describe`/`It` files, imported from the pinned `Initialize-TestTools.ps1` cache, never from a global module.
 - Run them through `Invoke-ScriptsTests.ps1`. A filtered run is partial and never qualifies.
+- `pwsh -File` binds `-Path a,b` as the single string `a,b`: pass several values through `pwsh -Command`, each one quoted, as above.
 - `Invoke-ContainerScriptsTests.ps1` measures Linux results locally. It is Alpine (musl), not the hosted runner: report it apart from hosted results.
 
 ## Placement

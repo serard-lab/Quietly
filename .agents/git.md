@@ -5,7 +5,7 @@ facets: git, ci
 ---
 # Git: branch, commit, push, pull request
 
-Commit suite boundaries: [commit-workspace](../docs/testing/commit-workspace.md).
+Commit suite boundaries: [commit-workspace](../docs/testing/commit-workspace.md). What is never done, bypassing a check included: [conduct](conduct.md).
 
 ```powershell
 # 1. Only with explicit user approval, start a branch from the fetched develop.
@@ -15,7 +15,7 @@ pwsh -NoProfile -File scripts/Commit-Workspace.ps1 -Message 'Reject duplicate do
 # 3. Read artifacts/plan.md; regenerate it only when missing or stale
 pwsh -NoProfile -File scripts/New-CiImpactPlan.ps1
 # 4. Push, only when explicitly authorized
-pwsh -NoProfile -File scripts/Push-Workspace.ps1 -PrCommentBodyFile artifacts/pr-comment.md
+pwsh -NoProfile -File scripts/Push-Workspace.ps1 -Branch fix/dotenv-duplicates -PrCommentBodyFile artifacts/pr-comment.md
 # 5. Follow CI
 pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 # 6. Merge, only when authorized
@@ -55,6 +55,8 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 - After an explicitly authorized push of a `feature/*`, `fix/*`, `chore/*`, `companion/*` or `release/*` branch, add one PR comment summarizing the pushed checkpoint, the changes and the actual validation.
 - Read the existing PR context first. Use GitHub CLI and a UTF-8 Markdown body file.
 - `Push-Workspace.ps1` automates this for the selected GitHub remote and one existing open PR. Without `-PrCommentBodyFile` it lists the current PR commits without claiming qualification.
+- Always pass `-Branch <work branch>`: it defaults to `main`, a branch this repository does not have.
+- Open a pull request only on request, with `New-PullRequest.ps1 -Title <title> -BodyFile <file>`; `-PreviewBody` shows the description and creates nothing.
 - Never create a PR implicitly, duplicate a checkpoint comment, edit another comment, or run the full companion suite merely to push.
 - `-WhatIf` sends neither push nor comment. Report a comment failure separately from a completed push.
 
@@ -64,4 +66,3 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 - `Commit-Workspace.ps1 -Watch`, when explicitly authorized, pushes the committed SHA to its existing PR and follows its run.
 - `-MergePullRequest` adds the final squash merge, only after the same SHA passes `Quietly required CI` and its history is linear on the current remote `develop`.
 - `Merge-PullRequest.ps1` performs a separate authorized merge. It deletes the source branch unless `-NoBranchDelete`.
-- Never bypass a check, use a CI-skip directive or merge with `--admin`.

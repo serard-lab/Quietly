@@ -34,7 +34,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRu
 - The unmodified 43-assertion baseline must pass before the 31 mutations are evaluated.
 - Reject survivors, invalid mutants, timeouts and infrastructure errors. Every Linux matrix target must succeed.
 - This catalogue does not establish exhaustive mutation coverage.
-- Preserve the `artifacts/pty-mutation` reports. Distinguish killed, survived, invalid, timed-out and infrastructure-failed mutants. Upload the reports even when the gate fails.
+- Preserve the `artifacts/pty-mutation` reports, and upload them even when the gate fails: see [reporting](reporting.md).
 - Windows uses the separate C# ConPTY implementation.
 
 ## Containers

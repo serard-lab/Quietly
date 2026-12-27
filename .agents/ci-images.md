@@ -9,7 +9,7 @@ Background: [Linux images](../docs/ci/linux-images.md), [module-specific contain
 
 ## Building
 
-- Linux runners build the multi-stage `.github/containers/Dockerfile.ci.*` natively: Ubuntu x64 for x64, `ubuntu-24.04-arm` for ARM64.
+- Linux runners build the multi-stage `.github/containers/Dockerfile.ci.*` natively, on an x64 runner for x64 and an ARM runner for ARM64. `Get-GitHubCiLinuxMatrix` names the runners: see [workflows](workflows.md).
 - No developer ARM machine, emulation or manually provisioned test image is required.
 - Images contain only the test toolchain: never workspace sources, `.env`, tokens or native business output.
 - Receipts live in `artifacts/ci-images`.
@@ -20,6 +20,7 @@ Background: [Linux images](../docs/ci/linux-images.md), [module-specific contain
 - `companions-ci.yml` prepares all planned product chains, and the Core image when ReadyToRun is selected.
 - Product qualification and ReadyToRun use the producer's same-run receipt to restore a verified archive, pull a verified registry image or load a newly built archive.
 - Standalone workflows use the same producer. Builds share prepared parent layers.
+- Each Linux row verifies the ReadyToRun distribution of its tested RID, then runs the suites through `Invoke-GitHubCi.ps1` with the producer image loaded into the runner's Docker daemon. Check the actual host and guest RID. No Podman is required.
 
 ## Fingerprint and reuse
 
@@ -34,9 +35,7 @@ pwsh -NoProfile -File scripts/New-CiImage.ps1 -WhatIf     # preview the plan wit
 
 ## Publication
 
-- GHCR publication is restricted to the upstream develop workflow. Never publish from a pull request.
-- It uses the workflow's ephemeral `GITHUB_TOKEN` with `packages: write`, a stdin login and a private temporary auth file deleted on exit.
-- Never use PSGallery credentials for GHCR.
+Only the upstream develop workflow publishes to GHCR, never a pull request. The token, the login and the credentials that must not be used: [security](security.md).
 
 ## Companion images
 

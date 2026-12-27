@@ -36,6 +36,7 @@ facets: testing, documentation
 | --- | --- |
 | At most 120 lines per file, `AGENTS.md` included | `<n> lines exceed 120; split it into smaller concepts` |
 | At most about 1500 tokens per file (one token per four characters) | `about <n> tokens exceed 1500; split it into smaller concepts` |
+| At most 400 characters per line: a longer bullet packs several rules into one | `a line of <n> characters exceeds 400; give each rule its own bullet` |
 | `.agents` holds only flat `lower-kebab-case.md` files | `only flat lower-kebab-case Markdown files are allowed` |
 | LF line endings | `CR characters are not allowed; use LF line endings` |
 | No line starts with `@` followed by a path character (a letter, a digit, `_`, `.`, `~` or `/`) | `@ imports are not allowed; use a Markdown link` |
@@ -51,12 +52,13 @@ facets: testing, documentation
 | Every relative Markdown link resolves | `broken link <path>` |
 | Every cited `RAC-<AREA>-<NNN>` has a table row in `.agents/rac.md` | `<id> is not explained in .agents/rac.md` |
 | `.agents/rac.md` explains each identifier once, and another file cites it | `<id> is explained more than once`, `<id> is cited by no other file` |
+| `.agents/workflows.md` names every file of `.github/workflows` between backticks, when both exist | `workflow <name> is not listed` |
 
-All violations are reported in one `AgentInstructionsInvalid: <file>: <violation>; ...` error, in file order. A file with a defect of its own (name, line endings, import, front matter) reports only that defect until it is fixed.
+All violations are reported in one `AgentInstructionsInvalid: <file>: <violation>; ...` error, in file order, followed by the unlisted workflows in ordinal order, then by the violations of the requirement index. A file with a defect of its own (name, line endings, import, front matter) reports only that defect until it is fixed.
 
 ## Dependencies and side effects
 
-Delegates to [AgentInstructions.psm1](lib/AgentInstructions.md). The check reads `AGENTS.md`, `.agents/` and tests the existence of linked and scoped paths. It writes nothing, starts no process and uses no network. `-WhatIf` returns before any read.
+Delegates to [AgentInstructions.psm1](lib/AgentInstructions.md). The check reads `AGENTS.md`, `.agents/`, the file names of `.github/workflows`, and tests the existence of linked and scoped paths. It writes nothing, starts no process and uses no network. `-WhatIf` returns before any read.
 
 The check is registered as `AgentInstructions` in [Invoke-WorkspaceChecks](Invoke-WorkspaceChecks.md), so it runs standalone, in Commit-Workspace (including the exported prepared index of `-NoAll`) and in `scripts-docs-check.yml`, whose path filters include `AGENTS.md` and `.agents/**`. `-NoSyncChecks` retains it; `-SkipCheck AgentInstructions` reports an explicit omission.
 
@@ -66,6 +68,8 @@ A workspace without `AGENTS.md`, `.agents/` and `src/` (an isolated commit fixtu
 
 - **Tokens are an estimate.** One token per four characters is a stable, tokenizer-independent proxy. A model tokenizer gives a different count, usually within a few tens of percent for English Markdown.
 - **Size is a proxy for concepts.** The limit forces a split; it cannot tell whether the split follows a real concept boundary. That stays a review question.
+- **The line limit is a proxy too.** It stops a bullet that packs several rules, and cannot tell a long rule from a long table row.
+- **A listed workflow is only named.** The check proves that `.agents/workflows.md` holds the file name, not that its row is right. A cited script or workflow that does not exist is still not detected, unless it is a Markdown link.
 - **Links are found by pattern.** A `](target)` sequence inside a code fence or inline code is treated as a link. Write examples without that sequence.
 - **Scopes are existence checks.** Only the literal path before the first wildcard is tested, not the glob itself. A scope pointing at an ignored local directory passes locally and fails in CI.
 - **Requirement ranges.** `RAC-PS-001…004` cites only `RAC-PS-001`; cite each identifier in full where a file owns it.

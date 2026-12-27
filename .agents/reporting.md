@@ -47,6 +47,14 @@ Summary: ScriptLayout = Success
 
 ## Agent commands
 
+A native command (`git`, `dotnet`, `gh`) runs through `quiet` from this checkout. `Invoke-Quiet.ps1` imports the local Core manifest, and the Git companion on request, into one fresh process:
+
+```powershell
+# Objective: List the pending changes of the checkout.
+pwsh -NoProfile -Command "& ./scripts/Invoke-Quiet.ps1 -Companion Git -Code { quiet -AsObject git status }"
+```
+
+- A longer analysis goes in a throwaway script under `.claude_tmp/` that calls `Invoke-Quiet.ps1` the same way. Usage of `quiet` itself: [docs/agents/AGENTS.md](../docs/agents/AGENTS.md).
 - Analyse the result of a command and deliver a bounded summary. Never dump arbitrary output.
 - Report what was observed, with its scope: the suite, the filter, the host, the revision.
 - Report local planning and actual hosted check results separately.

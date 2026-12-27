@@ -47,10 +47,12 @@ Fix: split on the platform separator and join with '/'.
 ## Your own change, before committing
 
 ```powershell
-git status --short                                             # every path accounted for
-git diff --stat                                                # then the full diff of each file
+# Objective: List every pending path, then read the full diff of each file the same way.
+pwsh -NoProfile -Command "& ./scripts/Invoke-Quiet.ps1 -Companion Git -Code { quiet -AsObject git status }"
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 ```
+
+Git goes through `quiet`, like every native command: see [reporting](reporting.md).
 
 1. Every created, modified or deleted file is intended.
 2. No debug output, temporary script or local path remains.

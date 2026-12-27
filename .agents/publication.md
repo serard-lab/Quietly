@@ -43,13 +43,11 @@ The shared ModulePackage helper checks the literal sibling manifest, its `RootMo
 | generated artifact-only preview | source numeric version and GUIDs, with a staged `preview{run-number:D8}a{attempt:D4}` suffix |
 | publication tag | exactly the source numeric version and prerelease suffix |
 
-- Artifact preparation has no Gallery secret. Publication downloads and verifies the exact prepared files.
 - Never edit source manifests in CI. Never overwrite a published identity.
 
 ## Credentials
 
-- `PSGALLERY_API_KEY` belongs only to the `psgallery` environment secret: see [security](security.md).
-- That environment must allow the `Quietly/v*` and `Quietly.Git/v*` tag namespaces. A configured approval protection still applies.
+The Gallery key, the `psgallery` environment and its tag namespaces, and the secret-free artifact preparation: [security](security.md).
 
 ## Qualifying the packaging
 

@@ -34,17 +34,19 @@ facets: dependencies, security
 
 `Directory.Packages.props` at the root centralizes NuGet versions for the whole tree. No `.csproj` pins its own `Version=` on a `PackageReference`.
 
-| Package | Version | Referenced by | How |
-| --- | --- | --- | --- |
-| `System.Management.Automation` | `7.7.1` | `Core/engine`, `Git/engine` | compile-only: `PrivateAssets="all" ExcludeAssets="runtime"`; the host supplies it |
-| `System.Management.Automation` | `7.7.1` | `Core.Tests/engine-tests` | loaded normally; the tests run against it |
-| `Spectre.Console` | `0.57.2` | `Core/engine` only | copied to the module output; renders the `-UI` and `-MaxLines` live frame (`QuietUiRenderer`) |
-| `MSTest.TestFramework`, `MSTest.TestAdapter` | `4.5.3` | `Core.Tests/engine-case-tests` only | test-only: the adapter that Stryker.NET drives |
-| `Microsoft.NET.Test.Sdk` | `18.13.0` | `Core.Tests/engine-case-tests` only | test-only: VSTest host of that adapter |
+The versions are read there, never copied here:
+
+| Package | Referenced by | How |
+| --- | --- | --- |
+| `System.Management.Automation` | `Core/engine`, `Git/engine` | compile-only: `PrivateAssets="all" ExcludeAssets="runtime"`; the host supplies it |
+| `System.Management.Automation` | `Core.Tests/engine-tests` | loaded normally; the tests run against it |
+| `Spectre.Console` | `Core/engine` only | copied to the module output; renders the `-UI` and `-MaxLines` live frame (`QuietUiRenderer`) |
+| `MSTest.TestFramework`, `MSTest.TestAdapter` | `Core.Tests/engine-case-tests` only | test-only: the adapter that Stryker.NET drives |
+| `Microsoft.NET.Test.Sdk` | `Core.Tests/engine-case-tests` only | test-only: VSTest host of that adapter |
 
 ```xml
 <!-- Directory.Packages.props -->
-<PackageVersion Include="Spectre.Console" Version="0.57.2" />
+<PackageVersion Include="Spectre.Console" Version="<version>" />
 <!-- engine .csproj: no Version attribute -->
 <PackageReference Include="Spectre.Console" />
 ```
@@ -52,10 +54,11 @@ facets: dependencies, security
 ## Bumping a version
 
 ```powershell
-dotnet list package --outdated     # from the root: the authoritative source, not a web search
+pwsh -NoProfile -File scripts/Update-Packages.ps1 -WhatIf     # package x framework table from nuget.org, no prompt, no write
+pwsh -NoProfile -File scripts/Update-Packages.ps1 -Apply      # every compatible update, then a restore check
 ```
 
-- Never downgrade a pinned version on the strength of a possibly stale web result.
+- That table is the authoritative source, not a web search. Never downgrade a pinned version on the strength of a possibly stale web result.
 - Use official metadata; stable releases by default.
 - After a bump, the hosted planner treats a semantic central package change as an input of every consumer: see [ci](ci.md).
 

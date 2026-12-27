@@ -25,6 +25,8 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 ## Rules
 
 - A runner job prepares the pinned host before its first repository PowerShell, which the runner's older pwsh refuses: `setup-powershell` or `bootstrap` after checkout, or its own `Initialize-PowerShellHost.ps1` step. `WorkflowHygiene.Tests.ps1` checks it.
+- Every Windows job runs `Enable-WindowsSymbolicLinks.ps1` right after the pinned host, through `setup-powershell` or its own step. `WorkflowHygiene.Tests.ps1` checks it.
+- GitHub execution jobs initialize their Docker preset after checkout: see [environment](environment.md). A job that also needs the resource archives and the stable host uses `./.github/actions/bootstrap` instead of the three steps.
 - A cache is an accelerator, never a trust boundary. The consumer verifies the payload again after a restore.
 - Every cache key and artifact name starts with `serard-lab-quietly-`: see [caches](caches.md).
 - Pin every remote action by commit SHA, with the release in a trailing comment: see [security](security.md).

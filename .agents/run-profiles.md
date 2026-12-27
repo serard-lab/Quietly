@@ -47,9 +47,9 @@ pwsh -File scripts/New-RunProfile.ps1 -Name coldstart-500 -Script Measure-ColdSt
 ## Tests
 
 ```powershell
-pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind All -Path unit/lib/RunProfileStore.Tests.ps1,integration/entrypoints/RunProfileEntryPoints.Tests.ps1
-pwsh -File scripts/Invoke-ScriptsMutation.ps1 -Target RunProfileStore,RunProfiler,RunToolCache
+pwsh -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Kind All -Path 'unit/lib/RunProfileStore.Tests.ps1','integration/entrypoints/RunProfileEntryPoints.Tests.ps1'"
 ```
 
 - The run-profile tooling is tested like every other script: see [script-tests](script-tests.md).
+- CI mutates the `RunProfileStore`, `RunProfiler` and `RunToolCache` targets; no mutation runs on the workstation: see [testing](testing.md).
 - A `-Path` filter gives partial evidence: see [qualification](qualification.md).

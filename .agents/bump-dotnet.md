@@ -45,7 +45,7 @@ pwsh -NoProfile -File scripts/Update-DotNetCiLock.ps1
 
 ```powershell
 pwsh -NoProfile -File scripts/Build-Workspace.ps1
-pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path unit/lib/DotNetReadiness.Tests.ps1,unit/lib/DotNetProvisioning.Tests.ps1,unit/lib/DotNetLocks.Tests.ps1
+pwsh -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Path 'unit/lib/DotNetReadiness.Tests.ps1','unit/lib/DotNetProvisioning.Tests.ps1','unit/lib/DotNetLocks.Tests.ps1'"   # focused, partial
 pwsh -NoProfile -File scripts/Test-SdkReadiness.ps1
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 ```

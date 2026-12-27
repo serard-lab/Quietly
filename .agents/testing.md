@@ -52,16 +52,20 @@ pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -StopOnFirstFai
 dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-failure  # C# tests, direct
 ```
 
-- Use the shared test launcher. Local runs require the visible PowerShell monitor, the normal profile, UTF-8, stable framing and automatic closure after a saved terminal report. Headless mode is for CI: see [reporting](reporting.md).
+- Use the shared test launcher. A local run opens the visible monitor; headless mode is for CI: see [reporting](reporting.md).
 - `-Case <wildcard>` runs only matching cases; the report is flagged partial.
 - `-StopOnFirstFailure` stops at the first failing case so it can be fixed at once; the report states "stopped at case N of M" and is flagged incomplete. Both options combine.
+- `-Case` and `-StopOnFirstFailure` reach the Core, Git or Vagrant runner through `QUIETLY_TEST_CASE` and `QUIETLY_TEST_STOP_ON_FIRST_FAILURE`. Summaries carry `Partial`, `Incomplete`, `StoppedAt` and `Skipped`.
+- `-Case` selects the PowerShell cases of a suite, never the C# cases inside the compiled runner: select those with the runner's own `--case`. A wildcard that matches no case reports `Success` with 0 passed, which is no evidence.
+- Git cases share one repository and run in order: a filter that drops an earlier case makes a later one fail.
 - `--progress`, on `Quietly.Engine.Tests.dll` only, writes `Case: <name>` to standard error as each case starts. After a timeout, the last name is the case that was running.
-- Both apply to the owning Core, Git or Vagrant runner through `QUIETLY_TEST_CASE` and `QUIETLY_TEST_STOP_ON_FIRST_FAILURE`. Summaries carry `Partial`, `Incomplete`, `StoppedAt` and `Skipped`.
-- Ask before launching a full local companion or mutation campaign, unless the user explicitly requested that run.
+- Ask before launching a full local companion campaign, unless the user explicitly requested that run.
+- Mutation runs in CI. Never run `Invoke-ScriptsMutation.ps1` on the workstation, not even with `-Target`, and run the engine campaign of [engine-qualification](engine-qualification.md) there only when the user asks: a campaign takes hours.
+- Kill a survivor from the report of its hosted batch, prove the new test with the unit tests, and say that the mutation proof is still to come.
 
 ## Fixtures
 
-- Business modules contain no tests.
+- Tests live in the test companion, never in the business module: see [workspace](workspace.md).
 - Never reset, clean or discard uncommitted workspace changes as part of a test.
 - Mutating Git fixtures are owned, disposable repositories.
 - Non-repository tests use an external temporary directory with parent-repository discovery explicitly blocked.
@@ -69,7 +73,7 @@ dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-fa
 
 ## Classification
 
-- Core is a mixed companion suite, not a unit-only suite. Real Git repositories, filesystem changes, package installation and child-process checks are integration effects.
+- The Core suite is mixed, not unit-only. Real Git repositories, filesystem changes, package installation and child-process checks are integration effects.
 - Identify known integration cases in report metadata. Do not label unreviewed cases as unit tests. See [commit-suite boundaries](../docs/testing/commit-workspace.md).
 
 ## Reporting outcomes

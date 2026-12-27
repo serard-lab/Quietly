@@ -44,7 +44,7 @@ $token | docker login ghcr.io -u $actor --password-stdin
 | profilers and test tools | checksum-pinned, private cache |
 | GitHub actions | commit SHA |
 
-- Network, TLS and authentication failures stay Unknown. Never infer absence from them, and never silently select another tag or version.
+- A failed request is Unknown, never a reason to select another tag or version: see [errors](errors.md).
 - A fork without private cache access falls back to a local build, never to an unverified image.
 - CI images contain only the test toolchain: no workspace sources, `.env`, tokens or native business output.
 - Keep reviewed versions, origins and hashes of external inputs in their dedicated locks: see [dependencies](dependencies.md).
@@ -58,7 +58,7 @@ $token | docker login ghcr.io -u $actor --password-stdin
 | anything from a pull request, a branch, a fork or a manual dispatch | never publishes |
 
 - The `psgallery` environment allows the `Quietly/v*` and `Quietly.Git/v*` tag namespaces. A configured approval protection still applies and is never disabled implicitly.
-- Never bypass a check, use a CI-skip commit directive, or merge with `--admin`.
+- Bypassing a check is never done: see [conduct](conduct.md).
 - Remote `develop` protection requires pull requests and the successful `Quietly required CI` check, including for administrators.
 
 ## Input handling

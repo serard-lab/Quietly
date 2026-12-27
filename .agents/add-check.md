@@ -24,14 +24,7 @@ A check is a blocking gate run by `Invoke-WorkspaceChecks.ps1`, by `Commit-Works
    - `docs/scripts/lib/Commit-Workspace.md`
    - the `SkipCheck` list of the fixture in `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1`
 6. Add an integration test of the registry entry: `-Check <Name>` succeeds, fails on a defect, and `-SkipCheck <Name>` reports an explicit omission.
-7. If the check reads paths that the workflow does not watch, add them to both path filters of `.github/workflows/scripts-docs-check.yml`. This is a workflow change (RAC-WF-001):
-
-```powershell
-# update docs/ci/github/script-scripts-docs-check.md and its workflow-source-sha256 receipt, then:
-pwsh -NoProfile -File scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply
-pwsh -NoProfile -File scripts/Export-GitHubWorkflowMap.ps1 -OutputPath docs/README-github-workflows-diagrams.md
-pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1
-```
+7. If the check reads paths that the workflow does not watch, add them to both path filters of `.github/workflows/scripts-docs-check.yml`. This is a workflow change (RAC-WF-001): follow "Changing a workflow" in [workflows](workflows.md), with `docs/ci/github/script-scripts-docs-check.md` as its doc.
 
 8. Assert the new filters in `test/scripts/integration/workflows/ScriptsDocsCheck.Tests.ps1`.
 9. Run the full registry and the touched tests:

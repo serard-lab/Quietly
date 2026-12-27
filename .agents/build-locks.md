@@ -27,13 +27,20 @@ facets: dependencies, security, ci
 - A lock records a reviewed version, its origin and its hash. Never write one from a guess, a search result or a failed request.
 - Change a lock only for its own input, and preserve every unrelated pin.
 - Run the maintaining script; edit by hand only a file that has none, and then review each value against the official source.
-- Network, TLS and authentication failures stay Unknown. Never infer that a version is absent, and never fall back to another tag.
+- A failed request is Unknown: it proves no absence and allows no fallback to another tag. See [errors](errors.md).
 - An update script previews with `-WhatIf` and validates the whole batch before the first write.
 
 ```powershell
 pwsh -NoProfile -File scripts/Update-PowerShellCiLock.ps1 -WhatIf
 pwsh -NoProfile -File scripts/Update-DotNetCiLock.ps1 -WhatIf
 ```
+
+## Moving to another PowerShell host
+
+1. Preview, then update the host and image pins: `Update-PowerShellCiLock.ps1 -PlanOnly`, then `-WhatIf`, then the run.
+2. When the `Major.Minor` of `StableVersion` changed, rewrite the `#requires` line of every source: `Sync-PowerShellStrictness.ps1 -Apply`, after its `-WhatIf`. See [powershell](powershell.md).
+3. Check whether the `System.Management.Automation` pin must follow: see [dependencies](dependencies.md).
+4. Rebuild, then run the checks and the script tests. The hosted host matrix is still to run: see [engine](engine.md).
 
 ## Declarations are inert data
 

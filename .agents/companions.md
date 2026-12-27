@@ -54,8 +54,8 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 
 ## Tests
 
-- The business module contains no test. Parsers get examples, properties, fuzzing and mutation in the test companion: see [testing](testing.md).
-- Core tests stay independent of the real Git module.
+- Parsers get examples, properties, fuzzing and mutation in the test companion: see [testing](testing.md).
+- Where tests live, and the independence of the Core tests: [workspace](workspace.md).
 
 ```powershell
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git

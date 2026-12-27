@@ -27,13 +27,16 @@ facets: testing, documentation
 ---
 ```
 
-- `scopes`: the paths the file governs or touches; `**` means everywhere. The path before the first wildcard must exist.
+- `scopes`: every path the file governs or touches; `**` means everywhere. The path before the first wildcard must exist.
+- A facet applies whatever the path: its `scopes` is `**`.
 - `facets`: the facet files that apply. A facet file lists its own name.
+- The tables of `AGENTS.md` route by the main path or activity of a file. Its front matter is the complete list.
 - A procedure has numbered steps and a `## Done when` section.
 
 ## Limits
 
 - 120 lines and about 1500 tokens per file, `AGENTS.md` included. One token is estimated as four characters.
+- 400 characters per line. A longer bullet packs several rules into one: give each rule its own bullet.
 - A file over the limit holds too many concepts. Split it along a concept boundary; do not compress it.
 - `AGENTS.md` is the only file loaded in every session. It keeps the rules that apply to every task, and one row per file.
 
@@ -46,6 +49,8 @@ pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also ru
 
 - State the rule, then show one real example. Cite a script, a parameter or a path only after checking that it exists.
 - Write each rule once, in the file that owns it. Elsewhere, link to it.
+- Do not copy a version, a count or a hash that a lock or a test already holds. Name the file that holds it.
+- A command in an example runs as written. `pwsh -File` passes `a,b` as one string: show `pwsh -Command` for a list.
 - Link with Markdown. A line that starts with an `@` import is rejected.
 - Cite a requirement as `RAC-<AREA>-<NNN>`. Its row lives in [rac](rac.md).
 - English, UTF-8, LF. Flat `lower-kebab-case.md` names.
@@ -63,6 +68,7 @@ pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also ru
 - A behaviour, a script or a path changed: update the owning file in the same change.
 - An agent repeated a mistake: see [learnings](learnings.md).
 - A path has no owner, or an activity has no file: add one.
+- A workflow file was added: give it a row in [workflows](workflows.md). The gate rejects a workflow that this file does not name.
 
 ## Do not
 

@@ -15,9 +15,8 @@ Guides: [pull request CI](../docs/README-pull-request-ci.md), [execution model](
 | companion suites | not required, not started automatically | full, unfiltered, for the claimed scope |
 | counts as | a checkpoint, not qualification evidence | qualification, when complete |
 
-- Ask before launching a full local companion or mutation campaign, unless the user explicitly requested that run.
-- A partial, stopped or cancelled run never qualifies a delivery.
-- Remote branch protection is a separate repository configuration.
+- Local campaigns need a request, and mutation stays in CI: see [testing](testing.md).
+- A partial, stopped or cancelled run never qualifies a delivery: see [qualification](qualification.md).
 
 ## The impact plan
 
@@ -34,7 +33,7 @@ Then:
 - Unknown shared inputs use an explained conservative fallback.
 - Repository scripts (`scripts/**`, `test/scripts/**`) select only the script tests and script mutation targets they reach (`ScriptsImpact.psm1`).
 - The PowerShell planner supplies generated product profiles to the shared workflow.
-- Core tests stay independent of the real Git business module. All keeps Core-first execution.
+- Suite order and the independence of Core: see [workspace](workspace.md).
 
 ```powershell
 pwsh -NoProfile -File scripts/New-CiImpactPlan.ps1          # regenerate a missing or stale artifacts/plan.md
@@ -49,11 +48,17 @@ After a commit, read `artifacts/plan.md` and give the user its link and selected
 - Develop recomputes the selective plan from its push diff.
 - PR and develop impact receipts describe their exact selected scope. They never authorize publication.
 - Never reuse develop tree evidence to authorize publication: see [publication](publication.md).
-- A PR may reuse the green result of an earlier run of the same job context when the PR selection rules select nothing it depends on ([Invoke-CiResultCache](../docs/scripts/Invoke-CiResultCache.md)). Report a reused result as reused, with its run, never as run. Its gate withholds `qualified_sha`; develop, manual and release runs never reuse, nor does a run of every script test, which measures the coverage.
+- A PR may reuse the green result of an earlier run of the same job context when the PR selection rules select nothing it depends on: [Invoke-CiResultCache](../docs/scripts/Invoke-CiResultCache.md).
+  - Report a reused result as reused, with its run, never as run. Its gate withholds `qualified_sha`.
+  - Develop, manual and release runs never reuse, nor does a run of every script test, which measures the coverage.
 
 ## Manual qualification
 
-After a change that only touches repository scripts, qualify companions with a manual `companions-ci.yml` run.
+After a change that only touches repository scripts, qualify companions with a manual `companions-ci.yml` run. A dispatch is outward-facing: ask first.
+
+```powershell
+pwsh -NoProfile -File scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow companions-ci.yml -Ref <branch>
+```
 
 | `suites` input | Runs |
 | --- | --- |
@@ -86,7 +91,14 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 - A title-only edit of a pull request starts no work: its run skips every job, cancels nothing and reports neither check. Editing the description, or the base, replans.
 - A reusable call passes `prevalidated: true` only when the plan job of its workflow ran the same `Invoke-ComponentCheck.ps1 -ValidateOnly` on the same checkout. `Get-QuietCompanionsCiComponentChecks` lists those calls; add a call there before skipping its validation.
 - A draft pull request runs no job in any workflow. Its companions run reports `Quietly draft CI`, skipped, never the required check: check the CI options, then mark the pull request ready for review to plan and qualify it.
-- Never bypass it, never use a CI-skip commit directive.
+- Never bypass it: see [conduct](conduct.md).
+
+## Qualification gate
+
+- The gate waits for Windows, Linux and performance evidence, and for Core built without the Git companion (`core-independence`) when the suite declares Core evidence.
+- The reusable workflow exposes `qualified_sha` only after the gate passes.
+- Gallery publication requests All, requires a successful result with `qualified_sha` equal to `github.sha`, and checks out that exact revision.
+- No previous revision's success qualifies a new delivery.
 
 ## Hosted exclusions
 

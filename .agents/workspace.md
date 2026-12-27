@@ -13,6 +13,18 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 - Never create a child repository or an independent module history.
 - The migration preserved the four former local Git directories under the ignored `artifacts/monorepo-migration`. Never delete that archive or restore nested Git metadata during routine builds.
 
+## Words
+
+| Word | Means |
+| --- | --- |
+| business module | a product module that users install: `Core`, `Git`, `Vagrant` |
+| companion | a business module that teaches Core one native tool: `Git`, `Vagrant`. `build/companions.yaml` also lists Core under that key |
+| test companion | the `.Tests` project that holds the fixtures and assertions of one business module |
+| suite | what a launcher runs: `Core`, `Git` or `Vagrant`, each from its test companion, or `All` |
+| group | the directory `src/<Group>` and its solution |
+| upstream, original repository | `serard-lab/Quietly`, as opposed to a fork |
+| delivery branch | `develop` |
+
 ## Projects
 
 | Project | Owns | Depends on |
@@ -27,7 +39,7 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 - Business modules contain no tests. Put fixtures and assertions in their companion project.
 - Core tests stay independent of the real Git business module.
 - `-Suite Vagrant` runs fixtures without installing Vagrant.
-- `All` is an execution mode, never a module. It includes the three companions, runs Core first, and covers release validation through the shared workflow.
+- `All` is an execution mode, never a module. It includes the three suites, runs Core first, and covers release validation through the shared workflow.
 
 ## Discovery
 
@@ -63,7 +75,7 @@ pwsh -NoProfile -File scripts/Sync-CompanionWorkflows.ps1     # verify or regene
 PrivateData = @{ Quietly = @{ BuildProjects = @(@{ Project = 'engine/Quietly.Engine.csproj'; Outputs = @{ 'net11.0' = 'lib/engine' } }) } }
 ```
 
-- Preserve targeted engine RID and ReadyToRun publications, integrity receipts, the warning-as-error policy, container inputs, fail-fast behaviour and a no-effect `-WhatIf`.
+- A change to the build keeps what it guarantees today: the per-RID and ReadyToRun publications, the integrity receipts, warnings as errors, the container inputs, the stop at the first failure, and a `-WhatIf` that writes nothing.
 - Companion properties, malformed declarations and mutations verify the contract. Local evidence never substitutes for the hosted matrix.
 
 ## A new business module is complete when

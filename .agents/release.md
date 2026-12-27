@@ -52,7 +52,7 @@ pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf
 | no dot-separated prerelease label | `preview2`, not `preview.2` |
 
 - `release-tags.yml` validates independent module versions and annotated batches.
-- Never edit source manifests in CI. Never overwrite a published identity.
+- Source manifests are never edited in CI, and a published identity is never overwritten: see [publication](publication.md).
 - Derive package names from the root `.psm1` with `Get-ModulePackageName.ps1`: see [publication](publication.md).
 
 ## Before a release

@@ -11,23 +11,30 @@ Docs: [script-docs](script-docs.md). Tests: [script-tests](script-tests.md). Add
 
 ```powershell
 # scripts/Get-Report.ps1: entry point, orchestration only
+#requires -Version 7.7
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
-if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Write the report')){return}
+Set-StrictMode -Version Latest
+if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-Report')){return}
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Report.psm1')) -DisableNameChecking -ErrorAction Stop
-Write-QuietReport -WorkspaceRoot $WorkspaceRoot
+Get-QuietReport -WorkspaceRoot $WorkspaceRoot
 
 # scripts/lib/Report.psm1: every function, explicit exports, no effect at import
-function Write-QuietReport { param([Parameter(Mandatory)][string]$WorkspaceRoot) <# ... #> }
-Export-ModuleMember -Function Write-QuietReport
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+function Get-QuietReport { param([Parameter(Mandatory)][string]$WorkspaceRoot) <# ... #> }
+Export-ModuleMember -Function Get-QuietReport
 ```
+
+The first lines are those of [powershell](powershell.md): the `PowerShellStrictness` check rejects a source without them.
 
 - `scripts/**/*.ps1` holds entry-point orchestration only: no function, even in a nested script block.
 - `scripts/lib/**/*.psm1` holds every function. Keep exports and dependencies explicit, and imports free of business effects.
 - Name entry points `Verb-Noun`: capitalized alphabetic verb, alphanumeric noun. Custom verbs such as `Commit` are allowed.
 - Store inert run-profile data as `.profile.psd1`.
 - Import libraries with `-DisableNameChecking -ErrorAction Stop`. Reuse a loaded helper module; never force a reload that removes the caller's commands.
-- Compose paths with `System.IO.Path`, never `Join-Path`.
+- Compose paths with `System.IO.Path`: the reason is in [powershell](powershell.md).
 - Review cohesive libraries for extraction into independent companion modules as their use grows.
 - `Test-ScriptLayout.ps1` parses sources without executing them. It rejects functions in entry points, misplaced modules, unsafe imports, invalid names, invalid syntax and links, independently of legacy preview waivers.
 
@@ -41,11 +48,10 @@ Export-ModuleMember -Function Write-QuietReport
 
 ## Help and output (RAC-PS-002)
 
-- No objective comment header and no automatic objective announcement. Describe the purpose in English comment-based help.
+- No `# Objective:` comment header in a script, and no line that announces the objective when it starts. Describe the purpose in English comment-based help.
 - `Sync-ScriptContracts.ps1` removes obsolete headers and announcements, and generates the preview review and the mirrored execution contracts. `Test-ScriptContracts.ps1` checks them; `-NoScriptContractsCheck` reports its omission.
-- Keep purposeful progress lines and terminal summaries, including failures, crashes and timeouts, without an objective tag.
-- A long run streams its own existing reports. Never capture native business output or collect product events for logging.
-- English objective comments on agent tool commands are separate from script source and output.
+- Progress lines and summaries carry no objective tag. What a script prints, and what it never captures: [reporting](reporting.md).
+- This rule covers script sources and their output. The `# Objective:` line that an agent writes above its own `quiet` command belongs to the product usage: see [agent-docs](agent-docs.md).
 
 ## Native tools
 

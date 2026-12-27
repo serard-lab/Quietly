@@ -26,7 +26,9 @@ function Get-QuietReportPath {
 }
 ```
 
-- Every `.ps1` and `.psm1` opens with the two lines above: `#requires -Version` of the latest stable PowerShell, the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`, then `Set-StrictMode -Version Latest`. PowerShell wants a `param` block, `using` statements and named blocks before any statement, so a source that has one keeps help and attributes after line 1 and declares strict mode as its first statement after them. No other `Set-StrictMode` command. The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
+- Every `.ps1` and `.psm1` opens with the two lines above: `#requires -Version` of the latest stable PowerShell, then `Set-StrictMode -Version Latest`. The version is the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`.
+- PowerShell wants a `param` block, `using` statements and named blocks before any statement. A source that has one keeps help and attributes after line 1 and declares strict mode as its first statement after them. No other `Set-StrictMode` command.
+- The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
 - Comment-based help in English: a synopsis that states the purpose, and one entry per parameter. No objective header.
 - `[CmdletBinding()]` and typed, validated parameters. An entry point, a `.ps1` with a `param` block, sets `$ErrorActionPreference='Stop'`; a dot-sourced part never does.
 
@@ -68,12 +70,10 @@ Under strict mode, reading something absent throws. Read optional data so that a
 - Read manifests, profiles, policies and dotenv files as inert data. Never dot-source or evaluate them.
 - A module exports with one literal `Export-ModuleMember -Function` list: the inventory check parses it.
 - A `.psd1` is data. A product manifest declares its `PrivateData.Quietly` keys: see [workspace](workspace.md).
-- Start native tools through the process library of [scripts](scripts.md), never through the product engine in automation.
 
 ## Sessions
 
-- One fresh `pwsh` process per command. A long-lived session may hold stale assemblies and stale module versions.
-- `-NoProfile`, except where the operation needs the profile, as local monitored tests do.
+- One fresh `pwsh -NoProfile` process per command: see [AGENTS.md](../AGENTS.md). Keep the profile only where the operation needs it, as local monitored tests do.
 
 ## Analysis and tests
 

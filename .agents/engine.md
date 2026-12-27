@@ -47,21 +47,7 @@ pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite RecallMutation   # f
 
 Core includes the Recall regressions. Both suites are monitored development runs, not release qualification.
 
-## Measured coverage and mutation
-
-```powershell
-pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1                                          # line and branch coverage
-pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Mutate '**/RecallOptions.cs'   # bounded, partial
-```
-
-- Coverage runs coverlet over the four modes of the built C# runner. Mutation runs Stryker.NET through `engine-case-tests`, an MSTest adapter that runs one runner case per test: the runner stays the only definition of the cases.
-- Every case passes alone (`--case`). A case never relies on a fixture that an earlier case created.
-- Engine code runs inside a case, never in the setup around it: wrap a group's setup in `CaseSetup`. Prefer a computed property to a static list of constants. Stryker runs every case, about a minute, against each mutant reached outside a case or in a static initializer.
-- The scope is the C# runner: the Core suite's PowerShell paths and native PTY are outside it, and reported so. See [the script](../docs/scripts/Measure-EngineQualification.md).
-- Ask before a full mutation campaign: about 9,400 mutants, hours. CI runs it: `companions-ci.yml` measures coverage and runs the mutation campaign in twenty-four batches (`-Batch`, `-BatchCount`, merged with `-Merge`) whenever it qualifies Core; checking **Engine mutation testing** adds the campaign to a pull request without Core. Both are part of `Quietly required CI`, at 100 %, and the batches start only once the merged coverage passed.
-- A batch reuses its previous report when nothing the campaign reads has changed. Add a new input of the campaign to `Get-QuietEngineMutationInputs`, or a change to it would reuse stale verdicts.
-- The batches are balanced by `build/engine-mutation-times.json`. Refresh it from a full CI campaign with [Update-EngineMutationTimes.ps1](../docs/scripts/Update-EngineMutationTimes.md) when `Get-EngineMutationDrift.ps1` shows them drift apart; a source slower than an average batch needs a split.
-- Keep `Recall.Mutation.ps1` and `ConfigurationDelivery.Mutation.ps1`: Stryker.NET has no numeric literal mutator, so it does not yet cover their mutants.
+Coverage and mutation of the C# engine, and how to write a case that mutation can judge: [engine-qualification](engine-qualification.md).
 
 ## Configuration
 
@@ -74,8 +60,8 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation 
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite ConfigurationDelivery
 ```
 
-That suite runs the focused properties, the malformed YAML corpus, the historical SQLite fixtures and the targeted PowerShell and C# mutations with the shared visible monitor. Core and All also include its functional baseline. Preserve the full release matrix requirements.
+That suite runs the focused properties, the malformed YAML corpus, the historical SQLite fixtures and the targeted PowerShell and C# mutations with the shared visible monitor. Core and All also include its functional baseline. It does not replace the release matrix: see [qualification](qualification.md).
 
 ## Agent-facing commands
 
-Interactive command analysis uses `quiet` from this checkout: import the local Core manifest once per process, and the local Git manifest for Git commands. Existing matching binaries need no compilation. Rebuild missing or stale binaries, then start a fresh process.
+Interactive command analysis uses `quiet` from this checkout: import the local Core manifest once per process, and the local Git manifest for Git commands. Existing matching binaries need no compilation. Rebuild missing or stale binaries, then start a fresh process. The command to copy: [reporting](reporting.md).

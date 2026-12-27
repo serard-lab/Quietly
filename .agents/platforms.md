@@ -41,6 +41,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 
 - Windows limits a path to 260 characters unless long paths are enabled, and Git needs `core.longpaths` as well.
 - A fixture that copies the tree under a deep temporary root can exceed the limit: keep fixture roots short, and set `core.longpaths` in a fixture repository that holds the whole tree.
+- `Enable-WindowsLongPaths.ps1` turns the Windows setting on. It changes the machine: run it on explicit request only, after its `-WhatIf`.
 
 ## Text
 
