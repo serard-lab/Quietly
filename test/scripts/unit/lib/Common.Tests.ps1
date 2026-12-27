@@ -293,6 +293,15 @@ Describe 'Wait-WorkspaceWorker' {
             $process.WaitForExit()
             $process
         }
+        # The child of a stopped worker, or nothing once it is gone. The kill reaches the whole tree, but only the worker
+        # itself is awaited: on a loaded Linux host, a killed child stays listed until the init process collects it
+        # (measured: up to 100 ms). A child that nobody killed lives 60 seconds, far longer than this wait.
+        $script:remainingChild = { param([string]$Run)
+            $id = [int][IO.File]::ReadAllText([IO.Path]::Combine($Run, 'child.pid'))
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while (($child = Get-Process -Id $id -ErrorAction SilentlyContinue) -and $clock.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
+            $child
+        }
         $script:write = { param([string]$Run, [string]$Name, [string]$Text) [IO.File]::WriteAllText([IO.Path]::Combine($Run, $Name), $Text) }
         $script:read = { param([string]$Run, [string]$Name) Get-Content -LiteralPath ([IO.Path]::Combine($Run, $Name)) -Raw | ConvertFrom-Json -DateKind String }
         # Supervises the worker with Write-Host, the poll and the monitor launch replaced; each restarted monitor is the
@@ -572,7 +581,7 @@ Describe 'Wait-WorkspaceWorker' {
         @($outcome.Starts | ForEach-Object {$_.RedirectStandardError}) | Should -Be @(1..3 | ForEach-Object { [IO.Path]::Combine($run, "monitor-restart-$_.stderr.log") })
         $worker.HasExited | Should -BeTrue
         $outcome.Seconds | Should -BeLessThan 15 -Because 'the worker is stopped, not awaited'
-        Get-Process -Id ([int][IO.File]::ReadAllText($childFile)) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty -Because 'its children are stopped too'
+        & $remainingChild $run | Should -BeNullOrEmpty -Because 'its children are stopped too'
         $state = (& $read $run 'summary.json').State
         $state.State | Should -BeExactly 'Crash'
         $state.Case | Should -BeExactly 'Visible monitor failed after three bounded restarts'
@@ -588,7 +597,7 @@ Describe 'Wait-WorkspaceWorker' {
         $outcome = & $supervise $worker $run @{ TimeoutSeconds = 2 }
         $worker.HasExited | Should -BeTrue
         $outcome.Seconds | Should -BeLessThan 15
-        Get-Process -Id ([int][IO.File]::ReadAllText($childFile)) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        & $remainingChild $run | Should -BeNullOrEmpty -Because 'its children are stopped too'
         $state = (& $read $run 'summary.json').State
         $state.State | Should -BeExactly 'Timeout'
         $state.Case | Should -BeExactly 'Worker terminated without a complete report'
