@@ -41,7 +41,6 @@ Generated blocks are never hand-edited:
 
 ```powershell
 pwsh -NoProfile -File scripts/Sync-ScriptsReadme.ps1 # gate: reports, never writes
-pwsh -NoProfile -File scripts/Sync-ScriptsReadme.ps1 -Apply -WhatIf # preview the index write
 pwsh -NoProfile -File scripts/Sync-ScriptsReadme.ps1 -Apply # regenerate docs/scripts/README.md
 ```
 

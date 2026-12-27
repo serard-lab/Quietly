@@ -46,11 +46,7 @@ Fix: split on the platform separator and join with '/'.
 
 ## Your own change, before committing
 
-```powershell
-# Objective: List every pending path, then read the full diff of each file the same way.
-pwsh -NoProfile -Command "& ./scripts/Invoke-Quiet.ps1 -Companion Git -Code { quiet -AsObject git status }"
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
-```
+List every pending path and read the full diff of each file, with the command of [reporting](reporting.md). Run `scripts/Invoke-WorkspaceChecks.ps1`. Then check:
 
 1. Every created, modified or deleted file is intended.
 2. No debug output, temporary script or local path remains.

@@ -44,16 +44,6 @@ business modules (Git, Vagrant) -> Core          tests -> their module          
 | the same rule in PowerShell and C# | one definition, a thin wrapper on the other side | two implementations kept in sync by hand |
 | a variant of an operation | a parameter of the existing library function | a copied script |
 
-## Example
-
-```powershell
-# Plug-in: the business module registers; Core resolves, without knowing Git
-Register-QuietHandler -Id 'Quietly.Git' -Definition $definition
-
-# Registry: one line adds a check everywhere it must run
-@{Name='AgentInstructions';Script='Test-AgentInstructions.ps1';Arguments=@{WorkspaceRoot=$WorkspaceRoot}}
-```
-
 ## Do not
 
 - Introduce a speculative framework, a catch-all utility class or an interface with one implementation and no test double.

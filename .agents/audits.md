@@ -20,7 +20,7 @@ docs/audits/2026-11-09-alpine-image-recipe.json    its curated evidence, same st
 ## An audit is immutable
 
 - Never rewrite the scope, the findings or the outcomes of an existing audit.
-- A correction or a follow-up is a new dated file. Its first sentence links to the earlier one, as the Alpine image recipe report links to the runtime diagnosis of the same day.
+- A correction or a follow-up is a new dated file. Its first sentence links to the earlier one.
 
 - Never normalize recorded evidence: no reformatting, no re-sorting, no line-ending change of a committed JSON.
 - A moved path does not justify an edit: tooling that rewrites literal paths skips `docs/audits/`.

@@ -17,8 +17,7 @@ Full guide: [add a companion](../docs/README-add-companion.md). Rules for the co
 1. Preview, then generate the group. The script creates a `companion/<name>` branch from updated `develop`.
 
 ```powershell
-pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md -WhatIf
-pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md
+pwsh -NoProfile -File scripts/New-QuietCompanion.ps1 -Name Packer -LicenseCreditsPath ./packer-credits.md # first with -WhatIf
 ```
 
    Add `-WithCSharp` for a parser project that targets .NET 11.

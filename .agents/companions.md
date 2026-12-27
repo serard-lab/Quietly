@@ -57,8 +57,7 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 - Parsers get examples, properties, fuzzing and mutation in the test companion: see [testing](testing.md).
 
 ```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Vagrant
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git # or Vagrant
 ```
 
 ## Do not

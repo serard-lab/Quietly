@@ -17,25 +17,12 @@ Classes and modules follow SOLID, DRY and modular design in every language, when
 | Interface segregation | small, focused interfaces | `IProcessChannel` and `ITerminalChannel` are separate |
 | Dependency inversion | depend on a stable contract, pass dependencies explicitly | a library takes `-WorkspaceRoot`; it never reads the caller's variables |
 
-```powershell
-# single responsibility and explicit dependencies
-function Get-QuietReportPath { param([Parameter(Mandatory)][string]$WorkspaceRoot) [IO.Path]::Combine($WorkspaceRoot,'report.json') }
-
-# not: reads a global, formats and writes in the same function
-function Do-Report { $text = Format-Everything $global:root; Set-Content report.json $text }
-```
-
 ## DRY
 
 - One business rule, one validation and one protocol rule have one definition.
 - Reuse shared behaviour through small composable components.
 - Keep genuinely different semantics separate. Two pieces of code that look alike but change for different reasons are not duplication.
-- Limits, error codes and schemas shared by PowerShell and C# have one definition and thin wrappers.
-
-```powershell
-# one source for a limit, used by the check and by the report
-$limits = Get-QuietAgentInstructionLimits
-```
+- Limits, error codes and schemas shared by PowerShell and C# have one definition and thin wrappers: `Get-QuietAgentInstructionLimits` serves the check and the report.
 
 ## Modular
 

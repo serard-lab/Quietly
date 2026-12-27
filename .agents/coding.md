@@ -20,10 +20,7 @@ Structure first: [design](design.md). Per language: [powershell](powershell.md),
 - UTF-8 and LF on disk for every text file, generated JSON, native source, notices and lock files included.
 - Honour `.gitattributes` and `.editorconfig`: see [workstation](workstation.md).
 - When normalizing third-party evidence, preserve the text content and attribution, retain the original provenance digests and refresh every affected content lock.
-
-```powershell
-[IO.File]::WriteAllText($path,$text.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)) # UTF-8 without BOM, LF
-```
+- The call that writes such a file in PowerShell: [powershell](powershell.md).
 
 ## Comments and names
 

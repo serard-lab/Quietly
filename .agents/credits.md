@@ -18,7 +18,6 @@ The root [CREDITS.md](../CREDITS.md) is generated, never hand-edited.
 
 ```powershell
 pwsh -NoProfile -File scripts/Sync-Credits.ps1 # report compliance, no write
-pwsh -NoProfile -File scripts/Sync-Credits.ps1 -Apply -WhatIf # preview the write
 pwsh -NoProfile -File scripts/Sync-Credits.ps1 -Apply # regenerate CREDITS.md
 ```
 
@@ -42,7 +41,6 @@ This document is covered by the mandatory CREDITS.md ...
 
 ```powershell
 pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 # report compliance, recursively
-pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 -Apply -WhatIf # preview
 pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 -Apply # write missing or stale blocks
 pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 -NoRecurse # only the direct children of docs
 ```

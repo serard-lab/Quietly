@@ -28,11 +28,7 @@ Get-QuietReportRoot -WorkspaceRoot . -Category tests # resolve it; never hard-co
 - A report monitor is read-only. It streams bounded tails of the run's existing diagnostic files.
 - It distinguishes observed bytes and lines from test counts.
 - It retains project identity and resize-aware framing.
-
-```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git # opens the monitor, prints the run path
-pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id> # follows a hosted run to its final result
-```
+- The commands that open one: [testing](testing.md) for a local run, [ci](ci.md) for a hosted run.
 
 ## Script output
 

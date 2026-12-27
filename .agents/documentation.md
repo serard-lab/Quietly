@@ -22,12 +22,7 @@ Update the affected READMEs, guides, contracts and examples. Maintain the docume
 - Quietly is the product name.
 - User-facing documentation describes the product as installed and used in production, not the development checkout or an editorial history of local changes.
 - Do not add unreleased-version annotations, and do not rewrite documentation around development work, unless explicitly requested as part of an upward version change.
-- Consumer guides link to the distributed production instructions and use the public installation and instruction-generation commands. These agent files govern repository development only.
-
-```powershell
-Install-PSResource -Name Quietly
-Import-Module Quietly
-```
+- Consumer guides link to the distributed production instructions and use the public installation and instruction-generation commands. These agent files govern repository development only. The two commands: [publication](publication.md).
 
 ## History
 

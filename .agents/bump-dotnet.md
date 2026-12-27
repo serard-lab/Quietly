@@ -20,22 +20,19 @@ pwsh -NoProfile -File scripts/Test-DotNetReadiness.ps1 -WhatIf
 3. Preview the installation, then install the SDK in its own version directory (RAC-NET-003).
 
 ```powershell
-pwsh -NoProfile -File scripts/Install-DotNet.ps1 -Version <version> -WhatIf
-pwsh -NoProfile -File scripts/Install-DotNet.ps1 -Version <version>
+pwsh -NoProfile -File scripts/Install-DotNet.ps1 -Version <version> # first with -WhatIf
 ```
 
 4. Preview, then update the pin (RAC-NET-004, RAC-NET-005). A lower pin needs `-AllowDowngrade` and an explicit decision.
 
 ```powershell
-pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -Version <version> -WhatIf
-pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -Version <version>
+pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -Version <version> # first with -WhatIf
 ```
 
 5. Synchronize the archive locks with the new pin (RAC-NET-008). `-IncludeDevelopmentLock` adds the workstation pins; `-RefreshBaseImages` is a separate, deliberate refresh.
 
 ```powershell
-pwsh -NoProfile -File scripts/Update-DotNetCiLock.ps1 -WhatIf
-pwsh -NoProfile -File scripts/Update-DotNetCiLock.ps1
+pwsh -NoProfile -File scripts/Update-DotNetCiLock.ps1 # first with -WhatIf
 ```
 
    Then set `SCRIPTS_TESTS_IMAGE` in `.github/workflows/tooling-ci.yml` to the new `sdk:<version>-alpine<release>` tag and its index digest; `ContainerScriptsTests.Tests.ps1` fails until both match `global.json`.

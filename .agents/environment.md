@@ -22,7 +22,6 @@ Local and GitHub configuration resolution lives in one shared function.
 ## Presets
 
 ```powershell
-pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target Local -WhatIf # preview
 pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target Local # writes QUIET_CONTAINER_RUNTIME="podman"
 pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target GitHub # writes QUIET_CONTAINER_RUNTIME="docker"
 ```

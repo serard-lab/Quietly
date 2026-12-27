@@ -14,22 +14,7 @@ Search `scripts/` and its [index](../docs/scripts/README.md) for a script to ext
 ## Steps
 
 1. Write the library `scripts/lib/<Name>.psm1`: every function, with help, and one literal `Export-ModuleMember -Function` list.
-2. Write the entry point `scripts/<Verb>-<Noun>.ps1`: parameters, the preview guard, one import, calls. No logic.
-
-```powershell
-#requires -Version 7.7
-<# .SYNOPSIS, one .PARAMETER per parameter #>
-[CmdletBinding(SupportsShouldProcess)]
-param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
-Set-StrictMode -Version Latest
-if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: <Verb>-<Noun>')){return}
-$ErrorActionPreference='Stop'
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/<Name>.psm1')) -DisableNameChecking -ErrorAction Stop
-<Verb>-Quiet<Noun> -WorkspaceRoot $WorkspaceRoot
-```
-
-A real pair to copy from: `scripts/Get-AgentInstructions.ps1` and `scripts/lib/AgentInstructions.psm1`.
-
+2. Write the entry point `scripts/<Verb>-<Noun>.ps1`: help, parameters, the preview guard, one import, calls. No logic. Copy the pair that [scripts](scripts.md) shows: `scripts/Get-AgentInstructions.ps1` and `scripts/lib/AgentInstructions.psm1`.
 3. Write the unit tests `test/scripts/unit/lib/<Name>.Tests.ps1`: examples with exact error codes, properties, fuzzing of every parser.
 4. Write the integration test `test/scripts/integration/entrypoints/<Name>.Tests.ps1`: the entry point in a child process, its failure, its `-WhatIf`, and proof that a read-only script writes nothing.
 5. Register the library in `test/scripts/psmutant.config.json` and in `test/scripts/coverage.targets.psd1`.

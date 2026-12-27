@@ -42,8 +42,7 @@ Run the writer. Do not copy files in by hand.
 4. Run the gates:
 
 ```powershell
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check Resources
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check Credits
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check Resources # then -Check Credits
 ```
 
 ## Long paths

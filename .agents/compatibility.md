@@ -24,13 +24,7 @@ An internal function of `scripts/lib` is not a public surface, but its doc and i
 
 ## Rules
 
-- A changed shape gets a new schema version. The published version keeps its meaning forever.
-
-```text
-git.ls-files.v1   stays as published
-git.ls-files.v2   carries the new field
-```
-
+- A changed shape gets a new schema version: `git.ls-files.v2` carries the new field. The published version keeps its meaning forever.
 - A reader rejects an unknown version or an unknown key with a coded error. It never half-reads a file.
 - Preview versions may break, but never silently. Say it in the change, in the module `ReleaseNotes` and in the affected docs.
 - Do not restore a removed override or an old format as a silent fallback. A migration is explicit and has a `-WhatIf`.

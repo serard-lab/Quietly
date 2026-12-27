@@ -34,11 +34,7 @@ Then:
 - `New-CiImpactPlan.ps1` writes one matrix row per fully qualified suite. `companions-ci.yml` passes each row to the shared `ci.yml`.
 - Suite order and the independence of Core: see [workspace](workspace.md).
 
-```powershell
-pwsh -NoProfile -File scripts/New-CiImpactPlan.ps1 # regenerate a missing or stale artifacts/plan.md
-```
-
-After a commit, report `artifacts/plan.md`: see [git](git.md).
+After a commit, report `artifacts/plan.md`, and regenerate it when it is missing or stale: see [git](git.md).
 
 ## Pull requests and develop
 
@@ -67,11 +63,7 @@ pwsh -NoProfile -File scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Q
 ## Suites
 
 - `Core`, `Git`, `Vagrant` come from the declared test companions; `All` is an execution mode: see [workspace](workspace.md).
-- `-Suite Git` is the Git-only development check; `-Suite All` runs every companion.
-
-```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite All
-```
+- `-Suite Git` is the Git-only development check; `-Suite All` runs every companion. The command: [testing](testing.md).
 
 ## Following a run
 

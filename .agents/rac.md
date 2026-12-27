@@ -42,21 +42,7 @@ A `RAC-<AREA>-<NNN>` identifier names one automation requirement that code enfor
 | `RES` | resources |
 | `NET` | .NET SDK tooling |
 
-## Examples
-
-```powershell
-# RAC-PS-003 and RAC-PS-004, rejected: an entry point named get_agent_instructions, with a function and Join-Path
-function Get-Instructions { Join-Path $root 'AGENTS.md' }
-
-# accepted: scripts/Get-AgentInstructions.ps1 orchestrates, scripts/lib/AgentInstructions.psm1 holds the functions
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AgentInstructions.psm1')) -DisableNameChecking -ErrorAction Stop
-Get-QuietAgentInstructionFiles -WorkspaceRoot $WorkspaceRoot
-```
-
-```powershell
-# RAC-ENV-001: explicit option, then the checkout .env, then discovery
-pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Core -ContainerRuntime docker
-```
+An example of each requirement is in its Detail file.
 
 ## Adding or changing one
 

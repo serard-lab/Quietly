@@ -16,10 +16,6 @@ throw 'ReportRootMissing'
 throw ('ReportInvalid: '+$detail)
 ```
 
-```text
-AgentInstructionsInvalid: AGENTS.md: broken link docs/missing.md; .agents/other.md: unknown facet nope
-```
-
 - PascalCase, named for the condition, not for the function that found it.
 - One code per condition. Do not reuse a code for a different cause.
 - The detail names the offending item: a path, a key, a value. Never a secret, never an unrelated value.

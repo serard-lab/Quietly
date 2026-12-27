@@ -63,9 +63,9 @@ Under strict mode, reading something absent throws. Read optional data so that a
 
 ```powershell
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellSources # help and syntax of every source
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptAnalyzer # pinned analyzer, shrink-only baseline
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellStrictness # #requires, strict mode, Stop, no ForEach-Object Name, no inline host block
 ```
+
+- The same with `-Check ScriptAnalyzer`, the pinned analyzer and its shrink-only baseline, and with `-Check PowerShellStrictness`.
 
 - A new analyzer finding blocks. Fix it; do not extend the baseline.
 - `scripts/Sync-PowerShellStrictness.ps1 -Apply` rewrites the sources that `PowerShellStrictness` rejects, after a `-WhatIf`, except a script block that PowerShell calls.

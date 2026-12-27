@@ -31,7 +31,6 @@ facets: dependencies, security, ci
 
 ```powershell
 pwsh -NoProfile -File scripts/Update-PowerShellCiLock.ps1 -WhatIf
-pwsh -NoProfile -File scripts/Update-DotNetCiLock.ps1 -WhatIf
 ```
 
 ## Moving to another PowerShell host

@@ -42,10 +42,9 @@ Task WaitAsync(CancellationToken token);
 ```powershell
 pwsh -NoProfile -File scripts/Build-Workspace.ps1
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core # the suite that runs the C# engine cases
-dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" # C# cases by name, through quiet: partial
 ```
 
-- `-Case` of the launcher never selects a C# case: see [testing](testing.md). Coverage and mutation of the engine: [engine-qualification](engine-qualification.md).
+- `-Case` of the launcher never selects a C# case; the runner's own `--case` does: see [testing](testing.md). Coverage and mutation of the engine: [engine-qualification](engine-qualification.md).
 - Build through `Build-Workspace.ps1` (RAC-BUILD-001), not an ad hoc `dotnet build` of one project.
 - A new compiled project is declared in its module manifest and joins the solution: see [workspace](workspace.md).
 - Parsers of native output get examples, properties, fuzzing and mutation: see [testing](testing.md).
