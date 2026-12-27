@@ -1,9 +1,9 @@
 <!-- markdownlint-disable MD033 -->
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-midnight.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly.svg" />
-    <img src="../../../../icons/Quietly.svg" alt="Quietly logo" width="150px" />
+    <source media="(prefers-color-scheme: dark)" srcset="../../../../icons/Quietly-pillars-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="../../../../icons/Quietly-pillars-light.webp" />
+    <img src="../../../../icons/Quietly-pillars-light.webp" alt="Quietly logo" />
   </picture>
 </p>
 <!-- markdownlint-enable MD033 -->
