@@ -22,6 +22,13 @@ Describe 'ConvertTo-QuietMonitorTimestamp' {
         }finally{[Globalization.CultureInfo]::CurrentCulture=$culture}
     }
 
+    It 'keeps the offset that a persisted timestamp was written with' {
+        # No host runs at this offset, so a conversion through the local time cannot give it back.
+        $written=ConvertTo-QuietMonitorTimestamp '2026-12-12T11:23:00+01:23'
+        $written.Offset|Should -Be ([TimeSpan]::new(1,23,0))
+        $written|Should -Be $script:start
+    }
+
     It 'keeps the fractions of a second of a typed value' {
         $precise=$script:start.AddTicks(1234567)
         (ConvertTo-QuietMonitorTimestamp $precise).Ticks|Should -Be $precise.Ticks

@@ -680,6 +680,18 @@ Describe 'Get-DevelopmentInventory' {
         $inventory.Editor.Detail|Should -BeExactly 'Use VS Code on a glibc/Windows desktop with WSL or Dev Containers; native extension support varies.'
     }
 
+    It 'does not probe an excluded editor, even an installed one' {
+        $script:apps['code']='/usr/bin/code'
+        $script:answers['code --version --no-sandbox']=@{Outcome='Success';Lines=@('1.99.0','abc')}
+        $skipped=@('Editor','Profilers','Native','Containers','Workflows')
+        foreach($target in $script:debian,$script:alpine){
+            $editor=(Get-DevelopmentInventory (& $script:plan $target $skipped)).Editor
+            $editor.State|Should -BeExactly 'Excluded'
+            $editor.Path|Should -BeNullOrEmpty
+            $editor.Detail|Should -BeNullOrEmpty
+        }
+    }
+
     It 'finds the Linux editor CLI of the selected channel and checks that it runs' {
         $script:apps['code-insiders']='/usr/bin/code-insiders'
         $plan=New-DevelopmentPlan -Target $script:debian -WorkspaceRoot $TestDrive -InstallRoot $install -Specification $script:spec -Skipped @('Profilers','Native','Containers','Workflows') -Insiders $true

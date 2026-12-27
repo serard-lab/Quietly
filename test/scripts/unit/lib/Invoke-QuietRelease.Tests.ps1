@@ -202,6 +202,11 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $flow.ContainsKey('Confirm') | Should -BeFalse
         }
 
+        It 'names Core and develop in the preview of a start that selects neither' {
+            $text = Get-ReleaseHostText { Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot $workspace -Version '1.2.3' -WhatIf }
+            $text | Should -Match ([regex]::Escape('Release Core 1.2.3 through a release/* pull request into develop; merge=False; tags follow the merge'))
+        }
+
         It 'previews a resume with its receipt' {
             $receipt = [IO.Path]::Combine($TestDrive, 'release-flow.json')
             $text = Get-ReleaseHostText { Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot $workspace -Resume $receipt -WhatIf }
@@ -268,6 +273,20 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $flow.Merge | Should -BeTrue
             $flow.ContainsKey('Version') | Should -BeFalse
             $flow.ContainsKey('Module') | Should -BeFalse
+        }
+
+        It 'refuses the start option <Parameter> with a receipt to resume' -ForEach @(
+            @{ Parameter = 'Module'; Value = 'Core' }
+            @{ Parameter = 'Version'; Value = '1.2.3' }
+            @{ Parameter = 'Preview'; Value = 4 }
+            @{ Parameter = 'NextPreview'; Value = $true }
+            @{ Parameter = 'Message'; Value = 'Release' }
+            @{ Parameter = 'Remote'; Value = 'upstream' }
+            @{ Parameter = 'DeliveryBranch'; Value = 'main' }
+        ) {
+            $arguments = @{ WorkspaceRoot = $workspace; Resume = [IO.Path]::Combine($TestDrive, 'release-flow.json'); Confirm = $false; $Parameter = $Value }
+            { Invoke-QuietScriptInvokeQuietRelease @arguments } | Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietScriptInvokeQuietRelease'
+            $flow | Should -BeNullOrEmpty
         }
 
         It 'rejects the malformed <Parameter> <Value>' -ForEach @(

@@ -93,8 +93,9 @@ Describe 'Get-QuietSourceFiles' {
 
     It 'rejects a reparse point such as a directory junction or a symbolic link' {
         New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path ([IO.Path]::Combine($script:tree,'link')) -Target ([IO.Path]::Combine($script:tree,'sub')) | Out-Null
-        { & $identityModule { param($r) Get-QuietSourceFiles $r } $script:tree } | Should -Throw '*SourceLinkNotAllowed*'
-        { & $identityModule { param($r) Get-QuietSourceFiles $r -Directory @('link') } $script:tree } | Should -Throw '*SourceLinkNotAllowed*' -Because 'a named directory that is a link is refused too'
+        $refusal = 'SourceLinkNotAllowed: ' + [IO.Path]::GetFullPath([IO.Path]::Combine($script:tree,'link'))
+        { & $identityModule { param($r) Get-QuietSourceFiles $r } $script:tree } | Should -Throw $refusal
+        { & $identityModule { param($r) Get-QuietSourceFiles $r -Directory @('link') } $script:tree } | Should -Throw $refusal -Because 'a named directory that is a link is refused too'
     }
 
     It 'enumerates only the named directories, with paths relative to the root and the same pruning' {
@@ -274,7 +275,7 @@ Describe 'Get-QuietBinaryInputs' {
 
     It 'rejects a compile item that uses a wildcard' {
         [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Directory,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="*.cs" /></ItemGroup></Project>')
-        { & $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project } | Should -Throw '*BinaryInputExpressionUnsupported*'
+        { & $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project } | Should -Throw 'BinaryInputExpressionUnsupported: `*.cs'
     }
 
     It 'rejects a project reference that leaves the workspace' {
@@ -307,8 +308,8 @@ Describe 'Get-QuietProjectAssembly' {
     }
 
     It 'refuses <Label>' -ForEach @(
-        @{Label='an AssemblyName that is a path';Xml='<Project><PropertyGroup><AssemblyName>..\escape</AssemblyName></PropertyGroup></Project>';Error='*ProjectAssemblyNameInvalid*'}
-        @{Label='an AssemblyName with a Kelvin sign, which a comparison without case takes for the letter K';Xml="<Project><PropertyGroup><AssemblyName>Quietly.$([char]0x212A)</AssemblyName></PropertyGroup></Project>";Error='*ProjectAssemblyNameInvalid*'}
+        @{Label='an AssemblyName that is a path';Xml='<Project><PropertyGroup><AssemblyName>..\escape</AssemblyName></PropertyGroup></Project>';Error='ProjectAssemblyNameInvalid: *Proj.csproj'}
+        @{Label='an AssemblyName with a Kelvin sign, which a comparison without case takes for the letter K';Xml="<Project><PropertyGroup><AssemblyName>Quietly.$([char]0x212A)</AssemblyName></PropertyGroup></Project>";Error='ProjectAssemblyNameInvalid: *Proj.csproj'}
         @{Label='a DTD';Xml='<!DOCTYPE Project><Project />';Error='*ProjectDtdRejected*'}
     ) {
         { & $script:shapeOf $Xml } | Should -Throw $Error
@@ -365,12 +366,12 @@ Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
     It 'refuses to record a manifest when the sources changed during the build' {
         [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Directory,'Program.cs'),'class Edited {}')
         { & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i } $script:ws.Root $script:ws.Project $script:output $script:inputs } |
-            Should -Throw '*SourcesChangedDuringBuild*'
+            Should -Throw "SourcesChangedDuringBuild: $($script:ws.Project)"
     }
 
     It 'requires a ReadyToRun native header when ReadyToRun is declared' {
         { & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i -ReadyToRun } $script:ws.Root $script:ws.Project $script:output $script:inputs } |
-            Should -Throw '*ReadyToRunImageMissing*'
+            Should -Throw "ReadyToRunImageMissing: $($script:output)"
     }
 
     It 'looks for the ReadyToRun image under the assembly name the project declares, and reports it missing' {
@@ -385,7 +386,7 @@ Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
     }
 
     It 'reports a missing manifest' {
-        { & $identityModule { param($w,$o) Test-QuietBuildManifest $w $o } $script:ws.Root $script:output } | Should -Throw '*BuildManifestMissing*'
+        { & $identityModule { param($w,$o) Test-QuietBuildManifest $w $o } $script:ws.Root $script:output } | Should -Throw "BuildManifestMissing: $($script:output)"
     }
 }
 
@@ -542,7 +543,7 @@ Describe 'Test-QuietBuildManifest declared outputs' {
 
     It 'refuses a declared ReadyToRun image without a native header' {
         & $script:editManifest { param($m) $m.ReadyToRun = $true }
-        { & $script:test } | Should -Throw '*ReadyToRunImageMissing*'
+        { & $script:test } | Should -Throw "ReadyToRunImageMissing: $($script:output)"
     }
 
     It 'refuses a runtime publication whose platform target <Case>' -ForEach @(

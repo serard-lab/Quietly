@@ -142,8 +142,8 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
 
     It 'rejects a batch member that origin does not point at the revision (<Case>)' -ForEach @(
         @{ Case = 'missing member'; Lines = @('REVISION' + "`trefs/tags/CORE^{}") }
-        @{ Case = 'commit in upper case'; Lines = @(('C' * 40) + "`trefs/tags/CORE^{}", 'REVISION' + "`trefs/tags/GIT") }
-        @{ Case = 'peeled commit elsewhere'; Lines = @('REVISION' + "`trefs/tags/CORE", ('d' * 40) + "`trefs/tags/CORE^{}", 'REVISION' + "`trefs/tags/GIT") }
+        @{ Case = 'commit in upper case'; Lines = @((('C' * 40) + "`trefs/tags/CORE^{}"), ('REVISION' + "`trefs/tags/GIT")) }
+        @{ Case = 'peeled commit elsewhere'; Lines = @(('REVISION' + "`trefs/tags/CORE"), (('d' * 40) + "`trefs/tags/CORE^{}"), ('REVISION' + "`trefs/tags/GIT")) }
     ) {
         $script:gitOutput['ls-remote'] = @($Lines | ForEach-Object { $_.Replace('REVISION', $revision).Replace('CORE', $tag).Replace('GIT', $gitTag) })
         $expected = if ($Case -eq 'missing member') { $gitTag } else { $tag }

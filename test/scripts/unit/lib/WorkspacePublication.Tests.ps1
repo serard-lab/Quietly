@@ -50,6 +50,14 @@ Describe 'Invoke-WorkspacePublication' {
         $call.Arguments[0..4]|Should -Be @('publish','src/Engine.csproj','-c','Release','-o')
     }
 
+    It 'replaces a file inside a nested directory that already exists, and keeps its neighbours' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($output,'runtimes','linux-x64','native.so')) 'old native'
+        $null=New-QuietTestFile ([IO.Path]::Combine($output,'runtimes','linux-x64','other.so')) 'unrelated'
+        $null=Invoke-WorkspacePublication -Arguments (& $script:arguments) -WorkspaceRoot $root -Confirm:$false
+        & $script:read 'runtimes/linux-x64/native.so'|Should -BeExactly 'native'
+        & $script:read 'runtimes/linux-x64/other.so'|Should -BeExactly 'unrelated'
+    }
+
     It 'replaces a file another process maps, which keeps reading the previous bytes' {
         # Windows lets a loaded image be renamed or deleted but never overwritten: model it with Read and Delete sharing.
         $path=[IO.Path]::Combine($output,'Engine.dll')

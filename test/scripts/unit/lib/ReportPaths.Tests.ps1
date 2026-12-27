@@ -2,6 +2,8 @@
 Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
+    Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
+    Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name ReportPaths
     $workspace=[IO.Path]::Combine($TestDrive,'workspace')
     [void][IO.Directory]::CreateDirectory($workspace)
@@ -49,6 +51,19 @@ Describe 'Get-QuietReportRoot' {
         }
     }
 
+    It 'stays local when <Variable> says true in another case' -ForEach @(@{Variable='CI'},@{Variable='GITHUB_ACTIONS'}) {
+        $oldCi=$env:CI;$oldActions=$env:GITHUB_ACTIONS
+        try {
+            $env:CI='false';$env:GITHUB_ACTIONS='false'
+            Set-Item -LiteralPath "Env:$Variable" -Value 'True'
+            Get-QuietReportRoot -WorkspaceRoot $workspace -Category 'tests' |
+                Should -BeExactly ([IO.Path]::Combine([IO.Path]::GetFullPath($workspace),'.tmp','tests'))
+        } finally {
+            if($null -eq $oldCi){Remove-Item Env:CI -ErrorAction SilentlyContinue}else{$env:CI=$oldCi}
+            if($null -eq $oldActions){Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue}else{$env:GITHUB_ACTIONS=$oldActions}
+        }
+    }
+
     It 'rejects category values that could escape the report directory' -ForEach @(
         @{Category='../outside'}
         @{Category='Uppercase'}
@@ -60,8 +75,6 @@ Describe 'Get-QuietReportRoot' {
     }
 
     It 'isolates generated Unicode workspaces locally and keeps their CI artifact path' {
-        Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
-        Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -Force -DisableNameChecking -ErrorAction Stop
         $temp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())
         $null=Invoke-QuietProperty -Name 'report-root-isolation' -Seed (Get-QuietTestSeed) -Count 200 -Generator {
             param($random)

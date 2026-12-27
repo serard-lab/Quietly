@@ -2,7 +2,7 @@
 Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, '..', '..', 'support', 'TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
-    $null = Import-QuietTestLibrary -Name 'ScriptMutationReport'
+    $script:reportModule = Import-QuietTestLibrary -Name 'ScriptMutationReport'
     # A full PSMutant report of the given per-file rows.
     $script:newReport = {
         param([object[]]$Rows, [object[]]$Mutants = @(), [int]$Uncovered = 0, [int]$Reused = 0)
@@ -548,6 +548,14 @@ Describe 'Get-QuietScriptMutationSurvivors' {
         $listed = @((& $survivor 'scripts/lib/Omega.psm1' 2 '1 -> 0'), (& $survivor 'scripts/lib/Omega.psm1' 9 '1 -> 0'), (& $survivor 'scripts/lib/Sigma.psm1' 2 '1 -> 0'))
         $counted = @(Get-QuietScriptMutationSurvivors -Modules $modules -Results @([pscustomobject]@{ Survivors = $listed }) -WorkspaceRoot $survivorRoot)
         @($counted | ForEach-Object { '{0}:{1}' -f $_.File, $_.Line }) | Should -Be @('scripts/lib/Omega.psm1:9', 'scripts/lib/Sigma.psm1:2')
+    }
+
+    It 'answers false, not nothing, for a line past the end of its source' {
+        $null = New-QuietTestFile ([IO.Path]::Combine($survivorRoot, 'scripts', 'lib', 'Short.psm1')) '$a = 1'
+        $short = [pscustomobject]@{ Name = 'Short'; Path = 'scripts/lib/Short.psm1'; Equivalents = [ordered]@{} }
+        $answer = & $reportModule { param($Module, $Record, $Root) Test-QuietScriptsMutationEquivalent -Module $Module -Record $Record -WorkspaceRoot $Root } $short (& $survivor 'scripts/lib/Short.psm1' 9 '1 -> 0') $survivorRoot
+        $answer | Should -BeOfType [bool]
+        $answer | Should -BeFalse
     }
 
     It 'reads no member of a null result, a result without survivors or a null survivor' {

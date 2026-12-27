@@ -247,6 +247,7 @@ function Get-QuietHostBlock {
         foreach($command in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.CommandAst])){if($command.GetCommandName() -match '(?:\A|\\)Register-ArgumentCompleter\z'){$command}}
     )
     $blocks=@(
+        # PSMutant-Equivalent: $script.DynamicParamBlock -> $true: a script block without a dynamicparam block would add a null, and Sort-Object, which alone reads this list, drops every null.
         foreach($script in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.ScriptBlockAst])){if($script.DynamicParamBlock){$script.DynamicParamBlock}}
         foreach($holder in $holders){foreach($expression in Find-QuietAst -Ast $holder -Type ([Management.Automation.Language.ScriptBlockExpressionAst]) -TopLevel){$expression.ScriptBlock}}
     )

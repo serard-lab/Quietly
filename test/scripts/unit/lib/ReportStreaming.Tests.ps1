@@ -123,7 +123,11 @@ Describe 'New-QuietReportStream and Read-QuietReportStream' {
 Describe 'Format-QuietReportMarks' {
     It 'colors each mark of a line and resets right after it' {
         $escape=[string][char]27;$check=[string][char]0x2713;$cross=[string][char]0x2717;$skip=[string][char]0x221E
-        Format-QuietReportMarks -Line "[a][$check][t] 1 $check, 2 $cross, 3 $skip" | Should -BeExactly "[a][$escape[32m$check$escape[0m][t] 1 $escape[32m$check$escape[0m, 2 $escape[31m$cross$escape[0m, 3 $escape[90m$skip$escape[0m"
+        $expected="[a][$escape[32m$check$escape[0m][t] 1 $escape[32m$check$escape[0m, 2 $escape[31m$cross$escape[0m, 3 $escape[90m$skip$escape[0m"
+        $colored=Format-QuietReportMarks -Line "[a][$check][t] 1 $check, 2 $cross, 3 $skip"
+        $colored | Should -BeExactly $expected
+        # PowerShell compares text by culture, which ignores control characters: only an ordinal comparison sees the escape.
+        [string]::Equals($colored,$expected,[StringComparison]::Ordinal) | Should -BeTrue -Because 'a terminal reads the exact escape character'
     }
 
     It 'returns a line without a mark unchanged' {

@@ -79,6 +79,18 @@ Describe 'Test-QuietScriptLayout' {
         {Test-QuietScriptLayout -WorkspaceRoot ([IO.Path]::Combine($TestDrive,'empty'))}|Should -Throw -ExpectedMessage 'ScriptLayoutDirectoryMissing'
     }
 
+    It 'requires the scripts directory of a workspace that holds other files' {
+        $other=[IO.Path]::Combine($TestDrive,'other-'+[guid]::NewGuid().ToString('N'))
+        $null=New-QuietTestFile ([IO.Path]::Combine($other,'src','Thing.txt')) 'x'
+        {Test-QuietScriptLayout -WorkspaceRoot $other}|Should -Throw -ExpectedMessage 'ScriptLayoutDirectoryMissing'
+    }
+
+    It 'inspects nothing outside the scripts directory' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'bad.ps1')) 'Join-Path a b'
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'src','Tools.psm1')) ''
+        (Test-QuietScriptLayout -WorkspaceRoot $root).Files|Should -Be 2
+    }
+
     It 'never executes the inspected scripts' {
         $marker=[IO.Path]::Combine($TestDrive,'executed-'+[guid]::NewGuid().ToString('N'))
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Set-Marker.ps1')) "[IO.File]::WriteAllText('$marker','x')"
