@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Quietly;
 
@@ -38,7 +39,8 @@ internal static class WatchFilterCases
                 (["[a-c]x"], "bx", false, true), (["[a-c]x"], "dx", false, false),
                 (["[]a]x"], "]x", false, true), (["[]a]x"], "ax", false, true), (["[]a]x"], "bx", false, false),
                 (["[a-]x"], "-x", false, true), (["[a-]x"], "ax", false, true), (["[a-]x"], "bx", false, false),
-                (["[c-a]x"], "bx", false, false), (["[c-ab]x"], "bx", false, true),
+                (["[!a]x"], "!x", false, true), (["[^a]x"], "^x", false, true),
+                (["[c-a]x"], "bx", false, false), (["[c-a]x"], "x", false, false), (["[c-ab]x"], "bx", false, true),
                 (["[\\]]x"], "]x", false, true), (["[a\\-c]x"], "-x", false, true), (["[a\\-c]x"], "bx", false, false),
                 (["[[]x"], "[x", false, true), (["[\\^a]x"], "^x", false, true), (["[a^]x"], "^x", false, true),
                 (["[a-\\c]x"], "bx", false, true),
@@ -58,11 +60,22 @@ internal static class WatchFilterCases
             Require(Skipped(["a\nb"], "a\nb", false, ignoreCase: false) && Skipped(["a?b"], "a\nb", false, ignoreCase: false) && Skipped(["a*"], "a\n\n", false, ignoreCase: false)
                 && Skipped(["[!x]"], "\n", false, ignoreCase: false) && Skipped(["/**"], "a\nb/c", false, ignoreCase: false), "A line break in a name was not an ordinary character");
 
-            // Windows cannot hold a name that ends with a space or holds a backslash: these names are matched without a path.
+            // Names are compared alike whatever the language of the user: Turkish pairs I with a dotless i.
+            CultureInfo culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+                Require(Skipped(["FILE"], "file", false, ignoreCase: true), "The language of the user changed how names compare");
+            }
+            catch (CultureNotFoundException) { /* A host in invariant mode has no other language to test. */ }
+            finally { CultureInfo.CurrentCulture = culture; }
+
+            // Windows cannot hold a name that ends with a space or holds a backslash or a colon: these names are matched without a path.
             (string Pattern, string Name, bool Matched)[] names =
             [
                 ("a\\ ", "a ", true), ("a\\  ", "a ", true), ("a\\ \\ ", "a  ", true), ("a \\ ", "a  ", true), ("a\\ ", "a", false),
                 ("[\\]]x", "\\x", false), ("[\\\\]x", "\\x", true), ("[\\\\]x", "]x", false), ("a\\\\b", "a\\b", true), ("a\\b", "ab", true),
+                ("[a:]x", ":x", true), ("[a:]x", "ax", true), ("[a:]x", "bx", false),
             ];
             foreach (var (pattern, name, matched) in names)
                 Require(WatchPattern.Parse(pattern, false)!.Expression.IsMatch(name) == matched, $"{pattern} on the name '{name}': expected {matched}");
@@ -96,6 +109,10 @@ internal static class WatchFilterCases
             WatchPathFilter skipOnly = WatchPathFilter.Create([root], ["*.tmp", "..x"], [], [], [], false);
             Require(skipOnly.IsWatched(At(other, "a.tmp"), false) && !skipOnly.IsWatched(At(root, "a.tmp"), false) && !skipOnly.IsWatched(At(root, "..x"), false), "A skip pattern reached outside its base or missed a name that starts with dots");
             Require(skipOnly.IsWatched(At(root + "x", "a.tmp"), false), "A folder whose name starts like the base was taken for the base");
+
+            // The base itself and the folder above it have no name for a pattern to match, not even for one that matches every name.
+            WatchPathFilter all = WatchPathFilter.Create([root], ["*"], [], [], [], false);
+            Require(all.IsWatched(root, true) && all.IsWatched(Path.GetDirectoryName(root)!, true) && !all.IsWatched(At(root, "a"), false), "A pattern matched the base itself or the folder above it");
 
             WatchPathFilter two = WatchPathFilter.Create([root, other], ["/top"], [], [], [], false);
             Require(!two.IsWatched(At(root, "top"), false) && !two.IsWatched(At(other, "top"), false) && two.IsWatched(At(other, "x", "top"), false), "Inline patterns were not applied from each base");

@@ -316,6 +316,9 @@ internal static class InProcessEngineCases
                 using (last) Require(last!.WaitForExit(10000), "Disposal left a child running");
                 // Disposal waits for the storage worker, so the preparation queued behind the gate has run.
                 Require(File.Exists(database), "Disposal did not wait for the queued preparation");
+                // A released store takes no request; one left open answers this scrub with its missing confirmation.
+                try { await Execute(new { Action = "scrub" }); throw new Exception("Disposal left the store open"); }
+                catch (System.Threading.Channels.ChannelClosedException) { }
             });
 
             await run("a released scan that fails later keeps its failure from the unobserved-task handler", async () =>

@@ -148,6 +148,25 @@ internal static class WatchChangeCases
             return Task.CompletedTask;
         });
 
+        // Uncaught, an exception on a watcher thread ends the process, and this runner with it.
+        await run("an exception while a change is handled becomes the failure of the collector and names the folder", () =>
+        {
+            string tree = NewTree();
+            try
+            {
+                var collector = new WatchChangeCollector(TimeSpan.FromMilliseconds(100), new BrokenClock());
+                using (WatchSource.Start([tree], [], [], [], [], OperatingSystem.IsWindows(), collector))
+                {
+                    File.WriteAllText(Path.Combine(tree, "a.txt"), "one");
+                    var waited = Stopwatch.StartNew();
+                    while (collector.Failure is null && waited.Elapsed < TimeSpan.FromSeconds(20)) Thread.Sleep(10);
+                }
+                Require(collector.Failure == tree + ": no clock", "The exception of a watcher thread was not reported: " + collector.Failure);
+            }
+            finally { DeleteTree(tree); }
+            return Task.CompletedTask;
+        });
+
         await run("a watched directory reports each kind of change with its paths, in its subdirectories too, and nothing once stopped", () =>
         {
             string tree = NewTree();
@@ -401,6 +420,13 @@ internal static class WatchChangeCases
         try { action(); }
         catch (InvalidOperationException error) { return error.Message; }
         throw new InvalidOperationException("The action was not refused");
+    }
+
+    /// <summary>A clock that cannot be read, so that a collector throws where it stamps a change.</summary>
+    private sealed class BrokenClock : TimeProvider
+    {
+        /// <inheritdoc />
+        public override long GetTimestamp() => throw new InvalidOperationException("no clock");
     }
 
     /// <summary>A clock that only the case moves.</summary>

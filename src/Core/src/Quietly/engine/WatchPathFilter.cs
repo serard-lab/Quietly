@@ -37,8 +37,7 @@ internal sealed class WatchPattern
         bool anchored = body.Contains('/');
         if (body.StartsWith('/')) body = body[1..];
         if (body.Length == 0) throw Invalid(line);
-        RegexOptions options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.Singleline;
-        if (ignoreCase) options |= RegexOptions.IgnoreCase;
+        RegexOptions options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.Singleline | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
         return new WatchPattern(negative, directoryOnly, anchored, new Regex(Translate(body, anchored, line), options));
     }
 

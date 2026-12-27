@@ -173,13 +173,19 @@ internal sealed class WatchSource : IDisposable
                 NotifyFilter = filters,
             };
             watchers.Add(watcher);
-            if (metadata) watcher.Changed += (_, change) => Report("Metadata", change.FullPath, null, file);
+            // Uncaught on a watcher thread, an exception would end the PowerShell process: the watching loop raises it instead.
+            void Handle(string kind, string path, string? oldPath)
+            {
+                try { Report(kind, path, oldPath, file); }
+                catch (Exception error) { collector.ReportError(folder, error); }
+            }
+            if (metadata) watcher.Changed += (_, change) => Handle("Metadata", change.FullPath, null);
             else
             {
-                watcher.Created += (_, change) => Report("Created", change.FullPath, null, file);
-                watcher.Changed += (_, change) => Report("Updated", change.FullPath, null, file);
-                watcher.Deleted += (_, change) => Report("Deleted", change.FullPath, null, file);
-                watcher.Renamed += (_, change) => Report("Renamed", change.FullPath, change.OldFullPath, file);
+                watcher.Created += (_, change) => Handle("Created", change.FullPath, null);
+                watcher.Changed += (_, change) => Handle("Updated", change.FullPath, null);
+                watcher.Deleted += (_, change) => Handle("Deleted", change.FullPath, null);
+                watcher.Renamed += (_, change) => Handle("Renamed", change.FullPath, change.OldFullPath);
             }
             watcher.Error += (_, error) => collector.ReportError(folder, error.GetException());
             watcher.EnableRaisingEvents = true;

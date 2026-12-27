@@ -70,6 +70,28 @@ internal static class WatchCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("Watch starts no cycle when it is cancelled between a trigger and the cycle", () =>
+            {
+                var saved = (WatchConsole.InputRedirected, WatchConsole.KeyAvailable, WatchConsole.ReadKey);
+                Register();
+                try
+                {
+                    using var source = new CancellationTokenSource();
+                    WatchConsole.InputRedirected = () => false;
+                    WatchConsole.KeyAvailable = () => true;
+                    // Reading the key is the last thing the wait does before it names its trigger.
+                    WatchConsole.ReadKey = source.Cancel;
+                    List<PSObject> results = Watch(runspace, path, "@{KeyPress=$true;CancellationToken=$args[2];HandlerId='probe-watch'}", source.Token);
+                    Require(source.IsCancellationRequested && results.Count == 1, "A cancelled Watch ran the cycle of its last trigger: " + results.Count);
+                }
+                finally
+                {
+                    (WatchConsole.InputRedirected, WatchConsole.KeyAvailable, WatchConsole.ReadKey) = saved;
+                    Unregister();
+                }
+                return Task.CompletedTask;
+            });
+
             await run("Watch draws its dashboard on an interactive console, follows keypresses and falls back when the dashboard fails", () =>
             {
                 var saved = (WatchConsole.InputRedirected, WatchConsole.OutputRedirected, WatchConsole.KeyAvailable, WatchConsole.ReadKey);
@@ -201,11 +223,13 @@ internal static class WatchCmdletCases
 
             await run("Watch runs a cycle when a file changes under its path, and OnWatch, the cycle and its nested calls read the same batch", () =>
             {
-                string tree = Path.Combine(directory, "cycle"), a = Path.Combine(tree, "a.txt");
+                string parent = Path.Combine(directory, "cycle"), tree = Path.Combine(parent, "tree"), a = Path.Combine(tree, "a.txt");
                 Directory.CreateDirectory(tree);
                 Followed followed = Follow(runspace, path, stop, "@{Watch=$extra[0];OnWatch={param($watch) $global:fsNotified.Add($watch)}}", [tree],
                     (() => File.WriteAllText(a, "one"), change => change.Kind == "Created" && change.Path == a),
                     (() => File.AppendAllText(a, "two"), change => change.Kind == "Updated" && change.Path == a));
+                // Windows refuses to rename a directory while a watcher is open below it; elsewhere the rename always works.
+                Require(Renamed(parent, parent + "-moved"), "A finished Watch still held its directory");
                 Require(followed.Error is null && followed.Finished, "The file changes did not run their cycles: " + followed);
                 WatchBatch first = followed.Batches[0];
                 Require(first.Trigger == "Start" && first.Changes.Count == 0 && !first.Overflow, "The first cycle did not start empty: " + followed);
@@ -309,6 +333,17 @@ internal static class WatchCmdletCases
         using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         return DeliveryCmdletCases.Script(runspace, "$o = " + options + "; $o.FilePath = $args[0]; $o.Environment = @{}; $o.AsObject = $true; if (-not $o.ContainsKey('CancellationToken')) { $o.CancellationToken = $args[1] }; Invoke-QuietCall $o",
             [path, bound.Token, .. extra]);
+    }
+
+    /// <summary>Renames a directory, within two seconds: another program, such as a virus scanner, can hold a new file for a moment.</summary>
+    private static bool Renamed(string from, string to)
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            try { Directory.Move(from, to); return true; }
+            catch (IOException) { Thread.Sleep(100); }
+        }
+        return false;
     }
 
     /// <summary>What one Watch call on real files did.</summary>
