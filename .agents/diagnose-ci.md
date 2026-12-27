@@ -9,14 +9,14 @@ Method and classes of failure: [debugging](debugging.md). Planning and required 
 
 ## Steps
 
-1. Identify the run of the exact pushed revision, and follow it to its final result. The script never dispatches, retries or cancels.
+1. Identify the run of the exact pushed revision, and follow it to its final result.
 
 ```powershell
 pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 ```
 
 2. Read the CI plan of that revision (`artifacts/plan.md` locally, the `serard-lab-quietly-ci-plan` artifact of the run): it says which suites were selected and why. A job that the plan did not select did not fail, it did not run.
-3. List the failed jobs and read each failure bundle. The workflows produce it with `Export-CiFailureDiagnostics.ps1`: bounded, redacted, from an allowlist of report files. Read the report before the raw log.
+3. List the failed jobs and read each failure bundle, which `Export-CiFailureDiagnostics.ps1` produces. Read the report before the raw log.
 4. Classify each failure: product, test, environment, infrastructure or nondeterministic. Write the class and its evidence down before changing anything.
 5. Reproduce a product or test failure locally with the same suite, in a fresh process:
 

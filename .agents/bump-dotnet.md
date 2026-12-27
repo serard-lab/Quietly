@@ -24,7 +24,7 @@ pwsh -NoProfile -File scripts/Install-DotNet.ps1 -Version <version> -WhatIf
 pwsh -NoProfile -File scripts/Install-DotNet.ps1 -Version <version>
 ```
 
-4. Preview, then update the pin (RAC-NET-004, RAC-NET-005). The script requires the verified installed SDK, backs up the original bytes and preserves unrelated values. A lower pin needs `-AllowDowngrade` and an explicit decision.
+4. Preview, then update the pin (RAC-NET-004, RAC-NET-005). A lower pin needs `-AllowDowngrade` and an explicit decision.
 
 ```powershell
 pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -Version <version> -WhatIf

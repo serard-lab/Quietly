@@ -14,9 +14,7 @@ pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation 
 
 ## What is measured
 
-- Coverage runs coverlet over the four modes of the built C# runner.
-- Mutation runs Stryker.NET through `engine-case-tests`, an MSTest adapter that runs one runner case per test: the runner stays the only definition of the cases.
-- The scope is the C# runner. The PowerShell paths of the Core suite and the native PTY are outside it, and reported so.
+- The scope is the C# runner, under coverlet and Stryker.NET. The PowerShell paths of the Core suite and the native PTY are outside it, and reported so.
 - Keep `src/Core/test/Quietly.Tests/Recall.Mutation.ps1` and `src/Core/test/Quietly.Tests/ConfigurationDelivery.Mutation.ps1`: Stryker.NET has no numeric literal mutator, so it does not yet cover their mutants.
 
 ## A case that mutation can judge

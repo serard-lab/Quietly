@@ -23,14 +23,13 @@ pwsh -File scripts/Invoke-WorkspaceCi.ps1 -Suite Integration -SkipBuild -Profile
 
 ## Profiling in CI
 
-- The shared `ci.yml` prepares the checksum-pinned Profiler and dotnet-trace of `scripts/lib/RunToolCache.psm1` in a private runner cache. Linux stages them into the networkless guest.
+- How the jobs prepare the tools, build the evidence and combine the bundles: [execution model](../docs/ci/execution-model.md).
 - PowerShell line data and CLR traces are collected separately from ordinary benchmark samples.
 - Isolated hosting requires both owned target PIDs.
-- Each Core matrix job builds integrity-checked evidence and HTML, Markdown and JSON reports, and uploads them with `if: always()`.
 - Core profiling is the `collect_performance` input of `ci.yml`, `true` by default. A workflow that calls `ci.yml` passes it explicitly:
   - `publish-psgallery.yml` passes `true`;
   - `companions-ci.yml` passes the value of the plan, which is `true` for a companion that has a suite with `core_evidence: true` in `build/companions.yaml`.
-- The `performance-results` job verifies and downloads all eight production Windows and Linux bundles (ten with an explicitly selected Preview). It publishes a standalone combined HTML with profiling details, plus Markdown, JSON and checksums.
+- The `performance-results` job verifies all eight production Windows and Linux bundles (ten with an explicitly selected Preview) and publishes the combined report.
 - Qualification and reused All receipts require its success. Absent, failed or skipped profiling cannot qualify Core evidence.
 
 ## Evidence gaps

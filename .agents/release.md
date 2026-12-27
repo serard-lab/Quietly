@@ -15,15 +15,7 @@ pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Merge # one confirmation,
 pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Resume # after an interruption
 ```
 
-After one confirmation it:
-
-1. branches `release/<components>-<version>-<UTC>` from the fetched remote delivery branch;
-2. commits the version edits;
-3. pushes only that branch and creates its PR;
-4. polls the required check (`-PollSeconds`, `-TimeoutMinutes`);
-5. merges with a merge commit pinned to the release head, only with `-Merge` and a green check, never with `--admin`;
-6. tags the merge commit and pushes only those tags.
-
+- After one confirmation it runs the whole flow, from the `release/<components>-<version>-<UTC>` branch and its PR to the tags on the merge commit: [its doc](../docs/scripts/Invoke-QuietRelease.md). It merges only with `-Merge` and a green required check, never with `--admin`.
 - Every effect is recorded `Pending` before and `Confirmed` after, in `artifacts/releases/<id>/release-flow.json`.
 - An interruption (Ctrl+C), a failure or a timeout leaves an `Interrupted` or `Unknown` receipt. `-Resume` reconciles the remote state before acting.
 - `release/*` version commits are reserved for this script. It creates its own PR explicitly, as part of the confirmed release.
@@ -35,12 +27,10 @@ pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf
 ```
 
 - `-Version` selects the checked commit, tag and push mode for exactly one discovered module. Several modules or All fail with `PreviewTagRequiresOneModule`: use `Invoke-QuietRelease.ps1`.
-- `NextPreview`, or `Preview` with an explicit null, computes per-package and per-base numeric preview counters from the exact local and remote tags.
-- Every real run rejects existing tags before any edit. No force, replacement or retry.
-- `-NoCommit` requires matching, clean, committed versions. `-NoPush` skips pushes but still checks the remote.
+- An existing tag is rejected before any edit. No force, replacement or retry.
 - The release never pushes a branch. Version edits are committed, without tags, only on a work branch, and reach `develop` through a PR.
-- Tags are created on a commit already contained in the remote delivery branch (`-DeliveryBranch`, `develop` by default). `-PushTag` pushes existing local release tags after the same check.
-- Selected tag refs are pushed atomically. Partial progress is retained in a metadata receipt.
+- Tags are created on a commit already contained in the remote delivery branch (`-DeliveryBranch`, `develop` by default).
+- Preview counters, `-NoCommit`, `-NoPush`, `-PushTag` and the receipts: [its library doc](../docs/scripts/lib/New-QuietPreviewTag.md).
 
 ## Version rules
 

@@ -22,7 +22,7 @@ pwsh -NoProfile -File scripts/Sync-Credits.ps1 -Apply -WhatIf # preview the writ
 pwsh -NoProfile -File scripts/Sync-Credits.ps1 -Apply # regenerate CREDITS.md
 ```
 
-- `Sync-Credits.ps1` discovers every business module through `Get-QuietWorkspaceProjects` and aggregates its `LICENSE_CREDITS.md`, each wrapped in its own `module-credits:<Name>:begin/end` marker.
+- `Sync-Credits.ps1` aggregates the `LICENSE_CREDITS.md` of every discovered business module.
 - A new business module is not complete until it ships `LICENSE_CREDITS.md` and `Sync-Credits.ps1 -Apply` has regenerated the root file.
 - Run `Sync-DocsCredits.ps1 -Apply` afterwards only if the relative path of `CREDITS.md` changed.
 

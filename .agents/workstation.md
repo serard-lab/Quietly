@@ -21,25 +21,22 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 # the gates a commit ru
 
 ## Setup scripts
 
-| Script | Does | Never |
-| --- | --- | --- |
-| `Install-DevelopmentWorkstation.ps1` | installs and checks a complete workstation for the detected host | runs without an explicit request |
-| `Initialize-PowerShellHost.ps1` | extracts a checksum-pinned PowerShell archive | installs it or changes a profile |
-| `Initialize-TestTools.ps1` | prepares the pinned Pester, PSScriptAnalyzer and PSMutant in an isolated cache | installs a global module |
-| `Initialize-Profilers.ps1` | downloads checksum-pinned diagnostic tools to an isolated cache | installs them globally |
-| `Install-DotNet.ps1` | installs the pinned SDK in its own version directory | repairs or deletes an existing version implicitly |
-| `Sync-DevelopmentEditorExtensions.ps1` | exports or installs the editor extension inventory | runs as a side effect of another script |
-| `Set-WslConfiguration.ps1` | copies `.wsl/wsl.conf.tpl` to `.wslconfig` and `.wsl/<distribution>.wsl.conf` to that distribution's `/etc/wsl.conf`, whole, after a backup | merges a template into the existing file, or restarts WSL |
-| `New-WslTemplate.ps1` | creates `.wsl/local/<distribution>.wsl.conf`, ignored by Git, from a shared template; a local template replaces the shared one of the same name | applies it to WSL, or commits a personal machine name |
-| `Set-PodmanMachine.ps1` | applies `.wsl/<distribution>.wsl.conf` to an existing Podman machine through `Set-WslConfiguration`; on request makes it the default connection (`-Default`) | creates, starts or restarts the machine |
-| `New-PodmanMachine.ps1` | creates a Podman machine with its `.wsl/` template; on request makes it the default connection (`-Default`) | resizes, starts or restarts a machine |
-| `Start-`, `Stop-`, `Restart-PodmanMachine.ps1` | start, stop or restart an existing machine, by default the configured one | create or reconfigure a machine |
-| `Switch-Podman.ps1` | writes `machine: <name>` to `.container.local.yaml`; on request starts it (`-Start`) or makes it the default connection (`-Default`) | edits the shared `.container.yaml` |
-| `Remove-DuplicateClaudeProjects.ps1` | removes the projects that `.claude.json` lists under both `c:/` and `C:/`, after a backup; `-Undo` restores it | writes while a `claude` process runs, or merges two entries that differ |
-| `Enable-WindowsSymbolicLinks.ps1` | turns on Windows Developer Mode through an elevation prompt, then creates a real link; three engine cases need it | runs on a workstation without an explicit request; the Windows runners of the CI run it in every job |
+| Script | Sets up |
+| --- | --- |
+| `Install-DevelopmentWorkstation.ps1` | a complete workstation for the detected host |
+| `Initialize-PowerShellHost.ps1` | the checksum-pinned PowerShell archive, extracted, never installed |
+| `Initialize-TestTools.ps1`, `Initialize-Profilers.ps1` | the pinned test and diagnostic tools, in an isolated cache |
+| `Install-DotNet.ps1` | the pinned SDK in its own version directory: see [dotnet](dotnet.md) |
+| `Sync-DevelopmentEditorExtensions.ps1` | the editor extension inventory |
+| `Set-WslConfiguration.ps1`, `New-WslTemplate.ps1` | WSL files from the `.wsl/` templates; a personal template stays in the ignored `.wsl/local/` |
+| `New-`, `Set-`, `Start-`, `Stop-`, `Restart-PodmanMachine.ps1`, `Switch-Podman.ps1` | Podman machines; the selected one goes to the untracked `.container.local.yaml` |
+| `Remove-DuplicateClaudeProjects.ps1` | `.claude.json`, without the projects it lists under both `c:/` and `C:/` |
+| `Enable-WindowsSymbolicLinks.ps1` | Windows Developer Mode, which three engine cases need; the Windows runners of the CI run it in every job |
 
-- Nothing is installed as a side effect of a build, a test or a check. Preview first with `-WhatIf`.
-- Pins come from the locks under `build/`: see [build-locks](build-locks.md). The .NET SDK: see [dotnet](dotnet.md).
+- What each one writes, backs up and never does: its doc, from the [index](../docs/scripts/README.md).
+- An `Initialize-*` script only fills an isolated cache. Every other one changes the machine: run it on explicit request only, after its `-WhatIf`.
+- Nothing is installed as a side effect of a build, a test or a check.
+- Pins come from the locks under `build/`: see [build-locks](build-locks.md).
 - A setup script changes no profile and no persistent setting unless that is its stated purpose.
 
 ## Editor and Git attributes

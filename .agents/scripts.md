@@ -35,7 +35,7 @@ The first lines are those of [powershell](powershell.md): the `PowerShellStrictn
 - Store inert run-profile data as `.profile.psd1`.
 - Reuse a loaded helper module; never force a reload that removes the caller's commands.
 - When several libraries serve one purpose and their use grows, tell the user that they could become a companion module. Do not extract them unasked.
-- `Test-ScriptLayout.ps1` parses sources without executing them. It rejects functions in entry points, misplaced modules, unsafe imports, invalid names, invalid syntax and links, independently of legacy preview waivers.
+- `Test-ScriptLayout.ps1` enforces this layout without executing a source, independently of legacy preview waivers.
 
 ## Preview (RAC-PS-001)
 
@@ -48,7 +48,7 @@ The first lines are those of [powershell](powershell.md): the `PowerShellStrictn
 ## Help and output (RAC-PS-002)
 
 - No `# Objective:` comment header in a script, and no line that announces the objective when it starts. Describe the purpose in English comment-based help.
-- `Sync-ScriptContracts.ps1` removes obsolete headers and announcements, and generates the preview review and the mirrored execution contracts. `Test-ScriptContracts.ps1` checks them; `-NoScriptContractsCheck` reports its omission.
+- `Sync-ScriptContracts.ps1 -Apply` regenerates the execution contracts. `Test-ScriptContracts.ps1` checks them; `-NoScriptContractsCheck` reports its omission.
 - Progress lines and summaries carry no objective tag. What a script prints, and what it never captures: [reporting](reporting.md).
 - This rule covers script sources and their output. The `# Objective:` line that an agent writes above its own `quiet` command belongs to the product usage: see [agent-docs](agent-docs.md).
 

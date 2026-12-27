@@ -16,10 +16,7 @@ Background: [Linux images](../docs/ci/linux-images.md), [module-specific contain
 
 ## Handoff
 
-- The reusable `linux-images.yml` prepares one image handoff per native Linux RID.
-- `companions-ci.yml` prepares all planned product chains, and the Core image when ReadyToRun is selected.
-- Product qualification and ReadyToRun use the producer's same-run receipt to restore a verified archive, pull a verified registry image or load a newly built archive.
-- Standalone workflows use the same producer. Builds share prepared parent layers.
+- The reusable `linux-images.yml` prepares one image handoff per native Linux RID. How a consumer restores, pulls and verifies it: the Linux images guide above.
 - Each Linux row verifies the ReadyToRun distribution of its tested RID, then runs the suites through `Invoke-GitHubCi.ps1` with the producer image loaded into the runner's Docker daemon. Check the actual host and guest RID. No Podman is required.
 
 ## Fingerprint and reuse
@@ -28,9 +25,7 @@ Background: [Linux images](../docs/ci/linux-images.md), [module-specific contain
 pwsh -NoProfile -File scripts/New-CiImage.ps1 -WhatIf # preview the plan without building or pulling
 ```
 
-- `New-CiImage.ps1` fingerprints recipes, tool and source locks, and image scripts.
-- A first upstream develop push or manual run publishes missing GHCR entries; changed inputs publish new entries.
-- Existing entries are resolved and pulled by digest, checked against their source, fingerprint and architecture labels, then reused.
+- `New-CiImage.ps1` fingerprints recipes, tool and source locks, and image scripts. A changed input is a new fingerprint and a new GHCR entry; an existing entry is verified, then reused.
 - Missing private cache access in a fork falls back to a local build, never to an unverified image.
 
 ## Companion images
