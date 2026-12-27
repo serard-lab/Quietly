@@ -55,7 +55,7 @@ pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1 # the gate, also run as
 
 ## Writing
 
-- State the rule, then show one real example. Cite a script, a parameter or a path only after checking that it exists.
+- State the rule, then show one real example, and no second one. Give a reason only when it tells where the rule stops. Leave to its doc what a script does internally. Cite a script, a parameter or a path only after checking that it exists.
 - The gate rejects a cited `.ps1`, `.psm1` or `.yml` file that does not exist.
   - Cite a file of `scripts/`, `test/scripts/` or `.github/` by its name or by the end of its path: `Test-AgentInstructions.ps1`.
   - Cite any other file by its path from the root: `src/Core/test/Quietly.Tests/Recall.Mutation.ps1`.

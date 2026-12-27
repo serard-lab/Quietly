@@ -16,7 +16,7 @@ When a mistake repeats, or a review catches a whole class of defect, fix its cau
 | 3 | a rule in the owning `.agents` file | judgment is needed, and no tool can decide |
 | 4 | a README or a script doc | it explains, it does not constrain |
 
-A rule that a check can enforce does not belong in prose alone. A lesson that only a comment in a pull request records is lost.
+A rule that a check can enforce does not belong in prose alone.
 
 ## Examples
 
@@ -29,12 +29,12 @@ A rule that a check can enforce does not belong in prose alone. A lesson that on
 
 ## Write the lesson as a rule
 
-- State the rule and the reason in one or two lines, then one real example.
+- State the rule in one line, then one real example. Give a reason only when it tells where the rule stops.
 - Put it in the file that owns the path or the activity. Do not start a list of anecdotes.
-- Remove a rule whose reason no longer holds. A stale rule costs every later task.
+- Remove a rule whose reason no longer holds.
 
 ```markdown
-- Convert a path by splitting on the platform separator, not by replacing `\`: on Linux a backslash is a legal file-name character.
+- Convert a path by splitting on the platform separator, not by replacing `\`.
 ```
 
 ## When the instructions are wrong

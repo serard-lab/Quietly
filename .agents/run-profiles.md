@@ -38,7 +38,7 @@ pwsh -File scripts/New-RunProfile.ps1 -Name coldstart-500 -Script Measure-ColdSt
 
 ## Rules
 
-- Create a profile with `New-RunProfile.ps1`. Do not hand-write one: the generator guarantees the deterministic rendering.
+- Create a profile with `New-RunProfile.ps1`. Do not hand-write one.
 - A profile never executes code and never names a path outside the script directory: see [security](security.md).
 - A profile file has its doc under `docs/scripts/RunProfiles/`: see [script-docs](script-docs.md).
 - A changed default (runs, seed, confidence) changes what earlier results can be compared with. Say so in the change.

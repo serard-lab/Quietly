@@ -20,7 +20,7 @@ third_party/quietly-pty/               notices of the statically linked Linux br
 
 ## Rules
 
-- Never edit, reformat, re-wrap or translate a file here. `.gitattributes` turns whitespace checks off for `third_party`, `licenses` and `provenance` for that reason.
+- Never edit, reformat, re-wrap or translate a file here.
 - Never add a dependency without its license evidence, and never keep evidence of a dependency that is no longer shipped.
 - The evidence, the resource lock and the credits move together, in the same change.
 - Preserve attribution and the original license text when normalizing line endings: see [coding](coding.md).

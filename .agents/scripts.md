@@ -27,7 +27,7 @@ function Get-QuietAgentInstructionFiles { param([Parameter(Mandatory)][string]$W
 Export-ModuleMember -Function Get-QuietAgentInstructionFiles
 ```
 
-The first lines are those of [powershell](powershell.md): the `PowerShellStrictness` check rejects a source without them.
+The first lines are those of [powershell](powershell.md).
 
 - `scripts/**/*.ps1` holds entry-point orchestration only: no function, even in a nested script block.
 - `scripts/lib/**/*.psm1` holds every function. Keep exports and dependencies explicit, and imports free of business effects.

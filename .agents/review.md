@@ -9,7 +9,7 @@ Applies to your own diff before a commit and to someone else's pull request. Des
 
 ## Order
 
-Review in this order and stop at the first blocking level: a design remark on a change that leaks a secret is noise.
+Review in this order and stop at the first blocking level.
 
 | # | Question | Blocking when |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Review in this order and stop at the first blocking level: a design remark on a 
 
 ## A finding
 
-State the defect, where it is, and the scenario that shows it. A finding without a failure scenario is an opinion.
+State the defect, where it is, and the scenario that shows it.
 
 ```text
 scripts/lib/AgentInstructions.psm1:42 (blocking)
@@ -41,7 +41,7 @@ Fix: split on the platform separator and join with '/'.
 
 - Treat a reported case as a sample. Search for the rest of the class and handle it in the same change.
 - Check claims against the code: a cited script, parameter or path exists; a number comes from a run.
-- Read the tests before the code. They say what the author believes the contract is.
+- Read the tests before the code.
 - Verify a finding before reporting it. Say when you could not.
 
 ## Your own change, before committing

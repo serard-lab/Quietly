@@ -24,7 +24,7 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 
 ## Rules
 
-- A runner job prepares the pinned host before its first repository PowerShell, which the runner's older pwsh refuses: `setup-powershell` or `bootstrap` after checkout, or its own `Initialize-PowerShellHost.ps1` step. `WorkflowHygiene.Tests.ps1` checks it.
+- A runner job prepares the pinned host before its first repository PowerShell: `setup-powershell` or `bootstrap` after checkout, or its own `Initialize-PowerShellHost.ps1` step. `WorkflowHygiene.Tests.ps1` checks it.
 - Every Windows job runs `Enable-WindowsSymbolicLinks.ps1` right after the pinned host, through `setup-powershell` or its own step. `WorkflowHygiene.Tests.ps1` checks it.
 - GitHub execution jobs initialize their Docker preset after checkout: see [environment](environment.md). A job that also needs the resource archives and the stable host uses `./.github/actions/bootstrap` instead of the three steps.
 - A cache is an accelerator, never a trust boundary. The consumer verifies the payload again after a restore.
@@ -51,7 +51,7 @@ It reads the workflows and `.github/actions/**/action.yml`. Review each release 
 Dependabot (`.github/dependabot.yml`) proposes the same pins every week, in one grouped pull request against `develop`: the commit SHA and its `# vX.Y.Z` comment. Nothing else is in its scope. A proposal is not a review:
 
 - read the release notes of each bumped action;
-- a bumped workflow changes its source: review its contract document and restamp its receipt, see [workflows](workflows.md). The docs check stays red until then;
+- a bumped workflow changes its source: review its contract document and restamp its receipt, see [workflows](workflows.md);
 - regenerate the workflow map, then push those commits to the Dependabot branch or apply the reviewed pins on a work branch with the script above.
 
 ## Documentation and tests
@@ -59,4 +59,4 @@ Dependabot (`.github/dependabot.yml`) proposes the same pins every week, in one 
 - A composite action has no `docs/ci/github/` contract of its own. It appears in the generated workflow map: regenerate it after any change, with the `Export-GitHubWorkflowMap.ps1` command of [workflows](workflows.md).
 - A workflow that starts using an action changes that workflow: RAC-WF-001 applies to it.
 - The workflow tests under `test/scripts/integration/workflows/` assert the structure. Add an assertion for a new input or a new verification step.
-- Hosted results are the only evidence that an action works on a runner. A local read of the YAML proves its structure, nothing more: see [ci](ci.md).
+- Hosted results are the only evidence that an action works on a runner: see [ci](ci.md).

@@ -9,7 +9,7 @@ A red hosted run: [diagnose-ci](diagnose-ci.md). Where reports live: [reporting]
 
 ## Method
 
-1. **Read the report, not the console.** The saved report holds the failing test name, the file, the message and the stack. Console lines wrap and truncate.
+1. **Read the report, not the console.** The saved report holds the failing test name, the file, the message and the stack.
 2. **Classify before fixing.**
 
 | Class | Sign | Action |
@@ -34,8 +34,8 @@ It 'ends a link target at a control character (fuzz seed 1735397169, case 14)' {
 
 ## Never
 
-- Rerun to learn whether a failure is related to the change. A second run answers nothing about the first.
-- Retry a timeout. A timeout is a reported outcome.
+- Rerun to learn whether a failure is related to the change.
+- Retry a timeout.
 - Delete a diagnostic, a report or a failing fixture to get a clean run.
 - Mark a test skipped, or widen a tolerance, to make it pass.
 - Call a failure flaky without the uncontrolled input that explains it.

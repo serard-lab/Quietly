@@ -21,18 +21,18 @@ business modules (Git, Vagrant) -> Core          tests -> their module          
 
 ## Patterns in use
 
-| Pattern | Where | What it buys |
-| --- | --- | --- |
-| Layers | facade, engine, native bridge; entry point `.ps1` over `scripts/lib` | each layer is tested alone |
-| Facade | Core module and `QuietCmdlet` over the engine | one stable public surface |
-| Microkernel / plug-in | Core plus `Register-QuietHandler` and `HandlerRegistry`; Git and Vagrant are plug-ins | a new tool adds no branch to Core |
-| Strategy | `Process` or `InProcess` hosting over one `EngineSession` | same behaviour in both hosts |
-| Adapter | `IProcessChannel` implemented by `PipeChannel` and `ConPtyChannel`; `Ci.Process.psm1` over native tools | callers ignore the transport |
-| Pipes and filters | byte blocks, `ByteRecordFramer`, text decoding, handler | bounded memory, no spooling |
-| Registry | `Invoke-WorkspaceChecks.ps1`; `psmutant.config.json` | one place to add a check or a target |
-| Declarative catalogue | manifests read as inert data by `WorkspaceProjects.psm1`; `PrivateData.Quietly.BuildProjects` | no launcher list to edit |
-| Functional core, imperative shell | pure library functions, effects behind `ShouldProcess` in the entry point | previewable, mutation-testable |
-| Receipt / journal | release flow, image receipts, source SHA-256 receipts | resumable and auditable effects |
+| Pattern | Where |
+| --- | --- |
+| Layers | facade, engine, native bridge; entry point `.ps1` over `scripts/lib` |
+| Facade | Core module and `QuietCmdlet` over the engine |
+| Microkernel / plug-in | Core plus `Register-QuietHandler` and `HandlerRegistry`; Git and Vagrant are plug-ins |
+| Strategy | `Process` or `InProcess` hosting over one `EngineSession` |
+| Adapter | `IProcessChannel` implemented by `PipeChannel` and `ConPtyChannel`; `Ci.Process.psm1` over native tools |
+| Pipes and filters | byte blocks, `ByteRecordFramer`, text decoding, handler |
+| Registry | `Invoke-WorkspaceChecks.ps1`; `psmutant.config.json` |
+| Declarative catalogue | manifests read as inert data by `WorkspaceProjects.psm1`; `PrivateData.Quietly.BuildProjects` |
+| Functional core, imperative shell | pure library functions, effects behind `ShouldProcess` in the entry point |
+| Receipt / journal | release flow, image receipts, source SHA-256 receipts |
 
 ## Choosing
 

@@ -20,11 +20,6 @@ dynamicparam {
 - An entry point, which holds no function, first imports the library of that function, as above.
 - Pass what the block receives (`$_`, `$PSBoundParameters`) as arguments; read, compare and choose in the function.
 - A completer passes `$PSBoundParameters`, which holds its five parameters.
-
-## Why
-
-- PowerShell runs such a block itself: no test can call it alone or double what it uses.
-- Mutation judges neither a `param()` line nor an entry point.
 - The function gets its own unit tests, its rejections included: see [script-tests](script-tests.md).
 
 ## Enforcement

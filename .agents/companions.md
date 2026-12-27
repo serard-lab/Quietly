@@ -49,7 +49,7 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 ## Vagrant specifics
 
 - Pure PowerShell consumer: no compiled project, no build declaration.
-- `--machine-readable` lines are parsed token-first, because an escaped comma contains a literal comma.
+- `--machine-readable` lines are parsed token-first.
 - `-Suite Vagrant` runs on fixtures and never requires an installed Vagrant.
 
 ## Tests

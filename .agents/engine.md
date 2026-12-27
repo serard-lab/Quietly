@@ -24,7 +24,7 @@ Background: [hosting](../docs/README-hosting.md), [streaming](../docs/README-str
 - Windows requires locked GA PowerShell in `Process` and `InProcess` hosting on native x64 and ARM64.
 - Production has four Windows and four Linux targets. A selected Preview adds two Windows rows.
 - `run_preview=false` by default. An explicit next-version Preview opt-in requires published archives and complete results.
-- Every Linux image runs the locked GA PowerShell on CLR 11. Alpine ARM64 builds it from source: Microsoft publishes no musl ARM64 archive.
+- Every Linux image runs the locked GA PowerShell on CLR 11. Alpine ARM64 builds it from source.
 - `build/powershell-hosts.lock.json` pins exact archive hashes.
 - Workers verify the actual host version, CLR, RID, engine target framework and PID. A missing requested target never counts as success.
 

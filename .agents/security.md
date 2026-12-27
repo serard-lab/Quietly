@@ -18,13 +18,13 @@ What is never done, and what needs a request first: [conduct](conduct.md).
 - Never commit, stage or publish the workspace `.env`, print one of its values, pass one as a native command argument or copy one into a report.
 - Never evaluate dotenv contents: see [environment](environment.md).
 - Never use PSGallery credentials for GHCR.
-- Never add `PSGALLERY_API_KEY` as a repository or organization secret: `release-tags.yml` passes that name to `publish-psgallery.yml`, whose every job could then read the value. Passing rule: [workflows](workflows.md).
+- Never add `PSGALLERY_API_KEY` as a repository or organization secret. Passing rule: [workflows](workflows.md).
 - GHCR login reads the token from stdin and uses a private temporary auth file deleted on exit.
 - Artifact preparation has no Gallery secret. Publication downloads and verifies the exact prepared files.
 - Publication fixtures use aliases and a non-secret placeholder. Never substitute a real Gallery key.
 
 ```powershell
-# wrong: the token is visible in the process list and in logs
+# wrong: the token is an argument
 docker login ghcr.io -u $actor -p $token
 # right: stdin
 $token | docker login ghcr.io -u $actor --password-stdin

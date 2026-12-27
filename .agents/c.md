@@ -35,7 +35,7 @@ src/Core/test/<Core tests>/native-tests/pty-fuzz.c            fuzzing
 
 - Check the result of every system call and every allocation. A failure ends with a distinct exit status, never with a continued run.
 - Bound every buffer and every read. No unbounded copy, no format string built from input.
-- No undefined behaviour to satisfy an optimizer: UBSan runs on the test builds.
+- No undefined behaviour to satisfy an optimizer.
 - Keep the bridge independent of the product assemblies and manifests. It knows file descriptors and bytes, not Quietly types.
 - Comment the non-obvious: ownership of a descriptor, the order of `fork`, `exec` and close, signal handling.
 

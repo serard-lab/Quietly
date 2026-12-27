@@ -27,35 +27,35 @@ function Get-QuietReportPath {
 ```
 
 - Every `.ps1` and `.psm1` opens with the two lines above: `#requires -Version` of the latest stable PowerShell, then `Set-StrictMode -Version Latest`. The version is the `Major.Minor` of the `StableVersion` of `build/powershell-hosts.lock.json`.
-- PowerShell wants a `param` block, `using` statements and named blocks before any statement. A source that has one keeps help and attributes after line 1 and declares strict mode as its first statement after them. No other `Set-StrictMode` command.
-- The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
+- A source with a `param` block, a `using` statement or a named block keeps help and attributes after line 1 and declares strict mode as its first statement after them. No other `Set-StrictMode` command.
+- The one exception is `scripts/Initialize-PowerShellHost.ps1`, which requires 7.6 and imports no library.
 - Comment-based help in English: a synopsis that states the purpose, and one entry per parameter. No objective header.
 - `[CmdletBinding()]` and typed, validated parameters. An entry point, a `.ps1` with a `param` block, sets `$ErrorActionPreference='Stop'`; a dot-sourced part never does.
 - The body of `dynamicparam`, `[ValidateScript()]`, `[ArgumentCompleter()]` or `Register-ArgumentCompleter` is one call to a named function: see [powershell-blocks](powershell-blocks.md).
 
 ## Rules
 
-| Do | Not | Why |
-| --- | --- | --- |
-| `[IO.Path]::Combine($a,'b')` | `Join-Path` | same result on every host, no provider lookup |
-| `Import-Module $path -DisableNameChecking -ErrorAction Stop` | a bare `Import-Module` | a failed import must stop the script |
-| `throw 'ReportRootMissing'` | `Write-Error` and continue | coded, terminating errors: see [errors](errors.md) |
-| `-ceq`, `-cmatch`, `-cnotin` for identifiers, paths and codes | the case-insensitive defaults | the same answer on Windows and Linux |
-| `\A` and `\z` in a validating pattern | `^` and `$` | `$` accepts a trailing newline |
-| `@(...)` around a result that must be an array | relying on pipeline unrolling | one item is not a scalar by accident |
-| `[IO.File]::WriteAllText($path,$text,[Text.UTF8Encoding]::new($false))` | `Out-File`, `Set-Content` defaults | UTF-8 without BOM, LF kept |
+| Do | Not |
+| --- | --- |
+| `[IO.Path]::Combine($a,'b')` | `Join-Path` |
+| `Import-Module $path -DisableNameChecking -ErrorAction Stop` | a bare `Import-Module` |
+| `throw 'ReportRootMissing'` | `Write-Error` and continue |
+| `-ceq`, `-cmatch`, `-cnotin` for identifiers, paths and codes | the case-insensitive defaults |
+| `\A` and `\z` in a validating pattern | `^` and `$` |
+| `@(...)` around a result that must be an array | relying on pipeline unrolling |
+| `[IO.File]::WriteAllText($path,$text,[Text.UTF8Encoding]::new($false))` | `Out-File`, `Set-Content` defaults |
 
 Under strict mode, reading something absent throws. Read optional data so that absence is a value:
 
-| Do | Not | Why |
-| --- | --- | --- |
-| `$h['Key']`, `$m['A']?['B']` | `$h.Key` for a key that may be absent | a member read of an absent key throws |
-| `$o.PSObject.Properties['X']?.Value` | `$o.X` on parsed JSON | an absent property throws |
-| `ForEach-Object {$_.Name}` | `@($list).Name`, `ForEach-Object Name` | enumerating an empty list throws; under `-WhatIf`, `ForEach-Object Name` outputs nothing |
-| a loop, or `Measure-Object -Sum` without `-Property` | `($x\|Measure-Object P -Sum).Sum` | with `-Property` and no input it outputs nothing |
+| Do | Not |
+| --- | --- |
+| `$h['Key']`, `$m['A']?['B']` | `$h.Key` for a key that may be absent |
+| `$o.PSObject.Properties['X']?.Value` | `$o.X` on parsed JSON |
+| `ForEach-Object {$_.Name}` | `@($list).Name`, `ForEach-Object Name` |
+| a loop, or `Measure-Object -Sum` without `-Property` | `($x\|Measure-Object P -Sum).Sum` |
 
 - Read manifests, profiles, policies and dotenv files as inert data. Never dot-source or evaluate them.
-- A module exports with one literal `Export-ModuleMember -Function` list: the inventory check parses it.
+- A module exports with one literal `Export-ModuleMember -Function` list.
 - A `.psd1` is data. A product manifest declares its `PrivateData.Quietly` keys: see [workspace](workspace.md).
 - Keep the profile of a `pwsh` process only where the operation needs it, as local monitored tests do.
 

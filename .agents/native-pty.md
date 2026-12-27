@@ -40,7 +40,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRu
 ## Containers
 
 - Native mutation containers have a 1 GiB cgroup memory limit.
-- On musl the fuzzer requires that external limit before disabling its defective internal RSS-monitor thread. ASan, UBSan and LeakSanitizer stay enabled.
+- On musl the fuzzer requires that external limit. ASan, UBSan and LeakSanitizer stay enabled.
 - The delivery guard requires at least 20,000 executed fuzz inputs, all process properties and all 31 targeted mutants.
 
 ## Independence
@@ -50,7 +50,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRu
 
 ## Hosted scope
 
-- GitHub workflows exclude native TTY/PTY execution and the standalone properties, fuzzing and mutation matrix, to limit duration.
+- GitHub workflows exclude native TTY/PTY execution and the standalone properties, fuzzing and mutation matrix.
 - Pass `-SkipTty` through the Windows, container and packaging test launchers.
 - Record TTY as excluded, never as successful. Local defaults and standalone campaign scripts stay available.
 - The GitHub gate expects native mutation to be skipped under `-SkipTty` and records the exclusion. The local gate: [qualification](qualification.md).

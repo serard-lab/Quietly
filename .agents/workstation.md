@@ -17,7 +17,7 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 # the gates a commit ru
 ```
 
 - `Initialize-Workspace.ps1` verifies the monorepo structure and optionally restores Core's pinned resources.
-- Rebuild before a run when binaries are missing or stale, and use a fresh process: a session may hold old assemblies.
+- Rebuild before a run when binaries are missing or stale, and use a fresh process.
 
 ## Setup scripts
 

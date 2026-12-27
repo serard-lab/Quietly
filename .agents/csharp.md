@@ -17,8 +17,6 @@ Every-language rules: [coding](coding.md). SDK, pins and project files: [dotnet]
 | XML documentation file | generated | each engine project |
 | package versions | central, no `Version=` in a project | `Directory.Packages.props` |
 
-A missing XML comment on a public member is therefore a build error, not a style remark.
-
 ## Rules
 
 ```csharp

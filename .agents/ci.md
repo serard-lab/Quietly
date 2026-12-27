@@ -48,11 +48,11 @@ After a commit, report `artifacts/plan.md`: see [git](git.md).
 - PR and develop impact receipts describe their exact selected scope. Neither they nor develop tree evidence authorize publication: see [publication](publication.md).
 - A PR may reuse the green result of an earlier run of the same job context when the PR selection rules select nothing it depends on: [Invoke-CiResultCache](../docs/scripts/Invoke-CiResultCache.md).
   - Report a reused result as reused, with its run, never as run. Its gate withholds `qualified_sha`.
-  - Develop, manual and release runs never reuse, nor does a run of every script test, which measures the coverage.
+  - Develop, manual and release runs never reuse, nor does a run of every script test.
 
 ## Manual qualification
 
-After a change that only touches repository scripts, qualify companions with a manual `companions-ci.yml` run. A dispatch is outward-facing: ask first.
+After a change that only touches repository scripts, qualify companions with a manual `companions-ci.yml` run. Ask before a dispatch.
 
 ```powershell
 pwsh -NoProfile -File scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow companions-ci.yml -Ref <branch>

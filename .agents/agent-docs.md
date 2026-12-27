@@ -25,7 +25,7 @@ pwsh -NoProfile -File scripts/Sync-SkillDocument.ps1
 ```
 
 - Never edit `SKILL.md` by hand. The tests fail when it differs from the generated text.
-- `AGENTS.md` stays self-contained, because only it and `SKILL.md` are copied into a user project:
+- `AGENTS.md` stays self-contained:
   - at most 150 lines;
   - no relative link;
   - the `Get-Help` and GitHub pointers;

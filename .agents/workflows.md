@@ -56,7 +56,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 - Name a runner image by version (`ubuntu-26.04`, `windows-2025`), never `-latest`. A new image is a reviewed change.
 - A job that may be skipped by design skips every job that needs it, directly or not. Each of those jobs names the results it accepts: `!cancelled()`, then the result of every job it needs.
 - Every job with a runner sets `timeout-minutes`. A pull request workflow sets `concurrency` and cancels only its own older pull request runs.
-- A job of a reusable workflow asks for no permission that a caller does not grant, even a skipped job: GitHub fails the run before it starts. `WorkflowHygiene.Tests.ps1` checks every call.
+- A job of a reusable workflow asks for no permission that a caller does not grant, even a skipped job. `WorkflowHygiene.Tests.ps1` checks every call.
 - A script reads a context value from an `env:` variable, never from a `${{ }}` expression inside `run:`.
 - `a && b || c` yields `c` when `b` is falsy (`false`, `0`, `''`, `null`): negate the condition, as in `!inputs.mutation_parallel && 1 || 0`. `WorkflowHygiene.Tests.ps1` checks it.
 - `setup-dotnet` jobs read `global.json`; never duplicate an SDK literal. They never set `cache`: NuGet packages go through the `cache-nuget` action.
@@ -64,7 +64,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 ## Secrets and publication rights
 
 - Who may publish what, and from where: [security](security.md).
-- A reusable workflow declares each secret it reads under `on.workflow_call.secrets`, and its caller passes it by name, never with `secrets: inherit`. A secret of the called job's environment is no exception: left out, it is an empty string there, with no error. `WorkflowHygiene.Tests.ps1` checks both sides.
+- A reusable workflow declares each secret it reads under `on.workflow_call.secrets`, and its caller passes it by name, never with `secrets: inherit`. A secret of the called job's environment is no exception. `WorkflowHygiene.Tests.ps1` checks both sides.
 
 ```yaml
 # release-tags.yml, job release: the value comes from the psgallery environment of the called publish job

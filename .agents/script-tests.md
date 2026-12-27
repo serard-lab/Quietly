@@ -31,9 +31,8 @@ pwsh -NoProfile -File scripts/Invoke-ContainerScriptsTests.ps1 -Coverage # Linux
 | `integration/` | real entry points in a child `pwsh`, workflow YAML contracts | fixture workspaces |
 | `support/` | seeded property and fuzz helpers | replay with `-Seed` |
 
-- Logic lives in a library, so test the library. An entry point only orchestrates and gets an integration test.
 - Import a library with `Import-QuietTestLibrary -Name <Library>`, never through a relative path.
-- Test an argument completer with `Get-QuietTestCompletion`. Never call `TabExpansion2` in the test process: the library it imports escapes the doubles of later test files, which then reach the real host.
+- Test an argument completer with `Get-QuietTestCompletion`. Never call `TabExpansion2` in the test process.
 - Test fixtures preserve the imported library graph. Module-bound doubles and mutations run in their owning module and restore adapters after use.
 - Use `Use-QuietTestNonTerminatingError` on an unmocked direct dependency to test error preferences. Use `Start-QuietTestHttpResponder -ContentLength` to simulate a declared body size. See [test helpers](../test/scripts/README.md#writing-a-test).
 - Assert typed error codes, not localized messages:
@@ -65,7 +64,7 @@ A header sits on a line of its own near the top of the test file.
 - A new or changed library is a module of `test/scripts/psmutant.config.json`, mutated by PSMutant with all 14 operators against its unit tests. Every module scores 100 % with no survivor (`thresholds.break`).
 - A new module goes at the end of `mutate`. Declare `_minutes` only for a module measured at two minutes or more on GitHub, and list under `_windows` a module with Windows-only lines. How `tooling-ci.yml` batches the modules: the configuration linked below.
 - Kill a surviving mutant with a test. Prove a true equivalent once, under `equivalents` or with an [inline PSMutant-Equivalent comment](../docs/scripts/Invoke-ScriptsMutation.md#configuration). PSMutant rejects stale declarations.
-- List the survivors a CI run counts from its downloaded batch artifacts, on a checkout of the tested revision: `scripts/Get-ScriptMutationSurvivors.ps1 -ReportRoot <dir>`. A job log names only those of its own batch.
+- List the survivors a CI run counts from its downloaded batch artifacts, on a checkout of the tested revision: `scripts/Get-ScriptMutationSurvivors.ps1 -ReportRoot <dir>`.
 - Mutation judges the unit and integration tests, it does not replace them: a module's `tests` are its unit tests only.
 - `ScriptAnalyzer` blocks new PSScriptAnalyzer findings and stale baseline entries.
 

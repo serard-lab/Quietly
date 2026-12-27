@@ -33,7 +33,7 @@ A real pair to copy from: `scripts/Get-AgentInstructions.ps1` and `scripts/lib/A
 3. Write the unit tests `test/scripts/unit/lib/<Name>.Tests.ps1`: examples with exact error codes, properties, fuzzing of every parser.
 4. Write the integration test `test/scripts/integration/entrypoints/<Name>.Tests.ps1`: the entry point in a child process, its failure, its `-WhatIf`, and proof that a read-only script writes nothing.
 5. Register the library in `test/scripts/psmutant.config.json` and in `test/scripts/coverage.targets.psd1`.
-   - Append it at the end of `mutate`, without `_minutes`, and list its unit tests under `tests`. CI deals its batches in that order: an inserted module can move others to a batch whose cache has no report for them.
+   - Append it at the end of `mutate`, without `_minutes`, and list its unit tests under `tests`.
    - Add `_inputs` for every file outside `scripts/` and `test/scripts/` that its unit tests read.
 6. Write the docs `docs/scripts/<Verb>-<Noun>.md` and `docs/scripts/lib/<Name>.md`: purpose and usage, dependencies and side effects, critical review and verdict.
 7. Regenerate the derived documents:

@@ -9,7 +9,7 @@ Progress lines and reports: [reporting](reporting.md). Product error codes for u
 
 ## Coded errors
 
-An error is a stable code, optionally followed by a detail. Tests and consumers match the code, so it is part of the contract.
+An error is a stable code, optionally followed by a detail. The code is part of the contract.
 
 ```powershell
 throw 'ReportRootMissing'
@@ -23,7 +23,7 @@ AgentInstructionsInvalid: AGENTS.md: broken link docs/missing.md; .agents/other.
 - PascalCase, named for the condition, not for the function that found it.
 - One code per condition. Do not reuse a code for a different cause.
 - The detail names the offending item: a path, a key, a value. Never a secret, never an unrelated value.
-- A validation reports every violation at once, in a stable order, so one run is enough to fix them all.
+- A validation reports every violation at once, in a stable order.
 - Renaming a code is a breaking change: see [compatibility](compatibility.md).
 
 ## Fail explicitly

@@ -22,7 +22,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 ## Paths
 
 - Compose with `System.IO.Path`. Never concatenate with a literal separator.
-- A relative path written to a report, a lock or a doc uses `/`. Convert by splitting on the platform separator, not by replacing `\`: on Linux a backslash is a legal file-name character.
+- A relative path written to a report, a lock or a doc uses `/`. Convert by splitting on the platform separator, not by replacing `\`.
 
 ```powershell
 [IO.Path]::GetRelativePath($root,$path).Split([IO.Path]::DirectorySeparatorChar) -join '/'
@@ -33,7 +33,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 
 ## Case and order
 
-- Linux file systems are case-sensitive; Windows is not. Name a file exactly as it is referenced.
+- Name a file exactly as it is referenced, case included.
 - Compare identifiers, codes and paths with the case-sensitive operators, and sort with an ordinal comparer when the order is written to a file.
 
 ## Long paths

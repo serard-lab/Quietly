@@ -44,6 +44,6 @@ A published identity (a version, a tag, a digest) is permanent. Every repair cre
 
 ## Do not
 
-- Repair in silence. An unreported repair is a second incident.
+- Repair in silence.
 - Combine the repair with unrelated changes.
 - Claim that an exposure is closed before the rotated secret or the fixed version is confirmed.

@@ -15,7 +15,7 @@ Workflow rules: [workflows](workflows.md). Composite actions: [actions](actions.
 
 ## The 10 GiB of the repository
 
-GitHub keeps 10 GiB of caches per repository and evicts the least recently used ones past it. One image change of a pull request saves about 1.5 GB per native Linux target.
+GitHub keeps 10 GiB of caches per repository and evicts the least recently used ones past it.
 
 - A pull request keeps only its newest BuildKit cache and image archive per target: the `companions-ci.yml` job `image-caches` runs `Remove-PullRequestCaches.ps1 -SupersededFamily` after the image preparation.
 - A closed pull request loses every cache of its scope: `pr-cache-cleanup.yml`.
