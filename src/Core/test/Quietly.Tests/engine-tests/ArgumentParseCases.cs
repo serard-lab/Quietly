@@ -29,16 +29,18 @@ internal static class ArgumentParseCases
                 ("UnexpectedArgumentsAfterArgumentList", ["-ArgumentList", new object[] { "a" }, "exe", "extra"]),
                 ("QuietFactoryConflict: Data", ["-Data", 1, "-DataFactory", block, "exe"]),
                 ("QuietFactoryMustBeScriptBlock: StateFactory", ["-StateFactory", "text", "exe"]),
-                ("WatchCannotCaptureRecall", ["-Watch", "1s", "-AsObject", "-SaveRecall", "exe"]),
-                ("WatchCannotCaptureRecall", ["-WatchOnKeypress", "-AsObject", "-Recall", "exe"]),
+                ("UnknownQuietOption: -WatchOnKeypress", ["-WatchOnKeypress", "exe"]),
+                ("UnknownQuietOption: -Watch", ["-Watch", "1s", "exe"]),
+                ("WatchCannotCaptureRecall", ["-Timer", "1s", "-AsObject", "-SaveRecall", "exe"]),
+                ("WatchCannotCaptureRecall", ["-KeyPress", "-AsObject", "-Recall", "exe"]),
                 ("QuietScriptUnsupportedOption: RecallName", ["-Script", "s.ps1", "-RecallName", "n", "exe"]),
                 ("QuietScriptUnsupportedOption: Zip", ["-Script", "s.ps1", "-Zip", "exe"]),
                 ("QuietScriptUnsupportedOption: Compress", ["-Script", "s.ps1", "-Compress", "1", "exe"]),
                 ("QuietScriptUnsupportedOption: AllowPartial", ["-Script", "s.ps1", "-AllowPartial", "exe"]),
                 ("QuietScriptUnsupportedOption: CancellationToken", ["-Script", "s.ps1", "-CancellationToken", CancellationToken.None, "exe"]),
                 ("QuietScriptUnsupportedOption: HandlerArguments", ["-Script", "s.ps1", "-HandlerArguments", new Hashtable(), "exe"]),
-                ("QuietScriptUnsupportedOption: Watch", ["-Script", "s.ps1", "-Watch", "1s", "exe"]),
-                ("QuietScriptUnsupportedOption: WatchOnKeypress", ["-Script", "s.ps1", "-WatchOnKeypress", "exe"]),
+                ("QuietScriptUnsupportedOption: Timer", ["-Script", "s.ps1", "-Timer", "1s", "exe"]),
+                ("QuietScriptUnsupportedOption: KeyPress", ["-Script", "s.ps1", "-KeyPress", "exe"]),
                 ("AllowPartialRequiresReplay", ["-AllowPartial", "exe"]),
                 ("SaveRecallRequiresExplicitAsObject", ["-SaveRecall", "exe"]),
                 ("InvalidRecallName", ["-RecallName", "n", "exe"]),
@@ -71,8 +73,8 @@ internal static class ArgumentParseCases
             }
             foreach (string interval in new[] { "x", "0s", "5m", "200", "-1s", "ms", "2147483648ms", "2147484s", " 1s" })
             {
-                try { ReadQuietArgumentsCommand.Parse(["-Watch", interval, "exe"], directory, directory); throw new Exception("Accepted interval: " + interval); }
-                catch (InvalidOperationException error) when (error.Message.StartsWith("InvalidWatchInterval: use a positive number", StringComparison.Ordinal)) { }
+                try { ReadQuietArgumentsCommand.Parse(["-Timer", interval, "exe"], directory, directory); throw new Exception("Accepted interval: " + interval); }
+                catch (InvalidOperationException error) when (error.Message.StartsWith("InvalidTimerInterval: use a positive number", StringComparison.Ordinal)) { }
             }
             return Task.CompletedTask;
         });
@@ -80,7 +82,7 @@ internal static class ArgumentParseCases
         await run("the facade parser reads intervals, switches, replay options, script exports, recall options and native forms", () =>
         {
             foreach (var (interval, milliseconds) in new[] { ("200ms", 200.0), ("2S", 2000.0), ("1s", 1000.0), ("2147483647ms", 2147483647.0), ("2147483s", 2147483000.0) })
-                Require((TimeSpan)ReadQuietArgumentsCommand.Parse(["-AsObject", "-Watch", interval, "exe"], directory, directory)["Watch"]! == TimeSpan.FromMilliseconds(milliseconds), "Interval " + interval);
+                Require((TimeSpan)ReadQuietArgumentsCommand.Parse(["-AsObject", "-Timer", interval, "exe"], directory, directory)["Timer"]! == TimeSpan.FromMilliseconds(milliseconds), "Interval " + interval);
 
             Hashtable switches = ReadQuietArgumentsCommand.Parse(["-C", "ctx", "-AsObject:", false, "-AsJson:true", "-UI:false", "--", "-exe"], directory, directory);
             Require(switches["AsObject"] is false && switches["AsJson"] is true && switches["UI"] is false && Equals(switches["Context"], "ctx") && Equals(switches["FilePath"], "-exe"),

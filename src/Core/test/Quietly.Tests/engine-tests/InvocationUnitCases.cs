@@ -88,11 +88,11 @@ internal static class InvocationUnitCases
             Require(Refused(new Hashtable { ["AsObject"] = true, ["AsYaml"] = true }) == "OutputFormatsAreExclusive"
                 && Refused(new Hashtable { ["AsJson"] = true, ["AsYaml"] = true }) == "OutputFormatsAreExclusive"
                 && Refused(new Hashtable { ["AsObject"] = true, ["AsJson"] = true }) == "OutputFormatsAreExclusive", "Mixed formats were accepted");
-            Require(Refused(new Hashtable { ["Watch"] = 1, ["AsJson"] = true, ["UI"] = true }) == "WatchUiAndOutputFormatAreExclusive", "A Watch UI with a format was accepted");
-            var formatted = InvocationPolicy.Resolve(new Hashtable { ["Watch"] = 1, ["AsJson"] = true, ["UI"] = false }, true, true);
+            Require(Refused(new Hashtable { ["Timer"] = 1, ["AsJson"] = true, ["UI"] = true }) == "WatchUiAndOutputFormatAreExclusive", "A Watch UI with a format was accepted");
+            var formatted = InvocationPolicy.Resolve(new Hashtable { ["Timer"] = 1, ["AsJson"] = true, ["UI"] = false }, true, true);
             Require(formatted.UiMaxLines is null && formatted.Delivery == InvocationDelivery.Json, "A formatted Watch kept its UI");
-            Require(InvocationPolicy.Resolve(new Hashtable { ["Watch"] = 1, ["Mode"] = "Script" }, false, true).UiMaxLines is null, "An explicit script mode watched with a UI");
-            Require(InvocationPolicy.Resolve(new Hashtable { ["Watch"] = 1 }, false, true).UiMaxLines == 1, "A console Watch had no UI");
+            Require(InvocationPolicy.Resolve(new Hashtable { ["Timer"] = 1, ["Mode"] = "Script" }, false, true).UiMaxLines is null, "An explicit script mode watched with a UI");
+            Require(InvocationPolicy.Resolve(new Hashtable { ["Timer"] = 1 }, false, true).UiMaxLines == 1, "A console Watch had no UI");
             Require(NativeCommandLine.Arguments("one").SequenceEqual(["one"]) && NativeCommandLine.Arguments(42).SequenceEqual(["42"]) && NativeCommandLine.Arguments(null).Length == 0, "A scalar argument changed");
             return Task.CompletedTask;
         });

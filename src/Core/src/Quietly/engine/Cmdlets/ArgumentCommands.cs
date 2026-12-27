@@ -15,7 +15,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     // allocates nothing. Keep "new string[]": a mutated element is no constant, and "[...]" would then not compile.
 
     /// <summary>Boolean facade switches; a trailing colon form carries an explicit value.</summary>
-    private static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "WatchOnKeypress" };
+    private static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
 
     /// <summary>Facade options that consume the following argument.</summary>
     private static ReadOnlySpan<string> Values => new string[]
@@ -24,7 +24,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         "StdoutMode", "StderrMode", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
-        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Watch",
+        "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
     };
 
     /// <summary>Options a saved-capture replay may combine with its identifier.</summary>
@@ -148,13 +148,13 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         bool saving = Flag(request, "SaveRecall");
         if (InvocationPolicy.IsWatch(request))
             if (saving || Flag(request, "Recall")) throw new InvalidOperationException("WatchCannotCaptureRecall");
-        if (request.ContainsKey("Watch"))
-            request["Watch"] = ParseWatchInterval(Text(request["Watch"]));
+        if (request.ContainsKey("Timer"))
+            request["Timer"] = ParseWatchInterval(Text(request["Timer"]));
         Hashtable? exportRequest = null;
         if (request.ContainsKey("Script"))
         {
             foreach (string key in request.Keys)
-                if (key.Contains("Recall", StringComparison.OrdinalIgnoreCase) || Canonical(["Zip", "Compress", "AllowPartial", "CancellationToken", "HandlerArguments", "Watch", "WatchOnKeypress"], key) is not null)
+                if (key.Contains("Recall", StringComparison.OrdinalIgnoreCase) || Canonical(["Zip", "Compress", "AllowPartial", "CancellationToken", "HandlerArguments", "Timer", "KeyPress"], key) is not null)
                     throw new InvalidOperationException("QuietScriptUnsupportedOption: " + key);
             exportRequest = (Hashtable)request.Clone();
         }
@@ -247,7 +247,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         int suffixLength = unit == 1 ? 2 : 1;
         if (unit == 0 || !int.TryParse(text.AsSpan(0, text.Length - suffixLength), NumberStyles.None, CultureInfo.InvariantCulture, out int amount)
             || amount < 1 || amount > int.MaxValue / unit)
-            throw new InvalidOperationException("InvalidWatchInterval: use a positive number of milliseconds (200ms) or seconds (1s).");
+            throw new InvalidOperationException("InvalidTimerInterval: use a positive number of milliseconds (200ms) or seconds (1s).");
         return TimeSpan.FromMilliseconds(amount * unit);
     }
 

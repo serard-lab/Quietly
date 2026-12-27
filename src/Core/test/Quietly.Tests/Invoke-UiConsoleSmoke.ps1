@@ -151,7 +151,7 @@ public static class QuietUiConsoleProbe {
         $cancel = [IO.Path]::Combine($run,$mode+'.cancel')
         $data = @{ Cycles = 0; Ready = $ready }
         $pending = [QuietUiConsoleProbe]::ExerciseWatchKeysAsync($ready,$cancel)
-        $conditions = if($mode -eq 'keypress'){@{WatchOnKeypress=$true}}else{@{Watch='30s';WatchOnKeypress=$true}}
+        $conditions = if($mode -eq 'keypress'){@{KeyPress=$true}}else{@{Timer='30s';KeyPress=$true}}
         $output = @(quiet @conditions -UI -CancellationFile $cancel -TimeoutSeconds 5 -Data $data -Complete {
             param($runtime)
             $data = $runtime.Data
@@ -184,7 +184,7 @@ public static class QuietUiConsoleProbe {
         Push-Location -LiteralPath $root
         try{
             $pending=[QuietUiConsoleProbe]::ExerciseWatchKeysAsync($ready,$cancel)
-            $output=@(& $launcher -Code {quiet -WatchOnKeypress -CancellationFile $cancel -Listeners $observe git status})
+            $output=@(& $launcher -Code {quiet -KeyPress -CancellationFile $cancel -Listeners $observe git status})
             if($output.Count){throw "Git Watch did not open its dashboard; first outcome: $($output[0].Outcome)"}
             $rows=$pending.GetAwaiter().GetResult()
         }finally{Pop-Location}

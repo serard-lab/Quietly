@@ -30,14 +30,14 @@ public sealed partial class InvokeQuietCallCommand
     {
         if (QuietCallState.Depth > 0 || QuietCallState.RecallDepth > 0)
             throw new InvalidOperationException("WatchRequiresTopLevelInvocation");
-        bool onKeypress = LanguagePrimitives.IsTrue(request["WatchOnKeypress"]);
+        bool onKeypress = LanguagePrimitives.IsTrue(request["KeyPress"]);
         if (onKeypress && WatchConsole.InputRedirected())
-            throw new InvalidOperationException("WatchOnKeypressRequiresConsoleInput");
+            throw new InvalidOperationException("KeyPressRequiresConsoleInput");
 
         bool Cancelled() => stopping || QuietRuntime.CancellationRequested(request);
         if (Cancelled()) return;
 
-        TimeSpan? interval = request["Watch"] as TimeSpan?;
+        TimeSpan? interval = request["Timer"] as TimeSpan?;
         QuietUiRenderer? ui = null;
         string? renderError = null;
         try

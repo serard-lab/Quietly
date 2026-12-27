@@ -292,8 +292,8 @@ internal static class InvocationResultCases
         {
             InvocationPolicy agent = InvocationPolicy.Resolve(new Hashtable { ["Mode"] = "Agent" }, false);
             Require(InvocationPolicy.ForRequest(new Hashtable { ["InvocationPolicy"] = agent }) == agent, "A parsed policy was resolved again");
-            Require(InvocationPolicy.Resolve(new Hashtable { ["Watch"] = TimeSpan.FromSeconds(1), ["Mode"] = "Script" }, false, interactiveConsole: true).UiMaxLines is null, "A watched script with an explicit mode got the UI");
-            Require(InvocationPolicy.Resolve(new Hashtable { ["Watch"] = TimeSpan.FromSeconds(1) }, false, interactiveConsole: true).UiMaxLines == 1, "A watched call on a console lost its UI");
+            Require(InvocationPolicy.Resolve(new Hashtable { ["Timer"] = TimeSpan.FromSeconds(1), ["Mode"] = "Script" }, false, interactiveConsole: true).UiMaxLines is null, "A watched script with an explicit mode got the UI");
+            Require(InvocationPolicy.Resolve(new Hashtable { ["Timer"] = TimeSpan.FromSeconds(1) }, false, interactiveConsole: true).UiMaxLines == 1, "A watched call on a console lost its UI");
             InvocationPolicy user = InvocationPolicy.Resolve(new Hashtable { ["Mode"] = "User", ["AsJson"] = true, ["UI"] = true }, false);
             Require(user.UiMaxLines == 1 && user.Delivery == InvocationDelivery.Json, "An explicit format outside Watch dropped the UI");
             Require(Throws(() => InvocationPolicy.Resolve(new Hashtable { ["UI"] = true, ["MaxLines"] = 0 }, false)) == "MaxLinesMustBePositive", "Zero lines were accepted");

@@ -159,7 +159,7 @@ internal static class NativeCmdletCases
                 using var bound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 using var shell = PowerShell.Create(runspace);
                 shell.AddScript("param($command, $token) $global:watchStarts = 0; $o = Read-QuietArguments -Arguments (@('-AsObject','-Output',{param($e) $global:watchStarts++},'--') + $command); "
-                    + "$o.Watch = [timespan]::FromMilliseconds(10); $o.CancellationToken = $token; Invoke-QuietCall $o").AddArgument(StubCommand("hang")).AddArgument(bound.Token);
+                    + "$o.Timer = [timespan]::FromMilliseconds(10); $o.CancellationToken = $token; Invoke-QuietCall $o").AddArgument(StubCommand("hang")).AddArgument(bound.Token);
                 IAsyncResult pending = shell.BeginInvoke();
                 Thread.Sleep(1500);
                 // The stop cancels the running cycle, so the Watch ends long before the hanging child would exit by itself.

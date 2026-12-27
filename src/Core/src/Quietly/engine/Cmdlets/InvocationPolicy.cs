@@ -23,7 +23,7 @@ internal sealed record InvocationPolicy(string Mode, int? UiMaxLines, Invocation
 
     /// <summary>True when the caller requested timer or keyboard repetition.</summary>
     /// <param name="request">Facade options.</param>
-    internal static bool IsWatch(Hashtable request) => request.ContainsKey("Watch") || Flag(request, "WatchOnKeypress");
+    internal static bool IsWatch(Hashtable request) => request.ContainsKey("Timer") || Flag(request, "KeyPress");
 
     /// <summary>Validates explicit overrides and supplies the defaults for the selected mode.</summary>
     /// <param name="request">Validated facade options.</param>

@@ -202,16 +202,16 @@ These presentation limits do not truncate business events explicitly retained wi
 
 ### Watch a command
 
-`-Watch` starts the command immediately and waits the requested delay after each completed execution. Use a positive whole number with an `ms` or `s` suffix, such as `200ms` or `1s`. Executions are sequential. `-WatchOnKeypress` starts immediately and waits for a console key between executions. Combine both options to refresh on a keypress or when the delay expires, whichever comes first.
+`-Timer` starts the command immediately and waits the requested delay after each completed execution. Use a positive whole number with an `ms` or `s` suffix, such as `200ms` or `1s`. Executions are sequential. `-KeyPress` starts immediately and waits for a console key between executions. Combine both options to refresh on a keypress or when the delay expires, whichever comes first.
 
 ```powershell
 Import-Module Quietly.Git
-quiet -Watch 200ms git status
-quiet -WatchOnKeypress git status
-quiet -Watch 1s -WatchOnKeypress git status
-quiet -Watch 200ms -AsObject git status | Select-Object -First 3
-quiet -Watch 1s -AsJson git status
-quiet -Watch 1s -AsYaml git status
+quiet -Timer 200ms git status
+quiet -KeyPress git status
+quiet -Timer 1s -KeyPress git status
+quiet -Timer 200ms -AsObject git status | Select-Object -First 3
+quiet -Timer 1s -AsJson git status
+quiet -Timer 1s -AsYaml git status
 ```
 
 In an attached interactive console, one Spectre dashboard refreshes the latest snapshot in place, including when a script calls `quiet`. The Git view includes the branch, change counts and the presented paths. Use `-UI` or `-UI:$false` to override the dashboard default for the selected mode. Choose an explicit format (`-AsObject`, `-AsJson` or `-AsYaml`) to stream one result per execution using the normal delivery limits. JSON emits one compact document per result, and YAML starts each document with `---`. When terminal rendering is unavailable, Watch uses the selected mode's delivery defaults.

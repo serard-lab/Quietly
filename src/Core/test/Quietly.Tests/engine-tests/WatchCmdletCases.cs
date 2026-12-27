@@ -26,15 +26,15 @@ internal static class WatchCmdletCases
                 Register();
                 try
                 {
-                    List<PSObject> results = Watch(runspace, path, "@{Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                    List<PSObject> results = Watch(runspace, path, "@{Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                     Require(string.Join(",", results.Select(result => DeliveryCmdletCases.Member(result, "Data"))) == "1,2,3", "Watch cycles: " + results.Count);
                     Require(QuietCallState.Depth == 0, "Watch leaked a call");
-                    List<PSObject> none = Watch(runspace, path, "@{Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                    List<PSObject> none = Watch(runspace, path, "@{Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                     Require(none.Count == 0, "Watch ran although cancellation was already requested");
                     File.Delete(stop);
                     DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
                     using var yamlBound = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-                    List<PSObject> documents = DeliveryCmdletCases.Script(runspace, "Invoke-QuietCall @{Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch';FilePath=$args[0];Environment=@{};"
+                    List<PSObject> documents = DeliveryCmdletCases.Script(runspace, "Invoke-QuietCall @{Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch';FilePath=$args[0];Environment=@{};"
                         + "AsYaml=$true;MaxItems=5;MaxOutputBytes=4096;Tokenizer='off';CancellationToken=$args[1]}", path, yamlBound.Token, stop);
                     Require(documents.Count == 3 && documents.All(item => item.BaseObject is string text && text.StartsWith("---\n", StringComparison.Ordinal)), "Watched YAML results did not start documents: " + documents.Count);
                 }
@@ -44,18 +44,18 @@ internal static class WatchCmdletCases
 
             await run("Watch stops after an unsupported call and waits on the idle poll until its token is cancelled", () =>
             {
-                List<PSObject> unsupported = Watch(runspace, path, "@{Watch=[timespan]::FromMilliseconds(1)}");
+                List<PSObject> unsupported = Watch(runspace, path, "@{Timer=[timespan]::FromMilliseconds(1)}");
                 Require(unsupported.Count == 1 && Equals(DeliveryCmdletCases.Member(unsupported[0], "Outcome"), "Unsupported"), "An unsupported call was watched again");
                 Register();
                 try
                 {
                     using var source = new CancellationTokenSource();
                     source.CancelAfter(TimeSpan.FromMilliseconds(300));
-                    List<PSObject> idle = Watch(runspace, path, "@{Watch=$null;CancellationToken=$args[2];HandlerId='probe-watch'}", source.Token);
+                    List<PSObject> idle = Watch(runspace, path, "@{Timer=$null;CancellationToken=$args[2];HandlerId='probe-watch'}", source.Token);
                     Require(idle.Count == 1 && source.IsCancellationRequested, "An idle Watch did not wait for its token: " + idle.Count);
                     using var late = new CancellationTokenSource();
                     late.CancelAfter(TimeSpan.FromMilliseconds(300));
-                    List<PSObject> interval = Watch(runspace, path, "@{Watch=[timespan]::FromSeconds(30);CancellationToken=$args[2];HandlerId='probe-watch'}", late.Token);
+                    List<PSObject> interval = Watch(runspace, path, "@{Timer=[timespan]::FromSeconds(30);CancellationToken=$args[2];HandlerId='probe-watch'}", late.Token);
                     Require(interval.Count == 1, "A cancelled interval wait ran another cycle");
                 }
                 finally { Unregister(); }
@@ -85,18 +85,18 @@ internal static class WatchCmdletCases
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
                         Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: true);
-                        List<PSObject> drawn = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        List<PSObject> drawn = Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(drawn.Count == 0, "A dashboard Watch also wrote its results: " + drawn.Count);
                         Require(output.Text.Contains("| every 30 ms | Ctrl+C to stop") && output.Text.Contains("| Success"), "The dashboard heading or status was not drawn: " + output.Text);
                         File.Delete(stop);
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
-                        Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromSeconds(30);WatchOnKeypress=$true;CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromSeconds(30);KeyPress=$true;CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(output.Text.Contains("| every 30000 ms or press any key |") && keys == 2, "A keypress did not trigger the next cycle: " + keys);
                         File.Delete(stop);
                         output.Clear();
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
-                        Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems='many';CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        Dashboard(runspace, path, "@{UI=$true;KeyPress=$true;MaxItems='many';CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(output.Text.Contains("| press any key |") && output.Text.Contains("Watch preview unavailable:"), "A failing preview was not shown: " + output.Text);
                         File.Delete(stop);
                         output.Clear();
@@ -108,7 +108,7 @@ internal static class WatchCmdletCases
                         try
                         {
                             DeliveryCmdletCases.Script(runspace, "$global:previewSaves = 0; function global:Send-QuietRequest { param($h) if ($h.Kind -eq 'delivery') { $global:previewSaves++ } }");
-                            Dashboard(runspace, path, "@{UI=$true;WatchOnKeypress=$true;MaxItems=5;MaxOutputBytes=4096;Projection={param($d) 1..8};CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                            Dashboard(runspace, path, "@{UI=$true;KeyPress=$true;MaxItems=5;MaxOutputBytes=4096;Projection={param($d) 1..8};CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                             int saves = Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$global:previewSaves").Single().BaseObject);
                             Require(output.Text.Contains("Outcome: ", StringComparison.Ordinal) && output.Text.Contains("Omitted: 3", StringComparison.Ordinal)
                                 && !output.Text.Contains("Watch preview unavailable:") && saves == 0, "A bounded preview was not drawn or was measured: saves=" + saves + " " + output.Text);
@@ -123,7 +123,7 @@ internal static class WatchCmdletCases
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
                         using (var held = new SpectreLiveSurface())
                         {
-                            List<PSObject> plain = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                            List<PSObject> plain = Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                             Require(plain.Count(item => item.BaseObject is WarningRecord warning && warning.Message.StartsWith("Watch UI unavailable: ", StringComparison.Ordinal)) == 1
                                 && plain.Count(item => item.BaseObject is not WarningRecord) == 3, "A refused dashboard did not fall back to pipeline output: " + plain.Count);
                         }
@@ -131,7 +131,7 @@ internal static class WatchCmdletCases
 
                         Spectre.Console.AnsiConsole.Console = SpectreConsole(output, interactive: false);
                         DeliveryCmdletCases.Script(runspace, "$global:watchCycles = 0");
-                        List<PSObject> redirected = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
+                        List<PSObject> redirected = Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromMilliseconds(30);CancellationFile=$args[2];HandlerId='probe-watch'}", stop);
                         Require(redirected.Count == 3 && redirected.All(item => item.BaseObject is not WarningRecord), "A non-interactive console did not write plain results: " + redirected.Count);
                         File.Delete(stop);
                     }
@@ -142,7 +142,7 @@ internal static class WatchCmdletCases
                         + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};Execute={param($rt) $global:failCycles++; if ($global:failCycles -eq 1) { [IO.File]::WriteAllText($fail, '') }; if ($global:failCycles -ge 3) { [IO.File]::WriteAllText($stop, '') }; $global:failCycles}}", stop, fail);
                     try
                     {
-                        List<PSObject> stopped = Dashboard(runspace, path, "@{UI=$true;Watch=[timespan]::FromMilliseconds(400);CancellationFile=$args[2];HandlerId='probe-watch-fail'}", stop);
+                        List<PSObject> stopped = Dashboard(runspace, path, "@{UI=$true;Timer=[timespan]::FromMilliseconds(400);CancellationFile=$args[2];HandlerId='probe-watch-fail'}", stop);
                         Require(stopped.Count(item => item.BaseObject is WarningRecord warning && warning.Message.StartsWith("Watch UI stopped: ", StringComparison.Ordinal)) == 1
                             && stopped.Count(item => item.BaseObject is not WarningRecord) >= 1, "A failing dashboard did not fall back to pipeline output: " + stopped.Count);
                     }
@@ -167,7 +167,7 @@ internal static class WatchCmdletCases
                 try
                 {
                     using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
-                    List<PSObject> results = Watch(runspace, path, "@{Watch=[timespan]::FromSeconds(30);CancellationToken=$args[2];HandlerId='probe-nested'}", source.Token);
+                    List<PSObject> results = Watch(runspace, path, "@{Timer=[timespan]::FromSeconds(30);CancellationToken=$args[2];HandlerId='probe-nested'}", source.Token);
                     Require(results.Count == 1 && Equals(DeliveryCmdletCases.Member(results[0], "Data"), "Cancelled"), "The nested call outlived its Watch: " + string.Join(",", results.Select(result => DeliveryCmdletCases.Member(result, "Data"))));
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-nested; $global:watchHang = $null"); }
@@ -177,13 +177,13 @@ internal static class WatchCmdletCases
             await run("Watch is refused inside a call, during a recall and for keypresses without console input", () =>
             {
                 QuietCallState.Push(new QuietRuntime());
-                try { DeliveryCmdletCases.Expect(runspace, "WatchRequiresTopLevelInvocation", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Watch=[timespan]::FromSeconds(1)}", path); }
+                try { DeliveryCmdletCases.Expect(runspace, "WatchRequiresTopLevelInvocation", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Timer=[timespan]::FromSeconds(1)}", path); }
                 finally { QuietCallState.Pop(); }
                 QuietCallState.RecallDepth++;
-                try { DeliveryCmdletCases.Expect(runspace, "WatchRequiresTopLevelInvocation", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Watch=[timespan]::FromSeconds(1)}", path); }
+                try { DeliveryCmdletCases.Expect(runspace, "WatchRequiresTopLevelInvocation", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;Timer=[timespan]::FromSeconds(1)}", path); }
                 finally { QuietCallState.RecallDepth--; }
                 if (Console.IsInputRedirected)
-                    DeliveryCmdletCases.Expect(runspace, "WatchOnKeypressRequiresConsoleInput", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;WatchOnKeypress=$true}", path);
+                    DeliveryCmdletCases.Expect(runspace, "KeyPressRequiresConsoleInput", "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;KeyPress=$true}", path);
                 return Task.CompletedTask;
             });
         }

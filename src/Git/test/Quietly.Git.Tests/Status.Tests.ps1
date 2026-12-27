@@ -53,7 +53,7 @@ function Get-QuietGitStatusCases {
         $cancel = [Threading.CancellationTokenSource]::new()
         try {
             $cancel.CancelAfter(60000)
-            quiet -Watch 200ms -AsObject -CancellationToken $cancel.Token -WorkingDirectory $path -Environment $Environment git status |
+            quiet -Timer 200ms -AsObject -CancellationToken $cancel.Token -WorkingDirectory $path -Environment $Environment git status |
                 ForEach-Object {
                     & $success $_
                     $snapshots.Add($_)

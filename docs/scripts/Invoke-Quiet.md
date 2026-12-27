@@ -10,14 +10,14 @@ attached interactive console includes the built local Git companion by default.
 Run from a built source checkout:
 
 ```powershell
-./scripts/Invoke-Quiet.ps1 -Code { quiet -WatchOnKeypress git status }
+./scripts/Invoke-Quiet.ps1 -Code { quiet -KeyPress git status }
 ```
 
 The Spectre dashboard opens immediately. Press a key to refresh or Ctrl+C to stop.
 
 ```powershell
 ./scripts/Invoke-Quiet.ps1 -Companion Git -Code {
-    quiet -Watch 1s -AsObject git status | Select-Object -First 3
+    quiet -Timer 1s -AsObject git status | Select-Object -First 3
 }
 ```
 

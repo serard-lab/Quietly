@@ -283,7 +283,7 @@ Use [`New-QuietModule`](docs/README-modules.md#write-your-own-module) to start y
 
 ### Automate a code review task
 
-Run `quiet -Watch 1s git status` to refresh the working tree until you press Ctrl+C. A listener can also react to individual changes, for example by linting a PowerShell file after you edit it.
+Run `quiet -Timer 1s git status` to refresh the working tree until you press Ctrl+C. A listener can also react to individual changes, for example by linting a PowerShell file after you edit it.
 
 <!-- markdownlint-disable MD033 -->
 <details>
@@ -291,7 +291,7 @@ Run `quiet -Watch 1s git status` to refresh the working tree until you press Ctr
 
 This example combines three features.
 
-- `-Watch 1s` runs Git again one second after the previous run ends.
+- `-Timer 1s` runs Git again one second after the previous run ends.
 - `-Listeners` receives `GitStatusEntry` events for listed files. The listener checks the file hash before starting the linter.
 - `$runtime.Emit(...)` turns each line from the linter into a `LintFinding` event. `-CollectEvents` keeps those findings in the linter result.
 
@@ -309,7 +309,7 @@ Invoke-ScriptAnalyzer -Path $args[0] | ForEach-Object {
 # Remember each version already checked, so an unchanged file is not linted again.
 $checked = @{}
 
-quiet -Watch 1s -AsObject -Listeners {
+quiet -Timer 1s -AsObject -Listeners {
     param($event, $runtime)
     if ($event.Type -eq 'GitStatusSummary' -and $event.Data.Mode -eq 'HotPaths') {
         Write-Warning 'More than 20 changes: Git status is summarized, files are not linted.'

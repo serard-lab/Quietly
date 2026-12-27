@@ -17,15 +17,15 @@ Executes a streaming command or registered handler; options precede the binary.
     Native arguments follow the executable verbatim; put Quietly options first.
     -Script path.ps1 writes a reusable definition without executing the command.
     -DataFactory and -StateFactory initialize fresh business values once per real call.
-    -Watch 200ms or -Watch 1s repeats the call after each completed execution.
-    -WatchOnKeypress runs again on a console key and can be combined with -Watch.
+    -Timer 200ms or -Timer 1s repeats the call after each completed execution.
+    -KeyPress runs again on a console key and can be combined with -Timer.
     Watch defaults to a live dashboard in an attached console, including from a script.
     Selecting a delivery format streams one result per execution.
     Press Ctrl+C to stop, or supply -CancellationToken or -CancellationFile.
     .EXAMPLE
     $result = quiet -AsObject -Data @{Bytes=0L} -Output {param($e,$r) $r.Data.Bytes+=$e.ByteCount} pwsh -Command '"hello"'
     .EXAMPLE
-    quiet -Watch 200ms -WatchOnKeypress git status
+    quiet -Timer 200ms -KeyPress git status
     With the Git companion imported, refreshes the working-tree dashboard every 200 ms or on a keypress.
     #>
     $interactivePrompt = $Host.Name -eq 'ConsoleHost' -and !$MyInvocation.ScriptName -and

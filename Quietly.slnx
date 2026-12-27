@@ -67,7 +67,7 @@
     <File Path="src/Core/test/Quietly.Tests/Status.Real.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Status.RealProbe.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Telemetry.Tests.ps1" />
-    <File Path="src/Core/test/Quietly.Tests/Watch.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/Timer.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/audit/Invoke-Audit.ps1" />
     <File Path="src/Core/test/Quietly.Tests/audit/Invoke-AuditWorker.ps1" />
     <File Path="src/Core/test/Quietly.Tests/audit/Package.Tests.ps1" />
