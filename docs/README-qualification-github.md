@@ -15,7 +15,7 @@ The [Companions workflow](../.github/workflows/companions-ci.yml) plans product 
 
 `All` expands to Core, Git and Vagrant through the [CI catalogue](scripts/lib/CiCompanions.md). Core runs before bounded independent companion workers. Core.Tests uses scripted Git-status fixtures and can run without the Git product module. A suite can declare tool or product prerequisites while executing only its own runner.
 
-[Tooling](../.github/workflows/tooling-ci.yml) has its own scope. Path-filtered [script documentation](../.github/workflows/scripts-docs-check.yml) and [credits](../.github/workflows/sync-credits-check.yml) checks cover repository contracts. Check the impact plan to see which product suites actually ran.
+[Tooling](../.github/workflows/tooling-ci.yml) has its own scope. The `source-checks` job of the entry workflow runs the shared check registry (script documentation, workflow receipts, credits and the other repository contracts) on every pull request and develop push. A path-filtered [workflow map check](../.github/workflows/scripts-docs-check.yml) covers the diagrams. Check the impact plan to see which product suites actually ran.
 
 ## Profiling reports and manual PR runs
 

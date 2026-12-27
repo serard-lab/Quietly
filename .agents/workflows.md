@@ -21,6 +21,8 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 
 4. Assert the new structure in the workflow tests under `test/scripts/integration/workflows/`.
 
+- Add no planner rule for a workflow: one that `companions-ci.yml` calls, directly or not, selects every companion and the full tooling, any other selects the script tests.
+- The shared check registry runs in `source-checks` of `companions-ci.yml` only.
 - `Sync-GitHubWorkflowsReadme.ps1` never authors a missing doc and never refreshes a reviewed receipt.
 - `Test-GitHubWorkflowDocs.ps1` blocks missing or stale contracts and graph or index drift. `-NoGitHubWorkflowDocsCheck` reports its omission.
 - Deliver the change through a pull request and the required CI: see [git](git.md).
@@ -35,8 +37,9 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 | `shared-build.yml` | reusable; the only place that compiles product code, once per runner OS and run, every variant included |
 | `workspace-component-ci.yml` | reusable; build and smoke of one component, or of an explicit smoke batch |
 | `tooling-ci.yml` | script tests and mutation of `scripts/`, once, outside the product matrix; never a product job |
-| `scripts-docs-check.yml`, `scripts-docs-apply.yml` | check registry and script docs |
-| `sync-credits-check.yml`, `sync-credits-apply.yml` | credits |
+| `scripts-docs-check.yml` | checks the tracked workflow map when a workflow, an action, a script or one of their docs changes |
+| `scripts-docs-apply.yml` | manual; regenerates the scripts index and pushes it |
+| `sync-credits-check.yml`, `sync-credits-apply.yml` | manual; check, or write and push, the credits |
 | `release-tags.yml` | validates independent module versions and annotated batches |
 | `publish-psgallery.yml` | packages after All; publishes only on a module tag |
 | `preview-psgallery.yml` | manual; preview artifacts after full qualification, never a Gallery publication |

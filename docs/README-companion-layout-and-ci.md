@@ -98,7 +98,11 @@ dependent's complete campaign.
 | Spectre.Console central version | Core | Compiled Core consumers and dependent smokes |
 | Unused central package entry | None | Source/layout checks |
 | Shared compiler/SDK input | Its consumers | Required dependent smokes |
-| Unknown shared automation | All registered product groups | Tooling, with an explicit reason |
+| Declared shared input (action, image recipe, pin) | All registered product groups | Tooling, with an explicit reason |
+| File removed with its module below `src/<Companion>/` | That companion, and smokes of its dependents | None |
+| File removed below `src/<group>/`, outside every companion | All registered product groups | Tooling, with an explicit reason |
+| File that only scripts and their tests read | None | Every script test |
+| Path that no rule names | None: the plan fails with `CiImpactPathUnclassified` | The rule is added to the planner |
 
 The planning check publishes impact.md and plan.json. Every reason identifies the
 changed input, package where applicable, consumer project/module, companion and

@@ -458,9 +458,71 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $report|Should -Match ('\| '+[regex]::Escape($Path)+' \|  \| unit/lib/CiImpact\.Tests\.ps1 \| Scripts \| script-test \| TestRunnerChanged \|')
     }
 
-    It 'runs every companion and the tooling when an unknown shared input changes' {
-        $observed=& $plan (& $commit 'build/impact-fixture.txt')
+    It 'stops with CiImpactPathUnclassified, writing no output, when <Path> changes and no rule names it' -ForEach @(
+        @{Path='build/impact-fixture.txt'}
+        @{Path='impact-fixture/unknown.txt'}
+    ) {
+        $observed=& $plan (& $commit $Path)
+        $observed.Run.ExitCode|Should -Not -Be 0
+        ($observed.Run.Output+$observed.Run.Error)|Should -Match ('CiImpactPathUnclassified: '+[regex]::Escape($Path))
+        [IO.File]::Exists($observed.OutputPath)|Should -BeFalse -Because 'a plan that names no rule for a path starts no job'
+    }
+
+    It 'plans <Case> when a module directory that the base held is removed' -ForEach @(
+        @{Case='its companion and the smokes of its dependents';Path='src/Git/src/Impact.Fixture/Public/Get-Fixture.ps1';Companion='Git';Reason='CompanionPathRemoved'}
+        @{Case='every companion and the full tooling, below no companion,';Path='src/ImpactFixture/test/Impact.Fixture.Tests/a.ps1';Companion='';Reason='OrphanSourceRemoved'}
+    ) {
+        # No module of the catalogue owns the file: the plan of the revision that adds it stops, the one that removes it does not.
+        $added=& $commit $Path
+        $null=& $git @('rm','-q','--',$Path)
+        $null=& $git @('commit','-q','-m',('remove '+$Path))
+        $removed=& $git @('rev-parse','HEAD')
+        [IO.File]::Exists([IO.Path]::Combine($workspace,$Path))|Should -BeFalse
+        $outputPath=[IO.Path]::Combine($TestDrive,'output-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $run=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList @('-WorkspaceRoot',$workspace,'-Base',$added,'-Revision',$removed,'-Event','push','-OutputPath',$outputPath) -Environment @{GITHUB_STEP_SUMMARY=''} -TimeoutSeconds 300
+        $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
+        $values=[ordered]@{}
+        foreach($line in [IO.File]::ReadAllLines($outputPath)){$index=$line.IndexOf('=');$values[$line.Substring(0,$index)]=$line.Substring($index+1)}
+        [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match ('\| '+[regex]::Escape($Path)+' \|[^\r\n]*\| '+$Reason+' \|')
+        if($Companion){
+            (& $suites $values) -join ','|Should -BeExactly $Companion
+            (& $smokes $values) -join ','|Should -BeExactly ((& $dependents $Companion) -join ',')
+            $values['run_tooling']|Should -BeExactly 'false'
+        }else{
+            (& $suites $values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
+            @(& $smokes $values).Count|Should -Be 0
+            $values['tooling_scope']|Should -BeExactly 'full'
+        }
+    }
+
+    It 'runs every script test and the mutation targets <Targets> when the script input <Path> changes, without any product' -ForEach @(
+        @{Path='.github/dependabot.yml';Targets='[]'}
+        @{Path='.wsl/podman-machine-default.wsl.conf';Targets='["Podman"]'}
+        @{Path='.github/workflows/impact-fixture.yml';Targets='[]'}
+        @{Path='.github/workflows/release-tags.yml';Targets='[]'}
+    ) {
+        $observed=& $plan (& $commit $Path)
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        $observed.Values['suite']|Should -BeExactly 'None'
+        $observed.Values['run_products']|Should -BeExactly 'false'
+        $observed.Values['run_smokes']|Should -BeExactly 'false'
+        $observed.Values['run_tooling']|Should -BeExactly 'true'
+        $observed.Values['tooling_scope']|Should -BeExactly 'scripts'
+        $observed.Values['script_tests']|Should -BeExactly 'all'
+        $observed.Values['script_mutation_targets']|Should -BeExactly $Targets
+        @(& $suites $observed.Values).Count|Should -Be 0
+        @(& $images $observed.Values).Count|Should -Be 0
+        $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
+        $report|Should -Match ('\| '+[regex]::Escape($Path)+' \|  \| [^|]+ \| Scripts \| script-test \| ScriptInputChanged \|')
+    }
+
+    It 'runs every companion and the tooling when <Path> changes, which <Why>' -ForEach @(
+        @{Path='.github/actions/impact-fixture/action.yml';Why='every qualification job reads';Reason='SharedInputChanged'}
+        @{Path='.github/workflows/quietly-readytorun.yml';Why='a pull request run executes';Reason='QualificationWorkflowChanged'}
+    ) {
+        $observed=& $plan (& $commit $Path)
+        $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        [IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))|Should -Match ('\| '+[regex]::Escape($Path)+' \|[^\r\n]*\| '+$Reason+' \|')
         (& $suites $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
         (& $images $observed.Values) -join ','|Should -BeExactly ((& $suites $observed.Values) -join ',')
         $observed.Values['run_tooling']|Should -BeExactly 'true'

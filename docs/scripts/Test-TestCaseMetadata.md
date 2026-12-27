@@ -23,7 +23,7 @@ Check every Core case registration against its explicit metadata without importi
 ./scripts/Test-TestCaseMetadata.ps1 -Plan -MaxConcurrency 4
 ```
 
-`WorkspaceRoot` selects the working tree or exported staged snapshot. Success reports the total, Unit and Integration counts. The shared registry runs this gate first locally, during commit checks and in `scripts-docs-check.yml`. Core also validates its actual runtime catalogue before filtering or executing cases.
+`WorkspaceRoot` selects the working tree or exported staged snapshot. Success reports the total, Unit and Integration counts. The shared registry runs this gate first locally, during commit checks and in the `source-checks` job of `companions-ci.yml`, on every pull request, whatever it changes. Core also validates its actual runtime catalogue before filtering or executing cases.
 
 The check also validates `PrivateData.Quietly.TestExecution` in the Core test manifest. Success includes the eligible case count and manifest cap. `-Plan` returns the full plan instead, without running any case. `MaxConcurrency` combines with that cap; Ordered/Exclusive cases remain barriers and only consecutive explicitly eligible cases share a batch. Missing declarations default to sequential execution; malformed declarations fail.
 

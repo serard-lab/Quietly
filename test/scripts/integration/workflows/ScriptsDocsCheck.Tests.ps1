@@ -10,25 +10,19 @@ BeforeAll {
     $read={param([string[]]$Segments)[YamlDotNet.Serialization.DeserializerBuilder]::new().Build().Deserialize([IO.File]::ReadAllText([IO.Path]::Combine([string[]](@($root)+$Segments)),[Text.Encoding]::UTF8))}
     $action=& $read @('.github','actions','cache-test-tools','action.yml')
     $workflow=& $read @('.github','workflows','scripts-docs-check.yml')
-    $check=$workflow['jobs']['check']
+    # The shared check registry, ScriptAnalyzer included, runs in this job of the pull request workflow.
+    $check=(& $read @('.github','workflows','companions-ci.yml'))['jobs']['source-checks']
     $diagrams=$workflow['jobs']['diagrams']
     $indexOf={param($Job,$Step)[Array]::IndexOf(@($Job['steps']),$Step)}
     $checks=@($check['steps']|Where-Object {([string]$_['run']).Contains('./scripts/Invoke-WorkspaceChecks.ps1')})
 }
 
 Describe 'scripts-docs-check.yml workflow diagrams' {
-    It 'runs the diagrams job for script and test changes and uploads the canonical map before checking freshness' {
+    It 'runs the diagrams job, and no other, for exactly what the map is made from, and uploads the canonical map before checking freshness' {
+        @($workflow['jobs'].Keys) -join ','|Should -BeExactly 'diagrams'
+        $expected='.github/workflows/**','.github/actions/**','docs/README-github-workflows-diagrams.md','docs/ci/github/**','docs/scripts/**','scripts/**','CREDITS.md','src/Core/src/Quietly/resources/**','build/powershell-hosts.lock.json'
         foreach ($eventName in @('pull_request','push')) {
-            $workflow['on'][$eventName]['paths'] | Should -Contain 'scripts/**'
-            $workflow['on'][$eventName]['paths'] | Should -Contain 'test/scripts/**'
-            $workflow['on'][$eventName]['paths'] | Should -Contain '.github/workflows/**'
-            $workflow['on'][$eventName]['paths'] | Should -Contain 'docs/README-github-workflows-diagrams.md'
-            $workflow['on'][$eventName]['paths'] | Should -Contain 'AGENTS.md'
-            $workflow['on'][$eventName]['paths'] | Should -Contain '.agents/**'
-            # PowerShellStrictness inputs: every PowerShell source and the lock holding the stable version.
-            $workflow['on'][$eventName]['paths'] | Should -Contain '**.ps1'
-            $workflow['on'][$eventName]['paths'] | Should -Contain '**.psm1'
-            $workflow['on'][$eventName]['paths'] | Should -Contain 'build/powershell-hosts.lock.json'
+            @($workflow['on'][$eventName]['paths']) -join ','|Should -BeExactly ($expected -join ',')
         }
         @($workflow['on']['push']['branches']) | Should -Be @('develop')
         [string]$workflow['permissions']['contents'] | Should -BeExactly 'read'
@@ -41,6 +35,27 @@ Describe 'scripts-docs-check.yml workflow diagrams' {
         [string]$upload['with']['if-no-files-found'] | Should -BeExactly 'error'
         (& $indexOf $diagrams $generate) | Should -BeLessThan (& $indexOf $diagrams $upload)
         (& $indexOf $diagrams $upload) | Should -BeLessThan (& $indexOf $diagrams $freshness)
+    }
+
+    It 'starts for every file that the tracked map links to: <Link>' -ForEach @(
+        @{Link='the contract of a workflow';Pattern='\]\(ci/github/script-[a-z0-9-]+\.md\)';Filter='docs/ci/github/**'}
+        @{Link='the doc of a script that a step runs';Pattern='\]\(scripts/[A-Za-z0-9-]+\.md\)';Filter='docs/scripts/**'}
+        @{Link='the source of a workflow';Pattern='\]\(\.\./\.github/workflows/[a-z0-9-]+\.yml\)';Filter='.github/workflows/**'}
+        @{Link='the source of a local action';Pattern='\]\(\.\./\.github/actions/[a-z0-9-]+/action\.yml\)';Filter='.github/actions/**'}
+    ) {
+        # A link exists only while its target does, so the tree of the target is an input of the map.
+        $map=[IO.File]::ReadAllText([IO.Path]::Combine($root,'docs','README-github-workflows-diagrams.md'),[Text.Encoding]::UTF8)
+        [regex]::Matches($map,$Pattern).Count|Should -BeGreaterThan 0 -Because 'the map still links to that kind of file'
+        foreach($eventName in @('pull_request','push')){@($workflow['on'][$eventName]['paths'])|Should -Contain $Filter}
+    }
+
+    It 'links to no file outside the trees that start the check' {
+        $map=[IO.File]::ReadAllText([IO.Path]::Combine($root,'docs','README-github-workflows-diagrams.md'),[Text.Encoding]::UTF8)
+        $targets=@([regex]::Matches($map,'\]\((?!#|https?://)([^)#]+)(?:#[^)]*)?\)')|ForEach-Object {$_.Groups[1].Value}|Sort-Object -Unique -CaseSensitive)
+        $targets.Count|Should -BeGreaterThan 20
+        # Relative to docs/, where the map lives.
+        $outside=@($targets|Where-Object {$_ -cnotmatch '\A(?:ci/github/|scripts/|\.\./\.github/(?:workflows|actions)/|\.\./scripts/|\.\./CREDITS\.md\z)'})
+        $outside -join ','|Should -BeNullOrEmpty
     }
 
     It 'executes the real generation step on missing, matching and stale fixtures' {
@@ -104,7 +119,7 @@ Describe 'cache-test-tools action' {
     }
 }
 
-Describe 'scripts-docs-check.yml ScriptAnalyzer caches' {
+Describe 'companions-ci.yml ScriptAnalyzer caches' {
     It 'runs the workspace checks once, after both caches are restored' {
         $checks.Count|Should -Be 1
         $tools=@($check['steps']|Where-Object {[string]$_['uses'] -ceq './.github/actions/cache-test-tools'})

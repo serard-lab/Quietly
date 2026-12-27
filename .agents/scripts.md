@@ -68,7 +68,7 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 # every check, in order
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptLayout # one check
 ```
 
-- `Invoke-WorkspaceChecks.ps1` is the single ordered registry for local validation, `Commit-Workspace.ps1`, the prepared index and `scripts-docs-check.yml`. Register a new check there, once.
+- `Invoke-WorkspaceChecks.ps1` is the single ordered registry for local validation, `Commit-Workspace.ps1`, the prepared index and the `source-checks` job of `companions-ci.yml`. Register a new check there, once.
 - `-SkipCheck` reports an explicit omission; it never marks a check successful.
 - `-NoSyncChecks` skips documentation checks and retains script safety, including layout validation.
 - `-NoAll` checks the exported prepared index, with its manifests and policy, not the unstaged fixes.

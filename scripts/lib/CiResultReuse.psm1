@@ -121,8 +121,9 @@ function Get-QuietCiResultImpact {
     Reads what a change between two trees reaches, with the pull request selection rules.
     .DESCRIPTION
     Get-QuietCiImpact selects the companion suites (full, selected and smoke); when it does not run the full tooling,
-    Get-QuietScriptsImpact selects the script tests that the changed scripts reach, as New-CiImpactPlan.ps1 does. An
-    empty change reaches nothing.
+    Get-QuietScriptsImpact selects the script tests that the changed scripts and script inputs reach, as
+    New-CiImpactPlan.ps1 does. An empty change reaches nothing. A path that no rule names throws
+    CiImpactPathUnclassified, as it does in the plan.
     .PARAMETER WorkspaceRoot
     Checkout of the current tree.
     .PARAMETER ChangedPaths
@@ -137,8 +138,8 @@ function Get-QuietCiResultImpact {
         $plan=Get-QuietCiImpact -WorkspaceRoot $WorkspaceRoot -ChangedPaths $ChangedPaths -PreviousFiles $PreviousFiles
         $suites=[string[]]@(@($plan.FullSuites)+@($plan.SelectedSuites)+@($plan.SmokeSuites)|Where-Object {$_}|Sort-Object -Unique -CaseSensitive)
         if($plan.RunTooling){$scope='full'}
-        elseif(@($plan.ScriptPaths).Count){
-            $scripts=Get-QuietScriptsImpact -WorkspaceRoot $WorkspaceRoot -ChangedPaths @($plan.ScriptPaths) -PreviousMutationConfig $PreviousFiles['test/scripts/psmutant.config.json']
+        elseif(@($plan.ScriptPaths).Count -or @($plan.ScriptInputPaths).Count){
+            $scripts=Get-QuietScriptsImpact -WorkspaceRoot $WorkspaceRoot -ChangedPaths @($plan.ScriptPaths) -InputPaths @($plan.ScriptInputPaths) -PreviousMutationConfig $PreviousFiles['test/scripts/psmutant.config.json']
             $tests=[string[]]@($scripts.TestFiles)
             if($tests.Count -or @($scripts.MutationTargets).Count){$scope='scripts'}
         }

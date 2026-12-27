@@ -47,5 +47,5 @@ pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 -NoRecurse # only the direct 
 
 - A new or renamed Markdown file in those locations passes `-Apply` before it is committed.
 - The distributed `docs/agents/AGENTS.md` and `SKILL.md` use the public absolute credits URL.
-- The workflows `sync-credits-check.yml` and `sync-credits-apply.yml` run both scripts.
+- Every pull request and develop push runs both scripts in `source-checks` of `companions-ci.yml`. The manual workflows `sync-credits-check.yml` and `sync-credits-apply.yml` run them on request.
 - The `.agents/*.md` files and the root `AGENTS.md` carry no credits block.

@@ -6,7 +6,7 @@ Source file: [`Invoke-WorkspaceChecks.ps1`](../../scripts/Invoke-WorkspaceChecks
 
 ## Purpose and usage
 
-Read-only by default. The ordered registry is used by standalone checks, Commit-Workspace and scripts-docs-check.yml.
+Read-only by default. The ordered registry is used by standalone checks, Commit-Workspace and the `source-checks` job of companions-ci.yml, which runs it on every pull request and develop push, whatever changed. No other workflow started by those events runs it.
 
 ```powershell
 ./scripts/Invoke-WorkspaceChecks.ps1

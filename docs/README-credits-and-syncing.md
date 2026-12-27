@@ -105,10 +105,12 @@ A new or renamed Markdown file in `docs/` or at the repository root, and a new o
 ### [`sync-credits-check.yml`](../.github/workflows/sync-credits-check.yml)
 
 Report-only, read-only (`permissions: contents: read`). Runs both scripts without `-Apply`, so it
-fails the run if anything is missing or stale. Triggers on `pull_request` and on `push` to `develop`,
-both path-filtered to `docs/**`, root READMEs, `**/LICENSE_CREDITS.md`, `CREDITS.md`, the two sync
-scripts and `WorkspaceProjects.ps1`; also available on `workflow_dispatch` for an ad hoc check. This
-is the gate: it never writes, so it is safe to run automatically on every pull request.
+fails the run if anything is missing or stale. `workflow_dispatch` only: an ad hoc check of a branch.
+
+The gate of a pull request and of a push to `develop` is the `source-checks` job of
+[`companions-ci.yml`](../.github/workflows/companions-ci.yml). It runs the shared check registry,
+whose `DocsCredits` and `Credits` checks are these two scripts, on every run and whatever changed.
+It never writes.
 
 ### [`sync-credits-apply.yml`](../.github/workflows/sync-credits-apply.yml)
 

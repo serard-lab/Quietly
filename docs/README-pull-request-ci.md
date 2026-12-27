@@ -59,7 +59,7 @@ Qualify Core with the locked Windows Preview hosts alongside the production matr
 
 ## Draft pull requests
 
-A draft runs nothing: no workflow starts a job for it, so you can check the CI options of its description first. Its companions run reports `Quietly draft CI`, skipped, never the required check. Marking the pull request **Ready for review** plans it, starts the selected campaigns on the same revision and reports `Quietly required CI`; the docs and credits checks start then too. Converting a pull request back to a draft starts nothing, and its next updates run nothing until it is ready again. The scripted merge refuses a draft and a draft receipt.
+A draft runs nothing: no workflow starts a job for it, so you can check the CI options of its description first. Its companions run reports `Quietly draft CI`, skipped, never the required check. Marking the pull request **Ready for review** plans it, starts the selected campaigns on the same revision and reports `Quietly required CI`; the workflow map check starts then too, when the pull request changes one of its inputs. Converting a pull request back to a draft starts nothing, and its next updates run nothing until it is ready again. The scripted merge refuses a draft and a draft receipt.
 
 ## Reused results
 
@@ -72,7 +72,22 @@ qualifies everything again after the merge: a reused result never qualifies a de
 
 ## CI results
 
-The diff controls obligatory qualification. Script and documentation contract workflows run their own filtered checks; their workflow files do not select every product or the full tooling campaign. A change limited to a companion's test project runs that companion without dependent runtime smokes. Checked options add work, and a change to the description starts a fresh PR run. A title-only edit starts nothing: its run skips every job, cancels no run in progress and leaves the required check of the revision as it is. The standard Core profiling follows Core qualification. ReadyToRun requires complete measurements when selected. Either direction of the performance result is valid. A manual ReadyToRun run remains informational.
+The diff controls obligatory qualification, and every changed path falls under a rule of the planner:
+
+| The pull request changes | It runs |
+| --- | --- |
+| only `docs/**`, `icons/**` or Markdown files | the source checks and the plan, no campaign |
+| repository scripts or their tests | the script tests and mutation targets they reach |
+| a file that only scripts and their tests read, such as a workflow that no pull request run executes | every script test, no product |
+| a product module | its companion, and smokes of its dependents |
+| a shared input: an action, an image recipe, a pin, a workflow that `companions-ci.yml` calls | every companion and the full tooling |
+| a module removed or renamed below `src/<Companion>/` | that companion, and smokes of its dependents |
+| a directory removed below `src/`, outside every companion | every companion and the full tooling |
+| a path that no rule names | nothing: the plan fails with `CiImpactPathUnclassified`, and the required check with it |
+
+The last row is deliberate. The planner used to qualify everything for an unknown path, which hid the missing rule behind a long run. It now names the path, and the fix is a rule in `scripts/lib/CiImpact.psm1`: see [CiImpact](scripts/lib/CiImpact.md#every-path-falls-under-a-rule).
+
+The shared check registry runs once, in the `source-checks` job, on every pull request. The workflow map has its own path-filtered check, which starts when a workflow, an action, a script or one of their docs changes. A change limited to a companion's test project runs that companion without dependent runtime smokes. Checked options add work, and a change to the description starts a fresh PR run. A title-only edit starts nothing: its run skips every job, cancels no run in progress and leaves the required check of the revision as it is. The standard Core profiling follows Core qualification. ReadyToRun requires complete measurements when selected. Either direction of the performance result is valid. A manual ReadyToRun run remains informational.
 
 For mutation or companion profiling results, open the GitHub Actions run summary and download the campaign artifact. Open `report.html` in a browser or view the measurement tables in `report.md`. Both reports show the original campaign outcome. The artifact also contains the available JSON evidence. [Campaign report evidence](scripts/lib/CampaignReports.md)
 

@@ -392,20 +392,20 @@ param([string]$Base,[string]$Revision,[string]$Event,[string[]]$Suite,[string]$O
         }
     }
 
-    It 'runs the whole check registry before any campaign, prepared like the docs check' {
+    It 'runs the whole check registry before any campaign and stores the ScriptAnalyzer findings' {
         $shapeOf={param($Job)@($Job['steps']|ForEach-Object {if($_['uses']){([string]$_['uses']) -creplace '@.*\z',''}else{[string]$_['run']}}) -join ' | '}
         $job=$companions['jobs']['source-checks']
         $job.ContainsKey('needs')|Should -BeFalse -Because 'it runs alongside planning'
         [string]$job['runs-on']|Should -BeExactly 'ubuntu-26.04'
-        $shape=& $shapeOf $job
-        $shape|Should -BeExactly 'actions/checkout | ./.github/actions/setup-powershell | ./.github/actions/cache-resources | ./.github/actions/cache-test-tools | actions/cache/restore | ./scripts/Invoke-WorkspaceChecks.ps1'
+        [int]$job['timeout-minutes']|Should -Be 20
+        # actions/cache, not its restore half: no other job stores the findings.
+        (& $shapeOf $job)|Should -BeExactly 'actions/checkout | ./.github/actions/setup-powershell | ./.github/actions/cache-resources | ./.github/actions/cache-test-tools | actions/cache | ./scripts/Invoke-WorkspaceChecks.ps1'
         $analysis=@($job['steps'])[4]['with']
-        [string]$analysis['path']|Should -BeExactly '.cache/script-analysis/*.json'
-        ([string]$analysis['restore-keys']).Trim()|Should -BeExactly 'serard-lab-quietly-script-analysis-${{ runner.os }}-'
-        # Same registry and same preparation as the docs check, which alone stores the findings.
-        $docs=(& $load 'scripts-docs-check.yml')['jobs']['check']
-        (& $shapeOf $docs)|Should -BeExactly $shape.Replace('actions/cache/restore','actions/cache')
-        [int]$job['timeout-minutes']|Should -Be ([int]$docs['timeout-minutes'])
+        [string]$analysis['path']|Should -BeExactly '.cache/script-analysis/*.json' -Because 'only the per-file documents are cached, never the runs/ scratch directory'
+        [string]$analysis['key']|Should -BeExactly 'serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}'
+        ([string]$analysis['restore-keys']).Trim()|Should -BeExactly 'serard-lab-quietly-script-analysis-${{ runner.os }}-' -Because 'documents are keyed by file and analyzer configuration content'
+        # The docs check keeps the workflow map only: the registry runs here, once per revision.
+        @((& $load 'scripts-docs-check.yml')['jobs'].Keys) -join ','|Should -BeExactly 'diagrams'
     }
 
     It 'replans edits and gates the strict ReadyToRun call' {

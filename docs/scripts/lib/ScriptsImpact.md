@@ -17,14 +17,14 @@ $impact.MutationTargets  # CiPlanResults
 $selection=Resolve-QuietScriptsCiSelection -WorkspaceRoot . -Scope scripts -Tests '["unit/lib/CiPlanResults.Tests.ps1"]' -Targets '["CiPlanResults"]'
 ```
 
-[`New-CiImpactPlan.ps1`](../New-CiImpactPlan.md) calls `Get-QuietScriptsImpact` with the plan's `ScriptPaths` (see [`CiImpact.psm1`](CiImpact.md)). It writes the selection to the `script_tests` and `script_mutation_targets` outputs. The `script-selection` job of `tooling-ci.yml` validates them with `Resolve-QuietScriptsCiSelection`, which also deals the selected targets into the mutation jobs.
+[`New-CiImpactPlan.ps1`](../New-CiImpactPlan.md) calls `Get-QuietScriptsImpact` with the plan's `ScriptPaths` and `ScriptInputPaths` (see [`CiImpact.psm1`](CiImpact.md)). It writes the selection to the `script_tests` and `script_mutation_targets` outputs. The `script-selection` job of `tooling-ci.yml` validates them with `Resolve-QuietScriptsCiSelection`, which also deals the selected targets into the mutation jobs.
 
 ### Exported functions
 
 | Function | Returns |
 | --- | --- |
 | `Get-QuietScriptsTestFiles -TestsRoot` | Every `*.Tests.ps1` under `unit/` and `integration/`, relative to the tests root, in ordinal order. |
-| `Get-QuietScriptsImpact -WorkspaceRoot -ChangedPaths [-PreviousMutationConfig]` | `{SchemaVersion=1; AllTests; AllTargets; TestFiles; MutationTargets; Reasons}`. Files keep their discovery order and targets the order of `mutate`. Each reason is `{Selection; Name; Reason}`, where `Reason` reads `<path>: <code>`. |
+| `Get-QuietScriptsImpact -WorkspaceRoot -ChangedPaths [-InputPaths] [-PreviousMutationConfig]` | `{SchemaVersion=1; AllTests; AllTargets; TestFiles; MutationTargets; Reasons}`. Files keep their discovery order and targets the order of `mutate`. Each reason is `{Selection; Name; Reason}`, where `Reason` reads `<path>: <code>`. |
 | `Get-QuietScriptMutationBatches -Catalogue -Selected [-Count] [-Prefix]` | `Catalogue` takes the modules of `Read-QuietScriptMutationConfig`, with their `Name` and `Minutes`. One `{Name; Targets}` per batch that holds a selected target, in batch order. `Name` reads `batch-01`, `batch-02` and so on, or starts with another `Prefix`, a lower-case word; `Targets` keeps the configuration order. |
 | `Test-QuietScriptsTestsRequireBuild -TestsRoot [-Kind] [-Path]` | `$true` when the tests of the kind (`Unit`, `Integration` or `All`), narrowed to the given files or directories, include one that declares `#ScriptsImpact: RequiresBuild`. A path that names no test selects nothing. A local container run of [Invoke-ScriptsTests.psm1](Invoke-ScriptsTests.md) skips its build when this is `$false`. |
 | `Resolve-QuietScriptsCiSelection -WorkspaceRoot -Scope -Tests -Targets [-MutationBatchCount] [-WindowsMutationBatchCount] [-Workers]` | `{AllTests; TestFiles; MutationTargets; MutationBatches; WindowsMutationTargets; WindowsMutationBatches; RequiresBuild; TestWorkers}`. `TestWorkers` lists the requested worker counts, or 0 alone, the default of the test runner. Anything but distinct counts from 1 to 64 fails with `ScriptsCiWorkersInvalid`. `all` expands to every known test or target. `MutationBatches` is the result of `Get-QuietScriptMutationBatches` for the selected targets. `WindowsMutationTargets` holds those that `_windows` lists, and `WindowsMutationBatches` their batches. |
@@ -71,6 +71,9 @@ Some changes select everything, with the reason recorded:
 | `SharedTestInput` | A test-root support, analyzer, settings or inventory file, or a PSMutant configuration change requiring the fallback. | Every test and every target. |
 | `TestRunnerChanged` | A file in the closure of `Invoke-ScriptsTests.ps1`. | Every test and every target. |
 | `MutationEngineChanged` | A file in the closure of `Invoke-ScriptsMutation.ps1`. | Every target. |
+| `ScriptInputChanged` | A path given in `-InputPaths`. | Every test, and the targets whose `_inputs` match it. |
+
+`-InputPaths` takes the changed files outside `scripts/` and `test/scripts/` that only the scripts and their tests read, such as a workflow that no pull request run executes or `.wsl/wsl.conf.tpl`: the `ScriptInputPaths` of the plan. No reference scan can tell which test reads such a file, so every test runs. A target is selected only when one of its `_inputs` globs matches the path. The reason names the first input path, unless an earlier reason of the table already selects every test. The paths pass the same safety check as `-ChangedPaths` (`ScriptsImpactPathInvalid`), and may lie anywhere in the repository.
 
 Markdown paths select nothing.
 
@@ -81,7 +84,7 @@ A test file that declares `#ScriptsImpact: RequiresBuild` drives the built quiet
 | Error | Cause |
 | --- | --- |
 | `ScriptsImpactPathInvalid` | An empty path, NUL, a backslash, a rooted path or a `..` segment. |
-| `ScriptsImpactPathOutsideScripts: <path>` | A path outside the case-sensitive `scripts/` and `test/scripts/` prefixes. |
+| `ScriptsImpactPathOutsideScripts: <path>` | A path of `-ChangedPaths` outside the case-sensitive `scripts/` and `test/scripts/` prefixes. |
 | `ToolingScopeInvalid` | A scope other than `full` or `scripts`. |
 | `ToolingFullScopeSelectsAll` | Scope `full` with a selection other than `all`. |
 | `ScriptsCiSelectionInvalid` | A selection that is neither `all` nor a JSON array of non-empty strings. |
@@ -101,6 +104,7 @@ The module imports [`ScriptMutationConfig.psm1`](ScriptMutationConfig.md), which
   - every reason;
   - configuration additions, edits, formatting changes, removals and an invalid baseline;
   - empty, unsafe and outside paths;
+  - input paths, alone, with a changed script, with a matching `_inputs` glob and without one;
   - monotonicity and order invariance under a seeded property;
   - every `Resolve-QuietScriptsCiSelection` rejection, with fuzzed selections;
   - the Windows modules of a selection and their batches; alone targets, partial selections, every rejection, and a seeded property that no selection and no appended target moves a target to another batch.

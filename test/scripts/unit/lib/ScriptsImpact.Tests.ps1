@@ -270,6 +270,40 @@ Describe 'Get-QuietScriptsImpact' {
         $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @()
         $impact.TestFiles.Count+$impact.MutationTargets.Count+@($impact.Reasons).Count|Should -Be 0
         $impact.AllTests -or $impact.AllTargets|Should -BeFalse
+        $empty=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @() -InputPaths @()
+        $empty.TestFiles.Count+$empty.MutationTargets.Count|Should -Be 0
+    }
+
+    It 'selects every test and no target for an input path that no target declares' {
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @() -InputPaths @('.github/dependabot.yml')
+        $impact.AllTests|Should -BeTrue
+        $impact.AllTargets|Should -BeFalse
+        $impact.TestFiles|Should -Be $allTests
+        $impact.MutationTargets.Count|Should -Be 0
+        @($impact.Reasons|ForEach-Object {$_.Selection+'|'+$_.Reason}|Sort-Object -Unique)|Should -Be @('script-test|.github/dependabot.yml: ScriptInputChanged')
+    }
+
+    It 'adds every test to what a changed script selects when an input path changes with it' {
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/lib/B.psm1') -InputPaths @('.github/dependabot.yml')
+        $impact.TestFiles|Should -Be $allTests
+        $impact.MutationTargets -join ','|Should -BeExactly 'A'
+        @($impact.Reasons|Where-Object Selection -CEQ 'script-test'|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @('.github/dependabot.yml: ScriptInputChanged')
+    }
+
+    It 'keeps the reason of a script change that already selects everything when an input path changes with it' {
+        $impact=Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @('scripts/data.json') -InputPaths @('.github/dependabot.yml')
+        $impact.AllTargets|Should -BeTrue
+        @($impact.Reasons|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @('scripts/data.json: ScriptData')
+    }
+
+    It 'rejects the unsafe input path <Case>' -ForEach @(
+        @{Case='empty';Path=''}
+        @{Case='rooted';Path='/build/x.json'}
+        @{Case='backslash';Path='build\x.json'}
+        @{Case='parent';Path='build/../x.json'}
+        @{Case='NUL';Path="build/x.json$([char]0)"}
+    ) {
+        {Get-QuietScriptsImpact -WorkspaceRoot $root -ChangedPaths @() -InputPaths @('build/x.json',$Path)}|Should -Throw -ExpectedMessage 'ScriptsImpactPathInvalid'
     }
 
     It 'keeps the first reason that selects everything when <Later> follows it' -ForEach @(
@@ -349,6 +383,27 @@ Describe 'Get-QuietScriptsImpact' {
             }
             $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/tools/Two.ps1','scripts/tools/One.ps1')
             & $reasonOf $impact 'C'|Should -BeExactly 'scripts/tools/Two.ps1: ReachesTarget'
+        }
+
+        It 'selects every test, and only the targets whose Inputs match, for input paths outside the scripts' {
+            $variantRoot=& $variant @{'test/scripts/psmutant.config.json'=(& $configJson @($moduleA,@{Name='C';Tests=@('unit/C.Tests.ps1');Inputs=@('.wsl/*.conf')}))}
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @() -InputPaths @('.github/workflows/release.yml','.wsl/machine.conf','.wsl/other.conf')
+            $impact.AllTests|Should -BeTrue
+            $impact.AllTargets|Should -BeFalse
+            $impact.TestFiles|Should -Be $allTests
+            $impact.MutationTargets -join ','|Should -BeExactly 'C'
+            & $reasonOf $impact 'C'|Should -BeExactly '.wsl/machine.conf: ReachesTarget'
+            @($impact.Reasons|Where-Object Selection -CEQ 'script-test'|ForEach-Object {$_.Reason}|Sort-Object -Unique)|Should -Be @('.github/workflows/release.yml: ScriptInputChanged')
+        }
+
+        It 'matches the Inputs of a target against the changed scripts before the input paths' {
+            $variantRoot=& $variant @{
+                'scripts/tools/One.ps1'='# one'
+                'test/scripts/psmutant.config.json'=(& $configJson @(@{Name='C';Tests=@('unit/C.Tests.ps1');Inputs=@('scripts/tools/*.ps1','.wsl/*.conf')}))
+            }
+            $impact=Get-QuietScriptsImpact -WorkspaceRoot $variantRoot -ChangedPaths @('scripts/tools/One.ps1') -InputPaths @('.wsl/machine.conf')
+            & $reasonOf $impact 'C'|Should -BeExactly 'scripts/tools/One.ps1: ReachesTarget'
+            & $reasonOf $impact 'unit/A.Tests.ps1'|Should -BeExactly '.wsl/machine.conf: ScriptInputChanged'
         }
 
         It 'takes <Path>, whose extension is written in another case, for <Why>' -ForEach @(

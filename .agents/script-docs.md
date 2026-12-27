@@ -46,5 +46,5 @@ pwsh -NoProfile -File scripts/Sync-ScriptsReadme.ps1 -Apply # regenerate docs/sc
 
 - Without arguments it throws `ScriptsDocsMissing` as soon as one script has no doc, or `ScriptsReadmeNonCompliant` when the index is stale.
 - `-Apply` regenerates the index once every script is documented. It cannot write a missing doc.
-- The workflows `scripts-docs-check.yml` and `scripts-docs-apply.yml` run it.
+- `source-checks` of `companions-ci.yml` runs the gate on every pull request and develop push; the manual `scripts-docs-apply.yml` runs `-Apply`.
 - `Commit-Workspace.ps1` reports script and doc drift as a non-blocking warning.

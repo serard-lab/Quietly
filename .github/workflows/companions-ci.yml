@@ -35,15 +35,16 @@ jobs:
       - uses: ./.github/actions/setup-powershell
       - uses: ./.github/actions/cache-resources
       - uses: ./.github/actions/cache-test-tools
-      # Restored only: scripts-docs-check.yml stores the ScriptAnalyzer findings, keyed by file and configuration content.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # ScriptAnalyzer findings are cached per file content and analyzer configuration, so the newest cache is always
+      # safe to reuse and only edited files are analyzed again. This job alone stores them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/script-analysis/*.json
           key: serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             serard-lab-quietly-script-analysis-${{ runner.os }}-
-      # The whole shared registry, as scripts-docs-check.yml runs it: a stale document, receipt or contract stops the
-      # run here, in seconds, instead of after the campaigns.
+      # The whole shared registry, on every pull request and develop push, whatever changed: a stale document, receipt
+      # or contract stops the run here, in seconds, instead of after the campaigns. No other workflow runs it.
       - name: Check sources, documents and automation contracts through the shared registry
         shell: pwsh
         run: ./scripts/Invoke-WorkspaceChecks.ps1

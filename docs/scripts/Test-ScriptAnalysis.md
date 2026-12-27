@@ -6,7 +6,7 @@ Source file: [`Test-ScriptAnalysis.ps1`](../../scripts/Test-ScriptAnalysis.ps1)
 
 ## Purpose and usage
 
-Blocking PSScriptAnalyzer check of every `.ps1` and `.psm1` under `scripts/` and `test/scripts/`. It is registered as `ScriptAnalyzer` in [Invoke-WorkspaceChecks](Invoke-WorkspaceChecks.md), so it runs in Commit-Workspace and in `scripts-docs-check.yml`. Legacy findings are frozen in a baseline that can only shrink. Any finding outside it fails the check. A workspace without `test/scripts/` and without `src/` (an isolated commit fixture) is not applicable: the check returns `{Check, Applicable=$false}` and reads nothing else. A workspace with `src/` must ship `test/scripts/`, otherwise the check fails with `ScriptsTestsRootMissing: test/scripts`, so deleting the test tree never turns it off.
+Blocking PSScriptAnalyzer check of every `.ps1` and `.psm1` under `scripts/` and `test/scripts/`. It is registered as `ScriptAnalyzer` in [Invoke-WorkspaceChecks](Invoke-WorkspaceChecks.md), so it runs in Commit-Workspace and in the `source-checks` job of `companions-ci.yml`, which restores and stores its findings cache. Legacy findings are frozen in a baseline that can only shrink. Any finding outside it fails the check. A workspace without `test/scripts/` and without `src/` (an isolated commit fixture) is not applicable: the check returns `{Check, Applicable=$false}` and reads nothing else. A workspace with `src/` must ship `test/scripts/`, otherwise the check fails with `ScriptsTestsRootMissing: test/scripts`, so deleting the test tree never turns it off.
 
 Run the entry point with PowerShell 7.7 or later.
 

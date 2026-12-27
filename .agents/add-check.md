@@ -1,11 +1,11 @@
 ---
 kind: procedure
-scopes: scripts/Invoke-WorkspaceChecks.ps1, scripts/Test-*.ps1, .github/workflows/scripts-docs-check.yml
+scopes: scripts/Invoke-WorkspaceChecks.ps1, scripts/Test-*.ps1
 facets: testing, ci, documentation
 ---
 # Procedure: add a workspace check
 
-A check is a blocking gate run by `Invoke-WorkspaceChecks.ps1`, by `Commit-Workspace.ps1` and by `scripts-docs-check.yml`. Registry rules: [scripts](scripts.md). Writing the script itself: [add-script](add-script.md).
+A check is a blocking gate run by `Invoke-WorkspaceChecks.ps1`, by `Commit-Workspace.ps1` and by the `source-checks` job of `companions-ci.yml`. Registry rules: [scripts](scripts.md). Writing the script itself: [add-script](add-script.md).
 
 ## Steps
 
@@ -24,15 +24,13 @@ A check is a blocking gate run by `Invoke-WorkspaceChecks.ps1`, by `Commit-Works
    - `docs/scripts/lib/Commit-Workspace.md`
    - the `SkipCheck` list of the fixture in `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1`
 6. Add an integration test of the registry entry: `-Check <Name>` succeeds, fails on a defect, and `-SkipCheck <Name>` reports an explicit omission.
-7. If the check reads paths that the workflow does not watch, add them to both path filters of `.github/workflows/scripts-docs-check.yml`. This is a workflow change (RAC-WF-001): follow "Changing a workflow" in [workflows](workflows.md), with `docs/ci/github/script-scripts-docs-check.md` as its doc.
-
-8. Assert the new filters in `test/scripts/integration/workflows/ScriptsDocsCheck.Tests.ps1`.
-9. Run the full registry and the touched tests:
+7. Change no workflow: `source-checks` runs the whole registry on every pull request and develop push, whatever changed.
+8. Run the full registry and the test of step 6:
 
 ```powershell
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check <Name>
-pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Integration -Path integration/workflows/ScriptsDocsCheck.Tests.ps1
+pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Integration -Path integration/entrypoints/Test-<Name>.Tests.ps1
 ```
 
 ## Design of a good check
@@ -47,4 +45,3 @@ pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Integration -Path integration/w
 - The full registry reports every check as `Success`, the new one included.
 - A deliberate defect makes the new check fail with its coded error, and removing it makes the check pass.
 - `-SkipCheck <Name>` is reported as an omission, never as a success.
-- The workflow doc receipt matches the workflow, when the workflow changed.

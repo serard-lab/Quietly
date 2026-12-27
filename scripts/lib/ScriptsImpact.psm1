@@ -76,21 +76,25 @@ function Get-QuietScriptsImpact {
     their unit tests. Every test and every target is selected, with the reason, when a changed path is deleted, is a
     script data file (not .ps1 or .psm1), is a test-root file other than a unit or integration *.Tests.ps1 (support,
     analyzer, settings, configuration, inventories), or lies in the closure of Invoke-ScriptsTests.ps1; every target,
-    when it lies in the closure of Invoke-ScriptsMutation.ps1. Markdown paths select nothing. Errors:
-    ScriptsImpactPathInvalid for an unsafe path, ScriptsImpactPathOutsideScripts for a path outside scripts/ and
+    when it lies in the closure of Invoke-ScriptsMutation.ps1. Markdown paths select nothing. An input path, a file
+    outside both trees that scripts or their tests read without the references naming it (a workflow, a lock, a
+    setting), selects every test, and the targets whose _inputs match it. Errors:
+    ScriptsImpactPathInvalid for an unsafe path, ScriptsImpactPathOutsideScripts for a changed path outside scripts/ and
     test/scripts/, and ScriptsImpactEntryPointMissing when Invoke-ScriptsTests.ps1 or Invoke-ScriptsMutation.ps1 is missing.
     .PARAMETER WorkspaceRoot
     Checkout whose scripts/ and test/scripts/ are inspected.
     .PARAMETER ChangedPaths
     Repository-relative changed paths, '/'-separated, under scripts/ or test/scripts/.
+    .PARAMETER InputPaths
+    Repository-relative changed paths, '/'-separated, outside both trees, that scripts or their tests read.
     .PARAMETER PreviousMutationConfig
     Text of test/scripts/psmutant.config.json at the baseline. A missing or uncomparable baseline keeps the shared-input
     fallback.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$ChangedPaths,[string]$PreviousMutationConfig)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$ChangedPaths,[AllowEmptyCollection()][AllowEmptyString()][string[]]$InputPaths=@(),[string]$PreviousMutationConfig)
     $ErrorActionPreference='Stop'
-    foreach($path in $ChangedPaths){if(!$path -or $path.Contains([char]0) -or $path.Contains('\') -or $path.StartsWith('/') -or $path.Split('/') -contains '..'){throw 'ScriptsImpactPathInvalid'}}
+    foreach($path in @($ChangedPaths)+@($InputPaths)){if(!$path -or $path.Contains([char]0) -or $path.Contains('\') -or $path.StartsWith('/') -or $path.Split('/') -contains '..'){throw 'ScriptsImpactPathInvalid'}}
     foreach($path in $ChangedPaths){if(!$path.StartsWith('scripts/',[StringComparison]::Ordinal) -and !$path.StartsWith('test/scripts/',[StringComparison]::Ordinal)){throw ('ScriptsImpactPathOutsideScripts: '+$path)}}
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     $scriptsRoot=[IO.Path]::Combine($root,'scripts');$testsRoot=[IO.Path]::Combine($root,'test','scripts')
@@ -122,6 +126,8 @@ function Get-QuietScriptsImpact {
             if(!$allTargets){$allTargets=$path+': '+$reason}
         }else{$changed[$full]=$path}
     }
+    # No reference names an input path, so any test may read it. A target declares the ones it reads in its _inputs.
+    if($InputPaths.Count -and !$allTests){$allTests=$InputPaths[0]+': ScriptInputChanged'}
     # A start reaches a changed script when the scripts closure of the start holds it. That is computed backwards, once:
     # from each changed file to every scanned file that names it, directly or through other scripts, instead of one
     # closure per test file and per target.
@@ -201,7 +207,7 @@ function Get-QuietScriptsImpact {
                 $reached=& $closureHit $unitTests ([IO.Path]::GetFullPath([IO.Path]::Combine($scriptsRoot,[string]$target.Module)))
                 if(!$reached){$reached=& $hit $unitTests}
                 # The Inputs globs are matched against the changed paths themselves: walking their trees costs seconds.
-                if(!$reached){$inputs=@($target.Inputs|Where-Object {$_});$reached=foreach($path in $changed.Values){if(Test-QuietScriptMutationInputMatch -Inputs $inputs -RelativePath $path){$path;break}}}
+                if(!$reached){$inputs=@($target.Inputs|Where-Object {$_});$reached=foreach($path in @($changed.Values)+@($InputPaths)){if(Test-QuietScriptMutationInputMatch -Inputs $inputs -RelativePath $path){$path;break}}}
                 if($reached){$reached+': ReachesTarget'}
             }
         if($why){$selectedTargets.Add([string]$target.Name);$reasons.Add([pscustomobject]@{Selection='script-mutation';Name=[string]$target.Name;Reason=$why})}

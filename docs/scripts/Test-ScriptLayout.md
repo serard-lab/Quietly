@@ -26,7 +26,7 @@ module imports lacking `-DisableNameChecking`, malformed syntax and filesystem l
 Path composition uses `System.IO.Path`. Comments and literal examples are not executable commands.
 
 The shared registry runs this gate for standalone checks, `Commit-Workspace` (including
-exported prepared indexes) and GitHub `scripts-docs-check.yml`. `-NoSyncChecks` retains it;
+exported prepared indexes) and the `source-checks` job of `companions-ci.yml`. `-NoSyncChecks` retains it;
 `-SkipCheck ScriptLayout` reports an explicit omission. It never writes, imports inspected
 libraries, starts processes or accesses the network; WhatIf/Confirm are unnecessary.
 

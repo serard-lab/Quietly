@@ -1,37 +1,28 @@
 name: Quietly Scripts docs check
 
-# Shared registry: script documentation, workflow source receipts/graphs/index,
-# script layout (Verb-Noun, library functions, imports and IO paths), test classifications,
-# preview contracts, resource dependencies, credits and ScriptAnalyzer findings. Parser preparation is self-contained;
-# the registry checks the tracked docs and the diagrams job regenerates the workflow map in its checkout.
+# Checks the tracked workflow map: the diagrams job regenerates it in its checkout and compares. Nothing else checks
+# that map. The shared check registry (script docs, workflow receipts, graphs and index, script layout, credits,
+# ScriptAnalyzer) runs on every pull request and develop push in the source-checks job of companions-ci.yml, never here.
 on:
   pull_request:
     # A draft runs nothing: marking it ready for review starts the check.
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: &scripts_docs_paths
-      - 'scripts/**'
-      - 'src/*/test/**'
-      - 'docs/scripts/**'
-      - 'docs/ci/github/**'
-      - 'docs/resources/**'
-      - 'docs/README-github-workflows-diagrams.md'
-      - 'docs/README-github-workflows.md'
-      - 'docs/README-resources.md'
-      - 'src/Core/src/Quietly/resources/**'
-      - '.github/actions/**'
-      - 'build/script-shouldprocess.json'
-      # PowerShellStrictness reads every PowerShell source of the tree against the stable version of this lock.
-      - '**.ps1'
-      - '**.psm1'
-      - 'build/powershell-hosts.lock.json'
-      - 'test/scripts/**'
-      - 'AGENTS.md'
-      - '.agents/**'
-      - 'docs/README-automation-contracts.md'
+    # What the map is generated from, the tracked copy, and what generates it. The map links each workflow to its
+    # contract and each script that a step runs to its doc, or to its source without one: adding or removing one of
+    # those files changes the map. scripts/** also holds the exporter and its libraries.
+    paths: &workflow_map_paths
       - '.github/workflows/**'
+      - '.github/actions/**'
+      - 'docs/README-github-workflows-diagrams.md'
+      - 'docs/ci/github/**'
+      - 'docs/scripts/**'
+      - 'scripts/**'
+      - 'CREDITS.md'
+      - 'src/Core/src/Quietly/resources/**'
+      - 'build/powershell-hosts.lock.json'
   push:
     branches: [develop]
-    paths: *scripts_docs_paths
+    paths: *workflow_map_paths
   workflow_dispatch:
 
 concurrency:
@@ -43,30 +34,6 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Check test classifications, script docs and automation contracts
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-powershell
-      - uses: ./.github/actions/cache-resources
-      - uses: ./.github/actions/cache-test-tools
-      # ScriptAnalyzer findings are cached per file content and analyzer configuration, so the newest cache is always
-      # safe to reuse and only edited files are analyzed again.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/script-analysis/*.json
-          key: serard-lab-quietly-script-analysis-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            serard-lab-quietly-script-analysis-${{ runner.os }}-
-      - name: Check repository automation contracts through the shared registry
-        shell: pwsh
-        run: ./scripts/Invoke-WorkspaceChecks.ps1
-
   diagrams:
     name: Generate GitHub workflow diagrams
     if: ${{ !github.event.pull_request.draft }}

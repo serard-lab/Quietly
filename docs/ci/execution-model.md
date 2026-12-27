@@ -4,7 +4,7 @@
 
 ## Execution paths
 
-One `companions-ci.yml` caller plans the complete diff. Companion paths select dependent suites; Core/shared/unknown changes require All and tooling. Reviewed tooling-only paths avoid product replay. Develop omits replay only with verified successful PR evidence for the identical Git tree, and still runs merged-source smoke and cache resolution. Missing proof falls back to All.
+One `companions-ci.yml` caller plans the complete diff. Companion paths select dependent suites; Core/shared changes require All and tooling. A changed path that no rule names fails the plan with `CiImpactPathUnclassified` instead of qualifying everything. Reviewed tooling-only paths avoid product replay. Develop omits replay only with verified successful PR evidence for the identical Git tree, and still runs merged-source smoke and cache resolution. Missing proof falls back to All.
 
 The shared `ci.yml` selects four native GA Windows host/mode rows and four Linux targets; run_preview=true explicitly adds two next-version Preview rows. Tooling runs once outside this product matrix. All executes complete Core before bounded independent companions on the same prepared image/build.
 
@@ -95,7 +95,7 @@ Tags are prepared upstream by [Invoke-QuietRelease](../scripts/Invoke-QuietRelea
 
 [Invoke-LocalWorkflow](../scripts/Invoke-LocalWorkflow.md) wraps pinned wrkflw 0.8.0 with monitoring/deadline/exit reporting. That parser cannot consume the real expression-valued image matrices; replacing them for an emulator would test another definition. Hosted host identities and token permissions require actual GitHub execution. The separate self-hosted `qualification.yml` capability runner remains unimplemented and fails closed. Manual ReadyToRun A/A–A/B is informational and never a qualification dependency.
 
-Every workflow has a reviewed source SHA-256 receipt, generated graph and job/script table. `Sync-GitHubWorkflowsReadme -Apply` regenerates structure but does not author or refresh reviewed source receipts. The eight-check [workspace registry](../scripts/Invoke-WorkspaceChecks.md) also checks case metadata, script docs/safety/contracts, resources and credits. It runs locally, during commit preparation and in the documentation workflow. These checks establish structural alignment, not a successful hosted matrix.
+Every workflow has a reviewed source SHA-256 receipt, generated graph and job/script table. `Sync-GitHubWorkflowsReadme -Apply` regenerates structure but does not author or refresh reviewed source receipts. The [workspace check registry](../scripts/Invoke-WorkspaceChecks.md) also checks case metadata, script docs/safety/contracts, resources and credits. It runs locally, during commit preparation and in the `source-checks` job of `companions-ci.yml`, on every pull request and develop push. These checks establish structural alignment, not a successful hosted matrix.
 
 <!-- credits:begin -->
 ## Credits

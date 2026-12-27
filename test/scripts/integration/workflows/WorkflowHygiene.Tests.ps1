@@ -95,7 +95,6 @@ Describe 'Pull request concurrency' {
         # Only companions-ci.yml reacts to an edit: a title-only one gets a run of its own, which replaces nothing.
         @{Name='companions-ci.yml';Group='quietly-companions';Unless=" && !(github.event.action == 'edited' && github.event.changes.body == null && github.event.changes.base == null)"}
         @{Name='scripts-docs-check.yml';Group='quietly-scripts-docs-check';Unless=''}
-        @{Name='sync-credits-check.yml';Group='quietly-credits-check';Unless=''}
     ) {
         $document=(@($workflows|Where-Object Name -CEQ $Name)[0]).Document
         $document['concurrency']['group']|Should -BeExactly ($Group+"-`${{ github.event_name == 'pull_request'"+$Unless+" && github.ref || github.run_id }}")
@@ -111,8 +110,21 @@ Describe 'Pull request concurrency' {
             if($pullRequest -is [Collections.IDictionary] -and $pullRequest.ContainsKey('types') -and (@($pullRequest['types']) -join ',') -ceq 'closed'){continue}
             $workflow
         })
-        ($started.Name|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'companions-ci.yml,scripts-docs-check.yml,sync-credits-check.yml'
+        ($started.Name|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'companions-ci.yml,scripts-docs-check.yml'
         foreach($workflow in $started){$workflow.Document.ContainsKey('concurrency')|Should -BeTrue -Because "$($workflow.Name) piles up runs on quick pushes"}
+    }
+
+    It 'runs the shared check registry in one workflow only, on every pull request and develop push' {
+        # A second workflow that ran it on the same events would check the same revision twice.
+        $runners=@(foreach($entry in $steps){if(([string]$entry.Step['run']) -cmatch 'Invoke-WorkspaceChecks\.ps1|Sync-(?:Docs)?Credits\.ps1'){$entry.Owner}})
+        $automatic=@(foreach($owner in $runners){
+            $on=& $triggers (@($workflows|Where-Object Name -CEQ $owner.Split('/')[0])[0]).Document
+            if($on -is [Collections.IDictionary] -and ($on.ContainsKey('pull_request') -or $on.ContainsKey('push'))){$owner}
+        })
+        $automatic -join ','|Should -BeExactly 'companions-ci.yml/source-checks'
+        $on=& $triggers (@($workflows|Where-Object Name -CEQ 'companions-ci.yml')[0]).Document
+        foreach($eventName in 'pull_request','push'){$on[$eventName].ContainsKey('paths')|Should -BeFalse -Because 'the registry runs whatever changed'}
+        (& $triggers (@($workflows|Where-Object Name -CEQ 'sync-credits-check.yml')[0]).Document).Keys -join ','|Should -BeExactly 'workflow_dispatch'
     }
 
     It 'runs no job for a draft and starts again when the pull request is ready for review' {

@@ -68,7 +68,7 @@ All violations are reported in one `AgentInstructionsInvalid: <file>: <violation
 
 Delegates to [AgentInstructions.psm1](lib/AgentInstructions.md). The check reads `AGENTS.md`, `.agents/`, the file names of `.github/workflows`, the file paths under `scripts/`, `test/scripts/` and `.github/`, and tests the existence of linked, scoped and cited paths. It writes nothing, starts no process and uses no network. `-WhatIf` returns before any read.
 
-The check is registered as `AgentInstructions` in [Invoke-WorkspaceChecks](Invoke-WorkspaceChecks.md), so it runs standalone, in Commit-Workspace (including the exported prepared index of `-NoAll`) and in `scripts-docs-check.yml`, whose path filters include `AGENTS.md` and `.agents/**`. `-NoSyncChecks` retains it; `-SkipCheck AgentInstructions` reports an explicit omission.
+The check is registered as `AgentInstructions` in [Invoke-WorkspaceChecks](Invoke-WorkspaceChecks.md), so it runs standalone, in Commit-Workspace (including the exported prepared index of `-NoAll`) and in the `source-checks` job of `companions-ci.yml`, on every pull request and develop push, whatever changed. `-NoSyncChecks` retains it; `-SkipCheck AgentInstructions` reports an explicit omission.
 
 A workspace without `AGENTS.md`, `.agents/` and `src/` (an isolated commit fixture) is not applicable: the check returns `State = 'NotApplicable'`. A workspace with `.agents/` or `src/` must ship `AGENTS.md` and fails with `AgentInstructionsRootMissing`, so deleting the file never turns the check off.
 

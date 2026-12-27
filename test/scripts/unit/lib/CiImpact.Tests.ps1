@@ -296,11 +296,11 @@ Describe 'Get-QuietCiImpact' {
         }
     }
 
-    It 'keeps editor and search settings in the diff without changing selection' {
+    It 'keeps editor, agent and search settings in the diff without changing selection' {
         $null=Invoke-QuietProperty -Name 'impact-editor-settings-neutral' -Seed $seed -Count 30 -Generator {param($random)
             $catalogue=& $newCatalogue $random
-            $paths=Get-QuietRandomSubset $random @('scripts/lib/Example.psm1',(& $ownedPath $random $catalogue 'Core'),'docs/a.md','build/x.txt') 0.5
-            $settings=@('.ignore',((New-QuietRandomString $random)+'.code-workspace'),('.vscode/'+(New-QuietRandomString $random)+'.json'),('.vscode/'+(New-QuietRandomString $random)+'/'+(New-QuietRandomString $random)))
+            $paths=Get-QuietRandomSubset $random @('scripts/lib/Example.psm1',(& $ownedPath $random $catalogue 'Core'),'docs/a.md','build/companions.yaml','.github/dependabot.yml') 0.5
+            $settings=@('.ignore',((New-QuietRandomString $random)+'.code-workspace'),('.vscode/'+(New-QuietRandomString $random)+'.json'),('.vscode/'+(New-QuietRandomString $random)+'/'+(New-QuietRandomString $random)),('.claude/'+(New-QuietRandomString $random)+'.json'),('.claude/'+(New-QuietRandomString $random)+'/'+(New-QuietRandomString $random)))
             $added=[string[]](Get-QuietRandomSubset $random $settings 0.5)
             if(!$added.Count){$added=[string[]]@(Get-QuietRandomItem $random $settings)}
             [pscustomobject]@{Catalogue=$catalogue;Paths=[string[]]@($paths);Settings=$added}
@@ -310,8 +310,8 @@ Describe 'Get-QuietCiImpact' {
             $after=& $impact $case.Catalogue $paths
             if (($after.ChangedPaths -join '|') -cne ($paths -join '|')) { throw 'ChangedPaths lost an input' }
             $alone=& $impact $case.Catalogue $case.Settings
-            if($alone.RunProducts -or $alone.RunTooling -or $alone.ConservativeFull -or @($alone.Reasons).Count -or @($alone.ScriptPaths).Count){throw 'settings alone selected work'}
-            $project={param($Plan)ConvertTo-Json -InputObject ($Plan | Select-Object Suite,RunProducts,RunTooling,ConservativeFull,FullSuites,SmokeSuites,BuildProjects,@{Name='Scripts';Expression={@($_.ScriptPaths|Sort-Object)}},@{Name='Why';Expression={@($_.Reasons|ForEach-Object {$_.Input+'|'+$_.Reason}|Sort-Object)}}) -Depth 6 -Compress}
+            if($alone.RunProducts -or $alone.RunTooling -or $alone.ConservativeFull -or @($alone.Reasons).Count -or @($alone.ScriptPaths).Count -or @($alone.ScriptInputPaths).Count){throw 'settings alone selected work'}
+            $project={param($Plan)ConvertTo-Json -InputObject ($Plan | Select-Object Suite,RunProducts,RunTooling,ConservativeFull,FullSuites,SmokeSuites,BuildProjects,@{Name='Scripts';Expression={@($_.ScriptPaths|Sort-Object)}},@{Name='Inputs';Expression={@($_.ScriptInputPaths|Sort-Object)}},@{Name='Why';Expression={@($_.Reasons|ForEach-Object {$_.Input+'|'+$_.Reason}|Sort-Object)}}) -Depth 6 -Compress}
             (& $project $after) -ceq (& $project $before)
         }
     }
@@ -319,7 +319,8 @@ Describe 'Get-QuietCiImpact' {
     It 'never removes a selected or smoked suite when a path is added (monotonicity)' {
         $null=Invoke-QuietProperty -Name 'impact-monotonic' -Seed $seed -Count 50 -Generator {param($random)
             $catalogue=& $newCatalogue $random
-            $pool=@(foreach($name in $catalogue.Configuration.Companions.Keys){& $ownedPath $random $catalogue $name})+@('docs/x.md','src/Tooling/test/Quietly.Tooling.Tests/a.ps1','build/unknown.txt')
+            # The last two are files that the checkout no longer holds, below a companion and below no companion.
+            $pool=@(foreach($name in $catalogue.Configuration.Companions.Keys){& $ownedPath $random $catalogue $name})+@('docs/x.md','.github/actions/bootstrap/action.yml','build/companions.yaml','.github/workflows/release-tags.yml','src/Core/src/Gone.Module/a.ps1','src/Gone/a.ps1')
             $paths=[string[]](Get-QuietRandomSubset $random $pool 0.4)
             [pscustomobject]@{Catalogue=$catalogue;Paths=$paths;Extra=[string](Get-QuietRandomItem $random $pool)}
         } -Property {param($case)
@@ -345,17 +346,50 @@ Describe 'Get-QuietCiImpact' {
         }
     }
 
-    It 'runs every companion and tooling conservatively for an unknown shared input' {
-        $null=Invoke-QuietProperty -Name 'impact-unknown' -Seed $seed -Count 30 -Generator {param($random)
-            [pscustomobject]@{Catalogue=(& $newCatalogue $random);Path=('build/'+(New-QuietRandomString $random)+'.txt')}
+    It 'runs every companion and the full tooling for an input that every qualification job reads' {
+        $null=Invoke-QuietProperty -Name 'impact-shared' -Seed $seed -Count 30 -Generator {param($random)
+            $name=New-QuietRandomString $random
+            $path=Get-QuietRandomItem $random @(('.github/actions/'+$name+'/action.yml'),('.github/containers/'+$name),('build-deps-powershell/'+$name+'.lock'),'build/companions.yaml','build/zig.lock.json','.gitattributes','LICENSE')
+            [pscustomobject]@{Catalogue=(& $newCatalogue $random);Path=$path}
         } -Property {param($case)
             $result=& $impact $case.Catalogue @($case.Path)
             $all=@($case.Catalogue.Configuration.Companions.Keys)
             if(!$result.ConservativeFull -or !$result.RunTooling -or !$result.RunProducts){throw 'flags'}
-            if(@($result.SmokeSuites).Count){throw 'smokes'}
-            if(@($result.Reasons|Where-Object Reason -CEQ 'SharedOrUnknownInput').Count -ne 1){throw 'reason'}
+            if(@($result.SmokeSuites).Count -or @($result.ScriptInputPaths).Count){throw 'smokes or inputs'}
+            if(@($result.Reasons).Count -ne 1 -or $result.Reasons[0].Reason -cne 'SharedInputChanged' -or $result.Reasons[0].Input -cne $case.Path){throw 'reason'}
             (@($result.FullSuites) -join ',') -ceq ($all -join ',')
         }
+    }
+
+    It 'stops at a path that no rule names, whatever changes with it' {
+        $null=Invoke-QuietProperty -Name 'impact-unclassified' -Seed $seed -Count 30 -Generator {param($random)
+            $catalogue=& $newCatalogue $random
+            $others=[string[]](Get-QuietRandomSubset $random @('docs/a.md','scripts/lib/Example.psm1','build/companions.yaml','.github/dependabot.yml',(& $ownedPath $random $catalogue 'Core')) 0.5)
+            $unknown='build/'+(New-QuietRandomString $random)+'.txt'
+            [pscustomobject]@{Catalogue=$catalogue;Unknown=$unknown;Paths=[string[]](Get-QuietShuffle $random (@($others)+@($unknown)))}
+        } -Property {param($case)
+            try{$null=& $impact $case.Catalogue $case.Paths}catch{return $_.Exception.Message -ceq ('CiImpactPathUnclassified: '+$case.Unknown)}
+            throw 'the plan went on'
+        }
+    }
+
+    It 'names every unclassified path once, in ordinal order' {
+        $catalogue=& $newCatalogue ([Random]::new(7))
+        {& $impact $catalogue @('b/x.txt','docs/a.md','a/y.txt','B/z.txt')}|Should -Throw -ExpectedMessage 'CiImpactPathUnclassified: B/z.txt, a/y.txt, b/x.txt'
+    }
+
+    It 'names the first twenty of <Count> unclassified paths and counts the others: <Suffix>' -ForEach @(
+        @{Count=19;Suffix=''}
+        @{Count=20;Suffix=''}
+        @{Count=21;Suffix=' (+1 more)'}
+        @{Count=23;Suffix=' (+3 more)'}
+    ) {
+        $catalogue=& $newCatalogue ([Random]::new(8))
+        # Given from the last to the first: the message sorts them.
+        $paths=[string[]]@($Count..1|ForEach-Object {'unknown/{0:00}.txt' -f $_})
+        $shown=@(1..[Math]::Min(20,$Count)|ForEach-Object {'unknown/{0:00}.txt' -f $_})
+        $message=try{$null=& $impact $catalogue $paths;'none'}catch{$_.Exception.Message}
+        $message|Should -BeExactly ('CiImpactPathUnclassified: '+($shown -join ', ')+$Suffix)
     }
 
     It 'selects no suite for an owner whose <Field> matches a suite only without case' -ForEach @(
@@ -373,23 +407,26 @@ Describe 'Get-QuietCiImpact' {
 
     It 'maps <Path> to its scope' -ForEach @(
         @{Path='src/Git/src/Quietly.Git/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
-        @{Path='src/Tooling/test/Quietly.Tooling.Tests/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Distribution/test/Quietly.Distribution.Tests/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.github/workflows/distribution-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.github/workflows/tooling-component-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        # No companions-ci.yml of this checkout calls these workflows: only the script tests read them.
+        @{Path='.github/workflows/distribution-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/tooling-component-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='.github/workflows/tooling-ci.yml';Tooling=$true;Full='';Conservative=$false}
         @{Path='.github/workflows/core-ci.yml';Tooling=$false;Full='Core';Conservative=$false}
-        @{Path='.github/workflows/scripts-docs-check.yml';Tooling=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/scripts-docs-apply.yml';Tooling=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/sync-credits-check.yml';Tooling=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/sync-credits-apply.yml';Tooling=$false;Full='';Conservative=$false}
-        @{Path='.github/workflows/zzz-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.github/workflows/Core-ci.yml';Tooling=$false;Full='Core';Conservative=$false}
+        @{Path='.github/workflows/scripts-docs-check.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/scripts-docs-apply.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/sync-credits-check.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/sync-credits-apply.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/release-tags.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/zzz-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/Tooling-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.github/workflows/tooling-ci.ymlx.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        # The entry point of a pull request run, even when the checkout does not hold it.
+        @{Path='.github/workflows/companions-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='scripts/New-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/Invoke-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/lib/RunProfileStore.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='Quietly.Git/a.ps1';Tooling=$false;Full='Git';Conservative=$false}
-        @{Path='Quietly.Tooling.TestsX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Tooling/test/Quietly.Tooling.TestsX/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='scripts/RunProfiles/my-profile.profile.psd1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/RunProfiles/My-Profile.profile.psd1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/lib/RunToolCache.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
@@ -398,46 +435,46 @@ Describe 'Get-QuietCiImpact' {
         @{Path='.gitignore';Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/nested/.gitignore';Tooling=$false;Full='';Conservative=$false}
         @{Path='src/Core/.gitignore';Tooling=$false;Full='';Conservative=$false}
-        @{Path='build/.gitignore.example';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='build/.GITIGNORE';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='Scripts/lib/x.psm1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='src/Core/scripts/a.ps1';Tooling=$false;Full='Core';Conservative=$false}
         @{Path='src/Git/scripts/lib/a.psm1';Tooling=$false;Full='Git';Conservative=$false}
         @{Path='src/Git/scripts/data.json';Tooling=$false;Full='Git';Conservative=$false}
-        @{Path='src/Git/scripts/a.cs';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='src/Git/scripts/a.CS';Tooling=$false;Full='Git';Conservative=$false}
-        @{Path='src/Git/Scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='SRC/Git/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.github/workflows/Tooling-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Git/scripts/a.csproj';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Tooling/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/git/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Git/scripts';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Git/scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='lib/src/Git/scripts/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='.vscode/tasks.json';Tooling=$false;Full='';Conservative=$false}
         @{Path='.vscode/profiles/settings.json';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.claude/settings.json';Tooling=$false;Full='';Conservative=$false}
+        @{Path='.claude/skills/review/notes.txt';Tooling=$false;Full='';Conservative=$false}
         @{Path='.ignore';Tooling=$false;Full='';Conservative=$false}
         @{Path='Quietly.code-workspace';Tooling=$false;Full='';Conservative=$false}
-        @{Path='.vscode';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.vscodex/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.VSCODE/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='src/Core/.vscode/tasks.json';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='build/.ignore';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.ignore.bak';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='.IGNORE';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='build/x.code-workspace';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='x.code-workspace.bak';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='test/scripts/unit/lib/CiImpact.Tests.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='test/scripts/coverage.inventory.json';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='test/scripts/README.md';Tooling=$false;Full='';Conservative=$false}
-        @{Path='Test/scripts/unit/x.Tests.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
-        @{Path='test/scriptsx/a.ps1';Tooling=$true;Full='Core,Git';Conservative=$true}
         @{Path='src/Git/Quietly.Git.slnx';Tooling=$false;Full='';Conservative=$false}
         @{Path='Quietly.slnx';Tooling=$false;Full='';Conservative=$false}
         @{Path='README.MD';Tooling=$false;Full='';Conservative=$false}
-        @{Path='build/x.txt';Tooling=$true;Full='Core,Git';Conservative=$true}
+        # Read by repository scripts and their tests only.
+        @{Path='.github/dependabot.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.wsl/wsl.conf.tpl';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.wsl/nested/machine.conf';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='.container.local.yaml.example';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='build/development-workstation.lock.json';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='build/script-shouldprocess.json';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        @{Path='build/vscode-extensions.json';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
+        # Read by every qualification job.
+        @{Path='.github/actions/bootstrap/action.yml';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.github/containers/build-powershell.sh';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/companions.yaml';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/ci-images.lock.json';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/core-ci-packages.linux-musl-arm64.lock';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/engine-mutation-times.json';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/powershell-hosts.lock.json';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/vagrant-installers.lock.json';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build/zig.lock.json';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='build-deps-powershell/Update-ToolsLock.ps1';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='tools-versions.alpine.lock';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.gitattributes';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.editorconfig';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='.container.yaml';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
+        @{Path='LICENSE';Shared=$true;Tooling=$true;Full='Core,Git';Conservative=$true}
     ) {
         $catalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
             Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
@@ -452,6 +489,204 @@ Describe 'Get-QuietCiImpact' {
         # A repository script is handed to the script impact instead of selecting a workflow.
         (@($result.ScriptPaths) -join ',')|Should -BeExactly $(if($Script){$Path}else{''})
         ,$result.ScriptPaths|Should -BeOfType [string[]]
+        # So is a file that only the scripts and their tests read.
+        (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $(if($ScriptInput){$Path}else{''})
+        ,$result.ScriptInputPaths|Should -BeOfType [string[]]
+        if($Shared){(@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($Path+'|*|full|SharedInputChanged')}
+    }
+
+    It 'stops at <Path>, which no rule names' -ForEach @(
+        # Groups and modules that the catalogue does not hold.
+        @{Path='src/Tooling/test/Quietly.Tooling.Tests/a.ps1'},@{Path='src/Distribution/test/Quietly.Distribution.Tests/a.ps1'}
+        @{Path='Quietly.Tooling.TestsX/a.ps1'},@{Path='src/Tooling/test/Quietly.Tooling.TestsX/a.ps1'}
+        # Look-alikes of the script trees and of companion automation.
+        @{Path='Scripts/lib/x.psm1'},@{Path='scriptsx/a.ps1'},@{Path='Test/scripts/unit/x.Tests.ps1'},@{Path='test/scriptsx/a.ps1'}
+        @{Path='src/Git/scripts/a.cs'},@{Path='src/Git/scripts/a.csproj'},@{Path='src/Git/Scripts/a.ps1'},@{Path='SRC/Git/scripts/a.ps1'}
+        @{Path='src/Tooling/scripts/a.ps1'},@{Path='src/git/scripts/a.ps1'},@{Path='src/Git/scripts'},@{Path='src/Git/scriptsx/a.ps1'},@{Path='lib/src/Git/scripts/a.ps1'}
+        # Look-alikes of the ignored settings.
+        @{Path='build/.gitignore.example'},@{Path='build/.GITIGNORE'},@{Path='.vscode'},@{Path='.vscodex/tasks.json'},@{Path='.VSCODE/tasks.json'}
+        @{Path='src/Core/.vscode/tasks.json'},@{Path='build/.ignore'},@{Path='.ignore.bak'},@{Path='.IGNORE'},@{Path='build/x.code-workspace'},@{Path='x.code-workspace.bak'}
+        @{Path='.claude'},@{Path='.claudex/settings.json'},@{Path='.CLAUDE/settings.json'},@{Path='src/Core/.claude/settings.json'},@{Path='x/.claude/settings.json'}
+        # Look-alikes of the workflows.
+        @{Path='.GITHUB/workflows/ci.yml'},@{Path='.github/Workflows/ci.yml'},@{Path='.github/workflows/nested/ci.yml'},@{Path='.github/workflows/ci.yaml'}
+        @{Path='.github/workflows/ci.YML'},@{Path='.github/workflows'},@{Path='x/.github/workflows/ci.yml'},@{Path='.github/workflows/ci.yml.bak'}
+        # Look-alikes of the script inputs.
+        @{Path='.github/dependabot.yaml'},@{Path='.github/Dependabot.yml'},@{Path='x/.github/dependabot.yml'},@{Path='.github/dependabot.yml.bak'}
+        @{Path='.wsl'},@{Path='.WSL/wsl.conf.tpl'},@{Path='x/.wsl/wsl.conf.tpl'},@{Path='.wslx/wsl.conf.tpl'}
+        @{Path='.container.local.yaml'},@{Path='.container.local.yaml.examplex'},@{Path='x/.container.local.yaml.example'},@{Path='xcontainerxlocalxyamlxexample'}
+        @{Path='build/development-workstation.lock.jsonx'},@{Path='build/Script-shouldprocess.json'},@{Path='x/build/vscode-extensions.json'},@{Path='build/vscode-extensionsxjson'}
+        # Look-alikes of the shared inputs.
+        @{Path='.github/actions'},@{Path='.github/actionsx/a.yml'},@{Path='.github/Actions/a/action.yml'},@{Path='.github/containersx/a.sh'},@{Path='x/.github/containers/a.sh'}
+        @{Path='build/Companions.yaml'},@{Path='build/companions.yaml.bak'},@{Path='x/build/companions.yaml'},@{Path='build/companionsxyaml'}
+        @{Path='build/core-ci-packages..lock'},@{Path='build/core-ci-packages.LINUX.lock'},@{Path='build/core-ci-packages.a/b.lock'},@{Path='build/core-ci-packages.linux-x64.lockx'}
+        @{Path='build/ci-images.lock.jsonx'},@{Path='build/engine-mutation-times.jsonx'},@{Path='build/powershell-hosts.lock.jsonx'},@{Path='build/vagrant-installers.lock.jsonx'},@{Path='build/zig.lock.jsonx'}
+        @{Path='build-deps-powershell'},@{Path='build-deps-powershellx/a.lock'},@{Path='x/build-deps-powershell/a.lock'}
+        @{Path='tools-versions.lock'},@{Path='tools-versions.1.lock'},@{Path='tools-versions.Alpine.lock'},@{Path='x/tools-versions.alpine.lock'},@{Path='tools-versions.alpine.lock.bak'}
+        @{Path='src/.gitattributes'},@{Path='.gitattributes.bak'},@{Path='.GITATTRIBUTES'},@{Path='src/.editorconfig'},@{Path='.editorconfigx'}
+        @{Path='x/.container.yaml'},@{Path='.container.yaml.bak'},@{Path='.containerxyaml'},@{Path='license'},@{Path='LICENSE.txt'},@{Path='src/LICENSE'}
+        @{Path='build/x.txt'}
+    ) {
+        $catalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
+            Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
+            Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
+            Modules=@((New-QuietCiProject Core),(New-QuietCiProject Git))}
+        # The checkout holds the file: below src/, one that it no longer holds falls under the rule of removed paths.
+        $held=[IO.Path]::Combine($TestDrive,'held-'+[guid]::NewGuid().ToString('N'))
+        $null=New-QuietTestFile ([IO.Path]::Combine($held,$Path))
+        $script:catalogue=$catalogue
+        {Get-QuietCiImpact -WorkspaceRoot $held -ChangedPaths @($Path)}|Should -Throw -ExpectedMessage ('CiImpactPathUnclassified: '+$Path)
+    }
+
+    Context 'paths that the checkout no longer holds' {
+        BeforeAll {
+            # Nothing is written below this root: every path given to it is a removed file.
+            $emptyRoot=[IO.Path]::Combine($TestDrive,'removed-paths')
+            $null=[IO.Directory]::CreateDirectory($emptyRoot)
+            $removedCatalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
+                Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
+                Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
+                Modules=@((New-QuietCiProject Core),(New-QuietCiProject Git))}
+            $why={param($Plan)@($Plan.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ','}
+        }
+
+        It 'qualifies <Full> and smokes <Smoke> for <Path>, removed below a companion with the module that owned it' -ForEach @(
+            @{Path='src/Core/src/Gone.Module/Public/Get-X.ps1';Full='Core';Smoke='Git'}
+            @{Path='src/Core/test/Gone.Tests/Gone.cs';Full='Core';Smoke='Git'}
+            @{Path='src/Core/gone.txt';Full='Core';Smoke='Git'}
+            @{Path='src/Git/src/Gone.Git/Gone.Git.csproj';Full='Git';Smoke=''}
+            # A sibling whose name only starts like a module of the checkout.
+            @{Path='src/Git/src/Quietly.GitX/a.ps1';Full='Git';Smoke=''}
+        ) {
+            $script:catalogue=$removedCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths @($Path)
+            (@($result.FullSuites) -join ',')|Should -BeExactly $Full
+            (@($result.SmokeSuites) -join ',')|Should -BeExactly $Smoke
+            $result.RunTooling|Should -BeFalse
+            $result.ConservativeFull|Should -BeFalse
+            @($result.BuildProjects).Count|Should -Be 0
+            @($result.ScriptPaths).Count+@($result.ScriptInputPaths).Count|Should -Be 0
+            $expected=@($Path+'|'+$Full+'|full|CompanionPathRemoved')+@(if($Smoke){'DependencyGraph|'+$Smoke+'|smoke|ChangedRuntimeDependency'})
+            (& $why $result)|Should -BeExactly ($expected -join ',')
+        }
+
+        It 'qualifies every companion and the full tooling for <Path>, removed below a group that is no companion' -ForEach @(
+            @{Path='src/Tooling/test/Gone.Tests/a.ps1'},@{Path='src/Gone/Gone.cs'},@{Path='src/git/src/Gone.Git/a.ps1'},@{Path='src/CORE/gone.txt'}
+        ) {
+            $script:catalogue=$removedCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths @($Path)
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+            @($result.SmokeSuites).Count|Should -Be 0
+            $result.RunTooling|Should -BeTrue
+            $result.ConservativeFull|Should -BeTrue
+            (& $why $result)|Should -BeExactly ($Path+'|*|full|OrphanSourceRemoved')
+        }
+
+        It 'records one reason for each removed path and joins their selections' {
+            $script:catalogue=$removedCatalogue
+            $paths='src/Git/src/Gone.Git/a.ps1','src/Git/src/Gone.Git/b.ps1','docs/a.md'
+            $result=Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths $paths
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Git'
+            $result.RunTooling|Should -BeFalse
+            (& $why $result)|Should -BeExactly 'src/Git/src/Gone.Git/a.ps1|Git|full|CompanionPathRemoved,src/Git/src/Gone.Git/b.ps1|Git|full|CompanionPathRemoved'
+            $both=Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths @('src/Git/src/Gone.Git/a.ps1','src/Gone/a.ps1')
+            (@($both.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+            $both.ConservativeFull|Should -BeTrue
+            (& $why $both)|Should -BeExactly 'src/Git/src/Gone.Git/a.ps1|Git|full|CompanionPathRemoved,src/Gone/a.ps1|*|full|OrphanSourceRemoved'
+        }
+
+        It 'keeps the rule of its location for <Path>, removed with a rule that names it' -ForEach @(
+            @{Path='src/Git/src/Quietly.Git/a.ps1';Recorded='src/Git/src/Quietly.Git/a.ps1|Git|full|SourceChanged'}
+            @{Path='src/Git/scripts/a.ps1';Recorded='src/Git/scripts/a.ps1|Git|full|CompanionAutomationChanged'}
+            @{Path='src/Git/Quietly.Git.slnx';Recorded=''}
+            @{Path='src/Git/notes.md';Recorded=''}
+        ) {
+            $script:catalogue=$removedCatalogue
+            (& $why (Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths @($Path)))|Should -BeExactly $Recorded
+        }
+
+        It 'stops at <Path>, removed outside the directory of a group' -ForEach @(
+            @{Path='src/gone.txt'},@{Path='Src/Core/gone.txt'},@{Path='SRC/Core/gone.txt'},@{Path='xsrc/Core/gone.txt'}
+            @{Path='lib/src/Core/gone.txt'},@{Path='build/gone.txt'},@{Path='gone/src/a.txt'},@{Path='src'}
+        ) {
+            $script:catalogue=$removedCatalogue
+            {Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths @($Path)}|Should -Throw -ExpectedMessage ('CiImpactPathUnclassified: '+$Path)
+        }
+
+        It 'stops at a removed path that no rule names whatever a removed module selects with it' {
+            $script:catalogue=$removedCatalogue
+            {Get-QuietCiImpact -WorkspaceRoot $emptyRoot -ChangedPaths @('src/Gone/a.ps1','build/gone.txt','src/Core/gone.txt')}|Should -Throw -ExpectedMessage 'CiImpactPathUnclassified: build/gone.txt'
+        }
+    }
+
+    Context 'workflows of a pull request run' {
+        BeforeAll {
+            # companions-ci.yml calls ci.yml and, through it, nested.yml, which calls back. It also names a workflow that
+            # the checkout does not hold. A comment, a step that uses an action and another directory call nothing.
+            $workflowRoot=[IO.Path]::Combine($TestDrive,'workflow-closure')
+            $workflowFiles=[ordered]@{
+                'companions-ci.yml'="jobs:`n  products:`n    uses: ./.github/workflows/ci.yml`n  gone:`n    uses:   ./.github/workflows/gone.yml   # removed`n  steps:`n      - uses: ./.github/workflows/step.yml`n      # uses: ./.github/workflows/commented.yml`n    uses: ./.github/actions/workflows/action.yml`n    uses: ./github/workflows/elsewhere.yml`n    uses: ./.github/workflows/quoted.yml and more`n"
+                'ci.yml'="jobs:`n  nested:`n`tuses: ./.github/workflows/nested.yml`r`n"
+                'nested.yml'="jobs:`n  back:`n    uses: ./.github/workflows/companions-ci.yml`n  deeper:`n    uses: ./.github/workflows/deep-er_1.x.yml`n"
+                'other.yml'="jobs:`n  other:`n    uses: ./.github/workflows/unreached.yml`n"
+            }
+            # Written as they are: ci.yml ends its call with CR LF, which New-QuietTestFile would turn into LF.
+            $null=[IO.Directory]::CreateDirectory([IO.Path]::Combine($workflowRoot,'.github','workflows'))
+            foreach($entry in $workflowFiles.GetEnumerator()){[IO.File]::WriteAllText([IO.Path]::Combine($workflowRoot,'.github','workflows',$entry.Key),$entry.Value,[Text.UTF8Encoding]::new($false))}
+            $workflowCatalogue=[pscustomobject]@{Configuration=[pscustomobject]@{Path='c';SHA256=('0'*64);Base='Core';
+                Companions=[ordered]@{Core=[pscustomobject]@{Name='Core';requires=@();Image='base'};Git=[pscustomobject]@{Name='Git';requires=@('Core');Image='overlay'}}
+                Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
+                Modules=@((New-QuietCiProject Core),(New-QuietCiProject Git))}
+        }
+
+        It 'names companions-ci.yml and every workflow it calls, directly or not, once' {
+            $names=& (Get-Module CiImpact) {param($Root)Get-QuietCiPullRequestWorkflows -WorkspaceRoot $Root} $workflowRoot
+            ,$names|Should -BeOfType [Collections.Generic.HashSet[string]]
+            (@($names|Sort-Object -CaseSensitive) -join ',')|Should -BeExactly 'ci.yml,companions-ci.yml,deep-er_1.x.yml,gone.yml,nested.yml'
+            $names.Contains('CI.yml')|Should -BeFalse -Because 'a workflow file name keeps its case'
+        }
+
+        It 'names companions-ci.yml alone in a checkout without workflows' {
+            $names=& (Get-Module CiImpact) {param($Root)Get-QuietCiPullRequestWorkflows -WorkspaceRoot $Root} ([IO.Path]::Combine($TestDrive,'no-workflows'))
+            @($names) -join ','|Should -BeExactly 'companions-ci.yml'
+        }
+
+        It 'qualifies everything for <File>, which a pull request run executes' -ForEach @(
+            @{File='companions-ci.yml'},@{File='ci.yml'},@{File='nested.yml'},@{File='gone.yml'},@{File='deep-er_1.x.yml'}
+        ) {
+            $script:catalogue=$workflowCatalogue
+            $path='.github/workflows/'+$File
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @($path)
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+            $result.RunTooling|Should -BeTrue
+            $result.ConservativeFull|Should -BeTrue
+            @($result.SmokeSuites).Count|Should -Be 0
+            @($result.ScriptInputPaths).Count|Should -Be 0
+            (@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($path+'|*|full|QualificationWorkflowChanged')
+        }
+
+        It 'hands <File>, which no pull request run executes, to the script tests' -ForEach @(
+            @{File='other.yml'},@{File='unreached.yml'},@{File='step.yml'},@{File='commented.yml'},@{File='action.yml'},@{File='elsewhere.yml'},@{File='quoted.yml'},@{File='CI.yml'}
+        ) {
+            $script:catalogue=$workflowCatalogue
+            $path='.github/workflows/'+$File
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @($path)
+            $result.RunProducts|Should -BeFalse
+            $result.RunTooling|Should -BeFalse
+            $result.ConservativeFull|Should -BeFalse
+            @($result.Reasons).Count|Should -Be 0
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $path
+        }
+
+        It 'reads the workflows once for several changed ones, and never for a change elsewhere' {
+            $script:catalogue=$workflowCatalogue
+            Mock -ModuleName CiImpact Get-QuietCiPullRequestWorkflows {,[Collections.Generic.HashSet[string]]::new([string[]]@('companions-ci.yml','ci.yml'),[StringComparer]::Ordinal)}
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @('.github/workflows/other.yml','.github/workflows/ci.yml','.github/workflows/unreached.yml')
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/workflows/other.yml,.github/workflows/unreached.yml'
+            $result.ConservativeFull|Should -BeTrue
+            Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly -ParameterFilter {$WorkspaceRoot -ceq $workflowRoot}
+            $null=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @('docs/a.md','.github/workflows/tooling-ci.yml','.github/workflows/core-ci.yml','build/companions.yaml')
+            Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly
+        }
     }
 
     It 'smokes a dependent companion when only its dependency is selected through a workflow' {
@@ -476,11 +711,11 @@ Describe 'Get-QuietCiImpact' {
         Should -Invoke -ModuleName CiImpact Read-QuietCiCompanions -Times 0 -Exactly
     }
 
-    It 'fails only with CiImpactPathInvalid on fuzzed paths' {
+    It 'fails only with CiImpactPathInvalid or CiImpactPathUnclassified on fuzzed paths' {
         $null=Invoke-QuietProperty -Name 'impact-fuzz' -Seed $seed -Count 150 -Generator {param($random)
             [pscustomobject]@{Catalogue=(& $newCatalogue $random);Paths=[string[]]@(1..$random.Next(1,4)|ForEach-Object {New-QuietFuzzPath $random})}
         } -Property {param($case)
-            try{$result=& $impact $case.Catalogue $case.Paths}catch{if($_.Exception.Message -cne 'CiImpactPathInvalid'){throw};return $true}
+            try{$result=& $impact $case.Catalogue $case.Paths}catch{if($_.Exception.Message -cne 'CiImpactPathInvalid' -and $_.Exception.Message -cnotmatch '\ACiImpactPathUnclassified: [^\r\n]+\z'){throw};return $true}
             $result.SchemaVersion -eq 2
         }
     }
@@ -501,6 +736,8 @@ Describe 'Get-QuietCiDispatchImpact' {
             @($Result.ChangedPaths).Count|Should -Be 0
             @($Result.BuildProjects).Count|Should -Be 0
             @($Result.ScriptPaths).Count|Should -Be 0
+            @($Result.ScriptInputPaths).Count|Should -Be 0
+            ,$Result.ScriptInputPaths|Should -BeOfType [string[]]
             (@($Result.SelectedSuites) -join ',')|Should -BeExactly ($Full -join ',')
             $Result.Suite|Should -BeExactly $(if($Full.Count -eq 1){$Full[0]}elseif($Full.Count){'Selected'}else{'None'})
             $explained=@($Full)+@(if($Tooling){'Tooling'})
@@ -635,8 +872,8 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'evaluates MSBuild for <Path> exactly when a C# or build file changes' -ForEach @(
-        @{Path='docs/a.md';Evaluate=$false},@{Path='scripts/a.ps1';Evaluate=$false},@{Path='a/b.cs';Evaluate=$true}
-        @{Path='a/b.csproj';Evaluate=$true},@{Path='Directory.Build.props';Evaluate=$true},@{Path='a/b.targets';Evaluate=$true}
+        @{Path='docs/a.md';Evaluate=$false},@{Path='scripts/a.ps1';Evaluate=$false},@{Path='src/Core/src/Quietly/b.cs';Evaluate=$true}
+        @{Path='src/Core/src/Quietly/b.csproj';Evaluate=$true},@{Path='Directory.Build.props';Evaluate=$true},@{Path='a/b.targets';Evaluate=$true}
     ) {
         $null=& $run @($Path)
         $script:evaluated|Should -Be $Evaluate
@@ -651,8 +888,12 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         $result.RunTooling|Should -BeFalse
     }
 
-    It 'records one shared reason for an unknown input' {
-        (& $text (& $run @('build/x.txt')).Reasons)|Should -Be @('build/x.txt|<null>|<null>|*|full|SharedOrUnknownInput')
+    It 'records one shared reason for an input that every qualification job reads' {
+        (& $text (& $run @('build/companions.yaml')).Reasons)|Should -Be @('build/companions.yaml|<null>|<null>|*|full|SharedInputChanged')
+    }
+
+    It 'records one shared reason for a workflow that a pull request run executes' {
+        (& $text (& $run @('.github/workflows/companions-ci.yml')).Reasons)|Should -Be @('.github/workflows/companions-ci.yml|<null>|<null>|*|full|QualificationWorkflowChanged')
     }
 
     It 'qualifies the owner without building it for a non C# file beside a project' {
@@ -676,15 +917,22 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
         $result.RunTooling|Should -BeFalse
     }
 
-    It 'keeps the conservative plan for an unknown input listed <Order> companion automation' -ForEach @(
-        @{Order='after';Paths=@('src/Git/scripts/Export-Reference.ps1','build/x.txt')}
-        @{Order='before';Paths=@('build/x.txt','src/Git/scripts/Export-Reference.ps1')}
+    It 'keeps the conservative plan for a shared input listed <Order> companion automation' -ForEach @(
+        @{Order='after';Paths=@('src/Git/scripts/Export-Reference.ps1','build/companions.yaml')}
+        @{Order='before';Paths=@('build/companions.yaml','src/Git/scripts/Export-Reference.ps1')}
     ) {
         $result=& $run $Paths
         (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
         $result.ConservativeFull|Should -BeTrue
         $result.RunTooling|Should -BeTrue
-        (@(& $text $result.Reasons|Sort-Object) -join "`n")|Should -BeExactly (@('build/x.txt|<null>|<null>|*|full|SharedOrUnknownInput','src/Git/scripts/Export-Reference.ps1|<null>|<null>|Git|full|CompanionAutomationChanged') -join "`n")
+        (@(& $text $result.Reasons|Sort-Object) -join "`n")|Should -BeExactly (@('build/companions.yaml|<null>|<null>|*|full|SharedInputChanged','src/Git/scripts/Export-Reference.ps1|<null>|<null>|Git|full|CompanionAutomationChanged') -join "`n")
+    }
+
+    It 'stops at an unclassified path whatever a shared input or a script input selects <Order> it' -ForEach @(
+        @{Order='after';Paths=@('build/x.txt','build/companions.yaml','.github/dependabot.yml','src/Git/scripts/Export-Reference.ps1')}
+        @{Order='before';Paths=@('build/companions.yaml','.github/dependabot.yml','src/Git/scripts/Export-Reference.ps1','build/x.txt')}
+    ) {
+        {& $run $Paths}|Should -Throw -ExpectedMessage 'CiImpactPathUnclassified: build/x.txt'
     }
 
     It 'does not schedule dependent smokes for a Core test-only change' {
@@ -750,13 +998,21 @@ Describe 'Get-QuietCiImpact over the .NET project graph' {
     }
 
     It 'owns <Path> by module name only up to a separator' -ForEach @(
-        @{Path='Quietly/a.ps1';Full='Core';Conservative=$false}
-        @{Path='QuietlyX/a.ps1';Full='Core,Git';Conservative=$true}
-        @{Path='src/Core/src/QuietlyX/a.ps1';Full='Core,Git';Conservative=$true}
+        @{Path='Quietly/a.ps1';Owned=$true}
+        @{Path='src/Core/src/Quietly/a.ps1';Owned=$true}
+        @{Path='QuietlyX/a.ps1';Owned=$false}
+        @{Path='src/Core/src/QuietlyX/a.ps1';Owned=$false}
     ) {
-        $result=& $run @($Path)
-        (@($result.FullSuites) -join ',')|Should -BeExactly $Full
-        $result.ConservativeFull|Should -Be $Conservative
+        if($Owned){
+            $result=& $run @($Path)
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Core'
+            $result.ConservativeFull|Should -BeFalse
+        }else{
+            # A sibling whose name only starts like the module belongs to nobody: no rule names it while the checkout holds it.
+            $held=[IO.Path]::Combine($TestDrive,'held-'+[guid]::NewGuid().ToString('N'))
+            $null=New-QuietTestFile ([IO.Path]::Combine($held,$Path))
+            {Get-QuietCiImpact -WorkspaceRoot $held -ChangedPaths @($Path)}|Should -Throw -ExpectedMessage ('CiImpactPathUnclassified: '+$Path)
+        }
     }
 
     It 'builds the importers of an inherited build input <Path>' -ForEach @(

@@ -1,34 +1,12 @@
 name: Quietly Credits sync check
 
-# Report-only: verifies that CREDITS.md still matches every module's LICENSE_CREDITS.md and that
-# every covered Markdown document still carries its mandatory credits footer. Never
+# Manual and report-only: verifies that CREDITS.md still matches every module's LICENSE_CREDITS.md and that
+# every covered Markdown document still carries its mandatory credits footer, on the dispatched branch. Never
 # writes anything; see docs/README-credits-and-syncing.md for the why/how and sync-credits-apply.yml
-# for the companion workflow that writes the fix.
+# for the companion workflow that writes the fix. A pull request and a develop push run these two checks in the
+# source-checks job of companions-ci.yml, with the rest of the shared check registry.
 on:
-  pull_request:
-    # A draft runs nothing: marking it ready for review starts the check.
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: &credits_paths
-      - 'docs/**'
-      - 'README.md'
-      - 'README-*.md'
-      - '**/LICENSE_CREDITS.md'
-      - 'CREDITS.md'
-      - 'scripts/Sync-Credits.ps1'
-      - 'scripts/Sync-DocsCredits.ps1'
-      - 'scripts/lib/Sync-DocsCredits.psm1'
-      - 'scripts/lib/WorkspaceProjects.psm1'
-      - '.github/workflows/sync-credits-check.yml'
-      - '.github/workflows/sync-credits-apply.yml'
-  push:
-    branches: [develop]
-    paths: *credits_paths
   workflow_dispatch:
-
-concurrency:
-  # A newer push to the same pull request replaces the run; every other run finishes.
-  group: quietly-credits-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -36,7 +14,6 @@ permissions:
 jobs:
   check:
     name: Check CREDITS.md and docs/README credits footers
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:

@@ -8,7 +8,9 @@ Plans CI for an immutable Base/Revision pair using the complete `git diff --no-r
 
 Use `-MarkdownPath` to write a standalone Markdown forecast, independently of the standard job outputs and report bundle. Relative paths are resolved from `-WorkspaceRoot`. In revision mode, `-SourceRoot` optionally selects a materialized tree of the specified revision for reading definitions while Git history remains in `-WorkspaceRoot`. [Automatic post-commit plan](Commit-Workspace.md)
 
-For both `pull_request` and `push`, the planner selects affected suites from the diff and declared dependencies. Shared or unknown paths select every companion. Mixed paths combine their requirements.
+For both `pull_request` and `push`, the planner selects affected suites from the diff and declared dependencies. A shared input selects every companion and the full tooling. Mixed paths combine their requirements.
+
+Every changed path must fall under a rule of [CiImpact](lib/CiImpact.md#every-path-falls-under-a-rule). A path that no rule names fails the plan with `CiImpactPathUnclassified: <paths>`, before any output or report is written: in GitHub the `plan` job fails, and the required check with it. The planner does not run everything instead, because that would hide the missing rule. Add the rule in `scripts/lib/CiImpact.psm1`, then plan again. The plan that [Commit-Workspace](Commit-Workspace.md) writes after a commit fails the same way, as `CommitWorkspacePlanUnavailable` with this code in its message: the commit exists, and the rule goes into the next one, before the push. A local preview (`-WorkingTree`) shows the error before any commit.
 
 With `-Event pull_request`, pass the Markdown description as `-PullRequestBody`. The plan merges the checked options with the mandatory diff scope and exposes the companion campaign matrix. Selecting mutation and profiling for the same companion profiles a single mutation run.
 
@@ -82,7 +84,7 @@ Outputs are written once each, in a stable order:
 | `script_mutation_targets`, `script_tests` | `all`, or the compact JSON array of the selected names. |
 | `tooling_scope` | `full`, `scripts` or `none`. |
 
-The test file `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` runs the script on a fresh Git copy of the working tree. It covers each companion, documentation, script tests, repository scripts, the test runner, an unknown shared input, manual dispatches, draft pull requests and every parameter rejection. `-Draft` is accepted for a `pull_request` event only (`CiImpactDraftRequiresPullRequest`).
+The test file `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` runs the script on a fresh Git copy of the working tree. It covers each companion, documentation, script tests, repository scripts, the test runner, script inputs, a shared input, a workflow that a pull request run executes, a module directory removed below a companion and below no companion, unclassified paths, manual dispatches, draft pull requests and every parameter rejection. `-Draft` is accepted for a `pull_request` event only (`CiImpactDraftRequiresPullRequest`).
 
 ## Repository scripts select only their script tests
 
@@ -90,9 +92,11 @@ Repository scripts (`scripts/**`) and their tests (`test/scripts/**`) select no 
 
 | Plan | `tooling_scope` | `script_tests`, `script_mutation_targets` |
 | --- | --- | --- |
-| A tooling, shared or unknown path, or a manual `Tooling` or `all` dispatch | `full` | `all` |
+| A tooling or shared path, or a manual `Tooling` or `all` dispatch | `full` | `all` |
 | Only script paths that reach at least one test or target | `scripts` | A targeted selection, or `all` for shared inputs such as the test runner |
-| Anything else | `none` | `[]` |
+| A script input (`ScriptInputPaths`), such as a workflow that no pull request run executes | `scripts` | `all` tests; the targets whose `_inputs` match, or `[]` |
+| Only ignored paths, such as `docs/**` | `none` | `[]` |
+| A path that no rule names | none: the plan fails with `CiImpactPathUnclassified` | none |
 
 The planner reads the baseline mutation catalogue from Git when that file changes. A comparable addition or edit selects the affected mutation shard and its unit tests. A missing or unusable baseline, or a removed target, retains the shared-input selection. The report records the reason for each selection.
 
@@ -116,6 +120,7 @@ For a subset such as `Core,Git`, or `Tooling` after a change to qualification sc
 | `CiImpactOutputPathRequired` | An omitted or empty output path without `-AsObject` or `-AsYaml` |
 | `CiImpactOutputFormatConflict` | Both `-AsObject` and `-AsYaml` |
 | `CiDispatchSuiteRequired`, `CiDispatchSuiteUnknown: <name>` | an empty or unknown selection |
+| `CiImpactPathUnclassified: <paths>` | a changed path that no rule of the planner names |
 
 Every rejection happens before any output is written.
 

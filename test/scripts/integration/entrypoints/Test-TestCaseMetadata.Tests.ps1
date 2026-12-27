@@ -91,10 +91,10 @@ Describe 'Test-TestCaseMetadata.ps1 on this checkout' {
         $assert|Should -BeLessThan $body.IndexOf('$casePattern=$env:QUIETLY_TEST_CASE',[StringComparison]::Ordinal)
     }
 
-    It 'runs in the workspace checks of every change to a test companion' {
-        $workflow=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'.github','workflows','scripts-docs-check.yml'),[Text.Encoding]::UTF8)
-        $workflow|Should -BeLike "*'src/*/test/**'*"
+    It 'runs in the workspace checks of every pull request, whatever it changes' {
+        $workflow=[IO.File]::ReadAllText([IO.Path]::Combine($script:root,'.github','workflows','companions-ci.yml'),[Text.Encoding]::UTF8)
         $workflow|Should -BeLike '*run: ./scripts/Invoke-WorkspaceChecks.ps1*'
+        $workflow|Should -Not -Match '(?m)^\s+paths(?:-ignore)?:' -Because 'a path filter would let a change to a test companion skip the check'
     }
 }
 

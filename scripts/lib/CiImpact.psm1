@@ -10,6 +10,13 @@ function Get-QuietCiImpact {
     <#
     .SYNOPSIS
     Separates affected builds, full qualification and dependent smokes from complete old/new changed paths.
+    .DESCRIPTION
+    Every changed path must fall under a rule. A path that only repository scripts and their tests read is listed in
+    ScriptInputPaths; a path that every qualification job reads selects every companion and the full tooling. A path
+    below src/<group>/ that no module owns and that the checkout no longer holds comes from a removed or renamed module:
+    it selects its companion and smokes the dependents, or every companion and the full tooling when the group is no
+    companion. A path that no rule names stops the plan with CiImpactPathUnclassified and the first twenty such paths,
+    in ordinal order: nothing is qualified by default, the rule is added instead.
     .PARAMETER WorkspaceRoot
     Checkout owning the inert suite and module catalogues.
     .PARAMETER ChangedPaths
@@ -30,15 +37,32 @@ function Get-QuietCiImpact {
     $builds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $reasons=[Collections.Generic.List[object]]::new()
     $scripts=[Collections.Generic.List[string]]::new()
+    $scriptInputs=[Collections.Generic.List[string]]::new()
+    $unclassified=[Collections.Generic.List[string]]::new()
     $tooling=$false;$conservative=$false
+    # Read by repository scripts and their tests only: the workstation setup, the local container settings, the
+    # dependency update schedule and the inventories of the workspace checks.
+    $scriptInputPattern='\A(?:'+(@(
+        '\.github/dependabot\.yml','\.wsl/.+','\.container\.local\.yaml\.example'
+        'build/(?:development-workstation\.lock\.json|script-shouldprocess\.json|vscode-extensions\.json)'
+    ) -join '|')+')\z'
+    # Read by every qualification job, or by readers that are not traced one by one: the actions and the image recipes,
+    # the companion catalogue and the pins, the checkout and container settings, the license that the packages ship.
+    $sharedPattern='\A(?:'+(@(
+        '\.github/(?:actions|containers)/.+'
+        'build/(?:companions\.yaml|ci-images\.lock\.json|core-ci-packages\.[a-z0-9-]+\.lock|engine-mutation-times\.json|powershell-hosts\.lock\.json|vagrant-installers\.lock\.json|zig\.lock\.json)'
+        'build-deps-powershell/.+','tools-versions\.[a-z]+\.lock','\.gitattributes','\.editorconfig','\.container\.yaml','LICENSE'
+    ) -join '|')+')\z'
+    $pullRequestWorkflows=$null
     foreach($project in $graph|Where-Object EvaluationFailure){
         $conservative=$true
         foreach($group in $configuration.Companions.Keys){[void]$selected.Add($group)}
         $reasons.Add([pscustomobject]@{Input='MSBuildEvaluation';Package=$null;Project=$project.Path;Companion='*';Action='full';Reason=('EvaluationUnavailable: '+$project.EvaluationFailure)})
     }
     foreach($path in $ChangedPaths){
-        # Editor and search settings (.vscode/, the root .ignore and workspace file) are read by no build, test or check.
-        if($path -match '^docs/|\.md$|^icons/|^\.github/workflows/(?:scripts-docs|sync-credits)-(?:check|apply)\.yml$' -or [IO.Path]::GetFileName($path) -ceq '.gitignore' -or $path -cmatch '\A(?:\.vscode/.+|\.ignore|[^/]+\.code-workspace)\z'){continue}
+        # Editor, agent and search settings (.vscode/, .claude/, the root .ignore and workspace file) are read by no
+        # build, test or check.
+        if($path -match '^docs/|\.md$|^icons/' -or [IO.Path]::GetFileName($path) -ceq '.gitignore' -or $path -cmatch '\A(?:\.vscode/.+|\.claude/.+|\.ignore|[^/]+\.code-workspace)\z'){continue}
         # Repository scripts and their tests never ship in a companion product: only the script tests and mutation
         # targets they reach qualify them (ScriptPaths). Products and the full tooling are a manual dispatch.
         if($path.StartsWith('scripts/',[StringComparison]::Ordinal) -or $path.StartsWith('test/scripts/',[StringComparison]::Ordinal)){$scripts.Add($path);continue}
@@ -87,17 +111,46 @@ function Get-QuietCiImpact {
                 # A companion's own automation is qualified by its suite and is never loaded by a dependent: no smoke.
                 [void]$selected.Add($Matches['group'])
                 $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion=$Matches['group'];Action='full';Reason='CompanionAutomationChanged'})
-            }elseif($path -match '^\.github/workflows/(?<name>[a-z0-9]+)-ci\.yml$'){
-                $workflow=$Matches['name']
-                $names=@($configuration.Companions.Keys|Where-Object {$_ -ieq $workflow})
+            }elseif($path -cmatch '\A\.github/workflows/(?<file>[^/]+\.yml)\z'){
+                $workflow=$Matches['file']
+                $names=@($configuration.Companions.Keys|Where-Object {($_+'-ci.yml') -ieq $workflow})
                 # Companion names are unique without case, so at most one matches.
-                if($names.Count){foreach($name in $names){[void]$selected.Add($name);[void]$smokeCandidates.Add($name)}}elseif($workflow -ceq 'tooling'){$tooling=$true}else{$tooling=$true;$conservative=$true;foreach($name in $configuration.Companions.Keys){[void]$selected.Add($name)}}
+                if($names.Count){foreach($name in $names){[void]$selected.Add($name);[void]$smokeCandidates.Add($name)}}
+                elseif($workflow -ceq 'tooling-ci.yml'){$tooling=$true}
+                else{
+                    if($null -eq $pullRequestWorkflows){$pullRequestWorkflows=Get-QuietCiPullRequestWorkflows -WorkspaceRoot $WorkspaceRoot}
+                    if($pullRequestWorkflows.Contains($workflow)){
+                        $tooling=$true;$conservative=$true
+                        foreach($suite in $configuration.Companions.Keys){[void]$selected.Add($suite)}
+                        $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion='*';Action='full';Reason='QualificationWorkflowChanged'})
+                    }else{
+                        # No job of a pull request run executes this workflow: only the script tests read it.
+                        $scriptInputs.Add($path)
+                    }
+                }
             }elseif($path -match '^src/[^/]+/[^/]+\.slnx$|^Quietly\.slnx$'){
                 # Solution files only list projects: their builds follow from the project changes themselves.
-            }else{
+            }elseif($path -cmatch $scriptInputPattern){
+                $scriptInputs.Add($path)
+            }elseif($path -cmatch $sharedPattern){
                 $tooling=$true;$conservative=$true
                 foreach($suite in $configuration.Companions.Keys){[void]$selected.Add($suite)}
-                $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion='*';Action='full';Reason='SharedOrUnknownInput'})
+                $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion='*';Action='full';Reason='SharedInputChanged'})
+            }elseif($path -cmatch '\Asrc/(?<group>[^/]+)/.' -and ![IO.File]::Exists([IO.Path]::Combine($WorkspaceRoot,$path))){
+                # The checkout no longer holds the file and none of its modules owns the place: a module or a directory
+                # was removed or renamed. Its companion is qualified, and its dependents smoked, as for a source change.
+                $group=$Matches['group']
+                if($group -cin $configuration.Companions.Keys){
+                    [void]$selected.Add($group);[void]$smokeCandidates.Add($group)
+                    $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion=$group;Action='full';Reason='CompanionPathRemoved'})
+                }else{
+                    # Outside a companion nothing in the checkout tells what read the file.
+                    $tooling=$true;$conservative=$true
+                    foreach($suite in $configuration.Companions.Keys){[void]$selected.Add($suite)}
+                    $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion='*';Action='full';Reason='OrphanSourceRemoved'})
+                }
+            }else{
+                $unclassified.Add($path)
             }
         }
         foreach($project in $affected){
@@ -107,6 +160,12 @@ function Get-QuietCiImpact {
             if(!$project.IsTest){[void]$smokeCandidates.Add($project.Group)}
             $reasons.Add([pscustomobject]@{Input=$path;Package=($packages -join ',');Project=$project.Path;Companion=$project.Group;Action='build';Reason=$reason})
         }
+    }
+    if($unclassified.Count){
+        $names=[string[]]$unclassified.ToArray()
+        [Array]::Sort($names,[StringComparer]::Ordinal)
+        $shown=[string[]]@($names|Select-Object -First 20)
+        throw ('CiImpactPathUnclassified: '+($shown -join ', ')+$(if($names.Count -gt $shown.Count){' (+'+($names.Count-$shown.Count)+' more)'}))
     }
     # Reverse C# dependencies require compilation and their owning suite, not every runtime consumer.
     $pending=[Collections.Generic.Queue[string]]::new([string[]]@($builds))
@@ -135,7 +194,33 @@ function Get-QuietCiImpact {
     }
     $names=@($configuration.Companions.Keys|Where-Object {$selected.Contains($_)})
     foreach($name in $smokes){$reasons.Add([pscustomobject]@{Input='DependencyGraph';Package=$null;Project=$null;Companion=$name;Action='smoke';Reason='ChangedRuntimeDependency'})}
-    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@($ChangedPaths);SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@($builds|Sort-Object);Reasons=$reasons.ToArray();ConservativeFull=$conservative;ScriptPaths=[string[]]$scripts.ToArray()}
+    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@($ChangedPaths);SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@($builds|Sort-Object);Reasons=$reasons.ToArray();ConservativeFull=$conservative;ScriptPaths=[string[]]$scripts.ToArray();ScriptInputPaths=[string[]]$scriptInputs.ToArray()}
+}
+
+function Get-QuietCiPullRequestWorkflows {
+    <#
+    .SYNOPSIS
+    Names the workflow files that a pull request run executes: companions-ci.yml and every workflow it calls, directly or not.
+    .DESCRIPTION
+    A call is a job-level uses line that names a file of .github/workflows. A workflow file that is missing calls nothing.
+    .PARAMETER WorkspaceRoot
+    Checkout whose .github/workflows is read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot)
+    $found=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $pending=[Collections.Generic.Queue[string]]::new()
+    $pending.Enqueue('companions-ci.yml')
+    [string]$name=$null
+    while($pending.TryDequeue([ref]$name)){
+        if(!$found.Add($name)){continue}
+        $path=[IO.Path]::Combine($WorkspaceRoot,'.github','workflows',$name)
+        if(![IO.File]::Exists($path)){continue}
+        foreach($call in [regex]::Matches([IO.File]::ReadAllText($path,[Text.Encoding]::UTF8),'(?m)^[ \t]+uses:[ \t]*\./\.github/workflows/([A-Za-z0-9._-]+\.yml)[ \t]*(?:#.*)?\r?$')){
+            $pending.Enqueue($call.Groups[1].Value)
+        }
+    }
+    ,$found
 }
 
 function Get-QuietCiDependentSmokes {
@@ -189,7 +274,7 @@ function Get-QuietCiDispatchImpact {
         if($tooling){[pscustomobject]@{Input='workflow_dispatch';Package=$null;Project=$null;Companion='Tooling';Action='full';Reason='ManualDispatch'}}
         foreach($name in $smokes){[pscustomobject]@{Input='DependencyGraph';Package=$null;Project=$null;Companion=$name;Action='smoke';Reason='ChangedRuntimeDependency'}}
     )
-    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@();SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@();Reasons=$reasons;ConservativeFull=$false;ScriptPaths=[string[]]@()}
+    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@();SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@();Reasons=$reasons;ConservativeFull=$false;ScriptPaths=[string[]]@();ScriptInputPaths=[string[]]@()}
 }
 
 function Test-QuietDevelopReceipt {

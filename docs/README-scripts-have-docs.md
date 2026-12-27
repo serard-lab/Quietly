@@ -88,7 +88,9 @@ A new script, a renamed script, or a script moved to a different `scripts/` subd
 
 ### [`scripts-docs-check.yml`](../.github/workflows/scripts-docs-check.yml)
 
-Uses `permissions: contents: read`. The shared registry runs `Sync-ScriptsReadme.ps1` without `-Apply` and checks that the mirrored docs exist, use LF and have current source links, and that the index is current. A separate job generates the workflow diagrams in its checkout, uploads them as an artifact and compares them with the tracked map. The workflow runs on path-filtered pull requests and pushes to `develop`, including changes to `scripts/**` and `test/scripts/**`. It also supports manual dispatch. [GitHub workflows](README-github-workflows.md)
+Uses `permissions: contents: read`. Its one job, `diagrams`, generates the workflow diagrams in its checkout, uploads them as an artifact and compares them with the tracked map. The workflow runs on pull requests and pushes to `develop` that change an input of the map (workflows, actions, scripts, script docs and workflow contracts), and supports manual dispatch. [GitHub workflows](README-github-workflows.md)
+
+It no longer checks the script docs. The shared registry does: it runs `Sync-ScriptsReadme.ps1` without `-Apply` and checks that the mirrored docs exist, use LF and have current source links, and that the index is current. That registry runs in the `source-checks` job of [`companions-ci.yml`](../.github/workflows/companions-ci.yml), on every pull request and push to `develop`, whatever changed.
 
 ### [`scripts-docs-apply.yml`](../.github/workflows/scripts-docs-apply.yml)
 

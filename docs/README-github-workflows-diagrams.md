@@ -115,8 +115,6 @@ flowchart LR
     e0 -->|triggers| n23
     n24["sync-credits-check.yml"]
     click n24 href "#workflow-sync-credits-check-yml-24" "Open section" _self
-    e1 -->|triggers| n24
-    e2 -->|triggers| n24
     e0 -->|triggers| n24
     n25["tooling-ci.yml"]
     click n25 href "#workflow-tooling-ci-yml-25" "Open section" _self
@@ -136,13 +134,13 @@ Events · [workflow&#95;dispatch](#event-workflow-dispatch-e0) · [pull&#95;requ
 
 ### pull&#95;request
 
-[companions-ci.yml](#workflow-companions-ci-yml-11) · [pr-cache-cleanup.yml](#workflow-pr-cache-cleanup-yml-14) · [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21) · [sync-credits-check.yml](#workflow-sync-credits-check-yml-24)
+[companions-ci.yml](#workflow-companions-ci-yml-11) · [pr-cache-cleanup.yml](#workflow-pr-cache-cleanup-yml-14) · [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21)
 
 <a name="event-push-e2"></a>
 
 ### push
 
-[companions-ci.yml](#workflow-companions-ci-yml-11) · [release-tags.yml](#workflow-release-tags-yml-19) · [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21) · [sync-credits-check.yml](#workflow-sync-credits-check-yml-24)
+[companions-ci.yml](#workflow-companions-ci-yml-11) · [release-tags.yml](#workflow-release-tags-yml-19) · [scripts-docs-check.yml](#workflow-scripts-docs-check-yml-21)
 
 <a name="workflow-ci-yml-10"></a>
 
@@ -598,7 +596,7 @@ Condition · <code>&#36;{{ !(github.event.action == 'edited' &#38;&#38; github.e
 | 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
 | 3 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
 | 4 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) |  |
-| 5 |  | actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 |  |
+| 5 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 |  |
 | 6 | Check sources, documents and automation contracts through the shared registry | [scripts/Invoke-WorkspaceChecks.ps1](scripts/Invoke-WorkspaceChecks.md) |  |
 
 <a name="workflow-companions-ci-yml-11-job-j1"></a>
@@ -1369,51 +1367,28 @@ Jobs · [apply](#workflow-scripts-docs-apply-yml-20-job-j0)
 
 | Trigger | Declared filters |
 | --- | --- |
-| pull_request | <code>{"types"&#58;&#91;"opened","synchronize","reopened","ready&#95;for&#95;review"&#93;,"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","&#42;&#42;.ps1","&#42;&#42;.psm1","build/powershell-hosts.lock.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
-| push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;"scripts/&#42;&#42;","src/&#42;/test/&#42;&#42;","docs/scripts/&#42;&#42;","docs/ci/github/&#42;&#42;","docs/resources/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/README-github-workflows.md","docs/README-resources.md","src/Core/src/Quietly/resources/&#42;&#42;",".github/actions/&#42;&#42;","build/script-shouldprocess.json","&#42;&#42;.ps1","&#42;&#42;.psm1","build/powershell-hosts.lock.json","test/scripts/&#42;&#42;","AGENTS.md",".agents/&#42;&#42;","docs/README-automation-contracts.md",".github/workflows/&#42;&#42;"&#93;}</code> |
+| pull_request | <code>{"types"&#58;&#91;"opened","synchronize","reopened","ready&#95;for&#95;review"&#93;,"paths"&#58;&#91;".github/workflows/&#42;&#42;",".github/actions/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/ci/github/&#42;&#42;","docs/scripts/&#42;&#42;","scripts/&#42;&#42;","CREDITS.md","src/Core/src/Quietly/resources/&#42;&#42;","build/powershell-hosts.lock.json"&#93;}</code> |
+| push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;".github/workflows/&#42;&#42;",".github/actions/&#42;&#42;","docs/README-github-workflows-diagrams.md","docs/ci/github/&#42;&#42;","docs/scripts/&#42;&#42;","scripts/&#42;&#42;","CREDITS.md","src/Core/src/Quietly/resources/&#42;&#42;","build/powershell-hosts.lock.json"&#93;}</code> |
 | workflow_dispatch |  |
 
 ~~~mermaid
 flowchart TD
     entry(["scripts-docs-check.yml"])
     click entry href "#workflow-scripts-docs-check-yml-21" "Open section" _self
-    j0["check"]
+    j0["diagrams"]
     click j0 href "#workflow-scripts-docs-check-yml-21-job-j0" "Open section" _self
     entry -->|declares| j0
-    j1["diagrams"]
-    click j1 href "#workflow-scripts-docs-check-yml-21-job-j1" "Open section" _self
-    entry -->|declares| j1
     n9["setup-powershell"]
     click n9 href "#action-setup-powershell-9" "Open section" _self
     j0 -. uses .-> n9
     n3["cache-resources"]
     click n3 href "#action-cache-resources-3" "Open section" _self
     j0 -. uses .-> n3
-    n4["cache-test-tools"]
-    click n4 href "#action-cache-test-tools-4" "Open section" _self
-    j0 -. uses .-> n4
-    j1 -. uses .-> n9
-    j1 -. uses .-> n3
 ~~~
 
-Jobs · [check](#workflow-scripts-docs-check-yml-21-job-j0) · [diagrams](#workflow-scripts-docs-check-yml-21-job-j1)
+Jobs · [diagrams](#workflow-scripts-docs-check-yml-21-job-j0)
 
 <a name="workflow-scripts-docs-check-yml-21-job-j0"></a>
-
-### check
-
-Condition · <code>&#36;{{ !github.event.pull&#95;request.draft }}</code>
-
-| Order | Step | Action or script | Condition |
-| ---: | --- | --- | --- |
-| 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
-| 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
-| 3 |  | [./.github/actions/cache-resources](#action-cache-resources-3) |  |
-| 4 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) |  |
-| 5 |  | actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 |  |
-| 6 | Check repository automation contracts through the shared registry | [scripts/Invoke-WorkspaceChecks.ps1](scripts/Invoke-WorkspaceChecks.md) |  |
-
-<a name="workflow-scripts-docs-check-yml-21-job-j1"></a>
 
 ### diagrams
 
@@ -1520,8 +1495,6 @@ Jobs · [apply](#workflow-sync-credits-apply-yml-23-job-j0)
 
 | Trigger | Declared filters |
 | --- | --- |
-| pull_request | <code>{"types"&#58;&#91;"opened","synchronize","reopened","ready&#95;for&#95;review"&#93;,"paths"&#58;&#91;"docs/&#42;&#42;","README.md","README-&#42;.md","&#42;&#42;/LICENSE&#95;CREDITS.md","CREDITS.md","scripts/Sync-Credits.ps1","scripts/Sync-DocsCredits.ps1","scripts/lib/Sync-DocsCredits.psm1","scripts/lib/WorkspaceProjects.psm1",".github/workflows/sync-credits-check.yml",".github/workflows/sync-credits-apply.yml"&#93;}</code> |
-| push | <code>{"branches"&#58;&#91;"develop"&#93;,"paths"&#58;&#91;"docs/&#42;&#42;","README.md","README-&#42;.md","&#42;&#42;/LICENSE&#95;CREDITS.md","CREDITS.md","scripts/Sync-Credits.ps1","scripts/Sync-DocsCredits.ps1","scripts/lib/Sync-DocsCredits.psm1","scripts/lib/WorkspaceProjects.psm1",".github/workflows/sync-credits-check.yml",".github/workflows/sync-credits-apply.yml"&#93;}</code> |
 | workflow_dispatch |  |
 
 ~~~mermaid
@@ -1541,8 +1514,6 @@ Jobs · [check](#workflow-sync-credits-check-yml-24-job-j0)
 <a name="workflow-sync-credits-check-yml-24-job-j0"></a>
 
 ### check
-
-Condition · <code>&#36;{{ !github.event.pull&#95;request.draft }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |

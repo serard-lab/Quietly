@@ -170,7 +170,7 @@ Describe 'Get-QuietCiResultImpact' {
             $script:plan
         }
         Mock Get-QuietScriptsImpact -ModuleName CiResultReuse {
-            $script:scriptsCall=@{Root=$WorkspaceRoot;Paths=$ChangedPaths;Config=$PreviousMutationConfig}
+            $script:scriptsCall=@{Root=$WorkspaceRoot;Paths=$ChangedPaths;Inputs=$InputPaths;Config=$PreviousMutationConfig}
             $script:scripts
         }
         $script:impactCall=$null;$script:scriptsCall=$null
@@ -185,7 +185,7 @@ Describe 'Get-QuietCiResultImpact' {
     }
 
     It 'joins the full, selected and smoke suites once each, with their exact case, and runs the full tooling on its own' {
-        $script:plan=[pscustomobject]@{FullSuites=@('Git','Core');SelectedSuites=@('Core','');SmokeSuites=@('git','Vagrant');RunTooling=$true;ScriptPaths=@('scripts/a.ps1')}
+        $script:plan=[pscustomobject]@{FullSuites=@('Git','Core');SelectedSuites=@('Core','');SmokeSuites=@('git','Vagrant');RunTooling=$true;ScriptPaths=@('scripts/a.ps1');ScriptInputPaths=@()}
         $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('a') -PreviousFiles @{a='b'}
         $impact.Suites|Should -BeExactly @('Core','git','Git','Vagrant')
         $impact.Suites.GetType().Name|Should -BeExactly 'String[]'
@@ -197,19 +197,30 @@ Describe 'Get-QuietCiResultImpact' {
     }
 
     It 'selects the script tests that changed scripts reach, with the mutation configuration baseline' {
-        $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@('scripts/lib/A.psm1')}
+        $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@('scripts/lib/A.psm1');ScriptInputPaths=@()}
         $script:scripts=[pscustomobject]@{TestFiles=@('unit/lib/A.Tests.ps1');MutationTargets=@()}
         $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/lib/A.psm1') -PreviousFiles @{'test/scripts/psmutant.config.json'='{}'}
         $impact.ToolingScope|Should -BeExactly 'scripts'
         $impact.TestFiles|Should -BeExactly @('unit/lib/A.Tests.ps1')
         $impact.TestFiles.GetType().Name|Should -BeExactly 'String[]'
         $script:scriptsCall.Paths|Should -BeExactly @('scripts/lib/A.psm1')
+        @($script:scriptsCall.Inputs).Count|Should -Be 0
         $script:scriptsCall.Config|Should -BeExactly '{}'
         $script:scriptsCall.Root|Should -BeExactly $TestDrive
     }
 
+    It 'selects the script tests that a changed script input reaches, without any changed script' {
+        $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@();ScriptInputPaths=@('.github/workflows/release-tags.yml')}
+        $script:scripts=[pscustomobject]@{TestFiles=@('unit/lib/A.Tests.ps1','unit/lib/B.Tests.ps1');MutationTargets=@()}
+        $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('.github/workflows/release-tags.yml')
+        $impact.ToolingScope|Should -BeExactly 'scripts'
+        $impact.TestFiles|Should -BeExactly @('unit/lib/A.Tests.ps1','unit/lib/B.Tests.ps1')
+        @($script:scriptsCall.Paths).Count|Should -Be 0
+        $script:scriptsCall.Inputs|Should -BeExactly @('.github/workflows/release-tags.yml')
+    }
+
     It 'reads a scripts change that reaches only mutation targets as a scripts scope, and one that reaches nothing as none' {
-        $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@('scripts/x.ps1')}
+        $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@('scripts/x.ps1');ScriptInputPaths=@()}
         $script:scripts=[pscustomobject]@{TestFiles=@();MutationTargets=@('A')}
         (Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/x.ps1')).ToolingScope|Should -BeExactly 'scripts'
         $script:scripts=[pscustomobject]@{TestFiles=@();MutationTargets=@()}
@@ -217,7 +228,7 @@ Describe 'Get-QuietCiResultImpact' {
     }
 
     It 'reads no script tests when no script changed' {
-        $script:plan=[pscustomobject]@{FullSuites=@('Git');SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@()}
+        $script:plan=[pscustomobject]@{FullSuites=@('Git');SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@();ScriptInputPaths=@()}
         $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('src/Git/a.cs')
         $impact.ToolingScope|Should -BeExactly 'none'
         $impact.Suites|Should -BeExactly @('Git')
