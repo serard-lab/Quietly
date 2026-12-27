@@ -5,7 +5,7 @@ facets: testing, qualification
 ---
 # Testing strategy
 
-Property-based testing, fuzzing and mutation testing are mandatory parts of the strategy for every implementation language: PowerShell, C#, C and future ones. Example tests alone do not satisfy it. What counts as proof: [qualification](qualification.md).
+Property-based testing, fuzzing and mutation testing are mandatory in every implementation language. Example tests alone are not enough. What counts as proof: [qualification](qualification.md).
 
 ## Three techniques, always considered
 
@@ -46,10 +46,10 @@ Do not rerun every campaign after every edit, read-only operation or documentati
 ## Running
 
 ```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git                        # one companion
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -Case '*framer*'       # partial
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -StopOnFirstFailure    # incomplete
-dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-failure  # C# tests, direct
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git # one companion
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -Case '*framer*' # partial
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core -StopOnFirstFailure # incomplete
+dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-failure # C# tests, direct
 ```
 
 - Use the shared test launcher. A local run opens the visible monitor; headless mode is for CI: see [reporting](reporting.md).
@@ -69,7 +69,7 @@ dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" --stop-on-first-fa
 - Never reset, clean or discard uncommitted workspace changes as part of a test.
 - Mutating Git fixtures are owned, disposable repositories.
 - Non-repository tests use an external temporary directory with parent-repository discovery explicitly blocked.
-- Publication fixtures use aliases and a non-secret placeholder: see [publication](publication.md).
+- Publication fixtures use aliases and a non-secret placeholder: see [security](security.md).
 
 ## Classification
 

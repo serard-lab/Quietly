@@ -24,10 +24,9 @@ facets: dependencies, security, ci
 
 ## Rules
 
-- A lock records a reviewed version, its origin and its hash. Never write one from a guess, a search result or a failed request.
+- A lock records a reviewed version, its origin and its hash. Never write one from a guess, a search result or a failed request, which is Unknown: see [errors](errors.md).
 - Change a lock only for its own input, and preserve every unrelated pin.
 - Run the maintaining script; edit by hand only a file that has none, and then review each value against the official source.
-- A failed request is Unknown: it proves no absence and allows no fallback to another tag. See [errors](errors.md).
 - An update script previews with `-WhatIf` and validates the whole batch before the first write.
 
 ```powershell

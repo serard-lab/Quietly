@@ -5,7 +5,7 @@ facets: publication, release, security
 ---
 # Packaging and Gallery publication
 
-Guides: [PSGallery](../docs/README-PSGallery.md), [distribution](../docs/README-distribution.md). Tags: [release](release.md).
+Guides: [PSGallery](../docs/README-PSGallery.md), [distribution](../docs/README-distribution.md). Tags: [release](release.md). The Gallery key, the `psgallery` environment and its tag namespaces, the secret-free artifact preparation and the publication fixtures: [security](security.md).
 
 ## Identities
 
@@ -21,7 +21,7 @@ Guides: [PSGallery](../docs/README-PSGallery.md), [distribution](../docs/README-
 - Module names come from their `.psm1` and manifests, not from a second catalogue.
 
 ```powershell
-pwsh -NoProfile -File scripts/Get-ModulePackageName.ps1     # derives the name from the root .psm1
+pwsh -NoProfile -File scripts/Get-ModulePackageName.ps1 # derives the name from the root .psm1
 ```
 
 The shared ModulePackage helper checks the literal sibling manifest, its `RootModule` and the optional `PackageName` declaration. Manifests and `WorkspaceProjects` declare publication eligibility dynamically.
@@ -32,7 +32,7 @@ The shared ModulePackage helper checks the literal sibling manifest, its `RootMo
 - It accepts only current-run, current-attempt All evidence for the exact revision; otherwise it qualifies All. Never reuse develop tree evidence.
 - It rebuilds all six RIDs as ReadyToRun `net11.0` engines on Windows x64, verifies the Windows build, and requires those distributions before packaging one public nupkg.
 - Package validation retains GUIDs, dependencies and declared build hashes. Core additionally verifies its RID and ReadyToRun payloads.
-- Manual dispatch and generated preview artifacts never publish. PRs, branches and forks never publish a module.
+- Manual dispatch and generated preview artifacts never publish.
 - Validate the tag, the artifact version, the qualified revision and the hashes. Never gate publication on the current branch HEAD.
 - `Gallery.psm1` lives under `scripts/lib`, imported with explicit exports and without import-time business effects.
 
@@ -43,11 +43,7 @@ The shared ModulePackage helper checks the literal sibling manifest, its `RootMo
 | generated artifact-only preview | source numeric version and GUIDs, with a staged `preview{run-number:D8}a{attempt:D4}` suffix |
 | publication tag | exactly the source numeric version and prerelease suffix |
 
-- Never edit source manifests in CI. Never overwrite a published identity.
-
-## Credentials
-
-The Gallery key, the `psgallery` environment and its tag namespaces, and the secret-free artifact preparation: [security](security.md).
+- Never edit source manifests in CI.
 
 ## Qualifying the packaging
 
@@ -58,7 +54,6 @@ pwsh -NoProfile -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Headless -Path 'i
 - These Pester tests need the built checkout. They prepare real offline nupkgs, install them outside the checkout, and drive publication against doubles. `unit/lib/Gallery.Tests.ps1` covers versions, counters and staged manifests; PSMutant judges it.
 - A generated preview in `publish-psgallery.yml` is installed with `src/Core/test/Quietly.Tests/audit/Probe-GalleryInstall.ps1` before its artifact can be used.
 - The packaging baseline is `test/scripts` (`GalleryPackaging`, `WorkspacePackage`, `EngineDistributions`). Product Core and All keep their Core-only installation regression.
-- Publication fixtures use aliases and a non-secret placeholder. Never substitute a real Gallery key or send a real publication as a test.
 
 ## What a consumer installs
 

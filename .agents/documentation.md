@@ -68,4 +68,3 @@ Never hand-edit a generated document or block. Regenerate it.
 - State the rule, then show the command.
 - Link to the document that owns a detail instead of restating it.
 - A command inventory is not semantic support: document what was qualified, and keep missing version or platform qualification explicit.
-- Text files are UTF-8 with LF: see [coding](coding.md).

@@ -51,8 +51,6 @@ AgentInstructionsInvalid: AGENTS.md: broken link docs/missing.md; .agents/other.
 | `Unknown` | the answer could not be obtained |
 
 ```text
-Progress: Validate workspace contract ScriptLayout.
-Summary: ScriptLayout = Success
 Workspace check failed: ScriptsReadme; ScriptsReadmeNonCompliant: docs/scripts/README.md (Stale)
 ```
 

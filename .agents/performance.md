@@ -18,7 +18,7 @@ Core and All run:
 No Git business companion is loaded by these subjects.
 
 ```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -Suite Integration -SkipBuild -Profiler   # focused development scope
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -Suite Integration -SkipBuild -Profiler # focused development scope
 ```
 
 ## Profiling in CI
@@ -59,4 +59,4 @@ right: "import, fresh session, Windows x64, PowerShell GA, InProcess vs Process,
 
 ## Hot paths to protect
 
-The direct read path, `-AsObject` and native output. Their rules are in [engine](engine.md): no serialization of business objects, no enumeration of business `Data`, no capture of native output.
+The direct read path, `-AsObject` and native output: their rules are in [engine](engine.md).

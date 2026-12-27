@@ -18,7 +18,6 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 
 - The facade selects the actual host RID and verifies the packaged resources for it.
 - A result on one RID, one CLR or one host says nothing about another. A missing requested target is never a success: see [qualification](qualification.md).
-- Hosted CI excludes native TTY and PTY execution: see [native-pty](native-pty.md).
 
 ## Paths
 
@@ -45,7 +44,7 @@ Hosting: [README-hosting](../docs/README-hosting.md). Host matrix of the engine:
 
 ## Text
 
-- UTF-8 without BOM and LF everywhere, on every host: see [coding](coding.md).
+- UTF-8 without BOM and LF on every host: see [coding](coding.md).
 - A child process that prints structured output initializes UTF-8 before it writes.
 - Do not parse localized tool messages. Use a machine-readable form or an exit code.
 

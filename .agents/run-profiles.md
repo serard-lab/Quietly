@@ -52,4 +52,3 @@ pwsh -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Kind All -Path 'unit/lib/Run
 
 - The run-profile tooling is tested like every other script: see [script-tests](script-tests.md).
 - CI mutates the `RunProfileStore`, `RunProfiler` and `RunToolCache` targets; no mutation runs on the workstation: see [testing](testing.md).
-- A `-Path` filter gives partial evidence: see [qualification](qualification.md).

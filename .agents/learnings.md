@@ -25,7 +25,7 @@ A rule that a check can enforce does not belong in prose alone. A lesson that on
 | a null character in a link target raised an untyped exception | the parser excludes control characters, and a deterministic test names the fuzz seed and the case |
 | a hashtable literal at the start of a line was reported as an `@` import | the rule was narrowed to an `@` followed by a path character, with a test for each accepted form |
 | replacing `\` by `/` left a mutant that only Linux could kill | the code splits on the platform separator; the rule is in [platforms](platforms.md) |
-| the instructions cited a script that no longer existed | the reference was corrected, and the writing rule now requires checking that a cited script exists |
+| the instructions cited a script that no longer existed | the reference was corrected, and the gate now rejects a cited script that does not exist |
 
 ## Write the lesson as a rule
 

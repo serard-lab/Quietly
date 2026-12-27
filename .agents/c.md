@@ -47,5 +47,5 @@ src/Core/test/<Core tests>/native-tests/pty-fuzz.c            fuzzing
 
 ## Do not
 
-- Install a compiler on the host implicitly. Image compilers live inside the CI images.
+- Install a compiler on the host implicitly: see [native-pty](native-pty.md).
 - Edit the built binary, or commit one that was not produced by `Build-PtyBridge.ps1`.

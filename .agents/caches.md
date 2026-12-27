@@ -24,7 +24,7 @@ GitHub keeps 10 GiB of caches per repository and evicts the least recently used 
   - An engine mutation batch finds its previous report, `serard-lab-quietly-engine-mutation-<os>-batch<n>`, the same way.
 
 ```powershell
-pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1   # report only
+pwsh -NoProfile -File scripts/Remove-PullRequestCaches.ps1 -Repository owner/repository -Number 7 -SupersededFamily serard-lab-quietly-buildkit-v2,serard-lab-quietly-ci-archive-v1 # report only
 ```
 
 - Before changing a cache key to save space, measure what the runs really store: `Measure-MutationCaches.ps1` reads a saved cache listing and counts the caches that repeat the previous size ([doc](../docs/scripts/Measure-MutationCaches.md)).

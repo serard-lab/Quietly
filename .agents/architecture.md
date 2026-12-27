@@ -15,7 +15,6 @@ business modules (Git, Vagrant) -> Core          tests -> their module          
 ```
 
 - Dependencies point inwards: Git and Vagrant depend on Core, never the reverse. Core tests never load the real Git module.
-- Separate parsing, business policy, orchestration and infrastructure.
 - Depend on a stable contract (a manifest declaration, a protocol message, an interface), not on a concrete neighbour.
 - Preserve module boundaries. Extend behaviour without scattering command-specific branches across unrelated components.
 - No extra IPC and no business-object serialization to satisfy a pattern: see [engine](engine.md).

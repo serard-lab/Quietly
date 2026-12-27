@@ -12,20 +12,17 @@ Structure first: [design](design.md). Per language: [powershell](powershell.md),
 - Document PowerShell scripts and functions, and C# types, methods and parameters.
 - Prefer async I/O.
 - Keep source-reference names out of executable identifiers, comments and test code. Preserve attribution and original license text in notices and provenance.
-- Business modules contain no tests: fixtures and assertions live in their companion project.
-- Keep effects explicit. Nothing commits, pushes, edits a profile or publishes as a side effect of a build or a test.
 - Fail explicitly and bound every buffer, loop and wait: see [errors](errors.md).
 - Write for every supported host, not for the one in front of you: see [platforms](platforms.md).
 
 ## Text encoding and line endings
 
-- All repository text files use UTF-8 and LF line endings on disk, including generated JSON, native source, notices and lock files.
+- UTF-8 and LF on disk for every text file, generated JSON, native source, notices and lock files included.
 - Honour `.gitattributes` and `.editorconfig`: see [workstation](workstation.md).
 - When normalizing third-party evidence, preserve the text content and attribution, retain the original provenance digests and refresh every affected content lock.
-- Never normalize binary resources or recorded native business evidence as text.
 
 ```powershell
-[IO.File]::WriteAllText($path,$text.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))   # UTF-8 without BOM, LF
+[IO.File]::WriteAllText($path,$text.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false)) # UTF-8 without BOM, LF
 ```
 
 ## Comments and names

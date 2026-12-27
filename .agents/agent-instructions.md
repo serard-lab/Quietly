@@ -49,8 +49,8 @@ facets: testing, documentation
 - `AGENTS.md` is the only file loaded in every session. It keeps the rules that apply to every task, and one route per file.
 
 ```powershell
-pwsh -NoProfile -File scripts/Get-AgentInstructions.ps1      # table: file, kind, scopes, facets, lines, bytes, tokens, budget
-pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also run as check AgentInstructions
+pwsh -NoProfile -File scripts/Get-AgentInstructions.ps1 # table: file, kind, scopes, facets, lines, bytes, tokens, budget
+pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1 # the gate, also run as check AgentInstructions
 ```
 
 ## Writing
@@ -61,6 +61,7 @@ pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also ru
   - Cite any other file by its path from the root: `src/Core/test/Quietly.Tests/Recall.Mutation.ps1`.
   - Write a name that stands for many files with a placeholder or a wildcard: `scripts/<Verb>-<Noun>.ps1`, `scripts/Test-*.ps1`.
 - Write each rule once, in the file that owns it. Elsewhere, link to it.
+- Every word costs tokens in each session that reads the file. Do not restate an `AGENTS.md` rule. A section that only points elsewhere becomes a link in the first lines.
 - Do not copy a version, a count or a hash that a lock or a test already holds. Name the file that holds it.
 - A command in an example runs as written. `pwsh -File` passes `a,b` as one string: show `pwsh -Command` for a list.
 - Link with Markdown. A line that starts with an `@` import is rejected.

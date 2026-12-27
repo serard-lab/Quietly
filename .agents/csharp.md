@@ -30,7 +30,6 @@ Task WaitAsync(CancellationToken token);
 - Document types, methods and parameters. Say what a cancellation or a timeout does and does not do.
 - Prefer async I/O and pass a `CancellationToken` through. Never block on a task in the engine.
 - Honour nullability: no `!` to silence a warning that reports a real null.
-- Bound every buffer, loop and wait: see [errors](errors.md).
 - Dispose what you open. A process handle, a stream and a pipe each have one owner.
 - Keep allocation, and any serialization of business objects, out of the protected paths: see [engine](engine.md) and [performance](performance.md).
 
@@ -44,17 +43,15 @@ Task WaitAsync(CancellationToken token);
 
 ```powershell
 pwsh -NoProfile -File scripts/Build-Workspace.ps1
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core                        # the suite that runs the C# engine cases
-dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*"                          # C# cases by name, through quiet: partial
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Core # the suite that runs the C# engine cases
+dotnet Quietly.Engine.Tests.dll <nativeDir> --case "*framer*" # C# cases by name, through quiet: partial
 ```
 
 - `-Case` of the launcher never selects a C# case: see [testing](testing.md). Coverage and mutation of the engine: [engine-qualification](engine-qualification.md).
-
 - Build through `Build-Workspace.ps1` (RAC-BUILD-001), not an ad hoc `dotnet build` of one project.
 - A new compiled project is declared in its module manifest and joins the solution: see [workspace](workspace.md).
 - Parsers of native output get examples, properties, fuzzing and mutation: see [testing](testing.md).
 
 ## Do not
 
-- Pin a package version in a project file.
 - Catch `Exception` to continue. Catch the specific failure, or let it surface with its code.

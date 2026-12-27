@@ -30,7 +30,7 @@ A `RAC-<AREA>-<NNN>` identifier names one automation requirement that code enfor
 
 ## Reading one
 
-`RAC-PS-004` is the fourth requirement of the area `PS`, PowerShell automation. Its row gives the rule in one line, the gate that fails when the rule is broken, and the file that holds the operational detail.
+`RAC-PS-004` is the fourth requirement of the area `PS`. Its gate fails when the rule is broken.
 
 | Area | Subject |
 | --- | --- |
@@ -51,13 +51,6 @@ function Get-Instructions { Join-Path $root 'AGENTS.md' }
 # accepted: scripts/Get-AgentInstructions.ps1 orchestrates, scripts/lib/AgentInstructions.psm1 holds the functions
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AgentInstructions.psm1')) -DisableNameChecking -ErrorAction Stop
 Get-QuietAgentInstructionFiles -WorkspaceRoot $WorkspaceRoot
-```
-
-```powershell
-# RAC-PS-001: guard before the first effect
-[CmdletBinding(SupportsShouldProcess)]
-param([string]$Path)
-if(!$PSCmdlet.ShouldProcess($Path,'Write the report')){return}
 ```
 
 ```powershell

@@ -11,7 +11,7 @@ facets: dependencies, security
 
 - Git identifies committed internal sources. Discovered manifests define local projects and their dependencies.
 - Do not generate a committed workspace source lock. Internal source edits require no dependency-lock refresh.
-- Execution evidence retains the Git revision and tree, the dirty state, the actual source hashes and the build manifests. Git alone does not identify dirty content.
+- Git alone does not identify dirty content. What execution evidence retains: [reporting](reporting.md).
 
 ## External inputs live in dedicated locks
 
@@ -54,8 +54,8 @@ The versions are read there, never copied here:
 ## Bumping a version
 
 ```powershell
-pwsh -NoProfile -File scripts/Update-Packages.ps1 -WhatIf     # package x framework table from nuget.org, no prompt, no write
-pwsh -NoProfile -File scripts/Update-Packages.ps1 -Apply      # every compatible update, then a restore check
+pwsh -NoProfile -File scripts/Update-Packages.ps1 -WhatIf # package x framework table from nuget.org, no prompt, no write
+pwsh -NoProfile -File scripts/Update-Packages.ps1 -Apply # every compatible update, then a restore check
 ```
 
 - That table is the authoritative source, not a web search. Never downgrade a pinned version on the strength of a possibly stale web result.
@@ -74,4 +74,3 @@ pwsh -NoProfile -File scripts/Update-Packages.ps1 -Apply      # every compatible
 
 - Install a compiler, an SDK or a tool implicitly. Image compilers are installed inside the CI images, never on the host.
 - Pull an image or start a daemon as a side effect.
-- Overwrite a published identity.

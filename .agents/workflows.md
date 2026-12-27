@@ -5,7 +5,7 @@ facets: ci, rac, documentation, security
 ---
 # GitHub workflows
 
-Index: [workflow entry point](../docs/ci/github/README.md). Model, required check and qualification gate: [ci](ci.md).
+Index: [workflow entry point](../docs/ci/github/README.md). Model, required check and qualification gate: [ci](ci.md). Cache keys, artifact names and the 10 GiB of the repository: [caches](caches.md).
 
 ## Changing a workflow (RAC-WF-001)
 
@@ -14,14 +14,14 @@ Index: [workflow entry point](../docs/ci/github/README.md). Model, required chec
 3. Regenerate what derives from the workflows, then run the gate:
 
 ```powershell
-pwsh -NoProfile -File scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply   # job and dependency graphs, index
+pwsh -NoProfile -File scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply # job and dependency graphs, index
 pwsh -NoProfile -File scripts/Export-GitHubWorkflowMap.ps1 -OutputPath docs/README-github-workflows-diagrams.md
-pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
+pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 ```
 
 4. Assert the new structure in the workflow tests under `test/scripts/integration/workflows/`.
 
-- `Sync-GitHubWorkflowsReadme.ps1 -Apply` regenerates the job and dependency Mermaid blocks and the workflow entry point. It never authors a missing doc and never refreshes a reviewed receipt.
+- `Sync-GitHubWorkflowsReadme.ps1` never authors a missing doc and never refreshes a reviewed receipt.
 - `Test-GitHubWorkflowDocs.ps1` blocks missing or stale contracts and graph or index drift. `-NoGitHubWorkflowDocsCheck` reports its omission.
 - Deliver the change through a pull request and the required CI: see [git](git.md).
 
@@ -60,10 +60,6 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1             # gate
 - A script reads a context value from an `env:` variable, never from a `${{ }}` expression inside `run:`.
 - `a && b || c` yields `c` when `b` is falsy (`false`, `0`, `''`, `null`): negate the condition, as in `!inputs.mutation_parallel && 1 || 0`. `WorkflowHygiene.Tests.ps1` checks it.
 - `setup-dotnet` jobs read `global.json`; never duplicate an SDK literal. They never set `cache`: NuGet packages go through the `cache-nuget` action.
-
-## Cache keys and artifact names
-
-Names, the 10 GiB of the repository and what goes into an artifact instead: [caches](caches.md).
 
 ## Secrets and publication rights
 

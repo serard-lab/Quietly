@@ -5,7 +5,7 @@ facets: ci, qualification
 ---
 # Continuous integration: planning and qualification
 
-Guides: [pull request CI](../docs/README-pull-request-ci.md), [execution model](../docs/ci/execution-model.md). Workflow files: [workflows](workflows.md). Images: [ci-images](ci-images.md).
+Guides: [pull request CI](../docs/README-pull-request-ci.md), [execution model](../docs/ci/execution-model.md). Workflow files: [workflows](workflows.md). Images: [ci-images](ci-images.md). What hosted CI excludes, and how an exclusion is recorded: [qualification](qualification.md).
 
 ## Local and hosted
 
@@ -16,7 +16,6 @@ Guides: [pull request CI](../docs/README-pull-request-ci.md), [execution model](
 | counts as | a checkpoint, not qualification evidence | qualification, when complete |
 
 - Local campaigns need a request, and mutation stays in CI: see [testing](testing.md).
-- A partial, stopped or cancelled run never qualifies a delivery: see [qualification](qualification.md).
 
 ## The impact plan
 
@@ -36,18 +35,17 @@ Then:
 - Suite order and the independence of Core: see [workspace](workspace.md).
 
 ```powershell
-pwsh -NoProfile -File scripts/New-CiImpactPlan.ps1          # regenerate a missing or stale artifacts/plan.md
+pwsh -NoProfile -File scripts/New-CiImpactPlan.ps1 # regenerate a missing or stale artifacts/plan.md
 ```
 
-After a commit, read `artifacts/plan.md` and give the user its link and selected scope: see [git](git.md).
+After a commit, report `artifacts/plan.md`: see [git](git.md).
 
 ## Pull requests and develop
 
 - A PR qualifies the affected products and their required profiling.
 - A shared change additionally requires `tooling-ci.yml` once, outside the product matrix.
 - Develop recomputes the selective plan from its push diff.
-- PR and develop impact receipts describe their exact selected scope. They never authorize publication.
-- Never reuse develop tree evidence to authorize publication: see [publication](publication.md).
+- PR and develop impact receipts describe their exact selected scope. Neither they nor develop tree evidence authorize publication: see [publication](publication.md).
 - A PR may reuse the green result of an earlier run of the same job context when the PR selection rules select nothing it depends on: [Invoke-CiResultCache](../docs/scripts/Invoke-CiResultCache.md).
   - Report a reused result as reused, with its run, never as run. Its gate withholds `qualified_sha`.
   - Develop, manual and release runs never reuse, nor does a run of every script test, which measures the coverage.
@@ -82,7 +80,6 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 ```
 
 - Follow the existing GitHub Actions run of the pushed revision through its final result. A red run: [diagnose-ci](diagnose-ci.md).
-- Report local planning and actual hosted check results separately.
 
 ## Required check
 
@@ -91,7 +88,6 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 - A title-only edit of a pull request starts no work: its run skips every job, cancels nothing and reports neither check. Editing the description, or the base, replans.
 - A reusable call passes `prevalidated: true` only when the plan job of its workflow ran the same `Invoke-ComponentCheck.ps1 -ValidateOnly` on the same checkout. `Get-QuietCompanionsCiComponentChecks` lists those calls; add a call there before skipping its validation.
 - A draft pull request runs no job in any workflow. Its companions run reports `Quietly draft CI`, skipped, never the required check: check the CI options, then mark the pull request ready for review to plan and qualify it.
-- Never bypass it: see [conduct](conduct.md).
 
 ## Qualification gate
 
@@ -99,7 +95,3 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 - The reusable workflow exposes `qualified_sha` only after the gate passes.
 - Gallery publication requests All, requires a successful result with `qualified_sha` equal to `github.sha`, and checks out that exact revision.
 - No previous revision's success qualifies a new delivery.
-
-## Hosted exclusions
-
-Hosted CI excludes native TTY/PTY execution and the standalone native campaigns: see [native-pty](native-pty.md). An exclusion is recorded as excluded, never as successful: see [qualification](qualification.md).

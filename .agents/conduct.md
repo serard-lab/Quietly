@@ -55,7 +55,7 @@ An authorization covers the named action, on the named target, once. Having the 
 
 ## Economy
 
-- Deliver a bounded summary, never a dump. Read a report file or a summary line before a full log.
+- Read a report file or a summary line before a full log.
 - Ask for one decision at a time, with your recommendation, and keep working on what does not depend on it.
 
 ## When blocked

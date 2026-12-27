@@ -37,16 +37,14 @@ Missing or incomplete version or platform qualification stays explicit.
 
 ## Who owns what
 
-- Local commits and pushes on work branches (`feature/*`, `fix/*` and the others) neither require nor start companion suites. They keep the shared manifest, source and documentation checks and the external dependency integrity contracts.
-- GitHub workflows own the required PR, develop and release qualification. Full, unfiltered evidence is required for the scope those workflows and the publication gates claim.
+- What a local work branch runs and what GitHub qualifies: the table of [ci](ci.md).
 - Remote branch protection is a separate repository configuration.
 - Before release or publication, execute the full required qualification matrix for the delivered revision.
 
 ## Hosted scope
 
 - GitHub CI excludes native TTY/PTY execution and the standalone native properties, fuzzing and mutation: see [native-pty](native-pty.md). TTY is recorded as excluded.
-- The GitHub gate waits for Windows, Linux and performance evidence. The local default gate still requires native mutation for Core and All.
-- `qualified_sha` is exposed only after the gate passes: see [workflows](workflows.md).
+- The GitHub gate and `qualified_sha`: [ci](ci.md). The local default gate still requires native mutation for Core and All.
 
 ## Focused suites
 
@@ -57,7 +55,7 @@ Focused suites give development evidence for one component. They keep the shared
 | `Recall`, `RecallMutation`, `ConfigurationDelivery` | see [engine](engine.md) |
 | `DotNet` | see [dotnet](dotnet.md) |
 | `Integration -Profiler` | see [performance](performance.md) |
-| `Measure-EngineQualification.ps1` | C# engine line, branch and mutation figures: see [engine](engine.md) |
+| `Measure-EngineQualification.ps1` | C# engine line, branch and mutation figures: see [engine-qualification](engine-qualification.md) |
 
 - The run-profile tooling is a set of `scripts/` modules: the script tests and the PSMutant campaign qualify it, see [script-tests](script-tests.md).
 - Benchmark properties and malformed samples, native-boundary fixtures, profiler and cache unit cases, and actual-process smoke tests are four kinds of evidence. Report each one apart; never let one stand for another.

@@ -33,8 +33,7 @@ The first lines are those of [powershell](powershell.md): the `PowerShellStrictn
 - `scripts/lib/**/*.psm1` holds every function. Keep exports and dependencies explicit, and imports free of business effects.
 - Name entry points `Verb-Noun`: capitalized alphabetic verb, alphanumeric noun. Custom verbs such as `Commit` are allowed.
 - Store inert run-profile data as `.profile.psd1`.
-- Import libraries with `-DisableNameChecking -ErrorAction Stop`. Reuse a loaded helper module; never force a reload that removes the caller's commands.
-- Compose paths with `System.IO.Path`: the reason is in [powershell](powershell.md).
+- Reuse a loaded helper module; never force a reload that removes the caller's commands.
 - When several libraries serve one purpose and their use grows, tell the user that they could become a companion module. Do not extract them unasked.
 - `Test-ScriptLayout.ps1` parses sources without executing them. It rejects functions in entry points, misplaced modules, unsafe imports, invalid names, invalid syntax and links, independently of legacy preview waivers.
 
@@ -65,8 +64,8 @@ The first lines are those of [powershell](powershell.md): the `PowerShellStrictn
 ## Check registry
 
 ```powershell
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1                       # every check, in order
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptLayout   # one check
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 # every check, in order
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptLayout # one check
 ```
 
 - `Invoke-WorkspaceChecks.ps1` is the single ordered registry for local validation, `Commit-Workspace.ps1`, the prepared index and `scripts-docs-check.yml`. Register a new check there, once.

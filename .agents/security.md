@@ -5,6 +5,8 @@ facets: security
 ---
 # Security: secrets, pins and publication rights
 
+What is never done, and what needs a request first: [conduct](conduct.md).
+
 ## Secrets
 
 | Secret | Lives only in | Used for |
@@ -13,13 +15,13 @@ facets: security
 | `GITHUB_TOKEN` (ephemeral, `packages: write`) | the workflow run | GHCR publication |
 | the workspace `.env` | the developer's checkout | local configuration |
 
-- Never commit the workspace `.env`, print its token, pass it as a native command argument or copy it into a report.
-- Never stage or publish a private `.env` wholesale. Never evaluate dotenv contents; never print unrelated values: see [environment](environment.md).
+- Never commit, stage or publish the workspace `.env`, print one of its values, pass one as a native command argument or copy one into a report.
+- Never evaluate dotenv contents: see [environment](environment.md).
 - Never use PSGallery credentials for GHCR.
 - Never add `PSGALLERY_API_KEY` as a repository or organization secret: `release-tags.yml` passes that name to `publish-psgallery.yml`, whose every job could then read the value. Passing rule: [workflows](workflows.md).
 - GHCR login reads the token from stdin and uses a private temporary auth file deleted on exit.
 - Artifact preparation has no Gallery secret. Publication downloads and verifies the exact prepared files.
-- Publication fixtures use aliases and a non-secret placeholder. Never substitute a real Gallery key, and never send a real publication as a test.
+- Publication fixtures use aliases and a non-secret placeholder. Never substitute a real Gallery key.
 
 ```powershell
 # wrong: the token is visible in the process list and in logs
@@ -31,7 +33,6 @@ $token | docker login ghcr.io -u $actor --password-stdin
 ## Privacy
 
 - Treat a user name, an email address and a home path as private. Never hard-code them in a script, a doc or a report: resolve paths at run time.
-- Never include secrets, generated artifacts or another task's unfinished work in a commit.
 
 ## Supply chain
 
@@ -45,7 +46,6 @@ $token | docker login ghcr.io -u $actor --password-stdin
 | GitHub actions | commit SHA |
 
 - A failed request is Unknown, never a reason to select another tag or version: see [errors](errors.md).
-- A fork without private cache access falls back to a local build, never to an unverified image.
 - CI images contain only the test toolchain: no workspace sources, `.env`, tokens or native business output.
 - Keep reviewed versions, origins and hashes of external inputs in their dedicated locks: see [dependencies](dependencies.md).
 
@@ -58,7 +58,6 @@ $token | docker login ghcr.io -u $actor --password-stdin
 | anything from a pull request, a branch, a fork or a manual dispatch | never publishes |
 
 - The `psgallery` environment allows the `Quietly/v*` and `Quietly.Git/v*` tag namespaces. A configured approval protection still applies and is never disabled implicitly.
-- Bypassing a check is never done: see [conduct](conduct.md).
 - Remote `develop` protection requires pull requests and the successful `Quietly required CI` check, including for administrators.
 
 ## Input handling
@@ -66,9 +65,4 @@ $token | docker login ghcr.io -u $actor --password-stdin
 - Read manifests, profiles, policies and dotenv files as inert data. Never execute them.
 - Reject DTDs, links and paths outside the selected checkout before writing a batch.
 - Reject filesystem links in inspected script trees.
-- Fuzz every parser of external input; only typed errors may occur: see [testing](testing.md).
-
-## Destructive actions
-
-- No force push, tag replacement or retry that overwrites a published identity.
-- Never delete a branch, an archive or a diagnostic implicitly. `Merge-PullRequest.ps1` deletes the source branch by default; pass `-NoBranchDelete` to keep it.
+- A parser of external input lets only typed errors out: see [errors](errors.md).

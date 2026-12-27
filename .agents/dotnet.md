@@ -8,8 +8,8 @@ facets: dependencies, rac, security
 Guides: [.NET and global.json](../docs/README-dotnet-and-global-dot-json.md), [SDK readiness](../docs/README-agents-sdk-readiness.md). Neither readiness command installs anything. Moving to another SDK: [bump-dotnet](bump-dotnet.md).
 
 ```powershell
-pwsh -NoProfile -File scripts/Test-SdkReadiness.ps1                # pinned SDK and Crossgen2 feasibility, read-only
-pwsh -NoProfile -File scripts/Test-DotNetReadiness.ps1 -WhatIf     # no probe, no request
+pwsh -NoProfile -File scripts/Test-SdkReadiness.ps1 # pinned SDK and Crossgen2 feasibility, read-only
+pwsh -NoProfile -File scripts/Test-DotNetReadiness.ps1 -WhatIf # no probe, no request
 pwsh -NoProfile -File scripts/Install-DotNet.ps1 -WhatIf
 pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -WhatIf
 ```
@@ -21,7 +21,7 @@ pwsh -NoProfile -File scripts/Update-DotNetGlobalJson.ps1 -WhatIf
   - Wrappers confirm the full operation once and delegate only after approval.
 - RAC-NET-002: use official Microsoft channel metadata, semantic SDK ordering and stable releases by default.
   - Previews and RCs require `-Preleases` (aliases `-Prerelease`, `-Prereleases`).
-  - Network, TLS and authentication failures stay Unknown: never infer absence from them or silently select another tag or version.
+  - A failed request stays Unknown: see [security](security.md).
 
 ## Installation
 

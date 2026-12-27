@@ -53,4 +53,4 @@ pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRu
 - GitHub workflows exclude native TTY/PTY execution and the standalone properties, fuzzing and mutation matrix, to limit duration.
 - Pass `-SkipTty` through the Windows, container and packaging test launchers.
 - Record TTY as excluded, never as successful. Local defaults and standalone campaign scripts stay available.
-- The GitHub gate expects native mutation to be skipped under `-SkipTty` and records the exclusion. The local default gate still requires native mutation for Core and All: see [qualification](qualification.md).
+- The GitHub gate expects native mutation to be skipped under `-SkipTty` and records the exclusion. The local gate: [qualification](qualification.md).

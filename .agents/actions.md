@@ -42,8 +42,8 @@ Shared steps of the workflows. Workflow rules: [workflows](workflows.md).
 ## Updating pins
 
 ```powershell
-pwsh -NoProfile -File scripts/Update-GitHubActions.ps1            # report the latest release of each action
-pwsh -NoProfile -File scripts/Update-GitHubActions.ps1 -Apply     # write the reviewed pins
+pwsh -NoProfile -File scripts/Update-GitHubActions.ps1 # report the latest release of each action
+pwsh -NoProfile -File scripts/Update-GitHubActions.ps1 -Apply # write the reviewed pins
 ```
 
 It reads the workflows and `.github/actions/**/action.yml`. Review each release before applying: see [dependencies](dependencies.md).
@@ -56,12 +56,7 @@ Dependabot (`.github/dependabot.yml`) proposes the same pins every week, in one 
 
 ## Documentation and tests
 
-- A composite action has no `docs/ci/github/` contract of its own. It appears in the generated workflow map: regenerate it after any change.
-
-```powershell
-pwsh -NoProfile -File scripts/Export-GitHubWorkflowMap.ps1 -OutputPath docs/README-github-workflows-diagrams.md
-```
-
+- A composite action has no `docs/ci/github/` contract of its own. It appears in the generated workflow map: regenerate it after any change, with the `Export-GitHubWorkflowMap.ps1` command of [workflows](workflows.md).
 - A workflow that starts using an action changes that workflow: RAC-WF-001 applies to it.
 - The workflow tests under `test/scripts/integration/workflows/` assert the structure. Add an assertion for a new input or a new verification step.
 - Hosted results are the only evidence that an action works on a runner. A local read of the YAML proves its structure, nothing more: see [ci](ci.md).

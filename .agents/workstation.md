@@ -12,8 +12,8 @@ Guides: [first setup](../docs/README-first-setup.md), [development workstation](
 ```powershell
 pwsh -NoProfile -File scripts/Initialize-Workspace.ps1
 pwsh -NoProfile -File scripts/Build-Workspace.ps1
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git    # visible monitor; -Suite All for every companion
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1            # the gates a commit runs
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git # visible monitor; -Suite All for every companion
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 # the gates a commit runs
 ```
 
 - `Initialize-Workspace.ps1` verifies the monorepo structure and optionally restores Core's pinned resources.
@@ -61,8 +61,5 @@ insert_final_newline = true
 
 - Reports and temporary files live in the ignored `.tmp/`: see [reporting](reporting.md).
 - The workspace `.env` is local and private: see [environment](environment.md).
-- `artifacts/` is ignored and holds CI outputs. A one-off script goes in the ignored `.claude_tmp/`, previews with `-WhatIf`, and is removed afterwards: see [AGENTS.md](../AGENTS.md) rules 11 and 12.
-
-## Host differences
-
-Windows, Linux glibc and Linux musl hosts behave differently for paths, long names and file modes: see [platforms](platforms.md).
+- `artifacts/` is ignored and holds CI outputs. A one-off script follows rules 11 and 12 of [AGENTS.md](../AGENTS.md), and is removed afterwards.
+- Paths, long names and file modes differ between hosts: see [platforms](platforms.md).

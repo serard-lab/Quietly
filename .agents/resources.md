@@ -15,8 +15,8 @@ A change to a resource, or to a source file that consumes one, requires:
 2. a regenerated `docs/resources/README.md`.
 
 ```powershell
-pwsh -NoProfile -File scripts/Sync-ResourcesReadme.ps1 -Apply   # regenerate the inventory
-pwsh -NoProfile -File scripts/Test-Resources.ps1                # gate: read-only comparison
+pwsh -NoProfile -File scripts/Sync-ResourcesReadme.ps1 -Apply # regenerate the inventory
+pwsh -NoProfile -File scripts/Test-Resources.ps1 # gate: read-only comparison
 ```
 
 ## Gate
@@ -37,7 +37,4 @@ Preparation lives in the resource consumer or its helper, not in a required prec
 $null = Ensure-QuietResource -WorkspaceRoot $WorkspaceRoot -RelativePath resources/yaml/YamlDotNet.dll -AssemblyType YamlDotNet.Serialization.DeserializerBuilder
 ```
 
-## Never
-
-- Normalize a binary resource or recorded native business evidence as text.
-- Change an external dependency lock for anything but its corresponding reviewed input: see [dependencies](dependencies.md).
+A resource lock changes only for its own reviewed input: see [dependencies](dependencies.md).

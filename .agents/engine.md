@@ -41,8 +41,8 @@ Background: [hosting](../docs/README-hosting.md), [streaming](../docs/README-str
 - Offline identity-based replay and optional ZIP64 transport follow [the Recall contract](../docs/README-recall.md).
 
 ```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Recall           # focused regressions
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite RecallMutation   # focused mutations
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Recall # focused regressions
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite RecallMutation # focused mutations
 ```
 
 Core includes the Recall regressions. Both suites are monitored development runs, not release qualification.
@@ -54,7 +54,7 @@ Coverage and mutation of the C# engine, and how to write a case that mutation ca
 - `QUIETLY_CONFIG_DIRECTORY` is the only product configuration environment override.
 - Other `QUIETLY_*` variables are test-worker controls and do not configure the product.
 - Do not restore the old database, hosting or tracking environment overrides.
-- `quiet` counts the tokens of a text delivery, `-AsYaml` or `-AsJson`. It counts none with `-AsObject`.
+- The tokens that `quiet` counts are what a delivery costs in the context of a model. It counts a text delivery, `-AsYaml` or `-AsJson`, and none with `-AsObject`.
 - Recall settings capture nothing without an explicit `-Recall` or `-SaveRecall`.
 - The settings and their cmdlets: [the configuration contract](../docs/README-configuration.md).
 
@@ -66,4 +66,4 @@ That suite runs the focused properties, the malformed YAML corpus, the historica
 
 ## Agent-facing commands
 
-Interactive command analysis uses `quiet` from this checkout: import the local Core manifest once per process, and the local Git manifest for Git commands. Existing matching binaries need no compilation. Rebuild missing or stale binaries, then start a fresh process. The command to copy: [reporting](reporting.md).
+`quiet` runs from this checkout: rule 4 of [AGENTS.md](../AGENTS.md). Existing matching binaries need no compilation. After a rebuild, start a fresh process. The command to copy: [reporting](reporting.md).

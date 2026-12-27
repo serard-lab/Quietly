@@ -34,7 +34,6 @@ git.ls-files.v2   carries the new field
 - A reader rejects an unknown version or an unknown key with a coded error. It never half-reads a file.
 - Preview versions may break, but never silently. Say it in the change, in the module `ReleaseNotes` and in the affected docs.
 - Do not restore a removed override or an old format as a silent fallback. A migration is explicit and has a `-WhatIf`.
-- A companion declares the Core contract it needs and fails at import when it is missing: see [companions](companions.md).
 
 ## Supported ranges are evidence
 

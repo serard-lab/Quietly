@@ -65,7 +65,6 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 
 ## Do not
 
-- Create a child repository or an independent module history.
 - Edit a launcher list: the suite is discovered from the declared test companion.
 - Mark the module publishable, or `Qualification` complete, before the full campaign: see [qualification](qualification.md).
 

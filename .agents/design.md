@@ -5,7 +5,7 @@ facets: design
 ---
 # Design: SOLID, DRY and modular
 
-Classes and modules follow SOLID, DRY and modular design in every implementation language. Apply the principles when you create, change or review code. Larger structures: [architecture](architecture.md).
+Classes and modules follow SOLID, DRY and modular design in every language, whenever you create, change or review code. Larger structures: [architecture](architecture.md).
 
 ## SOLID, by example
 
@@ -47,7 +47,7 @@ $limits = Get-QuietAgentInstructionLimits
 ## Naming
 
 - A name describes the responsibility: `Test-` returns a verdict, `Get-` reads, `Sync-` checks or regenerates, `Invoke-` runs, `Assert-` fails when a condition is false.
-- Typed error codes are stable identifiers: `ScriptLayoutInvalid: <detail>`. Tests assert the code, never a localized message.
+- An error code is a name too: see [errors](errors.md).
 
 ## Tests follow the design
 
@@ -60,7 +60,6 @@ $limits = Get-QuietAgentInstructionLimits
 - Add an interface, a base class or a parameter for a need that does not exist yet.
 - Create a catch-all utility module.
 - Copy a function to change one branch: add a parameter or extract the shared part.
-- Scatter command-specific branches across unrelated components.
 
 ## Review questions
 

@@ -38,7 +38,6 @@ Contract: [workspace projects](../docs/README-workspace-projects.md). Adding one
 
 - Business modules contain no tests. Put fixtures and assertions in their companion project.
 - Core tests stay independent of the real Git business module.
-- `-Suite Vagrant` runs fixtures without installing Vagrant.
 - `All` is an execution mode, never a module. It includes the three suites, runs Core first, and covers release validation through the shared workflow.
 
 ## Discovery
@@ -61,8 +60,8 @@ Quietly.slnx                  aggregates every group
 - `SolutionGroup` identifies ownership independently of module names.
 
 ```powershell
-pwsh -NoProfile -File scripts/Sync-WorkspaceSolutions.ps1     # verify or regenerate solution declarations
-pwsh -NoProfile -File scripts/Sync-CompanionWorkflows.ps1     # verify or regenerate companion workflows
+pwsh -NoProfile -File scripts/Sync-WorkspaceSolutions.ps1 # verify or regenerate solution declarations
+pwsh -NoProfile -File scripts/Sync-CompanionWorkflows.ps1 # verify or regenerate companion workflows
 ```
 
 ## Build (RAC-BUILD-001)

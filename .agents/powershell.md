@@ -31,7 +31,6 @@ function Get-QuietReportPath {
 - The one exception is `scripts/Initialize-PowerShellHost.ps1`: it runs on the preinstalled pwsh of a runner, so it requires 7.6 and imports no library.
 - Comment-based help in English: a synopsis that states the purpose, and one entry per parameter. No objective header.
 - `[CmdletBinding()]` and typed, validated parameters. An entry point, a `.ps1` with a `param` block, sets `$ErrorActionPreference='Stop'`; a dot-sourced part never does.
-
 - The body of `dynamicparam`, `[ValidateScript()]`, `[ArgumentCompleter()]` or `Register-ArgumentCompleter` is one call to a named function: see [powershell-blocks](powershell-blocks.md).
 
 ## Rules
@@ -58,19 +57,16 @@ Under strict mode, reading something absent throws. Read optional data so that a
 - Read manifests, profiles, policies and dotenv files as inert data. Never dot-source or evaluate them.
 - A module exports with one literal `Export-ModuleMember -Function` list: the inventory check parses it.
 - A `.psd1` is data. A product manifest declares its `PrivateData.Quietly` keys: see [workspace](workspace.md).
-
-## Sessions
-
-- One fresh `pwsh -NoProfile` process per command: see [AGENTS.md](../AGENTS.md). Keep the profile only where the operation needs it, as local monitored tests do.
+- Keep the profile of a `pwsh` process only where the operation needs it, as local monitored tests do.
 
 ## Analysis and tests
 
 ```powershell
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellSources   # help and syntax of every source
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptAnalyzer      # pinned analyzer, shrink-only baseline
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellSources # help and syntax of every source
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptAnalyzer # pinned analyzer, shrink-only baseline
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellStrictness # #requires, strict mode, Stop, no ForEach-Object Name, no inline host block
 ```
 
 - A new analyzer finding blocks. Fix it; do not extend the baseline.
-- The `PowerShellStrictness` check enforces the requirement, strict mode, the entry point's `Stop`, the script block form of `ForEach-Object` and the script blocks that PowerShell calls on every commit. `scripts/Sync-PowerShellStrictness.ps1 -Apply` rewrites the sources it rejects, after a `-WhatIf`, except such a block.
+- `scripts/Sync-PowerShellStrictness.ps1 -Apply` rewrites the sources that `PowerShellStrictness` rejects, after a `-WhatIf`, except a script block that PowerShell calls.
 - Tests are Pester files run by the launchers, never by a global Pester: see [script-tests](script-tests.md) and [testing](testing.md).

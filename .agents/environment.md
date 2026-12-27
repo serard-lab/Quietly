@@ -22,20 +22,19 @@ Local and GitHub configuration resolution lives in one shared function.
 ## Presets
 
 ```powershell
-pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target Local -WhatIf   # preview
-pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target Local           # writes QUIET_CONTAINER_RUNTIME="podman"
-pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target GitHub          # writes QUIET_CONTAINER_RUNTIME="docker"
+pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target Local -WhatIf # preview
+pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target Local # writes QUIET_CONTAINER_RUNTIME="podman"
+pwsh -NoProfile -File scripts/Initialize-CiEnvironment.ps1 -Target GitHub # writes QUIET_CONTAINER_RUNTIME="docker"
 ```
 
-- `Initialize-CiEnvironment.ps1 -Target Local|GitHub` writes the preset deterministically through the shared dotenv editor, with standard `-WhatIf` and `-Confirm`.
+- A preset is written through the shared dotenv editor, with `-WhatIf` and `-Confirm`.
 - GitHub execution jobs initialize their checkout's Docker preset before running scripts. Native Windows jobs need no container runtime.
 
 ## The dotenv file
 
 - Preserve unrelated keys.
 - Never evaluate dotenv contents.
-- Never print unrelated values.
-- Never stage or publish a private `.env` wholesale.
+- Never print, stage or publish its values: see [security](security.md).
 
 ## New environment-dependent automation
 

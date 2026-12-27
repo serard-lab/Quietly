@@ -8,8 +8,8 @@ facets: testing, qualification, ci
 One script measures the C# engine: [Measure-EngineQualification.ps1](../docs/scripts/Measure-EngineQualification.md). Engine rules: [engine](engine.md). What counts as proof: [qualification](qualification.md).
 
 ```powershell
-pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1                                          # line and branch coverage
-pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Mutate '**/RecallOptions.cs'   # bounded, partial
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 # line and branch coverage
+pwsh -NoProfile -File scripts/Measure-EngineQualification.ps1 -Measure Mutation -Mutate '**/RecallOptions.cs' # bounded, partial
 ```
 
 ## What is measured

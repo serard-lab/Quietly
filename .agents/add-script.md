@@ -39,9 +39,9 @@ A real pair to copy from: `scripts/Get-AgentInstructions.ps1` and `scripts/lib/A
 7. Regenerate the derived documents:
 
 ```powershell
-pwsh -NoProfile -File scripts/Sync-ScriptContracts.ps1 -Apply     # contract blocks, preview-support.md
-pwsh -NoProfile -File scripts/Sync-ScriptsReadme.ps1 -Apply       # docs/scripts/README.md
-pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 -Apply         # credits blocks
+pwsh -NoProfile -File scripts/Sync-ScriptContracts.ps1 -Apply # contract blocks, preview-support.md
+pwsh -NoProfile -File scripts/Sync-ScriptsReadme.ps1 -Apply # docs/scripts/README.md
+pwsh -NoProfile -File scripts/Sync-DocsCredits.ps1 -Apply # credits blocks
 ```
 
 8. Run the tests and the gates. Mutation runs in CI, not on the workstation: see [testing](testing.md).
@@ -60,7 +60,6 @@ pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 - A variable set in `BeforeDiscovery` exists only for `-ForEach` data, not inside an `It` body.
 - A property generator that returns a nested array hides a type error: cast the list.
 - The `Resources` check goes stale when a quoted test line moves: run `Sync-ResourcesReadme.ps1 -Apply`.
-- A filtered test run is partial. It proves the files you named, nothing else.
 
 ## Done when
 

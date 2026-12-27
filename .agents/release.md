@@ -10,9 +10,9 @@ Guide: [preview releases](../docs/README-preview-releases.md). What happens afte
 ## Recommended path: Invoke-QuietRelease.ps1
 
 ```powershell
-pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -WhatIf          # local-only preview
-pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Merge           # one confirmation, then the whole flow
-pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Resume          # after an interruption
+pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -WhatIf # local-only preview
+pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Merge # one confirmation, then the whole flow
+pwsh -NoProfile -File scripts/Invoke-QuietRelease.ps1 -Resume # after an interruption
 ```
 
 After one confirmation it:
@@ -31,7 +31,7 @@ After one confirmation it:
 ## One module: New-QuietPreviewTag.ps1
 
 ```powershell
-pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf   # local-only, writes nothing
+pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf # local-only, writes nothing
 ```
 
 - `-Version` selects the checked commit, tag and push mode for exactly one discovered module. Several modules or All fail with `PreviewTagRequiresOneModule`: use `Invoke-QuietRelease.ps1`.
@@ -52,11 +52,10 @@ pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf
 | no dot-separated prerelease label | `preview2`, not `preview.2` |
 
 - `release-tags.yml` validates independent module versions and annotated batches.
-- Source manifests are never edited in CI, and a published identity is never overwritten: see [publication](publication.md).
-- Derive package names from the root `.psm1` with `Get-ModulePackageName.ps1`: see [publication](publication.md).
+- Package names, source manifests in CI and published identities: [publication](publication.md).
 
 ## Before a release
 
 - Execute the full required qualification matrix for the delivered revision: see [qualification](qualification.md).
-- A commit, a merge or a green PR authorizes no tag. A tag is an explicit, confirmed step.
+- A green PR authorizes no tag: see [conduct](conduct.md).
 - Do not add unreleased-version annotations to documentation: see [documentation](documentation.md).

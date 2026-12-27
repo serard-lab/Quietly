@@ -35,9 +35,8 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 - Account explicitly for every created, modified or deleted file. Review the exact staged paths and diff. Never accumulate unrelated completed work.
 - Cross-module changes belong together when splitting them would break dependency contracts, builds or tests. Keep unrelated module changes separate; order shared foundations before their consumers.
 - The message describes the resulting behaviour and the relevant validation.
-- Never include secrets, generated artifacts or another task's unfinished work.
+- Never include generated artifacts or another task's unfinished work.
 - Preserve completed work in a commit before a new phase or any operation that could replace it.
-- A commit authorizes no push, tag, publication or release. Build or test execution authorizes no unrelated commit.
 
 | Switch | Effect |
 | --- | --- |
@@ -57,12 +56,12 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 - `Push-Workspace.ps1` automates this for the selected GitHub remote and one existing open PR. Without `-PrCommentBodyFile` it lists the current PR commits without claiming qualification.
 - Always pass `-Branch <work branch>`: it defaults to `main`, a branch this repository does not have.
 - Open a pull request only on request, with `New-PullRequest.ps1 -Title <title> -BodyFile <file>`; `-PreviewBody` shows the description and creates nothing.
-- Never create a PR implicitly, duplicate a checkpoint comment, edit another comment, or run the full companion suite merely to push.
+- Never duplicate a checkpoint comment, edit another comment, or run the full companion suite merely to push.
 - `-WhatIf` sends neither push nor comment. Report a comment failure separately from a completed push.
 
 ## Follow and merge
 
-- After pushing a PR branch, ask before monitoring its CI. An explicit request to follow the PR already authorizes it.
+- Monitoring the CI of a pushed branch needs a request: see [conduct](conduct.md).
 - `Commit-Workspace.ps1 -Watch`, when explicitly authorized, pushes the committed SHA to its existing PR and follows its run.
 - `-MergePullRequest` adds the final squash merge, only after the same SHA passes `Quietly required CI` and its history is linear on the current remote `develop`.
 - `Merge-PullRequest.ps1` performs a separate authorized merge. It deletes the source branch unless `-NoBranchDelete`.

@@ -52,8 +52,6 @@ pwsh -NoProfile -Command "& ./scripts/Invoke-Quiet.ps1 -Companion Git -Code { qu
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1
 ```
 
-Git goes through `quiet`, like every native command: see [reporting](reporting.md).
-
 1. Every created, modified or deleted file is intended.
 2. No debug output, temporary script or local path remains.
 3. The message describes the resulting behaviour and the validation that ran.

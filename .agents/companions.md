@@ -55,7 +55,6 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 ## Tests
 
 - Parsers get examples, properties, fuzzing and mutation in the test companion: see [testing](testing.md).
-- Where tests live, and the independence of the Core tests: [workspace](workspace.md).
 
 ```powershell
 pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Git
@@ -66,4 +65,3 @@ pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite Vagrant
 
 - Put tool-specific knowledge in Core, or Core internals in a companion: see [architecture](architecture.md).
 - Claim support for a native form from the inventory alone.
-- Evaluate a catalogue, a contract or a manifest as code.

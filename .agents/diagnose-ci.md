@@ -21,9 +21,9 @@ pwsh -NoProfile -File scripts/Watch-GitHubRun.ps1 -RunId <run-id>
 5. Reproduce a product or test failure locally with the same suite, in a fresh process:
 
 ```powershell
-pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite <Suite>          # Windows host
-pwsh -File scripts/Invoke-ContainerCi.ps1                                    # prepared Linux images only: no pull
-pwsh -File scripts/Invoke-LocalWorkflow.ps1 -WrkflwPath <wrkflw> -Mode Validate   # one explicit local workflow operation
+pwsh -File scripts/Invoke-WorkspaceCi.ps1 -SkipBuild -Suite <Suite> # Windows host
+pwsh -File scripts/Invoke-ContainerCi.ps1 # prepared Linux images only: no pull
+pwsh -File scripts/Invoke-LocalWorkflow.ps1 -WrkflwPath <wrkflw> -Mode Validate # one explicit local workflow operation
 ```
 
    A failure that exists on one RID only is reproduced on that RID or reported as not reproduced: see [platforms](platforms.md).
@@ -33,16 +33,15 @@ pwsh -File scripts/Invoke-LocalWorkflow.ps1 -WrkflwPath <wrkflw> -Mode Validate 
 
 ## Infrastructure failures
 
-- A runner, a network, a registry or a cache failure is reported as Unknown, with the job and the message.
+- Report an infrastructure failure as Unknown, with the job and the message.
 - Never conclude that the change is fine because the failure looks unrelated. Show the evidence that it is.
 - A stale cache is renewed through the pull request option for it, not by disabling a verification.
 
 ## Never
 
 - Rerun a job, or close and reopen the pull request, to see whether it turns green.
-- Use a CI-skip directive, bypass the required check or merge with `--admin`.
 - Push a speculative fix to let CI find out whether it builds. Validate locally first.
-- Report local results as hosted results, or the reverse.
+- Anything on the Never list of [conduct](conduct.md).
 
 ## Done when
 
