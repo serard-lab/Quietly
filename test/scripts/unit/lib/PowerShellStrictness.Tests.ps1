@@ -41,6 +41,7 @@ BeforeAll {
         @{Text='"$env:PATH é"'}
         @{Text='class C { [int]$x }'}
         @{Text='& { Set-StrictMode -Version Latest }'}
+        @{Text='function Get-D { [CmdletBinding()]param([ValidateScript({ Test-Thing $_ })]$x) dynamicparam { New-Thing $PSBoundParameters } end { $x } }'}
     )
 }
 
@@ -219,6 +220,129 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
         ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest -EntryPoint) -join '|')|Should -BeExactly 'StrictModeOverridden line 8|ErrorActionNotStopped|MemberForEach line 5|MemberForEach line 7'
     }
 
+    It 'accepts a block that PowerShell calls and that delegates with <Case>' -ForEach @(
+        @{Case='a bare call';Body='Test-Thing'}
+        @{Case='what the block receives';Body='Test-Thing $_ $wordToComplete -Bound $PSBoundParameters'}
+        @{Case='a param block';Body='param([string]$word,$rest) Test-Thing -Word $word $rest'}
+        @{Case='a comment';Body="# why`n Test-Thing"}
+        @{Case='constants, a list and a switch';Body="Test-Thing 'a',2 -Name x -Force -Confirm:`$false"}
+        @{Case='a type';Body='Test-Thing ([string])'}
+        @{Case='splatted parameters';Body='Test-Thing @PSBoundParameters'}
+        @{Case='a computed path';Body='Test-Thing ([IO.Path]::GetDirectoryName($PSScriptRoot))'}
+        @{Case='a path computed with the full type name';Body="Test-Thing ([System.IO.Path]::Combine(`$PSScriptRoot,'x'))"}
+        @{Case='a module-qualified function in lowercase';Body='my.module\test-thing2'}
+    ) {
+        foreach($text in @("function Get-A { param([ValidateScript({ $Body })]`$x) `$x }","function Get-A { [CmdletBinding()]param() dynamicparam { $($Body -replace '\Aparam\(.*?\) ','') `n} end { 1 } }")){
+            ((Get-QuietPowerShellSourceStrictness -Text ($strict+$text) -LatestVersion $latest) -join '|')|Should -BeExactly '' -Because $text
+        }
+    }
+
+    It 'reports a block that PowerShell calls and that holds <Case>' -ForEach @(
+        @{Case='nothing';Body=''}
+        @{Case='an expression';Body='$true'}
+        @{Case='a member access';Body='$_.IsPresent'}
+        @{Case='a call in parentheses';Body='(Test-Thing)'}
+        @{Case='a piped call';Body='Test-Thing|Out-Null'}
+        @{Case='two calls';Body='Test-Thing;Test-Other'}
+        @{Case='two chained calls';Body='Test-Thing && Test-Other'}
+        @{Case='an assignment';Body='$x=Test-Thing'}
+        @{Case='a returned call';Body='return Test-Thing'}
+        @{Case='a condition';Body='if($x){Test-Thing}'}
+        @{Case='a trap';Body='trap{1} Test-Thing'}
+        @{Case='a redirection';Body='Test-Thing >x'}
+        @{Case='an import before the call, which a function does not need';Body='Import-Module x;Test-Thing'}
+        @{Case='an import only';Body='Import-Module x'}
+        @{Case='a module-qualified import only';Body='Microsoft.PowerShell.Core\Import-Module x'}
+        @{Case='a command without a verb';Body='thing $_'}
+        @{Case='a script';Body='./Test-Thing.ps1'}
+        @{Case='a command in a variable';Body='& $x'}
+        @{Case='a call that takes a comparison';Body='Test-Thing ($_ -eq 1)'}
+        @{Case='a call that takes a fallback';Body='Test-Thing ($a ?? 1)'}
+        @{Case='a call that takes a negation';Body='Test-Thing (!$_)'}
+        @{Case='a call that takes a cast';Body='Test-Thing ([string]$_)'}
+        @{Case='a call that takes a member';Body='Test-Thing $_.Name'}
+        @{Case='a call that takes an item';Body="Test-Thing `$bound['Name']"}
+        @{Case='a call that takes the result of another';Body='Test-Thing (Get-Thing)'}
+        @{Case='a call that takes a static member of another type';Body='Test-Thing ([Math]::Max(1,2))'}
+        @{Case='a call that takes a static member of a type whose name holds IO.Path';Body='Test-Thing ([My.IO.Path]::Get($_))'}
+        @{Case='a call that takes a member of a path';Body='Test-Thing ([IO.Path]::GetFileName($_).Length)'}
+        @{Case='a call that takes an expandable string';Body='Test-Thing "$_"'}
+        @{Case='a call that takes a subexpression';Body='Test-Thing $(1)'}
+        @{Case='a call that takes an array expression';Body='Test-Thing @(1)'}
+        @{Case='a call that takes a hashtable';Body='Test-Thing @{a=1}'}
+        @{Case='a call that takes a script block';Body='Test-Thing {1}'}
+    ) {
+        foreach($text in @("function Get-A { param([ValidateScript({ $Body })]`$x) `$x }","function Get-A { [CmdletBinding()]param() dynamicparam { $Body } end { 1 } }")){
+            ((Get-QuietPowerShellSourceStrictness -Text ($strict+$text) -LatestVersion $latest) -join '|')|Should -BeExactly 'InlineBlock line 5' -Because $text
+        }
+    }
+
+    It 'inspects the block of <Case>' -ForEach @(
+        @{Case='[ArgumentCompleter()]';Text='function Get-A { param([ArgumentCompleter({ 1 })]$x) $x }'}
+        @{Case='an attribute named in full';Text='function Get-A { param([Management.Automation.ValidateScriptAttribute({ 1 })]$x) $x }'}
+        @{Case='a lowercase attribute';Text='function Get-A { param([validatescript({ 1 })]$x) $x }'}
+        @{Case='an attribute with a message';Text="function Get-A { param([ValidateScript({ 1 },ErrorMessage='x')]`$x) `$x }"}
+        @{Case='Register-ArgumentCompleter';Text='Register-ArgumentCompleter -CommandName Get-A -ParameterName x -ScriptBlock { 1 }'}
+        @{Case='a module-qualified Register-ArgumentCompleter';Text='Microsoft.PowerShell.Core\Register-ArgumentCompleter -Native -CommandName a -ScriptBlock { 1 }'}
+        @{Case='a completer once, whatever it nests';Text='Register-ArgumentCompleter -CommandName Get-A -ParameterName x -ScriptBlock { Test-Thing { 1 } }'}
+    ) {
+        ((Get-QuietPowerShellSourceStrictness -Text ($strict+$Text) -LatestVersion $latest) -join '|')|Should -BeExactly 'InlineBlock line 5'
+    }
+
+    It 'leaves alone the block of <Case>' -ForEach @(
+        @{Case='a delegating Register-ArgumentCompleter';Text='Register-ArgumentCompleter -CommandName Get-A -ParameterName x -ScriptBlock { param($a) Test-Thing $a }'}
+        @{Case='a completer class';Text='function Get-A { param([ArgumentCompleter([MyCompleter])]$x) $x }'}
+        @{Case='a completer in a variable';Text='Register-ArgumentCompleter -CommandName Get-A -ParameterName x -ScriptBlock $block'}
+        @{Case='another attribute';Text='function Get-A { param([MyValidateScript({ 1 })]$x) $x }'}
+        @{Case='another command';Text='Invoke-Register-ArgumentCompleter { 1 }'}
+        @{Case='the begin, process and end of a function';Text='function Get-A { [CmdletBinding()]param() begin { 1 } process { 2 } end { 3 } }'}
+    ) {
+        (Get-QuietPowerShellSourceStrictness -Text ($strict+$Text) -LatestVersion $latest).Count|Should -Be 0
+    }
+
+    It 'accepts an entry point block that imports a library and delegates with <Case>' -ForEach @(
+        @{Case='a semicolon';Body='Import-Module x; Test-Thing $_'}
+        @{Case='two lines';Body="`n    Import-Module ([IO.Path]::Combine(`$PSScriptRoot,'lib/X.psm1')) -DisableNameChecking -ErrorAction Stop`n    Test-Thing -Root ([IO.Path]::GetDirectoryName(`$PSScriptRoot)) -Bound `$PSBoundParameters`n"}
+        @{Case='a module-qualified import';Body='Microsoft.PowerShell.Core\Import-Module x; Test-Thing'}
+    ) {
+        foreach($text in @("#requires -Version 7.7`nparam([ValidateScript({ $Body })]`$x)`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$x","#requires -Version 7.7`n[CmdletBinding()]param() dynamicparam { $Body }`nend { Set-StrictMode -Version Latest`n`$ErrorActionPreference='Stop' }")){
+            ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest -EntryPoint) -join '|')|Should -BeExactly '' -Because $text
+            ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest) -join '|')|Should -BeExactly 'InlineBlock line 2' -Because 'a module or a Pester file is no entry point'
+        }
+    }
+
+    It 'reports an entry point block that holds <Case>' -ForEach @(
+        @{Case='a call without the import of its library';Body='Test-Thing $_'}
+        @{Case='the import after the call';Body='Test-Thing;Import-Module x'}
+        @{Case='an import only';Body='Import-Module x'}
+        @{Case='two imports';Body='Import-Module x;Import-Module y'}
+        @{Case='two calls';Body='Test-Thing;Test-Other'}
+        @{Case='two calls after the import';Body='Import-Module x;Test-Thing;Test-Other'}
+        @{Case='code after the import';Body='Import-Module x;Test-Thing $_.Name'}
+        @{Case='code before the import';Body='$x=1;Import-Module x;Test-Thing'}
+        @{Case='an import piped to the call';Body='Import-Module x|Test-Thing'}
+        @{Case='an import that takes a call';Body='Import-Module (Get-Thing)'}
+    ) {
+        $text="#requires -Version 7.7`nparam([ValidateScript({ $Body })]`$x)`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n`$x"
+        ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest -EntryPoint) -join '|')|Should -BeExactly 'InlineBlock line 2'
+    }
+
+    It 'asks no import of a function in an entry point, nor of a part that another source dot-sources' {
+        $function="function Get-A { param([ValidateScript({ <body> })]`$x) `$x }"
+        $entry="#requires -Version 7.7`nparam()`nSet-StrictMode -Version Latest`n`$ErrorActionPreference='Stop'`n"
+        $register='Register-ArgumentCompleter -CommandName Get-A -ParameterName x -ScriptBlock { <body> }'
+        foreach($text in @($entry+$function;$strict+$register)){
+            (Get-QuietPowerShellSourceStrictness -Text $text.Replace('<body>','Test-Thing') -LatestVersion $latest -EntryPoint).Count|Should -Be 0 -Because $text
+            ((Get-QuietPowerShellSourceStrictness -Text $text.Replace('<body>','Import-Module x;Test-Thing') -LatestVersion $latest -EntryPoint) -join '|')|Should -BeExactly 'InlineBlock line 5' -Because $text
+        }
+    }
+
+    It 'reports every inline block in source order, after the member names' {
+        $text=$strict+"function Get-A {`n    param([ValidateScript({1})]`$x,[ArgumentCompleter({2})]`$y)`n    dynamicparam {3}`n    end { `$x|% Name }`n}`nRegister-ArgumentCompleter -CommandName a -ScriptBlock {4}"
+        ((Get-QuietPowerShellSourceStrictness -Text $text -LatestVersion $latest) -join '|')|Should -BeExactly 'MemberForEach line 8|InlineBlock line 6|InlineBlock line 6|InlineBlock line 7|InlineBlock line 10'
+        (ConvertTo-QuietStrictPowerShellSource -Text ($strict+'function Get-A { param([ValidateScript({1})]$x) $x }') -LatestVersion $latest).Changes.Count|Should -Be 0 -Because 'only a person can move the code'
+    }
+
     It 'never executes the inspected source' {
         $marker=[IO.Path]::Combine($TestDrive,'executed-'+[guid]::NewGuid().ToString('N'))
         $null=Get-QuietPowerShellSourceStrictness -Text ($strict+"[IO.File]::WriteAllText('$marker','x')") -LatestVersion $latest
@@ -242,8 +366,8 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
     }
 
     It 'returns only documented violations for hostile text' {
-        $pieces=@('#requires -Version 7.7',"`n#requires -Version 9.9`n",'#requires','Set-StrictMode',' -Version',' Latest',' -Off','{','}','(',')',"'",'"',"`n",' ','function F','<#','#>','$x','=','1','é',[string][char]0,'|',';','@(','begin','end','&','\','param()','ForEach-Object',' Name','%',' -MemberName','$ErrorActionPreference','''Stop''')
-        $grammar='\A(?:SyntaxInvalid|RequiresVersionMissing|RequiresVersionOutdated \d+(?:\.\d+){1,3} < \d+\.\d+|RequiresVersionAhead \d+(?:\.\d+){1,3} > 7\.7\.0|RequiresLineMisplaced|StrictModeMissing|StrictModeLate|StrictModeOverridden line \d+|ErrorActionNotStopped|MemberForEach line \d+)\z'
+        $pieces=@('#requires -Version 7.7',"`n#requires -Version 9.9`n",'#requires','Set-StrictMode',' -Version',' Latest',' -Off','{','}','(',')',"'",'"',"`n",' ','function F','<#','#>','$x','=','1','é',[string][char]0,'|',';','@(','begin','end','&','\','param()','ForEach-Object',' Name','%',' -MemberName','$ErrorActionPreference','''Stop''','dynamicparam','[ValidateScript({','})]','Register-ArgumentCompleter',' New-Thing ','Import-Module')
+        $grammar='\A(?:SyntaxInvalid|RequiresVersionMissing|RequiresVersionOutdated \d+(?:\.\d+){1,3} < \d+\.\d+|RequiresVersionAhead \d+(?:\.\d+){1,3} > 7\.7\.0|RequiresLineMisplaced|StrictModeMissing|StrictModeLate|StrictModeOverridden line \d+|ErrorActionNotStopped|MemberForEach line \d+|InlineBlock line \d+)\z'
         $null=Invoke-QuietProperty -Name 'strictness-fuzz' -Seed $seed -Count 300 -Generator {
             param($random)
             -join @(1..$random.Next(1,30)|ForEach-Object {Get-QuietRandomItem -Random $random -Items $pieces})
@@ -254,8 +378,10 @@ Describe 'Get-QuietPowerShellSourceStrictness' {
             ($result -is [string[]]) -and ($entry -is [string[]]) -and
             @(@($result)+@($entry)|Where-Object {$_ -cnotmatch $grammar}).Count -eq 0 -and
             ($result -cnotcontains 'SyntaxInvalid' -or $result.Count -eq 1) -and
-            # The entry point rule adds one violation at most, before the ForEach-Object ones.
-            ($entry -join '|') -ceq ((@($result|Where-Object {$_ -cnotmatch '\AMemberForEach'})+@($entry|Where-Object {$_ -ceq 'ErrorActionNotStopped'})+@($result|Where-Object {$_ -cmatch '\AMemberForEach'})) -join '|')
+            # Inline blocks come last. An entry point may have others: its blocks import a library.
+            ((@($result)+@('')+@($entry)) -join '|') -cnotmatch 'InlineBlock line \d+\|[^|I]' -and
+            # The entry point rule adds one other violation at most, before the ForEach-Object ones.
+            (@($entry|Where-Object {$_ -cnotmatch '\AInlineBlock'}) -join '|') -ceq ((@($result|Where-Object {$_ -cnotmatch '\A(?:MemberForEach|InlineBlock)'})+@($entry|Where-Object {$_ -ceq 'ErrorActionNotStopped'})+@($result|Where-Object {$_ -cmatch '\AMemberForEach'})) -join '|')
         }
     }
 }
@@ -770,6 +896,7 @@ Describe 'Invoke-QuietScriptSyncPowerShellStrictness' {
     It 'keeps in Remaining what it cannot fix, and rewrites only what parses' {
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Ahead.ps1')) "#requires -Version 7.8`nSet-StrictMode -Version Latest`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Broken.ps1')) "`$a=1`nif ("
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Inline.psm1')) ($strict+'function Get-A { param([ValidateScript({$_.B})]$x) $x }')
         & $writeBytes ([IO.Path]::Combine($root,'scripts','Latin.ps1')) ([byte[]](0x23,0xC3,0x28))
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Off.ps1')) "`$a=1`nSet-StrictMode -Off`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Quoted.ps1')) "#requires -Version '7.6'`n`$a=1`n"
@@ -783,6 +910,7 @@ Describe 'Invoke-QuietScriptSyncPowerShellStrictness' {
         ($result.Remaining -join "`n")|Should -BeExactly (@(
             'scripts/Ahead.ps1: RequiresVersionAhead 7.8 > 7.7.0'
             'scripts/Broken.ps1: SyntaxInvalid'
+            'scripts/Inline.psm1: InlineBlock line 5'
             'scripts/Latin.ps1: EncodingInvalid'
             'scripts/Off.ps1: StrictModeOverridden line 4'
             'scripts/Quoted.ps1: RequiresVersionOutdated 7.6 < 7.7'

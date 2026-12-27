@@ -62,9 +62,9 @@ Parameters:
 - `-Image` (string, **mandatory**).
 - `-Platform` (string, **mandatory**) — note: declared as plain `[string]`, not `[ValidateSet('alpine','debian')]` here, unlike the launcher (`Invoke-ContainerCi.ps1`) which does constrain it (see Findings).
 - `-ExpectedRuntimeIdentifier` (string, optional).
-- `-SkipTty` (switch, optional) — incompatible with `-Suite Mutation` (throws at line 86).
-- `-Profiler` / `-ProfilerModulePath` / `-ClrProfilerPath` (switch/string/string, optional) — stages a pinned profiler cache into the container (lines 89–97) and copies its tool receipt back to the host if present.
-- `-Suite` — dynamic parameter (lines 37–41), same pattern as `Invoke-ContainerCi.ps1`; defaults to `'All'`.
+- `-SkipTty` (switch, optional) — incompatible with `-Suite Mutation` (throws at line 85).
+- `-Profiler` / `-ProfilerModulePath` / `-ClrProfilerPath` (switch/string/string, optional) — stages a pinned profiler cache into the container (lines 88–96) and copies its tool receipt back to the host if present.
+- `-Suite` — dynamic parameter (lines 37–40), same pattern as `Invoke-ContainerCi.ps1`; defaults to `'All'`.
 - `-MaxConcurrency` (`int`, `1..32`, default `min(4, processor count)`) — forwarded to the guest launcher and bounds parallel-safe internal test campaigns.
 
 Example (internal invocation shape):
@@ -74,33 +74,33 @@ pwsh -NoProfile -File ./scripts/Invoke-ContainerWorker.ps1 -WorkspaceRoot C:\rep
 
 ## Dependencies
 
-- Imports `lib/WorkspaceProjects.psm1` (dynamicparam, line 38) and `lib/Common.psm1` (line 48).
-- Calls `Get-QuietWorkspaceTestSuites $WorkspaceRoot` (line 55) to resolve suite-to-project mapping for status reporting.
+- Imports `lib/WorkspaceProjects.psm1` (dynamicparam, line 38) and `lib/Common.psm1` (line 47).
+- Calls `Get-QuietWorkspaceTestSuites $WorkspaceRoot` (line 54) to resolve suite-to-project mapping for status reporting.
 - Native tool: the resolved Docker/Podman application (`image inspect`, `create`, `cp`, `start`, `inspect`, `rm`) via `Invoke-WorkspaceNative`/`Invoke-CiProcess`.
-- For the `Mutation` suite, imports `lib/Assert-PtyQualification.psm1` (line 151) and calls `Assert-PtyQualification $summary` (line 152).
-- Filesystem: stages a large set of directories depending on `-Suite` (lines 64, 65–70) — either `scripts`, `build`, `.github/containers`, `.github/workflows`, plus every project in `(Get-QuietWorkspaceProjects $WorkspaceRoot).Path`, or (for `Mutation`) just `src/Core/src/Quietly/native`, `src/Core/src/Quietly/resources/transport`, `src/Core/test/Quietly.Tests/native-tests`.
+- For the `Mutation` suite, imports `lib/Assert-PtyQualification.psm1` (line 150) and calls `Assert-PtyQualification $summary` (line 151).
+- Filesystem: stages a large set of directories depending on `-Suite` (lines 63, 64–69) — either `scripts`, `build`, `.github/containers`, `.github/workflows`, plus every project in `(Get-QuietWorkspaceProjects $WorkspaceRoot).Path`, or (for `Mutation`) just `src/Core/src/Quietly/native`, `src/Core/src/Quietly/resources/transport`, `src/Core/test/Quietly.Tests/native-tests`.
 
 ## Side effects
 
-- Writes `status.json` repeatedly as a progress heartbeat, including guest-reported `Passed`/`Failed`/`Case` counters pulled every 2 seconds via the selected engine cp command of the guest's own `status.json` (lines 111–125).
-- Creates and (in `finally`) force-removes an owned, networkless container (`quietly-<owner-prefix>`, memory-limited to `1g`/`1g` swap for `Mutation` suite only, line 98).
-- For `Mutation`: asserts (line 69) that no `.dll`/`.csproj`/`.psd1`/`.psm1` file exists in the staged tree, throwing `'NativeStageMustNotContainProductBuildsOrModules'` if any are found — an explicit independence guard ensuring the native mutation campaign cannot accidentally be influenced by a pre-built product module.
-- Writes `bootstrap.json` (line 70, Mutation) or `transport-origin.json` (line 73, non-Mutation) recording source identity/hashes.
-- Copies the full guest `artifacts/tests/container-run` tree back to `$RunDirectory/guest` (line 131).
+- Writes `status.json` repeatedly as a progress heartbeat, including guest-reported `Passed`/`Failed`/`Case` counters pulled every 2 seconds via the selected engine cp command of the guest's own `status.json` (lines 110–124).
+- Creates and (in `finally`) force-removes an owned, networkless container (`quietly-<owner-prefix>`, memory-limited to `1g`/`1g` swap for `Mutation` suite only, line 97).
+- For `Mutation`: asserts (line 68) that no `.dll`/`.csproj`/`.psd1`/`.psm1` file exists in the staged tree, throwing `'NativeStageMustNotContainProductBuildsOrModules'` if any are found — an explicit independence guard ensuring the native mutation campaign cannot accidentally be influenced by a pre-built product module.
+- Writes `bootstrap.json` (line 69, Mutation) or `transport-origin.json` (line 72, non-Mutation) recording source identity/hashes.
+- Copies the full guest `artifacts/tests/container-run` tree back to `$RunDirectory/guest` (line 130).
 - Copies the guest suite summaries into the host `summary.json`, so the shared failure reporter can show the actual failing cases instead of an empty `0/0` diagnostic.
-- Throws on numerous specific conditions: `'PreparedImageIdentityUnavailable'`, `'GuestTestDeadlineExceeded'` (deadline from `-TimeoutSeconds`, 360 by default, lines 108 and 110), `'GuestExitCodeUnconfirmed'`, `'GuestExitedNonzeroAfterSuccessReport'` (line 142 — cross-checks the guest's self-reported success against its actual process exit code, a good consistency check), `'GuestArchitectureMismatch'`, `'GuestRuntimeDoesNotMatchRequestedPlatform'`, `'NativeIndependenceUnconfirmed'` (line 154, Mutation only).
+- Throws on numerous specific conditions: `'PreparedImageIdentityUnavailable'`, `'GuestTestDeadlineExceeded'` (deadline from `-TimeoutSeconds`, 360 by default, lines 107 and 109), `'GuestExitCodeUnconfirmed'`, `'GuestExitedNonzeroAfterSuccessReport'` (line 141 — cross-checks the guest's self-reported success against its actual process exit code, a good consistency check), `'GuestArchitectureMismatch'`, `'GuestRuntimeDoesNotMatchRequestedPlatform'`, `'NativeIndependenceUnconfirmed'` (line 153, Mutation only).
 
 ## Findings
 
-- DESIGN: `-Platform` is declared as a plain `[string]` with no `ValidateSet` in this worker (line 36), while the public launcher `Invoke-ContainerCi.ps1` constrains it to `[ValidateSet('alpine','debian')]`. Since this worker is only ever invoked by that launcher with an already-validated value, this is low risk in practice, but it means the worker itself has no defense-in-depth if ever invoked directly (e.g. for debugging) with an arbitrary string — later logic (line 145: `$expected = if ($Platform -eq 'alpine') {...} else {...}`) silently treats *any* non-`'alpine'` value as the debian pattern, which could mask a typo'd platform name as a false-negative architecture mismatch rather than an explicit "unknown platform" error.
-- The guest-test deadline (line 108, `$deadline=[DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)`) now comes from `-TimeoutSeconds` (360 by default), so a caller can extend it for a slower run. The `Mutation` suite's 1GB memory limit (line 98) is still fixed, which could make a run tight for a real fuzzing/mutation campaign depending on corpus size.
-- The guest-progress polling block (lines 111–125) treats a failed container cp of `status.json` as silently ignorable (`if($progress.Outcome -eq 'Success'){...}` with no `else`), meaning transient inability to read guest progress produces no diagnostic trace at all for that poll cycle — minor, since the loop retries every 2 seconds, but means a prolonged guest-side status write failure would show as "no progress updates" rather than a reported error.
-- Good positive: the independence guard for `Mutation` (lines 68–70, 154) and the guest-exit-vs-report cross-check (line 142) are both genuinely careful, specific invariant checks that catch real classes of bugs (a stale pre-built module leaking into a supposedly from-source native build; a guest falsely reporting success while actually exiting non-zero).
+- DESIGN: `-Platform` is declared as a plain `[string]` with no `ValidateSet` in this worker (line 36), while the public launcher `Invoke-ContainerCi.ps1` constrains it to `[ValidateSet('alpine','debian')]`. Since this worker is only ever invoked by that launcher with an already-validated value, this is low risk in practice, but it means the worker itself has no defense-in-depth if ever invoked directly (e.g. for debugging) with an arbitrary string — later logic (line 144: `$expected = if ($Platform -eq 'alpine') {...} else {...}`) silently treats *any* non-`'alpine'` value as the debian pattern, which could mask a typo'd platform name as a false-negative architecture mismatch rather than an explicit "unknown platform" error.
+- The guest-test deadline (line 107, `$deadline=[DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)`) now comes from `-TimeoutSeconds` (360 by default), so a caller can extend it for a slower run. The `Mutation` suite's 1GB memory limit (line 97) is still fixed, which could make a run tight for a real fuzzing/mutation campaign depending on corpus size.
+- The guest-progress polling block (lines 110–124) treats a failed container cp of `status.json` as silently ignorable (`if($progress.Outcome -eq 'Success'){...}` with no `else`), meaning transient inability to read guest progress produces no diagnostic trace at all for that poll cycle — minor, since the loop retries every 2 seconds, but means a prolonged guest-side status write failure would show as "no progress updates" rather than a reported error.
+- Good positive: the independence guard for `Mutation` (lines 67–69, 153) and the guest-exit-vs-report cross-check (line 141) are both genuinely careful, specific invariant checks that catch real classes of bugs (a stale pre-built module leaking into a supposedly from-source native build; a guest falsely reporting success while actually exiting non-zero).
 - No companion Pester test found for `Invoke-ContainerWorker.ps1` itself (the native mutation pipeline it stages has its own `native-tests` suite, which is a different, out-of-scope test target).
 
 ## Verdict
 
-Fit for purpose, with careful cross-checks for the higher-risk `Mutation` suite. The highest-priority improvement is making the `Mutation` suite's 1GB memory limit (line 98) configurable, as the guest-test deadline already is (`-TimeoutSeconds`, line 108), since a fixed limit risks flaky failures on larger fuzz/mutation workloads with no way to tune it without editing this script.
+Fit for purpose, with careful cross-checks for the higher-risk `Mutation` suite. The highest-priority improvement is making the `Mutation` suite's 1GB memory limit (line 97) configurable, as the guest-test deadline already is (`-TimeoutSeconds`, line 107), since a fixed limit risks flaky failures on larger fuzz/mutation workloads with no way to tune it without editing this script.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary

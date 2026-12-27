@@ -24,7 +24,7 @@ Assert-QuietTestCaseMetadata -CaseNames $inventory.CaseNames -Metadata $inventor
 
 ## Dependencies and side effects
 
-PowerShell AST and .NET UTF-8 file reading only. Import declares and exports the shared validators/readers and active-case selector, with no output or business effects. No compiled Quietly engine, native process, parser payload or network is required. Assertions return no success-stream output; the inventory returns only names and metadata.
+PowerShell AST and .NET UTF-8 file reading only. The helper sources and the manifest are decoded strictly: invalid bytes fail, after a byte order mark too. Import declares and exports the shared validators/readers and active-case selector, with no output or business effects. No compiled Quietly engine, native process, parser payload or network is required. Assertions return no success-stream output; the inventory returns only names and metadata.
 
 ## Critical review
 

@@ -12,7 +12,16 @@ BeforeAll {
     $script:revision = 'c' * 40
     $script:tag = 'Quietly/v1.2.3'
     $script:gitTag = 'Quietly.Git/v1.2.3'
+    # ShouldProcess writes its preview to the host only: a transcript keeps the text.
+    $script:whatIfText={
+        param([scriptblock]$Action)
+        $transcript=[IO.Path]::Combine($TestDrive,'whatif-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $null=Start-Transcript -LiteralPath $transcript
+        try{$null=& $Action}finally{$null=Stop-Transcript}
+        [IO.File]::ReadAllText($transcript)
+    }
 }
+
 
 Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
     BeforeEach {
@@ -50,6 +59,26 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $bytes = [IO.File]::ReadAllBytes($output)
         $bytes[0] | Should -Be ([byte][char]'p')
         [Text.Encoding]::UTF8.GetString($bytes) | Should -BeExactly "previous=1`nmodule=Quietly`ncomponent=Core`nversion=1.2.3`n"
+    }
+
+    It 'creates the output file without a byte order mark' {
+        $output = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
+        $null = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -OutputPath $output -Confirm:$false
+        [IO.File]::ReadAllBytes($output)[0] | Should -Be ([byte][char]'m')
+    }
+
+    It 'names each effect in its preview' {
+        $output = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
+        $text = & $script:whatIfText { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -OutputPath $output -WhatIf }
+        $text | Should -Match 'Append validated Gallery release outputs'
+        $text = & $script:whatIfText { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -WhatIf }
+        $text | Should -Match 'Read annotated release batch and verify remote tag commits'
+    }
+
+    It 'stops at the first failed step' {
+        { Use-QuietTestNonTerminatingError -Module (Get-Module 'Get-QuietReleasePlan') -Command Import-Module -Action {
+            Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace
+        } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
     }
 
     It 'resolves a relative output path from the current directory' {
@@ -113,6 +142,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
 
     It 'rejects a batch member that origin does not point at the revision (<Case>)' -ForEach @(
         @{ Case = 'missing member'; Lines = @('REVISION' + "`trefs/tags/CORE^{}") }
+        @{ Case = 'commit in upper case'; Lines = @(('C' * 40) + "`trefs/tags/CORE^{}", 'REVISION' + "`trefs/tags/GIT") }
         @{ Case = 'peeled commit elsewhere'; Lines = @('REVISION' + "`trefs/tags/CORE", ('d' * 40) + "`trefs/tags/CORE^{}", 'REVISION' + "`trefs/tags/GIT") }
     ) {
         $script:gitOutput['ls-remote'] = @($Lines | ForEach-Object { $_.Replace('REVISION', $revision).Replace('CORE', $tag).Replace('GIT', $gitTag) })
@@ -123,10 +153,18 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
 
     It 'fails closed when Git <Case>' -ForEach @(
         @{ Case = 'fails'; Outcome = 'Failure'; Size = 1; Expected = 'ReleaseMetadataUnavailable' }
-        @{ Case = 'returns more than 64 KiB'; Outcome = 'Success'; Size = 70000; Expected = 'ReleaseMetadataLimitExceeded' }
+        @{ Case = 'returns more than 64 KiB'; Outcome = 'Success'; Size = 65537; Expected = 'ReleaseMetadataLimitExceeded' }
     ) {
         $script:gitOutcome = $Outcome
         $script:gitOutput['for-each-ref'] = @('x' * $Size)
         { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -Confirm:$false } | Should -Throw -ExpectedMessage $Expected
+    }
+
+    It 'accepts exactly 64 KiB of tag metadata' {
+        $script:gitOutput['for-each-ref'] = @('x' * 65536)
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"), ($revision + "`trefs/tags/$gitTag"))
+        $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -Confirm:$false
+        $plan.Batch.IsLeader | Should -Be $true
+        $batchRequest.Annotation.Trim().Length | Should -Be 65536
     }
 }

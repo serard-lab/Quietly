@@ -32,7 +32,8 @@ function Get-QuietPackageDeclarations {
     foreach($item in $xml.SelectNodes('//PackageVersion')){
         $name=if($item.HasAttribute('Include')){$item.GetAttribute('Include')}else{$item.GetAttribute('Update')}
         if(!$name){continue}
-        $version=if($item.HasAttribute('Version')){$item.GetAttribute('Version')}else{[string]$item.Version}
+        # The version, whether it is an attribute or a child element.
+        $version=[string]$item.Version
         $properties=@(foreach($match in [regex]::Matches($version,'\$\(([^)]+)\)')){
             $property=$match.Groups[1].Value
             foreach($value in $xml.SelectNodes('//PropertyGroup/*')|Where-Object Name -CEQ $property){$value.OuterXml}
@@ -62,6 +63,19 @@ function Get-QuietChangedPackages {
     }
 }
 
+function Get-QuietGraphPath {
+    <#
+    .SYNOPSIS
+    Returns the path of a file from the workspace root, with / between its segments.
+    .PARAMETER WorkspaceRoot
+    Absolute path of the workspace.
+    .PARAMETER Path
+    Absolute path of the file.
+    #>
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path)
+    [IO.Path]::GetRelativePath($WorkspaceRoot,$Path).Split([IO.Path]::DirectorySeparatorChar) -join '/'
+}
+
 function Get-QuietCiProjectGraph {
     <#
     .SYNOPSIS
@@ -87,14 +101,14 @@ function Get-QuietCiProjectGraph {
             $references=@(foreach($item in $xml.SelectNodes('//ProjectReference[@Include]')){
                 $include=$item.GetAttribute('Include')
                 if($include -match '[$*?;]'){continue}
-                [IO.Path]::GetRelativePath($root,[IO.Path]::GetFullPath($include,[IO.Path]::GetDirectoryName($absolute))).Replace('\','/')
+                Get-QuietGraphPath $root ([IO.Path]::GetFullPath($include,[IO.Path]::GetDirectoryName($absolute)))
             })
             $imports=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             $directory=[IO.Path]::GetDirectoryName($absolute)
             while($directory -and ($directory -eq $root -or $directory.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase))){
                 foreach($name in @('Directory.Build.props','Directory.Build.targets','Directory.Packages.props','NuGet.Config','nuget.config')){
                     $candidate=[IO.Path]::Combine($directory,$name)
-                    if(Test-Path -LiteralPath $candidate){[void]$imports.Add([IO.Path]::GetRelativePath($root,$candidate).Replace('\','/'))}
+                    if(Test-Path -LiteralPath $candidate){[void]$imports.Add((Get-QuietGraphPath $root $candidate))}
                 }
                 $directory=[IO.Path]::GetDirectoryName($directory)
             }
@@ -103,7 +117,7 @@ function Get-QuietCiProjectGraph {
                 if($include -notmatch '[$*?;]'){
                     $candidate=[IO.Path]::GetFullPath($include,[IO.Path]::GetDirectoryName($absolute))
                     if(!$candidate.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'CiBuildImportOutsideWorkspace'}
-                    [void]$imports.Add([IO.Path]::GetRelativePath($root,$candidate).Replace('\','/'))
+                    [void]$imports.Add((Get-QuietGraphPath $root $candidate))
                 }
             }
             # Inherited build files may themselves declare references or import other files.
@@ -116,7 +130,8 @@ function Get-QuietCiProjectGraph {
                 $inputPath=$pending.Dequeue()
                 $inputAbsolute=Resolve-QuietWorkspacePath $root $inputPath
                 if(!(Test-Path -LiteralPath $inputAbsolute)){continue}
-                if(!$documents.ContainsKey($inputPath)){$documents[$inputPath]=Read-QuietBuildXml ([IO.File]::ReadAllText($inputAbsolute,[Text.Encoding]::UTF8))}
+                # A file that several projects inherit is read once.
+                $documents[$inputPath]??=Read-QuietBuildXml ([IO.File]::ReadAllText($inputAbsolute,[Text.Encoding]::UTF8))
                 $inputXml=$documents[$inputPath]
                 if($inputXml.OuterXml -match '<Import|Include="\$\('){$requiresEvaluation=$true}
                 foreach($item in $inputXml.SelectNodes('//PackageReference')){
@@ -124,12 +139,13 @@ function Get-QuietCiProjectGraph {
                     $packages+=@([pscustomobject]@{Name=$name;Condition=$item.GetAttribute('Condition');Version=$item.GetAttribute('Version');VersionOverride=$item.GetAttribute('VersionOverride')})
                 }
                 foreach($item in $inputXml.SelectNodes('//ProjectReference[@Include]|//Import[@Project]')){
+                    # PSMutant-Equivalent: -ceq -> -eq: XPath compares names in exact case, so it selects only the elements ProjectReference and Import.
                     $isReference=$item.LocalName -ceq 'ProjectReference'
                     $include=$item.GetAttribute($(if($isReference){'Include'}else{'Project'}))
                     if($include -match '[$*?;]'){$requiresEvaluation=$true;continue}
                     $candidate=[IO.Path]::GetFullPath($include,[IO.Path]::GetDirectoryName($inputAbsolute))
                     if(!$candidate.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'CiBuildImportOutsideWorkspace'}
-                    $relative=[IO.Path]::GetRelativePath($root,$candidate).Replace('\','/')
+                    $relative=Get-QuietGraphPath $root $candidate
                     if($isReference){$references+=@($relative)}elseif($imports.Add($relative)){$pending.Enqueue($relative)}
                 }
             }
@@ -144,10 +160,10 @@ function Get-QuietCiProjectGraph {
                         foreach($item in $evaluation['Items']?['ProjectReference']){
                             $target=[IO.Path]::GetFullPath([string]$item['Identity'],[IO.Path]::GetDirectoryName($absolute))
                             if(!$target.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'CiProjectReferenceOutsideWorkspace'}
-                            $record.References+=@([IO.Path]::GetRelativePath($root,$target).Replace('\','/'))
+                            $record.References+=@(Get-QuietGraphPath $root $target)
                         }
                         foreach($target in ([string]$evaluation['Properties']?['MSBuildAllProjects']).Split(';',[StringSplitOptions]::RemoveEmptyEntries)){
-                            if($target.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){[void]$imports.Add([IO.Path]::GetRelativePath($root,$target).Replace('\','/'))}
+                            if($target.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){[void]$imports.Add((Get-QuietGraphPath $root $target))}
                         }
                     }
                     $record.Imports=@($imports|Sort-Object);$record.References=@($record.References|Sort-Object -Unique)

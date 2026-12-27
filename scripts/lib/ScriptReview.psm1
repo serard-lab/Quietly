@@ -17,6 +17,7 @@ function Get-QuietScriptReview {
         $text=[IO.File]::ReadAllTextAsync($file.FullName,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
         $mode=if($file.Extension -eq '.psm1'){'Library'}elseif($file.BaseName -in $readOnly){'ReadOnly'}else{'Executable'}
         $kind=Get-QuietScriptShouldProcess $file.FullName
+        # PSMutant-Equivalent: -ceq -> -eq: Get-QuietScriptShouldProcess returns one of the literals Library, TestContainer, ShouldProcess and Unclassified, which do not differ by case only.
         if($kind -ceq 'Library'){$mode='Library'}
         $declared=$ast.ParamBlock -and @($ast.ParamBlock.Attributes|Where-Object {$_.TypeName.Name -ieq 'CmdletBinding' -and $_.Extent.Text -match 'SupportsShouldProcess'}).Count -gt 0
         if($declared -and $kind -ne 'ShouldProcess'){$kind='DelegatedShouldProcess'}
@@ -24,11 +25,13 @@ function Get-QuietScriptReview {
         $purpose=if($synopsis.Success){([regex]::Replace($synopsis.Groups[1].Value,'\s+',' ')).Trim()}else{'Provide '+$file.BaseName+' automation.'}
         if($purpose.Length -gt 220){$purpose=$purpose.Substring(0,217)+'...'}
         [pscustomobject]@{
-            Path=[IO.Path]::GetRelativePath($WorkspaceRoot,$file.FullName).Replace('\','/')
+            Path=[IO.Path]::GetRelativePath($WorkspaceRoot,$file.FullName).Split([IO.Path]::DirectorySeparatorChar) -join '/'
             Purpose=$purpose
             Mode=$mode;PreviewContract=$kind
             GuardedFunctions=@(foreach($function in Find-QuietAst -Ast $ast -Type ([Management.Automation.Language.FunctionDefinitionAst])){if($function.Body.Extent.Text -match 'SupportsShouldProcess'){$function}}).Count
-            NeedsGuard=$mode -ceq 'Executable' -and !$declared -and $kind -cne 'ShouldProcess'
+            # A script classified ShouldProcess always declares it, so the declaration alone settles the need of a guard.
+            # PSMutant-Equivalent: -ceq -> -eq: The mode is one of the literals Library, ReadOnly and Executable set above, which do not differ by case only.
+            NeedsGuard=$mode -ceq 'Executable' -and !$declared
         }
     }
 }

@@ -60,13 +60,23 @@ Describe 'Get-DevelopmentHost' {
         {Get-DevelopmentHost -OperatingSystem Linux -Architecture x64 -OsReleaseText $Text}|Should -Throw -ExpectedMessage $Error
     }
 
-    It 'rejects an os-release text longer than 16 KiB' {
-        {Get-DevelopmentHost -OperatingSystem Linux -Architecture x64 -OsReleaseText ("ID=debian`nVERSION_ID=12`n#"+('x'*16384))}|Should -Throw -ExpectedMessage 'WorkstationOsReleaseInvalid'
+    It 'accepts an os-release text of 16 KiB and rejects one more character' {
+        $text="ID=debian`nVERSION_ID=12`n#".PadRight(16384,'x')
+        (Get-DevelopmentHost -OperatingSystem Linux -Architecture x64 -OsReleaseText $text).Id|Should -BeExactly 'debian'
+        {Get-DevelopmentHost -OperatingSystem Linux -Architecture x64 -OsReleaseText ($text+'x')}|Should -Throw -ExpectedMessage 'WorkstationOsReleaseInvalid'
     }
 
     It 'rejects an unsupported architecture or operating system' {
         {Get-DevelopmentHost -OperatingSystem Windows -Architecture x86}|Should -Throw -ExpectedMessage 'WorkstationArchitectureUnsupported: x86'
         {Get-DevelopmentHost -OperatingSystem MacOS -Architecture arm64}|Should -Throw -ExpectedMessage 'WorkstationOperatingSystemUnsupported: MacOS'
+    }
+
+    It 'rejects <Name>, which differs from a supported name by its case only' -ForEach @(
+        @{Name='the architecture X64';Arguments=@{OperatingSystem='Windows';Architecture='X64'};Error='WorkstationArchitectureUnsupported: X64'}
+        @{Name='the system windows';Arguments=@{OperatingSystem='windows';Architecture='x64'};Error='WorkstationOperatingSystemUnsupported: windows'}
+        @{Name='the system linux';Arguments=@{OperatingSystem='linux';Architecture='x64';OsReleaseText="ID=debian`nVERSION_ID=12"};Error='WorkstationOperatingSystemUnsupported: linux'}
+    ) {
+        {Get-DevelopmentHost @Arguments}|Should -Throw -ExpectedMessage $Error
     }
 
     It 'detects a Windows host when no fixture is given' {
@@ -78,6 +88,12 @@ Describe 'Get-DevelopmentHost' {
         # The distribution may be unsupported (an Alpine container): both calls then fail with the same message.
         $detect={param([hashtable]$Arguments) try{(Get-DevelopmentHost @Arguments).Id}catch{$_.Exception.Message}}
         & $detect @{}|Should -BeExactly (& $detect @{OperatingSystem='Linux';Architecture=(& (Get-Module DevelopmentWorkstation) {Get-DevelopmentNativeArchitecture})})
+    }
+}
+
+Describe 'Test-DevelopmentWindowsTarget' {
+    It 'returns <Expected> for the identifier <Id>' -ForEach @(@{Id='windows';Expected=$true},@{Id='Windows';Expected=$false},@{Id='debian';Expected=$false}) {
+        & $script:workstation {param($Target) Test-DevelopmentWindowsTarget $Target} ([pscustomobject]@{Id=$Id})|Should -BeExactly $Expected
     }
 }
 
@@ -112,6 +128,25 @@ Describe 'Get-DevelopmentPackages' {
         Get-DevelopmentPackages $script:debian Native|Should -Contain 'build-essential'
         Get-DevelopmentPackages $script:debian Containers|Should -Contain 'uidmap'
         Get-DevelopmentPackages $script:debian|Should -Contain 'ca-certificates' -Because 'System is the default component'
+    }
+
+    It 'lists exactly the <Component> packages of <Id> <Version>' -ForEach @(
+        @{Id='debian';Version='12';Component='System';Expected='ca-certificates curl git bash tar xz-utils gzip libc6 libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 libunwind8 libatomic1 zlib1g tzdata'}
+        @{Id='debian';Version='12';Component='Native';Expected='build-essential clang libclang-rt-dev libssl-dev zlib1g-dev libcurl4-openssl-dev libexpat1-dev pkg-config'}
+        @{Id='debian';Version='12';Component='Containers';Expected='podman uidmap passt slirp4netns fuse-overlayfs'}
+        @{Id='fedora';Version='43';Component='System';Expected='ca-certificates curl git bash tar xz gzip glibc libgcc libstdc++ libicu openssl-libs krb5-libs zlib-ng-compat libunwind libatomic tzdata'}
+        @{Id='fedora';Version='43';Component='Native';Expected='gcc gcc-c++ make clang compiler-rt glibc-devel openssl-devel zlib-ng-compat-devel libcurl-devel expat-devel pkgconf-pkg-config'}
+        @{Id='fedora';Version='43';Component='Containers';Expected='podman shadow-utils passt fuse-overlayfs'}
+        @{Id='alpine';Version='3.23';Component='System';Expected='ca-certificates curl git bash tar xz gzip icu-libs icu-data-full libstdc++ libgcc libssl3 libatomic krb5-libs zlib tzdata'}
+        @{Id='alpine';Version='3.23';Component='Native';Expected='build-base clang compiler-rt linux-headers openssl-dev zlib-dev curl-dev expat-dev pkgconf'}
+        @{Id='alpine';Version='3.23';Component='Containers';Expected='podman shadow-uidmap slirp4netns fuse-overlayfs'}
+    ) {
+        (Get-DevelopmentPackages ([pscustomobject]@{Id=$Id;Version=$Version}) $Component) -join ' '|Should -BeExactly $Expected
+    }
+
+    It 'reads the distribution identifier in its exact case: <_> gets the default list' -ForEach @('Alpine','Fedora','Debian') {
+        $default=(Get-DevelopmentPackages ([pscustomobject]@{Id='ubuntu';Version='12'}) System) -join ' '
+        (Get-DevelopmentPackages ([pscustomobject]@{Id=$_;Version='12'}) System) -join ' '|Should -BeExactly $default
     }
 }
 
@@ -230,6 +265,16 @@ Describe 'Get-DevelopmentSpecification' {
         @{Case='a wrkflw artifact has an unsupported RID';Error='WorkstationWrkflwArtifactNotUniqueOrUnsupported';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw.Artifacts[0].Rid='osx-arm64'}}
         @{Case='a wrkflw artifact URL is not the release asset';Error='WorkstationWrkflwArtifactIdentityInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw.Artifacts[1].Url='https://example.com/wrkflw.tar.gz'}}
         @{Case='a wrkflw digest is uppercase';Error='WorkstationWrkflwArtifactIdentityInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw.Artifacts[1].SHA256='A'*64}}
+        @{Case='the CI image SDK differs by its case';Error='WorkstationSdkLockMismatch';Edit={$script:files['global.json'].sdk.version='10.0.100-rc.1';$script:files['build/development-workstation.lock.json'].SdkVersion='10.0.100-rc.1';$script:files['build/ci-images.lock.json'].SDK='10.0.100-RC.1'}}
+        @{Case='the workstation SDK differs by its case';Error='WorkstationSdkLockMismatch';Edit={$script:files['global.json'].sdk.version='10.0.100-rc.1';$script:files['build/development-workstation.lock.json'].SdkVersion='10.0.100-RC.1';$script:files['build/ci-images.lock.json'].SDK='10.0.100-rc.1'}}
+        @{Case='global.json holds upper-case letters';Error='WorkstationSdkLockMismatch';Edit={$script:files['global.json'].sdk.version='10.0.100-RC.1';$script:files['build/development-workstation.lock.json'].SdkVersion='10.0.100-RC.1';$script:files['build/ci-images.lock.json'].SDK='10.0.100-RC.1'}}
+        @{Case='the Zig lock differs by its case';Error='WorkstationToolLockMismatch';Edit={$script:files['build/development-workstation.lock.json'].ZigVersion='0.14.0-DEV';$script:files['build/zig.lock.json'].Version='0.14.0-dev'}}
+        @{Case='the Git lock differs by its case';Error='WorkstationToolLockMismatch';Edit={$script:files['build/development-workstation.lock.json'].GitVersion='2.50.1-RC1';$script:files['src/Git/src/Quietly.Git/metadata/locks/ci-image.lock.json'].GitVersion='2.50.1-rc1'}}
+        @{Case='the wrkflw lock is absent';Error='WorkstationWrkflwLockInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw=$null}}
+        @{Case='the wrkflw version has two parts';Error='WorkstationWrkflwLockInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw=& $script:wrkflw '0.7'}}
+        @{Case='the wrkflw source differs by its case';Error='WorkstationWrkflwLockInvalid';Edit={$w=$script:files['build/development-workstation.lock.json'].Wrkflw;$w.Source=$w.Source.ToUpperInvariant()}}
+        @{Case='a wrkflw artifact URL differs by its case';Error='WorkstationWrkflwArtifactIdentityInvalid';Edit={$a=$script:files['build/development-workstation.lock.json'].Wrkflw.Artifacts[1];$a.Url=$a.Url.ToUpperInvariant()}}
+        @{Case='the Windows wrkflw RID differs by its case';Error='WorkstationWrkflwArtifactIdentityInvalid';Edit={$script:files['build/development-workstation.lock.json'].Wrkflw.Artifacts[0].Rid='WIN-X64'}}
         @{Case='a wrkflw artifact is missing';Error='WorkstationWrkflwArtifactsMissing';Edit={$w=$script:files['build/development-workstation.lock.json'].Wrkflw;$w.Artifacts=@($w.Artifacts|Select-Object -First 3)}}
     ) {
         & $Edit
@@ -237,17 +282,44 @@ Describe 'Get-DevelopmentSpecification' {
         {Get-DevelopmentSpecification $root $script:windows}|Should -Throw -ExpectedMessage $Error
     }
 
-    It 'records the framework of a framework-dependent PowerShell' -Skip:(!(Test-Path -LiteralPath ([IO.Path]::Combine($PSHOME,'pwsh.runtimeconfig.json')))) {
+    It 'selects the first MinGit of the architecture' {
+        $script:files['build/development-workstation.lock.json'].WindowsGit+=@{Architecture='x64';Url='https://github.com/git-for-windows/git/releases/download/v2.50.1/Other.zip';SHA256=$script:hash64}
         & $script:write
-        $doubles=@{'Get-Content'={param($LiteralPath,[switch]$Raw,$Encoding)
-            if($LiteralPath -like '*pwsh.runtimeconfig.json'){return '{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"10.0.0"}}}'}
-            Microsoft.PowerShell.Management\Get-Content -LiteralPath $LiteralPath -Raw -Encoding utf8}}
-        Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $doubles -Action {$script:frameworkSpec=Get-DevelopmentSpecification $root $script:windows}
-        $script:frameworkSpec.PowerShellFramework.Name|Should -BeExactly 'Microsoft.NETCore.App'
-        $script:frameworkSpec.PowerShellFramework.Version|Should -BeExactly ([Environment]::Version.ToString())
+        @((Get-DevelopmentSpecification $root $script:windows).WindowsGit.Url)|Should -BeExactly @('https://github.com/git-for-windows/git/releases/download/v2.50.1/MinGit.zip')
+    }
+
+    Context 'PowerShell runtime' {
+        BeforeEach {
+            $script:runtimeDoubles=@{
+                'Test-Path'={param($LiteralPath) [bool]$script:runtimeConfiguration -and $LiteralPath -ceq [IO.Path]::Combine($PSHOME,'pwsh.runtimeconfig.json')}
+                'Get-Content'={param($LiteralPath,[switch]$Raw,$Encoding)
+                    if($LiteralPath -cne [IO.Path]::Combine($PSHOME,'pwsh.runtimeconfig.json')){return Microsoft.PowerShell.Management\Get-Content -LiteralPath $LiteralPath -Raw -Encoding utf8}
+                    if(!$script:runtimeConfiguration){throw 'AbsentRuntimeConfigurationRead'}
+                    $script:runtimeConfiguration}
+            }
+        }
+
+        It 'records the framework of a framework-dependent PowerShell' {
+            & $script:write
+            $script:runtimeConfiguration='{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"10.0.0"}}}'
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:runtimeDoubles -Action {$script:frameworkSpec=Get-DevelopmentSpecification $root $script:windows}
+            $script:frameworkSpec.PowerShellFramework.Name|Should -BeExactly 'Microsoft.NETCore.App'
+            $script:frameworkSpec.PowerShellFramework.Version|Should -BeExactly ([Environment]::Version.ToString())
+            $script:frameworkSpec.PowerShellFramework.Directory|Should -BeExactly ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory())
+        }
+
+        It 'records no framework for <Case>' -ForEach @(
+            @{Case='a self-contained PowerShell';Configuration='{"runtimeOptions":{"includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.0"}]}}'}
+            @{Case='a PowerShell without runtime configuration';Configuration=$null}
+        ) {
+            & $script:write
+            $script:runtimeConfiguration=$Configuration
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:runtimeDoubles -Action {$script:frameworkSpec=Get-DevelopmentSpecification $root $script:windows}
+            $script:frameworkSpec.PowerShellFramework|Should -BeNullOrEmpty
+            $script:frameworkSpec.SdkVersion|Should -BeExactly '10.0.100'
+        }
     }
 }
-
 Describe 'Invoke-DevelopmentCommand' {
     BeforeEach {
         $script:events=@()
@@ -275,9 +347,9 @@ Describe 'Invoke-DevelopmentCommand' {
     }
 
     It 'throws with the diagnostic tail when the command fails' {
-        $script:events=@(@{Stream='stderr';Text='no space left'})
+        $script:events=@(@{Stream='stdout';Text='copying'},@{Stream='stderr';Text='no space left'})
         $script:result=[pscustomobject]@{Outcome='Failed';ExitCode=28}
-        {Invoke-DevelopmentCommand tool @('install') -Capture}|Should -Throw -ExpectedMessage 'WorkstationCommandFailed: tool (28, Failed): no space left'
+        {Invoke-DevelopmentCommand tool @('install') -Capture}|Should -Throw -ExpectedMessage 'WorkstationCommandFailed: tool (28, Failed): copying | no space left'
     }
 
     It 'returns an unsuccessful outcome with AllowFailure' {
@@ -304,9 +376,11 @@ Describe 'Invoke-DevelopmentCommand' {
         $err.ToString().Trim()|Should -BeExactly 'warning: slow mirror'
     }
 
-    It 'accepts exactly 1 MiB of captured output' {
+    It 'accepts exactly 1 MiB of captured output, and exactly 2048 lines' {
         $script:events=@(@{Stream='stdout';Text='x'*1048576})
         (Invoke-DevelopmentCommand tool @() -Capture).Lines[0].Length|Should -Be 1048576
+        $script:events=@(1..2048|ForEach-Object {@{Stream='stdout';Text='x'}})
+        (Invoke-DevelopmentCommand tool @() -Capture).Lines|Should -HaveCount 2048
     }
 }
 
@@ -340,6 +414,7 @@ Describe 'New-DevelopmentPlan' {
         @{Error='WorkstationInstallRootMustBeAbsolute';Arguments=@{InstallRoot=''}}
         @{Error='WorkstationMachineNameInvalid';Arguments=@{PodmanMachineName='-machine'}}
         @{Error='WorkstationMachineNameInvalid';Arguments=@{PodmanMachineName='a'*64}}
+        @{Error='WorkstationMachineNameInvalid';Arguments=@{PodmanMachineName="$([char]0x212A)elvin"}}
         @{Error='WorkstationSkipInvalid';Arguments=@{Skipped=@('Sdk')}}
         @{Error='WorkstationSkipInvalid';Arguments=@{Skipped=@('editor')}}
     ) {
@@ -367,6 +442,13 @@ Describe 'Get-DevelopmentActions' {
         @(Get-DevelopmentActions $inventory)|Should -Be @('Sdk','Git','Extensions')
         $inventory.Editor.Detail='Up to date'
         @(Get-DevelopmentActions $inventory)|Should -Be @('Sdk','Git')
+    }
+
+    It 'reads missing extensions from the Editor component alone' {
+        foreach($name in 'System','editor'){
+            $inventory=[ordered]@{};$inventory[$name]=[pscustomobject]@{State='Ready';Detail='Missing extensions: a.b'}
+            @(Get-DevelopmentActions $inventory)|Should -HaveCount 0 -Because $name
+        }
     }
 }
 
@@ -401,8 +483,10 @@ Describe 'Get-DevelopmentInventory' {
             param($FilePath,$Arguments)
             $key=[IO.Path]::GetFileNameWithoutExtension($FilePath.Replace('\','/'))+' '+($Arguments -join ' ')
             $answer=if($script:answers.ContainsKey($key)){$script:answers[$key]}else{@{Outcome='Failed';Lines=@()}}
-            [pscustomobject]@{Outcome=$answer.Outcome;ExitCode=0;Lines=@($answer.Lines);Diagnostics=@('diagnostic')}
+            [pscustomobject]@{Outcome=$answer.Outcome;ExitCode=0;Lines=@($answer.Lines);Diagnostics=@(if($answer.ContainsKey('Diagnostics')){$answer.Diagnostics}else{'diagnostic'})}
         }
+        # Answers the package query of every listed package as an installed one does.
+        $script:installPackages={param([string]$Query,[string[]]$Packages) foreach($package in $Packages){$script:answers["$Query $package"]=@{Outcome='Success';Lines=@('installed')}}}
         $script:plan={param($Target,[string[]]$Skipped=@('Editor','Profilers')) New-DevelopmentPlan -Target $Target -WorkspaceRoot $TestDrive -InstallRoot $install -Specification $script:spec -Skipped $Skipped}
     }
 
@@ -415,6 +499,17 @@ Describe 'Get-DevelopmentInventory' {
         $inventory.Containers.Version|Should -BeExactly '5.6.0'
         $inventory.Workflows.Version|Should -BeExactly 'wrkflw 0.7.0'
         $inventory.Git.Path|Should -BeExactly 'C:\t\git.exe'
+        $inventory.Git.Version|Should -BeExactly 'git version 2.50.1.windows.1'
+        $inventory.Sdk.Version|Should -BeExactly '10.0.100'
+        $inventory.Native.Version|Should -BeExactly '0.14.0'
+        $inventory.System.Detail|Should -BeExactly 'PowerShell 7.7+; Windows package prerequisites are supplied by installers.'
+    }
+
+    It 'bounds the wrkflw and podman probes to 30 seconds' {
+        $null=Get-DevelopmentInventory (& $script:plan $script:windows)
+        foreach($tool in 'wrkflw','podman'){
+            Should -Invoke Invoke-DevelopmentCommand -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$FilePath -ceq "C:\t\$tool.exe" -and $TimeoutSeconds -eq 30}
+        }
     }
 
     It 'probes the owned installation paths first' {
@@ -422,6 +517,45 @@ Describe 'Get-DevelopmentInventory' {
         Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq 'dotnet' -and $Preferred[0] -ceq [IO.Path]::Combine($install,'dotnet/dotnet.exe')}
         Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq 'git' -and $Preferred[0] -ceq [IO.Path]::Combine($install,'git/cmd/git.exe')}
         Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq 'zig' -and $Preferred[0] -ceq [IO.Path]::Combine($install,'zig/zig.exe')}
+        Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq 'wrkflw' -and $Preferred[0] -ceq [IO.Path]::Combine($install,'wrkflw/wrkflw.exe')}
+        Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq 'podman' -and ($Preferred -join '|') -ceq ([IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe')+'|'+[IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe'))}
+    }
+
+    It 'probes the owned Linux paths first, and has none for podman' {
+        $null=Get-DevelopmentInventory (& $script:plan $script:debian)
+        foreach($entry in @{dotnet='dotnet/dotnet';git='git/bin/git';zig='zig/zig';wrkflw='wrkflw/wrkflw'}.GetEnumerator()){
+            Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq $entry.Key -and $Preferred[0] -ceq [IO.Path]::Combine($install,$entry.Value)} -Because $entry.Key
+        }
+        Should -Invoke Find-DevelopmentApplication -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {$Name -ceq 'podman' -and $Preferred.Count -eq 0}
+    }
+
+    It 'reports a tool that fails as missing, whatever version it prints' {
+        foreach($key in 'dotnet --version','git --version','zig version','wrkflw --version'){$script:answers[$key].Outcome='Failed'}
+        $inventory=Get-DevelopmentInventory (& $script:plan $script:windows)
+        foreach($name in 'Sdk','Git','Native','Workflows'){$inventory[$name].State|Should -BeExactly 'Missing' -Because $name}
+    }
+
+    It 'compares the SDK and Zig versions in their exact case' {
+        $script:spec.SdkVersion='10.0.100-rc.1';$script:answers['dotnet --version'].Lines=@('10.0.100-RC.1')
+        $script:spec.ZigVersion='0.14.0-dev';$script:answers['zig version'].Lines=@('0.14.0-DEV')
+        $inventory=Get-DevelopmentInventory (& $script:plan $script:windows)
+        foreach($name in 'Sdk','Native'){$inventory[$name].State|Should -BeExactly 'Missing' -Because $name}
+    }
+
+    It 'reads a version followed by an empty line' {
+        foreach($key in 'dotnet --version','git --version','zig version'){$script:answers[$key].Lines+=@('')}
+        $inventory=Get-DevelopmentInventory (& $script:plan $script:windows)
+        $inventory.Sdk.Version|Should -BeExactly '10.0.100'
+        $inventory.Git.Version|Should -BeExactly 'git version 2.50.1.windows.1'
+        $inventory.Native.Version|Should -BeExactly '0.14.0'
+        foreach($name in 'Sdk','Git','Native'){$inventory[$name].State|Should -BeExactly 'Ready' -Because $name}
+    }
+
+    It 'refuses a wrkflw banner of several lines and records them all' {
+        $script:answers['wrkflw --version'].Lines=@('wrkflw 0.7.0','update available','')
+        $inventory=Get-DevelopmentInventory (& $script:plan $script:windows)
+        $inventory.Workflows.State|Should -BeExactly 'Missing'
+        $inventory.Workflows.Version|Should -BeExactly "wrkflw 0.7.0`nupdate available"
     }
 
     It 'reports incompatible versions as missing' {
@@ -437,10 +571,18 @@ Describe 'Get-DevelopmentInventory' {
     It 'reports absent tools as missing and keeps the podman diagnostics' {
         $script:apps=@{podman='C:\t\podman.exe'}
         $script:answers['podman info --format json'].Outcome='Failed'
+        $script:answers['podman info --format json'].Diagnostics=@('cannot connect','is the machine started?')
         $inventory=Get-DevelopmentInventory (& $script:plan $script:windows)
         foreach($name in 'Sdk','Git','Native','Workflows','Containers'){$inventory[$name].State|Should -BeExactly 'Missing' -Because $name}
-        $inventory.Containers.Detail|Should -BeExactly 'diagnostic'
+        $inventory.Containers.Detail|Should -BeExactly 'cannot connect | is the machine started?'
         $inventory.Sdk.Path|Should -BeNullOrEmpty
+        Should -Invoke Invoke-DevelopmentCommand -ModuleName DevelopmentWorkstation -Exactly 1 -Because 'an absent tool is not run'
+    }
+
+    It 'runs nothing when no tool is present' {
+        $script:apps=@{}
+        (Get-DevelopmentInventory (& $script:plan $script:windows)).Containers.State|Should -BeExactly 'Missing'
+        Should -Invoke Invoke-DevelopmentCommand -ModuleName DevelopmentWorkstation -Exactly 0
     }
 
     It 'queries podman through the selected connection' {
@@ -448,6 +590,12 @@ Describe 'Get-DevelopmentInventory' {
         $plan|Add-Member -NotePropertyName PodmanConnection -NotePropertyValue 'dev'
         $script:answers['podman --connection dev info --format json']=@{Outcome='Success';Lines=@('{"version":{"Version":"5.7.0"}}')}
         (Get-DevelopmentInventory $plan).Containers.Version|Should -BeExactly '5.7.0'
+    }
+
+    It 'queries podman through the machine of the plan, and reads an answer of several lines' {
+        $plan=New-DevelopmentPlan -Target $script:windows -WorkspaceRoot $TestDrive -InstallRoot $install -Specification $script:spec -Skipped @('Editor','Profilers') -PodmanMachineName 'work'
+        $script:answers['podman --connection work info --format json']=@{Outcome='Success';Lines=@('{"version":','{"Version":"5.8.0"}}','')}
+        (Get-DevelopmentInventory $plan).Containers.Version|Should -BeExactly '5.8.0'
     }
 
     It 'requires the PowerShell framework beside the SDK when PowerShell is framework-dependent' {
@@ -458,6 +606,10 @@ Describe 'Get-DevelopmentInventory' {
         $inventory.Sdk.Detail|Should -Match 'framework-dependent PowerShell runtime'
         $script:answers['dotnet --list-runtimes'].Lines+=@('Microsoft.NETCore.App 10.0.1 [C:\t\shared]')
         (Get-DevelopmentInventory (& $script:plan $script:windows)).Sdk.State|Should -BeExactly 'Ready'
+        $script:answers['dotnet --list-runtimes'].Outcome='Failed'
+        (Get-DevelopmentInventory (& $script:plan $script:windows)).Sdk.State|Should -BeExactly 'Missing' -Because 'the list of a failed command proves nothing'
+        $script:answers['dotnet --list-runtimes']=@{Outcome='Success';Lines=@('Microsoft.NETCore.App 10.0.10 [C:\t\shared]')}
+        (Get-DevelopmentInventory (& $script:plan $script:windows)).Sdk.State|Should -BeExactly 'Missing' -Because '10.0.10 only starts like 10.0.1'
     }
 
     It 'reports wrkflw unsupported without a reviewed native artifact' {
@@ -476,9 +628,7 @@ Describe 'Get-DevelopmentInventory' {
     It 'lists the missing distribution packages, including native and container ones unless skipped' {
         $script:spec.Wrkflw.Artifact=[pscustomobject]@{Rid='linux-x64'}
         $script:apps.gcc='/usr/bin/gcc';$script:apps.clang='/usr/bin/clang'
-        foreach($package in @(Get-DevelopmentPackages $script:debian System)+@(Get-DevelopmentPackages $script:debian Native)+@(Get-DevelopmentPackages $script:debian Containers)){
-            $script:answers["dpkg-query -W -f=`${db:Status-Status} $package"]=@{Outcome='Success';Lines=@('installed')}
-        }
+        & $script:installPackages 'dpkg-query -W -f=${db:Status-Status}' (@(Get-DevelopmentPackages $script:debian System)+@(Get-DevelopmentPackages $script:debian Native)+@(Get-DevelopmentPackages $script:debian Containers))
         $script:answers['dpkg-query -W -f=${db:Status-Status} podman'].Lines=@('not-installed')
         $script:answers.Remove('dpkg-query -W -f=${db:Status-Status} clang')
         $inventory=Get-DevelopmentInventory (& $script:plan $script:debian)
@@ -487,22 +637,39 @@ Describe 'Get-DevelopmentInventory' {
         $inventory.Native.State|Should -BeExactly 'Ready'
         $skipped=Get-DevelopmentInventory (& $script:plan $script:debian @('Editor','Profilers','Native','Containers'))
         $skipped.System.State|Should -BeExactly 'Ready'
+        $skipped.System.Detail|Should -BeNullOrEmpty
     }
 
-    It 'queries <Manager> packages with <Tool>' -ForEach @(
-        @{Manager='dnf';Tool='rpm';Release="ID=fedora`nVERSION_ID=43"}
-        @{Manager='apk';Tool='apk';Release="ID=alpine`nVERSION_ID=3.23"}
+    It 'counts a dpkg package without the exact status installed as missing' {
+        & $script:installPackages 'dpkg-query -W -f=${db:Status-Status}' (Get-DevelopmentPackages $script:debian System)
+        $script:answers['dpkg-query -W -f=${db:Status-Status} curl'].Lines=@()
+        $script:answers['dpkg-query -W -f=${db:Status-Status} git'].Lines=@('Installed')
+        (Get-DevelopmentInventory (& $script:plan $script:debian @('Editor','Profilers','Native','Containers','Workflows'))).System.Detail|Should -BeExactly 'curl, git'
+    }
+
+    It 'queries <Manager> packages with <Query>, and with nothing else' -ForEach @(
+        @{Manager='dnf';Query='rpm -q';Release="ID=fedora`nVERSION_ID=43"}
+        @{Manager='apk';Query='apk info -e';Release="ID=alpine`nVERSION_ID=3.23"}
     ) {
         $target=Get-DevelopmentHost -OperatingSystem Linux -Architecture x64 -OsReleaseText $Release
-        $inventory=Get-DevelopmentInventory (& $script:plan $target @('Editor','Profilers','Native','Containers','Workflows'))
+        $plan=& $script:plan $target @('Editor','Profilers','Native','Containers','Workflows')
+        & $script:installPackages $Query (Get-DevelopmentPackages $target System)
+        (Get-DevelopmentInventory $plan).System.State|Should -BeExactly 'Ready'
+        $script:answers.Remove("$Query git")
+        $inventory=Get-DevelopmentInventory $plan
         $inventory.System.State|Should -BeExactly 'Missing'
-        Should -Invoke Invoke-DevelopmentCommand -ModuleName DevelopmentWorkstation -ParameterFilter {$FilePath -ceq $Tool -and $Arguments -ccontains 'git'}
+        $inventory.System.Detail|Should -BeExactly 'git'
     }
 
     It 'requires GCC and Clang beside Zig on Linux' {
         $script:spec.Wrkflw.Artifact=[pscustomobject]@{Rid='linux-x64'}
         $inventory=Get-DevelopmentInventory (& $script:plan $script:debian @('Editor','Profilers','Containers','Workflows'))
         $inventory.Native.State|Should -BeExactly 'Missing'
+        foreach($compiler in 'gcc','clang'){
+            $script:apps[$compiler]="/usr/bin/$compiler"
+            (Get-DevelopmentInventory (& $script:plan $script:debian @('Editor','Profilers','Containers','Workflows'))).Native.State|Should -BeExactly 'Missing' -Because "$compiler alone is not enough"
+            $script:apps.Remove($compiler)
+        }
         $script:apps.gcc='/usr/bin/gcc';$script:apps.clang='/usr/bin/clang'
         (Get-DevelopmentInventory (& $script:plan $script:debian @('Editor','Profilers','Containers','Workflows'))).Native.State|Should -BeExactly 'Ready'
     }
@@ -510,6 +677,7 @@ Describe 'Get-DevelopmentInventory' {
     It 'requires a remote editor on Alpine' {
         $inventory=Get-DevelopmentInventory (& $script:plan $script:alpine @('Profilers','Native','Containers','Workflows'))
         $inventory.Editor.State|Should -BeExactly 'RemoteRequired'
+        $inventory.Editor.Detail|Should -BeExactly 'Use VS Code on a glibc/Windows desktop with WSL or Dev Containers; native extension support varies.'
     }
 
     It 'finds the Linux editor CLI of the selected channel and checks that it runs' {
@@ -529,7 +697,13 @@ Describe 'Get-DevelopmentInventory' {
         $digest=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
         Mock Get-RunProfilerPackages -ModuleName DevelopmentWorkstation {@([pscustomobject]@{Name='Tool';Version='1.0.0';Entrypoint='tools/tool.dll';SHA256=$digest})}
         $plan=& $script:plan $script:windows @('Editor','Native','Containers','Workflows')
-        (Get-DevelopmentInventory $plan).Profilers.State|Should -BeExactly 'Ready'
+        $profilers=(Get-DevelopmentInventory $plan).Profilers
+        $profilers.State|Should -BeExactly 'Ready'
+        $profilers.Path|Should -BeExactly ([IO.Path]::Combine($install,'profilers'))
+        $profilers.Version|Should -BeExactly 'Profiler 4.3.0; dotnet-trace 10.0.750501'
+        (Get-DevelopmentInventory (& $script:plan $script:windows)).Profilers.State|Should -BeExactly 'Excluded' -Because 'a skipped component is not probed'
+        Mock Get-RunProfilerPackages -ModuleName DevelopmentWorkstation {@([pscustomobject]@{Name='Tool';Version='1.0.0';Entrypoint='tools/tool.dll';SHA256=$digest.ToLowerInvariant()})}
+        (Get-DevelopmentInventory $plan).Profilers.State|Should -BeExactly 'Missing' -Because 'the pinned digests are upper case'
         Mock Get-RunProfilerPackages -ModuleName DevelopmentWorkstation {@([pscustomobject]@{Name='Tool';Version='1.0.0';Entrypoint='tools/tool.dll';SHA256='0'*64})}
         (Get-DevelopmentInventory $plan).Profilers.State|Should -BeExactly 'Missing'
         Mock Get-RunProfilerPackages -ModuleName DevelopmentWorkstation {@([pscustomobject]@{Name='Tool';Version='1.0.0';Entrypoint='tools/missing.dll';SHA256=$digest})}
@@ -564,6 +738,7 @@ Describe 'Invoke-DevelopmentProvisioning' {
     It 'returns the initial report without any effect under CheckOnly' {
         $report=Invoke-DevelopmentProvisioning (& $script:plan) (& $script:state @{Sdk='Missing'}) {throw 'not asked'} -CheckOnly
         $report.State|Should -BeExactly 'NeedsInstallation'
+        $report.RestartRequired|Should -BeExactly $false
         $report.Actions|Should -Be @('Sdk')
         Test-Path -LiteralPath $install|Should -BeFalse
         Should -Invoke Install-DevelopmentSdk -ModuleName DevelopmentWorkstation -Exactly 0
@@ -611,6 +786,41 @@ Describe 'Invoke-DevelopmentProvisioning' {
         $report.Error|Should -BeExactly 'WorkstationVerificationFailed: Git'
     }
 
+    It 'names every component that is still missing after the installation' {
+        $script:after.Git.State='Missing';$script:after.Native.State='Missing'
+        (Invoke-DevelopmentProvisioning (& $script:plan) (& $script:state @{Git='Missing'}) {$true}).Error|Should -BeExactly 'WorkstationVerificationFailed: Git, Native'
+    }
+
+    It 'needs no wrkflw artifact when the workflow component is not to be installed' {
+        $script:spec.Wrkflw.Artifact=$null
+        $report=Invoke-DevelopmentProvisioning (& $script:plan) (& $script:state @{Sdk='Missing'}) {$true}
+        $report.Error|Should -BeNullOrEmpty
+        Should -Invoke Install-DevelopmentSdk -ModuleName DevelopmentWorkstation -Exactly 1
+    }
+
+    It 'installs system packages only on Linux, and only when some are missing' {
+        $null=Invoke-DevelopmentProvisioning (& $script:plan) (& $script:state @{System='Missing'}) {$true}
+        $null=Invoke-DevelopmentProvisioning (& $script:plan $script:debian) (& $script:state @{Sdk='Missing'}) {$true}
+        Should -Invoke Install-DevelopmentPackages -ModuleName DevelopmentWorkstation -Exactly 0
+    }
+
+    It 'installs the <Expected> packages when <Skipped> is skipped' -ForEach @(
+        @{Skipped=@('Native');Expected=@('System','Containers')}
+        @{Skipped=@('Containers');Expected=@('System','Native')}
+        @{Skipped=@('Native','Containers');Expected=@('System')}
+    ) {
+        # Not named after the parameter: variable names ignore case, and the filter would compare it with itself.
+        $wanted=@($Expected|ForEach-Object {Get-DevelopmentPackages $script:debian $_}) -join ' '
+        $null=Invoke-DevelopmentProvisioning (& $script:plan $script:debian $Skipped) (& $script:state @{System='Missing'}) {$true}
+        Should -Invoke Install-DevelopmentPackages -ModuleName DevelopmentWorkstation -Exactly 1 -ParameterFilter {($Packages -join ' ') -ceq $wanted}
+    }
+
+    It 'leaves Podman alone when containers are skipped, even with a named machine' {
+        $named=New-DevelopmentPlan -Target $script:windows -WorkspaceRoot $TestDrive -InstallRoot $install -Specification $script:spec -Skipped @('Containers') -PodmanMachineName 'dev'
+        $null=Invoke-DevelopmentProvisioning $named (& $script:state @{Sdk='Missing';Containers='Excluded'}) {$true}
+        Should -Invoke Initialize-DevelopmentPodman -ModuleName DevelopmentWorkstation -Exactly 0
+    }
+
     It 'installs the Linux system recipe with native and container packages unless skipped' {
         $script:spec.Wrkflw.Artifact=[pscustomobject]@{Rid='linux-x64'}
         $null=Invoke-DevelopmentProvisioning (& $script:plan $script:debian @('Containers')) (& $script:state @{System='Missing'}) {$true}
@@ -647,6 +857,9 @@ Describe 'Invoke-DevelopmentProvisioning' {
         $report=Invoke-DevelopmentProvisioning (& $script:plan) (& $script:state @{Editor='Missing'}) {$true}
         Should -Invoke Install-DevelopmentEditor -ModuleName DevelopmentWorkstation -Exactly 1
         Should -Invoke Install-DevelopmentExtensions -ModuleName DevelopmentWorkstation -Exactly 0
+        foreach($name in 'Install-DevelopmentSdk','Install-DevelopmentNativeTools','Install-DevelopmentWrkflw'){
+            Should -Invoke $name -ModuleName DevelopmentWorkstation -Exactly 0 -Because 'only the editor is missing'
+        }
         $report.Error|Should -BeExactly 'WorkstationVerificationFailed: Editor'
     }
 }
@@ -654,6 +867,9 @@ Describe 'Invoke-DevelopmentProvisioning' {
 Describe 'Workstation installation in process' {
     BeforeAll {
         $script:recorded=[Collections.Generic.List[string]]::new()
+        # Time limit of every recorded command and download, and the candidate paths of every application searched.
+        $script:limits=@{}
+        $script:candidates=[Collections.Generic.List[string]]::new()
         # A plan whose specification names every artifact; the doubles replace downloads, extraction and native commands.
         function New-InstallPlan($Target,[string]$Root=[IO.Path]::Combine($TestDrive,'install-'+[guid]::NewGuid().ToString('N')),[bool]$Insiders=$false) {
             $spec=[pscustomobject]@{
@@ -668,13 +884,13 @@ Describe 'Workstation installation in process' {
         $script:installDoubles=@{
             'Get-DevelopmentArchive'={param($Url,$Digest,$Destination,$Algorithm) $script:recorded.Add("archive $Destination $Algorithm");$Destination}
             'Expand-DevelopmentArchive'={param($Archive,$Destination,$StripComponents) $script:recorded.Add("expand $Destination $StripComponents")}
-            'Invoke-DevelopmentCommand'={param($FilePath,$Arguments,$WorkingDirectory,[switch]$Capture,[switch]$AllowFailure,$TimeoutSeconds) $script:recorded.Add("$FilePath $($Arguments -join ' ')");[pscustomobject]@{Outcome='Success';ExitCode=0;Lines=@();Diagnostics=@()}}
+            'Invoke-DevelopmentCommand'={param($FilePath,$Arguments,$WorkingDirectory,[switch]$Capture,[switch]$AllowFailure,$TimeoutSeconds) $line="$FilePath $($Arguments -join ' ')";$script:recorded.Add($line);$script:limits[$line]=$TimeoutSeconds;[pscustomobject]@{Outcome='Success';ExitCode=0;Lines=@();Diagnostics=@()}}
             'Install-DevelopmentPackages'={param($Target,$Packages) $script:recorded.Add('packages '+($Packages -join ' '))}
-            'Invoke-WebRequest'={param($Uri,$OutFile,$TimeoutSec) $script:recorded.Add("download $Uri")}
+            'Invoke-WebRequest'={param($Uri,$OutFile,$TimeoutSec) $script:recorded.Add("download $Uri");$script:limits["download $Uri"]=$TimeoutSec;$script:recorded.Add("to $OutFile")}
         }
     }
 
-    BeforeEach {$script:recorded.Clear()}
+    BeforeEach {$script:recorded.Clear();$script:limits.Clear();$script:candidates.Clear()}
 
     Context 'host' {
         It 'rejects an emulated PowerShell process and names the native architecture' {
@@ -696,8 +912,10 @@ Describe 'Workstation installation in process' {
         }
 
         It 'refuses a Vagrant version that does not fit a version number' {
-            Test-DevelopmentVagrantVersion 'Vagrant 99999999999.0.0'|Should -BeFalse
+            Test-DevelopmentVagrantVersion 'Vagrant 99999999999.0.0'|Should -BeExactly $false
         }
+
+        It 'reads the current account' {& $script:workstation {Get-DevelopmentUserName}|Should -BeExactly ([Environment]::UserName)}
 
         It 'returns the Windows build and the elevation of the current user where Windows answers' {
             & $script:workstation {Get-DevelopmentWindowsBuild}|Should -BeOfType [int]
@@ -711,10 +929,11 @@ Describe 'Workstation installation in process' {
             $script:editorFile=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'editor-'+[guid]::NewGuid().ToString('N'),'Code.exe')) 'editor'
             $script:extensionsText='[{"identifier":{"id":"ms-vscode.powershell"}},{"identifier":{"id":"ms-dotnettools.csharp"}}]'
             $script:inventoryDoubles=@{
-                'Find-DevelopmentApplication'={param($Name,$Candidates) $script:recorded.Add("find $Name");if($Name -in @('Code.exe','code-insiders')){$script:editorFile}}
-                'Invoke-DevelopmentCommand'={param($FilePath,$Arguments,$WorkingDirectory,[switch]$Capture,[switch]$AllowFailure) [pscustomobject]@{Outcome='Success';ExitCode=0;Lines=@('1.99.0','commit');Diagnostics=@()}}
-                'Test-Path'={param($LiteralPath,$PathType) if($LiteralPath -like '*extensions.json'){return $true};Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath}
-                'Get-Content'={param($LiteralPath,[switch]$Raw,$Encoding) if($LiteralPath -like '*extensions.json'){return $script:extensionsText};Microsoft.PowerShell.Management\Get-Content -LiteralPath $LiteralPath -Raw}
+                'Find-DevelopmentApplication'={param($Name,$Candidates) $script:recorded.Add("find $Name");$script:candidates.Add("$Name|"+($Candidates -join '|'));if($Name -in @('Code.exe','code-insiders')){$script:editorFile}}
+                'Invoke-DevelopmentCommand'={param($FilePath,$Arguments,$WorkingDirectory,[switch]$Capture,[switch]$AllowFailure) $script:recorded.Add("$FilePath $($Arguments -join ' ')");[pscustomobject]@{Outcome='Success';ExitCode=0;Lines=@('1.99.0','commit');Diagnostics=@()}}
+                'Test-Path'={param($LiteralPath,$PathType) if($LiteralPath -like '*extensions.json'){$script:recorded.Add("probe $LiteralPath");return $null -ne $script:extensionsText};Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath}
+                'Get-Content'={param($LiteralPath,[switch]$Raw,$Encoding) if($LiteralPath -like '*extensions.json'){$script:recorded.Add("read $LiteralPath");return $script:extensionsText};Microsoft.PowerShell.Management\Get-Content -LiteralPath $LiteralPath -Raw}
+                'Write-Verbose'={param($Message) $script:recorded.Add("verbose $Message")}
             }
             $script:editorOnly={param($Target,[bool]$Insiders) $plan=New-InstallPlan $Target -Insiders $Insiders;$plan.Skipped=@('Sdk','Git','Native','Profilers','Containers','Workflows','System');$plan}
         }
@@ -726,7 +945,26 @@ Describe 'Workstation installation in process' {
             $script:inventory.Editor.State|Should -BeExactly 'Ready'
             $script:inventory.Editor.Path|Should -BeExactly $script:editorFile
             $script:inventory.Editor.Detail|Should -BeExactly 'Missing extensions: ms-vscode-remote.remote-containers, ms-vscode-remote.remote-wsl'
-            $script:recorded|Should -Contain 'find Code.exe'
+            $script:candidates|Should -Contain ('Code.exe|'+[IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Microsoft VS Code/Code.exe')+'|'+[IO.Path]::Combine($env:ProgramFiles,'Microsoft VS Code/Code.exe'))
+            $script:recorded|Should -Contain ('probe '+[IO.Path]::Combine($HOME,'.vscode/extensions/extensions.json'))
+        }
+
+        It 'reports no detail when every extension is installed' {
+            $script:extensionsText=ConvertTo-Json @(foreach($id in 'ms-vscode.powershell','ms-dotnettools.csharp','ms-vscode-remote.remote-containers','ms-vscode-remote.remote-wsl'){@{identifier=@{id=$id}}}) -Depth 4
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:inventoryDoubles -Action {
+                $script:inventory=Get-DevelopmentInventory (& $script:editorOnly $script:windows $false)
+            }
+            $script:inventory.Editor.State|Should -BeExactly 'Ready'
+            $script:inventory.Editor.Detail|Should -BeNullOrEmpty
+        }
+
+        It 'reads no extension inventory where the editor has not written one' {
+            $script:extensionsText=$null
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:inventoryDoubles -Action {
+                $script:inventory=Get-DevelopmentInventory (& $script:editorOnly $script:windows $false)
+            }
+            $script:inventory.Editor.Detail|Should -BeExactly 'Missing extensions: ms-dotnettools.csharp, ms-vscode-remote.remote-containers, ms-vscode-remote.remote-wsl, ms-vscode.PowerShell'
+            @($script:recorded|Where-Object {$_ -clike 'read *'})|Should -HaveCount 0
         }
 
         It 'looks for the Windows Insiders editor and the Linux stable CLI of their channel' {
@@ -734,10 +972,13 @@ Describe 'Workstation installation in process' {
                 $script:windowsInsiders=Get-DevelopmentInventory (& $script:editorOnly $script:windows $true)
                 $script:linuxStable=Get-DevelopmentInventory (& $script:editorOnly $script:debian $false)
             }
-            $script:recorded|Should -Contain 'find Code - Insiders.exe'
+            $script:candidates|Should -Contain ('Code - Insiders.exe|'+[IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Microsoft VS Code Insiders/Code - Insiders.exe')+'|'+[IO.Path]::Combine($env:ProgramFiles,'Microsoft VS Code Insiders/Code - Insiders.exe'))
             $script:recorded|Should -Contain 'find code'
-            $script:windowsInsiders.Editor.State|Should -Not -BeExactly 'Ready'
-            $script:linuxStable.Editor.State|Should -Not -BeExactly 'Ready'
+            foreach($editor in $script:windowsInsiders.Editor,$script:linuxStable.Editor){
+                $editor.State|Should -BeExactly 'Missing'
+                $editor.Detail|Should -BeNullOrEmpty -Because 'the extensions of an absent editor are not listed'
+            }
+            @($script:recorded|Where-Object {$_ -clike '*--no-sandbox'})|Should -HaveCount 0 -Because 'an absent editor is not run'
         }
 
         It 'checks that the Linux Insiders CLI runs and ignores an unreadable extension inventory' {
@@ -747,6 +988,8 @@ Describe 'Workstation installation in process' {
             }
             $script:inventory.Editor.Version|Should -BeExactly '1.99.0'
             $script:inventory.Editor.Detail|Should -BeLike 'Missing extensions: ms-dotnettools.csharp, *'
+            $script:recorded|Should -Contain ('read '+[IO.Path]::Combine($HOME,'.vscode-insiders/extensions/extensions.json'))
+            @($script:recorded|Where-Object {$_ -clike 'verbose Ignored cleanup or optional metadata error: ?*'})|Should -HaveCount 1
         }
     }
 
@@ -754,7 +997,7 @@ Describe 'Workstation installation in process' {
         BeforeEach {
             $script:payload=[Text.Encoding]::UTF8.GetBytes('archive payload')
             $script:digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:payload))
-            $script:archiveDoubles=@{'Invoke-WebRequest'={param($Uri,$OutFile,$TimeoutSec) $script:downloads++;[IO.File]::WriteAllBytes($OutFile,$script:payload)}}
+            $script:archiveDoubles=@{'Invoke-WebRequest'={param($Uri,$OutFile,$TimeoutSec) $script:downloads++;$script:recorded.Add($OutFile);$script:limits.download=$TimeoutSec;[IO.File]::WriteAllBytes($OutFile,$script:payload)}}
             $script:downloads=0
             $script:archive=[IO.Path]::Combine($TestDrive,'archives-'+[guid]::NewGuid().ToString('N'),'tool.zip')
         }
@@ -765,16 +1008,27 @@ Describe 'Workstation installation in process' {
                 & $script:workstation {param($Path,$Digest) Get-DevelopmentArchive 'https://ziglang.org/download/tool.zip' $Digest.ToLowerInvariant() $Path} $script:archive $script:digest|Should -BeExactly $script:archive
             }
             $script:downloads|Should -Be 1
+            $script:limits.download|Should -Be 600
+            $script:recorded[0]|Should -MatchExactly ('\A'+[regex]::Escape($script:archive)+'\.partial-[0-9a-f]{32}\z')
+            @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($script:archive))).Name|Should -BeExactly 'tool.zip' -Because 'the partial file is gone'
+        }
+
+        It 'downloads a <Algorithm> archive whose digest is written in lower case' -ForEach @(@{Algorithm='SHA256'},@{Algorithm='SHA512'},@{Algorithm='sha512'}) {
+            $digest=[Convert]::ToHexStringLower([Security.Cryptography.CryptographicOperations]::HashData([Security.Cryptography.HashAlgorithmName]::new($Algorithm.ToUpperInvariant()),$script:payload))
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:archiveDoubles -Action {
+                & $script:workstation {param($Digest,$Path,$Algorithm) Get-DevelopmentArchive 'https://ziglang.org/download/tool.zip' $Digest $Path $Algorithm} $digest $script:archive $Algorithm|Should -BeExactly $script:archive
+            }
+            [IO.File]::ReadAllBytes($script:archive)|Should -Be $script:payload
         }
 
         It 'refuses <Name>' -ForEach @(
-            @{Name='an unreviewed host';Url='https://example.com/tool.zip';Digest=('a'*64);Expected='WorkstationArtifactIdentityInvalid'}
+            @{Name='a scheme in upper case';Url='HTTPS://ziglang.org/download/tool.zip';Digest=('a'*64);Algorithm='SHA256';Expected='WorkstationArtifactIdentityInvalid'}
+            @{Name='an unreviewed host';Url='https://example.com/tool.zip';Digest=('a'*64);Algorithm='SHA256';Expected='WorkstationArtifactIdentityInvalid'}
             @{Name='a SHA-256 digest for SHA-512';Url='https://ziglang.org/download/tool.zip';Digest=('a'*64);Algorithm='SHA512';Expected='WorkstationArtifactIdentityInvalid'}
-            @{Name='a download with another digest';Url='https://ziglang.org/download/tool.zip';Digest=('a'*64);Expected='WorkstationDownloadDigestMismatch'}
+            @{Name='a download with another digest';Url='https://ziglang.org/download/tool.zip';Digest=('a'*64);Algorithm='SHA256';Expected='WorkstationDownloadDigestMismatch'}
         ) {
-            $algorithm=if($Algorithm){$Algorithm}else{'SHA256'}
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:archiveDoubles -Action {
-                {& $script:workstation {param($Url,$Digest,$Path,$Algorithm) Get-DevelopmentArchive $Url $Digest $Path $Algorithm} $Url $Digest $script:archive $algorithm}|Should -Throw $Expected
+                {& $script:workstation {param($Url,$Digest,$Path,$Algorithm) Get-DevelopmentArchive $Url $Digest $Path $Algorithm} $Url $Digest $script:archive $Algorithm}|Should -Throw $Expected
             }
             @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($script:archive)) -ErrorAction SilentlyContinue).Count|Should -Be 0
         }
@@ -792,6 +1046,9 @@ Describe 'Workstation installation in process' {
             $destination=[IO.Path]::Combine($TestDrive,'zip-target-'+[guid]::NewGuid().ToString('N'))
             & $script:workstation {param($Archive,$Destination) Expand-DevelopmentArchive $Archive $Destination} $zip $destination
             [IO.File]::ReadAllText([IO.Path]::Combine($destination,'bin','tool.txt'))|Should -BeExactly 'tool'
+            $null=New-QuietTestFile ([IO.Path]::Combine($destination,'bin','tool.txt')) 'older'
+            & $script:workstation {param($Archive,$Destination) Expand-DevelopmentArchive $Archive $Destination} $zip $destination
+            [IO.File]::ReadAllText([IO.Path]::Combine($destination,'bin','tool.txt'))|Should -BeExactly 'tool' -Because 'a second extraction replaces the files'
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles @{'Invoke-DevelopmentCommand'=$script:installDoubles['Invoke-DevelopmentCommand']} -Action {
                 & $script:workstation {param($Destination) Expand-DevelopmentArchive 'tool.tar.gz' $Destination 1; Expand-DevelopmentArchive 'tool.tar.gz' $Destination} $destination
             }
@@ -800,20 +1057,24 @@ Describe 'Workstation installation in process' {
     }
 
     Context 'installers' {
-        It 'installs packages through <Manager> with sudo for a regular user' -ForEach @(
-            @{Manager='apt-get';Expected=@('sudo -n apt-get update','sudo -n apt-get install -y --no-install-recommends git curl')}
-            @{Manager='dnf';Expected=@('sudo -n dnf install -y --setopt=install_weak_deps=False git curl')}
-            @{Manager='apk';Expected=@('sudo -n apk add --no-cache git curl')}
+        It 'installs packages through <Manager> as root, and with sudo for any other account' -ForEach @(
+            @{Manager='apt-get';Expected=@('apt-get update','apt-get install -y --no-install-recommends git curl')}
+            @{Manager='dnf';Expected=@('dnf install -y --setopt=install_weak_deps=False git curl')}
+            @{Manager='apk';Expected=@('apk add --no-cache git curl')}
         ) {
-            $doubles=@{'Find-DevelopmentApplication'={param($Name) '/usr/bin/sudo'};'Invoke-DevelopmentCommand'=$script:installDoubles['Invoke-DevelopmentCommand']}
-            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $doubles -Action {
-                & $script:workstation {param($Manager) Install-DevelopmentPackages ([pscustomobject]@{Manager=$Manager}) @('git','curl','git')} $Manager
+            $doubles=@{'Get-DevelopmentUserName'={$script:account};'Find-DevelopmentApplication'={param($Name) $script:candidates.Add($Name);'/usr/bin/sudo'};'Invoke-DevelopmentCommand'=$script:installDoubles['Invoke-DevelopmentCommand']}
+            foreach($account in 'root','alice','Root'){
+                $script:account=$account;$script:recorded.Clear();$script:candidates.Clear()
+                Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $doubles -Action {
+                    & $script:workstation {param($Manager) Install-DevelopmentPackages ([pscustomobject]@{Manager=$Manager}) @('git','curl','git')} $Manager
+                }
+                if($account -ceq 'root'){$script:recorded|Should -BeExactly $Expected;$script:candidates|Should -HaveCount 0}
+                else{$script:recorded|Should -BeExactly @($Expected|ForEach-Object {"sudo -n $_"}) -Because $account;$script:candidates|Should -BeExactly @('sudo')}
             }
-            if([Environment]::UserName -cne 'root'){$script:recorded|Should -Be $Expected}
         }
 
-        It 'needs root or sudo for system packages' -Skip:([Environment]::UserName -ceq 'root') {
-            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles @{'Find-DevelopmentApplication'={param($Name)}} -Action {
+        It 'needs root or sudo for system packages' {
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles @{'Get-DevelopmentUserName'={'alice'};'Find-DevelopmentApplication'={param($Name)}} -Action {
                 {& $script:workstation {Install-DevelopmentPackages ([pscustomobject]@{Manager='apk'}) @('git')}}|Should -Throw 'WorkstationNeedsRootOrSudo*'
             }
         }
@@ -824,71 +1085,90 @@ Describe 'Workstation installation in process' {
             $null=New-QuietTestFile ([IO.Path]::Combine($framework,'System.Runtime.dll')) 'runtime'
             $plan.Specification.PowerShellFramework=[pscustomobject]@{Name='Microsoft.NETCore.App';Version='10.0.1';Directory=$framework}
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentSdk $Plan} $plan}
-            $script:recorded[0]|Should -BeLike '*sdk-10.0.100-linux-musl-x64.tar.gz SHA512'
+            $script:recorded|Should -BeExactly @('archive '+[IO.Path]::Combine($plan.InstallRoot,'downloads/sdk-10.0.100-linux-musl-x64.tar.gz')+' SHA512';'expand '+[IO.Path]::Combine($plan.InstallRoot,'dotnet')+' ')
             [IO.File]::Exists([IO.Path]::Combine($plan.InstallRoot,'dotnet','shared','Microsoft.NETCore.App','10.0.1','System.Runtime.dll'))|Should -BeTrue
         }
 
-        It 'installs the Windows SDK from its zip archive' {
+        It 'installs the Windows SDK from its zip archive, without a framework to copy' {
             $plan=New-InstallPlan $script:windows
-            $framework=[IO.Path]::Combine($TestDrive,'framework-'+[guid]::NewGuid().ToString('N'))
-            $null=New-QuietTestFile ([IO.Path]::Combine($framework,'System.Runtime.dll')) 'runtime'
-            $plan.Specification.PowerShellFramework=[pscustomobject]@{Name='Microsoft.NETCore.App';Version='10.0.1';Directory=$framework}
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentSdk $Plan} $plan}
-            $script:recorded[0]|Should -BeLike '*sdk-10.0.100-win-x64.zip SHA512'
+            $script:recorded|Should -BeExactly @('archive '+[IO.Path]::Combine($plan.InstallRoot,'downloads/sdk-10.0.100-win-x64.zip')+' SHA512';'expand '+[IO.Path]::Combine($plan.InstallRoot,'dotnet')+' ')
+            Test-Path -LiteralPath ([IO.Path]::Combine($plan.InstallRoot,'dotnet','shared'))|Should -BeFalse
         }
 
         It 'unpacks Git for Windows and builds Git from source elsewhere' {
+            $windowsPlan=New-InstallPlan $script:windows;$linuxPlan=New-InstallPlan $script:debian
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {
-                & $script:workstation {param($Plan) Install-DevelopmentGit $Plan} (New-InstallPlan $script:windows)
+                & $script:workstation {param($Plan) Install-DevelopmentGit $Plan} $windowsPlan
                 $script:windowsSteps=@($script:recorded);$script:recorded.Clear()
-                & $script:workstation {param($Plan) Install-DevelopmentGit $Plan} (New-InstallPlan $script:debian)
+                & $script:workstation {param($Plan) Install-DevelopmentGit $Plan} $linuxPlan
             }
-            $script:windowsSteps.Count|Should -Be 2
-            $script:windowsSteps[1]|Should -BeLike 'expand *git '
-            $script:recorded[0]|Should -BeLike 'packages *'
-            $script:recorded[2]|Should -BeLike 'expand *git-2.50.1 1'
-            $script:recorded[3]|Should -BeLike 'make -C *NO_REGEX=NeedsStartEnd*install'
+            $script:windowsSteps|Should -BeExactly @('archive '+[IO.Path]::Combine($windowsPlan.InstallRoot,'downloads/git-2.50.1-x64.zip')+' ';'expand '+[IO.Path]::Combine($windowsPlan.InstallRoot,'git')+' ')
+            $source=[IO.Path]::Combine($linuxPlan.InstallRoot,'sources/git-2.50.1')
+            $make="make -C $source -j2 prefix=$([IO.Path]::Combine($linuxPlan.InstallRoot,'git')) NO_RUST=YesPlease NO_TCLTK=YesPlease NO_GETTEXT=YesPlease NO_INSTALL_HARDLINKS=YesPlease NO_REGEX=NeedsStartEnd CFLAGS=-std=gnu11 -O2 all install"
+            $script:recorded|Should -BeExactly @(
+                'packages '+((Get-DevelopmentPackages $script:debian Native) -join ' ')
+                'archive '+[IO.Path]::Combine($linuxPlan.InstallRoot,'downloads/git-2.50.1.tar.gz')+' '
+                "expand $source 1"
+                $make
+            )
+            $script:limits[$make]|Should -Be 3600
         }
 
-        It 'installs Zig from its only top-level Windows directory, and refuses another layout' {
+        It 'installs Zig from its only top-level Windows directory, and refuses <Refused>' -ForEach @(
+            @{Refused='an archive without one';Layout=@()}
+            @{Refused='two of them';Layout=@('first/zig.exe','second/zig.exe')}
+            @{Refused='one without zig.exe';Layout=@('zig-windows/readme.txt')}
+        ) {
             $plan=New-InstallPlan $script:windows
-            $script:zigLayout='zig-windows'
+            $script:zigLayout=@('zig-windows/zig.exe')
             $doubles=$script:installDoubles.Clone()
             $doubles['Expand-DevelopmentArchive']={param($Archive,$Destination,$StripComponents)
-                if($script:zigLayout){$null=New-QuietTestFile ([IO.Path]::Combine($Destination,$script:zigLayout,'zig.exe')) 'zig'}}
+                $script:recorded.Add("expand $Destination")
+                [void][IO.Directory]::CreateDirectory($Destination)
+                foreach($file in $script:zigLayout){$null=New-QuietTestFile ([IO.Path]::Combine($Destination,$file)) 'zig'}}
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $doubles -Action {
                 & $script:workstation {param($Plan) Install-DevelopmentNativeTools $Plan} $plan
                 [IO.File]::Exists([IO.Path]::Combine($plan.InstallRoot,'zig','zig.exe'))|Should -BeTrue
-                $script:zigLayout=$null
+                $script:zigLayout=$Layout
                 {& $script:workstation {param($Plan) Install-DevelopmentNativeTools $Plan} $plan}|Should -Throw 'WorkstationZigArchiveLayoutInvalid'
             }
-            $script:recorded.Clear()
-            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentNativeTools $Plan} (New-InstallPlan $script:debian)}
-            $script:recorded[1]|Should -BeLike 'expand *zig 1'
+            $script:recorded[0]|Should -BeExactly ('archive '+[IO.Path]::Combine($plan.InstallRoot,'downloads/zig-x86_64-0.14.0.zip')+' ')
+            $script:recorded[1]|Should -MatchExactly ('\A'+[regex]::Escape('expand '+[IO.Path]::Combine($plan.InstallRoot,'extract/zig-'))+'[0-9a-f]{32}\z') -Because 'every extraction gets its own directory'
+        }
+
+        It 'extracts the Linux Zig archive in place, without its top-level directory' {
+            $plan=New-InstallPlan $script:debian
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentNativeTools $Plan} $plan}
+            $script:recorded[1]|Should -BeExactly ('expand '+[IO.Path]::Combine($plan.InstallRoot,'zig')+' 1')
         }
 
         It 'installs the reviewed wrkflw archive and refuses a host without one' {
             $plan=New-InstallPlan $script:windows
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {
                 & $script:workstation {param($Plan) Install-DevelopmentWrkflw $Plan} $plan
-                $script:recorded[0]|Should -BeLike '*wrkflw-0.7.0-wrkflw-x86_64-pc-windows-msvc.zip '
+                $script:recorded|Should -BeExactly @('archive '+[IO.Path]::Combine($plan.InstallRoot,'downloads','wrkflw-0.7.0-wrkflw-x86_64-pc-windows-msvc.zip')+' ';'expand '+[IO.Path]::Combine($plan.InstallRoot,'wrkflw')+' ')
                 $plan.Specification.Wrkflw.Artifact=$null
                 {& $script:workstation {param($Plan) Install-DevelopmentWrkflw $Plan} $plan}|Should -Throw 'WorkstationWrkflwArtifactUnavailable: win-x64'
             }
         }
 
-        It 'installs the editor of the selected channel for <Name>' -ForEach @(
-            @{Name='Windows Stable';Target='windows';Insiders=$false;Expected='winget install --exact --id Microsoft.VisualStudioCode *'}
-            @{Name='Windows Insiders';Target='windows';Insiders=$true;Expected='winget install --exact --id Microsoft.VisualStudioCode.Insiders *'}
-            @{Name='Debian Stable';Target='debian';Insiders=$false;Expected='download https://update.code.visualstudio.com/latest/linux-deb-x64/stable'}
-            @{Name='Fedora Insiders';Target='fedora';Insiders=$true;Expected='download https://update.code.visualstudio.com/latest/linux-rpm-arm64/insider'}
-        ) {
-            $editorTarget=switch($Target){'windows'{$script:windows};'debian'{$script:debian};'fedora'{Get-DevelopmentHost -OperatingSystem Linux -Architecture arm64 -OsReleaseText "ID=fedora`nVERSION_ID=43`n"}}
-            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentEditor $Plan} (New-InstallPlan $editorTarget -Insiders $Insiders)}
-            $script:recorded[0]|Should -BeLike $Expected
-            if($Target -cne 'windows'){$script:recorded[1]|Should -BeLike 'packages *vscode-*'}
+        It 'installs the <Id> editor on Windows through winget' -ForEach @(@{Id='Microsoft.VisualStudioCode';Insiders=$false},@{Id='Microsoft.VisualStudioCode.Insiders';Insiders=$true}) {
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentEditor $Plan} (New-InstallPlan $script:windows -Insiders $Insiders)}
+            $script:recorded|Should -BeExactly @("winget install --exact --id $Id --source winget --scope user --silent --accept-package-agreements --accept-source-agreements --disable-interactivity")
         }
 
+        It 'downloads the editor package <Package> for Linux and installs it' -ForEach @(
+            @{Distribution='debian';Architecture='x64';Insiders=$false;Url='https://update.code.visualstudio.com/latest/linux-deb-x64/stable';Package='vscode-stable-x64.deb'}
+            @{Distribution='fedora';Architecture='arm64';Insiders=$true;Url='https://update.code.visualstudio.com/latest/linux-rpm-arm64/insider';Package='vscode-insider-arm64.rpm'}
+        ) {
+            $version=@{debian='12';fedora='43'}[$Distribution]
+            $plan=New-InstallPlan (Get-DevelopmentHost -OperatingSystem Linux -Architecture $Architecture -OsReleaseText "ID=$Distribution`nVERSION_ID=$version`n") -Insiders $Insiders
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:installDoubles -Action {& $script:workstation {param($Plan) Install-DevelopmentEditor $Plan} $plan}
+            $file=[IO.Path]::Combine($plan.InstallRoot,"downloads/$Package")
+            $script:recorded|Should -BeExactly @("download $Url","to $file","packages $file")
+            $script:limits["download $Url"]|Should -Be 300
+        }
         It 'synchronizes the editor extensions through the workspace script' {
             $marker=[IO.Path]::Combine($TestDrive,'extensions-synced')
             $null=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'scripts','Sync-DevelopmentEditorExtensions.ps1')) ("param([switch]`$Insiders,`$EditorPath,`$Path,`$AdditionalExtension,[switch]`$Update)`n[IO.File]::WriteAllText('"+$marker.Replace("'","''")+"',(`$EditorPath+'|'+(`$AdditionalExtension -join ',')+'|'+`$Update))")
@@ -903,6 +1183,43 @@ Describe 'Workstation installation in process' {
             $inventory=[ordered]@{};foreach($name in 'Sdk','Git','Native','Editor','Workflows'){$inventory[$name]=[pscustomobject]@{State='Missing';Path=$null}}
             $activation=& $script:workstation {param($Plan,$Inventory) Write-DevelopmentActivation $Plan $Inventory} $plan $inventory
             [IO.File]::ReadAllText($activation)|Should -Match ([regex]::Escape("`$env:CONTAINER_CONNECTION = 'dev''s machine'"))
+        }
+
+        It 'writes the exact <Name> activation script, without a byte order mark' -ForEach @(@{Name='Windows'},@{Name='Linux'}) {
+            $target=if($Name -ceq 'Windows'){$script:windows}else{Get-DevelopmentHost -OperatingSystem Linux -Architecture arm64 -OsReleaseText "ID=debian`nVERSION_ID=13`n"}
+            $plan=New-InstallPlan $target -Root ([IO.Path]::Combine($TestDrive,"it's-"+[guid]::NewGuid().ToString('N')))
+            [void][IO.Directory]::CreateDirectory($plan.InstallRoot)
+            # The SDK and Git share a directory, which is added to the path once.
+            $inventory=[ordered]@{}
+            foreach($entry in ([ordered]@{Sdk='shared/dotnet';Git='shared/git';Native='zig/zig';Editor='editor/code';Workflows='wrkflw/wrkflw'}).GetEnumerator()){
+                $inventory[$entry.Key]=[pscustomobject]@{State='Ready';Path=[IO.Path]::Combine($plan.InstallRoot,[string]($entry.Value.Split('/')[0]),[string]($entry.Value.Split('/')[1]))}
+            }
+            $activation=& $script:workstation {param($Plan,$Inventory) Write-DevelopmentActivation $Plan $Inventory} $plan $inventory
+            $activation|Should -BeExactly ([IO.Path]::Combine($plan.InstallRoot,'Activate-DevelopmentEnvironment.ps1'))
+            $quoted={param([string[]]$Parts) "'"+[IO.Path]::Combine([string[]](@($plan.InstallRoot)+$Parts)).Replace("'","''")+"'"}
+            $add={param([string]$Directory) "`$env:PATH = $Directory + [IO.Path]::PathSeparator + ((`$env:PATH -split [regex]::Escape([string][IO.Path]::PathSeparator) | Where-Object { `$_ -ne $Directory }) -join [IO.Path]::PathSeparator)"}
+            $expected=@(
+                '# Activate the verified Quietly development tools in this PowerShell session.'
+                '$env:DOTNET_ROOT = '+(& $quoted 'shared')
+                '$env:DOTNET_ROOT_'+$(if($Name -ceq 'Windows'){'X64'}else{'ARM64'})+' = $env:DOTNET_ROOT'
+                & $add (& $quoted 'wrkflw')
+                & $add $(if($Name -ceq 'Windows'){& $quoted 'editor','bin'}else{& $quoted 'editor'})
+                & $add (& $quoted 'zig')
+                & $add (& $quoted 'shared')
+                '$env:QUIETLY_DEVELOPMENT_ZIG = '+(& $quoted 'zig','zig')
+            ) -join "`n"
+            [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($activation))|Should -BeExactly ([Text.Encoding]::Latin1.GetString([Text.Encoding]::UTF8.GetBytes($expected+"`n")))
+        }
+
+        It 'sets no variable for a tool that was found but is not ready' {
+            $plan=New-InstallPlan $script:windows
+            [void][IO.Directory]::CreateDirectory($plan.InstallRoot)
+            $inventory=[ordered]@{};foreach($name in 'Sdk','Git','Native','Editor','Workflows'){$inventory[$name]=[pscustomobject]@{State='Missing';Path=$null}}
+            foreach($name in 'Sdk','Native'){$inventory[$name].Path=[IO.Path]::Combine($plan.InstallRoot,$name,'tool')}
+            $activation=& $script:workstation {param($Plan,$Inventory) Write-DevelopmentActivation $Plan $Inventory} $plan $inventory
+            $lines=@([IO.File]::ReadAllLines($activation))
+            $lines|Should -HaveCount 3 -Because 'only the two directories follow the comment'
+            @($lines|Where-Object {$_ -clike '$env:PATH = *'})|Should -HaveCount 2
         }
 
         It 'initializes the profilers and installs the Linux container packages when they are missing' {
@@ -939,7 +1256,7 @@ Describe 'Workstation installation in process' {
             $script:podmanDoubles=@{
                 'Get-DevelopmentWindowsBuild'={$script:build}
                 'Test-DevelopmentAdministrator'={$script:administrator}
-                'Find-DevelopmentApplication'={param($Name,$Candidates) $script:apps[$Name]}
+                'Find-DevelopmentApplication'={param($Name,$Candidates) $script:candidates.Add("$Name|"+($Candidates -join '|'));$script:apps[$Name]}
                 'Invoke-DevelopmentCommand'={param($FilePath,$Arguments,$WorkingDirectory,[switch]$Capture,[switch]$AllowFailure)
                     $key=[IO.Path]::GetFileNameWithoutExtension($FilePath.Replace('\','/'))+' '+($Arguments -join ' ')
                     $script:recorded.Add($key)
@@ -951,11 +1268,33 @@ Describe 'Workstation installation in process' {
 
         It 'creates, starts and selects the default machine without a restart' {
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:podmanDoubles -Action {$script:restart=& $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} $script:podmanPlan}
-            $script:restart|Should -BeFalse
-            $script:recorded|Should -Contain 'podman machine init --memory 6144 quietly-development'
-            $script:recorded|Should -Contain 'podman machine start quietly-development --update-connection=false'
-            $script:recorded[-1]|Should -BeExactly 'podman --connection quietly-development info --format json'
+            $script:restart|Should -BeExactly $false
+            $script:recorded|Should -BeExactly @(
+                'wsl --status'
+                'podman machine list --format json'
+                'podman machine init --memory 6144 quietly-development'
+                'podman machine inspect quietly-development --format json'
+                'podman machine start quietly-development --update-connection=false'
+                'podman system connection list --format json'
+                'podman --connection quietly-development info --format json'
+            )
+            $script:candidates[0]|Should -BeExactly ('podman|'+[IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe')+'|'+[IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe'))
             $script:podmanPlan.PodmanConnection|Should -BeExactly 'quietly-development'
+        }
+
+        It 'accepts the first Windows 11 build, answers of several lines, and starts a machine whose state is not exactly running' {
+            $script:build=22000
+            $script:answers['podman machine list --format json']=@{Outcome='Success';Lines=@('[','{"Name":"work","Default":true}',']','')}
+            $script:answers['podman machine inspect work --format json']=@{Outcome='Success';Lines=@('[','{"State":"Running"}',']','')}
+            $script:answers['podman system connection list --format json']=@{Outcome='Success';Lines=@('[','{"Name":"work"}',']','')}
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:podmanDoubles -Action {$null=& $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} $script:podmanPlan}
+            $script:recorded|Should -Contain 'podman machine start work --update-connection=false'
+            $script:podmanPlan.PodmanConnection|Should -BeExactly 'work'
+        }
+
+        It 'asks for a restart when the WSL installation ends with exit code 0' {
+            $script:administrator=$true;$script:answers['wsl --status']=@{Outcome='Failed';Lines=@()};$script:answers['wsl --install --no-distribution --no-launch'].ExitCode=0
+            Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $script:podmanDoubles -Action {& $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} $script:podmanPlan|Should -BeExactly $true}
         }
 
         It 'reuses the existing default machine and starts nothing that already runs' {
@@ -973,11 +1312,14 @@ Describe 'Workstation installation in process' {
             $script:apps.Remove('wsl.exe')
             $script:installed=$false
             $doubles=$script:podmanDoubles.Clone()
-            $doubles['Find-DevelopmentApplication']={param($Name,$Candidates) if($Name -ceq 'podman' -and !$script:installed){$script:installed=$true;return};$script:apps[$Name]}
+            $doubles['Find-DevelopmentApplication']={param($Name,$Candidates) $script:candidates.Add("$Name|"+($Candidates -join '|'));if($Name -ceq 'podman' -and !$script:installed){$script:installed=$true;return};$script:apps[$Name]}
             Use-QuietTestFunctionDouble -Module $script:workstation -Doubles $doubles -Action {$script:restart=& $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} $script:podmanPlan}
             $script:restart|Should -BeTrue
-            $script:recorded[0]|Should -BeLike 'winget install --exact --id RedHat.Podman *'
-            $script:recorded[-1]|Should -BeExactly 'wsl --install --no-distribution --no-launch'
+            $script:recorded|Should -BeExactly @(
+                'winget install --exact --id RedHat.Podman --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity'
+                'wsl --install --no-distribution --no-launch'
+            )
+            $script:candidates[1]|Should -BeExactly ('podman|'+[IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe')+'|'+[IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe')) -Because 'winget installs into Program Files'
         }
 
         It 'refuses <Name>' -ForEach @(
@@ -988,7 +1330,7 @@ Describe 'Workstation installation in process' {
             @{Name='a machine without its connection';Case='connection';Expected='WorkstationPodmanConnectionMissing: quietly-development'}
         ) {
             switch($Case){
-                'build'{$script:build=19045}
+                'build'{$script:build=21999}
                 'podman'{$script:apps.Remove('podman')}
                 'elevation'{$script:answers['wsl --status']=@{Outcome='Failed';Lines=@()}}
                 'wsl'{$script:administrator=$true;$script:answers['wsl --status']=@{Outcome='Failed';Lines=@()};$script:answers['wsl --install --no-distribution --no-launch']=@{Outcome='Failed';Lines=@();ExitCode=1}}
@@ -1000,7 +1342,7 @@ Describe 'Workstation installation in process' {
         }
 
         It 'leaves Podman alone on Linux' {
-            & $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} (New-InstallPlan $script:debian)|Should -BeFalse
+            & $script:workstation {param($Plan) Initialize-DevelopmentPodman $Plan} (New-InstallPlan $script:debian)|Should -BeExactly $false
         }
     }
 }

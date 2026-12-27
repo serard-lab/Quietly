@@ -104,6 +104,16 @@ Describe 'New-QuietGalleryPackage.ps1 -Module Git' {
         $installed.Report.GitModuleLoaded|Should -BeTrue
         $installed.Report.GitNativeExecution|Should -BeExactly 'Success'
     }
+
+    It 'searches the stage and the Core source folder for dependencies, never the whole checkout' {
+        # The double stops the packaging and hands the search path over as its message.
+        Mock Compress-PSResource {throw $env:PSModulePath}
+        $before=$env:PSModulePath
+        $directory=[IO.Path]::Combine($TestDrive,'search-path-'+[guid]::NewGuid().ToString('N'))
+        $stopped={& ([IO.Path]::Combine($script:scripts,'New-QuietGalleryPackage.ps1')) -WorkspaceRoot $script:root -Module Git -OutputDirectory $directory -Confirm:$false}|Should -Throw -PassThru
+        $stopped.Exception.Message|Should -BeExactly (@([IO.Path]::Combine($directory,'public-modules');[IO.Path]::Combine($script:root,'src','Core','src');$before) -join [IO.Path]::PathSeparator)
+        $env:PSModulePath|Should -BeExactly $before
+    }
 }
 
 Describe 'New-QuietGalleryPackage.ps1 -Module Core' {

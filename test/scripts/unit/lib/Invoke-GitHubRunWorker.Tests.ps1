@@ -129,19 +129,36 @@ Describe 'Watch-QuietGitHubRun' {
             param([string]$FilePath, [string[]]$ArgumentList, [int]$TimeoutSeconds, $State, [scriptblock]$OnOutput)
             $key = if ($ArgumentList[1] -like '*/jobs*') { 'Jobs' } else { 'Run' }
             if ($key -ceq 'Jobs') { $script:requested.Add($ArgumentList[1]) }
+            $script:queries.Add("$FilePath $($ArgumentList -join ' ') timeout=$TimeoutSeconds")
+            # The status file as the monitor sees it while the watch asks its second question and the next ones.
+            $status = [IO.Path]::Combine($script:watched, 'status.json')
+            if ([IO.File]::Exists($status)) { $script:heartbeats.Add((Get-Content -LiteralPath $status -Raw | ConvertFrom-Json)) }
             $queue = @($script:answers[$key])
             $response = $queue[0]
             if ($queue.Count -gt 1) { $script:answers[$key] = @($queue | Select-Object -Skip 1) }
             if ($response -ceq 'FAIL') { return [pscustomobject]@{ Outcome = 'Failure' } }
-            $text = if ($response -ceq 'HUGE') { 'x' * 140000 } else { ConvertTo-Json -InputObject $response -Depth 6 -Compress }
+            # A string is the exact answer of gh; anything else is written as JSON.
+            $text = if ($response -is [string]) { $response } else { ConvertTo-Json -InputObject $response -Depth 6 -Compress }
+            $null = & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'progress noise' }) $State
             $null = & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $text }) $State
             [pscustomobject]@{ Outcome = 'Success' }
         }
+        $script:begin = { param([string]$Directory)
+            $script:requested = [Collections.Generic.List[string]]::new()
+            $script:queries = [Collections.Generic.List[string]]::new()
+            $script:heartbeats = [Collections.Generic.List[object]]::new()
+            $script:watched = $Directory
+            $null = [IO.Directory]::CreateDirectory($Directory)
+        }
+        # A completed run whose answer has exactly this many characters.
+        $script:sized = { param([int]$Length)
+            $json = '{"status":"completed","conclusion":"success","head_sha":"abc","html_url":"'
+            $json + ('x' * ($Length - $json.Length - 2)) + '"}'
+        }
         $script:watch = { param([hashtable]$Answers, [hashtable]$Parameters)
             $script:answers = $Answers
-            $script:requested = [Collections.Generic.List[string]]::new()
             $directory = [IO.Path]::Combine($TestDrive, 'watch-' + [guid]::NewGuid().ToString('N'))
-            $null = [IO.Directory]::CreateDirectory($directory)
+            & $script:begin $directory
             $arguments = @{ RunId = 7; Repository = 'owner/repo'; WorkspaceRoot = $script:workspace; RunDirectory = $directory } + $Parameters
             $state = Use-QuietTestFunctionDouble -Module $script:workerLibrary -Doubles @{ 'Invoke-CiProcess' = $script:ghDouble } -Action {
                 & $script:workerLibrary { param($Arguments) Watch-QuietGitHubRun @Arguments } $arguments
@@ -156,6 +173,36 @@ Describe 'Watch-QuietGitHubRun' {
         $run.Status.State | Should -BeExactly 'Success'
         $run.State.Case | Should -BeExactly 'Run 7 | completed | heartbeat; individual test counts remain unknown'
         @($script:answers.Run).Count | Should -Be 1 -Because 'the active answer was consumed by a first poll'
+        $script:queries[0] | Should -BeExactly 'gh api repos/owner/repo/actions/runs/7 --jq {status,conclusion,html_url,head_sha,run_started_at} timeout=45'
+        $script:heartbeats[0].State | Should -BeExactly 'Running'
+        $script:heartbeats[0].Case | Should -BeExactly 'Run 7 | in_progress | heartbeat; individual test counts remain unknown'
+        $summary = Get-Content -LiteralPath ([IO.Path]::Combine($run.Directory, 'summary.json')) -Raw | ConvertFrom-Json
+        $summary.State.State | Should -BeExactly 'Success'
+        @($run.State.Runs.State) | Should -Be @('success', 'in_progress')
+    }
+
+    It 'identifies the watch and dates it in round-trip format' {
+        $run = & $script:watch @{ Run = @(@{ status = 'completed'; conclusion = 'success'; head_sha = 'abc' }); Jobs = @(, @()) } @{}
+        $run.State.Project | Should -BeExactly 'Quietly + Quietly.Git'
+        $run.State.Task | Should -BeExactly 'GitHub CI images and tests'
+        $run.State.Platform | Should -BeExactly 'GitHub'
+        $run.State.Workspace | Should -BeExactly $script:workspace
+        $run.State.ProcessId | Should -Be $PID
+        $run.State.ProjectDirectory | Should -BeExactly (& $script:workerLibrary { param($root) Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath 'Quietly' } $script:workspace)
+        $run.State.StartedUtc | Should -MatchExactly '\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}\+00:00\z'
+        $run.State.FinishedUtc | Should -MatchExactly '\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}\+00:00\z'
+    }
+
+    It 'stops at the first failed step' {
+        $directory = [IO.Path]::Combine($TestDrive, 'failed-' + [guid]::NewGuid().ToString('N'))
+        & $script:begin $directory
+        $script:answers = @{ Run = @(@{ status = 'completed'; conclusion = 'success'; head_sha = 'abc' }); Jobs = @(, @()) }
+        { Use-QuietTestFunctionDouble -Module $script:workerLibrary -Doubles @{ 'Invoke-CiProcess' = $script:ghDouble } -Action {
+            Use-QuietTestNonTerminatingError -Module $script:workerLibrary -Command Resolve-QuietWorkspacePath -Action {
+                & $script:workerLibrary { param($root, $directory) Watch-QuietGitHubRun -RunId 7 -Repository 'owner/repo' -WorkspaceRoot $root -RunDirectory $directory } $script:workspace $directory
+            }
+        } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+        $script:queries.Count | Should -Be 0
     }
 
     It 'lists <Total> jobs over <Pages> page(s)' -ForEach @(
@@ -191,10 +238,13 @@ Describe 'Watch-QuietGitHubRun' {
         $run.State.State | Should -BeExactly $Expected
     }
 
-    It 'records a crash when GitHub answers more status than it keeps' {
-        $run = & $script:watch @{ Run = @('HUGE'); Jobs = @(, @()) } @{}
+    It 'accepts a status of 131,072 characters and records a crash for a longer one' {
+        $run = & $script:watch @{ Run = @((& $script:sized 131072)); Jobs = @(, @()) } @{}
+        $run.State.State | Should -BeExactly 'Success' -Because $run.State.Error
+        $run = & $script:watch @{ Run = @((& $script:sized 131073)); Jobs = @(, @()) } @{}
         $run.State.State | Should -BeExactly 'Crash'
         $run.State.Error | Should -BeLike '*RemoteStatusTooLarge*'
+        $run.State.Case | Should -BeExactly 'Waiting for remote job metadata; test counters unknown'
     }
 
     It 'records a crash when GitHub cannot be queried' {
@@ -205,12 +255,29 @@ Describe 'Watch-QuietGitHubRun' {
 
     It 'returns the state through the library command without ending the process' {
         $script:answers = @{ Run = @(@{ status = 'completed'; conclusion = 'failure'; head_sha = 'abc' }); Jobs = @(, @()) }
-        $script:requested = [Collections.Generic.List[string]]::new()
         $directory = [IO.Path]::Combine($TestDrive, 'entry-' + [guid]::NewGuid().ToString('N'))
-        $null = [IO.Directory]::CreateDirectory($directory)
+        & $script:begin $directory
         $state = Use-QuietTestFunctionDouble -Module $script:workerLibrary -Doubles @{ 'Invoke-CiProcess' = $script:ghDouble } -Action {
             Invoke-QuietScriptInvokeGitHubRunWorker -RunId 7 -Repository 'owner/repo' -WorkspaceRoot $script:workspace -RunDirectory $directory -Confirm:$false
         }
         $state.State | Should -BeExactly 'Failed'
+    }
+
+    It 'previews the worker script and its operation without querying GitHub' {
+        $directory = [IO.Path]::Combine($TestDrive, 'preview-' + [guid]::NewGuid().ToString('N'))
+        & $script:begin $directory
+        $transcript = [IO.Path]::Combine($TestDrive, 'whatif-' + [guid]::NewGuid().ToString('N') + '.txt')
+        $null = Start-Transcript -LiteralPath $transcript -UseMinimalHeader
+        try {
+            $null = Use-QuietTestFunctionDouble -Module $script:workerLibrary -Doubles @{ 'Invoke-CiProcess' = $script:ghDouble } -Action {
+                Invoke-QuietScriptInvokeGitHubRunWorker -RunId 7 -Repository 'owner/repo' -WorkspaceRoot $script:workspace -RunDirectory $directory -WhatIf
+            }
+        }
+        finally { $null = Stop-Transcript }
+        $text = [IO.File]::ReadAllText($transcript) -replace '\r?\n', ''
+        $worker = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($script:libraryPath), '..', 'Invoke-GitHubRunWorker.ps1'))
+        $text | Should -Match ([regex]::Escape("`"Execute automation: Invoke-GitHubRunWorker`" on target `"$worker`""))
+        $script:queries.Count | Should -Be 0
+        @([IO.Directory]::GetFileSystemEntries($directory)).Count | Should -Be 0
     }
 }

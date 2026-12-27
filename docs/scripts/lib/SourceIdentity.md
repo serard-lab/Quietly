@@ -36,9 +36,9 @@ checks. Pinned third-party profiler files retain their original bytes and are no
 
 ## Critical review
 
-- `scripts/lib/SourceIdentity.psm1:192` compares source snapshots before recording a build. ReadyToRun format verification precedes the receipt; a flag alone cannot qualify IL as precompiled output.
-- `scripts/lib/SourceIdentity.psm1:213` rechecks hashes and `:223` the RID architecture, including Linux R2R machine encoding. Older manifests without R2R fields remain portable-compatible.
-- `scripts/lib/SourceIdentity.psm1:291` includes portable builds, each existing `lib/engine/<rid>` publication once, and every ReadyToRun slot the portable engine announces, even one whose directory is missing. A stale local `lib/inprocess` directory of the removed net10.0 engine is never read.
+- `Write-QuietBuildManifest` compares source snapshots before recording a build. ReadyToRun format verification precedes the receipt; a flag alone cannot qualify IL as precompiled output.
+- `Test-QuietBuildManifest` rechecks hashes and the RID architecture, including Linux R2R machine encoding. Older manifests without R2R fields remain portable-compatible.
+- `Get-QuietWorkspaceIdentity` includes portable builds, each existing `lib/engine/<rid>` publication once, and every ReadyToRun slot the portable engine announces, even one whose directory is missing. A stale local `lib/inprocess` directory of the removed net10.0 engine is never read.
 - `scripts/lib/SourceIdentity.psm1:119` and `:127` read a backslash in an `Import`, `ProjectReference` or `Compile` path as a separator on every host, as MSBuild does. Fixed defect: on Linux the backslash stayed part of a file name, so a reference that left the workspace was read as a missing file inside it instead of being refused.
 - Hashes bind observed bytes to source inputs; they are not signatures or evidence that an unexecuted platform passed tests. The final Gallery package is rebuilt on Windows after source-revision matrix qualification.
 
@@ -50,7 +50,8 @@ Internal source snapshots are generated evidence, not a committed workspace lock
 Get-QuietWorkspaceIdentity records the available Git revision and committed tree plus Dirty
 and the digest of actual tracked/non-ignored untracked source content. A dirty checkout's tree
 is its committed baseline; its source digest identifies the observed changes. Missing Git
-metadata leaves revision/tree null and preserves the explicit transport-origin receipt.
+metadata leaves revision/tree null and preserves the explicit transport-origin receipt; a receipt that
+cannot be read fails instead of counting as absent.
 External resources retain their dedicated pinned manifests. See
 [source identity](../../README-source-identity.md). The commit integration campaign asserts
 that an uncommitted edit changes the digest without changing the committed revision/tree.

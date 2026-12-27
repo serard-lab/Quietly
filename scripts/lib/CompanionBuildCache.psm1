@@ -41,10 +41,12 @@ function Test-QuietReusableBuild {
     #>
     param([string]$WorkspaceRoot,[string[]]$Modules,[string]$Configuration,[string[]]$RuntimeIdentifier,[string[]]$ReadyToRunRuntimeIdentifier)
     try{
+        # PSMutant-Equivalent: -cin -> -in: The caller takes the module names from the same discovery, which refuses two modules whose names differ by case only, so ignoring case selects the same modules.
         $shipped=@(Get-QuietWorkspaceProjects $WorkspaceRoot|Where-Object {$_.Name -cin $Modules -and !$_.IsTest}|ForEach-Object {$_.Name})
         foreach($distribution in Get-QuietWorkspaceBuildProjects $WorkspaceRoot|Where-Object Package -CIn $Modules){
             $manifest=Test-QuietBuildManifest $WorkspaceRoot $distribution.Output
             if($manifest.Configuration -cne $Configuration){return $false}
+            # PSMutant-Equivalent: -cnotin -> -notin: Both names come from the same discovery, which refuses two modules whose names differ by case only, so ignoring case skips the same distributions.
             if($distribution.Package -cnotin $shipped){continue}
             # The portable manifest names the slots its loader routes to.
             foreach($rid in $ReadyToRunRuntimeIdentifier){if($rid -cnotin @($manifest.ReadyToRunTargets)){return $false}}

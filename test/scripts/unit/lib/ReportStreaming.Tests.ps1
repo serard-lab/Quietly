@@ -62,6 +62,38 @@ Describe 'New-QuietReportStream and Read-QuietReportStream' {
         $state.Pending.Length|Should -Be 2048
     }
 
+    It 'keeps a space before the line ending, a line of 2,048 characters whole and the first 2,048 characters of a longer one' {
+        $exact='s'+('a'*2046)+'e';$long='S'+('b'*2047)+'E'
+        & $script:append $path (& $script:utf8 "spaced `r`n$exact`n$long`n")
+        $lines=Read-QuietReportStream -State $state
+        $lines.Count|Should -Be 3
+        $lines[0]|Should -BeExactly 'spaced '
+        $lines[1]|Should -BeExactly $exact
+        $lines[2]|Should -BeExactly ('S'+('b'*2047)+[char]0x2026)
+    }
+
+    It 'keeps the last 2,048 characters of a longer pending fragment' {
+        & $script:append $path (& $script:utf8 ('xS'+('b'*2046)+'E'))
+        $null=Read-QuietReportStream -State $state
+        $state.Pending|Should -BeExactly ('S'+('b'*2046)+'E')
+    }
+
+    It 'keeps 8 lines when the caller gives no limit' {
+        & $script:append $path (& $script:utf8 (((1..10|ForEach-Object {"line $_"}) -join "`n")+"`n"))
+        $lines=Read-QuietReportStream -State $state
+        $lines.Count|Should -Be 8
+        $lines[0]|Should -BeExactly 'line 3'
+    }
+
+    It 'reads 64 KiB of a larger file per call' {
+        & $script:append $path (& $script:utf8 (('a'*70000)+"`n"))
+        (Read-QuietReportStream -State $state).Count|Should -Be 0
+        $state.Position|Should -Be 65536
+        $state.TotalBytes|Should -Be 65536
+        (Read-QuietReportStream -State $state).Count|Should -Be 1
+        $state.TotalBytes|Should -Be 70001
+    }
+
     It 'restarts from the beginning when the file was truncated' {
         & $script:append $path (& $script:utf8 "old line`nold tail")
         $null=Read-QuietReportStream -State $state

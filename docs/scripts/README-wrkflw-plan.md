@@ -98,10 +98,10 @@ jobs. Report properties, fuzzing, mutants, real workflow execution and platform 
 
 ## Findings and verdict
 
-- **Version gap:** `scripts/lib/DevelopmentWorkstation.psm1:112` selects reviewed released artifacts;
+- **Version gap:** `Get-DevelopmentWrkflwSpecification` selects reviewed released artifacts;
   the tagged CLI has no planner. A wrapper must not implement `-WhatIf` by executing emulation.
-- **Platform gap:** `scripts/lib/DevelopmentWorkstation.psm1:300` reports missing native artifacts;
-  `:693` blocks mutating setup before other component effects. Missing platforms are not passes.
+- **Platform gap:** `Get-DevelopmentInventory` reports missing native artifacts;
+  `Invoke-DevelopmentProvisioning` blocks mutating setup before other component effects. Missing platforms are not passes.
 - **Coverage boundary:** `test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1`
   covers the installer, the exact wrkflw banner, malformed identities and the archive cache. It does not qualify the
   planned helpers or actual repository workflow execution.

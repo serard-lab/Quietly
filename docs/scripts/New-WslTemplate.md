@@ -46,7 +46,7 @@ to change the settings of that distribution, then apply it.
 
 ## Review and verdict
 
-- The entry point stops on any error, forwards its parameters to `Invoke-QuietScriptNewWslTemplate` and holds no logic; its completers call `Get-QuietWslRegisteredCompletion` and `Get-QuietWslDistributionCompletion`.
+- The entry point stops on any error, forwards its parameters to `Invoke-QuietScriptNewWslTemplate` and holds no logic; each completer is one call, to `Get-QuietWslRegisteredCompletion` or `Get-QuietWslDistributionCompletion`.
 - Every behaviour, error and preview is tested in [WslConfiguration.Tests.ps1](../../test/scripts/unit/lib/WslConfiguration.Tests.ps1) and [New-WslTemplate.Tests.ps1](../../test/scripts/integration/entrypoints/New-WslTemplate.Tests.ps1). The completion of `-Distribution` calls the real `wsl.exe`; no test exercises it.
 - The source is validated before anything is written. The new header holds only comments, so the new text is valid too.
 - Only leading comment lines are replaced: a comment further down that names the source distribution is kept as it is.

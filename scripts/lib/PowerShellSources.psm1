@@ -15,6 +15,8 @@ function Test-QuietPowerShellSources {
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     $directories=@((Get-QuietWorkspaceProjects $root).Path)+@('scripts')
     $files=0;$functions=0
+    # GetEncoding, unlike UTF8Encoding, still refuses invalid bytes after a byte order mark.
+    $strictUtf8=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
     $accumulatedErrors = @()
     foreach($directory in $directories){
         $pending=[Collections.Generic.Stack[string]]::new()
@@ -28,7 +30,7 @@ function Test-QuietPowerShellSources {
                 if($file.Extension -notin @('.ps1','.psm1')){continue}
                 $files++
                 $tokens=$null;$errors=$null
-                $text=[IO.File]::ReadAllTextAsync($file.FullName,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult()
+                $text=[IO.File]::ReadAllTextAsync($file.FullName,$strictUtf8).GetAwaiter().GetResult()
                 $ast=[Management.Automation.Language.Parser]::ParseInput($text,$file.FullName,[ref]$tokens,[ref]$errors)
                 if($errors.Count){$accumulatedErrors += 'PowerShell syntax: ' + $file.Name + ': ' + $errors[0].Message}
                 foreach($function in $ast.FindAll({param($node)$node -is [Management.Automation.Language.FunctionDefinitionAst]},$true)){

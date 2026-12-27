@@ -7,8 +7,9 @@ Source file: [`lib/PowerShellStrictness.psm1`](../../../scripts/lib/PowerShellSt
 ## Purpose and usage
 
 Checks that PowerShell sources are strict, require the latest stable PowerShell, stop on errors when they are
-entry points and never pass a member name to `ForEach-Object`, and rewrites the ones that are not. Entry points: [Test-PowerShellStrictness.ps1](../Test-PowerShellStrictness.md) and
-[Sync-PowerShellStrictness.ps1](../Sync-PowerShellStrictness.md).
+entry points, never pass a member name to `ForEach-Object` and hold no code in the script blocks that PowerShell
+calls itself, and rewrites the ones that are not. Entry points:
+[Test-PowerShellStrictness.ps1](../Test-PowerShellStrictness.md) and [Sync-PowerShellStrictness.ps1](../Sync-PowerShellStrictness.md).
 
 ```powershell
 Import-Module ./scripts/lib/PowerShellStrictness.psm1 -DisableNameChecking -ErrorAction Stop
@@ -25,7 +26,7 @@ Invoke-QuietScriptSyncPowerShellStrictness -WorkspaceRoot . -Apply -WhatIf      
 | --- | --- | --- |
 | `Get-QuietPowerShellLatestVersion` | `StableVersion` of `build/powershell-hosts.lock.json`, as a `[version]` | `PowerShellStrictnessLockMissing`, `PowerShellStrictnessLockInvalid: content\|SchemaVersion\|StableVersion` |
 | `Get-QuietPowerShellSourceVersion` | 7.6.0 for `scripts/Initialize-PowerShellHost.ps1`, `LatestVersion` for any other path | none |
-| `Get-QuietPowerShellSourceStrictness` | the violations of one source text, in a fixed order; `EntryPoint` adds the error preference rule | none: every input gives a list |
+| `Get-QuietPowerShellSourceStrictness` | the violations of one source text, in a fixed order; `EntryPoint` adds the error preference rule and asks the blocks of the script itself to import their library | none: every input gives a list |
 | `Get-QuietPowerShellStrictness` | one `{Path, Violations}` per `.ps1` and `.psm1` file, in ordinal path order | `PowerShellStrictnessRootMissing: <root>` |
 | `Test-QuietPowerShellStrictness` | `{Check, Files, LatestVersion, State}`, `Success` or `NotApplicable` | the above, and `PowerShellStrictnessInvalid: <path>: <violation>; ...` |
 | `ConvertTo-QuietStrictPowerShellSource` | `{Text, Changes}`: the rewritten text and `RequiresVersionAdded\|RequiresVersionRaised`, then `RequiresLineRewritten`, then `StrictModeAdded\|StrictModeMoved`, then `ErrorActionAdded`, then `MemberForEachReplaced` | none: a text that does not parse, or that starts with `#!`, comes back unchanged |
@@ -45,9 +46,27 @@ Violations of one file:
 | `StrictModeOverridden line <n>` | any other `Set-StrictMode` command, at any depth, module-qualified or not |
 | `ErrorActionNotStopped` | an entry point, a `.ps1` file other than a `*.Tests.ps1` one, declares a `param` block but no top-level statement assigns `'Stop'` to `$ErrorActionPreference` |
 | `MemberForEach line <n>` | a `ForEach-Object`, `%` or `foreach` command, at any depth, binds `MemberName`: under `-WhatIf`, `ForEach-Object Name` outputs nothing |
+| `InlineBlock line <n>` | a script block that PowerShell calls itself, at any depth, is not one call to a named function: see [below](#script-blocks-that-powershell-calls) |
 | `LinkRejected` | a linked file or directory; never followed |
 | `SourceTooLarge` | over `MaxBytes` (8 MiB by default); never read |
 | `EncodingInvalid` | not UTF-8 |
+
+## Script blocks that PowerShell calls
+
+`InlineBlock` covers the `dynamicparam` blocks and the script blocks written in an `[ArgumentCompleter()]` or
+`[ValidateScript()]` attribute or in a `Register-ArgumentCompleter` command. No test can call such a block alone or
+double what it uses, and mutation judges neither a `param()` line nor an entry point, so its code goes to a function
+with its own unit tests.
+
+| Where | The block holds exactly |
+| --- | --- |
+| a function, a module, a Pester file, a dot-sourced part | one call |
+| an entry point, outside a function | `Import-Module` of the library, then one call |
+
+The call names a function `Verb-Noun`, module-qualified or not. A `param` block may precede it. Its arguments, and those
+of the import, are variables (`@PSBoundParameters` included), constants, lists of them, types and members of `[IO.Path]`.
+Everything else is code: another statement or command, a pipeline, `$_.Name`, `$bound['Name']`, an operator, `??`, a cast,
+`"$x"`, `$()`, `@()`, a hashtable, a script block, a redirection. An empty block is reported too.
 
 ## Dependencies and boundaries
 
@@ -64,13 +83,13 @@ keeping its byte order mark and its line breaks.
 
 ## Critical review and tests
 
-- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:245`).
+- The skipped directories mirror `.gitignore` instead of asking Git (`scripts/lib/PowerShellStrictness.psm1:323`).
   That keeps the check free of processes, but a new ignored directory holding PowerShell files
   shows up as violations until it is added here. It fails closed: it never hides a tracked file.
-- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:119`).
+- Only the canonical text `Set-StrictMode -Version Latest` counts (`scripts/lib/PowerShellStrictness.psm1:122`).
   `-Version:Latest` or another case is reported, as the repository rules ask for one spelling.
 - The header is read from the parser, not from text lines: the first token must be the `#requires` comment,
-  alone on line 1 (`scripts/lib/PowerShellStrictness.psm1:186`), and the first statement of the AST must start
+  alone on line 1 (`scripts/lib/PowerShellStrictness.psm1:194`), and the first statement of the AST must start
   at line 2, column 1. Before this rule, a declaration placed after every function, at the end of a module,
   passed: the check set function definitions aside. Applying the rule moved it in 233 sources.
 - PowerShell takes a `#requires` anywhere in the file, so a misplaced one is a separate violation from a missing
@@ -98,6 +117,9 @@ keeping its byte order mark and its line breaks.
   `GetType`, `GetHashCode`, `Equals`), which every object has, and reads any other name as a property. Its first
   application read `ForEach-Object ToString` as `{$_.ToString}`, which returns the method instead of calling it,
   in `scripts/lib/SqliteDocumentation.psm1`; the SqliteDocumentation tests caught it.
+- `InlineBlock` reads the syntax only. It cannot tell a function from a cmdlet, so `{ Test-Path $_ }` passes, and it
+  does not find a block that `Register-ArgumentCompleter` takes from a variable. The rewrite leaves it to a person,
+  in `Remaining`. When the rule was added, it named the 17 blocks that 15 entry points still held, and no other.
 - `PowerShellStrictness.Tests.ps1` covers every code with exact messages, every skipped directory and
   its case variant, a linked directory (a junction on Windows), the `MaxBytes` boundary, invalid UTF-8,
   a byte order mark, the applicability rules, the bootstrap exception, a 200-case property on header
@@ -113,7 +135,9 @@ keeping its byte order mark and its line breaks.
   keeps its line breaks and does not change on a second pass. The fuzz runs in both modes. The sync tests cover
   `Apply`, `-WhatIf`, the preview error, exclusions, a byte order mark alone or before CRLF text, an empty file and
   every source it never rewrites.
+  `InlineBlock` has a case table of accepted blocks and one of rejected blocks, each rejected for one reason.
   The integration tests run both entry points in a child process and prove what they write.
+- `HostCalledBlocks.Tests.ps1` lets PowerShell call the blocks of the entry points themselves, in one child process.
 
 ## Verdict
 
@@ -125,7 +149,7 @@ and three true equivalents are declared above their lines.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Requires every PowerShell script and module of a workspace to set strict mode first, to require the latest stable PowerShell, to stop on errors when it is an entry point and never to pass a member name to ForEach-Object.
+Purpose: Requires strict mode first, the latest stable PowerShell, Stop in entry points, no member name passed to ForEach-Object and no code in the script blocks that PowerShell calls, in every script and module.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 

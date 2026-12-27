@@ -12,7 +12,7 @@ function Get-QuietCaseRegistrationCondition {
     while($parent -and $parent -isnot [Management.Automation.Language.FunctionDefinitionAst]){
         if($parent -is [Management.Automation.Language.IfStatementAst]){
             if($parent.Clauses.Count -ne 1 -or $parent.ElseClause){throw 'TestCaseMetadataConditionalRegistrationUnsupported'}
-            $condition=$parent.Clauses[0].Item1.Extent.Text
+            $condition=$parent.Clauses.Item1.Extent.Text
             $match=[regex]::Match($condition,'\A\$env:(QUIETLY_[A-Z0-9_]+)\s+-c?eq\s+[''"]1[''"]\z')
             if(!$match.Success){throw 'TestCaseMetadataConditionalRegistrationUnsupported'}
             return $match.Groups[1].Value+'=1'
@@ -42,7 +42,9 @@ function Assert-QuietTestCaseMetadata {
         foreach($dependency in $item.Dependencies){
             if($dependency -cnotin @('FileSystem','NativeProcess','GitProcess','DotNetBuild','EngineState','ProcessEnvironment') -or !$dependencies.Add($dependency)){throw ('TestCaseMetadataDependenciesInvalid: '+$name)}
         }
+        # PSMutant-Equivalent: -ceq -> -eq: the kind is one of the exact literals Unit and Integration checked above, which do not differ by case only.
         if($item.TestKind -ceq 'Unit' -and $dependencies.Count){throw ('TestCaseMetadataUnitHasDependencies: '+$name)}
+        # PSMutant-Equivalent: -ceq -> -eq: the kind is one of the exact literals Unit and Integration checked above, which do not differ by case only.
         if($item.TestKind -ceq 'Integration' -and !$dependencies.Count){throw ('TestCaseMetadataIntegrationNeedsDependencies: '+$name)}
         foreach($key in $item.Keys){if($key -cnotin @('TestKind','Dependencies','NativeTransport','EnabledWhen')){throw ('TestCaseMetadataFieldInvalid: '+$name+' / '+$key)}}
         if($item.ContainsKey('NativeTransport') -and $item.NativeTransport -cnotin @('Stubbed','OwnedFixture')){throw ('TestCaseMetadataTransportInvalid: '+$name)}
@@ -83,8 +85,9 @@ function Get-QuietTestCaseInventory {
         }
         if($left -is [Management.Automation.Language.VariableExpressionAst] -and $left.VariablePath.UserPath -ieq 'caseMetadata'){$declarations.Add($assignment.Right)}
     }
+    $strictUtf8=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
     foreach($helper in $CaseSources){
-        $helperText=[IO.File]::ReadAllText($helper,[Text.UTF8Encoding]::new($false,$true))
+        $helperText=[IO.File]::ReadAllText($helper,$strictUtf8)
         $helperAst=[Management.Automation.Language.Parser]::ParseInput($helperText,[ref]$tokens,[ref]$errors)
         if($errors.Count){throw ('TestCaseMetadataParseFailed: '+$helper)}
         foreach($assignment in $helperAst.FindAll({param($node)$node -is [Management.Automation.Language.AssignmentStatementAst]},$true)){
@@ -97,9 +100,11 @@ function Get-QuietTestCaseInventory {
         }
     }
     if(!$names.Count -or $declarations.Count -ne 1){throw 'TestCaseMetadataCatalogueMissingOrDuplicate'}
-    if($declarations[0] -isnot [Management.Automation.Language.CommandExpressionAst] -or $declarations[0].Expression -isnot [Management.Automation.Language.HashtableAst]){throw 'TestCaseMetadataMustBeLiteral'}
+    # The single declaration, read out of its list.
+    $declaration=$($declarations)
+    if($declaration -isnot [Management.Automation.Language.CommandExpressionAst] -or $declaration.Expression -isnot [Management.Automation.Language.HashtableAst]){throw 'TestCaseMetadataMustBeLiteral'}
     # SafeGetValue of a hashtable literal always yields a Hashtable.
-    try{$metadata=$declarations[0].Expression.SafeGetValue()}catch{throw 'TestCaseMetadataMustBeLiteral'}
+    try{$metadata=$declaration.Expression.SafeGetValue()}catch{throw 'TestCaseMetadataMustBeLiteral'}
     Assert-QuietTestCaseMetadata -CaseNames $names.ToArray() -Metadata $metadata
     foreach($name in $names){
         $declared=$metadata[$name].ContainsKey('EnabledWhen')
@@ -118,7 +123,7 @@ function Get-QuietCompanionTestInventory {
     Companion manifest declaring RootModule and PrivateData.Quietly.TestCatalogue.
     #>
     param([Parameter(Mandatory)][string]$ManifestPath)
-    $null=[IO.File]::ReadAllText($ManifestPath,[Text.UTF8Encoding]::new($false,$true))
+    $null=[IO.File]::ReadAllText($ManifestPath,[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback))
     $manifest=Import-PowerShellDataFile -LiteralPath $ManifestPath -ErrorAction Stop
     $declaration=if($manifest['PrivateData'] -and $manifest['PrivateData']['Quietly']){$manifest['PrivateData']['Quietly']['TestCatalogue']}else{$null}
     if($declaration -isnot [hashtable] -or $declaration.Count -ne 2 -or !$declaration.ContainsKey('Runner') -or !$declaration.ContainsKey('Sources') -or $declaration.Runner -cnotmatch '\AInvoke-Quiet[A-Z][A-Za-z0-9]*Tests\z' -or $declaration.Sources -isnot [array]){throw 'TestCaseMetadataCatalogueDeclarationInvalid'}

@@ -62,10 +62,12 @@ Describe 'Gallery release targets' {
         It 'selects by component alias or package name in any case, once, in discovery order' {
             @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'git','Quietly','GIT').Module|Should -Be @('Quietly','Quietly.Git')
             @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root).Module|Should -Be @('Quietly') -Because 'Core is the default selection'
+            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'quietly.git').Module|Should -Be @('Quietly.Git')
         }
 
         It 'expands All to every publishable module' {
             @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'All').Module|Should -Be @('Quietly','Quietly.Git')
+            @(Select-QuietGalleryReleaseTargets -WorkspaceRoot $root -Module 'all').Module|Should -Be @('Quietly','Quietly.Git')
         }
 
         It 'rejects <Case>' -ForEach @(
@@ -84,13 +86,14 @@ Describe 'Gallery release targets' {
             $plan.Module|Should -BeExactly 'Quietly.Git'
             $plan.Component|Should -BeExactly 'Git'
             $plan.Version|Should -BeExactly '2.0.0-preview3'
-            $plan.Published|Should -BeFalse
+            $plan.Project|Should -BeExactly 'Quietly.Git'
+            $plan.Published|Should -BeExactly $false
         }
 
         It 'rejects the malformed tag <Tag>' -ForEach @(
             @{Tag='Quietly/1.4.0'},@{Tag='Quietly/v01.4.0'},@{Tag='Quietly/v1.4'}
             @{Tag='Quietly/v1.4.0-rc.1'},@{Tag='Quietly/v1.4.0+build'},@{Tag='v1.4.0'},@{Tag='Core/v1.4.0/extra'}
-            @{Tag='Quietly/v1.4.0-1rc'},@{Tag='Quietly/v99999999999.0.0'}
+            @{Tag='Quietly/V1.4.0'},@{Tag='Quietly/v1.4.0-1rc'},@{Tag='Quietly/v99999999999.0.0'}
         ) {
             {Resolve-QuietGalleryReleaseTag -WorkspaceRoot $root -Tag $Tag}|Should -Throw -ExpectedMessage 'GalleryReleaseTagInvalid'
         }
@@ -99,6 +102,7 @@ Describe 'Gallery release targets' {
             @{Case='a component alias instead of the package name';Tag='Core/v1.4.0';Error='GalleryReleaseModuleUnknown'}
             @{Case='a disabled module';Tag='Quietly.Vagrant/v0.9.0';Error='GalleryReleaseModuleNotPublishable: Quietly.Vagrant'}
             @{Case='another version than the manifest';Tag='Quietly/v1.4.1';Error='GalleryReleaseTagManifestMismatch'}
+            @{Case='a prerelease label in another case';Tag='Quietly.Git/v2.0.0-PREVIEW3';Error='GalleryReleaseTagManifestMismatch'}
             @{Case='a missing prerelease label';Tag='Quietly.Git/v2.0.0';Error='GalleryReleaseTagManifestMismatch'}
         ) {
             {Resolve-QuietGalleryReleaseTag -WorkspaceRoot $root -Tag $Tag}|Should -Throw -ExpectedMessage $Error
@@ -146,6 +150,8 @@ Describe 'Gallery release targets' {
 
         It 'rejects the annotation <Case>' -ForEach @(
             @{Case='for another revision';Json={@{SchemaVersion=1;Revision='b'*40;Tags=@($script:core)}|ConvertTo-Json -Compress}}
+            @{Case='for its revision in upper case';Json={@{SchemaVersion=1;Revision='A'*40;Tags=@($script:core)}|ConvertTo-Json -Compress}}
+            @{Case='with a property name in another case';Json={@{SchemaVersion=1;revision=$script:revision;Tags=@($script:core)}|ConvertTo-Json -Compress}}
             @{Case='with another schema';Json={@{SchemaVersion=2;Revision=$script:revision;Tags=@($script:core)}|ConvertTo-Json -Compress}}
             @{Case='with a string schema';Json={'{"SchemaVersion":"1","Revision":"'+$script:revision+'","Tags":["'+$script:core+'"]}'}}
             @{Case='with an extra property';Json={@{SchemaVersion=1;Revision=$script:revision;Tags=@($script:core);Publish=$true}|ConvertTo-Json -Compress}}
@@ -161,6 +167,21 @@ Describe 'Gallery release targets' {
             {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Annotation ((& $script:annotation $json)+(& $script:annotation $json))}|Should -Throw -ExpectedMessage 'GalleryReleaseBatchInvalid'
             {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Annotation ((& $script:annotation $json)+('x'*32768))}|Should -Throw -ExpectedMessage 'GalleryReleaseBatchInvalid'
             {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Tags (@($script:core)*33)}|Should -Throw -ExpectedMessage 'GalleryReleaseBatchInvalid'
+        }
+
+        It 'accepts an annotation of 32,768 characters and rejects a longer one' {
+            $json=@{SchemaVersion=1;Revision=$script:revision;Tags=@($script:core)}|ConvertTo-Json -Compress
+            $annotation=(& $script:annotation $json).PadRight(32768,'x')
+            (Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Annotation $annotation).LeaderTag|Should -BeExactly $script:core
+            {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Annotation ($annotation+'x')}|Should -Throw -ExpectedMessage 'GalleryReleaseBatchInvalid'
+        }
+
+        It 'rejects a triggering tag that differs from the batch by case only' {
+            {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Tags $script:core.ToLowerInvariant()}|Should -Throw -ExpectedMessage 'GalleryReleaseBatchInvalid'
+        }
+
+        It 'examines 32 tags, the most a batch holds' {
+            {Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $root -Tag $script:core -Revision $script:revision -Tags (@($script:core)*32)}|Should -Throw -ExpectedMessage 'GalleryReleaseBatchDuplicateModule'
         }
 
         It 'rejects two tags of one module' {

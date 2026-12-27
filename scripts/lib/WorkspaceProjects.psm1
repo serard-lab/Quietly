@@ -37,13 +37,13 @@ function Get-QuietWorkspaceProjects {
         if(!(Test-Path -LiteralPath $manifestPath -PathType Leaf)){throw ('ProjectManifestMissing: '+$directory.Name)}
         if((Get-Item -LiteralPath $manifestPath).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'WorkspaceProjectLinkRejected'}
         # Validate the text encoding before the inert data-file reader parses it; no module code is imported.
-        $null=[IO.File]::ReadAllTextAsync($manifestPath,[Text.UTF8Encoding]::new($false,$true)).GetAwaiter().GetResult()
+        $null=[IO.File]::ReadAllTextAsync($manifestPath,[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)).GetAwaiter().GetResult()
         $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath -ErrorAction Stop
         $required=@(foreach($entry in $manifest['RequiredModules']){if($entry -is [string]){$entry}else{[string]$entry['ModuleName']}})
         $metadata=if($manifest['PrivateData'] -and $manifest['PrivateData']['Quietly']){$manifest['PrivateData']['Quietly']}else{@{}}
         $isTest=$identity.IsTest
-        $relative=[IO.Path]::GetRelativePath($root,$directory.FullName).Replace('\','/')
-        $segments=$relative.Split('/')
+        $segments=[IO.Path]::GetRelativePath($root,$directory.FullName).Split([IO.Path]::DirectorySeparatorChar)
+        $relative=$segments -join '/'
         $offset=if($segments[0] -ceq 'src'){1}else{0}
         $group=if($metadata['SolutionGroup']){[string]$metadata['SolutionGroup']}elseif($segments.Count -ge 3){$segments[$offset]}else{$identity.Group}
         if($group -cnotmatch '\A[A-Z][A-Za-z0-9]*\z'){throw 'WorkspaceSolutionGroupInvalid'}
@@ -89,6 +89,8 @@ function Get-QuietWorkspaceBuildProjects {
         foreach($entry in $metadata['BuildProjects']){
             if($entry -isnot [System.Collections.IDictionary] -or $entry.Keys.Count -ne 2 -or !$entry.Contains('Project') -or !$entry.Contains('Outputs') -or $entry['Outputs'] -isnot [System.Collections.IDictionary] -or !$entry['Outputs'].Count){throw ('WorkspaceBuildDeclarationInvalid: '+$package.Name)}
             $project=[string]$entry['Project']
+            # PSMutant-Equivalent: '/' -> '': the pattern alone refuses every path with a .. segment, since its directories hold no dot and its file ends in .csproj.
+            # PSMutant-Equivalent: '..' -> '': the pattern alone refuses every path with an empty segment, so looking for one refuses nothing more.
             if($project -cnotmatch '\A(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.csproj\z' -or $project.Split('/') -contains '..'){throw ('WorkspaceBuildProjectPathInvalid: '+$package.Name)}
             $path=[IO.Path]::Combine($package.Directory,$project)
             if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw ('WorkspaceBuildProjectMissing: '+$project)}
@@ -104,7 +106,7 @@ function Get-QuietWorkspaceBuildProjects {
                 if($framework -cnotin $declared){throw ('WorkspaceBuildFrameworkNotDeclared: '+$package.Name)}
                 if($output -cnotmatch '\Alib/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\z' -or $output.Split('/') -contains '..'){throw ('WorkspaceBuildOutputPathInvalid: '+$package.Name)}
                 if(!$pairs.Add($package.Name+'/'+$project+'|'+$framework) -or !$outputs.Add($package.Name+'/'+$output)){throw ('WorkspaceBuildOutputCollision: '+$package.Name)}
-                foreach($other in $outputs){if($other -cne $package.Name+'/'+$output -and ($other.StartsWith($package.Name+'/'+$output+'/',[StringComparison]::OrdinalIgnoreCase) -or ($package.Name+'/'+$output).StartsWith($other+'/',[StringComparison]::OrdinalIgnoreCase))){throw ('WorkspaceBuildOutputCollision: '+$package.Name)}}
+                foreach($other in $outputs){if($other.StartsWith($package.Name+'/'+$output+'/',[StringComparison]::OrdinalIgnoreCase) -or ($package.Name+'/'+$output).StartsWith($other+'/',[StringComparison]::OrdinalIgnoreCase)){throw ('WorkspaceBuildOutputCollision: '+$package.Name)}}
                 [pscustomobject]@{Package=$package.Name;Project=$package.Path+'/'+$project;TargetFramework=[string]$framework;Output=$package.Path+'/'+$output}
             }
         }
@@ -134,8 +136,9 @@ function Get-QuietWorkspaceDotNetHost {
     $manifestPath=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly.Tests/Quietly.Tests.psd1'
     $manifest=Import-PowerShellDataFile -LiteralPath $manifestPath
     $fixture=@($manifest.PrivateData.Quietly.BuildProjects|Where-Object Project -CEQ 'fixture/Quietly.Fixture.csproj')
-    if($fixture.Count -ne 1 -or $fixture[0].Outputs.Count -ne 1){throw 'WorkspaceFixtureFrameworkAmbiguous'}
-    $framework=@($fixture[0].Outputs.Keys)[0]
+    $frameworks=@($fixture|ForEach-Object {$_.Outputs.Keys})
+    if($fixture.Count -ne 1 -or $frameworks.Count -ne 1){throw 'WorkspaceFixtureFrameworkAmbiguous'}
+    $framework=[string]$frameworks
     if($framework -cnotmatch '\Anet([0-9]+)\.([0-9]+)\z'){throw 'WorkspaceFixtureFrameworkInvalid'}
     $prefix=$Matches[1]+'.'+$Matches[2]+'.'
     $runtimes=[IO.Path]::Combine($directory,'shared/Microsoft.NETCore.App')
@@ -160,8 +163,11 @@ function Get-QuietWorkspaceBuildSelection {
         [Parameter(ParameterSetName='Suite',Position=1)][string]$Suite='All',
         [Parameter(Mandatory,ParameterSetName='Module',Position=1)][ValidateNotNullOrEmpty()][string[]]$Module)
     $projects=@(Get-QuietWorkspaceProjects $WorkspaceRoot)
+    # PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies only the declared names Suite and Module.
     if($PSCmdlet.ParameterSetName -ceq 'Suite' -and $Suite -eq 'All'){return $projects.Name}
+    # PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies only the declared names Suite and Module.
     $roots=if($PSCmdlet.ParameterSetName -ceq 'Module'){@($Module)}elseif($Suite -in @('Import','Integration','RealStatus','Recall','RecallMutation','RecallLarge','ConfigurationDelivery','AgentInstructions','Script','Mutation')){@('Quietly.Tests')}else{@(Get-QuietModuleName $Suite -Test)}
+    # PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies only the declared names Suite and Module.
     if($PSCmdlet.ParameterSetName -ceq 'Suite' -and (Get-QuietCiCompanionCataloguePath $WorkspaceRoot)){
         $configuration=Read-QuietCiCompanions $WorkspaceRoot
         if($configuration.Companions.Contains($Suite) -or $configuration.Suites.Contains($Suite)){
@@ -197,13 +203,14 @@ function Get-QuietWorkspaceTestSuites {
     foreach($project in $projects){
         if($project.IsTest){continue}
         if(!$project.TestsModule){throw ('WorkspaceTestModuleUndeclared: '+$project.Name)}
-        $tests=@($projects | Where-Object Name -CEQ $project.TestsModule)
-        if($tests.Count -ne 1 -or !$tests[0].IsTest -or $tests[0].Dependencies -cnotcontains $project.Name){throw ('WorkspaceTestModuleInvalid: '+$project.Name)}
-        $private=$tests[0].Manifest['PrivateData']
+        # Discovery refuses two projects of one name, so at most one matches.
+        $tests=$projects | Where-Object Name -CEQ $project.TestsModule
+        if(!$tests -or !$tests.IsTest -or $tests.Dependencies -cnotcontains $project.Name){throw ('WorkspaceTestModuleInvalid: '+$project.Name)}
+        $private=$tests.Manifest['PrivateData']
         $metadata=if($private -and $private['Quietly']){$private['Quietly']}else{@{}}
         $command=if($metadata['TestCatalogue'] -and $metadata['TestCatalogue']['Runner']){[string]$metadata['TestCatalogue']['Runner']}else{$project.TestCommand}
-        if($tests[0].Manifest.FunctionsToExport -cnotcontains $command){throw ('WorkspaceTestRunnerNotExported: '+$command)}
-        [pscustomobject]@{Name=$project.Suite;Group=$project.SolutionGroup;Project=$project.Name;ProjectDirectory=$project.Directory;TestsModule=$tests[0].Name;TestsManifest=$tests[0].ManifestPath;Command=$command}
+        if($tests.Manifest.FunctionsToExport -cnotcontains $command){throw ('WorkspaceTestRunnerNotExported: '+$command)}
+        [pscustomobject]@{Name=$project.Suite;Group=$project.SolutionGroup;Project=$project.Name;ProjectDirectory=$project.Directory;TestsModule=$tests.Name;TestsManifest=$tests.ManifestPath;Command=$command}
     }
 }
 
@@ -281,6 +288,25 @@ function New-QuietWorkspaceSuiteParameter {
     return $parameters
 }
 
+function New-QuietWorkspaceLauncherParameter {
+    <#
+    .SYNOPSIS
+    Creates the dynamic Suite parameter of a launcher, for the workspace that its caller selected.
+    .DESCRIPTION
+    Whole body of the dynamicparam block of a launcher. The suites come from the WorkspaceRoot that the caller bound,
+    an empty one included, which is refused, or else from the default.
+    .PARAMETER WorkspaceRoot
+    Default workspace: the checkout of the launcher.
+    .PARAMETER BoundParameter
+    $PSBoundParameters of the launcher.
+    .PARAMETER Scope
+    Supported launcher modes.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][Collections.IDictionary]$BoundParameter,[ValidateSet('Host','Container')][string]$Scope='Host')
+    New-QuietWorkspaceSuiteParameter -WorkspaceRoot ($BoundParameter['WorkspaceRoot'] ?? $WorkspaceRoot) -Scope $Scope
+}
+
 function Get-QuietWorkspaceSuiteSelection {
     <#
     .SYNOPSIS
@@ -320,4 +346,24 @@ function Get-QuietWorkspaceSuiteSelection {
     $selected
 }
 
-Export-ModuleMember -Function 'Get-QuietWorkspaceProjects','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceTestSuites','Get-QuietWorkspacePackages','Get-QuietWorkspaceSuiteNames','New-QuietWorkspaceSuiteParameter','Get-QuietWorkspaceSuiteSelection'
+function Get-QuietWorkspaceCompanionCompletion {
+    <#
+    .SYNOPSIS
+    Returns the companion suites whose name matches a typed word, ignoring case, for the Tab completion of
+    Invoke-Quiet.ps1 -Companion.
+    .DESCRIPTION
+    Lists the suites of the product modules other than Core. The typed word is a wildcard pattern to which * is added.
+    .PARAMETER WorkspaceRoot
+    Selected source workspace.
+    .PARAMETER Argument
+    $PSBoundParameters of the completer block; only wordToComplete is read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][Collections.IDictionary]$Argument)
+    $pattern=[string]$Argument['wordToComplete']+'*'
+    foreach($project in Get-QuietWorkspaceProjects $WorkspaceRoot){
+        if(!$project.IsTest -and $project.Suite -cne 'Core' -and $project.Suite -like $pattern){$project.Suite}
+    }
+}
+
+Export-ModuleMember -Function 'Get-QuietWorkspaceProjects','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceTestSuites','Get-QuietWorkspacePackages','Get-QuietWorkspaceSuiteNames','New-QuietWorkspaceSuiteParameter','New-QuietWorkspaceLauncherParameter','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceCompanionCompletion'

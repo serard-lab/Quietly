@@ -175,17 +175,19 @@ function Get-QuietWslDistributionCompletion {
     <#
     .SYNOPSIS
     Returns the distributions that have a .wsl/<distribution>.wsl.conf template and start with a typed word, ignoring
-    case, for the Tab completion of -Distribution. Returns nothing when the checkout has no .wsl directory.
+    case, for the Tab completion of -Distribution and -From. Returns nothing when the checkout has no .wsl directory.
     .PARAMETER WorkspaceRoot
-    Checkout holding the .wsl directory.
-    .PARAMETER WordToComplete
-    Text typed so far; empty completes every distribution.
+    Default checkout holding the .wsl directory.
+    .PARAMETER Argument
+    $PSBoundParameters of the completer block. wordToComplete is the text typed so far; empty completes every
+    distribution. fakeBoundParameters holds the parameters typed so far: its WorkspaceRoot entry replaces the default.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[AllowEmptyString()][string]$WordToComplete='')
-    if(![IO.Directory]::Exists([IO.Path]::Combine($WorkspaceRoot,'.wsl'))){return}
-    @(Get-QuietWslTemplate -WorkspaceRoot $WorkspaceRoot) |
-        Where-Object {$_.Kind -ceq 'Distribution' -and $_.Name.StartsWith($WordToComplete,[StringComparison]::OrdinalIgnoreCase)} |
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][Collections.IDictionary]$Argument)
+    $root=[string]($Argument['fakeBoundParameters']['WorkspaceRoot'] ?? $WorkspaceRoot)
+    if(![IO.Directory]::Exists([IO.Path]::Combine($root,'.wsl'))){return}
+    @(Get-QuietWslTemplate -WorkspaceRoot $root) |
+        Where-Object {$_.Kind -ceq 'Distribution' -and $_.Name.StartsWith($Argument['wordToComplete'],[StringComparison]::OrdinalIgnoreCase)} |
         ForEach-Object {$_.Name}
 }
 
@@ -233,14 +235,15 @@ function Get-QuietWslRegisteredCompletion {
     .SYNOPSIS
     Returns the registered WSL distributions that start with a typed word, ignoring case, in ordinal order, for the
     Tab completion of New-WslTemplate.ps1 -Distribution. Returns nothing when wsl.exe cannot list them.
-    .PARAMETER WordToComplete
-    Text typed so far; empty completes every distribution.
+    .PARAMETER Argument
+    $PSBoundParameters of the completer block; only wordToComplete, the text typed so far, is read. Empty completes
+    every distribution.
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$WordToComplete='')
+    param([Parameter(Mandatory)][Collections.IDictionary]$Argument)
     try{$names=[string[]]@(Get-QuietWslDistribution)}catch{return}
     [Array]::Sort($names,[StringComparer]::Ordinal)
-    $names | Where-Object {$_.StartsWith($WordToComplete,[StringComparison]::OrdinalIgnoreCase)}
+    $names | Where-Object {$_.StartsWith($Argument['wordToComplete'],[StringComparison]::OrdinalIgnoreCase)}
 }
 
 function Stop-QuietWslDistribution {

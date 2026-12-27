@@ -41,8 +41,8 @@ function Read-QuietReportStream {
                 while($new.Count -ge $MaxLines){$null=$new.Dequeue()}
                 $State.Lines.Enqueue($line);$new.Enqueue($line)
             }
-            $State.Pending=$parts[-1]
-            if($State.Pending.Length -gt 2048){$State.Pending=$State.Pending.Substring($State.Pending.Length-2048)}
+            $rest=$parts[-1]
+            $State.Pending=$rest.Substring([Math]::Max(0,$rest.Length-2048))
         }
     }finally{$stream.Dispose()}
     return ,@($new)

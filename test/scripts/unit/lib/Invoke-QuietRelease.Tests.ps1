@@ -79,7 +79,9 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
         Mock Import-Module -ModuleName 'Invoke-QuietRelease' {
             $identity = [IO.Path]::GetFileNameWithoutExtension("$Name")
             if ($layout.Modules.ContainsKey($identity)) {
-                $script:imports.Add([pscustomobject]@{ Identity = $identity; Name = "$Name"; Scope = $Scope; WhatIf = $WhatIfPreference })
+                # A mock runs in the test's scopes: the library's own scope chain holds the preferences of the running function.
+                $preference = & $releaseModule { [pscustomobject]@{ WhatIf = $WhatIfPreference; Confirm = $ConfirmPreference } }
+                $script:imports.Add([pscustomobject]@{ Identity = $identity; Name = "$Name"; Scope = $PesterBoundParameters['Scope']; WhatIf = $preference.WhatIf; Confirm = $preference.Confirm })
                 $path = if ($script:importedPath.ContainsKey($identity)) { $script:importedPath[$identity] } else { $layout.Modules[$identity].Module }
                 $script:loaded[$identity] = @([pscustomobject]@{ Path = $path })
             }
@@ -138,8 +140,19 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $WhatIfPreference = $false
             $null = Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot $workspace -Version '1.2.3' -WhatIf
             $imports.Count | Should -Be 2
-            $imports | ForEach-Object { $_.WhatIf | Should -BeFalse }
+            $imports | ForEach-Object { $_.WhatIf | Should -BeFalse; $_.Confirm | Should -BeExactly 'None' }
             $flow.WhatIf | Should -BeTrue
+        }
+
+        It 'imports the <Library> library' -ForEach @(@{ Library = 'ReleaseFlow.psm1' }, @{ Library = 'PullRequestUpdates.psm1' }) {
+            $script:libraryName = $Library
+            $null = Invoke-Release
+            Should -Invoke Import-Module -ModuleName 'Invoke-QuietRelease' -Times 1 -Exactly -ParameterFilter { [IO.Path]::GetFileName("$Name") -ceq $script:libraryName }
+        }
+
+        It 'stops at the first failed step' {
+            { Use-QuietTestNonTerminatingError -Module $releaseModule -Command Get-QuietModuleName -Action { Invoke-Release } } | Should -Throw -ExpectedMessage 'QuietTestNonTerminatingError'
+            $gitCalls.Count | Should -Be 0
         }
     }
 
@@ -169,6 +182,12 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             }
         }
 
+        It 'ignores the case of the root on a Windows host' {
+            $script:toplevel = $workspace.ToUpperInvariant()
+            Invoke-QuietTestAsPlatform -Module $releaseModule -Platform Windows -ScriptBlock { $null = Invoke-Release }
+            $flow | Should -Not -BeNullOrEmpty
+        }
+
         It 'resolves a relative checkout against the current location' {
             Push-Location -LiteralPath $TestDrive
             try { $null = Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot ([IO.Path]::GetFileName($workspace)) -Version '1.2.3' -Confirm:$false }
@@ -190,6 +209,21 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $flow.Resume | Should -BeExactly $receipt
         }
 
+        It 'starts nothing when the operator declines the confirmation' {
+            # No operator can answer a test. -WhatIf makes ShouldProcess refuse, and the last import turns the preview
+            # preference off again in the running function, which leaves what a declined confirmation leaves.
+            Mock Import-Module -ModuleName 'Invoke-QuietRelease' -ParameterFilter { [IO.Path]::GetFileName("$Name") -ceq 'PullRequestUpdates.psm1' } {
+                & $releaseModule {
+                    foreach ($scope in 1..20) {
+                        if (Get-Variable -Name savedWhatIf -Scope $scope -ErrorAction Ignore) { Set-Variable -Name WhatIfPreference -Value $false -Scope $scope -WhatIf:$false; $script:declined = $true; return }
+                    }
+                }
+            }
+            $result = Invoke-QuietScriptInvokeQuietRelease -WorkspaceRoot $workspace -Version '1.2.3' -WhatIf
+            & $releaseModule { $script:declined } | Should -BeExactly $true
+            $result | Should -BeNullOrEmpty
+            $flow | Should -BeNullOrEmpty
+        }
 
         It 'runs the confirmed flow without its own preview or confirmation' {
             $null = Invoke-Release
@@ -285,6 +319,32 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $script:flowAction = { param($flow) & $flow.PushBranchCommand $workspace 'origin' 'release/not valid' }
             $failure = { Invoke-Release } | Should -Throw -PassThru
             $failure.Exception.Message | Should -Match 'Branch'
+        }
+
+        It 'passes the exact request to the <Script> of the scripts directory, without a second confirmation' -ForEach @(
+            @{ Script = 'Commit-Workspace.ps1'; Command = 'CommitCommand'; Request = @('Release 1.2.3', @('src/a.psd1')); Expected = @{ NoAll = $true; Message = 'Release 1.2.3'; Confirm = $false } }
+            @{ Script = 'Push-Workspace.ps1'; Command = 'PushBranchCommand'; Request = @('upstream', 'release/1.2.3'); Expected = @{ Remote = 'upstream'; Branch = 'release/1.2.3'; Confirm = $false } }
+        ) {
+            $script:gitReplies['diff'] = @('src/a.psd1')
+            $script:standIns = [IO.Path]::Combine($TestDrive, 'stand-ins-' + [guid]::NewGuid().ToString('N'))
+            $null = New-QuietTestFile ([IO.Path]::Combine($standIns, $Script)) (@(
+                '[CmdletBinding(SupportsShouldProcess)]param([string]$WorkspaceRoot,[switch]$NoAll,[string]$Message,[string]$Remote,[string]$Branch)'
+                '$request=@{};foreach($pair in $PSBoundParameters.GetEnumerator()){$request[$pair.Key]=[string]$pair.Value}'
+                '[IO.File]::WriteAllText([IO.Path]::Combine($PSScriptRoot,"request.json"),(ConvertTo-Json $request))'
+                "'stand-in output'"
+            ) -join "`n")
+            $script:standInRequest = @($workspace) + $Request
+            $script:standInCommand = $Command
+            # The block runs below the release function in the library's own scope chain, so its directory hides the real one.
+            $script:flowAction = { param($flow)
+                & $releaseModule { param($scriptDirectory, $command, $request) & $command @request } $script:standIns $flow[$script:standInCommand] $script:standInRequest
+            }
+            $null = Invoke-Release
+            $received = [IO.File]::ReadAllText([IO.Path]::Combine($standIns, 'request.json')) | ConvertFrom-Json -AsHashtable
+            $received['WorkspaceRoot'] | Should -BeExactly $workspace
+            foreach ($key in $Expected.Keys) { $received[$key] | Should -BeExactly ([string]$Expected[$key]) -Because $key }
+            $received.Count | Should -Be ($Expected.Count + 1)
+            $flowResult | Should -BeNullOrEmpty
         }
 
         It 'refuses a changed path differing from a release path only by case' {

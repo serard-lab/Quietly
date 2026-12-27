@@ -3,6 +3,14 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'WorkspacePublication'
+    # ShouldProcess writes its preview to the host only: a transcript keeps the text.
+    $script:whatIfText={
+        param([scriptblock]$Action)
+        $transcript=[IO.Path]::Combine($TestDrive,'whatif-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $null=Start-Transcript -LiteralPath $transcript
+        try{$null=& $Action}finally{$null=Stop-Transcript}
+        [IO.File]::ReadAllText($transcript)
+    }
 }
 
 Describe 'Invoke-WorkspacePublication' {
@@ -76,6 +84,8 @@ Describe 'Invoke-WorkspacePublication' {
 
     It 'rejects <Case> before any effect' -ForEach @(
         @{Case='another dotnet verb';Arguments={@('build','-o',$output)};Error='WorkspacePublicationArgumentsInvalid'}
+        @{Case='the verb in another case';Arguments={@('Publish','-o',$output)};Error='WorkspacePublicationArgumentsInvalid'}
+        @{Case='the parent of the workspace';Arguments={@('publish','-o',[IO.Path]::GetDirectoryName($root))};Error='WorkspacePublicationOutsideWorkspace'}
         @{Case='a missing output';Arguments={@('publish','x.csproj')};Error='WorkspacePublicationArgumentsInvalid'}
         @{Case='an output option without value';Arguments={@('publish','-o')};Error='WorkspacePublicationArgumentsInvalid'}
         @{Case='two outputs';Arguments={@('publish','-o',$output,'-o',$output)};Error='WorkspacePublicationArgumentsInvalid'}
@@ -86,6 +96,44 @@ Describe 'Invoke-WorkspacePublication' {
     ) {
         {Invoke-WorkspacePublication -Arguments (& $Arguments) -WorkspaceRoot $root -Confirm:$false}|Should -Throw -ExpectedMessage $Error
         Should -Invoke Invoke-WorkspaceNative -ModuleName WorkspacePublication -Exactly 0
+    }
+
+    It 'passes another option that differs from the output option by case only' {
+        $null=Invoke-WorkspacePublication -Arguments @('publish','-O','other','-o',$output) -WorkspaceRoot $root -Confirm:$false
+        $script:nativeCalls[0].Arguments[0..3]|Should -Be @('publish','-O','other','-o')
+        & $script:read 'Engine.dll'|Should -BeExactly 'new engine'
+    }
+
+    It 'keeps the error of a native publication that removed its own output, without any warning' {
+        Mock Invoke-WorkspaceNative -ModuleName WorkspacePublication {
+            param($FilePath,$Arguments,$WorkingDirectory)
+            [IO.Directory]::Delete($Arguments[[Array]::IndexOf($Arguments,'-o')+1],$true)
+            throw 'WorkspaceNativeFailed: dotnet'
+        }
+        $failure=$null
+        try{$null=Invoke-WorkspacePublication -Arguments (& $script:arguments) -WorkspaceRoot $root -Confirm:$false -WarningVariable warnings -WarningAction SilentlyContinue}catch{$failure=$_}
+        $failure.Exception.Message|Should -BeExactly 'WorkspaceNativeFailed: dotnet'
+        @($warnings)|Should -HaveCount 0
+        & $script:read 'Engine.dll'|Should -BeExactly 'old engine'
+    }
+
+    It 'names the backup it keeps when a previous file cannot be put back' {
+        # The path of the second file is read after the first one was replaced: reading it takes the backup away.
+        Mock Get-ChildItem -ModuleName WorkspacePublication {
+            $staging=[string]$LiteralPath
+            $backup=[IO.Path]::Combine([IO.Path]::GetDirectoryName($staging),[IO.Path]::GetFileName($staging).Replace('.quiet-publish-','.quiet-previous-'))
+            [pscustomobject]@{FullName=[IO.Path]::Combine($staging,'Engine.dll')}
+            [pscustomobject]@{Source=[IO.Path]::Combine($staging,'runtimes/linux-x64/native.so');Previous=[IO.Path]::Combine($backup,'Engine.dll')}|
+                Add-Member -MemberType ScriptProperty -Name FullName -Value {if([IO.File]::Exists($this.Previous)){[IO.File]::Delete($this.Previous)};$this.Source} -PassThru
+        }
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($output,'runtimes','linux-x64','native.so'))
+        $failure=$null
+        try{$null=Invoke-WorkspacePublication -Arguments (& $script:arguments) -WorkspaceRoot $root -Confirm:$false -WarningVariable warnings -WarningAction SilentlyContinue}catch{$failure=$_}
+        $backup=@([IO.Directory]::GetDirectories($output,'.quiet-previous-*'))
+        $backup|Should -HaveCount 1
+        $failure.Exception.Message|Should -BeLike ('WorkspacePublicationRollbackFailed: previous files retained at '+$backup[0]+'; ?*')
+        @($warnings)|Should -HaveCount 0
+        @([IO.Directory]::GetDirectories($output,'.quiet-publish-*'))|Should -HaveCount 0
     }
 
     It 'refuses an output reached through a directory link' {
@@ -175,7 +223,7 @@ Describe 'Invoke-WorkspacePublication' {
     }
 
     It 'publishes nothing under WhatIf' {
-        Invoke-WorkspacePublication -Arguments (& $script:arguments) -WorkspaceRoot $root -WhatIf
+        & $script:whatIfText {Invoke-WorkspacePublication -Arguments (& $script:arguments) -WorkspaceRoot $root -WhatIf}|Should -Match 'Prepare and replace compiled distribution files'
         Should -Invoke Invoke-WorkspaceNative -ModuleName WorkspacePublication -Exactly 0
         & $script:read 'Engine.dll'|Should -BeExactly 'old engine'
         @(Get-ChildItem -LiteralPath $output -Force -Directory|Where-Object Name -like '.quiet-*')|Should -HaveCount 0

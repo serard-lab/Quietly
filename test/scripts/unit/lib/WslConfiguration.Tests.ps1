@@ -348,22 +348,17 @@ Describe 'Get-QuietWslRegisteredCompletion' {
         @{ Word = 'zz'; Expected = @() }
     ) {
         Mock Get-QuietWslDistribution -ModuleName WslConfiguration { 'podman-machine-default', 'Ubuntu', 'podman-a' }
-        @(Get-QuietWslRegisteredCompletion -WordToComplete $Word) | Should -Be $Expected
-    }
-
-    It 'completes every distribution by default' {
-        Mock Get-QuietWslDistribution -ModuleName WslConfiguration { 'b', 'a' }
-        Get-QuietWslRegisteredCompletion | Should -Be @('a', 'b')
+        @(Get-QuietWslRegisteredCompletion -Argument @{ wordToComplete = $Word }) | Should -Be $Expected
     }
 
     It 'returns nothing when wsl.exe cannot list' {
         Mock Get-QuietWslDistribution -ModuleName WslConfiguration { throw 'WslUnavailable: wsl.exe was not found.' }
-        @(Get-QuietWslRegisteredCompletion -WordToComplete '').Count | Should -Be 0
+        @(Get-QuietWslRegisteredCompletion -Argument @{ wordToComplete = '' }).Count | Should -Be 0
     }
 
     It 'returns nothing without distributions' {
         Mock Get-QuietWslDistribution -ModuleName WslConfiguration { }
-        @(Get-QuietWslRegisteredCompletion).Count | Should -Be 0
+        @(Get-QuietWslRegisteredCompletion -Argument @{ wordToComplete = '' }).Count | Should -Be 0
     }
 }
 
@@ -376,18 +371,19 @@ Describe 'Get-QuietWslDistributionCompletion' {
         @{ Word = 'zz'; Expected = @() }
     ) {
         $root = New-WslWorkspace @{ 'wsl.conf.tpl' = ''; 'podman-machine-default.wsl.conf' = ''; 'podman-dev.wsl.conf' = ''; 'Alpha.wsl.conf' = ''; 'notes.md' = '' }
-        @(Get-QuietWslDistributionCompletion -WorkspaceRoot $root -WordToComplete $Word) | Should -Be $Expected
+        @(Get-QuietWslDistributionCompletion -WorkspaceRoot $root -Argument @{ wordToComplete = $Word; fakeBoundParameters = @{} }) | Should -Be $Expected
     }
 
-    It 'completes every distribution by default' {
-        $root = New-WslWorkspace @{ 'a.wsl.conf' = ''; 'b.wsl.conf' = '' }
-        Get-QuietWslDistributionCompletion -WorkspaceRoot $root | Should -Be @('a', 'b')
+    It 'reads the workspace that the command line names instead of the default' {
+        $default = New-WslWorkspace @{ 'a.wsl.conf' = '' }
+        $named = New-WslWorkspace @{ 'b.wsl.conf' = ''; 'c.wsl.conf' = '' }
+        Get-QuietWslDistributionCompletion -WorkspaceRoot $default -Argument @{ wordToComplete = ''; fakeBoundParameters = @{ WorkspaceRoot = $named } } | Should -Be @('b', 'c')
     }
 
     It 'returns nothing without a .wsl directory' {
         $root = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory($root)
-        @(Get-QuietWslDistributionCompletion -WorkspaceRoot $root -WordToComplete '').Count | Should -Be 0
+        @(Get-QuietWslDistributionCompletion -WorkspaceRoot $root -Argument @{ wordToComplete = ''; fakeBoundParameters = @{} }).Count | Should -Be 0
     }
 }
 

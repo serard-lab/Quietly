@@ -34,7 +34,7 @@ function Get-QuietWorkspaceSolutions {
             foreach($file in Get-QuietSourceFiles $project.Directory){
                 $extension=[IO.Path]::GetExtension($file.Path)
                 if($extension -cnotin @('.csproj','.ps1','.psm1','.psd1','.md')){continue}
-                $path=[IO.Path]::GetRelativePath($base,[IO.Path]::Combine($project.Directory,$file.Path)).Replace('\','/')
+                $path=[IO.Path]::GetRelativePath($base,[IO.Path]::Combine($project.Directory,$file.Path)).Split([IO.Path]::DirectorySeparatorChar) -join '/'
                 $kind=if($extension -ceq '.csproj'){'Project'}else{'File'}
                 $lines.Add('    <'+$kind+' Path="'+[Security.SecurityElement]::Escape($path)+'" />')
             }

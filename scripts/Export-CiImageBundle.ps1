@@ -41,9 +41,9 @@ param(
     [Parameter(ParameterSetName='Prepare')][switch]$PassThru,
     [Parameter(ParameterSetName='Prepare')][switch]$TransferRegistryReferences,
     [Parameter(ParameterSetName='Prepare')][switch]$RenewCache,
-    [Parameter(Mandatory,ParameterSetName='Key')][ValidateScript({$_.IsPresent})][switch]$CacheKey,
+    [Parameter(Mandatory,ParameterSetName='Key')][ValidateScript({Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop; Test-QuietCiImageBundleSwitch -Value $_})][switch]$CacheKey,
     [Parameter(ParameterSetName='Reuse')][string]$RestoredCacheKey,
-    [Parameter(Mandatory,ParameterSetName='Reuse')][ValidateScript({$_.IsPresent})][switch]$ReuseArchive
+    [Parameter(Mandatory,ParameterSetName='Reuse')][ValidateScript({Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop; Test-QuietCiImageBundleSwitch -Value $_})][switch]$ReuseArchive
 )
 Set-StrictMode -Version Latest
 if(!$CacheKey){

@@ -67,15 +67,15 @@ function Get-QuietPodmanMachineCompletion {
     .DESCRIPTION
     Lists the machines with a deadline of 15 seconds, since completion waits for it. Returns nothing when podman is
     missing or fails, and writes the reason to the verbose stream.
-    .PARAMETER Podman
-    Podman executable.
-    .PARAMETER WordToComplete
-    Text typed so far; empty completes every machine.
+    .PARAMETER Argument
+    $PSBoundParameters of the completer block. wordToComplete is the text typed so far; empty completes every machine.
+    fakeBoundParameters holds the parameters typed so far: its Podman entry is the executable, podman without one.
     #>
     [CmdletBinding()]
-    param([string]$Podman='podman',[AllowEmptyString()][string]$WordToComplete='')
-    $names=@(try{Get-QuietPodmanMachineName -Podman $Podman -TimeoutSeconds 15}catch{Write-Verbose ('No Podman machine completion: '+$_.Exception.Message)})
-    $names | Where-Object {$_.StartsWith($WordToComplete,[StringComparison]::OrdinalIgnoreCase)}
+    param([Parameter(Mandatory)][Collections.IDictionary]$Argument)
+    $podman=[string]($Argument['fakeBoundParameters']['Podman'] ?? 'podman')
+    $names=@(try{Get-QuietPodmanMachineName -Podman $podman -TimeoutSeconds 15}catch{Write-Verbose ('No Podman machine completion: '+$_.Exception.Message)})
+    $names | Where-Object {$_.StartsWith($Argument['wordToComplete'],[StringComparison]::OrdinalIgnoreCase)}
 }
 
 function Get-QuietPodmanMachine {

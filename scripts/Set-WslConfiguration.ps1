@@ -23,13 +23,8 @@ param(
     [ValidateSet('All','Windows','Distributions',IgnoreCase=$false)][string]$Scope,
     [ArgumentCompleter({
         param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
-        if ($parameterName -ne 'Distribution') { return }
-        $entry = Get-Command -Name ($commandAst.GetCommandName() ?? $commandName) -CommandType ExternalScript -ErrorAction SilentlyContinue
-        if (!$entry) { return }
-        $scriptDirectory = [IO.Path]::GetDirectoryName($entry.Path)
-        Import-Module ([IO.Path]::Combine($scriptDirectory,'lib/WslConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
-        $workspaceRoot = $fakeBoundParameters['WorkspaceRoot'] ?? [IO.Path]::GetDirectoryName($scriptDirectory)
-        Get-QuietWslDistributionCompletion -WorkspaceRoot $workspaceRoot -WordToComplete $wordToComplete
+        Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WslConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
+        Get-QuietWslDistributionCompletion -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Argument $PSBoundParameters
     })][string[]]$Distribution,
     [string]$UserProfile
 )

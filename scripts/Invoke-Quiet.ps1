@@ -34,15 +34,9 @@ param(
     [Parameter(Mandatory)][ValidateNotNull()][scriptblock]$Code,
     [ValidateNotNull()][object]$Runtime = [pscustomobject]@{ Data = @{}; State = @{} },
     [ArgumentCompleter({
-        param($commandName, $parameterName, $wordToComplete, $commandAst)
-        if ($parameterName -ne 'Companion') { return }
-        $entry = Get-Command -Name ($commandAst.GetCommandName() ?? $commandName) -CommandType ExternalScript -ErrorAction SilentlyContinue
-        if (!$entry) { return }
-        $scriptDirectory = [IO.Path]::GetDirectoryName($entry.Path)
-        Import-Module ([IO.Path]::Combine($scriptDirectory,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
-        Get-QuietWorkspaceProjects ([IO.Path]::GetDirectoryName($scriptDirectory)) |
-            Where-Object { !$_.IsTest -and $_.Suite -cne 'Core' -and $_.Suite -like "$wordToComplete*" } |
-            ForEach-Object {$_.Suite}
+        param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+        Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
+        Get-QuietWorkspaceCompanionCompletion -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Argument $PSBoundParameters
     })][string[]]$Companion = @(),
     [switch]$ForceReload
 )

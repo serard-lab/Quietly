@@ -61,13 +61,13 @@ triggering, hooks and credentials are outside installation.
 ## Findings
 
 - **Control boundary:** `scripts/Install-DevelopmentWorkstation.ps1:64` supplies the caller's
-  ShouldProcess callback; `scripts/lib/DevelopmentWorkstation.psm1:688` returns from read-only modes
+  ShouldProcess callback; `Invoke-DevelopmentProvisioning` returns from read-only modes
   before provisioning effects. Inventory probes still run; read-only is not an absence of processes.
-- **Platform gap:** `scripts/lib/DevelopmentWorkstation.psm1:695` rejects an unsupported wrkflw RID
+- **Platform gap:** `Invoke-DevelopmentProvisioning` rejects an unsupported wrkflw RID
   before any other provisioning effects. Windows ARM64/Alpine ARM64 need `-SkipWorkflows`.
 - **Validation boundary:** the thin entry point delegates string/path validation to
-  `New-DevelopmentPlan` (`scripts/lib/DevelopmentWorkstation.psm1:361`); the native wrkflw lock is
-  validated by `Get-DevelopmentWrkflwSpecification` (`:110`).
+  `New-DevelopmentPlan`; the native wrkflw lock is
+  validated by `Get-DevelopmentWrkflwSpecification`.
 - **Coverage:** `test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1` and `ModuleWorkstation.Tests.ps1` assert
   version/host policies, malformed lock/banner inputs, checksum cache integrity, activation,
   control modes and idempotence; PSMutant judges the ModuleWorkstation tests. This is not platform-wide

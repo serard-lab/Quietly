@@ -33,6 +33,46 @@ Describe 'Get-QuietScriptReview and Get-QuietScriptReviewReadme' {
         $byPath['scripts/Start-Delegate.ps1'].NeedsGuard|Should -BeFalse
         $byPath['scripts/lib/Thing.psm1'].Mode|Should -BeExactly 'Library'
         $byPath['scripts/lib/Thing.psm1'].GuardedFunctions|Should -Be 1
+        $byPath['scripts/Remove-Thing.ps1'].PreviewContract|Should -BeExactly 'Unclassified'
+        $byPath['scripts/Test-Resources.ps1'].PreviewContract|Should -BeExactly 'Unclassified'
+        $byPath['scripts/lib/Thing.psm1'].NeedsGuard|Should -BeExactly $false
+    }
+
+    It 'reviews <Name> as read-only' -ForEach @(
+        @{Name='Assert-CoreIntegrationEvidence'},@{Name='Assert-GalleryCheckpoint'},@{Name='Assert-PtyQualification'},@{Name='Show-ColdStartMatrixReport'}
+        @{Name='Show-ColdStartReport'},@{Name='Test-GitHubWorkflowDocs'},@{Name='Test-Resources'},@{Name='Test-ScriptShouldProcess'},@{Name='Test-ScriptContracts'}
+        @{Name='Test-ScriptLayout'},@{Name='Test-TestCaseMetadata'},@{Name='Test-PowerShellSources'},@{Name='Watch-Tests'},@{Name='Invoke-WorkspaceChecks'}
+    ) {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts',$Name+'.ps1')) "[CmdletBinding()]param()`n1`n"
+        $entry=Get-QuietScriptReview $root|Where-Object Path -CEQ "scripts/$Name.ps1"
+        $entry.Mode|Should -BeExactly 'ReadOnly'
+        $entry.NeedsGuard|Should -BeExactly $false
+    }
+
+    It 'recognizes a preview declaration in another case' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Set-Lower.ps1')) "[cmdletbinding(supportsshouldprocess)]param()`nInvoke-Other`nWrite-Output done`n"
+        $entry=Get-QuietScriptReview $root|Where-Object Path -CEQ 'scripts/Set-Lower.ps1'
+        $entry.PreviewContract|Should -BeExactly 'DelegatedShouldProcess'
+        $entry.NeedsGuard|Should -BeExactly $false
+    }
+
+    It 'reviews a module with initializer code and a script of functions only as libraries' {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','lib','Loader.psm1')) "Remove-Item x`nfunction Get-Loaded {}`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Get-Only.ps1')) "function Get-Only {}`n"
+        $byPath=@{};foreach($entry in Get-QuietScriptReview $root){$byPath[$entry.Path]=$entry}
+        $byPath['scripts/lib/Loader.psm1'].Mode|Should -BeExactly 'Library'
+        $byPath['scripts/lib/Loader.psm1'].PreviewContract|Should -BeExactly 'Unclassified'
+        $byPath['scripts/Get-Only.ps1'].Mode|Should -BeExactly 'Library'
+        $byPath['scripts/Get-Only.ps1'].NeedsGuard|Should -BeExactly $false
+    }
+
+    It 'keeps a purpose of 220 characters and cuts a longer one after 217' {
+        $exact='S'+('a'*218)+'E';$long='S'+('b'*219)+'E'
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Get-Exact.ps1')) ((& $script:help $exact)+"`nparam()`n")
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Get-Over.ps1')) ((& $script:help $long)+"`nparam()`n")
+        $byPath=@{};foreach($entry in Get-QuietScriptReview $root){$byPath[$entry.Path]=$entry}
+        $byPath['scripts/Get-Exact.ps1'].Purpose|Should -BeExactly $exact
+        $byPath['scripts/Get-Over.ps1'].Purpose|Should -BeExactly ('S'+('b'*216)+'...')
     }
 
     It 'shortens a purpose longer than 220 characters' {
@@ -56,6 +96,7 @@ Describe 'Get-QuietScriptReview and Get-QuietScriptReviewReadme' {
         $readme|Should -Match ([regex]::Escape('| scripts/Test-Resources.ps1 | ReadOnly |'))
         $readme|Should -Match ([regex]::Escape('Checks &#124; resources.'))
         @($readme -split "`n"|Where-Object {$_ -like '| scripts/*'})|Should -HaveCount 5
+        $readme|Should -Match 'Executable entry points guard orchestration'
         $readme|Should -Match 'Static guard presence cannot prove'
     }
 

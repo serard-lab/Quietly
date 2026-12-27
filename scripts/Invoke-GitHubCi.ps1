@@ -36,8 +36,7 @@ param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$RunDire
     [ValidateRange(1,32)][int]$MaxConcurrency=[Math]::Min(4,[Math]::Max(1,[Environment]::ProcessorCount)))
 dynamicparam {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
-    $selectedRoot=if($PSBoundParameters.ContainsKey('WorkspaceRoot')){$PSBoundParameters['WorkspaceRoot']}else{Split-Path $PSScriptRoot -Parent}
-    New-QuietWorkspaceSuiteParameter -WorkspaceRoot $selectedRoot -Scope Host
+    New-QuietWorkspaceLauncherParameter -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -BoundParameter $PSBoundParameters -Scope Host
 }
 end {
 Set-StrictMode -Version Latest

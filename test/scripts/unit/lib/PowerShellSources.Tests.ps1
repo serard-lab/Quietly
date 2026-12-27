@@ -21,10 +21,28 @@ Describe 'Test-QuietPowerShellSources' {
     It 'counts parsed files and documented functions, skipping every bin, obj and lib directory' {
         # scripts/lib is excluded too: the owning Tooling case checks libraries separately.
         $result=Test-QuietPowerShellSources -WorkspaceRoot $root
+        $result.Check|Should -BeExactly 'PowerShellSources'
         $result.State|Should -BeExactly 'Success'
         $result.Files|Should -Be 2
         $result.Functions|Should -Be 2
         $result.PSObject.Properties['Errors']|Should -BeNullOrEmpty
+    }
+
+    It 'skips the sources of every <Name> directory' -ForEach @(
+        @{Name='bin'},@{Name='obj'},@{Name='lib'},@{Name='artifacts'},@{Name='.git'},@{Name='.cache'},@{Name='.dotnet'}
+    ) {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'src','Mod','Deep',$Name,'Broken.ps1')) 'function {'
+        (Test-QuietPowerShellSources -WorkspaceRoot $root).Files|Should -Be 2
+    }
+
+    It 'reports the first syntax error of a source that has several' {
+        $text="`$first = `n1..`nif("
+        $path=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Several.ps1')) $text
+        $tokens=$null;$expected=$null
+        $null=[Management.Automation.Language.Parser]::ParseInput($text,$path,[ref]$tokens,[ref]$expected)
+        $expected.Count|Should -BeGreaterThan 1
+        $expected[0].Message|Should -Not -BeExactly $expected[-1].Message
+        {Test-QuietPowerShellSources -WorkspaceRoot $root}|Should -Throw -ExpectedMessage ('PowerShell syntax: Several.ps1: '+[WildcardPattern]::Escape($expected[0].Message))
     }
 
     It 'collects every syntax error and missing synopsis instead of stopping at the first, then throws them all' {
@@ -71,6 +89,14 @@ Describe 'Test-QuietPowerShellSources' {
 
     It 'rejects a source that is not valid UTF-8' {
         [IO.File]::WriteAllBytes([IO.Path]::Combine($root,'scripts','Latin1.ps1'),[byte[]](0x23,0xE9,0x0A))
+        {Test-QuietPowerShellSources -WorkspaceRoot $root}|Should -Throw
+    }
+
+    It 'rejects invalid UTF-8 after a byte order mark, and accepts the mark alone' {
+        $path=[IO.Path]::Combine($root,'scripts','Marked.ps1')
+        [IO.File]::WriteAllBytes($path,[byte[]](0xEF,0xBB,0xBF,0x23,0x61,0x0A))
+        (Test-QuietPowerShellSources -WorkspaceRoot $root).Files|Should -Be 3
+        [IO.File]::WriteAllBytes($path,[byte[]](0xEF,0xBB,0xBF,0x23,0xE9,0x0A))
         {Test-QuietPowerShellSources -WorkspaceRoot $root}|Should -Throw
     }
 

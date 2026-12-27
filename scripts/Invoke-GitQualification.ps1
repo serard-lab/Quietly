@@ -13,7 +13,8 @@ if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-GitQualif
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
 $directory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'qualification'),([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')))
 [void][IO.Directory]::CreateDirectory($directory)
-$env:PSModulePath=$WorkspaceRoot+[IO.Path]::PathSeparator+$env:PSModulePath
+# Only the folder that holds Core, the dependency of Quietly.Git: PowerShell would walk the whole checkout to find a command.
+$env:PSModulePath=[IO.Path]::Combine($WorkspaceRoot,'src','Core','src')+[IO.Path]::PathSeparator+$env:PSModulePath
 Import-Module ([IO.Path]::Combine($WorkspaceRoot,'src/Git/src/Quietly.Git/Quietly.Git.psd1')) -Force -DisableNameChecking -ErrorAction Stop
 $coverage=@(Get-QuietGitCoverage)
 $missing=@($coverage|Where-Object{$_.Qualification -ne 'Qualified'})

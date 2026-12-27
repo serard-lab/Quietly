@@ -112,7 +112,34 @@
     "scripts/lib/ClaudeConfiguration.psm1",
     "scripts/lib/Enable-WindowsSymbolicLinks.psm1",
     "scripts/lib/EngineMutationTimes.psm1",
-    "scripts/lib/EngineMutationRuns.psm1"
+    "scripts/lib/EngineMutationRuns.psm1",
+    "scripts/lib/WorkspaceProjects.psm1",
+    "scripts/lib/AgentDocuments.psm1",
+    "scripts/lib/Assert-PtyQualification.psm1",
+    "scripts/lib/CiProjectGraph.psm1",
+    "scripts/lib/CompanionBuildCache.psm1",
+    "scripts/lib/DevelopmentWorkstation.psm1",
+    "scripts/lib/GalleryRelease.psm1",
+    "scripts/lib/Get-QuietReleasePlan.psm1",
+    "scripts/lib/Invoke-GitHubRunWorker.psm1",
+    "scripts/lib/Invoke-QuietRelease.psm1",
+    "scripts/lib/ModulePackage.psm1",
+    "scripts/lib/Monitor.Time.psm1",
+    "scripts/lib/PowerShellSources.psm1",
+    "scripts/lib/PreviewTag.psm1",
+    "scripts/lib/Remove-QuietMergedBranches.psm1",
+    "scripts/lib/ReportPaths.psm1",
+    "scripts/lib/ReportStreaming.psm1",
+    "scripts/lib/ScriptLayout.psm1",
+    "scripts/lib/ScriptReview.psm1",
+    "scripts/lib/SourceIdentity.psm1",
+    "scripts/lib/Test-ScriptAnalysis.psm1",
+    "scripts/lib/Test-ScriptsInventory.psm1",
+    "scripts/lib/TestCaseMetadata.psm1",
+    "scripts/lib/TestConfiguration.psm1",
+    "scripts/lib/Watch-Tests.psm1",
+    "scripts/lib/WorkspacePublication.psm1",
+    "scripts/lib/WorkspaceSolutions.psm1"
   ],
   "tests": {
     "scripts/lib/AgentInstructions.psm1": [
@@ -454,6 +481,87 @@
     ],
     "scripts/lib/EngineMutationRuns.psm1": [
       "test/scripts/unit/lib/EngineMutationRuns.Tests.ps1"
+    ],
+    "scripts/lib/WorkspaceProjects.psm1": [
+      "test/scripts/unit/lib/WorkspaceProjects.Tests.ps1"
+    ],
+    "scripts/lib/AgentDocuments.psm1": [
+      "test/scripts/unit/lib/AgentDocuments.Tests.ps1"
+    ],
+    "scripts/lib/Assert-PtyQualification.psm1": [
+      "test/scripts/unit/lib/Assert-PtyQualification.Tests.ps1"
+    ],
+    "scripts/lib/CiProjectGraph.psm1": [
+      "test/scripts/unit/lib/CiProjectGraph.Tests.ps1"
+    ],
+    "scripts/lib/CompanionBuildCache.psm1": [
+      "test/scripts/unit/lib/CompanionBuildCache.Tests.ps1"
+    ],
+    "scripts/lib/DevelopmentWorkstation.psm1": [
+      "test/scripts/unit/lib/DevelopmentWorkstation.Tests.ps1"
+    ],
+    "scripts/lib/GalleryRelease.psm1": [
+      "test/scripts/unit/lib/GalleryRelease.Tests.ps1"
+    ],
+    "scripts/lib/Get-QuietReleasePlan.psm1": [
+      "test/scripts/unit/lib/Get-QuietReleasePlan.Tests.ps1"
+    ],
+    "scripts/lib/Invoke-GitHubRunWorker.psm1": [
+      "test/scripts/unit/lib/Invoke-GitHubRunWorker.Tests.ps1"
+    ],
+    "scripts/lib/Invoke-QuietRelease.psm1": [
+      "test/scripts/unit/lib/Invoke-QuietRelease.Tests.ps1"
+    ],
+    "scripts/lib/ModulePackage.psm1": [
+      "test/scripts/unit/lib/ModulePackage.Tests.ps1"
+    ],
+    "scripts/lib/Monitor.Time.psm1": [
+      "test/scripts/unit/lib/Monitor.Time.Tests.ps1"
+    ],
+    "scripts/lib/PowerShellSources.psm1": [
+      "test/scripts/unit/lib/PowerShellSources.Tests.ps1"
+    ],
+    "scripts/lib/PreviewTag.psm1": [
+      "test/scripts/unit/lib/PreviewTag.Tests.ps1"
+    ],
+    "scripts/lib/Remove-QuietMergedBranches.psm1": [
+      "test/scripts/unit/lib/Remove-QuietMergedBranches.Tests.ps1"
+    ],
+    "scripts/lib/ReportPaths.psm1": [
+      "test/scripts/unit/lib/ReportPaths.Tests.ps1"
+    ],
+    "scripts/lib/ReportStreaming.psm1": [
+      "test/scripts/unit/lib/ReportStreaming.Tests.ps1"
+    ],
+    "scripts/lib/ScriptLayout.psm1": [
+      "test/scripts/unit/lib/ScriptLayout.Tests.ps1"
+    ],
+    "scripts/lib/ScriptReview.psm1": [
+      "test/scripts/unit/lib/ScriptReview.Tests.ps1"
+    ],
+    "scripts/lib/SourceIdentity.psm1": [
+      "test/scripts/unit/lib/SourceIdentity.Tests.ps1"
+    ],
+    "scripts/lib/Test-ScriptAnalysis.psm1": [
+      "test/scripts/unit/lib/Test-ScriptAnalysis.Tests.ps1"
+    ],
+    "scripts/lib/Test-ScriptsInventory.psm1": [
+      "test/scripts/unit/lib/Test-ScriptsInventory.Tests.ps1"
+    ],
+    "scripts/lib/TestCaseMetadata.psm1": [
+      "test/scripts/unit/lib/TestCaseMetadata.Tests.ps1"
+    ],
+    "scripts/lib/TestConfiguration.psm1": [
+      "test/scripts/unit/lib/TestConfiguration.Tests.ps1"
+    ],
+    "scripts/lib/Watch-Tests.psm1": [
+      "test/scripts/unit/lib/Watch-Tests.Tests.ps1"
+    ],
+    "scripts/lib/WorkspacePublication.psm1": [
+      "test/scripts/unit/lib/WorkspacePublication.Tests.ps1"
+    ],
+    "scripts/lib/WorkspaceSolutions.psm1": [
+      "test/scripts/unit/lib/WorkspaceSolutions.Tests.ps1"
     ]
   },
   "operators": [
@@ -576,6 +684,9 @@
     "scripts/lib/ScriptAnalysis.psm1": [
       "scripts/lib/RunToolCache.psm1"
     ],
+    "scripts/lib/TestConfiguration.psm1": [
+      "src/Core/test/Quietly.Tests/Configuration.TestSupport.ps1"
+    ],
     "scripts/lib/WorkflowDocumentation.psm1": [
       "src/Core/src/Quietly/resources/dependencies.lock.json",
       "src/Core/src/Quietly/resources/yaml/YamlDotNet.dll"
@@ -634,6 +745,21 @@
     "scripts/lib/SqliteDocumentation.psm1:ConvertTo-QuietSqliteMarkdownTable:0 -> (-1)": "The rows are grouped by foreign key id, and SQLite gives every row of one foreign key the same target table, so the first row and the last one name the same target.",
     "scripts/lib/SqliteDocumentation.psm1:Export-QuietSqliteDocumentation:-ceq -> -eq": "The kind of a statement is one of the literals DDL, Statement and Appended clause set by Get-QuietSqliteSourceStatement, and none of them differs from DDL by case only.",
     "scripts/lib/SqliteDocumentation.psm1:Export-QuietSqliteDocumentation:'N' -> ''": "The format only shapes the name of the temporary report, a file that the same call moves onto the destination or deletes before it returns.",
-    "scripts/lib/ToolingResults.psm1:Get-QuietToolingResults:-ceq -> -eq": "Every member result is first reduced to one of the lowercase literals success, failure, cancelled or skipped by -cin, and the compared states are the same lowercase literals, so a case-insensitive comparison selects exactly the same members."
+    "scripts/lib/ToolingResults.psm1:Get-QuietToolingResults:-ceq -> -eq": "Every member result is first reduced to one of the lowercase literals success, failure, cancelled or skipped by -cin, and the compared states are the same lowercase literals, so a case-insensitive comparison selects exactly the same members.",
+    "scripts/lib/WorkspaceProjects.psm1:Get-QuietWorkspaceBuildProjects:'|' -> ''": "The checks above only let through a project that ends in .csproj and a framework of the form netN.N. A framework holds no .csproj, so the joined text splits in one way only and two different pairs never give the same key.",
+    "scripts/lib/WorkspaceProjects.psm1:Get-QuietWorkspaceDotNetHost:-cmatch -> -match": "The pattern \\A[0-9]+\\.[0-9]+\\.[0-9]+\\z holds digits and dots only, which have no case, so ignoring case matches the same directories.",
+    "scripts/lib/WorkspaceProjects.psm1:Get-QuietWorkspaceSuiteSelection:0 -> (-1)": "The line above throws unless exactly one project owns the suite, so the first owner and the last one are the same project.",
+    "scripts/lib/PreviewTag.psm1:New-QuietPreviewTagName:-cnotmatch -> -notmatch": "The version pattern holds digits and dots only, which have no case, so ignoring case matches the same versions.",
+    "scripts/lib/AgentDocuments.psm1:Copy-QuietProductionAgentDocuments:$false -> $true": "The encoding only decodes here, and the flag only says whether GetPreamble returns a byte order mark: GetString never reads it, so it returns the same text.",
+    "scripts/lib/ReportStreaming.psm1:New-QuietReportStream:$false -> $true": "The encoding only creates a decoder, and the flag only says whether GetPreamble returns a byte order mark: a decoder never reads it, so it returns the same characters.",
+    "scripts/lib/ReportStreaming.psm1:Read-QuietReportStream:65540 -> 65539": "A read holds 65,536 bytes at most and the decoder keeps three pending bytes at most, which never decode to more than 65,537 characters, so the buffer has room in both cases.",
+    "scripts/lib/ReportStreaming.psm1:Read-QuietReportStream:65540 -> 65541": "A read holds 65,536 bytes at most and the decoder keeps three pending bytes at most, which never decode to more than 65,537 characters, so the buffer has room in both cases.",
+    "scripts/lib/ReportStreaming.psm1:Read-QuietReportStream:$count -> $true": "With zero bytes read, the block sets the position it already has, adds zero bytes, decodes nothing and splits the pending text, which holds no line break: no value of the state or of the result changes.",
+    "scripts/lib/WorkspaceSolutions.psm1:Get-QuietWorkspaceSolutions:-cne -> -ne": "The compared literal is a slash, which has no case, so ignoring case skips the same folder.",
+    "scripts/lib/WorkspaceSolutions.psm1:Get-QuietWorkspaceSolutions:-ceq -> -eq": "The line above lets through only extensions that it compares in their exact case, all in lowercase, so no extension differs from .csproj by case only.",
+    "scripts/lib/Invoke-GitHubRunWorker.psm1:Watch-QuietGitHubRun:-gt -> -ge": "The deadline is a clock reading plus the time limit. A later reading of the system clock never equals it to the tick, so no run tells the strict comparison from the inclusive one.",
+    "scripts/lib/GalleryRelease.psm1:Resolve-QuietGalleryReleaseBatch:-ceq -> -eq": "Every tag of the batch is resolved in its exact case and names a module of its own, and the discovery refuses two modules that differ by case only, so no two tags of a batch differ by case only.",
+    "scripts/lib/Remove-QuietMergedBranches.psm1:Invoke-QuietScriptRemoveQuietMergedBranches:-cne -> -ne": "Both commit ids were accepted by patterns that take lowercase hexadecimal digits only, so they never differ by case only.",
+    "scripts/lib/TestCaseMetadata.psm1:Get-QuietTestCaseInventory:-cne -> -ne": "Both conditions were accepted by the exact-case pattern QUIETLY_[A-Z0-9_]+=1, so they never differ by case only."
   }
 }

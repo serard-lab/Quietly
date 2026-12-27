@@ -16,7 +16,7 @@ Parameters: optional WorkspaceRoot, required new OutputDirectory, optional exact
 
 ## Dependencies and side effects
 
-Uses Common.ps1, lib/Gallery.psm1, GalleryRelease target discovery and Compress-PSResource. New-WorkspacePackage selects only the requested project. Temporary PSModulePath includes source dependencies during validation and is restored in finally. The plan records the exact Module; validation checks nuspec/manifest identity, dependencies and declared binary hashes. Only Core uses RID/R2R checks. No API key or publication is used.
+Uses Common.ps1, lib/Gallery.psm1, GalleryRelease target discovery and Compress-PSResource. New-WorkspacePackage selects only the requested project. During validation, a temporary PSModulePath starts with the staged package and the source folder that holds Core, the dependency of every companion; it is restored in finally. The checkout root is never on it: PowerShell would walk every folder below, local reports included, to find Compress-PSResource. The plan records the exact Module; validation checks nuspec/manifest identity, dependencies and declared binary hashes. Only Core uses RID/R2R checks. No API key or publication is used.
 
 ## Critical review
 

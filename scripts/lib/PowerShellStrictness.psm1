@@ -5,7 +5,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'AstSearch.psm1')) -DisableNameC
 function Test-QuietPowerShellStrictness {
     <#
     .SYNOPSIS
-    Requires every PowerShell script and module of a workspace to set strict mode first, to require the latest stable PowerShell, to stop on errors when it is an entry point and never to pass a member name to ForEach-Object.
+    Requires strict mode first, the latest stable PowerShell, Stop in entry points, no member name passed to ForEach-Object and no code in the script blocks that PowerShell calls, in every script and module.
     .DESCRIPTION
     Reads the latest stable version from build/powershell-hosts.lock.json and inspects the sources with
     Get-QuietPowerShellStrictness. Returns {Check, Files, LatestVersion, State='Success'}, or throws one
@@ -87,13 +87,16 @@ function Get-QuietPowerShellSourceStrictness {
     before it. A param block, a using statement or a named block (begin, process, end, clean, dynamicparam) must come
     before any statement, so a source that has one declares it as its first statement after them instead. An entry
     point that declares a param block also assigns 'Stop' to $ErrorActionPreference in a top-level statement. No source
-    passes a member name to ForEach-Object: under -WhatIf, ForEach-Object Name outputs nothing. Returns the violations
+    passes a member name to ForEach-Object: under -WhatIf, ForEach-Object Name outputs nothing. A block that PowerShell
+    calls itself (dynamicparam, ArgumentCompleter, ValidateScript, Register-ArgumentCompleter) is one call to a named
+    function, after the import of its library in an entry point: no test can call such a block alone. Returns the violations
     in this order, or an empty array: SyntaxInvalid, alone, when the text does not parse; RequiresVersionMissing,
     RequiresVersionOutdated <declared> < <expected> or RequiresVersionAhead <declared> > <latest>; RequiresLineMisplaced
     when a requirement exists but the first line is not exactly #requires -Version <version>; StrictModeMissing or
     StrictModeLate; then StrictModeOverridden line <n> for every other Set-StrictMode command, at any depth, since it
     may lower or turn off strict mode; then ErrorActionNotStopped; then MemberForEach line <n> for every
-    ForEach-Object, % or foreach command, at any depth, that binds MemberName.
+    ForEach-Object, % or foreach command, at any depth, that binds MemberName; then InlineBlock line <n> for every block
+    called by PowerShell, at any depth, that holds code: see Test-QuietDelegatingBlock.
     .PARAMETER Text
     Source text of a .ps1 or .psm1 file.
     .PARAMETER LatestVersion
@@ -123,6 +126,11 @@ function Get-QuietPowerShellSourceStrictness {
     }
     if($EntryPoint -and $ast.ParamBlock -and !@($statements|Where-Object {Test-QuietErrorActionStop $_}).Count){$violations.Add('ErrorActionNotStopped')}
     foreach($member in @(Get-QuietMemberForEach $ast)){$violations.Add('MemberForEach line '+$member.Command.Extent.StartLineNumber)}
+    foreach($block in @(Get-QuietHostBlock $ast)){
+        # A function reaches the others of its source; an entry point holds none, so its blocks import a library.
+        $import=$EntryPoint -and $ast.ParamBlock -and !$block.InFunction
+        if(!(Test-QuietDelegatingBlock -Block $block -Import:$import)){$violations.Add('InlineBlock line '+$block.Block.Extent.StartLineNumber)}
+    }
     ,[string[]]$violations.ToArray()
 }
 
@@ -218,6 +226,76 @@ function Get-QuietMemberForEach {
     }
 }
 
+function Get-QuietHostBlock {
+    <#
+    .SYNOPSIS
+    Finds every script block of a parsed source that PowerShell itself calls, at any depth, in source order.
+    .DESCRIPTION
+    Those are the dynamicparam blocks and the script blocks written in an ArgumentCompleter or ValidateScript attribute or
+    in a Register-ArgumentCompleter command. Returns {Block, Statements, InFunction}: InFunction tells whether a function
+    holds the block. A block that such a command takes from a variable is not found.
+    .PARAMETER Ast
+    Parsed source.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Ast)
+    # Loops, not pipelines: a workspace holds tens of thousands of commands.
+    $holders=@(
+        foreach($attribute in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.AttributeAst])){if($attribute.TypeName.FullName -match '(?:\A|\.)(?:ArgumentCompleter|ValidateScript)(?:Attribute)?\z'){$attribute}}
+        foreach($command in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.CommandAst])){if($command.GetCommandName() -match '(?:\A|\\)Register-ArgumentCompleter\z'){$command}}
+    )
+    $blocks=@(
+        foreach($script in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.ScriptBlockAst])){if($script.DynamicParamBlock){$script.DynamicParamBlock}}
+        foreach($holder in $holders){foreach($expression in Find-QuietAst -Ast $holder -Type ([Management.Automation.Language.ScriptBlockExpressionAst]) -TopLevel){$expression.ScriptBlock}}
+    )
+    foreach($block in @($blocks|Sort-Object -Property {$_.Extent.StartOffset})){
+        $owner=$block.Parent
+        while($owner -and $owner -isnot [Management.Automation.Language.FunctionDefinitionAst]){$owner=$owner.Parent}
+        $statements=if($block -is [Management.Automation.Language.NamedBlockAst]){$block.Statements}else{Get-QuietTopLevelStatement -Ast $block}
+        [pscustomobject]@{Block=$block;Statements=@($statements);InFunction=$null -ne $owner}
+    }
+}
+
+function Test-QuietDelegatingBlock {
+    <#
+    .SYNOPSIS
+    Tells whether a block that Get-QuietHostBlock returns is one call to a named function, and nothing else.
+    .DESCRIPTION
+    The function has a Verb-Noun name, module-qualified or not; the block of an entry point imports its library first, with
+    Import-Module. An argument passes a value on: a variable, a constant, a list of them or a path computed with a member of
+    [IO.Path]. Anything else that computes or decides is code: another command or statement, a member or index access, an
+    operator, a condition, a cast, a nested script block, an expandable string or a redirection.
+    .PARAMETER Block
+    {Block, Statements, InFunction} to inspect.
+    .PARAMETER Import
+    The block must import the library of its function first; without this switch it must not.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)]$Block,[switch]$Import)
+    $commands=@(Find-QuietAst -Ast $Block.Block -Type ([Management.Automation.Language.CommandAst]))
+    $names=@($commands|ForEach-Object {$_.GetCommandName()})
+    $expected=if($Import){2}else{1}
+    $plain=@(
+        [Management.Automation.Language.ScriptBlockAst],[Management.Automation.Language.NamedBlockAst]
+        [Management.Automation.Language.ParamBlockAst],[Management.Automation.Language.ParameterAst],[Management.Automation.Language.TypeConstraintAst]
+        [Management.Automation.Language.PipelineAst],[Management.Automation.Language.CommandAst],[Management.Automation.Language.CommandParameterAst]
+        [Management.Automation.Language.CommandExpressionAst],[Management.Automation.Language.ParenExpressionAst],[Management.Automation.Language.ArrayLiteralAst]
+        [Management.Automation.Language.VariableExpressionAst],[Management.Automation.Language.ConstantExpressionAst],[Management.Automation.Language.StringConstantExpressionAst]
+        [Management.Automation.Language.TypeExpressionAst]
+    )
+    $code=@(foreach($node in Find-QuietAst -Ast $Block.Block -Type ([Management.Automation.Language.Ast])){
+        $path=$node -is [Management.Automation.Language.MemberExpressionAst] -and $node.Expression.Extent.Text -match '\A\[(?:System\.)?IO\.Path\]\z'
+        if(!$path -and $node.GetType() -notin $plain){$node}
+    })
+    # Each statement is exactly one command, and no argument holds another one.
+    $written=[string[]]@($Block.Statements|ForEach-Object {$_.Extent.Text})
+    $called=[string[]]@($commands|ForEach-Object {$_.Extent.Text})
+    [Linq.Enumerable]::SequenceEqual($written,$called) -and $names.Count -eq $expected -and
+        (!$Import -or $names[0] -match '\A(?:[\w.]+\\)?Import-Module\z') -and
+        $names[-1] -match '\A(?:[\w.]+\\)?(?!Import-Module\z)[a-z]+-\w+\z' -and !$code.Count
+}
+
 function Get-QuietPowerShellStrictness {
     <#
     .SYNOPSIS
@@ -302,7 +380,7 @@ function ConvertTo-QuietStrictPowerShellSource {
        as a property: review the rewrite of a method that only some types have.
     Inserted line breaks follow the source: CRLF when it holds one, LF otherwise.
     Left unchanged: a text that does not parse, a text that starts with #! (its first line cannot hold the
-    requirement), the strict mode of a source whose named blocks (dynamicparam, begin, process, end, clean) hold no
+    requirement), code in a block that PowerShell calls, which a person moves into a function, the strict mode of a source whose named blocks (dynamicparam, begin, process, end, clean) hold no
     statement, a requirement newer than LatestVersion, an older one whose number is quoted or followed by a
     semicolon, every other Set-StrictMode command, and a ForEach-Object with an ArgumentList, a wildcard or a name that
     is not a constant. Edits fall on line, statement and argument boundaries and inside #requires comments only, so a

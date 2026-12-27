@@ -400,4 +400,19 @@ function Get-QuietCompanions {
     $eligible | Where-Object Name -In $Name | ForEach-Object {$_.Name}
 }
 
-Export-ModuleMember -Function Get-QuietCiCompanionCataloguePath,Read-QuietCiCompanions,Resolve-QuietCiCompanions,Get-QuietCompanions,Get-QuietCiSuiteImagePlan,Invoke-QuietCiSuiteImage,Invoke-QuietCiSuiteImages,Assert-QuietCiCompanionImages
+function Test-QuietCiImageBundleSwitch {
+    <#
+    .SYNOPSIS
+    Accepts a switch that selects a mode of Export-CiImageBundle.ps1 only when it is on.
+    .DESCRIPTION
+    CacheKey and ReuseArchive each select a parameter set: -CacheKey:$false would select one and turn it off.
+    .PARAMETER Value
+    Value given to the switch.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][bool]$Value)
+    $Value
+}
+
+Export-ModuleMember -Function Get-QuietCiCompanionCataloguePath,Read-QuietCiCompanions,Resolve-QuietCiCompanions,Get-QuietCompanions,Get-QuietCiSuiteImagePlan,Invoke-QuietCiSuiteImage,Invoke-QuietCiSuiteImages,Assert-QuietCiCompanionImages,Test-QuietCiImageBundleSwitch

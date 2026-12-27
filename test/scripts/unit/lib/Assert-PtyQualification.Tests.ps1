@@ -40,6 +40,9 @@ Describe 'Assert-PtyQualification' {
         @{Case='no selected mutant';Edit={param($s)$s.Mutation.Selected=0;$s.Mutation.Killed=0}}
         @{Case='a complete but reduced mutation catalogue';Edit={param($s)$s.Mutation.Selected=30;$s.Mutation.Killed=30}}
         @{Case='a survivor counted in place of a kill';Edit={param($s)$s.Mutation.Killed=30;$s.Mutation.Survived=1}}
+        @{Case='overall state in another case';Edit={param($s)$s.State.State='success'}}
+        @{Case='baseline state in another case';Edit={param($s)$s.Baseline.State='success'}}
+        @{Case='fuzz state in another case';Edit={param($s)$s.Fuzz.State='success'}}
     ) {
         $summary=ConvertFrom-Json -AsHashtable -InputObject (ConvertTo-Json -InputObject $validSummary -Depth 8)
         & $Edit $summary

@@ -34,7 +34,9 @@ if(!$Worker){
 }
 $state=@{Project='Quietly';Task='Allocation, gain, properties, fuzz and mutation';Workspace=$WorkspaceRoot;ProjectDirectory=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly');Platform=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;State='Running';StartedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;ProcessId=$PID;Passed=0;Failed=0;Case='Starting';Error=$null}
 $callerModulePath=$env:PSModulePath
-$env:PSModulePath=$WorkspaceRoot+[IO.Path]::PathSeparator+$env:PSModulePath
+# Only the folder that holds Core: PowerShell searches every folder below a PSModulePath entry when it looks up a command,
+# and a used workspace holds hundreds of thousands of them under artifacts.
+$env:PSModulePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src')+[IO.Path]::PathSeparator+$env:PSModulePath
 $statusPath=[IO.Path]::Combine($RunDirectory,'status.json')
 $results=[Collections.Generic.List[object]]::new()
 $baseline=$null
@@ -68,7 +70,7 @@ function Invoke-TelemetryPowerShellCases {
     #>
     param([string]$ModulePath,[string]$DatabasePath)
     $capture=@{Report=$null}
-    # The child loads only explicit paths; the workspace root on its module path makes every command lookup scan the checkout.
+    # The child judges the module copy at an explicit path, so it gets the caller's module path without the source folder above.
     $workerModulePath=$env:PSModulePath;$env:PSModulePath=$callerModulePath
     $scriptPath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/tools/Telemetry.MutationWorker.ps1')
     $fixturePath=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/fixture/Quietly.Fixture.dll')

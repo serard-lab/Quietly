@@ -79,7 +79,7 @@ Describe 'Test-QuietReusableBuild' {
     }
 
     It 'accepts outputs whose manifests all match' {
-        Test-QuietReusableBuild @script:arguments|Should -BeTrue
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
         Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 1 -ParameterFilter {$Output -ceq 'src/Git/lib'}
         Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 0 -ParameterFilter {$Output -ceq 'src/Vagrant/lib'}
         Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 1 -ParameterFilter {$Output -ceq ($script:engine+'win-x64')}
@@ -87,32 +87,32 @@ Describe 'Test-QuietReusableBuild' {
 
     It 'rejects a distribution built with another configuration' {
         $script:manifests['src/Git/lib']=[pscustomobject]@{Configuration='Debug';ReadyToRun=$false}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
     }
 
     It 'compares the configuration case-sensitively' {
         $script:manifests['src/Git/lib']=[pscustomobject]@{Configuration='release';ReadyToRun=$false}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
     }
 
     It 'rejects a requested engine RID built with another configuration' {
         $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Debug';ReadyToRun=$false}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
     }
 
     It 'requires a ReadyToRun engine publication for the ReadyToRun RIDs, and no net10.0 one' {
         $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
         $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse -Because 'the engine publication is not precompiled'
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false -Because 'the engine publication is not precompiled'
         $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeTrue
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
         Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 0 -ParameterFilter {$Output -clike '*/inprocess*'}
     }
 
     It 'rejects a ReadyToRun engine publication built with another configuration' {
         $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
         $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Debug';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
     }
 
     It 'does not require ReadyToRun for an engine RID outside the ReadyToRun list' {
@@ -120,19 +120,19 @@ Describe 'Test-QuietReusableBuild' {
         $script:arguments.ReadyToRunRuntimeIdentifier=@('linux-x64')
         $script:manifests[$script:engine+'linux-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
         $script:manifests['src/Git/lib/linux-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeTrue
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
     }
 
     It 'requires a precompiled Release slot of each shipped library for each ReadyToRun RID' {
         $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
         $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse -Because 'the library slot is IL'
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false -Because 'the library slot is IL'
         $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Debug';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse -Because 'the library slot has another configuration'
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false -Because 'the library slot has another configuration'
         $script:manifests['src/Git/lib/win-x64']='BuildManifestMissing: src/Git/lib/win-x64'
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse -Because 'the library slot is missing'
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false -Because 'the library slot is missing'
         $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
-        Test-QuietReusableBuild @script:arguments|Should -BeTrue
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
         Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 0 -ParameterFilter {$Output -clike 'src/Core/lib/*/win-x64'} -Because 'the engine slots are checked once, as engine publications'
         Should -Invoke Test-QuietBuildManifest -ModuleName CompanionBuildCache -Exactly 0 -ParameterFilter {$Output -clike 'src/Git/tests/lib/*'} -Because 'a test runner is never precompiled'
     }
@@ -142,17 +142,58 @@ Describe 'Test-QuietReusableBuild' {
         $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
         $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
         $script:manifests['src/Git/lib']=[pscustomobject]@{Configuration='Release';ReadyToRun=$false;ReadyToRunTargets=@('linux-x64')}
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
         $script:manifests['src/Git/lib']=[pscustomobject]@{Configuration='Release';ReadyToRun=$false;ReadyToRunTargets=@('linux-x64','win-x64')}
         $script:manifests['src/Git/tests/lib']=[pscustomobject]@{Configuration='Release';ReadyToRun=$false;ReadyToRunTargets=@()}
-        Test-QuietReusableBuild @script:arguments|Should -BeTrue -Because 'a test runner names no slot'
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true -Because 'a test runner names no slot'
+    }
+
+    It 'compares the names of the requested slots case-sensitively' {
+        $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
+        $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
+        $script:manifests['src/Git/lib']=[pscustomobject]@{Configuration='Release';ReadyToRun=$false;ReadyToRunTargets=@('WIN-X64')}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
+    }
+
+    It 'compares the configuration of a slot and of an engine publication case-sensitively' {
+        $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='release';ReadyToRun=$true}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
+        $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
+        $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='release';ReadyToRun=$true}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
+        $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
+    }
+
+    It 'recognizes the engine project by its exact path only' {
+        $script:arguments.ReadyToRunRuntimeIdentifier=@('win-x64')
+        $script:manifests[$script:engine+'win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        $script:manifests['src/Git/lib/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        Mock Get-QuietWorkspaceBuildProjects -ModuleName CompanionBuildCache {
+            [pscustomobject]@{Package='Core';Project='src/Core/src/Quietly/engine/quietly.engine.csproj';Output='src/Core/lib/engine'}
+        }
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false -Because 'another project needs its own slot'
+        $script:manifests['src/Core/lib/engine/win-x64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
+    }
+
+    It 'requires ReadyToRun only of the engine publication named exactly in the ReadyToRun list' {
+        $script:arguments.ReadyToRunRuntimeIdentifier=@('WIN-X64')
+        $script:manifests['src/Git/lib']=[pscustomobject]@{Configuration='Release';ReadyToRun=$false;ReadyToRunTargets=@('WIN-X64')}
+        $script:manifests['src/Core/lib/engine']=$script:manifests['src/Git/lib']
+        $script:manifests['src/Core/lib/other']=$script:manifests['src/Git/lib']
+        $script:manifests['src/Git/lib/WIN-X64']=[pscustomobject]@{Configuration='Release';ReadyToRun=$true}
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $true
     }
 
     It 'returns false instead of throwing when a manifest is missing or stale' {
         $script:manifests['src/Core/lib/other']='BuildManifestMissing: src/Core/lib/other'
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
         $script:manifests.Clear()
         $script:manifests[$script:engine+'win-x64']='StaleBuild: engine'
-        Test-QuietReusableBuild @script:arguments|Should -BeFalse
+        Test-QuietReusableBuild @script:arguments|Should -BeExactly $false
     }
 }

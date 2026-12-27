@@ -11,7 +11,7 @@ Located at `scripts/lib/WorkspaceProjects.psm1`. Load with `Import-Module ([IO.P
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'Get-QuietWorkspaceProjects','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceTestSuites','Get-QuietWorkspacePackages','Get-QuietWorkspaceSuiteNames','New-QuietWorkspaceSuiteParameter','Get-QuietWorkspaceSuiteSelection'
+Export-ModuleMember -Function 'Get-QuietWorkspaceProjects','Get-QuietWorkspaceBuildProjects','Get-QuietWorkspaceDotNetHost','Get-QuietWorkspaceBuildSelection','Get-QuietWorkspaceTestSuites','Get-QuietWorkspacePackages','Get-QuietWorkspaceSuiteNames','New-QuietWorkspaceSuiteParameter','New-QuietWorkspaceLauncherParameter','Get-QuietWorkspaceSuiteSelection','Get-QuietWorkspaceCompanionCompletion'
 ```
 
 
@@ -72,6 +72,12 @@ Exported functions:
 - `New-QuietWorkspaceSuiteParameter -WorkspaceRoot <string> (mandatory) [-Scope <'Host'|'Container'>='Host']`
   — builds a dynamic `Suite` parameter with native `ValidateSet` tab-completion for a calling launcher
   script.
+- `New-QuietWorkspaceLauncherParameter -WorkspaceRoot <string> (mandatory) -BoundParameter <IDictionary> (mandatory) [-Scope <'Host'|'Container'>='Host']`
+  — the whole `dynamicparam` block of a launcher: the same parameter, for the `WorkspaceRoot` found in the
+  launcher's `$PSBoundParameters`, or else for the default. An empty `WorkspaceRoot` is refused.
+- `Get-QuietWorkspaceCompanionCompletion -WorkspaceRoot <string> (mandatory) -Argument <IDictionary> (mandatory)`
+  — the companion suites other than Core that match the typed word: the Tab completion of
+  `Invoke-Quiet.ps1 -Companion`. `-Argument` is the `$PSBoundParameters` of the completer block.
 - `Get-QuietWorkspaceSuiteSelection -WorkspaceRoot <string> (mandatory) [-Suite <string>='All']`.
 
 Example:
@@ -86,8 +92,8 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\Quietly'
 - No imported files and no external process — entirely self-contained PowerShell using only
   `Get-ChildItem`, `Import-PowerShellDataFile`, and `[IO.File]::ReadAllTextAsync`.
 - Filesystem assumption: every discovered project directory must contain a `.psd1` manifest named
-  exactly `<DirectoryName>.psd1` (line 36-37) with a valid, UTF-8, strict (`[Text.UTF8Encoding]::new($false,$true)`,
-  line 40) encoding; a reparse-point (symlinked) project directory or manifest file is explicitly
+  exactly `<DirectoryName>.psd1` (line 36-37) in strict UTF-8 (line 40): a byte that is not UTF-8 is refused,
+  with or without a byte order mark; a reparse-point (symlinked) project directory or manifest file is explicitly
   rejected (lines 34, 38).
 
 ## Side effects
@@ -114,17 +120,21 @@ $projects = Get-QuietWorkspaceProjects -WorkspaceRoot 'C:\code\...\Quietly'
   builds a name (`Quietly` for Core, `Quietly.<Group>` for a companion, `.Tests` for a test
   companion) and `ConvertFrom-QuietModuleName` reads one back. Discovery, `Suite` and the
   dependency walk all go through them, in the exact case of the name.
-- No issue found with `Get-QuietWorkspacePackages`'s publishability classification (lines 225-239): the
-  explicit `Publishable` boolean-type check (line 231: throws `WorkspacePublishableMustBeBoolean` if
+- No issue found with `Get-QuietWorkspacePackages`'s publishability classification (lines 232-246): the
+  explicit `Publishable` boolean-type check (line 238: throws `WorkspacePublishableMustBeBoolean` if
   present but not a bool) and the mutually-exclusive filter switches are both correctly guarded, and
-  the package-name format is validated by regex (line 235) before being trusted downstream.
+  the package-name format is validated by regex (line 242) before being trusted downstream.
 - CONVENTION: this file does use the async-read pattern for manifest-encoding validation
   (`ReadAllTextAsync(...).GetAwaiter().GetResult()`, line 40), consistent with AGENTS.md — one of the
   few scripts in this batch that is fully compliant with that specific rule throughout its body.
+- Fixed finding: the encoding check used `[Text.UTF8Encoding]::new($false,$true)`, which accepts an invalid
+  byte after a byte order mark: the reader then switches to its own lenient UTF-8. The decoder of line 40
+  starts with that mark itself, so the reader keeps it and refuses the byte.
 - Testability: `test/scripts/unit/lib/WorkspaceProjects.Tests.ps1` writes synthetic manifests whose
   module would throw if imported, proving discovery never executes module code. It covers directories
   outside a group, empty, truncated and executable manifests, invalid UTF-8, and each refused build
-  declaration. The former hand-written mutants were dropped; the library is not yet a PSMutant target.
+  declaration. The library is a PSMutant target of `test/scripts/psmutant.config.json`. The mutants that
+  change nothing are declared with their proof, above their line or under `equivalents` in that file.
 - No security concern: all inputs are local, trusted repository manifests; the explicit
   reparse-point/symlink rejection (lines 34, 38) is itself a thoughtful defensive measure against a
   manifest directory being swapped out via a symlink between discovery passes.

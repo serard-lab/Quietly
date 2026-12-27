@@ -27,6 +27,18 @@ Describe 'Get-QuietCompanions' {
         Should -Invoke Read-QuietCiCompanions -ModuleName CiCompanions -Exactly -Times 1 -ParameterFilter {$WorkspaceRoot -ceq $expected}
     }
 }
+
+Describe 'Test-QuietCiImageBundleSwitch' {
+    It 'answers <Expected> as a boolean for a switch that is <State>' -ForEach @(
+        @{State='on';Value=[switch]$true;Expected=$true}
+        @{State='off';Value=[switch]$false;Expected=$false}
+    ) {
+        $accepted=Test-QuietCiImageBundleSwitch -Value $Value
+        $accepted|Should -BeOfType [bool]
+        $accepted|Should -Be $Expected
+    }
+}
+
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop

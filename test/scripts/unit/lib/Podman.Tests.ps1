@@ -119,18 +119,23 @@ Describe 'Get-QuietPodmanMachineCompletion' {
         @{ Word = 'SER'; Expected = @('serard-lab') }
         @{ Word = 'zz'; Expected = @() }
     ) {
-        @(Get-QuietPodmanMachineCompletion -Podman p -WordToComplete $Word) | Should -Be $Expected
+        @(Get-QuietPodmanMachineCompletion -Argument @{ wordToComplete = $Word; fakeBoundParameters = @{ Podman = 'p' } }) | Should -Be $Expected
         Should -Invoke Get-QuietPodmanMachineName -ModuleName Podman -Times 1 -Exactly -ParameterFilter { $Podman -ceq 'p' -and $TimeoutSeconds -eq 15 }
     }
 
-    It 'lists every machine of podman on PATH by default' {
-        @(Get-QuietPodmanMachineCompletion).Count | Should -Be 3
+    It 'lists the machines of podman on PATH when the command line names no -Podman' {
+        @(Get-QuietPodmanMachineCompletion -Argument @{ wordToComplete = ''; fakeBoundParameters = @{ WorkspaceRoot = 'x' } }).Count | Should -Be 3
         Should -Invoke Get-QuietPodmanMachineName -ModuleName Podman -Times 1 -Exactly -ParameterFilter { $Podman -ceq 'podman' }
+    }
+
+    It 'completes nothing for an empty -Podman, without running podman' {
+        @(Get-QuietPodmanMachineCompletion -Argument @{ wordToComplete = ''; fakeBoundParameters = @{ Podman = '' } }).Count | Should -Be 0
+        Should -Invoke Get-QuietPodmanMachineName -ModuleName Podman -Times 0 -Exactly
     }
 
     It 'completes nothing when podman fails and says why on the verbose stream' {
         $script:fails = $true
-        $records = @(Get-QuietPodmanMachineCompletion -Podman p -WordToComplete '' -Verbose 4>&1)
+        $records = @(Get-QuietPodmanMachineCompletion -Argument @{ wordToComplete = ''; fakeBoundParameters = @{ Podman = 'p' } } -Verbose 4>&1)
         $records.Count | Should -Be 1
         $records[0] | Should -BeOfType ([Management.Automation.VerboseRecord])
         $records[0].Message | Should -BeExactly 'No Podman machine completion: PodmanUnavailable: p was not found.'

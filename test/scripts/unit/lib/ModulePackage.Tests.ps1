@@ -46,6 +46,16 @@ Describe 'Get-QuietModulePackageIdentity' {
         $identity.Dependencies|Should -HaveCount 0
     }
 
+    It 'reads <Case>' -ForEach @(
+        @{Case='package data without a prerelease label';Body='    PrivateData = @{ PSData = @{ Tags = @(''x'') }; Quietly = @{ Publishable = $false } }';Publishable=$false}
+        @{Case='private data without a Quietly section';Body='    PrivateData = @{ PSData = @{ Prerelease = '''' } }';Publishable=$null}
+        @{Case='a Quietly section without a package name';Body='    PrivateData = @{ Quietly = @{ Publishable = $true } }';Publishable=$true}
+    ) {
+        $identity=Get-QuietModulePackageIdentity -Path (& $script:newModule -Manifest (& $script:manifest $Body))
+        $identity.Version|Should -BeExactly '1.2.3'
+        $identity.Publishable|Should -BeExactly $Publishable
+    }
+
     It 'resolves a relative path against the current location' {
         $path=& $script:newModule
         Push-Location (Split-Path $path -Parent)
@@ -61,6 +71,13 @@ Describe 'Get-QuietModulePackageIdentity' {
         @{Case='a pipeline';Manifest="@{ RootModule = 'Sample.Module.psm1' } | Out-Null";Error='ModulePackageManifestInvalid'}
         @{Case='an array';Manifest="@('Sample.Module.psm1')";Error='ModulePackageManifestInvalid'}
         @{Case='a syntax error';Manifest="@{ RootModule = ";Error='ModulePackageManifestInvalid'}
+        @{Case='a syntax error inside a complete table';Manifest="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0'";Error='ModulePackageManifestInvalid'}
+        @{Case='a statement that is not an expression';Manifest="if(`$true){}";Error='ModulePackageManifestInvalid'}
+        @{Case='a second statement after the table';Manifest="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0' }`nif(`$true){}";Error='ModulePackageManifestInvalid'}
+        @{Case='a named block without data';Manifest='begin {}';Error='ModulePackageManifestInvalid'}
+        @{Case='an empty manifest';Manifest='';Error='ModulePackageManifestInvalid'}
+        @{Case='a root module in another case';Manifest="@{ RootModule = 'sample.module.psm1'; ModuleVersion = '1.0.0' }";Error='ModulePackageRootModuleMismatch'}
+        @{Case='a declared package name in another case';Manifest="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0'; PrivateData = @{ Quietly = @{ PackageName = 'sample.module' } } }";Error='ModulePackageDeclaredNameMismatch'}
         @{Case='a declared package name of another module';Manifest="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0'; PrivateData = @{ Quietly = @{ PackageName = 'Other' } } }";Error='ModulePackageDeclaredNameMismatch'}
     ) {
         {Get-QuietModulePackageIdentity -Path (& $script:newModule -Manifest $Manifest)}|Should -Throw -ExpectedMessage $Error
@@ -74,7 +91,7 @@ Describe 'Get-QuietModulePackageIdentity' {
         {Get-QuietModulePackageIdentity -Path $upper}|Should -Throw -ExpectedMessage 'ModulePackageScriptModuleRequired'
     }
 
-    It 'rejects a module named <Name>' -ForEach @(@{Name='-Leading'},@{Name='With Space'},@{Name='Accent.Modulé'}) {
+    It 'rejects a module named <Name>' -ForEach @(@{Name='-Leading'},@{Name='With Space'},@{Name='Accent.Modulé'},@{Name="Kelvin.$([char]0x212A)"}) {
         {Get-QuietModulePackageIdentity -Path (& $script:newModule -Name $Name)}|Should -Throw -ExpectedMessage 'ModulePackageNameInvalid'
     }
 
@@ -83,6 +100,21 @@ Describe 'Get-QuietModulePackageIdentity' {
         $path=& $script:newModule
         [IO.File]::WriteAllBytes($path,[byte[]](0x23,0xFF,0xFE))
         {Get-QuietModulePackageIdentity -Path $path}|Should -Throw
+        [IO.File]::WriteAllBytes($path,[byte[]](0xEF,0xBB,0xBF,0x23,0xFF,0xFE))
+        {Get-QuietModulePackageIdentity -Path $path}|Should -Throw
+        [IO.File]::WriteAllBytes($path,[byte[]](0xEF,0xBB,0xBF,0x23,0x61))
+        (Get-QuietModulePackageIdentity -Path $path).Name|Should -BeExactly 'Sample.Module'
+    }
+
+    It 'accepts a source of exactly 8 MiB and a manifest of exactly 1 MiB' {
+        $path=& $script:newModule -Manifest ''
+        [IO.File]::WriteAllText($path,'#'+('x'*(8MB-1)))
+        $table="@{ RootModule = 'Sample.Module.psm1'; ModuleVersion = '1.0.0' }`n#"
+        $manifestPath=[IO.Path]::ChangeExtension($path,'.psd1')
+        [IO.File]::WriteAllText($manifestPath,$table+('x'*(1MB-$table.Length)))
+        (Get-QuietModulePackageIdentity -Path $path).Version|Should -BeExactly '1.0.0'
+        [IO.File]::AppendAllText($manifestPath,'x')
+        {Get-QuietModulePackageIdentity -Path $path}|Should -Throw -ExpectedMessage 'ModulePackageManifestTooLarge'
     }
 
     It 'rejects a source over 8 MiB and a manifest over 1 MiB' {

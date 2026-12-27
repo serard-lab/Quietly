@@ -16,7 +16,7 @@ function Test-QuietScriptLayout {
     $checked=0
     while($pending.Count){
         foreach($file in Get-ChildItem -LiteralPath $pending.Pop() -Force){
-            $relative=[IO.Path]::GetRelativePath($WorkspaceRoot,$file.FullName).Replace('\','/')
+            $relative=[IO.Path]::GetRelativePath($WorkspaceRoot,$file.FullName).Split([IO.Path]::DirectorySeparatorChar) -join '/'
             if($file.Attributes -band [IO.FileAttributes]::ReparsePoint){$violations.Add($relative+': links are not allowed');continue}
             if($file.PSIsContainer){$pending.Push($file.FullName);continue}
             if($file.Extension -notin @('.ps1','.psm1')){continue}

@@ -25,7 +25,7 @@ directory, parse failure or any violation. Reads only the supplied tree; does no
 The convention is syntactic and cannot establish the meaning of an arbitrary verb, resolve
 dynamic aliases or validate runtime side effects. `test/scripts/unit/lib/ScriptLayout.Tests.ps1` covers
 valid names, malformed sources, nested functions, filters, import variants, inert comments and strings, and links.
-The library is not a PSMutant target.
+The library is a module of `test/scripts/psmutant.config.json`.
 
 <!-- script-contract:begin -->
 ## Execution contract

@@ -2,7 +2,7 @@
 
 ## Companion selector audit
 
-Generic companion selection uses `build/companions.yaml` through `Read-QuietCiCompanions` and `Get-QuietCompanions`. The workspace launchers add focused execution modes through `New-QuietWorkspaceSuiteParameter`. PR publication validates mutation capabilities against the same catalogue. Workstation installation uses the catalogue's `workstation` capability.
+Generic companion selection uses `build/companions.yaml` through `Read-QuietCiCompanions` and `Get-QuietCompanions`. The workspace launchers add focused execution modes through `New-QuietWorkspaceLauncherParameter`. PR publication validates mutation capabilities against the same catalogue. Workstation installation uses the catalogue's `workstation` capability.
 
 The remaining named restrictions define specific implementations. `New-CorePerformanceReport` accepts the evidence formats it can read, `Test-CoreIndependence` runs its focused proof, `ModuleWorkstation` implements the Git and Vagrant installer adapters, and the source-test fixtures exercise particular named suites.
 
@@ -90,8 +90,9 @@ discovering a new project does not invent an implementation for an unsupported m
 
 `New-QuietWorkspaceSuiteParameter` constructs a PowerShell dynamic parameter containing the current
 `ValidateSetAttribute`, so binding rejects unknown names and tab completion offers discovered suites.
-The four host/container launchers call the same function. A new companion with a valid manifest and
-runner needs no edit to those launchers' suite lists.
+The five host/container launchers and workers call it through `New-QuietWorkspaceLauncherParameter`, which
+reads the `-WorkspaceRoot` given to them. A new companion with a valid manifest and runner needs no edit to
+those launchers' suite lists.
 
 ## Public package eligibility is explicit
 

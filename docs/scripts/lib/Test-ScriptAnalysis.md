@@ -28,7 +28,7 @@ Imports ScriptAnalysis, RunToolCache, WorkspaceJson and ScriptsTests. Its side e
 
 ## Critical review and verdict
 
-Errors: `ScriptAnalysisRulesMissing`, `ScriptAnalysisCacheMissing: <path>` (a worker that exited 0 without writing a document), and the typed settings and baseline errors of [ScriptAnalysis.psm1](ScriptAnalysis.md). The integration test runs the real entry point in child processes. `test/scripts/unit/lib/Test-ScriptAnalysis.Tests.ps1` also covers each export directly. It drives the check with a worker double over a fixture workspace: not applicable, missing rules, analysis followed by cache reuse, a content change, the default cache, new, baselined and stale findings, pruning, and a missing cache document. It runs the real launcher and worker in a child pwsh against a fake pinned analyzer to check per-file settings routing, the version mismatch and the deadline.
+Errors: `ScriptAnalysisRulesMissing`, `ScriptAnalysisCacheMissing: <path>` (a worker that exited 0 without writing a document), and the typed settings and baseline errors of [ScriptAnalysis.psm1](ScriptAnalysis.md). The integration test runs the real entry point in child processes. `test/scripts/unit/lib/Test-ScriptAnalysis.Tests.ps1` also covers each export directly. It drives the check with a worker double over a fixture workspace: not applicable, missing rules, analysis followed by cache reuse, a content change, the default cache, new, baselined and stale findings, pruning, and a missing cache document. It runs the real launcher and worker in a child pwsh against a fake pinned analyzer to check per-file settings routing, the version mismatch and the deadline. The library is a PSMutant target.
 
 <!-- script-contract:begin -->
 ## Execution contract

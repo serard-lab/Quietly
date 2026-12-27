@@ -3,6 +3,14 @@ Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'WorkspaceSolutions'
+    # ShouldProcess writes its preview to the host only: a transcript keeps the text.
+    $script:whatIfText={
+        param([scriptblock]$Action)
+        $transcript=[IO.Path]::Combine($TestDrive,'whatif-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $null=Start-Transcript -LiteralPath $transcript
+        try{$null=& $Action}finally{$null=Stop-Transcript}
+        [IO.File]::ReadAllText($transcript)
+    }
 }
 
 Describe 'Workspace solutions' {
@@ -14,7 +22,7 @@ Describe 'Workspace solutions' {
             [pscustomobject]@{Name='Git.Mod';Path='src/Git/src/Git.Mod';Directory=[IO.Path]::Combine($root,'src','Git','src','Git.Mod');SolutionGroup='Git';IsTest=$false}
         )
         $script:files=@{
-            'Core.Mod'=@('Core.Mod.psd1','Core.Mod.psm1','engine/Engine.csproj','engine/Program.cs','README.md','notes & data.md')
+            'Core.Mod'=@('Core.Mod.psd1','Core.Mod.psm1','engine/Engine.csproj','engine/Program.cs','README.md','notes & data.md','NOTES.MD')
             'Core.Tests'=@('Core.Tests.psd1','Run-Tests.ps1','fixture.json')
             'Git.Mod'=@('Git.Mod.psm1')
         }
@@ -62,6 +70,26 @@ Describe 'Workspace solutions' {
             $core|Should -Not -Match 'Git.Mod'
         }
 
+        It 'writes the exact group solution, whose root is no folder of its own' {
+            @(Get-QuietWorkspaceSolutions -WorkspaceRoot $root)[1].Content|Should -BeExactly (@(
+                '<Solution>'
+                '  <Folder Name="/src/" />'
+                '  <Folder Name="/src/Core.Mod/">'
+                '    <File Path="src/Core.Mod/Core.Mod.psd1" />'
+                '    <File Path="src/Core.Mod/Core.Mod.psm1" />'
+                '    <Project Path="src/Core.Mod/engine/Engine.csproj" />'
+                '    <File Path="src/Core.Mod/README.md" />'
+                '    <File Path="src/Core.Mod/notes &amp; data.md" />'
+                '  </Folder>'
+                '  <Folder Name="/test/" />'
+                '  <Folder Name="/test/Core.Tests/">'
+                '    <File Path="test/Core.Tests/Core.Tests.psd1" />'
+                '    <File Path="test/Core.Tests/Run-Tests.ps1" />'
+                '  </Folder>'
+                '</Solution>'
+                '') -join "`n")
+        }
+
         It 'generates nothing for a workspace without grouped sources' {
             $script:projects=@([pscustomobject]@{Name='Legacy';Path='Legacy';Directory=[IO.Path]::Combine($root,'Legacy');SolutionGroup='Legacy';IsTest=$false})
             @(Get-QuietWorkspaceSolutions -WorkspaceRoot $root)|Should -HaveCount 0
@@ -82,8 +110,17 @@ Describe 'Workspace solutions' {
             {Sync-QuietWorkspaceSolutions -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'WorkspaceSolutionDrift: src/Core/Core.slnx'
         }
 
+        It 'reports a solution that differs by case only, and writes it back without a byte order mark' {
+            Sync-QuietWorkspaceSolutions -WorkspaceRoot $root -Apply -Confirm:$false
+            $path=[IO.Path]::Combine($root,'Quietly.slnx')
+            [IO.File]::WriteAllText($path,[IO.File]::ReadAllText($path).Replace('Core.Mod.psd1','core.mod.psd1'))
+            {Sync-QuietWorkspaceSolutions -WorkspaceRoot $root}|Should -Throw -ExpectedMessage 'WorkspaceSolutionDrift: Quietly.slnx'
+            Sync-QuietWorkspaceSolutions -WorkspaceRoot $root -Apply -Confirm:$false
+            [IO.File]::ReadAllBytes($path)[0]|Should -Be ([byte][char]'<')
+        }
+
         It 'writes nothing under WhatIf' {
-            Sync-QuietWorkspaceSolutions -WorkspaceRoot $root -Apply -WhatIf
+            & $script:whatIfText {Sync-QuietWorkspaceSolutions -WorkspaceRoot $root -Apply -WhatIf}|Should -Match 'Synchronize generated solution'
             Test-Path -LiteralPath ([IO.Path]::Combine($root,'Quietly.slnx'))|Should -BeFalse
         }
     }

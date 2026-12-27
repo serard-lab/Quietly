@@ -16,6 +16,18 @@ BeforeAll {
         [IO.File]::WriteAllText([IO.Path]::Combine($project,'Proj.csproj'),'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>Quietly.Engine</AssemblyName><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include="Program.cs" /><PackageReference Include="Newtonsoft.Json" /></ItemGroup></Project>',[Text.UTF8Encoding]::new($false))
         [pscustomobject]@{ Root=$root; Project='src/Core/src/Quietly/Proj.csproj'; Directory=$project }
     }
+    function Get-TextDigest([string]$Text) { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))) }
+}
+
+Describe 'SourceIdentity' {
+    It 'exports its functions and those of the project library that its callers use' {
+        @($identityModule.ExportedFunctions.Keys | Sort-Object) | Should -BeExactly @(
+            'Get-QuietBinaryInputs', 'Get-QuietListedSourcePaths', 'Get-QuietManifestDigest', 'Get-QuietPeMachine', 'Get-QuietProjectAssembly', 'Get-QuietSourceFiles'
+            'Get-QuietWorkspaceBuildProjects', 'Get-QuietWorkspaceBuildSelection', 'Get-QuietWorkspaceDotNetHost', 'Get-QuietWorkspaceIdentity', 'Get-QuietWorkspacePackages'
+            'Get-QuietWorkspaceProjects', 'Get-QuietWorkspaceSuiteNames', 'Get-QuietWorkspaceSuiteSelection', 'Get-QuietWorkspaceTestSuites', 'New-QuietWorkspaceSuiteParameter'
+            'Read-QuietRepositoryValue', 'Test-QuietBuildManifest', 'Write-QuietBuildManifest'
+        )
+    }
 }
 
 Describe 'Get-QuietManifestDigest' {
@@ -25,7 +37,7 @@ Describe 'Get-QuietManifestDigest' {
         $forward = & $identityModule { param($files) Get-QuietManifestDigest $files } @($a,$b)
         $reverse = & $identityModule { param($files) Get-QuietManifestDigest $files } @($b,$a)
         $forward | Should -BeExactly $reverse
-        $forward | Should -Match '\A[0-9A-F]{64}\z'
+        $forward | Should -BeExactly (Get-TextDigest "a.cs AA`nb.cs BB")
     }
 
     It 'changes when a path or a content hash changes' {
@@ -41,10 +53,10 @@ Describe 'Get-QuietManifestDigest' {
 Describe 'Get-QuietSourceFiles' {
     BeforeEach {
         $script:tree = [IO.Path]::Combine($TestDrive,'tree-'+[guid]::NewGuid().ToString('N'))
-        foreach ($dir in 'sub','scripts/lib','lib','.git','artifacts','bin','excluded') {
+        foreach ($dir in 'sub','scripts/lib','lib','.git','artifacts','bin','excluded','.dotnet','.cache','.vs','.profilers','obj') {
             [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($script:tree,$dir))
         }
-        foreach ($file in 'a.txt','sub/b.json','scripts/lib/r.psm1','lib/q.psm1','.git/config','artifacts/y.txt','bin/z.dll','x.json.bak-1','excluded/e.txt') {
+        foreach ($file in 'a.txt','sub/b.json','scripts/lib/r.psm1','lib/q.psm1','.git/config','artifacts/y.txt','bin/z.dll','x.json.bak-1','excluded/e.txt','.dotnet/d.txt','.cache/c.txt','.vs/v.txt','.profilers/p.txt','obj/o.txt') {
             [IO.File]::WriteAllText([IO.Path]::Combine($script:tree,$file),'content')
         }
     }
@@ -138,6 +150,12 @@ Describe 'Get-QuietSourceFiles' {
         @(& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed) | Should -HaveCount 0
     }
 
+    It 'walks a listed directory whose name is one letter' {
+        $null = New-QuietTestFile ([IO.Path]::Combine($script:tree,'d','e.txt')) 'content'
+        $listed = [Collections.Generic.HashSet[string]]::new([string[]]@('d/e.txt'),[StringComparer]::Ordinal)
+        @((& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed).Path) | Should -Be @('d/e.txt')
+    }
+
     It 'lists nothing for an empty list' {
         $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         @(& $identityModule { param($r,$l) Get-QuietSourceFiles $r -Listed $l } $script:tree $listed) | Should -HaveCount 0
@@ -177,6 +195,17 @@ Describe 'Get-QuietListedSourcePaths' {
         $listed.Contains('TRACKED.txt') | Should -BeFalse -Because 'paths compare by case'
     }
 
+    It 'lists the paths of the standard output only' {
+        $root = [IO.Path]::Combine($TestDrive,'streams-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'.git'))
+        Mock Invoke-CiProcess -ModuleName 'SourceIdentity' {
+            & $OnOutput @{Stream='stderr';Text='warning: a message'} $State
+            & $OnOutput @{Stream='stdout';Text='a.txt'} $State
+            [pscustomobject]@{ Outcome = 'Success' }
+        }
+        @(& $identityModule { param($r) Get-QuietListedSourcePaths $r } $root) | Should -Be @('a.txt')
+    }
+
     It 'refuses a checkout whose list cannot be read' {
         $root = [IO.Path]::Combine($TestDrive,'broken-'+[guid]::NewGuid().ToString('N'))
         [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'.git'))
@@ -209,6 +238,17 @@ Describe 'Read-QuietRepositoryValue' {
     It 'returns null for an unborn or failed revision instead of a fabricated value' {
         $script:gitOutcome = 'Failed'
         (& $identityModule { param($p) Read-QuietRepositoryValue $p @('rev-parse','--verify','HEAD') } $TestDrive) | Should -BeNullOrEmpty
+    }
+
+    It 'reads the standard output of a command that succeeds, and nothing of one that fails' {
+        Mock Invoke-CiProcess -ModuleName 'SourceIdentity' {
+            & $OnOutput @{Stream='stderr';Text='warning: a message'} $State
+            & $OnOutput @{Stream='stdout';Text='abc123'} $State
+            @{Outcome=$script:gitOutcome;ExitCode=0}
+        }
+        (& $identityModule { param($p) Read-QuietRepositoryValue $p @('rev-parse','HEAD') } $TestDrive) | Should -BeExactly 'abc123'
+        $script:gitOutcome = 'Failed'
+        (& $identityModule { param($p) Read-QuietRepositoryValue $p @('rev-parse','HEAD') } $TestDrive) | Should -BeNullOrEmpty
     }
 }
 
@@ -257,6 +297,8 @@ Describe 'Get-QuietProjectAssembly' {
         @{Label='an Exe output';Xml='<Project><PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Quietly.Engine</AssemblyName></PropertyGroup></Project>';Assembly='Quietly.Engine.dll';Executable=$true}
         @{Label='a WinExe output';Xml='<Project><PropertyGroup><OutputType>WinExe</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$true}
         @{Label='a Library output';Xml='<Project><PropertyGroup><OutputType>Library</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
+        @{Label='the last OutputType';Xml='<Project><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup><PropertyGroup><OutputType>Library</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
+        @{Label='a lowercase winexe, which is not the WinExe output kind';Xml='<Project><PropertyGroup><OutputType>winexe</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
         @{Label='a lowercase exe, which is not the Exe output kind';Xml='<Project><PropertyGroup><OutputType>exe</OutputType></PropertyGroup></Project>';Assembly='Proj.dll';Executable=$false}
     ) {
         $shape = & $script:shapeOf $Xml
@@ -266,6 +308,7 @@ Describe 'Get-QuietProjectAssembly' {
 
     It 'refuses <Label>' -ForEach @(
         @{Label='an AssemblyName that is a path';Xml='<Project><PropertyGroup><AssemblyName>..\escape</AssemblyName></PropertyGroup></Project>';Error='*ProjectAssemblyNameInvalid*'}
+        @{Label='an AssemblyName with a Kelvin sign, which a comparison without case takes for the letter K';Xml="<Project><PropertyGroup><AssemblyName>Quietly.$([char]0x212A)</AssemblyName></PropertyGroup></Project>";Error='*ProjectAssemblyNameInvalid*'}
         @{Label='a DTD';Xml='<!DOCTYPE Project><Project />';Error='*ProjectDtdRejected*'}
     ) {
         { & $script:shapeOf $Xml } | Should -Throw $Error
@@ -290,6 +333,11 @@ Describe 'Write-QuietBuildManifest and Test-QuietBuildManifest' {
         $manifest.Project | Should -BeExactly $script:ws.Project
         $manifest.SourceSHA256 | Should -BeExactly (& $identityModule { param($i) Get-QuietManifestDigest $i } $script:inputs)
         @($manifest.Binaries.Path) | Should -Be @('Quietly.Engine.dll')
+    }
+
+    It 'leaves an older manifest out of the binaries it records' {
+        foreach ($pass in 1, 2) { & $identityModule { param($w,$p,$o,$i) Write-QuietBuildManifest -WorkspaceRoot $w -Project $p -Output $o -Inputs $i } $script:ws.Root $script:ws.Project $script:output $script:inputs }
+        @((& $identityModule { param($w,$o) Test-QuietBuildManifest $w $o } $script:ws.Root $script:output).Binaries.Path) | Should -Be @('Quietly.Engine.dll')
     }
 
     It 'rejects a binary modified after the manifest was written' {
@@ -357,6 +405,57 @@ Describe 'Get-QuietBinaryInputs project forms' {
         $script:inputsOf = { @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root $script:ws.Project) }
         $script:writeProject = { param([string]$Xml) [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Directory,'Proj.csproj'),$Xml,[Text.UTF8Encoding]::new($false)) }
         $script:writePackages = { param([string]$Xml) [IO.File]::WriteAllText([IO.Path]::Combine($script:ws.Root,'Directory.Packages.props'),$Xml,[Text.UTF8Encoding]::new($false)) }
+        $script:packagesDigest = { ((& $script:inputsOf) | Where-Object Path -EQ 'Directory.Packages.props').SHA256 }
+        $script:usedVersion = '<PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />'
+        $script:unusedVersion = '<PackageVersion Include="Unused.Package" Version="1.0.0" />'
+        $script:unnamedVersion = '<PackageVersion Version="9.9.9" />'
+    }
+
+    It 'keeps the version that a reference names by <_>, and a version without a name' -ForEach @('Include', 'Update') {
+        & $script:writePackages "<Project><ItemGroup>$usedVersion$unusedVersion$unnamedVersion</ItemGroup></Project>"
+        & $script:writeProject "<Project><ItemGroup><PackageReference $_=`"Newtonsoft.Json`" /></ItemGroup></Project>"
+        & $script:packagesDigest | Should -BeExactly (Get-TextDigest "<Project><ItemGroup>$usedVersion$unnamedVersion</ItemGroup></Project>")
+    }
+
+    It 'keeps every version for a project with <Label>' -ForEach @(
+        @{ Label = 'a reference named by a property'; Content = '<ItemGroup><PackageReference Include="$(Dynamic)" /></ItemGroup>' }
+        @{ Label = 'a reference without a name'; Content = '<ItemGroup><PackageReference Version="1.0.0" /></ItemGroup>' }
+        @{ Label = 'an import'; Content = '<Import Project="$(Other).props" />' }
+    ) {
+        $text = "<Project><ItemGroup>$usedVersion$unusedVersion</ItemGroup></Project>"
+        & $script:writePackages $text
+        & $script:writeProject "<Project>$Content</Project>"
+        & $script:packagesDigest | Should -BeExactly (Get-TextDigest $text)
+    }
+
+    It 'removes the unused versions when transitive pinning is turned off, whatever the case of the value' {
+        $off = '<PropertyGroup><CentralPackageTransitivePinningEnabled>False</CentralPackageTransitivePinningEnabled></PropertyGroup>'
+        & $script:writePackages "<Project>$off<ItemGroup>$usedVersion$unusedVersion</ItemGroup></Project>"
+        & $script:packagesDigest | Should -BeExactly (Get-TextDigest "<Project>$off<ItemGroup>$usedVersion</ItemGroup></Project>")
+    }
+
+    It 'does not take an import with a property for a file name' {
+        $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Root,'src','Core','src','$(Other).props')) '<Project />'
+        & $script:writeProject '<Project><Import Project="..\$(Other).props" /></Project>'
+        @((& $script:inputsOf).Path | Where-Object { $_ -like '*Other*' }) | Should -BeNullOrEmpty
+    }
+
+    It 'records the root policies, the inherited ones and the build scripts once each' {
+        $contracts = @('scripts/Build-Workspace.ps1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1')
+        $files = @('Directory.Build.props','src/Directory.Build.targets') + $contracts
+        foreach ($file in $files) { $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Root,$file)) "<Project><!-- $file --></Project>" }
+        $records = & $script:inputsOf
+        @($records.Path | Group-Object | Where-Object Count -NE 1) | Should -BeNullOrEmpty
+        foreach ($file in $files) { ($records | Where-Object Path -CEQ $file).SHA256 | Should -BeExactly (Get-TextDigest "<Project><!-- $file --></Project>") }
+        @($records.Path) | Should -Be (@('src/Core/src/Quietly/Program.cs','src/Core/src/Quietly/Proj.csproj','global.json','Directory.Packages.props','Directory.Build.props','src/Directory.Build.targets') + $contracts)
+    }
+
+    It 'records the protocol for the project <Name>: <Recorded>' -ForEach @(@{ Name = 'Quietly.Engine.csproj'; Recorded = $true }, @{ Name = 'quietly.engine.csproj'; Recorded = $false }) {
+        $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Directory,'protocol.json')) '{"Version":1}'
+        $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Directory,'engine',$Name)) '<Project />'
+        $records = @(& $identityModule { param($w,$p) Get-QuietBinaryInputs $w $p } $script:ws.Root "src/Core/src/Quietly/engine/$Name")
+        $protocol = $records | Where-Object Path -CEQ 'src/Core/src/Quietly/protocol.json'
+        if ($Recorded) { $protocol.SHA256 | Should -BeExactly (Get-TextDigest '{"Version":1}') } else { $protocol | Should -BeNullOrEmpty }
     }
 
     It 'records imported files and ancestor policies, and keeps every package declaration after an import' {
@@ -382,7 +481,10 @@ Describe 'Get-QuietBinaryInputs project forms' {
     It 'reads a project referenced twice once' {
         $null = New-QuietTestFile ([IO.Path]::Combine($script:ws.Directory,'Lib','Lib.csproj')) '<Project Sdk="Microsoft.NET.Sdk" />'
         & $script:writeProject '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="Lib\Lib.csproj" /><ProjectReference Include="Lib\Lib.csproj" /></ItemGroup></Project>'
-        @((& $script:inputsOf).Path | Where-Object { $_ -like '*/Lib/Lib.csproj' }) | Should -HaveCount 1
+        $script:reads = [Collections.Generic.List[string]]::new()
+        $records = Use-QuietTestFunctionDouble -Module $identityModule -Doubles @{ 'Get-Content' = { param($LiteralPath,[switch]$Raw,$Encoding) $script:reads.Add([IO.Path]::GetFileName($LiteralPath)); Microsoft.PowerShell.Management\Get-Content -LiteralPath $LiteralPath -Raw:$Raw -Encoding $Encoding } } -Action { & $script:inputsOf }
+        @($records.Path | Where-Object { $_ -like '*/Lib/Lib.csproj' }) | Should -HaveCount 1
+        $script:reads | Should -Be @('Proj.csproj','Lib.csproj')
     }
 
     It 'keeps only the referenced package versions, whatever attribute names them' {
@@ -430,6 +532,14 @@ Describe 'Test-QuietBuildManifest declared outputs' {
         { & $script:test } | Should -Throw '*BuildManifestUnsafePath*'
     }
 
+    It 'refuses a <Label> digest in lower case, which this library never writes' -ForEach @(
+        @{ Label = 'source'; Change = { param($m) $m.SourceSHA256 = $m.SourceSHA256.ToLowerInvariant() }; Error = 'StaleBuild: *' }
+        @{ Label = 'binary'; Change = { param($m) $m.Binaries[0].SHA256 = $m.Binaries[0].SHA256.ToLowerInvariant() }; Error = 'BuildBinaryMismatch: *' }
+    ) {
+        & $script:editManifest $Change
+        { & $script:test } | Should -Throw $Error
+    }
+
     It 'refuses a declared ReadyToRun image without a native header' {
         & $script:editManifest { param($m) $m.ReadyToRun = $true }
         { & $script:test } | Should -Throw '*ReadyToRunImageMissing*'
@@ -438,6 +548,7 @@ Describe 'Test-QuietBuildManifest declared outputs' {
     It 'refuses a runtime publication whose platform target <Case>' -ForEach @(
         @{ Case = 'is not catalogued'; Rid = 'linux-riscv64'; Platform = 'x64' }
         @{ Case = 'differs from the catalogue'; Rid = 'linux-x64'; Platform = 'arm64' }
+        @{ Case = 'differs from the catalogue by case only'; Rid = 'linux-x64'; Platform = 'X64' }
     ) {
         & $script:editManifest { param($m) $m.RuntimeIdentifier = $Rid; $m.PlatformTarget = $Platform }
         { & $script:test } | Should -Throw '*EnginePublicationTargetInvalid*'
@@ -493,6 +604,36 @@ Describe 'Get-QuietWorkspaceIdentity of a checkout' {
         @($identity.Repository.Files.Path) | Should -Contain 'README.md'
         $identity.TransportOrigin.Source | Should -BeExactly 'fixture'
         @($identity.Builds) | Should -HaveCount 0
+    }
+
+    It 'asks Git for the revision, the tree, the remote and the state of a clean checkout' {
+        $root = [IO.Path]::Combine($TestDrive,'asked-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($root,'.git'))
+        $script:asked = [Collections.Generic.List[string]]::new()
+        $identity = & $script:identityOf $root @{
+            'Read-QuietRepositoryValue' = { param($Path,$Arguments) $script:asked.Add($Arguments -join ' '); if ($Arguments[0] -cne 'status') { 'answer ' + $script:asked.Count } }
+            'Get-QuietListedSourcePaths' = { ,[Collections.Generic.HashSet[string]]::new() }
+        }
+        $script:asked | Should -BeExactly @('rev-parse --verify HEAD','rev-parse --verify HEAD^{tree}','remote get-url origin','status --porcelain=v1')
+        $identity.SchemaVersion | Should -Be 3
+        $identity.Repository.Name | Should -BeExactly 'Quietly'
+        $identity.Repository.Revision, $identity.Repository.Tree, $identity.Repository.Remote | Should -BeExactly @('answer 1','answer 2','answer 3')
+        $identity.Repository.Dirty | Should -BeExactly $false
+    }
+
+    It 'records a plain directory without Git, builds or a transport origin' {
+        $root = [IO.Path]::Combine($TestDrive,'plain-'+[guid]::NewGuid().ToString('N'))
+        $null = New-QuietTestFile ([IO.Path]::Combine($root,'README.md')) 'plain'
+        $identity = & $script:identityOf $root @{
+            'Invoke-CiProcess' = { throw 'UnexpectedGitCommand' }
+            'Get-QuietWorkspaceBuildSelection' = { throw 'UnexpectedBuildSelection' }
+            'Get-QuietRuntimeTargets' = { throw 'UnexpectedRuntimeTargets' }
+        }
+        $identity.Repository.Revision, $identity.Repository.Tree, $identity.Repository.Remote | Should -Be @($null,$null,$null)
+        $identity.Repository.Dirty | Should -BeExactly $false
+        @($identity.Repository.Files.Path) | Should -Be @('README.md')
+        @($identity.Builds) | Should -HaveCount 0
+        $identity.TransportOrigin | Should -BeNullOrEmpty
     }
 
     It 'keeps only the listed files of each discovered project in a Git checkout' {

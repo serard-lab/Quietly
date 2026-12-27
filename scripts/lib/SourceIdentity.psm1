@@ -53,7 +53,7 @@ function Get-QuietSourceFiles {
             if($item.Name -eq 'lib' -and $item.FullName -ne [IO.Path]::GetFullPath([IO.Path]::Combine($rootPath,'scripts/lib'))){continue}
             if($directory -eq $rootPath -and $item.Name -in $ExcludeChildren){continue}
             if($null -ne $Listed){
-                $key=$prefix+[IO.Path]::GetRelativePath($rootPath,$item.FullName).Replace('\','/')
+                $key=$prefix+([IO.Path]::GetRelativePath($rootPath,$item.FullName).Split([IO.Path]::DirectorySeparatorChar) -join '/')
                 if(!$(if($item.PSIsContainer){$listedDirectories.Contains($key)}else{$Listed.Contains($key)})){continue}
             }
             if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw ('SourceLinkNotAllowed: '+$item.FullName)}
@@ -61,7 +61,7 @@ function Get-QuietSourceFiles {
         }
     }
     $sorted=$files.ToArray();[Array]::Sort($sorted,[StringComparer]::Ordinal)
-    foreach($path in $sorted){[pscustomobject]@{Path=[IO.Path]::GetRelativePath($rootPath,$path).Replace('\','/');Bytes=(Get-Item -LiteralPath $path -Force).Length;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
+    foreach($path in $sorted){[pscustomobject]@{Path=[IO.Path]::GetRelativePath($rootPath,$path).Split([IO.Path]::DirectorySeparatorChar) -join '/';Bytes=(Get-Item -LiteralPath $path -Force).Length;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
 }
 
 function Get-QuietManifestDigest {
@@ -128,12 +128,13 @@ function Get-QuietBinaryInputs {
             if($include -match '[$*?;]'){throw ('BinaryInputExpressionUnsupported: '+$include)}
             $dependency=[IO.Path]::GetFullPath(([IO.Path]::Combine($directory,$include)))
             # A referenced project is checked when it is taken from the stack, like the selected project.
+            # PSMutant-Equivalent: -ceq -> -eq: XPath compares names in exact case, so it selects only the elements ProjectReference and Compile.
             if($reference.Name -ceq 'ProjectReference'){$pending.Push($dependency);continue}
             if(!$dependency.StartsWith($workspace,[StringComparison]::OrdinalIgnoreCase)){throw 'BinaryInputOutsideWorkspace'}
             [void]$roots.Add((Split-Path $dependency -Parent))
         }
     }
-    $files=foreach($root in $roots){foreach($file in Get-QuietSourceFiles $root){$file.Path=[IO.Path]::GetRelativePath($WorkspaceRoot,((Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $file.Path))).Replace('\','/');$file}}
+    $files=foreach($root in $roots){foreach($file in Get-QuietSourceFiles $root){$file.Path=[IO.Path]::GetRelativePath($WorkspaceRoot,(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $file.Path)).Split([IO.Path]::DirectorySeparatorChar) -join '/';$file}}
     $sdk=[IO.Path]::Combine($WorkspaceRoot,'global.json')
     $spec=Resolve-QuietWorkspacePath $WorkspaceRoot 'Quietly/protocol.json'
     $packages=[IO.Path]::Combine($WorkspaceRoot,'Directory.Packages.props')
@@ -156,8 +157,8 @@ function Get-QuietBinaryInputs {
     $policy=[IO.Path]::Combine($WorkspaceRoot,'Directory.Build.props')
     if(Test-Path -LiteralPath $policy){[pscustomobject]@{Path='Directory.Build.props';Bytes=(Get-Item $policy).Length;SHA256=(Get-FileHash $policy -Algorithm SHA256).Hash}}
     foreach($extra in $inherited|Sort-Object){
-        if($extra -ieq $policy -or $extra -ieq $packages){continue}
-        [pscustomobject]@{Path=[IO.Path]::GetRelativePath($WorkspaceRoot,$extra).Replace('\','/');Bytes=(Get-Item $extra).Length;SHA256=(Get-FileHash $extra -Algorithm SHA256).Hash}
+        if($extra -in $policy,$packages){continue}
+        [pscustomobject]@{Path=[IO.Path]::GetRelativePath($WorkspaceRoot,$extra).Split([IO.Path]::DirectorySeparatorChar) -join '/';Bytes=(Get-Item $extra).Length;SHA256=(Get-FileHash $extra -Algorithm SHA256).Hash}
     }
     foreach($relative in @('scripts/Build-Workspace.ps1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1')){
         $contract=[IO.Path]::Combine($WorkspaceRoot,$relative)
@@ -209,6 +210,7 @@ function Write-QuietBuildManifest {
     #>
     param([string]$WorkspaceRoot,[string]$Project,[string]$Output,[Parameter(Mandatory)][object[]]$Inputs,[string]$Configuration='Release',[string]$RuntimeIdentifier='portable',[string]$PlatformTarget='AnyCPU',[switch]$ReadyToRun,[string[]]$ReadyToRunTargets=@())
     $after=@(Get-QuietBinaryInputs $WorkspaceRoot $Project)
+    # PSMutant-Equivalent: -cne -> -ne: both digests are written by one function in upper-case hexadecimal, so they never differ by case only.
     if((Get-QuietManifestDigest $Inputs) -cne (Get-QuietManifestDigest $after)){throw ('SourcesChangedDuringBuild: '+$Project)}
     $directory=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $Output)
     if($ReadyToRun){
@@ -235,13 +237,14 @@ function Test-QuietBuildManifest {
     $inputs=@(Get-QuietBinaryInputs $WorkspaceRoot $manifest.Project)
     if((Get-QuietManifestDigest $inputs) -cne $manifest.SourceSHA256){throw ('StaleBuild: '+$manifest.Project)}
     foreach($file in $manifest.Binaries){
+        # PSMutant-Equivalent: -cne -> -ne: the file name is the end of the same path, so it is shorter than the path or equal to it, case included.
         if([IO.Path]::GetFileName($file.Path) -cne $file.Path){throw 'BuildManifestUnsafePath'}
         $binary=[IO.Path]::Combine($directory,$file.Path)
         if(!(Test-Path -LiteralPath $binary) -or (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -cne $file.SHA256){throw ('BuildBinaryMismatch: '+$binary)}
     }
     $precompiled=$manifest.PSObject.Properties['ReadyToRun'] -and $manifest.ReadyToRun
     $published=$manifest.PSObject.Properties['RuntimeIdentifier'] -and $manifest.RuntimeIdentifier -ne 'portable'
-    if($precompiled -or $published){$shape=Get-QuietProjectAssembly $WorkspaceRoot $manifest.Project}
+    $shape=Get-QuietProjectAssembly $WorkspaceRoot $manifest.Project
     if($precompiled){
         $image=[IO.Path]::Combine($directory,$shape.Assembly)
         if(![IO.File]::Exists($image) -or !(Test-QuietReadyToRunImage $image)){throw ('ReadyToRunImageMissing: '+$Output)}
@@ -332,7 +335,7 @@ function Get-QuietWorkspaceIdentity {
         }
     }
     $originPath=[IO.Path]::Combine($WorkspaceRoot,'transport-origin.json')
-    $origin=if(Test-Path -LiteralPath $originPath){Get-Content -LiteralPath $originPath -Encoding utf8 -Raw|ConvertFrom-Json}else{$null}
+    $origin=if(Test-Path -LiteralPath $originPath){Get-Content -LiteralPath $originPath -Encoding utf8 -Raw -ErrorAction Stop|ConvertFrom-Json}else{$null}
     return @{SchemaVersion=3;Repository=$repository;Projects=$projects;Builds=$binaries;TransportOrigin=$origin}
 }
 

@@ -38,8 +38,8 @@ unknown path fails with `PowerShellStrictnessExcludeUnknown`. The result is
 
 Imports only its library. Writes only the rewritten sources, each after `ShouldProcess`, keeping their byte order
 mark and their line breaks. Never rewritten: a link, a source over 8 MiB, one that is not UTF-8 or does not parse,
-a requirement newer than the lock, an older one whose number is quoted or followed by a semicolon, and any other
-`Set-StrictMode` command. No process, no network.
+a requirement newer than the lock, an older one whose number is quoted or followed by a semicolon, any other
+`Set-StrictMode` command, and code in a script block that PowerShell calls. No process, no network.
 
 ## Critical review
 

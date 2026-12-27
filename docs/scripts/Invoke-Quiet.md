@@ -141,6 +141,7 @@ Imports use `-DisableNameChecking` to suppress unapproved-verb naming warnings w
   no-effect forced preview, two forced Core reloads with native UTF-8
   execution, retention of previously loaded modules and forced path-conflict rejection.
   These checks qualify the launcher on the executed host, not a release matrix.
+- Tab completes `-Companion` with `Get-QuietWorkspaceCompanionCompletion` of [WorkspaceProjects.psm1](lib/WorkspaceProjects.md).
 
 ## Verdict
 

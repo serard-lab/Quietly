@@ -63,8 +63,8 @@ pwsh -NoProfile -File ./scripts/Watch-Tests.ps1 -RunDirectory C:\...\artifacts\t
 ## Side effects
 
 - None on disk: this script only reads `status.json`/`summary.json`; it never writes any file.
-- Every `[Console]` call goes through four module helpers: `Test-QuietWatchInteractive`, `Set-QuietWatchCursorVisible`, `Get-QuietWatchConsoleSize` and `Write-QuietWatchFrame`. Tests replace them to drive the interactive loop without a console. `Set-QuietWatchCursorVisible` and `Write-QuietWatchFrame` also take a `-Console` type, `[Console]` by default, so a test can check them against a fake console.
-- Mutates console state: sets the window `[Console]::Title`, disables the cursor
+- Every `[Console]` call goes through five module helpers: `Test-QuietWatchInteractive`, `Set-QuietWatchTitle`, `Set-QuietWatchCursorVisible`, `Get-QuietWatchConsoleSize` and `Write-QuietWatchFrame`. `Wait-QuietWatchInterval` waits between two frames. Tests replace them to drive the interactive loop without a console or a delay. Every helper but `Test-QuietWatchInteractive` and `Wait-QuietWatchInterval` also takes a `-Console` type, `[Console]` by default, so a test can check it against a fake console.
+- Mutates console state: sets the window title (`Set-QuietWatchTitle`), disables the cursor
   (`Set-QuietWatchCursorVisible $false`, restored in the loop's `finally` block), and repeatedly
   repositions the cursor to `(0,0)` and rewrites lines in place (`Write-QuietWatchFrame`) — this is a
   genuine in-place refresh, not a `Clear-Host`, so the window does not blink.
@@ -132,11 +132,11 @@ pwsh -NoProfile -File ./scripts/Watch-Tests.ps1 -RunDirectory C:\...\artifacts\t
   `-` for a missing counter, the `Total` column with the expected count and a `+` while it is partial, error line with ANSI sequences excluded from the width, report activity
   bytes/lines), the tail of both worker logs including the pending partial line, a multi-run job
   table, a container identity, and clipping of overlong, wide-CJK, combining-mark and multi-line
-  cells. Missing and malformed `status.json` render nothing. Untested: the interactive path (cursor,
-  title, resize, the 400 ms loop and its close after `summary.json`) and the narrow layout below 75
-  columns, which only an interactive console reaches. The nested width/clipping helpers still have no
-  property or fuzz campaign. There is no mutation target: each mutant would need a child process, and
-  the library is unchanged.
+  cells. Missing and malformed `status.json` render nothing. The other tests run in process with
+  doubles of the console helpers: exact frames of both layouts, the title, the cursor, the 400 ms
+  interval and the close after `summary.json`. The library is a PSMutant target. No test drives a real
+  interactive console or resizes it between two frames, and the nested width/clipping helpers still
+  have no property or fuzz campaign.
 - No security concern: this script only reads JSON it or a co-operating sibling script wrote into a
   caller-supplied directory; `RunDirectory` is not validated against path traversal, but since this is
   a local, developer/CI-supplied path (not external/untrusted input), that is low risk here.

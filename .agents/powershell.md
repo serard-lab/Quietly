@@ -35,14 +35,14 @@ function Get-QuietReportPath {
 ```powershell
 dynamicparam {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
-    New-QuietWorkspaceSuiteParameter -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Scope Container
+    New-QuietWorkspaceLauncherParameter -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -BoundParameter $PSBoundParameters -Scope Container
 }
 ```
 
 - The body of `dynamicparam`, `[ValidateScript()]`, `[ArgumentCompleter()]` or `Register-ArgumentCompleter` is one call to a named function, and nothing else. An entry point, which holds no function, first imports the library of that function.
 - PowerShell runs such a block itself: no test can call it alone or double what it uses, and mutation judges neither a `param()` line nor an entry point. The function gets its own unit tests, its rejections included.
-- Pass what the block receives (`$_`, `$PSBoundParameters`, `$wordToComplete`, `$fakeBoundParameters`) as arguments; read, compare and choose in the function.
-- Review enforces this: no check does yet. Some older blocks still hold code: move it into a function when you change one.
+- Pass what the block receives (`$_`, `$PSBoundParameters`) as arguments; read, compare and choose in the function. A completer passes `$PSBoundParameters`, which holds its five parameters.
+- The `PowerShellStrictness` check enforces this (`InlineBlock`): an argument is a variable, a constant or an `[IO.Path]` call. Review the rest: a cmdlet instead of a function, a block that `Register-ArgumentCompleter` takes from a variable.
 
 ## Rules
 
@@ -80,9 +80,9 @@ Under strict mode, reading something absent throws. Read optional data so that a
 ```powershell
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellSources   # help and syntax of every source
 pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check ScriptAnalyzer      # pinned analyzer, shrink-only baseline
-pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellStrictness # #requires, strict mode, Stop, no ForEach-Object Name
+pwsh -NoProfile -File scripts/Invoke-WorkspaceChecks.ps1 -Check PowerShellStrictness # #requires, strict mode, Stop, no ForEach-Object Name, no inline host block
 ```
 
 - A new analyzer finding blocks. Fix it; do not extend the baseline.
-- The `PowerShellStrictness` check enforces the requirement, strict mode, the entry point's `Stop` and the script block form of `ForEach-Object` on every commit. `scripts/Sync-PowerShellStrictness.ps1 -Apply` rewrites the sources it rejects, after a `-WhatIf`.
+- The `PowerShellStrictness` check enforces the requirement, strict mode, the entry point's `Stop`, the script block form of `ForEach-Object` and the script blocks that PowerShell calls on every commit. `scripts/Sync-PowerShellStrictness.ps1 -Apply` rewrites the sources it rejects, after a `-WhatIf`, but never such a block.
 - Tests are Pester files run by the launchers, never by a global Pester: see [script-tests](script-tests.md) and [testing](testing.md).

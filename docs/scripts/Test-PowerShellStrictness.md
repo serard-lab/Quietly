@@ -28,6 +28,9 @@ stable PowerShell, using [PowerShellStrictness.psm1](lib/PowerShellStrictness.md
   `$ErrorActionPreference` in a top-level statement.
 - No `ForEach-Object`, `%` or `foreach` command binds `MemberName`: under `-WhatIf`, `ForEach-Object Name`
   outputs nothing. Write `ForEach-Object {$_.Name}`.
+- A script block that PowerShell calls itself (`dynamicparam`, `[ArgumentCompleter()]`, `[ValidateScript()]`,
+  `Register-ArgumentCompleter`) is one call to a named function, and nothing else; in an entry point, it first imports
+  the library of that function. [What counts as code](lib/PowerShellStrictness.md#script-blocks-that-powershell-calls).
 
 `WorkspaceRoot` defaults to the checkout. On success the script returns
 `{Check='PowerShellStrictness'; Files; LatestVersion; State='Success'}`. Otherwise it throws one
@@ -39,7 +42,7 @@ PowerShellStrictnessInvalid: scripts/Get-Lax.ps1: RequiresVersionOutdated 7.6 < 
 
 A workspace without `src` and without the lock is `NotApplicable`. One with `src` but no lock fails
 with `PowerShellStrictnessLockMissing`. [Sync-PowerShellStrictness.ps1](Sync-PowerShellStrictness.md)
-rewrites the sources that fail.
+rewrites the sources that fail, except for the code of such a script block, which a person moves into a function.
 
 ## Dependencies and effects
 
@@ -53,7 +56,7 @@ so [Commit-Workspace.ps1](Commit-Workspace.md) runs it on the staged snapshot of
 
 ## Critical review
 
-- The guard `scripts/Test-PowerShellStrictness.ps1:22` lets `-WhatIf` through. The registry calls
+- The guard `scripts/Test-PowerShellStrictness.ps1:23` lets `-WhatIf` through. The registry calls
   each check in the same session, so a commit preview passes `WhatIfPreference` on; a guard that
   returned early would report `Success` without inspecting anything.
 - The rule follows the lock: when `Update-PowerShellCiLock.ps1` moves `StableVersion` to a new minor
@@ -68,7 +71,7 @@ Correct, read-only and fully tested. A blocking check of every commit.
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Checks that every PowerShell script and module sets strict mode first, requires the latest stable PowerShell, stops on errors when it is an entry point and never passes a member name to ForEach-Object.
+Purpose: Checks strict mode first, the latest stable PowerShell, Stop in entry points, no member name passed to ForEach-Object and no code in the script blocks that PowerShell calls, in every script and module.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 

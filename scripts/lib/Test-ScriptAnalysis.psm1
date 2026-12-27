@@ -32,7 +32,7 @@ function Invoke-QuietScriptTestScriptAnalysis {
     $baseline=Read-QuietScriptAnalysisBaseline $baselinePath
     $rulesPath=[IO.Path]::Combine($testsRoot,'analyzer','QuietlyRules.psm1')
     if(![IO.File]::Exists($rulesPath)){throw 'ScriptAnalysisRulesMissing'}
-    $package=@(Get-RunTestToolPackages -Tool scriptanalyzer)[0]
+    $package=Get-RunTestToolPackages -Tool scriptanalyzer
     $analyzer='PSScriptAnalyzer '+$package.Version
     $configuration=Get-QuietScriptAnalysisSha256 ($analyzer+'|'+$settings.SHA256+'|'+(Get-FileHash -LiteralPath $rulesPath -Algorithm SHA256).Hash)
     if([string]::IsNullOrWhiteSpace($CacheDirectory)){$CacheDirectory=[IO.Path]::Combine($ToolRoot,'.cache','script-analysis')}
@@ -93,12 +93,14 @@ function Invoke-QuietScriptAnalysisProcess {
     Wall-clock limit for the worker.
     #>
     param([Parameter(Mandatory)][string]$AnalyzerModulePath,[Parameter(Mandatory)][string]$Version,[Parameter(Mandatory)][hashtable]$Settings,[Parameter(Mandatory)][hashtable]$TestSettings,[Parameter(Mandatory)][string]$RulesPath,[Parameter(Mandatory)][object[]]$Files,[Parameter(Mandatory)][string]$CacheDirectory,[int]$TimeoutSeconds=900)
-    $run=[IO.Path]::Combine($CacheDirectory,'runs',([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)))
+    $run=[IO.Path]::Combine($CacheDirectory,'runs',([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N')))
     [void][IO.Directory]::CreateDirectory($run)
     $requestPath=[IO.Path]::Combine($run,'request.json')
     Write-WorkspaceJson $requestPath ([ordered]@{AnalyzerModulePath=$AnalyzerModulePath;Version=$Version;Settings=$Settings;TestSettings=$TestSettings;RulesPath=$RulesPath;Files=@($Files)})
     $runner=[IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'})) # coverage: windows-only
-    $command="Import-Module '"+([IO.Path]::Combine($PSScriptRoot,'Test-ScriptAnalysis.psm1')).Replace("'","''")+"' -DisableNameChecking -ErrorAction Stop; Invoke-QuietScriptAnalysisWorker -RequestPath '"+$requestPath.Replace("'","''")+"'"
+    $library=[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([IO.Path]::Combine($PSScriptRoot,'Test-ScriptAnalysis.psm1'))
+    $request=[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($requestPath)
+    $command="Import-Module '$library' -DisableNameChecking -ErrorAction Stop; Invoke-QuietScriptAnalysisWorker -RequestPath '$request'"
     $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $stdout=[IO.Path]::Combine($run,'worker.stdout.log');$stderr=[IO.Path]::Combine($run,'worker.stderr.log')
     $options=@{FilePath=$runner;ArgumentList=@('-NoProfile','-NonInteractive','-EncodedCommand',$encoded);PassThru=$true;RedirectStandardOutput=$stdout;RedirectStandardError=$stderr}
@@ -110,8 +112,8 @@ function Invoke-QuietScriptAnalysisProcess {
     }
     $worker.WaitForExit()
     if($worker.ExitCode -ne 0){
-        $tail=if([IO.File]::Exists($stderr)){(@(Get-Content -LiteralPath $stderr -Tail 5 -Encoding utf8) -join ' ')}else{''}
-        throw ('ScriptAnalysisWorkerFailed: exit '+$worker.ExitCode+'; see '+$run+'; '+$tail)
+        $tail=if([IO.File]::Exists($stderr)){Get-Content -LiteralPath $stderr -Tail 5 -Encoding utf8}
+        throw "ScriptAnalysisWorkerFailed: exit $($worker.ExitCode); see $run; $tail"
     }
     [IO.Directory]::Delete($run,$true)
 }
@@ -128,7 +130,7 @@ function Invoke-QuietScriptAnalysisWorker {
     $request=Get-Content -LiteralPath $RequestPath -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
     Import-Module $request.AnalyzerModulePath -Force -DisableNameChecking -ErrorAction Stop
     $loaded=@(Get-Module PSScriptAnalyzer)
-    if($loaded.Count -ne 1 -or $loaded[0].Version -ne [version]$request.Version){throw 'ScriptAnalysisAnalyzerVersionMismatch'}
+    if($loaded.Count -ne 1 -or $loaded.Version -ne [version]$request.Version){throw 'ScriptAnalysisAnalyzerVersionMismatch'}
     $settings=@{Severity=@($request.Settings.Severity);ExcludeRules=@($request.Settings.ExcludeRules)}
     $testSettings=@{Severity=@($request.TestSettings.Severity);ExcludeRules=@($request.TestSettings.ExcludeRules)}
     foreach($file in $request.Files){

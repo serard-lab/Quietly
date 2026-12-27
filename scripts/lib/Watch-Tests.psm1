@@ -55,7 +55,7 @@ Clips and pads a cell without splitting a Unicode text element.
     if((Get-DisplayWidth $Text) -le $Width){$padding=' '*($Width-(Get-DisplayWidth $Text));if($Right){return $padding+$Text};return $Text+$padding}
     $enumerator=[Globalization.StringInfo]::GetTextElementEnumerator($Text);$result=''
     while($enumerator.MoveNext()){if((Get-DisplayWidth ($result+$enumerator.Current)) -gt $Width-1){break};$result+=$enumerator.Current}
-    return $result+'…'+(' '*[Math]::Max(0,$Width-1-(Get-DisplayWidth $result)))
+    return $result+'…'+(' '*($Width-1-(Get-DisplayWidth $result)))
 }
 $interactive=Test-QuietWatchInteractive
 $previousCursor=$true
@@ -65,7 +65,7 @@ try{
     do{
         foreach($stream in $streams){$null=Read-QuietReportStream $stream}
         $path=[IO.Path]::Combine($RunDirectory,'status.json')
-        $state=if(Test-Path -LiteralPath $path){try{Read-RunState $path}catch{$null}}else{$null}
+        $state=try{Read-RunState $path}catch{$null}
         $size=if($interactive){Get-QuietWatchConsoleSize}else{[pscustomobject]@{Width=110;Height=20}}
         $width=$size.Width;$height=$size.Height
         if($state){
@@ -73,7 +73,7 @@ try{
             $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
             $duration=Get-QuietMonitorDuration -StartedUtc (& $field $state 'StartedUtc') -FinishedUtc (& $field $state 'FinishedUtc')
             $title="Project: $((& $field $state 'Project')) | Task: $((& $field $state 'Task'))"
-            if($interactive){[Console]::Title=$title}
+            if($interactive){Set-QuietWatchTitle $title}
             $lines=[Collections.Generic.List[string]]::new()
             $heading=if($width -lt 75){'P:'+(& $field $state 'Project')+' | T:Tests'}else{$title}
             $lines.Add((Format-Cell $heading $width));$lines.Add((Format-Cell (& $field $state 'Workspace') $width));$lines.Add((Format-Cell (& $field $state 'ProjectDirectory') $width))
@@ -94,11 +94,11 @@ try{
                 $border='┌'+(($columns|ForEach-Object{'─'*$_}) -join '┬')+'┐'
                 $lines.Add((Format-Cell $border $width))
                 $identity=if($state.PSObject.Properties['ContainerId']){(& $field $state 'ContainerId')}else{[string](& $field $state 'ProcessId')}
-                $rows=[Collections.Generic.List[object]]::new();$rows.Add(@(@('Platform','State','Duration','Process')+$names+@('Total')))
                 # An empty or absent Runs yields nothing; a present one keeps one row per run.
                 $runs=& $field $state 'Runs'
-                if($null -ne $runs -and @($runs).Count){
-                    $rows[0]=@(@('Platform','State','Duration','Job')+$names+@('Total'))
+                $hasRuns=$null -ne $runs
+                $rows=[Collections.Generic.List[object]]::new();$rows.Add(@(@('Platform','State','Duration',$(if($hasRuns){'Job'}else{'Process'}))+$names+@('Total')))
+                if($hasRuns){
                     foreach($run in $runs){$elapsed=if((& $field $run 'StartedUtc')){Get-QuietMonitorDuration -StartedUtc (& $field $run 'StartedUtc') -FinishedUtc (& $field $run 'FinishedUtc')}else{'-'};$rows.Add(@(@((& $field $run 'Platform'),(& $field $run 'State'),$elapsed,(& $field $run 'Identity'))+@($names|ForEach-Object{'-'})+@('-')))}
                 }else{$rows.Add(@(@((& $field $state 'Platform'),(& $field $state 'State'),$duration,$identity)+@($names|ForEach-Object{$counters[$_]})+@($total)))}
                 $rowNumber=0
@@ -108,7 +108,7 @@ try{
             $lines.Add((Format-Cell (& $field $state 'Case') $width));$lines.Add((Format-Cell "Report: $RunDirectory" $width))
             if((& $field $state 'Error')){$lines.Add((Format-Cell (& $field $state 'Error') $width))}
             $lines.Add((Format-Cell ('Report activity | bytes='+(($streams|ForEach-Object {$_.TotalBytes}|Measure-Object -Sum).Sum)+' | lines='+(($streams|ForEach-Object {$_.TotalLines}|Measure-Object -Sum).Sum)+' (not test counts)') $width))
-            $room=[Math]::Max(0,$height-$lines.Count-1)
+            $room=$height-$lines.Count-1
             foreach($stream in $streams){
                 foreach($line in @($stream.Lines)|Select-Object -Last ([Math]::Max(1,[int]($room/2)))){
                     # Colored after the clipping, so the marks' escape sequences never count as width.
@@ -121,7 +121,7 @@ try{
             if($terminal -and (Test-Path -LiteralPath ([IO.Path]::Combine($RunDirectory,'summary.json')))){break}
         }
         if(!$interactive){break}
-        [void][Threading.Tasks.Task]::Delay(400).GetAwaiter().GetResult()
+        Wait-QuietWatchInterval -Milliseconds 400
     }while($true)
 }finally{if($interactive){$null=Set-QuietWatchCursorVisible $previousCursor}}
 
@@ -151,12 +151,39 @@ function Set-QuietWatchCursorVisible {
     $previous
 }
 
+function Set-QuietWatchTitle {
+    <#
+    .SYNOPSIS
+    Sets the title of the console window.
+    .PARAMETER Title
+    Window title.
+    .PARAMETER Console
+    Console type; tests pass a fake one, so that they leave the title of their own window alone.
+    #>
+    param([string]$Title,[type]$Console=[Console])
+    $Console::Title=$Title
+}
+
+function Wait-QuietWatchInterval {
+    <#
+    .SYNOPSIS
+    Waits before the monitor reads the run again.
+    .PARAMETER Milliseconds
+    Time to wait.
+    #>
+    param([int]$Milliseconds)
+    [void][Threading.Tasks.Task]::Delay($Milliseconds).GetAwaiter().GetResult()
+}
+
 function Get-QuietWatchConsoleSize {
     <#
     .SYNOPSIS
     Returns the usable frame size: one column and one row less than the window, at least 20 by 5.
+    .PARAMETER Console
+    Console type; tests pass a fake one, since a redirected console refuses these calls.
     #>
-    [pscustomobject]@{Width=[Math]::Max(20,[Console]::WindowWidth-1);Height=[Math]::Max(5,[Console]::WindowHeight-1)}
+    param([type]$Console=[Console])
+    [pscustomobject]@{Width=[Math]::Max(20,$Console::WindowWidth-1);Height=[Math]::Max(5,$Console::WindowHeight-1)}
 }
 
 function Write-QuietWatchFrame {

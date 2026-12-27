@@ -29,8 +29,7 @@ Internal single-case child: requires an ordinary declared companion and a case f
 
 dynamicparam {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
-    $selectedRoot=if($PSBoundParameters.ContainsKey('WorkspaceRoot')){$PSBoundParameters['WorkspaceRoot']}else{Split-Path $PSScriptRoot -Parent}
-    New-QuietWorkspaceSuiteParameter -WorkspaceRoot $selectedRoot -Scope Host
+    New-QuietWorkspaceLauncherParameter -WorkspaceRoot ([IO.Path]::GetDirectoryName($PSScriptRoot)) -BoundParameter $PSBoundParameters -Scope Host
 }
 end {
 Set-StrictMode -Version Latest

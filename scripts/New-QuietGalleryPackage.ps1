@@ -46,8 +46,11 @@ $publicStage=[IO.Path]::Combine($OutputDirectory,'public-modules')
 [void][IO.Directory]::CreateDirectory($publicStage)
 Copy-QuietGalleryCoreModule -SourceDirectory ([IO.Path]::Combine($stage,$sourceName)) -ModuleDirectory ([IO.Path]::Combine($publicStage,$publicName))
 $modulePath=$env:PSModulePath;$packages=[Collections.Generic.List[object]]::new()
+# Only the folder that holds Core, the dependency of every companion: PowerShell walks each folder of this path to find
+# a command, and the whole checkout with its local reports takes minutes.
+$dependencies=[IO.Path]::GetDirectoryName((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'))
 try{
-    $env:PSModulePath=$publicStage+[IO.Path]::PathSeparator+$WorkspaceRoot+[IO.Path]::PathSeparator+$modulePath
+    $env:PSModulePath=$publicStage+[IO.Path]::PathSeparator+$dependencies+[IO.Path]::PathSeparator+$modulePath
     foreach($name in @($publicName)){
         $module=[IO.Path]::Combine($publicStage,$name)
         if($PSBoundParameters.ContainsKey('Prerelease')){Set-QuietGalleryStagedPrerelease -Path ([IO.Path]::Combine($module,($name+'.psd1'))) -Prerelease $Prerelease}

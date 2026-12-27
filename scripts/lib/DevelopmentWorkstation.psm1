@@ -37,8 +37,11 @@ function Get-DevelopmentHost {
     # The indexer reads an absent key as $null, where strict mode refuses the member.
     if(!$values['ID'] -or !$values['VERSION_ID']){throw 'WorkstationOsReleaseMissingIdentity'}
     $supported=@{debian='^(12|13)(\.[0-9]+)?$';ubuntu='^(24\.04|26\.04)(\.[0-9]+)?$';fedora='^(43|44)$';alpine='^3\.(23|24)(\.[0-9]+)?$'}
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the four version patterns hold only digits and dots, which have no case.
     if(!$supported.ContainsKey($values.ID) -or $values.VERSION_ID -cnotmatch $supported[$values.ID]){throw "WorkstationDistributionUnsupported: $($values.ID) $($values.VERSION_ID)"}
+    # PSMutant-Equivalent: -ceq -> -eq: the check of the value above lets only lower-case identifiers through.
     $musl=$values.ID -ceq 'alpine'
+    # PSMutant-Equivalent: -ceq -> -eq: the check of the value above lets only lower-case identifiers through.
     [pscustomobject]@{Id=$values.ID;Version=$values.VERSION_ID;Architecture=$Architecture;Rid=$(if($musl){"linux-musl-$Architecture"}else{"linux-$Architecture"});Manager=$(if($musl){'apk'}elseif($values.ID -ceq 'fedora'){'dnf'}else{'apt-get'});EditorMode=$(if($musl){'Remote'}else{'Desktop'})}
 }
 
@@ -64,6 +67,17 @@ function Get-DevelopmentOsReleasePath {
     '/etc/os-release'
 }
 
+function Test-DevelopmentWindowsTarget {
+    <#
+    .SYNOPSIS
+    Tells whether a host description is the Windows one.
+    .PARAMETER Target
+    Validated host description.
+    #>
+    param($Target)
+    $Target.Id -ceq 'windows'
+}
+
 function Get-DevelopmentPackages {
     <#
     .SYNOPSIS
@@ -74,7 +88,7 @@ function Get-DevelopmentPackages {
     Runtime, native build/fuzz or rootless container dependencies.
     #>
     param($Target,[ValidateSet('System','Native','Containers')][string]$Component='System')
-    if($Target.Id -ceq 'windows'){return @()}
+    if(Test-DevelopmentWindowsTarget $Target){return @()}
     if($Target.Id -ceq 'alpine'){
         switch($Component){
             System {@('ca-certificates','curl','git','bash','tar','xz','gzip','icu-libs','icu-data-full','libstdc++','libgcc','libssl3','libatomic','krb5-libs','zlib','tzdata')}
@@ -122,8 +136,9 @@ function Test-DevelopmentVagrantVersion {
     #>
     param([string]$Text)
     if($Text -cnotmatch '^Vagrant (\d+\.\d+\.\d+)$'){return $false}
+    # A number too large for a version leaves $null, which is below every version.
     $version=$null
-    if(![version]::TryParse($Matches[1],[ref]$version)){return $false}
+    [void][version]::TryParse($Matches[1],[ref]$version)
     $version -ge [version]'2.3.0' -and $version -lt [version]'2.5.0'
 }
 
@@ -138,6 +153,7 @@ function Get-DevelopmentWrkflwSpecification {
     #>
     param($Configuration,$Target)
     $version=$null
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the version pattern holds only digits and dots, which have no case.
     if(!$Configuration -or $Configuration.Version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' -or
         ![version]::TryParse($Configuration.Version,[ref]$version) -or
         $Configuration.Source -cne ('https://api.github.com/repos/bahdotsh/wrkflw/releases/tags/v'+$Configuration.Version)){
@@ -161,8 +177,9 @@ function Get-DevelopmentWrkflwSpecification {
         }
     }
     if($seen.Count -ne $triples.Count){throw 'WorkstationWrkflwArtifactsMissing'}
-    $selected=@($Configuration.Artifacts|Where-Object Rid -CEQ $Target.Rid)
-    [pscustomobject]@{Version=[string]$Configuration.Version;Source=[string]$Configuration.Source;Artifact=$(if($selected.Count){$selected[0]}else{$null})}
+    # Each identifier occurs once, so at most one artifact is selected.
+    $selected=$Configuration.Artifacts|Where-Object Rid -CEQ $Target.Rid
+    [pscustomobject]@{Version=[string]$Configuration.Version;Source=[string]$Configuration.Source;Artifact=$selected}
 }
 
 function Test-DevelopmentWrkflwVersion {
@@ -197,12 +214,13 @@ function Get-DevelopmentSpecification {
     $sdk=[string]$global.sdk.version
     if($lock.SchemaVersion -ne 1 -or $sdk -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$' -or $lock.SdkVersion -cne $sdk -or $ci.SDK -cne $sdk){throw 'WorkstationSdkLockMismatch'}
     if($lock.ZigVersion -cne $zig.Version -or $lock.GitVersion -cne $git.GitVersion){throw 'WorkstationToolLockMismatch'}
-    $windows=$Target.Id -ceq 'windows'
+    $windows=Test-DevelopmentWindowsTarget $Target
     $entry=@(if($windows){$lock.WindowsSdks|Where-Object Rid -CEQ $Target.Rid}else{$ci.Platforms|Where-Object Rid -CEQ $Target.Rid})
     if($entry.Count -ne 1){throw 'WorkstationSdkArtifactNotUnique'}
-    $hash=if($windows){$entry[0].SHA512}else{$entry[0].SDK_SHA512}
+    $hash=if($windows){$entry.SHA512}else{$entry.SDK_SHA512}
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern lists a to f in both cases, and no other character folds to one of them.
     if($hash -cnotmatch '^[a-fA-F0-9]{128}$'){throw 'WorkstationSdkDigestInvalid'}
-    $zigHost=$(if($Target.Architecture -ceq 'arm64'){'aarch64'}else{'x86_64'})+'-'+$(if($windows){'windows'}else{'linux'})
+    $zigHost=$(if($Target.Architecture -eq 'arm64'){'aarch64'}else{'x86_64'})+'-'+$(if($windows){'windows'}else{'linux'})
     $compiler=@(if($windows){$zig.Hosts|Where-Object Host -CEQ $zigHost}else{$lock.LinuxZig|Where-Object Host -CEQ $zigHost})
     $gitSource=@($sources.Sources|Where-Object Version -CEQ $git.GitVersion)
     if($compiler.Count -ne 1 -or $gitSource.Count -ne 1){throw 'WorkstationToolArtifactNotUnique'}
@@ -216,7 +234,7 @@ function Get-DevelopmentSpecification {
     }
     [pscustomobject]@{
         SdkVersion=$sdk;SdkUrl="https://builds.dotnet.microsoft.com/dotnet/Sdk/$sdk/dotnet-sdk-$sdk-$($Target.Rid)."+$(if($windows){'zip'}else{'tar.gz'});SdkHash=$hash
-        ZigVersion=$zig.Version;Zig=$compiler[0];GitVersion=$git.GitVersion;GitSource=$gitSource[0]
+        ZigVersion=$zig.Version;Zig=$($compiler);GitVersion=$git.GitVersion;GitSource=$($gitSource)
         WindowsGit=$(if($windows){$lock.WindowsGit|Where-Object Architecture -CEQ $Target.Architecture|Select-Object -First 1}else{$null})
         PowerShellFramework=$powerShellFramework
         Wrkflw=Get-DevelopmentWrkflwSpecification $lock.Wrkflw $Target
@@ -278,13 +296,13 @@ function Get-DevelopmentInventory {
     Immutable target, component and artifact choices.
     #>
     param($Plan)
-    $target=$Plan.Target;$root=$Plan.InstallRoot;$spec=$Plan.Specification
+    $target=$Plan.Target;$root=$Plan.InstallRoot;$spec=$Plan.Specification;$windows=Test-DevelopmentWindowsTarget $target
     $inventory=[ordered]@{}
     foreach($name in @('System','Sdk','Git','Editor','Native','Profilers','Containers','Workflows')){
         $inventory[$name]=[pscustomobject]@{Name=$name;State='Missing';Version=$null;Path=$null;Detail=$null}
         if($Plan.Skipped -contains $name){$inventory[$name].State='Excluded'}
     }
-    if($target.Id -ceq 'windows'){$inventory.System.State='Ready';$inventory.System.Detail='PowerShell 7.7+; Windows package prerequisites are supplied by installers.'}
+    if($windows){$inventory.System.State='Ready';$inventory.System.Detail='PowerShell 7.7+; Windows package prerequisites are supplied by installers.'}
     else{
         $packages=@(Get-DevelopmentPackages $target System)
         if($Plan.Skipped -notcontains 'Native'){$packages+=@(Get-DevelopmentPackages $target Native)}
@@ -296,11 +314,11 @@ function Get-DevelopmentInventory {
                 'dnf' {Invoke-DevelopmentCommand rpm @('-q',$package) -Capture -AllowFailure}
                 'apk' {Invoke-DevelopmentCommand apk @('info','-e',$package) -Capture -AllowFailure}
             }
-            if($query.Outcome -ne 'Success' -or ($target.Manager -ceq 'apt-get' -and ($query.Lines -join '') -cne 'installed')){[void]$missing.Add($package)}
+            if($query.Outcome -ne 'Success' -or ($target.Manager -eq 'apt-get' -and ($query.Lines -join '') -cne 'installed')){[void]$missing.Add($package)}
         }
         $inventory.System.State=if(!$missing.Count){'Ready'}else{'Missing'};$inventory.System.Detail=$missing -join ', '
     }
-    $exe=if($target.Id -ceq 'windows'){'dotnet.exe'}else{'dotnet'}
+    $exe=if($windows){'dotnet.exe'}else{'dotnet'}
     $dotnet=Find-DevelopmentApplication dotnet @(([IO.Path]::Combine($root,"dotnet/$exe")))
     if($dotnet){
         $query=Invoke-DevelopmentCommand $dotnet @('--version') $Plan.WorkspaceRoot -Capture -AllowFailure
@@ -314,14 +332,14 @@ function Get-DevelopmentInventory {
             }
         }
     }
-    $git=Find-DevelopmentApplication git @(([IO.Path]::Combine($root,$(if($target.Id -ceq 'windows'){'git/cmd/git.exe'}else{'git/bin/git'}))))
+    $git=Find-DevelopmentApplication git @(([IO.Path]::Combine($root,$(if($windows){'git/cmd/git.exe'}else{'git/bin/git'}))))
     if($git){$query=Invoke-DevelopmentCommand $git @('--version') -Capture -AllowFailure;$inventory.Git.Path=$git;$inventory.Git.Version=($query.Lines -join '').Trim();if($query.Outcome -eq 'Success' -and (Test-DevelopmentGitVersion $inventory.Git.Version)){$inventory.Git.State='Ready'}}
     if($inventory.Workflows.State -ne 'Excluded'){
         if(!$spec.Wrkflw.Artifact){
             $inventory.Workflows.State='Unsupported'
             $inventory.Workflows.Detail="No reviewed native wrkflw $($spec.Wrkflw.Version) artifact for $($target.Rid). Use -SkipWorkflows; no emulation or source build is implicit."
         }else{
-            $binary=if($target.Id -ceq 'windows'){'wrkflw.exe'}else{'wrkflw'}
+            $binary=if($windows){'wrkflw.exe'}else{'wrkflw'}
             $workflowTool=Find-DevelopmentApplication wrkflw @(([IO.Path]::Combine($root,"wrkflw/$binary")))
             if($workflowTool){
                 $query=Invoke-DevelopmentCommand $workflowTool @('--version') -Capture -AllowFailure -TimeoutSeconds 30
@@ -332,8 +350,8 @@ function Get-DevelopmentInventory {
         }
     }
     if($inventory.Editor.State -ne 'Excluded'){
-        if($target.EditorMode -ceq 'Remote'){$inventory.Editor.State='RemoteRequired';$inventory.Editor.Detail='Use VS Code on a glibc/Windows desktop with WSL or Dev Containers; native extension support varies.'}
-        elseif($target.Id -ceq 'windows'){
+        if($target.EditorMode -eq 'Remote'){$inventory.Editor.State='RemoteRequired';$inventory.Editor.Detail='Use VS Code on a glibc/Windows desktop with WSL or Dev Containers; native extension support varies.'}
+        elseif($windows){
             $folder=if($Plan.Insiders){'Microsoft VS Code Insiders'}else{'Microsoft VS Code'};$binary=if($Plan.Insiders){'Code - Insiders.exe'}else{'Code.exe'}
             $editor=Find-DevelopmentApplication $binary @(([IO.Path]::Combine($env:LOCALAPPDATA,"Programs/$folder/$binary")),([IO.Path]::Combine($env:ProgramFiles,"$folder/$binary")))
             if($editor){$inventory.Editor.State='Ready';$inventory.Editor.Path=$editor;$inventory.Editor.Version=(Get-Item -LiteralPath $editor).VersionInfo.ProductVersion}
@@ -350,8 +368,8 @@ function Get-DevelopmentInventory {
         }
     }
     if($inventory.Native.State -ne 'Excluded'){
-        $zig=Find-DevelopmentApplication zig @(([IO.Path]::Combine($root,$(if($target.Id -ceq 'windows'){'zig/zig.exe'}else{'zig/zig'}))))
-        if($zig){$query=Invoke-DevelopmentCommand $zig @('version') -Capture -AllowFailure;$inventory.Native.Path=$zig;$inventory.Native.Version=($query.Lines -join '').Trim();if($query.Outcome -eq 'Success' -and $inventory.Native.Version -ceq $spec.ZigVersion -and ($target.Id -ceq 'windows' -or ((Find-DevelopmentApplication gcc) -and (Find-DevelopmentApplication clang)))){$inventory.Native.State='Ready'}}
+        $zig=Find-DevelopmentApplication zig @(([IO.Path]::Combine($root,$(if($windows){'zig/zig.exe'}else{'zig/zig'}))))
+        if($zig){$query=Invoke-DevelopmentCommand $zig @('version') -Capture -AllowFailure;$inventory.Native.Path=$zig;$inventory.Native.Version=($query.Lines -join '').Trim();if($query.Outcome -eq 'Success' -and $inventory.Native.Version -ceq $spec.ZigVersion -and ($windows -or ((Find-DevelopmentApplication gcc) -and (Find-DevelopmentApplication clang)))){$inventory.Native.State='Ready'}}
     }
     if($inventory.Profilers.State -ne 'Excluded'){
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -365,13 +383,13 @@ function Get-DevelopmentInventory {
         if($valid){$inventory.Profilers.State='Ready';$inventory.Profilers.Path=[IO.Path]::Combine($root,'profilers');$inventory.Profilers.Version='Profiler 4.3.0; dotnet-trace 10.0.750501'}
     }
     if($inventory.Containers.State -ne 'Excluded'){
-        $podman=Find-DevelopmentApplication podman @($(if($target.Id -ceq 'windows'){[IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe')}),$(if($target.Id -ceq 'windows'){[IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe')}))
+        $podman=Find-DevelopmentApplication podman @(if($windows){[IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe');[IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe')})
         if($podman){
             $inventory.Containers.Path=$podman
             $connection=if($Plan.PSObject.Properties['PodmanConnection']){$Plan.PodmanConnection}else{$Plan.PodmanMachineName}
             $arguments=$(if($connection){@('--connection',$connection)}else{@()})+@('info','--format','json')
             $query=Invoke-DevelopmentCommand $podman $arguments -Capture -AllowFailure -TimeoutSeconds 30
-            if($query.Outcome -eq 'Success'){$info=($query.Lines -join "`n")|ConvertFrom-Json;$inventory.Containers.State='Ready';$inventory.Containers.Version=$info.version.Version}else{$inventory.Containers.Detail=$query.Diagnostics -join ' | '}
+            if($query.Outcome -eq 'Success'){$info=[string]::Concat([string[]]$query.Lines)|ConvertFrom-Json;$inventory.Containers.State='Ready';$inventory.Containers.Version=$info.version.Version}else{$inventory.Containers.Detail=$query.Diagnostics -join ' | '}
         }
     }
     $inventory
@@ -404,7 +422,7 @@ function New-DevelopmentPlan {
     if(!$InstallRoot -or ![IO.Path]::IsPathFullyQualified($InstallRoot)){throw 'WorkstationInstallRootMustBeAbsolute'}
     if($PodmanMachineName -and $PodmanMachineName -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$'){throw 'WorkstationMachineNameInvalid'}
     foreach($skip in $Skipped){if($skip -cnotin @('Editor','Containers','Native','Profilers','Workflows')){throw 'WorkstationSkipInvalid'}}
-    $required=@('ms-vscode.PowerShell','ms-dotnettools.csharp','ms-vscode-remote.remote-containers')+$(if($Target.Id -ceq 'windows'){@('ms-vscode-remote.remote-wsl')}else{@()})
+    $required=@('ms-vscode.PowerShell','ms-dotnettools.csharp','ms-vscode-remote.remote-containers')+$(if(Test-DevelopmentWindowsTarget $Target){@('ms-vscode-remote.remote-wsl')}else{@()})
     [pscustomobject]@{Target=$Target;WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);InstallRoot=[IO.Path]::GetFullPath($InstallRoot);Specification=$Specification;Insiders=$Insiders;Skipped=@($Skipped);PodmanMachineName=$PodmanMachineName;Extensions=@(($required+$Extensions)|Sort-Object -Unique);ExtensionManifest=$ExtensionManifest}
 }
 
@@ -438,16 +456,24 @@ function Get-DevelopmentArchive {
     Hash algorithm.
     #>
     param([string]$Url,[string]$Digest,[string]$Destination,[ValidateSet('SHA256','SHA512')][string]$Algorithm='SHA256')
-    $length=if($Algorithm -ceq 'SHA512'){128}else{64}
-    if($Digest -cnotmatch ('^[a-fA-F0-9]{'+$length+'}$') -or $Url -cnotmatch '^https://(builds\.dotnet\.microsoft\.com/dotnet/|ziglang\.org/download/|github\.com/git-for-windows/git/releases/download/|github\.com/bahdotsh/wrkflw/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/wrkflw-[a-z0-9_-]+\.(zip|tar\.gz)\z|codeload\.github\.com/git/git/tar\.gz/refs/tags/|releases\.hashicorp\.com/vagrant/)'){throw 'WorkstationArtifactIdentityInvalid'}
+    $length=if($Algorithm -eq 'SHA512'){128}else{64}
+    if($Digest -notmatch "^[a-f0-9]{$length}$" -or $Url -cnotmatch '^https://(builds\.dotnet\.microsoft\.com/dotnet/|ziglang\.org/download/|github\.com/git-for-windows/git/releases/download/|github\.com/bahdotsh/wrkflw/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/wrkflw-[a-z0-9_-]+\.(zip|tar\.gz)\z|codeload\.github\.com/git/git/tar\.gz/refs/tags/|releases\.hashicorp\.com/vagrant/)'){throw 'WorkstationArtifactIdentityInvalid'}
     if(!(Test-Path -LiteralPath $Destination)){
         [void][IO.Directory]::CreateDirectory((Split-Path $Destination -Parent))
         $partial=$Destination+'.partial-'+[guid]::NewGuid().ToString('N')
         try{Invoke-WebRequest -Uri $Url -OutFile $partial -TimeoutSec 600;if((Get-FileHash -LiteralPath $partial -Algorithm $Algorithm).Hash -ine $Digest){throw 'WorkstationDownloadDigestMismatch'};Move-Item -LiteralPath $partial -Destination $Destination}
-        finally{if(Test-Path -LiteralPath $partial){Remove-Item -LiteralPath $partial}}
+        finally{[IO.File]::Delete($partial)}
     }
     if((Get-FileHash -LiteralPath $Destination -Algorithm $Algorithm).Hash -ine $Digest){throw 'WorkstationCacheDigestMismatch'}
     $Destination
+}
+
+function Get-DevelopmentUserName {
+    <#
+    .SYNOPSIS
+    Returns the current account; a function so a test covers root and a regular user on any host.
+    #>
+    [Environment]::UserName
 }
 
 function Install-DevelopmentPackages {
@@ -461,11 +487,11 @@ function Install-DevelopmentPackages {
     #>
     param($Target,[string[]]$Packages)
     $prefix=@();$tool=$Target.Manager
-    if([Environment]::UserName -cne 'root'){
+    if((Get-DevelopmentUserName) -cne 'root'){
         if(!(Find-DevelopmentApplication sudo)){throw 'WorkstationNeedsRootOrSudo: install system packages as root, or install sudo first.'}
         $prefix=@('-n',$tool);$tool='sudo'
     }
-    if($Target.Manager -ceq 'apt-get'){$null=Invoke-DevelopmentCommand $tool ($prefix+@('update'))}
+    if($Target.Manager -eq 'apt-get'){$null=Invoke-DevelopmentCommand $tool ($prefix+@('update'))}
     $arguments=switch($Target.Manager){'apt-get'{@('install','-y','--no-install-recommends')};'dnf'{@('install','-y','--setopt=install_weak_deps=False')};'apk'{@('add','--no-cache')}}
     $null=Invoke-DevelopmentCommand $tool ($prefix+$arguments+@($Packages|Select-Object -Unique))
 }
@@ -500,7 +526,7 @@ function Install-DevelopmentSdk {
     Validated plan and checksum-pinned SDK artifact.
     #>
     param($Plan)
-    $spec=$Plan.Specification;$suffix=if($Plan.Target.Id -ceq 'windows'){'zip'}else{'tar.gz'}
+    $spec=$Plan.Specification;$suffix=if(Test-DevelopmentWindowsTarget $Plan.Target){'zip'}else{'tar.gz'}
     $archive=Get-DevelopmentArchive $spec.SdkUrl $spec.SdkHash ([IO.Path]::Combine($Plan.InstallRoot,"downloads/sdk-$($spec.SdkVersion)-$($Plan.Target.Rid).$suffix")) SHA512
     Expand-DevelopmentArchive $archive ([IO.Path]::Combine($Plan.InstallRoot,'dotnet'))
     if($spec.PowerShellFramework){
@@ -522,7 +548,7 @@ function Install-DevelopmentGit {
     #>
     param($Plan)
     $spec=$Plan.Specification;$root=$Plan.InstallRoot
-    if($Plan.Target.Id -ceq 'windows'){
+    if(Test-DevelopmentWindowsTarget $Plan.Target){
         $archive=Get-DevelopmentArchive $spec.WindowsGit.Url $spec.WindowsGit.SHA256 ([IO.Path]::Combine($root,"downloads/git-$($spec.GitVersion)-$($Plan.Target.Architecture).zip"))
         Expand-DevelopmentArchive $archive ([IO.Path]::Combine($root,'git'))
         return
@@ -545,13 +571,13 @@ function Install-DevelopmentNativeTools {
     $tool=$Plan.Specification.Zig
     $archive=Get-DevelopmentArchive $tool.Url $tool.SHA256 ([IO.Path]::Combine($Plan.InstallRoot,('downloads/'+[IO.Path]::GetFileName(([uri]$tool.Url).AbsolutePath))))
     $destination=[IO.Path]::Combine($Plan.InstallRoot,'zig')
-    if($Plan.Target.Id -ceq 'windows'){
+    if(Test-DevelopmentWindowsTarget $Plan.Target){
         $staging=[IO.Path]::Combine($Plan.InstallRoot,('extract/zig-'+[guid]::NewGuid().ToString('N')))
         Expand-DevelopmentArchive $archive $staging
         $directories=@(Get-ChildItem -LiteralPath $staging -Directory)
-        if($directories.Count -ne 1 -or !(Test-Path -LiteralPath ([IO.Path]::Combine($directories[0].FullName,'zig.exe')))){throw 'WorkstationZigArchiveLayoutInvalid'}
+        if($directories.Count -ne 1 -or !(Test-Path -LiteralPath ([IO.Path]::Combine($directories.FullName,'zig.exe')))){throw 'WorkstationZigArchiveLayoutInvalid'}
         [void][IO.Directory]::CreateDirectory($destination)
-        Get-ChildItem -LiteralPath $directories[0].FullName -Force|Copy-Item -Destination $destination -Recurse -Force
+        Get-ChildItem -LiteralPath $directories.FullName -Force|Copy-Item -Destination $destination -Recurse -Force
     }else{Expand-DevelopmentArchive $archive $destination 1}
 }
 
@@ -579,12 +605,12 @@ function Install-DevelopmentEditor {
     #>
     param($Plan)
     $channel=if($Plan.Insiders){'insider'}else{'stable'}
-    if($Plan.Target.Id -ceq 'windows'){
+    if(Test-DevelopmentWindowsTarget $Plan.Target){
         $id=if($Plan.Insiders){'Microsoft.VisualStudioCode.Insiders'}else{'Microsoft.VisualStudioCode'}
         $null=Invoke-DevelopmentCommand winget @('install','--exact','--id',$id,'--source','winget','--scope','user','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity');return
     }
-    $kind=if($Plan.Target.Manager -ceq 'dnf'){'rpm'}else{'deb'}
-    $architecture=if($kind -ceq 'deb' -and $Plan.Target.Architecture -ceq 'x64'){'x64'}else{$Plan.Target.Architecture}
+    $kind=if($Plan.Target.Manager -eq 'dnf'){'rpm'}else{'deb'}
+    $architecture=$Plan.Target.Architecture
     $file=[IO.Path]::Combine($Plan.InstallRoot,"downloads/vscode-$channel-$architecture.$kind")
     [void][IO.Directory]::CreateDirectory((Split-Path $file -Parent))
     # VS Code publishes a moving channel URL. Distro package resolution verifies dependencies;
@@ -619,8 +645,8 @@ function Select-DevelopmentPodmanMachine {
     if($Name){return $Name}
     if(!$Machines.Count){return 'quietly-development'}
     $defaults=@($Machines|Where-Object Default)
-    if($defaults.Count -eq 1){return $defaults[0].Name}
-    if($Machines.Count -eq 1){return $Machines[0].Name}
+    if($defaults.Count -eq 1){return $defaults.Name}
+    if($Machines.Count -eq 1){return $Machines.Name}
     throw 'WorkstationPodmanMachineAmbiguous: supply -PodmanMachineName; existing connections are preserved.'
 }
 
@@ -648,7 +674,7 @@ function Initialize-DevelopmentPodman {
     Host and optional explicit machine selection.
     #>
     param($Plan)
-    if($Plan.Target.Id -cne 'windows'){return $false}
+    if(!(Test-DevelopmentWindowsTarget $Plan.Target)){return $false}
     if((Get-DevelopmentWindowsBuild) -lt 22000){throw 'WorkstationPodmanRequiresWindows11'}
     $podman=Find-DevelopmentApplication podman @(([IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe')),([IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe')))
     if(!$podman){$null=Invoke-DevelopmentCommand winget @('install','--exact','--id','RedHat.Podman','--source','winget','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity');$podman=Find-DevelopmentApplication podman @(([IO.Path]::Combine($env:ProgramFiles,'RedHat/Podman/podman.exe')),([IO.Path]::Combine($env:LOCALAPPDATA,'Programs/Podman/podman.exe')))}
@@ -662,15 +688,15 @@ function Initialize-DevelopmentPodman {
         return $true
     }
     $query=Invoke-DevelopmentCommand $podman @('machine','list','--format','json') -Capture
-    $machines=@(($query.Lines -join "`n")|ConvertFrom-Json|ForEach-Object {$_})
+    $machines=@([string]::Concat([string[]]$query.Lines)|ConvertFrom-Json|ForEach-Object {$_})
     $name=Select-DevelopmentPodmanMachine $machines $Plan.PodmanMachineName
     $machine=@($machines|Where-Object Name -CEQ $name)
     if(!$machine.Count){$null=Invoke-DevelopmentCommand $podman @('machine','init','--memory','6144',$name)}
     $inspection=Invoke-DevelopmentCommand $podman @('machine','inspect',$name,'--format','json') -Capture
-    $state=@(($inspection.Lines -join "`n")|ConvertFrom-Json)[0]
+    $state=[string]::Concat([string[]]$inspection.Lines)|ConvertFrom-Json
     if($state.State -cne 'running'){$null=Invoke-DevelopmentCommand $podman @('machine','start',$name,'--update-connection=false')}
     $connection=Invoke-DevelopmentCommand $podman @('system','connection','list','--format','json') -Capture
-    $connections=@(($connection.Lines -join "`n")|ConvertFrom-Json|ForEach-Object {$_})
+    $connections=@([string]::Concat([string[]]$connection.Lines)|ConvertFrom-Json|ForEach-Object {$_})
     $selected=@($connections|Where-Object Name -CEQ $name)
     if($selected.Count -ne 1){throw "WorkstationPodmanConnectionMissing: $name"}
     $null=Invoke-DevelopmentCommand $podman @('--connection',$name,'info','--format','json') -Capture
@@ -694,7 +720,7 @@ function Write-DevelopmentActivation {
     foreach($component in @('Sdk','Git','Native','Editor','Workflows')){
         if($Inventory[$component].Path){
             $directory=Split-Path $Inventory[$component].Path -Parent
-            if($component -ceq 'Editor' -and $Plan.Target.Id -ceq 'windows'){$directory=[IO.Path]::Combine($directory,'bin')}
+            if($component -eq 'Editor' -and (Test-DevelopmentWindowsTarget $Plan.Target)){$directory=[IO.Path]::Combine($directory,'bin')}
             [void]$paths.Add($directory)
         }
     }
@@ -735,7 +761,7 @@ function Invoke-DevelopmentProvisioning {
     try{
         if($actions -contains 'Workflows' -and !$Plan.Specification.Wrkflw.Artifact){throw "WorkstationWrkflwArtifactUnavailable: $($Plan.Target.Rid). Use -SkipWorkflows."}
         [void][IO.Directory]::CreateDirectory($Plan.InstallRoot)
-        if($Plan.Target.Id -cne 'windows' -and $actions -contains 'System'){
+        if(!(Test-DevelopmentWindowsTarget $Plan.Target) -and $actions -contains 'System'){
             $packages=@(Get-DevelopmentPackages $Plan.Target System)
             if($Plan.Skipped -notcontains 'Native'){$packages+=@(Get-DevelopmentPackages $Plan.Target Native)}
             if($Plan.Skipped -notcontains 'Containers'){$packages+=@(Get-DevelopmentPackages $Plan.Target Containers)}

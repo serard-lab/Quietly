@@ -30,7 +30,7 @@ Invoke-QuietScriptSwitchPodman -Name serard-lab -Start -WhatIf
 | `Get-QuietPodmanWslDistributionName` | The WSL distribution of a machine: its name, prefixed with `podman-` unless it starts with `podman`. |
 | `Invoke-QuietPodmanCommand` | Runs `podman` with an exact argument vector; returns its output lines and its first error line. |
 | `Get-QuietPodmanMachineName` | The machine names that `podman machine list` prints, in its order. |
-| `Get-QuietPodmanMachineCompletion` | The machines that start with a typed word, ignoring case: the Tab completion of `-Name`. Nothing when Podman is missing or fails. |
+| `Get-QuietPodmanMachineCompletion` | The machines that start with the typed word, ignoring case: the Tab completion of `-Name`. `-Argument` is the `$PSBoundParameters` of the completer block; a `-Podman` typed on the command line replaces `podman`. Nothing when Podman is missing or fails. |
 | `Get-QuietPodmanMachine` | `{Name, Running, Rootful}` from `podman machine list` and `podman machine inspect`, or `$null`. |
 | `Invoke-QuietPodmanStep` | Runs a changing `podman` command and raises its error code on failure. |
 | `Invoke-QuietScriptNewPodmanMachine` | Orchestration of New-PodmanMachine.ps1, with one `ShouldProcess` per change. It never starts or stops the machine. |

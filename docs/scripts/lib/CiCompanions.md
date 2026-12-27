@@ -62,6 +62,8 @@ adds a declaration and, when it needs native tools, its existing `ci/Get-CiImage
 contract and fetch/lock resources. The shared workflow requires no companion-specific job or
 condition. Image optimization, scheduling limits and hosted qualification remain separate work.
 
+`Test-QuietCiImageBundleSwitch` accepts `-CacheKey` and `-ReuseArchive` of [Export-CiImageBundle.ps1](../Export-CiImageBundle.md) only when they are on. It is not in `CiImages.psm1`, whose content is part of every image fingerprint: an edit there rebuilds the images.
+
 <!-- script-contract:begin -->
 ## Execution contract
 

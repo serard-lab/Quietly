@@ -64,6 +64,7 @@ try{
         $loaded=Get-Module -Name $name -All
         if($loaded -and @($loaded|Where-Object {![StringComparer]::OrdinalIgnoreCase.Equals($_.Path,$path)}).Count){throw "ReleaseFlowUnexpectedModulePath: $name; start a fresh PowerShell session."}
         $manifest=(Resolve-QuietWorkspacePath -WorkspaceRoot $sourceRoot -RelativePath "$name/$name.psd1")
+        # PSMutant-Equivalent: -ceq -> -eq: The component is one of the two literals Core and Git of the loop, which do not differ by case only.
         if($component -ceq 'Core'){Import-Module $manifest -Scope Global -ErrorAction Stop -DisableNameChecking}
         elseif(!$loaded){Import-Module $manifest -ErrorAction Stop -DisableNameChecking}
         if(![StringComparer]::OrdinalIgnoreCase.Equals((Get-Module -Name $name).Path,$path)){throw "ReleaseFlowUnexpectedModulePath: $name"}
@@ -101,6 +102,7 @@ $options=@{WorkspaceRoot=$WorkspaceRoot;Merge=$Merge;PollSeconds=$PollSeconds;Ti
         & ([IO.Path]::Combine($scriptDirectory,'Push-Workspace.ps1')) -WorkspaceRoot $root -Remote $remote -Branch $branch -Confirm:$false|Out-Null
     }
     GitHubCommand={param($arguments) Invoke-QuietPullRequestTool $WorkspaceRoot gh $arguments}}
+# PSMutant-Equivalent: -ceq -> -eq: PowerShell reports the declared name of the parameter set, Start or Resume, never in another case.
 if($PSCmdlet.ParameterSetName -ceq 'Resume'){
     $options.Resume=$Resume
     $action='Resume the release flow recorded in '+$Resume+'; merge='+[bool]$Merge

@@ -71,7 +71,7 @@ The facade wiring is covered by the workspace contracts (thin entry point, Shoul
 - The Git adapter keeps the first non-empty line as its value, counts UTF-8 bytes, enforces the 4096-character value, 50000-line and 4 MiB bounds, and fails without retry on every failure signal.
 - The GitHub adapter forwarding, and the refusals of the commit and push adapters.
 
-The command adapters resolve the library's nested helpers only while the command runs, so the tests invoke them from inside the flow double. The success paths of the commit and push adapters are not unit tested, because they start the real `Commit-Workspace.ps1` and `Push-Workspace.ps1`. For the same reason the library has no mutation target: those lines would survive without a real repository.
+The command adapters resolve the library's nested helpers only while the command runs, so the tests invoke them from inside the flow double. The commit and push adapters are tested up to the entry points that they start: doubles of `Commit-Workspace.ps1` and `Push-Workspace.ps1` record the exact request, and the real scripts are only started with arguments that they refuse. No test commits or pushes. The library is a PSMutant target.
 
 <!-- script-contract:begin -->
 ## Execution contract

@@ -19,11 +19,8 @@ Podman executable; defaults to podman on PATH.
 param(
     [ArgumentCompleter({
         param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
-        if ($parameterName -ne 'Name') { return }
-        $entry = Get-Command -Name ($commandAst.GetCommandName() ?? $commandName) -CommandType ExternalScript -ErrorAction SilentlyContinue
-        if (!$entry) { return }
-        Import-Module ([IO.Path]::Combine([IO.Path]::GetDirectoryName($entry.Path),'lib/Podman.psm1')) -DisableNameChecking -ErrorAction Stop
-        Get-QuietPodmanMachineCompletion -Podman ($fakeBoundParameters['Podman'] ?? 'podman') -WordToComplete $wordToComplete
+        Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Podman.psm1')) -DisableNameChecking -ErrorAction Stop
+        Get-QuietPodmanMachineCompletion -Argument $PSBoundParameters
     })][string]$Name,
     [switch]$Default,
     [string]$WorkspaceRoot,

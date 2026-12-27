@@ -16,8 +16,19 @@ Describe 'Test-QuietScriptLayout' {
 
     It 'accepts Verb-Noun entry points, libraries under scripts/lib and inert data files' {
         $result=Test-QuietScriptLayout -WorkspaceRoot $root
+        $result.Check|Should -BeExactly 'ScriptLayout'
         $result.State|Should -BeExactly 'Success'
         $result.Files|Should -Be 2
+    }
+
+    It 'accepts <Case>' -ForEach @(
+        @{Case='the import switch in another case';Text='Import-Module ./lib/Thing.psm1 -disablenamechecking'}
+        @{Case='an explicit true in another case';Text='Import-Module ./lib/Thing.psm1 -DisableNameChecking:$TRUE'}
+        @{Case='a dot-sourced script file';Text='. ./lib/Thing.ps1'}
+        @{Case='a library path outside a dot-sourcing';Text='Get-Item ./lib/Thing.psm1'}
+    ) {
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Get-Accepted.ps1')) $Text
+        (Test-QuietScriptLayout -WorkspaceRoot $root).Files|Should -Be 3
     }
 
     It 'reports <Violation>' -ForEach @(
@@ -35,6 +46,9 @@ Describe 'Test-QuietScriptLayout' {
         @{File='scripts/Get-False.ps1';Text="Import-Module ./lib/Thing.psm1 -DisableNameChecking:`$false";Violation='scripts/Get-False.ps1: Import-Module requires -DisableNameChecking'}
         @{File='scripts/Get-Qualified.ps1';Text="Microsoft.PowerShell.Core\Import-Module ./lib/Thing.psm1";Violation='scripts/Get-Qualified.ps1: Import-Module requires -DisableNameChecking'}
         @{File='scripts/Get-Broken.ps1';Text='if (';Violation='scripts/Get-Broken.ps1: invalid PowerShell syntax'}
+        @{File='scripts/Get-LowerPath.ps1';Text='join-path a b';Violation='scripts/Get-LowerPath.ps1: use System.IO.Path instead of Join-Path'}
+        @{File='scripts/Get-LowerImport.ps1';Text='import-module ./lib/Thing.psm1';Violation='scripts/Get-LowerImport.ps1: Import-Module requires -DisableNameChecking'}
+        @{File='scripts/Get-OtherSwitch.ps1';Text='Import-Module ./lib/Thing.psm1 -Force';Violation='scripts/Get-OtherSwitch.ps1: Import-Module requires -DisableNameChecking'}
     ) {
         $null=New-QuietTestFile ([IO.Path]::Combine($root,$File)) $Text
         {Test-QuietScriptLayout -WorkspaceRoot $root}|Should -Throw -ExpectedMessage "ScriptLayoutInvalid: *$Violation*"

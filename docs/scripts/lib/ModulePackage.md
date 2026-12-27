@@ -12,7 +12,7 @@ With a sibling `.psd1`, require one literal hashtable whose `RootModule` exactly
 
 ## Dependencies and effects
 
-PowerShell 7.6+ parser and strict UTF-8 reads. Imports declare/export one function only. Source is limited to 8 MiB and the manifest to 1 MiB. AST parsing never executes module code; manifest `SafeGetValue()` rejects executable expressions. No product engine, native process, dependency restoration, network access or writes are involved.
+PowerShell 7.6+ parser and strict UTF-8 reads: invalid bytes fail, after a byte order mark too. Imports declare/export one function only. Source is limited to 8 MiB and the manifest to 1 MiB. AST parsing never executes module code; manifest `SafeGetValue()` rejects executable expressions. No product engine, native process, dependency restoration, network access or writes are involved.
 
 ## Critical review and verdict
 

@@ -14,7 +14,7 @@ function Invoke-WorkspacePublication {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string[]]$Arguments,[Parameter(Mandatory)][string]$WorkspaceRoot)
     $outputIndex=[Array]::IndexOf($Arguments,'-o')
-    if($Arguments[0] -cne 'publish' -or $outputIndex -lt 0 -or $outputIndex+1 -ge $Arguments.Count -or @($Arguments|Where-Object {$_ -ceq '-o'}).Count -ne 1){throw 'WorkspacePublicationArgumentsInvalid'}
+    if($Arguments[0] -cne 'publish' -or $outputIndex+1 -ge $Arguments.Count -or @($Arguments|Where-Object {$_ -ceq '-o'}).Count -ne 1){throw 'WorkspacePublicationArgumentsInvalid'}
     if(![IO.Path]::IsPathFullyQualified($Arguments[$outputIndex+1])){throw 'WorkspacePublicationOutputNotAbsolute'}
     $root=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot))
     $output=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Arguments[$outputIndex+1]))
@@ -65,7 +65,7 @@ function Invoke-WorkspacePublication {
                 if($entry.HadPrevious){[IO.File]::Move($entry.Previous,$entry.Destination)}
             }
         }catch{
-            throw ('WorkspacePublicationRollbackFailed: previous files retained at '+$backup+'; '+$_.Exception.Message) # coverage: windows-only
+            throw ('WorkspacePublicationRollbackFailed: previous files retained at '+$backup+'; '+$_.Exception.Message)
         }
         $restored=$true
         throw

@@ -22,6 +22,12 @@ Describe 'ConvertTo-QuietMonitorTimestamp' {
         }finally{[Globalization.CultureInfo]::CurrentCulture=$culture}
     }
 
+    It 'keeps the fractions of a second of a typed value' {
+        $precise=$script:start.AddTicks(1234567)
+        (ConvertTo-QuietMonitorTimestamp $precise).Ticks|Should -Be $precise.Ticks
+        (ConvertTo-QuietMonitorTimestamp $precise.UtcDateTime).UtcTicks|Should -Be $precise.UtcTicks
+    }
+
     It 'rejects a value that is not a timestamp' {
         {ConvertTo-QuietMonitorTimestamp 'yesterday'}|Should -Throw
     }
@@ -31,6 +37,7 @@ Describe 'Get-QuietMonitorDuration' {
     It 'formats <Seconds> seconds as <Expected>' -ForEach @(
         @{Seconds=0;Expected='0s'},@{Seconds=59.9;Expected='59s'},@{Seconds=60;Expected='1m0s'},@{Seconds=3599;Expected='59m59s'}
         @{Seconds=3600;Expected='1h0m'},@{Seconds=7322;Expected='2h2m'},@{Seconds=-5;Expected='0s'}
+        @{Seconds=3660;Expected='1h1m'},@{Seconds=7199;Expected='1h59m'}
     ) {
         Get-QuietMonitorDuration -StartedUtc $script:start -Now $script:start.AddSeconds($Seconds)|Should -BeExactly $Expected
     }

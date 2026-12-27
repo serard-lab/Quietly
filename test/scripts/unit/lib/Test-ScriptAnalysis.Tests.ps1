@@ -6,7 +6,7 @@ BeforeAll {
     # The worker double writes cache documents through the same atomic JSON writer as the real worker.
     Import-Module ([IO.Path]::Combine((Split-Path $analysisModule.Path -Parent), 'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
     $script:settingsSource = [IO.File]::ReadAllText([IO.Path]::Combine($PSScriptRoot, '..', '..', 'ScriptAnalyzerSettings.psd1'))
-    $script:analyzerVersion = & $analysisModule { (@(Get-RunTestToolPackages -Tool scriptanalyzer)[0]).Version }
+    $script:analyzerVersion = & $analysisModule { (Get-RunTestToolPackages -Tool scriptanalyzer).Version }
     function New-AnalysisWorkspace {
         $root = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'test', 'scripts', 'ScriptAnalyzerSettings.psd1')) -Text $settingsSource
@@ -55,6 +55,7 @@ Describe 'Invoke-QuietScriptTestScriptAnalysis' {
 
     It 'analyzes every file once, then reuses the per-file cache' {
         $first = Invoke-QuietScriptTestScriptAnalysis -WorkspaceRoot $root -ToolRoot $root -CacheDirectory $cache
+        $first.Check | Should -BeExactly 'ScriptAnalyzer'
         $first.Analyzer | Should -BeExactly "PSScriptAnalyzer $analyzerVersion"
         $first.Files | Should -Be 3
         $first.Analyzed | Should -Be 3
@@ -74,6 +75,20 @@ Describe 'Invoke-QuietScriptTestScriptAnalysis' {
         Should -Invoke Initialize-QuietTestTools -ModuleName 'Test-ScriptAnalysis' -Times 1 -Exactly
     }
 
+    It 'names a cache document after the analyzer, the settings, the custom rules and the file' {
+        $null = Invoke-QuietScriptTestScriptAnalysis -WorkspaceRoot $root -ToolRoot $root -CacheDirectory $cache
+        $testsRoot = [IO.Path]::Combine($root, 'test', 'scripts')
+        $expected = & $analysisModule {
+            param($Root, $TestsRoot, $Version)
+            $settings = (Read-QuietScriptAnalysisSettings ([IO.Path]::Combine($TestsRoot, 'ScriptAnalyzerSettings.psd1'))).SHA256
+            $rules = (Get-FileHash -LiteralPath ([IO.Path]::Combine($TestsRoot, 'analyzer', 'QuietlyRules.psm1')) -Algorithm SHA256).Hash
+            $configuration = Get-QuietScriptAnalysisSha256 "PSScriptAnalyzer $Version|$settings|$rules"
+            $content = (Get-FileHash -LiteralPath ([IO.Path]::Combine($Root, 'scripts', 'Get-Thing.ps1')) -Algorithm SHA256).Hash
+            Get-QuietScriptAnalysisCacheKey -RelativePath 'scripts/Get-Thing.ps1' -ContentSHA256 $content -ConfigurationSHA256 $configuration
+        } $root $testsRoot $analyzerVersion
+        $analyzed[0].CachePath | Should -BeExactly ([IO.Path]::Combine($cache, "$expected.json"))
+    }
+
     It 'analyzes again a file whose content changed' {
         $null = Invoke-QuietScriptTestScriptAnalysis -WorkspaceRoot $root -ToolRoot $root -CacheDirectory $cache
         $null = New-QuietTestFile -Path ([IO.Path]::Combine($root, 'scripts', 'Get-Thing.ps1')) -Text "Write-Output 2`n"
@@ -81,6 +96,8 @@ Describe 'Invoke-QuietScriptTestScriptAnalysis' {
         $result = Invoke-QuietScriptTestScriptAnalysis -WorkspaceRoot $root -ToolRoot $root -CacheDirectory $cache
         $result.Analyzed | Should -Be 1
         $analyzed.RelativePath | Should -Be @('scripts/Get-Thing.ps1')
+        Should -Invoke Write-Host -ModuleName 'Test-ScriptAnalysis' -Times 1 -Exactly -ParameterFilter { $Object -ceq 'Progress: Analyze PowerShell sources | files=3 cached=0 to analyze=3' }
+        Should -Invoke Write-Host -ModuleName 'Test-ScriptAnalysis' -Times 1 -Exactly -ParameterFilter { $Object -ceq 'Progress: Analyze PowerShell sources | files=3 cached=2 to analyze=1' }
     }
 
     It 'uses the tool root cache by default and passes Offline to the tool cache' {
@@ -118,6 +135,7 @@ Describe 'Invoke-QuietScriptTestScriptAnalysis' {
         $result.Stale | Should -Be 1
         $pruned = Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json
         @($pruned.Entries).Count | Should -Be 0
+        $pruned.SchemaVersion | Should -Be 1
         $pruned.Analyzer | Should -BeExactly "PSScriptAnalyzer $analyzerVersion"
     }
 
@@ -183,6 +201,7 @@ function Invoke-ScriptAnalyzer {
         Test-Path -LiteralPath $files[0].CachePath | Should -BeFalse
         $run = @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($cache, 'runs')))
         $run.Count | Should -Be 1
+        $run[0].Name | Should -MatchExactly '\A\d{8}-\d{6}-[0-9a-f]{32}\z'
         Test-Path -LiteralPath ([IO.Path]::Combine($run[0].FullName, 'request.json')) | Should -BeTrue
     }
 
@@ -217,18 +236,61 @@ function Invoke-ScriptAnalyzer {
             Test-Path -LiteralPath $files[0].CachePath | Should -BeFalse
             $analyzedLines.Count | Should -Be 0
         }
+
+        It 'stops at a request file that does not exist' {
+            $request = [IO.Path]::Combine($root, 'absent.json')
+            { Invoke-QuietScriptAnalysisWorker -RequestPath $request } | Should -Throw -ErrorId 'PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand'
+        }
     }
 
     Context 'worker process doubles' {
         BeforeEach {
-            $script:workerDouble = @{ Exited = $true; ExitCode = 0; KillError = $null; Started = $null }
+            $script:workerDouble = @{ Exited = $true; ExitCode = 0; KillError = $null; StandardError = $null; Started = $null; Waited = $null; Killed = $null }
             Mock Start-Process -ModuleName 'Test-ScriptAnalysis' {
                 $script:workerDouble.Started = $PesterBoundParameters.Clone()
+                if ($script:workerDouble.StandardError) { [IO.File]::WriteAllText($RedirectStandardError, $script:workerDouble.StandardError) }
                 $worker = [pscustomobject]@{ ExitCode = $script:workerDouble.ExitCode }
-                $worker | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { if ($args.Count) { $script:workerDouble.Exited } }
-                $worker | Add-Member -MemberType ScriptMethod -Name Kill -Value { throw $script:workerDouble.KillError }
+                $worker | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { if ($args.Count) { $script:workerDouble.Waited = $args[0]; $script:workerDouble.Exited } }
+                $worker | Add-Member -MemberType ScriptMethod -Name Kill -Value { $script:workerDouble.Killed = $args[0]; throw $script:workerDouble.KillError }
                 $worker
             }
+        }
+
+        It 'starts the analyzer runner of a Windows host in a hidden window and waits for the time limit' {
+            $files = @(New-AnalysisRequestFiles $root @('Get-Thing.ps1'))
+            Invoke-QuietTestAsPlatform -Module $analysisModule -Platform Windows -ScriptBlock {
+                Invoke-QuietScriptAnalysisProcess @common -Version '9.8.7' -Files $files -TimeoutSeconds 120
+            }
+            $workerDouble.Started.FilePath | Should -BeExactly ([IO.Path]::Combine($PSHOME, 'pwsh.exe'))
+            [string]$workerDouble.Started.WindowStyle | Should -BeExactly 'Hidden'
+            $workerDouble.Started.PassThru | Should -BeTrue
+            $workerDouble.Waited | Should -Be 120000
+        }
+
+        It 'quotes the library and the request in the command of the worker' {
+            $workerDouble.ExitCode = 3
+            $quoted = [IO.Path]::Combine($root, "it's a cache")
+            $files = @(New-AnalysisRequestFiles $root @('Get-Thing.ps1'))
+            $arguments = $common.Clone()
+            $arguments.CacheDirectory = $quoted
+            { Invoke-QuietScriptAnalysisProcess @arguments -Version '9.8.7' -Files $files } | Should -Throw -ExpectedMessage 'ScriptAnalysisWorkerFailed: exit 3;*'
+            $run = (Get-ChildItem -LiteralPath ([IO.Path]::Combine($quoted, 'runs'))).FullName
+            $workerDouble.Started.RedirectStandardOutput | Should -BeExactly ([IO.Path]::Combine($run, 'worker.stdout.log'))
+            $workerDouble.Started.RedirectStandardError | Should -BeExactly ([IO.Path]::Combine($run, 'worker.stderr.log'))
+            $list = $workerDouble.Started.ArgumentList
+            $list[0..2] | Should -BeExactly @('-NoProfile', '-NonInteractive', '-EncodedCommand')
+            $library = [IO.Path]::Combine((Split-Path $analysisModule.Path -Parent), 'Test-ScriptAnalysis.psm1').Replace("'", "''")
+            $request = [IO.Path]::Combine($run, 'request.json').Replace("'", "''")
+            [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($list[3])) |
+                Should -BeExactly "Import-Module '$library' -DisableNameChecking -ErrorAction Stop; Invoke-QuietScriptAnalysisWorker -RequestPath '$request'"
+        }
+
+        It 'quotes the last five lines of the standard error of a failed worker' {
+            $workerDouble.ExitCode = 3
+            $workerDouble.StandardError = (@(1..7 | ForEach-Object { "line $_" }) -join "`n") + "`n"
+            $files = @(New-AnalysisRequestFiles $root @('Get-Thing.ps1'))
+            $failure = { Invoke-QuietScriptAnalysisProcess @common -Version '9.8.7' -Files $files } | Should -Throw -PassThru
+            $failure.Exception.Message | Should -BeLikeExactly 'ScriptAnalysisWorkerFailed: exit 3; see *; line 3 line 4 line 5 line 6 line 7'
         }
 
         It 'starts the analyzer runner of a Unix host without a window style' {
@@ -244,13 +306,17 @@ function Invoke-ScriptAnalyzer {
             $workerDouble.Exited = $false
             $workerDouble.KillError = 'already stopped'
             $files = @(New-AnalysisRequestFiles $root @('Get-Thing.ps1'))
+            Mock Write-Verbose -ModuleName 'Test-ScriptAnalysis' {}
             { Invoke-QuietScriptAnalysisProcess @common -Version '9.8.7' -Files $files -TimeoutSeconds 5 } | Should -Throw -ExpectedMessage 'ScriptAnalysisTimeout: 5s; see *'
+            $workerDouble.Killed | Should -BeTrue
+            Should -Invoke Write-Verbose -ModuleName 'Test-ScriptAnalysis' -Times 1 -Exactly -ParameterFilter { $Message -clike 'Analyzer worker already stopped: *already stopped*' }
         }
 
         It 'reports a failed worker without a standard error log' {
             $workerDouble.ExitCode = 3
             $files = @(New-AnalysisRequestFiles $root @('Get-Thing.ps1'))
-            $failure = { Invoke-QuietScriptAnalysisProcess @common -Version '9.8.7' -Files $files -TimeoutSeconds 5 } | Should -Throw -PassThru
+            # An attempt to read the absent log would end the call with another error.
+            $failure = { Invoke-QuietScriptAnalysisProcess @common -Version '9.8.7' -Files $files -TimeoutSeconds 5 -ErrorAction Stop } | Should -Throw -PassThru
             $failure.Exception.Message | Should -BeLike 'ScriptAnalysisWorkerFailed: exit 3; see *; '
         }
     }

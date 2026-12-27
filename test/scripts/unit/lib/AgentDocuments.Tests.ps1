@@ -45,6 +45,22 @@ Describe 'Copy-QuietProductionAgentDocuments' {
     }
 }
 
+Describe 'Copy-QuietProductionAgentDocuments encoding' {
+    It 'rejects a document that is not valid UTF-8 before creating the target directory' {
+        $workspace=[IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N'))
+        $module=[IO.Path]::Combine($TestDrive,[guid]::NewGuid().ToString('N'))
+        foreach($name in 'AGENTS.md','SKILL.md','openai.yaml') {
+            $null=New-QuietTestFile ([IO.Path]::Combine($workspace,'docs','agents',$name)) "valid`n"
+        }
+        [IO.File]::WriteAllBytes([IO.Path]::Combine($workspace,'docs','agents','SKILL.md'),[byte[]](0x61,0xE9,0x0A))
+
+        $failure=try{Copy-QuietProductionAgentDocuments -WorkspaceRoot $workspace -ModuleDirectory $module;$null}catch{$_}
+        $failure|Should -Not -BeNullOrEmpty
+        $failure.Exception.GetBaseException()|Should -BeOfType [Text.DecoderFallbackException]
+        [IO.Directory]::Exists([IO.Path]::Combine($module,'resources','agents'))|Should -BeExactly $false
+    }
+}
+
 Describe 'New-QuietSkillDocumentText' {
     It 'builds the canonical skill front matter followed by the unchanged agent instructions' {
         $agents="# Agent instructions`n`nKeep this body unchanged.`n"
