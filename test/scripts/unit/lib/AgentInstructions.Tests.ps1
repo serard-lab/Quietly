@@ -1,8 +1,13 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
 BeforeDiscovery {
-    $routes='[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)'
-    $other=$routes+" [o](.agents/other.md)`n"
+    # The routing part of AGENTS.md for the valid decomposition; an extra link goes under the heading of its kind.
+    $agents={param([string]$Scope='',[string]$Facet='',[string]$Procedure='')"## Scopes`n[``scripts/**``](.agents/scripts.md) $Scope`n## Facets`n[t](.agents/testing.md) [r](.agents/rac.md) $Facet`n## Procedures`n$Procedure`n"}
+    $routes=& $agents
+    $otherScope=& $agents '[`**`](.agents/other.md)'
+    $otherFacet=& $agents '' '[o](.agents/other.md)'
+    $otherProcedure=& $agents '' '' '[o](.agents/other.md)'
+    $scopeHead="---`nkind: scope`nscopes: scripts/**`nfacets:`n---`n"
     $racHead="---`nkind: facet`nscopes: **`nfacets: rac`n---`n| ID | Rule |`n| --- | --- |`n"
 }
 
@@ -14,10 +19,12 @@ BeforeAll {
     $write={param([string]$Root,[string]$Path,[string]$Text)$null=New-QuietTestFile ([IO.Path]::Combine($Root,$Path)) $Text}
     $front={param([string]$Kind,[string]$Scopes,[string]$Facets,[string]$Body='')"---`nkind: $Kind`nscopes: $Scopes`nfacets: $Facets`n---`n$Body"}
     $newRoot={[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))}
+    # The same builder as in BeforeDiscovery, whose variables do not reach a test body.
+    $agents={param([string]$Scope='',[string]$Facet='',[string]$Procedure='')"## Scopes`n[``scripts/**``](.agents/scripts.md) $Scope`n## Facets`n[t](.agents/testing.md) [r](.agents/rac.md) $Facet`n## Procedures`n$Procedure`n"}
     # A valid decomposition: one scope, two facets (one is the requirement index) and the paths they name.
     $newWorkspace={
         $root=& $newRoot
-        & $write $root 'AGENTS.md' "# Root`n`nMail a@b. [s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"
+        & $write $root 'AGENTS.md' ("# Root`n`nMail a@b.`n"+(& $agents))
         & $write $root '.agents/scripts.md' (& $front 'scope' 'scripts/**, global.json' 'testing' "# Scripts`n`nRAC-PS-001 applies. See [testing](testing.md).`n")
         & $write $root '.agents/testing.md' (& $front 'facet' '**' 'testing' "# Testing`n")
         & $write $root '.agents/rac.md' (& $front 'facet' '**' 'rac' "| ID | Rule |`n| --- | --- |`n| RAC-PS-001 | Preview. |`n")
@@ -127,7 +134,80 @@ Describe 'Get-QuietAgentInstructionFiles' {
         & $write $root 'AGENTS.md' "# Plain`n"
         $file=@(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0]
         $file.Kind|Should -BeExactly 'root'
-        foreach($name in 'Scopes','Facets','Links','Requirements','Explains','Problems'){$file.$name.Count|Should -Be 0 -Because $name}
+        foreach($name in 'Scopes','Facets','Links','Routes','Citations','Requirements','Explains','Problems'){$file.$name.Count|Should -Be 0 -Because $name}
+    }
+
+    It 'lists the links under the Scopes, Facets and Procedures headings as routes, with the patterns of their text' {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' (@(
+            '[intro](.agents/a.md)'
+            '## Always'
+            '[always](.agents/b.md)'
+            '## Scopes: paths'
+            '- [`x/**`, `*.y`: two patterns](.agents/c.md)'
+            '### Sub heading'
+            '- [no pattern, `unclosed](docs/d.md#top)'
+            '## Facets'
+            '[`f`](.agents/e.md) [g](https://example.invalid/) ](.agents/h.md)'
+            '## Procedures'
+            '[p](.agents/i.md)'
+            '## Other'
+            '[`o`](.agents/j.md)'
+        ) -join "`n")
+        $file=@(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0]
+        $file.Links|Should -Be @('.agents/a.md','.agents/b.md','.agents/c.md','docs/d.md','.agents/e.md','.agents/h.md','.agents/i.md','.agents/j.md')
+        @($file.Routes|ForEach-Object {$_.Section+'|'+$_.Target+'|'+($_.Patterns -join '+')})|Should -BeExactly @(
+            'Scopes|.agents/c.md|x/**+*.y'
+            'Scopes|docs/d.md|'
+            'Facets|.agents/e.md|f'
+            'Facets|.agents/h.md|'
+            'Procedures|.agents/i.md|'
+        )
+    }
+
+    It 'reads <Heading> as the heading of <Section> routes' -ForEach @(
+        @{Heading='## Scopes';Section='Scopes'}
+        @{Heading='## Scopes: read the file';Section='Scopes'}
+        @{Heading="text`n## Facets-x";Section='Facets'}
+        @{Heading="## Other`n## Procedures";Section='Procedures'}
+    ) {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' ($Heading+"`n[a](x.md)")
+        $routes=@(@(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0].Routes)
+        $routes.Count|Should -Be 1
+        $routes[0].Section|Should -BeExactly $Section
+        $routes[0].Target|Should -BeExactly 'x.md'
+    }
+
+    It 'reads no route under <Heading>' -ForEach @(
+        @{Heading='### Scopes'},@{Heading='## scopes'},@{Heading=' ## Scopes'},@{Heading='## Scopesx'},@{Heading='##Scopes'}
+        @{Heading='Scopes'},@{Heading='# Scopes'},@{Heading='## My Scopes'},@{Heading="## Scopes`n## Other"}
+    ) {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' ($Heading+"`n[a](x.md)`n")
+        $file=@(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0]
+        $file.Routes.Count|Should -Be 0
+        $file.Links|Should -Be @('x.md')
+    }
+
+    It 'lists <Label> as citations' -ForEach @(
+        @{Label='each cited path once, in ordinal order';Text='Run `scripts/Get-Thing.ps1`, then lib/Thing.psm1 and ci.yml. Again ci.yml, b.ps1, B.ps1.';Citations=@('B.ps1','b.ps1','ci.yml','lib/Thing.psm1','scripts/Get-Thing.ps1')}
+        @{Label='a path after a quote, a parenthesis, a backtick or a line start, and before a full stop';Text="end.ps1.`n'lib/x.psm1' (y.ps1) ``z.yml``. ./scripts/w.ps1, A-b_c.D9.Tests.ps1.";Citations=@('./scripts/w.ps1','A-b_c.D9.Tests.ps1','end.ps1','lib/x.psm1','y.ps1','z.yml')}
+        @{Label='a scratch path';Text='.claude_tmp/list.ps1 and .tmp/x/y.psm1';Citations=@('.claude_tmp/list.ps1','.tmp/x/y.psm1')}
+    ) {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' $Text
+        @(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0].Citations|Should -BeExactly $Citations
+    }
+
+    It 'does not read <Text> as a citation' -ForEach @(
+        @{Text='<Script>.ps1'},@{Text='scripts/<Name>.Tests.ps1'},@{Text='*.ps1'},@{Text='**/*.psm1'},@{Text='scripts/Test-*.ps1'},@{Text='scripts/*-Machine.ps1'}
+        @{Text='$name.ps1'},@{Text='$PSScriptRoot/lib/x.psm1'},@{Text='.ps1'},@{Text='x.ps1xml'},@{Text='x.yml.bak'},@{Text='x.ps1-old'},@{Text='x.ps1*'}
+        @{Text='C:\scripts\x.ps1'},@{Text='https://example.invalid/a/b.yml'},@{Text='x.psd1'},@{Text='x.yaml'},@{Text='x.PS1'},@{Text='a ps1 file'}
+    ) {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' ('See '+$Text+' here.')
+        @(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[0].Citations.Count|Should -Be 0
     }
 
     It 'accepts a line that starts with a hashtable, an array or a here-string' {
@@ -195,7 +275,7 @@ Describe 'Get-QuietAgentInstructionFiles' {
         $files[1].Problems|Should -Be @('only flat lower-kebab-case Markdown files are allowed')
         $files[1].DoneWhen|Should -BeFalse
         foreach($name in 'Lines','Bytes','Tokens','LongestLine','Steps'){$files[1].$name|Should -Be 0 -Because $name}
-        foreach($name in 'Scopes','Facets','Links','Requirements','Explains'){$files[1].$name.Count|Should -Be 0 -Because $name}
+        foreach($name in 'Scopes','Facets','Links','Routes','Citations','Requirements','Explains'){$files[1].$name.Count|Should -Be 0 -Because $name}
     }
 
     It 'requires AGENTS.md even when .agents exists' {
@@ -264,7 +344,7 @@ Describe 'Test-QuietAgentInstructionFiles' {
     It 'accepts AGENTS.md at the token limit and rejects one more token' {
         $root=& $newWorkspace
         $limits=Get-QuietAgentInstructionLimits
-        $links="[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"
+        $links=& $agents
         # Lines of 100 characters, so that only the token limit is reached.
         $fill={param([int]$Length)(('x'*99+"`n")*[Math]::Floor($Length/100))+('x'*($Length%100))}
         & $write $root 'AGENTS.md' ($links+(& $fill (4*$limits.MaxTokens-$links.Length)))
@@ -274,7 +354,7 @@ Describe 'Test-QuietAgentInstructionFiles' {
     }
 
     It 'accepts a line at the length limit and rejects one more character in <Path>' -ForEach @(
-        @{Path='AGENTS.md';Head="[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"}
+        @{Path='AGENTS.md';Head=$routes}
         @{Path='.agents/testing.md';Head="---`nkind: facet`nscopes: **`nfacets: testing`n---`n"}
     ) {
         $root=& $newWorkspace
@@ -287,19 +367,19 @@ Describe 'Test-QuietAgentInstructionFiles' {
 
     It 'requires .agents/workflows.md to name every workflow file between backticks, in ordinal order' {
         $root=& $newWorkspace
-        & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [w](.agents/workflows.md)`n"
+        & $write $root 'AGENTS.md' (& $agents '[`.github/workflows/**`](.agents/workflows.md)')
         foreach($name in 'b.yml','a.yml','CI.yml','deep.yaml'){& $write $root ('.github/workflows/'+$name) 'on: push'}
         & $write $root '.github/workflows/nested/inner.yml' 'on: push'
         & $write $root '.agents/workflows.md' (& $front 'scope' '.github/workflows/**' 'testing' ('| `a.yml` | x |'+"`n"+'| `b.yml` | y |'+"`n"+'`CI.yml` and `deep.yaml`'+"`n"))
         (& $failure $root)|Should -BeExactly 'no error'
         & $write $root '.agents/workflows.md' (& $front 'scope' '.github/workflows/**' 'testing' ('a.yml `xa.yml` `a.ymlx` `ci.yml` `deep.yaml`'+"`n"))
-        (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: .agents/workflows.md: workflow CI.yml is not listed; .agents/workflows.md: workflow a.yml is not listed; .agents/workflows.md: workflow b.yml is not listed'
+        (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: .agents/workflows.md: cited file ci.yml does not exist; .agents/workflows.md: cited file xa.yml does not exist; .agents/workflows.md: workflow CI.yml is not listed; .agents/workflows.md: workflow a.yml is not listed; .agents/workflows.md: workflow b.yml is not listed'
     }
 
     It 'skips the workflow rule without <Missing>' -ForEach @(@{Missing='.agents/workflows.md'},@{Missing='.github/workflows'}) {
         $root=& $newWorkspace
         if($Missing -cne '.agents/workflows.md'){
-            & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [w](.agents/workflows.md)`n"
+            & $write $root 'AGENTS.md' (& $agents '[`**`](.agents/workflows.md)')
             & $write $root '.agents/workflows.md' (& $front 'scope' '**' 'testing' "No workflow here.`n")
             & $write $root '.github/other/a.yml' 'on: push'
         }
@@ -309,7 +389,7 @@ Describe 'Test-QuietAgentInstructionFiles' {
 
     It 'reports the file violations first, then the unlisted workflows, then the requirement index' {
         $root=& $newWorkspace
-        & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [w](.agents/workflows.md)`n"
+        & $write $root 'AGENTS.md' (& $agents '[`missing/**`](.agents/workflows.md)')
         & $write $root '.github/workflows/a.yml' 'on: push'
         & $write $root '.agents/workflows.md' (& $front 'scope' 'missing/**' 'testing' "None.`n")
         & $write $root '.agents/rac.md' (& $front 'facet' '**' 'rac' "| ID | Rule |`n| --- | --- |`n| RAC-PS-001 | a |`n| RAC-PS-009 | b |`n")
@@ -325,46 +405,107 @@ Describe 'Test-QuietAgentInstructionFiles' {
     It 'rejects <Label>' -ForEach @(
         @{Label='a broken link in AGENTS.md';Files=@{'AGENTS.md'=$routes+" [m](docs/missing.md)`n"};Expected='AGENTS.md: broken link docs/missing.md'}
         @{Label='a link with a component too long for the file system (fuzz seed 1001502919, case 25)';Files=@{'AGENTS.md'=$routes+" [m]($('z'*300).md)`n"};Expected="AGENTS.md: broken link $('z'*300).md"}
-        @{Label='a broken link in a scope file';Files=@{'.agents/scripts.md'="---`nkind: scope`nscopes: **`nfacets:`n---`nRAC-PS-001 [m](missing.md)`n"};Expected='.agents/scripts.md: broken link .agents/missing.md'}
-        @{Label='a requirement cited by AGENTS.md without explanation';Files=@{'AGENTS.md'=$routes+" RAC-XX-001`n";'.agents/scripts.md'="---`nkind: scope`nscopes: **`nfacets:`n---`nRAC-PS-001`n"};Expected='AGENTS.md: RAC-XX-001 is not explained in .agents/rac.md'}
-        @{Label='a requirement cited by a scope file without explanation';Files=@{'.agents/scripts.md'="---`nkind: scope`nscopes: **`nfacets:`n---`nRAC-PS-001 RAC-PS-002`n"};Expected='.agents/scripts.md: RAC-PS-002 is not explained in .agents/rac.md'}
-        @{Label='an unknown kind';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: thing`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
-        @{Label='the root kind outside AGENTS.md';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: root`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
-        @{Label='several kinds';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope, facet`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
-        @{Label='a kind in another case';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: Scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
-        @{Label='a procedure kind in another case, without the procedure rules';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: Procedure`nscopes: **`nfacets:`n---`nText.`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
-        @{Label='a facet kind in another case, without the facet rule';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: Facet`nscopes: **`nfacets: testing`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
-        @{Label='a facet file that lists its own name in another case';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: facet`nscopes: **`nfacets: Other`n---`n"};Expected='.agents/other.md: a facet file lists its own name in facets; .agents/other.md: unknown facet Other'}
-        @{Label='a facet in another case';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: Testing`n---`n"};Expected='.agents/other.md: unknown facet Testing'}
-        @{Label='a procedure without numbered steps';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1.x`n## Done when`n"};Expected='.agents/other.md: a procedure needs numbered steps'}
-        @{Label='a procedure without a Done when section';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1. Do it.`n## Done whenever`n"};Expected='.agents/other.md: a procedure needs a "## Done when" section'}
-        @{Label='a procedure without steps and section';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`nText.`n"};Expected='.agents/other.md: a procedure needs numbered steps; .agents/other.md: a procedure needs a "## Done when" section'}
-        @{Label='a procedure named as a facet';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets: other`n---`n1. Do it.`n## Done when`n"};Expected='.agents/other.md: unknown facet other'}
+        @{Label='a broken link in a scope file';Files=@{'.agents/scripts.md'=$scopeHead+"RAC-PS-001 [m](missing.md)`n"};Expected='.agents/scripts.md: broken link .agents/missing.md'}
+        @{Label='a requirement cited by AGENTS.md without explanation';Files=@{'AGENTS.md'=$routes+" RAC-XX-001`n";'.agents/scripts.md'=$scopeHead+"RAC-PS-001`n"};Expected='AGENTS.md: RAC-XX-001 is not explained in .agents/rac.md'}
+        @{Label='a requirement cited by a scope file without explanation';Files=@{'.agents/scripts.md'=$scopeHead+"RAC-PS-001 RAC-PS-002`n"};Expected='.agents/scripts.md: RAC-PS-002 is not explained in .agents/rac.md'}
+        @{Label='an unknown kind';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: thing`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='the root kind outside AGENTS.md';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: root`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='several kinds';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope, facet`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a kind in another case, without the routing rule';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: Scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a procedure kind in another case, without the procedure rules';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: Procedure`nscopes: **`nfacets:`n---`nText.`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a facet kind in another case, without the facet rules';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: Facet`nscopes: scripts/**`nfacets: testing`n---`n"};Expected='.agents/other.md: kind must be scope, facet or procedure'}
+        @{Label='a facet file that lists its own name in another case';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: facet`nscopes: **`nfacets: Other`n---`n"};Expected='.agents/other.md: a facet file lists its own name in facets; .agents/other.md: unknown facet Other'}
+        @{Label='a facet in another case';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: Testing`n---`n"};Expected='.agents/other.md: unknown facet Testing'}
+        @{Label='a procedure without numbered steps';Files=@{'AGENTS.md'=$otherProcedure;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1.x`n## Done when`n"};Expected='.agents/other.md: a procedure needs numbered steps'}
+        @{Label='a procedure without a Done when section';Files=@{'AGENTS.md'=$otherProcedure;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1. Do it.`n## Done whenever`n"};Expected='.agents/other.md: a procedure needs a "## Done when" section'}
+        @{Label='a procedure without steps and section';Files=@{'AGENTS.md'=$otherProcedure;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`nText.`n"};Expected='.agents/other.md: a procedure needs numbered steps; .agents/other.md: a procedure needs a "## Done when" section'}
+        @{Label='a procedure named as a facet';Files=@{'AGENTS.md'=$otherProcedure;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets: other`n---`n1. Do it.`n## Done when`n"};Expected='.agents/other.md: unknown facet other'}
         @{Label='a file that only another .agents file links to';Files=@{'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n";'.agents/testing.md'="---`nkind: facet`nscopes: **`nfacets: testing`n---`n[o](other.md)`n"};Expected='.agents/other.md: AGENTS.md does not link to it'}
-        @{Label='a facet file that omits its own name';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: facet`nscopes: **`nfacets: testing`n---`n"};Expected='.agents/other.md: a facet file lists its own name in facets'}
-        @{Label='an unknown facet';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: testing, nope`n---`n"};Expected='.agents/other.md: unknown facet nope'}
-        @{Label='a scope file named as a facet';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: scripts`n---`n"};Expected='.agents/other.md: unknown facet scripts'}
-        @{Label='empty scopes';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: ,`nfacets:`n---`n"};Expected='.agents/other.md: scopes is empty; use ** for everywhere'}
-        @{Label='a scope directory that does not exist';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: scripts/**, missing/**`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: missing/**'}
-        @{Label='a scope with a component too long for the file system';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: $('z'*300)/**`nfacets:`n---`n"};Expected=".agents/other.md: scope matches nothing in the workspace: $('z'*300)/**"}
-        @{Label='a scope file that does not exist';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: nofile.json`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: nofile.json'}
-        @{Label='a scope above the workspace';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: ..`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: ..'}
-        @{Label='a scope with a parent segment';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: scripts/../scripts/**`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: scripts/../scripts/**'}
-        @{Label='a rooted scope';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: /`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: /'}
-        @{Label='a scope with a backslash';Files=@{'AGENTS.md'=$other;'.agents/other.md'="---`nkind: scope`nscopes: scripts\lib`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: scripts\lib'}
+        @{Label='a facet file that omits its own name';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: facet`nscopes: **`nfacets: testing`n---`n"};Expected='.agents/other.md: a facet file lists its own name in facets'}
+        @{Label='an unknown facet';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: testing, nope`n---`n"};Expected='.agents/other.md: unknown facet nope'}
+        @{Label='a scope file named as a facet';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets: scripts`n---`n"};Expected='.agents/other.md: unknown facet scripts'}
+        @{Label='empty scopes';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: ,`nfacets:`n---`n"};Expected='AGENTS.md: the Scopes route to .agents/other.md names **, which is not a scope of that file; .agents/other.md: scopes is empty; use ** for everywhere'}
+        @{Label='a scope directory that does not exist';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, missing/**`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: missing/**'}
+        @{Label='a scope with a component too long for the file system';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, $('z'*300)/**`nfacets:`n---`n"};Expected=".agents/other.md: scope matches nothing in the workspace: $('z'*300)/**"}
+        @{Label='a scope file that does not exist';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, nofile.json`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: nofile.json'}
+        @{Label='a scope above the workspace';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, ..`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: ..'}
+        @{Label='a scope with a parent segment';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, scripts/../scripts/**`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: scripts/../scripts/**'}
+        @{Label='a rooted scope';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, /`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: /'}
+        @{Label='a scope with a backslash';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: scope`nscopes: **, scripts\lib`nfacets:`n---`n"};Expected='.agents/other.md: scope matches nothing in the workspace: scripts\lib'}
         @{Label='a requirement explained twice';Files=@{'.agents/rac.md'=$racHead+"| RAC-PS-001 | a |`n| RAC-PS-001 | b |`n"};Expected='.agents/rac.md: RAC-PS-001 is explained more than once'}
         @{Label='a requirement that only the index cites';Files=@{'.agents/rac.md'=$racHead+"| RAC-PS-001 | a |`n| RAC-PS-009 | b |`n"};Expected='.agents/rac.md: RAC-PS-009 is cited by no other file'}
         @{Label='every violation at once, in file order';Files=@{'AGENTS.md'=$routes+" [o](.agents/other.md) [m](docs/missing.md)`n";'.agents/other.md'="---`nkind: thing`nscopes: missing/**`nfacets: nope`n---`n"};Expected='AGENTS.md: broken link docs/missing.md; .agents/other.md: kind must be scope, facet or procedure; .agents/other.md: unknown facet nope; .agents/other.md: scope matches nothing in the workspace: missing/**'}
+        @{Label='a scope file routed under Facets';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: AGENTS.md does not route it under its Scopes heading; .agents/other.md: AGENTS.md routes it under Facets, but its kind is scope'}
+        @{Label='a facet file routed under Scopes';Files=@{'AGENTS.md'=$otherScope;'.agents/other.md'="---`nkind: facet`nscopes: **`nfacets: other`n---`n"};Expected='.agents/other.md: AGENTS.md does not route it under its Facets heading; .agents/other.md: AGENTS.md routes it under Scopes, but its kind is facet'}
+        @{Label='a procedure routed under Facets';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: procedure`nscopes: **`nfacets:`n---`n1. Do it.`n## Done when`n"};Expected='.agents/other.md: AGENTS.md does not route it under its Procedures heading; .agents/other.md: AGENTS.md routes it under Facets, but its kind is procedure'}
+        @{Label='a scope file routed under Procedures';Files=@{'AGENTS.md'=$otherProcedure;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: AGENTS.md does not route it under its Scopes heading; .agents/other.md: AGENTS.md routes it under Procedures, but its kind is scope'}
+        @{Label='a file linked only outside the routing headings';Files=@{'AGENTS.md'="[o](.agents/other.md)`n"+$routes;'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: AGENTS.md does not route it under its Scopes heading'}
+        @{Label='a file routed under its heading and under another one';Files=@{'AGENTS.md'=(& $agents '[`**`](.agents/other.md)' '[o](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: AGENTS.md routes it under Facets, but its kind is scope'}
+        @{Label='a file routed twice under each wrong heading, once per heading';Files=@{'AGENTS.md'=(& $agents '' '[o](.agents/other.md) [o](.agents/other.md)' '[o](.agents/other.md) [o](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='.agents/other.md: AGENTS.md does not route it under its Scopes heading; .agents/other.md: AGENTS.md routes it under Facets, but its kind is scope; .agents/other.md: AGENTS.md routes it under Procedures, but its kind is scope'}
+        @{Label='a Scopes route without a pattern';Files=@{'AGENTS.md'=(& $agents '[other paths](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='AGENTS.md: the Scopes route to .agents/other.md names no scope between backticks'}
+        @{Label='a Scopes route that names a scope in another case';Files=@{'AGENTS.md'=(& $agents '[`Docs/**`](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: docs/**`nfacets:`n---`n"};Expected='AGENTS.md: the Scopes route to .agents/other.md names Docs/**, which is not a scope of that file'}
+        @{Label='a Scopes route that names a scope of another file';Files=@{'AGENTS.md'=(& $agents '[`global.json`](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: docs/**`nfacets:`n---`n"};Expected='AGENTS.md: the Scopes route to .agents/other.md names global.json, which is not a scope of that file'}
+        @{Label='the one unknown pattern of a Scopes route that also names two scopes';Files=@{'AGENTS.md'=(& $agents '[`src/**`, `docs/**` and `scripts/**`: three](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: scripts/**, docs/**`nfacets:`n---`n"};Expected='AGENTS.md: the Scopes route to .agents/other.md names src/**, which is not a scope of that file'}
+        @{Label='two unknown patterns of a Scopes route';Files=@{'AGENTS.md'=(& $agents '[`b/**`, `**`, `a/**`](.agents/other.md)');'.agents/other.md'="---`nkind: scope`nscopes: **`nfacets:`n---`n"};Expected='AGENTS.md: the Scopes route to .agents/other.md names b/**, which is not a scope of that file; AGENTS.md: the Scopes route to .agents/other.md names a/**, which is not a scope of that file'}
+        @{Label='a Scopes route to a file that is not an instruction file';Files=@{'AGENTS.md'=(& $agents '[`docs/**`](docs/guide.md) [guide](docs/guide.md)')};Expected='AGENTS.md: the Scopes route to docs/guide.md names docs/**, which is not a scope of that file; AGENTS.md: the Scopes route to docs/guide.md names no scope between backticks'}
+        @{Label='a facet whose scopes is a path';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: facet`nscopes: scripts/**`nfacets: other`n---`n"};Expected='.agents/other.md: a facet applies to every path: its scopes is **'}
+        @{Label='a facet whose scopes adds a path to **';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: facet`nscopes: **, scripts/**`nfacets: other`n---`n"};Expected='.agents/other.md: a facet applies to every path: its scopes is **'}
+        @{Label='a facet without scopes';Files=@{'AGENTS.md'=$otherFacet;'.agents/other.md'="---`nkind: facet`nscopes:`nfacets: other`n---`n"};Expected='.agents/other.md: a facet applies to every path: its scopes is **; .agents/other.md: scopes is empty; use ** for everywhere'}
+        @{Label='a cited script that does not exist, in a scope file';Files=@{'.agents/scripts.md'=$scopeHead+"RAC-PS-001. Run ``Missing-Thing.ps1``.`n"};Expected='.agents/scripts.md: cited file Missing-Thing.ps1 does not exist'}
+        @{Label='a cited library that does not exist, in AGENTS.md';Files=@{'AGENTS.md'=$routes+"Import zz/Gone.psm1.`n"};Expected='AGENTS.md: cited file zz/Gone.psm1 does not exist'}
+        @{Label='each missing cited file once, in ordinal order, after the links and the requirements';Files=@{'AGENTS.md'=(& $agents '[x](docs/missing.md)')+"b.ps1 RAC-XX-001 a.yml b.ps1 B.ps1`n"};Expected='AGENTS.md: broken link docs/missing.md; AGENTS.md: RAC-XX-001 is not explained in .agents/rac.md; AGENTS.md: cited file B.ps1 does not exist; AGENTS.md: cited file a.yml does not exist; AGENTS.md: cited file b.ps1 does not exist; AGENTS.md: the Scopes route to docs/missing.md names no scope between backticks'}
     ) {
         $root=& $newWorkspace
         foreach($entry in $Files.GetEnumerator()){& $write $root $entry.Key $entry.Value}
         (& $failure $root)|Should -BeExactly ('AgentInstructionsInvalid: '+$Expected)
     }
 
+    It 'accepts <Cited> as a cited file' -ForEach @(
+        @{Cited='Thing.psm1'},@{Cited='lib/Thing.psm1'},@{Cited='scripts/lib/Thing.psm1'},@{Cited='./scripts/lib/Thing.psm1'}
+        @{Cited='Thing.Tests.ps1'},@{Cited='unit/Thing.Tests.ps1'},@{Cited='scripts/unit/Thing.Tests.ps1'},@{Cited='test/scripts/unit/Thing.Tests.ps1'}
+        @{Cited='ci.yml'},@{Cited='workflows/ci.yml'},@{Cited='setup/action.yml'},@{Cited='.github/workflows/ci.yml'}
+        @{Cited='src/Core/tool.ps1'},@{Cited='.claude_tmp/any.ps1'},@{Cited='.tmp/deep/any.psm1'}
+    ) {
+        $root=& $newWorkspace
+        foreach($path in 'test/scripts/unit/Thing.Tests.ps1','.github/workflows/ci.yml','.github/actions/setup/action.yml','src/Core/tool.ps1'){& $write $root $path '1'}
+        & $write $root '.agents/testing.md' (& $front 'facet' '**' 'testing' ('Run `'+$Cited+'`.'+"`n"))
+        (& $failure $root)|Should -BeExactly 'no error'
+    }
+
+    It 'reports <Cited> as a cited file that does not exist: <Why>' -ForEach @(
+        @{Cited='hing.psm1';Why='the end of a name, not of a path'}
+        @{Cited='ib/Thing.psm1';Why='the end of a directory name'}
+        @{Cited='thing.psm1';Why='another case'}
+        @{Cited='Lib/Thing.psm1';Why='a directory in another case'}
+        @{Cited='scripts/Thing.psm1';Why='another directory'}
+        @{Cited='Other.psm1';Why='the start of a longer file name'}
+        @{Cited='tool.ps1';Why='a bare name outside scripts, test/scripts and .github'}
+        @{Cited='Only.ps1';Why='a bare name under test but outside test/scripts'}
+        @{Cited='Core/tool.ps1';Why='the end of a path outside the three trees'}
+        @{Cited='.TMP/x.ps1';Why='a scratch directory in another case'}
+        @{Cited='x/.tmp/y.ps1';Why='a scratch directory that is not at the root'}
+        @{Cited='.tmpx/y.ps1';Why='a directory that only starts like a scratch directory'}
+    ) {
+        $root=& $newWorkspace
+        foreach($path in 'scripts/lib/Other.psm1.bak','src/Core/tool.ps1','test/other/Only.ps1'){& $write $root $path '1'}
+        & $write $root '.agents/testing.md' (& $front 'facet' '**' 'testing' ('Run `'+$Cited+'`.'+"`n"))
+        (& $failure $root)|Should -BeExactly ('AgentInstructionsInvalid: .agents/testing.md: cited file '+$Cited+' does not exist')
+    }
+
+    It 'reports a cited file in a workspace that has none of the three trees' {
+        $root=& $newRoot
+        & $write $root 'AGENTS.md' "Run x.ps1.`n"
+        (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: AGENTS.md: cited file x.ps1 does not exist'
+    }
+
     It 'requires the AGENTS.md link to name the file in its exact case' {
         $root=& $newWorkspace
-        & $write $root 'AGENTS.md' "[s](.agents/SCRIPTS.md) [t](.agents/testing.md) [r](.agents/rac.md)`n"
-        (& $failure $root)|Should -MatchExactly '\.agents/scripts\.md: AGENTS\.md does not link to it'
+        & $write $root 'AGENTS.md' ("## Scopes`n[``scripts/**``](.agents/SCRIPTS.md)`n## Facets`n[t](.agents/testing.md) [r](.agents/rac.md)`n")
+        $message=& $failure $root
+        $message|Should -MatchExactly '\.agents/scripts\.md: AGENTS\.md does not link to it'
+        $message|Should -MatchExactly 'AGENTS\.md: the Scopes route to \.agents/SCRIPTS\.md names scripts/\*\*, which is not a scope of that file'
+        & $write $root 'AGENTS.md' ("[s](.agents/scripts.md)`n## Scopes`n[``scripts/**``](.agents/SCRIPTS.md)`n## Facets`n[t](.agents/testing.md) [r](.agents/rac.md)`n")
+        (& $failure $root)|Should -MatchExactly '\.agents/scripts\.md: AGENTS\.md does not route it under its Scopes heading'
     }
 
     It 'accepts <Scope> as a scope' -ForEach @(
@@ -372,6 +513,7 @@ Describe 'Test-QuietAgentInstructionFiles' {
         @{Scope='docs'},@{Scope='docs/'},@{Scope='src/**/*.csproj'},@{Scope='*.md'},@{Scope='scripts/**, docs/guide.md'}
     ) {
         $root=& $newWorkspace
+        & $write $root 'AGENTS.md' ("## Scopes`n[``"+$Scope.Split(',')[0]+"``](.agents/scripts.md)`n## Facets`n[t](.agents/testing.md) [r](.agents/rac.md)`n")
         & $write $root '.agents/scripts.md' (& $front 'scope' $Scope 'testing' "RAC-PS-001`n")
         (& $failure $root)|Should -BeExactly 'no error'
     }
@@ -385,7 +527,7 @@ Describe 'Test-QuietAgentInstructionFiles' {
 
     It 'accepts a procedure with numbered steps and a Done when section, without its own name in facets' {
         $root=& $newWorkspace
-        & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md) [r](.agents/rac.md) [o](.agents/other.md)`n"
+        & $write $root 'AGENTS.md' (& $agents '' '' '[o](.agents/other.md)')
         & $write $root '.agents/other.md' (& $front 'procedure' 'scripts/**' 'testing' "# Add a thing`n`n1. Write it.`n2. Test it.`n`n## Done when`n`n- The check passes.`n")
         (& $failure $root)|Should -BeExactly 'no error'
         @(Get-QuietAgentInstructionFiles -WorkspaceRoot $root)[1].Kind|Should -BeExactly 'procedure'
@@ -393,7 +535,7 @@ Describe 'Test-QuietAgentInstructionFiles' {
 
     It 'rejects every cited requirement when the index is missing' {
         $root=& $newWorkspace
-        & $write $root 'AGENTS.md' "[s](.agents/scripts.md) [t](.agents/testing.md)`n"
+        & $write $root 'AGENTS.md' "## Scopes`n[``**``](.agents/scripts.md)`n## Facets`n[t](.agents/testing.md)`n"
         [IO.File]::Delete([IO.Path]::Combine($root,'.agents','rac.md'))
         & $write $root '.agents/scripts.md' (& $front 'scope' '**' 'testing' "RAC-PS-001`n")
         (& $failure $root)|Should -BeExactly 'AgentInstructionsInvalid: .agents/scripts.md: RAC-PS-001 is not explained in .agents/rac.md'
@@ -444,17 +586,29 @@ Describe 'Test-QuietAgentInstructionFiles' {
                 }
                 & $write $root ('.agents/'+$name+'.md') (& $front $kind $paths ($list -join ', ') $body)
             }
-            $routed=@($names|Where-Object {$case.Defect -cne 'unrouted' -or $_ -cne $victim})
-            & $write $root 'AGENTS.md' ((@('scripts','testing','rac')+$routed|ForEach-Object {"[$_](.agents/$_.md)"}) -join "`n")
+            # Each file is routed under the heading of its kind; a scope route names the first scope of its file.
+            $routed=@{Scopes=@();Facets=@();Procedures=@()}
+            foreach($name in $names|Where-Object {$case.Defect -cne 'unrouted' -or $_ -cne $victim}){
+                $scope=$case.Scopes|Where-Object {$_.Name -ceq $name}
+                if($scope){
+                    $pattern=($name -ceq $victim -and $case.Defect -ceq 'missingScope') ? 'zz-missing/**' : ([string]$scope.Paths).Split(',')[0]
+                    $routed.Scopes+='[`'+$pattern+'`](.agents/'+$name+'.md)'
+                }
+                elseif($name -cin $case.Procedures){$routed.Procedures+="[$name](.agents/$name.md)"}
+                else{$routed.Facets+="[$name](.agents/$name.md)"}
+            }
+            & $write $root 'AGENTS.md' (& $agents ($routed.Scopes -join ' ') ($routed.Facets -join ' ') ($routed.Procedures -join ' '))
             $message=& $failure $root
-            $expected=$case.Defect -ceq 'none' ? '\Ano error\z' : '\AAgentInstructionsInvalid: \.agents/'+[regex]::Escape($victim)+'\.md: [^;]*'+[regex]::Escape($defects[$case.Defect])+'\z'
+            # A facet whose scopes change also breaks the rule that a facet applies to every path, so the victim may report more than its defect.
+            $own='\.agents/'+[regex]::Escape($victim)+'\.md: [^;]*'
+            $expected=$case.Defect -ceq 'none' ? '\Ano error\z' : '\AAgentInstructionsInvalid: (?:'+$own+'; )*'+$own+[regex]::Escape($defects[$case.Defect])+'\z'
             if($message -cnotmatch $expected){throw ('unexpected outcome: '+$message)}
         }
     }
 
     It 'answers hostile content with a result or the typed error only' {
         $fragments=@("---`n","kind: scope`n","kind: facet`n",'kind:',"scopes: ../, /, \\, C:, **`n","scopes: **`n","facets: ,,,`n","facets: testing`n",'](','[a](',')','#',
-            'RAC-PS-001','| RAC-A-000 |',"`n@","`r","`n",[string][char]0,[string][char]9,[string][char]0xE9,'(?<','*','[','\','Q:x','..','%20',' ')
+            'RAC-PS-001','| RAC-A-000 |',"`n## Scopes`n","`n## Facets`n","`n## Procedures`n",'`','[`','.agents/scripts.md','Thing.psm1','zz.ps1','x.yml',"`n@","`r","`n",[string][char]0,[string][char]9,[string][char]0xE9,'(?<','*','[','\','Q:x','..','%20',' ')
         $null=Invoke-QuietProperty -Name 'agent instruction fuzz' -Seed (Get-QuietTestSeed) -Count 60 -Generator {
             param($random)
             $text={param($random)(@(1..$random.Next(1,25)|ForEach-Object {

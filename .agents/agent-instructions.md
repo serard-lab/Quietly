@@ -30,15 +30,23 @@ facets: testing, documentation
 - `scopes`: every path the file governs or touches; `**` means everywhere. The path before the first wildcard must exist.
 - A facet applies whatever the path: its `scopes` is `**`.
 - `facets`: the facet files that apply. A facet file lists its own name.
-- The tables of `AGENTS.md` route by the main path or activity of a file. Its front matter is the complete list.
 - A procedure has numbered steps and a `## Done when` section.
+
+## Routes
+
+`AGENTS.md` holds one route per file: a list item that is one link, whose text is the label.
+
+- A file is routed under the heading of its kind, and under no other: `## Scopes`, `## Facets` or `## Procedures`.
+- A Scopes route names, between backticks, the main scopes of its file, spelled as in the front matter. A description may follow.
+- The front matter is the complete list of scopes: a route does not have to name them all.
+- A facet or a procedure route is the activity or the task, in a few words.
 
 ## Limits
 
 - 120 lines and about 1500 tokens per file, `AGENTS.md` included. One token is estimated as four characters.
 - 400 characters per line. A longer bullet packs several rules into one: give each rule its own bullet.
 - A file over the limit holds too many concepts. Split it along a concept boundary; do not compress it.
-- `AGENTS.md` is the only file loaded in every session. It keeps the rules that apply to every task, and one row per file.
+- `AGENTS.md` is the only file loaded in every session. It keeps the rules that apply to every task, and one route per file.
 
 ```powershell
 pwsh -NoProfile -File scripts/Get-AgentInstructions.ps1      # table: file, kind, scopes, facets, lines, bytes, tokens, budget
@@ -48,6 +56,10 @@ pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also ru
 ## Writing
 
 - State the rule, then show one real example. Cite a script, a parameter or a path only after checking that it exists.
+- The gate rejects a cited `.ps1`, `.psm1` or `.yml` file that does not exist.
+  - Cite a file of `scripts/`, `test/scripts/` or `.github/` by its name or by the end of its path: `Test-AgentInstructions.ps1`.
+  - Cite any other file by its path from the root: `src/Core/test/Quietly.Tests/Recall.Mutation.ps1`.
+  - Write a name that stands for many files with a placeholder or a wildcard: `scripts/<Verb>-<Noun>.ps1`, `scripts/Test-*.ps1`.
 - Write each rule once, in the file that owns it. Elsewhere, link to it.
 - Do not copy a version, a count or a hash that a lock or a test already holds. Name the file that holds it.
 - A command in an example runs as written. `pwsh -File` passes `a,b` as one string: show `pwsh -Command` for a list.
@@ -60,7 +72,7 @@ pwsh -NoProfile -File scripts/Test-AgentInstructions.ps1     # the gate, also ru
 
 1. Choose the kind. A path owns it: scope. An activity owns it: facet. A task with an end owns it: procedure.
 2. Write the front matter and the content.
-3. Add its row to the matching table of `AGENTS.md`.
+3. Add its route under the matching heading of `AGENTS.md`: see Routes above.
 4. Run the gate above.
 
 ## When to change these files

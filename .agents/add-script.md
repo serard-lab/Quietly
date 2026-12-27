@@ -22,11 +22,13 @@ Search `scripts/` and its [index](../docs/scripts/README.md) for a script to ext
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
 Set-StrictMode -Version Latest
-if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-Report')){return}
+if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: <Verb>-<Noun>')){return}
 $ErrorActionPreference='Stop'
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Report.psm1')) -DisableNameChecking -ErrorAction Stop
-Get-QuietReport -WorkspaceRoot $WorkspaceRoot
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/<Name>.psm1')) -DisableNameChecking -ErrorAction Stop
+<Verb>-Quiet<Noun> -WorkspaceRoot $WorkspaceRoot
 ```
+
+A real pair to copy from: `scripts/Get-AgentInstructions.ps1` and `scripts/lib/AgentInstructions.psm1`.
 
 3. Write the unit tests `test/scripts/unit/lib/<Name>.Tests.ps1`: examples with exact error codes, properties, fuzzing of every parser.
 4. Write the integration test `test/scripts/integration/entrypoints/<Name>.Tests.ps1`: the entry point in a child process, its failure, its `-WhatIf`, and proof that a read-only script writes nothing.

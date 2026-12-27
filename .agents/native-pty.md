@@ -47,7 +47,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRu
 ## Independence
 
 - Native staging copies only C sources, C-only test drivers and C transport resources. It never requests compiled .NET build manifests.
-- `Probe-Independent.ps1` rejects product assemblies and manifests, and traps accidental AI command calls.
+- `src/Core/test/Quietly.Tests/native-tests/Probe-Independent.ps1` rejects product assemblies and manifests, and traps accidental AI command calls.
 - Its independence receipt and the real guest exit code are required for CI success.
 
 ## Hosted scope

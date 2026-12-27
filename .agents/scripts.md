@@ -10,21 +10,21 @@ Docs: [script-docs](script-docs.md). Tests: [script-tests](script-tests.md). Add
 ## Layout (RAC-PS-003, RAC-PS-004)
 
 ```powershell
-# scripts/Get-Report.ps1: entry point, orchestration only
+# scripts/Get-AgentInstructions.ps1, shortened: entry point, orchestration only
 #requires -Version 7.7
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=[IO.Path]::GetDirectoryName($PSScriptRoot))
 Set-StrictMode -Version Latest
-if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-Report')){return}
+if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Get-AgentInstructions')){return}
 $ErrorActionPreference='Stop'
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Report.psm1')) -DisableNameChecking -ErrorAction Stop
-Get-QuietReport -WorkspaceRoot $WorkspaceRoot
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AgentInstructions.psm1')) -DisableNameChecking -ErrorAction Stop
+Get-QuietAgentInstructionFiles -WorkspaceRoot $WorkspaceRoot
 
-# scripts/lib/Report.psm1: every function, explicit exports, no effect at import
+# scripts/lib/AgentInstructions.psm1, shortened: every function, explicit exports, no effect at import
 #requires -Version 7.7
 Set-StrictMode -Version Latest
-function Get-QuietReport { param([Parameter(Mandatory)][string]$WorkspaceRoot) <# ... #> }
-Export-ModuleMember -Function Get-QuietReport
+function Get-QuietAgentInstructionFiles { param([Parameter(Mandatory)][string]$WorkspaceRoot) <# ... #> }
+Export-ModuleMember -Function Get-QuietAgentInstructionFiles
 ```
 
 The first lines are those of [powershell](powershell.md): the `PowerShellStrictness` check rejects a source without them.

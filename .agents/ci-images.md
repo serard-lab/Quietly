@@ -43,8 +43,8 @@ A companion declares one of two policies in `build/companions.yaml`:
 
 | Policy | Requires |
 | --- | --- |
-| `image: none` | no `ci/Get-CiImageArguments.ps1` |
-| `image: overlay` of its parent image | `ci/Get-CiImageArguments.ps1` |
+| `image: none` | no `<module directory>/ci/Get-CiImageArguments.ps1` |
+| `image: overlay` of its parent image | that contract, as `src/Git/src/Quietly.Git/ci/Get-CiImageArguments.ps1` |
 
 - `Assert-QuietCiCompanionImages`, run by the `CompanionWorkflows` check, rejects an overlay without the contract (`CiCompanionOverlayContractMissing`) and a contract on a `none` companion (`CiCompanionImageMustBeOverlay`).
 - A test fixture Dockerfile is not an image.

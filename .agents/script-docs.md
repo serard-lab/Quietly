@@ -13,8 +13,8 @@ Every file under `scripts/` (`*.ps1`, `*.psm1`, recursively, including `lib/` an
 
 | Script | Doc |
 | --- | --- |
-| `scripts/Baz.ps1` | `docs/scripts/Baz.md` |
-| `scripts/lib/Foo.psm1` | `docs/scripts/lib/Foo.md` |
+| `scripts/Get-AgentInstructions.ps1` | `docs/scripts/Get-AgentInstructions.md` |
+| `scripts/lib/AgentInstructions.psm1` | `docs/scripts/lib/AgentInstructions.md` |
 | `scripts/RunProfiles/bar.profile.psd1` | `docs/scripts/RunProfiles/bar.profile.md` |
 
 Find an existing doc, or confirm that one is missing, from the generated index [docs/scripts/README.md](../docs/scripts/README.md). Never guess a doc path from a file name: the index is the source of truth.

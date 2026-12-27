@@ -25,7 +25,7 @@ Review in this order and stop at the first blocking level: a design remark on a 
 State the defect, where it is, and the scenario that shows it. A finding without a failure scenario is an opinion.
 
 ```text
-scripts/lib/Report.psm1:42 (blocking)
+scripts/lib/AgentInstructions.psm1:42 (blocking)
 Defect: the relative path is built with a backslash replacement.
 Scenario: on Linux the separator is already '/', so a file name that contains '\' is rewritten.
 Fix: split on the platform separator and join with '/'.

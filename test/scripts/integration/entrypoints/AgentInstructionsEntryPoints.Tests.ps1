@@ -18,7 +18,7 @@ try{ConvertTo-Json -InputObject @(& $EntryPoint @arguments) -Compress -Depth 4}c
 '@
     $newWorkspace={param([string]$ScopePath='scripts/**')
         $root=[IO.Path]::Combine($TestDrive,'ws-'+[guid]::NewGuid().ToString('N'))
-        $null=New-QuietTestFile ([IO.Path]::Combine($root,'AGENTS.md')) "# Root`n`n[scripts](.agents/scripts.md) [testing](.agents/testing.md)`n"
+        $null=New-QuietTestFile ([IO.Path]::Combine($root,'AGENTS.md')) "# Root`n`n## Scopes`n`n- [``$ScopePath``](.agents/scripts.md)`n`n## Facets`n`n- [testing](.agents/testing.md)`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'.agents','scripts.md')) "---`nkind: scope`nscopes: $ScopePath`nfacets: testing`n---`n# Scripts`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'.agents','testing.md')) "---`nkind: facet`nscopes: **`nfacets: testing`n---`n# Testing`n"
         $null=New-QuietTestFile ([IO.Path]::Combine($root,'scripts','Get-Thing.ps1')) '1'

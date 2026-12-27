@@ -45,13 +45,12 @@ A `RAC-<AREA>-<NNN>` identifier names one automation requirement that code enfor
 ## Examples
 
 ```powershell
-# RAC-PS-003 and RAC-PS-004, rejected: not Verb-Noun, a function in an entry point, Join-Path
-# scripts/get_report.ps1
-function Get-Report { Join-Path $root 'report.json' }
+# RAC-PS-003 and RAC-PS-004, rejected: an entry point named get_agent_instructions, with a function and Join-Path
+function Get-Instructions { Join-Path $root 'AGENTS.md' }
 
-# accepted: scripts/Get-Report.ps1 orchestrates, scripts/lib/Report.psm1 holds the function
-Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Report.psm1')) -DisableNameChecking -ErrorAction Stop
-Get-QuietReport -Root $WorkspaceRoot
+# accepted: scripts/Get-AgentInstructions.ps1 orchestrates, scripts/lib/AgentInstructions.psm1 holds the functions
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AgentInstructions.psm1')) -DisableNameChecking -ErrorAction Stop
+Get-QuietAgentInstructionFiles -WorkspaceRoot $WorkspaceRoot
 ```
 
 ```powershell

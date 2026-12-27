@@ -56,7 +56,7 @@ pwsh -NoProfile -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Headless -Path 'i
 ```
 
 - These Pester tests need the built checkout. They prepare real offline nupkgs, install them outside the checkout, and drive publication against doubles. `unit/lib/Gallery.Tests.ps1` covers versions, counters and staged manifests; PSMutant judges it.
-- A generated preview in `publish-psgallery.yml` is installed with `audit/Probe-GalleryInstall.ps1` before its artifact can be used.
+- A generated preview in `publish-psgallery.yml` is installed with `src/Core/test/Quietly.Tests/audit/Probe-GalleryInstall.ps1` before its artifact can be used.
 - The packaging baseline is `test/scripts` (`GalleryPackaging`, `WorkspacePackage`, `EngineDistributions`). Product Core and All keep their Core-only installation regression.
 - Publication fixtures use aliases and a non-secret placeholder. Never substitute a real Gallery key or send a real publication as a test.
 

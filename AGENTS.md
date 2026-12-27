@@ -2,6 +2,7 @@
 
 Rules for developing this repository. To use the product elsewhere, read [docs/agents/AGENTS.md](docs/agents/AGENTS.md).
 Start with [README.md](README.md), then the README of the module you touch. Preserve the original modules outside this root.
+What needs permission: [conduct](.agents/conduct.md). Daily loop: [workstation](.agents/workstation.md).
 
 ## Always
 
@@ -20,68 +21,64 @@ Start with [README.md](README.md), then the README of the module you touch. Pres
 
 ## Scopes: read the file of every path you touch
 
-| Paths | Read |
-| --- | --- |
-| `scripts/**` | [scripts](.agents/scripts.md) |
-| `docs/scripts/**` | [script-docs](.agents/script-docs.md) |
-| `test/scripts/**` | [script-tests](.agents/script-tests.md) |
-| `scripts/RunProfiles/**` | [run-profiles](.agents/run-profiles.md) |
-| `*.ps1`, `*.psm1`, `*.psd1` | [powershell](.agents/powershell.md) |
-| `*.cs` | [csharp](.agents/csharp.md) |
-| `*.c`, `*.h` | [c](.agents/c.md) |
-| `src/Core/**` | [engine](.agents/engine.md), [engine-qualification](.agents/engine-qualification.md) |
-| `src/Git/**`, `src/Vagrant/**` | [companions](.agents/companions.md) |
-| modules, solutions, build | [workspace](.agents/workspace.md) |
-| native PTY sources and tests | [native-pty](.agents/native-pty.md) |
-| `src/**/third_party/**` | [third-party](.agents/third-party.md) |
-| `src/**/resources/**` | [resources](.agents/resources.md) |
-| `.github/workflows/**` | [workflows](.agents/workflows.md) |
-| `.github/actions/**` | [actions](.agents/actions.md) |
-| CI images | [ci-images](.agents/ci-images.md) |
-| `build/**` | [build-locks](.agents/build-locks.md) |
-| `.env`, runtime resolution | [environment](.agents/environment.md) |
-| `global.json`, `*.csproj` | [dotnet](.agents/dotnet.md) |
-| credits documents and blocks | [credits](.agents/credits.md) |
-| `docs/audits/**` | [audits](.agents/audits.md) |
-| `docs/agents/**` | [agent-docs](.agents/agent-docs.md) |
-| `AGENTS.md`, `.agents/**` | [agent-instructions](.agents/agent-instructions.md) |
-| editor settings, setup, daily loop | [workstation](.agents/workstation.md) |
+- [`scripts/**`](.agents/scripts.md)
+- [`docs/scripts/**`](.agents/script-docs.md)
+- [`test/scripts/**`](.agents/script-tests.md)
+- [`scripts/RunProfiles/**`](.agents/run-profiles.md)
+- [`**/*.ps1`, `**/*.psm1`, `**/*.psd1`](.agents/powershell.md)
+- [`**/*.ps1`, `**/*.psm1`: script blocks that PowerShell calls](.agents/powershell-blocks.md)
+- [`**/*.cs`](.agents/csharp.md)
+- [`**/*.c`, `**/*.h`](.agents/c.md)
+- [`src/Core/**`](.agents/engine.md)
+- [`src/Core/**`: coverage and mutation](.agents/engine-qualification.md)
+- [`src/Git/**`, `src/Vagrant/**`](.agents/companions.md)
+- [`src/**`, `Quietly.slnx`: modules, solutions, build](.agents/workspace.md)
+- [`src/Core/src/Quietly/native/**`: native PTY and its tests](.agents/native-pty.md)
+- [`src/**/third_party/**`](.agents/third-party.md)
+- [`src/**/resources/**`](.agents/resources.md)
+- [`.github/workflows/**`](.agents/workflows.md)
+- [`.github/actions/**`](.agents/actions.md)
+- [`.github/containers/**`: CI images](.agents/ci-images.md)
+- [`build/**`](.agents/build-locks.md)
+- [`scripts/lib/EnvFile.psm1`: the .env file, runtime resolution](.agents/environment.md)
+- [`global.json`, `src/**/*.csproj`](.agents/dotnet.md)
+- [`CREDITS.md`: credits documents and blocks](.agents/credits.md)
+- [`docs/audits/**`](.agents/audits.md)
+- [`docs/agents/**`](.agents/agent-docs.md)
+- [`AGENTS.md`, `.agents/**`](.agents/agent-instructions.md)
+- [`.vscode/**`, `.wsl/**`: editor settings, setup, daily loop](.agents/workstation.md)
 
 ## Facets: read the file of every activity involved
 
-| Activity | Read |
-| --- | --- |
-| trace a rule to its `RAC-*` requirement | [rac](.agents/rac.md) |
-| draw a boundary, choose a pattern | [architecture](.agents/architecture.md) |
-| shape a class, a module, a function | [design](.agents/design.md) |
-| write code | [coding](.agents/coding.md) |
-| raise, report or bound an error | [errors](.agents/errors.md) |
-| depend on a host, a path, an OS | [platforms](.agents/platforms.md) |
-| change a public surface | [compatibility](.agents/compatibility.md) |
-| write, select or run tests | [testing](.agents/testing.md) |
-| investigate a failure | [debugging](.agents/debugging.md) |
-| claim coverage or qualification | [qualification](.agents/qualification.md) |
-| read or produce reports | [reporting](.agents/reporting.md) |
-| measure or claim performance | [performance](.agents/performance.md) |
-| handle secrets, pins, rights | [security](.agents/security.md) |
-| add or bump a dependency | [dependencies](.agents/dependencies.md) |
-| write or move documentation | [documentation](.agents/documentation.md) |
-| review a change | [review](.agents/review.md) |
-| branch, commit, push, merge | [git](.agents/git.md) |
-| plan or follow CI | [ci](.agents/ci.md) |
-| name a cache or an artifact, mind the 10 GiB | [caches](.agents/caches.md) |
-| version, tag, release | [release](.agents/release.md) |
-| package or publish | [publication](.agents/publication.md) |
-| undo or report an incident | [incident](.agents/incident.md) |
-| decide what needs permission | [conduct](.agents/conduct.md) |
-| turn a mistake into a rule | [learnings](.agents/learnings.md) |
+- [trace a rule to its `RAC-*` requirement](.agents/rac.md)
+- [draw a boundary, choose a pattern](.agents/architecture.md)
+- [shape a class, a module, a function](.agents/design.md)
+- [write code](.agents/coding.md)
+- [raise, report or bound an error](.agents/errors.md)
+- [depend on a host, a path, an OS](.agents/platforms.md)
+- [change a public surface](.agents/compatibility.md)
+- [write, select or run tests](.agents/testing.md)
+- [investigate a failure](.agents/debugging.md)
+- [claim coverage or qualification](.agents/qualification.md)
+- [read or produce reports](.agents/reporting.md)
+- [measure or claim performance](.agents/performance.md)
+- [handle secrets, pins, rights](.agents/security.md)
+- [add or bump a dependency](.agents/dependencies.md)
+- [write or move documentation](.agents/documentation.md)
+- [review a change](.agents/review.md)
+- [branch, commit, push, merge](.agents/git.md)
+- [plan or follow CI](.agents/ci.md)
+- [name a cache or an artifact, mind the 10 GiB](.agents/caches.md)
+- [version, tag, release](.agents/release.md)
+- [package or publish](.agents/publication.md)
+- [undo or report an incident](.agents/incident.md)
+- [decide what needs permission](.agents/conduct.md)
+- [turn a mistake into a rule](.agents/learnings.md)
 
 ## Procedures: follow the steps of the task
 
-| Task | Read |
-| --- | --- |
-| add an automation script | [add-script](.agents/add-script.md) |
-| add a workspace check | [add-check](.agents/add-check.md) |
-| add a companion module | [add-companion](.agents/add-companion.md) |
-| move to another .NET SDK | [bump-dotnet](.agents/bump-dotnet.md) |
-| diagnose a red hosted run | [diagnose-ci](.agents/diagnose-ci.md) |
+- [add an automation script](.agents/add-script.md)
+- [add a workspace check](.agents/add-check.md)
+- [add a companion module](.agents/add-companion.md)
+- [move to another .NET SDK](.agents/bump-dotnet.md)
+- [diagnose a red hosted run](.agents/diagnose-ci.md)
