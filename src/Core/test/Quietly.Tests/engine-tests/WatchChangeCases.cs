@@ -135,6 +135,19 @@ internal static class WatchChangeCases
             return Task.CompletedTask;
         });
 
+        // No case can fill the buffer of a system watcher on demand, so this one hands its error to the collector.
+        await run("a watcher error is a loss when the system dropped notifications, and otherwise a failure that names the folder", () =>
+        {
+            var changes = new WatchChangeCollector(TimeSpan.FromMilliseconds(100), new Clock());
+            changes.ReportError("tree", new InternalBufferOverflowException("full"));
+            Require(changes.Failure is null, "Lost notifications were reported as a failure: " + changes.Failure);
+            Require(changes.Take("FileSystem") is { Overflow: true, Changes.Count: 0 }, "Lost notifications were not reported as an overflow");
+            changes.ReportError("tree", new IOException("gone"));
+            Require(changes.Failure == "tree: gone", "A watcher error did not name its folder and its reason: " + changes.Failure);
+            Require(!changes.Take("FileSystem").Overflow, "A watcher failure was reported as an overflow");
+            return Task.CompletedTask;
+        });
+
         await run("a watched directory reports each kind of change with its paths, in its subdirectories too, and nothing once stopped", () =>
         {
             string tree = NewTree();

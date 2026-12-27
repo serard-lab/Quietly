@@ -69,6 +69,15 @@ internal sealed class WatchChangeCollector(TimeSpan settle, TimeProvider time)
     /// <param name="message">Watched folder and the reason the system gave.</param>
     internal void Fail(string message) { lock (gate) failure ??= message; }
 
+    /// <summary>Records an error that a system watcher raised: lost notifications are a loss, anything else is a failure.</summary>
+    /// <param name="folder">Watched folder, which the failure names.</param>
+    /// <param name="error">What the watcher raised.</param>
+    internal void ReportError(string folder, Exception error)
+    {
+        if (error is InternalBufferOverflowException) ReportLoss();
+        else Fail(folder + ": " + error.Message);
+    }
+
     /// <summary>Hands over everything collected so far, ready or not, and starts an empty batch.</summary>
     /// <param name="trigger">What starts the cycle that receives the batch.</param>
     internal WatchBatch Take(string trigger)
@@ -172,12 +181,7 @@ internal sealed class WatchSource : IDisposable
                 watcher.Deleted += (_, change) => Report("Deleted", change.FullPath, null, file);
                 watcher.Renamed += (_, change) => Report("Renamed", change.FullPath, change.OldFullPath, file);
             }
-            watcher.Error += (_, error) =>
-            {
-                // Stryker disable once Statement : no case can fill the system buffer on demand; the collector's own cases cover a reported loss
-                if (error.GetException() is InternalBufferOverflowException) collector.ReportLoss();
-                else collector.Fail(folder + ": " + error.GetException().Message);
-            };
+            watcher.Error += (_, error) => collector.ReportError(folder, error.GetException());
             watcher.EnableRaisingEvents = true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException)
