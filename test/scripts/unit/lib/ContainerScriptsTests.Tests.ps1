@@ -46,6 +46,8 @@ BeforeAll {
         $script:statuses = [Collections.Generic.List[object]]::new()
         $script:monitors = [Collections.Generic.List[object]]::new()
         $script:statusPath = $null
+        # The files of the stage as the engine copies them into the guest: their path below the stage, and their text.
+        $script:staged = @{}
         $script:report = '{"State":"Success","Passed":3,"Failed":0,"Skipped":1,"Partial":false,"Seed":7,"Coverage":{"Percent":100,"Target":100,"Met":true,"Commands":5}}'
         @{
             'Resolve-QuietVirtEngine' = { param($ContainerRuntime, $WorkspaceRoot) 'podman' }
@@ -69,6 +71,10 @@ BeforeAll {
                 if ($label -like 'tr -d*') { return [pscustomobject]@{ Command = $label; Outcome = $(if ('status' -in $script:fail) { 'Failed' } else { 'Success' }); ExitCode = 0; ElapsedMs = 1; Lines = @($script:guestLines + $script:guestStatus) } }
                 # A streamed step prints two lines, which reach the callback as they arrive.
                 if ($OnLine) { foreach ($line in 'first', 'second') { $null = & $OnLine $line }; $script:streamed = if ($script:statusPath) { Get-Content -LiteralPath $script:statusPath -Raw | ConvertFrom-Json -DateKind String } }
+                if ($verb -eq 'cp' -and $Arguments[1] -like '*/stage/.') {
+                    $stageRoot = [IO.Path]::GetFullPath($Arguments[1].Substring(0, $Arguments[1].Length - 2))
+                    foreach ($file in Get-ChildItem -LiteralPath $stageRoot -Recurse -File) { $script:staged[[IO.Path]::GetRelativePath($stageRoot, $file.FullName).Replace('\', '/')] = [IO.File]::ReadAllText($file.FullName) }
+                }
                 $fromGuest = $verb -eq 'cp' -and $Arguments[1] -like 'quietly-scripts-*:*'
                 $export = $verb -eq 'exec' -and $Arguments[$Arguments.Count - 1] -like '*container-scripts-export*'
                 $failed = $verb -in $script:fail -or @($Arguments | Where-Object { $_ -in $script:fail }).Count -or ($fromGuest -and 'report' -in $script:fail) -or ($export -and 'export' -in $script:fail)
@@ -665,6 +671,16 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         $run.Result.State | Should -BeExactly 'Success'
         ($run.Calls -join ' ') | Should -Match "-Coverage -CoveragePlan '/workspace/artifacts/coverage-plan.json'"
         ($run.Calls -join ' ') | Should -Not -Match 'local-coverage'
+        # The stage is copied to /workspace, so the guest finds the plan at the path it was given.
+        @($script:staged.Keys) | Should -BeExactly @('artifacts/coverage-plan.json')
+        $script:staged['artifacts/coverage-plan.json'] | Should -BeExactly ([IO.File]::ReadAllText($plan))
+    }
+
+    It 'stages no coverage plan when the run has none' {
+        $run = Invoke-Run -Options @{ Coverage = $true }
+        $run.Result.State | Should -BeExactly 'Success'
+        $script:staged.Count | Should -Be 0
+        ($run.Calls -join ' ') | Should -Not -Match 'CoveragePlan'
     }
 
     It 'forwards an image, a pull, a partial selection and skips the build on request' {
