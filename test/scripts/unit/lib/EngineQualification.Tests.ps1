@@ -1843,6 +1843,23 @@ Describe 'Reuse of a mutation batch' {
             Should -Invoke Write-Host -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Object -ceq ('Ignoring a batch report that cannot be read: '+$script:unreadable)}
         }
 
+        It 'reads a report nested <Levels> levels deep: <Case>' -ForEach @(
+            @{Case='the deepest that is read';Levels=64;Read=$true}
+            @{Case='one level too deep, which is ignored';Levels=65;Read=$false}
+        ) {
+            # The report object is the first level.
+            $text='{"SchemaVersion":1,"Host":"'+$script:rid+'","Batch":{"Index":2,"Count":3},"Extra":'+(& $script:nested ($Levels-1))+'}'
+            $directory=& $script:earlierReport 'a-deep' 2 -Text $text
+            [void]$script:standing.Add($directory)
+            $script:deep=[IO.Path]::Combine($directory,'engine-qualification.json')
+            $plan=& $script:planCampaign
+            ($plan.Reused -join ',')|Should -BeExactly $(if($Read){'2'}else{''})
+            ($plan.Pending -join ',')|Should -BeExactly $(if($Read){'1,3'}else{'1,2,3'})
+            $script:calls.Count|Should -Be $(if($Read){1}else{0})
+            Should -Invoke Write-Host -ModuleName EngineQualification -Times $(if($Read){0}else{1}) -Exactly
+            if(!$Read){Should -Invoke Write-Host -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Object -ceq ('Ignoring a batch report that cannot be read: '+$script:deep)}}
+        }
+
         It 'holds no report in a missing directory' {
             $plan=Restore-QuietEngineMutationCampaign -WorkspaceRoot $script:workspace -Path $script:seed -BatchCount 3 -Concurrency 4 -RunDirectory $script:out -ErrorAction Stop
             $plan.Pending|Should -Be @(1,2,3)
