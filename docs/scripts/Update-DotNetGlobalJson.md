@@ -20,7 +20,7 @@ Path defaults to this checkout's global.json. Version can be explicit or resolve
 Channel. Preleases controls preview/RC policy; RollForward overrides an existing policy;
 SdkDirectory adds relative sdk.paths plus host fallback; DotNetPath verifies installation.
 SkipInstalledCheck explicitly permits CI pin preparation. Create and AllowDowngrade are
-required for those respective effects. QuietCliRoot selects process infrastructure.
+required for those respective effects. QuietlyRoot selects process infrastructure.
 
 ## Dependencies and effects
 
@@ -30,13 +30,13 @@ Explicit-version WhatIf can validate local documents without native/network effe
 
 ## Findings
 
-- scripts/Update-DotNetGlobalJson.ps1:40 guards delegation; the direct library function
+- scripts/Update-DotNetGlobalJson.ps1:41 guards delegation; the direct library function
   has its own guard at scripts/lib/DotNetProvisioning.psm1:167.
 - scripts/lib/DotNetProvisioning.psm1:29 validates every selected document before writes;
   unrelated JSON values survive, but changed formatting/comments may be normalized.
 - scripts/lib/DotNetProvisioning.psm1:106 detects observed concurrent changes and preserves
   original bytes. This is not a cross-file transaction or a lock against every race.
-- sdk.paths requires a .NET 10+ host and affects SDK selection, not application runtime lookup.
+- sdk.paths takes effect only through a `dotnet` host that supports it, and affects SDK selection, not application runtime lookup.
 
 ## Verdict
 
@@ -66,5 +66,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

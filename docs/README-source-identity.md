@@ -1,6 +1,6 @@
 # Internal sources and external dependency locks
 
-QuietCli has one Git repository. Git commits and trees identify committed internal sources,
+Quietly has one Git repository. Git commits and trees identify committed internal sources,
 including project manifests, automation and build configuration. Projects and their dependency
 order are discovered from the manifests; contributors do not regenerate a committed workspace
 snapshot after editing an internal file.
@@ -51,5 +51,5 @@ corresponding external inputs change. Required PR and release qualification rema
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -6,7 +6,7 @@ Source file: [`Test-Resources.ps1`](../../scripts/Test-Resources.ps1)
 
 ## Usage
 
-`./scripts/Test-Resources.ps1 -WorkspaceRoot <root>`.
+`./scripts/Test-Resources.ps1 -WorkspaceRoot <root> [-SourceDirectory <dir>,…]`. `-SourceDirectory` is passed to Sync-ResourcesReadme and defaults to `scripts`, `src` and `test`.
 
 ## Dependencies and effects
 
@@ -39,5 +39,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

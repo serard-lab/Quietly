@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function New-QuietReportStream {
     <#
     .SYNOPSIS
@@ -40,11 +41,29 @@ function Read-QuietReportStream {
                 while($new.Count -ge $MaxLines){$null=$new.Dequeue()}
                 $State.Lines.Enqueue($line);$new.Enqueue($line)
             }
-            $State.Pending=$parts[-1]
-            if($State.Pending.Length -gt 2048){$State.Pending=$State.Pending.Substring($State.Pending.Length-2048)}
+            $rest=$parts[-1]
+            $State.Pending=$rest.Substring([Math]::Max(0,$rest.Length-2048))
         }
     }finally{$stream.Dispose()}
     return ,@($new)
 }
 
-Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream'
+function Format-QuietReportMarks {
+    <#
+    .SYNOPSIS
+    Colors the test marks of a relayed line for a terminal: U+2713 green, U+2717 red, U+221E gray.
+    .DESCRIPTION
+    Only a terminal gets the colors: a log, a redirected console or a CI artifact keeps the plain line. Each mark is
+    reset right after itself, so a line clipped later keeps its other text uncolored.
+    .PARAMETER Line
+    Relayed line.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)
+    $escape=[string][char]27
+    foreach($mark in @(@([char]0x2713,'32'),@([char]0x2717,'31'),@([char]0x221E,'90'))){
+        $Line=$Line.Replace([string]$mark[0],$escape+'['+$mark[1]+'m'+$mark[0]+$escape+'[0m')
+    }
+    $Line
+}
+
+Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks'

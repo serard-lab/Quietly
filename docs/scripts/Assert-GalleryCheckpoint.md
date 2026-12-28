@@ -17,6 +17,8 @@ All three parameters are mandatory. `-QualifiedRevision` requires a 40-character
 `-Version` requires a Gallery-compatible prerelease version. Metadata files must exist and each be
 at most 128 KiB. Revision/version mismatch, malformed JSON or missing metadata fails the step.
 Success returns `CheckpointValidated`, the version/revision and `BranchHeadQueried=false`.
+`test/scripts/integration/entrypoints/Assert-GalleryCheckpoint.Tests.ps1` checks it whatever `GITHUB_SHA` says, and
+refuses mismatched, malformed, missing and oversized metadata.
 The adjacent `Publish-QuietGallery.ps1 -ValidateOnly` step independently verifies the prepared
 `.nupkg` set and SHA-256 checksums before publication uses those same files.
 
@@ -41,5 +43,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -14,14 +14,15 @@ six RIDs.
    from the workspace (`dotnet --version`, which honors `rollForward`), versus the latest SDK published for that
    channel (`releases-index.json` from the official .NET release metadata).
 2. **Installed runtimes** — `dotnet --list-runtimes`, used to find the local `Microsoft.NETCore.App` version for
-   each target framework (`net10.0`, `net11.0`).
+   the target framework (`net11.0`).
 3. **Crossgen2 publication** — whether `Microsoft.NETCore.App.Crossgen2.<Rid>` has a NuGet version matching that
    exact local runtime version, for every framework/RID pair `-ReadyToRun` actually publishes:
-   - `net10.0` / `-LocalRuntimeIdentifier` (the `lib/inprocess` publication)
-   - `net11.0` / each `-RuntimeIdentifier` (every `lib/engine/<rid>` publication)
+   `net11.0` / each `-RuntimeIdentifier` (every `lib/engine/<rid>` publication). No `net10.0` engine is
+   published, so no row checks one.
 
 Each check degrades independently to `Unknown` on failure (missing `dotnet`, no network, unlisted channel) rather
-than failing the whole run.
+than failing the whole run. An unverified Crossgen2 row is still reported as a gap and keeps ReadyToRun
+unconfirmed: feasibility requires positive evidence for every target.
 
 ## Output
 
@@ -34,8 +35,8 @@ A single `[pscustomobject]` (`SchemaVersion = 1`), always written to the pipelin
 | `Sdk.EffectiveVersion` / `EffectiveMatchesPinned` | What `dotnet --version` actually resolves to here, and whether it matches the pin exactly |
 | `Sdk.Channel` / `IsPinnedLatestInChannel` | Latest SDK published for the pinned channel, and whether the pin is already that version |
 | `ReadyToRun` | One row per framework/RID pair: `LocalRuntimeVersion`, `Crossgen2PackageId`, `Status` (`Published`, `NotPublished`, `RuntimeNotInstalled`, `Unknown`) |
-| `Gaps` | Flat list of coded gap strings, e.g. `Crossgen2NotPublished: net11.0/linux-arm64 runtime 11.0.0-rc.3.26522.1` |
-| `ReadyToRunFeasible` | `true` only when no row is `NotPublished` or `RuntimeNotInstalled` |
+| `Gaps` | Flat list of coded gap strings, e.g. `Crossgen2NotPublished: net11.0/linux-arm64 runtime 11.0.0-rc.3.26522.1`; an `Unknown` row adds `Crossgen2Unverified: <framework>/<rid> (offline)` or `(nuget.org unreachable)` |
+| `ReadyToRunFeasible` | `true` only when every row is `Published`: an `Unknown` row (offline, unreachable NuGet) is never counted as publishable |
 
 Downstream scripts branch on this object (`$report.Gaps.Count`, `$report.ReadyToRunFeasible`) instead of
 re-parsing console text.
@@ -52,11 +53,12 @@ $report = ./scripts/Test-SdkReadiness.ps1
 # Also prints the exact command proposed for each gap. Never installs or publishes anything itself.
 ./scripts/Test-SdkReadiness.ps1 -Update
 
-# Skip every network call (channel lookup, NuGet Crossgen2 listing); those fields come back Unknown.
+# Skip every network call (channel lookup, NuGet Crossgen2 listing); those fields come back Unknown,
+# each Crossgen2 row is listed as a Crossgen2Unverified gap and ReadyToRunFeasible is false.
 ./scripts/Test-SdkReadiness.ps1 -Offline
 ```
 
-`-WorkspaceRoot`, `-RuntimeIdentifier` and `-LocalRuntimeIdentifier` default to the same values as
+`-WorkspaceRoot` and `-RuntimeIdentifier` default to the same values as
 `Build-Workspace.ps1`, so a readiness check and the matching build target the same RIDs without repeating them.
 
 ## Known limitations
@@ -65,7 +67,7 @@ $report = ./scripts/Test-SdkReadiness.ps1
   NuGet version. A compatible but differently-numbered build is reported `NotPublished`; this is a conservative
   false negative, never a false positive.
 - The network calls are plain, read-only `GET`s to the public .NET release-metadata blob and the NuGet
-  flat-container API — not the QuietCli engine, and not subject to its "no automatic network access" rule, which
+  flat-container API — not the Quietly engine, and not subject to its "no automatic network access" rule, which
   governs the engine's own native command execution. `-Offline` exists to skip them entirely when that matters.
 - `-Update` only prints proposed commands (SDK install, or "do not enable `-ReadyToRun` for this target yet").
   It never runs `dotnet publish`, an SDK installer, or any other mutating command — consistent with this
@@ -74,5 +76,5 @@ $report = ./scripts/Test-SdkReadiness.ps1
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

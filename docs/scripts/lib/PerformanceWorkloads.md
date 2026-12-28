@@ -8,6 +8,8 @@ Source file: [`lib/PerformanceWorkloads.psm1`](../../../scripts/lib/PerformanceW
 
 This module reads a Core suite summary and the profiler line evidence of one environment. It turns them into one statistics row per workload, measure and variant for [New-CorePerformanceReport.ps1](../New-CorePerformanceReport.md). The workloads are kept apart: a Git transport number is never pooled with a framing or event number.
 
+The startup selector reads `ImportMs` from the process sample. It reads other metrics from calls and matches stage names exactly. For each warm call, the outside-execution measure uses a pair of finite timings from that same call. Missing values leave the pair out.
+
 | Workload | Measure | Evidence |
 | --- | --- | --- |
 | `ImportFirstCall` | Fresh-process import, import minus paired baseline, first call with a cold engine, engine startup per hosting mode | `FreshSessionImport`, `ControlledGitStatus` first calls, `EngineStartup` |
@@ -38,7 +40,7 @@ The module imports [PerformanceStatistics.psm1](PerformanceStatistics.md). It re
 - **Selectors are bound to the evidence shape.** A renamed evidence field leaves the row empty rather than failing. This is deliberate: the report then shows `-` and the coverage overview shows a dashed gap. The unit tests pin every source path.
 - **Pooled Git states.** Warm calls pool eight different repository states, so their dispersion mixes state cost with run noise. The `Limits` column says so.
 - **Metadata is an upper bound.** `Outside execution` includes dispatch and projection. The metadata save is not measured separately.
-- **Runtime confounding is stated, not removed.** The hosted musl leg runs PowerShell 7.6.10 on .NET 10.0.14, while the others run 7.7.0 on .NET 11.0.0. The note forbids ranking or causal readings instead of trying to correct for it.
+- **Runtime confounding is stated, not removed.** Hosted legs can run different PowerShell or CLR versions. The note names each group and forbids ranking or causal readings instead of trying to correct for it.
 
 Verdict: one catalog entry per measure keeps the extension point small, and gaps stay visible.
 
@@ -70,5 +72,5 @@ Review: `Get-QuietPerformanceWorkloadCatalog` maps only declared scalar timer fi
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

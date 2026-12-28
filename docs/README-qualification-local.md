@@ -2,7 +2,7 @@
 
 [Tests and qualification](README-qualification.md) · [Hosted qualification on GitHub](README-qualification-github.md) · [Development](README-development.md)
 
-Run the commands from the monorepo root in PowerShell Core 7.6+ with the pinned SDK and the native prerequisites for the selected suite. Follow the [workstation setup](README-development-workstation.md) if you need those tools.
+Run the commands from the monorepo root in PowerShell Core 7.7+ with the pinned SDK and the native prerequisites for the selected suite. Follow the [workstation setup](README-development-workstation.md) if you need those tools.
 
 ## Local suites
 
@@ -33,13 +33,11 @@ The static metadata check validates `TestKind` and `Dependencies` before case fi
 | `RealStatus` | Core callbacks against explicitly selected existing repositories; requires `-RepositoryConfig` pointing to a UTF-8 JSON array of repository paths. |
 | `Recall`, `RecallMutation`, `RecallLarge` | Capture/replay regressions, targeted mutations, or actual 4 GiB + 1 MiB streaming and ZIP64 evidence. `RecallLarge` requires 12 GiB free disk space. |
 | `ConfigurationDelivery` | YAML schema, unique deliveries, tokenization, historical SQLite fixtures and targeted mutations. |
-| `Vagrant` | Deterministic parser/handler fixtures and 200 seeded fragmented-stream cases; no Vagrant installation or real provider. Set `QUIETCLI_VAGRANT_PARSER_MUTATION=1` for the targeted parser catalogue. |
+| `Vagrant` | Deterministic parser/handler fixtures and 200 seeded fragmented-stream cases; no Vagrant installation or real provider. Set `QUIETLY_VAGRANT_PARSER_MUTATION=1` for the targeted parser catalogue. |
 | `AgentInstructions`, `Script` | Distributed agent instructions and examples; reusable scripts, factories, generated inputs and targeted mutations. |
 | `Tooling` | Repository automation, packaging and source checks, independently of product All. |
-| `RunProfiles`, `RunProfilesMutation` | Complete profiling-tooling suite or its entire targeted mutation catalogue. |
-| `GalleryPreview` | Preview-version properties, malformed inputs, staged manifests, offline package installation and targeted mutations. |
 
-For example, `./scripts/Invoke-WorkspaceCi.ps1 -Suite RecallMutation -SkipBuild` selects one campaign. Use `-TimeoutSeconds 1800` for `RecallLarge`, `600` for `RunProfiles`, and `3300` for `RunProfilesMutation`. `-Case <wildcard>` and `-StopOnFirstFailure` are development controls. Treat their results as scoped to the selected and completed cases.
+For example, `./scripts/Invoke-WorkspaceCi.ps1 -Suite RecallMutation -SkipBuild` selects one campaign. Use `-TimeoutSeconds 1800` for `RecallLarge`. The profiling tools are `scripts/` modules: run their tests with [Invoke-ScriptsTests.ps1](scripts/Invoke-ScriptsTests.md) and their mutation with [Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md). `-Case <wildcard>` and `-StopOnFirstFailure` are development controls. Treat their results as scoped to the selected and completed cases.
 
 Recall also provides `Compare-QuietRecallAnalysis` (independent analysis states and projected differences), `Export-QuietRecallFixture` (capture plus a skeleton requiring independent expectations), and `Reduce-QuietRecall` (bounded failure-preserving reduction, without a global-minimality claim). See the [Recall contract](../docs/README-recall.md).
 
@@ -48,8 +46,8 @@ Recall also provides `Compare-QuietRecallAnalysis` (independent analysis states 
 Run the opt-in checks from a Windows desktop with matching built binaries:
 
 ```powershell
-./src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/Invoke-ProviderSmoke.ps1
-./src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/Invoke-UiConsoleSmoke.ps1
+./src/Vagrant/test/Quietly.Vagrant.Tests/Invoke-ProviderSmoke.ps1
+./src/Core/test/Quietly.Tests/Invoke-UiConsoleSmoke.ps1
 ```
 
 Both use the shared visible monitor and save terminal reports before their windows close. The provider
@@ -76,7 +74,7 @@ Core/All includes fresh-session import samples, ten import diagnostic controls a
 
 [Invoke-CoreProfiling.ps1](../scripts/Invoke-CoreProfiling.ps1) runs after ordinary timing samples. It records PowerShell line self/inclusive durations and a speedscope view, then collects raw CLR `.nettrace` files and converted speedscope traces for the owned PowerShell PID and, in `Process` hosting, the separate engine PID. Missing collectors, conversions or expected files fail the requested pass. Line wall times and managed frame-name counts are different observations; they are not additive CPU percentages.
 
-[New-CoreEvidenceBundle.ps1](../scripts/New-CoreEvidenceBundle.ps1) binds reports and traces to the revision/run and checks file hashes. [New-CorePerformanceReport.ps1](../scripts/New-CorePerformanceReport.ps1) produces readable `PERFORMANCES_RESULTS.md` and structured JSON, preserving missing evidence as a failure. See [Core performance definitions and reproduction](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/PERFORMANCES.md).
+[New-CoreEvidenceBundle.ps1](../scripts/New-CoreEvidenceBundle.ps1) binds reports and traces to the revision/run and checks file hashes. [New-CorePerformanceReport.ps1](../scripts/New-CorePerformanceReport.ps1) produces readable `PERFORMANCES_RESULTS.md` and structured JSON, preserving missing evidence as a failure. See [Core performance definitions and reproduction](../src/Core/src/Quietly/PERFORMANCES.md).
 
 ## ReadyToRun and cold-start comparisons
 
@@ -84,11 +82,11 @@ Use the [ReadyToRun walkthrough](../docs/README-readytorun_profiling.md) to prep
 
 ## Native TTY and PTY campaigns
 
-Local suites include TTY by default; `-SkipTty` selects the same TTY exclusion as GitHub CI. The separate [native PTY campaign](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/native-tests/Invoke-PtyMutation.ps1) and `Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRuntimeIdentifier <RID>` remain available with visible monitoring. Full Linux native C qualification requires the 43-assertion baseline (including six generated property groups), 20,000 libFuzzer executions with ASan/UBSan and detection of all 31 targeted mutants. Windows ConPTY uses the separate C# implementation. [Assert-PtyQualification](../scripts/lib/Assert-PtyQualification.psm1) rejects missing/incomplete phases. Catalogue mutation coverage is bounded; survivors, invalid mutants, crashes and timeouts are distinct failures, never kills. See [native findings and reproduction](../docs/README-native-pty-and-llvm-fuzzing.md).
+Local suites include TTY by default; `-SkipTty` selects the same TTY exclusion as GitHub CI. The separate [native PTY campaign](../src/Core/test/Quietly.Tests/native-tests/Invoke-PtyMutation.ps1) and `Invoke-ContainerCi.ps1 -Suite Mutation -ExpectedRuntimeIdentifier <RID>` remain available with visible monitoring. Full Linux native C qualification requires the 43-assertion baseline (including six generated property groups), 20,000 libFuzzer executions with ASan/UBSan and detection of all 31 targeted mutants. Windows ConPTY uses the separate C# implementation. [Assert-PtyQualification](../scripts/lib/Assert-PtyQualification.psm1) rejects missing/incomplete phases. Catalogue mutation coverage is bounded; survivors, invalid mutants, crashes and timeouts are distinct failures, never kills. See [native findings and reproduction](../docs/README-native-pty-and-llvm-fuzzing.md).
 
 ## Read the local reports
 
-Start from the path printed by the launcher. The default suite and container report root is under the system temporary directory, `QuietCli2/<workspace-id>/<category>/<run-id>`. Open the terminal summary and the suite reports to check completion, case counts, failures and exclusions. For containers, check the guest exit code and actual RID. Retain the revision and source hashes, binary identity, PowerShell and CLR versions, hosting mode, seed and relevant diagnostic files if you need to reproduce a result.
+Start from the path printed by the launcher. The default suite and container report root is `.tmp/<category>/<run-id>` in the checkout, which Git ignores. Open the terminal summary and the suite reports to check completion, case counts, failures and exclusions. For containers, check the guest exit code and actual RID. Retain the revision and source hashes, binary identity, PowerShell and CLR versions, hosting mode, seed and relevant diagnostic files if you need to reproduce a result.
 
 Direct cold-start gates default to `artifacts/coldstart` and accept `-ArtifactsDirectory`. Matrix summaries use `artifacts/coldstart-matrix`. [Show-ColdStartReport](../docs/scripts/Show-ColdStartReport.md) and [Show-ColdStartMatrixReport](../docs/scripts/Show-ColdStartMatrixReport.md) read saved reports. Pass the actual container report root to `Show-ColdStartMatrixReport.ps1 -ContainersDirectory` when reading the local matrix.
 
@@ -97,5 +95,5 @@ A focused selection, cancellation, or timeout establishes only the result record
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

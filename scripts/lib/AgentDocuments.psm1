@@ -1,9 +1,11 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Copy-QuietProductionAgentDocuments {
     <#
     .SYNOPSIS
     Stages canonical production agent resources into Core without repository development rules.
     .PARAMETER WorkspaceRoot
-    QuietCli monorepo containing docs/agents.
+    Quietly monorepo containing docs/agents.
     .PARAMETER ModuleDirectory
     Owned Core package staging directory.
     #>

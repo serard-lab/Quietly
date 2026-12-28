@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GitHubActionReferences.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -133,9 +133,10 @@ function Get-QuietGitHubActionReceiptText {
     # Case-sensitive on purpose: Sync-GitHubWorkflowsReadme.ps1 only accepts uppercase receipts.
     foreach($hash in @($PreviousSha256,$NewSha256)){if($hash -cnotmatch '\A[A-F0-9]{64}\z'){throw ('GitHubActionReceiptHashInvalid: '+$hash)}}
     $pattern='(?m)^<!-- workflow-source-sha256: (?<hash>[A-F0-9]{64}) -->\r?$'
-    $receipts=[regex]::Matches($Text,$pattern)
-    if($receipts.Count -ne 1 -or $receipts[0].Groups['hash'].Value -cne $PreviousSha256){throw 'GitHubActionReceiptNotCurrent'}
-    $group=$receipts[0].Groups['hash']
+    # One receipt gives its hash group itself, none gives nothing and several give a list.
+    $group=[regex]::Matches($Text,$pattern)|ForEach-Object {$_.Groups['hash']}
+    # PSMutant-Equivalent: -cne -> -ne: both hashes matched [A-F0-9]{64} case-sensitively above, so neither holds a lowercase letter.
+    if(@($group).Count -ne 1 -or $group.Value -cne $PreviousSha256){throw 'GitHubActionReceiptNotCurrent'}
     $Text.Substring(0,$group.Index)+$NewSha256+$Text.Substring($group.Index+$group.Length)
 }
 

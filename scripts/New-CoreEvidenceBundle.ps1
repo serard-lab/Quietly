@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Copies bounded report types into a CI evidence artifact with revision/run identity and SHA-256 checksums.
@@ -12,6 +13,7 @@ Records missing successful profiling as an explicit evidence gap.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$ReportRoot,[string]$OutputDirectory,[string]$Revision,[switch]$RequireProfiling)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: New-CoreEvidenceBundle')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop

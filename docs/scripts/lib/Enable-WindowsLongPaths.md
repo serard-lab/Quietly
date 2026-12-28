@@ -15,7 +15,7 @@ Invoke-QuietScriptEnableWindowsLongPaths -WhatIf
 
 ## Review and verdict
 
-The [guarded operation](../../../scripts/lib/Enable-WindowsLongPaths.psm1#L11-L16) uses
+The [guarded operation](../../../scripts/lib/Enable-WindowsLongPaths.psm1#L12-L17) uses
 the Windows Registry provider. It writes a DWORD at
 `HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled`, then reads it back
 after a successful write. An error terminates execution. A readback error can leave
@@ -37,5 +37,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

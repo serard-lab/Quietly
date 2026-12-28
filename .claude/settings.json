@@ -1,0 +1,18 @@
+{
+    "permissions": {
+        "deny": [
+            "Bash(git *)",
+            "Bash(git.exe *)",
+            "Bash(dotnet *)",
+            "Bash(npm *)",
+            "Bash(docker *)",
+            "Bash(podman *)",
+            "PowerShell(git *)",
+            "PowerShell(git.exe *)",
+            "PowerShell(dotnet *)",
+            "PowerShell(npm *)",
+            "PowerShell(docker *)",
+            "PowerShell(podman *)"
+        ]
+    }
+}

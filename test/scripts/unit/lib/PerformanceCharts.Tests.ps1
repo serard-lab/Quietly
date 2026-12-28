@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -16,7 +17,7 @@ BeforeAll {
 
 Describe 'ConvertTo-QuietChartText' {
     It 'keeps ordinary labels' {
-        ConvertTo-QuietChartText 'linux-musl-x64 / 7.6.10 / InProcess'|Should -BeExactly 'linux-musl-x64 / 7.6.10 / InProcess'
+        ConvertTo-QuietChartText 'linux-musl-x64 / 7.7.1 / InProcess'|Should -BeExactly 'linux-musl-x64 / 7.7.1 / InProcess'
         ConvertTo-QuietChartText 'Events · Emit loop · listeners=4, collect=on'|Should -BeExactly 'Events · Emit loop · listeners=4, collect=on'
     }
 
@@ -32,6 +33,19 @@ Describe 'ConvertTo-QuietChartText' {
         $text|Should -BeExactly ('x'*9+'…')
         ConvertTo-QuietChartText ('y'*10) 10|Should -BeExactly ('y'*10)
         ConvertTo-QuietChartText ('z'*11) 10|Should -BeExactly ('z'*9+'…')
+        ConvertTo-QuietChartText 'abcdefghijkl' 10|Should -BeExactly 'abcdefghi…'
+    }
+
+    It 'shortens after 64 characters by default' {
+        ConvertTo-QuietChartText ('d'*64)|Should -BeExactly ('d'*64)
+        ConvertTo-QuietChartText ('d'*65)|Should -BeExactly ('d'*63+'…')
+    }
+
+    It 'accepts a maximum length from 4 to 512 and rejects any other with ChartTextLengthInvalid' {
+        ConvertTo-QuietChartText ('e'*5) 4|Should -BeExactly 'eee…'
+        ConvertTo-QuietChartText ('e'*513) 512|Should -BeExactly ('e'*511+'…')
+        {ConvertTo-QuietChartText 'e' 3}|Should -Throw -ExpectedMessage 'ChartTextLengthInvalid: 3'
+        {ConvertTo-QuietChartText 'e' 513}|Should -Throw -ExpectedMessage 'ChartTextLengthInvalid: 513'
     }
 
     It 'only emits safe characters within the length limit (fuzz)' {
@@ -99,6 +113,12 @@ Describe 'Get-QuietPerformanceChartTitle and caption' {
     It 'names the variant only when there is one' {
         Get-QuietPerformanceChartTitle ([pscustomobject]@{Workload='W';Measure='M';Variant='-'})|Should -BeExactly 'W · M (median ms)'
         Get-QuietPerformanceChartTitle ([pscustomobject]@{Workload='W';Measure='M';Variant='v'})|Should -BeExactly 'W · M · v (median ms)'
+    }
+
+    It 'names a variant that only a case-insensitive comparison confuses with the dash' {
+        # PowerShell finds U+FE63 SMALL HYPHEN-MINUS equal to '-' without case, but not with case.
+        $dashLike=[string][char]0xFE63
+        Get-QuietPerformanceChartTitle ([pscustomobject]@{Workload='W';Measure='M';Variant=$dashLike})|Should -BeExactly ('W · M · '+$dashLike+' (median ms)')
     }
 
     It 'states median, quartiles, N, p95 with (max) and missing environments' {
@@ -173,18 +193,18 @@ Describe 'Golden renderings' {
     It 'renders the Mermaid overview exactly' {
         ConvertTo-QuietPerformanceMermaidOverview $goldenCoverage|Should -BeExactly (@(
             '```mermaid'
-            'flowchart LR'
+            'flowchart TD'
             '    subgraph U["Uninstrumented timing (Core tests)"]'
             '        direction TB'
-            '        U0["<b>ImportFirstCall</b><br/>3 obs · 1 env · 1 series"]'
-            '        U1["<b>Events</b><br/>no observation"]'
+            '        U0["ImportFirstCall: 3 obs · 1 env · 1 series"]'
+            '        U1["Events: no observation"]'
             '        class U1 gap'
             '    end'
             '    subgraph P["Diagnostics and profiling"]'
             '        direction TB'
-            '        P0["<b>ImportFirstCall</b><br/>not profiled (collectors attach after import)"]'
+            '        P0["ImportFirstCall: not profiled (collectors attach after import)"]'
             '        class P0 gap'
-            '        P1["<b>Events</b><br/>2 obs · 1 env · 1 series"]'
+            '        P1["Events: 2 obs · 1 env · 1 series"]'
             '    end'
             '    U -. "same workloads, separate processes" .-> P'
             '    classDef gap stroke-dasharray: 4 3'
@@ -231,6 +251,17 @@ Describe 'ConvertTo-QuietPerformanceMermaidChart' {
         $text|Should -Match 'x-axis \["linux-x64 / 7.7.0 / InProcess", "win-x64 / 7.7.0 / Process"\]'
         $text|Should -Match 'bar \[2\.25, 3\.25\]'
         $text|Should -Match 'y-axis "Median ms" 0 --> 4'
+    }
+
+    It 'shortens environment labels after 48 characters and the title after 120' {
+        $text=ConvertTo-QuietPerformanceMermaidChart (& $chart @(('a'*48),('a'*49)))
+        $text.Contains('    x-axis ["'+('a'*48)+'", "'+('a'*47)+'…"]')|Should -BeTrue
+        $full='Events · '+('m'*100)+' (median ms)'
+        $full.Length|Should -Be 121
+        $long=@(Get-QuietPerformanceChartSeries -Workloads @(& $row 'h1' -Measure ('m'*100)))[0]
+        (ConvertTo-QuietPerformanceMermaidChart $long).Contains('    title "'+$full.Substring(0,119)+'…"')|Should -BeTrue
+        $fits=@(Get-QuietPerformanceChartSeries -Workloads @(& $row 'h1' -Measure ('m'*99)))[0]
+        (ConvertTo-QuietPerformanceMermaidChart $fits).Contains('    title "Events · '+('m'*99)+' (median ms)"')|Should -BeTrue
     }
 
     It 'writes invariant numbers under a comma-decimal culture' {
@@ -303,6 +334,34 @@ Describe 'ConvertTo-QuietPerformanceSvgChart' {
         $svg|Should -Match 'M300 34h1v16h-1z'
     }
 
+    It 'shortens SVG labels after 44 characters' {
+        $svg=ConvertTo-QuietPerformanceSvgChart (& $chart @(('b'*44),('b'*45)))
+        $svg.Contains('>'+('b'*44)+'</text>')|Should -BeTrue
+        $svg.Contains('>'+('b'*43)+'…</text>')|Should -BeTrue
+    }
+
+    It 'rounds the end of a bar of five pixels' {
+        # 1 ms against a 60 ms scale is 5 px: the first width above the 4 px square path.
+        $series=@(Get-QuietPerformanceChartSeries -Workloads @((& $row 'big' -Values @(60)),(& $row 'five' -Values @(1))))
+        ConvertTo-QuietPerformanceSvgChart $series[0]|Should -Match 'd="M300 62h1a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-1z"'
+    }
+
+    It 'scales on a maximum below one millisecond' {
+        $series=@(Get-QuietPerformanceChartSeries -Workloads @(& $row 'fast' -Values @(0.5)))
+        ConvertTo-QuietPerformanceSvgChart $series[0]|Should -Match 'd="M300 34h296a4 4 0 0 1 4 4'
+    }
+
+    It 'falls back to a unit scale when no timing is positive' {
+        $series=@(Get-QuietPerformanceChartSeries -Workloads @(& $row 'negative' -Values @(-2,-2)))
+        ConvertTo-QuietPerformanceSvgChart $series[0]|Should -Match 'class="qc-whisker" x1="-300" x2="-300" y1="42"'
+    }
+
+    It 'writes the value after the end of a minimum-width bar' {
+        # Median and Q3 are 0: the 1 px bar ends after the whisker, so the value starts at 300 + 1 + 6.
+        $series=@(Get-QuietPerformanceChartSeries -Workloads @(& $row 'zero' -Values @(0,0)))
+        ConvertTo-QuietPerformanceSvgChart $series[0]|Should -Match '<text class="qc-value" x="307" y="46">'
+    }
+
     It 'rounds Mermaid values to two decimals' {
         $series=@(Get-QuietPerformanceChartSeries -Workloads @(& $row 'r' -Values @((1/3))))
         ConvertTo-QuietPerformanceMermaidChart $series[0]|Should -Match '(?m)^    bar \[0\.33\]$'
@@ -355,14 +414,44 @@ Describe 'Workload coverage and overview' {
         @($result|Where-Object {!$_.Instrumented -and $_.Workload -ceq 'Ui'})[0].Measures|Should -Be 2
     }
 
+    It 'keeps workloads whose names differ only by case apart' {
+        $result=@(Get-QuietPerformanceWorkloadCoverage -Catalog @() -Workloads @((& $row 'h1' -Workload 'Events' -Values @(1,2,3)),(& $row 'h1' -Workload 'events' -Values @(1,2))))
+        $plain=@($result|Where-Object {!$_.Instrumented})
+        $plain.Workload|Should -BeExactly @('Events','events')
+        $plain.Observations|Should -Be @(3,2)
+    }
+
+    It 'marks only the exact ImportFirstCall workload as not profiled' {
+        $observed=[pscustomobject]@{Workload='importfirstcall';Instrumented=$true;Observations=2;Hosts=1;Measures=1}
+        (ConvertTo-QuietPerformanceMermaidOverview @($observed)).Contains('P0["importfirstcall: 2 obs · 1 env · 1 series"]')|Should -BeTrue
+        $empty=[pscustomobject]@{Workload='importfirstcall';Instrumented=$true;Observations=0;Hosts=0;Measures=0}
+        $svg=ConvertTo-QuietPerformanceSvgOverview @($empty)
+        $svg|Should -Match '>no observation</text>'
+        $svg|Should -Not -Match 'not profiled'
+    }
+
+    It 'shortens overview names and details at their limits' {
+        # The detail is 81 characters: 58 digits and 23 characters of units and separators.
+        $item=[pscustomobject]@{Workload='W'*41;Instrumented=$false;Observations='9'*58;Hosts=1;Measures=1}
+        $detail=('9'*58)+' obs · 1 env · 1 series'
+        $detail.Length|Should -Be 81
+        (ConvertTo-QuietPerformanceMermaidOverview @($item)).Contains('U0["'+('W'*39)+'…: '+$detail.Substring(0,79)+'…"]')|Should -BeTrue
+        $fits=[pscustomobject]@{Workload='W'*40;Instrumented=$false;Observations='9'*57;Hosts=1;Measures=1}
+        (ConvertTo-QuietPerformanceMermaidOverview @($fits)).Contains('U0["'+('W'*40)+': '+('9'*57)+' obs · 1 env · 1 series"]')|Should -BeTrue
+        $svg=ConvertTo-QuietPerformanceSvgOverview @([pscustomobject]@{Workload='N'*21;Instrumented=$false;Observations=1;Hosts=1;Measures=1},[pscustomobject]@{Workload='M'*20;Instrumented=$false;Observations=1;Hosts=1;Measures=1})
+        $svg.Contains('>'+('N'*19)+'…</text>')|Should -BeTrue
+        $svg.Contains('>'+('M'*20)+'</text>')|Should -BeTrue
+    }
+
     It 'renders a Mermaid flowchart with numbers and a dashed gap for missing data' {
         $text=ConvertTo-QuietPerformanceMermaidOverview $coverage
         $text.Contains("`r")|Should -BeFalse
-        $text|Should -Match 'flowchart LR'
-        $text|Should -Match 'U0\["<b>ImportFirstCall</b><br/>14 obs · 2 env · 1 series"\]'
-        $text|Should -Match 'P0\["<b>ImportFirstCall</b><br/>not profiled \(collectors attach after import\)"\]'
+        $text|Should -Match 'flowchart TD'
+        $text|Should -Match 'U0\["ImportFirstCall: 14 obs · 2 env · 1 series"\]'
+        $text|Should -Match 'P0\["ImportFirstCall: not profiled \(collectors attach after import\)"\]'
         $text|Should -Match 'class U1 gap'
-        $text|Should -Match 'P2\["<b>Events</b><br/>4 obs · 1 env · 1 series"\]'
+        $text|Should -Match 'P2\["Events: 4 obs · 1 env · 1 series"\]'
+        $text|Should -Not -Match '<'
     }
 
     It 'renders a well-formed SVG with one box per workload and lane' {

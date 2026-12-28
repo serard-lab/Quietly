@@ -1,20 +1,21 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $entryPoint = [IO.Path]::Combine((Get-QuietTestScriptsRoot),'New-Version.ps1')
     $root = [IO.Path]::Combine($TestDrive,'workspace')
-    $core = [IO.Path]::Combine($root,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
-    $vagrant = [IO.Path]::Combine($root,'src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/FrenchExDev2.QuietCli.Vagrant.PoSh.psd1')
-    $test = [IO.Path]::Combine($root,'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1')
+    $core = [IO.Path]::Combine($root,'src/Core/src/Quietly/Quietly.psd1')
+    $vagrant = [IO.Path]::Combine($root,'src/Vagrant/src/Quietly.Vagrant/Quietly.Vagrant.psd1')
+    $test = [IO.Path]::Combine($root,'src/Core/test/Quietly.Tests/Quietly.Tests.psd1')
     $moduleCode = [IO.Path]::ChangeExtension($core,'.psm1')
     $coreText = @'
 @{
     ModuleVersion = '1.2.0'
     Description = 'Version précédente'
-    PrivateData = @{ PSData = @{ Prerelease = 'preview1'; Tags = @('QuietCli') } }
+    PrivateData = @{ PSData = @{ Prerelease = 'preview1'; Tags = @('Quietly') } }
 }
 '@
-    $vagrantText = "@{ModuleVersion='0.1.0'; PrivateData=@{QuietCli=@{Publishable=`$false}}; RequiredModules=@(@{ModuleName='FrenchExDev2.QuietCli.Core.PoSh'; ModuleVersion='1.2.0'})}"
+    $vagrantText = "@{ModuleVersion='0.1.0'; PrivateData=@{Quietly=@{Publishable=`$false}}; RequiredModules=@(@{ModuleName='Quietly'; ModuleVersion='1.2.0'})}"
 }
 
 Describe 'New-Version.ps1' {
@@ -48,7 +49,7 @@ Describe 'New-Version.ps1' {
         $data = Import-PowerShellDataFile -LiteralPath $core
         $data.ModuleVersion | Should -BeExactly '0.2.1'
         $data.PrivateData.PSData.Prerelease | Should -BeNullOrEmpty
-        $data.PrivateData.PSData.Tags | Should -Be @('QuietCli')
+        $data.PrivateData.PSData.Tags | Should -Be @('Quietly')
         $data.Description | Should -BeExactly 'Version précédente'
         $data = Import-PowerShellDataFile -LiteralPath $vagrant
         $data.ModuleVersion | Should -BeExactly '0.2.1'

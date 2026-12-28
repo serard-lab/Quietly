@@ -10,20 +10,20 @@ Run ./scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply to regenerate graphs and thi
 | --- | --- |
 | [ci.yml](../../../.github/workflows/ci.yml) | [documentation](script-ci.md) |
 | [companions-ci.yml](../../../.github/workflows/companions-ci.yml) | [documentation](script-companions-ci.md) |
-| [distribution-ci.yml](../../../.github/workflows/distribution-ci.yml) | [documentation](script-distribution-ci.md) |
 | [linux-images.yml](../../../.github/workflows/linux-images.yml) | [documentation](script-linux-images.md) |
 | [packages-update.yml](../../../.github/workflows/packages-update.yml) | [documentation](script-packages-update.md) |
+| [pr-cache-cleanup.yml](../../../.github/workflows/pr-cache-cleanup.yml) | [documentation](script-pr-cache-cleanup.md) |
 | [preview-psgallery.yml](../../../.github/workflows/preview-psgallery.yml) | [documentation](script-preview-psgallery.md) |
 | [publish-psgallery.yml](../../../.github/workflows/publish-psgallery.yml) | [documentation](script-publish-psgallery.md) |
 | [qualification.yml](../../../.github/workflows/qualification.yml) | [documentation](script-qualification.md) |
-| [quietcli2-readytorun.yml](../../../.github/workflows/quietcli2-readytorun.yml) | [documentation](script-quietcli2-readytorun.md) |
+| [quietly-readytorun.yml](../../../.github/workflows/quietly-readytorun.yml) | [documentation](script-quietly-readytorun.md) |
 | [release-tags.yml](../../../.github/workflows/release-tags.yml) | [documentation](script-release-tags.md) |
 | [scripts-docs-apply.yml](../../../.github/workflows/scripts-docs-apply.yml) | [documentation](script-scripts-docs-apply.md) |
 | [scripts-docs-check.yml](../../../.github/workflows/scripts-docs-check.yml) | [documentation](script-scripts-docs-check.md) |
+| [shared-build.yml](../../../.github/workflows/shared-build.yml) | [documentation](script-shared-build.md) |
 | [sync-credits-apply.yml](../../../.github/workflows/sync-credits-apply.yml) | [documentation](script-sync-credits-apply.md) |
 | [sync-credits-check.yml](../../../.github/workflows/sync-credits-check.yml) | [documentation](script-sync-credits-check.md) |
 | [tooling-ci.yml](../../../.github/workflows/tooling-ci.yml) | [documentation](script-tooling-ci.md) |
-| [tooling-component-ci.yml](../../../.github/workflows/tooling-component-ci.yml) | [documentation](script-tooling-component-ci.md) |
 | [workspace-component-ci.yml](../../../.github/workflows/workspace-component-ci.yml) | [documentation](script-workspace-component-ci.md) |
 
 [Execution model](../execution-model.md) and [automation requirements](../../README-automation-contracts.md).
@@ -31,5 +31,5 @@ Run ./scripts/Sync-GitHubWorkflowsReadme.ps1 -Apply to regenerate graphs and thi
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Lists or removes origin branches whose current tip matches a pull request merged into develop.
@@ -20,5 +20,7 @@ param(
     [switch]$Apply
 )
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Remove-QuietMergedOriginBranches.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptRemoveQuietMergedOriginBranches @PSBoundParameters

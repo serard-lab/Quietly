@@ -1,11 +1,26 @@
 name: Select checksum-pinned production PowerShell
-description: Prepare the exact stable native host without changing profiles or machine installation.
+description: Prepare the exact stable native host, from a cached archive when there is one, without changing profiles or the installed PowerShell, and allow symbolic links on Windows.
 runs:
   using: composite
   steps:
+    # On every runner OS: each Linux job otherwise downloads the archive again. Archives are named by their SHA-256
+    # and the script verifies that hash after a restore, so a hit only skips the download.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .cache/powershell-hosts
+        key: serard-lab-quietly-host-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('build/powershell-hosts.lock.json') }}
     - name: Prepare the selected stable host
       shell: pwsh
       run: |
+        $scriptPath=Join-Path $PWD 'scripts/Initialize-PowerShellHost.ps1'
+        $tokens=$null; $parseErrors=$null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath,[ref]$tokens,[ref]$parseErrors)
+        if($parseErrors){$parseErrors | ForEach-Object { Write-Error ("PowerShellHostParseError: {0}:{1}:{2}: {3} [{4}]" -f $_.Extent.File,$_.Extent.StartLineNumber,$_.Extent.StartColumnNumber,$_.Message,$_.Extent.Text) }; throw 'PowerShellHostScriptParseFailed'}
         $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-        $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier $rid -OutputDirectory (Join-Path $env:RUNNER_TEMP ('quietcli-stable-'+[guid]::NewGuid().ToString('N'))) -Confirm:$false
+        $hostInfo=./scripts/Initialize-PowerShellHost.ps1 -Channel stable -RuntimeIdentifier $rid -OutputDirectory (Join-Path $env:RUNNER_TEMP ('quietly-stable-'+[guid]::NewGuid().ToString('N'))) -Confirm:$false
         [IO.File]::AppendAllText($env:GITHUB_PATH,$hostInfo.Directory+"`n",[Text.UTF8Encoding]::new($false))
+    # After the host: the script requires it. The jobs that prepare their own host run the same step.
+    - name: Allow symbolic links without administrator rights
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./scripts/Enable-WindowsSymbolicLinks.ps1 -Confirm:$false

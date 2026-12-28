@@ -5,15 +5,15 @@ Source file: [`Fix-WindowsDefender.ps1`](../../scripts/Fix-WindowsDefender.ps1)
 <!-- script-source:end -->
 
 Adds Microsoft Defender Antivirus exclusions for the workspace's Windows development
-tools. It adds existing paths from the development defaults, the configured process
-names and the `vhdx` extension.
+tools. It adds existing paths from the development defaults, including `C:\code`, whose
+checkouts hold their own test runs in `.tmp/`, and the `vhdx` extension. It adds no process exclusion, and does not remove one added earlier.
 
 ```powershell
 ./scripts/Fix-WindowsDefender.ps1 -WhatIf
 ./scripts/Fix-WindowsDefender.ps1 -Confirm
 ```
 
-Use PowerShell 7.6 or later on Windows, with Microsoft Defender Antivirus and its
+Use PowerShell 7.7 or later on Windows, with Microsoft Defender Antivirus and its
 PowerShell commands available. Apply the change from an elevated session. `-WhatIf`
 previews the operation without checking paths or contacting Defender. After applying,
 the script reports the active path, process and extension exclusion lists.
@@ -39,5 +39,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

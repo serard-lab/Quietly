@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Creates a run profile: a data-only `<Name>.profile.psd1` binding a script to default arguments.
@@ -46,6 +46,7 @@ param(
     [ValidateSet('Trace', 'Debug', 'Info', 'Warn', 'Error', 'Off')][string]$LogLevel = 'Info',
     [string]$LogPath
 )
+    Set-StrictMode -Version Latest
     $null = $Force
 $ErrorActionPreference = 'Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/RunProfileStore.psm1')), ([IO.Path]::Combine($PSScriptRoot,'lib/RunFormat.psm1')) -DisableNameChecking -ErrorAction Stop

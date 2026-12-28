@@ -1,6 +1,6 @@
 # Cold-start A/B testing
 
-How to compare two QuietCli Core module builds (for example a plain IL build against a ReadyToRun build) with a
+How to compare two Quietly Core module builds (for example a plain IL build against a ReadyToRun build) with a
 statistically defensible verdict. Use an A/A control to check the measurement protocol when calibrating a runner
 or changing the benchmark. The tooling lives in `scripts/Measure-ColdStart.ps1`, `scripts/Invoke-RunProfile.ps1` and
 `scripts/Invoke-ColdStartGate.ps1`.
@@ -17,7 +17,7 @@ phases are recorded per child, each isolating a different cost:
 - **Second call** — the second `quiet` invocation in the same child process. JIT is already warm, so this is the
   steady-state cost (process spawn and protocol streaming only, no more one-time JIT cost).
 
-The trivial native command (`cmd /c exit 0`) is deliberately cheap: the goal is to isolate the cost of the QuietCli
+The trivial native command (`cmd /c exit 0`) is deliberately cheap: the goal is to isolate the cost of the Quietly
 engine itself (process spawn, pipes, protocol parsing, `-Output`/`-Complete` callback dispatch), not the cost of
 whatever the command does.
 
@@ -97,44 +97,48 @@ A/A control first:
 5. Only once the noise floor is confirmed clean does it run the real A/B through `Invoke-RunProfile.ps1`, writing
    the result to a timestamped `artifacts/coldstart/ab-<profile>-<label>-<UTC-stamp>.json`.
 
-Run from `PoSh/FrenchExDev/QuietCliEcosystem/FrenchExDev2.QuietCli.PoSh`:
+Run from the workspace root:
 
 ```powershell
 # First run on this machine, or after a stale/invalidated cache: measures the A/A control, then the A/B.
 ./scripts/Invoke-ColdStartGate.ps1 `
-    -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' `
-    -CandidateLabel readytorun
+    -BaselineLabel readytorun `
+    -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' `
+    -CandidateLabel il
 
 # Force a fresh A/A control even if a clean cache entry already exists for this machine.
 ./scripts/Invoke-ColdStartGate.ps1 `
-    -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' `
-    -CandidateLabel readytorun -Force
+    -BaselineLabel readytorun `
+    -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' `
+    -CandidateLabel il -Force
 ```
 
 `-Arguments` forwards overrides (for example `@{ Runs = 1000 }`) to both the A/A and the A/B run; never set
 `CandidateModule`, `CandidateLabel` or `OutputPath` there — the gate controls those. With `-SkipAaControl`,
 the same profile writes the A/B report without reading or measuring A/A.
 
-A visible `pwsh` monitoring window is still required for the run, per the workspace test rules (see the root
-`AGENTS.md`, "Test runs").
+A visible `pwsh` monitoring window is still required for the run, per the workspace test rules (see the
+[testing instructions](../.agents/testing.md)).
 
-## Setting up a ReadyToRun candidate build
+## Setting up an IL candidate build
 
 Building the candidate itself is outside the gate's scope — it only orchestrates the measurement.
-`scripts/New-ReadyToRunCandidate.ps1` builds it as a separate copy, never overwriting the baseline you want to
+ReadyToRun is the build default, so the comparison measures it as the baseline against an IL candidate.
+`scripts/New-IlCandidate.ps1` builds that candidate as a separate copy, never overwriting the baseline you want to
 compare against — see `docs/README-readytorun_profiling.md` for what it does and why. With the baseline already built
 normally (`./scripts/Build-Workspace.ps1`, left in place):
 
 ```powershell
-$candidate = ./scripts/New-ReadyToRunCandidate.ps1
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule $candidate -CandidateLabel 'readytorun'
+$candidate = ./scripts/New-IlCandidate.ps1
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule $candidate -CandidateLabel il
 ```
 
 Pass `-RuntimeIdentifier linux-x64` (or the matching Linux RID) to the candidate script on a Linux machine.
 
-`-ReadyToRun` on `scripts/Build-Workspace.ps1` also adds `-p:PublishReadyToRun=true` to every `lib/engine/<rid>`
-publication (net11.0), for a later CLR-11-host comparison; this is unverified against the pinned .NET 11 RC SDK's
-Crossgen2 package availability per RID — see `scripts/Test-SdkReadiness.ps1` and `AGENTS-SDK-READINESS.md`.
+`scripts/Build-Workspace.ps1` precompiles by default: it adds `-p:PublishReadyToRun=true` to every `lib/engine/<rid>`
+publication (net11.0) the host's Crossgen2 can compile, and to the matching Git parser slots. The
+IL candidate replaces the slot of one RID only. Crossgen2 package availability per RID is checked by
+`scripts/Test-SdkReadiness.ps1`; see `AGENTS-SDK-READINESS.md`.
 
 ## On-disk footprint and package size
 
@@ -142,14 +146,14 @@ Every run also reports each variant's on-disk footprint — the total size, in b
 module directory (`Footprint.BaselineBytes`/`CandidateBytes`/`DifferenceBytes` in the output JSON, shown as a
 `Module footprint` table in the console output, alongside `Hosted path` and `Package (.nupkg)` columns). This is a
 static build-artifact measurement, not a timed sample: it does not get a bootstrap verdict, because there is
-nothing probabilistic about it. It matters most for a ReadyToRun candidate, which embeds precompiled native code
+nothing probabilistic about it. It matters most when ReadyToRun is one of the sides: it embeds precompiled native code
 and is therefore expected to be **larger** on disk even when it is faster to start — see
 `docs/README-readytorun_profiling.md` for a worked example of that tradeoff.
 
 `On disk` sums every file under the module root, including every bundled RID whether or not this process uses it,
 so it overstates what a given deployment actually loads. `Hosted path` (`Footprint.BaselineHostedBytes`/
-`CandidateHostedBytes`/`HostedDifferenceBytes`) narrows that to only the `lib/inprocess` (CLR10, Auto hosting) or
-`lib/engine/<RuntimeIdentifier>` (CLR11+) directory this process actually hosts from — the number to compare when
+`CandidateHostedBytes`/`HostedDifferenceBytes`) narrows that to only the `lib/engine` directory, or its selected ReadyToRun child
+`lib/engine/<RuntimeIdentifier>`, that this process actually hosts from — the number to compare when
 judging a candidate's real deployed cost rather than its total package bulk.
 
 Pass `-MeasurePackageSize` to also package each variant with `Compress-PSResource` and report the resulting
@@ -166,12 +170,12 @@ not requested.
   comment-based help).
 - `scripts/Invoke-ColdStartGate.ps1` — the A/A-gated A/B workflow described above (full parameter reference in its
   own comment-based help).
-- `scripts/New-ReadyToRunCandidate.ps1` — builds the ReadyToRun candidate used above (full parameter reference in
+- `scripts/New-IlCandidate.ps1` — builds the IL candidate used above (full parameter reference in
   its own comment-based help).
-- `.github/workflows/quietcli2-readytorun.yml` — manual, informational workflow that runs this gate in CI.
+- `.github/workflows/quietly-readytorun.yml` — manual, informational workflow that runs this gate in CI.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

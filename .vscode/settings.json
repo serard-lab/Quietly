@@ -1,0 +1,8 @@
+{
+    "files.watcherExclude": {
+        ".cache": true,
+        ".claude_tmp": true,
+        ".git": true,
+        ".dotnet": true
+    }
+}

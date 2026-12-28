@@ -35,7 +35,7 @@ runs:
       with:
         path: .cache/ci-buildkit
         key: ${{ inputs.key }}
-        restore-keys: quietcli-buildkit-v2-${{ inputs.rid }}-
+        restore-keys: serard-lab-quietly-buildkit-v2-${{ inputs.rid }}-
     - name: Enable the checkout-owned intermediate cache
       id: enable
       if: inputs.mode == 'restore'
@@ -45,7 +45,7 @@ runs:
       run: |
         $encoding=[Text.UTF8Encoding]::new($false)
         $directory=[IO.Path]::Combine($env:GITHUB_WORKSPACE,'.cache/ci-buildkit')
-        [IO.File]::AppendAllText($env:GITHUB_ENV,"QUIETCLI_BUILDKIT_CACHE_DIR=$directory`n",$encoding)
+        [IO.File]::AppendAllText($env:GITHUB_ENV,"QUIETLY_BUILDKIT_CACHE_DIR=$directory`n",$encoding)
         [IO.File]::AppendAllText($env:GITHUB_OUTPUT,"restored-indexes=$env:RESTORED_INDEXES`n",$encoding)
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: inputs.mode == 'save'

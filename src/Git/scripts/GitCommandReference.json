@@ -21,7 +21,7 @@
   ],
   "check-ignore": [
     {"Form":"check-ignore -q <path>", "Data":"AnyIgnored, ExitCode", "Limits":"Exit 1 means the predicate is false."},
-    {"Form":"check-ignore --stdin -z / check-ignore -z <path>", "Data":"Kind, Entries, AnyIgnored, ExitCode", "Limits":"Supply -InputBytes for NUL input. QuietCli adapts literal paths to the NUL stdin form."},
+    {"Form":"check-ignore --stdin -z / check-ignore -z <path>", "Data":"Kind, Entries, AnyIgnored, ExitCode", "Limits":"Supply -InputBytes for NUL input. Quietly adapts literal paths to the NUL stdin form."},
     {"Form":"check-ignore [-v] <path>", "Data":"RequestedFormat", "Limits":"The newline display form keeps requested records."}
   ],
   "check-mailmap": [
@@ -90,7 +90,7 @@
     {"Form":"for-each-ref --format=<format>", "Data":"RequestedFormat", "Limits":"Custom formatting and quoting are native records."}
   ],
   "grep": [
-    {"Form":"grep -q <pattern>", "Data":"Mode, Matched, ExitCode", "Limits":"The predicate can be false with a successful QuietCli outcome."},
+    {"Form":"grep -q <pattern>", "Data":"Mode, Matched, ExitCode", "Limits":"The predicate can be false with a successful Quietly outcome."},
     {"Form":"grep -l <pattern> / grep -L <pattern>", "Data":"Mode, Files, HasResults, ExitCode", "Limits":"Structured path results use NUL framing."},
     {"Form":"grep [-n] <pattern>", "Data":"RequestedFormat", "Limits":"Native line records."}
   ],

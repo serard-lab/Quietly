@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Lists bounded official Debian/Alpine tag metadata without downloading image layers.
@@ -12,6 +12,7 @@ Maximum entries from the first page, default 20; not an exhaustive registry inve
 [CmdletBinding(SupportsShouldProcess)]
 param([ValidateSet('debian','alpine')][string]$Image='debian',[string]$Name,
     [ValidateRange(1,100)][int]$Limit=20)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PSCmdlet.ShouldProcess("docker.io/library/$Image",'List official registry tags and reported platforms')){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/DotNetLocks.psm1')) -ErrorAction Stop -DisableNameChecking

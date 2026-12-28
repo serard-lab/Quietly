@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Runs the pinned PSScriptAnalyzer on scripts/ and test/scripts/ through a per-file cache and enforces the baseline.
-#requires -Version 7.6
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptAnalysis.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunToolCache.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceJson.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -29,9 +30,9 @@ function Invoke-QuietScriptTestScriptAnalysis {
     $settings=Read-QuietScriptAnalysisSettings ([IO.Path]::Combine($testsRoot,'ScriptAnalyzerSettings.psd1'))
     $baselinePath=[IO.Path]::Combine($testsRoot,'ScriptAnalyzer.baseline.json')
     $baseline=Read-QuietScriptAnalysisBaseline $baselinePath
-    $rulesPath=[IO.Path]::Combine($testsRoot,'analyzer','QuietCliRules.psm1')
+    $rulesPath=[IO.Path]::Combine($testsRoot,'analyzer','QuietlyRules.psm1')
     if(![IO.File]::Exists($rulesPath)){throw 'ScriptAnalysisRulesMissing'}
-    $package=@(Get-RunTestToolPackages -Tool scriptanalyzer)[0]
+    $package=Get-RunTestToolPackages -Tool scriptanalyzer
     $analyzer='PSScriptAnalyzer '+$package.Version
     $configuration=Get-QuietScriptAnalysisSha256 ($analyzer+'|'+$settings.SHA256+'|'+(Get-FileHash -LiteralPath $rulesPath -Algorithm SHA256).Hash)
     if([string]::IsNullOrWhiteSpace($CacheDirectory)){$CacheDirectory=[IO.Path]::Combine($ToolRoot,'.cache','script-analysis')}
@@ -92,16 +93,18 @@ function Invoke-QuietScriptAnalysisProcess {
     Wall-clock limit for the worker.
     #>
     param([Parameter(Mandatory)][string]$AnalyzerModulePath,[Parameter(Mandatory)][string]$Version,[Parameter(Mandatory)][hashtable]$Settings,[Parameter(Mandatory)][hashtable]$TestSettings,[Parameter(Mandatory)][string]$RulesPath,[Parameter(Mandatory)][object[]]$Files,[Parameter(Mandatory)][string]$CacheDirectory,[int]$TimeoutSeconds=900)
-    $run=[IO.Path]::Combine($CacheDirectory,'runs',([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)))
+    $run=[IO.Path]::Combine($CacheDirectory,'runs',([DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N')))
     [void][IO.Directory]::CreateDirectory($run)
     $requestPath=[IO.Path]::Combine($run,'request.json')
     Write-WorkspaceJson $requestPath ([ordered]@{AnalyzerModulePath=$AnalyzerModulePath;Version=$Version;Settings=$Settings;TestSettings=$TestSettings;RulesPath=$RulesPath;Files=@($Files)})
-    $runner=[IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))
-    $command="Import-Module '"+([IO.Path]::Combine($PSScriptRoot,'Test-ScriptAnalysis.psm1')).Replace("'","''")+"' -DisableNameChecking -ErrorAction Stop; Invoke-QuietScriptAnalysisWorker -RequestPath '"+$requestPath.Replace("'","''")+"'"
+    $runner=[IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'})) # coverage: windows-only
+    $library=[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([IO.Path]::Combine($PSScriptRoot,'Test-ScriptAnalysis.psm1'))
+    $request=[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($requestPath)
+    $command="Import-Module '$library' -DisableNameChecking -ErrorAction Stop; Invoke-QuietScriptAnalysisWorker -RequestPath '$request'"
     $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $stdout=[IO.Path]::Combine($run,'worker.stdout.log');$stderr=[IO.Path]::Combine($run,'worker.stderr.log')
     $options=@{FilePath=$runner;ArgumentList=@('-NoProfile','-NonInteractive','-EncodedCommand',$encoded);PassThru=$true;RedirectStandardOutput=$stdout;RedirectStandardError=$stderr}
-    if($IsWindows){$options.WindowStyle='Hidden'}
+    if($IsWindows){$options.WindowStyle='Hidden'} # coverage: windows-only
     $worker=Start-Process @options
     if(!$worker.WaitForExit($TimeoutSeconds*1000)){
         try{$worker.Kill($true)}catch{Write-Verbose ('Analyzer worker already stopped: '+$_.Exception.Message)}
@@ -109,8 +112,8 @@ function Invoke-QuietScriptAnalysisProcess {
     }
     $worker.WaitForExit()
     if($worker.ExitCode -ne 0){
-        $tail=if([IO.File]::Exists($stderr)){(@(Get-Content -LiteralPath $stderr -Tail 5 -Encoding utf8) -join ' ')}else{''}
-        throw ('ScriptAnalysisWorkerFailed: exit '+$worker.ExitCode+'; see '+$run+'; '+$tail)
+        $tail=if([IO.File]::Exists($stderr)){Get-Content -LiteralPath $stderr -Tail 5 -Encoding utf8}
+        throw "ScriptAnalysisWorkerFailed: exit $($worker.ExitCode); see $run; $tail"
     }
     [IO.Directory]::Delete($run,$true)
 }
@@ -127,13 +130,16 @@ function Invoke-QuietScriptAnalysisWorker {
     $request=Get-Content -LiteralPath $RequestPath -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
     Import-Module $request.AnalyzerModulePath -Force -DisableNameChecking -ErrorAction Stop
     $loaded=@(Get-Module PSScriptAnalyzer)
-    if($loaded.Count -ne 1 -or $loaded[0].Version -ne [version]$request.Version){throw 'ScriptAnalysisAnalyzerVersionMismatch'}
+    if($loaded.Count -ne 1 -or $loaded.Version -ne [version]$request.Version){throw 'ScriptAnalysisAnalyzerVersionMismatch'}
     $settings=@{Severity=@($request.Settings.Severity);ExcludeRules=@($request.Settings.ExcludeRules)}
     $testSettings=@{Severity=@($request.TestSettings.Severity);ExcludeRules=@($request.TestSettings.ExcludeRules)}
     foreach($file in $request.Files){
         $tokens=$null;$errors=$null
         $ast=[Management.Automation.Language.Parser]::ParseFile($file.Path,[ref]$tokens,[ref]$errors)
-        $records=@(Invoke-ScriptAnalyzer -Path $file.Path -Settings $(if($file.Test){$testSettings}else{$settings}) -CustomRulePath $request.RulesPath -IncludeDefaultRules)
+        $records=@(foreach($pass in Get-QuietScriptAnalysisPasses -Settings $(if($file.Test){$testSettings}else{$settings})){
+            $custom=if($pass.CustomRules){@{CustomRulePath=$request.RulesPath;IncludeDefaultRules=$true}}else{@{}}
+            Invoke-ScriptAnalyzer -Path $file.Path -Settings $pass.Settings @custom
+        })
         $findings=@($records|ForEach-Object {ConvertTo-QuietScriptAnalysisFinding -Record $_ -RelativePath $file.RelativePath -Ast $ast})
         Write-WorkspaceJson $file.CachePath ([ordered]@{RelativePath=$file.RelativePath;Findings=$findings})
         Write-Host ('Analyzed: '+$file.RelativePath+' findings='+$findings.Count)

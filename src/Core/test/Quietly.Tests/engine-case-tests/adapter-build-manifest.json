@@ -1,0 +1,8 @@
+{
+  "SchemaVersion": 1,
+  "Configuration": "EngineCaseAdapter",
+  "SourceSHA256": "UNVERIFIED-ENGINE-CASE-ADAPTER",
+  "RuntimeIdentifier": "portable",
+  "ReadyToRun": false,
+  "Binaries": []
+}

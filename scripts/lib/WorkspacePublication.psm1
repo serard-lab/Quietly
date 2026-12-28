@@ -1,3 +1,5 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Invoke-WorkspacePublication {
@@ -12,7 +14,7 @@ function Invoke-WorkspacePublication {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string[]]$Arguments,[Parameter(Mandatory)][string]$WorkspaceRoot)
     $outputIndex=[Array]::IndexOf($Arguments,'-o')
-    if($Arguments[0] -cne 'publish' -or $outputIndex -lt 0 -or $outputIndex+1 -ge $Arguments.Count -or @($Arguments|Where-Object {$_ -ceq '-o'}).Count -ne 1){throw 'WorkspacePublicationArgumentsInvalid'}
+    if($Arguments[0] -cne 'publish' -or $outputIndex+1 -ge $Arguments.Count -or @($Arguments|Where-Object {$_ -ceq '-o'}).Count -ne 1){throw 'WorkspacePublicationArgumentsInvalid'}
     if(![IO.Path]::IsPathFullyQualified($Arguments[$outputIndex+1])){throw 'WorkspacePublicationOutputNotAbsolute'}
     $root=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkspaceRoot))
     $output=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Arguments[$outputIndex+1]))
@@ -71,8 +73,8 @@ function Invoke-WorkspacePublication {
         if([IO.Directory]::Exists($staging)){[IO.Directory]::Delete($staging,$true)}
         if(($published -or $restored) -and [IO.Directory]::Exists($backup)){
             try{[IO.Directory]::Delete($backup,$true)}catch{
-                $state=if($published){'Published'}else{'Restored'}
-                Write-Warning ($state+' distribution; previous files still in use are retained at '+$backup+'. Close the sessions using the old assemblies before removing this directory.')
+                $state=if($published){'Published'}else{'Restored'} # coverage: windows-only
+                Write-Warning ($state+' distribution; previous files still in use are retained at '+$backup+'. Close the sessions using the old assemblies before removing this directory.') # coverage: windows-only
             }
         }
     }

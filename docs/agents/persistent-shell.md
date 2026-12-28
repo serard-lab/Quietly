@@ -1,6 +1,6 @@
 # Keeping one PowerShell process alive across agent tool calls
 
-QuietCli results (`-AsObject`) are ordinary PowerShell objects. They survive only as long as the
+Quietly results (`-AsObject`) are ordinary PowerShell objects. They survive only as long as the
 PowerShell process that created them. This guide describes the mechanism for Codex's
 `exec_command` / `write_stdin` tools. Claude Code has no equivalent long-lived channel; see
 [claude.md](claude.md) for what to do there.
@@ -50,7 +50,7 @@ try {
         [Console]::Out.WriteLine('@@CODEX_DONE@@' + (ConvertTo-Json $codexCompletion -Compress))
     }
 } finally {
-if (Get-Module FrenchExDev2.QuietCli.Core.PoSh) { Stop-QuietEngine }
+if (Get-Module Quietly) { Stop-QuietEngine }
 }
 ```
 
@@ -71,8 +71,8 @@ After receiving the matching `@@CODEX_DONE@@` marker, send:
 
 Expect `42`, the same PID and the same token. Then initialize Core and configuration through
 that channel and keep using it. Encode multiline commands with a JSON serializer rather than
-hand-escaping them. The loop is an integration example, not a QuietCli product API. Its marker
-reports whether PowerShell code threw; the QuietCli envelope remains authoritative for native
+hand-escaping them. The loop is an integration example, not a Quietly product API. Its marker
+reports whether PowerShell code threw; the Quietly envelope remains authoritative for native
 failure and source completeness. Nonterminating PowerShell errors require explicit handling.
 
 ## Operating rules
@@ -89,5 +89,5 @@ failure and source completeness. Nonterminating PowerShell errors require explic
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

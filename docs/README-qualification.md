@@ -1,8 +1,8 @@
 # Tests and qualification
 
-[QuietCli overview](../README.md) · [Development](README-development.md) · [Documentation index](README.md)
+[Quietly overview](../README.md) · [Development](README-development.md) · [Documentation index](README.md)
 
-Choose the guide for the evidence you need. QuietCli qualification combines independent assertions, generated properties, malformed-input fuzzing and targeted mutation campaigns. A result covers the revision, scenarios and environments recorded in its reports.
+Choose the guide for the evidence you need. Quietly qualification combines independent assertions, generated properties, malformed-input fuzzing and targeted mutation campaigns. A result covers the revision, scenarios and environments recorded in its reports.
 
 ## Local tests and reports
 
@@ -15,5 +15,5 @@ Choose the guide for the evidence you need. QuietCli qualification combines inde
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

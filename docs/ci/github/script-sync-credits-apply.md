@@ -1,6 +1,6 @@
 # sync-credits-apply.yml
 
-<!-- workflow-source-sha256: F6C219B0E68C2EF77F7E8609B52C7BA84C323674B5BEE797666E7037F7296548 -->
+<!-- workflow-source-sha256: 42B5E7DB25AA293D04CEEFFC3369EED27B35F7A17EE2B3FBD2D28C153082E4B4 -->
 
 ## Purpose
 
@@ -27,13 +27,17 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| apply | runner ubuntu-latest |  | default success condition | [`./scripts/Sync-Credits.ps1`](../../scripts/Sync-Credits.md), [`./scripts/Sync-DocsCredits.ps1`](../../scripts/Sync-DocsCredits.md) |
+| apply | runner ubuntu-26.04 |  | default success condition | [`./scripts/Sync-Credits.ps1`](../../scripts/Sync-Credits.md), [`./scripts/Sync-DocsCredits.ps1`](../../scripts/Sync-DocsCredits.md) |
 
 <!-- workflow-generated:end -->
 
 ## Scripts and effects
 
 `Sync-Credits -Apply` writes CREDITS.md. `Sync-DocsCredits -Apply` updates credits blocks in docs and root READMEs. The final bot step stages these paths, commits if changed and pushes to the dispatched branch using contents:write and persisted credentials.
+
+The push names its branch through `GITHUB_REF`, read from the environment by the shell. No workflow expression is pasted into the script text.
+
+The `apply` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 
@@ -42,5 +46,5 @@ These generators cover attribution linkage, not semantic accuracy or workflow re
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

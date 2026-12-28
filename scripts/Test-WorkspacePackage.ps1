@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Verifies a complete package set without executing it; TestImport explicitly enables an import smoke check afterwards.
@@ -23,5 +23,7 @@ Maximum uncompressed distribution size.
     [ValidateRange(1,1073741824)][long]$MaxFileBytes=134217728,
     [ValidateRange(1,4294967296)][long]$MaxTotalBytes=536870912
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Test-WorkspacePackage.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptTestWorkspacePackage @PSBoundParameters

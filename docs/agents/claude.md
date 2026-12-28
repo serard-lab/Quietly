@@ -1,4 +1,4 @@
-# Using QuietCli with Claude Code
+# Using Quietly with Claude Code
 
 Repository-only guide; see the [agent documents index](README.md). The distributed rules are in
 [AGENTS.md](AGENTS.md); [SKILL.md](SKILL.md) is the same text with skill front matter. This guide covers only what is
@@ -10,8 +10,8 @@ specific to Claude Code.
 delimited reference block. For Claude Code, select `-Claude`:
 
 ```powershell
-# Objective: Preview, then install QuietCli's production instructions for Claude Code.
-Import-Module FrenchExDev2.QuietCli.Core.PoSh -ErrorAction Stop
+# Objective: Preview, then install Quietly's production instructions for Claude Code.
+Import-Module Quietly -ErrorAction Stop
 $repository = (Get-Location).Path
 $preview = Add-QuietAgentInstruction -Path $repository -Claude -WhatIf
 $preview.Files | Select-Object Path, ReferencePath, Status
@@ -22,7 +22,7 @@ project. What it does, from `src/Agent.ps1`:
 
 - copies `AGENTS.md` and `SKILL.md` into `.skills` (or the `-DocumentDirectory` you choose);
 - creates or updates the project's `CLAUDE.md` and replaces only the block between
-  `<!-- quietcli:instructions:begin -->` and `<!-- quietcli:instructions:end -->`;
+  `<!-- quietly:instructions:begin -->` and `<!-- quietly:instructions:end -->`;
 - writes an import line (`@./.skills/AGENTS.md`, spaces escaped with a backslash) instead of a
   Markdown link, so Claude Code loads the rules with the project memory;
 - leaves everything outside the block untouched, and is idempotent (`Unchanged` on a repeat).
@@ -47,7 +47,7 @@ what the module automates.
 ## Rules from the repository that apply to the agent
 
 - Call every native CLI through `quiet`, with the Core module explicitly imported once per process.
-- Use PowerShell 7.6+ with its normal profile; do not add `-NoProfile` without a reason.
+- Use PowerShell 7.7+ with its normal profile; do not add `-NoProfile` without a reason.
 - A test run needs a visible `pwsh` monitoring window opened at the same time as the run; the
   `Monitor` tool may supplement it but does not replace it.
 - Do not commit, push or publish implicitly while building or testing.
@@ -58,5 +58,5 @@ not part of the distributed production instructions.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

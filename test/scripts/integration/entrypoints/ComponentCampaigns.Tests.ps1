@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $source=Get-QuietTestWorkspaceRoot
@@ -12,7 +13,7 @@ function Assert-QuietCompanionProfile {
 '@
     $null=New-QuietTestFile ([IO.Path]::Combine($scripts,'lib','CiCompanions.psm1')) @'
 function Read-QuietCiCompanions {
-    @{Companions=@{Box=@{Name='Box';Mutation=@{environment=@{QUIETCLI_BOX_MUTATION='1'}}}}}
+    @{Companions=@{Box=@{Name='Box';Mutation=@{environment=@{QUIETLY_BOX_MUTATION='1'}}}}}
 }
 function Get-QuietCompanions {
     param($Configuration,$Name,$Capability)
@@ -22,20 +23,40 @@ function Get-QuietCompanions {
 }
 '@
     $null=New-QuietTestFile ([IO.Path]::Combine($scripts,'Build-Workspace.ps1')) @'
-param($WorkspaceRoot,$Suite,[switch]$ReuseVerifiedBuild,$RuntimeIdentifier)
-if($Suite -cne 'Box' -or !$ReuseVerifiedBuild){throw 'Unexpected build selection'}
+param($WorkspaceRoot,$Suite,[switch]$ReuseVerifiedBuild,[switch]$RequireVerifiedBuild,$RuntimeIdentifier)
+if($Suite -cne 'Box' -or $ReuseVerifiedBuild -eq $RequireVerifiedBuild){throw 'Unexpected build selection'}
+if($env:QUIETLY_BOX_REPORT_BUILD){@{Reuse=[bool]$ReuseVerifiedBuild;Require=[bool]$RequireVerifiedBuild;Rid=$RuntimeIdentifier}|ConvertTo-Json -Compress}
 '@
     $worker=@'
 param($WorkspaceRoot,$Suite,[switch]$SkipBuild,[switch]$SkipTty,$MaxConcurrency,$RunDirectory)
 @{
-    Suite=$Suite; Mutation=$env:QUIETCLI_BOX_MUTATION; Profile=$env:QUIETCLI_PROFILE_COMPANION
-    Workers=$MaxConcurrency; SkipBuild=[bool]$SkipBuild; EvidenceRoot=$env:QUIETCLI_CAMPAIGN_REPORT_ROOT
+    Suite=$Suite; Mutation=$env:QUIETLY_BOX_MUTATION; Profile=$env:QUIETLY_PROFILE_COMPANION
+    Workers=$MaxConcurrency; SkipBuild=[bool]$SkipBuild; EvidenceRoot=$env:QUIETLY_CAMPAIGN_REPORT_ROOT
 } | ConvertTo-Json -Compress
 '@
     foreach($runner in 'Invoke-GitHubCi.ps1','Invoke-WorkspaceCi.ps1'){
         $null=New-QuietTestFile ([IO.Path]::Combine($scripts,$runner)) $worker
     }
     Copy-Item -LiteralPath ([IO.Path]::Combine($source,'scripts','Invoke-ComponentCheck.ps1')) -Destination $entry
+}
+
+Describe 'Component build with and without a supplied build' {
+    It '<Case>' -ForEach @(
+        @{Case='compiles or reuses in a build check without one';Mode='build';Skip=$false;Calls=1;Require=$false}
+        @{Case='only verifies the supplied build in a build check';Mode='build';Skip=$true;Calls=1;Require=$true}
+        @{Case='leaves the supplied build to the test worker in a full check';Mode='full';Skip=$true;Calls=0;Require=$false}
+    ) {
+        $arguments=@('-Suite','Box','-QualificationMode',$Mode)+@(if($Skip){'-SkipBuild'})
+        $run=Invoke-QuietTestScript -ScriptPath $entry -ArgumentList $arguments -Environment @{QUIETLY_BOX_REPORT_BUILD='1'} -TimeoutSeconds 30
+        $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
+        $builds=@($run.Output -split '\r?\n'|Where-Object {$_ -clike '*"Require":*'}|ConvertFrom-Json)
+        $builds.Count|Should -Be $Calls
+        foreach($build in $builds){
+            $build.Require|Should -Be $Require
+            $build.Reuse|Should -Be (!$Require)
+            @($build.Rid)|Should -BeExactly @([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
+        }
+    }
 }
 
 Describe 'Component mutation and profiling campaigns' {

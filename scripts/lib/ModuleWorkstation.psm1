@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Returns the per-user module tool/cache directory without creating it.
-#requires -Version 7.6
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'DevelopmentWorkstation.psm1')) -ErrorAction Stop -DisableNameChecking
 $script:ModuleWorkspaceRoot=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
@@ -7,8 +8,8 @@ function Get-ModuleWorkstationCacheRoot {
     <# .SYNOPSIS
     Returns the per-user module tool/cache directory without creating it.
     #>
-    if($IsWindows){return ([IO.Path]::Combine($env:LOCALAPPDATA,'QuietCli2/modules'))}
-    [IO.Path]::Combine($HOME,'.local/share/QuietCli2/modules')
+    if($IsWindows){return ([IO.Path]::Combine($env:LOCALAPPDATA,'Quietly/modules'))}
+    [IO.Path]::Combine($HOME,'.local/share/Quietly/modules')
 }
 
 function Get-ModuleWorkstationStatus {
@@ -24,7 +25,7 @@ function Get-ModuleWorkstationStatus {
     $cache=[IO.Path]::Combine((Get-ModuleWorkstationCacheRoot),$Name)
     $preferred=if($Name -eq 'Git'){
         [IO.Path]::Combine($cache,$(if($Target.Id -eq 'windows'){'git/cmd/git.exe'}else{'git/bin/git'}))
-    }elseif($Target.Id -eq 'windows'){'C:/HashiCorp/Vagrant/bin/vagrant.exe'}else{$null}
+    }elseif($Target.Id -eq 'windows'){'C:/HashiCorp/Vagrant/bin/vagrant.exe'}
     $application=Find-DevelopmentApplication $Name.ToLowerInvariant() $preferred
     $version=$null;$toolReady=$false
     if($application){
@@ -83,6 +84,13 @@ function Save-ModuleWorkstationDownload {
     & $development {param($artifact,$destination) Get-DevelopmentArchive $artifact.Url $artifact.SHA256 $destination} $artifact $destination
 }
 
+function Get-ModuleWorkstationUserName {
+    <# .SYNOPSIS
+    Returns the account running the installation; a seam so root and non-root installs are both testable.
+    #>
+    [Environment]::UserName
+}
+
 function Install-ModuleWorkstationTool {
     <#
     .SYNOPSIS
@@ -107,7 +115,7 @@ function Install-ModuleWorkstationTool {
     }
     $tool=$Target.Manager
     $arguments=if($tool -eq 'apt-get'){@('install','-y','--no-install-recommends',$archive)}else{@('install','-y',$archive)}
-    if([Environment]::UserName -cne 'root'){$arguments=@('-n',$tool)+$arguments;$tool='sudo'}
+    if((Get-ModuleWorkstationUserName) -cne 'root'){$arguments=@('-n',$tool)+$arguments;$tool='sudo'}
     $null=Invoke-DevelopmentCommand $tool $arguments
     $false
 }

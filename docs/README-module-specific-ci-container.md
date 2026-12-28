@@ -2,7 +2,7 @@
 
 This is the technical reference for native-tool image declarations and their build/identity contract.
 For the complete product/test onboarding path, YAML suite registration and integration suites, use
-[Add a QuietCli companion](README-add-companion.md).
+[Add a Quietly companion](README-add-companion.md).
 
 Core's own Linux CI images (see [Linux CI images](ci/linux-images.md)) stay independent of every
 Core-consumer module: Core's base image declaration never reads consumer locks or scripts. A module that needs
@@ -10,13 +10,19 @@ native CI tooling beyond Core's base image (for example, a compiled `git`) build
 layered over a verified parent starting with Core, through a small, generic, reusable contract. `Git` is the
 first module to use it; the same shape is intended for any future Core-consumer module.
 
-Core declares its own image the exact same way: `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/ci/Get-CiImageArguments.ps1`
+Core declares its own image the exact same way: `src/Core/src/Quietly/ci/Get-CiImageArguments.ps1`
 is Core's own contract script, in the same shape as every module's, returning its own `Stages` (including
 the explicit, visible decision to install a plain distro `git` -- needed only because Core's own
 `Status.ControlledProbe.ps1` resolves `git` from PATH independent of the Git module). Core has no parent
 image, so its stages name an explicit base (the pinned debian/alpine digest) instead of `${CORE_IMAGE}`.
 There is no longer a checked-in `Dockerfile.ci.debian`/`Dockerfile.ci.alpine` text file: both are rendered
 by the same `Get-QuietModuleContainerfile` generator a module's image goes through.
+`test/scripts/integration/entrypoints/CoreCiImageArguments.Tests.ps1` checks Core's script on a copy of the
+committed locks: the final stage of each RID, the Alpine PowerShell package taken from both locks, and
+each refused source or package lock.
+`test/scripts/integration/lib/GitCiImagePlan.Tests.ps1` checks Git's plan on a copy of the workspace: it derives
+from Git's files and from Core, never the reverse, and a change to Git's arguments, locks, declared fragment or
+Core's recipe renews Git's image cache.
 
 Core's own final stage also conditionally adds the native mutation/ASan/UBSan toolchain (`gcc`/`clang`/etc.)
 only when `MUTATION_TESTING` is set in the environment that resolves the plan -- the ordinary CI matrix
@@ -24,7 +30,7 @@ never sets it, so that toolchain is excluded from the image by default.
 
 ## The contract a module provides
 
-A Core-consumer module `FrenchExDev2.QuietCli.<Module>.PoSh` owns, under its own directory:
+A Core-consumer module `Quietly.<Module>` owns, under its own directory:
 
 - `.github/containers/fetch-<module>-tools.sh` (or equivalent): the fetch/build script for whatever the
   module compiles or downloads, run inside the generated image's `tools` stage.
@@ -33,7 +39,7 @@ A Core-consumer module `FrenchExDev2.QuietCli.<Module>.PoSh` owns, under its own
   this exact relative path, for every module. It is invoked directly:
 
   ```powershell
-  & "FrenchExDev2.QuietCli.<Module>.PoSh/ci/Get-CiImageArguments.ps1" -WorkspaceRoot $root -Platform $platform
+  & "Quietly.<Module>/ci/Get-CiImageArguments.ps1" -WorkspaceRoot $root -Platform $platform
   ```
 
   `-Platform` is `'debian'` or `'alpine'`, already resolved from Core's own plan for the requested RID.
@@ -80,7 +86,7 @@ actual Containerfile text.
   3. `'CORE_FINGERPRINT '` + the parent's verified fingerprint. The label retains its existing name,
      but the parent can be the preceding overlay. A changed intermediate layer invalidates every
      descendant, as does a change to Core's base.
-  The registry path carries the module suffix: `frenchexdev2/quietcli2-ci-{platform}-{architecture}-{module}`.
+  The registry path carries the module suffix: `serard-lab/quietly-ci-{platform}-{architecture}-{module}`.
 - `Invoke-QuietCiImageBuild` is the shared Docker/Podman build/pull/push/verify/receipt orchestration, reused by
   both Core's own `New-CiImage.ps1` and every module's build — not duplicated per module.
 
@@ -98,7 +104,7 @@ The single, generic entrypoint for every module, parameterized by `-Module`:
    `New-CiImage.ps1`. A supplied parent image is checked for ID, native architecture, input fingerprint
    and source label before use. Metadata reads are bounded.
 4. Tags the prepared parent locally as
-   `localhost/quietcli2-ci-core-<platform>-<arch>:<parent-fingerprint>`. The prefix is retained for
+   `localhost/quietly-ci-core-<platform>-<arch>:<parent-fingerprint>`. The prefix is retained for
    compatibility; the identity belongs to the actual preceding layer. A bare image ID cannot be a
    Containerfile `FROM` target.
 5. Injects the local parent tag into the plan as the
@@ -130,5 +136,5 @@ One native producer matrix prepares the base and required overlays in the same j
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

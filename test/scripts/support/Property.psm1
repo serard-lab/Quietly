@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Minimal seeded property runner with replayable counterexamples and greedy shrinking.
-#requires -Version 7.6
 
 function Invoke-QuietProperty {
     <#

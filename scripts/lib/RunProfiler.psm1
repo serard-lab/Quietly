@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
-#requires -Version 7.6
 <#
 .SYNOPSIS
 PSProfiler integration: runs a script block under the pinned Profiler module and exports the hottest lines and functions.
@@ -12,24 +13,26 @@ PowerShell code only; native child processes appear as the PowerShell line that 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunEncoding.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $script:PinnedVersion = '4.3.0'
+# Entry point that installs the pinned tools; a module variable so a test can run a fixture instead.
+$script:ProfilerInitializer = [IO.Path]::Combine($PSScriptRoot,'../Initialize-Profilers.ps1')
+# Local report category that holds the pinned tools (Get-QuietReportRoot); a module variable for the same reason.
+$script:ProfilerCache = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../../.tmp/profilers'))
 
 function Resolve-RunProfilerModule {
     <#
     .SYNOPSIS
-    Finds the pinned Profiler manifest: explicit path, then QUIETCLI_PROFILER_MODULE, then the QuietCli2 cache.
+    Finds the pinned Profiler manifest: explicit path, then QUIETLY_PROFILER_MODULE, then the cache of the workspace.
     .PARAMETER Path
     Optional explicit manifest path.
     #>
     param([string]$Path)
     $candidates = @()
     if ($Path) { $candidates += $Path }
-    elseif ($env:QUIETCLI_PROFILER_MODULE) { $candidates += $env:QUIETCLI_PROFILER_MODULE }
+    elseif ($env:QUIETLY_PROFILER_MODULE) { $candidates += $env:QUIETLY_PROFILER_MODULE }
     else {
-        $cache = [IO.Path]::Combine(([IO.Path]::GetTempPath()),'QuietCli2')
-        if (Test-Path -LiteralPath $cache) {
-            $candidates += @(Get-ChildItem -LiteralPath $cache -Recurse -Filter Profiler.psd1 -File -ErrorAction SilentlyContinue |
-                    Where-Object { $_.FullName -match '[\\/]profilers[\\/]pinned[\\/]Profiler[\\/]' } | Sort-Object LastWriteTimeUtc -Descending | ForEach-Object {$_.FullName})
-        }
+        # A missing cache lists nothing: SilentlyContinue drops the not-found error.
+        $candidates += @(Get-ChildItem -LiteralPath $script:ProfilerCache -Recurse -Filter Profiler.psd1 -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '[\\/]profilers[\\/]pinned[\\/]Profiler[\\/]' } | Sort-Object LastWriteTimeUtc -Descending | ForEach-Object {$_.FullName})
     }
     foreach ($candidate in $candidates) {
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
@@ -49,16 +52,19 @@ function Convert-RunTraceRows {
     #>
     param($Rows)
     foreach ($row in @($Rows)) {
-        $text = [string]$row.Text
+        # Line rows and function rows carry different members: strict mode refuses an absent one, so fields are read by name.
+        # Profiler rows are never null.
+        $field = { param([string]$Name) $row.PSObject.Properties[$Name]?.Value }
+        $text = [string](& $field 'Text')
         [pscustomobject][ordered]@{
-            File       = [string]$row.File
-            Line       = [int]$row.Line
-            Function   = [string]$row.Function
-            Module     = [string]$row.Module
-            HitCount   = [long]$row.HitCount
-            SelfMs     = [Math]::Round(([TimeSpan]$row.SelfDuration).TotalMilliseconds, 3)
-            DurationMs = [Math]::Round(([TimeSpan]$row.Duration).TotalMilliseconds, 3)
-            SelfPercent = [double]$row.SelfPercent
+            File       = [string](& $field 'File')
+            Line       = [int](& $field 'Line')
+            Function   = [string](& $field 'Function')
+            Module     = [string](& $field 'Module')
+            HitCount   = [long](& $field 'HitCount')
+            SelfMs     = [Math]::Round(([TimeSpan](& $field 'SelfDuration')).TotalMilliseconds, 3)
+            DurationMs = [Math]::Round(([TimeSpan](& $field 'Duration')).TotalMilliseconds, 3)
+            SelfPercent = [double](& $field 'SelfPercent')
             Text       = $(if ($text.Length -gt 200) { $text.Substring(0, 199) + '…' } else { $text })
         }
     }
@@ -102,7 +108,8 @@ function Invoke-RunProfiled {
     }
     [void][IO.Directory]::CreateDirectory($OutputDirectory)
     $path = [IO.Path]::Combine(([IO.Path]::GetFullPath($OutputDirectory)),"$Label.profile.json")
-    Write-RunTextFile -Path $path -Text ((ConvertTo-Json -InputObject $report -Depth 6) + "`n")
+    # The report contains two arrays of flat records. The default JSON depth includes their scalar fields.
+    Write-RunTextFile -Path $path -Text ((ConvertTo-Json -InputObject $report) + "`n")
     if ($Logger) { $Logger.Increment('profiler.exported'); $Logger.Info("profile written to $path") }
     return $path
 }
@@ -121,18 +128,18 @@ function Invoke-QuietProfiledTestCommand {
     Selected suite and profile report label.
     #>
     param([scriptblock]$TestCommand,[string]$WorkspaceRoot,[string]$RunDirectory,[string]$Suite)
-    $tools=& ([IO.Path]::Combine($PSScriptRoot,'../Initialize-Profilers.ps1')) -OutputDirectory ([IO.Path]::Combine($WorkspaceRoot,'.cache','profilers')) -Module profiler -Confirm:$false
+    $tools=& $script:ProfilerInitializer -OutputDirectory ([IO.Path]::Combine($WorkspaceRoot,'.cache','profilers')) -Module profiler -Confirm:$false
     $captured=[Collections.Generic.List[object]]::new()
     $boundTest=$TestCommand
     $invoke={foreach($item in (& $boundTest)){$captured.Add($item)}}.GetNewClosure()
-    $caseWorkerBefore=$env:QUIETCLI_TEST_CASE_WORKER
+    $caseWorkerBefore=$env:QUIETLY_TEST_CASE_WORKER
     try{
         # Keep PowerShell assertions in the traced process where the runner supports it.
-        $env:QUIETCLI_TEST_CASE_WORKER='1'
+        $env:QUIETLY_TEST_CASE_WORKER='1'
         $trace=Invoke-RunProfiled -ScriptBlock $invoke -OutputDirectory ([IO.Path]::Combine($RunDirectory,'profiling')) -Label $Suite -ProfilerModulePath $tools.ProfilerModulePath
         if(![IO.File]::Exists($trace)){throw 'CompanionProfilingReportMissing'}
         [pscustomobject]@{Output=$captured.ToArray();Profiling=[pscustomobject]@{State='Success';Companion=$Suite;Report=$trace}}
-    }finally{$env:QUIETCLI_TEST_CASE_WORKER=$caseWorkerBefore}
+    }finally{$env:QUIETLY_TEST_CASE_WORKER=$caseWorkerBefore}
 }
 
 Export-ModuleMember -Function Resolve-RunProfilerModule, Invoke-RunProfiled, Invoke-QuietProfiledTestCommand

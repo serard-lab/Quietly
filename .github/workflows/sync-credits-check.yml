@@ -1,26 +1,11 @@
-name: QuietCli2 Credits sync check
+name: Quietly Credits sync check
 
-# Report-only: verifies that CREDITS.md still matches every module's LICENSE_CREDITS.md and that
-# every covered Markdown document still carries its mandatory credits footer. Never
+# Manual and report-only: verifies that CREDITS.md still matches every module's LICENSE_CREDITS.md and that
+# every covered Markdown document still carries its mandatory credits footer, on the dispatched branch. Never
 # writes anything; see docs/README-credits-and-syncing.md for the why/how and sync-credits-apply.yml
-# for the companion workflow that writes the fix.
+# for the companion workflow that writes the fix. A pull request and a develop push run these two checks in the
+# source-checks job of companions-ci.yml, with the rest of the shared check registry.
 on:
-  pull_request:
-    paths: &credits_paths
-      - 'docs/**'
-      - 'README.md'
-      - 'README-*.md'
-      - '**/LICENSE_CREDITS.md'
-      - 'CREDITS.md'
-      - 'scripts/Sync-Credits.ps1'
-      - 'scripts/Sync-DocsCredits.ps1'
-      - 'scripts/lib/Sync-DocsCredits.psm1'
-      - 'scripts/lib/WorkspaceProjects.psm1'
-      - '.github/workflows/sync-credits-check.yml'
-      - '.github/workflows/sync-credits-apply.yml'
-  push:
-    branches: [develop]
-    paths: *credits_paths
   workflow_dispatch:
 
 permissions:
@@ -29,12 +14,14 @@ permissions:
 jobs:
   check:
     name: Check CREDITS.md and docs/README credits footers
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Check module credits aggregation (CREDITS.md)
         shell: pwsh
         run: ./scripts/Sync-Credits.ps1

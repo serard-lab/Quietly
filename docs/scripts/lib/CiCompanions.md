@@ -14,9 +14,11 @@ When preparing multiple suites for an archive, the producer shares locally verif
 
 `scripts/lib/CiCompanions.psm1` reads `build/companions.yaml`. Import declares functions only;
 reading configuration uses the checksum-pinned YamlDotNet resource through `Resources.ps1`,
-without importing the QuietCli engine. Missing parser resources are prepared by that consumer.
+without importing the Quietly engine. Missing parser resources are prepared by that consumer.
 
 `companions` describes product dependencies and image participation (`base`, `overlay`, `none`).
+
+The reader caps the catalogue at 256 KiB and YAML recursion at 32 levels including the scalar leaf. YAML keys, dependency names and exported commands must match exactly. The reader checks required values by type and checks optional keys separately so explicit nulls remain invalid. Dependency traversal tracks active and completed names in ordinal sets to detect cycles and include each product once. The command-line selector accepts group and suite names case-insensitively.
 `suites` separately declares an exported test command, its test project and required companions.
 An integration suite can require Core and Vagrant while keeping Core's product dependencies empty.
 Its dedicated test module must exist and export the declared command. Running two functional suites
@@ -60,6 +62,8 @@ adds a declaration and, when it needs native tools, its existing `ci/Get-CiImage
 contract and fetch/lock resources. The shared workflow requires no companion-specific job or
 condition. Image optimization, scheduling limits and hosted qualification remain separate work.
 
+`Test-QuietCiImageBundleSwitch` accepts `-CacheKey` and `-ReuseArchive` of [Export-CiImageBundle.ps1](../Export-CiImageBundle.md) only when they are on. It is not in `CiImages.psm1`, whose content is part of every image fingerprint: an edit there rebuilds the images.
+
 <!-- script-contract:begin -->
 ## Execution contract
 
@@ -87,5 +91,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

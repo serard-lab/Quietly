@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Prepares, validates or publishes an annotated release batch in dependency order after one shared qualification.
@@ -22,6 +22,7 @@ param([Parameter(Mandatory)][string]$ReleaseTagsJson,[Parameter(Mandatory)][stri
     [Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,
     [Parameter(Mandatory)][string]$PackageDirectory,[ValidateSet('Prepare','Validate','Publish')][string]$Operation='Validate',
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$RequireReadyToRun)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Gallery.psm1')) -DisableNameChecking -ErrorAction Stop

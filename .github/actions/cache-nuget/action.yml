@@ -1,0 +1,11 @@
+name: Cache NuGet packages
+description: Reuse the NuGet global packages folder per runner OS and architecture; every restore still verifies its packages.
+runs:
+  using: composite
+  steps:
+    # Saved by the post step of a successful job that missed the key. The architecture is part of the key because
+    # host-specific packs (apphost, crossgen) differ between x64 and arm64 runners of the same OS.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: serard-lab-quietly-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'Directory.Build.props', 'global.json') }}

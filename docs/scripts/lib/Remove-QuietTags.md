@@ -19,7 +19,7 @@ remote must identify the selected GitHub repository, and the checkout root must 
 ./scripts/Remove-QuietTags.ps1 -Confirm
 ```
 
-`WorkspaceRoot` defaults to this checkout, `Repository` to `FrenchExDev2/QuietCli.PoSh`,
+`WorkspaceRoot` defaults to this checkout, `Repository` to `serard-lab/Quietly`,
 and `Remote` to `origin`. `ReportPath` selects a new JSON file in an existing directory;
 omitting it generates a unique receipt in the system temporary directory.
 
@@ -51,7 +51,28 @@ This is an explicitly destructive administrative operation. Preview execution is
 against an absent checkout; real execution verifies both tag inventories after deletion.
 That evidence does not qualify every authentication, protection or concurrency condition.
 
+## Unit tests and mutation
 
+`test/scripts/unit/lib/Remove-QuietTags.Tests.ps1` drives the library through a module-scoped
+`quiet` double backed by stateful local/GitHub tag sets, with `Get-Module`/`Import-Module`
+doubles, so no product module, Git process or GitHub request is involved. It covers both
+WhatIf operations, parameter validation and defaults, the Core-global/Git-local import
+contract including case-sensitive path mismatches, checkout and remote identity (accepted and
+rejected URL forms), metadata parsing (non-tag, short/long/upper-case object IDs, duplicates,
+blank lines), command failure signals, the 2 MiB bound, deletion order and URI escaping,
+receipt progress after every step, failure and remaining-reference receipts, receipt path
+guards and the default temporary receipt. PSMutant mutates
+`Remove-QuietTags.psm1` against those tests and requires 100 % (`test/scripts/psmutant.config.json`).
+
+Writing the tests found that the receipt was serialized with CRLF on Windows, contrary to the
+repository's LF rule. Every save now goes through one nested `Save-QuietTagRemovalReceipt`
+function that writes UTF-8 without BOM, LF line endings and a final newline.
+
+
+
+## Line endings
+
+Its JSON output is normalized to LF through [`ConvertTo-QuietLfText`](TextLines.md) from [TextLines](TextLines.md), the repository's shared line-ending rule, instead of a local `Replace` chain. `ConvertTo-Json` escapes CR inside strings, so the written bytes are unchanged.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -78,5 +99,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

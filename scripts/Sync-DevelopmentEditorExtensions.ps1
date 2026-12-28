@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Exports or installs the repository's VS Code/Insiders extension inventory.
@@ -32,6 +32,7 @@ param(
     [string]$EditorPath,
     [Parameter(ParameterSetName='Sync')][string[]]$AdditionalExtension=@()
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/EditorExtensions.psm1')) -DisableNameChecking -ErrorAction Stop
 $cli=if($WhatIfPreference){[pscustomobject]@{Channel=$(if($Insiders){'Insiders'}else{'Stable'})}}else{Resolve-DevelopmentEditorCli -Insiders:$Insiders -EditorPath $EditorPath}

@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Collects one pinned EventPipe trace, signals actual recording readiness and retains terminal diagnostics.
@@ -12,6 +13,7 @@ File written only after the collector reports recording.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$ClrProfilerPath,[int]$TargetProcessId,[string]$OutputPath,[string]$ReadyPath)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ClrCollector')){return}
 $ErrorActionPreference='Stop'
 $env:DOTNET_ROLL_FORWARD_TO_PRERELEASE='1'

@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Prepares and validates uniquely versioned Core-only preview packages without publishing or editing source manifests.
 .PARAMETER WorkspaceRoot
-Built QuietCli2 checkout.
+Built Quietly checkout.
 .PARAMETER OutputDirectory
 New destination for the nupkg files, publication plan and preview provenance.
 .PARAMETER BuildNumber
@@ -24,6 +24,7 @@ param(
     [string]$QualifiedRevision,
     [switch]$RequireReadyToRun
 )
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: New-QuietPreviewPackage')){return}
@@ -38,7 +39,7 @@ foreach($name in (Get-QuietWorkspaceProjects $WorkspaceRoot).Name){
     $moduleRoot=((Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $name))+[IO.Path]::DirectorySeparatorChar
     if($OutputDirectory.StartsWith($moduleRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'GalleryPreviewOutputInsideModule'}
 }
-$manifest=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')
+$manifest=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/Quietly.psd1')
 $base=[string](Import-PowerShellDataFile -LiteralPath $manifest).ModuleVersion
 $version=New-QuietGalleryPreviewVersion -BaseVersion $base -BuildNumber $BuildNumber -Attempt $Attempt
 $info=Get-QuietGalleryVersion $version

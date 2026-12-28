@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietGalleryReleaseTargets {
     <#
     .SYNOPSIS
@@ -63,9 +64,9 @@ function Resolve-QuietGalleryReleaseTag {
     try{$null=[semver]$version}catch{throw 'GalleryReleaseTagInvalid'}
     $target=@(Get-QuietGalleryReleaseTargets $WorkspaceRoot -IncludeDisabled|Where-Object Module -CEQ $publicName)
     if($target.Count -ne 1){throw 'GalleryReleaseModuleUnknown'}
-    if(!$target[0].Publishable){throw "GalleryReleaseModuleNotPublishable: $publicName"}
-    if($target[0].Version -cne $version){throw 'GalleryReleaseTagManifestMismatch'}
-    [pscustomobject]@{Tag=$Tag;Module=$publicName;Component=$target[0].Component;Project=$target[0].Project;Version=$version;Published=$false}
+    if(!$target.Publishable){throw "GalleryReleaseModuleNotPublishable: $publicName"}
+    if($target.Version -cne $version){throw 'GalleryReleaseTagManifestMismatch'}
+    [pscustomobject]@{Tag=$Tag;Module=$publicName;Component=$target.Component;Project=$target.Project;Version=$version;Published=$false}
 }
 function Resolve-QuietGalleryReleaseBatch {
     <#
@@ -78,18 +79,18 @@ function Resolve-QuietGalleryReleaseBatch {
     .PARAMETER Revision
     Exact commit shared by the tags.
     .PARAMETER Annotation
-    Optional tag annotation containing one QuietCli-Release-Batch JSON line.
+    Optional tag annotation containing one Quietly-Release-Batch JSON line.
     .PARAMETER Tags
     Explicit batch members for package validation, instead of annotation parsing.
     #>
     [CmdletBinding()]
-    param([string]$WorkspaceRoot,[string]$Tag,[ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,[string]$Annotation,[string[]]$Tags)
+    param([string]$WorkspaceRoot,[string]$Tag,[ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Revision,[string]$Annotation,[string[]]$Tags)
     if(!$PSBoundParameters.ContainsKey('Tags')){
         $Tags=@($Tag)
-        $records=@([regex]::Matches($Annotation,'(?m)^QuietCli-Release-Batch: (.+)\r?$'))
+        $records=@([regex]::Matches($Annotation,'(?m)^Quietly-Release-Batch: (.+)\r?$'))
         if($records.Count -gt 1 -or $Annotation.Length -gt 32768){throw 'GalleryReleaseBatchInvalid'}
         if($records.Count){
-            $json=$records[0].Groups[1].Value
+            $json=$records.Groups[1].Value
             $document=[Text.Json.JsonDocument]::Parse($json)
             try{
                 $keys=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GitHubActionReferences.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkflowDocumentation.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -14,9 +15,21 @@ function Format-QuietWorkflowMapLink {
     #>
     param([string]$Directory,[string]$Target)
 
-    $relative = [IO.Path]::GetRelativePath($Directory,$Target)
-    if ([IO.Path]::IsPathRooted($relative)) { return ([uri]::new($Target)).AbsoluteUri }
-    ($relative.Replace('\','/').Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+    ConvertTo-QuietWorkflowMapUri -Path ([IO.Path]::GetRelativePath($Directory,$Target))
+}
+
+function ConvertTo-QuietWorkflowMapUri {
+    <#
+    .SYNOPSIS
+    Encodes path segments for a report link, keeping an absolute target on a different volume.
+    .PARAMETER Path
+    Path returned by GetRelativePath on the current host.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    if ([IO.Path]::IsPathRooted($Path)) { return ([uri]::new($Path)).AbsoluteUri }
+    ($Path.Split([IO.Path]::DirectorySeparatorChar) | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
 }
 
 function Format-QuietWorkflowMapText {
@@ -135,13 +148,15 @@ function New-QuietGitHubWorkflowMap {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$OutputPath)
 
     $files = @(Get-QuietGitHubActionFiles -WorkspaceRoot $WorkspaceRoot)
-    if (!($files.RelativePath -like '.github/workflows/*')) { throw 'WorkflowMapNoWorkflows' }
+    # Strict mode refuses member enumeration on an empty list, which a checkout without workflows produces.
+    if (!(@($files | ForEach-Object { $_.RelativePath }) -like '.github/workflows/*')) { throw 'WorkflowMapNoWorkflows' }
     $preview = @{ Preview = [bool]$WhatIfPreference }
     if ($PSBoundParameters.ContainsKey('Confirm')) { $preview.ConfirmRestore = $PSBoundParameters['Confirm'] }
     $parser = Get-QuietWorkflowYamlParser @preview
     $entries = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
     $directory = [IO.Path]::GetDirectoryName($OutputPath)
     foreach ($file in $files) {
+        # PSMutant-Equivalent: $false -> $true: ReadAllText only decodes bytes. The UTF-8 preamble flag only affects encoding.
         $content = [IO.File]::ReadAllText($file.FullPath,[Text.UTF8Encoding]::new($false,$true))
         $yaml = $parser.Deserialize($content,[object])
         $isWorkflow = $file.RelativePath.StartsWith('.github/workflows/',[StringComparison]::Ordinal)

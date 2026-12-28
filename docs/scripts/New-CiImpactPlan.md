@@ -8,7 +8,9 @@ Plans CI for an immutable Base/Revision pair using the complete `git diff --no-r
 
 Use `-MarkdownPath` to write a standalone Markdown forecast, independently of the standard job outputs and report bundle. Relative paths are resolved from `-WorkspaceRoot`. In revision mode, `-SourceRoot` optionally selects a materialized tree of the specified revision for reading definitions while Git history remains in `-WorkspaceRoot`. [Automatic post-commit plan](Commit-Workspace.md)
 
-For both `pull_request` and `push`, the planner selects affected suites from the diff and declared dependencies. Shared or unknown paths select every companion. Mixed paths combine their requirements.
+For both `pull_request` and `push`, the planner selects affected suites from the diff and declared dependencies. A shared input selects every companion and the full tooling. Mixed paths combine their requirements.
+
+Every changed path must fall under a rule of [CiImpact](lib/CiImpact.md#every-path-falls-under-a-rule). A path that no rule names fails the plan with `CiImpactPathUnclassified: <paths>`, before any output or report is written: in GitHub the `plan` job fails, and the required check with it. The planner does not run everything instead, because that would hide the missing rule. Add the rule in `scripts/lib/CiImpact.psm1`, then plan again. The plan that [Commit-Workspace](Commit-Workspace.md) writes after a commit fails the same way, as `CommitWorkspacePlanUnavailable` with this code in its message: the commit exists, and the rule goes into the next one, before the push. A local preview (`-WorkingTree`) shows the error before any commit.
 
 With `-Event pull_request`, pass the Markdown description as `-PullRequestBody`. The plan merges the checked options with the mandatory diff scope and exposes the companion campaign matrix. Selecting mutation and profiling for the same companion profiles a single mutation run.
 
@@ -36,7 +38,7 @@ Get-Content $outputs -Encoding utf8
 
 `-WorkingTree` compares the files on disk with `-Base`. The plan includes branch commits, staged and unstaged differences, and non-ignored untracked files. Git applies `.gitignore`, `.git/info/exclude` and its global excludes to untracked files. Tracked paths remain eligible for selection. The plan exposes `ScriptTests`, `ScriptMutationTargets` and `ScriptTestsRequireBuild`. The preview leaves the Git index alone and writes only its reports and output file.
 
-Pass `-Revision (git rev-parse HEAD)` to plan a committed diff. GitHub uses the PR base SHA and its synthetic merge commit. `-WhatIf` skips calculation and writes.
+Pass `-Revision (git rev-parse HEAD)` to plan a committed diff. GitHub uses the PR base SHA and its synthetic merge commit. `-Base` and `-Revision` accept the 40-character SHA-1 and the 64-character SHA-256 object names of Git. `-WhatIf` skips calculation and writes.
 
 Use `-AsObject` to return the same plan object with an omitted or null `-OutputPath`. This skips the job output file, the plan reports and the GitHub step summary. Supplying a path still writes those outputs as before.
 
@@ -51,6 +53,20 @@ Use `-AsYaml` to return the plan as YAML. An omitted or null output path skips f
 ./scripts/New-CiImpactPlan.ps1 -Base $base -WorkingTree -AsYaml
 ```
 
+### Validated calls
+
+Before it writes anything, the planner validates every reusable workflow call that `companions-ci.yml` makes for the plan. It runs [Invoke-ComponentCheck.ps1](Invoke-ComponentCheck.md) `-ValidateOnly` on the planned tree with the arguments of each call, as listed by `Get-QuietCompanionsCiComponentChecks` ([CompanionWorkflows](lib/CompanionWorkflows.md)):
+
+| Call | Arguments |
+| --- | --- |
+| each product row | `-Suite`, `-QualificationMode full`, `-SolutionPath`, `-SourcePath`, `-TestPath` |
+| the grouped smoke, when a companion is smoked | `-Suite SmokeBatch -QualificationMode smoke -SuitesJson` |
+| each companion check | `-Suite`, `-Campaign` |
+
+- A rejected call fails the plan with the code of the validation, for example `CompanionProfilePathMismatch: SolutionPath`. No output and no report is written.
+- `companions-ci.yml` passes `prevalidated: true` to those calls, whose own validation job is skipped. A draft plan is validated too.
+- A local preview runs the same validation. It adds about 0.4 s per call.
+
 Outputs are written once each, in a stable order:
 
 | Output | Content |
@@ -59,26 +75,28 @@ Outputs are written once each, in a stable order:
 | `run_tooling` | Whether `tooling-ci.yml` runs at all. |
 | `image_suites` | JSON array of suites needed by the shared Linux producer. Fully qualified suites contribute their image chains. Selecting ReadyToRun also includes Core. A renewal-only PR selects all declared product image chains. |
 | `renew_image_caches` | `true` when the PR requests a fresh Linux image cache. |
-| `run_shared_build` | A selected product, smoke, distribution, benchmark, companion or tooling check uses shared compiled binaries. |
+| `run_shared_build` | A selected product, smoke, benchmark, companion campaign (mutation included), engine mutation campaign or tooling check uses shared compiled binaries. |
 | `tooling_requires_build` | Complete tooling or a selected script test needs compiled binaries. |
-| `run_distribution` | The distribution campaign. |
-| `run_layout` | Whether `layout-tests` runs. It is false only when script tests are the whole plan. |
+| `draft` | `true` for a draft pull request (`-Draft`). Every `run_*` flag, and `renew_image_caches`, is then `false`: the selections stay in the outputs and in the report, and no campaign starts. |
 | `run_smokes`, `smoke_suites` | The dependent smokes. |
 | `script_mutation_no_input_cache` | `true` when the PR asks to rerun selected script mutants and refresh the cache. |
+| `script_test_workers` | JSON array of the worker counts that the PR requests for the script tests. `script_tests` is then `all`, and the tooling scope at least `scripts`. |
 | `script_mutation_targets`, `script_tests` | `all`, or the compact JSON array of the selected names. |
 | `tooling_scope` | `full`, `scripts` or `none`. |
 
-The test file `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` runs the script on a fresh Git copy of the working tree. It covers each companion, documentation, script tests, repository scripts, the test runner, an unknown shared input, manual dispatches and every parameter rejection.
+The test file `test/scripts/integration/entrypoints/New-CiImpactPlan.Tests.ps1` runs the script on a fresh Git copy of the working tree. It covers each companion, documentation, script tests, repository scripts, the test runner, script inputs, a shared input, a workflow that a pull request run executes, a module directory removed below a companion and below no companion, unclassified paths, manual dispatches, draft pull requests and every parameter rejection. `-Draft` is accepted for a `pull_request` event only (`CiImpactDraftRequiresPullRequest`).
 
 ## Repository scripts select only their script tests
 
-Repository scripts (`scripts/**`) and their tests (`test/scripts/**`) select no product, smoke, image or layout work. [CiImpact](lib/CiImpact.md) lists them in `ScriptPaths`, and [ScriptsImpact](lib/ScriptsImpact.md) selects the script test files and mutation targets they reach.
+Repository scripts (`scripts/**`) and their tests (`test/scripts/**`) select no product, smoke or image work. [CiImpact](lib/CiImpact.md) lists them in `ScriptPaths`, and [ScriptsImpact](lib/ScriptsImpact.md) selects the script test files and mutation targets they reach.
 
 | Plan | `tooling_scope` | `script_tests`, `script_mutation_targets` |
 | --- | --- | --- |
-| A tooling, shared or unknown path, or a manual `Tooling` or `all` dispatch | `full` | `all` |
+| A tooling or shared path, or a manual `Tooling` or `all` dispatch | `full` | `all` |
 | Only script paths that reach at least one test or target | `scripts` | A targeted selection, or `all` for shared inputs such as the test runner |
-| Anything else | `none` | `[]` |
+| A script input (`ScriptInputPaths`), such as a workflow that no pull request run executes | `scripts` | `all` tests; the targets whose `_inputs` match, or `[]` |
+| Only ignored paths, such as `docs/**` | `none` | `[]` |
+| A path that no rule names | none: the plan fails with `CiImpactPathUnclassified` | none |
 
 The planner reads the baseline mutation catalogue from Git when that file changes. A comparable addition or edit selects the affected mutation shard and its unit tests. A missing or unusable baseline, or a removed target, retains the shared-input selection. The report records the reason for each selection.
 
@@ -89,10 +107,10 @@ With `-Event workflow_dispatch`, the plan reads no diff, and `-Base` is rejected
 `companions-ci.yml` passes its `suites` input, which defaults to `all`. To qualify every companion on a pushed branch, run this from the workspace root:
 
 ```powershell
-./scripts/Invoke-RemoteWorkflow.ps1 -Repository FrenchExDev2/QuietCli.PoSh -Workflow companions-ci.yml -Ref <branch>
+./scripts/Invoke-RemoteWorkflow.ps1 -Repository serard-lab/Quietly -Workflow companions-ci.yml -Ref <branch>
 ```
 
-For a subset such as `Core,Git`, or `Tooling` after a change to qualification scripts, use the **Run workflow** form of *QuietCli2 Companions* in GitHub Actions. [Invoke-RemoteWorkflow](Invoke-RemoteWorkflow.md) exposes no workflow inputs.
+For a subset such as `Core,Git`, or `Tooling` after a change to qualification scripts, use the **Run workflow** form of *Quietly Companions* in GitHub Actions. [Invoke-RemoteWorkflow](Invoke-RemoteWorkflow.md) exposes no workflow inputs.
 
 | Rejection | Cause |
 | --- | --- |
@@ -102,6 +120,7 @@ For a subset such as `Core,Git`, or `Tooling` after a change to qualification sc
 | `CiImpactOutputPathRequired` | An omitted or empty output path without `-AsObject` or `-AsYaml` |
 | `CiImpactOutputFormatConflict` | Both `-AsObject` and `-AsYaml` |
 | `CiDispatchSuiteRequired`, `CiDispatchSuiteUnknown: <name>` | an empty or unknown selection |
+| `CiImpactPathUnclassified: <paths>` | a changed path that no rule of the planner names |
 
 Every rejection happens before any output is written.
 
@@ -148,5 +167,5 @@ Pass the raw description with `-PullRequestBody` to include its checked options.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

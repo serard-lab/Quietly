@@ -1,8 +1,8 @@
 # Privacy and integrity internals
 
-[Back to the documentation index](README.md) · [QuietCli overview](../README.md)
+[Back to the documentation index](README.md) · [Quietly overview](../README.md)
 
-The [Core README's "Limits, integrity and privacy" section](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md#limits-integrity-and-privacy) states the contract in one paragraph per mechanism. This guide traces each mechanism to the code that implements it, then proposes how a companion module could plug into it without forking Core. Related: [Measurements and privacy](README-measurements.md), [PowerShell and C# boundaries](README-powershell-csharp-boundaries.md), [Companion modules](README-modules.md).
+The [Core README's "Limits, integrity and privacy" section](../src/Core/src/Quietly/README.md#limits-integrity-and-privacy) states the contract in one paragraph per mechanism. This guide traces each mechanism to the code that implements it, then proposes how a companion module could plug into it without forking Core. Related: [Measurements and privacy](README-measurements.md), [PowerShell and C# boundaries](README-powershell-csharp-boundaries.md), [Companion modules](README-modules.md).
 
 ## 1. Timeouts that turn an unfinished exchange into a known outcome
 
@@ -15,7 +15,7 @@ The distinction matters when you design a caller script: a drain cutoff is a *da
 
 ## 2. Every read is projected through a closed DTO, not raw storage
 
-`MeasurementProjection.Read` (`engine\MeasurementProjection.cs:13`) is the single choke point every stored telemetry row passes through before anything PowerShell-visible is built from it (`Get-QuietCliGain`'s report, for example). It:
+`MeasurementProjection.Read` (`engine\MeasurementProjection.cs:13`) is the single choke point every stored telemetry row passes through before anything PowerShell-visible is built from it (`Get-QuietlyGain`'s report, for example). It:
 
 1. Parses the stored JSON with `MaxDepth = 64` — an attacker-controlled or corrupted payload cannot blow the stack through nesting.
 2. Walks it with `Project(node, typeof(MeasurementRecord))`, a reflection-driven copier that only emits properties declared on `MeasurementRecord` (`engine\MeasurementModels.cs:113`) — `InvocationId`, `Context`, `Command`, `Outcome`, `Error`, `Sources`, token/allocation counters, and so on. Anything not on that record — a legacy `Message` field, a free-form `Data` bag — is silently dropped, never surfaced.
@@ -23,9 +23,9 @@ The distinction matters when you design a caller script: a drain cutoff is a *da
 
 This is read-time projection: it does not change what is on disk. It guarantees that *reading* an old or malformed row can never leak a raw exception message, no matter how it got into SQLite.
 
-## 3. `Repair-QuietCliMeasurementPrivacy` is the one-shot, irreversible rewrite
+## 3. `Repair-QuietlyMeasurementPrivacy` is the one-shot, irreversible rewrite
 
-The cmdlet (`RepairQuietCliMeasurementPrivacyCommand`, `engine\Cmdlets\GainCommands.cs:220`) is declared `SupportsShouldProcess` with `ConfirmImpact = High`:
+The cmdlet (`RepairQuietlyMeasurementPrivacyCommand`, `engine\Cmdlets\GainCommands.cs:220`) is declared `SupportsShouldProcess` with `ConfirmImpact = High`:
 
 - `-WhatIf` resolves the target database name from `QuietSession.Engine?.Database` or the `telemetry.database` setting — it **never starts an engine**, so previewing the operation has zero side effects beyond reading configuration.
 - Without `-WhatIf` (and after `ShouldProcess` confirms), it sends `{ Action = "scrub", Confirmed = true }` to the engine, which runs `MeasurementProjection.Scrub(database)` (`MeasurementProjection.cs:21`):
@@ -34,16 +34,16 @@ The cmdlet (`RepairQuietCliMeasurementPrivacyCommand`, `engine\Cmdlets\GainComma
   - Rows are paged 16 at a time (`SELECT id,payload FROM quiet2_events WHERE id>? ORDER BY id LIMIT 16`) rather than loaded in bulk — the table can be scrubbed without a single huge in-memory read.
   - Each row is re-projected through the **same** `Read()` used for ordinary reads, then compared with `JsonElement.DeepEquals` against the original. Only rows that actually differ get an `UPDATE`; the returned count (`changed`) is exactly the number of rewritten rows, not the number scanned.
 
-The practical effect: `Repair-QuietCliMeasurementPrivacy` does not add new redaction rules — it just applies rule #2's projection *permanently and physically* to history that predates a safer projection, instead of only at read time. That is also why the README is explicit that it "does not guarantee physical erasure from backups or storage media": `secure_delete` only addresses the live database file's freed pages.
+The practical effect: `Repair-QuietlyMeasurementPrivacy` does not add new redaction rules — it just applies rule #2's projection *permanently and physically* to history that predates a safer projection, instead of only at read time. That is also why the README is explicit that it "does not guarantee physical erasure from backups or storage media": `secure_delete` only addresses the live database file's freed pages.
 
 ## 4. Nothing loads until its bytes are proven to match the lock file
 
 `ResourceVerifier.VerifyAsync` (`engine\ResourceVerifier.cs:39`) runs before the engine starts and before a managed resource (YAML, tokenizer) loads:
 
-- The inventory comes from `resources/dependencies.lock.json`, parsed once and re-parsed only if the file's length/mtime stamp changes (`LoadInventory`).
+- The inventory comes from `resources/dependencies.lock.json`, parsed once and re-parsed only if the manifest's full path, length or mtime changes (`LoadInventory`), so the manifest of another module root is always parsed on its own.
 - Every path is checked against `^resources/[A-Za-z0-9_./-]+$` and rejected if it contains a `..` segment (`SafePath`) — the manifest cannot be used to point outside `resources/`.
 - For a platform-specific check (no explicit `relativePath`), entries are filtered to the current `RuntimeIdentifier` via the `PlatformPath` regex (`^resources/(?:runtime/runtimes|transport)/<RID>/`); an unrecognized platform falls back to verifying *everything* rather than silently skipping the check.
-- Each file is SHA-256 hashed and compared byte-for-byte against the manifest's expected digest (`ResourceVerifier.cs:49-51`); a mismatch throws `InvalidDataException("DependencyIntegrityFailed: <path>")`. A `(length, mtime, expectedHash)` stamp is memoized per process so a file that already passed in this process is not re-hashed on every call.
+- Each file is SHA-256 hashed and compared byte-for-byte against the manifest's expected digest (`ResourceVerifier.cs:50-52`); a mismatch throws `InvalidDataException("DependencyIntegrityFailed: <path>")`. A `(length, mtime, expectedHash)` stamp is memoized per process, keyed by the file's full path, so a file that already passed in this process is not re-hashed on every call, while a copy under another root with the same length and mtime is still hashed. `Reset` forgets the memo and the inventory.
 
 The explicit caveat in the README — "a checksum proves neither an author's identity nor the absence of known vulnerabilities" — is the honest boundary of what this buys you: tamper/corruption detection against the pinned manifest, not supply-chain attestation.
 
@@ -57,11 +57,11 @@ Everything in the table below is a supported, documented extension point today �
 
 | Need | Knob | Where |
 | --- | --- | --- |
-| Tolerate a slower draining native process | `-DrainTimeoutSeconds` per call, or `execution.drainTimeoutSeconds` in YAML | per-invocation parameter or `~/.quietcli/config.yaml` |
+| Tolerate a slower draining native process | `-DrainTimeoutSeconds` per call, or `execution.drainTimeoutSeconds` in YAML | per-invocation parameter or `~/.quietly/config.yaml` |
 | Tolerate a slower/faster engine round-trip | `engine.ipcTimeoutSeconds` | YAML, 0.05–300 s |
 | Disable telemetry writes entirely (nothing to scrub later) | `telemetry.enabled: false` | YAML |
 | Point the scrub/report at a specific database | `telemetry.database` | YAML |
-| Preview a scrub without side effects | `Repair-QuietCliMeasurementPrivacy -WhatIf` | any caller script |
+| Preview a scrub without side effects | `Repair-QuietlyMeasurementPrivacy -WhatIf` | any caller script |
 | Verify one specific managed resource before loading it yourself | `ResourceVerifier.Verify(root, relativePath)` | companion module C# code |
 
 ## Where there is genuinely no plug point yet
@@ -71,7 +71,7 @@ Two pieces are **hardcoded**, not configurable, and that is a real gap against t
 - `MeasurementProjection` is `internal static` and always projects through `typeof(MeasurementRecord)`. A companion module (Git, or a future one) cannot register its own closed DTO, and cannot add a field to the allowlist without editing Core.
 - `ResourceVerifier` always loads `resources/dependencies.lock.json` under `QuietSession.Root`. A companion module that ships its own native resources (Git already does, for its platform-specific apphosts) has no registered inventory of its own — it either reuses Core's manifest (if its files happen to be listed there) or is unverified.
 
-Neither gap is a bug today — Core's own contract never promised extensibility here — but both block the stated goal of giving a developer "a way to plug their own script in" for privacy or integrity without forking `FrenchExDev2.QuietCli.Core.PoSh`.
+Neither gap is a bug today — Core's own contract never promised extensibility here — but both block the stated goal of giving a developer "a way to plug their own script in" for privacy or integrity without forking `Quietly`.
 
 ## A proposed extension design, consistent with the existing companion-module pattern
 
@@ -92,5 +92,5 @@ This is a design proposal, not a shipped API — nothing above exists in the cod
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

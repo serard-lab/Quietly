@@ -1,8 +1,6 @@
 {
-  "SchemaVersion": 2,
+  "SchemaVersion": 3,
   "SDK": "11.0.100",
-  "AlpinePowerShellPackage": "7.6.10-r0",
-  "AlpineRuntime": "10.0.14",
   "Platforms": [
     {
       "Rid": "linux-x64",
@@ -10,8 +8,8 @@
       "Architecture": "x64",
       "Base": "docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc",
       "SDK_SHA512": "1bec9cca2ec689b1e80245b84f2b53c9441d1aa6daccf2ceb27490768bffa95954fa585bd275def31069d874d543d9ba9e6591fe9ade2dbd9f34ec5c0fd0050c",
-      "PowerShell": "7.7.0",
-      "PowerShell_SHA256": "c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb"
+      "PowerShell": "7.7.1",
+      "PowerShell_SHA256": "a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb"
     },
     {
       "Rid": "linux-arm64",
@@ -19,8 +17,8 @@
       "Architecture": "arm64",
       "Base": "docker.io/library/debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc",
       "SDK_SHA512": "cfa248bb1377606e868602fb5b4d66fa16b7546156593937d1982f7f2142e6ded76d71c4a26efdab99f87c46ab40c3c672ab1b57ef7fa25449efe5b140a55af4",
-      "PowerShell": "7.7.0",
-      "PowerShell_SHA256": "e59c89776eaa59790d44b3edd14277435225ab08b6e7603763101b89de83d935"
+      "PowerShell": "7.7.1",
+      "PowerShell_SHA256": "e406d329edfec0a7c14b97acfce69c58365a4c709c8b682f1b4f71c0988d8ea1"
     },
     {
       "Rid": "linux-musl-x64",
@@ -28,7 +26,8 @@
       "Architecture": "x64",
       "Base": "docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
       "SDK_SHA512": "b6d042d4bd7a9a35f63648e33e1d0b39378d59bd488d306b9286f6a3e48ff605b4bd08902e3e4dd23ae489c7122d2b5d181077558124a63e98c3b03a56b24d21",
-      "Runtime_SHA512": "b6e1855b3ece331d6d5b1daf4ed0a209931b8527ece85eff6d843ff3e6bccd4bc8b0c484cada7832a453cf9130e8fe83df961f129fcf4e61199ad701814039f0"
+      "PowerShell": "7.7.1",
+      "PowerShell_SHA256": "988e778e989dd1e78dee7e10915392cf1e29041cc11af848ed215064bd5d0126"
     },
     {
       "Rid": "linux-musl-arm64",
@@ -36,13 +35,10 @@
       "Architecture": "arm64",
       "Base": "docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
       "SDK_SHA512": "ffe8df27a87ad1abe39333ae9625d53bfd41b1933df64d96e79572dc9e74176379ac2419f989e32b54117bf84db1ec13a88f757bad8787dc112501b3a6314db3",
-      "Runtime_SHA512": "08f19dd39dfe705e1333c3ee63c37be027e0627768f5048be6be7767c239aca0f83a0ed34ac0445cd2f63bbf5edd9483a6ac184e263923284f294e06b0f6692a"
+      "PowerShellNative": "700.0.1",
+      "PowerShellNative_SHA512": "ffc68d50d9fc55a3e97ff59c4d21f5e3f287f2d939fe5f24bf8535314658e23ecaa7e55416d1997a6eb0b0801cf9ba2510717e8d93b56273025ab53a35690919",
+      "PowerShell": "7.7.1",
+      "PowerShellSource_SHA512": "b820e3566677ad771be6a3ade66b8d1e4c61ed5519893ba0230418616f2a96fdedb0b3436e9fc0bac327b187555ab7418a28fcdf157cfc9b94c14cfbbf56c46d"
     }
-  ],
-  "PowerShellException": {
-    "Requested": "7.7.0",
-    "Platform": "alpine",
-    "Retained": "7.6.10-r0",
-    "Reason": "Official musl ARM64 archive and native GA APK are not published; retain the available native package explicitly."
-  }
+  ]
 }

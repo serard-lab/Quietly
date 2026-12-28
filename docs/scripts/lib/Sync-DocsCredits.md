@@ -17,12 +17,12 @@ attribution being easy to omit or let drift as documentation grows — instead o
 author to remember the paragraph, this script can both audit (default) and repair (`-Apply`) every
 document in one pass. It is the natural second step after `Sync-Credits.ps1`
 (`CREDITS.md`'s own header explicitly says "Every `docs/*.md` file links back to it ... checked and
-written by `scripts/Sync-DocsCredits.ps1`", confirmed in `scripts/Sync-Credits.ps1:106-107`), and is
+written by `scripts/Sync-DocsCredits.ps1`", confirmed in `scripts/lib/Sync-Credits.psm1:112-113`), and is
 almost certainly run in the same CI gate/apply pairing pattern as `Sync-Credits.ps1` (its behavior is
 symmetric: no `-Apply` reports only, `-Apply` writes, `-Apply -WhatIf` previews).
 
 The two distributed files `docs/agents/AGENTS.md` and `docs/agents/SKILL.md` use the public absolute
-`https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md` link. They are copied
+`https://github.com/serard-lab/Quietly/blob/HEAD/CREDITS.md` link. They are copied
 into consumer projects without the repository's credits file, so a relative link would violate their
 self-contained contract. Other documentation retains its relative credits link. After changing
 AGENTS.md, regenerate SKILL.md with `Sync-SkillDocument.ps1` and check both sync gates again.
@@ -64,7 +64,7 @@ Examples (from the doc comment):
 - Uses PowerShell filesystem cmdlets, its bundled Markdig parser, and asynchronous UTF-8 file I/O.
 - No external process is shelled out to; public absolute links are generated without network access.
 - Filesystem assumptions: `DocsPath`, `RootPath`, and `CreditsPath` must already exist (explicit
-  `throw` guards at lines 54-56) — it does not create `docs/` or `CREDITS.md` itself.
+  `throw` guards at lines 50-52) — it does not create `docs/` or `CREDITS.md` itself.
 
 ## Side effects
 
@@ -73,20 +73,20 @@ Examples (from the doc comment):
 - `-Apply` uses `ShouldProcess` per file, removes complete generated blocks and writes one at
   the end. It preserves the order and text of the document body, including fenced code examples.
   The new block uses the document's line ending and the file is written as UTF-8 without a BOM.
-- Throws `DocsCreditsNonCompliant: ...` (lines 110-112) listing every file still non-compliant after
+- Throws `DocsCreditsNonCompliant: ...` (lines 91-93) listing every file still non-compliant after
   the run, which fails the calling CI job in check mode.
 
 ## Findings
 
 - **Portability regression fixed:** the generated relative footer previously made the distributed
   agent documents fail `Test-QuietAgentDocumentSet` in
-  `FrenchExDev2.QuietCli.Core.Tests.PoSh/AgentInstructions.Tests.ps1:67`. The generator now uses an
+  `Quietly.Tests/AgentInstructions.Tests.ps1:68`. The generator now uses an
   absolute public link for exactly those two portable documents. Existing independent tests still
   reject relative links and hand-edited generated SKILL bodies; that contract was not weakened.
 
 - `Get-QuietDocsCreditsBlocks` pairs the generated markers among top-level HTML blocks.
   It preserves Markdown examples and leaves unmatched markers in the document body.
-- DESIGN: The relative-path computation for the credits link (`$relativeDir`, line 85) is computed as
+- DESIGN: The relative-path computation for the credits link (`$relativeDir`, line 61) is computed as
   `GetRelativePath(file.DirectoryName, credits-directory)`; for a file directly inside `docs/agents/`,
   this correctly produces `../../CREDITS.md`-style paths, but there is no test or assertion in the
   script itself that the resulting relative link is syntactically valid Markdown or resolves — a
@@ -94,7 +94,7 @@ Examples (from the doc comment):
   `GetRelativePath` handles by returning the absolute path unchanged) would silently embed an absolute
   local filesystem path into a committed Markdown file instead of throwing. Low likelihood given the
   current fixed directory layout, but worth a guard given this script's whole job is link correctness.
-- Coverage: `CommitWorkspace.Tests.ps1` exercises this script's real fixture generation and gate
+- Coverage: `test/scripts/integration/entrypoints/Commit-Workspace.Tests.ps1` exercises this script's real fixture generation and gate
   wiring, including staged documentation. `AgentInstructions.Tests.ps1` independently checks the
   self-contained distributed result and rejects relative-link document mutants.
   `Sync-DocsCredits.Tests.ps1` covers footer placement, preservation of Markdown and preview behavior.
@@ -121,5 +121,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

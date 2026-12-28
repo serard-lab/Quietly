@@ -1,0 +1,23 @@
+# Where the repository scripts run PowerShell: on this host or in a Podman/Docker container.
+# Shared by every checkout. A .container.local.yaml beside it (ignored by Git) overrides any key on one machine.
+# Every value left 'auto' is probed. See docs/scripts/lib/ContainerConfiguration.md.
+schema: 1
+
+# auto: QUIET_CONTAINER_RUNTIME in .env, then podman, then docker on PATH. none: never use a container.
+runtime: auto
+# Podman machine every podman command of the scripts uses; it must be running (scripts/Start-PodmanMachine.ps1).
+# Empty: Podman's default connection. scripts/Switch-Podman.ps1 names a personal machine in .container.local.yaml.
+machine: ''
+
+scriptsTests:
+  # auto: in a container for an interactive run when a runtime is found and the image is already local;
+  # on this host otherwise, and always for a -Headless (CI) run.
+  location: auto
+  # Empty: the .NET SDK Alpine image that global.json pins. It carries pwsh, dotnet and git for the tests.
+  image: ''
+  # auto: Invoke-Quietly runs each work item when this checkout's Core engine is built and current.
+  # on: the run fails when the engine is missing or stale. off: workers are always started directly.
+  quietly: auto
+  # Test files run at once, each in its own worker process, from 0 to 64. 0: every logical processor but two.
+  # A busy machine sets a lower count in .container.local.yaml; an explicit -ThrottleLimit wins.
+  throttleLimit: 0

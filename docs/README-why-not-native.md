@@ -1,7 +1,7 @@
 # Why `quiet` stays a PowerShell module, not a native binary
 
-`quiet` is the alias exported for `Invoke-QuietCli`, a binary cmdlet hosted inside the `pwsh`
-process (see [FrenchExDev2.QuietCli.Core.PoSh.psm1](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psm1)).
+`quiet` is the alias exported for `Invoke-Quietly`, a binary cmdlet hosted inside the `pwsh`
+process (see [Quietly.psm1](../src/Core/src/Quietly/Quietly.psm1)).
 This note records why a standalone native (AOT or ReadyToRun) `quiet.exe`, called as an external
 command instead, was rejected, and where the actual cold-start lever already lives.
 
@@ -29,7 +29,7 @@ the native binary. Going native would not remove this PowerShell-side glue, only
 ## A standalone process breaks the zero-serialization contract
 
 `-AsObject` keeps business `Data` local to the process and never enumerates or serializes it
-(see [README-configuration.md](README-configuration.md) and the root `AGENTS.md`: "Never add a
+(see [README-configuration.md](README-configuration.md) and the [engine instructions](../.agents/engine.md): "Never add a
 business-object serialization step to the direct read path"). That guarantee depends on `Core`
 and its caller sharing one `EngineSession` inside the same CLR — the `InProcess` hosting mode
 described in [README-hosting.md](README-hosting.md).
@@ -51,8 +51,8 @@ app, not an AOT one. There is no supported way to host a PowerShell binary modul
 
 ## Where the real cold-start lever already is
 
-The engine already ships ReadyToRun builds selected by `Auto` hosting: `lib/inprocess` (net10.0,
-for CLR 10) and `lib/engine` (net11.0, for CLR 11+), as documented in the root `AGENTS.md` and
+The engine already ships ReadyToRun builds selected by `Auto` hosting under `lib/engine` (net11.0,
+for CLR 11+), as documented in the [engine instructions](../.agents/engine.md) and
 [README-hosting.md](README-hosting.md). R2R pre-JITs the module's own IL to native code without
 giving up reflection or dynamic binding, so it is compatible with PowerShell's binary-module model
 and is the lever actually available for reducing import/first-call latency — see
@@ -71,5 +71,5 @@ cost.
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

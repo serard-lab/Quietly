@@ -1,6 +1,6 @@
 # preview-psgallery.yml
 
-<!-- workflow-source-sha256: F94491A0663031F6807150A1BDD23006972566F193220EEE9BD3B57D2DADFE61 -->
+<!-- workflow-source-sha256: 62FE0EB6E0498047BEFD96912876FCB3DCEE53ED3EA0C938D219A903F79B631A -->
 
 ## Purpose
 
@@ -31,13 +31,15 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| preview | reuses ./.github/workflows/publish-psgallery.yml |  | <code>&#36;{{ github.repository == 'FrenchExDev2/QuietCli.PoSh' &#38;&#38; github.ref == 'refs/heads/develop' }}</code> |  |
+| preview | reuses ./.github/workflows/publish-psgallery.yml |  | <code>&#36;{{ github.repository == 'serard-lab/Quietly' &#38;&#38; github.ref == 'refs/heads/develop' }}</code> |  |
 
 <!-- workflow-generated:end -->
 
 ## Scripts and effects
 
 The preview job reuses publish-psgallery.yml with preview_build=true and publish=false. There is no publication input. This wrapper supplies no reusable qualification, so the manual path executes All with matrix profiling. It contains no API key and only prepares artifacts.
+
+The workflow also grants `actions: read`, which reaches the script mutation batches of [tooling-ci.yml](script-tooling-ci.md) in the qualification: they list the seed artifacts of earlier runs. GitHub refuses a whole run at startup when a called job asks for more than its caller grants.
 
 ## Validation and limits
 
@@ -46,5 +48,5 @@ The reusable workflow qualifies All and validates the prepared checkpoint and by
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

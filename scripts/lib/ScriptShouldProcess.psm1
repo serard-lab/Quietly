@@ -1,4 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'AstSearch.psm1')) -DisableNameChecking -ErrorAction Stop
 function Get-QuietScriptShouldProcess {
     <#
     .SYNOPSIS
@@ -9,15 +12,18 @@ function Get-QuietScriptShouldProcess {
     param([Parameter(Mandatory)][string]$Path)
     $tokens=$null;$errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseFile($Path,[ref]$tokens,[ref]$errors)
-    if($errors.Count){throw ('ScriptSafetyParseFailed: '+$Path)}
+    if($errors.Count){$details=@($errors|ForEach-Object { '{0}:{1}: {2}' -f $_.Extent.StartLineNumber,$_.Extent.StartColumnNumber,$_.Message });throw ('ScriptSafetyParseFailed: '+$Path+'; '+($details -join ' | '))}
     $statements=@(foreach($block in @($ast.BeginBlock,$ast.ProcessBlock,$ast.EndBlock)){if($block){$block.Statements}})
+    # Strict mode has no effect to preview: its canonical declaration, which every source starts with, never changes a class.
+    $statements=@($statements|Where-Object {$_.Extent.Text -cne 'Set-StrictMode -Version Latest'})
     if(!$ast.ParamBlock -and @($statements|Where-Object {$_ -isnot [Management.Automation.Language.FunctionDefinitionAst]}).Count -eq 0){return 'Library'}
     # A Pester container whose top level only declares Pester blocks has no load-time effect; its
     # effects run inside the ShouldProcess-guarded scripts test runner (Invoke-ScriptsTests.ps1).
-    if(!$ast.ParamBlock -and $Path.EndsWith('.Tests.ps1',[StringComparison]::OrdinalIgnoreCase) -and $statements.Count -gt 0){
+    if(!$ast.ParamBlock -and $Path.EndsWith('.Tests.ps1',[StringComparison]::OrdinalIgnoreCase)){
         $container=$true
         foreach($statement in $statements){
-            if($statement -isnot [Management.Automation.Language.PipelineAst] -or $statement.PipelineElements.Count -ne 1 -or $statement.PipelineElements[0] -isnot [Management.Automation.Language.CommandAst] -or $statement.PipelineElements[0].GetCommandName() -cnotin @('BeforeAll','AfterAll','BeforeDiscovery','Describe')){$container=$false}
+            $command=Get-QuietScriptPipelineElements -Statement $statement
+            if($command -isnot [Management.Automation.Language.CommandAst] -or $command.GetCommandName() -cnotin @('BeforeAll','AfterAll','BeforeDiscovery','Describe')){$container=$false}
         }
         if($container){return 'TestContainer'}
     }
@@ -27,13 +33,10 @@ function Get-QuietScriptShouldProcess {
         $declarative=$true
         foreach($statement in $statements){
             if($statement -is [Management.Automation.Language.FunctionDefinitionAst]){continue}
-            $command=$null
-            if($statement -is [Management.Automation.Language.PipelineAst]){
-                if($statement.PipelineElements.Count -eq 1){$command=$statement.PipelineElements[0]}
-            }
+            $command=Get-QuietScriptPipelineElements -Statement $statement
             if($command -isnot [Management.Automation.Language.CommandAst]){$declarative=$false;break}
             $name=$command.GetCommandName()
-            $nested=@($statement.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst]},$true))
+            $nested=@(Find-QuietAst -Ast $statement -Type ([Management.Automation.Language.CommandAst]))
             if($name -in @('Set-StrictMode','Export-ModuleMember') -and $nested.Count -eq 1){continue}
             # The anchored alias/import patterns already require the named command as the statement's only command.
             if($statement.Extent.Text -cmatch '^Set-Alias -Name [A-Za-z][A-Za-z0-9-]* -Value [A-Za-z][A-Za-z0-9-]*( -WhatIf:\$false)?$'){continue}
@@ -43,46 +46,64 @@ function Get-QuietScriptShouldProcess {
         if($declarative){return 'Library'}
     }
     $supported=$false
-    if($ast.ParamBlock){foreach($attribute in $ast.ParamBlock.Attributes){
+    foreach($attribute in $ast.ParamBlock?.Attributes){
         if($attribute.TypeName.Name -ine 'CmdletBinding'){continue}
         foreach($argument in $attribute.NamedArguments){
             if($argument.ArgumentName -ieq 'SupportsShouldProcess' -and ($argument.ExpressionOmitted -or $argument.Argument.SafeGetValue() -eq $true)){$supported=$true}
         }
-    }}
-    $guard=$ast.FindAll({param($node)
-        $node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
-        $node.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
-        $node.Member.Value -ieq 'ShouldProcess' -and
-        $node.Expression -is [Management.Automation.Language.VariableExpressionAst] -and
-        $node.Expression.VariablePath.UserPath -ieq 'PSCmdlet'
-    },$false).Count -gt 0
+    }
+    $guard=@(Find-QuietShouldProcessCall -Ast $ast).Count -gt 0
     if($supported -and $guard){return 'ShouldProcess'}
-    # A thin entry point forwards its standard parameters to one statically selected local command.
+    # A thin entry point forwards its standard parameters to one statically selected local command,
+    # optionally after making every error terminating.
+    if($statements.Count -eq 3 -and $statements[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $statements[0].Extent.Text -cmatch '\A\$ErrorActionPreference\s*=\s*''Stop''\z'){$statements=@($statements[1],$statements[2])}
     if($supported -and $statements.Count -eq 2 -and [IO.Path]::GetExtension($Path) -eq '.ps1'){
-        $imports=@($statements[0].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Import-Module'},$false))
-        $calls=@($statements[1].FindAll({param($n)$n -is [Management.Automation.Language.CommandAst]},$false))
-        if($imports.Count -eq 1 -and $calls.Count -eq 1 -and $imports[0].Extent.Text -match '^Import-Module \(\[IO\.Path\]::Combine\(\$PSScriptRoot,''lib/([A-Za-z0-9-]+\.psm1)''\)\) -DisableNameChecking -ErrorAction Stop$' -and $calls[0].Extent.Text -cmatch '^Invoke-QuietScript[A-Za-z]+ @PSBoundParameters$'){
+        # Like the call, the import is the only command of its statement: a pipeline yields several and is refused.
+        $import=$(Find-QuietAst -Ast $statements[0] -Type ([Management.Automation.Language.CommandAst]) -TopLevel)
+        $call=$(Find-QuietAst -Ast $statements[1] -Type ([Management.Automation.Language.CommandAst]) -TopLevel)
+        if($import -is [Management.Automation.Language.CommandAst] -and $call -is [Management.Automation.Language.CommandAst] -and $import.Extent.Text -match '^Import-Module \(\[IO\.Path\]::Combine\(\$PSScriptRoot,''lib/([A-Za-z0-9-]+\.psm1)''\)\) -DisableNameChecking -ErrorAction Stop$' -and $call.Extent.Text -cmatch '^Invoke-QuietScript[A-Za-z]+ @PSBoundParameters$'){
             # Resolve only the literal local dependency, without importing the inspected code.
-            $literal=[regex]::Match($imports[0].Extent.Text,"'lib/([A-Za-z0-9-]+\.psm1)'")
+            $literal=[regex]::Match($import.Extent.Text,"'lib/([A-Za-z0-9-]+\.psm1)'")
             $library=[IO.Path]::Combine([IO.Path]::GetDirectoryName($Path),'lib',$literal.Groups[1].Value)
             $libTokens=$null;$libErrors=$null
             $libAst=[Management.Automation.Language.Parser]::ParseFile($library,[ref]$libTokens,[ref]$libErrors)
-            $target=@($libAst.EndBlock.Statements | Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $calls[0].GetCommandName()})
-            if(!$libErrors.Count -and $target.Count -eq 1){
-                $declared=@($target[0].Body.ParamBlock.Attributes | Where-Object {$_.TypeName.Name -ieq 'CmdletBinding'} | ForEach-Object {$_.NamedArguments} | Where-Object {$_.ArgumentName -ieq 'SupportsShouldProcess' -and ($_.ExpressionOmitted -or $_.Argument.SafeGetValue() -eq $true)})
-                $targetGuard=@($target[0].Body.FindAll({param($n)
-                    $n -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
-                    $n.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
-                    $n.Member.Value -ieq 'ShouldProcess' -and
-                    $n.Expression -is [Management.Automation.Language.VariableExpressionAst] -and
-                    $n.Expression.VariablePath.UserPath -ieq 'PSCmdlet'
-                },$false))
+            $target=$libAst.EndBlock.Statements | Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq $call.GetCommandName()}
+            if(!$libErrors.Count -and $target -is [Management.Automation.Language.FunctionDefinitionAst]){
+                $declared=@($target.Body.ParamBlock.Attributes | Where-Object {$_.TypeName.Name -ieq 'CmdletBinding'} | ForEach-Object {$_.NamedArguments} | Where-Object {$_.ArgumentName -ieq 'SupportsShouldProcess' -and ($_.ExpressionOmitted -or $_.Argument.SafeGetValue() -eq $true)})
+                $targetGuard=@(Find-QuietShouldProcessCall -Ast $target.Body)
                 if($declared.Count -eq 1 -and $targetGuard.Count){return 'ShouldProcess'}
             }
         }
     }
     return 'Unclassified'
 }
+function Find-QuietShouldProcessCall {
+    <#
+    .SYNOPSIS
+    Returns the $PSCmdlet.ShouldProcess calls of a parsed source or function body, outside nested script blocks and functions.
+    .PARAMETER Ast
+    Parsed source or function body.
+    #>
+    param([Parameter(Mandatory)][Management.Automation.Language.Ast]$Ast)
+    foreach($node in Find-QuietAst -Ast $Ast -Type ([Management.Automation.Language.InvokeMemberExpressionAst]) -TopLevel){
+        if($node.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
+            $node.Member.Value -ieq 'ShouldProcess' -and
+            $node.Expression -is [Management.Automation.Language.VariableExpressionAst] -and
+            $node.Expression.VariablePath.UserPath -ieq 'PSCmdlet'){$node}
+    }
+}
+function Get-QuietScriptPipelineElements {
+    <#
+    .SYNOPSIS
+    Emits pipeline elements so only a single command yields a scalar CommandAst.
+    .PARAMETER Statement
+    Top-level statement in a test container or module.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][Management.Automation.Language.StatementAst]$Statement)
+    ($Statement -as [Management.Automation.Language.PipelineAst])?.PipelineElements
+}
+
 function Test-QuietScriptShouldProcessPolicy {
     <#
     .SYNOPSIS
@@ -105,16 +126,25 @@ function Test-QuietScriptShouldProcessPolicy {
         $exceptions[$exception.Path]=$exception
     }
     $directory=[IO.Path]::GetFullPath($WorkspaceRoot)
+    # Git never commits an ignored path, so a checkout leaves ignored scratch scripts and directories out of the walk.
+    # The repository is named explicitly, so a .git that is not one is never resolved to an enclosing repository. Every
+    # listed line is an ignored path: a failed or partial listing only checks more, so its outcome needs no test.
+    $ignored=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $gitDirectory=[IO.Path]::Combine($directory,'.git')
+    if(Test-Path -LiteralPath $gitDirectory){
+        $null=Invoke-CiProcess -FilePath git -ArgumentList @('-c',('safe.directory='+$directory),'-c','core.quotepath=false',('--git-dir='+$gitDirectory),('--work-tree='+$directory),'ls-files','--others','--ignored','--exclude-standard','--directory') -WorkingDirectory $directory -State $ignored -OnOutput {param($e,$s)if($e.Stream -eq 'stdout'){[void]$s.Add($e.Text.TrimEnd('/'))}}
+    }
     $pending=[Collections.Generic.Stack[string]]::new();$pending.Push($directory)
     $checked=0;$grandfathered=0;$readOnly=0;$libraries=0;$testContainers=0
     while($pending.TryPop([ref]$directory)){
         foreach($item in [IO.DirectoryInfo]::new($directory).EnumerateFileSystemInfos()){
             if($item.Name -in @('.git','bin','obj','artifacts','.profilers','.cache','.vs')){continue}
             if($item -is [IO.DirectoryInfo] -and $item.Name -eq 'lib' -and $item.FullName -ne [IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot,'scripts/lib'))){continue}
+            $relative=[IO.Path]::GetRelativePath($WorkspaceRoot,$item.FullName).Split([IO.Path]::DirectorySeparatorChar) -join '/'
+            if($ignored.Contains($relative)){continue}
             if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'ScriptSafetyLinkRejected'}
             if($item -is [IO.DirectoryInfo]){$pending.Push($item.FullName);continue}
             if($item.Extension -notin @('.ps1','.psm1')){continue}
-            $relative=[IO.Path]::GetRelativePath($WorkspaceRoot,$item.FullName).Replace('\','/')
             if($item.Extension -eq '.psm1' -and $relative -like 'scripts/*' -and $relative -notlike 'scripts/lib/*'){
                 throw ('ScriptLibraryLocationRequired: '+$relative+'; place dependent script modules under scripts/lib/.')
             }

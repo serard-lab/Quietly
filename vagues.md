@@ -1,11 +1,11 @@
-# Vagues de providers QuietCli2 (inventaire RTK)
+# Vagues de providers Quietly (inventaire RTK)
 
 ## Source et méthode
 
 - **Clone RTK local :** `C:\code\FrenchExDev\FrenchExDev_i2\Rust\rtk`
 - **Git :** branche `develop`, commit `b47e05b5` (2026-11-04 13:41:28 +0100), tag `dev-1.2.0-rc.614`, crate `rtk` **0.49.0**
 - **Méthode :** union des premiers tokens `rtk_cmd` dans `src/discover/rules.rs` (**93**) et des binaires déduits de `src/filters/*.toml` absents des rules (**+20**) = **113 binaires distincts**
-- Les **%** sont les `savings_pct` estimés par RTK dans `rules.rs` (heuristique embarquée), **pas** une mesure terrain QuietCli ni une facture tokens réelle
+- Les **%** sont les `savings_pct` estimés par RTK dans `rules.rs` (heuristique embarquée), **pas** une mesure terrain Quietly ni une facture tokens réelle
 - L'**ordre des vagues** est une **estimation** de priorité produit (stack Jean Windows/dotnet/pwsh/podman/winget, Git déjà commencé, commandes mises en avant dans le README RTK). **Aucune statistique d'usage agent mesurée** n'a été trouvée dans le clone pour ordonner ces vagues
 - QuietCli vérifié sous `QuietCliEcosystem` : v2 = Core + Git Partial ; v1 = Git `status` porcelain seulement
 - Légende statut : `[~]` = partiel présent ; `[ ]` = à faire
@@ -20,7 +20,7 @@ Total listé ci-dessous : **113** binaires (vague 1=15, vague 2=34, vague 3=64).
 - [ ] **dotnet** — sous-cmd: build, test, restore, format (+ binlog/trx) — mécanisme: Rust (src/cmds/dotnet/dotnet_cmd.rs) + TOML (dotnet-build.toml) — RTK: 70.0% — machine-readable: binlog, TRX, format report — statut: à faire
 - [ ] **find** — sous-cmd: voir rules/filtre (sous-commandes non listées dans subcmd_savings) — mécanisme: Rust (src/cmds/system/find_cmd.rs) — RTK: 70.0% — machine-readable: texte / à qualifier — statut: à faire
 - [ ] **gh** — sous-cmd: pr, run, issue (+ passthrough autres) — mécanisme: Rust (src/cmds/git/gh_cmd.rs) — RTK: 82.0% — machine-readable: --json — statut: à faire
-- [~] **git** — sous-cmd: status, diff, log, show, add, commit, checkout, push, pull, branch, fetch, stash, worktree, ls-tree (git_cmd.rs) — mécanisme: Rust (src/cmds/git/git_cmd.rs) — RTK: 70.0% — machine-readable: --porcelain=v2, -z, --format — statut: QuietCli2 partiel (Qualification=Partial; v1 status only)
+- [~] **git** — sous-cmd: status, diff, log, show, add, commit, checkout, push, pull, branch, fetch, stash, worktree, ls-tree (git_cmd.rs) — mécanisme: Rust (src/cmds/git/git_cmd.rs) — RTK: 70.0% — machine-readable: --porcelain=v2, -z, --format — statut: Quietly partiel (Qualification=Partial; v1 status only)
 - [ ] **grep** — sous-cmd: voir rules/filtre (sous-commandes non listées dans subcmd_savings) — mécanisme: Rust (src/cmds/system/search.rs) — RTK: 75.0% — machine-readable: texte — statut: à faire
 - [ ] **ls** — sous-cmd: voir rules/filtre (sous-commandes non listées dans subcmd_savings) — mécanisme: Rust (src/cmds/system/ls.rs) — RTK: 65.0% — machine-readable: texte / à qualifier — statut: à faire
 - [ ] **npm** — sous-cmd: voir rules/filtre (sous-commandes non listées dans subcmd_savings) — mécanisme: Rust (src/cmds/js/npm_cmd.rs) — RTK: 70.0% — machine-readable: texte / à qualifier — statut: à faire
@@ -158,13 +158,13 @@ Suggestions (absents du catalogue RTK rewrite/filters comme providers dédiés, 
 1. **Session pwsh persistante (position de Jean)** — l'agent doit réutiliser une session `pwsh` déjà chargée (modules + moteur amortis) au lieu de lancer un `pwsh` neuf à chaque commande. Le **hook** reste un **shim léger de réécriture seulement** ; documenter ce mode « session persistante » pour les agents (Claude/Cursor/Codex/etc.).
 2. **RewriteForms** dans `Register-QuietHandler` + **Install-QuietHook** multi-agents (init style RTK).
 3. **Lexer shell** bash et pwsh (`&&`, `|`, `;`, wrappers `bash -c` / `pwsh -Command`).
-4. **Passthrough** sur le chemin hook, `QUIETCLI_DISABLED`, `exclude_commands` (ne pas bloquer les commandes sans handler).
-5. **config.toml** utilisateur/projet (`~/.quietcli2/config.toml`) en complément des env `QUIETCLI_*`.
-6. **discover** QuietCli qui propose les **modules à installer** via l'installateur modulaire (différence structurelle vs catalogue RTK monolithique).
+4. **Passthrough** sur le chemin hook, `QUIETLY_DISABLED`, `exclude_commands` (ne pas bloquer les commandes sans handler).
+5. **config.toml** utilisateur/projet (`~/.quietly/config.toml`) en complément des env `QUIETLY_*`.
+6. **discover** Quietly qui propose les **modules à installer** via l'installateur modulaire (différence structurelle vs catalogue RTK monolithique).
 7. **Recall opt-in** uniquement échec/troncature, borné, scrub secrets ; double usage : récupération agent + **fixtures** pour qualifier des handlers.
 8. **États de couverture réels** : `Specialized`, `ExitOnly`, `Missing` ; outcomes `Partial` / `Unsupported` au lieu d'afficher un faux `Executed` complet.
 9. **Pipeline de génération de provider assistée par IA** : `New-QuietModule`, gabarit, fixtures, qualification auto.
-10. Brancher réellement **`QUIETCLI_ENGINE_MODE=InProcess`** (documenté dans `docs/README-performance-and-hosting.md`, absent de `Protocol.ps1` actuel).
+10. Brancher réellement **`QUIETLY_ENGINE_MODE=InProcess`** (documenté dans `docs/README-performance-and-hosting.md`, absent de `Protocol.ps1` actuel).
 11. Mettre **AGENTS.md** à jour (pump vers `quiet`).
 12. **Script de purge** de `artifacts\` (volume gitignored / bloat).
 

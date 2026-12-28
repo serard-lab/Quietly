@@ -11,7 +11,7 @@ Activates the Windows **High performance** power plan with `powercfg.exe /setact
 ./scripts/Enable-WindowsPerformanceMode.ps1 -Confirm
 ```
 
-Run from PowerShell 7.6 or later on Windows. The operation changes the active system power
+Run from PowerShell 7.7 or later on Windows. The operation changes the active system power
 plan. `-WhatIf` previews the change without invoking `powercfg.exe`.
 
 ## Review and verdict
@@ -32,5 +32,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

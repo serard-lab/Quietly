@@ -1,7 +1,7 @@
 {
   "SchemaVersion": 1,
   "Source": "https://github.com/PowerShell/PowerShell/releases",
-  "StableVersion": "7.7.0",
+  "StableVersion": "7.7.1",
   "Preview": {
     "Version": "7.8.0-preview.1",
     "Available": false
@@ -9,31 +9,31 @@
   "Hosts": [
     {
       "Channel": "stable",
-      "Version": "7.7.0",
+      "Version": "7.7.1",
       "RuntimeMajor": 11,
       "Rid": "win-x64",
-      "SHA256": "7C74E03B20A75B59715847439D046A6214B1863EE79B187872980F139BB4A05F"
+      "SHA256": "8F4C3878C8DA9A5A599C23294FD585AB3C4269A4EC140CF18B7904CDCA132A48"
     },
     {
       "Channel": "stable",
-      "Version": "7.7.0",
+      "Version": "7.7.1",
       "RuntimeMajor": 11,
       "Rid": "win-arm64",
-      "SHA256": "5DC7440CD98F0BA786A44D7DB9205DF5058474FD4DB143CAF7171E8375F34F75"
+      "SHA256": "B0717912547D5EC7C1CF02AB61543FE1034AC6D1E91A4BBA96D317CAB5B9FE42"
     },
     {
       "Channel": "stable",
-      "Version": "7.7.0",
+      "Version": "7.7.1",
       "RuntimeMajor": 11,
       "Rid": "linux-x64",
-      "SHA256": "C89D9C682D2C403DFE726F3DF948E359675235A5BD6FAB535776DE69729CA0CB"
+      "SHA256": "A65A8C81E51DBC4D4F492C737B0A0C635444107748BFB470B04819932DDE79EB"
     },
     {
       "Channel": "stable",
-      "Version": "7.7.0",
+      "Version": "7.7.1",
       "RuntimeMajor": 11,
       "Rid": "linux-arm64",
-      "SHA256": "E59C89776EAA59790D44B3EDD14277435225AB08B6E7603763101B89DE83D935"
+      "SHA256": "E406D329EDFEC0A7C14B97ACFCE69C58365A4C709C8B682F1B4F71C0988D8EA1"
     }
   ]
 }

@@ -1,5 +1,5 @@
 interface:
-  display_name: "QuietCli"
+  display_name: "Quietly"
   short_description: "Analyze commands and deliver business results"
   default_prompt: "Use $quiet-cli: follow this skill's instructions to run the native command through quiet and compute a documented business result with bounded delivery."
 policy:

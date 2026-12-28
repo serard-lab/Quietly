@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 
 function Get-QuietPerformanceRank {
@@ -14,7 +14,8 @@ function Get-QuietPerformanceRank {
     [OutputType([int])]
     param([Parameter(Mandatory)][ValidateRange(1,[int]::MaxValue)][int]$Count,[Parameter(Mandatory)][double]$Quantile)
     if(!($Quantile -gt 0 -and $Quantile -le 1)){throw 'PerformanceQuantileInvalid'}
-    [int][Math]::Max(1,[Math]::Ceiling($Quantile*$Count))
+    # A positive quantile of at least one value is positive, so its ceiling is at least 1.
+    [int][Math]::Ceiling($Quantile*$Count)
 }
 
 function Get-QuietPerformanceStatistics {

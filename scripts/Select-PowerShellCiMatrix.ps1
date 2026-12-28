@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Writes the lock-derived Windows matrix and exact required profile count, with optional preview.
@@ -11,6 +11,7 @@ GitHub output file receiving windows_matrix and expected_reports.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$IncludePreview,[Parameter(Mandatory)][string]$OutputPath)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($OutputPath,'Resolve and write the native Windows host matrix')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/GitHubCi.psm1')) -DisableNameChecking -ErrorAction Stop

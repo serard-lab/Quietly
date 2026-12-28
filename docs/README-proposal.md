@@ -1,17 +1,17 @@
-# QuietCli Core (historical proposal)
+# Quietly Core (historical proposal)
 
 > Historical proposal retained for context. It is not current product documentation; use the
-> maintained [Core README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) and the
+> maintained [Core README](../src/Core/src/Quietly/README.md) and the
 > [documentation index](README.md) for current instructions.
 
-> **Archived README proposal.** The [maintained Core README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) provides current installation and usage instructions.
+> **Archived README proposal.** The [maintained Core README](../src/Core/src/Quietly/README.md) provides current installation and usage instructions.
 
 **Run native tools from PowerShell and turn their output into structured results, without collecting a terminal transcript first.**
 Start an executable with an argument vector, observe stdout and stderr through callbacks, and keep the business state your script needs.
 Inspect the result locally, deliver a bounded JSON/YAML view, or retain evidence explicitly and analyze it again without rerunning the command.
 Useful for developer scripts, inventories, build automation, diagnostics and agent tooling; no AI service or Git provider is required.
 
-## Why QuietCli Core?
+## Why Quietly Core?
 
 | Approach | A good fit when… | What you still own |
 | --- | --- | --- |
@@ -19,19 +19,19 @@ Useful for developer scripts, inventories, build automation, diagnostics and age
 | `& tool args \| Out-String` | You want a convenient formatted string and its size is acceptable. | This form materializes text; it does not supply an analysis/completeness contract. PowerShell can also stream without `Out-String`. |
 | `Start-Process` | Launching, process control or file redirection is the main requirement. | Streaming analysis, business state and result/delivery contracts. |
 | RTK | Existing command filters meet your need for compact output. | Check supported forms and semantics; RTK and Core solve overlapping, not identical, problems. |
-| QuietCli Core | You want caller-local analysis, execution metadata, explicit completeness and bounded delivery together. | The meaning and correctness of your callbacks or provider, plus their tests. |
+| Quietly Core | You want caller-local analysis, execution metadata, explicit completeness and bounded delivery together. | The meaning and correctness of your callbacks or provider, plus their tests. |
 
 Core does not make a small native JSON response better automatically. It adds execution and analysis controls when your script needs them.
-See the [historical RTK comparison and measurements](https://github.com/FrenchExDev2/QuietCli.PoSh/blob/c4341fa11075dd9215d6dff8539528c8e0ede3b2/QUIET_VS_RTK_MEASURES.md). Token and cost savings require separate measurements.
+See the [historical RTK comparison and measurements](https://github.com/serard-lab/Quietly/blob/c4341fa11075dd9215d6dff8539528c8e0ede3b2/QUIET_VS_RTK_MEASURES.md). Token and cost savings require separate measurements.
 
 ## Requirements and installation
 
-- **PowerShell Core 7.6+**, as declared by the module manifest; Windows PowerShell 5.1 is not supported.
+- **PowerShell Core 7.7+**, as declared by the module manifest; Windows PowerShell 5.1 is not supported.
 - Development identity: **0.2.0-preview** (`ModuleVersion = 0.2.0`, prerelease label `preview`).
 - Distribution targets: Windows and Linux glibc/musl, each x64 and ARM64. A target is not a qualification claim.
-- Default `Auto` hosting selects integrated `net10.0` on a .NET 10 PowerShell CLR, or `net11.0` on CLR 11+.
-- Optional `Process` hosting requires **.NET runtime 11.0.0-rc.3.26522.148**. A built module does not need an SDK.
-- Source builds require **.NET SDK 11.0.100-rc.3.26522.148**, pinned with roll-forward disabled in `global.json`.
+- Default `Auto` hosting selects integrated `net11.0` on a CLR 11+ PowerShell and refuses an older CLR.
+- Optional `Process` hosting requires a **.NET 11.0 runtime**, 11.0.0 or any later 11.0 patch. A built module does not need an SDK.
+- Source builds require **.NET SDK 11.0.100** or a later 11.0 feature band, as `global.json` selects.
 - Install the native executables you call separately. The quickstart assumes `pwsh` is available on `PATH`.
 
 ### From this checkout
@@ -43,14 +43,14 @@ From the repository root, build missing or stale binaries using the actual works
 ```
 
 This workspace script also builds test and Git companion projects; using Core does not require importing those modules.
-Then start a fresh PowerShell 7.6+ process before importing rebuilt assemblies. Import itself does not compile C#.
+Then start a fresh PowerShell 7.7+ process before importing rebuilt assemblies. Import itself does not compile C#.
 <!-- TODO Jean: Provide a documented Core-only build entry point; the current workspace build includes companion projects. -->
 
 ### From PowerShell Gallery, when this preview is published
 
 ```powershell
-Install-PSResource -Name QuietCli -Version '0.2.0-preview' -Prerelease -Repository PSGallery -Scope CurrentUser
-Import-Module QuietCli
+Install-PSResource -Name Quietly -Version '0.2.0-preview' -Prerelease -Repository PSGallery -Scope CurrentUser
+Import-Module Quietly
 ```
 
 The historical stable package is not evidence that this development preview is available. See [package installation](../docs/README-PSGallery.md).
@@ -59,10 +59,10 @@ The historical stable package is not evidence that this development preview is a
 ## Quickstart: Core alone, one native command
 
 From a built checkout, these nine lines count stdout bytes from `pwsh -v`; no business provider is needed.
-For a Gallery installation, replace the first line with `Import-Module QuietCli`.
+For a Gallery installation, replace the first line with `Import-Module Quietly`.
 
 ```powershell
-Import-Module ./Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1
+Import-Module ./Core/src/Quietly/Quietly.psd1
 $countStdout = { param($event, $runtime) if ($event.Stream -eq 'stdout') { $runtime.Data.Bytes += $event.ByteCount } }
 $r = quiet -AsObject -C version -StdoutMode Bytes -Data @{ Bytes = 0L } `
     -Output $countStdout -Complete { param($runtime) [pscustomobject]@{ Bytes = $runtime.Data.Bytes } } pwsh -v
@@ -73,7 +73,7 @@ $r.Data
 ConvertTo-QuietYaml $r -MaxOutputBytes 4096
 ```
 
-`quiet` is the alias of `Invoke-QuietCli`. **QuietCli options precede the executable**; arguments after it belong to the native tool.
+`quiet` is the alias of `Invoke-Quietly`. **Quietly options precede the executable**; arguments after it belong to the native tool.
 For an explicit argument vector, use `-FilePath pwsh -ArgumentList @('-v')` instead of the positional `pwsh -v` suffix.
 The default Pipe transport starts the executable without an intermediary shell. It does not interpret pipes or redirection in native arguments.
 If you deliberately run a shell or interpreter, that executable's parsing rules still apply. Windows PTY uses ConPTY command-line construction.
@@ -179,17 +179,17 @@ See [Recall](README-recall.md) for stores, queries, exports, integrity checks an
 ### Measures and YAML configuration
 
 ```powershell
-Get-QuietCliGain -C version
-Get-QuietCliConfiguration
-Test-QuietCliConfiguration
+Get-QuietlyGain -C version
+Get-QuietlyConfiguration
+Test-QuietlyConfiguration
 ```
 
 Measurements separate native bytes, execution/analysis overhead and actual deliveries. `-AsObject` alone leaves delivery sizes unknown.
 JSON/YAML token counts describe a selected encoding, not model-independent savings. Inspect `Measurement.StorageError` for persistence failures.
 Telemetry writes are enabled by default and use SQLite metadata/counters; raw output retention belongs to explicit Recall, not measurement storage.
 
-Configuration defaults to `~/.quietcli/config.yaml`, loaded lazily and kept as a session snapshot. An absent file uses defaults.
-Explicit parameters override YAML, then built-in defaults. `QUIETCLI_CONFIG_DIRECTORY` selects the containing directory.
+Configuration defaults to `~/.quietly/config.yaml`, loaded lazily and kept as a session snapshot. An absent file uses defaults.
+Explicit parameters override YAML, then built-in defaults. `QUIETLY_CONFIG_DIRECTORY` selects the containing directory.
 For example, this is a partial configuration file, not an extra argument to `quiet`:
 
 ```yaml
@@ -203,7 +203,7 @@ telemetry:
   enabled: false
 ```
 
-`New-QuietCliConfiguration` explicitly creates a template. After editing, validate with `Test-QuietCliConfiguration`, then apply with `Import-QuietCliConfiguration`.
+`New-QuietlyConfiguration` explicitly creates a template. After editing, validate with `Test-QuietlyConfiguration`, then apply with `Import-QuietlyConfiguration`.
 Changing hosting/database while an engine is active requires an explicit `Stop-QuietEngine` before reload. See [configuration](README-configuration.md).
 
 ## Reuse a handler or build a module
@@ -218,7 +218,7 @@ New-QuietModule -Name Example.Tool.PoSh -Binary tool -OutputPath ./modules
 
 This command writes a module and companion test skeleton; existing destinations are rejected. Configure `Probe`, `TestVersion`, `Match` and `Execute`.
 The generated handler starts unimplemented, and the initial tests fail until independent business assertions are written; generation is not qualification.
-The [Git companion](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) is an optional, in-development example, not a Core dependency at runtime.
+The [Git companion](../src/Git/src/Quietly.Git/README.md) is an optional, in-development example, not a Core dependency at runtime.
 See [companion modules](README-modules.md) and [qualification](README-qualification.md).
 
 ## Use with AI agents
@@ -254,5 +254,5 @@ Proposed milestones, not completed release claims:
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

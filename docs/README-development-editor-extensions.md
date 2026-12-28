@@ -9,7 +9,7 @@ or extension binaries. Refreshing the snapshot can change these counts.
 
 ## Export the installed inventory
 
-Run from the QuietCli repository in PowerShell 7.6+:
+Run from the Quietly repository in PowerShell 7.7+:
 
 ```powershell
 # Preview only: no editor process starts and no file is written.
@@ -75,5 +75,5 @@ extensions or rewrite the snapshot. Stable is the default; `-Insiders` selects I
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

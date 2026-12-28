@@ -12,11 +12,11 @@ Reuses an existing All qualification only within the same GitHub run, attempt an
 
 ## Usage
 
-The publication workflow downloads `quietcli2-qualification-gate` from the current run, then supplies `ReceiptPath`, `Revision`, `RunId`, `RunAttempt` and `OutputPath`. Manual releases without an existing receipt still execute the full qualification workflow.
+The publication workflow downloads `serard-lab-quietly-qualification-gate` from the current run, then supplies `ReceiptPath`, `Revision`, `RunId`, `RunAttempt` and `OutputPath`. Manual releases without an existing receipt still execute the full qualification workflow.
 
 ## Dependencies
 
-PowerShell 7.6+, strict UTF-8 and System.Text.Json. No native process, product engine, credential, network request or Gallery secret is required.
+PowerShell 7.7+, strict UTF-8 and System.Text.Json. No native process, product engine, credential, network request or Gallery secret is required.
 
 ## Side effects
 
@@ -24,7 +24,7 @@ Appends `qualified_sha` to the selected GitHub output file only after successful
 
 ## Findings
 
-Requires a boolean successful decision, Suite All, successful Windows/Linux, the explicit GitHub TTY exclusion, and matching run/attempt/revision. Tests damage every required field, fuzz malformed JSON and exercise a revision-check mutation. Receipt transport uses download-artifact's current-run default, without a caller-selected external run ID.
+Requires a boolean successful decision, Suite All, successful Windows/Linux, the explicit GitHub TTY exclusion, and matching run/attempt/revision. `ReusedResults` must be an empty array: a receipt that lists a reused result, or has no such list, is rejected, because a result reused from an earlier run never qualifies a delivery. Tests damage every required field, fuzz malformed JSON and exercise a revision-check mutation. Receipt transport uses download-artifact's current-run default, without a caller-selected external run ID.
 
 ## Verdict
 
@@ -33,7 +33,7 @@ Suitable for deduplicating trusted same-run publication orchestration. The recei
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Accepts an All qualification receipt only for this exact revision and workflow attempt.
+Purpose: Accepts an All qualification receipt only for this exact revision and workflow attempt, with no reused result.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -43,5 +43,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

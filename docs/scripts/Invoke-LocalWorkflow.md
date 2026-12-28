@@ -30,6 +30,17 @@ Parameters: `-WorkspaceRoot` defaults to the repository; `-WrkflwPath` is mandat
 to `podman`. `-TimeoutSeconds` defaults to 180 (range 1–1800); `-RunDirectory` selects a new report
 directory. `-Worker` is internal; use the monitored launcher. `-WhatIf` starts no process.
 
+## Tests, critical review and verdict
+
+`test/scripts/integration/entrypoints/CiFailureDiagnostics.Tests.ps1` runs the launcher in a child `pwsh` with WhatIf: the preview names the exact `wrkflw` command and creates no report directory. Workflow paths that escape `.github/workflows`, contain a line break or lack a YAML extension are rejected, as are `Run` without `-Job` and a missing definition. These assertions moved from the former Core.Tests case.
+
+Findings:
+
+- **Coverage gap**: the worker path (version probe, execution, timeout and saved summary) needs a real `wrkflw 0.8.0` binary and is not exercised by the repository tests.
+- **Convention**: `scripts/Invoke-LocalWorkflow.ps1:31` imports WorkspaceLayout before `$ErrorActionPreference='Stop'` is set; the import already uses `-ErrorAction Stop`, so behavior is unchanged.
+
+Verdict: the preview and validation boundaries are verified; local execution remains unqualified tool evidence.
+
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
 
@@ -65,5 +76,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

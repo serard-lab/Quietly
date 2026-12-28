@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -19,8 +20,8 @@ BeforeAll {
 
 Describe 'Get-QuietMergedBranchRepository' {
     It 'reads <Repository> from <Url>' -ForEach @(
-        @{Url='https://github.com/FrenchExDev2/QuietCli.PoSh.git';Repository='FrenchExDev2/QuietCli.PoSh'}
-        @{Url='https://github.com/FrenchExDev2/QuietCli.PoSh';Repository='FrenchExDev2/QuietCli.PoSh'}
+        @{Url='https://github.com/serard-lab/Quietly.git';Repository='serard-lab/Quietly'}
+        @{Url='https://github.com/serard-lab/Quietly';Repository='serard-lab/Quietly'}
         @{Url='https://github.com/owner/repo/';Repository='owner/repo'}
         @{Url='git@github.com:owner/repo.git';Repository='owner/repo'}
         @{Url='ssh://git@github.com/owner/re_po-1.git';Repository='owner/re_po-1'}
@@ -94,6 +95,7 @@ Describe 'ConvertFrom-QuietMergedBranchPullRequests' {
             & $pr 3 'feature/main' ('3'*40) -Base 'main'
             & $pr 4 'feature/fork' ('4'*40) -Fork $true
             & $pr 5 'feature/empty-date' ('5'*40) -MergedAt ''
+            & $pr 6 'feature/wrong-case' ('6'*40) -Base 'Develop'
         )
         $map=ConvertFrom-QuietMergedBranchPullRequests -Json $json
         @($map.Keys)|Should -BeExactly @('feature/merged')

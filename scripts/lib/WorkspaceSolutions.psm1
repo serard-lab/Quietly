@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -33,7 +34,7 @@ function Get-QuietWorkspaceSolutions {
             foreach($file in Get-QuietSourceFiles $project.Directory){
                 $extension=[IO.Path]::GetExtension($file.Path)
                 if($extension -cnotin @('.csproj','.ps1','.psm1','.psd1','.md')){continue}
-                $path=[IO.Path]::GetRelativePath($base,[IO.Path]::Combine($project.Directory,$file.Path)).Replace('\','/')
+                $path=[IO.Path]::GetRelativePath($base,[IO.Path]::Combine($project.Directory,$file.Path)).Split([IO.Path]::DirectorySeparatorChar) -join '/'
                 $kind=if($extension -ceq '.csproj'){'Project'}else{'File'}
                 $lines.Add('    <'+$kind+' Path="'+[Security.SecurityElement]::Escape($path)+'" />')
             }

@@ -1,4 +1,6 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceSolutions.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CompanionWorkflows.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -6,6 +8,29 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'SourceIdentity.psm1')) -Disable
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Resources.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'PowerShellStrictness.psm1')) -DisableNameChecking -ErrorAction Stop
+
+function Get-NewCompanionEncoding {
+    <#
+    .SYNOPSIS
+    Creates strict UTF-8 for reading source files and writing scaffold files without a byte order mark.
+    #>
+    [CmdletBinding()]
+    [OutputType([Text.UTF8Encoding])]
+    param()
+    [Text.UTF8Encoding]::new($false, $true)
+}
+
+function Get-NewCompanionCataloguePath {
+    <#
+    .SYNOPSIS
+    Returns the companion catalogue of a checkout relative to its root, with '/' separators; the current location when there is none.
+    #>
+    param([string]$Root)
+    $catalogue = Get-QuietCiCompanionCataloguePath $Root
+    if (!$catalogue) { return 'build/companions.yaml' }
+    [IO.Path]::GetRelativePath($Root, $catalogue).Split([IO.Path]::DirectorySeparatorChar) -join '/'
+}
 
 function Resolve-NewCompanionBranch {
     <#
@@ -52,8 +77,8 @@ function Assert-NewCompanionAvailable {
             throw "CompanionDestinationExists: $relative"
         }
     }
-    $product = "FrenchExDev2.QuietCli.$Name.PoSh"
-    $tests = "FrenchExDev2.QuietCli.$Name.Tests.PoSh"
+    $product = "Quietly.$Name"
+    $tests = "Quietly.$Name.Tests"
     if (Get-QuietWorkspaceProjects $Root | Where-Object { $_.SolutionGroup -ieq $Name -or $_.Name -in @($product, $tests) }) {
         throw "CompanionNameAlreadyUsed: $Name"
     }
@@ -66,7 +91,7 @@ function Write-NewCompanionText {
     #>
     param([string]$Path, [string]$Text)
     $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path))
-    [void][IO.File]::WriteAllTextAsync($Path, $Text.Replace("`r`n", "`n").TrimEnd("`n") + "`n", [Text.UTF8Encoding]::new($false, $true)).GetAwaiter().GetResult()
+    [void][IO.File]::WriteAllTextAsync($Path, (ConvertTo-QuietLfText $Text).TrimEnd("`n") + "`n", (Get-NewCompanionEncoding)).GetAwaiter().GetResult()
 }
 
 function Copy-NewCompanionInput {
@@ -88,35 +113,38 @@ function New-QuietCompanionFiles {
     #>
     param([string]$Root, [string]$Stage, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp)
     $manifest = [ordered]@{
-        Product = "FrenchExDev2.QuietCli.$Name.PoSh"
-        Tests = "FrenchExDev2.QuietCli.$Name.Tests.PoSh"
+        Product = "Quietly.$Name"
+        Tests = "Quietly.$Name.Tests"
         Runner = "Invoke-Quiet$($Name)Tests"
-        Core = 'FrenchExDev2.QuietCli.Core.PoSh'
+        Core = 'Quietly'
     }
     $core = Get-QuietWorkspaceProjects $Root | Where-Object Name -CEQ $manifest.Core
     if (!$core) { throw 'CompanionCoreManifestMissing' }
+    # The generated sources pass Test-PowerShellStrictness: they require the locked stable Major.Minor.
+    $latest = Get-QuietPowerShellLatestVersion -WorkspaceRoot $Root
+    $powerShell = "$($latest.Major).$($latest.Minor)"
     $productPath = "src/$Name/src/$($manifest.Product)"
     $testsPath = "src/$Name/test/$($manifest.Tests)"
-    $parserProject = "engine/QuietCli.$Name.Parser.csproj"
+    $parserProject = "engine/Quietly.$Name.Parser.csproj"
     $buildDeclaration = ''
     if ($WithCSharp) {
         $buildDeclaration = @"
             BuildProjects = @(
-                @{ Project='$parserProject'; Outputs=@{'net10.0'='lib/parser/net10.0'; 'net11.0'='lib/parser/net11.0'} }
+                @{ Project='$parserProject'; Outputs=@{'net11.0'='lib/parser/net11.0'} }
             )
 "@
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $productPath, $parserProject)) @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>QuietCli.$Name.Parser</AssemblyName>
+    <AssemblyName>Quietly.$Name.Parser</AssemblyName>
   </PropertyGroup>
 </Project>
 "@
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $productPath, 'engine/Parser.cs')) @"
-namespace QuietCli.$Name;
+namespace Quietly.$Name;
 
 internal static class Parser
 {
@@ -129,17 +157,17 @@ internal static class Parser
     ModuleVersion = '0.1.0'
     GUID = '$([guid]::NewGuid())'
     Author = 'Stéphane Erard'
-    PowerShellVersion = '7.6'
+    PowerShellVersion = '$powerShell'
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='$($manifest.Core)'; ModuleVersion='$($core.Manifest.ModuleVersion)'})
-    Description = 'QuietCli companion module for $Executable.'
+    Description = 'Quietly companion module for $Executable.'
     FunctionsToExport = @()
     AliasesToExport = @()
     CmdletsToExport = @()
     VariablesToExport = @()
     PrivateData = @{
-        PSData = @{Prerelease='preview'; Tags=@('QuietCli','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/FrenchExDev2/QuietCli.PoSh'}
-        QuietCli = @{
+        PSData = @{Prerelease='preview'; Tags=@('Quietly','$Name'); LicenseUri='https://opensource.org/license/mit'; ProjectUri='https://github.com/serard-lab/Quietly'}
+        Quietly = @{
             SolutionGroup = '$Name'
             Binary = '$Executable'
             TestsModule = '$($manifest.Tests)'
@@ -155,14 +183,14 @@ $buildDeclaration
     ModuleVersion = '0.1.0'
     GUID = '$([guid]::NewGuid())'
     Author = 'Stéphane Erard'
-    PowerShellVersion = '7.6'
+    PowerShellVersion = '$powerShell'
     CompatiblePSEditions = @('Core')
     RequiredModules = @(@{ModuleName='$($manifest.Product)'; ModuleVersion='0.1.0'})
     FunctionsToExport = @('$($manifest.Runner)')
     AliasesToExport = @()
     CmdletsToExport = @()
     VariablesToExport = @()
-    PrivateData = @{QuietCli=@{
+    PrivateData = @{Quietly=@{
         SolutionGroup = '$Name'
         TestCatalogue = @{Runner='$($manifest.Runner)'; Sources=@()}
         TestExecution = @{
@@ -176,13 +204,14 @@ $buildDeclaration
 }
 "@
     $runner = @'
-#requires -Version 7.6
+#requires -Version __POWERSHELL__
+Set-StrictMode -Version Latest
 function __RUNNER__ {
     <#
     .SYNOPSIS
     Checks that the selected checkout loaded the companion and its Core dependency.
     .PARAMETER WorkspaceRoot
-    QuietCli checkout providing the imported modules.
+    Quietly checkout providing the imported modules.
     .PARAMETER OnProgress
     Optional progress callback receiving the case, state, passed and failed counts.
     #>
@@ -193,7 +222,7 @@ function __RUNNER__ {
     $cases['loads the companion and Core from the selected checkout'] = {
         foreach ($entry in @{
             '__PRODUCT__' = '__PRODUCT_PATH__'
-            'FrenchExDev2.QuietCli.Core.PoSh' = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
+            'Quietly' = 'src/Core/src/Quietly'
         }.GetEnumerator()) {
             $expected = [IO.Path]::GetFullPath([IO.Path]::Combine($WorkspaceRoot, $entry.Value, $entry.Key + '.psm1'))
             # Inspect all modules so a separately installed module cannot satisfy the assertion.
@@ -209,7 +238,7 @@ function __RUNNER__ {
     $passed = 0
     $failed = 0
     $results = foreach ($caseName in $cases.Keys) {
-        if ($env:QUIETCLI_TEST_CASE -and $caseName -notlike $env:QUIETCLI_TEST_CASE) { continue }
+        if ($env:QUIETLY_TEST_CASE -and $caseName -notlike $env:QUIETLY_TEST_CASE) { continue }
         $label = "[Integration] $caseName"
         if ($OnProgress) { $null = & $OnProgress $label 'Running' $passed $failed }
         $errorText = $null
@@ -228,21 +257,21 @@ function __RUNNER__ {
     if (!$passed -and !$failed) { throw 'CompanionTestCaseNotFound' }
     [pscustomobject]@{
         Project='__TESTS__'; Passed=$passed; Failed=$failed; Skipped=0
-        Partial=[bool]$env:QUIETCLI_TEST_CASE; Incomplete=$false; StoppedAt=$null; Cases=@($results)
+        Partial=[bool]$env:QUIETLY_TEST_CASE; Incomplete=$false; StoppedAt=$null; Cases=@($results)
     }
 }
 
 Export-ModuleMember -Function '__RUNNER__'
 '@
-    $runner = $runner.Replace('__RUNNER__', $manifest.Runner).Replace('__PRODUCT__', $manifest.Product).Replace('__PRODUCT_PATH__', $productPath).Replace('__TESTS__', $manifest.Tests)
+    $runner = $runner.Replace('__POWERSHELL__', $powerShell).Replace('__RUNNER__', $manifest.Runner).Replace('__PRODUCT__', $manifest.Product).Replace('__PRODUCT_PATH__', $productPath).Replace('__TESTS__', $manifest.Tests)
     $files = [ordered]@{
         "$productPath/$($manifest.Product).psd1" = $productManifest
-        "$productPath/$($manifest.Product).psm1" = "#requires -Version 7.6`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()"
-        "$productPath/README.md" = "# $Name companion`n`nThis package is a starting point for QuietCli handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler."
+        "$productPath/$($manifest.Product).psm1" = "#requires -Version $powerShell`nSet-StrictMode -Version Latest`nExport-ModuleMember -Function @() -Alias @() -Cmdlet @() -Variable @()"
+        "$productPath/README.md" = "# $Name companion`n`nThis package is a starting point for Quietly handlers for $Executable. The test suite verifies local module loading. Add the supported commands and version coverage alongside the first handler."
         "$productPath/LICENSE_CREDITS.md" = $LicenseText
         "$testsPath/$($manifest.Tests).psd1" = $testManifest
         "$testsPath/$($manifest.Tests).psm1" = $runner
-        "$testsPath/README.md" = "# $Name tests`n`nRun this companion's module-loading test from the QuietCli checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build and uses no native $Executable installation."
+        "$testsPath/README.md" = "# $Name tests`n`nRun this companion's module-loading test from the Quietly checkout with ``./scripts/Invoke-WorkspaceCi.ps1 -Suite $Name``. The suite requires the local Core build and uses no native $Executable installation."
     }
     foreach ($entry in $files.GetEnumerator()) {
         Write-NewCompanionText ([IO.Path]::Combine($Stage, $entry.Key)) $entry.Value
@@ -258,12 +287,12 @@ function Add-QuietCompanionRegistration {
     Adds one companion and suite while preserving the catalogue's existing text.
     #>
     param([string]$Text, [string]$Name)
-    $text = $Text.Replace("`r`n", "`n")
-    $sections = [regex]::Matches($text, '(?m)^suites:[ \t]*(?:#[^\n]*)?$')
-    if ($sections.Count -ne 1) { throw 'CompanionCatalogueSuitesSectionInvalid' }
-    $companion = "  $($Name):`n    src: src/$Name/src/FrenchExDev2.QuietCli.$Name.PoSh`n    test: src/$Name/test/FrenchExDev2.QuietCli.$Name.Tests.PoSh`n    requires: [Core]`n    image: none`n"
-    $suite = "  $($Name):`n    test_project: FrenchExDev2.QuietCli.$Name.Tests.PoSh`n    command: Invoke-Quiet$($Name)Tests`n    requires: [$Name]`n    core_evidence: false`n"
-    $text.Insert($sections[0].Index, $companion).TrimEnd("`n") + "`n" + $suite
+    $text = ConvertTo-QuietLfText $Text
+    $section = [regex]::Match($text, '(?m)^suites:[ \t]*(?:#[^\n]*)?$')
+    if (!$section.Success -or $section.NextMatch().Success) { throw 'CompanionCatalogueSuitesSectionInvalid' }
+    $companion = "  $($Name):`n    src: src/$Name/src/Quietly.$Name`n    test: src/$Name/test/Quietly.$Name.Tests`n    requires: [Core]`n    image: none`n"
+    $suite = "  $($Name):`n    test_project: Quietly.$Name.Tests`n    command: Invoke-Quiet$($Name)Tests`n    requires: [$Name]`n    core_evidence: false`n"
+    $text.Insert($section.Index, $companion).TrimEnd("`n") + "`n" + $suite
 }
 
 function New-QuietCompanionStage {
@@ -272,8 +301,8 @@ function New-QuietCompanionStage {
     Builds and validates the companion and its generated repository files in isolation.
     #>
     param([string]$Root, [string]$Stage, [string]$ScriptRoot, [string]$Name, [string]$Executable, [string]$LicenseText, [switch]$WithCSharp)
-    $cataloguePath = [IO.Path]::GetRelativePath($Root,(Get-QuietCiCompanionCataloguePath $Root)).Replace('\','/')
-    $resource = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/yaml/YamlDotNet.dll'
+    $cataloguePath = Get-NewCompanionCataloguePath $Root
+    $resource = 'src/Core/src/Quietly/resources/yaml/YamlDotNet.dll'
     foreach ($file in Get-QuietSourceFiles ([IO.Path]::Combine($Root, 'src'))) {
         # The solution generator observes these sources, and the catalogue reads the Core resource lock.
         if ($file.Path -match '\.(csproj|ps1|psm1|psd1|md)$' -or $file.Path.EndsWith('/resources/dependencies.lock.json')) {
@@ -284,9 +313,10 @@ function New-QuietCompanionStage {
     $stagedYaml = Ensure-QuietResource -WorkspaceRoot $Stage -RelativePath 'resources/yaml/YamlDotNet.dll' -WhatIf
     if ($stagedYaml.State -cne 'Ready') { throw 'CompanionYamlResourceChanged' }
     New-QuietCompanionFiles $Root $Stage $Name  $Executable $LicenseText -WithCSharp:$WithCSharp
-    $catalogue = [IO.File]::ReadAllText((Resolve-NewCompanionPath $Root $cataloguePath), [Text.UTF8Encoding]::new($false, $true))
+    $catalogue = [IO.File]::ReadAllText((Resolve-NewCompanionPath $Root $cataloguePath), (Get-NewCompanionEncoding))
     Write-NewCompanionText ([IO.Path]::Combine($Stage, $cataloguePath)) (Add-QuietCompanionRegistration $catalogue $Name)
-    if($cataloguePath -ceq 'build/companions.yaml'){
+    # The legacy build/companions.yml layout has no generated pull request template.
+    if($cataloguePath.EndsWith('.yaml', [StringComparison]::Ordinal)){
         Import-Module ([IO.Path]::Combine($PSScriptRoot,'PullRequestChecklist.psm1')) -DisableNameChecking -ErrorAction Stop
         $templatePath='.github/pull_request_template.md'
         $template=[IO.File]::ReadAllText((Resolve-NewCompanionPath $Root $templatePath),[Text.Encoding]::UTF8)
@@ -323,7 +353,7 @@ function Publish-NewQuietCompanion {
     .SYNOPSIS
     Installs the staged files and restores modified files on failure.
     #>
-    param([string]$Root, [string]$Stage, [string]$GroupPath, [string[]]$Files, [hashtable]$Original)
+    param([string]$Root, [string]$Stage, [string[]]$Files, [hashtable]$Original)
     $updated = [Collections.Generic.List[string]]::new()
     $newDirectories = [Collections.Generic.List[string]]::new()
     try {
@@ -333,7 +363,7 @@ function Publish-NewQuietCompanion {
             if ($null -eq $previous) {
                 if (Test-Path -LiteralPath $path) { throw "CompanionDestinationExists: $relative" }
             } elseif (!(Test-Path -LiteralPath $path -PathType Leaf) -or
-                (Get-FileHash -LiteralPath $path).Hash -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($previous))) {
+                ![Linq.Enumerable]::SequenceEqual([byte[]][IO.File]::ReadAllBytes($path), [byte[]]$previous)) {
                 throw "CompanionWorkspaceChanged: $relative"
             }
         }
@@ -341,14 +371,13 @@ function Publish-NewQuietCompanion {
             $path = Resolve-NewCompanionPath $Root $relative
             $bytes = [IO.File]::ReadAllBytes([IO.Path]::Combine($Stage, $relative))
             $directory = [IO.Path]::GetDirectoryName($path)
-            if ($relative.StartsWith($GroupPath + '/', [StringComparison]::Ordinal)) {
-                $missing = $directory
-                while (![IO.Directory]::Exists($missing)) {
-                    $newDirectories.Add($missing)
-                    $missing = [IO.Path]::GetDirectoryName($missing)
-                }
-                $null = [IO.Directory]::CreateDirectory($directory)
+            # A shared file already has its directory; only the new group directories are missing, and a rollback removes them.
+            $missing = $directory
+            while (![IO.Directory]::Exists($missing)) {
+                $newDirectories.Add($missing)
+                $missing = [IO.Path]::GetDirectoryName($missing)
             }
+            $null = [IO.Directory]::CreateDirectory($directory)
             Install-NewCompanionFile $path $bytes ($null -ne $Original[$relative])
             $updated.Add($relative)
         }
@@ -392,19 +421,20 @@ function Get-QuietCompanionScaffoldPlan {
     if ($Name -cnotmatch '\A[A-Z][A-Za-z0-9]*\z' -or $Name -match '\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z' -or
         $Name -in @('All', 'SmokeBatch')) { throw "CompanionNameInvalid: $Name" }
     if (!$Executable) { $Executable = $Name.ToLowerInvariant() }
+    # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern lists both cases of every letter it accepts (A-Za-z), so ignoring case matches the same names.
     if ($Executable -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._+-]*\z') { throw "CompanionExecutableInvalid: $Executable" }
     if ($NoGitBranch -and $GitBranch) { throw 'CompanionBranchOptionsConflict' }
     $branch = if (!$NoGitBranch) { Resolve-NewCompanionBranch $Name $GitBranch }
     $root = (Get-Item -LiteralPath ([IO.Path]::GetFullPath($WorkspaceRoot, $PWD.Path))).FullName
-    $licenseText = [IO.File]::ReadAllText([IO.Path]::GetFullPath($NativeLicensePath, $PWD.Path), [Text.UTF8Encoding]::new($false, $true))
+    $licenseText = [IO.File]::ReadAllText([IO.Path]::GetFullPath($NativeLicensePath, $PWD.Path), (Get-NewCompanionEncoding))
     if ($licenseText -notmatch '(?m)^##[ \t]+\S[^\r\n]*' -or $licenseText -notmatch 'https?://\S+' -or $licenseText -match '<!--\s*module-credits:') {
         throw 'CompanionLicenseCreditsInvalid'
     }
     $groupPath = "src/$Name"
     Assert-NewCompanionAvailable $root $Name
 
-    $product = "FrenchExDev2.QuietCli.$Name.PoSh"
-    $tests = "FrenchExDev2.QuietCli.$Name.Tests.PoSh"
+    $product = "Quietly.$Name"
+    $tests = "Quietly.$Name.Tests"
     $productPath = "$groupPath/src/$product"
     $testsPath = "$groupPath/test/$tests"
     $paths = @(
@@ -419,15 +449,14 @@ function Get-QuietCompanionScaffoldPlan {
         "$testsPath/LICENSE"
         "$groupPath/$Name.slnx"
     )
-    if ($WithCSharp) { $paths += @("$productPath/engine/QuietCli.$Name.Parser.csproj", "$productPath/engine/Parser.cs") }
-    $catalogue = Get-QuietCiCompanionCataloguePath $root
-    $cataloguePath = if($catalogue){[IO.Path]::GetRelativePath($root,$catalogue).Replace('\','/')}else{'build/companions.yaml'}
+    if ($WithCSharp) { $paths += @("$productPath/engine/Quietly.$Name.Parser.csproj", "$productPath/engine/Parser.cs") }
+    $cataloguePath = Get-NewCompanionCataloguePath $root
     $sharedPaths = @($cataloguePath, 'Quietly.slnx', 'CREDITS.md')
-    if($cataloguePath -ceq 'build/companions.yaml'){$sharedPaths+='.github/pull_request_template.md'}
+    # The legacy build/companions.yml layout has no generated pull request template.
+    if($cataloguePath.EndsWith('.yaml', [StringComparison]::Ordinal)){$sharedPaths+='.github/pull_request_template.md'}
     $action = if ($branch) { "Create $branch from origin/develop and generate the companion" } else { 'Generate the companion on the active companion branch' }
     [pscustomobject]@{
         Root=$root; Branch=$branch; Executable=$Executable; LicenseText=$licenseText
-        GroupPath=$groupPath
         Action=$action; Paths=$paths + $sharedPaths; SharedPaths=$sharedPaths
     }
 }
@@ -456,10 +485,10 @@ function Invoke-QuietScriptNewQuietCompanion {
 
     $root = $plan.Root
     $branch = $plan.Branch
-    $scriptRoot = [IO.Path]::GetDirectoryName($PSScriptRoot)
+    $scriptRoot = Get-QuietCompanionScriptRoot
     $lockKey = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($root.ToUpperInvariant())))
     $lockPath = [IO.Path]::Combine([IO.Path]::GetTempPath(), "quiet-companion-$lockKey.lock")
-    $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+    $lock = [IO.FileStream]::new($lockPath, [IO.FileStreamOptions]@{ Mode = [IO.FileMode]::OpenOrCreate; Access = [IO.FileAccess]::ReadWrite; Share = [IO.FileShare]::None; Options = [IO.FileOptions]::DeleteOnClose })
     $stage = $null
     try {
         # The generator is offline apart from the explicit branch operation. The normal resource script owns restoration.
@@ -488,7 +517,7 @@ function Invoke-QuietScriptNewQuietCompanion {
         }
         $stage = [IO.Directory]::CreateTempSubdirectory('quiet-companion-').FullName
         New-QuietCompanionStage $root $stage $scriptRoot $Name $plan.Executable $plan.LicenseText -WithCSharp:$WithCSharp
-        Publish-NewQuietCompanion $root $stage $plan.GroupPath $plan.Paths $original
+        Publish-NewQuietCompanion $root $stage $plan.Paths $original
         [pscustomobject]@{Name=$Name; Branch=$branch; Executable=$plan.Executable; WithCSharp=[bool]$WithCSharp; Paths=$plan.Paths}
     } finally {
         try {
@@ -497,6 +526,14 @@ function Invoke-QuietScriptNewQuietCompanion {
             $lock.Dispose()
         }
     }
+}
+
+function Get-QuietCompanionScriptRoot {
+    <#
+    .SYNOPSIS
+    Returns the folder of the entry scripts the generator runs; a function so a test can run fixtures instead.
+    #>
+    [IO.Path]::GetDirectoryName($PSScriptRoot)
 }
 
 Export-ModuleMember -Function 'Get-QuietCompanionScaffoldPlan','Invoke-QuietScriptNewQuietCompanion'

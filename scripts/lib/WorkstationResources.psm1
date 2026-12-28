@@ -1,5 +1,7 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #Objective: Track owned temporary workstations and release only their inactive resources.
-#requires -Version 7.6
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Write-WorkstationOwnership {
@@ -13,8 +15,16 @@ function Write-WorkstationOwnership {
     #>
     param([string]$RunDirectory,$Receipt)
     $path=[IO.Path]::Combine($RunDirectory,'ownership.json');$temporary=$path+'.'+[guid]::NewGuid().ToString('N')
-    [void][IO.File]::WriteAllTextAsync($temporary,($Receipt|ConvertTo-Json -Depth 12)+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
+    [void][IO.File]::WriteAllTextAsync($temporary,(ConvertTo-QuietLfText ($Receipt|ConvertTo-Json -Depth 12))+"`n",[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()
     [IO.File]::Move($temporary,$path,$true)
+}
+
+function Get-WorkstationHostName {
+    <#
+    .SYNOPSIS
+    Returns the name of this machine, which an ownership receipt records and compares exactly.
+    #>
+    [Environment]::MachineName
 }
 
 function Register-WorkstationRun {
@@ -29,7 +39,7 @@ function Register-WorkstationRun {
     Explicit hostname/store identity of the engine creating disposable resources.
     #>
     param([string]$RunDirectory,[string]$WorkspaceRoot,$PodmanIdentity)
-    $receipt=@{SchemaVersion=1;Kind='QuietCli.DevelopmentWorkstation';RunId=[IO.Path]::GetFileName($RunDirectory);Workspace=[IO.Path]::GetFullPath($WorkspaceRoot);Directory=[IO.Path]::GetFullPath($RunDirectory);Owner=@{Host=[Environment]::MachineName;User=[Environment]::UserName;ProcessId=$PID;ProcessStartedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')};State='Running';CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Resources=@()}
+    $receipt=@{SchemaVersion=1;Kind='Quietly.DevelopmentWorkstation';RunId=[IO.Path]::GetFileName($RunDirectory);Workspace=[IO.Path]::GetFullPath($WorkspaceRoot);Directory=[IO.Path]::GetFullPath($RunDirectory);Owner=@{Host=(Get-WorkstationHostName);User=[Environment]::UserName;ProcessId=$PID;ProcessStartedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')};State='Running';CreatedUtc=[DateTimeOffset]::UtcNow.ToString('o');FinishedUtc=$null;Resources=@()}
     $receipt.PodmanIdentity=$PodmanIdentity
     Write-WorkstationOwnership $RunDirectory $receipt
     $receipt
@@ -48,7 +58,7 @@ function Add-WorkstationResource {
     #>
     param([string]$RunDirectory,[ValidateSet('Container','Image')][string]$Kind,[string]$Name)
     $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($RunDirectory,'ownership.json')) -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String
-    if($Name -cnotmatch '^(localhost/)?quietcli-workstation-[a-z0-9-]+$'){throw 'WorkstationResourceNameInvalid'}
+    if($Name -cnotmatch '\A(localhost/)?quietly-workstation-[a-z0-9-]+\z'){throw 'WorkstationResourceNameInvalid'}
     $receipt.Resources+=@{Kind=$Kind;Name=$Name;Label=$receipt.RunId;State='Registered'}
     Write-WorkstationOwnership $RunDirectory $receipt
 }
@@ -61,12 +71,17 @@ function Test-WorkstationOwnerActive {
     Persisted worker identity.
     #>
     param($Owner)
-    if(!$Owner -or $Owner.Host -cne [Environment]::MachineName){return $true}
-    if(!$Owner.ProcessId -or !$Owner.ProcessStartedUtc){return $true}
-    $process=Get-Process -Id $Owner.ProcessId -ErrorAction SilentlyContinue
+    # A persisted identity may lack any field: strict mode refuses an absent member, so fields are read by name and a gap stays protected.
+    # The check below returns for a missing owner before any field is read.
+    $field={param([string]$Name) if($Owner -is [Collections.IDictionary]){$Owner[$Name]}else{$Owner.PSObject.Properties[$Name]?.Value}}
+    if(!$Owner -or (& $field 'Host') -cne (Get-WorkstationHostName)){return $true}
+    $processId=& $field 'ProcessId';$started=& $field 'ProcessStartedUtc'
+    if(!$processId -or !$started){return $true}
+    $process=Get-Process -Id $processId -ErrorAction SilentlyContinue
     if(!$process){return $false}
     try{
-        $recorded=if($Owner.ProcessStartedUtc -is [DateTimeOffset]){$Owner.ProcessStartedUtc}elseif($Owner.ProcessStartedUtc -is [DateTime]){[DateTimeOffset]::new($Owner.ProcessStartedUtc)}else{[DateTimeOffset]::Parse($Owner.ProcessStartedUtc,[Globalization.CultureInfo]::InvariantCulture)}
+        # The cast takes a DateTimeOffset, a DateTime or an invariant date text; anything else fails and stays protected.
+        $recorded=[DateTimeOffset]$started
         return $process.StartTime.ToUniversalTime().Ticks -eq $recorded.UtcTicks
     }catch{return $true}
 }
@@ -83,12 +98,12 @@ function Test-WorkstationDirectoryBoundary {
     param([string]$Root,[string]$Path)
     $rootFull=[IO.Path]::GetFullPath($Root).TrimEnd([IO.Path]::DirectorySeparatorChar)
     $pathFull=[IO.Path]::GetFullPath($Path)
-    $comparison=if($IsWindows){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal}
+    $comparison=if($IsWindows){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal} # coverage: windows-only
     if(!$pathFull.StartsWith($rootFull+[IO.Path]::DirectorySeparatorChar,$comparison)){return $false}
-    $current=[IO.DirectoryInfo]::new($pathFull)
-    while($current){if($current.Attributes -band [IO.FileAttributes]::ReparsePoint){return $false};if($current.FullName -eq $rootFull){break};$current=$current.Parent}
-    $pending=[Collections.Generic.Stack[string]]::new();$pending.Push($pathFull)
-    while($pending.Count){foreach($entry in [IO.DirectoryInfo]::new($pending.Pop()).EnumerateFileSystemInfos()){
+    # The loops advance in their headers, so every walk ends even when its body does nothing.
+    for($current=[IO.DirectoryInfo]::new($pathFull);$current;$current=$current.Parent){if($current.Attributes -band [IO.FileAttributes]::ReparsePoint){return $false};if($current.FullName -eq $rootFull){break}}
+    $pending=[Collections.Generic.Stack[string]]::new();$pending.Push($pathFull);$directory=$null
+    while($pending.TryPop([ref]$directory)){foreach($entry in [IO.DirectoryInfo]::new($directory).EnumerateFileSystemInfos()){
         if($entry.Attributes -band [IO.FileAttributes]::ReparsePoint){return $false}
         if($entry -is [IO.DirectoryInfo]){$pending.Push($entry.FullName)}
     }}
@@ -110,7 +125,7 @@ function Get-WorkstationCleanupDecision {
     try{$receipt=Get-Content -LiteralPath $path -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String}catch{return [pscustomobject]@{State='Protected';Reason='Unreadable ownership receipt';Receipt=$null}}
     if($receipt -isnot [Collections.IDictionary]){return [pscustomobject]@{State='Protected';Reason='Ownership receipt must be an object';Receipt=$null}}
     foreach($field in @('SchemaVersion','Kind','Directory','Workspace','RunId','Owner','State','Resources','CreatedUtc','FinishedUtc')){if(!$receipt.Contains($field)){return [pscustomobject]@{State='Protected';Reason='Incomplete ownership receipt';Receipt=$null}}}
-    if($receipt.SchemaVersion -ne 1 -or $receipt.Kind -cne 'QuietCli.DevelopmentWorkstation' -or $receipt.Directory -ne [IO.Path]::GetFullPath($RunDirectory) -or $receipt.Workspace -ne [IO.Path]::GetFullPath($WorkspaceRoot) -or $receipt.RunId -cne [IO.Path]::GetFileName($RunDirectory)){return [pscustomobject]@{State='Protected';Reason='Ownership identity mismatch';Receipt=$receipt}}
+    if($receipt.SchemaVersion -ne 1 -or $receipt.Kind -cne 'Quietly.DevelopmentWorkstation' -or $receipt.Directory -ne [IO.Path]::GetFullPath($RunDirectory) -or $receipt.Workspace -ne [IO.Path]::GetFullPath($WorkspaceRoot) -or $receipt.RunId -cne [IO.Path]::GetFileName($RunDirectory)){return [pscustomobject]@{State='Protected';Reason='Ownership identity mismatch';Receipt=$receipt}}
     foreach($resource in $receipt.Resources){if($resource.Label -cne $receipt.RunId){return [pscustomobject]@{State='Protected';Reason='Resource belongs to another run';Receipt=$receipt}}}
     if(Test-WorkstationOwnerActive $receipt.Owner){return [pscustomobject]@{State='Active';Reason="Worker $($receipt.Owner.ProcessId) is active or cannot be verified";Receipt=$receipt}}
     [pscustomobject]@{State='Inactive';Reason=$(if($receipt.State -ceq 'Running'){'Abandoned worker; retained until the age policy expires'}else{$receipt.State});Receipt=$receipt}
@@ -137,8 +152,12 @@ function Get-WorkstationPodmanIdentity {
     $query=Invoke-WorkstationResourceCommand @('info','--format','json')
     if($query.Outcome -ne 'Success'){throw 'WorkstationPodmanIdentityUnavailable'}
     $info=$query.Text|ConvertFrom-Json
-    if(!$info.host.hostname -or !$info.store.graphRoot){throw 'WorkstationPodmanIdentityIncomplete'}
-    [pscustomobject]@{Hostname=$info.host.hostname;GraphRoot=$info.store.graphRoot}
+    # podman info may omit either section: strict mode refuses an absent member, so the fields are read by name.
+    $section={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    $hostname=& $section (& $section $info 'host') 'hostname'
+    $graphRoot=& $section (& $section $info 'store') 'graphRoot'
+    if(!$hostname -or !$graphRoot){throw 'WorkstationPodmanIdentityIncomplete'}
+    [pscustomobject]@{Hostname=$hostname;GraphRoot=$graphRoot}
 }
 
 function Test-WorkstationPodmanIdentity {
@@ -163,17 +182,21 @@ function Remove-WorkstationOwnedResource {
     Reads metadata only; does not invoke removal.
     #>
     param($Resource,[switch]$Preview)
-    if($Resource.Kind -cnotin @('Container','Image') -or $Resource.Name -cnotmatch '^(localhost/)?quietcli-workstation-[a-z0-9-]+$' -or !$Resource.Label){return 'Unverified'}
+    if($Resource.Kind -cnotin @('Container','Image') -or $Resource.Name -cnotmatch '\A(localhost/)?quietly-workstation-[a-z0-9-]+\z' -or !$Resource.Label){return 'Unverified'}
     $kind=$Resource.Kind.ToLowerInvariant()
+    # PSMutant-Equivalent: -ceq -> -eq: the kind is one of the exact literals Container and Image checked above, which do not differ from Image by case only.
+    $image=$Resource.Kind -ceq 'Image'
     $exists=Invoke-WorkstationResourceCommand @($kind,'exists',$Resource.Name)
     if($exists.ExitCode -eq 1){return 'Absent'}
     if($exists.Outcome -ne 'Success'){return 'Unverified'}
     $inspection=Invoke-WorkstationResourceCommand @($kind,'inspect',$Resource.Name)
     if($inspection.Outcome -ne 'Success'){return 'Unverified'}
-    try{$record=@($inspection.Text|ConvertFrom-Json)[0];$labels=if($kind -ceq 'image'){$record.Labels}else{$record.Config.Labels}}catch{return 'Unverified'}
-    if($labels.'io.frenchexdev.quietcli.workstation.run' -cne $Resource.Label){return 'Foreign'}
-    if($kind -ceq 'container' -and $record.State.Running){return 'InUse'}
-    if($kind -ceq 'image'){
+    # An inspection may lack any of these members: strict mode refuses an absent one, so they are read by name and a gap reads as Foreign.
+    $field={param($Value,[string]$Name) if($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
+    try{$record=@($inspection.Text|ConvertFrom-Json)|Select-Object -First 1;$labels=if($image){& $field $record 'Labels'}else{& $field (& $field $record 'Config') 'Labels'}}catch{return 'Unverified'}
+    if((& $field $labels 'io.frenchexdev.quietly.workstation.run') -cne $Resource.Label){return 'Foreign'}
+    if(!$image -and (& $field (& $field $record 'State') 'Running')){return 'InUse'}
+    if($image){
         $references=Invoke-WorkstationResourceCommand @('ps','--all','--filter',('ancestor='+$Resource.Name),'--format','{{.ID}}')
         if($references.Outcome -ne 'Success'){return 'Unverified'}
         $Resource.Consumers=@()
@@ -196,8 +219,10 @@ function Complete-WorkstationRun {
     #>
     param([string]$RunDirectory,[string]$State)
     $receipt=Get-Content -LiteralPath ([IO.Path]::Combine($RunDirectory,'ownership.json')) -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable -DateKind String
-    $sameEngine=if($receipt.Resources.Count){Test-WorkstationPodmanIdentity $receipt.PodmanIdentity}else{$true}
-    foreach($resource in @($receipt.Resources|Sort-Object Kind)){
+    $resources=@($receipt.Resources|Sort-Object Kind)
+    # The engine is queried only when there is something to release.
+    $sameEngine=$resources.Count -and (Test-WorkstationPodmanIdentity $receipt.PodmanIdentity)
+    foreach($resource in $resources){
         try{$resource.State=if($sameEngine){Remove-WorkstationOwnedResource $resource}else{'UnverifiedEngine'}}catch{$resource.State='Unverified';$resource.Error=$_.Exception.Message}
     }
     $receipt.State=$State;$receipt.FinishedUtc=[DateTimeOffset]::UtcNow.ToString('o')

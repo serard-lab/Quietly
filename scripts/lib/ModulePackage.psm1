@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Get-QuietModulePackageIdentity {
     <#
     .SYNOPSIS
@@ -15,7 +16,8 @@ function Get-QuietModulePackageIdentity {
     $name=[IO.Path]::GetFileNameWithoutExtension($modulePath)
     if($name -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]*\z'){throw 'ModulePackageNameInvalid'}
     if((Get-Item -LiteralPath $modulePath).Length -gt 8MB){throw 'ModulePackageSourceTooLarge'}
-    $encoding=[Text.UTF8Encoding]::new($false,$true)
+    # GetEncoding, unlike UTF8Encoding, still refuses invalid bytes after a byte order mark.
+    $encoding=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
     $text=[IO.File]::ReadAllText($modulePath,$encoding)
     $tokens=$null;$errors=$null
     $null=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
@@ -28,17 +30,17 @@ function Get-QuietModulePackageIdentity {
         if((Get-Item -LiteralPath $manifestPath).Length -gt 1MB){throw 'ModulePackageManifestTooLarge'}
         $text=[IO.File]::ReadAllText($manifestPath,$encoding)
         $ast=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
-        if($errors.Count -or $ast.EndBlock.Statements.Count -ne 1 -or $ast.EndBlock.Statements[0] -isnot [Management.Automation.Language.PipelineAst] -or $ast.EndBlock.Statements[0].PipelineElements.Count -ne 1){throw 'ModulePackageManifestInvalid'}
-        $expression=$ast.EndBlock.Statements[0].PipelineElements[0]
-        if($expression -isnot [Management.Automation.Language.CommandExpressionAst] -or $expression.Expression -isnot [Management.Automation.Language.HashtableAst]){throw 'ModulePackageManifestInvalid'}
-        try{$manifest=$expression.Expression.SafeGetValue()}catch{throw 'ModulePackageManifestMustBeLiteral'}
+        $statements=@($ast.EndBlock?.Statements)
+        $expression=$statements|ForEach-Object {if($_ -is [Management.Automation.Language.PipelineAst]){$_.GetPureExpression()}}
+        if($errors.Count -or $statements.Count -ne 1 -or $expression -isnot [Management.Automation.Language.HashtableAst]){throw 'ModulePackageManifestInvalid'}
+        try{$manifest=$expression.SafeGetValue()}catch{throw 'ModulePackageManifestMustBeLiteral'}
         if($manifest['RootModule'] -cne [IO.Path]::GetFileName($modulePath)){throw 'ModulePackageRootModuleMismatch'}
         if(!$manifest['ModuleVersion']){throw 'ModulePackageVersionRequired'}
         try{$null=[version]$manifest['ModuleVersion']}catch{throw 'ModulePackageVersionInvalid'}
         $version=[string]$manifest['ModuleVersion'];$guid=[string]$manifest['GUID']
         $private=$manifest['PrivateData']
         if($private -is [Collections.IDictionary]){
-            $psData=$private['PSData'];$policy=$private['QuietCli']
+            $psData=$private['PSData'];$policy=$private['Quietly']
             if($psData -is [Collections.IDictionary] -and $psData['Prerelease']){$version+='-'+[string]$psData['Prerelease']}
             if($policy -is [Collections.IDictionary]){
                 if($policy.Contains('PackageName') -and $policy['PackageName'] -cne $name){throw 'ModulePackageDeclaredNameMismatch'}

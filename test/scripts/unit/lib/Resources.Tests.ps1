@@ -1,11 +1,12 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name Resources
     function New-ResourceFixture {
         param([string]$RelativePath='resources/fixture.bin',[string]$Package='fixture-package',[byte[]]$Bytes=@(1,2,3))
         $root=[IO.Path]::Combine($TestDrive,('resource-'+[guid]::NewGuid().ToString('N')))
-        $module=[IO.Path]::Combine($root,'FrenchExDev2.QuietCli.Core.PoSh')
+        $module=[IO.Path]::Combine($root,'Quietly')
         $resource=[IO.Path]::Combine($module,$RelativePath)
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($resource))
         [IO.File]::WriteAllBytes($resource,$Bytes)
@@ -22,7 +23,7 @@ BeforeAll {
         $body=@'
 param([string]$WorkspaceRoot,[string]$IncludePackage,[switch]$Confirm)
 if($Confirm){throw 'Restore unexpectedly requested confirmation.'}
-$module=[IO.Path]::Combine($WorkspaceRoot,'FrenchExDev2.QuietCli.Core.PoSh')
+$module=[IO.Path]::Combine($WorkspaceRoot,'Quietly')
 $bytes=[Convert]::FromBase64String('__RESOURCE_BYTES__')
 [IO.File]::WriteAllBytes([IO.Path]::Combine($module,'__RESOURCE_RELATIVE__'),$bytes)
 'restored'
@@ -31,7 +32,7 @@ $bytes=[Convert]::FromBase64String('__RESOURCE_BYTES__')
     }
     function Set-ResourcePackageCache {
         param($Fixture)
-        $module=[IO.Path]::Combine($Fixture.Root,'FrenchExDev2.QuietCli.Core.PoSh')
+        $module=[IO.Path]::Combine($Fixture.Root,'Quietly')
         $lockPath=[IO.Path]::Combine($module,'resources','dependencies.lock.json')
         $lock=[IO.File]::ReadAllText($lockPath)|ConvertFrom-Json
         $lock.Packages=@(@{Id=$Fixture.Package;Version='1.0.0';Source='https://example.invalid/not-called'})
@@ -48,7 +49,7 @@ Describe 'Assert-QuietResource' {
     It 'resolves a loaded managed type name and rejects an unknown one' {
         $resourcesModule=Get-Module Resources
         & $resourcesModule { Test-QuietResourceAssemblyType -AssemblyType 'System.Xml.XmlDocument' }|Should -BeTrue
-        & $resourcesModule { Test-QuietResourceAssemblyType -AssemblyType 'QuietCli.Missing.ResourceType' }|Should -BeFalse
+        & $resourcesModule { Test-QuietResourceAssemblyType -AssemblyType 'Quietly.Missing.ResourceType' }|Should -BeFalse
     }
 
     It 'loads an assembly from the verified resource path' {
@@ -143,9 +144,40 @@ Describe 'Assert-QuietResource' {
     }
 
     It 'never restores a missing source-built PTY resource' {
-        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'quietcli-pty'
+        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'quietly-pty'
         [IO.File]::Delete($fixture.Path)
         {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath}|Should -Throw -ExpectedMessage ('SourceBuiltResourceMissing: '+$fixture.RelativePath+'; run Build-PtyBridge.ps1 explicitly.')
+    }
+
+    It 'restores a package whose name differs from the source-built one by case only' {
+        $fixture=New-ResourceFixture -RelativePath 'resources/pty/bridge.dll' -Package 'QUIETLY-PTY'
+        [IO.File]::Delete($fixture.Path)
+        (Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -WhatIf).State|Should -BeExactly 'Planned'
+    }
+
+    It 'refuses a pinned digest that matches the file in another case only, even after a restore' {
+        $fixture=New-ResourceFixture
+        $lockPath=[IO.Path]::Combine($fixture.Root,'Quietly','resources','dependencies.lock.json')
+        $lock=[IO.File]::ReadAllText($lockPath)|ConvertFrom-Json
+        $lock.Files[0].SHA256=$fixture.Hash.ToLowerInvariant()
+        $lock.Files[0].SHA256|Should -Not -BeExactly $fixture.Hash
+        [IO.File]::WriteAllText($lockPath,($lock|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+        Set-ResourceRestoreScript -Fixture $fixture
+        {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath 6>$null}|Should -Throw -ExpectedMessage ('ResourceIntegrityFailed: '+$fixture.RelativePath)
+    }
+
+    It 'names the package in the restore operation' {
+        $fixture=New-ResourceFixture
+        [IO.File]::Delete($fixture.Path)
+        Set-ResourceRestoreScript -Fixture $fixture
+        $records=@(Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -Verbose 4>&1 6>$null|Where-Object {$_ -is [Management.Automation.VerboseRecord]})
+        (@($records.Message) -join "`n")|Should -BeLike '*Performing the operation "Restore checksum-pinned package fixture-package" on target "*fixture.bin".*'
+    }
+
+    It 'keeps the Ensure-QuietResource alias for existing consumers' {
+        $exported=(Get-Module Resources).ExportedAliases
+        @($exported.Keys)|Should -Be @('Ensure-QuietResource')
+        $exported['Ensure-QuietResource'].Definition|Should -BeExactly 'Assert-QuietResource'
     }
 
     It 'rejects a preloaded type whose assembly does not match the pinned resource' {
@@ -167,6 +199,6 @@ Describe 'Assert-QuietResource' {
     It 'reports a missing type from a valid assembly' {
         $bytes=[IO.File]::ReadAllBytes([Xml.XmlDocument].Assembly.Location)
         $fixture=New-ResourceFixture -RelativePath 'resources/runtime.dll' -Package 'runtime-fixture' -Bytes $bytes
-        {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -AssemblyType 'QuietCli.Missing.ResourceType'}|Should -Throw -ExpectedMessage 'ResourceAssemblyTypeMissing: QuietCli.Missing.ResourceType'
+        {Assert-QuietResource -WorkspaceRoot $fixture.Root -RelativePath $fixture.RelativePath -AssemblyType 'Quietly.Missing.ResourceType'}|Should -Throw -ExpectedMessage 'ResourceAssemblyTypeMissing: Quietly.Missing.ResourceType'
     }
 }

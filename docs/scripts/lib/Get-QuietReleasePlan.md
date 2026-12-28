@@ -8,15 +8,15 @@ Implements [Get-QuietReleasePlan.ps1](../Get-QuietReleasePlan.md). Exports only 
 
 # Get-QuietReleasePlan.ps1
 
-`-ReadBatch -Revision <sha>` reads the triggering annotated tag, validates its optional `QuietCli-Release-Batch` JSON line, and verifies every batch tag's peeled commit on origin. It emits `is_leader` and `release_tags` in addition to the existing outputs. Only the first dependency-ordered member qualifies/publishes; followers finish after planning. Ordinary manual tags without a batch remain independent single releases. Missing/foreign remote refs fail before qualification. WhatIf makes no Git/network probe or output write.
+`-ReadBatch -Revision <sha>` reads the triggering annotated tag, validates its optional `Quietly-Release-Batch` JSON line, and verifies every batch tag's peeled commit on origin. It emits `is_leader` and `release_tags` in addition to the existing outputs. Only the first dependency-ordered member qualifies/publishes; followers finish after planning. Ordinary manual tags without a batch remain independent single releases. Missing/foreign remote refs fail before qualification. WhatIf makes no Git/network probe or output write.
 
 ## Purpose and usage
 
 Resolve an explicit release tag against its owning manifest before starting release qualification or publishing prepared bytes.
 
 ```powershell
-./scripts/Get-QuietReleasePlan.ps1 -Tag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview
-./scripts/Get-QuietReleasePlan.ps1 -Tag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview -OutputPath ./outputs.txt -WhatIf
+./scripts/Get-QuietReleasePlan.ps1 -Tag Quietly/v0.2.0-preview
+./scripts/Get-QuietReleasePlan.ps1 -Tag Quietly/v0.2.0-preview -OutputPath ./outputs.txt -WhatIf
 ```
 
 `-WorkspaceRoot` selects the source checkout. `-OutputPath` appends UTF-8/LF module, component and version outputs after dynamic business-target/version validation. Core and Git are enabled by metadata; Vagrant is disabled. WhatIf validates without writing. This script never tags, pushes, builds or publishes.
@@ -32,6 +32,8 @@ Imports [GalleryRelease](../lib/GalleryRelease.md), which reads only the selecte
 
 
 Shared helper imports reuse loaded modules and preserve caller command visibility across repeated invocations.
+
+`test/scripts/unit/lib/Get-QuietReleasePlan.Tests.ps1` tests the export directly, offline. It doubles the GalleryRelease resolvers, and the Git process runner feeds the real output callback. It covers the plain plan, appended UTF-8/LF outputs and relative output paths, a preview without writes or Git access, revision validation, the exact `for-each-ref` and `ls-remote` vectors, leader outputs, peeled-tag preference, missing or misplaced batch members, Git failure and the 64 KiB metadata limit.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -58,5 +60,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

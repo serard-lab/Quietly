@@ -7,7 +7,8 @@ Source file: [`Import-DotNetTooling.ps1`](../../scripts/Import-DotNetTooling.ps1
 ## Purpose
 
 Perform the initial copy of the shared .NET tooling into this repository's entry-point,
-library, companion-test and documentation layout.
+library and documentation layout. The source tests are not imported: the Pester tests
+under `test/scripts` cover these libraries.
 
 ## Usage and parameters
 
@@ -16,21 +17,23 @@ library, companion-test and documentation layout.
 ```
 
 SourceWorkspace explicitly selects the source workspace. DestinationRoot defaults to
-this QuietCli checkout. The fixed inventory contains eleven authored source/guide files.
+this Quietly checkout. The fixed inventory contains seven authored source/guide files.
 
 ## Dependencies and effects
 
 Uses PowerShell/.NET file APIs only. All source files are validated first. Approval
-creates missing parent directories and copies UTF-8/LF text with initial path adaptation.
+creates missing parent directories and copies UTF-8/LF text. Only the entry points are adapted:
+their module imports move to `lib/`. Libraries and guides are copied unchanged.
 Existing destination files are always preserved, including repository-specific integration.
 
 ## Findings
 
-- scripts/Import-DotNetTooling.ps1:39 guards every initial copy.
+- scripts/Import-DotNetTooling.ps1:40 guards every initial copy.
 - This is an initial importer, not an update synchronizer: maintained copies are never
   overwritten. CI process/environment integration and mirrored critical reviews are maintained here.
-- Companion layout assertions exercise preview, inventory placement and existing-file preservation
-  using an owned synthetic source tree; no external monorepo is needed to run those tests.
+- `test/scripts/integration/entrypoints/Import-DotNetTooling.Tests.ps1` exercises preview, inventory
+  placement, entry-point adaptation and existing-file preservation on a synthetic source tree; no external
+  monorepo is needed to run it.
 
 ## Verdict
 
@@ -44,6 +47,10 @@ This entry point contains no function definitions. Automation helpers are import
 
 See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-automation-contracts.md) for dependency, preview and source-layout obligations.
 <!-- script-library-boundary:end -->
+
+## Line endings
+
+Fixed finding: line endings were normalized by replacing CRLF only, so a lone CR survived in LF-only output. They now go through [`ConvertTo-QuietLfText`](lib/TextLines.md) from [TextLines](lib/TextLines.md), the repository's shared line-ending rule, which also converts a lone CR and keeps every other character.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -70,5 +77,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

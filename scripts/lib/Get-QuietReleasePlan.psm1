@@ -1,12 +1,13 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietScriptGetQuietReleasePlan {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Validates a module-specific publication tag and optionally writes bounded GitHub job outputs.
 .PARAMETER Tag
-Exact pushed tag, such as FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview; must match its script module and manifest.
+Exact pushed tag, such as Quietly/v0.2.0-preview; must match its script module and manifest.
 .PARAMETER WorkspaceRoot
-Selected QuietCli2 source checkout.
+Selected Quietly source checkout.
 .PARAMETER OutputPath
 Optional GitHub output file receiving the validated module and version.
 .PARAMETER ReadBatch
@@ -41,13 +42,13 @@ if($ReadBatch){
         if($result.Outcome -ne 'Success'){throw 'ReleaseMetadataUnavailable'}
         $state.Text.ToString()
     }
-    if($Revision -cnotmatch '\A[a-f0-9]{40}\z'){throw 'ReleaseBatchRevisionRequired'}
+    if($Revision -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z'){throw 'ReleaseBatchRevisionRequired'}
     $annotation=Read-ReleaseGitMetadata @('for-each-ref','--format=%(contents)','--',('refs/tags/'+$Tag))
     $batch=Resolve-QuietGalleryReleaseBatch -WorkspaceRoot $WorkspaceRoot -Tag $Tag -Revision $Revision -Annotation $annotation
     $refs=@($batch.Tags|ForEach-Object {'refs/tags/'+$_;'refs/tags/'+$_+'^{}'})
     $remote=Read-ReleaseGitMetadata (@('ls-remote','origin')+$refs)
     $observed=@{}
-    foreach($line in $remote -split '\r?\n'){if($line -match '\A([a-f0-9]{40})\s+(refs/tags/.+)\z'){$observed[$Matches[2]]=$Matches[1]}}
+    foreach($line in $remote -split '\r?\n'){if($line -match '\A([a-f0-9]{40}|[a-f0-9]{64})\s+(refs/tags/.+)\z'){$observed[$Matches[2]]=$Matches[1]}}
     foreach($member in $batch.Tags){
         $ref='refs/tags/'+$member
         $actual=if($observed.ContainsKey($ref+'^{}')){$observed[$ref+'^{}']}else{$observed[$ref]}

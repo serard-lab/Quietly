@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 
 function Assert-QuietWindowsPerformanceModeHost {
     if (-not $IsWindows) {
@@ -9,7 +10,7 @@ function Assert-QuietWindowsPerformanceModeHost {
 function Invoke-QuietWindowsPerformanceModeCommand {
     param([Parameter(Mandatory)][string[]]$Arguments)
     & powercfg.exe @Arguments
-    $LASTEXITCODE
+    $LASTEXITCODE # coverage: windows-only
 }
 
 function Invoke-QuietScriptEnableWindowsPerformanceMode {

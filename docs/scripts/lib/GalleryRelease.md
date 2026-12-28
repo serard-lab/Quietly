@@ -22,7 +22,7 @@ Imports the pure ModulePackage reader and privately loads WorkspaceProjects insi
 
 ## Review and validation
 
-CI optimization and release-tag tests cover malformed names, independent versions, disabled flags, dynamically added fixture modules and plan outputs. GalleryPreview separately verifies Core/Git package contents, dependencies and isolated imports. Discovery and a true publication flag do not establish remote Gallery availability or qualification of unexecuted commands/providers.
+CI optimization and release-tag tests cover malformed names, independent versions, disabled flags, dynamically added fixture modules and plan outputs. `GalleryPackaging.Tests.ps1` separately verifies Core/Git package contents, dependencies and isolated imports. Discovery and a true publication flag do not establish remote Gallery availability or qualification of unexecuted commands/providers.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -37,5 +37,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

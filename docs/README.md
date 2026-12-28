@@ -1,8 +1,23 @@
-# QuietCli documentation
+# Quietly documentation
 
-Start with the [product README](../README.md) for installation, requirements and a first command. This index links the usage guides, technical contracts, CI instructions and dated evidence available in this repository.
+Quietly turns CLI output into PowerShell objects and real-time events. Start with [installation](../README.md#how-to-install) or [run the 10,000-test example](../README.md#try-the-10000-test-example) to see how a listener can report the first failure while the remaining tests run.
+
+## Choose a starting point
+
+| Audience | First task | Guides |
+| --- | --- | --- |
+| Developers | Read named fields from a command and check that the result is complete. | [Quick start](../README.md#quick-start) · [Result fields](README-streaming.md#anatomy-of-a-result) |
+| Teams | Share a parser across local scripts, CI pipelines and coding agents. | [Write a handler](README-create-git-handler.md) · [Test a companion](README-add-companion-tests.md) · [Configure an agent](README-agents.md) |
+| Enterprises | Assess delivery costs, retention and coverage for the platforms you use. | [Measurements and privacy](README-measurements.md) · [Configuration](README-configuration.md) · [Qualification](README-qualification.md) |
+
+## The three pillars
+
+- **Token Efficiency** · [Select the fields an agent needs](agents/examples.md#projection) and [measure the delivered text](README-measurements-delivery-identity.md).
+- **Structured Output** · [Turn stdout and stderr into objects](README-streaming.md) and [reuse the parser in a companion](README-modules.md#write-your-own-module).
+- **Event-Driven Automation** · [Emit events and register listeners](README-streaming.md#callback-pitfalls) or [lint files as they change](../README.md#automate-a-code-review-task).
 
 ## Usage guides
+
 - [First-time Windows bootstrap](./README-first-setup.md)
 - [.NET SDK installation and global.json updates](README-dotnet-and-global-dot-json.md): release checks, verified portable SDKs, optional images and backed-up SDK pins.
 - [Streaming, callbacks and results](README-streaming.md): build business projections and interpret outcome, execution and completeness.
@@ -10,7 +25,7 @@ Start with the [product README](../README.md) for installation, requirements and
 - [Hosting and native transports](README-hosting.md): choose engine hosting and understand pipes and PTY.
 - [Configuration](README-configuration.md): create a minimal YAML file, validate it, reload it and inspect active settings.
 - [Measurements and privacy](README-measurements.md): interpret measured volumes, delivery budgets and retention boundaries.
-- [QuietCli with AI agents](README-agents.md): install production instructions for an agent.
+- [Quietly with AI agents](README-agents.md): install production instructions for an agent.
 - [PowerShell Gallery installation](README-PSGallery.md): install packages and check runtime and platform requirements.
 
 ## How to
@@ -25,12 +40,11 @@ Start with the [product README](../README.md) for installation, requirements and
 
 ### Products and test suites
 
-- [Core](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) and [Core tests](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/README.md), including [security audit regression tests](../src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/audit/README.md).
-- [Git](../src/Git/src/FrenchExDev2.QuietCli.Git.PoSh/README.md) and [Git tests](../src/Git/test/FrenchExDev2.QuietCli.Git.Tests.PoSh/README.md).
+- [Core](../src/Core/src/Quietly/README.md) and [Core tests](../src/Core/test/Quietly.Tests/README.md), including [security audit regression tests](../src/Core/test/Quietly.Tests/audit/README.md).
+- [Git](../src/Git/src/Quietly.Git/README.md) and [Git tests](../src/Git/test/Quietly.Git.Tests/README.md).
 - [Git command reference](README-git-command-reference.md): command forms grouped by their returned data, shared results and implementation links.
-- [Vagrant](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md), [Vagrant tests](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/README.md) and the [shared Vagrant fixture](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/fixture/README.md).
-- [Distribution tests](../src/Distribution/test/FrenchExDev2.QuietCli.Distribution.Tests.PoSh/README.md) cover six-RID packaging outside the native matrix.
-- [Repository tooling tests](../src/Tooling/test/FrenchExDev2.QuietCli.Tooling.Tests.PoSh/README.md) cover the automation and release gates.
+- [Vagrant](../src/Vagrant/src/Quietly.Vagrant/README.md), [Vagrant tests](../src/Vagrant/test/Quietly.Vagrant.Tests/README.md) and the [shared Vagrant fixture](../src/Vagrant/test/Quietly.Vagrant.Tests/fixture/README.md).
+- [Repository script tests](../test/scripts/README.md) cover the automation, the release gates and six-RID packaging outside the native matrix.
 
 ## Agent instructions and examples
 
@@ -54,7 +68,7 @@ The [agent documentation index](agents/README.md) identifies distributed instruc
 - [Allocation costs and actual delivery gains](README-allocation-and-delivery-metrics.md): allocation intervals, serialization measurements and unknown values.
 - [Privacy and integrity internals](README-privacy-and-integrity-internals.md): what timeouts, closed-DTO projection, the explicit scrub and resource verification concretely do, and how a companion module could plug into them.
 - [Native PTY bridge and LLVM fuzzing findings](README-native-pty-and-llvm-fuzzing.md): resize protocol, qualification layers and recorded sanitizer findings.
-- [Static Unix transport bridge notices](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/third_party/quietcli-pty/README.md) cover the statically linked Linux bridge.
+- [Static Unix transport bridge notices](../src/Core/src/Quietly/third_party/quietly-pty/README.md) cover the statically linked Linux bridge.
 - [Why `quiet` stays a PowerShell module, not a native binary](README-why-not-native.md): ScriptBlock callbacks, native tab-completion glue and the `InProcess` zero-serialization contract.
 
 ## Development, CI and distribution
@@ -70,7 +84,7 @@ The [agent documentation index](agents/README.md) identifies distributed instruc
 - [CI companions and independent integration suites](scripts/lib/CiCompanions.md): YAML declarations,
   dependency expansion, image composition and shared script entry points.
 
-Repository development follows the root [AGENTS.md](../AGENTS.md). Consumer-project agent instructions are documented separately in the [agent index](agents/README.md).
+Repository development follows the root [AGENTS.md](../AGENTS.md), which routes to one file per scope and per facet under `.agents/`; [Get-AgentInstructions](scripts/Get-AgentInstructions.md) lists them with their sizes and [Test-AgentInstructions](scripts/Test-AgentInstructions.md) checks them. Consumer-project agent instructions are documented separately in the [agent index](agents/README.md).
 
 - [Development](README-development.md): source checkout, prerequisites and builds.
 - [Internal sources and external dependency locks](README-source-identity.md): Git identity, dirty-content evidence, external pins and separate commit/test commands.
@@ -92,7 +106,7 @@ Repository development follows the root [AGENTS.md](../AGENTS.md). Consumer-proj
 - [Repository and distribution](README-distribution.md): monorepo layout, packaging and publication gates.
 - [Credits and syncing](README-credits-and-syncing.md): why `CREDITS.md` is generated, the two sync scripts, their check/apply workflows and how to run the sync locally.
 - [Every script has a doc](README-scripts-have-docs.md): the `docs/scripts/` documentation gate, the generated [index](scripts/README.md), and its check/apply workflows.
-- [Script tests](../test/scripts/README.md): Pester 6 unit and integration tests of `scripts/`, run by [Invoke-ScriptsTests](scripts/Invoke-ScriptsTests.md), with property/fuzz helpers, coverage inventory, PSScriptAnalyzer and [AST mutation](scripts/Invoke-ScriptsMutation.md).
+- [Script tests](../test/scripts/README.md): Pester 6 unit and integration tests of `scripts/`, run by [Invoke-ScriptsTests](scripts/Invoke-ScriptsTests.md), with property/fuzz helpers, coverage inventory, PSScriptAnalyzer and [PSMutant mutation](scripts/Invoke-ScriptsMutation.md).
 - [Linux CI images](ci/linux-images.md): native architecture builds, GHCR cache, toolchain integrity and permissions.
 - [Container runtime diagnosis](README-container-runtime-diagnosis.md): distinguish image startup configuration from raw-RID native-resource selection using isolated, monitored controls.
 - [Module-specific CI containers](README-module-specific-ci-container.md): the reusable contract a Core-consumer module (for example Git) uses to build its own derived CI image on top of Core's.
@@ -101,7 +115,7 @@ Repository development follows the root [AGENTS.md](../AGENTS.md). Consumer-proj
 
 ## Performance and profiling
 
-- [Core performance evidence](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/PERFORMANCES.md): measurement definitions, controlled workloads and reproduction.
+- [Core performance evidence](../src/Core/src/Quietly/PERFORMANCES.md): measurement definitions, controlled workloads and reproduction.
 - [Run profiles](README-run-profiles.md): named measurement campaigns, profiling tools and tooling qualification.
 - [Cold-start A/B testing](README-ab_testing.md): paired measurements, A/A controls and interpretation of statistical verdicts.
 - [ReadyToRun cold-start profiling](README-readytorun_profiling.md): prepare a separate candidate and compare it with the baseline.
@@ -121,7 +135,7 @@ These reports describe their recorded revisions, environments and executed scope
 - 9 November 2026: [Alpine recipe correction, rebuilt image and default-host/SDK smoke](audits/2026-11-09-alpine-image-recipe.md) and its [evidence JSON](audits/2026-11-09-alpine-image-recipe.json).
 - 14 November 2026: [Git status repository states, classified errors, profiles and hot-path view](audits/2026-11-14-git-status-states-profiles.md).
 
-- [Archived Core README proposal](README-proposal.md): historical draft. Use the [maintained Core README](../src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/README.md) for current instructions.
+- [Archived Core README proposal](README-proposal.md): historical draft. Use the [maintained Core README](../src/Core/src/Quietly/README.md) for current instructions.
 
 ## Automation contracts
 
@@ -131,5 +145,5 @@ These reports describe their recorded revisions, environments and executed scope
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

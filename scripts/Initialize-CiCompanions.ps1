@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <# .SYNOPSIS
 Resolves declared companion requirements and writes optional GitHub outputs and environment controls.
 .PARAMETER Suite
@@ -16,6 +16,7 @@ Optional GitHub environment file for subsequent steps.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$Suite='All',[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[string]$RuntimeIdentifier=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,[int]$RuntimeMajor=[Environment]::Version.Major,[string]$OutputPath,[string]$EnvironmentPath)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,('Resolve companion requirements for '+$Suite))){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -24,7 +25,7 @@ $selection=Resolve-QuietCiCompanions $configuration -Suite $Suite -RuntimeIdenti
 $flag=$selection.HasCoreEvidence.ToString().ToLowerInvariant()
 if($OutputPath){[IO.File]::AppendAllText($OutputPath,"has_core=$flag`n",[Text.UTF8Encoding]::new($false))}
 if($EnvironmentPath){
-    $lines=@('QUIETCLI_SUITE_HAS_CORE='+$flag)+@(foreach($key in $selection.Environment.Keys){$key+'='+$selection.Environment[$key]})
+    $lines=@('QUIETLY_SUITE_HAS_CORE='+$flag)+@(foreach($key in $selection.Environment.Keys){$key+'='+$selection.Environment[$key]})
     [IO.File]::AppendAllText($EnvironmentPath,($lines -join "`n")+"`n",[Text.UTF8Encoding]::new($false))
 }
 $selection

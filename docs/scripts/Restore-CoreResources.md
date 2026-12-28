@@ -11,8 +11,8 @@ platforms, the three Microsoft.ML.Tokenizers packages plus `Microsoft.Bcl.Memory
 their recorded NuGet sources, without checking those binaries into Git. `resources/dependencies.lock.json`
 already records each file's expected SHA256 and the NuGet `.nupkg` URL its package came from; this script
 is the download side of that manifest, and `ResourceVerifier.cs` (the C# engine) is the runtime side that
-re-checks the same hashes before loading. The `quietcli-pty` native binaries are deliberately excluded —
-they are source-built by `Build-PtyBridge.ps1` from `native/quietcli-pty.c`, not downloaded packages, and
+re-checks the same hashes before loading. The `quietly-pty` native binaries are deliberately excluded —
+they are source-built by `Build-PtyBridge.ps1` from `native/quietly-pty.c`, not downloaded packages, and
 stay Git-tracked since they are small and cannot be "restored" from a URL.
 
 
@@ -30,7 +30,7 @@ IncludePackage accepts one or more IDs from the pinned manifest; omitted restore
 [CmdletBinding()]param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$Force)
 ```
 
-- `WorkspaceRoot` (string, optional) — QuietCli2 workspace (the module's parent directory); defaults to
+- `WorkspaceRoot` (string, optional) — Quietly workspace (the module's parent directory); defaults to
   the script's parent directory.
 - `Force` (switch, optional) — redownloads and re-extracts every package even when the local file already
   matches its pinned hash. Without it, a file whose on-disk SHA256 already matches the lock is left alone
@@ -49,7 +49,7 @@ already invoke it; it does not need to be run separately in those paths.
 
 ## Dependencies
 
-- Reads `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/resources/dependencies.lock.json` directly (no dot-sourced
+- Reads `src/Core/src/Quietly/resources/dependencies.lock.json` directly (no dot-sourced
   helper) — `SchemaVersion`/`Packages`/`Files` are consumed with the same shape `ResourceVerifier.cs`
   expects, but this script does not call into `Update-QuietDependencies.ps1` or share code with it; the
   two scripts independently agree on the lock's shape.
@@ -68,7 +68,7 @@ already invoke it; it does not need to be run separately in those paths.
   against the exact `Source` URL recorded in `dependencies.lock.json` (official `api.nuget.org` flat
   container URLs for every package in today's lock).
 - Filesystem: writes the cached `.nupkg` under `.cache/nuget-resources/`, and writes each restored file to
-  its exact `Path` under `src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/`, creating parent directories as needed.
+  its exact `Path` under `src/Core/src/Quietly/`, creating parent directories as needed.
   Existing files whose hash already matches are left untouched (not even re-read after the initial hash
   check) unless `-Force` is passed.
 - No Git operation of any kind — it does not stage, commit or otherwise touch the working tree's VCS
@@ -96,9 +96,10 @@ already invoke it; it does not need to be run separately in those paths.
   that is itself a long-running network operation (unlike this repository's usual rule that a test run
   gets a visible monitoring window; a one-shot restore step was judged not to need one, but a developer
   running this interactively with a slow connection has no feedback it is stuck versus still downloading).
-- No Pester test exists for this script yet; it was validated manually in this session (delete + restore
-  + hash comparison for one tokenizer DLL and one platform-specific SQLite native, both round-tripped
-  correctly) rather than through an automated companion test.
+- `test/scripts/integration/entrypoints/Restore-CoreResources.Tests.ps1` runs it offline in a fresh pwsh on a
+  workspace whose cache already holds the package: no-write preview, an unknown package refused before any
+  effect, a case-insensitive selection that restores only the selected package and verifies its bytes, and
+  `Ensure-QuietResource` reusing then repairing the resource. No test downloads from a NuGet source.
 - Idempotency is per-file, not per-package: a package group downloads its `.nupkg` once per invocation if
   *any* of its files need restoring, then every pending file in that group is resolved from the one
   in-memory archive — so a partially-stale package group never downloads more than once per run.
@@ -109,8 +110,8 @@ Does what `Update-QuietDependencies.ps1`'s hardcoded `Downloaded=$false` return 
 missing: an actual network-restoring counterpart to the lock file, verified end-to-end against the real
 `dependencies.lock.json` for both a plain managed DLL and a platform-specific native library. The content-
 based ZIP matching is a deliberate, more robust choice than hardcoding each package's internal layout. The
-main gap is the lack of a companion Pester test and of any interactive progress feedback during a
-first-time, multi-package restore.
+main gap is the lack of an automated test of the download itself and of any interactive progress feedback
+during a first-time, multi-package restore.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
@@ -145,5 +146,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

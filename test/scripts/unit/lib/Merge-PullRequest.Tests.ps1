@@ -1,9 +1,19 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Property.psm1')) -DisableNameChecking -ErrorAction Stop
     $null=Import-QuietTestLibrary -Name 'Merge-PullRequest'
+}
+
+Describe 'Invoke-QuietPullRequestScript' {
+    It 'runs the named entry point of the scripts directory with the given parameters' {
+        # A run id that is not a number stops Watch-GitHubRun.ps1 at parameter binding, before any effect.
+        $failure = { & (Get-Module Merge-PullRequest) { Invoke-QuietPullRequestScript -Name 'Watch-GitHubRun.ps1' -Arguments @{RunId = 'not-a-number'} } } | Should -Throw -PassThru
+        $failure.Exception.Message | Should -Match 'RunId'
+        $failure.InvocationInfo.ScriptName | Should -BeLike '*Merge-PullRequest.psm1'
+    }
 }
 
 Describe 'Workspace pull request delivery' {
@@ -16,7 +26,7 @@ Describe 'Workspace pull request delivery' {
         $script:missingCommits='0'
         $script:mergeCommits='0'
         $script:branch='feature/work'
-        $script:repository='example/QuietCli'
+        $script:repository='example/Quietly'
         $script:localRef="refs/heads/$script:branch $script:head"
         $script:remoteRef=''
         $script:pushRepository=$script:repository
@@ -35,7 +45,7 @@ Describe 'Workspace pull request delivery' {
         $script:view=@{
             number=7;url="https://github.com/$script:repository/pull/7";headRefName=$script:branch;headRefOid=$script:head
             baseRefName='develop';isCrossRepository=$false;isDraft=$false;state='OPEN';mergeCommit=@{oid='c'*40}
-            statusCheckRollup=@(@{__typename='CheckRun';name='QuietCli required CI';status='COMPLETED';conclusion='SUCCESS'
+            statusCheckRollup=@(@{__typename='CheckRun';name='Quietly required CI';status='COMPLETED';conclusion='SUCCESS'
                 detailsUrl="https://github.com/$script:repository/actions/runs/102/job/77"})
         }
         $script:runs=@(@{id=102;event='pull_request';head_branch=$script:branch;head_sha=$script:head;pull_requests=@()})
@@ -133,8 +143,17 @@ Describe 'Workspace pull request delivery' {
         $result.BranchDeleted | Should -BeTrue
         $result.Head | Should -BeExactly $script:head
         $result.Method | Should -BeExactly squash
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
+            $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq 'remote get-url origin'
+        }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 2 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/QuietCli/git/ref/heads/develop --jq .object.sha'
+            $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq 'for-each-ref --format=%(refname) %(objectname) refs/heads/feature/work'
+        }
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 2 -Exactly -ParameterFilter {
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr view 7 --repo example/Quietly --json number,url,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,state,mergeCommit,statusCheckRollup,body'
+        }
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 2 -Exactly -ParameterFilter {
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/Quietly/git/ref/heads/develop --jq .object.sha'
         }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
             $FilePath -ceq 'git' -and ($ArgumentList -join ' ') -ceq ('fetch --no-tags --no-write-fetch-head --no-recurse-submodules -- origin '+('d'*40)+' '+('a'*40))
@@ -156,8 +175,20 @@ Describe 'Workspace pull request delivery' {
         }
         Should -Invoke Assert-QuietPullRequestCiEvidence -ModuleName 'Merge-PullRequest' -Exactly -Times 1 -ParameterFilter {
             $Number -eq 7 -and $ExpectedHead -ceq ('a'*40) -and $CheckRollup.Count -eq 1 -and
-            $CheckRollup[0].detailsUrl -ceq 'https://github.com/example/QuietCli/actions/runs/102/job/77'
+            $CheckRollup[0].detailsUrl -ceq 'https://github.com/example/Quietly/actions/runs/102/job/77'
         }
+    }
+
+    It 'merges and previews a push with SHA-256 object names' {
+        $script:head='a'*64
+        $script:base='d'*64
+        $script:view.headRefOid=$script:head
+        $script:localRef="refs/heads/$script:branch $script:head"
+        $result=Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -ExpectedHead $script:head -Confirm:$false
+        $result.State | Should -BeExactly Merged
+        $result.Head | Should -BeExactly $script:head
+        ($script:mergeArguments -join ' ') | Should -BeExactly "pr merge 7 --repo $script:repository --squash --match-head-commit $script:head --delete-branch"
+        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -WhatIf} | Should -Not -Throw
     }
 
     It 'squash-merges and preserves the source branch when requested' {
@@ -166,7 +197,7 @@ Describe 'Workspace pull request delivery' {
         $result.Method | Should -BeExactly squash
         $result.BranchDeleted | Should -BeNullOrEmpty
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/QuietCli --jq {delete_branch_on_merge}'
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'api repos/example/Quietly --jq {delete_branch_on_merge}'
         }
     }
 
@@ -195,6 +226,12 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'rejects a PR whose <Field> is invalid' -ForEach @(
+        @{Field='baseRefName';Value='Develop';ErrorId='*PullRequestTargetInvalid*'}
+        @{Field='state';Value='open';ErrorId='*PullRequestNotReady*'}
+        @{Field='headRefOid';Value='A'*40;ErrorId='*PullRequestTargetInvalid*'}
+        @{Field='headRefOid';Value='invalid';ErrorId='*PullRequestTargetInvalid*'}
+        @{Field='headRefOid';Value='a'*41;ErrorId='*PullRequestTargetInvalid*'}
+        @{Field='headRefOid';Value='a'*65;ErrorId='*PullRequestTargetInvalid*'}
         @{Field='isDraft';Value=$true;ErrorId='*PullRequestNotReady*'}
         @{Field='state';Value='CLOSED';ErrorId='*PullRequestNotReady*'}
         @{Field='baseRefName';Value='main';ErrorId='*PullRequestTargetInvalid*'}
@@ -214,6 +251,50 @@ Describe 'Workspace pull request delivery' {
         $script:view.statusCheckRollup[0].conclusion=$Conclusion
         {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false} | Should -Throw '*PullRequestRequiredCiNotGreen*'
         $script:trace.Count | Should -Be 0
+    }
+
+    It 'rejects a case change in the expected head' {
+        {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -ExpectedHead $script:head.ToUpperInvariant() -Confirm:$false} | Should -Throw '*PullRequestCheckpointChanged*'
+    }
+
+    It 'requires the exact success code from the required check' {
+        Mock Get-QuietReleaseCheckState -ModuleName Merge-PullRequest {'success'}
+        {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false} | Should -Throw '*PullRequestRequiredCiNotGreen*'
+    }
+
+    It 'rejects a noncanonical develop SHA' {
+        $script:base=$script:base.ToUpperInvariant()
+        {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false} | Should -Throw '*PullRequestBaseUnavailable*'
+    }
+
+    It 'pins the exact base returned by both reads' {
+        Mock Get-QuietPullRequestBaseOid -ModuleName Merge-PullRequest {
+            if(++$script:baseReads -eq 1){$script:base}else{$script:base.ToUpperInvariant()}
+        }
+        {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false} | Should -Throw '*PullRequestBaseChanged*'
+    }
+
+    It 'requires the exact <Field> from the merged view' -ForEach @(
+        @{Field='state';Value='merged'}
+        @{Field='headRefOid';Value='A'*40}
+    ) {
+        Mock Read-QuietWorkspacePullRequest -ModuleName Merge-PullRequest {
+            if($script:view.state -ceq 'MERGED'){$script:view[$Field]=$Value}
+            [pscustomobject]$script:view
+        }
+        {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false} | Should -Throw '*PullRequestMergeNotConfirmed*'
+    }
+
+    It 'protects a case-only change to the exact ref among similarly named branches' {
+        $script:localRef="refs/heads/feature/worktree $script:head`r`nrefs/heads/feature/work $($script:head.ToUpperInvariant())"
+        {Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false} | Should -Throw '*PullRequestLocalBranchChanged*'
+    }
+
+    It 'ignores dirty work and local refs belonging to other branches' {
+        $script:branch='feature/Work'
+        $script:dirty='?? unfinished'
+        $script:localRef="refs/heads/feature/worktree $script:oldHead`nrefs/heads/feature/work-fix $script:head"
+        (Invoke-QuietMergePullRequest -WorkspaceRoot $TestDrive -PullRequest 7 -Confirm:$false).State | Should -BeExactly Merged
     }
 
     It 'rejects different head SHAs through the exact matching guard' {
@@ -296,10 +377,10 @@ Describe 'Workspace pull request delivery' {
         $result.Count | Should -Be 2
         $result[-1].State | Should -BeExactly Success
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
-            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr list --repo example/QuietCli --head feature/work --state open --limit 2 --json number'
+            $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq 'pr list --repo example/Quietly --head feature/work --state open --limit 2 --json number'
         }
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
-            $expected='api --method GET repos/example/QuietCli/actions/workflows/companions-ci.yml/runs -f event=pull_request -f head_sha='+('a'*40)+' -f per_page=20 --jq .workflow_runs | map({id,head_sha,head_branch,event,pull_requests: [.pull_requests[].number]})'
+            $expected='api --method GET repos/example/Quietly/actions/workflows/companions-ci.yml/runs -f event=pull_request -f head_sha='+('a'*40)+' -f per_page=20 --jq .workflow_runs | map(select(.conclusion != "skipped") | {id,head_sha,head_branch,event,pull_requests: [.pull_requests[].number]})'
             $FilePath -ceq 'gh' -and ($ArgumentList -join ' ') -ceq $expected
         }
         Should -Invoke Invoke-QuietPullRequestScript -ModuleName 'Merge-PullRequest' -Times 1 -Exactly -ParameterFilter {
@@ -324,6 +405,9 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'ignores other runs and lookalike check URLs' -ForEach @(
+        @{Field='event';Value='Pull_Request'}
+        @{Field='head_sha';Value='A'*40}
+        @{Field='head_branch';Value='feature/Work'}
         @{Field='head_sha';Value='b'*40}
         @{Field='head_branch';Value='feature/other'}
         @{Field='event';Value='push'}
@@ -338,7 +422,7 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'rejects a check URL containing the workflow URL inside a redirect' {
-        $script:view.statusCheckRollup[0].detailsUrl='https://example.invalid/?redirect=https://github.com/example/QuietCli/actions/runs/102/job/77'
+        $script:view.statusCheckRollup[0].detailsUrl='https://example.invalid/?redirect=https://github.com/example/Quietly/actions/runs/102/job/77'
         {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -DiscoverySeconds 0 -Confirm:$false} |
             Should -Throw '*PullRequestRunUnavailable*'
     }
@@ -360,15 +444,27 @@ Describe 'Workspace pull request delivery' {
         }
     }
 
-    It 'stops at the poll budget even if the clock has not advanced' {
+    It 'finds and watches the first positive run identifier' {
+        $script:runs[0].id=1
+        $script:runs[0].pull_requests=@(7)
+        $script:watchRun=1
+        $result=@(Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -DiscoverySeconds 0 -Confirm:$false)
+        $result[-1].RunId | Should -Be 1
+        $script:trace | Should -Contain "watch:$script:repository`:1"
+    }
+
+    It 'stops at the poll budget even if the clock has not advanced' -ForEach @(
+        @{Budget=5;Sleeps=1;Polls=2}
+        @{Budget=6;Sleeps=2;Polls=3}
+    ) {
         $script:runs=@()
         Mock Get-Date -ModuleName 'Merge-PullRequest' {[datetime]::new(2026,1,1,0,0,0,[DateTimeKind]::Utc)}
         Mock Wait-QuietReleaseInterval -ModuleName 'Merge-PullRequest' {}
 
-        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -DiscoverySeconds 5 -Confirm:$false} |
+        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -DiscoverySeconds $Budget -Confirm:$false} |
             Should -Throw '*PullRequestRunUnavailable*'
-        Should -Invoke Wait-QuietReleaseInterval -ModuleName 'Merge-PullRequest' -Exactly -Times 1 -ParameterFilter {$Seconds -eq 5}
-        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Exactly -Times 2 -ParameterFilter {
+        Should -Invoke Wait-QuietReleaseInterval -ModuleName 'Merge-PullRequest' -Exactly -Times $Sleeps -ParameterFilter {$Seconds -eq 5}
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Exactly -Times $Polls -ParameterFilter {
             $FilePath -ceq 'gh' -and $ArgumentList -contains 'event=pull_request'
         }
     }
@@ -384,6 +480,7 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'blocks unsafe PR state <Field> before push' -ForEach @(
+        @{Field='state';Value='open'},@{Field='headRefName';Value='feature/Work'}
         @{Field='state';Value='CLOSED'},@{Field='headRefName';Value='feature/other'},@{Field='isDraft';Value=$true}
     ) {
         $script:view[$Field]=$Value
@@ -393,6 +490,7 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'blocks unsafe PR state <Field> after push' -ForEach @(
+        @{Field='state';Value='open'},@{Field='headRefName';Value='feature/Work'}
         @{Field='state';Value='CLOSED'},@{Field='headRefName';Value='feature/other'},@{Field='headRefOid';Value='b'*40}
     ) {
         $script:afterPush[$Field]=$Value
@@ -402,6 +500,31 @@ Describe 'Workspace pull request delivery' {
         Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Exactly -Times 0 -ParameterFilter {
             $FilePath -ceq 'gh' -and $ArgumentList -contains 'event=pull_request'
         }
+    }
+
+    It 'refuses a revision that matches the pushed head in another case only' {
+        # The revision pattern ignores case, as ValidatePattern does: the comparison with the pushed head must not.
+        # GitHub reports the pushed head in lower case, whatever the case of the expected head.
+        $script:pushChangesHead=$false
+        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head.ToUpperInvariant() -DiscoverySeconds 0 -Confirm:$false} |
+            Should -Throw '*PullRequestCheckpointChanged*'
+        Should -Invoke Invoke-QuietPullRequestTool -ModuleName 'Merge-PullRequest' -Exactly -Times 0 -ParameterFilter {
+            $FilePath -ceq 'gh' -and $ArgumentList -contains 'event=pull_request'
+        }
+    }
+
+    It 'requires a stable <Field> when reading view <ReadNumber>' -ForEach @(
+        @{ReadNumber=2;Field='headRefOid';Value='A'*40}
+        @{ReadNumber=3;Field='headRefOid';Value='A'*40}
+        @{ReadNumber=3;Field='headRefName';Value='feature/Work'}
+        @{ReadNumber=3;Field='state';Value='open'}
+    ) {
+        Mock Read-QuietWorkspacePullRequest -ModuleName Merge-PullRequest {
+            if(++$script:viewReads -eq $ReadNumber){$script:view[$Field]=$Value}
+            [pscustomobject]$script:view
+        }
+        {Invoke-QuietCommitPullRequest -WorkspaceRoot $TestDrive -Revision $script:head -DiscoverySeconds 0 -Confirm:$false} | Should -Throw '*PullRequestCheckpointChanged*'
+        $script:trace.Count | Should -Be 1
     }
 
     It 'stops before calling the watcher if its run identifier is invalid' {
@@ -455,6 +578,7 @@ Describe 'Workspace pull request delivery' {
     }
 
     It 'does not merge when the watcher returns <State> for run <Run>' -ForEach @(
+        @{State='success';Run=102}
         @{State='Failed';Run=102}
         @{State='Cancelled';Run=102}
         @{State='Success';Run=99}

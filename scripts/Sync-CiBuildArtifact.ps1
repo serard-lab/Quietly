@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Exports or installs the revision-bound compiled distributions shared by GitHub PR jobs.
+Exports, verifies, rebinds, or installs compiled distributions shared by GitHub CI jobs.
 .PARAMETER Mode
-Export, Verify a cached archive, or Import into a fresh checkout.
+Export, Verify an archive, Rebind a verified cache to the current revision, or Import.
 .PARAMETER WorkspaceRoot
 Checkout of the revision that produced the distributions.
 .PARAMETER Directory
@@ -11,18 +11,20 @@ Directory containing build.zip and its checksum receipt.
 .PARAMETER Revision
 Exact checkout revision, normally GITHUB_SHA.
 .PARAMETER Baseline
-Includes the optional IL engine publications in an export.
+Includes the optional IL engine publications, the candidates of the ReadyToRun benchmark, in an export or validates
+the cached variant.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Mandatory)][ValidateSet('Export','Verify','Import')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('Export','Verify','Rebind','Import')][string]$Mode,
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [string]$Directory='./artifacts/ci-build',
     [ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision=$env:GITHUB_SHA,
     [switch]$Baseline
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-if(!$Revision -or ($Baseline -and $Mode -cne 'Export')){throw 'CiBuildArtifactArgumentsInvalid'}
+if(!$Revision -or ($Baseline -and $Mode -cnotin @('Export','Rebind'))){throw 'CiBuildArtifactArgumentsInvalid'}
 $root=[IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path)
 $directoryPath=[IO.Path]::GetFullPath($Directory,$PWD.Path)
 $archivePath=[IO.Path]::Combine($directoryPath,'build.zip')
@@ -58,13 +60,22 @@ if($Mode -ceq 'Export'){
 }
 
 $receipt=Get-Content -LiteralPath $receiptPath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
-if($receipt.SchemaVersion -ne 1 -or $receipt.Revision -cne $Revision -or $receipt.Baseline -isnot [bool] -or
+if($receipt.SchemaVersion -ne 1 -or $receipt.Baseline -isnot [bool] -or
     $receipt.SHA256 -cne (Get-FileHash -LiteralPath $archivePath).Hash){throw 'CiBuildArtifactReceiptMismatch'}
+if($Mode -ceq 'Rebind'){
+    if($receipt.Baseline -ne [bool]$Baseline){throw 'CiBuildArtifactVariantMismatch'}
+    # The cache key fingerprints every build input; the checksum protects the cached archive.
+    # Rebinding lets downstream jobs retain their exact-revision artifact contract.
+    $receipt.Revision=$Revision
+    [IO.File]::WriteAllText($receiptPath,($receipt | ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+    return
+}
+if($receipt.Revision -cne $Revision){throw 'CiBuildArtifactReceiptMismatch'}
 if($Mode -ceq 'Verify'){return}
 
 $paths=@($libraries)
 if($receipt.Baseline){$paths+=$baselinePath}
-$staging=[IO.Directory]::CreateTempSubdirectory('quietcli-build-').FullName
+$staging=[IO.Directory]::CreateTempSubdirectory('quietly-build-').FullName
 try{
     [IO.Compression.ZipFile]::ExtractToDirectory($archivePath,$staging)
     foreach($path in $paths){
@@ -78,7 +89,7 @@ try{
         # Copy preserves the workspace layout when RUNNER_TEMP is on another volume.
         Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
         if($IsLinux){
-            foreach($apphost in Get-ChildItem -LiteralPath $target -Filter 'QuietCli.Engine' -File -Recurse){
+            foreach($apphost in Get-ChildItem -LiteralPath $target -Filter 'Quietly.Engine' -File -Recurse){
                 [IO.File]::SetUnixFileMode($apphost.FullName,[IO.File]::GetUnixFileMode($apphost.FullName) -bor [IO.UnixFileMode]::UserExecute)
             }
         }

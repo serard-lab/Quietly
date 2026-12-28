@@ -11,38 +11,43 @@ Located at `scripts/lib/Ci.Process.psm1`. Load with `Import-Module ([IO.Path]::C
 Explicit export surface:
 
 ```powershell
-Export-ModuleMember -Function 'ConvertTo-CiArgument','Start-CiProcess','Invoke-CiProcess'
+Export-ModuleMember -Function 'Initialize-CiConsoleEncoding','ConvertTo-CiArgument','Start-CiProcess','Invoke-CiProcess'
 ```
 
 
 ## Purpose and usage
 
-Engine-independent native process boundary for CI/build orchestration. It uses System.Diagnostics.Process and PowerShell/.NET helpers, without importing QuietCli, finding a quiet alias or relying on a product build. Interactive agent CLI analysis still uses quiet; this helper belongs to repository infrastructure.
+Engine-independent native process boundary for CI/build orchestration. It uses System.Diagnostics.Process and PowerShell/.NET helpers, without importing Quietly, finding a quiet alias or relying on a product build. Interactive agent CLI analysis still uses quiet; this helper belongs to repository infrastructure.
 
 | Function | Contract |
 | --- | --- |
 | ConvertTo-CiArgument | Quote one value for the PowerShell process-launch command line. |
+| Initialize-CiConsoleEncoding | Set the console input and output to UTF-8 without BOM when the session runs without a profile (`-NoProfile`) or has none; a loaded profile keeps its own choice. |
 | Invoke-CiProcess | Resolve an Application, pass the exact argument array, stream bounded UTF-8 records, enforce a deadline and return execution metadata. |
 | Start-CiProcess | Start an asynchronous child with inherited streams and return its Process; caller owns observation, deadline, cleanup and disposal. |
 
 Invoke-CiProcess accepts FilePath, ArgumentList, WorkingDirectory, TimeoutSeconds (default 600; 1–7200), OnOutput, caller State, optional InputText and MaxRecordChars (default 131072). The callback receives transient records and explicit caller state. No automatic output history/spool is created.
 
+`New-CiProcessStartInfo` selects the first matching application, disables shell execution and passes the argument vector to both launchers. `Test-CiConsoleEncodingRequired` recognizes `-nop` and `-NoProfile` and checks both user profile files.
+
 ## Encoding and effects
 
-Redirected stdin is UTF-8 without BOM, preserving exact credential/fixture bytes. Both output streams are decoded as UTF-8. A non-UTF-8 child must initialize/declare its own boundary; the helper does not silently reinterpret business output. Tests independently assert synthetic stdin bytes and explicitly initialize Unicode stdout/stderr fixtures.
+Redirected input is limited to 16 KiB of UTF-8 without a BOM. `Get-CiProcessStreamLimits` sets a five-second timeout for each input write and flush. Each output stream has its own 4096-character buffer. The reader waits for either stream within the remaining deadline, removes CR from CRLF endings and forwards the last unterminated record on each stream. After the streams close, the process has three seconds to exit. If a deadline expires first, cleanup preserves the `Timeout` outcome even if termination takes longer than the exit grace period.
 
 Invoke-CiProcess starts/owns a child, streams records, reports failure/timeout and kills its still-running owned process tree on exit. A caller may explicitly retain required bounded diagnostics. Start-CiProcess captures no streams and leaves ownership with its scheduler; WhatIf starts no process. Inherited output is not a file capture.
 
 ## Critical review and verdict
 
-`scripts/Ci.Process.psm1:1` is the shared infrastructure leaf. Exact vectors avoid shell evaluation; application resolution avoids accidental aliases/functions. Process, quoting and encoding tests exercise real children and hostile/Unicode arguments. Shared helpers remain synchronous PowerShell orchestration over asynchronous .NET I/O. Higher layers own report files, suite completeness, image identity and publication permissions; process exit success cannot replace those checks.
+`scripts/lib/Ci.Process.psm1:1` is the shared infrastructure leaf. Exact vectors avoid shell evaluation; application resolution avoids accidental aliases/functions. Process, quoting and encoding tests exercise real children and hostile/Unicode arguments. Shared helpers remain synchronous PowerShell orchestration over asynchronous .NET I/O. Higher layers own report files, suite completeness, image identity and publication permissions; process exit success cannot replace those checks.
+
+Tests: `test/scripts/unit/lib/Ci.Process.Tests.ps1` covers argument quoting and process ownership with doubles. `test/scripts/integration/lib/CiProcess.Tests.ps1` starts real child processes. It checks separately decoded UTF-8 stdout and stderr, the failing exit code, stdin kept out of the result, BOM-free UTF-8 stdin bytes and the deadline.
 
 
 
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Initializes UTF-8 only when the normal profile is absent or explicitly disabled, immediately before process I/O.
+Purpose: Checks whether PowerShell starts without either user profile.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 
@@ -51,10 +56,10 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 
 ## Explicit library dependencies
 
-UTF-8 fallback initialization is private and runs only immediately before process I/O when profiles are absent or disabled. Importing this library preserves the current terminal encoding.
+UTF-8 fallback initialization runs immediately before process I/O when profiles are absent or disabled. [`Invoke-ScriptsTests.ps1`](../Invoke-ScriptsTests.md) and its monitor [`Watch-Tests.ps1`](../Watch-Tests.md) also call it before it relays the worker's live lines, whose marks (`✓`, `✗`, `∞`) an OEM code page would print as look-alike letters. Importing this library preserves the current terminal encoding.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Builds the root CREDITS.md file by aggregating every business module's LICENSE_CREDITS.md.
@@ -13,7 +13,7 @@ recomputes it from the modules and compares. Default (no
 -Apply writes the regenerated CREDITS.md, honoring -WhatIf/-Confirm through SupportsShouldProcess.
 -Apply -WhatIf previews exactly what -Apply would write.
 .PARAMETER WorkspaceRoot
-Monorepo containing the immediate FrenchExDev2.QuietCli.*.PoSh project directories. Defaults to
+Monorepo containing the Quietly and Quietly.* project directories. Defaults to
 this script's workspace root.
 .PARAMETER CreditsPath
 Path to the generated CREDITS.md file. Defaults to CREDITS.md at the workspace root.
@@ -37,5 +37,7 @@ param(
     [string]$CreditsPath = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'CREDITS.md')),
     [switch]$Apply
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-Credits.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSyncCredits @PSBoundParameters

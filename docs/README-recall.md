@@ -51,7 +51,7 @@ Get-QuietSavedRecall -RecallName 'build-*'
 Get-QuietSavedRecall -RecallId $id
 ```
 
-The default root is durable user data: `%LOCALAPPDATA%/QuietCli2/recalls` on Windows and the platform local-data directory on Unix. YAML `recall.root` overrides it; `-RecallRoot` explicitly selects a root for capture, lookup, import or replay. It is not a temporary report directory. There is no automatic expiry, deletion, installation or publication.
+The default root is durable user data: `%LOCALAPPDATA%/Quietly/recalls` on Windows and the platform local-data directory on Unix. YAML `recall.root` overrides it; `-RecallRoot` explicitly selects a root for capture, lookup, import or replay. It is not a temporary report directory. There is no automatic expiry, deletion, installation or publication.
 
 Each record uses a directory named by its canonical GUID:
 
@@ -82,7 +82,7 @@ $r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -Output {} execut
 
 `-SaveRecall` records all received output on disk without requiring `-RecallMaxBytes All`. When combined with `-Recall`, the returned `Recall` is the complete disk view and `Recall.MemoryCapture` is the separately bounded memory view, sharing the same identity. Save errors remain explicit while the native command continues draining; the result keeps the identity and available prefix instead of retrying the command.
 
-Capture is stdout/stderr only; PTY retains the merged terminal stream. Stdin is excluded. Sequence is the order observed by QuietCli, not a reconstruction of exact writes across independent pipes. Children do not inherit recording or memory-retention options.
+Capture is stdout/stderr only; PTY retains the merged terminal stream. Stdin is excluded. Sequence is the order observed by Quietly, not a reconstruction of exact writes across independent pipes. Children do not inherit recording or memory-retention options.
 
 ## Crash recovery and checkpoints
 
@@ -159,7 +159,7 @@ The existing visible monitor and external test-report rules apply. Properties co
 
 The compiled Recall mutation campaign restores only the .NET 11 target from the NuGet cache populated by the workspace build. It compiles each source copy with that restore and retains separate restore, build and test logs in the campaign directory.
 
-`Invoke-QuietRecallRtkComparison` accepts explicit inert command-case records and otherwise reuses `New-QuietControlledStatusFixtures` for all eight Git states. It also exercises the existing C# producer's large, mixed, Unicode and failing outputs as documented RTK passthrough controls. Fixture setup and its environment changes run in an isolated worker. The report distinguishes filter scenarios, passthrough controls, native outcomes, expected facts, observed bytes, latency and allocation gaps. It records the RTK version/hash; missing RTK is `Unavailable`, never an implicit successful comparison. RTK executes through the same QuietCli wrapper, so standalone overhead is not isolated. No general ranking, exact native token counts or financial savings are claimed.
+`Invoke-QuietRecallRtkComparison` accepts explicit inert command-case records and otherwise reuses `New-QuietControlledStatusFixtures` for all eight Git states. It also exercises the existing C# producer's large, mixed, Unicode and failing outputs as documented RTK passthrough controls. Fixture setup and its environment changes run in an isolated worker. The report distinguishes filter scenarios, passthrough controls, native outcomes, expected facts, observed bytes, latency and allocation gaps. It records the RTK version/hash; missing RTK is `Unavailable`, never an implicit successful comparison. RTK executes through the same Quietly wrapper, so standalone overhead is not isolated. No general ranking, exact native token counts or financial savings are claimed.
 
 `RecallLarge` uses actual 4 GiB + 1 MiB native output and requires twelve GiB free disk space. It verifies recording, identity-based replay without native requests, ZIP64 transport, verified import and a worker peak working set below one GiB. This is a separate bounded resource campaign, not a sparse-file simulation. Metadata reports and captured fixtures remain under its owned run directory.
 
@@ -168,5 +168,5 @@ Local development evidence does not qualify unexecuted platform/release matrices
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Checks or removes objective boilerplate and reviews executable entry-point ShouldProcess guards.
@@ -9,22 +9,25 @@ Removes objective headers/announcements, applies missing guards and regenerates 
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$Apply)
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/TextLines.psm1')) -DisableNameChecking -ErrorAction Stop
 
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ScriptReview.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/AstSearch.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
 $entries=@(Get-QuietScriptReview $WorkspaceRoot)
 $changes=0
 foreach($entry in $entries){
     $path=(Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath $entry.Path)
     $before=[IO.File]::ReadAllTextAsync($path,[Text.Encoding]::UTF8).GetAwaiter().GetResult()
-    $text=$before.Replace("`r`n","`n");$name=[IO.Path]::GetFileNameWithoutExtension($path)
+    $text=ConvertTo-QuietLfText $before;$name=[IO.Path]::GetFileNameWithoutExtension($path)
     if([IO.Path]::GetExtension($path) -eq '.ps1'){
         $text=[regex]::Replace($text,'(?im)^#\s*Objecti(?:f|ve)\s*:[^\r\n]*(?:\n|$)','')
         $text=[regex]::Replace($text,"(?m)^[ \t]*Write-Host '#Objective: (?:''|[^'\r\n])*'[ \t]*\n",'')
         $tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
-        $announcements=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Write-Host' -and $node.Extent.Text.Contains('#Objective:')},$true)|Sort-Object { $_.Extent.StartOffset } -Descending)
+        $announcements=@(Find-QuietAst -Ast $ast -Type ([Management.Automation.Language.CommandAst])|Where-Object {$_.GetCommandName() -eq 'Write-Host' -and $_.Extent.Text.Contains('#Objective:')}|Sort-Object { $_.Extent.StartOffset } -Descending)
         foreach($command in $announcements){$replacement=$command.Extent.Text.Replace('#Objective:','Progress:');$text=$text.Remove($command.Extent.StartOffset,$command.Extent.EndOffset-$command.Extent.StartOffset).Insert($command.Extent.StartOffset,$replacement)}
     }
     if($entry.NeedsGuard){
@@ -51,12 +54,13 @@ foreach($entry in $entries){
         if($PSCmdlet.ShouldProcess($path,'Remove objective boilerplate and normalize preview contract')){[void][IO.File]::WriteAllTextAsync($path,$text,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()}
     }
 }
-$reviewed=@(Get-QuietScriptReview $WorkspaceRoot)
+# Only a rewritten script can change its review.
+$reviewed=if($changes){@(Get-QuietScriptReview $WorkspaceRoot)}else{$entries}
 $creditsStartPattern = [regex]::new('^<!-- credits:begin -->', 'Multiline, RightToLeft')
 foreach($entry in $reviewed){
     $document=[IO.Path]::Combine($WorkspaceRoot,('docs/'+($entry.Path -replace '\.ps(?:m)?1$','.md')))
     if(!(Test-Path -LiteralPath $document)){throw ('ScriptContractDocMissing: '+$entry.Path)}
-    $text=[IO.File]::ReadAllTextAsync($document,[Text.Encoding]::UTF8).GetAwaiter().GetResult().Replace("`r`n","`n")
+    $text=ConvertTo-QuietLfText ([IO.File]::ReadAllTextAsync($document,[Text.Encoding]::UTF8).GetAwaiter().GetResult())
     $block=@('<!-- script-contract:begin -->','## Execution contract','',('Purpose: '+$entry.Purpose),'',('Boundary: **'+$entry.Mode+'**. Preview API: **'+$entry.PreviewContract+'**. Guarded functions: '+$entry.GuardedFunctions+'.'),'','See [the complete review](~/preview-support.md) for orchestration guards, delegated effects and static-analysis limits.','<!-- script-contract:end -->') -join "`n"
     $relative=[IO.Path]::GetRelativePath((Split-Path $document -Parent),([IO.Path]::Combine($WorkspaceRoot,'docs/scripts/preview-support.md'))).Replace('\','/')
     $block=$block.Replace('~/preview-support.md',$relative)
@@ -80,7 +84,7 @@ foreach($entry in $reviewed){
         if($PSCmdlet.ShouldProcess($document,'Update generated script execution contract')){[void][IO.File]::WriteAllTextAsync($document,$expected,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()}
     }
 }
-$review=Get-QuietScriptReviewReadme $WorkspaceRoot
+$review=Get-QuietScriptReviewReadme $WorkspaceRoot -Entries $reviewed
 $path=[IO.Path]::Combine($WorkspaceRoot,'docs/scripts/preview-support.md')
 $footer=Format-QuietDocsCreditsBlock -Link '../../CREDITS.md'
 $review+="`n"+$footer+"`n"
@@ -89,4 +93,4 @@ if($current -cne $review){
     if(!$Apply){throw 'ScriptPreviewReviewStale'}
     if($PSCmdlet.ShouldProcess($path,'Write complete script preview review')){[void][IO.File]::WriteAllTextAsync($path,$review,[Text.UTF8Encoding]::new($false)).GetAwaiter().GetResult()}
 }
-[pscustomobject]@{Check='ScriptContracts';Scripts=$entries.Count;Updated=$changes;RemainingGaps=@(Get-QuietScriptReview $WorkspaceRoot|Where-Object NeedsGuard).Count}
+[pscustomobject]@{Check='ScriptContracts';Scripts=$entries.Count;Updated=$changes;RemainingGaps=@($reviewed|Where-Object NeedsGuard).Count}

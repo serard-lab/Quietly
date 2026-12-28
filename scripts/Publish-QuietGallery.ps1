@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Publishes a prepared release once, with version and destination checks and no automatic retry.
@@ -10,6 +10,7 @@ Required exact tag or manually requested version.
 Performs local validation without using a key or contacting PSGallery.
 #>
 [CmdletBinding(SupportsShouldProcess,ConfirmImpact='Medium')]param([Parameter(Mandatory)][string]$PackageDirectory,[Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+(?:-[A-Za-z][A-Za-z0-9-]*)?$')][string]$Version,[switch]$ValidateOnly)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop';Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop;Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Gallery.psm1')) -DisableNameChecking -ErrorAction Stop
 $directory=[IO.Path]::GetFullPath($PackageDirectory,$PWD.Path)
 $plan=Test-QuietGalleryPackageSet $directory -Version $Version

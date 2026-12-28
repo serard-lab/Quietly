@@ -4,7 +4,7 @@
 Source file: [`New-WorkspacePackage.ps1`](../../scripts/New-WorkspacePackage.ps1)
 <!-- script-source:end -->
 
-Selected packages and their transitive RequiredModules determine which declared build outputs must validate. No Git parser path is hard-coded. Module Core validates Core only; Git validates Git and Core. Unknown modules fail before output creation. Core-containing packages retain all six engine RID checks; RequireReadyToRun retains both CLR builds for all six RIDs. scripts/New-WorkspacePackage.ps1:21 and Get-QuietWorkspaceBuildSelection own this boundary; inert discovery and the Git-absent distribution regression verify it.
+Selected packages and their transitive RequiredModules determine which declared build outputs must validate. No Git parser path is hard-coded. Module Core validates Core only; Git validates Git and Core. Unknown modules fail before output creation. Core-containing packages retain all six engine RID checks; RequireReadyToRun requires the ReadyToRun net11.0 engine for all six RIDs. scripts/New-WorkspacePackage.ps1:22 and Get-QuietWorkspaceBuildSelection own this boundary; inert discovery and the Git-absent distribution regression verify it.
 
 ## Purpose and usage
 
@@ -14,21 +14,22 @@ Stages and archives independently versioned modules after verifying their compil
 ./scripts/New-WorkspacePackage.ps1 -OutputDirectory <new-directory> -RequireReadyToRun
 ```
 
-`WorkspaceRoot` defaults to the repository root. `OutputDirectory` must be new. `RequireReadyToRun` additionally requires Release R2R publications and current portable slot declarations for both CLR builds and all six RIDs. Without it, ordinary local IL package preparation remains supported.
+`WorkspaceRoot` defaults to the repository root. `OutputDirectory` must be new. `RequireReadyToRun` additionally requires Release R2R publications and current portable slot declarations for all six RIDs, for the net11.0 engine and for every shipped library distribution of the selected modules, such as the Git parser slots `lib/parser/net11.0/<rid>`; a test runner is not checked. Without it, ordinary local IL package preparation remains supported.
 
 ## Dependencies and side effects
 
-Uses Common, AgentDocuments and runtime/build manifests. Captures current source identity on demand instead of reading a committed workspace snapshot. Copies staged module files, production agent documents, SHA-256 manifests and deterministic ZIPs into the new output directory. Package manifests record the available Git revision/tree, dirty state, actual project source hash and packaged file hashes. Compiled payloads are copied recursively, including RID-specific net10.0 and net11.0 slots. No compilation, network access or registry publication.
+Uses Common, AgentDocuments and runtime/build manifests. Captures current source identity on demand instead of reading a committed workspace snapshot. Copies staged module files, production agent documents, SHA-256 manifests and deterministic ZIPs into the new output directory. Package manifests record the available Git revision/tree, dirty state, actual project source hash and packaged file hashes. Compiled payloads are copied recursively, including RID-specific net11.0 slots. No compilation, network access or registry publication.
 
 ## Critical review
 
-- `scripts/New-WorkspacePackage.ps1:25` checks every requested R2R distribution before creating output. Missing slots, false receipts, wrong RIDs/configurations or invalid binaries block packaging.
-- Internal module ZIPs are not the public Gallery identity. New-QuietGalleryPackage.ps1 stages the public QuietCli module separately.
+- `scripts/New-WorkspacePackage.ps1:26` checks every requested R2R distribution before creating output. Missing slots, false receipts, wrong RIDs/configurations or invalid binaries block packaging.
+- Internal module ZIPs are not the public Gallery identity. New-QuietGalleryPackage.ps1 stages the public Quietly module separately.
 - Existing stale generated directories may remain in the checkout; portable manifests control active slot selection. Packaging does not silently rebuild or repair stale outputs.
 
 ## Verdict
 
 GitHub release preparation uses RequireReadyToRun; a local ordinary package does not imply full release qualification.
+`test/scripts/integration/entrypoints/WorkspacePackage.Tests.ps1` packages the built checkout and compares each manifest with the source identity.
 
 <!-- script-library-boundary:begin -->
 ## Automation library boundary
@@ -65,5 +66,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

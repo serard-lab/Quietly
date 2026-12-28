@@ -1,6 +1,6 @@
-# QuietCli agent documents
+# Quietly agent documents
 
-This directory holds the documents that tell AI agents how to use QuietCli. They split into
+This directory holds the documents that tell AI agents how to use Quietly. They split into
 **distributed** documents, copied into the Core package and into user projects, and
 **repository-only** guides that stay here.
 
@@ -12,13 +12,13 @@ This directory holds the documents that tell AI agents how to use QuietCli. They
 | [examples.md](examples.md) | any agent | no | Seven more tested examples: projection, gains, Recall, evidence transfer |
 | [non-git-example.md](non-git-example.md) | any agent | no | Verified example with a non-Git executable (`dotnet`) |
 | [troubleshooting.md](troubleshooting.md) | any agent | no | Error codes and incomplete-evidence symptoms, with the fix |
-| [claude.md](claude.md) | Claude Code users | no | Install the instructions and drive QuietCli from Claude Code |
-| [codex.md](codex.md) | Codex users | no | Install the instructions and drive QuietCli from Codex |
+| [claude.md](claude.md) | Claude Code users | no | Install the instructions and drive Quietly from Claude Code |
+| [codex.md](codex.md) | Codex users | no | Install the instructions and drive Quietly from Codex |
 | [persistent-shell.md](persistent-shell.md) | agent integrators | no | Keep one PowerShell process alive across tool calls |
 
 ## Who reads what
 
-| Client | Reads automatically | How QuietCli reaches it |
+| Client | Reads automatically | How Quietly reaches it |
 | --- | --- | --- |
 | Codex and most agents | `AGENTS.md` | `Add-QuietAgentInstruction -Agents` copies the documents and references them |
 | Claude Code | `CLAUDE.md` (not `AGENTS.md`) | `Add-QuietAgentInstruction -Claude` writes `@./.skills/AGENTS.md` into `CLAUDE.md` |
@@ -49,5 +49,5 @@ project-level [AGENTS.md](../../AGENTS.md).
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

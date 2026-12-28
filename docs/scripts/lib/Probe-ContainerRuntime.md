@@ -4,13 +4,13 @@
 Source file: [`lib/Probe-ContainerRuntime.psm1`](../../../scripts/lib/Probe-ContainerRuntime.psm1)
 <!-- script-source:end -->
 
-Implements [Probe-ContainerRuntime.ps1](../Probe-ContainerRuntime.md). Exports only "Invoke-QuietScriptProbeContainerRuntime". Imported without name checking; import defines the command without running the operation.
+Implements [Probe-ContainerRuntime.ps1](../Probe-ContainerRuntime.md). Exports only "Invoke-QuietScriptProbeContainerRuntime"; the functions below are private. Imported without name checking; import defines the command without running the operation.
 
 # Probe-ContainerRuntime.ps1
 
 ## Purpose
 
-Runs *inside* an owned, networkless Linux diagnostic container (never on the host) to collect host/runtime identity (libc family, ELF machine type, framework version, `DOTNET_ROOT*` variables) and to explicitly load exactly one checksum-verified `libe_sqlite3.so` asset, without ever initializing the product's database or engine. It solves the problem of diagnosing SQLite/.NET native-interop mismatches (musl vs glibc, wrong architecture) across container base images, independently of the product's own startup path. It is invoked exclusively by `Invoke-ContainerRuntimeDiagnosis.ps1`, which copies this script (along with `Ci.Process.ps1` and `RuntimeTargets.ps1`) into the container and runs it via `podman exec ... pwsh -File /diagnostic/Probe-ContainerRuntime.ps1 ...` (confirmed at `Invoke-ContainerRuntimeDiagnosis.ps1` lines 86 and 110).
+Runs *inside* an owned, networkless Linux diagnostic container (never on the host) to collect host/runtime identity (libc family, ELF machine type, framework version, `DOTNET_ROOT*` variables) and to explicitly load exactly one checksum-verified `libe_sqlite3.so` asset, without ever initializing the product's database or engine. It solves the problem of diagnosing SQLite/.NET native-interop mismatches (musl vs glibc, wrong architecture) across container base images, independently of the product's own startup path. It is invoked exclusively by `Invoke-ContainerRuntimeDiagnosis.ps1`, which stages this entry point with its library closure into the container and runs it with `<runtime> exec ... pwsh -NoProfile -File /diagnostic/Probe-ContainerRuntime.ps1 ...`.
 
 ## Usage
 
@@ -21,7 +21,7 @@ Runs *inside* an owned, networkless Linux diagnostic container (never on the hos
 | `ExpectedRuntimeIdentifier` | `string` (`ValidatePattern('^linux-(musl-)?(x64|arm64)$')`) | Yes | — |
 
 ```powershell
-pwsh -File /diagnostic/Probe-ContainerRuntime.ps1 `
+pwsh -NoProfile -File /diagnostic/Probe-ContainerRuntime.ps1 `
     -OutputPath /diagnostic/Default.json `
     -AssetsRoot /diagnostic/assets `
     -ExpectedRuntimeIdentifier linux-x64
@@ -29,30 +29,45 @@ pwsh -File /diagnostic/Probe-ContainerRuntime.ps1 `
 
 ## Dependencies
 
-- Dot-sources `Ci.Process.ps1` and `RuntimeTargets.ps1` (lines 16-17) — relative to its *own* `$PSScriptRoot`, which is the `/diagnostic` staging directory inside the container (not the original `scripts/` folder), since `Invoke-ContainerRuntimeDiagnosis.ps1` copies these three files together (line 86) before invoking this one.
-- Uses `[Runtime.InteropServices.NativeLibrary]::Load`/`GetExport`/`Free` (lines 42-48) to dynamically load the candidate `libe_sqlite3.so` and call its `sqlite3_libversion` export through a `Cdecl` delegate built via `Add-Type` (lines 63-69) — this is the one place in the file that genuinely touches unmanaged/native surface.
-- Reads `/proc/self/maps` and `/etc/os-release` (lines 53, 56) — hard Linux-only filesystem assumptions; the script will fail immediately (or behave unpredictably) outside a Linux container, which is intentional given its sole caller only runs it inside Linux containers.
-- Reads `assets.json` (line 50) from `-AssetsRoot`, an inventory file written by the caller (`Invoke-ContainerRuntimeDiagnosis.ps1` line 94) describing expected per-RID SHA-256 hashes.
-- Assumes `AssetsRoot` is laid out as `<AssetsRoot>/<Rid>/libe_sqlite3.so` beside an `assets.json` sibling.
+- Imports only its two sibling libraries, [BinaryHeaders](BinaryHeaders.md) (`Get-QuietElfHeader`) and [TextLines](TextLines.md) (`ConvertTo-QuietLfText`). [`Copy-QuietRuntimeProbeInputs`](RuntimeDiagnosis.md) stages exactly this import closure next to the entry point in `/diagnostic`; a unit test parses the staged files and fails if one imports a library that is not staged.
+- Uses `[Runtime.InteropServices.NativeLibrary]::Load`/`GetExport`/`Free` in `Get-QuietNativeExportString` to load the candidate `libe_sqlite3.so` and call its `sqlite3_libversion` export through a `Cdecl` delegate built with `Add-Type` — the one place that touches unmanaged code.
+- Reads `/proc/self/maps` and `/etc/os-release` through `Read-QuietRuntimeHostLines`; a missing file fails the probe, which is intended since its only caller runs it inside Linux containers.
+- Reads `assets.json` from `-AssetsRoot`, written by the caller with the expected per-RID SHA-256, and expects `<AssetsRoot>/<Rid>/libe_sqlite3.so` beside it.
+
+Private functions, each with one responsibility:
+
+| Function | Role |
+|---|---|
+| `Read-QuietRuntimeHostLines` | Reads one host identity file as UTF-8 lines. |
+| `Get-QuietRuntimeLibc` | Classifies the mapped C library from the maps pathname field (sixth field, spaces kept, ` (deleted)` removed): `Musl` when a musl loader/library is mapped, `Gnu` for `libc.so.6`, otherwise `Unknown`. |
+| `ConvertFrom-QuietOsRelease` | Keeps `ID` and `VERSION_ID` (case-sensitive keys, enclosing quotes trimmed, last assignment wins). |
+| `New-QuietRuntimeProbeReport` | Builds the `Identity` phase from the runtime, the host ELF header and the two parsers. |
+| `Save-QuietRuntimeProbe` | Writes the report as UTF-8 JSON without BOM, LF endings, one final newline. |
+| `Get-QuietNativeExportString` | Loads a library, calls one no-argument string export, always frees the handle. |
+| `Invoke-QuietRuntimeNativeProbe` | RID validation, presence, inventory hash, ELF machine and libc family checks, then the load; returns `InvalidRid`, `Missing`, `IntegrityFailure`, `SkippedIncompatibleHost`, `Success` or `Failed`. |
 
 ## Side effects
 
-- Writes `OutputPath` multiple times during execution (`Save-RuntimeProbe`, called at lines 62, 70, 72, 74) — once per phase (`Identity`, `RawNativeLoad`, `ExpectedNativeLoad`, `Complete`) — explicitly so that a crash mid-probe still leaves the last completed phase's JSON on disk for diagnosis (stated intent in the `Save-RuntimeProbe` synopsis, lines 19-21). This is a deliberately good crash-forensics pattern.
-- Loads (and later frees) a native shared library into the current process via `NativeLibrary::Load`/`Free` (lines 42, 48) — the only true runtime/process-level side effect, and it is explicitly scoped (loaded, queried, freed) rather than left resident.
+- Writes `OutputPath` once per phase (`Identity`, `RawNativeLoad`, `ExpectedNativeLoad`, `Complete`), each time before the next native load, so a crash during a load still leaves the last phase on disk.
+- Loads and frees one native library per compatible, verified asset. Nothing stays loaded.
 - No network access, no git, no writes outside `OutputPath`.
 
 ## Findings
 
-- No correctness bugs were found in the phase-sequenced JSON-writing or in the native-load/free lifecycle (the `try/finally` at lines 41-48 correctly frees the handle even on failure).
-- `Save-RuntimeProbe` (lines 18-23) uses `[IO.File]::WriteAllTextAsync(...).GetAwaiter().GetResult()` (line 22) — correctly following the repo's async-preference convention even in this otherwise synchronous script. Good compliance, not a defect.
-- CONVENTION: the file is written in the same extremely dense, multi-statement-per-line style noted in other scripts in this batch (e.g. line 57's single-line `[ordered]@{...}` spanning many fields, lines 53-54, 56 packing loops/conditions onto one line each). This matches the pre-existing style critique in `docs/audits/2026-11-08-ecosystem-usage-review.md` for sibling scripts in this folder, and applies equally here — it materially reduces readability for a security/diagnostics-sensitive script that others will need to audit carefully.
-- DESIGN: `Invoke-RuntimeNativeProbe` (lines 24-49) validates `$Rid` with a regex and an explicit `..` check (line 31) before building a file path from it — this is good input sanitization given `$Rid` ultimately traces back to caller-controlled data (`$report.RuntimeIdentifier` or `$ExpectedRuntimeIdentifier`), and the `ValidatePattern` on `$ExpectedRuntimeIdentifier` (line 14) further constrains the explicit-target path. No path-traversal weakness found.
-- Security observation (not a defect, worth documenting): this script dynamically loads and calls into an arbitrary native library via `NativeLibrary::Load` + a hand-built function pointer delegate (lines 42-45) based on a hash comparison against `assets.json` (line 36). The hash check is a meaningful integrity gate, but `assets.json` itself is written by the *caller* script and copied into the container alongside the assets — i.e. the integrity of this diagnostic is only as strong as the caller's staging step, which this script correctly does not try to re-verify beyond the hash comparison it's given. This is appropriate scoping, not a bug, but worth flagging as a trust boundary for any future reviewer: `assets.json` must itself come from a trusted build artifact, never user input.
-- Testability: no Pester test was found covering this script directly, and none plausibly can without a real Podman/Linux container (its only consumer, `Invoke-ContainerRuntimeDiagnosis.ps1`, is itself clearly designed for manual/CI container runs, not unit testing). This is an explicit, acknowledged qualification gap rather than an oversight — but per the repo's mandatory property/fuzz/mutation-testing policy, the pure, container-independent helper logic here (RID validation regex, hash comparison, the ELF-machine/libc-family compatibility check at line 39) is exactly the kind of logic that *could* be extracted and unit-tested in isolation (e.g. as a function in a `.psm1` with injectable file-system/hash inputs), and currently is not.
+- Fixed: the staged guest inputs did not hold the probe's import closure. The probe imported `RuntimeTargets.psm1`, which imports `WorkspaceLayout.psm1`, a file the staging step never copied, so the import failed inside the container. The probe now imports `BinaryHeaders.psm1` directly, where `Get-QuietElfHeader` moved, and the staged set is exactly the closure.
+- Fixed: the libc classification took the last whitespace token of each maps line, so a replaced glibc (` (deleted)`) was reported as the path `(deleted)` with libc `Unknown`, and a pathname with spaces was cut. It now reads the pathname field.
+- `os-release` keys are matched case-sensitively, as the format specifies; a lower-case `id=` line is ignored.
+- RID validation (lower-case start, `[a-z0-9_.-]`, no `..`) precedes any path built from the RID; `ExpectedRuntimeIdentifier` is also constrained by `ValidatePattern`.
+- Trust boundary: the hash check is only as strong as the caller's `assets.json`, which must come from a trusted build artifact, never user input.
+- Tests: [`unit/lib/Probe-ContainerRuntime.Tests.ps1`](../../../test/scripts/unit/lib/Probe-ContainerRuntime.Tests.ps1) runs on every platform. The parsers and the native-probe decisions use synthetic ELF headers and a doubled loader. The orchestration runs with doubled host files and a doubled host ELF header, and checks that each phase is on disk before its load. The loader is exercised with a real host export (`GetCommandLineA` of kernel32 on Windows, `gnu_get_libc_version` on glibc) and, when the Core runtime resources are restored, with the real SQLite library, whose copy must be deletable afterwards on Windows (proof that it was freed). A Linux-only case runs the unmodified probe against the real host. The `ContainerRuntimeProbe` mutation target requires `Break = 100`.
 
 ## Verdict
 
-Fit for purpose for its narrow diagnostic role; the phase-sequenced crash-forensics writes and the explicit hash-gated native load are solid design choices. The highest-priority improvement is testability: extract the RID-validation/hash-comparison/compatibility-check logic in `Invoke-RuntimeNativeProbe` (lines 24-49) into a pure, injectable function so it can be exercised by a Pester unit test without a real container, closing the current test-coverage gap.
+Fit for its narrow diagnostic role. Parsing, decisions, loading and orchestration are separate and testable without a Linux container; the phase-sequenced writes and the hash-gated native load are kept. The successful SQLite load inside a real container remains covered by the container diagnosis itself.
+
+## Line endings
+
+Its JSON output is normalized to LF through [`ConvertTo-QuietLfText`](TextLines.md) from [TextLines](TextLines.md), the repository's shared line-ending rule, instead of a local `Replace` chain. `ConvertTo-Json` escapes CR inside strings, so the written bytes are unchanged.
 
 <!-- script-contract:begin -->
 ## Execution contract
@@ -67,5 +82,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

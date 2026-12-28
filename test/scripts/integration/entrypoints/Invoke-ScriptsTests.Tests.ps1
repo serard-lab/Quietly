@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     $entry=[IO.Path]::Combine((Get-QuietTestScriptsRoot),'Invoke-ScriptsTests.ps1')
@@ -7,7 +8,7 @@ BeforeAll {
     $null=New-QuietTestFile ([IO.Path]::Combine($fixture,'unit','ok.Tests.ps1')) @'
 Describe 'fixture ok' {
     It 'passes' { 1 | Should -Be 1 }
-    It 'records the seed' { if($env:QUIETCLI_FIXTURE_PROBE){ [IO.File]::WriteAllText($env:QUIETCLI_FIXTURE_PROBE, [string]$env:QUIETCLI_TEST_SEED) } }
+    It 'records the seed' { if($env:QUIETLY_FIXTURE_PROBE){ [IO.File]::WriteAllText($env:QUIETLY_FIXTURE_PROBE, [string]$env:QUIETLY_TEST_SEED) } }
 }
 '@
     $null=New-QuietTestFile ([IO.Path]::Combine($fixture,'integration','ko.Tests.ps1')) @'
@@ -29,13 +30,13 @@ Describe 'fixture slow' { It 'outlives the timeout' { Start-Sleep -Seconds 120 }
     [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($copy,'lib'))
     [IO.File]::Copy([IO.Path]::Combine((Get-QuietTestScriptsRoot),'lib','ScriptsTests.psm1'),[IO.Path]::Combine($copy,'lib','ScriptsTests.psm1'))
     $null=New-QuietTestFile ([IO.Path]::Combine($isolation,'unit','isolation.Tests.ps1')) @'
-BeforeAll { Import-Module ([IO.Path]::Combine($env:QUIETCLI_SCRIPTS_ROOT,'lib','ScriptsTests.psm1')) -Force -Global -DisableNameChecking -ErrorAction Stop }
+BeforeAll { Import-Module ([IO.Path]::Combine($env:QUIETLY_SCRIPTS_ROOT,'lib','ScriptsTests.psm1')) -Force -Global -DisableNameChecking -ErrorAction Stop }
 Describe 'fixture isolation' {
-    It 'resolves the copy' { [IO.File]::WriteAllText($env:QUIETCLI_FIXTURE_PROBE, ((Get-Command Get-QuietScriptsTestExitCode).Module.Path+'|'+@(Get-Module Pester -All).Count)) }
+    It 'resolves the copy' { [IO.File]::WriteAllText($env:QUIETLY_FIXTURE_PROBE, ((Get-Command Get-QuietScriptsTestExitCode).Module.Path+'|'+@(Get-Module Pester -All).Count)) }
 }
 '@
     $run={param([string[]]$Arguments,[hashtable]$Environment=@{})
-        Invoke-QuietTestScript -ScriptPath $entry -ArgumentList (@('-Headless','-Offline','-WorkspaceRoot',$workspace)+$Arguments) -Environment $Environment -TimeoutSeconds 300
+        Invoke-QuietTestScript -ScriptPath $entry -ArgumentList (@('-Headless','-Offline','-NoDefenderExclusion','-WorkspaceRoot',$workspace)+$Arguments) -Environment $Environment -TimeoutSeconds 300
     }
     $newRun={[IO.Path]::Combine($TestDrive,'runs',[guid]::NewGuid().ToString('N'))}
     $readJson={param($directory,$name)Get-Content -LiteralPath ([IO.Path]::Combine($directory,$name)) -Raw -Encoding utf8|ConvertFrom-Json}
@@ -44,7 +45,7 @@ Describe 'fixture isolation' {
 Describe 'Invoke-ScriptsTests.ps1' {
     It 'exits 0 for a green unit run and saves consistent report, JUnit and terminal status' {
         $directory=& $newRun;$probe=[IO.Path]::Combine($TestDrive,'seed.txt')
-        $outcome=& $run @('-TestsRoot',$fixture,'-Kind','Unit','-Seed','4242','-RunDirectory',$directory) @{QUIETCLI_FIXTURE_PROBE=$probe}
+        $outcome=& $run @('-TestsRoot',$fixture,'-Kind','Unit','-Seed','4242','-RunDirectory',$directory) @{QUIETLY_FIXTURE_PROBE=$probe}
         $outcome.ExitCode|Should -Be 0 -Because $outcome.Output
         $report=& $readJson $directory 'report.json'
         $report.State|Should -BeExactly 'Success'
@@ -60,7 +61,7 @@ Describe 'Invoke-ScriptsTests.ps1' {
 
     It 'runs the tests against the -ScriptsRoot copy even for a library the runner imports, with one pinned Pester' {
         $directory=& $newRun;$probe=[IO.Path]::Combine($TestDrive,'isolation.txt')
-        $outcome=& $run @('-TestsRoot',$isolation,'-ScriptsRoot',$copy,'-Kind','Unit','-RunDirectory',$directory) @{QUIETCLI_FIXTURE_PROBE=$probe}
+        $outcome=& $run @('-TestsRoot',$isolation,'-ScriptsRoot',$copy,'-Kind','Unit','-RunDirectory',$directory) @{QUIETLY_FIXTURE_PROBE=$probe}
         $outcome.ExitCode|Should -Be 0 -Because $outcome.Output
         (& $readJson $directory 'report.json').Passed|Should -Be 1
         $path,$count=[IO.File]::ReadAllText($probe).Split('|')

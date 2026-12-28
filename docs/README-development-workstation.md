@@ -2,15 +2,15 @@
 
 [Development workflow](README-development.md) · [Local tests and reports](README-qualification-local.md) · [Workstation maintenance](README-development-workstation-maintenance.md) · [Documentation index](README.md)
 
-Install **PowerShell Core 7.6 or later first**, obtain this repository, then run
+Install **PowerShell Core 7.7 or later first**, obtain this repository, then run
 `scripts/Install-DevelopmentWorkstation.ps1`. The installer prepares a complete workstation by default.
-It can run before QuietCli has been built: native tools use the independent CI process helper.
+It can run before Quietly has been built: native tools use the independent CI process helper.
 
 ## What to install
 
 | Tool | Purpose and required version | Installation | Verification |
 | --- | --- | --- | --- |
-| PowerShell | Core **7.6+**; normal profiles and UTF-8 | Bootstrap below; repository Windows qualification locks Stable 7.6.7 and Preview 7.7.0-preview.5 separately | `$PSVersionTable`; `[Environment]::Version` |
+| PowerShell | Core **7.7+**; normal profiles and UTF-8 | Bootstrap below; `build/powershell-hosts.lock.json` locks the GA host that repository qualification uses, currently 7.7.1 | `$PSVersionTable`; `[Environment]::Version` |
 | .NET SDK | **Exact `sdk.version` in `global.json`**, currently `11.0.100-rc.3.26522.148` | Checksum-locked official archive in the user tool directory | `dotnet --version` from this checkout; `dotnet --list-sdks` |
 | Git | Stable **>= 2.40.0, < 2.57.0** for the Git companion | Preserve a compatible Git; otherwise install the locked 2.56.0 beside the system copy | `git --version` |
 | VS Code | Stable by default; **`-Insiders`** selects Insiders | WinGet on Windows; official DEB/RPM on glibc Linux; remote editing on Alpine | `code --version` or `code-insiders --version` |
@@ -22,15 +22,15 @@ It can run before QuietCli has been built: native tools use the independent CI p
 | Zig | **0.15.2**, from `build/zig.lock.json` | Checksum-verified portable archive | `zig version` |
 | Profiler / dotnet-trace | **4.3.0 / 10.0.750501** | Existing `Initialize-Profilers.ps1` and its checked package cache | Pinned archives and entrypoints checked by the installer |
 
-The SDK compiles both **`net10.0` and `net11.0`** targets. A separate .NET 10 SDK is not required for the
-normal build. PowerShell's bundled CLR is a different selection: Stable 7.6 uses .NET 10, and the locked
-Preview host uses .NET 11. Keep engine hosting at `Auto`; isolated `Process` hosting uses the .NET 11
-runtime included in the pinned SDK. A runtime alone cannot compile the repository.
+The SDK compiles the **`net11.0`** targets; no other SDK is required for the
+normal build. PowerShell's bundled CLR is a different selection: PowerShell 7.7 uses .NET 11. Keep engine
+hosting at `Auto`; isolated `Process` hosting uses the .NET 11 runtime included in the pinned SDK. A runtime
+alone cannot compile the repository.
 
-Alpine's distribution PowerShell is framework-dependent and needs the distribution's .NET 10 runtime.
-When preparing a private SDK root, the installer copies the already running host's shared framework
-beside .NET 11 and verifies it remains discoverable. This preserves new `pwsh` processes after activation;
-installing a .NET 10 SDK remains unnecessary. Re-run setup after updating that distribution runtime.
+The official PowerShell archives are self-contained. A framework-dependent PowerShell, such as a distribution
+package, needs its distribution's shared runtime instead. When preparing a private SDK root, the installer copies
+that running host's shared framework beside .NET 11 and verifies it remains discoverable. This preserves new
+`pwsh` processes after activation. Re-run setup after updating that distribution runtime.
 
 The workstation installer requires the exact SDK even when `global.json` allows roll-forward. Windows SDK hashes are
 in `build/development-workstation.lock.json`; Linux hashes reuse `build/ci-images.lock.json`. Both must
@@ -85,7 +85,7 @@ winget install --exact --id Microsoft.PowerShell --source winget
 winget install --exact --id Git.Git --version 2.56.0 --source winget
 ```
 
-WinGet selects x64 or ARM64 for the host. Close the terminal and open **PowerShell 7.6+**, with its normal
+WinGet selects x64 or ARM64 for the host. Close the terminal and open **PowerShell 7.7+**, with its normal
 profile. If WinGet is absent, install App Installer using Microsoft's linked instructions, or use the
 official [PowerShell MSI/ZIP instructions](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows).
 Windows PowerShell 5.1 cannot execute the workstation installer.
@@ -98,8 +98,8 @@ For x64, register the Microsoft repository for the actual supported Debian versi
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl git tar gzip
 . /etc/os-release
-curl --fail --location "https://packages.microsoft.com/config/debian/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietcli-microsoft.deb
-sudo dpkg -i /tmp/quietcli-microsoft.deb
+curl --fail --location "https://packages.microsoft.com/config/debian/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietly-microsoft.deb
+sudo dpkg -i /tmp/quietly-microsoft.deb
 sudo apt-get update
 sudo apt-get install -y powershell
 pwsh
@@ -120,8 +120,8 @@ See [PowerShell on Debian](https://learn.microsoft.com/powershell/scripting/inst
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl git tar gzip
 . /etc/os-release
-curl --fail --location "https://packages.microsoft.com/config/ubuntu/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietcli-microsoft.deb
-sudo dpkg -i /tmp/quietcli-microsoft.deb
+curl --fail --location "https://packages.microsoft.com/config/ubuntu/$VERSION_ID/packages-microsoft-prod.deb" -o /tmp/quietly-microsoft.deb
+sudo dpkg -i /tmp/quietly-microsoft.deb
 sudo apt-get update
 sudo apt-get install -y powershell
 pwsh
@@ -154,7 +154,7 @@ case "$(uname -m)" in
   aarch64) ps_arch=arm64 ;;
   *) echo 'Unsupported architecture' >&2; exit 1 ;;
 esac
-ps_version=7.6.7
+ps_version=7.7.1
 ps_work=$(mktemp -d)
 cd "$ps_work"
 ps_archive="powershell-$ps_version-linux-$ps_arch.tar.gz"
@@ -172,22 +172,33 @@ sudo chmod +x "/opt/microsoft/powershell/$ps_version/pwsh"
 
 Subsequent commands can use that absolute PowerShell path when `pwsh` is not on `PATH`.
 
-### Alpine: APK and musl
+### Alpine: official musl archive
 
-Enable **community for the same stable Alpine branch** if it is not already enabled. Do not mix stable
-repositories with edge. Alpine's community PowerShell package provides native x86_64/aarch64 builds;
-check the candidate is 7.6+.
+Alpine's community PowerShell package can lag the required 7.7. On x86_64, install the official musl
+archive, verified like the glibc archive above:
 
 ```sh
-sudo apk add --no-cache ca-certificates curl git bash tar gzip xz icu-libs icu-data-full libgcc libstdc++ libssl3 krb5-libs zlib
-sudo apk add --no-cache powershell
+set -eu
+sudo apk add --no-cache ca-certificates less ncurses-terminfo-base krb5-libs libgcc libintl libssl3 libstdc++ tzdata userspace-rcu zlib icu-libs curl git bash tar gzip xz
+ps_version=7.7.1
+ps_work=$(mktemp -d)
+cd "$ps_work"
+ps_archive="powershell-$ps_version-linux-musl-x64.tar.gz"
+curl --fail --location "https://github.com/PowerShell/PowerShell/releases/download/v$ps_version/$ps_archive" -o "$ps_archive"
+curl --fail --location "https://github.com/PowerShell/PowerShell/releases/download/v$ps_version/hashes.sha256" -o hashes.sha256
+awk -v name="$ps_archive" '$2 == name || $2 == "*" name { print; found=1 } END { if (!found) exit 1 }' hashes.sha256 > selected.sha256
+sha256sum -c selected.sha256
+sudo mkdir -p "/opt/microsoft/powershell/$ps_version"
+sudo tar -xzf "$ps_archive" -C "/opt/microsoft/powershell/$ps_version"
+sudo chmod +x "/opt/microsoft/powershell/$ps_version/pwsh"
+sudo ln -sf "/opt/microsoft/powershell/$ps_version/pwsh" /usr/local/bin/pwsh
 pwsh
 ```
 
-If the package is unavailable, check `/etc/apk/repositories` and the selected stable branch before
-continuing. The upstream musl archive recipe is described in
-[PowerShell on Alpine](https://learn.microsoft.com/powershell/scripting/install/install-alpine);
-do not substitute a glibc archive or an x64 archive on ARM64.
+Microsoft publishes no musl ARM64 archive. On aarch64, build PowerShell from source as the CI image does:
+[build-powershell.sh](../.github/containers/build-powershell.sh) holds the recipe, and
+[Linux CI images](ci/linux-images.md) its pins. Do not substitute a glibc archive or an x64 archive on ARM64.
+The package list follows [PowerShell on Alpine](https://learn.microsoft.com/powershell/scripting/install/install-alpine).
 
 **Alpine has no official VS Code Desktop package.** The installer reports `RemoteRequired` for the
 editor and prepares the command-line workstation. Install VS Code on Windows or a glibc desktop and
@@ -197,7 +208,7 @@ see [Remote Development with Linux](https://code.visualstudio.com/docs/remote/li
 
 ### Vagrant (Windows/Debian/Ubuntu/Fedora only)
 
-The [Vagrant companion module](../src/Vagrant/src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md) is optional and installed
+The [Vagrant companion module](../src/Vagrant/src/Quietly.Vagrant/README.md) is optional and installed
 separately from the main workstation pipeline above, via
 `./scripts/Install-ModuleWorkstation.ps1 -Modules Vagrant` (see [that script's own
 documentation](../scripts/Install-ModuleWorkstation.ps1) for `-CheckOnly`/`-Download`/`-WhatIf`). It targets
@@ -217,17 +228,17 @@ Install Vagrant itself from HashiCorp's own official channels:
 
 A container provider (Docker or Podman) is **not redocumented here**: it is the same `Containers` component
 (`podman`) already covered above and probed by `Get-DevelopmentInventory`. See the Vagrant module's own
-[fixture documentation](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/fixture/README.md) for the Docker-provider
+[fixture documentation](../src/Vagrant/test/Quietly.Vagrant.Tests/fixture/README.md) for the Docker-provider
 choice and the Podman "sans plugin" (`DOCKER_HOST`) alternative.
 
 ### Clone once, then select the workstation
 
-In PowerShell 7.6+, using Git installed during bootstrap:
+In PowerShell 7.7+, using Git installed during bootstrap:
 
 ```powershell
-$checkout = Join-Path $HOME 'src/QuietCli'
+$checkout = Join-Path $HOME 'src/Quietly'
 New-Item -ItemType Directory -Path (Split-Path $checkout -Parent) -Force | Out-Null
-git clone --branch develop https://github.com/FrenchExDev2/QuietCli.PoSh.git $checkout
+git clone --branch develop https://github.com/serard-lab/Quietly.git $checkout
 if ($LASTEXITCODE -ne 0) { throw 'CheckoutFailed' }
 Set-Location $checkout
 ```
@@ -266,7 +277,7 @@ repository digest. SDK, Git and Zig remain checksum-pinned separately.
 | Option | Behavior |
 | --- | --- |
 | `-Insiders` | Select `code-insiders`; Stable is the default |
-| `-InstallRoot <absolute path>` | Override `%LOCALAPPDATA%/QuietCli2/development` or `~/.local/share/QuietCli2/development` |
+| `-InstallRoot <absolute path>` | Override `%LOCALAPPDATA%/Quietly/development` or `~/.local/share/Quietly/development` |
 | `-PodmanMachineName <name>` | Select an existing or new Windows machine; otherwise reuse the default/unique machine |
 | `-SkipEditor` | Exclude editor and extensions; useful on servers |
 | `-SkipContainers` | Exclude Podman and WSL/machine preparation |
@@ -300,20 +311,20 @@ See [Podman installation](https://podman.io/docs/installation) and
 The installer prints the exact activation command. In each new normal-profile PowerShell session:
 
 ```powershell
-$toolRoot = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'QuietCli2/development' } else { Join-Path $HOME '.local/share/QuietCli2/development' }
+$toolRoot = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'Quietly/development' } else { Join-Path $HOME '.local/share/Quietly/development' }
 . (Join-Path $toolRoot 'Activate-DevelopmentEnvironment.ps1')
 Set-Location $checkout
 dotnet --version
 dotnet --list-runtimes
 git --version
 podman info --format json
-code ./QuietCli2.code-workspace
-# Insiders: code-insiders ./QuietCli2.code-workspace
+code ./Quietly.code-workspace
+# Insiders: code-insiders ./Quietly.code-workspace
 ```
 
 Launch VS Code from this activated session so its terminals and C# extension inherit the selected SDK.
 The activation script is idempotent and does not edit profiles. Zig is available as `zig` and through
-`$env:QUIETCLI_DEVELOPMENT_ZIG`; profiler paths are recorded in `<toolRoot>/profilers/tool-receipt.json`.
+`$env:QUIETLY_DEVELOPMENT_ZIG`; profiler paths are recorded in `<toolRoot>/profilers/tool-receipt.json`.
 When using a custom `-InstallRoot`, substitute that directory in the block above.
 
 The manual editor equivalents are `winget install --exact --id Microsoft.VisualStudioCode` or
@@ -340,8 +351,8 @@ system package operations still need administrator/root rights or pre-authorized
 
 Git uses the existing locked source/MinGit recipes. Its owned installation is preferred by subsequent
 checks; add its `git/cmd` (Windows) or `git/bin` (Linux) directory to the calling session's PATH when
-using it outside these scripts. The module cache is `%LOCALAPPDATA%/QuietCli2/modules` on Windows and
-`~/.local/share/QuietCli2/modules` on Linux. Linux download mode caches Git source; distribution build
+using it outside these scripts. The module cache is `%LOCALAPPDATA%/Quietly/modules` on Windows and
+`~/.local/share/Quietly/modules` on Linux. Linux download mode caches Git source; distribution build
 dependencies remain the package manager's responsibility.
 
 Vagrant uses [HashiCorp's official packages](https://developer.hashicorp.com/vagrant/install), version
@@ -355,7 +366,7 @@ No installer restarts the machine; MSI code 3010 reports `RestartRequired`.
 Vagrant readiness also requires a working `docker info` client. For the documented Podman socket
 wiring, provide a Docker-compatible client and set `DOCKER_HOST`; installing Podman alone does not
 establish provider readiness. These scripts do not configure a container engine. See the
-[Vagrant fixture guide](../src/Vagrant/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/fixture/README.md) for provider setup
+[Vagrant fixture guide](../src/Vagrant/test/Quietly.Vagrant.Tests/fixture/README.md) for provider setup
 and manual multi-machine checks. `State` describes readiness; `Action` and `CachePath` separately
 record what download/install mode did. Real installation tests are manual; automated tests trap
 all download/install effects.
@@ -369,12 +380,12 @@ all download/install effects.
 
 Open a fresh PowerShell session after rebuilding loaded assemblies. Follow [local tests and reports](README-qualification-local.md) to select and run a suite or a native PTY campaign. See [hosted qualification](README-qualification-github.md) for the Windows and Linux matrix and its evidence.
 
-Internal source edits need no lock refresh. [Source identity](../docs/README-source-identity.md) explains committed sources, dirty-content evidence and external pins. Builds verify the bundled PTY bridges. To rebuild the C source explicitly, use [Build-PtyBridge](scripts/Build-PtyBridge.md) with `-CompilerPath $env:QUIETCLI_DEVELOPMENT_ZIG`.
+Internal source edits need no lock refresh. [Source identity](../docs/README-source-identity.md) explains committed sources, dirty-content evidence and external pins. Builds verify the bundled PTY bridges. To rebuild the C source explicitly, use [Build-PtyBridge](scripts/Build-PtyBridge.md) with `-CompilerPath $env:QUIETLY_DEVELOPMENT_ZIG`.
 
 Use [workstation maintenance](README-development-workstation-maintenance.md) to run disposable installation tests and clean up expired runs.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

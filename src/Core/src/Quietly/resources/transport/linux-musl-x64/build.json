@@ -1,0 +1,32 @@
+{
+  "Runtime": "linux-musl-x64",
+  "Target": "x86_64-linux-musl",
+  "SchemaVersion": 2,
+  "Static": true,
+  "Arguments": [
+    "cc",
+    "-target",
+    "x86_64-linux-musl",
+    "-std=c11",
+    "-O2",
+    "-s",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fstack-protector-strong",
+    "-D_FORTIFY_SOURCE=2",
+    "-fPIE",
+    "-static",
+    "-pie",
+    "-Wl,-z,relro,-z,now",
+    "-pthread",
+    "-lutil",
+    "native/quietly-pty.c",
+    "-o",
+    "quietly-pty"
+  ],
+  "ToolchainLockSHA256": "4CF99693FBC54E7AA6EDF7CCCD51DEAA1D2A733DC0F79665016FB9874FF663EC",
+  "ExecutableSHA256": "4C67F1375EE555532BD380CF0D437A61DB18F7E193E349402BAE9FBB9F53D7F6",
+  "SourceSHA256": "33E3E7134EFB6F66E75A116F6E6525A04E1CE67EAA1F496D2F21B0C65CE9BE12",
+  "Compiler": "Zig 0.15.2"
+}

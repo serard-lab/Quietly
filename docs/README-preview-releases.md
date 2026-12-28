@@ -1,6 +1,6 @@
 # Preview versions and GitHub publication
 
-[Install QuietCli](README-PSGallery.md) · [Hosted qualification](README-qualification-github.md)
+[Install Quietly](README-PSGallery.md) · [Hosted qualification](README-qualification-github.md)
 
 Version-mode operator tags share an annotated batch. One dependency-ordered leader runs release qualification and packaging once, then publishes selected modules in order. Followers validate the plan without another matrix. PR qualification stays independent, with no cross-run receipt reuse. Legacy/manual tags without batch metadata remain standalone; existing immutable tags are not rewritten.
 
@@ -31,22 +31,22 @@ Merge into `develop` runs qualification and profiling without Gallery publicatio
 
 | Tag example | Package | Current capability |
 | --- | --- | --- |
-| `FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview` | Existing `FrenchExDev2.QuietCli.Core.PoSh` | Available after full tagged-revision qualification |
-| `FrenchExDev2.QuietCli.Git.PoSh/v0.2.0-preview1` | Existing `FrenchExDev2.QuietCli.Git.PoSh` | Enabled; parser payload/dependency validation and isolated installation required |
-| `FrenchExDev2.QuietCli.Vagrant.PoSh/v0.1.0-preview` | `FrenchExDev2.QuietCli.Vagrant.PoSh` | CI release rejected while the manifest is nonpublishable and companion packaging is unavailable |
+| `Quietly/v0.2.0-preview` | Existing `Quietly` | Available after full tagged-revision qualification |
+| `Quietly.Git/v0.2.0-preview1` | Existing `Quietly.Git` | Enabled; parser payload/dependency validation and isolated installation required |
+| `Quietly.Vagrant/v0.1.0-preview` | `Quietly.Vagrant` | CI release rejected while the manifest is nonpublishable and companion packaging is unavailable |
 
 The tag must exactly match the owning source manifest's numeric version and optional prerelease suffix. Stable publication requires a manifest without `PSData.Prerelease`. No CI version override or automatic numeric bump occurs. Test modules remain internal and are not Gallery releases.
 
 From a committed, clean checkout, preview or create a local release tag:
 
 ```powershell
-./scripts/Get-QuietReleasePlan.ps1 -Tag FrenchExDev2.QuietCli.Core.PoSh/v0.2.0-preview
+./scripts/Get-QuietReleasePlan.ps1 -Tag Quietly/v0.2.0-preview
 ./scripts/New-QuietPreviewTag.ps1 -Release -WhatIf
 $release = ./scripts/New-QuietPreviewTag.ps1 -Release
 $release.Tag
 ```
 
-Release with the facade: `./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge` (add `-WhatIf` first). After one confirmation it creates a `release/*` branch from origin/develop, commits the version edits, pushes only that branch, opens the pull request, waits for `QuietCli required CI`, merges with a merge commit (only with `-Merge` and a green check), tags the merge commit, pushes only those tags and restores your branch. Ctrl+C, a failure or a timeout leaves `artifacts/releases/<id>/release-flow.json`; continue with `-Resume <receipt>`. See [the facade](scripts/Invoke-QuietRelease.md) and [its phases](scripts/lib/ReleaseFlow.md).
+Release with the facade: `./scripts/Invoke-QuietRelease.ps1 -Module Core,Git -Version 0.3.0 -NextPreview -Merge` (add `-WhatIf` first). After one confirmation it creates a `release/*` branch from origin/develop, commits the version edits, pushes only that branch, opens the pull request, waits for `Quietly required CI`, merges with a merge commit (only with `-Merge` and a green check), tags the merge commit, pushes only those tags and restores your branch. Ctrl+C, a failure or a timeout leaves `artifacts/releases/<id>/release-flow.json`; continue with `-Resume <receipt>`. See [the facade](scripts/Invoke-QuietRelease.md) and [its phases](scripts/lib/ReleaseFlow.md).
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ The manual path uses New-QuietPreviewTag.ps1 with Version and exactly one Module
 
 Namespaced tag pushes request publication through release-tags.yml: validate the selected manifest, qualify All with profiling, prepare verified packages and publish those bytes on PowerShell Gallery. After the complete selected Gallery publication succeeds, a separate job creates one GitHub Release per module tag with the identical nupkg, package-set.json and successful publication.json. Preview versions become GitHub prereleases. Releases do not change the repository-wide latest pointer. Legacy local timestamp/exact-manifest tag modes without Version still never push, and a published identity is never overwritten.
 
-Core and Git versions advance independently. For separately created tags, publish the compatible Core version and confirm that PSGallery has indexed it before publishing Git. Git package validation checks the net10.0 and net11.0 parser outputs, the declared Core dependency, and isolated installation with a Git handler. See [the Git command reference](README-git-command-reference.md) for the command and version coverage boundaries.
+Core and Git versions advance independently. For separately created tags, publish the compatible Core version and confirm that PSGallery has indexed it before publishing Git. Git package validation checks the net11.0 parser output, the declared Core dependency, and isolated installation with a Git handler. See [the Git command reference](README-git-command-reference.md) for the command and version coverage boundaries.
 
 ## Create a local timestamped Git tag
 
@@ -83,21 +83,21 @@ $tag.Tag
 The script reads `ModuleVersion` from the Core `.psd1` in the selected repository. For version `0.2.0`,
 an example is `v0.2.0-preview20261108T1330001234567Z`: UTC date/time followed by seven fractional-second
 digits. `-Timestamp <DateTimeOffset>` supplies a reproducible instant; `-WorkspaceRoot <path>` selects another
-QuietCli2 repository root. The default repository is the script's checkout, regardless of the current directory.
+Quietly repository root. The default repository is the script's checkout, regardless of the current directory.
 Creation requires a clean working tree and targets the exact observed HEAD. `-WhatIf` also works in a dirty
 checkout and returns `Clean=false`. Existing tags are rejected without replacement or retry. Nothing is pushed
 or published, and manifests are unchanged. These local Git tags are independent of the CI package counter below;
 creating or pushing a tag does not trigger the develop-branch publication workflow.
 
-The monitored `GalleryPreview` suite includes owned-repository lifecycle tests, seeded timestamp properties,
-malformed version inputs and targeted tag identity mutations.
+`test/scripts/integration/entrypoints/New-QuietPreviewTag.Tests.ps1` creates these tags in owned repositories;
+`test/scripts/unit/lib/PreviewTag.Tests.ps1` covers the tag name and malformed versions.
 
 ## Prepare and validate without publication
 
-From a built checkout, PowerShell 7.6+:
+From a built checkout, PowerShell 7.7+:
 
 ```powershell
-$packages = Join-Path ([IO.Path]::GetTempPath()) 'quietcli-preview-42-1'
+$packages = Join-Path ([IO.Path]::GetTempPath()) 'quietly-preview-42-1'
 ./scripts/New-QuietPreviewPackage.ps1 -OutputDirectory $packages -BuildNumber 42 -Attempt 1
 ./scripts/Publish-QuietGallery.ps1 -PackageDirectory $packages -Version '0.2.0-preview00000042a0001' -ValidateOnly
 ```
@@ -108,10 +108,10 @@ to match a qualification receipt. Source manifests are unchanged: only copied pa
 label. Their numeric versions and GUIDs are preserved. Git's existing Gallery entry is independent; this Core packager never includes the Git companion in the Core nupkg.
 Package preparation does not mark a release as published.
 
-Use the dedicated offline qualification suite, with the shared visible monitor:
+The offline packaging tests prepare, install and publish against doubles, from a built checkout:
 
 ```powershell
-./scripts/Invoke-WorkspaceCi.ps1 -Suite GalleryPreview -SkipBuild
+./scripts/Invoke-ScriptsTests.ps1 -Path 'integration/entrypoints/GalleryPackaging.Tests.ps1'
 ```
 
 Microsoft recommends a local/private repository for testing the publication process. Public previews are actual
@@ -122,7 +122,7 @@ releases for consumption and feedback, rather than disposable publication-test o
 `preview-psgallery.yml` is manual on `develop` in the original repository and always passes `publish=false`.
 It calls `publish-psgallery.yml`, which uses `ci.yml` with `suite=All` and matrix profiling. Only the exact
 qualified revision may be packaged. GitHub CI excludes native TTY/PTY qualification; receipts record that scope
-explicitly. Local TTY campaigns remain available. The Windows x64 packaging job rebuilds and verifies the six embedded Core RIDs in Release ReadyToRun for CLR 10 and CLR 11. Each selected module yields its own nupkg. Git packages retain their own parser outputs and a declared Core dependency.
+explicitly. Local TTY campaigns remain available. The Windows x64 packaging job rebuilds and verifies the six embedded Core RIDs as Release ReadyToRun net11.0 engines. Each selected module yields its own nupkg. Git packages retain their own parser outputs and a declared Core dependency.
 
 The packaging job uploads a run/version/attempt-specific artifact without a Gallery key. A generated preview
 contains a Core nupkg. An exact-version dispatch prepares the selected module. The tag-driven workflow can also
@@ -130,16 +130,16 @@ prepare an annotated batch with one package per selected module. For publication
 qualified revision and verifies the artifact's hashes, versions and package set before uploading the prepared bytes
 in dependency order.
 
-For generated preview artifacts, dispatch **QuietCli2 manual preview artifacts** on `develop`.
-For exact-version artifacts, dispatch **QuietCli2 qualified PowerShell Gallery release** with the source-manifest
+For generated preview artifacts, dispatch **Quietly manual preview artifacts** on `develop`.
+For exact-version artifacts, dispatch **Quietly qualified PowerShell Gallery release** with the source-manifest
 version. Neither manual dispatch publishes. PRs, forks and branch pushes do not publish modules.
 
 ## Repository setup and receipts
 
 - Keep `PSGALLERY_API_KEY` only in the existing `psgallery` GitHub environment. Never add it to source, command arguments,
   artifact contents or logs. GHCR continues to use its separate ephemeral `GITHUB_TOKEN`.
-- That environment must allow **tags** matching `FrenchExDev2.QuietCli.Core.PoSh/v*` and
-  `FrenchExDev2.QuietCli.Git.PoSh/v*` for their releases. Existing approval protection applies. See
+- That environment must allow **tags** matching `Quietly/v*` and
+  `Quietly.Git/v*` for their releases. Existing approval protection applies. See
   [GitHub's environment rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 - The workflow files must be committed and pushed before GitHub can run them. A local test does not activate remote CI
   or prove that an environment secret, branch policy or public package is available.
@@ -159,5 +159,5 @@ and [deployment environment settings](https://docs.github.com/actions/how-tos/de
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

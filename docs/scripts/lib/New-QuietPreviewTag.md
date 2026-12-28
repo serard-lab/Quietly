@@ -12,6 +12,8 @@ Version-mode annotations declare the release batch and exact commit. The operato
 
 ## Purpose and usage
 
+The local timestamp mode accepts only the exact module name `Core`. Repository roots compare without case on Windows and ordinally on Linux. A trailing directory separator is ignored on both platforms.
+
 [Invoke-QuietRelease.ps1](../Invoke-QuietRelease.md) runs both steps below, the pull request, the required check and the merge in one resumable command; it is the recommended path and the only one that releases several modules together. The steps remain available manually for one module.
 
 With Version, release exactly one dynamically discovered business package in two separate steps, because the protected `develop` branch only receives pull requests and the operator never pushes a branch:
@@ -28,12 +30,12 @@ With PushTag, atomically push existing local annotated release tags, for example
 ./scripts/New-QuietPreviewTag.ps1 -Module Git -Version 0.3.0 -Preview 4 -NoPush
 ./scripts/New-QuietPreviewTag.ps1 -Module Git -Version 0.3.0-preview4 -NoCommit
 ./scripts/New-QuietPreviewTag.ps1 -Module Git -Version 0.3.0 -NextPreview -NoCommit
-./scripts/New-QuietPreviewTag.ps1 -PushTag FrenchExDev2.QuietCli.Core.PoSh/v0.3.0-preview1,FrenchExDev2.QuietCli.Git.PoSh/v0.3.0-preview1 -WhatIf
+./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.3.0-preview1,Quietly.Git/v0.3.0-preview1 -WhatIf
 ```
 
 ## Parameters and discovery
 
-Module accepts exactly one component alias or full package name. Several values or All fail with `PreviewTagRequiresOneModule` before any Git call; use the facade for a multi-module release. Existing WorkspaceProjects/manifests supply module names, dependencies and PrivateData.QuietCli.Publishable; test modules and disabled companions are excluded. build/companions.yaml still owns CI suite/image declarations, without a duplicate publication YAML.
+Module accepts exactly one component alias or full package name. Several values or All fail with `PreviewTagRequiresOneModule` before any Git call; use the facade for a multi-module release. Existing WorkspaceProjects/manifests supply module names, dependencies and PrivateData.Quietly.Publishable; test modules and disabled companions are excluded. build/companions.yaml still owns CI suite/image declarations, without a duplicate publication YAML.
 
 Version is a numeric base or complete Gallery version. A numeric base without Preview/NextPreview requests stable publication and clears the source prerelease label. NextPreview computes the numeric maximum plus one per package/base version from local and remote tags. Preview accepts a positive number or explicit null for NextPreview; PowerShell requires that nullable argument, so NextPreview is the argument-free spelling. Complete suffixed versions cannot also request Preview.
 
@@ -49,13 +51,31 @@ Execution requires clean sources. Only selected manifests enter Commit-Workspace
 
 ## Dependencies and legacy mode
 
-Uses exact local Core/Git modules for operator Git calls and [ReleaseTags](../lib/ReleaseTags.md) for policy/orchestration. No dependency installation, build or direct Gallery publication occurs. Tag pushes request qualified CI publication. Git requires a compatible Core dependency to be available; Core is imported into the global scope before Git, also under `-WhatIf`, so Git's handler registers; simultaneous tags do not guarantee completion order of independent remote workflows.
+Uses exact local Core/Git modules for operator Git calls, through the shared [ReleaseGit](ReleaseGit.md) runner (label `preview-tag`, failure code `PreviewTagGitFailed`) that the release flow also uses, and [ReleaseTags](../lib/ReleaseTags.md) for policy/orchestration. No dependency installation, build or direct Gallery publication occurs. Tag pushes request qualified CI publication. Git requires a compatible Core dependency to be available; Core is imported into the global scope before Git, also under `-WhatIf`, so Git's handler registers; simultaneous tags do not guarantee completion order of independent remote workflows.
 
 Without Version, legacy local-only timestamp tagging and -Release remain available; they never commit/push. Timestamped Core markers stay outside publication filters.
 
 ## Review and validation
 
 Owned-repository tests cover seeded numeric counters, manifest-driven discovery, refusal of several modules or All without effects, version/GUID/dependency preservation, annotated tags, exact commit identities, local and remote collisions, a private bare remote, NoCommit, NoPush and WhatIf, refusal to commit on the delivery branch, refusal to tag or push an unmerged commit, partial-batch and missing-tag PushTag refusal, deferred PushTag delivery after a simulated merge, repeated-push refusal, and a delivery-guard mutant that must accept the unmerged counterexample. Hosted publication is separate evidence.
+
+The unit tests in `test/scripts/unit/lib/New-QuietPreviewTag.Tests.ps1` exercise the library function with a stateful `quiet` double, module-loading doubles and a grouped `src/<Group>/src/<Module>` checkout in TestDrive. They cover:
+
+- the one-module rule;
+- global Core and local Git imports, and refusal of foreign module paths;
+- the exact annotated tag arguments and message, and the result fields;
+- dirty-checkout handling, with and without WhatIf;
+- existing tags, revision validation and the repository-root check;
+- every Git failure signal, and the release identity;
+- PushTag and Version forwarding, with Confirm forwarded only when bound;
+- the release commit refusal;
+- the adapter's first-value, line and byte bounds, through the shared runner.
+
+Fixed finding: the Git adapter and the release-commit staging duplicated those of `Invoke-QuietRelease.psm1` line for line. Both now delegate to [ReleaseGit](ReleaseGit.md); the over-long first value is reported as `ReleaseGitValueTooLong` for both callers instead of the former `PreviewTagValueTooLong`.
+
+The `PreviewTagCreation` mutation target (Break 100) runs against these tests.
+
+Fixed finding: the legacy timestamp path composed `<root>/<Module>/<Module>.psd1`, which does not exist in the grouped layout. The manifest path is now resolved through `Resolve-QuietWorkspacePath`, and the Release identity is the `.psm1` next to that manifest.
 
 
 
@@ -68,7 +88,7 @@ Shared helper imports reuse loaded modules and preserve caller command visibilit
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Creates a local annotated timestamp preview tag or an exact module release tag.
+Purpose: Commits the prepared index through the checked Commit-Workspace.ps1 pipeline, without staging anything else.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 1.
 
@@ -90,5 +110,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,6 +1,7 @@
-using module ./RunLog.psm1
+#requires -Version 7.7
+Set-StrictMode -Version Latest
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'RunLog.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptInvokeColdStartGate {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Runs a cold-start A/B comparison with an optional A/A control.
@@ -17,6 +18,9 @@ Display name of the compared build, forwarded to the A/B run's CandidateLabel.
 
 .PARAMETER BaselineModule
 Module manifest of the reference build, used as both sides of the A/A control and as the A/B baseline.
+
+.PARAMETER BaselineLabel
+Display name of the reference build, forwarded to the A/B run's BaselineLabel; the profile names it when omitted.
 
 .PARAMETER ProfileName
 Run profile executed for both the A/A control and the A/B comparison (see scripts/RunProfiles).
@@ -49,15 +53,16 @@ Minimum level written to the console log.
 Optional log file.
 
 .EXAMPLE
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' -CandidateLabel readytorun
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' -CandidateLabel il
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$CandidateModule,
     [ValidateNotNullOrEmpty()][string]$CandidateLabel = 'candidate',
-    [string]$BaselineModule = ([IO.Path]::Combine((Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1')),
+    [string]$BaselineModule,
+    [ValidateNotNullOrEmpty()][string]$BaselineLabel,
     [ValidateNotNullOrEmpty()][string]$ProfileName = 'coldstart-100',
-    [string]$ArtifactsDirectory = ([IO.Path]::Combine((Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),'artifacts/coldstart')),
+    [string]$ArtifactsDirectory,
     [ValidateRange(1, 365)][int]$MaxAgeDays = 14,
     [switch]$Force,
     [switch]$SkipAaControl,
@@ -66,23 +71,15 @@ param(
     [ValidateSet('Trace', 'Debug', 'Info', 'Warn', 'Error', 'Off')][string]$LogLevel = 'Info',
     [string]$LogPath
 )
+# The checkout defaults are computed in the body, where coverage measures them.
+$repository = Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent
+if (!$PSBoundParameters.ContainsKey('BaselineModule')) { $BaselineModule = [IO.Path]::Combine($repository,'src/Core/src/Quietly/Quietly.psd1') }
+if (!$PSBoundParameters.ContainsKey('ArtifactsDirectory')) { $ArtifactsDirectory = [IO.Path]::Combine($repository,'artifacts/coldstart') }
 if(!$PSCmdlet.ShouldProcess(([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../Invoke-ColdStartGate.ps1'))),'Execute automation: Invoke-ColdStartGate')){return}
 $ErrorActionPreference = 'Stop'
 foreach ($module in 'RunEncoding', 'RunFormat') { Import-Module ([IO.Path]::Combine(([IO.Path]::GetDirectoryName($PSScriptRoot)),"lib/$module.psm1")) -DisableNameChecking -ErrorAction Stop }
 $logger = New-RunLogger -Level $LogLevel -Component 'coldstart-gate' -LogPath $LogPath
-$runProfileScript = [IO.Path]::Combine(([IO.Path]::GetDirectoryName($PSScriptRoot)),'Invoke-RunProfile.ps1')
-
-function Get-ColdStartMachineKey {
-    <#
-    .SYNOPSIS
-    Builds a filesystem-safe cache key identifying this machine and run profile.
-    .PARAMETER ProfileName
-    Run profile the cache entry belongs to.
-    #>
-    param([Parameter(Mandatory)][string]$ProfileName)
-    $safeMachine = [Environment]::MachineName.ToLowerInvariant() -replace '[^a-z0-9-]', '-'
-    return "aa-$ProfileName-$safeMachine"
-}
+$runProfileScript = Get-QuietColdStartRunProfileScript
 
 function Get-ColdStartAaVerdicts {
     <#
@@ -106,11 +103,8 @@ function Test-ColdStartAaCacheFresh {
     Maximum age tolerated before the cache is considered stale.
     #>
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][int]$MaxAgeDays)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
-    $age = [DateTime]::UtcNow - (Get-Item -LiteralPath $Path).LastWriteTimeUtc
-    if ($age.TotalDays -gt $MaxAgeDays) { return $false }
-    $verdicts = @(Get-ColdStartAaVerdicts -Path $Path)
-    return @($verdicts | Where-Object Verdict -NE 'inconclusive').Count -eq 0
+    (Test-QuietColdStartCacheAge -Path $Path -MaxAgeDays $MaxAgeDays -Now ([DateTime]::UtcNow)) -and
+        @(Get-ColdStartAaVerdicts -Path $Path | Where-Object Verdict -NE 'inconclusive').Count -eq 0
 }
 
 function Get-ColdStartAaDisplayVerdict {
@@ -127,8 +121,7 @@ function Get-ColdStartAaDisplayVerdict {
     Raw verdict from Get-RunVerdict (stored as-is in the A/A control's JSON; only this display label changes).
     #>
     param([Parameter(Mandatory)][string]$Verdict)
-    if ($Verdict -eq 'inconclusive') { return 'conclusive' }
-    return $Verdict
+    return $Verdict -replace '^inconclusive$', 'conclusive'
 }
 
 function Assert-ColdStartNoiseFloor {
@@ -152,7 +145,7 @@ $baselineFull = [IO.Path]::GetFullPath($BaselineModule)
 if ($MeasurePackageSize) { $Arguments = (@{} + $Arguments); $Arguments['MeasurePackageSize'] = $true }
 
 if (!$SkipAaControl) {
-    $aaPath = [IO.Path]::Combine($ArtifactsDirectory,((Get-ColdStartMachineKey -ProfileName $ProfileName) + '.json'))
+    $aaPath = [IO.Path]::Combine($ArtifactsDirectory,((Get-ColdStartMachineKey -ProfileName $ProfileName -MachineName ([Environment]::MachineName)) + '.json'))
     if ($Force -or -not (Test-ColdStartAaCacheFresh -Path $aaPath -MaxAgeDays $MaxAgeDays)) {
         $logger.Info("A/A control missing, stale or Force requested; measuring into $aaPath")
         $aaArguments = @{} + $Arguments
@@ -179,10 +172,52 @@ $abArguments = @{} + $Arguments
 $abArguments['CandidateModule'] = $CandidateModule
 $abArguments['CandidateLabel'] = $CandidateLabel
 $abArguments['BaselineModule'] = $baselineFull
+if ($PSBoundParameters.ContainsKey('BaselineLabel')) { $abArguments['BaselineLabel'] = $BaselineLabel }
 $abArguments['OutputPath'] = $abPath
 & $runProfileScript $ProfileName -Arguments $abArguments -LogLevel $LogLevel -LogPath $LogPath | Out-Host
 $logger.Info("A/B result written to $abPath")
 foreach ($line in (Format-RunCounters $logger.Snapshot())) { $logger.Info($line) }
 
 }
+function Get-ColdStartMachineKey {
+    <#
+    .SYNOPSIS
+    Builds a filesystem-safe cache key identifying this machine and run profile.
+    .PARAMETER ProfileName
+    Run profile the cache entry belongs to.
+    .PARAMETER MachineName
+    Host name used to scope the control.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ProfileName,[Parameter(Mandatory)][string]$MachineName)
+    $safeMachine = $MachineName.ToLowerInvariant() -replace '[^a-z0-9-]', '-'
+    return "aa-$ProfileName-$safeMachine"
+}
+
+function Test-QuietColdStartCacheAge {
+    <#
+    .SYNOPSIS
+    Accepts an existing control up to and including the configured age.
+    .PARAMETER Path
+    A/A control file to check.
+    .PARAMETER MaxAgeDays
+    Maximum age in days.
+    .PARAMETER Now
+    UTC time of the check.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$MaxAgeDays,[Parameter(Mandatory)][datetime]$Now)
+    (Test-Path -LiteralPath $Path -PathType Leaf) -and
+        ($Now - (Get-Item -LiteralPath $Path).LastWriteTimeUtc).TotalDays -le $MaxAgeDays
+}
+
+function Get-QuietColdStartRunProfileScript {
+    <#
+    .SYNOPSIS
+    Returns the profile runner of both measurements; a function so a test can run a fixture instead.
+    #>
+    [IO.Path]::Combine(([IO.Path]::GetDirectoryName($PSScriptRoot)),'Invoke-RunProfile.ps1')
+}
+
 Export-ModuleMember -Function 'Invoke-QuietScriptInvokeColdStartGate'

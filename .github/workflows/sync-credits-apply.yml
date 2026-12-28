@@ -1,4 +1,4 @@
-name: QuietCli2 Credits sync apply
+name: Quietly Credits sync apply
 
 # Manual only: regenerates CREDITS.md from every module's LICENSE_CREDITS.md and writes the
 # missing/stale credits footers in docs and root READMEs, then commits and
@@ -14,12 +14,14 @@ permissions:
 jobs:
   apply:
     name: Apply credits sync and push
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+      # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
+      - uses: ./.github/actions/setup-powershell
       - name: Regenerate CREDITS.md from every module's LICENSE_CREDITS.md
         shell: pwsh
         run: ./scripts/Sync-Credits.ps1 -Apply
@@ -37,5 +39,5 @@ jobs:
             Write-Host 'Nothing to commit: CREDITS.md and every docs/README credits footer are already up to date.'
           } else {
             git commit -m 'Sync CREDITS.md and docs/README credits footers'
-            git push origin "HEAD:${{ github.ref }}"
+            git push origin "HEAD:$env:GITHUB_REF"
           }

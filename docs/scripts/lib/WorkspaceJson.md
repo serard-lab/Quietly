@@ -23,13 +23,20 @@ no native execution, network access or automatic business-output capture. Its JS
 
 ## Validation and limits
 
-The Tooling companion checks missing parents, Unicode, relative paths and a blocked-parent
-counterexample. Atomic replacement does not promise durable storage after a machine crash.
+[`unit/lib/WorkspaceJson.Tests.ps1`](../../../test/scripts/unit/lib/WorkspaceJson.Tests.ps1) checks
+missing parents, BOM-free UTF-8 with LF, relative paths, the 32 levels kept below the root object and the type name written past them, single-move
+replacement, temporary-file cleanup on failure, and the bounded retry while the
+destination is held. The move and the wait are the private `Move-QuietWorkspaceJsonTemporary` and `Wait-QuietWorkspaceJsonRetry -Milliseconds`, so the tests replace both with doubles and judge the whole retry policy on every host: on Windows only, an access refusal (5), a sharing violation (32) or a lock violation (33) on an existing destination is retried seven times, after waits of 20, 40, 80, 160, 320, 640 and 740 ms, two seconds in all, so that a machine busy with several test runs does not end one of them; the eighth failure, any other error code, an absent destination and any failure on another platform are raised at once. Windows tests also hold a real file.
+Atomic replacement does not promise durable storage after a machine crash.
+
+## Line endings
+
+Its JSON output is normalized to LF through [`ConvertTo-QuietLfText`](TextLines.md) from [TextLines](TextLines.md), the repository's shared line-ending rule, instead of a local `Replace` chain. `ConvertTo-Json` escapes CR inside strings, so the written bytes are unchanged.
 
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Publishes UTF-8 JSON atomically, creating missing destination directories for reports and monitors.
+Purpose: Waits before the next attempt to replace a locked destination.
 
 Boundary: **Library**. Preview API: **Library**. Guarded functions: 0.
 
@@ -39,5 +46,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

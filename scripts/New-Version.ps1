@@ -1,7 +1,7 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Sets or bumps the versions of QuietCli business module manifests.
+Sets or bumps the versions of Quietly business module manifests.
 .PARAMETER Version
 Exact three-part version, optionally followed by a Gallery prerelease label.
 .PARAMETER Bump
@@ -27,5 +27,7 @@ param(
     [string]$WorkspaceRoot = [IO.Path]::GetDirectoryName($PSScriptRoot)
 )
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ModuleVersion.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptNewVersion @PSBoundParameters

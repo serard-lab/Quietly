@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Documentation gate: checks or writes docs/scripts/README.md, the table of contents that links every
@@ -40,5 +40,7 @@ param(
     [string]$DocsPath = ([IO.Path]::Combine((Split-Path $PSScriptRoot -Parent),'docs/scripts')),
     [switch]$Apply
 )
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Sync-ScriptsReadme.psm1')) -DisableNameChecking -ErrorAction Stop
 Invoke-QuietScriptSyncScriptsReadme @PSBoundParameters

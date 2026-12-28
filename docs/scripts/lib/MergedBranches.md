@@ -12,7 +12,7 @@ The merged branch policy of [Remove-QuietMergedBranches.ps1](../Remove-QuietMerg
 | --- | --- |
 | `Get-QuietMergedBranchRepository` | Returns `owner/repository` for an `https://github.com/`, `git@github.com:` or `ssh://git@github.com/` URL, with or without `.git` and a trailing slash, and nothing for any other URL. The host is compared case-insensitively. |
 | `ConvertFrom-QuietMergedBranchRefs` | Parses `git for-each-ref --format=%(refname)%09%(objectname)%09%(worktreepath) refs/heads/` into `{Name, Tip, WorktreePath}`. LF or CRLF, lowercase SHA-1 or SHA-256 ids. Any other line, or a branch listed twice, throws `MergedBranchRefsInvalid`. |
-| `ConvertFrom-QuietMergedBranchPullRequests` | Parses `gh pr list --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository` and returns an ordinal dictionary from head branch to `{Number, HeadRefName, HeadRefOid, MergedAt}`. It keeps pull requests that were merged into the base and do not come from a fork. When a head was merged several times, the highest number wins. A non-array, a missing or mistyped field, or a number listed twice throws `MergedBranchPullRequestsInvalid`. |
+| `ConvertFrom-QuietMergedBranchPullRequests` | Parses `gh pr list --json number,headRefName,headRefOid,baseRefName,mergedAt,isCrossRepository` and returns an ordinal dictionary from head branch to `{Number, HeadRefName, HeadRefOid, MergedAt}`. It keeps pull requests that were merged into the exact base branch (case-sensitive) and do not come from a fork. When a head was merged several times, the highest number wins. A non-array, a missing or mistyped field, or a number listed twice throws `MergedBranchPullRequestsInvalid`. |
 | `ConvertTo-QuietMergedBranchRelation` | `Same` when tip and head are equal, otherwise the exit code of `git merge-base --is-ancestor <tip> <head>`: 0 `Contained`, 1 `Diverged`, anything else `Unknown`. |
 | `Get-QuietMergedBranchDecision` | Returns `{Branch, Tip, Action, Reason, PullRequest}`. The first matching rule wins: `CheckedOut`, `Protected` (base and protected names, case-insensitive), `MergedPullRequest` (Delete, relation `Same` or `Contained`), `AheadOfPullRequest`, `PullRequestHeadUnknown`, `ContainedInBase` (Delete, only with `-IncludeContainedInBase`) or `ContainedInBaseOnly`, then `NoMergedPullRequest`. Every rule except the two Delete ones keeps the branch. |
 | `Get-QuietMergedBranchConfigSections` | Returns, sorted ordinally and without duplicates, the branch names owning a `branch.<name>.<variable>` key in `git config --name-only --get-regexp` output. The section is case-insensitive, the name is kept as written, and the variable is the part after the last dot. |
@@ -58,5 +58,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: RequiresBuild
 # Runs the real entry point in a child pwsh against fixture repositories: a bare origin, a seed clone that moves
 # develop forward, and the work clone the script operates on.
@@ -22,20 +23,25 @@ BeforeAll {
         $null=& $git $Repository @('add','--',$Path)
         $null=& $git $Repository @('commit','-q','-m',('write '+$Path))
     }
+    $layout={param([string]$Root)@{Origin=[IO.Path]::Combine($Root,'origin.git');Seed=[IO.Path]::Combine($Root,'seed');Work=[IO.Path]::Combine($Root,'work')}}
+    # The three repositories are built once; each test works on its own copy.
+    $template=[IO.Path]::Combine($TestDrive,'template')
+    $built=& $layout $template
+    [void][IO.Directory]::CreateDirectory($template)
+    $null=& $git $template @('init','-q','--bare','-b','develop',$built.Origin)
+    $null=& $git $template @('init','-q','-b','develop',$built.Seed)
+    & $commit $built.Seed 'README.md' "base`n"
+    $null=& $git $built.Seed @('remote','add','origin',$built.Origin)
+    $null=& $git $built.Seed @('push','-q','origin','develop')
+    $null=& $git $template @('clone','-q','--branch','develop',$built.Origin,$built.Work)
+    # The child script shelves with git stash, which needs an identity of its own.
+    foreach($setting in @(@('user.name','quiet-test'),@('user.email','quiet-test@invalid'),@('commit.gpgsign','false'),@('core.autocrlf','false'))){
+        $null=& $git $built.Work (@('config')+$setting)
+    }
     $newFixture={param([string]$Label)
-        $root=[IO.Path]::Combine($TestDrive,$Label)
-        $fixture=@{Origin=[IO.Path]::Combine($root,'origin.git');Seed=[IO.Path]::Combine($root,'seed');Work=[IO.Path]::Combine($root,'work')}
-        [void][IO.Directory]::CreateDirectory($root)
-        $null=& $git $root @('init','-q','--bare','-b','develop',$fixture.Origin)
-        $null=& $git $root @('init','-q','-b','develop',$fixture.Seed)
-        & $commit $fixture.Seed 'README.md' "base`n"
-        $null=& $git $fixture.Seed @('remote','add','origin',$fixture.Origin)
-        $null=& $git $fixture.Seed @('push','-q','origin','develop')
-        $null=& $git $root @('clone','-q','--branch','develop',$fixture.Origin,$fixture.Work)
-        # The child script shelves with git stash, which needs an identity of its own.
-        foreach($setting in @(@('user.name','quiet-test'),@('user.email','quiet-test@invalid'),@('commit.gpgsign','false'),@('core.autocrlf','false'))){
-            $null=& $git $fixture.Work (@('config')+$setting)
-        }
+        $fixture=& $layout (Copy-QuietTestDirectory -Source $template -Destination ([IO.Path]::Combine($TestDrive,$Label)))
+        # The copied clones still name the template's origin.
+        foreach($clone in $fixture.Seed,$fixture.Work){$null=& $git $clone @('remote','set-url','origin',$fixture.Origin)}
         $fixture
     }
     $advance={param($Fixture,[string]$Path)
@@ -63,6 +69,13 @@ BeforeAll {
     }
 }
 
+AfterAll {
+    # Git writes its objects read-only on Windows, in the template and in its copies; clear the flag so TestDrive can be removed.
+    if([IO.Directory]::Exists($TestDrive)){
+        foreach($file in [IO.Directory]::EnumerateFiles($TestDrive,'*',[IO.SearchOption]::AllDirectories)){[IO.File]::SetAttributes($file,[IO.FileAttributes]::Normal)}
+    }
+}
+
 Describe 'Start-QuietWorkBranch.ps1' {
     It 'starts the new branch from the pulled remote develop, not from the current work branch, and carries pending work over' {
         $fixture=& $newFixture 'carry'
@@ -87,7 +100,7 @@ Describe 'Start-QuietWorkBranch.ps1' {
         & $read $fixture.Work 'notes/untracked.txt'|Should -BeExactly "untracked`n"
         @((& $git $fixture.Work @('stash','list')).Split("`n")).Count|Should -Be 1 -Because 'the shelf is retained'
         & $git $fixture.Work @('rev-parse','fix/old')|Should -Not -BeExactly $tip
-        $run.Text|Should -Match 'Shelf retained: [0-9a-f]{40}'
+        $run.Text|Should -Match 'Shelf retained: (?:[0-9a-f]{40}|[0-9a-f]{64})'
     }
 
     It 'creates <Branch> using <Form> without shelving a clean checkout' -ForEach @(
@@ -184,7 +197,7 @@ Describe 'Start-QuietWorkBranch.ps1' {
 
         $run.ExitCode|Should -Not -Be 0
         $run.Text|Should -Match 'WorkBranchGitFailed: pull'
-        $run.Text|Should -Match 'pending work restored on fix/old; shelf [0-9a-f]{40} retained'
+        $run.Text|Should -Match 'pending work restored on fix/old; shelf (?:[0-9a-f]{40}|[0-9a-f]{64}) retained'
         $after=& $snapshot $fixture
         $after.Branch|Should -BeExactly 'fix/old'
         $after.Status|Should -BeExactly $before.Status
@@ -215,14 +228,16 @@ Describe 'New-QuietCompanion.ps1' {
         $newCompanionFixture = {
             param([string]$Label)
             $fixture = & $newFixture $Label
-            $core = 'src/Core/src/FrenchExDev2.QuietCli.Core.PoSh'
-            $coreTests = 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh'
+            $core = 'src/Core/src/Quietly'
+            $coreTests = 'src/Core/test/Quietly.Tests'
             foreach ($relative in @(
                 'LICENSE',
+                'build/powershell-hosts.lock.json',
                 '.github/pull_request_template.md',
                 "$core/resources/yaml/YamlDotNet.dll",
                 "$core/resources/dependencies.lock.json",
                 'scripts/Invoke-Quiet.ps1',
+                'scripts/lib/TextLines.psm1',
                 'scripts/lib/WorkspaceLayout.psm1',
                 'scripts/lib/WorkspaceProjects.psm1',
                 'scripts/lib/CompanionWorkflows.psm1',
@@ -233,27 +248,27 @@ Describe 'New-QuietCompanion.ps1' {
                 $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
                 [IO.File]::Copy([IO.Path]::Combine($source, $relative), $destination)
             }
-            & $write $fixture.Work "$core/FrenchExDev2.QuietCli.Core.PoSh.psd1" @'
+            & $write $fixture.Work "$core/Quietly.psd1" @'
 @{
-    RootModule='FrenchExDev2.QuietCli.Core.PoSh.psm1'
+    RootModule='Quietly.psm1'
     ModuleVersion='0.2.0'
-    PrivateData=@{QuietCli=@{
+    PrivateData=@{Quietly=@{
         SolutionGroup='Core'
         Binary='dotnet'
-        TestsModule='FrenchExDev2.QuietCli.Core.Tests.PoSh'
+        TestsModule='Quietly.Tests'
         Publishable=$false
     }}
 }
 '@
-            & $write $fixture.Work "$core/FrenchExDev2.QuietCli.Core.PoSh.psm1" '# local Core import fixture'
+            & $write $fixture.Work "$core/Quietly.psm1" '# local Core import fixture'
             & $write $fixture.Work "$core/LICENSE_CREDITS.md" '## Core fixture'
-            & $write $fixture.Work "$coreTests/FrenchExDev2.QuietCli.Core.Tests.PoSh.psd1" @'
+            & $write $fixture.Work "$coreTests/Quietly.Tests.psd1" @'
 @{
-    RootModule='FrenchExDev2.QuietCli.Core.Tests.PoSh.psm1'
+    RootModule='Quietly.Tests.psm1'
     ModuleVersion='0.1.0'
-    RequiredModules=@('FrenchExDev2.QuietCli.Core.PoSh')
+    RequiredModules=@('Quietly')
     FunctionsToExport=@('Invoke-QuietCoreTests')
-    PrivateData=@{QuietCli=@{SolutionGroup='Core'}}
+    PrivateData=@{Quietly=@{SolutionGroup='Core'}}
 }
 '@
             & $write $fixture.Work 'Quietly.slnx' '<Solution />'
@@ -266,7 +281,7 @@ companions:
     image: base
 suites:
   Core:
-    test_project: FrenchExDev2.QuietCli.Core.Tests.PoSh
+    test_project: Quietly.Tests
     command: Invoke-QuietCoreTests
     requires: [Core]
     core_evidence: true
@@ -309,17 +324,17 @@ suites:
         $result.ExitCode | Should -Be 0 -Because $result.Error
         $result.Output | Should -Not -Match 'VoidTaskResult'
         & $git $fixture.Work @('branch','--show-current') | Should -BeExactly $Branch
-        $product = 'src/Packer/src/FrenchExDev2.QuietCli.Packer.PoSh'
-        $tests = 'src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh'
-        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $product, 'FrenchExDev2.QuietCli.Packer.PoSh.psd1'))
-        $testManifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $tests, 'FrenchExDev2.QuietCli.Packer.Tests.PoSh.psd1'))
+        $product = 'src/Packer/src/Quietly.Packer'
+        $tests = 'src/Packer/test/Quietly.Packer.Tests'
+        $manifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $product, 'Quietly.Packer.psd1'))
+        $testManifest = Import-PowerShellDataFile -LiteralPath ([IO.Path]::Combine($fixture.Work, $tests, 'Quietly.Packer.Tests.psd1'))
         $testManifest.GUID | Should -Not -Be $manifest.GUID
-        $manifest.PrivateData.QuietCli.Binary | Should -BeExactly 'packer'
-        $manifest.PrivateData.QuietCli.Publishable | Should -BeFalse
-        $manifest.PrivateData.QuietCli.ContainsKey('BuildProjects') | Should -Be $Compiled
-        [IO.File]::Exists([IO.Path]::Combine($fixture.Work, $product, 'engine/QuietCli.Packer.Parser.csproj')) | Should -Be $Compiled
+        $manifest.PrivateData.Quietly.Binary | Should -BeExactly 'packer'
+        $manifest.PrivateData.Quietly.Publishable | Should -BeFalse
+        $manifest.PrivateData.Quietly.ContainsKey('BuildProjects') | Should -Be $Compiled
+        [IO.File]::Exists([IO.Path]::Combine($fixture.Work, $product, 'engine/Quietly.Packer.Parser.csproj')) | Should -Be $Compiled
         & $read $fixture.Work 'Quietly.slnx' | Should -Match 'src/Packer/'
-        & $read $fixture.Work 'src/Packer/Packer.slnx' | Should -Match 'Invoke|Tests.PoSh'
+        & $read $fixture.Work 'src/Packer/Packer.slnx' | Should -Match 'Invoke|Packer\.Tests'
         & $read $fixture.Work 'CREDITS.md' | Should -Match 'Packer fixture'
         $catalogue = Read-QuietCiCompanions -WorkspaceRoot $fixture.Work
         @(Get-QuietCompanions -Configuration $catalogue) | Should -BeExactly @('Core','Packer')
@@ -334,7 +349,7 @@ param([string]$Root, [string]$SmokeModule)
 $ErrorActionPreference = 'Stop'
 & ([IO.Path]::Combine($Root, 'scripts/Invoke-Quiet.ps1')) -Companion Packer -Runtime $Root -Code {
     param($checkout)
-    $manifest = [IO.Path]::Combine($checkout, 'src/Packer/test/FrenchExDev2.QuietCli.Packer.Tests.PoSh/FrenchExDev2.QuietCli.Packer.Tests.PoSh.psd1')
+    $manifest = [IO.Path]::Combine($checkout, 'src/Packer/test/Quietly.Packer.Tests/Quietly.Packer.Tests.psd1')
     Import-Module $manifest -ErrorAction Stop
     $result = Invoke-QuietPackerTests -WorkspaceRoot $checkout
     if ($result.Passed -ne 1 -or $result.Failed -ne 0) { throw ($result.Cases.Error -join ', ') }
@@ -345,7 +360,7 @@ if ($smoke.Passed -ne 1 -or $smoke.Failed -ne 0 -or $smoke.Cases[0].Name -cne 'P
     throw ($smoke.Cases.Error -join ', ')
 }
 '@
-        $smokeModule = [IO.Path]::Combine($source, 'src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/CompanionSmoke.Tests.psm1')
+        $smokeModule = [IO.Path]::Combine($source, 'src/Core/test/Quietly.Tests/CompanionSmoke.Tests.psm1')
         $importResult = Invoke-QuietTestScript -ScriptPath $check -ArgumentList @($fixture.Work, $smokeModule)
         $importResult.ExitCode | Should -Be 0 -Because $importResult.Error
 

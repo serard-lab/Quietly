@@ -25,6 +25,15 @@ Use `-Watch` to push the new commit to the open PR for the current work branch a
 ./scripts/Commit-Workspace.ps1 -Message 'Update automation' -MergePullRequest
 ```
 
+`-WhatIf` previews the commit: the checks that only read and both warnings run, nothing is staged, nothing is committed, and the exit code is 0 when they pass.
+
+```powershell
+pwsh -NoProfile -File scripts/Commit-Workspace.ps1 -Message 'Update automation' -WhatIf
+```
+
+- A check that holds its work back under `-WhatIf` is reported as `Preview`, never as `Success`: the preview does not prove it. Which checks do, and why: [the registry](Invoke-WorkspaceChecks.md#states-under--whatif).
+- Started with `pwsh -File`, the entry point runs in the global scope, so its `-WhatIf` and `-Confirm` become the preferences that every library and every imported module reads. The file warning binds the product's `quiet` command outside them: see [fresh-session product loading](lib/Commit-Workspace.md#fresh-session-product-loading).
+
 Imports its local library using `-DisableNameChecking -ErrorAction Stop` and invokes `Invoke-QuietScriptCommitWorkspace`. The library retains the original operation guards and output contract. Import alone does not run the operation.
 
 <!-- script-contract:begin -->
@@ -40,5 +49,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

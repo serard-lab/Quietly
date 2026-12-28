@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -34,6 +35,8 @@ Describe 'Get-QuietGitHubActionRefKind' {
         @{Ref='v4.3.0';Kind='Version'}
         @{Ref='v4.3.0.1';Kind='Other'}
         @{Ref='4.3.0';Kind='Other'}
+        @{Ref='V4';Kind='Other'}
+        @{Ref='V4.3.0';Kind='Other'}
         @{Ref='v4-beta';Kind='Other'}
         @{Ref='main';Kind='Other'}
         @{Ref='';Kind='Other'}
@@ -194,6 +197,11 @@ Describe 'Format-QuietGitHubActionUses' {
         {Format-QuietGitHubActionUses -Reference (& $parse $Line)[0] -Ref 'v1' -Comment ''}|Should -Throw -ExpectedMessage 'GitHubActionReferenceInvalid*'
     }
 
+    It 'refuses a reference whose kind is Remote in another case' {
+        $reference=[pscustomobject]@{Kind='remote';Action='a/b';SubPath=$null;Prefix='uses: ';Quote=''}
+        {Format-QuietGitHubActionUses -Reference $reference -Ref 'v1' -Comment ''}|Should -Throw -ExpectedMessage 'GitHubActionReferenceInvalid: only a Remote reference can be rendered, not remote'
+    }
+
     It 'refuses a ref or comment that would break the line: <Name>' -ForEach @(
         @{Name='ref with newline';Ref="v1`nrun: x";Comment=''}
         @{Name='ref with space';Ref='v1 x';Comment=''}
@@ -223,6 +231,7 @@ Describe 'Get-QuietGitHubActionRewrittenText' {
 
     It 'refuses a stale or misplaced change: <Name>' -ForEach @(
         @{Name='other text';Number=1;Line='uses: x/y@v0';Message='GitHubActionSourceChanged: line 1 no longer holds the parsed reference'}
+        @{Name='the same text in another case';Number=1;Line='USES: x/y@v1';Message='GitHubActionSourceChanged: line 1 no longer holds the parsed reference'}
         @{Name='line 0';Number=0;Line='a';Message='GitHubActionSourceChanged: line 0 is outside the file'}
         @{Name='past the end';Number=4;Line='a';Message='GitHubActionSourceChanged: line 4 is outside the file'}
     ) {
@@ -261,7 +270,7 @@ Describe 'Get-QuietGitHubActionRewrittenText' {
 Describe 'Get-QuietGitHubActionFiles' {
     It 'lists workflows and composite actions in ordinal order, ignoring other files' {
         $root=[IO.Path]::Combine($TestDrive,'files')
-        foreach($path in @('.github/workflows/b.yml','.github/workflows/A.yaml','.github/workflows/notes.md','.github/workflows/nested/c.yml','.github/actions/z/action.yml','.github/actions/a/b/action.yaml','.github/actions/a/README.md','.github/actions/a/other.yml','.github/dependabot.yml','.github/other/action.yml','action.yml')){
+        foreach($path in @('.github/workflows/b.yml','.github/workflows/A.yaml','.github/workflows/notes.md','.github/workflows/nested/c.yml','.github/workflows/d.YML','.github/workflows/e.Yaml','.github/actions/q/Action.yml','.github/actions/r/ACTION.YAML','.github/actions/z/action.yml','.github/actions/a/b/action.yaml','.github/actions/a/README.md','.github/actions/a/other.yml','.github/dependabot.yml','.github/other/action.yml','action.yml')){
             $null=New-QuietTestFile ([IO.Path]::Combine($root,$path)) 'x'
         }
         $files=@(Get-QuietGitHubActionFiles -WorkspaceRoot $root)

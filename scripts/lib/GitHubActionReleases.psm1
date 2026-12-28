@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 Set-StrictMode -Version Latest
 
 function Invoke-QuietGitHubActionApi {
@@ -16,7 +16,7 @@ function Invoke-QuietGitHubActionApi {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     if($Path -cnotmatch '\A/repos/[A-Za-z0-9._/%-]+\z' -or $Path.Contains('..')){throw ('GitHubActionApiPathInvalid: '+$Path)}
-    $headers=@{Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28';'User-Agent'='QuietCli-GitHub-Action-Updates'}
+    $headers=@{Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28';'User-Agent'='Quietly-GitHub-Action-Updates'}
     $token=if(![string]::IsNullOrWhiteSpace($env:GH_TOKEN)){$env:GH_TOKEN}elseif(![string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)){$env:GITHUB_TOKEN}
     if($token){$headers.Authorization='Bearer '+$token}
     try{
@@ -92,14 +92,15 @@ function Read-QuietGitHubActionReleaseCatalog {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
-    $utf8=[Text.Encoding]::GetEncoding(65001,[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
+    $utf8=[Text.Encoding]::GetEncoding('utf-8',[Text.EncoderFallback]::ExceptionFallback,[Text.DecoderFallback]::ExceptionFallback)
     try{$text=[IO.File]::ReadAllText($Path,$utf8)}
     catch [Text.DecoderFallbackException]{throw ('GitHubActionCatalogInvalid: '+$Path+' is not UTF-8')}
     try{$catalog=ConvertFrom-Json -InputObject $text -AsHashtable -Depth 4 -ErrorAction Stop}catch{throw ('GitHubActionCatalogInvalid: '+$Path+' is not JSON')}
     if($catalog -isnot [Collections.IDictionary]){throw ('GitHubActionCatalogInvalid: '+$Path+' must be an object')}
     $releases=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach($key in $catalog.Keys){
-        if([string]$key -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}\z'){throw ('GitHubActionCatalogInvalid: key '+$key)}
+        # PSMutant-Equivalent: -cnotmatch -> -notmatch: the pattern lists both cases of every letter it accepts (A-Za-z), so ignoring case matches the same keys.
+        if([string]$key -cnotmatch'\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}\z'){throw ('GitHubActionCatalogInvalid: key '+$key)}
         $entry=$catalog[$key]
         if($null -eq $entry){$releases[$key]=[pscustomobject]@{Action=$key;Status='NoRelease';Tag=$null;Sha=$null;Source='Catalog'};continue}
         if($entry -isnot [Collections.IDictionary] -or !$entry.Contains('Tag') -or !$entry.Contains('Sha')){throw ('GitHubActionCatalogInvalid: '+$key+' needs Tag and Sha')}

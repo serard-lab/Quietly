@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Runs a profile-validated build, grouped smoke or full workspace-component qualification.
@@ -21,7 +21,7 @@ Optional owned report destination.
 .PARAMETER ValidateOnly
 Checks the mode and declared paths without building or running tests.
 .PARAMETER SkipBuild
-Uses distributions supplied by the shared CI artifact.
+Uses distributions supplied by the shared CI artifact and compiles nothing. The build mode verifies them.
 .PARAMETER Campaign
 Selects normal qualification, mutation, profiling, profiled mutation, or a timed unprofiled test run.
 .PARAMETER Parallel
@@ -29,15 +29,17 @@ Enables the normal worker budget. False restricts the requested campaign to one 
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[Parameter(Mandatory)][string]$Suite,[ValidateSet('full','smoke','build')][string]$QualificationMode='full',[string]$SuitesJson='[]',[string]$SolutionPath,[string]$SourcePath,[string]$TestPath,[string]$RunDirectory,[switch]$ValidateOnly,[ValidateSet('qualification','mutation','profiling','profiled-mutation','performance')][string]$Campaign='qualification',[switch]$Parallel,[switch]$SkipBuild)
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($Suite,('Run component '+$QualificationMode))){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CompanionWorkflows.psm1')) -DisableNameChecking -ErrorAction Stop
-$suites=if($Suite -ceq 'SmokeBatch'){
+# @() keeps one suite an array: an if statement would unwrap it to a string, whose Count strict mode refuses.
+$suites=@(if($Suite -ceq 'SmokeBatch'){
     if($QualificationMode -cne 'smoke'){throw 'SmokeBatchRequiresSmokeMode'}
     $value=ConvertFrom-Json -InputObject $SuitesJson -NoEnumerate
     if($value -isnot [array] -or !$value.Count){throw 'SmokeBatchMustBeNonemptyArray'}
-    @($value)
-}else{@($Suite)}
+    $value
+}else{$Suite})
 $mutation=$null
 $profileEnabled=$Campaign -cin @('profiling','profiled-mutation')
 $mutate=$Campaign -cin @('mutation','profiled-mutation')
@@ -63,10 +65,10 @@ $entry=if($env:GITHUB_ACTIONS -ceq 'true'){'Invoke-GitHubCi.ps1'}else{'Invoke-Wo
 $launch=[IO.Path]::Combine($PSScriptRoot,$entry)
 $budget=[Math]::Min(4,[Math]::Max(1,[Environment]::ProcessorCount))
 if($PSBoundParameters.ContainsKey('Parallel') -and !$Parallel){$budget=1}
-$mutationSuite=if($mutation){$mutation['suite']}
-foreach($selected in $suites|Where-Object {!$mutationSuite -and !$SkipBuild}){
-    $parameters=@{WorkspaceRoot=$WorkspaceRoot;Suite=$selected;ReuseVerifiedBuild=$true}
-    if($selected -cne 'Distribution'){$parameters.RuntimeIdentifier=@([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)}
+# With a supplied build nothing compiles: a build check then verifies its distributions against this checkout.
+$buildSwitch=if(!$SkipBuild){'ReuseVerifiedBuild'}elseif($QualificationMode -ceq 'build'){'RequireVerifiedBuild'}
+foreach($selected in $suites|Where-Object {$buildSwitch}){
+    $parameters=@{WorkspaceRoot=$WorkspaceRoot;Suite=$selected;$buildSwitch=$true;RuntimeIdentifier=@([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)}
     & ([IO.Path]::Combine($PSScriptRoot,'Build-Workspace.ps1')) @parameters
 }
 if($QualificationMode -ceq 'build'){return}
@@ -75,14 +77,14 @@ if($QualificationMode -ceq 'smoke'){
     if($RunDirectory){$parameters.RunDirectory=$RunDirectory}
     & ([IO.Path]::Combine($PSScriptRoot,'Invoke-WorkspaceCi.ps1')) @parameters
 }else{
-    $testSuite=if($mutationSuite){$mutationSuite}else{$Suite}
+    $testSuite=$Suite
     $parameters=@{WorkspaceRoot=$WorkspaceRoot;Suite=$testSuite;SkipBuild=$true;SkipTty=$true}
     if($RunDirectory){$parameters.RunDirectory=$RunDirectory}
     if($Campaign -cne 'qualification'){$parameters.MaxConcurrency=$budget}
     $environment=@{}
     if($mutation -and $mutation['environment']){foreach($key in $mutation['environment'].Keys){$environment[$key]='1'}}
-    if($mutate -and $RunDirectory){$environment.QUIETCLI_CAMPAIGN_REPORT_ROOT=[IO.Path]::Combine([IO.Path]::GetFullPath($RunDirectory,$PWD.Path),'mutation-evidence')}
-    if($profileEnabled){$environment.QUIETCLI_PROFILE_COMPANION=$testSuite}
+    if($mutate -and $RunDirectory){$environment.QUIETLY_CAMPAIGN_REPORT_ROOT=[IO.Path]::Combine([IO.Path]::GetFullPath($RunDirectory,$PWD.Path),'mutation-evidence')}
+    if($profileEnabled){$environment.QUIETLY_PROFILE_COMPANION=$testSuite}
     $previous=@{}
     try {
         foreach($key in $environment.Keys){

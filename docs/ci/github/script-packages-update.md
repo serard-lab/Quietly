@@ -1,6 +1,6 @@
 # packages-update.yml
 
-<!-- workflow-source-sha256: 35B7834C2B6C7E2D32463D7643D65BB0ADA88525B138952D477DAC5E5AD613B4 -->
+<!-- workflow-source-sha256: 5ED12D7113A6B0B13F63780C37D6E4A32602B93624548B6401D35EF182496EC5 -->
 
 ## Purpose
 
@@ -29,8 +29,8 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| apply | runner ubuntu-latest | report | <code>&#36;{{ inputs.apply }}</code> | [`./scripts/Update-Packages.ps1`](../../scripts/Update-Packages.md) |
-| report | runner ubuntu-latest |  | default success condition | [`./scripts/Update-Packages.ps1`](../../scripts/Update-Packages.md) |
+| apply | runner ubuntu-26.04 | report | <code>&#36;{{ inputs.apply }}</code> | [`./scripts/Update-Packages.ps1`](../../scripts/Update-Packages.md) |
+| report | runner ubuntu-26.04 |  | default success condition | [`./scripts/Update-Packages.ps1`](../../scripts/Update-Packages.md) |
 
 <!-- workflow-generated:end -->
 
@@ -38,12 +38,14 @@ flowchart TD
 
 The report job always runs `./scripts/Update-Packages.ps1 -WhatIf` (plus `-IncludePrerelease` when `prerelease` is true) with contents:read and no persisted credentials. It prints one row per package x framework in the log, appends the same table to the job summary and writes nothing. The apply job runs only when `apply` is true, after the report job: `./scripts/Update-Packages.ps1 -Apply -Confirm:$false` writes the compatible versions, runs dotnet restore on the referencing projects and restores the original file (failing the job) on NU1202 or any other restore error. The final bot step stages Directory.Packages.props only, commits if it changed and pushes to the dispatched branch using contents:write and persisted credentials. See [Update-Packages.psm1](../../scripts/lib/Update-Packages.md) for the resolution rules.
 
+The push names its branch through `GITHUB_REF`, read from the environment by the shell. No workflow expression is pasted into the script text.
+
 ## Validation and limits
 
-The report job succeeds even when some rows show `eval error`, `fetch error` or `lookup error`; read the log or the summary. Only nuget.org is consulted, so private feeds are not covered. The apply job recomputes the proposals on its own checkout, so a package published between the two jobs can be applied without having been shown in the report. The restore check covers restore compatibility, not a build or tests: run the CI workflow on the pushed commit. A no-change dispatch creates no commit.
+The report job fails with `PackageCheckIncomplete` when any row could not be checked (`eval error`, `fetch error`, `lookup error`, `not literal`, `no tfm`, `ambiguous`), after printing the table and an `Incomplete check` line in the summary; the apply job then does not run, and an apply run in that state writes nothing. Only nuget.org is consulted, so private feeds are not covered. The apply job recomputes the proposals on its own checkout, so a package published between the two jobs can be applied without having been shown in the report. The restore check covers restore compatibility, not a build or tests: run the CI workflow on the pushed commit. A no-change dispatch creates no commit.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

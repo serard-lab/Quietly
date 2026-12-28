@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <# .SYNOPSIS
 Resolves or builds the image layers declared for a companion test suite.
 .PARAMETER Suite
@@ -22,6 +22,7 @@ Checks final registry configuration without pulling, building or contacting a co
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param([ValidateNotNullOrEmpty()][string[]]$Suite=@('All'),[Parameter(Mandatory)][ValidateSet('linux-x64','linux-arm64','linux-musl-x64','linux-musl-arm64')][string]$RuntimeIdentifier,[string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),[switch]$PlanOnly,[switch]$RegistryCache,[switch]$PublishCache,[switch]$ResolveOnly,[switch]$ProbeOnly,[AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime)
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 if(!$PlanOnly -and !$PSCmdlet.ShouldProcess($WorkspaceRoot,('Prepare declared image layers for '+($Suite -join ',')))){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop

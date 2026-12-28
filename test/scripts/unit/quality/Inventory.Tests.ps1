@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 #ScriptsImpact: AllScripts
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -19,9 +20,12 @@ Describe 'Script test inventory' {
 
     It 'covers every library listed in coverage.targets.psd1' {
         $targets=Import-PowerShellDataFile ([IO.Path]::Combine($testsRoot,'coverage.targets.psd1'))
-        foreach($path in @($targets.Paths)){
+        # Every target is checked before asserting, so one run lists all the gaps instead of the first one only.
+        $gaps=foreach($path in @($targets.Paths)){
             $library='lib/'+[IO.Path]::GetFileName($path)
-            @($baseline.Untested|Where-Object {$_.StartsWith($library+'::',[StringComparison]::Ordinal)}) | Should -BeNullOrEmpty -Because "$library is a coverage target"
+            $untested=@($baseline.Untested|Where-Object {$_.StartsWith($library+'::',[StringComparison]::Ordinal)}|ForEach-Object {$_.Substring($library.Length+2)})
+            if($untested.Count -gt 0){'{0} ({1}): {2}' -f $library,$untested.Count,($untested -join ', ')}
         }
+        (@($gaps) -join [Environment]::NewLine) | Should -BeNullOrEmpty -Because "$(@($gaps).Count) coverage targets of coverage.targets.psd1 still have untested exports"
     }
 }

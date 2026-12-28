@@ -28,7 +28,7 @@ This file is not a script with parameters; it is a PowerShell data file (`@{ ...
 
 - None directly — it is pure, inert data. Its *consumer*, `Invoke-RunProfile.ps1`, is what resolves `Script` against the `scripts/` directory and invokes `Measure-ColdStart.ps1` with the `Parameters` hashtable splatted in; `Invoke-RunProfile.ps1` itself was not in this review's file list.
 - Transitively depends on `Measure-ColdStart.ps1` accepting exactly the parameter names listed under `Parameters` (`BootstrapResamples`, `Confidence`, `MaxFailedPairs`, `Runs`, `Seed`, `Warmup`) — if that script's parameter set changes, this profile silently becomes invalid until re-validated by `Assert-RunTargetParameters` (used in `New-RunProfile.ps1`, which is what originally wrote this file).
-- `FrenchExDev2.QuietCli.Core.Tests.PoSh\RunProfiles.Tests.ps1` and `RunProfiles.Mutation.ps1` reference this file's conventions/schema (by name pattern, `coldstart-100`/`coldstart-1000`), providing indirect test coverage of the profile format this file instantiates.
+- `test/scripts/unit/lib/RunProfileStore.Tests.ps1` and `test/scripts/integration/entrypoints/RunProfileEntryPoints.Tests.ps1` cover the profile format this file instantiates, on fixture profiles.
 
 ## Side effects
 
@@ -39,7 +39,7 @@ None. This is a static data file; loading it has no side effects, and nothing in
 - No defects found in the file itself — it is simple, well-formed data matching its own declared schema, and its header comment correctly documents the "restricted language mode, never executed" safety property that distinguishes a run profile from an executable script (an important distinction, since a `.ps1`-extensioned data file could otherwise be mistaken for code).
 - DESIGN: the fixed `Seed = 20261107` (line 12) hardcodes a specific date-like value as the random seed for both this profile and `coldstart-1000.profile.psd1`. Using the *same* seed across two profiles with different `Runs`/`Warmup`/`BootstrapResamples` values is reasonable for reproducibility within each profile's own runs, but it does mean the two profiles are not independent draws from different random streams — if `Measure-ColdStart.ps1` uses the seed in a way that makes the first N runs of the `coldstart-1000` profile a superset of the `coldstart-100` profile's runs (impossible to verify without reading `Measure-ColdStart.ps1`), that could be either a deliberate reproducibility feature or an unintended correlation; worth a one-line comment in a future edit clarifying intent.
 - No hardcoded path or secret of concern — this is intentionally a self-contained, portable configuration record.
-- Testability: the profile format itself is covered by `RunProfiles.Tests.ps1`/`RunProfiles.Mutation.ps1`, and `New-RunProfile.ps1`'s own validation pipeline (`Assert-RunProfile`, `Assert-RunTargetParameters`) is what guarantees a profile like this one stays valid against its target script. No gap was found specific to this instance beyond the general caveat that this file's validity depends on `Measure-ColdStart.ps1`'s parameter set remaining stable, which is not something a static data file can self-check at rest (only at the point `New-RunProfile.ps1` creates/replaces it, or when `Invoke-RunProfile.ps1` runs it).
+- Testability: the profile format itself is covered by the `RunProfileStore` tests and its PSMutant mutation, and `New-RunProfile.ps1`'s own validation pipeline (`Assert-RunProfile`, `Assert-RunTargetParameters`) is what guarantees a profile like this one stays valid against its target script. No gap was found specific to this instance beyond the general caveat that this file's validity depends on `Measure-ColdStart.ps1`'s parameter set remaining stable, which is not something a static data file can self-check at rest (only at the point `New-RunProfile.ps1` creates/replaces it, or when `Invoke-RunProfile.ps1` runs it).
 
 ## Verdict
 
@@ -58,5 +58,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

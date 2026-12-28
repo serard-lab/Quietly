@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Writes the local working-tree CI plan outputs to a file.
@@ -17,12 +17,13 @@ Opens the generated file in VS Code Insiders, falling back to VS Code.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Position = 0)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Base,
+    [Parameter(Position = 0)][ValidatePattern('\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z')][string]$Base,
     [Parameter(Position = 1)][Alias('Output')][ValidateNotNullOrWhiteSpace()][string]$OutputPath,
     [AllowNull()][AllowEmptyString()][string]$PullRequestBody,
     [switch]$GetContent,
     [switch]$Open
 )
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $destination = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath, $PWD.ProviderPath) }
 $target = if ($destination) { $destination } else { 'a new temporary file' }
@@ -35,7 +36,7 @@ if (!$Base) {
         param($record, $state)
         if ($record.Stream -ceq 'stdout' -and $state.Lines.Count -lt 2) { $state.Lines.Add($record.Text) }
     }
-    if ($baseResult.Outcome -cne 'Success' -or $baseState.Lines.Count -ne 1 -or $baseState.Lines[0] -cnotmatch '\A[a-f0-9]{40}\z') {
+    if ($baseResult.Outcome -cne 'Success' -or $baseState.Lines.Count -ne 1 -or $baseState.Lines[0] -cnotmatch '\A(?:[a-f0-9]{40}|[a-f0-9]{64})\z') {
         throw 'CiImpactPlanDefaultBaseUnavailable: supply -Base or update the local origin/develop ref.'
     }
     $Base = $baseState.Lines[0]
@@ -66,7 +67,8 @@ try {
 
 if ($Open) {
     Import-Module ([IO.Path]::Combine($PSScriptRoot, 'lib/EditorExtensions.psm1')) -DisableNameChecking -ErrorAction Stop
-    $editorFailures = foreach ($insiders in $true, $false) {
+    # @() keeps one failure a list: a single message would be a string, whose Count strict mode refuses.
+    $editorFailures = @(foreach ($insiders in $true, $false) {
         try {
             $editor = Resolve-DevelopmentEditorCli -Insiders:$insiders
             $start = [Diagnostics.ProcessStartInfo]::new($editor.FilePath)
@@ -80,7 +82,7 @@ if ($Open) {
         } catch {
             $_.Exception.Message
         }
-    }
+    })
     if ($editorFailures.Count -eq 2) {
         throw "CiImpactPlanEditorUnavailable: $destination ($($editorFailures -join ' | '))"
     }

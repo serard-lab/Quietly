@@ -18,11 +18,11 @@ Archive HEAD availability is not archive integrity verification. Image manifests
 requested OS/architecture availability, not local daemon health or application compatibility.
 
 See [entry point](scripts/Test-DotNetReadiness.md),
-[library](scripts/lib/DotNetReadiness.md) and [offline runner](scripts/Invoke-DotNetTests.md).
+[library](scripts/lib/DotNetReadiness.md) and [script tests](../test/scripts/README.md).
 Native infrastructure uses Ci.Process.ps1 and requires no compiled product engine.
 
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

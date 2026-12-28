@@ -6,7 +6,7 @@ Source file: [`New-Version.ps1`](../../scripts/New-Version.ps1)
 
 ## Purpose
 
-Update the version of one or more QuietCli business modules in their source manifests.
+Update the version of one or more Quietly business modules in their source manifests.
 The numeric version is stored in `ModuleVersion` and the prerelease label in
 `PrivateData.PSData.Prerelease`, both in the module's `.psd1`.
 
@@ -49,11 +49,11 @@ minimums, GUIDs and other metadata. Git and PowerShell Gallery are outside this 
 
 ## Findings
 
-- The [manifest planning and approval](../../scripts/lib/ModuleVersion.psm1#L119)
+- The [manifest planning and approval](../../scripts/lib/ModuleVersion.psm1#L143)
   run before filesystem writes. Invalid versions and selectors stop the batch.
-- The [preview calculation](../../scripts/lib/ModuleVersion.psm1#L20) uses the current
+- The [preview calculation](../../scripts/lib/ModuleVersion.psm1#L21) uses the current
   source label. It does not reserve a release identity or check existing tags.
-- The [file replacement logic](../../scripts/lib/ModuleVersion.psm1#L42) stages all
+- The [file replacement logic](../../scripts/lib/ModuleVersion.psm1#L64) stages all
   updates before replacing individual manifests and attempts rollback if a later
   replacement fails. An interrupted process can leave a partial batch and backups.
 
@@ -65,7 +65,7 @@ Use this command to edit local versions. When preparing a published release, use
 <!-- script-contract:begin -->
 ## Execution contract
 
-Purpose: Sets or bumps the versions of QuietCli business module manifests.
+Purpose: Sets or bumps the versions of Quietly business module manifests.
 
 Boundary: **Executable**. Preview API: **ShouldProcess**. Guarded functions: 0.
 
@@ -75,5 +75,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

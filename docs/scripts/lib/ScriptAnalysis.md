@@ -23,6 +23,7 @@ Pure functions behind [Test-ScriptAnalysis.ps1](../Test-ScriptAnalysis.md). Impo
 | `Test-QuietScriptAnalysisTestContainer` | True for `test/scripts/**/*.Tests.ps1` (ordinal, case-sensitive suffix). |
 | `Get-QuietScriptAnalysisFiles` | Sorted relative paths of the `.ps1` and `.psm1` files under `scripts/` and `test/scripts/`, skipping links. |
 | `Get-QuietScriptAnalysisCacheKey` | SHA-256 of the relative path, the content hash and the configuration hash. The path separator and the hash case are normalized. |
+| `Get-QuietScriptAnalysisPasses` | Settings of the three passes over one file: every rule but two, custom rules included, then `PSReservedCmdletChar` and `PSUseCmdletCorrectly` alone. Both read command metadata, and together they can crash PSScriptAnalyzer 1.25.0 or make it wait forever ([issue 2229](https://github.com/PowerShell/PSScriptAnalyzer/issues/2229)). |
 
 ## Dependencies and side effects
 
@@ -39,6 +40,10 @@ The key leaves out line and column, so code that moves keeps its entry, while a 
 
 It also fuzzes 300 baseline documents, where only typed errors may occur, and covers every settings rejection.
 
+## Line endings
+
+Line endings are normalized through [`ConvertTo-QuietLfText`](TextLines.md) from [TextLines](TextLines.md), the repository's shared line-ending rule, instead of a local copy of the same CRLF and lone-CR replacement.
+
 <!-- script-contract:begin -->
 ## Execution contract
 
@@ -52,5 +57,5 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

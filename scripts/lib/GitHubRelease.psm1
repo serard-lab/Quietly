@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Send-QuietGitHubReleaseRequest {
     <#
     .SYNOPSIS
@@ -36,7 +37,7 @@ function Publish-QuietGitHubRelease {
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string]$Tag,[Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{40}\z')][string]$Revision,
         [Parameter(Mandatory)][string[]]$Assets,[Parameter(Mandatory)][string]$Version)
-    if($Tag -cnotmatch '\AFrenchExDev2\.QuietCli\.[A-Za-z0-9_.-]+\.PoSh/v(.+)\z' -or $Matches[1] -cne $Version){throw 'GitHubReleaseTagVersionMismatch'}
+    if($Tag -cnotmatch '\AQuietly(?:\.[A-Za-z0-9_.-]+)?/v(.+)\z' -or $Matches[1] -cne $Version){throw 'GitHubReleaseTagVersionMismatch'}
     $null=[semver]$Version
     if(!$Assets.Count -or $Assets.Count -gt 10){throw 'GitHubReleaseAssetsInvalid'}
     $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -46,7 +47,7 @@ function Publish-QuietGitHubRelease {
         [pscustomobject]@{Path=$file.FullName;Name=$file.Name;Size=$file.Length;Digest='sha256:'+(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
     })
     if(!$PSCmdlet.ShouldProcess($Tag,'Create GitHub release with verified Gallery assets')){return}
-    $api='https://api.github.com/repos/FrenchExDev2/QuietCli.PoSh'
+    $api='https://api.github.com/repos/serard-lab/Quietly'
     $escaped=[Uri]::EscapeDataString($Tag)
     $reference=Send-QuietGitHubReleaseRequest -Method GET -Uri "$api/git/ref/tags/$escaped"
     $target=$reference.object
@@ -67,11 +68,45 @@ function Publish-QuietGitHubRelease {
     }
     if($release.id -isnot [long] -and $release.id -isnot [int] -or $release.id -le 0 -or !$release.draft -or $release.tag_name -cne $Tag){throw 'GitHubReleaseDraftInvalid'}
     foreach($file in $files){
-        $asset=Send-QuietGitHubReleaseRequest -Method POST -Uri ('https://uploads.github.com/repos/FrenchExDev2/QuietCli.PoSh/releases/'+$release.id+'/assets?name='+[Uri]::EscapeDataString($file.Name)) -InFile $file.Path
+        $asset=Send-QuietGitHubReleaseRequest -Method POST -Uri ('https://uploads.github.com/repos/serard-lab/Quietly/releases/'+$release.id+'/assets?name='+[Uri]::EscapeDataString($file.Name)) -InFile $file.Path
         if($asset.name -cne $file.Name -or $asset.state -cne 'uploaded' -or $asset.size -ne $file.Size -or $asset.digest -cne $file.Digest){throw 'GitHubReleaseAssetMismatch'}
     }
     $published=Send-QuietGitHubReleaseRequest -Method PATCH -Uri "$api/releases/$($release.id)" -Body @{draft=$false;make_latest='false'}
     if($published.draft -or $published.tag_name -cne $Tag -or $published.prerelease -ne $Version.Contains('-')){throw 'GitHubReleasePublicationMismatch'}
     [pscustomobject]@{Tag=$Tag;Revision=$Revision;Url=$published.html_url;Assets=@($files.Name);State='Published'}
 }
-Export-ModuleMember -Function Publish-QuietGitHubRelease
+function Assert-QuietGitHubReleaseContext {
+    <#
+    .SYNOPSIS
+    Requires the tag push of the canonical repository at the qualified revision.
+    .PARAMETER TriggerTag
+    Module tag that started the release workflow.
+    .PARAMETER Revision
+    Exact qualified commit that the workflow must have checked out.
+    .PARAMETER Environment
+    Variables of the run; the process environment by default.
+    #>
+    param([Parameter(Mandatory)][string]$TriggerTag,[Parameter(Mandatory)][string]$Revision,[Collections.IDictionary]$Environment=[Environment]::GetEnvironmentVariables())
+    if($Environment['GITHUB_REPOSITORY'] -cne 'serard-lab/Quietly' -or $Environment['GITHUB_EVENT_NAME'] -cne 'push' -or $Environment['GITHUB_REF'] -cne ('refs/tags/'+$TriggerTag) -or $Environment['GITHUB_SHA'] -cne $Revision){throw 'GitHubReleaseWorkflowContextRequired'}
+}
+
+function Assert-QuietGalleryPublicationReceipt {
+    <#
+    .SYNOPSIS
+    Requires the Gallery publication receipt of exactly one published module package with the expected hash.
+    .PARAMETER Path
+    publication.json written by the Gallery publication job.
+    .PARAMETER Module
+    Module the release tag names.
+    .PARAMETER Version
+    Version the release tag names.
+    .PARAMETER SHA256
+    Hash of the verified package the release attaches.
+    #>
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$Module,[Parameter(Mandatory)][string]$Version,[Parameter(Mandatory)][string]$SHA256)
+    $file=Get-Item -LiteralPath $Path -Force
+    if($file.Length -gt 32768 -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'GitHubReleasePublicationReceiptInvalid'}
+    $receipt=Get-Content -LiteralPath $Path -Encoding utf8 -Raw|ConvertFrom-Json
+    if($receipt.SchemaVersion -ne 1 -or $receipt.Repository -cne 'PSGallery' -or $receipt.State -cne 'Published' -or $receipt.Version -cne $Version -or @($receipt.Modules).Count -ne 1 -or @($receipt.Modules|Where-Object {$_.Module -cne $Module -or $_.State -cne 'Published' -or $_.SHA256 -cne $SHA256}).Count){throw 'GitHubReleasePublicationReceiptInvalid'}
+}
+Export-ModuleMember -Function Publish-QuietGitHubRelease,Assert-QuietGitHubReleaseContext,Assert-QuietGalleryPublicationReceipt

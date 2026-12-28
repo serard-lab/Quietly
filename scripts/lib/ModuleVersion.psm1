@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceProjects.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ReleaseTags.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -36,6 +37,40 @@ function Get-QuietBumpedModuleVersion {
     [version]::new($parts[0],$parts[1],$parts[2]).ToString()
 }
 
+function Invoke-QuietModuleVersionFileRetry {
+    <#
+    .SYNOPSIS
+    Runs one file operation again, a bounded number of times, while another process briefly holds the file.
+    .PARAMETER Operation
+    File operation to run; only an IOException or an UnauthorizedAccessException is retried.
+    .PARAMETER Attempts
+    Maximum number of runs before the last error is raised.
+    .PARAMETER DelayMilliseconds
+    Wait between runs, multiplied by the number of the failed run.
+    #>
+    param([scriptblock]$Operation,[ValidateRange(1,20)][int]$Attempts=5,[ValidateRange(0,1000)][int]$DelayMilliseconds=100)
+    for ($attempt = 1; ; $attempt++) {
+        try { return (& $Operation) }
+        catch [IO.IOException],[UnauthorizedAccessException] {
+            if ($attempt -ge $Attempts) { throw }
+            Start-Sleep -Milliseconds ($DelayMilliseconds * $attempt)
+        }
+    }
+}
+
+function New-QuietModuleVersionStage {
+    <#
+    .SYNOPSIS
+    Names the temporary and recovery files beside one manifest.
+    .PARAMETER Change
+    A planned manifest replacement.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Change)
+    $prefix = $Change.ManifestPath + '.' + [guid]::NewGuid().ToString('N')
+    [pscustomobject]@{ Change = $Change; Temporary = $prefix + '.tmp'; Backup = $prefix + '.bak'; Replaced = $false }
+}
+
 function Update-QuietModuleVersionFiles {
     <#
     .SYNOPSIS
@@ -47,11 +82,9 @@ function Update-QuietModuleVersionFiles {
     #>
     param([object[]]$Changes,[Text.Encoding]$Encoding)
     $staged = [Collections.Generic.List[object]]::new()
-    $committed = $false
     try {
         foreach ($change in $Changes) {
-            $temporary = $change.ManifestPath + '.' + [guid]::NewGuid().ToString('N')
-            $entry = [pscustomobject]@{ Change = $change; Temporary = $temporary + '.tmp'; Backup = $temporary + '.bak'; Replaced = $false }
+            $entry = New-QuietModuleVersionStage -Change $change
             $staged.Add($entry)
             [void][IO.File]::WriteAllTextAsync($entry.Temporary,$change.UpdatedText,$Encoding).GetAwaiter().GetResult()
             if (!$IsWindows) { [IO.File]::SetUnixFileMode($entry.Temporary,[IO.File]::GetUnixFileMode($change.ManifestPath)) }
@@ -66,7 +99,6 @@ function Update-QuietModuleVersionFiles {
             [IO.File]::Replace($entry.Temporary,$path,$entry.Backup)
             $entry.Replaced = $true
         }
-        $committed = $true
     } catch {
         $failure = $_
         $recovery = foreach ($entry in $staged | Where-Object Replaced) {
@@ -76,7 +108,9 @@ function Update-QuietModuleVersionFiles {
                     [IO.File]::ReadAllText($path,$Encoding) -cne $entry.Change.UpdatedText) {
                     throw "ModuleVersionManifestChanged: $path"
                 }
-                [IO.File]::Replace($entry.Backup,$path,[NullString]::Value)
+                # A file replaced a moment ago can still be held by a scanner or an indexer on Windows.
+                $backup = $entry.Backup
+                Invoke-QuietModuleVersionFileRetry -Operation { [IO.File]::Replace($backup,$path,[NullString]::Value) }
             } catch {
                 $entry.Backup
             }
@@ -84,11 +118,10 @@ function Update-QuietModuleVersionFiles {
         if ($recovery) { throw "ModuleVersionRollbackIncomplete: $($failure.Exception.Message) | Original backups: $($recovery -join ', ')" }
         throw $failure
     } finally {
-        foreach ($entry in $staged) {
-            [IO.File]::Delete($entry.Temporary)
-            if ($committed) { [IO.File]::Delete($entry.Backup) }
-        }
+        foreach ($entry in $staged) { [IO.File]::Delete($entry.Temporary) }
     }
+    # Rollback rethrows, so only a fully committed batch reaches backup cleanup.
+    foreach ($entry in $staged) { [IO.File]::Delete($entry.Backup) }
 }
 
 function Invoke-QuietScriptNewVersion {
@@ -109,9 +142,13 @@ function Invoke-QuietScriptNewVersion {
         [Parameter(Mandatory, ParameterSetName='Version')][string]$Version,
         [Parameter(Mandatory, ParameterSetName='Bump')][ValidateSet('major','minor','patch','preview')][string]$Bump,
         [ValidateNotNullOrEmpty()][string[]]$Module = @('All'),
-        [string]$WorkspaceRoot = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..'))
+        [string]$WorkspaceRoot
     )
     $ErrorActionPreference = 'Stop'
+    # The default is set here rather than in param(), where coverage cannot observe it.
+    if (!$PSBoundParameters.ContainsKey('WorkspaceRoot')) {
+        $WorkspaceRoot = if (![string]::IsNullOrWhiteSpace($env:QUIETLY_WORKSPACE_ROOT)) { $env:QUIETLY_WORKSPACE_ROOT } else { [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..','..')) }
+    }
     $projects = @(Get-QuietWorkspaceProjects -WorkspaceRoot $WorkspaceRoot | Where-Object { !$_.IsTest })
     foreach ($name in $Module) {
         if ($name -ine 'All' -and $name -inotin $projects.Suite -and $name -inotin $projects.Name) {
@@ -128,7 +165,8 @@ function Invoke-QuietScriptNewVersion {
         $manifest = Import-PowerShellDataFile -LiteralPath $path
         if ([IO.File]::ReadAllText($path,$encoding) -cne $original) { throw "ModuleVersionManifestChanged: $path" }
         $base = [string]$manifest.ModuleVersion
-        $label = [string]$manifest.PrivateData.PSData.Prerelease
+        # A manifest without PrivateData.PSData.Prerelease is a release; strict mode refuses an absent key read as a member.
+        $label = [string]$manifest['PrivateData']?['PSData']?['Prerelease']
         $previous = if ($label) { "$base-$label" } else { $base }
         $next = if ($PSCmdlet.ParameterSetName -eq 'Bump') {
             Get-QuietBumpedModuleVersion -Version $base -Prerelease $label -Bump $Bump

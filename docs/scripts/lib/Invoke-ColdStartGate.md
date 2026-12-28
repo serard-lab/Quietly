@@ -17,11 +17,14 @@ worker call the script entry point.
 
 ## Usage
 
+`Get-ColdStartMachineKey` lowercases the machine name and replaces punctuation other than hyphens with hyphens. The private `Test-QuietColdStartCacheAge` includes the exact `MaxAgeDays` boundary. Missing and older controls are remeasured without reading their contents.
+
 Parameters
 
 - `-CandidateModule` (string, **mandatory**) — module manifest of the compared build.
 - `-CandidateLabel` (string, optional, `[ValidateNotNullOrEmpty()]`, default `'candidate'`) — display name of the compared build.
-- `-BaselineModule` (string, optional, default `<repo>/FrenchExDev2.QuietCli.Core.PoSh/FrenchExDev2.QuietCli.Core.PoSh.psd1`) — reference build, used as both sides of the A/A control and as the A/B baseline.
+- `-BaselineModule` (string, optional, default `<repo>/Quietly/Quietly.psd1`) — reference build, used as both sides of the A/A control and as the A/B baseline.
+- `-BaselineLabel` (string, optional, `[ValidateNotNullOrEmpty()]`) — display name of the reference build in the A/B run; omitted, the profile names it.
 - `-ProfileName` (string, optional, `[ValidateNotNullOrEmpty()]`, default `'coldstart-100'`) — run profile for both A/A and A/B.
 - `-ArtifactsDirectory` (string, optional, default `<repo>/artifacts/coldstart`) — per-machine A/A cache and every A/B result; must stay git-ignored.
 - `-MaxAgeDays` (int, optional, `[ValidateRange(1,365)]`, default `14`) — cached A/A staleness threshold.
@@ -35,7 +38,7 @@ Parameters
 The default command runs the A/A control first.
 
 ```powershell
-./scripts/Invoke-ColdStartGate.ps1 -CandidateModule 'C:\tmp\r2r\FrenchExDev2.QuietCli.Core.PoSh\FrenchExDev2.QuietCli.Core.PoSh.psd1' -CandidateLabel readytorun
+./scripts/Invoke-ColdStartGate.ps1 -BaselineLabel readytorun -CandidateModule 'C:\tmp\il\Quietly\Quietly.psd1' -CandidateLabel il
 ```
 
 ## Dependencies
@@ -45,6 +48,7 @@ The default command runs the A/A control first.
   profile execution when enabled and the cache needs a refresh.
 - Reads/writes JSON artifacts under `-ArtifactsDirectory`.
 - No native tool (git/docker/dotnet) invoked directly in this file; relies entirely on `Invoke-RunProfile.ps1`.
+- The runner path comes from the private helper `Get-QuietColdStartRunProfileScript`; tests redefine it to run a fixture runner and restore it. The `-BaselineModule` and `-ArtifactsDirectory` defaults are computed in the body from the resolved workspace, before the `ShouldProcess` check, when the caller omits them.
 
 ## Side effects
 
@@ -55,7 +59,7 @@ The default command runs the A/A control first.
 
 ## Findings
 
-- `scripts/lib/Invoke-ColdStartGate.psm1:151` selects the control path and always supplies the selected baseline on both sides of A/A. The direct path never reads the control cache.
+- `scripts/lib/Invoke-ColdStartGate.psm1:152` selects the control path and always supplies the selected baseline on both sides of A/A. The direct path never reads the control cache.
 - The cache is keyed by machine name and profile. Share an artifacts directory only between runs intended to reuse that control.
 - Pester fixtures check both paths, propagation of A/B failures and no-write preview. Hosted execution remains separate evidence.
 
@@ -76,7 +80,7 @@ See [the complete review](../preview-support.md) for orchestration guards, deleg
 <!-- grouped-layout-review:begin -->
 ## Grouped workspace contract
 
-Reviewed source: scripts/lib/Invoke-ColdStartGate.psm1:1. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
+Reviewed source: scripts/lib/Invoke-ColdStartGate.psm1:3. Module identities are resolved through the catalogue while physical source/test paths live below src/<group>/. Dependencies remain explicit and imports do not execute business operations.
 
 Build-Workspace supports verified reuse and explicit affected Project paths. New-CiImpactPlan emits separate build/full/smoke selections and reason chains. Cache presence never replaces source, payload, configuration and target verification. The global release check name and publication requirements remain unchanged.
 
@@ -88,5 +92,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

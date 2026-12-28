@@ -1,9 +1,9 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
-Exports the QuietCli SQLite schema and source SQL to a Markdown document.
+Exports the Quietly SQLite schema and source SQL to a Markdown document.
 .PARAMETER DatabasePath
-Optional QuietCli database to inspect read-only. By default, use a disposable database initialized from the checkout.
+Optional Quietly database to inspect read-only. By default, use a disposable database initialized from the checkout.
 .PARAMETER OutputPath
 Destination Markdown file. Defaults to docs/README-sqlite-schema-and-queries.md in this checkout.
 .EXAMPLE
@@ -17,6 +17,7 @@ param(
     [ValidateNotNullOrEmpty()][string]$OutputPath = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '../docs/README-sqlite-schema-and-queries.md'))
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetDirectoryName($PSScriptRoot)
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)

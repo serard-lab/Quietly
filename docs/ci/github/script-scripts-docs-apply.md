@@ -1,6 +1,6 @@
 # scripts-docs-apply.yml
 
-<!-- workflow-source-sha256: E289236E238B57C4AFDADEF28947A711E18E423EC8E04002EF9C378A2E17E14A -->
+<!-- workflow-source-sha256: DE5A5F5A4F8E7677824FB542F6793DA42EBBBEFABB0D56EDF19E4C3B95CC5FB4 -->
 
 ## Purpose
 
@@ -27,13 +27,17 @@ flowchart TD
 
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
-| apply | runner ubuntu-latest |  | default success condition | [`./scripts/Sync-ScriptsReadme.ps1`](../../scripts/Sync-ScriptsReadme.md) |
+| apply | runner ubuntu-26.04 |  | default success condition | [`./scripts/Sync-ScriptsReadme.ps1`](../../scripts/Sync-ScriptsReadme.md) |
 
 <!-- workflow-generated:end -->
 
 ## Scripts and effects
 
 `Sync-ScriptsReadme -Apply` checks that every script has a document, then updates stale source links and the index. The final step stages `docs/scripts` and uses the GitHub bot identity to commit and push any changes. The workflow uses `contents: write` and persisted checkout credentials for that step.
+
+The push names its branch through `GITHUB_REF`, read from the environment by the shell. No workflow expression is pasted into the script text.
+
+The `apply` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 
 ## Validation and limits
 
@@ -42,5 +46,5 @@ Missing script documents remain a blocking error. This workflow cannot author se
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

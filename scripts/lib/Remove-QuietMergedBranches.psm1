@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 # Deletes the local branches whose pull request GitHub merged into the base branch, keeping every unmerged commit.
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkBranch.psm1')) -DisableNameChecking -ErrorAction Stop
@@ -76,7 +77,7 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
             [void]$state.Text.Append($record.Text).Append("`n")
         }
         if($state.Overflow){throw ('MergedBranchMetadataTooLarge: '+$FilePath+' '+$ArgumentList[0])}
-        if($result.Outcome -eq 'Timeout' -or $AllowedExitCodes -notcontains $result.ExitCode){throw ('MergedBranchToolFailed: '+$FilePath+' '+($ArgumentList[0..([Math]::Min(1,$ArgumentList.Count-1))] -join ' ')+' exited '+$result.ExitCode)}
+        if($result.Outcome -eq 'Timeout' -or $AllowedExitCodes -notcontains $result.ExitCode){throw "MergedBranchToolFailed: $FilePath $($ArgumentList|Select-Object -First 2) exited $($result.ExitCode)"}
         # Only line ends are trimmed: the last for-each-ref line ends with a tab when its worktree path is empty.
         [pscustomobject]@{ExitCode=$result.ExitCode;Text=$state.Text.ToString().TrimEnd("`n")}
     }
@@ -96,7 +97,7 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
         $source='gh pr list --repo '+$Repository
     }
     $pullRequests=ConvertFrom-QuietMergedBranchPullRequests -Json $json -BaseBranch $BaseBranch
-    $listed=@(ConvertFrom-Json -InputObject $json -NoEnumerate).Count
+    $listed=(ConvertFrom-Json -InputObject $json -NoEnumerate).Count
     if(!$PullRequestsPath -and $listed -ge $Limit){Write-Warning ("MergedBranchLimitReached: $listed merged pull requests listed; older ones are ignored, raise -Limit to see them.")}
     $baseRef='refs/remotes/'+$Remote+'/'+$BaseBranch
     # Without IncludeContainedInBase the base only explains a kept branch (ContainedInBaseOnly), so it may be missing.
@@ -110,7 +111,8 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
         $contained=$false
         $guarded=$branch.WorktreePath -or ((@($BaseBranch)+@($Protected)) -contains $branch.Name)
         if(!$guarded -and $pullRequests.TryGetValue($branch.Name,[ref]$pullRequest)){
-            $exit=if($branch.Tip -ceq $pullRequest.HeadRefOid){0}else{(Invoke-QuietMergedBranchTool git @('merge-base','--is-ancestor',$branch.Tip,$pullRequest.HeadRefOid) -AllowedExitCodes @(0,1,128)).ExitCode}
+            # Equal ids are the same commit whatever the exit code, so Git is not asked about them.
+            $exit=if($branch.Tip -cne $pullRequest.HeadRefOid){(Invoke-QuietMergedBranchTool git @('merge-base','--is-ancestor',$branch.Tip,$pullRequest.HeadRefOid) -AllowedExitCodes @(0,1,128)).ExitCode}
             $relation=ConvertTo-QuietMergedBranchRelation -Tip $branch.Tip -Head $pullRequest.HeadRefOid -AncestorExitCode $exit
         }elseif(!$guarded -and $baseKnown){
             $contained=(Invoke-QuietMergedBranchTool git @('merge-base','--is-ancestor',$branch.Tip,$baseRef) -AllowedExitCodes @(0,1)).ExitCode -eq 0
@@ -140,9 +142,9 @@ function Invoke-QuietScriptRemoveQuietMergedBranches {
         Source=$source
         PlanOnly=[bool]$PlanOnly
         MergedPullRequests=$pullRequests.Count
-        Deleted=@(if(!$PlanOnly){$doomed|ForEach-Object Branch})
-        Planned=@(if($PlanOnly){$doomed|ForEach-Object Branch})
-        Kept=@($decisions|Where-Object Action -eq 'Keep'|ForEach-Object Branch)
+        Deleted=@(if(!$PlanOnly){$doomed|ForEach-Object {$_.Branch}})
+        Planned=@(if($PlanOnly){$doomed|ForEach-Object {$_.Branch}})
+        Kept=@($decisions|Where-Object Action -eq 'Keep'|ForEach-Object {$_.Branch})
         Branches=$decisions
     }
 }

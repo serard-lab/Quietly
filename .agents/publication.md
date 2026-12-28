@@ -1,0 +1,61 @@
+---
+kind: facet
+scopes: **
+facets: publication, release, security
+---
+# Packaging and Gallery publication
+
+Guides: [PSGallery](../docs/README-PSGallery.md), [distribution](../docs/README-distribution.md). Tags: [release](release.md). The Gallery key, the `psgallery` environment and its tag namespaces, the secret-free artifact preparation and the publication fixtures: [security](security.md).
+
+## Identities
+
+| Module | Gallery identity | Published |
+| --- | --- | --- |
+| Core | `Quietly` | yes |
+| Git | `Quietly.Git` | yes |
+| Vagrant | `Quietly.Vagrant` | disabled |
+| any `.Tests` companion | | never a public target |
+
+- These identities replaced `FrenchExDev2.QuietCli.Core.PoSh` and `FrenchExDev2.QuietCli.Git.PoSh` on 2026-12-19. The former Gallery entries stay published and receive no new version: a published identity is never overwritten or reused.
+- Preserve the current identities. Never rename a module to another alias during staging.
+- Module names come from their `.psm1` and manifests, not from a second catalogue.
+
+```powershell
+pwsh -NoProfile -File scripts/Get-ModulePackageName.ps1 # derives the name from the root .psm1
+```
+
+The shared ModulePackage helper checks the literal sibling manifest, its `RootModule` and the optional `PackageName` declaration. Manifests and `WorkspaceProjects` declare publication eligibility dynamically.
+
+## publish-psgallery.yml
+
+- It prepares one selected business package after All qualification, and publishes only on a matching module tag pushed to the original repository.
+- Its jobs, and the evidence each one accepts: [its contract](../docs/ci/github/script-publish-psgallery.md). Never reuse develop tree evidence.
+- Package validation retains GUIDs, dependencies and declared build hashes. Core additionally verifies its RID and ReadyToRun payloads.
+- Manual dispatch and generated preview artifacts never publish.
+- Validate the tag, the artifact version, the qualified revision and the hashes. Never gate publication on the current branch HEAD.
+
+## Preview artifact identities
+
+| Kind | Version |
+| --- | --- |
+| generated artifact-only preview | source numeric version and GUIDs, with a staged `preview{run-number:D8}a{attempt:D4}` suffix |
+| publication tag | exactly the source numeric version and prerelease suffix |
+
+- Never edit source manifests in CI.
+
+## Qualifying the packaging
+
+```powershell
+pwsh -NoProfile -Command "& ./scripts/Invoke-ScriptsTests.ps1 -Headless -Path 'integration/entrypoints/GalleryPackaging.Tests.ps1','integration/entrypoints/New-QuietPreviewTag.Tests.ps1'"
+```
+
+- These Pester tests need the built checkout. They prepare real offline nupkgs, install them outside the checkout, and drive publication against doubles. `unit/lib/Gallery.Tests.ps1` covers versions, counters and staged manifests; PSMutant judges it.
+- A generated preview in `publish-psgallery.yml` is installed with `src/Core/test/Quietly.Tests/audit/Probe-GalleryInstall.ps1` before its artifact can be used.
+- The packaging baseline is `test/scripts` (`GalleryPackaging`, `WorkspacePackage`, `EngineDistributions`). Product Core and All keep their Core-only installation regression.
+
+## What a consumer installs
+
+```powershell
+Install-PSResource -Name Quietly
+Import-Module Quietly
+```

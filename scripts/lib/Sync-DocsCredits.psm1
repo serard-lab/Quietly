@@ -1,5 +1,6 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 function Invoke-QuietScriptSyncDocsCredits {
-#requires -Version 7.6
 <#
 .SYNOPSIS
 Checks or writes the mandatory CREDITS.md paragraph in docs and root READMEs.
@@ -58,10 +59,10 @@ $files = @(Get-QuietDocsCreditsFiles -DocsPath $DocsPath -RootPath $RootPath -Ex
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $portableAgentDocs = @('agents/AGENTS.md', 'agents/SKILL.md') | ForEach-Object { [IO.Path]::GetFullPath(([IO.Path]::Combine($DocsPath,$_))) }
 $report = foreach ($file in $files) {
-    $relativeDir = [System.IO.Path]::GetRelativePath($file.DirectoryName, (Split-Path -Parent $creditsFullPath)) -replace '\\', '/'
-    $creditsRelative = if ($relativeDir -eq '.') { $creditsName } else { $relativeDir.TrimEnd('/') + '/' + $creditsName }
+    $relativeDir = [System.IO.Path]::GetRelativePath($file.DirectoryName, (Split-Path -Parent $creditsFullPath)).Split([IO.Path]::DirectorySeparatorChar) -join '/'
+    $creditsRelative = if ($relativeDir -eq '.') { $creditsName } else { $relativeDir + '/' + $creditsName }
     $creditsTarget = if ($file.FullName -in $portableAgentDocs) {
-        'https://github.com/FrenchExDev2/QuietCli.PoSh/blob/HEAD/CREDITS.md'
+        'https://github.com/serard-lab/Quietly/blob/HEAD/CREDITS.md'
     } else { $creditsRelative }
     $content = [IO.File]::ReadAllTextAsync($file.FullName, $utf8NoBom).GetAwaiter().GetResult()
     $lineEnding = [regex]::Match($content, '\r?\n').Value
@@ -69,7 +70,7 @@ $report = foreach ($file in $files) {
     $expectedBlock = (Format-QuietDocsCreditsBlock -Link $creditsTarget).Replace("`n", $lineEnding)
     $blocks = @(Get-QuietDocsCreditsBlocks -Content $content)
     $state = if ($blocks.Count -eq 0) { 'Missing' }
-             elseif ($blocks.Count -ne 1 -or $content.Substring($blocks[0].Index).TrimEnd() -cne $expectedBlock) { 'Stale' }
+             elseif ($blocks.Count -ne 1 -or $content.Substring($blocks.Index).TrimEnd() -cne $expectedBlock) { 'Stale' }
              else { 'UpToDate' }
 
     if ($state -ne 'UpToDate' -and $Apply -and $PSCmdlet.ShouldProcess($file.FullName, "Write credits block ($state)")) {
@@ -157,7 +158,7 @@ function Format-QuietDocsCreditsBlock {
         '<!-- credits:begin -->',
         '## Credits',
         '',
-        "This document is covered by the mandatory [CREDITS.md]($Link), which records the licenses of all softwares which have QuietCli companions",
+        "This document is covered by the mandatory [CREDITS.md]($Link), which records the licenses of all softwares which have Quietly companions",
         '<!-- credits:end -->'
     ) -join "`n"
 }

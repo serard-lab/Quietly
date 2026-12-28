@@ -8,19 +8,17 @@ Source file: [`Verify-Distribution.ps1`](../../scripts/Verify-Distribution.ps1)
 
 A thin, process-isolation wrapper around `Test-WorkspacePackage.ps1` that runs the exact same
 verification logic but returns its result as a single compact JSON string instead of a live
-PowerShell object. The business reason for this separate script, per its own doc comment ("Objectif :
-Vérifier une distribution extraite dans un processus distinct des suites qui l'ont construite" —
-"Verify an extracted distribution in a process separate from the suites that built it"), is process
+PowerShell object. The business reason for this separate script, per its own synopsis ("Imports only extracted packages and returns a small verification JSON
+document") and the doc comment it carried before ("Verify an extracted distribution in a process
+separate from the suites that built it"), is process
 isolation: a caller that wants to validate a just-built distribution without sharing any PowerShell
 session state, loaded modules, or variables with the build/test process that produced it can launch
 this script as a brand-new `pwsh -File` child process and parse its single JSON line of stdout. This
 is the shape used by `audit/Probe-Package.ps1`-style callers elsewhere in the repo (that pattern — a
 probe script launched via `quiet -FilePath pwsh -ArgumentList @('-File', 'Probe-X.ps1', ...)` whose
-JSON stdout is parsed back — recurs throughout `src/Core/test/FrenchExDev2.QuietCli.Core.Tests.PoSh/audit`), though
-no test or caller was found inside `scripts/` or the `*.Tests.PoSh` projects invoking
-`Verify-Distribution.ps1` by its own file name specifically — it appears to be a general-purpose,
-externally-invocable CLI entry point for distribution verification (e.g. for a release/gallery
-workflow or manual operator use) rather than something wired into the current automated test suite.
+JSON stdout is parsed back — recurs throughout `src/Core/test/Quietly.Tests/audit`).
+`test/scripts/integration/entrypoints/WorkspacePackage.Tests.ps1` runs it that way on the packages of the built
+checkout, with `-TestImport`, and reads its JSON line back.
 
 ## Usage
 
@@ -41,12 +39,12 @@ or `MaxTotalBytes` — callers of this script are stuck with `Test-WorkspacePack
 Example:
 
 ```powershell
-pwsh -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./artifacts/packages/20261109 -ExtractionDirectory ./tmp/verify -TestImport
+pwsh -NoProfile -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./artifacts/packages/20261109 -ExtractionDirectory ./tmp/verify -TestImport
 ```
 
 ## Dependencies
 
-- Invokes `Test-WorkspacePackage.ps1` as a child script call (`&`, line 15) in the *same* process
+- Invokes `Test-WorkspacePackage.ps1` as a child script call (`&`, line 16) in the *same* process
   (this is not itself a `Start-Process`/new-process launch — the "separate process" isolation this
   script's name implies only happens if the *caller* launches `Verify-Distribution.ps1` itself as a
   new `pwsh -File` process, which this script does not do on its own).
@@ -59,7 +57,7 @@ pwsh -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./artifacts/packa
   `ExtractionDirectory`, validates and copies package contents into it, optionally imports modules
   under `-TestImport`.
 - Additionally serializes the result object to JSON (`ConvertTo-Json -InputObject $result -Depth 8
-  -Compress`, line 16) and writes it to stdout as the script's only pipeline output — this is the
+  -Compress`, line 17) and writes it to stdout as the script's only pipeline output — this is the
   entire value this wrapper adds over calling `Test-WorkspacePackage.ps1` directly.
 
 ## Findings
@@ -72,7 +70,7 @@ pwsh -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./artifacts/packa
   `&`-invoking it in their own session. This is not a bug exactly, but the doc comment slightly
   overstates what the script itself guarantees versus what the calling convention must additionally
   provide — a reader could reasonably assume this script enforces isolation on its own.
-- DESIGN: hardcoding `-Depth 8` (line 16) for the JSON conversion is a reasonable but silent choice —
+- DESIGN: hardcoding `-Depth 8` (line 17) for the JSON conversion is a reasonable but silent choice —
   if `Test-WorkspacePackage.ps1`'s returned object nesting ever grows past depth 8 (e.g. the
   `Modules`/`ImportedModules` arrays gain nested objects in a future change), `ConvertTo-Json` would
   silently truncate those nested levels rather than error, producing an incomplete JSON document with
@@ -85,11 +83,9 @@ pwsh -File ./scripts/Verify-Distribution.ps1 -PackageDirectory ./artifacts/packa
   single "the" distribution-verification entry point.
 - CONVENTION: no async-I/O violation — the script does no I/O of its own beyond the `&` call and
   `ConvertTo-Json`.
-- Testability gap: no Pester test references `Verify-Distribution.ps1` by name (searched both
-  `*.Tests.PoSh` projects — no hits). Since its only added logic over `Test-WorkspacePackage.ps1`
-  (which *is* well-tested, see that review) is the JSON serialization wrapper, the untested surface
-  area here is small, but it is still exactly the kind of "does the JSON actually round-trip the full
-  result object, including at the chosen `-Depth`" check that has zero coverage today.
+- Testability: `WorkspacePackage.Tests.ps1` checks the JSON round trip of the verification result:
+  `Verified`, the imported business modules and their handler count. `Test-WorkspacePackage.Tests.ps1`
+  covers the verification rules themselves.
 - No new security concerns beyond those already covered in `Test-WorkspacePackage.ps1`'s review — this
   script adds no new attack surface, since all validation logic is delegated.
 
@@ -121,5 +117,5 @@ See [the complete review](preview-support.md) for orchestration guards, delegate
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

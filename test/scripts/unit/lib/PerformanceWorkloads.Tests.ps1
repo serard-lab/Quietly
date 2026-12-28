@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 BeforeAll {
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','TestWorkspace.psm1')) -Force -DisableNameChecking -ErrorAction Stop
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'..','..','support','Generators.psm1')) -Force -DisableNameChecking -ErrorAction Stop
@@ -233,11 +234,11 @@ Describe 'Get-QuietPerformanceWorkloadRows' {
 Describe 'Get-QuietPerformanceRuntimeNote' {
     It 'groups environments by PowerShell and CLR and refuses a ranking' {
         $note=Get-QuietPerformanceRuntimeNote @(
-            [pscustomobject]@{RID='linux-musl-x64';PowerShell='7.6.10';CLR='10.0.14'}
+            [pscustomobject]@{RID='linux-musl-x64';PowerShell='7.7.1';CLR='11.0.1'}
             [pscustomobject]@{RID='win-x64';PowerShell='7.7.0';CLR='11.0.0'}
             [pscustomobject]@{RID='linux-x64';PowerShell='7.7.0';CLR='11.0.0'}
         )
-        $note|Should -BeExactly 'Environments use different runtimes: PowerShell 7.6.10 on 10.0.14 (linux-musl-x64); PowerShell 7.7.0 on 11.0.0 (linux-x64, win-x64). The rows are not a general operating-system ranking, and a difference between rows on different runners or runtimes is not causal.'
+        $note|Should -BeExactly 'Environments use different runtimes: PowerShell 7.7.0 on 11.0.0 (linux-x64, win-x64); PowerShell 7.7.1 on 11.0.1 (linux-musl-x64). The rows are not a general operating-system ranking, and a difference between rows on different runners or runtimes is not causal.'
     }
 
     It 'still refuses a causal reading when every environment shares one runtime' {
@@ -252,6 +253,21 @@ Describe 'Get-QuietPerformanceRuntimeNote' {
 }
 
 Describe 'Fresh-process phase selectors' {
+    It 'treats a differently cased metric as a call metric and matches the exact stage' {
+        $definition=Get-QuietPerformanceWorkloadCatalog|Where-Object Measure -CEQ 'Fresh-process startup import'
+        $definition.StartupMetric='importms'
+        $definition.Stage='FirstCall'
+        $sample=@{MeasurePhases=$false;TelemetryEnabled=$true;ImportMs=100;Calls=@(
+            @{Stage='FirstCall';importms=7}
+            @{Stage='firstcall';importms=12}
+        )}
+        $context=@{Definition=$definition;Performance=@(@{Kind='FreshProcessStartup';Samples=@($sample)});Rejected=[ref]0}
+        $groups=@(& $definition.Select $context)
+        $groups|Should -HaveCount 1
+        $groups[0].Variant|Should -BeExactly 'telemetry=on, FirstCall'
+        $groups[0].Values|Should -Be @(7)
+    }
+
     It 'keeps telemetry arms, first/warm stages and diagnostic controls separate' {
         $startup=@{Kind='FreshProcessStartup';Samples=@(foreach($timers in @($false,$true)){foreach($telemetry in @($false,$true)){
             @{MeasurePhases=$timers;TelemetryEnabled=$telemetry;ImportMs=100;Calls=@(

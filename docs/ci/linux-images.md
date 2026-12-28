@@ -1,11 +1,11 @@
 # Linux CI images
 
-Four native targets use Ubuntu runners matching their CPU. Debian and Alpine are the operating systems of the test containers. [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+Four native targets use Ubuntu runners matching their CPU. `Get-GitHubCiLinuxMatrix` in [GitHubCi](../scripts/lib/GitHubCi.md) names them once; workflows read them through `Select-GitHubCiMatrix.ps1 -TargetsOnly`. Debian and Alpine are the operating systems of the test containers. [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
 | Container / RID | GitHub-hosted runner |
 | --- | --- |
-| Debian / `linux-x64` | `ubuntu-latest` |
-| Alpine / `linux-musl-x64` | `ubuntu-latest` |
+| Debian / `linux-x64` | `ubuntu-26.04` |
+| Alpine / `linux-musl-x64` | `ubuntu-26.04` |
 | Debian / `linux-arm64` | `ubuntu-24.04-arm` |
 | Alpine / `linux-musl-arm64` | `ubuntu-24.04-arm` |
 
@@ -38,11 +38,18 @@ This primes trusted base-branch caches for subsequent PRs. Normal develop qualif
 
 ## Pins, tools and credentials
 
-[global.json](../../global.json), [ci-images.lock.json](../../build/ci-images.lock.json) and module-owned image contracts contain exact SDK, runtime, PowerShell, archive hashes and base-image digests. Avoid inferring those versions from a prose copy. The tools stage verifies SDK archives; Debian uses checksum-pinned PowerShell archives. Alpine uses its locked signed package and a verified Microsoft musl runtime at `/opt/pwsh-runtime`, while the SDK remains separately available through `/usr/share/dotnet`.
+[global.json](../../global.json), [ci-images.lock.json](../../build/ci-images.lock.json) and module-owned image contracts contain exact SDK and PowerShell versions, archive and source hashes, and base-image digests. Avoid inferring those versions from a prose copy. The tools stage verifies the SDK and PowerShell archives. Every image runs a self-contained PowerShell from `/opt/powershell`, linked as `/usr/local/bin/pwsh`. The SDK stays at `/usr/share/dotnet`, which is also `DOTNET_ROOT`.
 
-Debian x64/ARM64 uses GA PowerShell 7.7.0 / CLR 11. Alpine x64/ARM64 explicitly retains native 7.6.10-r0 and CLR 10: both v3.24 and edge currently publish that APK, while Microsoft has no 7.7.0 musl ARM64 archive. This accepted exception is recorded in the image lock; it is not GA qualification. SDK, base-image and separate runtime pins stay independent. Recheck with Test-PowerShellReleaseAvailability.ps1; Update-PowerShellCiLock.ps1 requires -AllowAlpineVersionLag to preserve the exception.
+Every image runs GA PowerShell 7.7.1 on its own CLR 11. Debian x64/ARM64 and Alpine x64 take the checksum-pinned Microsoft archive of their RID. Microsoft publishes no `linux-musl-arm64` archive, so the Alpine ARM64 image builds PowerShell from source in a `powershell-source` stage, on the SDK of the tools stage:
 
-Alpine additionally copies only PSResourceGet from the checksum-verified same-architecture Microsoft archive; it keeps its native musl PowerShell executable. Smoke checks require Compress-PSResource and create a real offline nupkg. Signed apt/apk dependencies are resolved during builds, so the resulting environment is not claimed to be bit-for-bit reproducible. A withdrawn pinned package requires a reviewed lock update.
+- [build-powershell.sh](../../.github/containers/build-powershell.sh) downloads the PowerShell-Native tag (`PowerShellNative`) and the PowerShell GA tag. Each archive must match its SHA-512 in the image lock (`PowerShellNative_SHA512`, `PowerShellSource_SHA512`).
+- It compiles libpsl-native, then replicates `Start-PSBuild` as Alpine's own package does. Packages are restored from nuget.org with NuGet audit disabled: the source is pinned, the advisory database is not.
+- It adds the gallery modules that the official archive ships, at the versions that `src/Modules` restores. Only `/opt/powershell` reaches the final stage.
+- The System.Management.Automation package ships no libpsl-native for `linux-musl-arm64`, so plain `dotnet` processes such as the Core engine tests could not load it. The final stage copies the source-built `libpsl-native.so` alone into `/opt/psl-native` and sets `LD_LIBRARY_PATH` to that folder; `/opt/powershell` itself stays off the loader path, because its runtime libraries must not shadow the SDK's.
+
+A local x64 trial of that stage took about eleven minutes; the image registry cache keeps it to one build per fingerprint. Only the hosted ARM64 runner validates it natively. Recheck with Test-PowerShellReleaseAvailability.ps1. Update-PowerShellCiLock.ps1 takes the archive and drops the source pins as soon as Microsoft publishes one.
+
+The Alpine builds require `Compress-PSResource`, and the smoke creates a real offline nupkg. The source-build stage, like the tools stage, installs its compilers without version pins; only the final stage installs the locked packages. Signed apt/apk dependencies are resolved during builds, so the resulting environment is not claimed to be bit-for-bit reproducible. A withdrawn pinned package requires a reviewed lock update.
 
 GitHub selects Docker explicitly. Producers use an ephemeral `GITHUB_TOKEN` with package write permission only under trusted conditions; test jobs have read access. Private temporary Docker configuration/Podman authfiles receive login via UTF-8 stdin and are deleted on exit. Tokens are redacted from diagnostics and never passed as build arguments. A fork unable to read private GHCR entries can still build its own image. Package visibility is configured separately in GitHub.
 
@@ -57,5 +64,5 @@ The native campaign requires its full baseline/process assertions, at least 20,0
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->

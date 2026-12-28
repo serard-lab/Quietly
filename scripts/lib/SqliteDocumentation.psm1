@@ -1,4 +1,5 @@
-#requires -Version 7.6
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Sync-DocsCredits.psm1')) -DisableNameChecking -ErrorAction Stop
 
@@ -22,7 +23,9 @@ function Get-QuietSqliteSourceStatement {
         if ($node -isnot [Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax]) { continue }
         $sql = $node.Token.ValueText
         if ($node.Parent -is [Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax] -and
-            $node.Parent.OperatorToken.Text -ceq '+=' -and $node.Parent.Left.ToString() -ceq 'sql') {
+            # PSMutant-Equivalent: -ceq -> -eq: the operator text += holds no letter, so ignoring case cannot change the comparison.
+            $node.Parent.OperatorToken.Text -ceq '+=' -and
+            $node.Parent.Left.ToString() -ceq 'sql') {
             $kind = 'Appended clause'
         }
         elseif ($sql -match '^\s*(CREATE\s+(?:(?:TEMP(?:ORARY)?|UNIQUE|VIRTUAL)\s+)?(?:TABLE|INDEX|VIEW|TRIGGER)|ALTER\s+TABLE|DROP\s+(?:TABLE|INDEX|VIEW|TRIGGER))\b') {
@@ -57,7 +60,7 @@ function New-QuietSqliteDocumentationAdapter {
     )
 
     $sourceWithNamespace = $Source.Replace(
-        'namespace FrenchExDev2.QuietCli.Storage {',
+        'namespace Quietly.Storage {',
         "namespace $AdapterNamespace {"
     )
     $syntaxTree = [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($sourceWithNamespace)
@@ -68,7 +71,7 @@ function New-QuietSqliteDocumentationAdapter {
         [Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary
     )
     $compilation = [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create(
-        'QuietCliDocumentationAdapter_' + [guid]::NewGuid().ToString('N'),
+        'QuietlyDocumentationAdapter_' + [guid]::NewGuid().ToString('N'),
         [Microsoft.CodeAnalysis.SyntaxTree[]]@($syntaxTree),
         $references,
         $options
@@ -79,7 +82,7 @@ function New-QuietSqliteDocumentationAdapter {
         if (!$emitResult.Success) {
             $errors = @($emitResult.Diagnostics |
                 Where-Object Severity -EQ ([Microsoft.CodeAnalysis.DiagnosticSeverity]::Error) |
-                ForEach-Object ToString)
+                ForEach-Object {$_.ToString()})
             throw ('SqliteDocumentationAdapterCompilationFailed: ' + ($errors -join [Environment]::NewLine))
         }
         $stream.Position = 0
@@ -107,8 +110,8 @@ function Get-QuietSqliteCheckConstraint {
     $pattern = @'
 (?:--[^\r\n]*|/\*[\s\S]*?\*/|\s+)|(?<token>'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\p{L}\p{M}\p{N}_$]+|.)
 '@
-    $tokens = [regex]::Matches($Sql, $pattern).Groups | Where-Object { $_.Name -ceq 'token' -and $_.Success }
-    $start = 0
+    $tokens = @([regex]::Matches($Sql, $pattern) | ForEach-Object { $_.Groups['token'] } | Where-Object Success)
+    # PSMutant-Equivalent: 0 -> (-1): outside a clause the depth is only tested as greater than zero, and it is set to one before it is ever decremented.
     $depth = 0
     for ($index = 0; $index -lt $tokens.Count; $index++) {
         $token = $tokens[$index]
@@ -121,7 +124,12 @@ function Get-QuietSqliteCheckConstraint {
                 }
             }
         }
-        elseif ($token.Value -ieq 'CHECK' -and $tokens[$index + 1].Value -ceq '(') {
+        # A trailing CHECK has no next token: strict mode refuses an index past the end, so the bound is checked first.
+        elseif ($token.Value -ieq 'CHECK' -and
+            # PSMutant-Equivalent: 1 -> 2: a CHECK whose parenthesis is the last token opens a clause that never closes, which yields nothing, as skipping it does.
+            $index + 1 -lt $tokens.Count -and
+            # PSMutant-Equivalent: -ceq -> -eq: an opening parenthesis holds no letter, so ignoring case cannot change the comparison.
+            $tokens[$index + 1].Value -ceq '(') {
             $start = $token.Index
             $depth = 1
             $index++
@@ -134,7 +142,7 @@ function Get-QuietSqliteSchema {
     .SYNOPSIS
     Reads objects, columns and declared constraints from a SQLite connection.
     .PARAMETER Database
-    Open QuietCli SQLite adapter exposing Query.
+    Open Quietly SQLite adapter exposing Query.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Database)
@@ -318,9 +326,9 @@ function ConvertTo-QuietSqliteMarkdown {
     )
 
     $directory = [IO.Path]::GetDirectoryName($OutputPath)
-    $origin = if ($FromDatabase) { 'a QuietCli database opened read-only' } else { 'a disposable database initialized from the source checkout' }
+    $origin = if ($FromDatabase) { 'a Quietly database opened read-only' } else { 'a disposable database initialized from the source checkout' }
     $lines = @(
-        '# QuietCli SQLite schema and queries'
+        '# Quietly SQLite schema and queries'
         ''
         '<!-- Generated by scripts/Export-SqliteDocumentation.ps1. -->'
         ''
@@ -364,16 +372,24 @@ function ConvertTo-QuietSqliteMarkdown {
     ($lines -join "`n") + "`n"
 }
 
+function New-QuietSqliteScratchDirectory {
+    <#
+    .SYNOPSIS
+    Creates the temporary directory of the disposable database (adapter replaced by test doubles).
+    #>
+    [IO.Directory]::CreateTempSubdirectory('quietly-sqlite-docs-')
+}
+
 function Export-QuietSqliteDocumentation {
     <#
     .SYNOPSIS
-    Builds the QuietCli SQLite schema and query reference from the checkout.
+    Builds the Quietly SQLite schema and query reference from the checkout.
     .PARAMETER WorkspaceRoot
     Checkout providing Core storage and SQL source.
     .PARAMETER OutputPath
     Absolute Markdown destination.
     .PARAMETER DatabasePath
-    Absolute path of an optional existing QuietCli database to open read-only.
+    Absolute path of an optional existing Quietly database to open read-only.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -389,24 +405,23 @@ function Export-QuietSqliteDocumentation {
     if ($DatabasePath -and ![IO.File]::Exists($DatabasePath)) { throw "SqliteDocumentationDatabaseMissing: $DatabasePath" }
     if (![IO.Directory]::Exists([IO.Path]::GetDirectoryName($OutputPath))) { throw "SqliteDocumentationOutputDirectoryMissing: $OutputPath" }
 
-    $core = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'FrenchExDev2.QuietCli.Core.PoSh'
+    $core = Resolve-QuietWorkspacePath -WorkspaceRoot $WorkspaceRoot -RelativePath 'Quietly'
     $engine = [IO.Path]::Combine($core, 'engine')
     $adapterPath = [IO.Path]::Combine($engine, 'SqliteNative.cs')
     $utf8 = [Text.UTF8Encoding]::new($false, $true)
     $adapterSource = [IO.File]::ReadAllTextAsync($adapterPath, $utf8).GetAwaiter().GetResult()
     $paths = [string[]]@(Get-ChildItem -LiteralPath $engine -Recurse -File -Filter '*.cs' |
         Where-Object { [IO.Path]::GetRelativePath($engine, $_.FullName) -notmatch '(?:^|[/\\])(?:bin|obj)(?:[/\\]|$)' } |
-        ForEach-Object FullName)
+        ForEach-Object {$_.FullName})
     [Array]::Sort($paths, [StringComparer]::Ordinal)
     $statements = @(foreach ($path in $paths) {
-        $source = if ($path -ceq $adapterPath) { $adapterSource } else { [IO.File]::ReadAllTextAsync($path, $utf8).GetAwaiter().GetResult() }
-        Get-QuietSqliteSourceStatement -Source $source -Path $path
+        Get-QuietSqliteSourceStatement -Source ([IO.File]::ReadAllTextAsync($path, $utf8).GetAwaiter().GetResult()) -Path $path
     })
     if (!$statements.Count) { throw 'SqliteDocumentationStatementsMissing' }
 
     # Give the checkout adapter its own identity even when a product assembly is already loaded.
     $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes($adapterSource)))
-    $adapterNamespace = "QuietCliDocumentation.Storage_$fingerprint"
+    $adapterNamespace = "QuietlyDocumentation.Storage_$fingerprint"
     $adapter = New-QuietSqliteDocumentationAdapter -Source $adapterSource -AdapterNamespace $adapterNamespace
 
     $scratch = $null
@@ -414,13 +429,14 @@ function Export-QuietSqliteDocumentation {
     $fromDatabase = [bool]$DatabasePath
     try {
         if (!$fromDatabase) {
-            $scratch = [IO.Directory]::CreateTempSubdirectory('quietcli-sqlite-docs-')
+            $scratch = New-QuietSqliteScratchDirectory
             $DatabasePath = [IO.Path]::Combine($scratch.FullName, 'schema.db')
         }
         $database = $adapter::new($DatabasePath, !$fromDatabase)
         if (!$fromDatabase) {
             # The adapter initializes its own schema. Apply the additional writer DDL from source.
             foreach ($statement in $statements) {
+                # PSMutant-Equivalent: -cne -> -ne: the paths come from one listing of the engine directory, and a checkout holds no two source files whose names differ only by case, so only the adapter itself equals its path in any comparison.
                 if ($statement.Kind -ceq 'DDL' -and $statement.Path -cne $adapterPath) {
                     $database.Execute($statement.Sql, @())
                 }
@@ -429,7 +445,7 @@ function Export-QuietSqliteDocumentation {
         $schema = Get-QuietSqliteSchema -Database $database
     }
     finally {
-        if ($database) { $database.Dispose() }
+        $null=${database}?.Dispose()
         if ($scratch) {
             foreach ($file in $scratch.EnumerateFiles()) { $file.Delete() }
             $scratch.Delete()

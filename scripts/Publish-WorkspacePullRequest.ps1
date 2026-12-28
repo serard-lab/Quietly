@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Commits and publishes a work branch, then monitors its pull request from develop.
@@ -14,6 +14,8 @@ Optional Markdown appended below the description and checklist.
 Check mutation testing for the repository script catalogue.
 .PARAMETER ScriptMutationNoInputCache
 Check the option to rerun selected repository script mutants without reading the cache.
+.PARAMETER ScriptTestWorkers
+Check the worker counts the script tests run with, one CI run each; the other counts are cleared.
 .PARAMETER RunProfile
 Select one or more companions declared in build/companions.yaml for -Mutation and -Profiling.
 .PARAMETER Mutation
@@ -32,6 +34,9 @@ Check Compare IL and ReadyToRun cold-start performance.
 Check Add PowerShell Preview hosts to the Core matrix.
 .PARAMETER RenewImageCaches
 Check Renew images caches for the PR's Linux image preparation.
+.PARAMETER EngineMutation
+Check Engine mutation testing: the Stryker.NET campaign of the C# engine, in batches. A pull request that qualifies
+Core always runs it.
 .PARAMETER WorkspaceRoot
 Checkout containing the active work branch and local develop.
 .PARAMETER DiscoverySeconds
@@ -45,6 +50,7 @@ param(
     [string]$Footer,
     [switch]$ScriptMutation,
     [switch]$ScriptMutationNoInputCache,
+    [AllowEmptyCollection()][ValidateSet(1,3,5,8,11)][int[]]$ScriptTestWorkers,
     [AllowEmptyCollection()][string[]]$RunProfile,
     [switch]$Mutation,
     [AllowEmptyCollection()][string[]]$RunProfileMutation,
@@ -54,18 +60,24 @@ param(
     [switch]$ReadyToRun,
     [switch]$Preview,
     [switch]$RenewImageCaches,
+    [switch]$EngineMutation,
     [string]$WorkspaceRoot=(Split-Path $PSScriptRoot -Parent),
     [ValidateRange(0,600)][int]$DiscoverySeconds=120
 )
+Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($WorkspaceRoot,'Commit, push, publish the pull request, switch to develop and monitor CI')){return}
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Merge-PullRequest.psm1')) -DisableNameChecking -ErrorAction Stop
 $options=@{}
-$checkboxes=@{ScriptMutation='script-mutation';ScriptMutationNoInputCache='script-mutation-no-input-cache';ReadyToRun='readytorun';Preview='preview';RenewImageCaches='renew-images-caches'}
+$checkboxes=@{ScriptMutation='script-mutation';ScriptMutationNoInputCache='script-mutation-no-input-cache';ReadyToRun='readytorun';Preview='preview';RenewImageCaches='renew-images-caches';EngineMutation='engine-mutation'}
 foreach($name in $checkboxes.Keys){
     if($PSBoundParameters.ContainsKey($name)){$options[$checkboxes[$name]]=[bool]$PSBoundParameters[$name]}
 }
+if($PSBoundParameters.ContainsKey('ScriptTestWorkers')){foreach($count in 1,3,5,8,11){$options['script-tests-workers-'+$count]=$count -in $ScriptTestWorkers}}
 $catalogue=$null
+# An unbound array parameter is null, whose Count strict mode refuses: both lists start empty.
+if($null -eq $RunProfile){$RunProfile=@()}
+if($null -eq $RunProfileMutation){$RunProfileMutation=@()}
 if($PSBoundParameters.ContainsKey('RunProfile') -or $PSBoundParameters.ContainsKey('RunProfileMutation')){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
     $catalogue=Read-QuietCiCompanions $WorkspaceRoot

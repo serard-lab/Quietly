@@ -16,7 +16,7 @@
     ExclusionReasons = @{
         PSUseDeclaredVarsMoreThanAssignments = 'Pester shares BeforeAll variables with It blocks through scopes that the analyzer cannot follow.'
         PSReviewUnusedParameter = 'Property generators and doubles must accept the parameters of their contract even when a case ignores them.'
-        PSAvoidUsingWriteHost = 'Progress:, Summary: and [report] lines are the documented host protocol read by monitors and CI logs.'
+        PSAvoidUsingWriteHost = 'Progress: and Summary: lines and the relayed report lines are the documented host protocol read by monitors and CI logs.'
         PSUseSingularNouns = 'Plural nouns are part of the published API (Get-RunTestToolPackages, Initialize-QuietTestTools); renaming breaks callers.'
         PSUseBOMForUnicodeEncodedFile = 'The repository stores PowerShell sources as UTF-8 without BOM, LF; the PowerShellSources check enforces it.'
         PSUseShouldProcessForStateChangingFunctions = 'ShouldProcess is enforced at the entry-point boundary by the ScriptShouldProcess check (RAC-PS-001), not on library functions.'

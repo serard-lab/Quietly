@@ -1,24 +1,24 @@
 <Solution>
   <Folder Name="/src/" />
-  <Folder Name="/src/FrenchExDev2.QuietCli.Vagrant.PoSh/">
-    <File Path="src/FrenchExDev2.QuietCli.Vagrant.PoSh/FrenchExDev2.QuietCli.Vagrant.PoSh.psd1" />
-    <File Path="src/FrenchExDev2.QuietCli.Vagrant.PoSh/FrenchExDev2.QuietCli.Vagrant.PoSh.psm1" />
-    <File Path="src/FrenchExDev2.QuietCli.Vagrant.PoSh/LICENSE_CREDITS.md" />
-    <File Path="src/FrenchExDev2.QuietCli.Vagrant.PoSh/README.md" />
-    <File Path="src/FrenchExDev2.QuietCli.Vagrant.PoSh/scripts/Install-Workstation.ps1" />
-    <File Path="src/FrenchExDev2.QuietCli.Vagrant.PoSh/src/Commands.ps1" />
+  <Folder Name="/src/Quietly.Vagrant/">
+    <File Path="src/Quietly.Vagrant/LICENSE_CREDITS.md" />
+    <File Path="src/Quietly.Vagrant/Quietly.Vagrant.psd1" />
+    <File Path="src/Quietly.Vagrant/Quietly.Vagrant.psm1" />
+    <File Path="src/Quietly.Vagrant/README.md" />
+    <File Path="src/Quietly.Vagrant/scripts/Install-Workstation.ps1" />
+    <File Path="src/Quietly.Vagrant/src/Commands.ps1" />
   </Folder>
   <Folder Name="/test/" />
-  <Folder Name="/test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/">
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/Call-Vagrant.ps1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh.psd1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh.psm1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/Invoke-ProviderSmoke.ps1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/Invoke-Vagrant.ps1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/README.md" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/VagrantFuzz.Tests.ps1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/VagrantLine.Tests.ps1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/VagrantParser.Mutation.ps1" />
-    <File Path="test/FrenchExDev2.QuietCli.Vagrant.Tests.PoSh/fixture/README.md" />
+  <Folder Name="/test/Quietly.Vagrant.Tests/">
+    <File Path="test/Quietly.Vagrant.Tests/Call-Vagrant.ps1" />
+    <File Path="test/Quietly.Vagrant.Tests/Invoke-ProviderSmoke.ps1" />
+    <File Path="test/Quietly.Vagrant.Tests/Invoke-Vagrant.ps1" />
+    <File Path="test/Quietly.Vagrant.Tests/Quietly.Vagrant.Tests.psd1" />
+    <File Path="test/Quietly.Vagrant.Tests/Quietly.Vagrant.Tests.psm1" />
+    <File Path="test/Quietly.Vagrant.Tests/README.md" />
+    <File Path="test/Quietly.Vagrant.Tests/VagrantFuzz.Tests.ps1" />
+    <File Path="test/Quietly.Vagrant.Tests/VagrantLine.Tests.ps1" />
+    <File Path="test/Quietly.Vagrant.Tests/VagrantParser.Mutation.ps1" />
+    <File Path="test/Quietly.Vagrant.Tests/fixture/README.md" />
   </Folder>
 </Solution>

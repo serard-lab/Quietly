@@ -1,3 +1,4 @@
+#requires -Version 7.7
 <#
 .SYNOPSIS
 Fails closed when a Core/All CI result lacks mandatory import and Core-only controlled Git evidence.
@@ -6,8 +7,8 @@ Completed companion or focused integration summary.
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory)]$Summary)
-$ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
 $imports=@($Summary.Performance|Where-Object {$_.PSObject.Properties['Kind'] -and $_.Kind -ceq 'FreshSessionImport'})
 $diagnostics=@($Summary.Performance|Where-Object {$_.PSObject.Properties['Kind'] -and $_.Kind -ceq 'ImportDiagnostics'})
 $controlled=@($Summary.Integration|Where-Object {$_.PSObject.Properties['Kind'] -and $_.Kind -ceq 'ControlledGitStatus'})

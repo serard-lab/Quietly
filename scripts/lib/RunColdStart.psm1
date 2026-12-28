@@ -1,7 +1,8 @@
+#requires -Version 7.7
+Set-StrictMode -Version Latest
 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'WorkspaceLayout.psm1')) -DisableNameChecking -ErrorAction Stop
 #Objective: Validates the three invariant-culture, finite, nonnegative durations returned by a measurement child.
-#requires -Version 7.6
 function ConvertFrom-RunColdSample {
     <#
     .SYNOPSIS
@@ -11,13 +12,24 @@ function ConvertFrom-RunColdSample {
     #>
     param([AllowNull()][AllowEmptyCollection()][object[]]$Fields)
     if ($null -eq $Fields -or $Fields.Count -ne 3) { throw 'ColdSampleInvalid' }
-    $values = [double[]]::new(3)
-    for ($index = 0; $index -lt 3; $index++) {
-        $value = 0.0
-        if (-not [double]::TryParse([string]$Fields[$index], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or -not [double]::IsFinite($value) -or $value -lt 0) { throw 'ColdSampleInvalid' }
-        $values[$index] = $value
+    $values = foreach ($field in $Fields) {
+        # TryParse always writes the value; NaN, were it kept, would be refused as not finite.
+        $value = [double]::NaN
+        if (-not [double]::TryParse([string]$field, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -or -not [double]::IsFinite($value) -or $value -lt 0) { throw 'ColdSampleInvalid' }
+        $value
     }
     return [pscustomobject]@{ Import = $values[0]; First = $values[1]; Second = $values[2] }
+}
+function Get-RunModuleFiles {
+    <#
+    .SYNOPSIS
+    Lists every file under a directory, at any depth.
+    .PARAMETER Root
+    Directory to walk.
+    #>
+    param([Parameter(Mandatory)][string]$Root)
+    # PSMutant-Equivalent: '*' -> '': .NET reads an empty search pattern as *, so both list every file.
+    [IO.Directory]::EnumerateFiles($Root, '*', [IO.SearchOption]::AllDirectories)
 }
 function Get-RunModuleFootprintBytes {
     <#
@@ -32,9 +44,8 @@ function Get-RunModuleFootprintBytes {
     #>
     param([Parameter(Mandatory)][string]$ManifestPath)
     $root = Split-Path -Parent ([IO.Path]::GetFullPath($ManifestPath))
-    $files = [IO.Directory]::EnumerateFiles($root, '*', [IO.SearchOption]::AllDirectories)
     $total = 0L
-    foreach ($file in $files) { $total += [IO.FileInfo]::new($file).Length }
+    foreach ($file in Get-RunModuleFiles -Root $root) { $total += [IO.FileInfo]::new($file).Length }
     return $total
 }
 
@@ -45,6 +56,7 @@ function Get-RunModuleHostedPathBytes {
     .DESCRIPTION
     Get-RunModuleFootprintBytes sums the whole module directory, including every bundled RID whether or not it
     is used; this isolates the actual CLR/RID slot selected by Protocol.ps1, excluding unused RID directories.
+    A module without src/Protocol.ps1 is measured at lib/engine, its only engine directory.
     .PARAMETER ManifestPath
     Path to the module's .psd1 manifest.
     .PARAMETER RuntimeIdentifier
@@ -58,10 +70,10 @@ function Get-RunModuleHostedPathBytes {
         . $protocol
         $target=Resolve-QuietManagedTarget -ModuleRoot $root -RuntimeIdentifier $RuntimeIdentifier
         $hosted=(Resolve-QuietWorkspacePath -WorkspaceRoot $root -RelativePath $target.Directory)
-    }else{$hosted=[IO.Path]::Combine($root,$(if([Environment]::Version.Major -ge 11){'lib/engine'}else{'lib/inprocess'}))}
+    }else{$hosted=[IO.Path]::Combine($root,'lib/engine')}
     if (-not (Test-Path -LiteralPath $hosted -PathType Container)) { throw "RunModuleHostedPathMissing: $hosted" }
     $total = 0L
-    foreach ($file in [IO.Directory]::EnumerateFiles($hosted, '*', [IO.SearchOption]::AllDirectories)) {
+    foreach ($file in Get-RunModuleFiles -Root $hosted) {
         if([IO.Path]::GetRelativePath($hosted,$file) -cmatch '^(win|linux|linux-musl)-(x64|arm64)[\\/]'){continue}
         $total += [IO.FileInfo]::new($file).Length
     }
@@ -83,7 +95,7 @@ function Get-RunModulePackageBytes {
     #>
     param([Parameter(Mandatory)][string]$ManifestPath)
     $root = Split-Path -Parent ([IO.Path]::GetFullPath($ManifestPath))
-    $scratch = [IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietcli-coldstart-pkg-' + [guid]::NewGuid().ToString('N')))
+    $scratch = [IO.Path]::Combine(([IO.Path]::GetTempPath()),('quietly-coldstart-pkg-' + [guid]::NewGuid().ToString('N')))
     [void][IO.Directory]::CreateDirectory($scratch)
     try {
         $compressed = Compress-PSResource -Path $root -DestinationPath $scratch -PassThru -ErrorAction Stop

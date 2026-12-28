@@ -17,7 +17,7 @@ Export-ModuleMember -Function 'Get-QuietResourceDocumentation'
 
 ## Usage
 
-imported this library and call `Get-QuietResourceDocumentation -WorkspaceRoot <root>`.
+imported this library and call `Get-QuietResourceDocumentation -WorkspaceRoot <root> [-SourceDirectory <dir>,…]`. Only the sources of `-SourceDirectory` (default `scripts`, `src`, `test`, relative to the root) are searched for references, through `Get-QuietSourceFiles -Directory`; the rest of the checkout, scratch trees included, is never read.
 
 ## Dependencies and effects
 
@@ -27,7 +27,7 @@ Reads lock/source files, returns deterministic Markdown including a Mermaid life
 
 ## Critical review and verdict
 
-Source: [ResourceDocumentation.psm1:12](../../../scripts/lib/ResourceDocumentation.psm1#L12). Reference extraction is textual; dynamic whole-module copy edges are explicitly declared. It is not exhaustive data-flow analysis or resource-readiness proof.
+Source: [ResourceDocumentation.psm1:13](../../../scripts/lib/ResourceDocumentation.psm1#L13). Reference extraction is textual; dynamic whole-module copy edges are explicitly declared. It is not exhaustive data-flow analysis or resource-readiness proof.
 
 Verdict: suitable within the documented boundary; qualification evidence belongs in the companion test reports.
 
@@ -56,5 +56,5 @@ See the [layout and selective-CI contract](
 <!-- credits:begin -->
 ## Credits
 
-This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have QuietCli companions
+This document is covered by the mandatory [CREDITS.md](../../../CREDITS.md), which records the licenses of all softwares which have Quietly companions
 <!-- credits:end -->
