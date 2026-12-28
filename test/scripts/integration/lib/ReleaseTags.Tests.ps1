@@ -75,6 +75,21 @@ BeforeAll {
         $script:next=Invoke-QuietModuleRelease -WorkspaceRoot $script:fixture -Module Core,Git -Version 2.3.4 -NextPreview -NoCommit -NoPush -GitCommand $script:git -CommitCommand $script:commit -Confirm:$false
     }
     $script:merge={$null=& $script:run @('push','--quiet','origin','HEAD:refs/heads/develop')}
+    $script:pushTags={$null=& $script:run (@('push','--quiet','origin')+@($script:next.Created|ForEach-Object {'refs/tags/'+$_}))}
+    # The checkout a tag workflow starts from: the tagged commit alone, fetched at depth 1 from the remote.
+    $script:checkoutTag={
+        param([string]$Tag)
+        $root=[IO.Path]::GetDirectoryName($script:fixture)
+        $directory=[IO.Path]::Combine($root,'checkout-'+[guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($directory)
+        $null=& $script:run @('init','--quiet',('--template='+[IO.Path]::Combine($root,'empty-template'))) $directory
+        # A depth applies to a URL only: Git copies a remote named by its path whole.
+        $null=& $script:run @('remote','add','origin',([uri]$script:remote).AbsoluteUri) $directory
+        $null=& $script:run @('fetch','--quiet','--no-tags','--depth=1','origin',('+refs/tags/'+$Tag+':refs/tags/'+$Tag)) $directory
+        $null=& $script:run @('checkout','--quiet','--detach',('refs/tags/'+$Tag+'^{commit}')) $directory
+        (& $script:run @('rev-parse','--is-shallow-repository') $directory).Value|Should -BeExactly 'true'
+        $directory
+    }
     # Runs one entry point in a child pwsh with named arguments and returns its result or its error message.
     $probe=New-QuietTestFile ([IO.Path]::Combine($TestDrive,'probe.ps1')) @'
 param([string]$Script,[string]$Arguments,[string]$OutputPath)
@@ -242,6 +257,46 @@ Describe 'Module releases against a real repository' {
         $null=& $script:run @('tag','--force',$script:next.Created[1],$script:before)
         $null=& $script:run @('push','--quiet','--force','origin',('refs/tags/'+$script:next.Created[1]))
         (& $script:invoke $script:planScript @{WorkspaceRoot=$script:fixture;Tag=$script:next.Created[0];Revision=$script:next.Revision;ReadBatch=$true}).Error|Should -BeLike 'ReleaseBatchRemoteTagMismatch:*'
+    }
+
+    It 'accepts the tag of a revision that develop contains, from a checkout of that commit alone' {
+        & $script:tagBatch
+        & $script:merge
+        & $script:pushTags
+        # develop moves on after the release commit: the tag names a commit of the branch, not its head.
+        $null=& $script:run @('commit','--quiet','--no-verify','--allow-empty','-m','Later work')
+        & $script:merge
+        $checkout=& $script:checkoutTag $script:next.Created[0]
+        $plan=(& $script:invoke $script:planScript @{WorkspaceRoot=$checkout;Tag=$script:next.Created[0];Revision=$script:next.Revision;ReadBatch=$true;DeliveryBranch='develop'}).Result
+        $plan.Batch.IsLeader|Should -BeTrue
+        @($plan.Batch.Tags)|Should -BeExactly @($script:next.Created)
+    }
+
+    It 'refuses the tag of a revision that <Label>, from a checkout of that commit alone' -ForEach @(
+        @{Label='no pull request merged into develop';Diverge=$false}
+        @{Label='develop left behind on another line';Diverge=$true}
+    ) {
+        & $script:tagBatch
+        & $script:pushTags
+        if($Diverge){
+            # develop takes another commit from the fixture commit: the release commit is beside it, not before it.
+            $null=& $script:run @('checkout','--quiet','--detach',$script:before)
+            $null=& $script:run @('commit','--quiet','--no-verify','--allow-empty','-m','Other work')
+            & $script:merge
+        }
+        $checkout=& $script:checkoutTag $script:next.Created[0]
+        $outputs=[IO.Path]::Combine($TestDrive,'release-refused-outputs-'+[guid]::NewGuid().ToString('N')+'.txt')
+        $refused=& $script:invoke $script:planScript @{WorkspaceRoot=$checkout;Tag=$script:next.Created[0];Revision=$script:next.Revision;ReadBatch=$true;DeliveryBranch='develop';OutputPath=$outputs}
+        $refused.Error|Should -BeExactly ('ReleaseRevisionNotOnDeliveryBranch: '+$script:next.Revision+' is not contained in origin/develop; tag a commit that a pull request merged into develop.')
+        [IO.File]::Exists($outputs)|Should -BeFalse
+    }
+
+    It 'refuses a tag when the remote has no such delivery branch' {
+        & $script:tagBatch
+        & $script:merge
+        & $script:pushTags
+        $checkout=& $script:checkoutTag $script:next.Created[0]
+        (& $script:invoke $script:planScript @{WorkspaceRoot=$checkout;Tag=$script:next.Created[0];Revision=$script:next.Revision;ReadBatch=$true;DeliveryBranch='main'}).Error|Should -BeExactly 'ReleaseMetadataUnavailable'
     }
 
     It 'commits a chosen preview, then tags and pushes it without pushing the work branch' {

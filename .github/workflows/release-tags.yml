@@ -27,10 +27,12 @@ jobs:
           persist-credentials: false
       # First after checkout: the runner's pwsh is older than the PowerShell 7.7 that repository scripts require.
       - uses: ./.github/actions/setup-powershell
-      - name: Validate the tag, manifest version and publication capability
+      # The tag must name a commit of develop, which only receives pull requests that passed the required CI: a tag on
+      # any other commit stops here, before the release job, the only one that reaches the Gallery key.
+      - name: Validate the tag, manifest version, delivery branch and publication capability
         id: release
         shell: pwsh
-        run: ./scripts/Get-QuietReleasePlan.ps1 -Tag $env:GITHUB_REF_NAME -Revision $env:GITHUB_SHA -ReadBatch -OutputPath $env:GITHUB_OUTPUT
+        run: ./scripts/Get-QuietReleasePlan.ps1 -Tag $env:GITHUB_REF_NAME -Revision $env:GITHUB_SHA -ReadBatch -DeliveryBranch develop -OutputPath $env:GITHUB_OUTPUT
   release:
     needs: plan
     if: needs.plan.outputs.is_leader == 'true'

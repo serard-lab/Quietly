@@ -40,7 +40,7 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 | `scripts-docs-check.yml` | checks the tracked workflow map when a workflow, an action, a script or one of their docs changes |
 | `scripts-docs-apply.yml` | manual; regenerates the scripts index and pushes it |
 | `sync-credits-check.yml`, `sync-credits-apply.yml` | manual; check, or write and push, the credits |
-| `release-tags.yml` | validates independent module versions and annotated batches |
+| `release-tags.yml` | validates independent module versions and annotated batches; refuses a tag whose commit `develop` does not contain |
 | `publish-psgallery.yml` | packages after All; publishes only on a module tag |
 | `preview-psgallery.yml` | manual; preview artifacts after full qualification, never a Gallery publication |
 | `qualification.yml` | manual; full Git qualification on a self-hosted runner |

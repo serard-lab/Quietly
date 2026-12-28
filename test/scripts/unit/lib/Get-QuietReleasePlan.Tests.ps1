@@ -28,6 +28,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $script:gitCalls = [Collections.Generic.List[object]]::new()
         $script:gitOutput = @{}
         $script:gitOutcome = 'Success'
+        $script:gitFailure = ''
         Mock Resolve-QuietGalleryReleaseTag -ModuleName 'Get-QuietReleasePlan' {
             [pscustomobject]@{ Tag = $Tag; Module = $Tag.Split('/')[0]; Component = 'Core'; Project = 'p'; Version = '1.2.3'; Published = $false }
         }
@@ -39,7 +40,7 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
             $script:gitCalls.Add([pscustomobject]@{ FilePath = $FilePath; Arguments = @($ArgumentList); WorkingDirectory = $WorkingDirectory; Timeout = $TimeoutSeconds })
             & $OnOutput ([pscustomobject]@{ Stream = 'stderr'; Text = 'ignored diagnostic' }) $State
             foreach ($line in @($script:gitOutput[$ArgumentList[0]])) { if ($null -ne $line) { & $OnOutput ([pscustomobject]@{ Stream = 'stdout'; Text = $line }) $State } }
-            [pscustomobject]@{ Outcome = $script:gitOutcome }
+            [pscustomobject]@{ Outcome = $(if ($script:gitFailure -ceq $ArgumentList[0]) { 'Failure' } else { $script:gitOutcome }) }
         }
         $script:workspace = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N'))
     }
@@ -97,6 +98,8 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         [IO.File]::Exists($output) | Should -Be $false
         $result = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -OutputPath $output -WhatIf
         $result | Should -BeNullOrEmpty
+        $result = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch develop -OutputPath $output -WhatIf
+        $result | Should -BeNullOrEmpty
         $gitCalls.Count | Should -Be 0
         [IO.File]::Exists($output) | Should -Be $false
     }
@@ -127,6 +130,8 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $gitCalls[0].WorkingDirectory | Should -BeExactly $workspace
         $gitCalls[0].Timeout | Should -Be 60
         $gitCalls[1].Arguments | Should -Be @('ls-remote', 'origin', "refs/tags/$tag", "refs/tags/$tag^{}", "refs/tags/$gitTag", "refs/tags/$gitTag^{}")
+        # Without a delivery branch the plan reads the tags only.
+        $gitCalls.Count | Should -Be 2
         $batchRequest.Annotation | Should -BeExactly "Core 1.2.3 release$([Environment]::NewLine)$([Environment]::NewLine)Quietly-Release-Batch: {}$([Environment]::NewLine)"
         $batchRequest.Revision | Should -BeExactly $revision
         [IO.File]::ReadAllText($output) | Should -BeExactly "module=Quietly`ncomponent=Core`nversion=1.2.3`nis_leader=true`nrelease_tags=[`"$tag`",`"$gitTag`"]`n"
@@ -166,5 +171,69 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -Confirm:$false
         $plan.Batch.IsLeader | Should -Be $true
         $batchRequest.Annotation.Trim().Length | Should -Be 65536
+    }
+
+    It 'fetches the delivery branch <Branch> of origin and accepts a revision that it contains' -ForEach @(
+        @{ Branch = 'develop' }
+        @{ Branch = 'release/1.x' }
+    ) {
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"), ($revision + "`trefs/tags/$gitTag"))
+        $output = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
+        $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch $Branch -OutputPath $output -Confirm:$false
+        $plan.Batch.IsLeader | Should -Be $true
+        $gitCalls.Count | Should -Be 4
+        $gitCalls[2].Arguments | Should -Be @('fetch', '--no-tags', '--quiet', 'origin', "+refs/heads/${Branch}:refs/remotes/origin/$Branch")
+        $gitCalls[3].Arguments | Should -Be @('rev-list', '--max-count=1', $revision, "^refs/remotes/origin/$Branch", '--')
+        foreach ($call in $gitCalls) { $call.WorkingDirectory | Should -BeExactly $workspace }
+        [IO.File]::ReadAllText($output) | Should -BeExactly "module=Quietly`ncomponent=Core`nversion=1.2.3`nis_leader=true`nrelease_tags=[`"$tag`",`"$gitTag`"]`n"
+    }
+
+    It 'refuses a revision that the delivery branch does not contain, before any output' {
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"), ($revision + "`trefs/tags/$gitTag"))
+        # rev-list names the commit that the branch leaves outside.
+        $script:gitOutput['rev-list'] = @($revision)
+        $output = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
+        { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch develop -OutputPath $output -Confirm:$false } |
+            Should -Throw -ExpectedMessage "ReleaseRevisionNotOnDeliveryBranch: $revision is not contained in origin/develop; tag a commit that a pull request merged into develop."
+        [IO.File]::Exists($output) | Should -Be $false
+    }
+
+    It 'checks the remote tags before the delivery branch' {
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"))
+        { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch develop -Confirm:$false } |
+            Should -Throw -ExpectedMessage "ReleaseBatchRemoteTagMismatch: $gitTag"
+        $gitCalls.Count | Should -Be 2
+    }
+
+    It 'fails closed when Git cannot <Case>' -ForEach @(
+        @{ Case = 'fetch the delivery branch'; Command = 'fetch'; Calls = 3 }
+        @{ Case = 'list the commits outside it'; Command = 'rev-list'; Calls = 4 }
+    ) {
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"), ($revision + "`trefs/tags/$gitTag"))
+        $script:gitFailure = $Command
+        $output = [IO.Path]::Combine($TestDrive, [guid]::NewGuid().ToString('N') + '.txt')
+        { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch develop -OutputPath $output -Confirm:$false } |
+            Should -Throw -ExpectedMessage 'ReleaseMetadataUnavailable'
+        $gitCalls.Count | Should -Be $Calls
+        [IO.File]::Exists($output) | Should -Be $false
+    }
+
+    It 'refuses a delivery branch without the batch read that checks it' {
+        { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -DeliveryBranch develop } | Should -Throw -ExpectedMessage 'ReleaseDeliveryBranchRequiresReadBatch'
+        Should -Invoke Resolve-QuietGalleryReleaseTag -ModuleName 'Get-QuietReleasePlan' -Times 0 -Exactly
+        $gitCalls.Count | Should -Be 0
+    }
+
+    It 'rejects a delivery branch that is not a plain branch name (<Label>)' -ForEach @(
+        @{ Label = 'empty'; Branch = '' }
+        @{ Label = 'option'; Branch = '--upload-pack=x' }
+        @{ Label = 'space'; Branch = 'develop x' }
+        @{ Label = 'exclusion'; Branch = '^develop' }
+        @{ Label = 'refspec'; Branch = 'develop:refs/heads/x' }
+        @{ Label = 'trailing line feed'; Branch = "develop`n" }
+    ) {
+        { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch $Branch -Confirm:$false } |
+            Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptGetQuietReleasePlan'
+        $gitCalls.Count | Should -Be 0
     }
 }

@@ -14,10 +14,15 @@ Optional GitHub output file receiving the validated module and version.
 Reads the annotated tag and verifies every batch tag points to Revision on origin before emitting leader outputs.
 .PARAMETER Revision
 Exact workflow commit required with ReadBatch. WhatIf makes no Git or remote probes.
+.PARAMETER DeliveryBranch
+With ReadBatch, branch of origin that must contain Revision, such as develop: a tag on a commit that no pull request
+merged into it is refused. The branch is fetched from origin, which also serves a shallow checkout of the tag.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([Parameter(Mandatory)][string]$Tag,[string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[string]$OutputPath,[switch]$ReadBatch,[string]$Revision)
+param([Parameter(Mandatory)][string]$Tag,[string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[string]$OutputPath,[switch]$ReadBatch,[string]$Revision,
+    [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch)
 $ErrorActionPreference='Stop'
+if($DeliveryBranch -and !$ReadBatch){throw 'ReleaseDeliveryBranchRequiresReadBatch'}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
 $plan=Resolve-QuietGalleryReleaseTag -WorkspaceRoot $WorkspaceRoot -Tag $Tag
 $batchOutputs=''
@@ -53,6 +58,15 @@ if($ReadBatch){
         $ref='refs/tags/'+$member
         $actual=if($observed.ContainsKey($ref+'^{}')){$observed[$ref+'^{}']}else{$observed[$ref]}
         if($actual -cne $Revision){throw ('ReleaseBatchRemoteTagMismatch: '+$member)}
+    }
+    if($DeliveryBranch){
+        # The checkout of a tag holds its commit alone: the fetch brings the branch down to that commit when the branch
+        # contains it, and the whole branch otherwise. Either way the commits left outside the branch answer.
+        $delivered='refs/remotes/origin/'+$DeliveryBranch
+        $null=Read-ReleaseGitMetadata @('fetch','--no-tags','--quiet','origin',('+refs/heads/'+$DeliveryBranch+':'+$delivered))
+        if(Read-ReleaseGitMetadata @('rev-list','--max-count=1',$Revision,('^'+$delivered),'--')){
+            throw ('ReleaseRevisionNotOnDeliveryBranch: '+$Revision+' is not contained in origin/'+$DeliveryBranch+'; tag a commit that a pull request merged into '+$DeliveryBranch+'.')
+        }
     }
     $batchOutputs="is_leader=$($batch.IsLeader.ToString().ToLowerInvariant())`nrelease_tags=$($batch.Tags|ConvertTo-Json -Compress -AsArray)`n"
     $plan|Add-Member -NotePropertyName Batch -NotePropertyValue $batch

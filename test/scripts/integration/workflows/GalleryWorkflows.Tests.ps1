@@ -22,6 +22,18 @@ Describe 'release-tags.yml' {
         @($tags['on']['push']['tags']) -join ','|Should -BeExactly 'Quietly/v*,Quietly.*/v*'
     }
 
+    It 'plans only a tag whose commit develop contains, before the job that reaches the Gallery' {
+        # develop only receives pull requests that passed the required CI: a tag elsewhere must not start a release.
+        $plan=$tags['jobs']['plan']
+        $plan.ContainsKey('needs')|Should -BeFalse
+        $runs=@($plan['steps']|Where-Object {$_.ContainsKey('run')})
+        $runs.Count|Should -Be 1
+        [string]$runs[0]['run']|Should -BeExactly './scripts/Get-QuietReleasePlan.ps1 -Tag $env:GITHUB_REF_NAME -Revision $env:GITHUB_SHA -ReadBatch -DeliveryBranch develop -OutputPath $env:GITHUB_OUTPUT'
+        $runs[0]['id']|Should -BeExactly 'release'
+        # Every other job waits for that plan, directly or through the release job.
+        foreach($name in @($tags['jobs'].Keys|Where-Object {$_ -cne 'plan'})){@($tags['jobs'][$name]['needs'])|Should -Contain 'plan'}
+    }
+
     It 'lets only the leader of a tag batch start the Gallery release, for the whole batch' {
         $release=$tags['jobs']['release']
         $release['needs']|Should -BeExactly 'plan'

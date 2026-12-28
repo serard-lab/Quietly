@@ -41,7 +41,7 @@ pwsh -NoProfile -File scripts/New-QuietPreviewTag.ps1 -Version <version> -WhatIf
 | no minor bump for a new build | keep the numeric version, increment the preview counter |
 | no dot-separated prerelease label | `preview2`, not `preview.2` |
 
-- `release-tags.yml` validates independent module versions and annotated batches.
+- `release-tags.yml` validates independent module versions and annotated batches, and refuses a tag whose commit `develop` of origin does not contain.
 - Package names, source manifests in CI and published identities: [publication](publication.md).
 
 ## Before a release
