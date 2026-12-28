@@ -21,3 +21,9 @@ global.json.bak-*
 *.csproj.bak-*
 *.props.bak-*
 docs/roadmaps/
+.container.local.yaml
+.claude_tmp
+.tmp
+.vagrant
+.wsl
+resources
