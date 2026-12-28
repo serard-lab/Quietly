@@ -41,7 +41,7 @@ pwsh -NoProfile -File scripts/Merge-PullRequest.ps1 -PullRequest <number>
 | Switch | Effect |
 | --- | --- |
 | `-NoAll` | commits only the prepared index, with no `git add --all`; checks run on a temporary index snapshot; unstaged changes stay untouched; an empty index or an invalid staged project or policy blocks |
-| `-WhatIf` | checks still run; index and HEAD stay unchanged |
+| `-WhatIf` | checks that only read still run, one reported as `Preview` did not; index and HEAD stay unchanged |
 | `-CoAuthoredBy Claude` | adds a trailer, only to credit the agent that produced this commit; none by default. `Claude` resolves to `Claude Sonnet 5 <noreply@anthropic.com>`, `Codex` to `Codex <noreply@openai.com>`; a literal `Name <email>` is kept |
 | `-No*Check`, `-SkipCheck` | reports an explicit omission, never a success |
 | `-CiPlanPath` | selects where the CI plan is written |

@@ -72,6 +72,32 @@ Describe 'Commit-Workspace.ps1 on a real repository' {
         Get-QuietFixtureGit $fixture @('status','--porcelain')|Should -Contain '?? tracked.txt'
     }
 
+    It 'reports the checks that a preview holds back as Preview, and as Success only those that ran' {
+        $fixture=& $script:newCase
+        & $script:write $fixture 'tracked.txt' 'v1'
+        $run=& $script:commit $fixture @{Message='Preview';WhatIf=$true}
+        $run.Error|Should -BeNullOrEmpty -Because $run.Text
+        $states=@($run.Results|Where-Object {$_.PSObject.Properties['Check'] -and $_.PSObject.Properties['State']}|ForEach-Object {$_.Check+'='+$_.State})
+        # ScriptAnalyzer, ScriptsInventory and AgentInstructions return before any read under -WhatIf: they checked nothing.
+        ($states -join ' ')|Should -BeExactly 'WorkspaceSolutions=Success CompanionWorkflows=Success ScriptLayout=Success PowerShellSources=Success PowerShellStrictness=Success TestCaseMetadata=Success ScriptsReadme=Success GitHubWorkflowDocs=Success ScriptShouldProcess=Success ScriptAnalyzer=Preview ScriptsInventory=Preview Resources=Success ScriptContracts=Success AgentInstructions=Preview DocsCredits=Success Credits=Success'
+    }
+
+    It 'previews a commit that pwsh -File starts, with exit 0, the held back checks as Preview and no effect' {
+        # The launch of an operator: the entry point then runs in the global scope, which every library reads.
+        $fixture=& $script:newCase
+        $before=& $script:head $fixture
+        & $script:write $fixture 'tracked.txt' 'v1'
+        $run=Invoke-QuietTestScript -ScriptPath ([IO.Path]::Combine((Get-QuietTestScriptsRoot),'Commit-Workspace.ps1')) -ArgumentList @('-WorkspaceRoot',$fixture,'-Message','Preview','-NoCommitFileSnifferWarning','-WhatIf')
+        $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
+        foreach($check in 'ScriptAnalyzer','ScriptsInventory','AgentInstructions'){
+            $run.Output|Should -Match ('Summary: '+$check+' = Preview in \d+(\.\d)? s')
+            $run.Output|Should -Not -Match ($check+' = Success')
+        }
+        & $script:head $fixture|Should -BeExactly $before
+        Get-QuietFixtureGit $fixture @('diff','--cached','--name-only')|Should -BeNullOrEmpty
+        Get-QuietFixtureGit $fixture @('status','--porcelain')|Should -Contain '?? tracked.txt'
+    }
+
     It 'commits only the prepared index of <Name> with -NoAll, and previews it without effects' -ForEach @(
         @{Name='selected.txt'}
         @{Name='selected file.txt'}

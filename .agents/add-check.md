@@ -37,6 +37,7 @@ pwsh -File scripts/Invoke-ScriptsTests.ps1 -Kind Integration -Path integration/e
 
 - Decidable from the tree: no network, no process, no clock.
 - Read-only. A check that can repair has a separate `Sync-*.ps1 -Apply`.
+- Returns its result whenever it inspected, under `-WhatIf` too: the registry reports a check without a result there as `Preview`.
 - One error, every violation, stable order, with the file of each: see [errors](errors.md).
 - Fast enough to run on every commit.
 

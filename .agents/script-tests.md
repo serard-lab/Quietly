@@ -33,6 +33,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerScriptsTests.ps1 -Coverage # Linux
 
 - Import a library with `Import-QuietTestLibrary -Name <Library>`, never through a relative path.
 - Test an argument completer with `Get-QuietTestCompletion`. Never call `TabExpansion2` in the test process.
+- Test a preview with `Invoke-QuietTestScript` too. Only `pwsh -File` makes `-WhatIf` the preference of the global scope, which every library and imported module reads; `Invoke-QuietTestEntryPoint` calls the entry point and leaves it off.
 - Test fixtures preserve the imported library graph. Module-bound doubles and mutations run in their owning module and restore adapters after use.
 - Use `Use-QuietTestNonTerminatingError` on an unmocked direct dependency to test error preferences. Use `Start-QuietTestHttpResponder -ContentLength` to simulate a declared body size. See [test helpers](../test/scripts/README.md#writing-a-test).
 - Assert typed error codes, not localized messages:

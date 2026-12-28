@@ -16,6 +16,8 @@ Checks that every solution group has a companion profile, that declared companio
 
 `-Apply` writes only `.github/pull_request_template.md`. No workflow is generated: every companion is qualified by `ci.yml` through the planner.
 
+A run that checked or synchronized returns one result, `Check='CompanionWorkflows'` and `State='Success'`. A previewed `-Apply` returns nothing. [The check registry](Invoke-WorkspaceChecks.md#states-under--whatif) reads that result as the evidence that the check ran: the default mode still checks under `-WhatIf`, and is reported as a success there.
+
 ## Critical review
 
 - The implementation in scripts/Sync-CompanionWorkflows.ps1 keeps executable orchestration in entry points and helper functions in libraries; imports do not start business operations.

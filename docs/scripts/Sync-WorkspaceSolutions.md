@@ -16,6 +16,8 @@ Checks or regenerates the global solution and one local solution per declared So
 
 Default mode fails on drift without writing. Apply writes deterministic UTF-8/LF solution XML; preview never creates directories or files.
 
+A run that checked or synchronized returns one result, `Check='WorkspaceSolutions'` and `State='Success'`. A previewed `-Apply` returns nothing. [The check registry](Invoke-WorkspaceChecks.md#states-under--whatif) reads that result as the evidence that the check ran: the default mode still checks under `-WhatIf`, and is reported as a success there.
+
 ## Critical review
 
 - The implementation in scripts/Sync-WorkspaceSolutions.ps1 keeps executable orchestration in entry points and helper functions in libraries; imports do not start business operations.

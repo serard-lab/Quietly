@@ -84,8 +84,13 @@ not automatically captured; orchestration retains bounded failure diagnostics.
 
 Standard WhatIf/Confirm guards staging and commit. WhatIf still runs the
 check registry and warnings and reports pending workflow documentation regeneration without
-writing the generated files. NoAll preview
-also validates an exported index. Read-only checks may prepare a missing checksum-pinned
+writing the generated files. The registry reports a check that holds its work back under WhatIf
+as `Preview`, never as `Success`, and this command returns that state unchanged: a commit preview
+does not prove such a check. Which checks do so:
+[states under `-WhatIf`](../Invoke-WorkspaceChecks.md#states-under--whatif). A preview whose
+checks pass ends with exit code 0, having staged and committed nothing. NoAll preview
+also validates an exported index, in a child process that runs every check.
+Read-only checks may prepare a missing checksum-pinned
 YAML parser only through its own guarded resource contract; preview options cross library
 boundaries explicitly. Detailed process/Git failures remain failures and are not retried.
 
@@ -95,13 +100,17 @@ Ci.Process library. This command does not infer authorization for a push or publ
 
 ## Validation and limits
 
-`test/scripts/unit/lib/Commit-Workspace.Tests.ps1` covers the decisions with doubles; PSMutant judges it.
+`test/scripts/unit/lib/Commit-Workspace.Tests.ps1` covers the decisions with doubles; PSMutant judges it. Its
+import double loads a module, so that it reads the preferences where Core does, with both set in the global scope.
 `test/scripts/integration/entrypoints/Commit-Workspace.Tests.ps1` runs the entry point in a fresh pwsh on
 disposable Git repositories: commit-once behavior, absence of generated internal source locks, Git/dirty-content
 identity, staged manifest, documentation, workflow, preview and resource defects, prepared-index isolation, WhatIf,
-explicit omissions and drift warnings, with Unicode and space-separated file names.
+explicit omissions and drift warnings, with Unicode and space-separated file names. It compares the state of the
+sixteen checks of a preview, and previews once with `pwsh -File`: exit code 0, the held back checks as `Preview`,
+nothing staged or committed.
 `CommitFileSniffer.Tests.ps1` needs the built product: it covers the binary, oversized, exempted and hidden file
-warnings, and the silent bootstrap of Core and Git in a fresh process. Local, filtered development runs remain
+warnings, the silent bootstrap of Core and Git in a fresh process, and a preview started with `pwsh -File`, which
+binds the `quiet` alias, reads the pending changes and exits 0. Local, filtered development runs remain
 partial evidence; they do not qualify the hosted matrix.
 
 <!-- script-contract:begin -->
@@ -127,6 +136,17 @@ Commit `ccb22d1` truncated this module to a single stray `}`, which made every s
 Core is bound to process-global scope before importing Git, because Git registration resolves Core commands there. Both modules must come from this checkout; a conflicting loaded path requires a fresh session. No profile is changed and imports do not rebuild binaries. The Tooling layout regression previews Commit-Workspace in a clean, profile-disabled child and rejects missing-registration or skipped-sniffer warnings.
 
 Command binding temporarily disables preview/confirmation only while importing inert product definitions, then restores both preferences before business operations. This lets the read-only sniffer bind the exported quiet alias during preview without weakening staging, commit or branch guards.
+
+The two preferences are those of the global scope (`scripts/lib/Commit-Workspace.psm1:452`). The top-level code of a module resolves a variable through its own scope and then the global one, never through the function that imports it, and Core binds its `quiet` alias through the alias provider, which honours both preferences (`src/Core/src/Quietly/Quietly.psm1:16`). The global scope holds them in one launch:
+
+```powershell
+pwsh -NoProfile -File scripts/Commit-Workspace.ps1 -Message 'Preview checkpoint' -WhatIf
+```
+
+`pwsh -File` runs the entry point in the global scope, so `-WhatIf` and `-Confirm` set its preferences there. A reset that stays inside the sniffer leaves the alias previewed (`What if: Performing the operation "Set Item" on target "Item: quiet Value: Invoke-Quietly"`), and the preview then ends with `The term 'quiet' is not recognized`. A caller that invokes the entry point with `&`, as the test driver does, keeps the global preferences off and never meets this.
+
+- Known gap: the sniffer covers Core's own reading of the global preview preference, which is product behaviour. An interactive session whose `$WhatIfPreference` is on imports Core without its `quiet` alias: `src/Core/src/Quietly/Quietly.psm1:16`.
+- Known gap: only the import runs outside the preferences. `quiet git status` and `quiet git check-attr` (`scripts/lib/Commit-Workspace.psm1:459`) run under the global preview preference; they only read, and nothing on their path consults it today.
 
 ## Internal sources and external inputs
 

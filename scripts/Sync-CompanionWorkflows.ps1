@@ -14,3 +14,5 @@ $ErrorActionPreference='Stop'
 if($Apply -and !$PSCmdlet.ShouldProcess($WorkspaceRoot,'Synchronize the companion checklist')){return}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CompanionWorkflows.psm1')) -DisableNameChecking -ErrorAction Stop
 Sync-QuietCompanionWorkflows -WorkspaceRoot $WorkspaceRoot -Apply:$Apply -WhatIf:$WhatIfPreference -Confirm:$false
+# The check registry takes this result as the evidence that the check ran: a previewed -Apply returns none.
+[pscustomobject]@{Check='CompanionWorkflows';State='Success'}

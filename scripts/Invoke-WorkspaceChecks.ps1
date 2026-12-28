@@ -2,6 +2,10 @@
 <#
 .SYNOPSIS
 Runs the shared ordered check registry used by standalone validation, GitHub and commit preparation.
+.DESCRIPTION
+Each check is reported as Success, Failed, Skipped or Preview. Under WhatIf, a check that returns no result object
+held its work back: it is reported as Preview, never as Success. A check that still inspects under WhatIf returns
+its result and keeps its own state.
 .PARAMETER WorkspaceRoot
 Working tree or exported staged snapshot whose contracts are checked.
 .PARAMETER Check
@@ -57,7 +61,9 @@ foreach($entry in $registry){
             }
             if ($WhatIfPreference) { $state = 'Preview' }
         } else {
-            $null = & ([IO.Path]::Combine($PSScriptRoot,$entry.Script)) @arguments
+            $results = @(& ([IO.Path]::Combine($PSScriptRoot,$entry.Script)) @arguments)
+            # A check that ran returns a result. Under -WhatIf, a check that returns none held its work back.
+            if ($WhatIfPreference -and !$results.Count) { $state = 'Preview' }
         }
         $seconds=[Math]::Round($timer.Elapsed.TotalSeconds,1)
         Write-Host ('Summary: '+$entry.Name+' = '+$state+' in '+$seconds.ToString([Globalization.CultureInfo]::InvariantCulture)+' s')

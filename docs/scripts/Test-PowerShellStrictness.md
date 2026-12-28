@@ -58,7 +58,8 @@ so [Commit-Workspace.ps1](Commit-Workspace.md) runs it on the staged snapshot of
 
 - The guard `scripts/Test-PowerShellStrictness.ps1:23` lets `-WhatIf` through. The registry calls
   each check in the same session, so a commit preview passes `WhatIfPreference` on; a guard that
-  returned early would report `Success` without inspecting anything.
+  returned early would inspect nothing, and the registry would report the check as `Preview`,
+  unproven, in every commit preview.
 - The rule follows the lock: when `Update-PowerShellCiLock.ps1` moves `StableVersion` to a new minor
   version, every source fails until `Sync-PowerShellStrictness.ps1 -Apply` raises its `#requires`.
 - The bootstrap exception is a fixed path in the library, not a list in a file: a second exception

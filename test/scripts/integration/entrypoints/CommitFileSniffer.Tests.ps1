@@ -35,6 +35,24 @@ Describe 'Commit-Workspace.ps1 file sniffer' {
         [IO.File]::Exists([IO.Path]::Combine($fixture,'repositories.lock.json'))|Should -BeFalse
     }
 
+    It 'previews a commit that pwsh -File starts: it binds the quiet alias, reads the changes, exits 0 and commits nothing' {
+        # The launch of an operator. pwsh -File runs the entry point in the global scope, so its -WhatIf is the
+        # preference that the top-level code of Core reads: Core then only previewed its quiet alias, and the sniffer
+        # ended the preview with "The term 'quiet' is not recognized". A driver that calls the entry point misses it.
+        $fixture=& $script:newCase
+        $before=& $script:head $fixture
+        [IO.File]::WriteAllBytes([IO.Path]::Combine($fixture,'blob.bin'),[byte[]]@(66,76,0,79,66))
+        $run=Invoke-QuietTestScript -ScriptPath ([IO.Path]::Combine((Get-QuietTestScriptsRoot),'Commit-Workspace.ps1')) -ArgumentList @('-WorkspaceRoot',$fixture,'-Message','Preview','-WhatIf')
+        $text=$run.Output+$run.Error
+        $run.ExitCode|Should -Be 0 -Because $text
+        $text|Should -Not -Match "'quiet' is not recognized"
+        $text|Should -Not -Match 'Set Item' -Because 'the alias is bound, not previewed'
+        $text|Should -Match 'CommitFileSniffer: blob\.bin \(binary content\)' -Because 'the sniffer read the pending changes through quiet'
+        & $script:head $fixture|Should -BeExactly $before
+        Get-QuietFixtureGit $fixture @('diff','--cached','--name-only')|Should -BeNullOrEmpty
+        Get-QuietFixtureGit $fixture @('status','--porcelain')|Should -Contain '?? blob.bin'
+    }
+
     It 'warns once about an undeclared binary file and still commits it' {
         $fixture=& $script:newCase
         [IO.File]::WriteAllBytes([IO.Path]::Combine($fixture,'blob.bin'),[byte[]]@(66,76,0,79,66))

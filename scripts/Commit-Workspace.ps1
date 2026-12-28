@@ -21,9 +21,11 @@ Also warns (does not block) when a changed file - from its own `quiet git status
 intentional use of the quiet module in this otherwise quiet-independent script - is binary content
 or larger than -MaxChangedFileSize, unless .gitattributes already marks it binary. Pass
 -NoCommitFileSnifferWarning to override (silence) that warning; it never blocks the commit either.
-Fully supports -WhatIf/-Confirm (SupportsShouldProcess): with -WhatIf, the sync gates and the drift
-warning still run and report exactly as they would for a real commit, but nothing is staged
-and no commit is created.
+Fully supports -WhatIf/-Confirm (SupportsShouldProcess): with -WhatIf, the checks that only read and
+both warnings still run and report as they would for a real commit, but nothing is staged and no
+commit is created. A check that holds its work back under -WhatIf is reported as Preview, never as
+Success: the preview does not prove it. The file warning binds the quiet command outside the preview
+and confirmation preferences, also when pwsh -File makes them those of the global scope.
 With -NoAll, the working tree and index are never refreshed or staged. An isolated temporary index
 snapshot supplies the manifest and documentation checks, including during WhatIf preview.
 .PARAMETER Message
@@ -86,8 +88,8 @@ Runs every sync gate and the drift warning, then stages and commits as usual.
 Skips every documentation-sync gate and the drift warning; still stages and commits.
 .EXAMPLE
 ./scripts/Commit-Workspace.ps1 -Message "Preview" -WhatIf
-Runs the gates and reports script/doc drift, but refreshes nothing, stages nothing and commits
-nothing.
+Runs the gates that only read and reports script/doc drift, but refreshes nothing, stages nothing
+and commits nothing. A gate reported as Preview did not run.
 .EXAMPLE
 ./scripts/Commit-Workspace.ps1 -Message "Commit selected changes" -NoAll
 Validates and commits the prepared index; preserves unstaged changes.

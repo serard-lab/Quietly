@@ -695,21 +695,38 @@ Describe 'Commit workspace paths in process' {
             }
         }
 
-        It 'registers the modules outside the preview and confirmation preferences of the commit' {
-            $seen = [Collections.Generic.List[string]]::new()
+        It 'registers the modules outside the global preview and confirmation preferences of a commit started with pwsh -File, and restores them' {
+            # pwsh -File Commit-Workspace.ps1 -WhatIf -Confirm binds both preferences in the global scope. The top-level
+            # code of a module reads them there, never in the function that imports it: the double loads a module too.
+            $script:sniffSeen = @()
             $doubles = $sniffDoubles.Clone()
-            $doubles.Remove('Import-Module')
-            $null = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
-                & $commitModule { param($Root, $Seen)
-                    # A function of this scope sees the preferences of the function that calls it.
-                    function Register-QuietTestImport { $Seen.Add([string]$WhatIfPreference + '/' + [string]$ConfirmPreference) }
-                    Set-Alias -Name Import-Module -Value Register-QuietTestImport -Scope Local
-                    $WhatIfPreference = $true
-                    $ConfirmPreference = 'High'
-                    Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32
-                } $sniffRoot $seen 3>&1
+            $doubles['Import-Module'] = { param($Name, $Scope, [switch]$DisableNameChecking)
+                $script:sniffSeen += @(New-Module -ScriptBlock { [string]$WhatIfPreference + '/' + [string]$ConfirmPreference } -ReturnResult)
             }
-            $seen | Should -Be @('False/None', 'False/None')
+            $after = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
+                $ambientWhatIf = $global:WhatIfPreference; $ambientConfirm = $global:ConfirmPreference
+                try {
+                    $global:WhatIfPreference = $true; $global:ConfirmPreference = 'Low'
+                    $null = & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot 3>&1
+                    [string]$global:WhatIfPreference + '/' + [string]$global:ConfirmPreference
+                } finally { $global:WhatIfPreference = $ambientWhatIf; $global:ConfirmPreference = $ambientConfirm }
+            }
+            $script:sniffSeen | Should -Be @('False/None', 'False/None')
+            $after | Should -BeExactly 'True/Low' -Because 'staging and the commit are still previewed and confirmed'
+        }
+
+        It 'restores the global preview and confirmation preferences when a module fails to load' {
+            $doubles = $sniffDoubles.Clone()
+            $doubles['Import-Module'] = { param($Name, $Scope, [switch]$DisableNameChecking) throw 'QuietTestImportFailed' }
+            $after = Use-QuietTestFunctionDouble -Module $commitModule -Doubles $doubles -Action {
+                $ambientWhatIf = $global:WhatIfPreference; $ambientConfirm = $global:ConfirmPreference
+                try {
+                    $global:WhatIfPreference = $true; $global:ConfirmPreference = 'Low'
+                    try { $null = & $commitModule { param($Root) Test-QuietCommitFileSniffer -WorkspaceRoot $Root -MaxBytes 32 } $sniffRoot 3>&1; 'loaded' } catch { $_.Exception.Message }
+                    [string]$global:WhatIfPreference + '/' + [string]$global:ConfirmPreference
+                } finally { $global:WhatIfPreference = $ambientWhatIf; $global:ConfirmPreference = $ambientConfirm }
+            }
+            $after | Should -Be @('QuietTestImportFailed', 'True/Low')
         }
 
         It 'skips the check when git status cannot be read' {
