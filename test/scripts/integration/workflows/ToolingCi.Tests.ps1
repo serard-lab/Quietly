@@ -295,7 +295,7 @@ Describe 'tooling-ci.yml script mutation' {
         $name='serard-lab-quietly-script-mutation-seed-${{ runner.os }}-${{ matrix.batch.name }}'
         $select=@($job['steps']|Where-Object {$_['id'] -ceq 'seed'})
         $select.Count|Should -Be 1
-        [string]$select[0]['if']|Should -BeExactly '${{ !inputs.script_mutation_no_input_cache }}'
+        [string]$select[0]['if']|Should -BeExactly '${{ !inputs.script_mutation_no_input_cache && steps.reuse.outputs.reused != ''true'' }}' -Because 'a reused batch runs no mutant, so it needs no seed'
         [string]$select[0]['continue-on-error']|Should -BeExactly 'true' -Because 'a failed lookup only costs time: every mutant then runs'
         [string]$select[0]['run']|Should -BeExactly './scripts/Select-MutationSeed.ps1 -Repository $env:GITHUB_REPOSITORY -Name $env:SEED_NAME -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -HeadRepositoryId ([long]$env:HEAD_REPOSITORY_ID) -Branch $env:HEAD_BRANCH -TrustedBranch $env:BASE_BRANCH,$env:DEFAULT_BRANCH -OutputPath $env:GITHUB_OUTPUT -Confirm:$false'
         $environment=$select[0]['env']
@@ -450,6 +450,41 @@ Describe 'tooling-ci.yml result reuse' {
         $run=@($steps|Where-Object {$_['id'] -ceq 'script_tests'})
         $run.Count|Should -Be 1
         [string]$run[0]['if']|Should -BeLike "*steps.reuse.outputs.reused != 'true'*"
+    }
+
+    It 'reuses a script mutation batch as a whole, under the name its own report would have, and records only a batch that passed' {
+        $job=$jobs['script-mutation']
+        $steps=@($job['steps'])
+        [string]$job['env']['QUIETLY_RESULT_CONTEXT']|Should -BeExactly '${{ format(''{{"job":"script-mutation","batch":{0},"parallel":{1}}}'', toJson(matrix.batch.name), toJson(inputs.mutation_parallel)) }}' -Because 'the batch and the worker mode are all a result depends on besides the tree and the runner image'
+        $use=@(& $uses $job './.github/actions/result-cache-use')
+        $use.Count|Should -Be 1
+        [string]$use[0]['id']|Should -BeExactly 'reuse'
+        [string]$use[0]['if']|Should -BeExactly 'inputs.reuse_results && !inputs.script_mutation_no_input_cache' -Because 'a refresh of the mutation cache runs every mutant'
+        (@($use[0]['with'].Keys)|Sort-Object -CaseSensitive) -join ','|Should -BeExactly 'context,evidence-artifact,evidence-directory,job,kind,receipt-artifact,subject' -Because 'the batch of a matrix row is an object, which a context cannot hold'
+        [string]$use[0]['with']['kind']|Should -BeExactly 'script-mutation'
+        [string]$use[0]['with']['job']|Should -BeExactly 'script-mutation-${{ matrix.batch.name }}'
+        [string]$use[0]['with']['subject']|Should -BeExactly '${{ toJson(matrix.batch.targets) }}'
+        [string]$use[0]['with']['context']|Should -BeExactly '${{ env.QUIETLY_RESULT_CONTEXT }}'
+        [string]$use[0]['with']['evidence-directory']|Should -BeExactly 'artifacts/reused-evidence'
+        [string]$use[0]['with']['receipt-artifact']|Should -BeExactly 'serard-lab-quietly-result-reuse-tooling-script-mutation-${{ matrix.batch.name }}-${{ github.sha }}-attempt${{ github.run_attempt }}'
+        # script-mutation-complete reads the batches by this name, whether a batch ran or reused its report.
+        $report=@(& $uses $job 'actions/upload-artifact@')[0]
+        [string]$use[0]['with']['evidence-artifact']|Should -BeExactly ([string]$report['with']['name'])
+        $save=@(& $uses $job './.github/actions/result-cache-save')
+        $save.Count|Should -Be 1
+        [string]$save[0]['if']|Should -BeExactly "success() && inputs.reuse_results && steps.reuse.outputs.reused != 'true'"
+        [string]$save[0]['with']['evidence-directory']|Should -BeExactly 'artifacts/script-mutation/${{ matrix.batch.name }}' -Because 'the run directory of the batch holds the result that script-mutation-complete reads'
+        foreach($field in 'kind','job','subject','context'){[string]$save[0]['with'][$field]|Should -BeExactly ([string]$use[0]['with'][$field]) -Because $field}
+        $at=& $indexOf $job $use[0]
+        $bootstrap=@(& $uses $job './.github/actions/bootstrap')[0]
+        (& $indexOf $job $bootstrap)|Should -BeLessThan $at -Because 'the decision is a repository script'
+        (& $indexOf $job $report)|Should -BeLessThan (& $indexOf $job $save[0])
+        # Every later step that prepares a tool, finds a seed or runs the campaign is skipped for a reused batch.
+        $guarded=@($steps[($at+1)..($steps.Count-1)]|Where-Object {([string]$_['run']+[string]$_['uses']+[string]$_['id']) -cmatch 'cache-test-tools|Initialize-TestTools|Restore-CoreResources|Select-MutationSeed|script_mutation'})
+        $guarded.Count|Should -Be 5
+        foreach($step in $guarded){[string]$step['if']|Should -BeLike "*steps.reuse.outputs.reused != 'true'*" -Because ([string]$step['name']+[string]$step['uses'])}
+        # The steps after the campaign follow its outcome, which is skipped with it.
+        foreach($step in @($steps|Where-Object {[string]$_['if'] -clike 'always()*'})){[string]$step['if']|Should -BeLike "*steps.script_mutation.outcome != 'skipped'*"}
     }
 
     It 'records the green script test files from the report of each host' {

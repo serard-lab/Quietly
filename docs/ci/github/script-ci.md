@@ -1,6 +1,6 @@
 # ci.yml
 
-<!-- workflow-source-sha256: A6C3F03411F095CAADD262BDBB4843779D61A1E933E5EFE8873E2BAF0AAC7B4C -->
+<!-- workflow-source-sha256: 7F191EBA9AA2C8E4D0AC7CBAA371975E31FB13722308CD9B26FA92E1C7F2A594 -->
 
 ## Purpose
 
@@ -57,8 +57,14 @@ performance flag, matrix row and runner image) and reuses its green result when 
 nothing of the suite ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)). A reused row skips the NuGet
 cache, the build, the image load, the suites and the evidence assembly. It uploads the cached evidence as
 `serard-lab-quietly-reused-evidence-…` and its reuse receipt as `serard-lab-quietly-result-reuse-<suite>-…`. A row
-that collects Core performance never reuses: `performance-results` requires evidence of this revision. A row that ran
-and succeeded records its result with `result-cache-save`, under a key of its run attempt.
+that ran and succeeded records its result with `result-cache-save`, under a key of its run attempt.
+
+A row that collects Core performance reuses its result like any other; a reused Windows row prepares no profiler.
+`performance-results` then downloads the reused evidence beside the evidence of the rows that ran, and the reuse
+receipts, which it passes to [New-CorePerformanceReport](../../scripts/New-CorePerformanceReport.md) as
+`-ReuseDirectory`. The report accepts a bundle of another revision only at the revision that a product receipt of the
+suite names, and states that those measurements were not taken on this revision. The performance flag is part of
+the context, so a profiled row never reuses the result of an unprofiled one.
 
 With `reuse_results`, `core-independence` also runs `result-cache-use` before the NuGet cache, under the context
 `{"job":"core-independence"}`. Its green result is reused unless the change selects Core or the full tooling; its

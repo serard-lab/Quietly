@@ -39,7 +39,7 @@ on:
         required: false
         default: true
       reuse_results:
-        description: Reuse a green Core independence or script test result of the same job context that no change since then reaches (pull requests only)
+        description: Reuse a green script test or script mutation result of the same job context that no change since then reaches (pull requests only)
         type: boolean
         required: false
         default: false
@@ -169,7 +169,8 @@ jobs:
         with:
           artifact: ${{ inputs.build_artifact }}
       # Every test runs once with the global coverage threshold; a selection is a partial run, so it skips coverage.
-      # A reused result leaves only the other files: an explicit list, so a partial run without coverage.
+      # A reused result leaves only the other files of a selection: an explicit list, so a partial run without
+      # coverage. A run of every test is reused with its coverage, when no script changed since, or runs every file.
       - name: Run the selected script tests
         id: script_tests
         if: steps.reuse.outputs.reused != 'true'
@@ -192,7 +193,8 @@ jobs:
             artifacts/script-tests/*.log
           if-no-files-found: error
           retention-days: 14
-      # Also after a failure: the files that ran green are recorded, the failed ones run again next time.
+      # Also after a failure: the files that ran green are recorded, the failed ones run again next time. The coverage
+      # is recorded only by a run of every file that succeeded.
       - uses: ./.github/actions/result-cache-save
         if: always() && inputs.reuse_results && steps.script_tests.outcome != '' && steps.script_tests.outcome != 'skipped'
         with:
@@ -263,7 +265,8 @@ jobs:
         with:
           artifact: ${{ inputs.build_artifact }}
       # Every test runs once with the global coverage threshold; a selection is a partial run, so it skips coverage.
-      # A reused result leaves only the other files: an explicit list, so a partial run without coverage.
+      # A reused result leaves only the other files of a selection: an explicit list, so a partial run without
+      # coverage. A run of every test is reused with its coverage, when no script changed since, or runs every file.
       - name: Run the selected script tests in the Alpine container
         id: script_tests
         if: steps.reuse.outputs.reused != 'true'
@@ -322,6 +325,10 @@ jobs:
       max-parallel: ${{ inputs.mutation_parallel && 18 || 1 }}
       matrix:
         batch: ${{ fromJson(needs.script-selection.outputs.batches) }}
+    env:
+      # The batch and the worker mode are the context: a batch never reuses the result of another one, and a
+      # sequential run, asked to diagnose, never reuses a parallel one. The runner image comes from the environment.
+      QUIETLY_RESULT_CONTEXT: ${{ format('{{"job":"script-mutation","batch":{0},"parallel":{1}}}', toJson(matrix.batch.name), toJson(inputs.mutation_parallel)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -330,12 +337,30 @@ jobs:
         with:
           global-json-file: global.json
       - uses: ./.github/actions/bootstrap
+      # A batch whose modules no change since its last green run reaches runs no mutant: it uploads the report of that
+      # run under the name of this one, which script-mutation-complete reads, with a receipt that names the run. A
+      # refresh of the mutation cache runs every mutant, so it reuses nothing. Before the tool cache: a reused batch
+      # prepares no tool, and the post step of the cache would save an empty folder.
+      - uses: ./.github/actions/result-cache-use
+        id: reuse
+        if: inputs.reuse_results && !inputs.script_mutation_no_input_cache
+        with:
+          kind: script-mutation
+          job: script-mutation-${{ matrix.batch.name }}
+          subject: ${{ toJson(matrix.batch.targets) }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
+          evidence-directory: artifacts/reused-evidence
+          receipt-artifact: serard-lab-quietly-result-reuse-tooling-script-mutation-${{ matrix.batch.name }}-${{ github.sha }}-attempt${{ github.run_attempt }}
+          evidence-artifact: serard-lab-quietly-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}
       - uses: ./.github/actions/cache-test-tools
+        if: steps.reuse.outputs.reused != 'true'
       - name: Initialize the checkout and the pinned test tools
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Initialize-TestTools.ps1 -Tool pester,psmutant -Confirm:$false
       # The workflow-map tests load the pinned YAML parser; _inputs names it for their modules.
       - name: Restore the pinned YAML parser that the workflow-map tests load
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Restore-CoreResources.ps1 -IncludePackage yamldotnet -Confirm:$false
       # PSMutant reuses a verdict only for a file whose key (the file, its tests and the scripts they run) did not
@@ -345,7 +370,7 @@ jobs:
       # scopes in which it could restore a cache. A failed lookup only costs time: every mutant then runs.
       - name: Select the batch's previous PSMutant report
         id: seed
-        if: ${{ !inputs.script_mutation_no_input_cache }}
+        if: ${{ !inputs.script_mutation_no_input_cache && steps.reuse.outputs.reused != 'true' }}
         continue-on-error: true
         shell: pwsh
         env:
@@ -369,6 +394,7 @@ jobs:
       # parallelism, and -Workers 0 takes the processors of the runner less one, at most four.
       - name: Require 100 % on every module of the batch
         id: script_mutation
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         env:
           BATCH_NAME: ${{ matrix.batch.name }}
@@ -407,6 +433,15 @@ jobs:
             artifacts/script-mutation/*/worker.stderr.log
           if-no-files-found: error
           retention-days: 14
+      # Only a batch that passed: its report becomes the evidence that a later run uploads in place of its own.
+      - uses: ./.github/actions/result-cache-save
+        if: success() && inputs.reuse_results && steps.reuse.outputs.reused != 'true'
+        with:
+          kind: script-mutation
+          job: script-mutation-${{ matrix.batch.name }}
+          subject: ${{ toJson(matrix.batch.targets) }}
+          context: ${{ env.QUIETLY_RESULT_CONTEXT }}
+          evidence-directory: artifacts/script-mutation/${{ matrix.batch.name }}
       # The driver writes only a complete report into the seed directory, so uploading after a failed gate is safe; a
       # batch stopped before its first complete report uploads nothing. A rerun replaces the seed of its run. The
       # directory sits under a dot folder, which upload-artifact leaves out unless told otherwise.

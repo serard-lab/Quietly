@@ -183,7 +183,7 @@ Describe 'Invoke-CiResultCache.ps1' {
         $invalid.Text|Should -BeLike '*(PreviousResultInvalid)*'
     }
 
-    It 'records the script test files that ran green and runs only the others of a selection, never of a coverage run' {
+    It 'records the script test files that ran green and runs only the others of a selection, never a part of a run of every file' {
         $root=[IO.Path]::Combine($TestDrive,'scripts')
         $cache=[IO.Path]::Combine($root,'cache');$reuse=[IO.Path]::Combine($root,'reuse')
         $head=& $git @('rev-parse','HEAD')
@@ -209,15 +209,155 @@ Describe 'Invoke-CiResultCache.ps1' {
         $coverage=& $invoke (& $tests 'Use' 'all')
         $coverage.ExitCode|Should -Be 0 -Because $coverage.Text
         $coverage.Outputs['reused_count']|Should -BeExactly '0' -Because 'only a run of every file measures the coverage'
+        $coverage.Outputs['reused']|Should -BeExactly 'false'
         $coverage.Outputs['tests']|Should -BeExactly 'all'
         $coverage.Outputs['run_count']|Should -BeExactly $first.Outputs['run_count']
-        $coverage.Text|Should -BeLike '*(CoverageRun)*'
+        $coverage.Text|Should -BeLike '*(RunsWhole)*'
         [IO.File]::Exists([IO.Path]::Combine($reuse,'script-tests-ubuntu.json'))|Should -BeFalse
-        $again=& $invoke (& $tests 'Use' '["unit/lib/CiResultReuse.Tests.ps1","unit/lib/CiImpact.Tests.ps1"]')
+        # A list keeps its own layout out of the output: a value cannot span lines.
+        $again=& $invoke (& $tests 'Use' "[`n  `"unit/lib/CiResultReuse.Tests.ps1`",`n  `"unit/lib/CiImpact.Tests.ps1`"`n]")
         $again.ExitCode|Should -Be 0 -Because $again.Text
         $again.Outputs['reused']|Should -BeExactly 'false'
         $again.Outputs['reused_count']|Should -BeExactly '1'
         $again.Outputs['tests']|Should -BeExactly '["unit/lib/CiImpact.Tests.ps1"]'
         $again.Outputs['run_count']|Should -BeExactly '1'
+        $again.Outputs.Count|Should -Be 5
+    }
+
+    It 'reuses a run of every script test with its coverage until a script changes, and only a run that met its coverage' {
+        $root=[IO.Path]::Combine($TestDrive,'scripts-all')
+        $cache=[IO.Path]::Combine($root,'cache');$report=[IO.Path]::Combine($root,'report.json')
+        $tests={param([string]$Action,[string]$Reuse,[string]$Revision,[string[]]$Extra=@())
+            @('-Action',$Action,'-Kind','script-tests','-ContextJson','{"os":"ubuntu-latest"}','-Job','script-tests-all','-Subject','all',
+                '-CacheDirectory',$cache,'-ReuseDirectory',([IO.Path]::Combine($root,$Reuse)),'-Revision',$Revision)+$Extra
+        }
+        $head=& $git @('rev-parse','HEAD')
+        $first=& $invoke (& $tests 'Use' 'reuse-1' $head)
+        $first.ExitCode|Should -Be 0 -Because $first.Text
+        $first.Outputs['tests']|Should -BeExactly 'all'
+        $subjects=[string[]]@(ConvertFrom-Json -InputObject $first.Outputs['run'])
+        $subjects[-1]|Should -BeExactly 'coverage' -Because 'the coverage follows the files'
+        $files=[string[]]@($subjects|Where-Object {$_ -cne 'coverage'})
+        $files.Count|Should -Be ($subjects.Count-1)
+        $files|Should -Contain 'unit/lib/CiResultReuse.Tests.ps1'
+        $write={param([string]$State,[bool]$Met,[string]$Failed='')
+            $null=New-QuietTestFile -Path $report -Text (ConvertTo-Json -Depth 5 -InputObject ([ordered]@{State=$State;Partial=$false;Incomplete=$false;Coverage=[ordered]@{Percent=99.5;Target=100;Met=$Met};Failures=@()
+                Cases=@(foreach($file in $files){@{File=([IO.Path]::Combine($workspace,'test','scripts',$file));Result=$(if($file -ceq $Failed){'Failed'}else{'Passed'})}})}))
+        }
+
+        # Every file passed, below the coverage target: the files are recorded without the coverage.
+        & $write 'Failed' $false
+        $missed=& $invoke (& $tests 'Save' 'reuse-1' $head @('-ReportPath',$report,'-RunId','61','-RunAttempt','1'))
+        $missed.ExitCode|Should -Be 0 -Because $missed.Text
+        $missed.Outputs['saved']|Should -BeExactly 'true'
+        $recorded=[string[]]@(([IO.File]::ReadAllText([IO.Path]::Combine($cache,'entry.json'))|ConvertFrom-Json).Results|ForEach-Object {$_.Subject})
+        $recorded.Count|Should -Be $files.Count
+        $recorded|Should -Not -Contain 'coverage'
+        $below=& $invoke (& $tests 'Use' 'reuse-2' $head)
+        $below.Outputs['reused']|Should -BeExactly 'false'
+        $below.Outputs['tests']|Should -BeExactly 'all'
+        $below.Outputs['reused_count']|Should -BeExactly '0'
+        $below.Text|Should -BeLike '*(RunsWhole)*'
+
+        # One file failed, so the run failed whatever its coverage: that file and the coverage are missing.
+        & $write 'Failed' $true 'unit/lib/CiResultReuse.Tests.ps1'
+        (& $invoke (& $tests 'Save' 'reuse-2' $head @('-ReportPath',$report,'-RunId','62','-RunAttempt','1'))).Outputs['saved']|Should -BeExactly 'true'
+        $recorded=[string[]]@(([IO.File]::ReadAllText([IO.Path]::Combine($cache,'entry.json'))|ConvertFrom-Json).Results|ForEach-Object {$_.Subject})
+        $recorded.Count|Should -Be ($files.Count-1)
+        $recorded|Should -Not -Contain 'coverage'
+        $recorded|Should -Not -Contain 'unit/lib/CiResultReuse.Tests.ps1'
+        (& $invoke (& $tests 'Use' 'reuse-3' $head)).Text|Should -BeLike '*(RunsWhole)*'
+
+        & $write 'Success' $true
+        (& $invoke (& $tests 'Save' 'reuse-3' $head @('-ReportPath',$report,'-RunId','63','-RunAttempt','1'))).Outputs['saved']|Should -BeExactly 'true'
+        $entryNow=[IO.File]::ReadAllText([IO.Path]::Combine($cache,'entry.json'))|ConvertFrom-Json
+        @($entryNow.Results).Count|Should -Be $subjects.Count
+        @($entryNow.Results|Where-Object Subject -CEQ 'coverage').RunId|Should -BeExactly '63'
+        [IO.Directory]::Exists([IO.Path]::Combine($cache,'evidence'))|Should -BeFalse
+
+        $docs=& $commit 'docs/result-cache-probe-tests.md' 'A change no script test reads.'
+        $whole=& $invoke (& $tests 'Use' 'reuse-4' $docs)
+        $whole.ExitCode|Should -Be 0 -Because $whole.Text
+        $whole.Outputs['reused']|Should -BeExactly 'true'
+        $whole.Outputs['tests']|Should -BeExactly '[]'
+        $whole.Outputs['run']|Should -BeExactly '[]'
+        $whole.Outputs['run_count']|Should -BeExactly '0'
+        $whole.Outputs['reused_count']|Should -BeExactly ([string]$subjects.Count)
+        $receipt=[IO.File]::ReadAllText([IO.Path]::Combine($root,'reuse-4','script-tests-all.json'))|ConvertFrom-Json
+        $receipt.Kind|Should -BeExactly 'script-tests'
+        $receipt.Revision|Should -BeExactly $docs
+        @($receipt.Results).Count|Should -Be $subjects.Count
+        @($receipt.Results|Where-Object Subject -CEQ 'coverage').Revision|Should -BeExactly $head
+        # A run that reused everything ran nothing: it records nothing again.
+        (& $invoke (& $tests 'Save' 'reuse-4' $docs @('-ReportPath',([IO.Path]::Combine($root,'none.json')),'-RunId','64','-RunAttempt','1'))).Outputs['saved']|Should -BeExactly 'false'
+
+        $changed=& $commit 'test/scripts/unit/lib/CiResultReuse.Tests.ps1' '# A changed script test: its file and the coverage are measured again.'
+        $affected=& $invoke (& $tests 'Use' 'reuse-5' $changed)
+        $affected.ExitCode|Should -Be 0 -Because $affected.Text
+        $affected.Outputs['reused']|Should -BeExactly 'false'
+        $affected.Outputs['tests']|Should -BeExactly 'all' -Because 'the other files alone would measure no coverage'
+        $affected.Outputs['reused_count']|Should -BeExactly '0'
+        $affected.Outputs['run_count']|Should -BeExactly ([string]$subjects.Count)
+        $affected.Text|Should -BeLike '*(RunsWhole)*'
+        [IO.Directory]::Exists([IO.Path]::Combine($root,'reuse-5'))|Should -BeFalse
+    }
+
+    It 'reuses a script mutation batch with its report as a whole, until a change reaches one of its modules' {
+        $root=[IO.Path]::Combine($TestDrive,'mutation')
+        $cache=[IO.Path]::Combine($root,'cache');$evidence=[IO.Path]::Combine($root,'batch-03')
+        $batch={param([string]$Action,[string]$Reuse,[string]$Evidence,[string]$Revision,[string]$Subject='["CiImpact","CiResultReuse"]',[string[]]$Extra=@())
+            @('-Action',$Action,'-Kind','script-mutation','-ContextJson','{"job":"script-mutation","batch":"batch-03","parallel":true}','-Job','script-mutation-batch-03','-Subject',$Subject,
+                '-CacheDirectory',$cache,'-ReuseDirectory',([IO.Path]::Combine($root,$Reuse)),'-EvidenceDirectory',$Evidence,'-Revision',$Revision)+$Extra
+        }
+        $head=& $git @('rev-parse','HEAD')
+        # The workflow passes the pretty-printed list of toJson.
+        $first=& $invoke (& $batch 'Use' 'reuse-1' ([IO.Path]::Combine($root,'restored-1')) $head "[`n  `"CiImpact`",`n  `"CiResultReuse`"`n]")
+        $first.ExitCode|Should -Be 0 -Because $first.Text
+        $first.Outputs['reused']|Should -BeExactly 'false'
+        $first.Outputs['tests']|Should -BeExactly '["CiImpact","CiResultReuse"]'
+        $first.Text|Should -BeLike '*(NoPreviousResult)*'
+
+        $null=New-QuietTestFile -Path ([IO.Path]::Combine($evidence,'result.json')) -Text '{"Passed":true}'
+        $null=New-QuietTestFile -Path ([IO.Path]::Combine($evidence,'report.md')) -Text 'batch-03'
+        $saved=& $invoke (& $batch 'Save' 'reuse-1' $evidence $head -Extra @('-RunId','70','-RunAttempt','2'))
+        $saved.ExitCode|Should -Be 0 -Because $saved.Text
+        $saved.Outputs['saved']|Should -BeExactly 'true'
+        $recorded=[IO.File]::ReadAllText([IO.Path]::Combine($cache,'entry.json'))|ConvertFrom-Json
+        $recorded.Kind|Should -BeExactly 'script-mutation'
+        $recorded.Context.batch|Should -BeExactly 'batch-03'
+        @($recorded.Results|ForEach-Object {$_.Subject})|Should -BeExactly @('CiImpact','CiResultReuse')
+        [IO.File]::Exists([IO.Path]::Combine($cache,'evidence','result.json'))|Should -BeTrue
+
+        $docs=& $commit 'docs/result-cache-probe-mutation.md' 'A change no mutation target reads.'
+        $restored=[IO.Path]::Combine($root,'restored-2')
+        $again=& $invoke (& $batch 'Use' 'reuse-2' $restored $docs)
+        $again.ExitCode|Should -Be 0 -Because $again.Text
+        $again.Outputs['reused']|Should -BeExactly 'true'
+        $again.Outputs['run']|Should -BeExactly '[]'
+        $again.Outputs['reused_count']|Should -BeExactly '2'
+        [IO.File]::ReadAllText([IO.Path]::Combine($restored,'result.json'))|Should -BeExactly '{"Passed":true}'
+        [IO.File]::ReadAllText([IO.Path]::Combine($restored,'report.md'))|Should -BeExactly 'batch-03'
+        $receipt=[IO.File]::ReadAllText([IO.Path]::Combine($root,'reuse-2','script-mutation-batch-03.json'))|ConvertFrom-Json
+        $receipt.Kind|Should -BeExactly 'script-mutation'
+        $receipt.Results[0].Revision|Should -BeExactly $head
+        $receipt.Results[0].RunId|Should -BeExactly '70'
+        $receipt.Results[0].RunAttempt|Should -BeExactly '2'
+
+        # A batch of other modules has another report: the one recorded here judges CiResultReuse too.
+        $smaller=& $invoke (& $batch 'Use' 'reuse-3' ([IO.Path]::Combine($root,'restored-3')) $docs '["CiImpact"]')
+        $smaller.Outputs['reused']|Should -BeExactly 'false'
+        $smaller.Outputs['run']|Should -BeExactly '["CiImpact"]'
+        $smaller.Text|Should -BeLike '*(RunsWhole)*'
+        [IO.Directory]::Exists([IO.Path]::Combine($root,'restored-3'))|Should -BeFalse
+
+        $changed=& $commit 'test/scripts/unit/lib/CiResultReuse.Tests.ps1' '# A changed unit test of one module of the batch.'
+        $reached=& $invoke (& $batch 'Use' 'reuse-4' ([IO.Path]::Combine($root,'restored-4')) $changed)
+        $reached.ExitCode|Should -Be 0 -Because $reached.Text
+        $reached.Outputs['reused']|Should -BeExactly 'false'
+        $reached.Outputs['run']|Should -BeExactly '["CiImpact","CiResultReuse"]' -Because 'one report judges both modules'
+        $reached.Outputs['reused_count']|Should -BeExactly '0'
+        $reached.Text|Should -BeLike '*(RunsWhole)*'
+        [IO.Directory]::Exists([IO.Path]::Combine($root,'restored-4'))|Should -BeFalse
+        [IO.Directory]::Exists([IO.Path]::Combine($root,'reuse-4'))|Should -BeFalse
     }
 }

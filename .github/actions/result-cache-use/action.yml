@@ -2,13 +2,13 @@ name: Reuse green job results
 description: Restore the result cache of one job context and reuse the green results that no change since then reaches.
 inputs:
   kind:
-    description: product, core-independence or script-tests
+    description: product, core-independence, script-tests or script-mutation
     required: true
   job:
     description: Name of the job in its receipt and its cache directory (letters, digits, dot, underscore, hyphen)
     required: true
   subject:
-    description: JSON array of subjects, or all for every script test file
+    description: JSON array of subjects, or all for every script test file and their coverage
     required: true
   context:
     description: Flat JSON object naming the job and its inputs
@@ -18,7 +18,7 @@ inputs:
     required: false
     default: '{}'
   evidence-directory:
-    description: Where reused product or core-independence evidence is restored; empty for script tests
+    description: Where reused product, core-independence or script-mutation evidence is restored; empty for script tests
     required: false
     default: ''
   receipt-artifact:

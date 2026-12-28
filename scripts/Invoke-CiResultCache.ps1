@@ -9,15 +9,17 @@ from the environment, so a new runner image never reuses a result of the previou
 Use reads entry.json from CacheDirectory and splits the subjects into those an earlier green result covers and those
 that must run: a result is reused only when the change from its tree to this tree selects nothing it depends on, by
 the pull request selection rules (CiResultReuse.psm1). A run of every script test (Subject all) measures the
-coverage and reuses nothing. It restores the evidence of a reused product or
-core-independence result into EvidenceDirectory, writes a reuse receipt <Job>.json into ReuseDirectory and writes
-reused, tests, run, run_count and reused_count to OutputPath.
+coverage, which a run of some files cannot: it reuses every file and the coverage, or nothing. So does a script
+mutation batch, whose one report judges its modules together. It restores the evidence of a reused product,
+core-independence or script-mutation result into EvidenceDirectory, writes a reuse receipt <Job>.json into
+ReuseDirectory and writes reused, tests, run, run_count and reused_count to OutputPath.
 Save records the subjects that ran green in this run, with the results it reused, into CacheDirectory, and writes saved
-to OutputPath. A run with nothing fresh saves nothing.
+to OutputPath. A run with nothing fresh saves nothing. The coverage of a run of every script test is recorded only
+when its report says that the run succeeded and met its coverage target.
 .PARAMETER Action
 Key, Use or Save.
 .PARAMETER Kind
-product, core-independence or script-tests.
+product, core-independence, script-tests or script-mutation.
 .PARAMETER ContextJson
 Flat JSON object naming the job context: the job and its inputs.
 .PARAMETER MatrixJson
@@ -25,10 +27,10 @@ Optional flat JSON object of the matrix row, kept in the context with each name 
 .PARAMETER Job
 Name of the job in receipts and summaries: letters, digits, dot, underscore and hyphen.
 .PARAMETER Subject
-JSON array of subjects (a suite, core-independence, or script test files relative to test/scripts), or all for every
-script test file.
+JSON array of subjects (a suite, core-independence, script test files relative to test/scripts, or the script mutation
+targets of a batch), or all for every script test file and their coverage.
 .PARAMETER CacheDirectory
-Directory the result cache restores and saves: entry.json, and evidence/ for products and core-independence.
+Directory the result cache restores and saves: entry.json, and evidence/ for every kind but script-tests.
 .PARAMETER EvidenceDirectory
 Use: where reused evidence is restored. Save: the evidence of this run, kept with its result.
 .PARAMETER ReuseDirectory
@@ -51,7 +53,7 @@ Checkout of this run.
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][ValidateSet('Key','Use','Save')][string]$Action,
-    [Parameter(Mandatory)][ValidateSet('product','core-independence','script-tests')][string]$Kind,
+    [Parameter(Mandatory)][ValidateSet('product','core-independence','script-tests','script-mutation')][string]$Kind,
     [Parameter(Mandatory)][string]$ContextJson,
     [string]$MatrixJson='{}',
     [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z')][string]$Job,
@@ -92,8 +94,12 @@ if($Action -ceq 'Key'){
     Write-Host ("Result cache key ($Kind): $($identity.Prefix)$RunId-$RunAttempt")
     return $identity
 }
+# A run of every script test measures the coverage, which a run of some files cannot, and a mutation batch has one
+# report for its modules: the subjects of both are reused together or not at all.
+$everyTest=$Kind -ceq 'script-tests' -and $Subject -ceq 'all'
+$whole=$everyTest -or $Kind -ceq 'script-mutation'
 # An if statement unrolls a one-element array into its element: the cast keeps every list an array.
-$subjects=[string[]]@(if($Kind -ceq 'script-tests' -and $Subject -ceq 'all'){Get-QuietScriptsTestFiles -TestsRoot ([IO.Path]::Combine($WorkspaceRoot,'test','scripts'))}else{ConvertFrom-Json -InputObject $Subject})
+$subjects=[string[]]@(if($everyTest){Get-QuietScriptsTestFiles -TestsRoot ([IO.Path]::Combine($WorkspaceRoot,'test','scripts'));Get-QuietCiResultCoverageSubject}else{ConvertFrom-Json -InputObject $Subject})
 $entryPath=[IO.Path]::Combine($CacheDirectory,'entry.json')
 $entry=$null
 if([IO.File]::Exists($entryPath)){
@@ -104,10 +110,7 @@ $tree=Get-QuietCiTreeListing -WorkspaceRoot $WorkspaceRoot
 $receiptPath=[IO.Path]::Combine($ReuseDirectory,$Job+'.json')
 $cachedEvidence=[IO.Path]::Combine($CacheDirectory,'evidence')
 if($Action -ceq 'Use'){
-    # A run of every script test measures the coverage, which a run of some files cannot: it reuses nothing, so a coverage
-    # failure never turns green on a later run.
-    $decision=if($Kind -ceq 'script-tests' -and $Subject -ceq 'all'){[pscustomobject]@{Reason='CoverageRun';Reused=@();Run=$subjects}}
-    else{Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $entry -Kind $Kind -Digest $identity.Digest -Subject $subjects -CurrentTree $tree}
+    $decision=Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $entry -Kind $Kind -Digest $identity.Digest -Subject $subjects -CurrentTree $tree -Whole:$whole
     $reused=@($decision.Reused);$run=[string[]]@($decision.Run);$reason=$decision.Reason
     if($reused.Count -and $Kind -cne 'script-tests'){
         if([IO.Directory]::Exists($cachedEvidence)){
@@ -119,8 +122,9 @@ if($Action -ceq 'Use'){
         Write-WorkspaceJson $receiptPath ([ordered]@{SchemaVersion=1;Kind=$Kind;Job=$Job;Digest=$identity.Digest;Revision=$Revision;Results=@(foreach($result in $reused){[ordered]@{Subject=$result.Subject;Revision=$result.Revision;RunId=[string]$result.RunId;RunAttempt=[string]$result.RunAttempt}})})
     }
     $all=$subjects.Count -gt 0 -and $run.Count -eq 0
-    # Nothing reused keeps the selection as it came.
-    $tests=if($reused.Count){ConvertTo-Json -InputObject $run -Compress}else{$Subject}
+    # A run of every script test that reuses nothing stays one, with its coverage. A list is written on one line,
+    # whatever the layout it came in: an output value cannot span lines.
+    $tests=if($everyTest -and !$reused.Count){$Subject}else{ConvertTo-Json -InputObject $run -Compress}
     [IO.File]::AppendAllText($OutputPath,"reused=$($all.ToString().ToLowerInvariant())`ntests=$tests`nrun=$(ConvertTo-Json -InputObject $run -Compress)`nrun_count=$($run.Count)`nreused_count=$($reused.Count)`n",$utf8)
     Write-Host ("Result reuse ($Job): $($reused.Count) of $($subjects.Count) reused, $($run.Count) to run ($reason)")
     if($SummaryPath){
@@ -143,6 +147,8 @@ $fresh=[string[]]@(if($Kind -ceq 'script-tests'){
     # The green files come back as one array: name it before the pipeline, which would otherwise see a single item.
     $green=if($report){Get-QuietScriptTestGreenFiles -Report $report}else{[string[]]@()}
     $green|Where-Object {$_ -cin $subjects -and $_ -cnotin $carriedSubjects}
+    # The coverage is green only for a run of every file that met its target: a later run never reuses a missed one.
+    if($everyTest -and $report -and (Test-QuietScriptTestCoverageGreen -Report $report)){Get-QuietCiResultCoverageSubject}
 }else{$subjects|Where-Object {$_ -cnotin $carriedSubjects}})
 if(!$fresh.Count){
     [IO.File]::AppendAllText($OutputPath,"saved=false`n",$utf8)

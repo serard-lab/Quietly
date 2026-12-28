@@ -280,8 +280,6 @@ jobs:
       QUIETLY_SUITE_HAS_CORE: ${{ needs.linux-matrix.outputs.has_core }}
       # Read by the build steps instead of an expression pasted into their script text.
       MATRIX_RID: ${{ matrix.rid }}
-      # Profiled Core evidence feeds performance-results, which requires this revision: such a row never reuses.
-      QUIETLY_RESULT_REUSE: ${{ inputs.reuse_results && !(inputs.collect_performance && needs.linux-matrix.outputs.has_core == 'true') }}
       QUIETLY_RESULT_CONTEXT: ${{ format('{{"job":"windows","suite":{0},"build_projects":{1},"collect_performance":{2}}}', toJson(inputs.suite || 'All'), toJson(inputs.build_projects_json || '[]'), toJson(inputs.collect_performance)) }}
     strategy:
       fail-fast: false
@@ -318,7 +316,7 @@ jobs:
       # Before the NuGet cache: a reused row restores no package, and its post step would save an empty folder.
       - uses: ./.github/actions/result-cache-use
         id: reuse
-        if: env.QUIETLY_RESULT_REUSE == 'true'
+        if: inputs.reuse_results
         with:
           kind: product
           job: windows-${{ matrix.rid }}-${{ matrix.channel }}-${{ matrix.mode }}
@@ -350,7 +348,7 @@ jobs:
           RUNTIME_MAJOR: ${{ matrix.runtime_major }}
         run: ./scripts/Initialize-CiCompanions.ps1 -Suite $env:QUIETLY_SUITE -RuntimeIdentifier $env:MATRIX_RID -RuntimeMajor ([int]$env:RUNTIME_MAJOR) -EnvironmentPath $env:GITHUB_ENV
       - name: Prepare checksum-pinned PowerShell and CLR profilers
-        if: needs.linux-matrix.outputs.has_core == 'true' && inputs.collect_performance
+        if: steps.reuse.outputs.reused != 'true' && needs.linux-matrix.outputs.has_core == 'true' && inputs.collect_performance
         shell: pwsh
         run: |
           $tools=./scripts/Initialize-Profilers.ps1 -Module profiler,dottrace -OutputDirectory (Join-Path $env:RUNNER_TEMP 'quietly-profilers')
@@ -404,7 +402,7 @@ jobs:
           retention-days: 30
           compression-level: 1
       - uses: ./.github/actions/result-cache-save
-        if: success() && env.QUIETLY_RESULT_REUSE == 'true' && steps.reuse.outputs.reused != 'true'
+        if: success() && inputs.reuse_results && steps.reuse.outputs.reused != 'true'
         with:
           kind: product
           job: windows-${{ matrix.rid }}-${{ matrix.channel }}-${{ matrix.mode }}
@@ -482,8 +480,6 @@ jobs:
       QUIETLY_SUITE_HAS_CORE: ${{ needs.linux-matrix.outputs.has_core }}
       # Read by the build steps instead of an expression pasted into their script text.
       MATRIX_RID: ${{ matrix.rid }}
-      # Profiled Core evidence feeds performance-results, which requires this revision: such a row never reuses.
-      QUIETLY_RESULT_REUSE: ${{ inputs.reuse_results && !(inputs.collect_performance && needs.linux-matrix.outputs.has_core == 'true') }}
       QUIETLY_RESULT_CONTEXT: ${{ format('{{"job":"linux","suite":{0},"build_projects":{1},"collect_performance":{2}}}', toJson(inputs.suite || 'All'), toJson(inputs.build_projects_json || '[]'), toJson(inputs.collect_performance)) }}
     permissions: {contents: read, packages: read}
     runs-on: ${{ matrix.runner }}
@@ -501,7 +497,7 @@ jobs:
           global-json-file: global.json
       - uses: ./.github/actions/result-cache-use
         id: reuse
-        if: env.QUIETLY_RESULT_REUSE == 'true'
+        if: inputs.reuse_results
         with:
           kind: product
           job: linux-${{ matrix.rid }}
@@ -584,7 +580,7 @@ jobs:
           retention-days: 30
           compression-level: 1
       - uses: ./.github/actions/result-cache-save
-        if: success() && env.QUIETLY_RESULT_REUSE == 'true' && steps.reuse.outputs.reused != 'true'
+        if: success() && inputs.reuse_results && steps.reuse.outputs.reused != 'true'
         with:
           kind: product
           job: linux-${{ matrix.rid }}
@@ -634,6 +630,20 @@ jobs:
           pattern: serard-lab-quietly-core-evidence-*-${{ inputs.suite || 'All' }}
           path: artifacts/matrix-evidence
           merge-multiple: false
+      # A row that reused its result uploads the evidence of the run that produced it, and a receipt that names its
+      # revision: the report accepts such a bundle at that revision only, and says that it was not measured here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: always() && inputs.reuse_results
+        with:
+          pattern: serard-lab-quietly-reused-evidence-*-${{ inputs.suite || 'All' }}
+          path: artifacts/matrix-evidence
+          merge-multiple: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: always() && inputs.reuse_results
+        with:
+          pattern: serard-lab-quietly-result-reuse-${{ inputs.suite || 'All' }}-*
+          path: artifacts/result-reuse
+          merge-multiple: true
       - name: Render readable results and expose missing matrix evidence
         if: always()
         shell: pwsh
@@ -642,7 +652,7 @@ jobs:
           EXPECTED_REPORTS: ${{ needs.linux-matrix.outputs.expected_reports }}
         run: |
           try {
-            ./scripts/New-CorePerformanceReport.ps1 -EvidenceRoot ./artifacts/matrix-evidence -OutputDirectory ./artifacts/performance-results -Revision $env:GITHUB_SHA -ExpectedReports ([int]$env:EXPECTED_REPORTS) -Suite $env:QUIETLY_SUITE
+            ./scripts/New-CorePerformanceReport.ps1 -EvidenceRoot ./artifacts/matrix-evidence -OutputDirectory ./artifacts/performance-results -Revision $env:GITHUB_SHA -ExpectedReports ([int]$env:EXPECTED_REPORTS) -Suite $env:QUIETLY_SUITE -ReuseDirectory ./artifacts/result-reuse
           } finally {
             $report='./artifacts/performance-results/PERFORMANCES_RESULTS.md'
             if(Test-Path $report){

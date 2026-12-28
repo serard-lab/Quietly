@@ -73,9 +73,9 @@ Describe 'Profiler preparation of the Windows job' {
         $prepare=@($engine['jobs']['windows']['steps']|Where-Object {[string]$_['run'] -match 'Initialize-Profilers\.ps1'})
     }
 
-    It 'prepares the profilers in one step, only for a Core run that collects performance' {
+    It 'prepares the profilers in one step, only for a Core run that collects performance and runs its row' {
         $prepare.Count|Should -Be 1
-        $prepare[0]['if']|Should -BeExactly "needs.linux-matrix.outputs.has_core == 'true' && inputs.collect_performance"
+        $prepare[0]['if']|Should -BeExactly "steps.reuse.outputs.reused != 'true' && needs.linux-matrix.outputs.has_core == 'true' && inputs.collect_performance" -Because 'a reused row profiles nothing'
     }
 
     It 'names both pinned profilers literally' {
@@ -120,6 +120,24 @@ Describe 'Performance evidence of ci.yml' {
         $engine['jobs']['performance-results']['if']|Should -BeExactly "`${{ always() && !inputs.images_only && (inputs.qualification_mode == '' || inputs.qualification_mode == 'full') && inputs.collect_performance && needs.linux-matrix.outputs.has_core == 'true' }}"
     }
 
+    It 'reads the evidence of the rows that ran and of those that reused a result, with the receipts that name their revisions' {
+        $steps=@($engine['jobs']['performance-results']['steps'])
+        $download=@($steps|Where-Object {[string]$_['uses'] -like 'actions/download-artifact@*'})
+        (@($download|ForEach-Object {[string]$_['with']['pattern']}) -join '|')|Should -BeExactly 'serard-lab-quietly-core-evidence-*-${{ inputs.suite || ''All'' }}|serard-lab-quietly-reused-evidence-*-${{ inputs.suite || ''All'' }}|serard-lab-quietly-result-reuse-${{ inputs.suite || ''All'' }}-*'
+        (@($download|ForEach-Object {[string]$_['with']['path']}) -join '|')|Should -BeExactly 'artifacts/matrix-evidence|artifacts/matrix-evidence|artifacts/result-reuse'
+        (@($download|ForEach-Object {[string]$_['with']['merge-multiple']}) -join '|')|Should -BeExactly 'false|false|true' -Because 'each bundle keeps the directory of its artifact, and the receipts share one'
+        (@($download|ForEach-Object {[string]$_['if']}) -join '|')|Should -BeExactly 'always()|always() && inputs.reuse_results|always() && inputs.reuse_results'
+        # The reused evidence of a row is the artifact its reuse step uploads.
+        foreach($job in 'windows','linux-result'){
+            $use=@($engine['jobs'][$job]['steps']|Where-Object {[string]$_['uses'] -ceq './.github/actions/result-cache-use'})[0]
+            [string]$use['with']['evidence-artifact']|Should -BeLike 'serard-lab-quietly-reused-evidence-*-${{ inputs.suite || ''All'' }}' -Because $job
+        }
+        $render=@($steps|Where-Object {[string]$_['run'] -match 'New-CorePerformanceReport\.ps1'})
+        $render.Count|Should -Be 1
+        [string]$render[0]['run']|Should -BeLike '*New-CorePerformanceReport.ps1 * -Revision $env:GITHUB_SHA * -ReuseDirectory ./artifacts/result-reuse*'
+        foreach($step in $download){[Array]::IndexOf($steps,$step)|Should -BeLessThan ([Array]::IndexOf($steps,$render[0]))}
+    }
+
     It 'reports the performance of the <Job> job only when a Core run collects it' -ForEach @(@{Job='windows'},@{Job='linux-result'}) {
         $jobSteps=@($engine['jobs'][$Job]['steps'])
         (@($jobSteps|ForEach-Object {[string]$_['run']}) -join "`n")|Should -Not -BeLike "*if(`$env:QUIETLY_SUITE -ne 'Git')*"
@@ -142,14 +160,15 @@ Describe 'Core evidence uploads of ci.yml' {
 }
 
 Describe 'Result reuse of the product rows of ci.yml' {
-    It 'reuses a <Job> row only when the caller asks and the row feeds no performance report' -ForEach @(@{Job='windows'},@{Job='linux-result'}) {
+    It 'reuses a <Job> row whenever the caller asks, a Core row that collects performance included' -ForEach @(@{Job='windows'},@{Job='linux-result'}) {
         $job=$engine['jobs'][$Job]
-        [string]$job['env']['QUIETLY_RESULT_REUSE']|Should -BeExactly "`${{ inputs.reuse_results && !(inputs.collect_performance && needs.linux-matrix.outputs.has_core == 'true') }}"
+        $job['env'].ContainsKey('QUIETLY_RESULT_REUSE')|Should -BeFalse -Because 'no row is left out: the performance report accepts the evidence a reused row brings'
+        [string]$job['env']['QUIETLY_RESULT_CONTEXT']|Should -BeLike '*"collect_performance":{2}*toJson(inputs.collect_performance)*' -Because 'a profiled row never reuses the result of an unprofiled one'
         $steps=@($job['steps'])
         $use=@($steps|Where-Object {[string]$_['uses'] -ceq './.github/actions/result-cache-use'})
         $use.Count|Should -Be 1
         [string]$use[0]['id']|Should -BeExactly 'reuse'
-        [string]$use[0]['if']|Should -BeExactly "env.QUIETLY_RESULT_REUSE == 'true'"
+        [string]$use[0]['if']|Should -BeExactly 'inputs.reuse_results'
         [string]$use[0]['with']['kind']|Should -BeExactly 'product'
         [string]$use[0]['with']['matrix']|Should -BeExactly '${{ toJson(matrix) }}'
         [string]$use[0]['with']['evidence-directory']|Should -BeExactly 'artifacts/reused-evidence'
@@ -157,15 +176,15 @@ Describe 'Result reuse of the product rows of ci.yml' {
         [string]$use[0]['with']['evidence-artifact']|Should -BeLike 'serard-lab-quietly-reused-evidence-*'
         $save=@($steps|Where-Object {[string]$_['uses'] -ceq './.github/actions/result-cache-save'})
         $save.Count|Should -Be 1
-        [string]$save[0]['if']|Should -BeExactly "success() && env.QUIETLY_RESULT_REUSE == 'true' && steps.reuse.outputs.reused != 'true'"
+        [string]$save[0]['if']|Should -BeExactly "success() && inputs.reuse_results && steps.reuse.outputs.reused != 'true'"
         [string]$save[0]['with']['evidence-directory']|Should -BeExactly 'artifacts/evidence'
         foreach($field in 'kind','job','subject','context','matrix'){[string]$save[0]['with'][$field]|Should -BeExactly ([string]$use[0]['with'][$field]) -Because $field}
         $at=[Array]::IndexOf($steps,$use[0])
         $at|Should -BeLessThan ([Array]::IndexOf($steps,$save[0]))
-        # Every step after the decision that builds, loads or runs is skipped for a reused row.
+        # Every step after the decision that builds, loads, profiles or runs is skipped for a reused row.
         foreach($step in $steps[($at+1)..($steps.Count-1)]){
             $text=[string]$step['run']+[string]$step['uses']
-            if($text -cmatch 'Build-Workspace|Invoke-GitHubCi|New-CoreEvidenceBundle|Initialize-Workspace|load-ci-build|load-ci-image-bundle|cache-nuget'){
+            if($text -cmatch 'Build-Workspace|Invoke-GitHubCi|New-CoreEvidenceBundle|Initialize-Workspace|Initialize-Profilers|load-ci-build|load-ci-image-bundle|cache-nuget'){
                 [string]$step['if']|Should -BeLike "*steps.reuse.outputs.reused != 'true'*" -Because $text
             }
         }

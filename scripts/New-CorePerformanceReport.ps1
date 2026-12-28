@@ -12,9 +12,12 @@ Expected exact workflow revision.
 Required matrix receipt count; zero disables only this cardinality check.
 .PARAMETER Suite
 Core/All requires integration and profiling; Git-only reports those as outside its scope.
+.PARAMETER ReuseDirectory
+Downloaded reuse receipts of the run. A bundle of another revision is accepted only at a revision that a product
+receipt of this suite names, and the report says so; without receipts, every bundle must be of Revision.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string]$EvidenceRoot,[string]$OutputDirectory,[string]$Revision,[int]$ExpectedReports=0,[ValidateSet('Core','All','Git','Integration')][string]$Suite='All')
+param([string]$EvidenceRoot,[string]$OutputDirectory,[string]$Revision,[int]$ExpectedReports=0,[ValidateSet('Core','All','Git','Integration')][string]$Suite='All',[string]$ReuseDirectory)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/New-CorePerformanceReport.psm1')) -DisableNameChecking -ErrorAction Stop

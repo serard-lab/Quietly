@@ -11,7 +11,20 @@ function Get-CiResultKindSet {
     #>
     [CmdletBinding()]
     param()
-    ,[string[]]@('product','core-independence','script-tests')
+    ,[string[]]@('product','core-independence','script-tests','script-mutation')
+}
+
+function Get-QuietCiResultCoverageSubject {
+    <#
+    .SYNOPSIS
+    Returns the subject that records the coverage of a run of every script test, beside its test files.
+    .DESCRIPTION
+    A test file is a path that ends with .Tests.ps1, so this name is never one of them.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'coverage'
 }
 
 function Get-CiResultBaselinePattern {
@@ -33,7 +46,7 @@ function Get-QuietCiResultContext {
     the job inputs. Names are sorted ordinally; values are strings, Booleans (lowercase) or integers (invariant).
     Two contexts share results only when their canonical JSON is identical.
     .PARAMETER Kind
-    product, core-independence or script-tests.
+    product, core-independence, script-tests or script-mutation.
     .PARAMETER Context
     Flat name-value pairs; a name is a letter followed by up to 63 letters, digits or underscores.
     #>
@@ -121,9 +134,11 @@ function Get-QuietCiResultImpact {
     Reads what a change between two trees reaches, with the pull request selection rules.
     .DESCRIPTION
     Get-QuietCiImpact selects the companion suites (full, selected and smoke); when it does not run the full tooling,
-    Get-QuietScriptsImpact selects the script tests that the changed scripts and script inputs reach, as
-    New-CiImpactPlan.ps1 does. An empty change reaches nothing. A path that no rule names throws
-    CiImpactPathUnclassified, as it does in the plan.
+    Get-QuietScriptsImpact selects the script tests and the script mutation targets that the changed scripts and script
+    inputs reach, as New-CiImpactPlan.ps1 does. ScriptsChanged says whether the change holds any script, script test or
+    script input, or runs the full tooling: the coverage of the scripts depends on each of them, even on one that
+    reaches no test. An empty change reaches nothing. A path that no rule names throws CiImpactPathUnclassified, as it
+    does in the plan.
     .PARAMETER WorkspaceRoot
     Checkout of the current tree.
     .PARAMETER ChangedPaths
@@ -133,18 +148,21 @@ function Get-QuietCiResultImpact {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ChangedPaths,[hashtable]$PreviousFiles=@{})
-    $suites=[string[]]@();$scope='none';$tests=[string[]]@()
+    $suites=[string[]]@();$scope='none';$tests=[string[]]@();$targets=[string[]]@();$scriptsChanged=$false
     if($ChangedPaths.Count){
         $plan=Get-QuietCiImpact -WorkspaceRoot $WorkspaceRoot -ChangedPaths $ChangedPaths -PreviousFiles $PreviousFiles
         $suites=[string[]]@(@($plan.FullSuites)+@($plan.SelectedSuites)+@($plan.SmokeSuites)|Where-Object {$_}|Sort-Object -Unique -CaseSensitive)
+        $scriptPaths=@($plan.ScriptPaths).Count -or @($plan.ScriptInputPaths).Count
+        $scriptsChanged=$plan.RunTooling -or $scriptPaths
         if($plan.RunTooling){$scope='full'}
-        elseif(@($plan.ScriptPaths).Count -or @($plan.ScriptInputPaths).Count){
+        elseif($scriptPaths){
             $scripts=Get-QuietScriptsImpact -WorkspaceRoot $WorkspaceRoot -ChangedPaths @($plan.ScriptPaths) -InputPaths @($plan.ScriptInputPaths) -PreviousMutationConfig $PreviousFiles['test/scripts/psmutant.config.json']
             $tests=[string[]]@($scripts.TestFiles)
-            if($tests.Count -or @($scripts.MutationTargets).Count){$scope='scripts'}
+            $targets=[string[]]@($scripts.MutationTargets)
+            if($tests.Count -or $targets.Count){$scope='scripts'}
         }
     }
-    [pscustomobject]@{Suites=$suites;ToolingScope=$scope;TestFiles=$tests}
+    [pscustomobject]@{Suites=$suites;ToolingScope=$scope;TestFiles=$tests;MutationTargets=$targets;ScriptsChanged=$scriptsChanged}
 }
 
 function Test-QuietCiResultEntry {
@@ -184,24 +202,29 @@ function Get-QuietCiResultReuse {
     .DESCRIPTION
     A result is reused when the change from its tree to the current tree selects nothing it depends on, by the pull
     request selection rules (Get-QuietCiResultImpact): for a product, its suite; for core-independence, Core or the full
-    tooling; for a script test file, that file or the full tooling. A missing or invalid entry, or a change that cannot
-    be read, reuses nothing.
+    tooling; for a script test file, that file or the full tooling; for the coverage of the script tests, any script,
+    script test or script input; for a script mutation target, that target or the full tooling. A missing or invalid
+    entry, or a change that cannot be read, reuses nothing. With Whole, the subjects are reused together or not at all
+    (RunsWhole): every one of them must be reusable, from an entry that holds no other result.
     .PARAMETER WorkspaceRoot
     Checkout of the current tree.
     .PARAMETER Entry
     Parsed entry.json, or nothing.
     .PARAMETER Kind
-    product, core-independence or script-tests.
+    product, core-independence, script-tests or script-mutation.
     .PARAMETER Digest
     Context digest of this job.
     .PARAMETER Subject
-    Suite, core-independence, or the script test files relative to test/scripts.
+    Suite, core-independence, the script test files relative to test/scripts with or without the coverage subject, or
+    the script mutation targets of a batch.
     .PARAMETER CurrentTree
     git ls-tree -r lines of the current tree.
+    .PARAMETER Whole
+    The subjects only make sense together: a run that measures the coverage, or a mutation batch and its one report.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot,$Entry,[Parameter(Mandatory)][string]$Kind,[Parameter(Mandatory)][string]$Digest,
-        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Subject,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree)
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Subject,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree,[switch]$Whole)
     $reused=[Collections.Generic.List[object]]::new()
     $reason=if($null -eq $Entry){'NoPreviousResult'}elseif(!(Test-QuietCiResultEntry $Entry $Kind $Digest)){'PreviousResultInvalid'}else{''}
     if(!$reason){
@@ -222,11 +245,20 @@ function Get-QuietCiResultReuse {
                 $affected=switch($Kind){
                     'product'{$result.Subject -cin $impact.Suites}
                     'core-independence'{$impact.ToolingScope -ceq 'full' -or 'Core' -cin $impact.Suites}
-                    default{$impact.ToolingScope -ceq 'full' -or $result.Subject -cin $impact.TestFiles}
+                    'script-mutation'{$impact.ToolingScope -ceq 'full' -or $result.Subject -cin $impact.MutationTargets}
+                    default{
+                        if($result.Subject -ceq (Get-QuietCiResultCoverageSubject)){$impact.ScriptsChanged}
+                        else{$impact.ToolingScope -ceq 'full' -or $result.Subject -cin $impact.TestFiles}
+                    }
                 }
                 if(!$affected){$reused.Add($result)}
             }
-            $reason=if($reused.Count){'Reused'}else{'Affected'}
+            $reason='Affected'
+            if($reused.Count){
+                $reason='Reused'
+                # The evidence of such a job covers every result of its entry, and a part of it proves nothing.
+                if($Whole -and ($reused.Count -ne $Subject.Count -or @($Entry.Results).Count -ne $Subject.Count)){$reused.Clear();$reason='RunsWhole'}
+            }
         }catch{$reused.Clear();$reason='ImpactUnavailable: '+$_.Exception.Message}
     }
     $covered=[string[]]@($reused|ForEach-Object {$_.Subject})
@@ -242,7 +274,7 @@ function New-QuietCiResultEntry {
     configuration are kept as baselines. Carried results keep their own revision, tree and baselines from the earlier
     entry. Trees and baselines no result refers to are dropped.
     .PARAMETER Kind
-    product, core-independence or script-tests.
+    product, core-independence, script-tests or script-mutation.
     .PARAMETER Digest
     Context digest of this job.
     .PARAMETER Context
@@ -339,6 +371,25 @@ function Get-QuietScriptTestGreenFiles {
     ,$files
 }
 
+function Test-QuietScriptTestCoverageGreen {
+    <#
+    .SYNOPSIS
+    Says whether a report is a successful run of every script test that met its coverage target.
+    .DESCRIPTION
+    Invoke-ScriptsTests.ps1 gives the state Success only to a complete run without a failure that met the target it
+    measured. A partial run measures no coverage, and a run without a target has none to meet: neither is green.
+    .PARAMETER Report
+    Parsed report.json of Invoke-ScriptsTests.ps1.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)]$Report)
+    $partial=$Report.PSObject.Properties['Partial']?.Value
+    $coverage=$Report.PSObject.Properties['Coverage']?.Value
+    $met=if($null -ne $coverage){$coverage.PSObject.Properties['Met']?.Value}
+    [string]$Report.PSObject.Properties['State']?.Value -ceq 'Success' -and $partial -is [bool] -and !$partial -and $met -is [bool] -and $met
+}
+
 function Read-QuietCiResultReuseReceipts {
     <#
     .SYNOPSIS
@@ -366,4 +417,4 @@ function Read-QuietCiResultReuseReceipts {
     ,$receipts.ToArray()
 }
 
-Export-ModuleMember -Function Get-QuietCiResultContext,ConvertFrom-QuietCiTreeListing,Get-QuietCiTreeListing,Compare-QuietCiTreeListing,Get-QuietCiResultImpact,Test-QuietCiResultEntry,Get-QuietCiResultReuse,New-QuietCiResultEntry,Get-QuietScriptTestGreenFiles,Read-QuietCiResultReuseReceipts
+Export-ModuleMember -Function Get-QuietCiResultContext,Get-QuietCiResultCoverageSubject,ConvertFrom-QuietCiTreeListing,Get-QuietCiTreeListing,Compare-QuietCiTreeListing,Get-QuietCiResultImpact,Test-QuietCiResultEntry,Get-QuietCiResultReuse,New-QuietCiResultEntry,Get-QuietScriptTestGreenFiles,Test-QuietScriptTestCoverageGreen,Read-QuietCiResultReuseReceipts

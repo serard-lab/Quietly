@@ -64,9 +64,17 @@ A draft runs nothing: no workflow starts a job for it, so you can check the CI o
 ## Reused results
 
 A pull request reuses a green result of an earlier run of the same job when no change since that run reaches it, by
-the rules that select the jobs of the pull request. It covers the Windows and Linux product rows, Core independence
-and each script test file. A product row that collects Core performance never reuses, nor does a run of every script test, which measures the coverage. The job summary lists what was
-reused, with the run that produced it. The qualification gate of such a run withholds `qualified_sha`, and develop
+the rules that select the jobs of the pull request. It covers the Windows and Linux product rows, Core independence,
+the script tests and the script mutation batches:
+
+- a product row is reused until a change reaches its suite. The Core rows are too: the performance report then reads
+  the measurements of the run that produced them and says that they were not taken on this revision;
+- a script test file of a selection is reused until a change reaches it;
+- a run of every script test measures the coverage, so it is reused as a whole, files and coverage, until a script, a
+  script test or a file that scripts read changes. It then runs every file again;
+- a script mutation batch is reused as a whole, with its report, until a change reaches one of its modules.
+
+The job summary lists what was reused, with the run that produced it. The qualification gate of such a run withholds `qualified_sha`, and develop
 qualifies everything again after the merge: a reused result never qualifies a delivery.
 [Invoke-CiResultCache](scripts/Invoke-CiResultCache.md)
 

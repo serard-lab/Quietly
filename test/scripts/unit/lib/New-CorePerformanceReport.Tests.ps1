@@ -369,11 +369,19 @@ Describe 'Performance evidence reading' {
             [IO.File]::WriteAllText([IO.Path]::Combine($Root,'evidence-manifest.json'),(ConvertTo-Json -InputObject ([ordered]@{Revision=$Revision;Files=@($entries);EvidenceGaps=$Gaps}) -Depth 6))
             $Root
         }
-        $script:renderSmall={param([string]$Bundle,[string]$Suite='Git',[int]$Expected=0)
+        $script:renderSmall={param([string]$Bundle,[string]$Suite='Git',[int]$Expected=0,[string]$Reuse='')
             $output=[IO.Path]::Combine($TestDrive,'out-'+[guid]::NewGuid().ToString('N'))
             $failure=$null
-            try{$null=Invoke-QuietScriptNewCorePerformanceReport -EvidenceRoot $Bundle -OutputDirectory $output -Revision ('d'*40) -ExpectedReports $Expected -Suite $Suite -Confirm:$false}catch{$failure=$_.Exception.Message}
+            $options=@{EvidenceRoot=$Bundle;OutputDirectory=$output;Revision=('d'*40);ExpectedReports=$Expected;Suite=$Suite}
+            if($Reuse){$options.ReuseDirectory=$Reuse}
+            try{$null=Invoke-QuietScriptNewCorePerformanceReport @options -Confirm:$false}catch{$failure=$_.Exception.Message}
             [pscustomobject]@{Failure=$failure;Data=(Get-Content ([IO.Path]::Combine($output,'PERFORMANCES_RESULTS.json')) -Raw|ConvertFrom-Json);Output=$output}
+        }
+        # Writes the reuse receipt of one job, as a row that reused its result uploads it, and returns the directory.
+        $script:newReceipt={param([string]$Directory,[string]$Job,[string]$Kind='product',[string]$Subject='Git',[string]$Revision=('e'*40))
+            $receipt=[ordered]@{SchemaVersion=1;Kind=$Kind;Job=$Job;Digest=('a'*32);Revision=('d'*40);Results=@([ordered]@{Subject=$Subject;Revision=$Revision;RunId='7';RunAttempt='1'})}
+            $null=New-QuietTestFile ([IO.Path]::Combine($Directory,$Job+'.json')) (ConvertTo-Json -InputObject $receipt -Depth 4)
+            $Directory
         }
     }
 
@@ -472,6 +480,92 @@ Describe 'Performance evidence reading' {
         $gaps|Should -Contain 'Missing/modified evidence: run/summary.json'
         $gaps|Should -Contain 'Unreadable result JSON: run/summary.json' -Because 'a listed summary that cannot be read is a gap, not a silently skipped environment'
         @($report.Data.Rows.RID|Sort-Object)|Should -Be @('linux-arm64','win-x64')
+    }
+
+    It 'reads the bundle of a row that reused its result at the revision of that result, and says that it was not measured here' {
+        $root=[IO.Path]::Combine($TestDrive,'reused')
+        $null=& $script:newSmallBundle ([IO.Path]::Combine($root,'fresh')) ([ordered]@{'job/summary.json'=(& $script:gitSummary)})
+        $null=& $script:newSmallBundle ([IO.Path]::Combine($root,'earlier')) ([ordered]@{'job/summary.json'=(& $script:gitSummary 'win-x64')}) ('e'*40)
+        $receipts=& $script:newReceipt ([IO.Path]::Combine($TestDrive,'reused-receipts')) 'windows-win-x64'
+        $report=& $script:renderSmall $root 'Git' 2 $receipts
+        $report.Failure|Should -BeNullOrEmpty
+        @($report.Data.EvidenceGaps)|Should -HaveCount 0
+        @($report.Data.Rows.RID|Sort-Object)|Should -Be @('linux-x64','win-x64')
+        $report.Data.ManifestCount|Should -Be 2
+        $report.Data.ReusedManifestCount|Should -Be 1
+        @($report.Data.ReusedRevisions)|Should -BeExactly @('e'*40)
+        $markdown=[IO.File]::ReadAllText([IO.Path]::Combine($report.Output,'PERFORMANCES_RESULTS.md'))
+        # A backtick escapes in a wildcard pattern, so the sentences are matched as escaped regular expressions.
+        $markdown|Should -Match ([regex]::Escape('**Reused evidence: 1 evidence bundle(s) read here were not measured on this revision.** Their jobs reused'))
+        $markdown|Should -Match ([regex]::Escape('taken at revision `'+('e'*40)+'`. The reuse receipts of the run name each job and the run it reused.'))
+    }
+
+    It 'names each revision of the reused bundles once, in ordinal order' {
+        $root=[IO.Path]::Combine($TestDrive,'reused-many')
+        $null=& $script:newSmallBundle ([IO.Path]::Combine($root,'a')) ([ordered]@{'job/summary.json'=(& $script:gitSummary 'a-rid')}) ('e'*40)
+        $null=& $script:newSmallBundle ([IO.Path]::Combine($root,'b')) ([ordered]@{'job/summary.json'=(& $script:gitSummary 'b-rid')}) ('c'*40)
+        $null=& $script:newSmallBundle ([IO.Path]::Combine($root,'c')) ([ordered]@{'job/summary.json'=(& $script:gitSummary 'c-rid')}) ('e'*40)
+        $receipts=[IO.Path]::Combine($TestDrive,'reused-many-receipts')
+        $null=& $script:newReceipt $receipts 'row-a'
+        $null=& $script:newReceipt $receipts 'row-b' 'product' 'Git' ('c'*40)
+        $report=& $script:renderSmall $root 'Git' 3 $receipts
+        $report.Failure|Should -BeNullOrEmpty
+        $report.Data.ReusedManifestCount|Should -Be 3
+        @($report.Data.ReusedRevisions)|Should -BeExactly @(('c'*40),('e'*40))
+        $markdown=[IO.File]::ReadAllText([IO.Path]::Combine($report.Output,'PERFORMANCES_RESULTS.md'))
+        $markdown|Should -Match ([regex]::Escape('**Reused evidence: 3 evidence bundle(s) read here'))
+        $markdown|Should -Match ([regex]::Escape('taken at revision `'+('c'*40)+'`, `'+('e'*40)+'`. The reuse receipts'))
+    }
+
+    It 'still verifies the files of a reused bundle' {
+        $root=[IO.Path]::Combine($TestDrive,'reused-altered')
+        $bundle=& $script:newSmallBundle ([IO.Path]::Combine($root,'earlier')) ([ordered]@{'job/summary.json'=(& $script:gitSummary);'job/extra.txt'='x'}) ('e'*40)
+        [IO.File]::WriteAllText([IO.Path]::Combine($bundle,'job','extra.txt'),'y')
+        $report=& $script:renderSmall $root 'Git' 0 (& $script:newReceipt ([IO.Path]::Combine($TestDrive,'reused-altered-receipts')) 'row')
+        @($report.Data.EvidenceGaps)|Should -Contain 'Missing/modified evidence: job/extra.txt'
+        $report.Data.ReusedManifestCount|Should -Be 1
+    }
+
+    It 'keeps the revision mismatch of a bundle of another revision <Case>' -ForEach @(
+        @{Case='without reuse receipts';Receipt=$null}
+        @{Case='when the receipts directory is missing';Receipt=@{Missing=$true}}
+        @{Case='when the receipt is of another kind of job';Receipt=@{Kind='core-independence'}}
+        @{Case='when the receipt is of another suite';Receipt=@{Subject='Core'}}
+        @{Case='when the receipt names the suite in another case';Receipt=@{Subject='git'}}
+        @{Case='when the receipt names another revision';Receipt=@{Revision=('f'*40)}}
+    ) {
+        $name=[guid]::NewGuid().ToString('N')
+        $root=[IO.Path]::Combine($TestDrive,'foreign-'+$name)
+        $foreign=& $script:newSmallBundle ([IO.Path]::Combine($root,'foreign')) ([ordered]@{'job/summary.json'=(& $script:gitSummary)}) ('e'*40)
+        $receipts=''
+        if($Receipt){
+            $receipts=[IO.Path]::Combine($TestDrive,'receipts-'+$name)
+            if(!$Receipt.ContainsKey('Missing')){$null=& $script:newReceipt $receipts 'row' ($Receipt['Kind'] ?? 'product') ($Receipt['Subject'] ?? 'Git') ($Receipt['Revision'] ?? ('e'*40))}
+        }
+        $report=& $script:renderSmall $root 'Git' 0 $receipts
+        @($report.Data.EvidenceGaps)|Should -Contain ('Revision mismatch: '+[IO.Path]::Combine($foreign,'evidence-manifest.json'))
+        @($report.Data.Rows).Count|Should -Be 0 -Because 'a bundle of another revision is not read'
+        $report.Data.PSObject.Properties['ReusedManifestCount']|Should -BeNullOrEmpty
+        $report.Data.PSObject.Properties['ReusedRevisions']|Should -BeNullOrEmpty
+        [IO.File]::ReadAllText([IO.Path]::Combine($report.Output,'PERFORMANCES_RESULTS.md'))|Should -Not -Match 'Reused evidence'
+    }
+
+    It 'says nothing about reuse when every bundle read is of this revision, whatever the receipts' {
+        $bundle=& $script:newSmallBundle ([IO.Path]::Combine($TestDrive,'fresh-only')) ([ordered]@{'job/summary.json'=(& $script:gitSummary)})
+        $report=& $script:renderSmall $bundle 'Git' 1 (& $script:newReceipt ([IO.Path]::Combine($TestDrive,'fresh-only-receipts')) 'row')
+        $report.Failure|Should -BeNullOrEmpty
+        $report.Data.PSObject.Properties['ReusedManifestCount']|Should -BeNullOrEmpty
+        $report.Data.PSObject.Properties['ReusedRevisions']|Should -BeNullOrEmpty
+        [IO.File]::ReadAllText([IO.Path]::Combine($report.Output,'PERFORMANCES_RESULTS.md'))|Should -Not -Match 'Reused evidence'
+    }
+
+    It 'stops at a reuse receipt it cannot read, before any report' {
+        $bundle=& $script:newSmallBundle ([IO.Path]::Combine($TestDrive,'bad-receipt')) ([ordered]@{'job/summary.json'=(& $script:gitSummary)})
+        $receipts=[IO.Path]::Combine($TestDrive,'bad-receipts')
+        $null=New-QuietTestFile ([IO.Path]::Combine($receipts,'row.json')) '{'
+        $output=[IO.Path]::Combine($TestDrive,'bad-receipt-out')
+        {Invoke-QuietScriptNewCorePerformanceReport -EvidenceRoot $bundle -OutputDirectory $output -Revision ('d'*40) -ExpectedReports 1 -Suite Git -ReuseDirectory $receipts -Confirm:$false}|Should -Throw -ExpectedMessage 'CiResultReuseReceiptInvalid: row.json'
+        [IO.File]::Exists([IO.Path]::Combine($output,'PERFORMANCES_RESULTS.md'))|Should -BeFalse
     }
 
     It 'prefers the guest summaries of a container run and never reads profiling summaries as results' {

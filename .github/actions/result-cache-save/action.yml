@@ -2,13 +2,13 @@ name: Record green job results
 description: Record the results that ran green in this job, with those it reused, for later runs of the same job context.
 inputs:
   kind:
-    description: product, core-independence or script-tests
+    description: product, core-independence, script-tests or script-mutation
     required: true
   job:
     description: Name of the job, as passed to result-cache-use
     required: true
   subject:
-    description: JSON array of subjects, or all for every script test file, as passed to result-cache-use
+    description: JSON array of subjects, or all for every script test file and their coverage, as passed to result-cache-use
     required: true
   context:
     description: Flat JSON object naming the job and its inputs, as passed to result-cache-use
@@ -18,7 +18,7 @@ inputs:
     required: false
     default: '{}'
   evidence-directory:
-    description: Evidence of this run, kept with a product or core-independence result; empty for script tests
+    description: Evidence of this run, kept with a product, core-independence or script-mutation result; empty for script tests
     required: false
     default: ''
   report-path:

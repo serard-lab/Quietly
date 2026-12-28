@@ -64,8 +64,21 @@ Describe 'Get-QuietCiResultContext' {
         {Get-QuietCiResultContext -Kind product -Context @{name=$Value}}|Should -Throw -ExpectedMessage 'CiResultContextInvalid: name'
     }
 
-    It 'rejects the kind <Kind>' -ForEach @(@{Kind='Product'};@{Kind='tests'};@{Kind=' '}) {
+    It 'rejects the kind <Kind>' -ForEach @(@{Kind='Product'};@{Kind='tests'};@{Kind=' '};@{Kind='Script-Mutation'};@{Kind='script-mutations'}) {
         {Get-QuietCiResultContext -Kind $Kind -Context @{}}|Should -Throw -ExpectedMessage "CiResultKindInvalid*"
+    }
+
+    It 'knows the kind <Kind>' -ForEach @(@{Kind='product'};@{Kind='core-independence'};@{Kind='script-tests'};@{Kind='script-mutation'}) {
+        (Get-QuietCiResultContext -Kind $Kind -Context @{}).Prefix|Should -BeLike "serard-lab-quietly-results-v1-$Kind-*"
+    }
+}
+
+Describe 'Get-QuietCiResultCoverageSubject' {
+    It 'names the coverage with a subject that no script test file can have' {
+        $subject=Get-QuietCiResultCoverageSubject
+        $subject|Should -BeExactly 'coverage'
+        $subject|Should -BeOfType [string]
+        $subject|Should -Not -BeLike '*.Tests.ps1'
     }
 }
 
@@ -181,6 +194,10 @@ Describe 'Get-QuietCiResultImpact' {
         $impact.Suites.Count|Should -Be 0
         $impact.ToolingScope|Should -BeExactly 'none'
         $impact.TestFiles.Count|Should -Be 0
+        $impact.MutationTargets.GetType().Name|Should -BeExactly 'String[]'
+        $impact.MutationTargets.Count|Should -Be 0
+        $impact.ScriptsChanged|Should -BeOfType [bool]
+        $impact.ScriptsChanged|Should -BeFalse
         Should -Invoke Get-QuietCiImpact -ModuleName CiResultReuse -Times 0 -Exactly
     }
 
@@ -190,19 +207,32 @@ Describe 'Get-QuietCiResultImpact' {
         $impact.Suites|Should -BeExactly @('Core','git','Git','Vagrant')
         $impact.Suites.GetType().Name|Should -BeExactly 'String[]'
         $impact.ToolingScope|Should -BeExactly 'full'
+        $impact.ScriptsChanged|Should -BeTrue
+        $impact.MutationTargets.Count|Should -Be 0 -Because 'the full tooling runs every target: none is read'
         $script:impactCall.Root|Should -BeExactly $TestDrive
         $script:impactCall.Paths|Should -BeExactly @('a')
         $script:impactCall.Previous['a']|Should -BeExactly 'b'
         Should -Invoke Get-QuietScriptsImpact -ModuleName CiResultReuse -Times 0 -Exactly
     }
 
-    It 'selects the script tests that changed scripts reach, with the mutation configuration baseline' {
+    It 'reads a change that runs the full tooling as a change of the scripts, without any script path' {
+        $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$true;ScriptPaths=@();ScriptInputPaths=@()}
+        $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('.github/actions/bootstrap/action.yml')
+        $impact.ScriptsChanged|Should -BeOfType [bool]
+        $impact.ScriptsChanged|Should -BeTrue -Because 'every script test runs again, so the coverage is measured again'
+    }
+
+    It 'selects the script tests and the mutation targets that changed scripts reach, with the mutation configuration baseline' {
         $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@('scripts/lib/A.psm1');ScriptInputPaths=@()}
-        $script:scripts=[pscustomobject]@{TestFiles=@('unit/lib/A.Tests.ps1');MutationTargets=@()}
+        $script:scripts=[pscustomobject]@{TestFiles=@('unit/lib/A.Tests.ps1');MutationTargets=@('A')}
         $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/lib/A.psm1') -PreviousFiles @{'test/scripts/psmutant.config.json'='{}'}
         $impact.ToolingScope|Should -BeExactly 'scripts'
         $impact.TestFiles|Should -BeExactly @('unit/lib/A.Tests.ps1')
         $impact.TestFiles.GetType().Name|Should -BeExactly 'String[]'
+        $impact.MutationTargets|Should -BeExactly @('A')
+        $impact.MutationTargets.GetType().Name|Should -BeExactly 'String[]'
+        $impact.ScriptsChanged|Should -BeOfType [bool]
+        $impact.ScriptsChanged|Should -BeTrue
         $script:scriptsCall.Paths|Should -BeExactly @('scripts/lib/A.psm1')
         @($script:scriptsCall.Inputs).Count|Should -Be 0
         $script:scriptsCall.Config|Should -BeExactly '{}'
@@ -215,22 +245,30 @@ Describe 'Get-QuietCiResultImpact' {
         $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('.github/workflows/release-tags.yml')
         $impact.ToolingScope|Should -BeExactly 'scripts'
         $impact.TestFiles|Should -BeExactly @('unit/lib/A.Tests.ps1','unit/lib/B.Tests.ps1')
+        $impact.ScriptsChanged|Should -BeTrue
         @($script:scriptsCall.Paths).Count|Should -Be 0
         $script:scriptsCall.Inputs|Should -BeExactly @('.github/workflows/release-tags.yml')
     }
 
     It 'reads a scripts change that reaches only mutation targets as a scripts scope, and one that reaches nothing as none' {
         $script:plan=[pscustomobject]@{FullSuites=@();SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@('scripts/x.ps1');ScriptInputPaths=@()}
-        $script:scripts=[pscustomobject]@{TestFiles=@();MutationTargets=@('A')}
-        (Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/x.ps1')).ToolingScope|Should -BeExactly 'scripts'
+        $script:scripts=[pscustomobject]@{TestFiles=@();MutationTargets=@('A','B')}
+        $targets=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/x.ps1')
+        $targets.ToolingScope|Should -BeExactly 'scripts'
+        $targets.MutationTargets|Should -BeExactly @('A','B')
         $script:scripts=[pscustomobject]@{TestFiles=@();MutationTargets=@()}
-        (Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/x.ps1')).ToolingScope|Should -BeExactly 'none'
+        $nothing=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('scripts/x.ps1')
+        $nothing.ToolingScope|Should -BeExactly 'none'
+        $nothing.ScriptsChanged|Should -BeTrue -Because 'a script that no test reaches still counts in the coverage'
     }
 
     It 'reads no script tests when no script changed' {
         $script:plan=[pscustomobject]@{FullSuites=@('Git');SelectedSuites=@();SmokeSuites=@();RunTooling=$false;ScriptPaths=@();ScriptInputPaths=@()}
         $impact=Get-QuietCiResultImpact -WorkspaceRoot $TestDrive -ChangedPaths @('src/Git/a.cs')
         $impact.ToolingScope|Should -BeExactly 'none'
+        $impact.ScriptsChanged|Should -BeOfType [bool]
+        $impact.ScriptsChanged|Should -BeFalse
+        $impact.MutationTargets.Count|Should -Be 0
         $impact.Suites|Should -BeExactly @('Git')
         Should -Invoke Get-QuietScriptsImpact -ModuleName CiResultReuse -Times 0 -Exactly
     }
@@ -382,6 +420,98 @@ Describe 'Get-QuietCiResultReuse' {
         $saved=& $entry @((& $result 'unit/A.Tests.ps1' $old),(& $result 'unit/B.Tests.ps1' $old)) $trees -Kind script-tests
         $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-tests -Digest ('d'*32) -Subject @('unit/A.Tests.ps1','unit/B.Tests.ps1') -CurrentTree $current
         [string[]]@($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly $Reused
+    }
+
+    It 'reuses a script mutation target unless the full tooling or that exact target is reached: <Case>' -ForEach @(
+        @{Case='the target';Scope='scripts';Targets=@('A');Files=@();Suites=@();Reused=@('B')}
+        @{Case='the full tooling';Scope='full';Targets=@();Files=@();Suites=@();Reused=@()}
+        @{Case='the target in another case';Scope='scripts';Targets=@('a');Files=@();Suites=@();Reused=@('A','B')}
+        @{Case='a test file and a suite named like the target';Scope='scripts';Targets=@();Files=@('A');Suites=@('B');Reused=@('A','B')}
+        @{Case='a scope that is full only in another case';Scope='Full';Targets=@();Files=@();Suites=@();Reused=@('A','B')}
+        @{Case='scripts that no target reads';Scope='none';Targets=@();Files=@();Suites=@();Reused=@('A','B')}
+    ) {
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=$Suites;ToolingScope=$Scope;TestFiles=$Files;MutationTargets=$Targets;ScriptsChanged=$true}
+        $saved=& $entry @((& $result 'A' $old),(& $result 'B' $old)) $trees -Kind script-mutation
+        $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-mutation -Digest ('d'*32) -Subject @('A','B') -CurrentTree $current
+        [string[]]@($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly $Reused
+    }
+
+    It 'reuses the coverage of the script tests only when no script changed: <Case>' -ForEach @(
+        @{Case='no script';Changed=$false;Scope='none';Files=@();Reused=@('coverage','unit/A.Tests.ps1')}
+        @{Case='a script that no test reaches';Changed=$true;Scope='none';Files=@();Reused=@('unit/A.Tests.ps1')}
+        @{Case='a test file of another name';Changed=$true;Scope='scripts';Files=@('unit/B.Tests.ps1');Reused=@('unit/A.Tests.ps1')}
+        @{Case='a test file named like it, without a changed script';Changed=$false;Scope='scripts';Files=@('coverage');Reused=@('coverage','unit/A.Tests.ps1')}
+    ) {
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@();ToolingScope=$Scope;TestFiles=$Files;MutationTargets=@();ScriptsChanged=$Changed}
+        $saved=& $entry @((& $result 'coverage' $old),(& $result 'unit/A.Tests.ps1' $old)) $trees -Kind script-tests
+        $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-tests -Digest ('d'*32) -Subject @('unit/A.Tests.ps1','coverage') -CurrentTree $current
+        [string[]]@($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly $Reused
+    }
+
+    It 'reads a subject that differs from the coverage only by case as a script test file' {
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@();MutationTargets=@();ScriptsChanged=$true}
+        $saved=& $entry @((& $result 'Coverage' $old)) $trees -Kind script-tests
+        $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-tests -Digest ('d'*32) -Subject @('Coverage') -CurrentTree $current
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('Coverage')
+    }
+
+    It 'keeps the coverage subject for the script tests: a <Kind> of that name follows its own rule' -ForEach @(
+        @{Kind='product'};@{Kind='script-mutation'}
+    ) {
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@();MutationTargets=@();ScriptsChanged=$true}
+        $saved=& $entry @((& $result 'coverage' $old)) $trees -Kind $Kind
+        $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind $Kind -Digest ('d'*32) -Subject @('coverage') -CurrentTree $current
+        $reuse.Reason|Should -BeExactly 'Reused'
+    }
+
+    Context 'subjects that are reused together or not at all' {
+        BeforeEach {
+            $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@();ToolingScope='scripts';TestFiles=@();MutationTargets=@('B');ScriptsChanged=$true}
+        }
+
+        It 'reuses every subject when each one is reusable and the entry holds no other result' {
+            $saved=& $entry @((& $result 'A' $old),(& $result 'C' $older)) $trees -Kind script-mutation
+            $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-mutation -Digest ('d'*32) -Subject @('A','C') -CurrentTree $current -Whole
+            $reuse.Reason|Should -BeExactly 'Reused'
+            @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('A','C')
+            $reuse.Run.GetType().Name|Should -BeExactly 'String[]'
+            $reuse.Run.Count|Should -Be 0
+        }
+
+        It 'runs every subject when <Case>' -ForEach @(
+            @{Case='a change reaches one of them';Saved=@('A','B');Asked=@('A','B')}
+            @{Case='the entry has no result for one of them';Saved=@('A');Asked=@('A','C')}
+            @{Case='the entry holds a result that is no longer asked';Saved=@('A','C','D');Asked=@('A','C')}
+            @{Case='the entry holds a result that a change reaches and that is no longer asked';Saved=@('A','B');Asked=@('A')}
+        ) {
+            $saved=& $entry @($Saved|ForEach-Object {& $result $_ $old}) $trees -Kind script-mutation
+            $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-mutation -Digest ('d'*32) -Subject $Asked -CurrentTree $current -Whole
+            $reuse.Reason|Should -BeExactly 'RunsWhole'
+            $reuse.Reused.Count|Should -Be 0
+            $reuse.Run|Should -BeExactly $Asked
+        }
+
+        It 'reads nothing reusable as Affected, not as a whole that runs' {
+            $saved=& $entry @((& $result 'B' $old)) $trees -Kind script-mutation
+            $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-mutation -Digest ('d'*32) -Subject @('B') -CurrentTree $current -Whole
+            $reuse.Reason|Should -BeExactly 'Affected'
+            $reuse.Run|Should -BeExactly @('B')
+        }
+
+        It 'reuses a part of the subjects when they do not go together' {
+            $saved=& $entry @((& $result 'A' $old),(& $result 'B' $old),(& $result 'D' $old)) $trees -Kind script-mutation
+            $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-mutation -Digest ('d'*32) -Subject @('A','B') -CurrentTree $current
+            $reuse.Reason|Should -BeExactly 'Reused'
+            @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('A')
+            $reuse.Run|Should -BeExactly @('B')
+        }
+
+        It 'keeps the reason of a change that cannot be read' {
+            Mock Get-QuietCiResultImpact -ModuleName CiResultReuse {throw 'CiImpactPathInvalid'}
+            $saved=& $entry @((& $result 'A' $old)) $trees -Kind script-mutation
+            $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind script-mutation -Digest ('d'*32) -Subject @('A') -CurrentTree $current -Whole
+            $reuse.Reason|Should -BeExactly 'ImpactUnavailable: CiImpactPathInvalid'
+        }
     }
 
     It 'runs a subject that differs from a reused one only by case' {
@@ -598,6 +728,33 @@ Describe 'Get-QuietScriptTestGreenFiles' {
         $files=Get-QuietScriptTestGreenFiles -Report $report
         $files.GetType().Name|Should -BeExactly 'String[]'
         $files|Should -BeExactly @('unit/A.Tests.ps1')
+    }
+}
+
+Describe 'Test-QuietScriptTestCoverageGreen' {
+    It 'accepts a successful run of every script test that met its coverage target' {
+        $report=& $json ([ordered]@{State='Success';Partial=$false;Coverage=[ordered]@{Percent=100;Target=100;Met=$true}})
+        $green=Test-QuietScriptTestCoverageGreen -Report $report
+        $green|Should -BeOfType [bool]
+        $green|Should -BeTrue
+    }
+
+    It 'rejects <Case>' -ForEach @(
+        @{Case='a failed run';Report=[ordered]@{State='Failed';Partial=$false;Coverage=@{Met=$true}}}
+        @{Case='a state in another case';Report=[ordered]@{State='success';Partial=$false;Coverage=@{Met=$true}}}
+        @{Case='a missing state';Report=[ordered]@{Partial=$false;Coverage=@{Met=$true}}}
+        @{Case='a partial run';Report=[ordered]@{State='Success';Partial=$true;Coverage=@{Met=$true}}}
+        @{Case='an unknown partiality';Report=[ordered]@{State='Success';Partial='false';Coverage=@{Met=$true}}}
+        @{Case='a missing partiality';Report=[ordered]@{State='Success';Coverage=@{Met=$true}}}
+        @{Case='a run without coverage';Report=[ordered]@{State='Success';Partial=$false;Coverage=$null}}
+        @{Case='a report without the coverage key';Report=[ordered]@{State='Success';Partial=$false}}
+        @{Case='a coverage below its target';Report=[ordered]@{State='Success';Partial=$false;Coverage=@{Met=$false}}}
+        @{Case='a coverage without a verdict';Report=[ordered]@{State='Success';Partial=$false;Coverage=@{Percent=100}}}
+        @{Case='a verdict that is not a Boolean';Report=[ordered]@{State='Success';Partial=$false;Coverage=@{Met='true'}}}
+    ) {
+        $green=Test-QuietScriptTestCoverageGreen -Report (& $json $Report)
+        $green|Should -BeOfType [bool]
+        $green|Should -BeFalse
     }
 }
 

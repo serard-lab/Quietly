@@ -5,6 +5,7 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'Common.psm1')) -DisableNameChec
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PerformanceStatistics.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PerformanceWorkloads.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'PerformanceCharts.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiResultReuse.psm1')) -DisableNameChecking -ErrorAction Stop
 function Invoke-QuietScriptNewCorePerformanceReport {
 <#
 .SYNOPSIS
@@ -19,15 +20,19 @@ Expected exact workflow revision.
 Required matrix receipt count; zero disables only this cardinality check.
 .PARAMETER Suite
 Core/All requires integration and profiling; Git-only reports those as outside its scope.
+.PARAMETER ReuseDirectory
+Downloaded reuse receipts of the run. A bundle of another revision is accepted only at a revision that a product
+receipt of this suite names, and the report says so; without receipts, every bundle must be of Revision.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string]$EvidenceRoot,[string]$OutputDirectory,[string]$Revision,[int]$ExpectedReports=0,[ValidateSet('Core','All','Git','Integration')][string]$Suite='All')
+param([string]$EvidenceRoot,[string]$OutputDirectory,[string]$Revision,[int]$ExpectedReports=0,[ValidateSet('Core','All','Git','Integration')][string]$Suite='All',[string]$ReuseDirectory)
 if(!$PSCmdlet.ShouldProcess(([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'../New-CorePerformanceReport.ps1'))),'Execute automation: New-CorePerformanceReport')){return}
 $ErrorActionPreference='Stop'
 [void][IO.Directory]::CreateDirectory($OutputDirectory)
 $manifests=@(Get-QuietPerformanceManifestFiles -EvidenceRoot $EvidenceRoot)
 $evidence=New-QuietPerformanceEvidence
-foreach($manifestFile in $manifests){Add-QuietPerformanceManifest -Evidence $evidence -ManifestFile $manifestFile -Revision $Revision -Suite $Suite}
+$reused=Get-QuietPerformanceReusedRevisions -ReuseDirectory $ReuseDirectory -Suite $Suite
+foreach($manifestFile in $manifests){Add-QuietPerformanceManifest -Evidence $evidence -ManifestFile $manifestFile -Revision $Revision -Suite $Suite -ReusedRevision $reused}
 if(!$evidence.Rows.Count){$evidence.Gaps.Add('No readable test result was produced or downloaded.')}
 if($ExpectedReports -gt 0 -and $evidence.Rows.Count -ne $ExpectedReports){$evidence.Gaps.Add("Expected $ExpectedReports matrix reports, found $($evidence.Rows.Count).")}
 $document=New-QuietPerformanceReportDocument -Evidence $evidence -Revision $Revision -Suite $Suite
@@ -129,7 +134,28 @@ function New-QuietPerformanceEvidence {
         Hotspots=[Collections.Generic.List[object]]::new();Collectors=[Collections.Generic.List[object]]::new()
         Workloads=[Collections.Generic.List[object]]::new();Definitions=@(Get-QuietPerformanceWorkloadCatalog)
         Identities=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        ReusedBundles=[Collections.Generic.List[string]]::new();ReusedRevisions=[Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     }
+}
+function Get-QuietPerformanceReusedRevisions {
+    <#
+    .SYNOPSIS
+    Returns the revisions at which a product row of this suite reused an earlier green result, from its reuse receipt.
+    .PARAMETER ReuseDirectory
+    Downloaded reuse receipts of the run; empty reads none.
+    .PARAMETER Suite
+    Suite of the report: a receipt of another suite or of another kind of job names no revision of its rows.
+    #>
+    param([string]$ReuseDirectory,[string]$Suite)
+    $revisions=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    if($ReuseDirectory){
+        foreach($receipt in (Read-QuietCiResultReuseReceipts -Directory $ReuseDirectory)){
+            # PSMutant-Equivalent: -cne -> -ne: Read-QuietCiResultReuseReceipts admits the lower-case kinds only.
+            if($receipt.Kind -cne 'product'){continue}
+            foreach($result in @($receipt.Results)){if($result.Subject -ceq $Suite){[void]$revisions.Add([string]$result.Revision)}}
+        }
+    }
+    ,$revisions
 }
 function Select-QuietPerformanceSummaryEntries {
     <#
@@ -155,11 +181,18 @@ function Add-QuietPerformanceManifest {
     Expected exact workflow revision.
     .PARAMETER Suite
     Selected suite, passed to each summary.
+    .PARAMETER ReusedRevision
+    Revisions of the results that rows of this run reused, from Get-QuietPerformanceReusedRevisions.
     #>
-    param([Parameter(Mandatory)]$Evidence,[Parameter(Mandatory)][IO.FileInfo]$ManifestFile,[string]$Revision,[string]$Suite)
+    param([Parameter(Mandatory)]$Evidence,[Parameter(Mandatory)][IO.FileInfo]$ManifestFile,[string]$Revision,[string]$Suite,[Collections.Generic.HashSet[string]]$ReusedRevision)
     $bundle=Split-Path $ManifestFile.FullName -Parent
     try{$manifest=Get-Content $ManifestFile.FullName -Raw -Encoding utf8|ConvertFrom-Json}catch{$Evidence.Gaps.Add('Unreadable evidence manifest: '+$ManifestFile.FullName);return}
-    if($manifest.Revision -cne $Revision){$Evidence.Gaps.Add('Revision mismatch: '+$ManifestFile.FullName);return}
+    if($manifest.Revision -cne $Revision){
+        # A row that reused its result brings the bundle of the run that produced it: accepted at that revision only.
+        if($null -eq $ReusedRevision -or !$ReusedRevision.Contains([string]$manifest.Revision)){$Evidence.Gaps.Add('Revision mismatch: '+$ManifestFile.FullName);return}
+        $Evidence.ReusedBundles.Add($ManifestFile.FullName)
+        [void]$Evidence.ReusedRevisions.Add([string]$manifest.Revision)
+    }
     foreach($file in $manifest.Files){
         $path=[IO.Path]::Combine($bundle,$file.Path)
         if(!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $file.SHA256){$Evidence.Gaps.Add('Missing/modified evidence: '+$file.Path)}
@@ -456,6 +489,10 @@ function New-QuietPerformanceReportDocument {
     [void]$text.AppendLine()
     [void]$text.AppendLine($(if($gaps.Count){'**Evidence status: INCOMPLETE or FAILED.** Read the explicit gaps below; missing measurements are not passes.'}else{'**Evidence status: COMPLETE for the reports listed below.** All listed functional runs and requested profilers succeeded.'}))
     [void]$text.AppendLine()
+    if($Evidence.ReusedBundles.Count){
+        [void]$text.AppendLine('**Reused evidence: '+$Evidence.ReusedBundles.Count+' evidence bundle(s) read here were not measured on this revision.** Their jobs reused the green result of an earlier run, which no change since then reaches, and bring its measurements, taken at revision '+((@($Evidence.ReusedRevisions)|ForEach-Object {'`'+$_+'`'}) -join ', ')+'. The reuse receipts of the run name each job and the run it reused.')
+        [void]$text.AppendLine()
+    }
     [void]$text.AppendLine('This report is readable without opening CLR traces. Import and Git timing samples are uninstrumented; profiling runs separately. Results describe these machines and versions, not a universal OS speed ranking. Allocations are cumulative managed allocations corrected by a paired baseline, not retained memory. `-` means unavailable, never zero.')
     if($Suite -eq 'Git'){[void]$text.AppendLine();[void]$text.AppendLine('**Scope: Git-only. Core integration, fresh imports and profilers were not requested for these reports.**')}
     [void]$text.AppendLine()
@@ -583,7 +620,10 @@ function Write-QuietPerformanceReportFiles {
         [ordered]@{Host=$workloadRow.Host;Workload=$workloadRow.Workload;Measure=$workloadRow.Measure;Variant=$workloadRow.Variant;Phase=$workloadRow.Phase;Instrumented=$workloadRow.Instrumented;Source=$workloadRow.Source;Limits=$workloadRow.Limits;Count=[int](& $stat 'Count');Min=(& $stat 'Min');Q1=(& $stat 'Q1');Median=(& $stat 'Median');Q3=(& $stat 'Q3');Max=(& $stat 'Max');Iqr=(& $stat 'Iqr');P95=(& $stat 'P95');P95IsMax=(& $stat 'P95IsMax')}
     })
     # Ordered keys keep the JSON byte-identical between runs; hashtable order varies per process.
-    Write-WorkspaceJson $jsonPath ([ordered]@{Revision=$Revision;Rows=$Evidence.Rows.ToArray();Workloads=$workloadRecords;RuntimeNote=$Document.RuntimeNote;Statistics='Nearest-rank quartiles and p95; P95IsMax marks a p95 equal to the largest observation (always true below 20 observations).';ProfilingLines=$Evidence.Hotspots.ToArray();Collectors=$Evidence.Collectors.ToArray();EvidenceGaps=$Evidence.Gaps.ToArray();ExpectedReports=$ExpectedReports;ManifestCount=$ManifestCount})
+    $record=[ordered]@{Revision=$Revision;Rows=$Evidence.Rows.ToArray();Workloads=$workloadRecords;RuntimeNote=$Document.RuntimeNote;Statistics='Nearest-rank quartiles and p95; P95IsMax marks a p95 equal to the largest observation (always true below 20 observations).';ProfilingLines=$Evidence.Hotspots.ToArray();Collectors=$Evidence.Collectors.ToArray();EvidenceGaps=$Evidence.Gaps.ToArray();ExpectedReports=$ExpectedReports;ManifestCount=$ManifestCount}
+    # Present only when a bundle comes from an earlier run: a report measured on its own revision keeps its record as it was.
+    if($Evidence.ReusedBundles.Count){$record.ReusedManifestCount=$Evidence.ReusedBundles.Count;$record.ReusedRevisions=[string[]]@($Evidence.ReusedRevisions)}
+    Write-WorkspaceJson $jsonPath $record
     [pscustomobject]@{Markdown=$markdown;Html=$htmlPath;Json=$jsonPath}
 }
 function Write-QuietPerformanceReportManifest {

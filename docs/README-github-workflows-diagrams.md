@@ -345,17 +345,17 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.windows&#95
 | 4 | Allow symbolic links without administrator rights | [scripts/Enable-WindowsSymbolicLinks.ps1](scripts/Enable-WindowsSymbolicLinks.md) |  |
 | 5 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 6 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 7 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
+| 7 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results</code> |
 | 8 |  | [./.github/actions/cache-nuget](#action-cache-nuget-2) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 9 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 10 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 11 | Require the shared RID build and restore the selected package graph | [scripts/Build-Workspace.ps1](scripts/Build-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 12 | Resolve declared companion qualification controls | [scripts/Initialize-CiCompanions.ps1](scripts/Initialize-CiCompanions.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
-| 13 | Prepare checksum-pinned PowerShell and CLR profilers | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md) | <code>needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; inputs.collect&#95;performance</code> |
+| 13 | Prepare checksum-pinned PowerShell and CLR profilers | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md) | <code>steps.reuse.outputs.reused != 'true' &#38;&#38; needs.linux-matrix.outputs.has&#95;core == 'true' &#38;&#38; inputs.collect&#95;performance</code> |
 | 14 | Run selected suites with mandatory Core integration evidence | [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 15 | Assemble revision-bound report and trace evidence | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 16 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 17 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 17 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 18 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
 | 19 | Save redacted Windows failure diagnostics | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 
@@ -393,7 +393,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
 | 3 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
-| 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>env.QUIETLY&#95;RESULT&#95;REUSE == 'true'</code> |
+| 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results</code> |
 | 5 | Restore NuGet packages before build and tests | actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 6 | Verify monorepo structure and external resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
@@ -403,7 +403,7 @@ Declared matrix · <code>&#36;{{ fromJson(needs.linux-matrix.outputs.matrix) }}<
 | 11 | Run selected suites and Core integration in the native image | [scripts/Initialize-Profilers.ps1](scripts/Initialize-Profilers.md), [scripts/Invoke-GitHubCi.ps1](scripts/Invoke-GitHubCi.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 12 | Assemble revision-bound guest reports and profiling traces | [scripts/New-CoreEvidenceBundle.ps1](scripts/New-CoreEvidenceBundle.md), [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 13 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
-| 14 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; env.QUIETLY&#95;RESULT&#95;REUSE == 'true' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 14 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
 | 15 | Prepare bounded redacted failure diagnostics | [scripts/Export-CiFailureDiagnostics.ps1](scripts/Export-CiFailureDiagnostics.md) | <code>failure()</code> |
 | 16 | Save redacted Linux failure diagnostics and image identity | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>failure()</code> |
 | 17 | Save NuGet packages using the resolved restore key | actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | <code>&#36;{{ success() &#38;&#38; steps.reuse.outputs.reused != 'true' &#38;&#38; steps.nuget-cache.outputs.cache-hit != 'true' }}</code> |
@@ -420,8 +420,10 @@ Condition · <code>&#36;{{ always() &#38;&#38; !inputs.images&#95;only &#38;&#38
 | 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
 | 3 | Initialize deterministic GitHub environment | [scripts/Initialize-CiEnvironment.ps1](scripts/Initialize-CiEnvironment.md) |  |
 | 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>always()</code> |
-| 5 | Render readable results and expose missing matrix evidence | [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always()</code> |
-| 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 5 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>always() &#38;&#38; inputs.reuse&#95;results</code> |
+| 6 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>always() &#38;&#38; inputs.reuse&#95;results</code> |
+| 7 | Render readable results and expose missing matrix evidence | [scripts/New-CorePerformanceReport.ps1](scripts/New-CorePerformanceReport.md) | <code>always()</code> |
+| 8 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
 
 <a name="workflow-companions-ci-yml-11"></a>
 
@@ -1588,7 +1590,9 @@ flowchart TD
     j4 -. depends on .-> j2
     j4 -. depends on .-> j3
     j4 -. uses .-> n0
+    j4 -. uses .-> n8
     j4 -. uses .-> n4
+    j4 -. uses .-> n7
     j5 -. depends on .-> j1
     j5 -. depends on .-> j4
     j5 -. uses .-> n9
@@ -1676,15 +1680,17 @@ Declared matrix · <code>{"batch"&#58;"&#36;{{ fromJson(needs.script-selection.o
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 3 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
-| 4 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) |  |
-| 5 | Initialize the checkout and the pinned test tools | [scripts/Initialize-TestTools.ps1](scripts/Initialize-TestTools.md) |  |
-| 6 | Restore the pinned YAML parser that the workflow-map tests load | [scripts/Restore-CoreResources.ps1](scripts/Restore-CoreResources.md) |  |
-| 7 | Select the batch's previous PSMutant report | [scripts/Select-MutationSeed.ps1](scripts/Select-MutationSeed.md) | <code>&#36;{{ !inputs.script&#95;mutation&#95;no&#95;input&#95;cache }}</code> |
-| 8 | Download the batch's previous PSMutant report | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>&#36;{{ steps.seed.outputs.run-id != '' }}</code> |
-| 9 | Require 100 % on every module of the batch | [scripts/Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md) |  |
-| 10 | Render script mutation results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
-| 11 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
-| 12 | Upload the batch's PSMutant report for the next run | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
+| 4 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>inputs.reuse&#95;results &#38;&#38; !inputs.script&#95;mutation&#95;no&#95;input&#95;cache</code> |
+| 5 |  | [./.github/actions/cache-test-tools](#action-cache-test-tools-4) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 6 | Initialize the checkout and the pinned test tools | [scripts/Initialize-TestTools.ps1](scripts/Initialize-TestTools.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 7 | Restore the pinned YAML parser that the workflow-map tests load | [scripts/Restore-CoreResources.ps1](scripts/Restore-CoreResources.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 8 | Select the batch's previous PSMutant report | [scripts/Select-MutationSeed.ps1](scripts/Select-MutationSeed.md) | <code>&#36;{{ !inputs.script&#95;mutation&#95;no&#95;input&#95;cache &#38;&#38; steps.reuse.outputs.reused != 'true' }}</code> |
+| 9 | Download the batch's previous PSMutant report | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>&#36;{{ steps.seed.outputs.run-id != '' }}</code> |
+| 10 | Require 100 % on every module of the batch | [scripts/Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 11 | Render script mutation results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
+| 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
+| 13 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 14 | Upload the batch's PSMutant report for the next run | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
 
 <a name="workflow-tooling-ci-yml-25-job-j5"></a>
 

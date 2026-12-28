@@ -1,6 +1,6 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: 0989053B422E534596D543C6AE425754651E343923E61926C348004DB627729D -->
+<!-- workflow-source-sha256: 8F62F6DE70F8513B502CD3D86929F31742047DB1FC10EA10634DABDD0802DEAC -->
 
 ## Purpose
 
@@ -22,16 +22,32 @@ Optional `workflow_call` inputs choose what runs and how the mutation jobs execu
 | `script_mutation_targets` | `all` | `all`, or a JSON array of module names from `test/scripts/psmutant.config.json`. |
 | `script_mutation_no_input_cache` | `false` | `true` skips the seed download and runs every selected mutant again (`-RefreshCache`). The batch still uploads its new report. |
 | `mutation_parallel` | `true` | `false` runs one batch at a time, each with one PSMutant worker. |
-| `reuse_results` | `false` | `true`, on pull requests only, reuses each green script test file of an earlier run of the same job context that no change since then reaches. |
+| `reuse_results` | `false` | `true`, on pull requests only, reuses a green script test or script mutation result of an earlier run of the same job context that no change since then reaches. |
 
 With `reuse_results`, each script test row runs the `result-cache-use` action before the NuGet
-cache ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)). A script test file of a selection is reused unless the change selects that file or
-the full tooling; the files left run as an explicit list, a partial run without coverage, and a row with none left
-skips its run. A run of every script test (`all`) reuses nothing: only it measures the coverage, so a coverage failure
-never turns green on a later run. The Alpine row restores the pinned YAML parser first, since the decision reads the companion catalogue on the
-host, and its context names the SDK image. Each row records what ran green with `result-cache-save` after every completed run, from `report.json` of the host or the guest, so a
-failed file runs again next time while the green ones are kept. A reuse uploads its receipt as
-`serard-lab-quietly-result-reuse-tooling-…`.
+cache ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)):
+
+- A script test file of a selection is reused unless the change selects that file or the full tooling. The files left
+  run as an explicit list, a partial run without coverage, and a row with none left skips its run.
+- A run of every script test (`all`) measures the coverage, so it is reused as a whole or not at all. The row skips
+  its run when the earlier run recorded every file and the coverage, and no script, script test or script input
+  changed since. Otherwise it runs every file with coverage.
+- The Alpine row restores the pinned YAML parser first, since the decision reads the companion catalogue on the host,
+  and its context names the SDK image.
+- Each row records what ran green with `result-cache-save` after every completed run, from `report.json` of the host
+  or the guest, so a failed file runs again next time while the green ones are kept. It records the coverage only
+  for a run of every file that succeeded and met its target, so a coverage failure never turns green on a later run.
+- A reuse uploads its receipt as `serard-lab-quietly-result-reuse-tooling-…`.
+
+With `reuse_results`, and unless `script_mutation_no_input_cache` is set, each script mutation batch also runs
+`result-cache-use` first, under the context `{"job":"script-mutation","batch":<name>,"parallel":<mutation_parallel>}`:
+
+- The batch is reused only as a whole: no change since its last green run may reach one of its modules, and the
+  modules of the batch must be the same.
+- A reused batch prepares no tool, downloads no seed and runs no mutant. It uploads the report of that run under the
+  artifact name of this one, which `script-mutation-complete` reads, and its receipt as
+  `serard-lab-quietly-result-reuse-tooling-script-mutation-<batch>-…`.
+- A batch that ran and passed records its run directory with `result-cache-save`. A failed batch records nothing.
 
 `companions-ci.yml` passes `scope: scripts` when only `scripts/` or `test/scripts/` changed. It then passes the files and modules those changes reach, as computed by [ScriptsImpact](../../scripts/lib/ScriptsImpact.md). A manual `Tooling` dispatch of `companions-ci.yml` runs every script test and mutation target again.
 
