@@ -155,7 +155,8 @@ Describe 'Invoke-CiResultCache.ps1' {
         $carried.ExitCode|Should -Be 0 -Because $carried.Text
         $carried.Outputs['saved']|Should -BeExactly 'false'
 
-        $git2=& $commit 'src/Git/result-cache-probe.txt' 'A change inside the Git companion.'
+        # The probe lies in the Git module: a path of src/Git/ that no module owns falls under no impact rule.
+        $git2=& $commit 'src/Git/src/Quietly.Git/result-cache-probe.txt' 'A change inside the Git companion.'
         $reached=& $invoke (& $product 'Use' $cache ([IO.Path]::Combine($root,'reuse-2')) ([IO.Path]::Combine($root,'restored-2')) $git2)
         $reached.ExitCode|Should -Be 0 -Because $reached.Text
         $reached.Outputs['reused']|Should -BeExactly 'false'
