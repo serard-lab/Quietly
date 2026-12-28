@@ -6,7 +6,7 @@ Source file: [`lib/CiPlanResults.psm1`](../../../scripts/lib/CiPlanResults.psm1)
 
 ## Purpose and usage
 
-The engine mutation job may be skipped when the Windows coverage row outputs an empty `pending` array. Both coverage jobs and the mutation report must still succeed. Missing outputs require normal execution.
+The engine mutation job may be skipped when the Windows coverage row outputs an empty `pending` array. Both coverage jobs and the mutation report must still succeed. Missing outputs require normal execution. The skip is accepted only when `run_engine_coverage` is exactly `true`: with `True` or `TRUE` the mutation matrix stays required, besides the `CiPlanOutputMissing` of the flag.
 
 Checks that every actual workflow result agrees with the exact selective plan.
 
@@ -46,6 +46,7 @@ Image preparation must succeed when the plan requests a cache renewal. For other
 
 - The implementation in scripts/lib/CiPlanResults.psm1 keeps executable orchestration in entry points and helper functions in libraries; imports do not start business operations.
 - The `test/scripts` Pester tests cover generated membership, preview behavior, selective package consumption, malformed XML and selection; PSMutant judges the libraries. CompanionSmoke.Tests.psm1 exercises actual imports and native integration.
+- The empty matrix rule declares two equivalent mutants inline, both `-ceq -> -eq`: the job name is a key of the requirements table, which spells `engine-mutation` in one case only, and `[]` has no case variant. The third comparison of the rule, the coverage flag, is killed by the unit test of a flag in another case. Hosted run 52254779311 left these three mutants alive.
 - Hosted Windows/Linux matrix and cache-transfer evidence must be read from the revision's CI artifacts; local checks do not establish unexecuted targets.
 
 ## Verdict

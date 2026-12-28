@@ -78,6 +78,20 @@ Describe 'Assert-QuietCiPlanResults' {
         }
     }
 
+    It 'still requires the mutation matrix when the coverage flag is <Coverage>, not exactly true' -ForEach @(@{Coverage='True'},@{Coverage='TRUE'}) {
+        $flag=@{};$result=@{}
+        foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
+        $flag['engine-mutation']='true';$result['engine-mutation-report']='success'
+        $flag['engine-coverage']=$Coverage;$result['engine-coverage']='success';$result['engine-coverage-report']='success'
+        $needs=& $newNeeds @{plan='success';'source-checks'='success'} $flag $result
+        # The coverage host restored every batch, so the matrix is empty and its job is skipped.
+        $needs['engine-coverage']=@{result='success';outputs=@{pending='[]'}}
+        $observed=& $observedIssues $needs
+        $observed|Should -BeExactly @(
+            'CiPlanOutputMissing: run_engine_coverage','CiPlanOutputMissing: run_engine_coverage'
+            'CiPlanScopeResultMismatch: engine-mutation expected success; observed skipped')
+    }
+
     It 'requires successful image preparation for a requested cache renewal' {
         $flag=@{};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}

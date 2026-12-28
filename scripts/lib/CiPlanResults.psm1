@@ -41,8 +41,11 @@ function Assert-QuietCiPlanResults {
         if($isDraft -and $on){$issues.Add('CiPlanDraftStartsCampaign: '+$name)}
         $expected=if($on){'success'}else{'skipped'}
         # An empty matrix has no runner. The report still has to verify every batch of this revision.
-        if($name -ceq 'engine-mutation' -and $on -and $outputs['run_engine_coverage'] -ceq 'true'){
+        # PSMutant-Equivalent: -ceq -> -eq: the name is a key of the table above, which spells engine-mutation in one case only.
+        $matrix=$name -ceq 'engine-mutation' -and $on
+        if($matrix -and $outputs['run_engine_coverage'] -ceq 'true'){
             $coverage=& $member $Needs['engine-coverage'] 'outputs'
+            # PSMutant-Equivalent: -ceq -> -eq: the expected value is two brackets, which have no case variant.
             if((& $member $coverage 'pending') -ceq '[]'){$expected='skipped'}
         }
         $observed=& $member $Needs[$name] 'result'
