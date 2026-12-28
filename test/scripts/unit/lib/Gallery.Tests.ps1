@@ -534,9 +534,13 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='a parent path entry';Error='GalleryPackageUnsafeEntry';Edit={$script:entries['../escape.txt']=''}}
             @{Case='a duplicate entry in another case';Error='GalleryPackageUnsafeEntry';Edit={$copy=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);foreach($e in $script:entries.GetEnumerator()){$copy[$e.Key]=$e.Value};$copy['LIB/git.engine.dll']='';$script:entries=$copy}}
         ) {
-            if(!$Version){$Version='2.0.0-preview3'}
+            # A case names a version or a plan edit only when it needs one. Both are read from the case itself: under
+            # strict mode, which the key measurement of PSMutant runs these tests in, a variable that no key defines
+            # cannot be read.
+            $requested=$_['Version'] ?? '2.0.0-preview3'
+            $planEdit=$_['Plan']
             & $Edit
-            {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries $Plan) -Version $Version}|Should -Throw -ExpectedMessage $Error
+            {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '2.0.0-preview3' $script:entries $planEdit) -Version $requested}|Should -Throw -ExpectedMessage $Error
         }
 
         It 'rejects a case change in <Field>' -ForEach @(
@@ -643,8 +647,10 @@ Describe 'Test-QuietGalleryPackageSet' {
             @{Case='a target with a differently cased apphost';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[0].Apphost='QUIETLY-ENGINE.EXE'}}
             @{Case='a target with another PTY policy';Error='GalleryTargetSetInvalid';Plan={param($d) & $script:plan $d;$d.Targets[1].Pty=$false}}
         ) {
-            if($Edit){& $Edit}
-            $planEdit=if($Plan){$Plan}else{$script:plan}
+            # A case edits the entries, the plan, or both: an absent key is read from the case itself, as above.
+            $entriesEdit=$_['Edit']
+            if($entriesEdit){& $entriesEdit}
+            $planEdit=$_['Plan'] ?? $script:plan
             {Test-QuietGalleryPackageSet -PackageDirectory (& $script:newPackage $script:module '1.4.0' $script:entries $planEdit)}|Should -Throw -ExpectedMessage $Error
         }
 
