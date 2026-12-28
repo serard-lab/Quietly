@@ -329,6 +329,22 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         }
     }
 
+    It 'refuses a coverage plan for a coverage run that is not the complete one: <Case>' -ForEach @(
+        @{ Case='another kind'; Selection=@{ Kind='Unit' } }
+        @{ Case='the kind All in another case'; Selection=@{ Kind='all' } }
+        @{ Case='a tag'; Selection=@{ Tag=@('slow') } }
+        @{ Case='an excluded tag'; Selection=@{ ExcludeTag=@('slow') } }
+        @{ Case='a name filter'; Selection=@{ FullNameFilter=@('a.first') } }
+    ) {
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($fixture.Tests, 'coverage.targets.psd1')) -Text "@{ Threshold = 100; Paths = @('lib/Target.psm1') }`n"
+        $path = [IO.Path]::Combine($fixture.Root, 'plan.json')
+        # The inventory is the current one, so only the selection can refuse the plan.
+        $null = New-QuietTestFile -Path $path -Text (ConvertTo-Json @{Files=@('integration/B.Tests.ps1','unit/A.Tests.ps1');Groups=@()})
+        { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Coverage -CoveragePlan $path -Headless -RunDirectory $fixture.Run @Selection } |
+            Should -Throw -ExpectedMessage 'ScriptsCoveragePlanRequiresCoverage'
+        Should -Invoke Invoke-QuietScriptsSupervisedWorker -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
+    }
+
     It 'opens the visible monitor only on Windows' {
         Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -RunDirectory $fixture.Run
@@ -629,6 +645,22 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
         $run.Lines[-1] | Should -BeExactly 'Coverage: fixture 100 %'
         $run.Durations | Should -BeNullOrEmpty
         $run.Status.State | Should -BeExactly 'Success'
+    }
+
+    It 'asks for <Expected> coverage groups with <Count> workers and <Case>' -ForEach @(
+        @{ Case = 'a coverage plan, which needs at least eight'; Count = 2; Plan = $true; Expected = 8 }
+        @{ Case = 'a coverage plan, one group per worker beyond eight'; Count = 9; Plan = $true; Expected = 9 }
+        @{ Case = 'no coverage plan'; Count = 2; Plan = $false; Expected = 2 }
+    ) {
+        $script:groupWorkers = $null
+        $parallel['Get-QuietScriptsCoverageGroups'] = { param($Files, $TestsRoot, $Durations, $Sizes, $Workers)
+            $script:groupWorkers = $Workers
+            @($Files | ForEach-Object { [pscustomobject]@{ File = $_; Files = @($_); Part = 1; Parts = 1 } }) }
+        $request = @{ CoverageTarget = 100; Workers = $Count }
+        if ($Plan) { $request['CoveragePlan'] = @{ Groups = @() } }
+        $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' $request $parallel
+        $script:groupWorkers | Should -Be $Expected
+        $run.Lines | Should -Contain "Parallel: 2 test file(s) as 2 coverage group(s) on $Count worker process(es), longest first" -Because 'the groups outnumber the workers, which stay as many'
     }
 
     It 'plans the items from the sizes and test lines of the files, and splits none under <Name>' -ForEach @(
