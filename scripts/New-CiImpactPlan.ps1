@@ -131,9 +131,9 @@ foreach($call in Get-QuietCompanionsCiComponentChecks -Products $rows -SmokeSuit
     & $componentCheck -WorkspaceRoot $sourceTree @call -ValidateOnly -Confirm:$false
 }
 $values="suite=$($plan.Suite)`nrun_products=$($plan.RunProducts.ToString().ToLowerInvariant())`nrun_tooling=$(($scope -cne 'none').ToString().ToLowerInvariant())`n"
-# ReadyToRun also consumes Core. A renewal-only PR prepares every declared image chain.
+# ReadyToRun also consumes Core. A renewal or an action of the image preparation alone prepares every declared image chain.
 $imageSuites=@(@($plan.FullSuites)+$(if($plan.RunReadyToRun){'Core'}) | Where-Object {$_} | Sort-Object -Unique)
-if($plan.RenewImageCaches -and !$imageSuites.Count){
+if(($plan.RenewImageCaches -or $plan.PrepareImages) -and !$imageSuites.Count){
     Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/CiCompanions.psm1')) -DisableNameChecking -ErrorAction Stop
     $imageSuites=@((Read-QuietCiCompanions $sourceTree).Companions.Keys | Sort-Object -Unique)
 }
@@ -141,6 +141,9 @@ $engineCoverage=[bool]($plan.RunProducts -and 'Core' -cin @($plan.FullSuites))
 $outputs=@{
     image_suites=(ConvertTo-Json -InputObject $imageSuites -Compress)
     renew_image_caches=$plan.RenewImageCaches.ToString().ToLowerInvariant()
+    # The image job runs for the products and ReadyToRun that load its images, for a renewal, and for a changed action
+    # that its jobs alone use.
+    run_images=([bool]($plan.RunProducts -or $plan.RunReadyToRun -or $plan.RenewImageCaches -or $plan.PrepareImages)).ToString().ToLowerInvariant()
     matrix=(@{include=$rows}|ConvertTo-Json -Depth 6 -Compress)
     smoke_suites=(ConvertTo-Json -InputObject @($plan.SmokeSuites) -Compress)
     run_smokes=($plan.SmokeSuites.Count -gt 0).ToString().ToLowerInvariant()
@@ -179,7 +182,7 @@ $plan|Add-Member -NotePropertyName Draft -NotePropertyValue ([bool]$Draft)
 if($Draft){
     # A draft still gets its plan and its source checks. Every campaign waits until the pull request
     # is ready for review: the selection above stays in the report, only the outputs that start a job are turned off.
-    foreach($key in @('run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_shared_build','run_engine_coverage','run_engine_mutation')){$outputs[$key]='false'}
+    foreach($key in @('run_smokes','run_readytorun','run_companion_checks','renew_image_caches','run_images','run_shared_build','run_engine_coverage','run_engine_mutation')){$outputs[$key]='false'}
     $values="suite=$($plan.Suite)`nrun_products=false`nrun_tooling=false`n"
 }
 if($localPreview -or $MarkdownPath){

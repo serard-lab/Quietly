@@ -646,7 +646,7 @@ Calls [./.github/workflows/shared-build.yml](#workflow-shared-build-yml-22).
 
 ### images
 
-Condition · <code>needs.plan.outputs.run&#95;products == 'true' &#124;&#124; needs.plan.outputs.run&#95;readytorun == 'true' &#124;&#124; needs.plan.outputs.renew&#95;image&#95;caches == 'true'</code>
+Condition · <code>needs.plan.outputs.run&#95;images == 'true'</code>
 
 Calls [./.github/workflows/linux-images.yml](#workflow-linux-images-yml-12).
 

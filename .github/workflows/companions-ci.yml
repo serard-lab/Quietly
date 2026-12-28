@@ -64,6 +64,7 @@ jobs:
       run_engine_coverage: ${{ steps.plan.outputs.run_engine_coverage }}
       run_engine_mutation: ${{ steps.plan.outputs.run_engine_mutation }}
       renew_image_caches: ${{ steps.plan.outputs.renew_image_caches }}
+      run_images: ${{ steps.plan.outputs.run_images }}
       companion_checks: ${{ steps.plan.outputs.companion_checks }}
       run_companion_checks: ${{ steps.plan.outputs.run_companion_checks }}
       mutation_parallel: ${{ steps.plan.outputs.mutation_parallel }}
@@ -126,7 +127,7 @@ jobs:
   images:
     name: Prepare shared Linux images
     needs: [plan, source-checks]
-    if: needs.plan.outputs.run_products == 'true' || needs.plan.outputs.run_readytorun == 'true' || needs.plan.outputs.renew_image_caches == 'true'
+    if: needs.plan.outputs.run_images == 'true'
     permissions: {contents: read, packages: write}
     uses: ./.github/workflows/linux-images.yml
     with:

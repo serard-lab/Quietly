@@ -90,13 +90,14 @@ Describe 'Shared Linux image production' {
 
     It 'runs shared preparation for selected PR tests as well as develop' {
         @($warm['needs']) -join ','|Should -BeExactly 'plan,source-checks'
-        [string]$warm['if']|Should -BeExactly "needs.plan.outputs.run_products == 'true' || needs.plan.outputs.run_readytorun == 'true' || needs.plan.outputs.renew_image_caches == 'true'"
+        [string]$warm['if']|Should -BeExactly "needs.plan.outputs.run_images == 'true'"
         [string]$warm['with']['suites_json']|Should -BeExactly '${{ needs.plan.outputs.image_suites }}'
         [string]$warm['with']['publish_cache']|Should -Match 'refs/heads/develop'
         [string]$warm['with']['publish_cache']|Should -Not -Match 'pull_request'
         [string]$warm['with']['artifact_scope']|Should -BeExactly 'workspace'
         [string]$warm['with']['renew_cache']|Should -BeExactly '${{ needs.plan.outputs.renew_image_caches == ''true'' }}'
         [string]$companions['jobs']['plan']['outputs']['image_suites']|Should -BeExactly '${{ steps.plan.outputs.image_suites }}'
+        [string]$companions['jobs']['plan']['outputs']['run_images']|Should -BeExactly '${{ steps.plan.outputs.run_images }}'
     }
 
     It 'publishes the bundle after archive generation' {

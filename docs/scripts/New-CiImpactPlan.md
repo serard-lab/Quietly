@@ -73,8 +73,9 @@ Outputs are written once each, in a stable order:
 | --- | --- |
 | `suite`, `run_products`, `matrix` | The product qualification. |
 | `run_tooling` | Whether `tooling-ci.yml` runs at all. |
-| `image_suites` | JSON array of suites needed by the shared Linux producer. Fully qualified suites contribute their image chains. Selecting ReadyToRun also includes Core. A renewal-only PR selects all declared product image chains. |
+| `image_suites` | JSON array of suites needed by the shared Linux producer. Fully qualified suites contribute their image chains. Selecting ReadyToRun also includes Core. A renewal-only PR selects all declared product image chains, and so does a change to a local action that only the image preparation uses. |
 | `renew_image_caches` | `true` when the PR requests a fresh Linux image cache. |
+| `run_images` | Whether the shared Linux image job runs: a selected product, ReadyToRun, a cache renewal, or a changed local action that only the image preparation uses (`PrepareImages` of [CiImpact](lib/CiImpact.md)). |
 | `run_shared_build` | A selected product, smoke, benchmark, companion campaign (mutation included), engine mutation campaign or tooling check uses shared compiled binaries. |
 | `tooling_requires_build` | Complete tooling or a selected script test needs compiled binaries. |
 | `draft` | `true` for a draft pull request (`-Draft`). Every `run_*` flag, and `renew_image_caches`, is then `false`: the selections stay in the outputs and in the report, and no campaign starts. |
