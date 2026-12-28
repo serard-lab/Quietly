@@ -481,6 +481,8 @@ Describe 'Get-QuietCiImpact' {
             Suites=[ordered]@{Core=[pscustomobject]@{Name='Core';Group='Core';Requires=@('Core');CoreEvidence=$true;Qualification=@();TestsModule='T.Core'};Git=[pscustomobject]@{Name='Git';Group='Git';Requires=@('Git');CoreEvidence=$false;Qualification=@();TestsModule='T.Git'}}}
             Modules=@((New-QuietCiProject Core),(New-QuietCiProject Git))}
         $result=& $impact $catalogue @($Path)
+        # The plan of a diff declares the schema that holds ScriptInputPaths.
+        $result.SchemaVersion|Should -BeExactly 2
         # A path that selects nothing records no reason.
         if(!$Conservative -and !$Full){@($result.Reasons).Count|Should -Be 0}
         $result.RunTooling|Should -Be $Tooling
@@ -597,6 +599,9 @@ Describe 'Get-QuietCiImpact' {
         It 'keeps the rule of its location for <Path>, removed with a rule that names it' -ForEach @(
             @{Path='src/Git/src/Quietly.Git/a.ps1';Recorded='src/Git/src/Quietly.Git/a.ps1|Git|full|SourceChanged'}
             @{Path='src/Git/scripts/a.ps1';Recorded='src/Git/scripts/a.ps1|Git|full|CompanionAutomationChanged'}
+            # Only .cs and .csproj in that exact case leave companion automation: .CS stays in it, and smokes no dependent.
+            @{Path='src/Core/scripts/a.CS';Recorded='src/Core/scripts/a.CS|Core|full|CompanionAutomationChanged'}
+            @{Path='src/Git/scripts/a.Csproj';Recorded='src/Git/scripts/a.Csproj|Git|full|CompanionAutomationChanged'}
             @{Path='src/Git/Quietly.Git.slnx';Recorded=''}
             @{Path='src/Git/notes.md';Recorded=''}
         ) {
