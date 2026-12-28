@@ -32,6 +32,7 @@ pwsh -NoProfile -File scripts/Invoke-ContainerScriptsTests.ps1 -Coverage # Linux
 | `support/` | seeded property and fuzz helpers | replay with `-Seed` |
 
 - Import a library with `Import-QuietTestLibrary -Name <Library>`, never through a relative path.
+- Write the name of each `support/` module that the test loads in the test file, as `'Generators.psm1'` or `'Generators'`. A change of a script that the module names selects the test, and the mutation targets it judges, [through that name](../docs/scripts/lib/ScriptsImpact.md#support-modules).
 - Test an argument completer with `Get-QuietTestCompletion`. Never call `TabExpansion2` in the test process.
 - Test a preview with `Invoke-QuietTestScript` too. Only `pwsh -File` makes `-WhatIf` the preference of the global scope, which every library and imported module reads; `Invoke-QuietTestEntryPoint` calls the entry point and leaves it off.
 - Test fixtures preserve the imported library graph. Module-bound doubles and mutations run in their owning module and restore adapters after use.

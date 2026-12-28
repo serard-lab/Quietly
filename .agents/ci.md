@@ -30,8 +30,8 @@ Then:
 
 - An affected group is qualified once. Dependency smokes run for its runtime consumers.
 - Every changed path falls under a rule of `Get-QuietCiImpact`. A path that no rule names fails the plan with `CiImpactPathUnclassified`: add its rule in `scripts/lib/CiImpact.psm1`, never a fallback that qualifies everything.
-- A file that every qualification job reads (an action, an image recipe, a pin, a workflow that `companions-ci.yml` calls) selects every companion and the full tooling.
-- A file that only scripts and their tests read (a workflow that no pull request run executes, `.wsl/**`) selects every script test and no product.
+- A file that every qualification job reads (an action, an image recipe, a pin) selects every companion and the full tooling.
+- `.wsl/**` and a workflow select every script test and no product. A workflow that a pull request run executes adds every companion, never a mutation campaign: see [workflows](workflows.md).
 - A file removed with its module needs no rule: below `src/<Companion>/` it selects that companion, below another `src/<group>/` everything.
 - Repository scripts (`scripts/**`, `test/scripts/**`) select only the script tests and script mutation targets they reach (`ScriptsImpact.psm1`).
 - `New-CiImpactPlan.ps1` writes one matrix row per fully qualified suite. `companions-ci.yml` passes each row to the shared `ci.yml`.

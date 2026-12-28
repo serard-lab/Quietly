@@ -75,7 +75,7 @@ Imports [EngineQualification.psm1](lib/EngineQualification.md). Downloads, on a 
 
 ## CI wiring
 
-[companions-ci.yml](../ci/github/script-companions-ci.md) runs this script whenever its plan qualifies Core in full:
+[companions-ci.yml](../ci/github/script-companions-ci.md) runs this script whenever its plan qualifies Core in full. When a changed workflow alone qualifies Core, it measures the coverage and starts no batch ([New-CiImpactPlan](New-CiImpactPlan.md#mutation-campaigns-follow-what-they-read)):
 
 1. **Coverage** uses reports from Windows and Linux. A pull request can reuse verified points from the same
    runner context when no input changed. Each host uploads `serard-lab-quietly-engine-coverage-host-<os>`.

@@ -521,7 +521,6 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
 
     It 'runs every companion and the tooling when <Path> changes, which <Why>' -ForEach @(
         @{Path='.github/actions/bootstrap/action.yml';Why='the qualification jobs use';Reason='SharedInputChanged'}
-        @{Path='.github/workflows/quietly-readytorun.yml';Why='a pull request run executes';Reason='QualificationWorkflowChanged'}
     ) {
         $observed=& $plan (& $commit $Path)
         $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
@@ -534,6 +533,35 @@ ConvertTo-Json -InputObject $plan -Depth 10 -Compress
         $observed.Values['script_tests']|Should -BeExactly 'all'
         $observed.Values['script_mutation_targets']|Should -BeExactly 'all'
         @(& $smokes $observed.Values).Count|Should -Be 0 -Because 'a fully selected suite is never smoked'
+        $observed.Values['run_engine_mutation']|Should -BeExactly 'true' -Because 'the campaign of the engine reads the actions of its jobs'
+    }
+
+    It 'runs every companion and every script test, the mutation targets <Targets> and the engine campaign <Mutation>, when a workflow of the pull request run changes <With>' -ForEach @(
+        @{With='alone';Paths=@('.github/workflows/quietly-readytorun.yml');Targets='[]';Mutation='false'}
+        @{With='with a script library';Paths=@('scripts/lib/CiPlanResults.psm1','.github/workflows/quietly-readytorun.yml');Targets='["CiPlanResults"]';Mutation='false'}
+        @{With='with a Core source';Paths=@('.github/workflows/quietly-readytorun.yml','src/Core/src/Quietly/Private/WorkflowImpactFixture.ps1');Targets='[]';Mutation='true'}
+    ) {
+        $null=& $git @('checkout','-q','--detach',$baseRevision)
+        foreach($path in $Paths){
+            $null=New-QuietTestFile ([IO.Path]::Combine($workspace,$path)) "# impact fixture`n"
+            $null=& $git @('add','--',$path)
+        }
+        $null=& $git @('commit','-q','-m','touch a workflow of the pull request run')
+        $observed=& $plan (& $git @('rev-parse','HEAD')) @() 'pull_request'
+        $observed.Run.ExitCode|Should -Be 0 -Because ($observed.Run.Output+$observed.Run.Error)
+        $report=[IO.File]::ReadAllText([IO.Path]::Combine($workspace,'artifacts','ci-plan','impact.md'))
+        $report|Should -Match '\| \.github/workflows/quietly-readytorun\.yml \|[^\r\n]*\| \* \| full \| QualificationWorkflowChanged \|'
+        $report|Should -Match '\| \.github/workflows/quietly-readytorun\.yml \|  \| [^|]+ \| Scripts \| script-test \| ScriptInputChanged \|'
+        (& $suites $observed.Values) -join ','|Should -BeExactly ((@($catalogue.Companions.Keys)|Sort-Object -CaseSensitive) -join ',')
+        (& $images $observed.Values) -join ','|Should -BeExactly ((& $suites $observed.Values) -join ',')
+        @(& $smokes $observed.Values).Count|Should -Be 0 -Because 'a fully selected suite is never smoked'
+        $observed.Values['run_images']|Should -BeExactly 'true'
+        $observed.Values['run_tooling']|Should -BeExactly 'true'
+        $observed.Values['tooling_scope']|Should -BeExactly 'scripts' -Because 'a workflow holds no script that the mutation judges'
+        $observed.Values['script_tests']|Should -BeExactly 'all' -Because 'the script tests read every workflow'
+        $observed.Values['script_mutation_targets']|Should -BeExactly $Targets -Because 'only the targets that the change reaches start a batch'
+        $observed.Values['run_engine_coverage']|Should -BeExactly 'true' -Because 'Core is qualified'
+        $observed.Values['run_engine_mutation']|Should -BeExactly $Mutation -Because 'the campaign follows a change of what it reads, not the workflow alone'
     }
 
     It 'prepares the Linux images and runs the script tests, without any product, when an action of the image preparation alone changes' {

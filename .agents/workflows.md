@@ -21,7 +21,8 @@ pwsh -NoProfile -File scripts/Test-GitHubWorkflowDocs.ps1 # gate
 
 4. Assert the new structure in the workflow tests under `test/scripts/integration/workflows/`.
 
-- Add no planner rule for a workflow: one that `companions-ci.yml` calls, directly or not, selects every companion and the full tooling, any other selects the script tests.
+- Add no planner rule for a workflow: one that `companions-ci.yml` calls, directly or not, selects every companion and the script tests, any other selects the script tests.
+- A changed workflow starts no mutation campaign: script mutation follows the scripts of the diff, engine mutation [what its campaign reads](engine-qualification.md). To run an edited mutation job, check its box in the pull request.
 - The shared check registry runs in `source-checks` of `companions-ci.yml` only.
 - `Sync-GitHubWorkflowsReadme.ps1` never authors a missing doc and never refreshes a reviewed receipt.
 - `Test-GitHubWorkflowDocs.ps1` blocks missing or stale contracts and graph or index drift. `-NoGitHubWorkflowDocsCheck` reports its omission.

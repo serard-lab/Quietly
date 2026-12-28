@@ -12,7 +12,9 @@ function Get-QuietCiImpact {
     Separates affected builds, full qualification and dependent smokes from complete old/new changed paths.
     .DESCRIPTION
     Every changed path must fall under a rule. A path that only repository scripts and their tests read is listed in
-    ScriptInputPaths; a path that every qualification job reads selects every companion and the full tooling. A file of a
+    ScriptInputPaths; a path that every qualification job reads selects every companion and the full tooling. A
+    workflow is a script input: it holds no code that a mutation campaign judges. One that a pull request run executes
+    also selects every companion, and WorkflowSuites names those that nothing else selected. A file of a
     local action follows the workflows of a pull request run that use the action, directly or through another action:
     none makes it a script input, linux-images.yml alone also prepares the Linux images (PrepareImages), any other
     workflow makes it a shared input. A path
@@ -42,7 +44,7 @@ function Get-QuietCiImpact {
     $scripts=[Collections.Generic.List[string]]::new()
     $scriptInputs=[Collections.Generic.List[string]]::new()
     $unclassified=[Collections.Generic.List[string]]::new()
-    $tooling=$false;$conservative=$false;$images=$false
+    $tooling=$false;$conservative=$false;$images=$false;$hosted=$false
     # Read by repository scripts and their tests only: the workstation setup, the local container settings, the
     # dependency update schedule and the inventories of the workspace checks.
     $scriptInputPattern='\A(?:'+(@(
@@ -122,13 +124,14 @@ function Get-QuietCiImpact {
                 elseif($workflow -ceq 'tooling-ci.yml'){$tooling=$true}
                 else{
                     if($null -eq $pullRequestWorkflows){$pullRequestWorkflows=Get-QuietCiPullRequestWorkflows -WorkspaceRoot $WorkspaceRoot}
+                    # A workflow holds no code that a mutation campaign judges. The script tests read its file, and a
+                    # script mutation target runs when its _inputs name it.
+                    $scriptInputs.Add($path)
                     if($pullRequestWorkflows.Contains($workflow)){
-                        $tooling=$true;$conservative=$true
-                        foreach($suite in $configuration.Companions.Keys){[void]$selected.Add($suite)}
+                        # A pull request run executes it: its jobs qualify every companion again, once the paths that
+                        # select a companion for its own inputs are all read.
+                        $hosted=$true;$conservative=$true
                         $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion='*';Action='full';Reason='QualificationWorkflowChanged'})
-                    }else{
-                        # No job of a pull request run executes this workflow: only the script tests read it.
-                        $scriptInputs.Add($path)
                     }
                 }
             }elseif($path -match '^src/[^/]+/[^/]+\.slnx$|^Quietly\.slnx$'){
@@ -142,6 +145,7 @@ function Get-QuietCiImpact {
                     if($null -eq $actionWorkflows){$actionWorkflows=Get-QuietCiActionWorkflows -WorkspaceRoot $WorkspaceRoot -Workflows $pullRequestWorkflows}
                     $scope=Get-QuietCiActionScope -ActionWorkflows $actionWorkflows -Path $path
                 }
+                # PSMutant-Equivalent: -ceq -> -eq: the scope is the literal above or one of the three that Get-QuietCiActionScope returns, None, Images and Shared, which differ by more than their case.
                 if($scope -ceq 'Shared'){
                     $tooling=$true;$conservative=$true
                     foreach($suite in $configuration.Companions.Keys){[void]$selected.Add($suite)}
@@ -150,6 +154,7 @@ function Get-QuietCiImpact {
                     # No job outside the image preparation runs this action: the script tests read its file, and the
                     # preparation runs when one of its jobs uses the action.
                     $scriptInputs.Add($path)
+                    # PSMutant-Equivalent: -ceq -> -eq: Get-QuietCiActionScope returns None, Images or Shared, which differ by more than their case.
                     if($scope -ceq 'Images'){
                         $images=$true
                         $reasons.Add([pscustomobject]@{Input=$path;Package=$null;Project=$null;Companion='Linux images';Action='images';Reason='ImageActionChanged'})
@@ -199,6 +204,10 @@ function Get-QuietCiImpact {
             $pending.Enqueue($path)
         }
     }
+    # A changed workflow of the pull request run selects the companions that no other path selected. Nothing that their
+    # own campaigns read changed: the caller starts no engine mutation for them.
+    $workflowSuites=[string[]]@(if($hosted){$configuration.Companions.Keys|Where-Object {!$selected.Contains($_)}})
+    foreach($suite in $workflowSuites){[void]$selected.Add($suite)}
     foreach($suite in @(Get-QuietCiDependentSmokes $configuration $smokeCandidates)){
         if(!$selected.Contains($suite)){[void]$smokes.Add($suite)}
     }
@@ -213,7 +222,7 @@ function Get-QuietCiImpact {
     }
     $names=@($configuration.Companions.Keys|Where-Object {$selected.Contains($_)})
     foreach($name in $smokes){$reasons.Add([pscustomobject]@{Input='DependencyGraph';Package=$null;Project=$null;Companion=$name;Action='smoke';Reason='ChangedRuntimeDependency'})}
-    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@($ChangedPaths);SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@($builds|Sort-Object);Reasons=$reasons.ToArray();ConservativeFull=$conservative;ScriptPaths=[string[]]$scripts.ToArray();ScriptInputPaths=[string[]]$scriptInputs.ToArray();PrepareImages=$images}
+    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@($ChangedPaths);SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@($builds|Sort-Object);Reasons=$reasons.ToArray();ConservativeFull=$conservative;ScriptPaths=[string[]]$scripts.ToArray();ScriptInputPaths=[string[]]$scriptInputs.ToArray();PrepareImages=$images;WorkflowSuites=$workflowSuites}
 }
 
 function Get-QuietCiActionWorkflows {
@@ -353,7 +362,7 @@ function Get-QuietCiDispatchImpact {
         if($tooling){[pscustomobject]@{Input='workflow_dispatch';Package=$null;Project=$null;Companion='Tooling';Action='full';Reason='ManualDispatch'}}
         foreach($name in $smokes){[pscustomobject]@{Input='DependencyGraph';Package=$null;Project=$null;Companion=$name;Action='smoke';Reason='ChangedRuntimeDependency'}}
     )
-    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@();SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@();Reasons=$reasons;ConservativeFull=$false;ScriptPaths=[string[]]@();ScriptInputPaths=[string[]]@();PrepareImages=$false}
+    [pscustomobject]@{SchemaVersion=2;Suite=$(if($names.Count -eq 1){$names}elseif($names.Count){'Selected'}else{'None'});RunProducts=($names.Count -gt 0);RunTooling=$tooling;ChangedPaths=@();SelectedSuites=$names;FullSuites=$names;SmokeSuites=@($smokes|Sort-Object);BuildProjects=@();Reasons=$reasons;ConservativeFull=$false;ScriptPaths=[string[]]@();ScriptInputPaths=[string[]]@();PrepareImages=$false;WorkflowSuites=[string[]]@()}
 }
 
 function Test-QuietDevelopReceipt {

@@ -421,8 +421,9 @@ Describe 'Get-QuietCiImpact' {
         @{Path='.github/workflows/zzz-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='.github/workflows/Tooling-ci.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='.github/workflows/tooling-ci.ymlx.yml';ScriptInput=$true;Tooling=$false;Full='';Conservative=$false}
-        # The entry point of a pull request run, even when the checkout does not hold it.
-        @{Path='.github/workflows/companions-ci.yml';Tooling=$true;Full='Core,Git';Conservative=$true}
+        # The entry point of a pull request run, even when the checkout does not hold it: every companion, and the
+        # script tests that read its file, but no full tooling.
+        @{Path='.github/workflows/companions-ci.yml';ScriptInput=$true;Workflow=$true;Tooling=$false;Full='Core,Git';Conservative=$true}
         @{Path='scripts/New-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/Invoke-RunProfile.ps1';Script=$true;Tooling=$false;Full='';Conservative=$false}
         @{Path='scripts/lib/RunProfileStore.psm1';Script=$true;Tooling=$false;Full='';Conservative=$false}
@@ -495,6 +496,9 @@ Describe 'Get-QuietCiImpact' {
         # So is a file that only the scripts and their tests read.
         (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $(if($ScriptInput){$Path}else{''})
         ,$result.ScriptInputPaths|Should -BeOfType [string[]]
+        # Only a changed workflow of the pull request run leaves companions to WorkflowSuites.
+        (@($result.WorkflowSuites) -join ',')|Should -BeExactly $(if($Workflow){$Full}else{''})
+        ,$result.WorkflowSuites|Should -BeOfType [string[]]
         if($Shared){(@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($Path+'|*|full|SharedInputChanged')}
     }
 
@@ -656,18 +660,58 @@ Describe 'Get-QuietCiImpact' {
             @($names) -join ','|Should -BeExactly 'companions-ci.yml'
         }
 
-        It 'qualifies everything for <File>, which a pull request run executes' -ForEach @(
+        It 'qualifies every companion for <File>, which a pull request run executes, and hands it to the script tests without the full tooling' -ForEach @(
             @{File='companions-ci.yml'},@{File='ci.yml'},@{File='nested.yml'},@{File='gone.yml'},@{File='deep-er_1.x.yml'}
         ) {
             $script:catalogue=$workflowCatalogue
             $path='.github/workflows/'+$File
             $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @($path)
             (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
-            $result.RunTooling|Should -BeTrue
+            (@($result.WorkflowSuites) -join ',')|Should -BeExactly 'Core,Git' -Because 'nothing but the workflow selected them'
+            $result.RunProducts|Should -BeTrue
+            $result.RunTooling|Should -BeFalse -Because 'a workflow holds no script that the mutation judges'
             $result.ConservativeFull|Should -BeTrue
             @($result.SmokeSuites).Count|Should -Be 0
-            @($result.ScriptInputPaths).Count|Should -Be 0
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly $path
             (@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Companion+'|'+$_.Action+'|'+$_.Reason}) -join ',')|Should -BeExactly ($path+'|*|full|QualificationWorkflowChanged')
+        }
+
+        It 'leaves to WorkflowSuites <Workflow>, which <Label> does not select beside a workflow of the pull request run' -ForEach @(
+            @{Label='a Git source';Paths=@('.github/workflows/ci.yml','src/Git/src/Quietly.Git/a.ps1');Workflow='Core'}
+            @{Label='a Core source listed first';Paths=@('src/Core/src/Quietly/a.ps1','.github/workflows/ci.yml');Workflow='Git'}
+            @{Label='a source of each companion';Paths=@('src/Core/src/Quietly/a.ps1','.github/workflows/ci.yml','src/Git/src/Quietly.Git/a.ps1');Workflow=''}
+            @{Label='a shared input';Paths=@('.github/workflows/ci.yml','build/companions.yaml');Workflow=''}
+            @{Label='a repository script';Paths=@('scripts/lib/A.psm1','.github/workflows/ci.yml');Workflow='Core,Git'}
+            @{Label='a second workflow of the run';Paths=@('.github/workflows/nested.yml','.github/workflows/ci.yml');Workflow='Core,Git'}
+        ) {
+            $script:catalogue=$workflowCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths $Paths
+            (@($result.FullSuites) -join ',')|Should -BeExactly 'Core,Git'
+            (@($result.SelectedSuites) -join ',')|Should -BeExactly 'Core,Git'
+            $result.Suite|Should -BeExactly 'Selected'
+            @($result.SmokeSuites).Count|Should -Be 0 -Because 'a companion that the workflow qualifies in full is never smoked'
+            (@($result.WorkflowSuites) -join ',')|Should -BeExactly $Workflow
+            ,$result.WorkflowSuites|Should -BeOfType [string[]]
+        }
+
+        It 'leaves no companion to WorkflowSuites for <Label>' -ForEach @(
+            @{Label='a Core source';Paths=@('src/Core/src/Quietly/a.ps1')}
+            @{Label='a shared input';Paths=@('build/companions.yaml')}
+            @{Label='a workflow that no pull request run executes';Paths=@('.github/workflows/other.yml')}
+            @{Label='the workflow of the tooling';Paths=@('.github/workflows/tooling-ci.yml')}
+            @{Label='a documentation file';Paths=@('docs/a.md')}
+        ) {
+            $script:catalogue=$workflowCatalogue
+            $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths $Paths
+            $result.WorkflowSuites.Count|Should -Be 0
+            ,$result.WorkflowSuites|Should -BeOfType [string[]]
+        }
+
+        It 'leaves no companion to WorkflowSuites on a manual dispatch' {
+            $script:catalogue=$workflowCatalogue
+            $result=Get-QuietCiDispatchImpact -WorkspaceRoot $workflowRoot -Suite all
+            $result.WorkflowSuites.Count|Should -Be 0
+            ,$result.WorkflowSuites|Should -BeOfType [string[]]
         }
 
         It 'hands <File>, which no pull request run executes, to the script tests' -ForEach @(
@@ -687,8 +731,9 @@ Describe 'Get-QuietCiImpact' {
             $script:catalogue=$workflowCatalogue
             Mock -ModuleName CiImpact Get-QuietCiPullRequestWorkflows {,[Collections.Generic.HashSet[string]]::new([string[]]@('companions-ci.yml','ci.yml'),[StringComparer]::Ordinal)}
             $result=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @('.github/workflows/other.yml','.github/workflows/ci.yml','.github/workflows/unreached.yml')
-            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/workflows/other.yml,.github/workflows/unreached.yml'
+            (@($result.ScriptInputPaths) -join ',')|Should -BeExactly '.github/workflows/other.yml,.github/workflows/ci.yml,.github/workflows/unreached.yml'
             $result.ConservativeFull|Should -BeTrue
+            (@($result.Reasons|ForEach-Object {$_.Input+'|'+$_.Reason}) -join ',')|Should -BeExactly '.github/workflows/ci.yml|QualificationWorkflowChanged'
             Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly -ParameterFilter {$WorkspaceRoot -ceq $workflowRoot}
             $null=Get-QuietCiImpact -WorkspaceRoot $workflowRoot -ChangedPaths @('docs/a.md','.github/workflows/tooling-ci.yml','.github/workflows/core-ci.yml','build/companions.yaml')
             Should -Invoke -ModuleName CiImpact Get-QuietCiPullRequestWorkflows -Times 1 -Exactly

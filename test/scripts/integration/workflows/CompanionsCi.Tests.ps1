@@ -647,6 +647,7 @@ Describe 'companions-ci.yml script-only plans' {
         @{Case='campaign alone';Mutation='true';Coverage='false';Report='skipped';Artifact='7';Starts=$true}
         @{Case='campaign alone, no build to install';Mutation='true';Coverage='false';Report='skipped';Artifact='';Starts=$false}
         @{Case='no campaign';Mutation='false';Coverage='false';Report='skipped';Artifact='7';Starts=$false}
+        @{Case='coverage alone, when a changed workflow alone qualifies Core';Mutation='false';Coverage='true';Report='success';Artifact='7';Starts=$false}
     ) {
         $job=$companions['jobs']['engine-mutation']
         @($job['needs'])|Should -Contain 'engine-coverage-report'
