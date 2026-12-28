@@ -83,15 +83,18 @@ function Invoke-QuietScriptInvokeScriptsTests {
     Worker processes run at once, one per test file; 0 (default) uses every logical processor but two, at least one. A coverage run gives each worker a group of files and merges their coverage.
     .PARAMETER NoDefenderExclusion
     Keeps Defender scanning the run's temporary directory. Otherwise Windows excludes it until the run ends: directly in an
-    elevated session, through one elevation prompt in an interactive run, and not at all in an unelevated Headless run.
+    elevated session, through one elevation prompt with AllowElevationPrompt, and not at all in any other unelevated run.
     The directory itself is deleted when the run ends, with or without the exclusion.
+    .PARAMETER AllowElevationPrompt
+    Lets an unelevated run ask for administrator rights, through one Windows elevation prompt, to exclude its temporary
+    directory from Defender scanning. Without it a run never asks for elevation, with or without a monitor.
     .PARAMETER Quietly
     auto (default) runs each work item through Invoke-Quietly when this checkout's Core engine is built and current,
     and starts the workers directly otherwise; on requires that engine and fails before any effect without it; off
     always starts the workers directly. Only these lowercase values are accepted, as in scriptsTests.quietly: a
     case-insensitive 'ON' would otherwise pass validation and silently skip the engine requirement.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);$ScriptsRoot=[IO.Path]::GetFullPath($ScriptsRoot)
     $Path=[string[]]@(Split-QuietScriptsTestPath $Path)
     if(![IO.Directory]::Exists($ScriptsRoot)){throw 'ScriptsTestPathInvalid: scripts-root'}
@@ -143,8 +146,9 @@ function Invoke-QuietScriptInvokeScriptsTests {
     $exclusion=$null
     if(!$NoDefenderExclusion -and $windows){ # coverage: windows-only
         # coverage: windows-only begin
-        $reason=if($Headless){'needs an elevated session'}else{'needs Microsoft Defender and its PowerShell cmdlets'}
-        try{$exclusion=Enter-QuietDefenderTemporaryExclusion -Path $temporary -StaleRoot ([IO.Path]::GetDirectoryName($RunDirectory)) -AllowElevationPrompt:(!$Headless) -Confirm:$false}
+        # A run asks for elevation only when told to: an unelevated run without the switch goes without the exclusion.
+        $reason=if($AllowElevationPrompt){'needs Microsoft Defender and its PowerShell cmdlets'}else{'needs an elevated session, or -AllowElevationPrompt'}
+        try{$exclusion=Enter-QuietDefenderTemporaryExclusion -Path $temporary -StaleRoot ([IO.Path]::GetDirectoryName($RunDirectory)) -AllowElevationPrompt:$AllowElevationPrompt -Confirm:$false}
         catch{$reason=$_.Exception.Message}
         Write-Host $(if($exclusion){"Defender exclusion: $temporary until the run ends (elevated guardian)"}else{"Defender exclusion: not applied ($reason)"})
         # coverage: windows-only end
@@ -292,10 +296,12 @@ function Invoke-QuietScriptsTestsInContainer {
     Worker processes of the host run.
     .PARAMETER NoDefenderExclusion
     Keeps Defender scanning the host run's temporary directory.
+    .PARAMETER AllowElevationPrompt
+    Lets an unelevated host run ask for administrator rights, through one Windows elevation prompt, for that exclusion.
     .PARAMETER Quietly
     Quietly runner setting of the host run.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
     $relative=[string[]]@(Split-QuietScriptsTestPath $Path|ForEach-Object {$_.Replace('\','/').TrimEnd('/')})
     Write-Host ('Location: container ({0}, {1})' -f $Placement.Engine,$Placement.Image)
     # PSMutant-Equivalent: -ceq -> -eq: the parameter takes only lowercase auto, on or off.
@@ -317,7 +323,7 @@ function Invoke-QuietScriptsTestsInContainer {
     if((Test-QuietScriptsTestsWindowsHost) -and $selection.FullNameFilter.Count){
         Write-Host ('Host: {0} test(s) the container skipped run on this Windows host' -f $selection.FullNameFilter.Count)
         $hostSeed=if(${report}?.Seed){[int]$report.Seed}else{$Seed}
-        $hostRun=Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $selection.Path -FullNameFilter $selection.FullNameFilter -Seed $hostSeed -Headless:$Headless -RunDirectory ([IO.Path]::Combine($guest.RunDirectory,'host')) -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -Quietly $Quietly
+        $hostRun=Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $selection.Path -FullNameFilter $selection.FullNameFilter -Seed $hostSeed -Headless:$Headless -RunDirectory ([IO.Path]::Combine($guest.RunDirectory,'host')) -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -AllowElevationPrompt:$AllowElevationPrompt -Quietly $Quietly
         $counts.Passed+=$hostRun.Passed;$counts.Failed+=$hostRun.Failed
         # The host run decides only when the container run succeeded: its failure is the first to report.
         if($state -ceq 'Success'){$state=$hostRun.State}

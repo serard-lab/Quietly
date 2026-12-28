@@ -532,17 +532,21 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
             $script:hostLines | Should -Contain 'Defender exclusion: removed'
         }
 
-        It 'allows the elevation prompt for a visible run' {
+        It 'allows the elevation prompt only when told to: <Case>' -ForEach @(
+            @{ Case = 'visible campaign'; Headless = $false; Prompt = $false; Reason = 'needs an elevated session, or -AllowElevationPrompt' }
+            @{ Case = 'visible campaign told to ask'; Headless = $false; Prompt = $true; Reason = 'needs Microsoft Defender and its PowerShell cmdlets' }
+            @{ Case = 'headless campaign told to ask'; Headless = $true; Prompt = $true; Reason = 'needs Microsoft Defender and its PowerShell cmdlets' }
+        ) {
             $script:prompt = $null
             Mock Enter-QuietDefenderTemporaryExclusion -ModuleName $script:moduleName { $script:prompt = [bool]$AllowElevationPrompt; $null }
-            $options = $common.Clone(); $options.Headless = $false
+            $options = $common.Clone(); $options.Headless = $Headless; $options.AllowElevationPrompt = $Prompt
             $null = Invoke-QuietScriptInvokeScriptsMutation @options
-            $script:prompt | Should -BeTrue
-            $script:hostLines | Should -Contain 'Defender exclusion: not applied (needs Microsoft Defender and its PowerShell cmdlets)'
+            $script:prompt | Should -Be $Prompt
+            $script:hostLines | Should -Contain "Defender exclusion: not applied ($Reason)"
         }
 
         It 'goes on without the exclusion when <Case>' -ForEach @(
-            @{ Case = 'it is not granted'; Throws = $false; Expected = 'Defender exclusion: not applied (needs an elevated session)' }
+            @{ Case = 'it is not granted'; Throws = $false; Expected = 'Defender exclusion: not applied (needs an elevated session, or -AllowElevationPrompt)' }
             @{ Case = 'it fails'; Throws = $true; Expected = 'Defender exclusion: not applied (FixtureDenied)' }
         ) {
             if ($Throws) { Mock Enter-QuietDefenderTemporaryExclusion -ModuleName $script:moduleName { throw 'FixtureDenied' } }

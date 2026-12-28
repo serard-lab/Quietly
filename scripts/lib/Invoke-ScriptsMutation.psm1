@@ -115,6 +115,9 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     Cache of the pinned test tools; defaults to <WorkspaceRoot>/.cache/test-tools.
     .PARAMETER NoDefenderExclusion
     Keeps Defender scanning <run>/tmp.
+    .PARAMETER AllowElevationPrompt
+    Lets an unelevated campaign ask for administrator rights, through one Windows elevation prompt, to exclude <run>/tmp.
+    Without it a campaign never asks for elevation, with or without a monitor.
     .PARAMETER Resume
     Earlier run directory whose Partial report.json PSMutant continues (-ResumeFrom); its seed is kept when Seed is 0.
     The cache is not read then. Errors: ScriptMutationResumeInvalid.
@@ -122,7 +125,7 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     param(
         [Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$ConfigPath,[AllowEmptyCollection()][string[]]$Target=@(),
         [ValidateRange(0,64)][int]$Workers=0,[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Headless,[string]$RunDirectory,
-        [ValidateRange(60,86400)][int]$TimeoutSeconds=3600,[switch]$Offline,[string]$CacheDirectory,[switch]$NoCache,[switch]$RefreshCache,[string]$ToolsDirectory,[switch]$NoDefenderExclusion,[string]$Resume
+        [ValidateRange(60,86400)][int]$TimeoutSeconds=3600,[switch]$Offline,[string]$CacheDirectory,[switch]$NoCache,[switch]$RefreshCache,[string]$ToolsDirectory,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[string]$Resume
     )
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot,$PWD.ProviderPath)
     $ConfigPath=[IO.Path]::GetFullPath($ConfigPath,$PWD.ProviderPath)
@@ -187,8 +190,9 @@ function Invoke-QuietScriptInvokeScriptsMutation {
     Write-Host ("Scripts mutation: modules=$(@($modules.Name) -join ',') workers=$Workers seed=$Seed cache=$cacheState run=$RunDirectory")
     $exclusion=$null
     if(!$NoDefenderExclusion -and $windows){
-        $reason=if($Headless){'needs an elevated session'}else{'needs Microsoft Defender and its PowerShell cmdlets'}
-        try{$exclusion=Enter-QuietDefenderTemporaryExclusion -Path $temporary -StaleRoot ([IO.Path]::GetDirectoryName($RunDirectory)) -AllowElevationPrompt:(!$Headless) -Confirm:$false}
+        # A campaign asks for elevation only when told to: an unelevated one without the switch goes without the exclusion.
+        $reason=if($AllowElevationPrompt){'needs Microsoft Defender and its PowerShell cmdlets'}else{'needs an elevated session, or -AllowElevationPrompt'}
+        try{$exclusion=Enter-QuietDefenderTemporaryExclusion -Path $temporary -StaleRoot ([IO.Path]::GetDirectoryName($RunDirectory)) -AllowElevationPrompt:$AllowElevationPrompt -Confirm:$false}
         catch{$reason=$_.Exception.Message}
         Write-Host $(if($exclusion){"Defender exclusion: $temporary until the campaign ends (elevated guardian)"}else{"Defender exclusion: not applied ($reason)"})
     }

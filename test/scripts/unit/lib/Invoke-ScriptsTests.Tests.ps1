@@ -174,8 +174,10 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
     }
 
     It 'excludes the run temporary directory from Defender until the run ends, deletes it first, even when it fails: <Case>' -ForEach @(
-        @{ Case = 'headless run'; Guardian = 'headless guardian'; Headless = $true }
-        @{ Case = 'interactive run'; Guardian = 'starter'; Headless = $false }
+        @{ Case = 'headless run'; Guardian = 'headless guardian'; Headless = $true; Prompt = $false }
+        @{ Case = 'interactive run'; Guardian = 'interactive guardian'; Headless = $false; Prompt = $false }
+        @{ Case = 'interactive run told to ask for elevation'; Guardian = 'starter'; Headless = $false; Prompt = $true }
+        @{ Case = 'headless run told to ask for elevation'; Guardian = 'headless starter'; Headless = $true; Prompt = $true }
     ) {
         $script:existedAtExit = $null
         Mock Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Path = $Path; Guardian = $Guardian } }
@@ -190,11 +192,12 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         }
         # Defender exists only on Windows: the host check is a double, so every host runs the Windows flow.
         Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
-        { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -RunDirectory $fixture.Run } | Should -Throw -ExpectedMessage 'FixtureWorkerFailed'
+        { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -AllowElevationPrompt:$Prompt -RunDirectory $fixture.Run } | Should -Throw -ExpectedMessage 'FixtureWorkerFailed'
         $temporary = [IO.Path]::Combine([IO.Path]::GetFullPath($fixture.Run), 'tmp')
         [IO.Directory]::Exists($temporary) | Should -Be $false
         $script:existedAtExit | Should -Be $false
-        Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Path -ceq $temporary -and $StaleRoot -ceq [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($script:fixture.Run)) -and $AllowElevationPrompt -eq !$Headless -and $null -ne $Confirm -and !$Confirm.IsPresent }
+        # Only the switch lets the run ask for elevation: a monitor alone never does.
+        Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Path -ceq $temporary -and $StaleRoot -ceq [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($script:fixture.Run)) -and $AllowElevationPrompt -eq $Prompt -and $null -ne $Confirm -and !$Confirm.IsPresent }
         Should -Invoke Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Exclusion.Path -ceq $temporary -and $Exclusion.Guardian -eq $Guardian -and $null -ne $Confirm -and !$Confirm.IsPresent }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Defender exclusion: $temporary until the run ends (elevated guardian)" }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq 'Defender exclusion: removed' }
@@ -219,15 +222,28 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
     }
 
     It 'says why no exclusion was applied: <Case>' -ForEach @(
-        @{ Case = 'unelevated Headless run'; Headless = $true; Reason = 'needs an elevated session' }
-        @{ Case = 'interactive run without Defender'; Headless = $false; Reason = 'needs Microsoft Defender and its PowerShell cmdlets' }
+        @{ Case = 'unelevated Headless run'; Headless = $true; Prompt = $false; Reason = 'needs an elevated session, or -AllowElevationPrompt' }
+        @{ Case = 'unelevated interactive run'; Headless = $false; Prompt = $false; Reason = 'needs an elevated session, or -AllowElevationPrompt' }
+        @{ Case = 'interactive run told to ask, without Defender'; Headless = $false; Prompt = $true; Reason = 'needs Microsoft Defender and its PowerShell cmdlets' }
+        @{ Case = 'Headless run told to ask, without Defender'; Headless = $true; Prompt = $true; Reason = 'needs Microsoft Defender and its PowerShell cmdlets' }
     ) {
         Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         Mock Invoke-QuietScriptsSupervisedWorker -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ State = [pscustomobject]@{ State = 'Success' } } }
-        $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -RunDirectory $fixture.Run
+        $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -AllowElevationPrompt:$Prompt -RunDirectory $fixture.Run
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -ceq "Defender exclusion: not applied ($Reason)" }
         Should -Invoke Exit-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
     }
+
+    It 'never lets a run ask for elevation unless -AllowElevationPrompt is given: <Case>' -ForEach @(
+        @{ Case = 'interactive run'; Headless = $false }
+        @{ Case = 'Headless run'; Headless = $true }
+    ) {
+        Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
+        $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless:$Headless -RunDirectory $fixture.Run
+        Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly
+        Should -Invoke Enter-QuietDefenderTemporaryExclusion -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { !$AllowElevationPrompt }
+    }
+
     It 'leaves Defender alone with -NoDefenderExclusion and still deletes the temporary directory' {
         Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -NoDefenderExclusion
@@ -1430,13 +1446,13 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
     }
 
     It 'runs the selection in the container, then the tests it skipped on the Windows host' {
-        $result = & $invokeContainer @{ Kind = 'Unit'; Path = @('unit\lib\', 'unit/W.Tests.ps1'); Seed = 0; Coverage = $true; Headless = $true; TimeoutSeconds = 7200; ThrottleLimit = 3; Quietly = 'off'; NoDefenderExclusion = $true; Offline = $true }
+        $result = & $invokeContainer @{ Kind = 'Unit'; Path = @('unit\lib\', 'unit/W.Tests.ps1'); Seed = 0; Coverage = $true; Headless = $true; TimeoutSeconds = 7200; ThrottleLimit = 3; Quietly = 'off'; NoDefenderExclusion = $true; AllowElevationPrompt = $true; Offline = $true }
         Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter {
             $Image -ceq 'sdk:alpine' -and $ContainerRuntime -ceq 'podman' -and !$Pull -and $Kind -ceq 'Unit' -and ($Path -join ',') -ceq 'unit/lib,unit/W.Tests.ps1' -and $Coverage -and $SkipBuild -and $TimeoutSeconds -eq 6600 -and $ThrottleLimit -eq 3 -and !$Monitor -and
             $PesterBoundParameters.ContainsKey('Confirm') -and !$PesterBoundParameters['Confirm']
         }
         Should -Invoke Invoke-QuietScriptInvokeScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter {
-            ($Path -join ',') -ceq 'unit/W.Tests.ps1' -and ($FullNameFilter -join ',') -ceq 'W.windows only' -and $Seed -eq 99 -and !$Coverage -and $Headless -and $Offline -and $NoDefenderExclusion -and
+            ($Path -join ',') -ceq 'unit/W.Tests.ps1' -and ($FullNameFilter -join ',') -ceq 'W.windows only' -and $Seed -eq 99 -and !$Coverage -and $Headless -and $Offline -and $NoDefenderExclusion -and $AllowElevationPrompt -and
             $ThrottleLimit -eq 3 -and $Quietly -ceq 'off' -and $TimeoutSeconds -eq 7200 -and $RunDirectory -ceq ([IO.Path]::Combine($fixture.Run, 'host')) -and $Kind -ceq 'Unit'
         }
         $result.State | Should -BeExactly 'Success'
@@ -1489,6 +1505,7 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
         $result.State | Should -BeExactly 'Failed'
         $result.Passed, $result.Failed | Should -Be @(6, 1)
         $result.ExitCode | Should -Be 1
+        Should -Invoke Invoke-QuietScriptInvokeScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { !$AllowElevationPrompt -and !$NoDefenderExclusion } -Because 'a host run asks for elevation only when told to'
         $result.Partial | Should -BeTrue -Because 'the guest report is partial even when the run selects every test'
     }
 

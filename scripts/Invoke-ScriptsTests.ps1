@@ -37,8 +37,11 @@ Worker processes run at once, one per test file; overrides scriptsTests.throttle
 .PARAMETER NoDefenderExclusion
 Keeps Microsoft Defender scanning the run's temporary directory. By default Windows excludes it until the run ends,
 and removes it on success, failure or interruption, through an elevated guardian outside the run's process tree:
-started directly in an elevated session, through one elevation prompt in an interactive run, and not at all in an
-unelevated -Headless run.
+started directly in an elevated session, through one elevation prompt with -AllowElevationPrompt, and not at all in
+any other unelevated run.
+.PARAMETER AllowElevationPrompt
+Lets an unelevated run ask for administrator rights, through one Windows elevation prompt, to exclude its temporary
+directory from Microsoft Defender scanning. Without it a run never asks for elevation.
 .PARAMETER Location
 host, container or auto; overrides scriptsTests.location of .container.yaml and .container.local.yaml. In a
 container, a snapshot of the checkout runs in the scriptsTests image; on Windows, the tests it skipped then run here.
@@ -46,7 +49,7 @@ container, a snapshot of the checkout runs in the scriptsTests image; on Windows
 auto, on or off, in lowercase as in scriptsTests.quietly, which it overrides: on fails without a current Core engine, off never uses Invoke-Quietly.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$TestsRoot,[string]$ScriptsRoot=$PSScriptRoot,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('','auto','host','container')][string]$Location='',[ValidateSet('','auto','on','off',IgnoreCase=$false)][string]$Quietly='')
+param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$TestsRoot,[string]$ScriptsRoot=$PSScriptRoot,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('','auto','host','container')][string]$Location='',[ValidateSet('','auto','on','off',IgnoreCase=$false)][string]$Quietly='')
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ScriptsTests')){return}
 $ErrorActionPreference='Stop'
@@ -65,10 +68,10 @@ if(!$PSBoundParameters.ContainsKey('ThrottleLimit')){$ThrottleLimit=$configurati
 $hostOnly=if(@($FullNameFilter)+@($Tag)+@($ExcludeTag)|Where-Object {$_}){'a name or tag selection runs on the host'}elseif([IO.Path]::GetFullPath($ScriptsRoot).TrimEnd('\','/') -ne $PSScriptRoot.TrimEnd('\','/')){'another scripts root runs on the host'}else{''}
 $placement=Resolve-QuietScriptsTestLocation -Configuration $configuration -Location $Location -WorkspaceRoot $WorkspaceRoot -Headless:$Headless -HostOnly $hostOnly
 $outcome=if($placement.Engine){
-    Invoke-QuietScriptsTestsInContainer -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Placement $placement -Kind $Kind -Path $Path -Seed $Seed -CoveragePlan $CoveragePlan -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -Quietly $Quietly
+    Invoke-QuietScriptsTestsInContainer -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Placement $placement -Kind $Kind -Path $Path -Seed $Seed -CoveragePlan $CoveragePlan -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -AllowElevationPrompt:$AllowElevationPrompt -Quietly $Quietly
 }else{
     Write-Host ('Location: host ({0})' -f $placement.Reason)
-    Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $Path -FullNameFilter $FullNameFilter -Tag $Tag -ExcludeTag $ExcludeTag -Seed $Seed -CoveragePlan $CoveragePlan -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -Quietly $Quietly
+    Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $WorkspaceRoot -TestsRoot $TestsRoot -ScriptsRoot $ScriptsRoot -Kind $Kind -Path $Path -FullNameFilter $FullNameFilter -Tag $Tag -ExcludeTag $ExcludeTag -Seed $Seed -CoveragePlan $CoveragePlan -Coverage:$Coverage -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -ThrottleLimit $ThrottleLimit -NoDefenderExclusion:$NoDefenderExclusion -AllowElevationPrompt:$AllowElevationPrompt -Quietly $Quietly
 }
 $outcome
 if($outcome.ExitCode -ne 0){throw "Scripts tests $($outcome.State). See $($outcome.RunDirectory)"}

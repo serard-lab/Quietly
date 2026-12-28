@@ -45,6 +45,11 @@ The first lines are those of [powershell](powershell.md).
 - A purely read-only entry point needs a justified, hash-bound exception in `build/script-shouldprocess.json`.
 - `Test-ScriptShouldProcess.ps1` enforces this for new scripts; `-NoScriptShouldProcessCheck` reports its omission. The frozen legacy inventory stays explicitly unqualified; never extend it to waive a new script.
 
+## Elevation
+
+- A script asks for elevation only when that is its stated purpose, or under an explicit switch: `Invoke-ScriptsTests.ps1 -AllowElevationPrompt`. A build, a test or a check never prompts on its own, with or without a monitor.
+- A unit test asserts that the default run passes no permission to prompt, and doubles every elevation.
+
 ## Help and output (RAC-PS-002)
 
 - No `# Objective:` comment header in a script, and no line that announces the objective when it starts. Describe the purpose in English comment-based help.

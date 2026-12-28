@@ -10,7 +10,7 @@ four: one run stops scaling there, so a larger campaign is split into batches (-
 .PARAMETER Seed
 Test seed shared by the baseline and every mutant run; generated and recorded when omitted.
 .PARAMETER Headless
-Disables the visible monitor and any elevation prompt (CI).
+Disables the visible monitor (CI).
 .PARAMETER RunDirectory
 New run directory; defaults under the scripts-mutation report root.
 .PARAMETER TimeoutSeconds
@@ -32,11 +32,15 @@ Cache of the pinned test tools; defaults to <WorkspaceRoot>/.cache/test-tools.
 .PARAMETER NoDefenderExclusion
 Keeps Defender scanning the campaign's temporary directory. Otherwise, on Windows, an elevated guardian outside the
 process tree excludes it until the campaign ends; the directory is deleted, then the exclusion removed, in every case.
+An unelevated campaign goes without the exclusion unless -AllowElevationPrompt is given.
+.PARAMETER AllowElevationPrompt
+Lets an unelevated campaign ask for administrator rights, through one Windows elevation prompt, for that exclusion.
+Without it a campaign never asks for elevation.
 .PARAMETER Resume
 Earlier run directory whose partial PSMutant report the campaign continues; its seed is kept unless -Seed is given.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string[]]$Target=@(),[ValidateRange(0,64)][int]$Workers=0,[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Headless,[string]$RunDirectory,[ValidateRange(60,86400)][int]$TimeoutSeconds=3600,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$ConfigPath,[switch]$Offline,[switch]$NoCache,[switch]$RefreshCache,[string]$CacheDirectory,[string]$ToolsDirectory,[switch]$NoDefenderExclusion,[string]$Resume)
+param([string[]]$Target=@(),[ValidateRange(0,64)][int]$Workers=0,[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Headless,[string]$RunDirectory,[ValidateRange(60,86400)][int]$TimeoutSeconds=3600,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))),[string]$ConfigPath,[switch]$Offline,[switch]$NoCache,[switch]$RefreshCache,[string]$CacheDirectory,[string]$ToolsDirectory,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[string]$Resume)
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Invoke-ScriptsMutation')){return}
 $ErrorActionPreference='Stop'
@@ -44,6 +48,6 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Invoke-ScriptsMutation.psm1
 if([string]::IsNullOrWhiteSpace($ConfigPath)){$ConfigPath=[IO.Path]::Combine($WorkspaceRoot,'test','scripts','psmutant.config.json')}
 # -File passes a comma list as one string: split it here so CI and a terminal name the modules the same way.
 $Target=@($Target|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-Object {$_})
-$outcome=Invoke-QuietScriptInvokeScriptsMutation -WorkspaceRoot $WorkspaceRoot -ConfigPath $ConfigPath -Target $Target -Workers $Workers -Seed $Seed -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -NoCache:$NoCache -RefreshCache:$RefreshCache -CacheDirectory $CacheDirectory -ToolsDirectory $ToolsDirectory -NoDefenderExclusion:$NoDefenderExclusion -Resume $Resume
+$outcome=Invoke-QuietScriptInvokeScriptsMutation -WorkspaceRoot $WorkspaceRoot -ConfigPath $ConfigPath -Target $Target -Workers $Workers -Seed $Seed -Headless:$Headless -RunDirectory $RunDirectory -TimeoutSeconds $TimeoutSeconds -Offline:$Offline -NoCache:$NoCache -RefreshCache:$RefreshCache -CacheDirectory $CacheDirectory -ToolsDirectory $ToolsDirectory -NoDefenderExclusion:$NoDefenderExclusion -AllowElevationPrompt:$AllowElevationPrompt -Resume $Resume
 $outcome
 if($outcome.ExitCode -ne 0){throw "Scripts mutation $($outcome.State); passed=$($outcome.Passed). See $($outcome.Markdown)"}

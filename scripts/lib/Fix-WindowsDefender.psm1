@@ -162,7 +162,7 @@ function Enter-QuietDefenderTemporaryExclusion {
     .PARAMETER StaleRoot
     Directory holding the run directories.
     .PARAMETER AllowElevationPrompt
-    Asks for administrator rights when this process lacks them. Only interactive runs pass it.
+    Asks for administrator rights when this process lacks them. Only a run that was told to ask passes it.
     .PARAMETER ElevationTimeoutSeconds
     Longest wait for the prompt to be answered and the guardian to report.
     .OUTPUTS

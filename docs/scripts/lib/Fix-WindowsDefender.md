@@ -26,8 +26,8 @@ excluded `C:\code` permanently, for a checkout below it, that temporary exclusio
 `Win32_Process.Create` (private adapter `Start-QuietDetachedProcess`): the WMI provider host is its
 parent, so killing the launcher with its whole process tree (`Kill($true)`, Task Manager's "End
 process tree", a wrapper's deadline) leaves it running, and it removes the exclusion when the
-launcher's process ends. An elevated launcher starts it directly. An unelevated interactive one
-shows one elevation prompt, through `Start-Process -Verb RunAs` (private adapter
+launcher's process ends. An elevated launcher starts it directly. An unelevated one that was given
+`-AllowElevationPrompt` shows one elevation prompt, through `Start-Process -Verb RunAs` (private adapter
 `Start-QuietElevatedProcess`), so VS Code or the terminal does not have to be restarted as
 administrator. The elevated process of the prompt is a starter, inside the launcher's tree: it
 starts the guardian and ends with it, so the launcher watches the starter as the guardian. The
@@ -35,7 +35,8 @@ launcher and the guardian coordinate through two named events in the session's `
 created by the launcher, even unelevated, so the guardian can open them, and through two outcome
 files next to the run's `tmp` directory: `defender-exclusion.ready` (`ok` or the error) and
 `defender-exclusion.released` (`removed` or the error). Each side waits with one `WaitAny`, with no
-polling. Headless unelevated runs never show the prompt and go without the exclusion.
+polling. An unelevated run without that switch never shows the prompt and goes without the exclusion,
+with or without a monitor: a test run or a campaign asks for elevation only when told to.
 
 **Limits.** A guardian killed itself, or a computer that stops, leaves the exclusion until the next
 run removes it as stale. Two runs sharing a report root at the same time remove each other's
