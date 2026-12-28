@@ -1494,6 +1494,27 @@ Describe 'Get-QuietEngineMutationInputs' {
         (& $script:inputs)|Should -BeExactly $before
     }
 
+    It 'keeps its value when the Markdown file <_> is added, then edited' -ForEach @(
+        'src/Core/src/Quietly/README.md','src/Core/src/Quietly/third_party/console/LICENSE.MD','src/Core/test/Quietly.Tests/engine-tests/Notes.Md'
+    ) {
+        $before=& $script:inputs
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$_)) 'first text'
+        (& $script:inputs)|Should -BeExactly $before
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$_)) 'second text'
+        (& $script:inputs)|Should -BeExactly $before
+    }
+
+    It 'changes with <_>, whose name holds .md without ending with it' -ForEach @(
+        'src/Core/src/Quietly/engine/Sub/A.md.cs','src/Core/src/Quietly/resources/notes.mdx','src/Core/src/Quietly/resources/readme-md'
+    ) {
+        $before=& $script:inputs
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$_)) 'first text'
+        $added=& $script:inputs
+        $added|Should -Not -BeExactly $before
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,$_)) 'second text'
+        (& $script:inputs)|Should -Not -BeExactly $added
+    }
+
     It 'accepts a checkout without the optional files' {
         [IO.File]::Delete([IO.Path]::Combine($script:workspace,'Directory.Build.targets'))
         (& $script:inputs)|Should -Match '\A[0-9A-F]{64}\z'

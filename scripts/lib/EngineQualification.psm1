@@ -691,7 +691,9 @@ function Get-QuietEngineMutationInputs {
     PowerShell host pins; the scripts that build the module and run the campaign; and the Stryker package, the host, the
     number of batches and the workers. A mutant of one source can be killed by a case that reaches it through another,
     so no part of the engine is left out for a batch: any engine change changes the value of every batch. The table of
-    times and its library are left out: they only decide which files a batch holds, which a reuse compares itself.
+    times and its library are left out: they only decide which files a batch holds, which a reuse compares itself. So
+    are the Markdown files of those folders, in any letter case: no case and no build reads them, and Get-QuietCiImpact
+    selects nothing for them either.
     .PARAMETER WorkspaceRoot
     Repository root.
     .PARAMETER BatchCount
@@ -704,7 +706,8 @@ function Get-QuietEngineMutationInputs {
     param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency)
     $root=[IO.Path]::GetFullPath($WorkspaceRoot)
     $directories=@('src/Core/src/Quietly','src/Core/test/Quietly.Tests/engine-tests','src/Core/test/Quietly.Tests/engine-case-tests','src/Core/test/Quietly.Tests/recall-tools')
-    $entries=@(Get-QuietSourceFiles -Root $root -Directory $directories -Listed (Get-QuietListedSourcePaths $root))
+    # A README, a performance report or a license text of the module is documentation, whatever the case of its extension.
+    $entries=@(Get-QuietSourceFiles -Root $root -Directory $directories -Listed (Get-QuietListedSourcePaths $root)|Where-Object {$_.Path -notmatch '\.md\z'})
     foreach($single in 'global.json','Directory.Build.props','Directory.Build.targets','Directory.Packages.props','NuGet.config','nuget.config','build/powershell-hosts.lock.json','scripts/Build-Workspace.ps1','scripts/lib/Ci.Process.psm1','scripts/lib/EngineQualification.psm1','scripts/lib/SourceIdentity.psm1','scripts/lib/WorkspaceProjects.psm1','scripts/lib/WorkspacePublication.psm1'){
         $path=[IO.Path]::Combine($root,$single)
         if([IO.File]::Exists($path)){$entries+=[pscustomobject]@{Path=$single;SHA256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}}
