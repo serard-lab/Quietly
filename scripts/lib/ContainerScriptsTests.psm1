@@ -30,6 +30,8 @@ function Get-QuietContainerScriptsTestsArguments {
     Test files or directories relative to test/scripts; any selection makes the run partial.
     .PARAMETER Seed
     Property and fuzz seed; 0 lets the guest generate and record one.
+    .PARAMETER CoveragePlan
+    Optional CI plan of previously measured coverage groups. Requires a coverage run.
     .PARAMETER Coverage
     Measures coverage against test/scripts/coverage.targets.psd1 and enforces its threshold.
     .PARAMETER ThrottleLimit
@@ -39,7 +41,7 @@ function Get-QuietContainerScriptsTestsArguments {
     .PARAMETER GuestRunDirectory
     Absolute guest path of the new run directory.
     #>
-    param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[AllowEmptyCollection()][string[]]$Path=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Coverage,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[Parameter(Mandatory)][ValidatePattern('\A/[A-Za-z0-9_./-]+\z')][string]$GuestRunDirectory,[ValidateRange(0,64)][int]$ThrottleLimit=0)
+    param([ValidateSet('Unit','Integration','All')][string]$Kind='All',[AllowEmptyCollection()][string[]]$Path=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[string]$CoveragePlan,[switch]$Coverage,[ValidateRange(1,7200)][int]$TimeoutSeconds=1800,[Parameter(Mandatory)][ValidatePattern('\A/[A-Za-z0-9_./-]+\z')][string]$GuestRunDirectory,[ValidateRange(0,64)][int]$ThrottleLimit=0)
     foreach($item in $Path){
         # PSMutant-Equivalent: -cnotmatch -> -notmatch: the classes list both cases of every letter, so ignoring case accepts the same paths.
         if($item -cnotmatch '\A[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*\z' -or $item.Split('/') -contains '..'){throw 'ContainerScriptsTestsPathInvalid'}
@@ -50,6 +52,7 @@ function Get-QuietContainerScriptsTestsArguments {
     if($Path.Count){$command+=' -Path '+(@($Path|ForEach-Object {"'$_'"}) -join ',')}
     if($Seed){$command+=' -Seed '+$Seed}
     if($Coverage){$command+=' -Coverage'}
+    if($CoveragePlan){$command+=" -CoveragePlan '/workspace/artifacts/coverage-plan.json'"}
     if($ThrottleLimit){$command+=' -ThrottleLimit '+$ThrottleLimit}
     ,[string[]]@('-NoProfile','-Command',$command)
 }
@@ -253,6 +256,8 @@ function Invoke-QuietContainerScriptsTests {
     Test files or directories relative to test/scripts; the run becomes partial.
     .PARAMETER Seed
     Property and fuzz seed; 0 lets the guest generate one.
+    .PARAMETER CoveragePlan
+    Optional CI plan of previously measured coverage groups. Requires a coverage run.
     .PARAMETER Coverage
     Measures and enforces the coverage threshold.
     .PARAMETER SkipBuild
@@ -268,14 +273,14 @@ function Invoke-QuietContainerScriptsTests {
     Opens the visible Watch-Tests.ps1 monitor on the run directory once its status exists.
     #>
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[string]$RunDirectory,[string]$Image,[AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime,[switch]$Pull,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[AllowEmptyCollection()][string[]]$Path=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[switch]$Coverage,[switch]$SkipBuild,[string]$BuildArtifactDirectory,[ValidateRange(1,6600)][int]$TimeoutSeconds=3600,[switch]$Monitor,[ValidateRange(0,64)][int]$ThrottleLimit=0)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[string]$RunDirectory,[string]$Image,[AllowEmptyString()][ValidateSet('','podman','docker')][string]$ContainerRuntime,[switch]$Pull,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[AllowEmptyCollection()][string[]]$Path=@(),[ValidateRange(0,2147483647)][int]$Seed=0,[string]$CoveragePlan,[switch]$Coverage,[switch]$SkipBuild,[string]$BuildArtifactDirectory,[ValidateRange(1,6600)][int]$TimeoutSeconds=3600,[switch]$Monitor,[ValidateRange(0,64)][int]$ThrottleLimit=0)
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot,$PWD.Path)
     if($BuildArtifactDirectory -and $SkipBuild){throw 'ContainerScriptsTestsSkipBuildWithSharedBuild'}
     $sharedBuild=if($BuildArtifactDirectory){[IO.Path]::GetFullPath($BuildArtifactDirectory,$PWD.Path)}
     if(!$Image){$Image=Get-QuietContainerScriptsTestsImage -WorkspaceRoot $WorkspaceRoot}
     $guestRun='/workspace/artifacts/container-scripts-tests'
     $guestExport='/workspace/artifacts/container-scripts-export'
-    $testArguments=Get-QuietContainerScriptsTestsArguments -Kind $Kind -Path $Path -Seed $Seed -Coverage:$Coverage -TimeoutSeconds $TimeoutSeconds -GuestRunDirectory $guestRun -ThrottleLimit $ThrottleLimit
+    $testArguments=Get-QuietContainerScriptsTestsArguments -Kind $Kind -Path $Path -Seed $Seed -CoveragePlan $CoveragePlan -Coverage:$Coverage -TimeoutSeconds $TimeoutSeconds -GuestRunDirectory $guestRun -ThrottleLimit $ThrottleLimit
     if(!$RunDirectory){$RunDirectory=[IO.Path]::Combine((Get-QuietReportRoot $WorkspaceRoot 'container-scripts-tests'),[DateTimeOffset]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString().Substring(0,8))}
     $RunDirectory=[IO.Path]::GetFullPath($RunDirectory,$PWD.Path)
     if(!$PSCmdlet.ShouldProcess($RunDirectory)){return}
@@ -327,6 +332,10 @@ function Invoke-QuietContainerScriptsTests {
         $stageOptions=@{WorkspaceRoot=$WorkspaceRoot;Destination=$stage}
         if($sharedBuild){$stageOptions.BuildArtifactDirectory=$sharedBuild}
         $summary.Source=New-QuietContainerScriptsTestsStage @stageOptions -Confirm:$false
+        if($CoveragePlan){
+            $inputRoot=[IO.Directory]::CreateDirectory([IO.Path]::Combine($stage,'artifacts'))
+            Copy-Item -LiteralPath $CoveragePlan -Destination ([IO.Path]::Combine($inputRoot.FullName,'coverage-plan.json'))
+        }
         if((& $step 'Create' @('create','--pull=never','--name',$name,'--label',('org.frenchexdev.quietly.owner='+$owner),'--init','--entrypoint','sleep',$summary.Image.Id,'infinity') 60).Outcome -ne 'Success'){throw 'ContainerScriptsTestsCreateFailed'}
         $created=$true
         if((& $step 'Copy source' @('cp',($stage.Replace([string][IO.Path]::DirectorySeparatorChar,'/')+'/.'),($name+':/workspace')) 600).Outcome -ne 'Success'){throw 'ContainerScriptsTestsCopyFailed'}

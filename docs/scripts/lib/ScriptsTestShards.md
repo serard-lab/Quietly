@@ -8,6 +8,8 @@ Plans, runs and merges a parallel [Invoke-ScriptsTests.ps1](../Invoke-ScriptsTes
 
 ## Purpose and usage
 
+With `-CoveragePlan` the merge requires an exact partition of the current inventory across fresh and reused groups. Reused commands must belong to the fresh measurements. The threshold applies to their union. The report keeps the fresh case counts, `CoverageGroups` and `ReusedGroups`.
+
 | Function | Role |
 | --- | --- |
 | `Get-QuietScriptsTestWorkerCount` | Workers for a run: the processor count minus two (at least 1) when `ThrottleLimit` is 0, never more than the files. |

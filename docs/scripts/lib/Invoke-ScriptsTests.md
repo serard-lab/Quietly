@@ -22,6 +22,8 @@ The run happens on the host or in a container:
 
 ## Purpose and usage
 
+Automatic PR runs with `-CoveragePlan` schedule at least eight coverage groups when there are enough files. The throttle still bounds concurrent processes. Only new measurements count towards the test totals.
+
 The launcher performs these steps in order:
 1. Validates the plan, the coverage targets and the monitor platform before any effect. The platform comes from the private adapter `Test-QuietScriptsTestsWindowsHost`, which tests replace to cover both platforms anywhere.
 2. Prepares the pinned Pester through `Initialize-QuietTestTools`.

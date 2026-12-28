@@ -40,6 +40,11 @@ function Assert-QuietCiPlanResults {
         $on=[bool]::Parse($flag)
         if($isDraft -and $on){$issues.Add('CiPlanDraftStartsCampaign: '+$name)}
         $expected=if($on){'success'}else{'skipped'}
+        # An empty matrix has no runner. The report still has to verify every batch of this revision.
+        if($name -ceq 'engine-mutation' -and $on -and $outputs['run_engine_coverage'] -ceq 'true'){
+            $coverage=& $member $Needs['engine-coverage'] 'outputs'
+            if((& $member $coverage 'pending') -ceq '[]'){$expected='skipped'}
+        }
         $observed=& $member $Needs[$name] 'result'
         if($observed -cne $expected){$issues.Add('CiPlanScopeResultMismatch: '+$name+' expected '+$expected+'; observed '+$observed)}
     }

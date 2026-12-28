@@ -6,6 +6,8 @@ Source file: [`lib/EngineQualification.psm1`](../../../scripts/lib/EngineQualifi
 
 ## Purpose
 
+A single matrix plan shares the source digest and batch assignment across all calls to `Restore-QuietEngineMutationBatch`. Each report still has to pass the file, score and age checks. Merged coverage reports name the originating run and revision for each reused host in `ReusedHosts`.
+
 Every function of [Measure-EngineQualification.ps1](../Measure-EngineQualification.md): coverage of the C# engine with coverlet.console over the built engine case runner, mutation with Stryker.NET through the MSTest adapter, split into batches and merged back when CI spreads the campaign over several jobs, and the JSON and Markdown report that keeps line, branch and mutation figures apart.
 
 ## Usage

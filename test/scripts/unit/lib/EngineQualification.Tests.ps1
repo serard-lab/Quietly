@@ -1955,6 +1955,16 @@ Describe 'Merge-QuietEngineQualification of coverage reports' {
         [IO.File]::ReadAllText($summary.Markdown)|Should -Match '(?m)^\| win-x64 default \| Success \| 3 \| 0 \|$'
     }
 
+    It 'records the measured revision and run of a single reused coverage host in both reports' {
+        $script:windows.Report['Reused']=@{Revision='older';RunId='51';RunAttempt='3'}
+        $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out
+        $result=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+        $result.ReusedHosts.Count|Should -Be 1
+        $result.ReusedHosts[0].Host|Should -BeExactly 'win-x64'
+        $result.ReusedHosts[0].Revision|Should -BeExactly 'older'
+        [IO.File]::ReadAllText($summary.Markdown)|Should -Match 'Reused win-x64 from run 51, attempt 3, revision `older`\.'
+    }
+
     It 'keeps a failed host as a failure, its failed cases listed, and a dirty host as dirty' {
         $script:linux=& $script:hostReport 'linux-x64' @{'src/A.cs'=@{Lines=@{'2'=4};Branches=@{}}} 'Failed' {param($report)$report.Dirty=$true}
         $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out

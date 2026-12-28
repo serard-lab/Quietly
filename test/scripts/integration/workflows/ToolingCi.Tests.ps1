@@ -112,12 +112,13 @@ Describe 'tooling-ci.yml script tests' {
         $step=@($job['steps']|Where-Object {$_['id'] -ceq 'script_tests'})[0]
         [string]$step['env']['SCRIPT_TESTS']|Should -BeExactly '${{ steps.reuse.outputs.tests || needs.script-selection.outputs.tests }}'
         $lines=@(([string]$step['run']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries))
-        $lines.Count|Should -Be 4
+        $lines.Count|Should -Be 5
         $lines[1]|Should -BeExactly '$options=@{Headless=$true;RunDirectory=''./artifacts/script-tests'';ThrottleLimit=$workers;TimeoutSeconds=5400}'
         $lines[2]|Should -BeExactly 'if($env:SCRIPT_TESTS -ceq ''all''){$options.Coverage=$true}else{$options.Path=[string[]](ConvertFrom-Json $env:SCRIPT_TESTS)}'
-        $lines[3]|Should -BeExactly './scripts/Invoke-ScriptsTests.ps1 @options'
+        $lines[3]|Should -BeExactly 'if($env:COVERAGE_PLAN){$options.Coverage=$true;$options.CoveragePlan=$env:COVERAGE_PLAN}'
+        $lines[4]|Should -BeExactly './scripts/Invoke-ScriptsTests.ps1 @options'
         [int]$job['timeout-minutes']*60|Should -BeGreaterThan 5400 -Because 'the runner reports its own timeout before the job is killed'
-        $commands|Should -Not -Match 'Kind|FullNameFilter|Tag' -Because 'only the impact selection may make a run partial'
+        [string]$step['run']|Should -Not -Match 'Kind|FullNameFilter|Tag' -Because 'only the impact selection may make a run partial'
     }
 
     It 'runs <Job> once per worker count, each with its own name and artifact' -ForEach @(@{Job='script-tests'},@{Job='script-tests-alpine'}) {
@@ -127,6 +128,8 @@ Describe 'tooling-ci.yml script tests' {
         [string]$jobs[$Job]['name']|Should -Match ([regex]::Escape('workers ${{ matrix.workers || ''auto'' }}'))
         $step=@($jobs[$Job]['steps']|Where-Object {$_['id'] -ceq 'script_tests'})[0]
         [string]$step['env']['WORKERS']|Should -BeExactly '${{ matrix.workers }}'
+        [string]$step['env']['COVERAGE_PLAN']|Should -BeExactly '${{ steps.reuse.outputs.coverage_plan }}'
+        [string]$step['run']|Should -Match '\$options\.CoveragePlan=\$env:COVERAGE_PLAN'
         [string]$step['run']|Should -Match ([regex]::Escape('ThrottleLimit=$workers;'))
         $line=@(([string]$step['run']).Split("`n")|Where-Object {$_.StartsWith('$workers=')})
         $line.Count|Should -Be 1
@@ -191,7 +194,15 @@ Describe 'tooling-ci.yml script mutation' {
         @($targets).Count|Should -BeGreaterThan 0
         $job=$jobs['script-mutation']
         (@($job['strategy']['matrix'].Keys) -join ',')|Should -BeExactly 'batch'
-        [string]$job['strategy']['matrix']['batch']|Should -BeExactly '${{ fromJson(needs.script-selection.outputs.batches) }}' -Because 'Resolve-QuietScriptsCiSelection deals the selected targets into batches'
+        $rows=[string]$job['strategy']['matrix']['batch']
+        $rows|Should -Match 'needs.script-selection.outputs.batches' -Because 'a cold run needs every row'
+        foreach($platform in 'Linux','Windows'){
+            $rows|Should -Match ('needs.script-tests.outputs.pending_'+$platform)
+            $rows|Should -Match ('needs.script-tests.outputs.planned_'+$platform)
+        }
+        $plan=@($jobs['script-tests']['steps']|Where-Object {$_['id'] -ceq 'prefilter'})[0]
+        [string]$plan['if']|Should -Match 'inputs.reuse_results && !inputs.script_mutation_no_input_cache'
+        [string]$plan['run']|Should -Match ' -Action Plan -Kind script-mutation '
         [string]$job['strategy']['fail-fast']|Should -BeExactly 'false'
         [string]$job['strategy']['max-parallel']|Should -BeExactly '${{ inputs.mutation_parallel && 18 || 1 }}' -Because 'the sixteen Linux batches and the two Windows ones then run at once'
         [string]$job['runs-on']|Should -BeExactly '${{ matrix.batch.os }}' -Because 'each row names its runner image'
@@ -203,8 +214,8 @@ Describe 'tooling-ci.yml script mutation' {
     It 'waits for every script test job and starts only when each one passed or had no test to run' {
         $job=$jobs['script-mutation']
         @($job['needs'])|Should -Be @('script-selection','script-tests','script-tests-alpine')
-        [string]$job['if']|Should -BeExactly '${{ !cancelled() && needs.script-selection.outputs.run_mutation == ''true'' && contains(fromJson(''["success","skipped"]''), needs.script-tests.result) && contains(fromJson(''["success","skipped"]''), needs.script-tests-alpine.result) }}' -Because 'without !cancelled(), a selection without tests would skip the mutation too'
-        (& $runs $jobs['script-mutation-complete'])|Should -Match ([regex]::Escape('if($env:SHARD_RESULT -cne ''success''){throw ''ScriptMutationShardJobsRequired''}')) -Because 'batches skipped after a failed test are not a success'
+        [string]$job['if']|Should -Match ([regex]::Escape( '${{ !cancelled() && needs.script-selection.outputs.run_mutation == ''true'' && contains(fromJson(''["success","skipped"]''), needs.script-tests.result) && contains(fromJson(''["success","skipped"]''), needs.script-tests-alpine.result) && !(')) -Because 'without !cancelled(), a selection without tests would skip the mutation too'
+        [string]$job['if']|Should -Match '!needs.script-tests.outputs.pending_Linux && !needs.script-tests.outputs.pending_Windows'
     }
 
     It 'runs one PSMutant campaign over the whole batch in a fresh process' {
@@ -260,6 +271,7 @@ Describe 'tooling-ci.yml script mutation' {
         $upload=@(& $uses $jobs['script-mutation'] 'actions/upload-artifact@')[0]
         @(([string]$upload['with']['path']).Split("`n",[StringSplitOptions]::RemoveEmptyEntries)|ForEach-Object {$_.Trim()})|Should -Be @(
             'artifacts/script-mutation/*/result.json'
+            'artifacts/script-mutation/*/matrix-entry.json'
             'artifacts/script-mutation/*/report.json'
             'artifacts/script-mutation/*/report.md'
             'artifacts/script-mutation/*/report.html'
@@ -351,7 +363,7 @@ Describe 'tooling-ci.yml script mutation' {
 
     It 'requires every module of this revision and attempt before accepting the campaign' {
         $complete=$jobs['script-mutation-complete']
-        @($complete['needs'])|Should -Be @('script-selection','script-mutation')
+        @($complete['needs'])|Should -Be @('script-selection','script-tests','script-tests-alpine','script-mutation')
         [string]$complete['if']|Should -BeExactly '${{ always() && !cancelled() && needs.script-selection.outputs.run_mutation != ''false'' }}' -Because 'a failed selection must still fail here'
         [string]@($complete['steps']|Where-Object {$_['env'] -and $_['env'].ContainsKey('MUTATION_TARGETS')})[0]['env']['MUTATION_TARGETS']|Should -BeExactly '${{ needs.script-selection.outputs.targets }}'
         [string]@($complete['steps']|Where-Object {$_['env'] -and $_['env'].ContainsKey('MUTATION_TARGETS')})[0]['env']['WINDOWS_MUTATION_TARGETS']|Should -BeExactly '${{ needs.script-selection.outputs.windows_targets }}'
@@ -365,7 +377,7 @@ Describe 'tooling-ci.yml script mutation' {
         $upload=@($jobs['script-mutation']['steps']|Where-Object {([string]$_['uses']).StartsWith('actions/upload-artifact@',[StringComparison]::Ordinal)})[0]
         [string]$upload['with']['name']|Should -BeExactly 'serard-lab-quietly-script-mutation-${{ github.sha }}-${{ matrix.batch.name }}-attempt${{ github.run_attempt }}'
         $commands=& $runs $complete
-        $commands|Should -Match "if\(\`$env:SHARD_RESULT -cne 'success'\)\{throw 'ScriptMutationShardJobsRequired'\}"
+        $commands|Should -Match ([regex]::Escape('$env:SHARD_RESULT -ceq ''skipped'' -and $env:COMPLETE_REUSE -ceq ''true'''))
     }
 
     It 'verifies the batches of each host apart when the Windows modules are <Windows>' -ForEach @(
@@ -381,6 +393,11 @@ Describe 'tooling-ci.yml script mutation' {
         $run=& $runStep $step $checkout $values
         $run.ExitCode|Should -Be 0 -Because ($run.Output+$run.Error)
         @($run.Output.Split("`n")|ForEach-Object {$_.Trim()}|Where-Object {$_.StartsWith('CALL ')}|ForEach-Object {$_.Substring(5)})|Should -Be $Calls
+        $values.SHARD_RESULT='skipped'
+        $values.COMPLETE_REUSE='false'
+        (& $runStep $step $checkout $values).ExitCode|Should -Not -Be 0
+        $values.COMPLETE_REUSE='true'
+        (& $runStep $step $checkout $values).ExitCode|Should -Be 0
         $values.SHARD_RESULT='failure'
         $failed=& $runStep $step $checkout $values
         $failed.ExitCode|Should -Not -Be 0
@@ -478,7 +495,9 @@ Describe 'tooling-ci.yml result reuse' {
         $at=& $indexOf $job $use[0]
         $bootstrap=@(& $uses $job './.github/actions/bootstrap')[0]
         (& $indexOf $job $bootstrap)|Should -BeLessThan $at -Because 'the decision is a repository script'
-        (& $indexOf $job $report)|Should -BeLessThan (& $indexOf $job $save[0])
+        $campaign=@($steps|Where-Object {$_['id'] -ceq 'script_mutation'})[0]
+        (& $indexOf $job $campaign)|Should -BeLessThan (& $indexOf $job $save[0])
+        (& $indexOf $job $save[0])|Should -BeLessThan (& $indexOf $job $report) -Because 'the matrix entry is written beside the successful result before the artifact is packed'
         # Every later step that prepares a tool, finds a seed or runs the campaign is skipped for a reused batch.
         $guarded=@($steps[($at+1)..($steps.Count-1)]|Where-Object {([string]$_['run']+[string]$_['uses']+[string]$_['id']) -cmatch 'cache-test-tools|Initialize-TestTools|Restore-CoreResources|Select-MutationSeed|script_mutation'})
         $guarded.Count|Should -Be 5

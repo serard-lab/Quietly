@@ -558,6 +558,33 @@ Describe 'Merge-QuietScriptsCoverageGroupReports' {
                 (& $measured $first (& $report 2 0 1 0 @(@{ Name = 'a'; Result = 'Passed' })) $One)) }
     }
 
+    It 'adds intact hits to fresh coverage without counting a carried test as executed' {
+        $file=[IO.Path]::Combine($TestDrive,'fresh.Tests.ps1')
+        $selection=& $plan @($file)
+        $selection.TestsRoot=$TestDrive
+        $selection.Partial=$true
+        $fresh=& $group @($file)
+        $hit=& $measured $fresh (& $report 1 0 0 0 @(@{Name='one';Result='Passed'})) @{Executed=@('a');Missed=@('b')}
+        $saved=@{Files=@('fresh.Tests.ps1','other.Tests.ps1');Groups=@(@{Files=@('other.Tests.ps1');Executed=@('a','b')})}
+        $measure={Merge-QuietScriptsCoverageGroupReports -Plan $selection -Seed 1 -Groups @($fresh) -Shards @($hit) -CoverageTarget 100 -CoveragePlan $saved}
+        $merged=& $measure
+        $merged.Passed|Should -Be 1
+        $merged.Partial|Should -BeTrue
+        $merged.ReusedGroups|Should -Be 1
+        $merged.CoverageGroups.Count|Should -Be 2
+        $merged.Coverage.Executed|Should -Be 2
+        $merged.Coverage.Met|Should -BeTrue
+        $saved.Groups[0].Executed=@('a')
+        (& $measure).State|Should -BeExactly 'Failed'
+        $saved.Groups[0].Executed=@('outside')
+        {& $measure}|Should -Throw '*ScriptsCoverageCommandsChanged*'
+        $saved.Groups[0].Executed=@()
+        $saved.Groups[0].Files=@('fresh.Tests.ps1')
+        {& $measure}|Should -Throw '*ScriptsCoverageGroupUnexpected*'
+        $saved.Groups=@()
+        {& $measure}|Should -Throw '*ScriptsCoverageGroupMissing*'
+    }
+
     It 'counts a command as executed when any group executed it, and lists the others in ordinal order' {
         $merged = & $mergeGroups @{ Executed = @('lib/A:1', 'lib/A:2'); Missed = @('lib/A:3', 'lib/b:1', 'lib/B:1') } @{ Executed = @('lib/A:3'); Missed = @('lib/b:1', 'lib/A:1', 'lib/B:1', 'lib/A:2') }
         ($merged.Coverage.Keys -join ',') | Should -BeExactly 'Percent,Target,Met,Analyzed,Executed,Missed'

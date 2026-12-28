@@ -295,6 +295,24 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         $request.Configuration.CodeCoverage.CoveragePercentTarget | Should -Be 85
     }
 
+    It 'validates the current inventory for incremental coverage: <Case>' -ForEach @(
+        @{ Case='complete'; Files=@('integration/B.Tests.ps1','unit/A.Tests.ps1'); Measure=$true; Problem='' }
+        @{ Case='duplicate'; Files=@('unit/A.Tests.ps1','unit/A.Tests.ps1','integration/B.Tests.ps1'); Measure=$true; Problem='ScriptsCoverageInventoryChanged' }
+        @{ Case='wrong case'; Files=@('integration/b.Tests.ps1','unit/A.Tests.ps1'); Measure=$true; Problem='ScriptsCoverageInventoryChanged' }
+        @{ Case='no coverage'; Files=@(); Measure=$false; Problem='ScriptsCoveragePlanRequiresCoverage' }
+    ) {
+        $null = New-QuietTestFile -Path ([IO.Path]::Combine($fixture.Tests, 'coverage.targets.psd1')) -Text "@{ Threshold = 100; Paths = @('lib/Target.psm1') }`n"
+        $path = [IO.Path]::Combine($fixture.Root, 'plan.json')
+        $null = New-QuietTestFile -Path $path -Text (ConvertTo-Json @{Files=$Files;Groups=@()})
+        $invoke = { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Coverage:$Measure -CoveragePlan $path -Headless -RunDirectory $fixture.Run }
+        if($Problem){$invoke | Should -Throw "*$Problem*"}
+        else{
+            $null = & $invoke
+            $request = Get-Content -LiteralPath ([IO.Path]::Combine($fixture.Run, 'request.json')) -Raw | ConvertFrom-Json
+            $request.CoveragePlan.Files | Should -BeExactly $Files
+        }
+    }
+
     It 'opens the visible monitor only on Windows' {
         Mock Test-QuietScriptsTestsWindowsHost -ModuleName 'Invoke-ScriptsTests' { $true }
         $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -RunDirectory $fixture.Run
@@ -588,7 +606,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker in process' {
     }
 
     It 'runs coverage groups, prints the coverage and records no duration' {
-        $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' @{ CoverageTarget = 100 } $parallel
+        $run = Invoke-WorkerInProcess 'Invoke-QuietScriptsParallelTestWorker' @{ CoverageTarget = 100; CoveragePlan = @{Groups=@()} } $parallel
         $run.Lines | Should -Contain 'Parallel: 2 test file(s) as 2 coverage group(s) on 2 worker process(es), longest first'
         @($run.Lines | Where-Object { $_ -match ' and 0 more file\(s\): 2 \u2713, 0 \u2717, 0 \u221e ' }).Count | Should -Be 1
         $run.Lines | Should -Contain "[$($symbols.Passed)][G1][Live > one] 5ms"
@@ -811,7 +829,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker' {
         # Runs the parallel worker in its own process over a fixture whose files are given as relative path => text.
         # History records earlier per-file durations in a sibling run; Filter adds plan name or tag filters; Workers is the request's worker count.
         # CoverageTarget (0 to 100) makes it a coverage run over a three-function fixture library.
-        function Invoke-ParallelRunnerWorker([System.Collections.Specialized.OrderedDictionary]$Sources, [hashtable]$History = @{}, [hashtable]$Filter = @{}, [int]$Workers = 2, [double]$CoverageTarget = -1) {
+        function Invoke-ParallelRunnerWorker([System.Collections.Specialized.OrderedDictionary]$Sources, [hashtable]$History = @{}, [hashtable]$Filter = @{}, [int]$Workers = 2, [double]$CoverageTarget = -1, [hashtable]$CoveragePlan) {
             $fixture = New-RunnerFixture
             $targets = if ($CoverageTarget -ge 0) { [pscustomobject]@{ Paths = @([IO.Path]::Combine($fixture.Scripts, 'lib', 'Target.psm1')); Threshold = $CoverageTarget } }
             if ($targets) { [IO.File]::WriteAllText($targets.Paths[0], "function Get-One { 1 }`nfunction Get-Two { 2 }`nfunction Get-Three { 3 }`n") }
@@ -827,6 +845,7 @@ Describe 'Invoke-QuietScriptsParallelTestWorker' {
             $temporary = [IO.Path]::Combine($fixture.Run, 'tmp')
             $configuration = & $runnerModule { param($plan, $run, $targets) New-QuietScriptsPesterConfiguration -Plan $plan -RunDirectory $run -CoverageTargets $targets } $plan $fixture.Run $targets
             $request = [ordered]@{ WorkspaceRoot = $fixture.Root; ScriptsRoot = $fixture.Scripts; RunDirectory = $fixture.Run; Seed = 4242; PesterModulePath = $pesterPath; Plan = $plan; CoverageTarget = $(if ($targets) { $CoverageTarget }); Workers = $Workers; TempDirectory = $temporary; Configuration = $configuration }
+        if ($CoveragePlan) { $request['CoveragePlan'] = $CoveragePlan }
             $requestPath = [IO.Path]::Combine($fixture.Run, 'request.json')
             [IO.File]::WriteAllText($requestPath, ($request | ConvertTo-Json -Depth 12))
             $command = "Import-Module '$($libraryPath.Replace("'", "''"))' -DisableNameChecking -ErrorAction Stop; Invoke-QuietScriptsParallelTestWorker -RequestPath '$($requestPath.Replace("'", "''"))'"
@@ -904,6 +923,25 @@ Describe 'Invoke-QuietScriptsParallelTestWorker' {
             # A and B weigh the same and lead; C is the smallest and joins the first group, as light and as small as the second.
             $script:measuredSources = [ordered]@{ 'unit/A.Tests.ps1' = (& $call 'Get-One'); 'unit/B.Tests.ps1' = (& $call 'Get-Two'); 'unit/C.Tests.ps1' = "Describe 'c' { It 'p' { } }`n" }
             $script:covered = Invoke-ParallelRunnerWorker -Sources $measuredSources -CoverageTarget 50
+        }
+
+        It 'combines a real earlier group with a fresh process and loses the changed group''s old hits' {
+            $inventory = @('unit/A.Tests.ps1','unit/B.Tests.ps1','unit/C.Tests.ps1')
+            $cold = Invoke-ParallelRunnerWorker -Sources $measuredSources -CoverageTarget 50 -CoveragePlan @{ Files = $inventory; Groups = @() }
+            $all = & $read $cold.Run 'report.json'
+            $all.CoverageGroups.Count | Should -Be 3
+            $earlier = @($all.CoverageGroups | Where-Object { 'unit/A.Tests.ps1' -cnotin $_.Files })
+            $sources = [ordered]@{}
+            foreach ($key in $measuredSources.Keys) { $sources[$key] = $measuredSources[$key] }
+            $sources['unit/A.Tests.ps1'] = "Describe 'a' { It 'no longer calls Get-One' { 1 | Should -Be 1 } }"
+            $warm = Invoke-ParallelRunnerWorker -Sources $sources -Filter @{Path=@('unit/A.Tests.ps1')} -CoverageTarget 50 -CoveragePlan @{ Files = $inventory; Groups = $earlier }
+            $report = & $read $warm.Run 'report.json'
+            $report.ReusedGroups | Should -Be 2
+            $report.Passed | Should -Be 1
+            $report.Partial | Should -BeTrue
+            $report.Coverage.Executed | Should -Be 1
+            $report.Coverage.Analyzed | Should -Be 3
+            $report.State | Should -BeExactly 'Failed'
         }
 
         It 'runs one worker per group of files and merges the commands that any group executed' {

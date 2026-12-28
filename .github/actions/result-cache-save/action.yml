@@ -2,7 +2,7 @@ name: Record green job results
 description: Record the results that ran green in this job, with those it reused, for later runs of the same job context.
 inputs:
   kind:
-    description: product, core-independence, script-tests or script-mutation
+    description: product, core-independence, script-tests, script-mutation or engine-coverage
     required: true
   job:
     description: Name of the job, as passed to result-cache-use

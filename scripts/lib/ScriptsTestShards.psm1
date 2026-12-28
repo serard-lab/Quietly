@@ -294,8 +294,10 @@ function Merge-QuietScriptsCoverageGroupReports {
     Results of Read-QuietScriptsTestShard, in any order.
     .PARAMETER CoverageTarget
     Minimum percentage of the run.
+    .PARAMETER CoveragePlan
+    Optional PR partition of test files and measured commands from intact groups.
     #>
-    param([Parameter(Mandatory)][Collections.IDictionary]$Plan,[int]$Seed,[Parameter(Mandatory)][object[]]$Groups,[Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Shards,[Parameter(Mandatory)][double]$CoverageTarget)
+    param([Parameter(Mandatory)][Collections.IDictionary]$Plan,[int]$Seed,[Parameter(Mandatory)][object[]]$Groups,[Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Shards,[Parameter(Mandatory)][double]$CoverageTarget,[Collections.IDictionary]$CoveragePlan)
     $named=[ordered]@{}
     foreach($entry in $Plan.GetEnumerator()){$named[$entry.Key]=$entry.Value}
     $named['Files']=[string[]]@(foreach($group in $Groups){$group.File})
@@ -313,6 +315,28 @@ function Merge-QuietScriptsCoverageGroupReports {
         $executed.UnionWith($hit)
     }
     if($comparable -and $analyzed.Count -gt 0){
+        if($CoveragePlan){
+            # Only fresh processes define the denominator. An old hit cannot introduce a command or hide its removal.
+            $remaining=[Collections.Generic.HashSet[string]]::new([string[]]$CoveragePlan.Files,[StringComparer]::Ordinal)
+            $measurements=[Collections.Generic.List[object]]::new()
+            foreach($shard in $Shards){
+                $files=[string[]]@(foreach($file in $shard.Item.Files){ConvertTo-QuietScriptsTestKey -Path $file -TestsRoot $Plan.TestsRoot})
+                $measurements.Add([ordered]@{Files=$files;Executed=$shard.Coverage.Executed})
+            }
+            foreach($prior in $CoveragePlan.Groups){
+                if(!$analyzed.IsSupersetOf([string[]]$prior.Executed)){throw 'ScriptsCoverageCommandsChanged'}
+                $executed.UnionWith([string[]]$prior.Executed)
+                $measurements.Add($prior)
+            }
+            foreach($measurement in $measurements){
+                foreach($file in $measurement.Files){
+                    if(!$remaining.Remove($file)){throw 'ScriptsCoverageGroupUnexpected'}
+                }
+            }
+            if($remaining.Count){throw 'ScriptsCoverageGroupMissing'}
+            $report['CoverageGroups']=$measurements.ToArray()
+            $report['ReusedGroups']=$CoveragePlan.Groups.Count
+        }
         $percent=100.0*$executed.Count/$analyzed.Count
         $missed=[string[]]@($analyzed|Where-Object {!$executed.Contains($_)})
         [Array]::Sort($missed,[StringComparer]::Ordinal)

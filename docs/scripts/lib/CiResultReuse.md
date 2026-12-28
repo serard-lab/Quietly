@@ -43,6 +43,7 @@ that already select a pull request's jobs:
 | `script-tests`, a test file | that test file, or the full tooling |
 | `script-tests`, the subject `coverage` | the full tooling, or any script, script test or script input |
 | `script-mutation` | that mutation target, or the full tooling |
+| `engine-coverage` | Core, or a new host or measurement context |
 
 Some subjects only make sense together, and their caller passes `-Whole`:
 
@@ -50,9 +51,10 @@ Some subjects only make sense together, and their caller passes `-Whole`:
 - a script mutation batch has one report, which judges its modules together.
 
 Such subjects are reused only when every one of them is reusable and the entry holds no other result. Otherwise
-nothing is reused and the reason is `RunsWhole`: a changed script runs every script test again, with the coverage,
-and a changed module runs its whole batch again. A batch whose modules changed since the entry, by one more or one
-less, runs too.
+nothing is reused as a whole and the reason is `RunsWhole`. The automatic PR test job may then request the
+individual file decisions to build a coverage plan for intact groups. Mutation batches always stay together.
+`-ImpactByRevision` shares earlier decisions only within one matrix plan on one checkout. An `engine-coverage` result
+is invalidated by Core impact or a changed measurement context.
 
 Every comparison is ordinal. A result keeps its own tree, so a chain of reused results is always compared against the
 tree that ran green, never against the tree of a run that only carried it. The tree carries the baselines of the
@@ -71,8 +73,8 @@ baseline files of the current tree; `Read-QuietCiResultReuseReceipts` reads a di
 - The context must name everything a result depends on besides the tree. The caller adds the runner image
   (`ImageOS`, `ImageVersion`) and `RUNNER_OS`, `RUNNER_ARCH`; a job input missing from the context would let a result
   cross contexts.
-- The coverage is reused only with every test file, from a run that met its target. No change of a script, a script
-  test or a script input since that run means that the same lines would be measured again with the same tests.
+- An automatic PR row can reuse groups unaffected by script or test edits. Prior hits on changed libraries invalidate their groups. The merge
+  requires every file once and checks the combined percentage against the current command set.
 - A run of some script tests replaces the entry of its job context with those files alone, so the next run of every
   script test runs them all once before it can be reused again.
 - Tests: `test/scripts/unit/lib/CiResultReuse.Tests.ps1` covers every function, with case, boundary and malformed

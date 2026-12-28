@@ -11,7 +11,7 @@ function Get-CiResultKindSet {
     #>
     [CmdletBinding()]
     param()
-    ,[string[]]@('product','core-independence','script-tests','script-mutation')
+    ,[string[]]@('product','core-independence','script-tests','script-mutation','engine-coverage')
 }
 
 function Get-QuietCiResultCoverageSubject {
@@ -46,7 +46,7 @@ function Get-QuietCiResultContext {
     the job inputs. Names are sorted ordinally; values are strings, Booleans (lowercase) or integers (invariant).
     Two contexts share results only when their canonical JSON is identical.
     .PARAMETER Kind
-    product, core-independence, script-tests or script-mutation.
+    product, core-independence, engine-coverage, script-tests or script-mutation.
     .PARAMETER Context
     Flat name-value pairs; a name is a letter followed by up to 63 letters, digits or underscores.
     #>
@@ -211,7 +211,7 @@ function Get-QuietCiResultReuse {
     .PARAMETER Entry
     Parsed entry.json, or nothing.
     .PARAMETER Kind
-    product, core-independence, script-tests or script-mutation.
+    product, core-independence, engine-coverage, script-tests or script-mutation.
     .PARAMETER Digest
     Context digest of this job.
     .PARAMETER Subject
@@ -221,10 +221,12 @@ function Get-QuietCiResultReuse {
     git ls-tree -r lines of the current tree.
     .PARAMETER Whole
     The subjects only make sense together: a run that measures the coverage, or a mutation batch and its one report.
+    .PARAMETER ImpactByRevision
+    Empty memo shared only by the rows of one matrix against the same checkout.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$WorkspaceRoot,$Entry,[Parameter(Mandatory)][string]$Kind,[Parameter(Mandatory)][string]$Digest,
-        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Subject,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree,[switch]$Whole)
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Subject,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree,[switch]$Whole,[hashtable]$ImpactByRevision=@{})
     $reused=[Collections.Generic.List[object]]::new()
     $reason=if($null -eq $Entry){'NoPreviousResult'}elseif(!(Test-QuietCiResultEntry $Entry $Kind $Digest)){'PreviousResultInvalid'}else{''}
     if(!$reason){
@@ -233,7 +235,7 @@ function Get-QuietCiResultReuse {
             # Test-QuietCiResultEntry made every tree revision unique and every result revision one of them.
             $listings=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
             foreach($tree in @($Entry.Trees)){$listings[$tree.Revision]=$tree.Entries}
-            $impacts=@{}
+            $impacts=$ImpactByRevision
             foreach($result in @($Entry.Results|Where-Object {$_.Subject -cin $Subject})){
                 if(!$impacts.ContainsKey($result.Revision)){
                     $changed=Compare-QuietCiTreeListing -Previous (ConvertFrom-QuietCiTreeListing -Entry ([string[]]$listings[$result.Revision])) -Current $current
@@ -245,6 +247,7 @@ function Get-QuietCiResultReuse {
                 $affected=switch($Kind){
                     'product'{$result.Subject -cin $impact.Suites}
                     'core-independence'{$impact.ToolingScope -ceq 'full' -or 'Core' -cin $impact.Suites}
+                    'engine-coverage'{'Core' -cin $impact.Suites}
                     'script-mutation'{$impact.ToolingScope -ceq 'full' -or $result.Subject -cin $impact.MutationTargets}
                     default{
                         if($result.Subject -ceq (Get-QuietCiResultCoverageSubject)){$impact.ScriptsChanged}
@@ -274,7 +277,7 @@ function New-QuietCiResultEntry {
     configuration are kept as baselines. Carried results keep their own revision, tree and baselines from the earlier
     entry. Trees and baselines no result refers to are dropped.
     .PARAMETER Kind
-    product, core-independence, script-tests or script-mutation.
+    product, core-independence, engine-coverage, script-tests or script-mutation.
     .PARAMETER Digest
     Context digest of this job.
     .PARAMETER Context

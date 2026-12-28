@@ -1,6 +1,6 @@
 # tooling-ci.yml
 
-<!-- workflow-source-sha256: 8F62F6DE70F8513B502CD3D86929F31742047DB1FC10EA10634DABDD0802DEAC -->
+<!-- workflow-source-sha256: 4D7E0F0ED81C28AF407EA9E99230112C3DFAE3423892BDB33964CAF0BA123EB1 -->
 
 ## Purpose
 
@@ -29,9 +29,9 @@ cache ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)):
 
 - A script test file of a selection is reused unless the change selects that file or the full tooling. The files left
   run as an explicit list, a partial run without coverage, and a row with none left skips its run.
-- A run of every script test (`all`) measures the coverage, so it is reused as a whole or not at all. The row skips
-  its run when the earlier run recorded every file and the coverage, and no script, script test or script input
-  changed since. Otherwise it runs every file with coverage.
+- A full run can reuse its coverage and every file together. Automatic worker rows can also reuse intact
+  groups after script or test edits. Any group that hit a changed library runs again. The host or Alpine guest checks the combined coverage against the live
+  command inventory. Explicit worker experiments keep their original grouping.
 - The Alpine row restores the pinned YAML parser first, since the decision reads the companion catalogue on the host,
   and its context names the SDK image.
 - Each row records what ran green with `result-cache-save` after every completed run, from `report.json` of the host
@@ -39,8 +39,11 @@ cache ([Invoke-CiResultCache](../../scripts/Invoke-CiResultCache.md)):
   for a run of every file that succeeded and met its target, so a coverage failure never turns green on a later run.
 - A reuse uploads its receipt as `serard-lab-quietly-result-reuse-tooling-…`.
 
-With `reuse_results`, and unless `script_mutation_no_input_cache` is set, each script mutation batch also runs
-`result-cache-use` first, under the context `{"job":"script-mutation","batch":<name>,"parallel":<mutation_parallel>}`:
+With `reuse_results` the automatic native test rows check the preceding successful matrix by runner image,
+batch membership, worker mode, source impact and result digest. Each host contributes only its pending rows
+to the matrix and uploads the restored reports and receipts. The completeness job still checks every selected
+module on both platforms even if no batch needs a runner. A missing plan uses the original selection.
+`script_mutation_no_input_cache` disables both levels of reuse. Each scheduled batch retains its own cache check.
 
 - The batch is reused only as a whole: no change since its last green run may reach one of its modules, and the
   modules of the batch must be the same.
@@ -193,6 +196,8 @@ flowchart TD
     job_script_tests --> job_script_mutation
     job_script_tests_alpine --> job_script_mutation
     job_script_selection --> job_script_mutation_complete
+    job_script_tests --> job_script_mutation_complete
+    job_script_tests_alpine --> job_script_mutation_complete
     job_script_mutation --> job_script_mutation_complete
     event --> job_script_selection
     job_script_selection --> job_script_tests
@@ -202,10 +207,10 @@ flowchart TD
 | Job | Execution | Needs | Condition | Script entry points |
 | --- | --- | --- | --- | --- |
 | results | runner ubuntu-26.04 | script-tests, script-tests-alpine, script-mutation, script-mutation-complete | <code>&#36;{{ always() }}</code> | [`./scripts/Write-ToolingResults.ps1`](../../scripts/Write-ToolingResults.md) |
-| script-mutation | <code>runner &#36;{{ matrix.batch.os }}</code> | script-selection, script-tests, script-tests-alpine | <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) }}</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.md), [`./scripts/Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
-| script-mutation-complete | runner ubuntu-26.04 | script-selection, script-mutation | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation != 'false' }}</code> | [`./scripts/Assert-ScriptMutationShards.ps1`](../../scripts/Assert-ScriptMutationShards.md) |
+| script-mutation | <code>runner &#36;{{ matrix.batch.os }}</code> | script-selection, script-tests, script-tests-alpine | <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) &#38;&#38; !(needs.script-tests.outputs.planned&#95;Linux == 'true' &#38;&#38; needs.script-tests.outputs.planned&#95;Windows == 'true' &#38;&#38; !needs.script-tests.outputs.pending&#95;Linux &#38;&#38; !needs.script-tests.outputs.pending&#95;Windows) }}</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.md), [`./scripts/Invoke-ScriptsMutation.ps1`](../../scripts/Invoke-ScriptsMutation.md), [`./scripts/Export-CampaignReport.ps1`](../../scripts/Export-CampaignReport.md) |
+| script-mutation-complete | runner ubuntu-26.04 | script-selection, script-tests, script-tests-alpine, script-mutation | <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation != 'false' }}</code> | [`./scripts/Assert-ScriptMutationShards.ps1`](../../scripts/Assert-ScriptMutationShards.md) |
 | script-selection | runner ubuntu-26.04 |  | default success condition | [`./scripts/lib/ScriptsImpact.psm1`](../../scripts/lib/ScriptsImpact.md) |
-| script-tests | <code>runner &#36;{{ matrix.os }}</code> | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Invoke-ScriptsTests.ps1`](../../scripts/Invoke-ScriptsTests.md) |
+| script-tests | <code>runner &#36;{{ matrix.os }}</code> | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Initialize-Workspace.ps1`](../../scripts/Initialize-Workspace.md), [`./scripts/Invoke-ScriptsTests.ps1`](../../scripts/Invoke-ScriptsTests.md), [`./scripts/Select-MutationSeed.ps1`](../../scripts/Select-MutationSeed.md), [`./scripts/Invoke-CiResultCache.ps1`](../../scripts/Invoke-CiResultCache.md) |
 | script-tests-alpine | runner ubuntu-26.04 | script-selection | <code>needs.script-selection.outputs.run&#95;tests == 'true'</code> | [`./scripts/Initialize-CiEnvironment.ps1`](../../scripts/Initialize-CiEnvironment.md), [`./scripts/Restore-CoreResources.ps1`](../../scripts/Restore-CoreResources.md), [`./scripts/Initialize-TestTools.ps1`](../../scripts/Initialize-TestTools.md), [`./scripts/Invoke-ContainerScriptsTests.ps1`](../../scripts/Invoke-ContainerScriptsTests.md) |
 
 <!-- workflow-generated:end -->

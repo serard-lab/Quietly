@@ -246,6 +246,8 @@ jobs:
     # hosts: each covers its own platform branches only, so neither is held to 100 % alone. engine-coverage-report
     # joins the two reports and applies the target; a rerun host replaces its report, which the merge reads by name.
     name: Engine coverage (${{ matrix.runner }})
+    outputs:
+      pending: ${{ steps.prefilter.outputs.pending }}
     needs: [plan, source-checks, build-windows, build-linux]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_coverage == 'true' && needs.build-windows.outputs.artifact != '' && needs.build-linux.outputs.artifact != '' }}
     strategy:
@@ -265,15 +267,55 @@ jobs:
         with:
           global-json-file: global.json
       - uses: ./.github/actions/bootstrap
+      # Core impact covers product inputs. Also bind the measurement to its driver, tools and build dependencies.
+      - name: Identify the coverage inputs
+        id: coverage_context
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          COVERAGE_INPUTS: >-
+            ${{ hashFiles('scripts/Measure-EngineQualification.ps1', 'scripts/Build-Workspace.ps1',
+            'scripts/lib/EngineQualification.psm1', 'scripts/lib/RunToolCache.psm1', 'scripts/lib/Ci.Process.psm1',
+            'scripts/lib/SourceIdentity.psm1', 'scripts/lib/Workspace*.psm1', 'scripts/lib/RunEncoding.psm1',
+            'scripts/lib/TextLines.psm1', 'scripts/lib/Common.psm1', 'scripts/lib/RuntimeTargets.psm1',
+            'scripts/lib/BinaryHeaders.psm1', 'scripts/lib/CiCompanions.psm1', 'scripts/lib/EnvFile.psm1',
+            'build/**', 'global.json', 'Directory.*', 'NuGet.config', '.github/actions/load-ci-build/**',
+            '.github/workflows/companions-ci.yml') }}
+        run: |
+          if(!$env:COVERAGE_INPUTS){throw 'EngineCoverageInputsMissing'}
+          'context={"inputs":"' + $env:COVERAGE_INPUTS + '"}' >> $env:GITHUB_OUTPUT
+      - uses: ./.github/actions/result-cache-use
+        id: reuse
+        if: github.event_name == 'pull_request'
+        with:
+          kind: engine-coverage
+          job: engine-coverage-${{ runner.os }}
+          subject: '["Core"]'
+          context: ${{ steps.coverage_context.outputs.context }}
+          matrix: ${{ toJson(matrix) }}
+          evidence-directory: artifacts/engine-coverage
+          receipt-artifact: serard-lab-quietly-result-reuse-engine-coverage-${{ runner.os }}-${{ github.sha }}-attempt${{ github.run_attempt }}
       - name: Initialize checkout and restore pinned resources
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Initialize-Workspace.ps1 -Restore
       - uses: ./.github/actions/load-ci-build
+        if: steps.reuse.outputs.reused != 'true'
         with:
           artifact: ${{ needs[matrix.build].outputs.artifact }}
       - name: Measure the line and branch coverage of the engine
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./scripts/Measure-EngineQualification.ps1 -RunDirectory artifacts/engine-coverage -SummaryPath $env:GITHUB_STEP_SUMMARY
+      - uses: ./.github/actions/result-cache-save
+        if: success() && github.event_name == 'pull_request' && steps.reuse.outputs.reused != 'true'
+        with:
+          kind: engine-coverage
+          job: engine-coverage-${{ runner.os }}
+          subject: '["Core"]'
+          context: ${{ steps.coverage_context.outputs.context }}
+          matrix: ${{ toJson(matrix) }}
+          evidence-directory: artifacts/engine-coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -284,6 +326,42 @@ jobs:
             !artifacts/engine-coverage/coverage/bin
             !artifacts/engine-coverage/coverage/recall-root
           if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+      # Only the Windows row has the host identity used by the mutation workers.
+      - name: Find the previous complete mutation matrix
+        id: matrix_seed
+        if: github.event_name == 'pull_request' && runner.os == 'Windows' && needs.plan.outputs.run_engine_mutation == 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEED_NAME: serard-lab-quietly-engine-matrix-seed
+          HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id || github.repository_id }}
+          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: ./scripts/Select-MutationSeed.ps1 -Repository $env:GITHUB_REPOSITORY -Name $env:SEED_NAME -RepositoryId ([long]$env:GITHUB_REPOSITORY_ID) -HeadRepositoryId ([long]$env:HEAD_REPOSITORY_ID) -Branch $env:HEAD_BRANCH -TrustedBranch $env:BASE_BRANCH,$env:DEFAULT_BRANCH -OutputPath $env:GITHUB_OUTPUT -Confirm:$false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: previous_matrix
+        if: steps.matrix_seed.outputs.run-id != ''
+        continue-on-error: true
+        with:
+          name: serard-lab-quietly-engine-matrix-seed
+          run-id: ${{ steps.matrix_seed.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: .cache/engine-matrix
+      - name: Validate earlier engine batches before assigning runners
+        id: prefilter
+        if: steps.previous_matrix.outcome == 'success'
+        shell: pwsh
+        run: ./scripts/Measure-EngineQualification.ps1 -PlanBatches -Measure Mutation -Reuse .cache/engine-matrix -BatchCount 24 -Concurrency 4 -RunDirectory artifacts/engine-reused -OutputPath $env:GITHUB_OUTPUT -SummaryPath $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.prefilter.outputs.reused_count > 0
+        with:
+          name: serard-lab-quietly-engine-mutation-Windows-batch-reused
+          path: artifacts/engine-reused
+          if-no-files-found: error
           overwrite: true
           retention-days: 14
   engine-coverage-report:
@@ -330,12 +408,12 @@ jobs:
     # own report from it and skips its setup and its mutants. A failed lookup only costs time: the batch then runs. A
     # manual run never reuses a report.
     name: Engine mutation (batch ${{ matrix.batch }} of 24)
-    needs: [plan, source-checks, build-windows, engine-coverage-report]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' && needs.build-windows.outputs.artifact != '' && (needs.plan.outputs.run_engine_coverage == 'false' || needs.engine-coverage-report.result == 'success') }}
+    needs: [plan, source-checks, build-windows, engine-coverage, engine-coverage-report]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.source-checks.result == 'success' && needs.plan.outputs.run_engine_mutation == 'true' && needs.build-windows.outputs.artifact != '' && (needs.plan.outputs.run_engine_coverage == 'false' || (needs.engine-coverage.result == 'success' && needs.engine-coverage-report.result == 'success')) && needs.engine-coverage.outputs.pending != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        batch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        batch: ${{ fromJson(needs.engine-coverage.outputs.pending || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]') }}
     runs-on: windows-2025
     timeout-minutes: 150
     steps:
@@ -408,8 +486,8 @@ jobs:
     # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed. The job fails when
     # the killed mutants of the whole engine are under 100 %.
     name: Engine mutation report
-    needs: [plan, engine-mutation]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.engine-mutation.result != 'skipped' }}
+    needs: [plan, engine-coverage, engine-coverage-report, engine-mutation]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.engine-mutation.result != 'skipped' || (needs.engine-coverage.result == 'success' && needs.engine-coverage-report.result == 'success' && needs.engine-coverage.outputs.pending == '[]')) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -430,6 +508,14 @@ jobs:
           name: serard-lab-quietly-engine-mutation-report-attempt${{ github.run_attempt }}
           path: artifacts/engine-mutation-report
           if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() && github.event_name == 'pull_request'
+        with:
+          name: serard-lab-quietly-engine-matrix-seed
+          path: artifacts/engine-mutation-batches
+          if-no-files-found: error
+          overwrite: true
           retention-days: 14
   ci-status:
     # A draft runs nothing and qualifies nothing, so it never reports the required check: a green required check

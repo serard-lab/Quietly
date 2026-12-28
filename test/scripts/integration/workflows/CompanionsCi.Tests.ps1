@@ -554,7 +554,18 @@ Describe 'companions-ci.yml script-only plans' {
         $run=[string]@($job['steps']|Where-Object {[string]$_['run'] -clike './scripts/Measure-EngineQualification.ps1 -Measure Mutation *'})[0]['run']
         $run|Should -Match ' -BatchCount [0-9]+ '
         $count=[int][regex]::Match($run,' -BatchCount ([0-9]+) ').Groups[1].Value
-        @($job['strategy']['matrix']['batch'])|Should -Be @(1..$count) -Because 'the merge refuses a missing batch, after hours of mutation'
+        $matrix=[string]$job['strategy']['matrix']['batch']
+        $matrix|Should -Match 'fromJson\(needs.engine-coverage.outputs.pending \|\|'
+        (ConvertFrom-Json ([regex]::Match($matrix,'\[[0-9,]+\]').Value))|Should -Be @(1..$count)
+        $pre=@($companions['jobs']['engine-coverage']['steps']|Where-Object {$_['id'] -ceq 'prefilter'})[0]
+        $pre['run']|Should -Match " -BatchCount $count -Concurrency 4 "
+        $pre['if']|Should -BeExactly "steps.previous_matrix.outcome == 'success'"
+        $seed=@($companions['jobs']['engine-coverage']['steps']|Where-Object {$_['id'] -ceq 'matrix_seed'})[0]
+        $seed['if']|Should -Match "needs.plan.outputs.run_engine_mutation == 'true'"
+        $context=@($companions['jobs']['engine-coverage']['steps']|Where-Object {$_['id'] -ceq 'coverage_context'})[0]
+        $context['env']['COVERAGE_INPUTS']|Should -Match 'scripts/lib/EngineQualification\.psm1'
+        $context['env']['COVERAGE_INPUTS']|Should -Not -Match 'scripts/lib/\*\.psm1'
+        $companions['jobs']['engine-mutation-report']['if']|Should -Match "needs.engine-coverage.outputs.pending == '\[\]'"
         [string]$job['name']|Should -BeExactly ('Engine mutation (batch ${{ matrix.batch }} of '+$count+')')
     }
 
@@ -623,6 +634,7 @@ Describe 'companions-ci.yml script-only plans' {
         $job=$companions['jobs']['engine-mutation']
         @($job['needs'])|Should -Contain 'engine-coverage-report'
         $values=[ordered]@{'!cancelled()'='$true';'needs.plan.result'="'success'";'needs.source-checks.result'="'success'"
+            'needs.engine-coverage.result'="'success'";'needs.engine-coverage.outputs.pending'="'[2]'"
             'needs.plan.outputs.run_engine_mutation'="'$Mutation'";'needs.plan.outputs.run_engine_coverage'="'$Coverage'"
             'needs.engine-coverage-report.result'="'$Report'";'needs.build-windows.outputs.artifact'="'$Artifact'";'&&'='-and';'||'='-or';'!='='-cne';'=='='-ceq'}
         $expression=([string]$job['if']) -creplace '\A\$\{\{ | \}\}\z',''
@@ -747,6 +759,12 @@ Describe 'Shared build artifact' {
 
     It 'measures the engine coverage of each host on the build of its own system' {
         $job=$companions['jobs']['engine-coverage']
+        $use=@($job['steps']|Where-Object {$_['id'] -ceq 'reuse'})[0]
+        $use['if']|Should -BeExactly "github.event_name == 'pull_request'"
+        $use['with']['kind']|Should -BeExactly 'engine-coverage'
+        $use['with']['matrix']|Should -BeExactly '${{ toJson(matrix) }}'
+        $measure=@($job['steps']|Where-Object {$_['name'] -ceq 'Measure the line and branch coverage of the engine'})[0]
+        $measure['if']|Should -BeExactly "steps.reuse.outputs.reused != 'true'"
         (@($job['strategy']['matrix']['include']|ForEach-Object {[string]$_['runner']+'='+[string]$_['build']}) -join ',')|Should -BeExactly 'windows-2025=build-windows,ubuntu-26.04=build-linux'
         [string]$job['runs-on']|Should -BeExactly '${{ matrix.runner }}'
         foreach($producer in 'build-windows','build-linux'){[string]$job['if']|Should -Match ([regex]::Escape("needs.$producer.outputs.artifact != ''"))}

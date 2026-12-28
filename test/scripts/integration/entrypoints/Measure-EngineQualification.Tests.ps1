@@ -121,6 +121,14 @@ Describe 'Measure-EngineQualification entry point' {
         $text=[IO.File]::ReadAllText($summary)
         $text|Should -Match '(?m)^No mutant ran in this run: '
         $text.EndsWith("`nTarget 100 %: met.`n")|Should -BeTrue -Because $text
+        $report.Host=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        $null=New-QuietTestFile ([IO.Path]::Combine($previous,'engine-qualification.json')) (ConvertTo-Json -InputObject $report -Depth 10)
+        $planFile=$outputs+'.matrix'
+        $matrix=@('-WorkspaceRoot',$script:workspace,'-Measure','Mutation','-PlanBatches','-BatchCount','2','-Concurrency','4','-Reuse',$previous,'-OutputPath',$planFile)
+        $planned=& $script:run ($matrix+@('-RunDirectory',($script:out+'-matrix')))
+        $planned.ExitCode|Should -Be 0 -Because $planned.Text
+        [IO.File]::ReadAllText($planFile)|Should -BeExactly "pending=[2]`nreused_count=1`n"
+        [IO.File]::Exists([IO.Path]::Combine($script:out+'-matrix','batch-1','engine-qualification.json'))|Should -BeTrue
         # An engine source of the other batch changes the inputs of this one too.
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','B.cs')) ('y'*10)
         $again=[IO.Path]::Combine($script:workspace,'again')

@@ -6,6 +6,8 @@ Source file: [`Invoke-ContainerScriptsTests.ps1`](../../scripts/Invoke-Container
 
 ## Purpose and usage
 
+The automatic Alpine job uses `-CoveragePlan <file>` with `-Coverage` to stage the same coverage inputs as the native jobs. The guest independently enforces the threshold and returns its report under `guest/`.
+
 Runs the script tests (`test/scripts`) on Linux, locally. It uses a disposable container of the official .NET SDK Alpine image whose SDK is the one pinned by `global.json`. The container receives a Git snapshot of the working tree: every file Git does not ignore, new and changed files included, without touching the checkout's index.
 
 ```powershell

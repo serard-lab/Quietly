@@ -6,6 +6,8 @@ Source file: [`lib/CiPlanResults.psm1`](../../../scripts/lib/CiPlanResults.psm1)
 
 ## Purpose and usage
 
+The engine mutation job may be skipped when the Windows coverage row outputs an empty `pending` array. Both coverage jobs and the mutation report must still succeed. Missing outputs require normal execution.
+
 Checks that every actual workflow result agrees with the exact selective plan.
 
 ```powershell

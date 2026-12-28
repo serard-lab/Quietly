@@ -14,6 +14,8 @@ Export-ModuleMember -Function 'Get-QuietContainerScriptsTestsImage','Get-QuietCo
 
 ## Purpose and usage
 
+With `-CoveragePlan` the launcher copies the selected coverage groups into the disposable workspace and gives the guest a fixed file name. The guest exports the combined coverage and the tests it actually ran.
+
 Runs the script tests (`test/scripts`) on Linux from a Windows or Linux workstation. It uses a disposable container of the official .NET SDK Alpine image, so the results and the coverage of a local change can be measured before any push. [Invoke-ContainerScriptsTests.ps1](../Invoke-ContainerScriptsTests.md) is its entry point. [Invoke-ScriptsTests.ps1](../Invoke-ScriptsTests.md) also runs through it when [`.container.yaml`](ContainerConfiguration.md) places the tests in a container.
 
 | Function | Role |

@@ -24,6 +24,7 @@ decision itself is in [CiResultReuse.psm1](lib/CiResultReuse.md).
 | `Key` | `RunId`, `RunAttempt` | `prefix`, `key` (`<prefix><RunId>-<RunAttempt>`), `digest` |
 | `Use` | `Job`, `Subject`, `CacheDirectory`, `ReuseDirectory`, `Revision`; `EvidenceDirectory` for every kind but `script-tests` | `reused`, `tests`, `run`, `run_count`, `reused_count` |
 | `Save` | as `Use`, plus `RunId`, `RunAttempt`; `ReportPath` for `script-tests` | `saved` |
+| `Plan` | `Job`, `Subject`, `CacheDirectory`, `EvidenceDirectory`, `ReuseDirectory`, `Revision`, `OutputPath` | pending rows and restored count for this native host |
 
 A missing required value throws `CiResultParameterRequired: <name>` before any effect.
 
@@ -33,7 +34,8 @@ A missing required value throws `CiResultParameterRequired: <name>` before any e
 | --- | --- | --- |
 | `product` | JSON array with the suite of the row | the evidence bundle of the row |
 | `core-independence` | `["core-independence"]` | the reports of the job |
-| `script-tests` | JSON array of test files relative to `test/scripts`, or `all` | none |
+| `script-tests` | JSON array of test files relative to `test/scripts`, or `all` | automatic runs store group membership and hits |
+| `engine-coverage` | `["Core"]` | host report and coverage points |
 | `script-mutation` | JSON array of the mutation targets of one batch | the run directory of the batch |
 
 The context is `ContextJson`, the matrix row of `MatrixJson` under `matrix_<name>`, and the runner image read from
@@ -46,11 +48,12 @@ the environment: `ImageOS`, `ImageVersion`, `RUNNER_OS`, `RUNNER_ARCH`. A nested
 - splits the subjects with `Get-QuietCiResultReuse` and prints the reason (`NoPreviousResult`, `PreviousResultInvalid`,
   `Reused`, `Affected`, `RunsWhole`, `ImpactUnavailable: …`, or `EvidenceMissing` when an entry of a kind that keeps
   evidence has none);
-- reuses a script-tests `Subject` of `all` and a script mutation batch as a whole or not at all (`RunsWhole`):
-  - `all` stands for every test file and the subject `coverage`. A run of some files measures no coverage, so the
-    files and the coverage are reused together, when no script, script test or script input changed since the run
-    that recorded them;
-  - a batch has one report for its modules, so a change that reaches one of them runs the batch again;
+- evaluates `all` as a whole first. Automatic PR rows also receive `coverage_plan`. After script or test edits,
+  `CoverageGroups` keeps hits only if every test in a group is reusable and no hit belongs to an edited script. Other groups run again
+  under coverage. A missing or inconsistent partition requires a full measurement.
+- checks `engine-coverage` against Core impact, the runner context, source revision and hash of the points.
+- keeps script mutation batches whole. `Plan` takes the selected rows as `Subject` and the runner label as `Job`.
+  It emits `pending_Linux` or `pending_Windows`, restores complete matching reports and records their origins.
 - copies the cached evidence of a reused result into `EvidenceDirectory`;
 - writes `ReuseDirectory/<Job>.json` (`SchemaVersion`, `Kind`, `Job`, `Digest`, `Revision`, `Results`) only when it
   reused something;
@@ -60,9 +63,10 @@ the environment: `ImageOS`, `ImageVersion`, `RUNNER_OS`, `RUNNER_ARCH`. A nested
 `Save` records nothing when nothing ran green. Otherwise it writes `entry.json` with the fresh results of this run and
 the results the reuse receipt carried, and replaces `evidence/` with `EvidenceDirectory` for every kind but
 `script-tests`. For script tests, the fresh results are the green files of a complete report among the subjects,
-also when other files failed. With `all`, it adds `coverage` only when the report is a complete run that succeeded
-and met its coverage target (`Test-QuietScriptTestCoverageGreen`): a coverage below its target is never reused. For
-the other kinds, the workflow calls `Save` only after the job succeeded.
+also when other files failed. A coverage subject requires a successful report at target with every file accounted
+for. An automatic run records its measured groups. The other kinds are saved only after the job succeeded.
+An engine coverage entry stores the host JSON and points. A mutation batch carries its `matrix-entry.json` and
+the digest of `result.json` for use by the next matrix plan.
 
 ## Dependencies and side effects
 

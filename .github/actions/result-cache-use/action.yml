@@ -2,7 +2,7 @@ name: Reuse green job results
 description: Restore the result cache of one job context and reuse the green results that no change since then reaches.
 inputs:
   kind:
-    description: product, core-independence, script-tests or script-mutation
+    description: product, core-independence, script-tests, script-mutation or engine-coverage
     required: true
   job:
     description: Name of the job in its receipt and its cache directory (letters, digits, dot, underscore, hyphen)
@@ -29,6 +29,9 @@ inputs:
     required: false
     default: ''
 outputs:
+  coverage_plan:
+    description: Optional file holding the complete test inventory and reusable coverage groups
+    value: ${{ steps.use.outputs.coverage_plan }}
   reused:
     description: true when an earlier green result covers every subject
     value: ${{ steps.use.outputs.reused }}

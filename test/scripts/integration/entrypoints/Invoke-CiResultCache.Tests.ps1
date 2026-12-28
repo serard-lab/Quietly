@@ -302,6 +302,76 @@ Describe 'Invoke-CiResultCache.ps1' {
         [IO.Directory]::Exists([IO.Path]::Combine($root,'reuse-5'))|Should -BeFalse
     }
 
+    It 'carries complete coverage groups across a test edit and drops earlier hits of a changed script' {
+        $root=[IO.Path]::Combine($TestDrive,'groups')
+        $cache=[IO.Path]::Combine($root,'cache')
+        $report=[IO.Path]::Combine($root,'report.json')
+        $argsForTest=@('-Kind','script-tests','-ContextJson','{}','-MatrixJson','{"workers":0}','-Job','auto','-CacheDirectory',$cache,'-Subject','all','-ReuseDirectory',([IO.Path]::Combine($root,'reuse')))
+        $head=& $git @('rev-parse','HEAD')
+        $initial=& $invoke ($argsForTest+@('-Action','Use','-Revision',$head))
+        $initial.ExitCode|Should -Be 0 -Because $initial.Text
+        $inventory=[IO.File]::ReadAllText($initial.Outputs['coverage_plan'])|ConvertFrom-Json
+        $kept='unit/lib/EnvFile.Tests.ps1'
+        $dynamic='unit/lib/CiPlanResults.Tests.ps1'
+        $fresh=@($inventory.Files|Where-Object {$_ -cnotin @($kept,$dynamic)})
+        $proof=@{State='Success';Partial=$false;Incomplete=$false;Coverage=@{Met=$true};Failures=@()
+            Cases=@(foreach($file in $inventory.Files){@{File=([IO.Path]::Combine($workspace,'test','scripts',$file));Result='Passed'}})
+            CoverageGroups=@(@{Files=@($kept);Executed=@('a')},@{Files=@($dynamic);Executed=@('lib\Gallery.psm1:1:2:1:8')},@{Files=$fresh;Executed=@('b')})}
+        $null=New-QuietTestFile $report (ConvertTo-Json $proof -Depth 6)
+        $save=& $invoke ($argsForTest+@('-Action','Save','-ReportPath',$report,'-RunId','84','-RunAttempt','1','-Revision',$head))
+        $save.ExitCode|Should -Be 0 -Because $save.Text
+        $change=& $commit 'test/scripts/unit/lib/Gallery.Tests.ps1' '# changed gallery test'
+        $plan=& $invoke ($argsForTest+@('-Action','Use','-Revision',$change))
+        $plan.ExitCode|Should -Be 0 -Because $plan.Text
+        $plan.Outputs['reused_count']|Should -BeExactly '2' -Because $plan.Text
+        $plan.Outputs['run_count']|Should -BeExactly ([string]$fresh.Count)
+        $saved=[IO.File]::ReadAllText($plan.Outputs['coverage_plan'])|ConvertFrom-Json
+        $saved.Groups.Count|Should -Be 2
+        $saved.Groups[0].Files|Should -Be @($kept)
+        $saved.Groups[0].Executed|Should -Be @('a')
+        $proof.Partial=$true
+        $proof.ReusedGroups=2
+        $proof.Cases=@(foreach($file in $fresh){@{File=([IO.Path]::Combine($workspace,'test','scripts',$file));Result='Passed'}})
+        $null=New-QuietTestFile $report (ConvertTo-Json $proof -Depth 6)
+        $merged=& $invoke ($argsForTest+@('-Action','Save','-ReportPath',$report,'-RunId','85','-RunAttempt','1','-Revision',$change))
+        $merged.ExitCode|Should -Be 0 -Because $merged.Text
+        $again=& $invoke ($argsForTest+@('-Action','Use','-Revision',$change))
+        $again.Outputs['reused']|Should -BeExactly 'true' -Because $again.Text
+        $receipt=[IO.File]::ReadAllText([IO.Path]::Combine($root,'reuse','auto.json'))|ConvertFrom-Json
+        ($receipt.Results|Where-Object Subject -CEQ $kept).RunId|Should -BeExactly '84'
+        ($receipt.Results|Where-Object Subject -CEQ 'unit/lib/Gallery.Tests.ps1').RunId|Should -BeExactly '85'
+        $source='scripts/lib/Gallery.psm1'
+        $edit=& $commit $source ([IO.File]::ReadAllText([IO.Path]::Combine($workspace,$source))+"`n# changed library`n")
+        $after=& $invoke ($argsForTest+@('-Action','Use','-Revision',$edit))
+        $after.ExitCode|Should -Be 0 -Because $after.Text
+        $after.Outputs['reused_count']|Should -BeExactly '1' -Because $after.Text
+        ($after.Outputs['run']|ConvertFrom-Json)|Should -Contain $dynamic
+    }
+
+    It 'restores engine points with their origin and refuses a damaged host measurement' {
+        $root=[IO.Path]::Combine($TestDrive,'host-coverage')
+        $cache=[IO.Path]::Combine($root,'cache')
+        $measured=[IO.Path]::Combine($root,'measured')
+        $head=& $git @('rev-parse','HEAD')
+        $options=@('-Kind','engine-coverage','-ContextJson','{}','-Job','host','-CacheDirectory',$cache,'-Subject','["Core"]','-ReuseDirectory',([IO.Path]::Combine($root,'reuse')))
+        $proof=@{Revision=$head;Host=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier;Coverage=@{Outcome='Success';Points='coverage/points.json';Cobertura='old';Json='old'}}
+        $null=New-QuietTestFile ([IO.Path]::Combine($measured,'engine-qualification.json')) (ConvertTo-Json $proof)
+        $null=New-QuietTestFile ([IO.Path]::Combine($measured,'coverage','points.json')) '{"SchemaVersion":1}'
+        $save=& $invoke ($options+@('-Action','Save','-Revision',$head,'-RunId','89','-RunAttempt','1','-EvidenceDirectory',$measured))
+        $save.ExitCode|Should -Be 0 -Because $save.Text
+        $docs=& $commit 'docs/engine-coverage-fixture.md' 'outside Core'
+        $restored=[IO.Path]::Combine($root,'restored')
+        $use=$options+@('-Action','Use','-Revision',$docs,'-EvidenceDirectory',$restored)
+        $hit=& $invoke $use
+        $hit.Outputs['reused']|Should -BeExactly 'true' -Because $hit.Text
+        $merged=[IO.File]::ReadAllText([IO.Path]::Combine($restored,'engine-qualification.json'))|ConvertFrom-Json
+        $merged.Revision|Should -BeExactly $docs
+        $merged.Reused.Revision|Should -BeExactly $head
+        $merged.Reused.RunId|Should -BeExactly '89'
+        $null=New-QuietTestFile ([IO.Path]::Combine($cache,'evidence','coverage','points.json')) 'damaged'
+        (& $invoke $use).Outputs['reused']|Should -BeExactly 'false'
+    }
+
     It 'reuses a script mutation batch with its report as a whole, until a change reaches one of its modules' {
         $root=[IO.Path]::Combine($TestDrive,'mutation')
         $cache=[IO.Path]::Combine($root,'cache');$evidence=[IO.Path]::Combine($root,'batch-03')
@@ -329,6 +399,15 @@ Describe 'Invoke-CiResultCache.ps1' {
         [IO.File]::Exists([IO.Path]::Combine($cache,'evidence','result.json'))|Should -BeTrue
 
         $docs=& $commit 'docs/result-cache-probe-mutation.md' 'A change no mutation target reads.'
+        $rows='[{"name":"batch-03","os":"ubuntu","targets":["CiImpact","CiResultReuse"]},{"name":"batch-04","os":"ubuntu","targets":["Gallery"]},{"name":"windows-01","os":"windows","targets":["Common"]}]'
+        $prefilter=@('-Action','Plan','-Kind','script-mutation','-ContextJson','{"job":"script-mutation","parallel":true}','-Job','ubuntu','-Subject',$rows,'-CacheDirectory',$evidence,'-EvidenceDirectory',($root+'-matrix'),'-ReuseDirectory',($root+'-receipts'),'-Revision',$docs)
+        $planned=& $invoke $prefilter
+        $planned.ExitCode|Should -Be 0 -Because $planned.Text
+        $planned.Outputs['reused_count']|Should -BeExactly '1'
+        ($planned.Outputs['pending_Linux']|ConvertFrom-Json).name|Should -BeExactly 'batch-04'
+        [IO.File]::Exists([IO.Path]::Combine($root+'-matrix','batch-03','result.json'))|Should -BeTrue
+        $other=$runner.Clone();$other.ImageVersion='new'
+        (& $invoke $prefilter $other).Outputs['reused_count']|Should -BeExactly '0'
         $restored=[IO.Path]::Combine($root,'restored-2')
         $again=& $invoke (& $batch 'Use' 'reuse-2' $restored $docs)
         $again.ExitCode|Should -Be 0 -Because $again.Text
@@ -341,6 +420,10 @@ Describe 'Invoke-CiResultCache.ps1' {
         $receipt.Kind|Should -BeExactly 'script-mutation'
         $receipt.Results[0].Revision|Should -BeExactly $head
         $receipt.Results[0].RunId|Should -BeExactly '70'
+        $null=New-QuietTestFile -Path ([IO.Path]::Combine($cache,'evidence','result.json')) -Text '{}'
+        $invalid=& $invoke (& $batch 'Use' 'reuse-damaged' $restored $docs)
+        $invalid.ExitCode|Should -Be 0 -Because $invalid.Text
+        $invalid.Outputs['reused']|Should -BeExactly 'false'
         $receipt.Results[0].RunAttempt|Should -BeExactly '2'
 
         # A batch of other modules has another report: the one recorded here judges CiResultReuse too.

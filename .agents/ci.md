@@ -48,7 +48,8 @@ After a commit, report `artifacts/plan.md`, and regenerate it when it is missing
 - A PR may reuse the green result of an earlier run of the same job context when the PR selection rules select nothing it depends on: [Invoke-CiResultCache](../docs/scripts/Invoke-CiResultCache.md).
   - Report a reused result as reused, with its run, never as run. Its gate withholds `qualified_sha`.
   - Develop, manual and release runs never reuse.
-  - A run of every script test and a script mutation batch reuse as a whole or run as a whole.
+  - Automatic script coverage can retain intact groups after script or test edits. Rerun every group that hit a changed library. Require the complete inventory and the merged threshold.
+  - Native PR hosts remove proven batches before scheduling. Require all reports even for an empty matrix. Engine coverage reuses only verified points of the same host.
 
 ## Manual qualification
 

@@ -395,6 +395,18 @@ Describe 'Get-QuietCiResultReuse' {
         $reuse.Reason|Should -BeExactly 'Reused'
     }
 
+    It 'checks engine coverage against the Core impact on the current checkout' {
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@('Git')}
+        $saved=& $entry @((& $result 'Core' $old)) $trees -Kind engine-coverage
+        $options=@{WorkspaceRoot=$TestDrive;Entry=$saved;Kind='engine-coverage';Digest=('d'*32);Subject=@('Core');CurrentTree=$current}
+        $memo=@{}
+        (Get-QuietCiResultReuse @options -ImpactByRevision $memo).Reused.Count|Should -Be 1
+        (Get-QuietCiResultReuse @options -ImpactByRevision $memo).Reused.Count|Should -Be 1
+        $script:impacts.Count|Should -Be 1
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@('Core')}
+        (Get-QuietCiResultReuse @options).Run|Should -Be @('Core')
+    }
+
     It 'reuses core-independence only when neither Core nor the full tooling is reached: <Case>' -ForEach @(
         @{Case='Core';Suites=@('Core');Scope='none';Reused=$false}
         @{Case='the full tooling';Suites=@();Scope='full';Reused=$false}

@@ -29,7 +29,7 @@ Check **Renew images caches** to rebuild the selected Linux image chains. The ru
 
 ## Engine mutation
 
-Every pull request that qualifies Core runs the Stryker.NET campaign of the C# engine, as develop does, and `Quietly required CI` waits for it: the pull request merges only when every mutant is killed. The campaign runs in twenty-four `windows-2025` batches of similar size, then merges their reports into one report of the whole engine. The batches start only once the line and branch coverage of the engine, joined from Windows and Linux, reached 100 %: that check is required too, takes minutes, and finds untested code before hours of mutation. Each batch installs the Windows build of the run, because some tests start the engine as a process, then compiles only its own mutants. A batch and the merged report fail when the killed mutants are under 100 %. Expect the required check to take hours: a batch may run for 150 minutes once it has a runner. A push that changes nothing the campaign reads (the Core module without its Markdown files, its engine cases, the build and package pins, the campaign scripts) reuses the reports of the previous run instead: each batch that killed every mutant there, within 30 days, starts its job but runs no mutant, and the merged report names the revision it comes from. A batch that failed always runs again. Check **Engine mutation testing** on a **Core** row to run the campaign on a pull request that does not qualify Core; it is then required too, and starts without a coverage measurement. The publish script also accepts `-EngineMutation`. Details: [Measure-EngineQualification](scripts/Measure-EngineQualification.md).
+Every pull request that qualifies Core runs the Stryker.NET campaign of the C# engine, as develop does, and `Quietly required CI` waits for it: the pull request merges only when every mutant is killed. The campaign runs in twenty-four `windows-2025` batches of similar size, then merges their reports into one report of the whole engine. The batches start only once the line and branch coverage of the engine, joined from Windows and Linux, reached 100 %: that check is required too, takes minutes, and finds untested code before hours of mutation. Each batch installs the Windows build of the run, because some tests start the engine as a process, then compiles only its own mutants. A batch and the merged report fail when the killed mutants are under 100 %. Expect the required check to take hours: a batch may run for 150 minutes once it has a runner. A push that changes nothing the campaign reads (the Core module without its Markdown files, its engine cases, the build and package pins, the campaign scripts) reuses the reports of the previous run instead: each batch that killed every mutant there, within 30 days, can be removed from the matrix by the Windows coverage job. The merge names the source revision. A campaign without coverage looks up previous reports in each batch. A batch that failed always runs again. Check **Engine mutation testing** on a **Core** row to run the campaign on a pull request that does not qualify Core; it is then required too, and starts without a coverage measurement. The publish script also accepts `-EngineMutation`. Details: [Measure-EngineQualification](scripts/Measure-EngineQualification.md).
 
 ## Companion mutation
 
@@ -65,14 +65,18 @@ A draft runs nothing: no workflow starts a job for it, so you can check the CI o
 
 A pull request reuses a green result of an earlier run of the same job when no change since that run reaches it, by
 the rules that select the jobs of the pull request. It covers the Windows and Linux product rows, Core independence,
-the script tests and the script mutation batches:
+engine coverage, the script tests and the script mutation batches.
 
 - a product row is reused until a change reaches its suite. The Core rows are too: the performance report then reads
   the measurements of the run that produced them and says that they were not taken on this revision;
 - a script test file of a selection is reused until a change reaches it;
-- a run of every script test measures the coverage, so it is reused as a whole, files and coverage, until a script, a
-  script test or a file that scripts read changes. It then runs every file again;
-- a script mutation batch is reused as a whole, with its report, until a change reaches one of its modules.
+- Automatic script rows rerun groups reached by a script or test edit and groups that executed a changed library.
+  The merge checks every file exactly once and enforces 100% over the command set measured in this run.
+  Changes to shared test helpers, the inventory or the runner context require a full measurement.
+- Native script hosts check mutation reports before expanding the matrix. Only missing or affected batches need
+  runners. The final check still requires every selected module on each applicable platform.
+- Windows and Linux can reuse their own engine coverage points. The report still merges the two hosts and
+  enforces both thresholds. The report identifies the origin of each reused measurement.
 
 The job summary lists what was reused, with the run that produced it. The qualification gate of such a run withholds `qualified_sha`, and develop
 qualifies everything again after the merge: a reused result never qualifies a delivery.

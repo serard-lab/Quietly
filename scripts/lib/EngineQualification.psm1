@@ -305,6 +305,10 @@ function Merge-QuietEngineCoverage {
         Revision=$Revision
         Dirty=[bool]@($Inputs|Where-Object {& $field $_.Document 'Dirty'}).Count
         Host=$hosts -join ', '
+        ReusedHosts=@(foreach($hostReport in $Inputs){
+            $source=& $field $hostReport.Document 'Reused'
+            if($source){[ordered]@{Host=$hostReport.Document.Host;Revision=$source.Revision;RunId=$source.RunId;RunAttempt=$source.RunAttempt}}
+        })
         StartedUtc=$Started.ToString('o')
         Tools=[ordered]@{Coverlet=& $field (& $field $Inputs[0].Document 'Tools') 'Coverlet';Stryker=$null}
         Batch=$null
@@ -782,11 +786,13 @@ function Restore-QuietEngineMutationBatch {
     Number of batches the campaign is split into.
     .PARAMETER Concurrency
     Stryker workers of the campaign that would run.
+    .PARAMETER Campaign
+    Invocation-local memo of the checkout and campaign for a single matrix plan.
     .PARAMETER RunDirectory
     New output directory; defaults to artifacts/engine-qualification/<UTC stamp>.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$Batch,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency,[string]$RunDirectory)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$Batch,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency,[string]$RunDirectory,[hashtable]$Campaign=@{})
     if($Batch -gt $BatchCount){throw ('EngineBatchOutOfRange: '+$Batch+' of '+$BatchCount)}
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
     $Path=[IO.Path]::GetFullPath($Path)
@@ -794,8 +800,12 @@ function Restore-QuietEngineMutationBatch {
     if(![IO.File]::Exists($file)){Write-Host ('Mutation batch '+$Batch+' runs: it has no previous report');return}
     $document=try{[IO.File]::ReadAllText($file)|ConvertFrom-Json -Depth 64 -DateKind String}catch{$null}
     $started=[DateTime]::UtcNow
-    $selection=@(Get-QuietEngineMutationBatches -WorkspaceRoot $WorkspaceRoot -Count $BatchCount)[$Batch-1]
-    $inputs=Get-QuietEngineMutationInputs -WorkspaceRoot $WorkspaceRoot -BatchCount $BatchCount -Concurrency $Concurrency
+    if(!$Campaign.ContainsKey('Batches')){
+        $Campaign.Batches=@(Get-QuietEngineMutationBatches -WorkspaceRoot $WorkspaceRoot -Count $BatchCount)
+        $Campaign.Inputs=Get-QuietEngineMutationInputs -WorkspaceRoot $WorkspaceRoot -BatchCount $BatchCount -Concurrency $Concurrency
+    }
+    $selection=$Campaign.Batches[$Batch-1]
+    $inputs=$Campaign.Inputs
     $refusal=Get-QuietEngineMutationReuseRefusal -Document $document -Files $selection.Files -Inputs $inputs -Now $started
     if($refusal){Write-Host ('Mutation batch '+$Batch+' runs: the previous report is not reused, '+$refusal);return}
     $origin=Get-QuietEngineMutationOrigin -Document $document
@@ -992,6 +1002,10 @@ function Format-QuietEngineQualificationMarkdown {
     if($coverage){
         $lines.Add('## Coverage ('+$Result.Tools.Coverlet+')')
         $lines.Add('')
+        foreach($previous in $Result.PSObject.Properties['ReusedHosts']?.Value){
+            $lines.Add(('Reused {0} from run {1}, attempt {2}, revision `{3}`.' -f $previous.Host,$previous.RunId,$previous.RunAttempt,$previous.Revision))
+            $lines.Add('')
+        }
         $lines.Add('| Measure | Covered | Valid | Percent |')
         $lines.Add('| --- | ---: | ---: | ---: |')
         $lines.Add(('| Lines | {0} | {1} | {2} % |' -f $coverage.Coverage.LinesCovered,$coverage.Coverage.LinesValid,(& $percent $coverage.Coverage.LinePercent)))

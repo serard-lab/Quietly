@@ -67,6 +67,8 @@ function Invoke-QuietScriptInvokeScriptsTests {
     Optional excluded Pester tags (partial run).
     .PARAMETER Seed
     Seed exported as QUIETLY_TEST_SEED; generated when 0.
+    .PARAMETER CoveragePlan
+    Optional CI plan of previously measured coverage groups. Requires a coverage run.
     .PARAMETER Coverage
     Enables JaCoCo coverage on coverage.targets.psd1 and enforces its threshold.
     .PARAMETER Headless
@@ -89,7 +91,7 @@ function Invoke-QuietScriptInvokeScriptsTests {
     always starts the workers directly. Only these lowercase values are accepted, as in scriptsTests.quietly: a
     case-insensitive 'ON' would otherwise pass validation and silently skip the engine requirement.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);$ScriptsRoot=[IO.Path]::GetFullPath($ScriptsRoot)
     $Path=[string[]]@(Split-QuietScriptsTestPath $Path)
     if(![IO.Directory]::Exists($ScriptsRoot)){throw 'ScriptsTestPathInvalid: scripts-root'}
@@ -120,6 +122,14 @@ function Invoke-QuietScriptInvokeScriptsTests {
         WorkspaceRoot=$WorkspaceRoot;ScriptsRoot=$ScriptsRoot;RunDirectory=$RunDirectory;Seed=$Seed;PesterModulePath=$tools.PesterModulePath
         Plan=$plan;CoverageTarget=${targets}?.Threshold;Workers=$workers;TempDirectory=$temporary;EngineManifest=$engine.Manifest;TimeoutSeconds=$TimeoutSeconds
         Configuration=(New-QuietScriptsPesterConfiguration -Plan $plan -RunDirectory $RunDirectory -CoverageTargets $targets)
+    }
+    if($CoveragePlan){
+        if(!$Coverage -or $Kind -cne 'All' -or $Tag.Count -or $ExcludeTag.Count -or $FullNameFilter.Count){throw 'ScriptsCoveragePlanRequiresCoverage'}
+        $request['CoveragePlan']=Get-Content -LiteralPath $CoveragePlan -Raw -Encoding utf8|ConvertFrom-Json -AsHashtable
+        $catalogue=Get-QuietScriptsTestPlan -TestsRoot $TestsRoot
+        $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach($file in $catalogue.Files){[void]$expected.Add((ConvertTo-QuietScriptsTestKey -Path $file -TestsRoot $catalogue.TestsRoot))}
+        if(!$expected.SetEquals([string[]]$request.CoveragePlan.Files) -or $request.CoveragePlan.Files.Count -ne $expected.Count){throw 'ScriptsCoverageInventoryChanged'}
     }
     $requestPath=[IO.Path]::Combine($RunDirectory,'request.json')
     Write-WorkspaceJson $requestPath $request
@@ -266,6 +276,8 @@ function Invoke-QuietScriptsTestsInContainer {
     Test files or directories relative to the tests root.
     .PARAMETER Seed
     Seed; 0 lets the guest generate one, which the host run then reuses.
+    .PARAMETER CoveragePlan
+    Optional CI plan of previously measured coverage groups. Requires a coverage run.
     .PARAMETER Coverage
     Measures coverage in the container only.
     .PARAMETER Headless
@@ -283,13 +295,13 @@ function Invoke-QuietScriptsTestsInContainer {
     .PARAMETER Quietly
     Quietly runner setting of the host run.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
     $relative=[string[]]@(Split-QuietScriptsTestPath $Path|ForEach-Object {$_.Replace('\','/').TrimEnd('/')})
     Write-Host ('Location: container ({0}, {1})' -f $Placement.Engine,$Placement.Image)
     # PSMutant-Equivalent: -ceq -> -eq: the parameter takes only lowercase auto, on or off.
     $build=$Quietly -ceq 'on' -or (Test-QuietScriptsTestsRequireBuild -TestsRoot $TestsRoot -Kind $Kind -Path $relative)
     if(!$build){Write-Host 'Build: skipped, no selected test requires the engine'}
-    $guest=Invoke-QuietContainerScriptsTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Image $Placement.Image -ContainerRuntime $Placement.Engine -Pull:$Placement.Pull -Kind $Kind -Path $relative -Seed $Seed -Coverage:$Coverage -SkipBuild:(!$build) -TimeoutSeconds ([Math]::Min($TimeoutSeconds,6600)) -ThrottleLimit $ThrottleLimit -Monitor:(!$Headless) -Confirm:$false
+    $guest=Invoke-QuietContainerScriptsTests -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Image $Placement.Image -ContainerRuntime $Placement.Engine -Pull:$Placement.Pull -Kind $Kind -Path $relative -Seed $Seed -CoveragePlan $CoveragePlan -Coverage:$Coverage -SkipBuild:(!$build) -TimeoutSeconds ([Math]::Min($TimeoutSeconds,6600)) -ThrottleLimit $ThrottleLimit -Monitor:(!$Headless) -Confirm:$false
     $report=$guest.Report
     # A crashed guest has no report: ${report}?. reads $null where strict mode refuses a member of $null.
     $counts=@{Passed=[int]${report}?.Passed;Failed=[int]${report}?.Failed}
@@ -606,7 +618,9 @@ function Invoke-QuietScriptsParallelTestWorker {
         $history=Read-QuietScriptsTestDurations -ReportRoot ([IO.Path]::GetDirectoryName($runDirectory))
         $measured=$null -ne $request.CoverageTarget
         if($measured){
-            $items=Get-QuietScriptsCoverageGroups -Files $files -TestsRoot $plan.TestsRoot -Durations $history -Sizes $sizes -Workers $request.Workers
+            # Smaller groups on automatic PR runs keep a single test change from invalidating a whole worker.
+            $count=if($request['CoveragePlan']){[Math]::Max(8,$request.Workers)}else{$request.Workers}
+            $items=Get-QuietScriptsCoverageGroups -Files $files -TestsRoot $plan.TestsRoot -Durations $history -Sizes $sizes -Workers $count
         }else{
             $bodies=@{};foreach($file in $files){$bodies[$file]=Get-QuietScriptsTestLines -Path $file}
             # Name and tag filters exclude tests by themselves, which would hide a part's missing tests: such runs keep files whole.
@@ -675,7 +689,7 @@ function Invoke-QuietScriptsParallelTestWorker {
         # With the engine, each item's process is a launcher that runs the item's worker through Invoke-Quietly.
         $function=if([string]::IsNullOrWhiteSpace([string]$request['EngineManifest'])){'Invoke-QuietScriptsTestWorker'}else{'Invoke-QuietScriptsTestQuietLauncher'}
         $shards=Invoke-QuietScriptsTestShards -Request $request -Items $items -ThrottleLimit $request.Workers -ModulePath ([IO.Path]::Combine($PSScriptRoot,'Invoke-ScriptsTests.psm1')) -WorkerFunction $function -OnShard $progress -OnTick $tick
-        $report=if($measured){Merge-QuietScriptsCoverageGroupReports -Plan $plan -Seed ([int]$request.Seed) -Groups $items -Shards $shards -CoverageTarget ([double]$request.CoverageTarget)}
+        $report=if($measured){Merge-QuietScriptsCoverageGroupReports -Plan $plan -Seed ([int]$request.Seed) -Groups $items -Shards $shards -CoverageTarget ([double]$request.CoverageTarget) -CoveragePlan $request['CoveragePlan']}
         else{Merge-QuietScriptsTestShardReports -Plan $plan -Seed ([int]$request.Seed) -Shards $shards}
         Write-WorkspaceJson ([IO.Path]::Combine($runDirectory,'report.json')) $report
         $byFile=@{};foreach($shard in $shards){if(!$byFile.ContainsKey($shard.File)){$byFile[$shard.File]=[Collections.Generic.List[object]]::new()};$byFile[$shard.File].Add($shard)}

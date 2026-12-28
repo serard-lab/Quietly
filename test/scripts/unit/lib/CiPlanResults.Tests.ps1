@@ -61,6 +61,23 @@ BeforeAll {
 }
 
 Describe 'Assert-QuietCiPlanResults' {
+    It 'requires both reports even when the coverage host restored the complete mutation matrix' {
+        $flag=@{};$result=@{}
+        foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}
+        foreach($name in 'engine-coverage','engine-mutation'){$flag[$name]='true';$result[$name+'-report']='success'}
+        $result['engine-coverage']='success'
+        $needs=& $newNeeds @{plan='success';'source-checks'='success'} $flag $result
+        $needs['engine-coverage']=@{result='success';outputs=@{pending='[]'}}
+        (Assert-QuietCiPlanResults -Needs $needs).Ready|Should -BeTrue
+        $needs['engine-mutation-report'].result='skipped'
+        {Assert-QuietCiPlanResults -Needs $needs}|Should -Throw '*CiPlanScopeResultMismatch: engine-mutation-report*'
+        $needs['engine-mutation-report'].result='success'
+        foreach($invalid in '[2]','[ ]','', 'null'){
+            $needs['engine-coverage'].outputs.pending=$invalid
+            {Assert-QuietCiPlanResults -Needs $needs}|Should -Throw '*CiPlanScopeResultMismatch: engine-mutation expected success*'
+        }
+    }
+
     It 'requires successful image preparation for a requested cache renewal' {
         $flag=@{};$result=@{}
         foreach($name in $scoped.Keys){$flag[$name]='false';$result[$name]='skipped'}

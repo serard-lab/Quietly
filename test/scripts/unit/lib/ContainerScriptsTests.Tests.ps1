@@ -658,6 +658,15 @@ Describe 'Invoke-QuietContainerScriptsTests' {
         & $script:library { param($Value) Test-QuietContainerScriptsTestsStatusDue -SecondsSinceRead $Value } $Seconds | Should -BeExactly $Expected
     }
 
+    It 'stages coverage groups in the guest and forwards only the guest path' {
+        $plan = [IO.Path]::Combine($TestDrive, 'local-coverage.json')
+        $null = New-QuietTestFile -Path $plan -Text '{"Groups":[]}'
+        $run = Invoke-Run -Options @{ Coverage = $true; CoveragePlan = $plan }
+        $run.Result.State | Should -BeExactly 'Success'
+        ($run.Calls -join ' ') | Should -Match "-Coverage -CoveragePlan '/workspace/artifacts/coverage-plan.json'"
+        ($run.Calls -join ' ') | Should -Not -Match 'local-coverage'
+    }
+
     It 'forwards an image, a pull, a partial selection and skips the build on request' {
         $outcome = Invoke-Run -Options @{ Image = 'local/sdk:x'; Pull = $true; Kind = 'Unit'; Path = @('unit/lib/A.Tests.ps1'); SkipBuild = $true; TimeoutSeconds = 100 }
         $outcome.Result.State | Should -BeExactly 'Success'

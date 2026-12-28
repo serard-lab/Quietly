@@ -549,15 +549,22 @@ flowchart TD
     n0["bootstrap"]
     click n0 href "#action-bootstrap-0" "Open section" _self
     j11 -. uses .-> n0
+    n8["result-cache-use"]
+    click n8 href "#action-result-cache-use-8" "Open section" _self
+    j11 -. uses .-> n8
     n5["load-ci-build"]
     click n5 href "#action-load-ci-build-5" "Open section" _self
     j11 -. uses .-> n5
+    n7["result-cache-save"]
+    click n7 href "#action-result-cache-save-7" "Open section" _self
+    j11 -. uses .-> n7
     j12 -. depends on .-> j1
     j12 -. depends on .-> j11
     j12 -. uses .-> n9
     j13 -. depends on .-> j1
     j13 -. depends on .-> j0
     j13 -. depends on .-> j2
+    j13 -. depends on .-> j11
     j13 -. depends on .-> j12
     j13 -. uses .-> n0
     n2["cache-nuget"]
@@ -565,6 +572,8 @@ flowchart TD
     j13 -. uses .-> n2
     j13 -. uses .-> n5
     j14 -. depends on .-> j1
+    j14 -. depends on .-> j11
+    j14 -. depends on .-> j12
     j14 -. depends on .-> j13
     j14 -. uses .-> n9
     j15 -. depends on .-> j1
@@ -712,10 +721,17 @@ Declared matrix · <code>{"include"&#58;&#91;{"runner"&#58;"windows-2025","build
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 |  |
 | 3 |  | [./.github/actions/bootstrap](#action-bootstrap-0) |  |
-| 4 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) |  |
-| 5 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) |  |
-| 6 | Measure the line and branch coverage of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
-| 7 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 4 | Identify the coverage inputs | `run` | <code>github.event&#95;name == 'pull&#95;request'</code> |
+| 5 | reuse | [./.github/actions/result-cache-use](#action-result-cache-use-8) | <code>github.event&#95;name == 'pull&#95;request'</code> |
+| 6 | Initialize checkout and restore pinned resources | [scripts/Initialize-Workspace.ps1](scripts/Initialize-Workspace.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 7 |  | [./.github/actions/load-ci-build](#action-load-ci-build-5) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 8 | Measure the line and branch coverage of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
+| 9 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; github.event&#95;name == 'pull&#95;request' &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 10 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 11 | Find the previous complete mutation matrix | [scripts/Select-MutationSeed.ps1](scripts/Select-MutationSeed.md) | <code>github.event&#95;name == 'pull&#95;request' &#38;&#38; runner.os == 'Windows' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true'</code> |
+| 12 | previous&#95;matrix | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>steps.matrix&#95;seed.outputs.run-id != ''</code> |
+| 13 | Validate earlier engine batches before assigning runners | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) | <code>steps.previous&#95;matrix.outcome == 'success'</code> |
+| 14 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>steps.prefilter.outputs.reused&#95;count &#62; 0</code> |
 
 <a name="workflow-companions-ci-yml-11-job-j12"></a>
 
@@ -735,9 +751,9 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 
 ### engine-mutation
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' &#38;&#38; (needs.plan.outputs.run&#95;engine&#95;coverage == 'false' &#124;&#124; needs.engine-coverage-report.result == 'success') }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.source-checks.result == 'success' &#38;&#38; needs.plan.outputs.run&#95;engine&#95;mutation == 'true' &#38;&#38; needs.build-windows.outputs.artifact != '' &#38;&#38; (needs.plan.outputs.run&#95;engine&#95;coverage == 'false' &#124;&#124; (needs.engine-coverage.result == 'success' &#38;&#38; needs.engine-coverage-report.result == 'success')) &#38;&#38; needs.engine-coverage.outputs.pending != '&#91;&#93;' }}</code>
 
-Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24"&#93;}</code>
+Declared matrix · <code>{"batch"&#58;"&#36;{{ fromJson(needs.engine-coverage.outputs.pending &#124;&#124; '&#91;1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24&#93;') }}"}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -757,7 +773,7 @@ Declared matrix · <code>{"batch"&#58;&#91;"1","2","3","4","5","6","7","8","9","
 
 ### engine-mutation-report
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; needs.engine-mutation.result != 'skipped' }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success' &#38;&#38; (needs.engine-mutation.result != 'skipped' &#124;&#124; (needs.engine-coverage.result == 'success' &#38;&#38; needs.engine-coverage-report.result == 'success' &#38;&#38; needs.engine-coverage.outputs.pending == '&#91;&#93;')) }}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -766,6 +782,7 @@ Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.plan.result == 'success
 | 3 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 |  |
 | 4 | Merge the batch reports into one report of the engine | [scripts/Measure-EngineQualification.ps1](scripts/Measure-EngineQualification.md) |  |
 | 5 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always()</code> |
+| 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>success() &#38;&#38; github.event&#95;name == 'pull&#95;request'</code> |
 
 <a name="workflow-companions-ci-yml-11-job-j15"></a>
 
@@ -1594,6 +1611,8 @@ flowchart TD
     j4 -. uses .-> n4
     j4 -. uses .-> n7
     j5 -. depends on .-> j1
+    j5 -. depends on .-> j2
+    j5 -. depends on .-> j3
     j5 -. depends on .-> j4
     j5 -. uses .-> n9
 ~~~
@@ -1643,6 +1662,11 @@ Declared matrix · <code>{"os"&#58;&#91;"windows-2025","ubuntu-26.04"&#93;,"work
 | 9 | Run the selected script tests | [scripts/Invoke-ScriptsTests.ps1](scripts/Invoke-ScriptsTests.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 10 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
 | 11 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>always() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.script&#95;tests.outcome != '' &#38;&#38; steps.script&#95;tests.outcome != 'skipped'</code> |
+| 12 | Find the previous complete mutation matrix | [scripts/Select-MutationSeed.ps1](scripts/Select-MutationSeed.md) | <code>inputs.reuse&#95;results &#38;&#38; !inputs.script&#95;mutation&#95;no&#95;input&#95;cache &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; matrix.workers == 0</code> |
+| 13 | previous&#95;matrix | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>steps.matrix&#95;seed.outputs.run-id != ''</code> |
+| 14 | Check earlier mutation results before assigning runners | [scripts/Invoke-CiResultCache.ps1](scripts/Invoke-CiResultCache.md) | <code>inputs.reuse&#95;results &#38;&#38; !inputs.script&#95;mutation&#95;no&#95;input&#95;cache &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; matrix.workers == 0</code> |
+| 15 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>steps.prefilter.outputs.reused&#95;count &#62; 0</code> |
+| 16 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>steps.prefilter.outputs.reused&#95;count &#62; 0</code> |
 
 <a name="workflow-tooling-ci-yml-25-job-j3"></a>
 
@@ -1671,9 +1695,9 @@ Declared matrix · <code>{"workers"&#58;"&#36;{{ fromJson(needs.script-selection
 
 ### script-mutation
 
-Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) }}</code>
+Condition · <code>&#36;{{ !cancelled() &#38;&#38; needs.script-selection.outputs.run&#95;mutation == 'true' &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests.result) &#38;&#38; contains(fromJson('&#91;"success","skipped"&#93;'), needs.script-tests-alpine.result) &#38;&#38; !(needs.script-tests.outputs.planned&#95;Linux == 'true' &#38;&#38; needs.script-tests.outputs.planned&#95;Windows == 'true' &#38;&#38; !needs.script-tests.outputs.pending&#95;Linux &#38;&#38; !needs.script-tests.outputs.pending&#95;Windows) }}</code>
 
-Declared matrix · <code>{"batch"&#58;"&#36;{{ fromJson(needs.script-selection.outputs.batches) }}"}</code>
+Declared matrix · <code>{"batch"&#58;"&#36;{{ fromJson((needs.script-tests.outputs.planned&#95;Linux == 'true' &#38;&#38; needs.script-tests.outputs.planned&#95;Windows == 'true') &#38;&#38; format('&#91;{0}{1}{2}&#93;', needs.script-tests.outputs.pending&#95;Linux, needs.script-tests.outputs.pending&#95;Linux &#38;&#38; needs.script-tests.outputs.pending&#95;Windows &#38;&#38; ',' &#124;&#124; '', needs.script-tests.outputs.pending&#95;Windows) &#124;&#124; needs.script-selection.outputs.batches) }}"}</code>
 
 | Order | Step | Action or script | Condition |
 | ---: | --- | --- | --- |
@@ -1688,8 +1712,8 @@ Declared matrix · <code>{"batch"&#58;"&#36;{{ fromJson(needs.script-selection.o
 | 9 | Download the batch's previous PSMutant report | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>&#36;{{ steps.seed.outputs.run-id != '' }}</code> |
 | 10 | Require 100 % on every module of the batch | [scripts/Invoke-ScriptsMutation.ps1](scripts/Invoke-ScriptsMutation.md) | <code>steps.reuse.outputs.reused != 'true'</code> |
 | 11 | Render script mutation results | [scripts/Export-CampaignReport.ps1](scripts/Export-CampaignReport.md) | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
-| 12 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
-| 13 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 12 |  | [./.github/actions/result-cache-save](#action-result-cache-save-7) | <code>success() &#38;&#38; inputs.reuse&#95;results &#38;&#38; steps.reuse.outputs.reused != 'true'</code> |
+| 13 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
 | 14 | Upload the batch's PSMutant report for the next run | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>always() &#38;&#38; steps.script&#95;mutation.outcome != '' &#38;&#38; steps.script&#95;mutation.outcome != 'skipped'</code> |
 
 <a name="workflow-tooling-ci-yml-25-job-j5"></a>
@@ -1706,6 +1730,7 @@ Condition · <code>&#36;{{ always() &#38;&#38; !cancelled() &#38;&#38; needs.scr
 | 4 |  | actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 | <code>needs.script-selection.outputs.windows&#95;targets != '&#91;&#93;'</code> |
 | 5 | Verify every selected module from this revision and attempt | [scripts/Assert-ScriptMutationShards.ps1](scripts/Assert-ScriptMutationShards.md) |  |
 | 6 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 |  |
+| 7 |  | actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 | <code>success() &#38;&#38; inputs.reuse&#95;results</code> |
 
 <a name="workflow-workspace-component-ci-yml-26"></a>
 
