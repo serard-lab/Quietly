@@ -565,6 +565,451 @@ Describe 'Get-QuietCiResultReuse' {
     }
 }
 
+Describe 'Get-QuietCiResultCoverageGroupReuse' {
+    BeforeAll {
+        $old=& $sha 'a';$older=& $sha 'b'
+        $files=@('unit/A.Tests.ps1','unit/B.Tests.ps1','unit/C.Tests.ps1','integration/D.Tests.ps1')
+        # The tree of the recorded coverage: two measured libraries, an entry script and a test file.
+        $base=@((& $line 'scripts/lib/A.psm1'),(& $line 'scripts/lib/B.psm1'),(& $line 'scripts/Invoke-Thing.ps1'),(& $line 'test/scripts/unit/A.Tests.ps1'))
+        # This tree after a change: each named path has another object, or is new.
+        $after={param([string[]]$Changed)[string[]]@(@($base|Where-Object {$_.Split("`t")[1] -cnotin $Changed})+@($Changed|ForEach-Object {& $line $_ ('b'*40)}))}
+        $firstGroup=[ordered]@{Files=@('unit/A.Tests.ps1','unit/B.Tests.ps1');Executed=@('lib\A.psm1:1:1:1:5','lib/Shared.psm1:2:1:2:9')}
+        $secondGroup=[ordered]@{Files=@('unit/C.Tests.ps1');Executed=@('lib/B.psm1:3:1:3:4')}
+        $thirdGroup=[ordered]@{Files=@('integration/D.Tests.ps1');Executed=@()}
+        # An entry of the script tests that recorded every file and the coverage at one revision, with its groups.
+        $saved={param([object[]]$Recorded=@($firstGroup,$secondGroup,$thirdGroup),[string[]]$Subjects=($files+'coverage'),[object[]]$Trees=@([ordered]@{Revision=$old;Entries=$base}),[hashtable]$Revisions=@{},[switch]$NoGroups,[string]$Kind='script-tests')
+            $value=[ordered]@{SchemaVersion=1;Kind=$Kind;Digest=('d'*32);Context=@{};Results=@($Subjects|ForEach-Object {& $result $_ $(if($Revisions.ContainsKey($_)){$Revisions[$_]}else{$old})});Trees=$Trees;Files=@()}
+            if(!$NoGroups){$value['CoverageGroups']=$Recorded}
+            & $json $value
+        }
+        $partition={param($Entry,[string[]]$Changed,[string[]]$File=$files,[string]$Digest=('d'*32))
+            Get-QuietCiResultCoverageGroupReuse -WorkspaceRoot $script:workspace -Entry $Entry -Digest $Digest -File $File -CurrentTree (& $after $Changed)
+        }
+        # Every file runs and no earlier command is kept.
+        $measuresEveryFile={param($Reuse,[string]$Reason,[string[]]$File=$files)
+            $Reuse.Reason|Should -BeExactly ('CoverageGroupsUnavailable: '+$Reason)
+            $Reuse.Run|Should -BeExactly $File
+            $Reuse.Run.GetType().Name|Should -BeExactly 'String[]'
+            $Reuse.Reused.Count|Should -Be 0
+            $Reuse.Groups.Count|Should -Be 0
+        }
+    }
+    BeforeEach {
+        $script:workspace=[IO.Path]::Combine($TestDrive,'workspace')
+        $script:targets=$null
+        Mock Get-QuietScriptsCoverageTargets -ModuleName CiResultReuse {
+            $script:targets=@{TestsRoot=$TestsRoot;ScriptsRoot=$ScriptsRoot}
+            # The second path holds a backslash on every host, as a Windows host writes each of them.
+            [pscustomobject]@{Threshold=100;Paths=[string[]]@([IO.Path]::Combine($ScriptsRoot,'lib','A.psm1'),($ScriptsRoot+[IO.Path]::DirectorySeparatorChar+'lib\B.psm1'))}
+        }
+        # The change selects the test file of A alone, whatever its paths.
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='scripts';TestFiles=@('unit/A.Tests.ps1');MutationTargets=@();ScriptsChanged=$true}
+        $script:impactPaths=[Collections.Generic.List[object]]::new()
+        Mock Get-QuietCiResultImpact -ModuleName CiResultReuse {$script:impactPaths.Add($ChangedPaths);$script:impact}
+    }
+
+    It 'keeps the groups whose files are all reusable and measures the files of the others again' {
+        $memo=@{}
+        $reuse=Get-QuietCiResultCoverageGroupReuse -WorkspaceRoot $script:workspace -Entry (& $saved) -Digest ('d'*32) -File $files -CurrentTree (& $after @('test/scripts/unit/A.Tests.ps1')) -ImpactByRevision $memo
+        $reuse.Reason|Should -BeExactly 'CoverageGroups'
+        $reuse.Run|Should -BeExactly @('unit/A.Tests.ps1','unit/B.Tests.ps1') -Because 'B is reusable, but the process that measured it also ran A'
+        $reuse.Run.GetType().Name|Should -BeExactly 'String[]'
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('unit/C.Tests.ps1','integration/D.Tests.ps1')
+        $reuse.Reused[0].Revision|Should -BeExactly $old
+        $reuse.Groups.Count|Should -Be 2
+        $reuse.Groups[0].Files|Should -BeExactly @('unit/C.Tests.ps1')
+        $reuse.Groups[0].Executed|Should -BeExactly @('lib/B.psm1:3:1:3:4')
+        $reuse.Groups[1].Files|Should -BeExactly @('integration/D.Tests.ps1')
+        $script:targets.TestsRoot|Should -BeExactly ([IO.Path]::Combine($script:workspace,'test','scripts'))
+        $script:targets.ScriptsRoot|Should -BeExactly ([IO.Path]::Combine($script:workspace,'scripts'))
+        $script:impactPaths.Count|Should -Be 1 -Because 'every result is of one revision'
+        $script:impactPaths[0]|Should -BeExactly @('test/scripts/unit/A.Tests.ps1')
+        @($memo.Keys)|Should -BeExactly @($old)
+    }
+
+    It 'returns one file to measure as an array, without a memo of its own' {
+        $entryOfTwo=& $saved -Recorded @([ordered]@{Files=@('unit/A.Tests.ps1');Executed=@()},[ordered]@{Files=@('unit/C.Tests.ps1');Executed=@()}) -Subjects @('unit/A.Tests.ps1','unit/C.Tests.ps1','coverage')
+        $reuse=& $partition $entryOfTwo @('test/scripts/unit/A.Tests.ps1') @('unit/A.Tests.ps1','unit/C.Tests.ps1')
+        $reuse.Reason|Should -BeExactly 'CoverageGroups'
+        $reuse.Run.GetType().Name|Should -BeExactly 'String[]'
+        $reuse.Run|Should -BeExactly @('unit/A.Tests.ps1')
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('unit/C.Tests.ps1')
+    }
+
+    It 'discards a group that executed a library changed since the coverage, which no selection rule reached: <Case>' -ForEach @(
+        @{Case='a command written with slashes';Changed='scripts/lib/B.psm1';Second='lib/B.psm1:3:1:3:4';Run=@('unit/C.Tests.ps1');Kept=@('unit/A.Tests.ps1','integration/D.Tests.ps1')}
+        @{Case='a command written with backslashes';Changed='scripts/lib/A.psm1';Second='lib/B.psm1:3:1:3:4';Run=@('unit/A.Tests.ps1','unit/B.Tests.ps1');Kept=@('unit/C.Tests.ps1','integration/D.Tests.ps1')}
+        @{Case='a command written in another case';Changed='scripts/lib/B.psm1';Second='LIB/b.PSM1:3:1:3:4';Run=@('unit/C.Tests.ps1');Kept=@('unit/A.Tests.ps1','integration/D.Tests.ps1')}
+        @{Case='a command after one of another library';Changed='scripts/lib/B.psm1';Second=@('lib/Other.psm1:1:1:1:2','lib\B.psm1:3:1:3:4');Run=@('unit/C.Tests.ps1');Kept=@('unit/A.Tests.ps1','integration/D.Tests.ps1')}
+    ) {
+        # No test file is selected: only the commands show that the process ran the library.
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@();MutationTargets=@();ScriptsChanged=$true}
+        $reuse=& $partition (& $saved -Recorded @($firstGroup,[ordered]@{Files=@('unit/C.Tests.ps1');Executed=@($Second)},$thirdGroup)) @($Changed)
+        $reuse.Reason|Should -BeExactly 'CoverageGroups'
+        $reuse.Run|Should -BeExactly $Run
+        @($reuse.Groups|ForEach-Object {$_.Files[0]})|Should -BeExactly $Kept
+    }
+
+    It 'keeps a group whose commands only hold the name of a changed library after their first field' {
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@();MutationTargets=@();ScriptsChanged=$true}
+        $reuse=& $partition (& $saved -Recorded @($firstGroup,$secondGroup,[ordered]@{Files=@('integration/D.Tests.ps1');Executed=@('lib/Other.psm1:lib/B.psm1','3:lib/B.psm1')})) @('scripts/lib/B.psm1')
+        $reuse.Run|Should -BeExactly @('unit/C.Tests.ps1')
+        @($reuse.Groups|ForEach-Object {$_.Files[0]})|Should -BeExactly @('unit/A.Tests.ps1','integration/D.Tests.ps1')
+    }
+
+    It 'measures every file after a change of <Path>, which no recorded command can show' -ForEach @(
+        @{Path='scripts/Invoke-Thing.ps1'};@{Path='scripts/New.ps1'};@{Path='scripts/lib/Unmeasured.psm1'};@{Path='scripts/LIB/A.psm1'}
+        @{Path='Docs/guide.txt'};@{Path='a/docs/guide.txt'};@{Path='notes.mdx'};@{Path='src/Core/a.cs'}
+        @{Path='test/scripts/unit/a.tests.ps1'};@{Path='test/scripts/Unit/A.Tests.ps1'};@{Path='test/scripts/unit/A.Tests.ps1.bak'};@{Path='x/test/scripts/unit/A.Tests.ps1'}
+        @{Path='test/scripts/support/TestWorkspace.psm1'};@{Path='test/scripts/coverage.targets.psd1'}
+    ) {
+        $reuse=& $partition (& $saved) @($Path)
+        & $measuresEveryFile $reuse ('CiCoverageSharedInputChanged: '+$Path)
+        Should -Invoke Get-QuietCiResultImpact -ModuleName CiResultReuse -Times 0 -Exactly
+    }
+
+    It 'reads past a change of <Path>, which no script test reads' -ForEach @(
+        @{Path='docs/guide.txt'};@{Path='docs/scripts/lib/A.cs'};@{Path='README.MD'};@{Path='src/Core/README.md'};@{Path='test/scripts/integration/workflows/Other.Tests.ps1'}
+    ) {
+        $reuse=& $partition (& $saved) @($Path,'test/scripts/unit/A.Tests.ps1')
+        $reuse.Reason|Should -BeExactly 'CoverageGroups'
+        $reuse.Run|Should -BeExactly @('unit/A.Tests.ps1','unit/B.Tests.ps1')
+    }
+
+    It 'measures every file with <Case>' -ForEach @(
+        @{Case='no entry';Entry={$null};Digest=('d'*32)}
+        @{Case='an entry of another context';Entry={& $saved};Digest=('e'*32)}
+        @{Case='an entry of another kind';Entry={& $saved -Kind product};Digest=('d'*32)}
+    ) {
+        $reuse=& $partition (& $Entry) @('test/scripts/unit/A.Tests.ps1') $files $Digest
+        & $measuresEveryFile $reuse 'CiCoverageEntryInvalid'
+    }
+
+    It 'measures every file when the entry recorded <Case>' -ForEach @(
+        @{Case='no group';Entry={& $saved -NoGroups}}
+        @{Case='groups that are null';Entry={$value=& $saved;$value.CoverageGroups=$null;$value}}
+        @{Case='groups without the coverage';Entry={& $saved -Subjects $files}}
+        @{Case='groups with a coverage named in another case';Entry={& $saved -Subjects ($files+'Coverage')}}
+    ) {
+        $reuse=& $partition (& $Entry) @('test/scripts/unit/A.Tests.ps1')
+        & $measuresEveryFile $reuse 'CiCoverageGroupsMissing'
+    }
+
+    It 'measures every file when the entry recorded <Case>' -ForEach @(
+        @{Case='a group without a file';Recorded={@($firstGroup,$secondGroup,$thirdGroup,[ordered]@{Files=@();Executed=@()})};Reason='CiCoverageGroupInvalid'}
+        @{Case='a group whose commands are text';Recorded={@($firstGroup,$secondGroup,[ordered]@{Files=@('integration/D.Tests.ps1');Executed='lib/Other.psm1:1:1:1:1'})};Reason='CiCoverageGroupInvalid'}
+        @{Case='a group whose commands are null';Recorded={@($firstGroup,$secondGroup,[ordered]@{Files=@('integration/D.Tests.ps1');Executed=$null})};Reason='CiCoverageGroupInvalid'}
+        @{Case='a file in two groups';Recorded={@($firstGroup,$secondGroup,$thirdGroup,[ordered]@{Files=@('unit/C.Tests.ps1');Executed=@()})};Reason='CiCoverageFileInvalid: unit/C.Tests.ps1'}
+        @{Case='a file that is no longer a script test';Recorded={@($firstGroup,$secondGroup,$thirdGroup,[ordered]@{Files=@('unit/Gone.Tests.ps1');Executed=@()})};Reason='CiCoverageFileInvalid: unit/Gone.Tests.ps1'}
+        @{Case='a file in another case';Recorded={@($firstGroup,$secondGroup,[ordered]@{Files=@('integration/d.Tests.ps1');Executed=@()})};Reason='CiCoverageFileInvalid: integration/d.Tests.ps1'}
+        @{Case='no group at all';Recorded={,@()};Reason='CiCoveragePartitionUnavailable'}
+    ) {
+        $reuse=& $partition (& $saved -Recorded (& $Recorded)) @('test/scripts/unit/A.Tests.ps1')
+        & $measuresEveryFile $reuse $Reason
+    }
+
+    It 'measures every file when a script test file is in no recorded group' {
+        $every=$files+'unit/E.Tests.ps1'
+        $reuse=& $partition (& $saved) @('test/scripts/unit/A.Tests.ps1') $every
+        & $measuresEveryFile $reuse 'CiCoveragePartitionUnavailable' $every
+    }
+
+    It 'measures every file when no group stands' {
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='full';TestFiles=@();MutationTargets=@();ScriptsChanged=$true}
+        & $measuresEveryFile (& $partition (& $saved) @('test/scripts/unit/A.Tests.ps1')) 'CiCoveragePartitionUnavailable'
+    }
+
+    It 'measures every file when every group stands, which leaves no process to count the commands of this tree' {
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@();MutationTargets=@();ScriptsChanged=$false}
+        & $measuresEveryFile (& $partition (& $saved) @('docs/guide.txt')) 'CiCoveragePartitionUnavailable'
+    }
+
+    It 'tells a file to measure from one of a standing group that differs only by case' {
+        $two=@('unit/A.Tests.ps1','unit/a.Tests.ps1')
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='scripts';TestFiles=@('unit/a.Tests.ps1');MutationTargets=@();ScriptsChanged=$true}
+        $entryOfTwo=& $saved -Recorded @([ordered]@{Files=@('unit/A.Tests.ps1');Executed=@()},[ordered]@{Files=@('unit/a.Tests.ps1');Executed=@()}) -Subjects ($two+'coverage')
+        $reuse=& $partition $entryOfTwo @('test/scripts/unit/a.Tests.ps1') $two
+        $reuse.Reason|Should -BeExactly 'CoverageGroups'
+        $reuse.Run|Should -BeExactly @('unit/a.Tests.ps1')
+        @($reuse.Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('unit/A.Tests.ps1')
+    }
+
+    It 'reads the change since the tree of the coverage, not since the tree of a file it carried' {
+        # The files of the two standing groups were measured before the entry script existed: the coverage was joined after.
+        $earlier=[ordered]@{Revision=$older;Entries=@($base|Where-Object {$_ -cnotmatch 'Invoke-Thing'})}
+        $entryOfTwoTrees=& $saved -Trees @($earlier,[ordered]@{Revision=$old;Entries=$base}) -Revisions @{'unit/C.Tests.ps1'=$older;'integration/D.Tests.ps1'=$older}
+        $reuse=& $partition $entryOfTwoTrees @('test/scripts/unit/A.Tests.ps1')
+        $reuse.Reason|Should -BeExactly 'CoverageGroups'
+        $reuse.Run|Should -BeExactly @('unit/A.Tests.ps1','unit/B.Tests.ps1')
+        $script:impactPaths.Count|Should -Be 2
+    }
+
+    It 'measures every file when the change cannot be read' {
+        Mock Get-QuietCiResultImpact -ModuleName CiResultReuse {throw 'CiImpactPathInvalid'}
+        & $measuresEveryFile (& $partition (& $saved) @('test/scripts/unit/A.Tests.ps1')) 'CiCoveragePartitionUnavailable'
+        $unreadable=Get-QuietCiResultCoverageGroupReuse -WorkspaceRoot $script:workspace -Entry (& $saved) -Digest ('d'*32) -File $files -CurrentTree @('bad')
+        & $measuresEveryFile $unreadable 'CiResultTreeInvalid'
+    }
+}
+
+Describe 'Get-QuietCiResultEvidenceRefusal' {
+    BeforeEach {
+        $script:evidence=[IO.Path]::Combine($TestDrive,'evidence-'+[guid]::NewGuid().ToString('N'))
+        $script:resultPath=New-QuietTestFile -Path ([IO.Path]::Combine($script:evidence,'result.json')) -Text '{"Score":100}'
+        $script:hash=(Get-FileHash -LiteralPath $script:resultPath -Algorithm SHA256).Hash
+        $script:missing=[IO.Path]::Combine($TestDrive,'missing-'+[guid]::NewGuid().ToString('N'))
+    }
+
+    It 'restores the evidence of a <Kind> result from its directory and refuses it without one' -ForEach @(
+        @{Kind='product'};@{Kind='core-independence'};@{Kind='script-mutation'}
+    ) {
+        $saved=[pscustomobject]@{SchemaVersion=1}
+        Get-QuietCiResultEvidenceRefusal -Kind $Kind -Entry $saved -Directory $script:evidence|Should -BeNullOrEmpty
+        Get-QuietCiResultEvidenceRefusal -Kind $Kind -Entry $saved -Directory $script:missing|Should -BeExactly 'EvidenceMissing'
+    }
+
+    It 'restores a script mutation batch whose result has the recorded hash' {
+        Get-QuietCiResultEvidenceRefusal -Kind script-mutation -Entry ([pscustomobject]@{ResultHash=$script:hash}) -Directory $script:evidence|Should -BeNullOrEmpty
+    }
+
+    It 'refuses a script mutation batch with <Case>' -ForEach @(
+        @{Case='a result that changed';Hash={'0'*64};Directory={$script:evidence}}
+        @{Case='a hash in another case';Hash={$script:hash.ToLowerInvariant()};Directory={$script:evidence}}
+        @{Case='an empty hash';Hash={''};Directory={$script:evidence}}
+        @{Case='no result';Hash={$script:hash};Directory={[IO.File]::Delete($script:resultPath);$script:evidence}}
+        @{Case='no directory';Hash={$script:hash};Directory={$script:missing}}
+    ) {
+        Get-QuietCiResultEvidenceRefusal -Kind script-mutation -Entry ([pscustomobject]@{ResultHash=(& $Hash)}) -Directory (& $Directory)|Should -BeExactly 'MutationEvidenceInvalid'
+    }
+
+    It 'compares the hash of a script mutation batch only: a <Kind> is restored with its directory' -ForEach @(
+        @{Kind='product'};@{Kind='Script-Mutation'}
+    ) {
+        Get-QuietCiResultEvidenceRefusal -Kind $Kind -Entry ([pscustomobject]@{ResultHash=('0'*64)}) -Directory $script:evidence|Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-QuietCiResultEngineCoverage' {
+    BeforeAll {
+        $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        $old=& $sha 'a';$now=& $sha 'e'
+        # The evidence that a measurement saved: its report with the hash of its points, and the points.
+        $measurement={param([scriptblock]$Change)
+            $points=New-QuietTestFile -Path ([IO.Path]::Combine($script:evidence,'coverage','points.json')) -Text '{"SchemaVersion":1,"Files":{}}'
+            $document=[ordered]@{SchemaVersion=1;Revision=$old;Host=$rid;StartedUtc='2026-12-21T00:00:00.0000000Z'
+                Coverage=[ordered]@{Outcome='Success';Json='coverage/coverage.json';Cobertura='coverage/coverage.cobertura.xml';Points='coverage/points.json'}
+                PointsHash=(Get-FileHash -LiteralPath $points -Algorithm SHA256).Hash}
+            if($Change){$null=& $Change $document}
+            $null=New-QuietTestFile -Path ([IO.Path]::Combine($script:evidence,'engine-qualification.json')) -Text (ConvertTo-Json -InputObject $document -Depth 8)
+        }
+        $origin=[pscustomobject](& $result 'Core' $old '7' '2')
+        $restore={param([object[]]$Result=@($origin))Get-QuietCiResultEngineCoverage -Directory $script:evidence -Result $Result -Revision $now -RunDirectory 'artifacts/engine-coverage'}
+    }
+    BeforeEach {
+        $script:evidence=[IO.Path]::Combine($TestDrive,'engine-'+[guid]::NewGuid().ToString('N'))
+    }
+
+    It 'returns the saved report for this revision, naming the result it reuses and no Coverlet file' {
+        & $measurement
+        $document=& $restore
+        $document['Revision']|Should -BeExactly $now
+        $document['RunDirectory']|Should -BeExactly 'artifacts/engine-coverage'
+        $document['Reused'].Subject|Should -BeExactly 'Core'
+        $document['Reused'].Revision|Should -BeExactly $old
+        $document['Reused'].RunId|Should -BeExactly '7'
+        $document['Host']|Should -BeExactly $rid
+        $document['StartedUtc']|Should -BeExactly '2026-12-21T00:00:00.0000000Z' -Because 'a date is kept as the text the measurement wrote'
+        $document['Coverage']['Outcome']|Should -BeExactly 'Success'
+        $document['Coverage']['Points']|Should -BeExactly 'coverage/points.json'
+        $document['Coverage'].Contains('Json')|Should -BeTrue
+        $document['Coverage']['Json']|Should -BeNullOrEmpty
+        $document['Coverage'].Contains('Cobertura')|Should -BeTrue
+        $document['Coverage']['Cobertura']|Should -BeNullOrEmpty
+    }
+
+    It 'returns nothing for <Case>' -ForEach @(
+        @{Case='a report of another revision';Change={param($d)$d.Revision='b'*40}}
+        @{Case='a revision in another case';Change={param($d)$d.Revision='A'*40}}
+        @{Case='a report of another host';Change={param($d)$d.Host='other-x64'}}
+        @{Case='a host in another case';Change={param($d)$d.Host=$d.Host.ToUpperInvariant()}}
+        @{Case='a measurement that failed';Change={param($d)$d.Coverage.Outcome='Failed'}}
+        @{Case='an outcome in another case';Change={param($d)$d.Coverage.Outcome='success'}}
+        @{Case='points kept elsewhere';Change={param($d)$d.Coverage.Points='other/points.json'}}
+        @{Case='a points path in another case';Change={param($d)$d.Coverage.Points='Coverage/points.json'}}
+        @{Case='points that changed';Change={param($d)$d.PointsHash='0'*64}}
+        @{Case='a points hash in another case';Change={param($d)$d.PointsHash=$d.PointsHash.ToLowerInvariant()}}
+        @{Case='a report without the hash of its points';Change={param($d)$d.Remove('PointsHash')}}
+        @{Case='a report without coverage';Change={param($d)$d.Coverage=$null}}
+    ) {
+        & $measurement $Change
+        & $restore|Should -BeNullOrEmpty
+    }
+
+    It 'returns nothing for <Case>' -ForEach @(
+        @{Case='no result';Result=@()}
+        @{Case='two results';Result=@([pscustomobject]@{Subject='Core';Revision=('a'*40)},[pscustomobject]@{Subject='Core';Revision=('a'*40)})}
+    ) {
+        & $measurement
+        & $restore $Result|Should -BeNullOrEmpty
+    }
+
+    It 'returns nothing without <Case>' -ForEach @(
+        @{Case='its report';Remove='engine-qualification.json'}
+        @{Case='its points';Remove='coverage/points.json'}
+    ) {
+        & $measurement
+        [IO.File]::Delete([IO.Path]::Combine($script:evidence,$Remove))
+        & $restore|Should -BeNullOrEmpty
+    }
+
+    It 'returns nothing for a report that is no JSON' {
+        & $measurement
+        $null=New-QuietTestFile -Path ([IO.Path]::Combine($script:evidence,'engine-qualification.json')) -Text '{"Revision":'
+        & $restore|Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-QuietCiResultMutationPlan' {
+    BeforeAll {
+        $old=& $sha 'a'
+        $current=@((& $line 'scripts/lib/A.psm1' ('2'*40)),(& $line 'docs/a.md'))
+        $earlierTree=[ordered]@{Revision=$old;Entries=@((& $line 'scripts/lib/A.psm1' ('1'*40)),(& $line 'docs/a.md'))}
+        $jobContext=[ordered]@{workers='4';image_os='ubuntu24'}
+        # The digest of the job of one batch: the shared context and the name of the batch.
+        $digestOf={param([string]$Batch,[Collections.IDictionary]$Shared=$jobContext)
+            $own=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+            foreach($key in $Shared.Keys){$own[[string]$key]=$Shared[$key]}
+            $own['batch']=$Batch
+            (Get-QuietCiResultContext -Kind script-mutation -Context $own).Digest
+        }
+        # Writes the entry and the result of one batch of an earlier matrix, and returns its directory.
+        $seed={param([string]$Name,[string[]]$Targets,[string]$Directory=$Name,[scriptblock]$Change,[Collections.IDictionary]$Shared=$jobContext)
+            $root=[IO.Path]::Combine($script:matrix,$Directory)
+            $resultPath=New-QuietTestFile -Path ([IO.Path]::Combine($root,'result.json')) -Text ('{"Batch":"'+$Name+'"}')
+            $value=[ordered]@{SchemaVersion=1;Kind='script-mutation';Digest=(& $digestOf $Name $Shared);Context=[ordered]@{batch=$Name};Results=@($Targets|ForEach-Object {& $result $_ $old});Trees=@($earlierTree);Files=@();ResultHash=(Get-FileHash -LiteralPath $resultPath -Algorithm SHA256).Hash}
+            if($Change){$null=& $Change $value}
+            $null=New-QuietTestFile -Path ([IO.Path]::Combine($root,'matrix-entry.json')) -Text (ConvertTo-Json -InputObject $value -Depth 16)
+            $root
+        }
+        $rows=@(
+            [pscustomobject]@{name='batch-01';os='ubuntu-24.04';targets=@('A','B')}
+            [pscustomobject]@{name='windows-01';os='windows-2025';targets=@('W')}
+            [pscustomobject]@{name='batch-02';os='ubuntu-24.04';targets=@('C')}
+        )
+        $plan={param([object[]]$Row=$rows,[string]$Os='ubuntu-24.04',[Collections.IDictionary]$Shared=$jobContext)
+            ,@(Get-QuietCiResultMutationPlan -WorkspaceRoot $TestDrive -Directory $script:matrix -Row $Row -Os $Os -Context $Shared -CurrentTree $current)
+        }
+    }
+    BeforeEach {
+        $script:matrix=[IO.Path]::Combine($TestDrive,'matrix-'+[guid]::NewGuid().ToString('N'))
+        $script:impact=[pscustomobject]@{Suites=@();ToolingScope='none';TestFiles=@();MutationTargets=@();ScriptsChanged=$true}
+        Mock Get-QuietCiResultImpact -ModuleName CiResultReuse {$script:impact}
+        Mock Write-Host -ModuleName CiResultReuse {}
+    }
+
+    It 'reuses the batch of this runner whose earlier entry and result still stand, in the order of the rows' {
+        $directory=& $seed 'batch-01' @('A','B')
+        $null=& $seed 'windows-01' @('W')
+        $planned=& $plan
+        $planned.Count|Should -Be 2
+        $planned[0].Name|Should -BeExactly 'batch-01'
+        [object]::ReferenceEquals($planned[0].Row,$rows[0])|Should -BeTrue
+        $planned[0].Digest|Should -BeExactly (& $digestOf 'batch-01')
+        $planned[0].Directory|Should -BeExactly $directory
+        @($planned[0].Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('A','B')
+        $planned[0].Reused[0].Revision|Should -BeExactly $old
+        $planned[1].Name|Should -BeExactly 'batch-02'
+        [object]::ReferenceEquals($planned[1].Row,$rows[2])|Should -BeTrue
+        $planned[1].Digest|Should -BeExactly (& $digestOf 'batch-02')
+        $planned[1].Directory|Should -BeNullOrEmpty
+        $planned[1].Reused.GetType().Name|Should -BeExactly 'Object[]'
+        $planned[1].Reused.Count|Should -Be 0
+        Should -Invoke Write-Host -ModuleName CiResultReuse -Times 0 -Exactly -Because 'only the entries of the matrix are read, and each can be'
+    }
+
+    It 'plans only the rows of this runner, compared in their exact case' {
+        $null=& $seed 'windows-01' @('W')
+        $windows=& $plan -Os 'windows-2025'
+        $windows.Count|Should -Be 1
+        $windows[0].Name|Should -BeExactly 'windows-01'
+        @($windows[0].Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('W')
+        (& $plan -Os 'Ubuntu-24.04').Count|Should -Be 0
+        (& $plan -Row @([pscustomobject]@{name='not a batch';os='windows-2025';targets=@('W')})).Count|Should -Be 0 -Because 'the row of another runner is not judged'
+    }
+
+    It 'runs a batch <Case>' -ForEach @(
+        @{Case='that a change reaches';Change=$null;After={$script:impact=[pscustomobject]@{Suites=@();ToolingScope='scripts';TestFiles=@();MutationTargets=@('B');ScriptsChanged=$true}}}
+        @{Case='whose result changed since its entry';Change=$null;After={param($d)$null=New-QuietTestFile -Path ([IO.Path]::Combine($d,'result.json')) -Text '{"Batch":"other"}'}}
+        @{Case='whose result is gone';Change=$null;After={param($d)[IO.File]::Delete([IO.Path]::Combine($d,'result.json'))}}
+        @{Case='whose entry recorded the hash in another case';Change={param($v)$v.ResultHash=$v.ResultHash.ToLowerInvariant()};After=$null}
+        @{Case='whose entry recorded no hash';Change={param($v)$v.Remove('ResultHash')};After=$null}
+        @{Case='whose entry is of another context';Change={param($v)$v.Digest='0'*32};After=$null}
+        @{Case='whose entry holds another target too';Change={param($v)$v.Results+=,(& $result 'X' $old)};After=$null}
+        @{Case='whose entry lacks one of its targets';Change={param($v)$v.Results=@($v.Results[0])};After=$null}
+    ) {
+        $directory=& $seed 'batch-01' @('A','B') -Change $Change
+        if($After){$null=& $After $directory}
+        $planned=& $plan
+        $planned[0].Name|Should -BeExactly 'batch-01'
+        $planned[0].Directory|Should -BeNullOrEmpty
+        $planned[0].Reused.Count|Should -Be 0
+        $planned[0].Digest|Should -BeExactly (& $digestOf 'batch-01')
+    }
+
+    It 'runs a batch that the earlier matrix holds twice' {
+        $null=& $seed 'batch-01' @('A','B') -Directory 'first'
+        $null=& $seed 'batch-01' @('A','B') -Directory 'second'
+        $planned=& $plan
+        $planned[0].Directory|Should -BeNullOrEmpty
+        $planned[0].Reused.Count|Should -Be 0
+    }
+
+    It 'ignores an entry that <Case> and says so' -ForEach @(
+        @{Case='is no JSON';Text='{'}
+        @{Case='names no batch';Text='{"SchemaVersion":1}'}
+    ) {
+        $script:unreadable=New-QuietTestFile -Path ([IO.Path]::Combine($script:matrix,'a-unreadable','matrix-entry.json')) -Text $Text
+        $directory=& $seed 'batch-01' @('A','B') -Directory 'b-readable'
+        $planned=& $plan
+        $planned[0].Directory|Should -BeExactly $directory
+        @($planned[0].Reused|ForEach-Object {$_.Subject})|Should -BeExactly @('A','B')
+        Should -Invoke Write-Host -ModuleName CiResultReuse -Times 1 -Exactly
+        Should -Invoke Write-Host -ModuleName CiResultReuse -Times 1 -Exactly -ParameterFilter {$Object -ceq ('Ignoring a mutation entry that cannot be read: '+$script:unreadable)}
+    }
+
+    It 'refuses a row of this runner named <Name>' -ForEach @(
+        @{Name='Batch-01'};@{Name='WINDOWS-01'};@{Name='batch-1'};@{Name='batch-001'};@{Name='linux-01'};@{Name='xbatch-01'};@{Name='batch-01 '};@{Name=''}
+    ) {
+        {& $plan -Row @([pscustomobject]@{name=$Name;os='ubuntu-24.04';targets=@('A')})}|Should -Throw -ExpectedMessage "CiResultBatchInvalid: $Name"
+    }
+
+    It 'binds each batch to the context of its job, whose names keep their case' {
+        $shared=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+        $shared['os']='a';$shared['OS']='b'
+        $directory=& $seed 'batch-01' @('A','B') -Shared $shared
+        $planned=& $plan -Shared $shared
+        $planned[0].Digest|Should -BeExactly (& $digestOf 'batch-01' $shared)
+        $planned[0].Digest|Should -Not -Be (& $digestOf 'batch-01')
+        $planned[0].Directory|Should -BeExactly $directory
+        $shared.Count|Should -Be 2 -Because 'the name of a batch is added to a copy'
+    }
+
+    It 'holds no batch in a missing directory' {
+        $planned=@(Get-QuietCiResultMutationPlan -WorkspaceRoot $TestDrive -Directory $script:matrix -Row $rows -Os 'ubuntu-24.04' -Context $jobContext -CurrentTree $current -ErrorAction Stop)
+        @($planned|ForEach-Object {$_.Name})|Should -BeExactly @('batch-01','batch-02')
+        @($planned|Where-Object {$_.Reused.Count -or $_.Directory}).Count|Should -Be 0
+        Should -Invoke Get-QuietCiResultImpact -ModuleName CiResultReuse -Times 0 -Exactly
+    }
+
+    It 'reads the change of one revision once for the batches of a matrix' {
+        $null=& $seed 'batch-01' @('A','B')
+        $null=& $seed 'batch-02' @('C')
+        $planned=& $plan
+        @($planned|ForEach-Object {$_.Reused.Count})|Should -BeExactly @(2,1)
+        Should -Invoke Get-QuietCiResultImpact -ModuleName CiResultReuse -Times 1 -Exactly
+    }
+}
+
 Describe 'New-QuietCiResultEntry' {
     BeforeAll {
         $old=& $sha 'a';$older=& $sha 'b';$unused=& $sha 'c';$now=& $sha 'e'
@@ -767,6 +1212,115 @@ Describe 'Test-QuietScriptTestCoverageGreen' {
         $green=Test-QuietScriptTestCoverageGreen -Report (& $json $Report)
         $green|Should -BeOfType [bool]
         $green|Should -BeFalse
+    }
+
+    It 'accepts a run that joined <Groups> earlier coverage groups to the files it measured, complete and on target' -ForEach @(@{Groups=1};@{Groups=3}) {
+        $report=& $json ([ordered]@{State='Success';Partial=$true;Incomplete=$false;ReusedGroups=$Groups;Coverage=[ordered]@{Met=$true}})
+        $green=Test-QuietScriptTestCoverageGreen -Report $report -Joined
+        $green|Should -BeOfType [bool]
+        $green|Should -BeTrue
+        Test-QuietScriptTestCoverageGreen -Report $report|Should -BeFalse -Because 'such a run is partial, so it is no run of every file'
+    }
+
+    It 'rejects as a joined run <Case>' -ForEach @(
+        @{Case='a run that joined no group';Report=[ordered]@{State='Success';Partial=$true;Incomplete=$false;ReusedGroups=0;Coverage=@{Met=$true}}}
+        @{Case='a run that does not count its groups';Report=[ordered]@{State='Success';Partial=$true;Incomplete=$false;Coverage=@{Met=$true}}}
+        @{Case='a run of every file';Report=[ordered]@{State='Success';Partial=$false;Incomplete=$false;Coverage=@{Met=$true}}}
+        @{Case='an incomplete run';Report=[ordered]@{State='Success';Partial=$true;Incomplete=$true;ReusedGroups=2;Coverage=@{Met=$true}}}
+        @{Case='an unknown completeness';Report=[ordered]@{State='Success';Partial=$true;Incomplete='false';ReusedGroups=2;Coverage=@{Met=$true}}}
+        @{Case='a missing completeness';Report=[ordered]@{State='Success';Partial=$true;ReusedGroups=2;Coverage=@{Met=$true}}}
+        @{Case='a failed run';Report=[ordered]@{State='Failed';Partial=$true;Incomplete=$false;ReusedGroups=2;Coverage=@{Met=$true}}}
+        @{Case='a coverage below its target';Report=[ordered]@{State='Success';Partial=$true;Incomplete=$false;ReusedGroups=2;Coverage=@{Met=$false}}}
+    ) {
+        $green=Test-QuietScriptTestCoverageGreen -Report (& $json $Report) -Joined
+        $green|Should -BeOfType [bool]
+        $green|Should -BeFalse
+    }
+}
+
+Describe 'Get-QuietCiResultFreshSubject' {
+    BeforeAll {
+        # A report of the script tests whose named files are green; State overrides the values of the run.
+        $scriptReport={param([string[]]$Green,[hashtable]$State=@{})
+            $value=[ordered]@{State='Success';Partial=$false;Incomplete=$false;Coverage=[ordered]@{Met=$true};Cases=@($Green|ForEach-Object {[ordered]@{File='/w/test/scripts/'+$_;Result='Passed'}});Failures=@()}
+            foreach($key in $State.Keys){$value[$key]=$State[$key]}
+            & $json $value
+        }
+        # The values of a run that measured some files and joined two earlier coverage groups to them.
+        $joinedRun=@{Partial=$true;ReusedGroups=2}
+        # The fresh subjects as text: one line each, so that an empty list and a list of one compare like any other.
+        $fresh={param([string[]]$Subject,[string[]]$Carried,$Report,[string]$Kind='script-tests')
+            $subjects=Get-QuietCiResultFreshSubject -Kind $Kind -Subject $Subject -Carried $Carried -Report $Report
+            $subjects.GetType().Name|Should -BeExactly 'String[]'
+            $subjects -join "`n"
+        }
+    }
+
+    It 'returns the subjects of a <Kind> job that the run did not carry, in their exact case' -ForEach @(
+        @{Kind='product'};@{Kind='core-independence'};@{Kind='engine-coverage'};@{Kind='script-mutation'}
+    ) {
+        & $fresh @('Git','git','Core') @('git') $null $Kind|Should -BeExactly "Git`nCore"
+        & $fresh @('Git','git') @('git') $null $Kind|Should -BeExactly 'Git'
+        & $fresh @('Git') @('Git') $null $Kind|Should -BeExactly ''
+    }
+
+    It 'reads a kind that differs from the script tests only by case as another kind, which needs no report' {
+        & $fresh @('unit/A.Tests.ps1') @() $null 'Script-Tests'|Should -BeExactly 'unit/A.Tests.ps1'
+    }
+
+    It 'records nothing of the script tests without a report' {
+        & $fresh @('unit/A.Tests.ps1','coverage') @() $null|Should -BeExactly ''
+        $subjects=Get-QuietCiResultFreshSubject -Kind script-tests -Subject @('unit/A.Tests.ps1','coverage') -Carried @()
+        $subjects.GetType().Name|Should -BeExactly 'String[]'
+        $subjects.Count|Should -Be 0
+    }
+
+    It 'records the green files that were asked and not carried, each in its exact case' {
+        $report=& $scriptReport @('unit/A.Tests.ps1','unit/B.Tests.ps1','unit/C.Tests.ps1','unit/a.Tests.ps1','unit/Other.Tests.ps1')
+        & $fresh @('unit/A.Tests.ps1','unit/B.Tests.ps1','unit/C.Tests.ps1','unit/Red.Tests.ps1') @('unit/B.Tests.ps1','unit/c.Tests.ps1') $report|Should -BeExactly "unit/A.Tests.ps1`nunit/C.Tests.ps1"
+    }
+
+    It 'records the coverage of a run of every file that met its target' {
+        $report=& $scriptReport @('unit/A.Tests.ps1','unit/B.Tests.ps1')
+        & $fresh @('unit/A.Tests.ps1','unit/B.Tests.ps1','coverage') @() $report|Should -BeExactly "unit/A.Tests.ps1`nunit/B.Tests.ps1`ncoverage"
+    }
+
+    It 'records no coverage <Case>' -ForEach @(
+        @{Case='of a run that missed its target';Subject=@('unit/A.Tests.ps1','coverage');Carried=@();State=@{Coverage=@{Met=$false}}}
+        @{Case='that was not asked';Subject=@('unit/A.Tests.ps1');Carried=@();State=@{}}
+        @{Case='that was asked in another case only';Subject=@('unit/A.Tests.ps1','Coverage');Carried=@();State=@{}}
+        @{Case='that the run carried';Subject=@('unit/A.Tests.ps1','coverage');Carried=@('coverage');State=@{}}
+    ) {
+        & $fresh $Subject $Carried (& $scriptReport @('unit/A.Tests.ps1') $State)|Should -BeExactly 'unit/A.Tests.ps1'
+    }
+
+    It 'records the coverage beside a carried subject that differs from it only by case' {
+        & $fresh @('unit/A.Tests.ps1','coverage') @('Coverage') (& $scriptReport @('unit/A.Tests.ps1'))|Should -BeExactly "unit/A.Tests.ps1`ncoverage"
+    }
+
+    It 'records the coverage of a run that joined earlier groups when every file is green in it or carried' {
+        $report=& $scriptReport @('unit/A.Tests.ps1','unit/B.Tests.ps1') $joinedRun
+        & $fresh @('unit/A.Tests.ps1','unit/B.Tests.ps1','unit/C.Tests.ps1','coverage') @('unit/C.Tests.ps1') $report|Should -BeExactly "unit/A.Tests.ps1`nunit/B.Tests.ps1`ncoverage"
+    }
+
+    It 'counts a file that differs from the coverage only by case among the files of a joined run' {
+        $report=& $scriptReport @('Coverage') $joinedRun
+        & $fresh @('Coverage','unit/B.Tests.ps1','coverage') @('unit/B.Tests.ps1') $report|Should -BeExactly "Coverage`ncoverage"
+    }
+
+    It 'records no coverage of a joined run <Case>' -ForEach @(
+        @{Case='with a file that is neither green nor carried';Subject=@('unit/A.Tests.ps1','unit/B.Tests.ps1','unit/C.Tests.ps1','coverage');Carried=@('unit/C.Tests.ps1');Green=@('unit/A.Tests.ps1');State=@{Partial=$true;ReusedGroups=2};Expected='unit/A.Tests.ps1'}
+        @{Case='that carried no file';Subject=@('unit/A.Tests.ps1','unit/B.Tests.ps1','coverage');Carried=@();Green=@('unit/A.Tests.ps1','unit/B.Tests.ps1');State=@{Partial=$true;ReusedGroups=2};Expected="unit/A.Tests.ps1`nunit/B.Tests.ps1"}
+        @{Case='whose carried file is named in another case';Subject=@('unit/A.Tests.ps1','unit/B.Tests.ps1','coverage');Carried=@('unit/b.Tests.ps1');Green=@('unit/A.Tests.ps1');State=@{Partial=$true;ReusedGroups=2};Expected='unit/A.Tests.ps1'}
+        @{Case='that names no group it joined';Subject=@('unit/A.Tests.ps1','unit/C.Tests.ps1','coverage');Carried=@('unit/C.Tests.ps1');Green=@('unit/A.Tests.ps1');State=@{Partial=$true;ReusedGroups=0};Expected='unit/A.Tests.ps1'}
+        @{Case='that missed its target';Subject=@('unit/A.Tests.ps1','unit/C.Tests.ps1','coverage');Carried=@('unit/C.Tests.ps1');Green=@('unit/A.Tests.ps1');State=@{Partial=$true;ReusedGroups=2;Coverage=@{Met=$false}};Expected='unit/A.Tests.ps1'}
+    ) {
+        & $fresh $Subject $Carried (& $scriptReport $Green $State)|Should -BeExactly $Expected
+    }
+
+    It 'records nothing of an incomplete run, whatever it joined' {
+        $report=& $scriptReport @('unit/A.Tests.ps1') @{Partial=$true;ReusedGroups=2;Incomplete=$true}
+        & $fresh @('unit/A.Tests.ps1','unit/C.Tests.ps1','coverage') @('unit/C.Tests.ps1') $report|Should -BeExactly ''
     }
 }
 

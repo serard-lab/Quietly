@@ -153,7 +153,7 @@ Reusable workflow_call from CI or the tooling-only entry point; no independent p
 
 ## Scripts and effects
 
-Script tests with coverage run one worker per group of files and merge the commands the groups executed: see [Invoke-ScriptsTests](../../scripts/Invoke-ScriptsTests.md). The mutation_parallel input limits the batches and the PSMutant workers of each. Full tooling still requires the script mutation evidence of every module.
+Script tests with coverage run one worker per group of files and merge the commands the groups executed: see [Invoke-ScriptsTests](../../scripts/Invoke-ScriptsTests.md). An automatic pull request row that receives a coverage plan deals at least eight groups, whatever its workers; a row with a checked worker count deals one group per worker. The mutation_parallel input limits the batches and the PSMutant workers of each. Full tooling still requires the script mutation evidence of every module.
 
 Uses the shared scripts/ entry points, discovered manifests, selected source-bound builds and private artifacts described above. Git identifies committed internal sources; generated execution receipts retain actual source hashes and dirty state. Pinned external resources retain their dedicated locks. Network access is limited to pinned dependency preparation, verified image caches and explicit GitHub evidence reads. No module publication occurs here.
 

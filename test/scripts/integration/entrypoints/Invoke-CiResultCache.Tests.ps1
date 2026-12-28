@@ -346,6 +346,18 @@ Describe 'Invoke-CiResultCache.ps1' {
         $after.ExitCode|Should -Be 0 -Because $after.Text
         $after.Outputs['reused_count']|Should -BeExactly '1' -Because $after.Text
         ($after.Outputs['run']|ConvertFrom-Json)|Should -Contain $dynamic
+        @(([IO.File]::ReadAllText($after.Outputs['coverage_plan'])|ConvertFrom-Json).Groups).Count|Should -Be 1
+        # An entry script is not measured: no recorded command can show which process ran it, so every file is measured.
+        $unmeasured='scripts/Invoke-CiResultCache.ps1'
+        $scriptEdit=& $commit $unmeasured ([IO.File]::ReadAllText([IO.Path]::Combine($workspace,$unmeasured))+"`n# changed entry script`n")
+        $whole=& $invoke ($argsForTest+@('-Action','Use','-Revision',$scriptEdit))
+        $whole.ExitCode|Should -Be 0 -Because $whole.Text
+        $whole.Outputs['reused_count']|Should -BeExactly '0' -Because $whole.Text
+        $whole.Outputs['tests']|Should -BeExactly 'all'
+        $whole.Text|Should -BeLike "*every file is measured (CoverageGroupsUnavailable: CiCoverageSharedInputChanged: $unmeasured)*"
+        $everyFile=[IO.File]::ReadAllText($whole.Outputs['coverage_plan'])|ConvertFrom-Json
+        @($everyFile.Groups).Count|Should -Be 0
+        $everyFile.Files.Count|Should -Be $inventory.Files.Count
     }
 
     It 'restores engine points with their origin and refuses a damaged host measurement' {

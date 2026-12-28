@@ -36,7 +36,9 @@ Describe 'Measure-EngineQualification entry point' {
         @{Case='a reuse without its batch';Arguments=@('-Measure','Mutation','-Reuse','previous');Pattern='EngineReuseRequiresBatch'}
         @{Case='a reuse of a coverage';Arguments=@('-Batch','1','-BatchCount','2','-Reuse','previous');Pattern='EngineReuseRequiresBatch'}
         @{Case='a reuse beside a campaign option';Arguments=@('-Measure','Mutation','-Batch','1','-BatchCount','2','-Reuse','previous','-Offline');Pattern='EngineReuseConflictsWithMeasure: ToolsDirectory, Offline'}
-        @{Case='a GitHub output without a reuse';Arguments=@('-OutputPath','outputs');Pattern='EngineOutputPathRequiresReuse'}    ) {
+        @{Case='a GitHub output without a reuse';Arguments=@('-OutputPath','outputs');Pattern='EngineOutputPathRequiresReuse'}
+        @{Case='the pending batches of a plan without a merge';Arguments=@('-Measure','Mutation','-Batch','1','-BatchCount','2','-Pending','[1]');Pattern='EnginePendingRequiresMerge'}
+    ) {
         $before=& $script:snapshot $script:workspace
         $result=& $script:run (@('-WorkspaceRoot',$script:workspace,'-RunDirectory',$script:out,'-ToolsDirectory',$script:tools)+$Arguments)
         $result.ExitCode|Should -Not -Be 0
@@ -91,6 +93,41 @@ Describe 'Measure-EngineQualification entry point' {
         if($ExitCode){$compact|Should -Match ([regex]::Escape((('EngineQualificationBelowTarget: '+$Gate) -replace '\s','')))}else{$compact|Should -Not -Match 'EngineQualificationBelowTarget'}
     }
 
+    It 'merges, after a rerun, the report that the plan of this attempt names for each batch' {
+        $git={param([string[]]$Arguments)$output=& git -C $script:workspace -c user.name=fixture -c user.email=fixture@example.invalid -c core.autocrlf=false @Arguments 2>&1;if($LASTEXITCODE){throw ($output -join "`n")};$output}
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','A.cs')) ('x'*20)
+        $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','Sub','B.cs')) ('x'*10)
+        $null=& $git @('init','-q')
+        $null=& $git @('add','-A')
+        $null=& $git @('commit','-q','-m','fixture')
+        $revision=[string](& $git @('rev-parse','HEAD'))
+        $batches=[IO.Path]::Combine($TestDrive,'batches-'+[guid]::NewGuid().ToString('N'))
+        # Batch 1 has the report of a job of the first attempt, with 2 kills, and the one the plan restores now, with 5.
+        $report={param([int]$Index,[string]$File,[int]$Killed,[bool]$Planned)
+            $value=[ordered]@{SchemaVersion=1;Revision=$revision;Dirty=$false;Host='win-x64';Tools=[ordered]@{Coverlet=$null;Stryker='dotnet-stryker 5.2.0'}
+                Batch=[ordered]@{Index=$Index;Count=2;Files=@($File)};Planned=$Planned;Coverage=$null
+                Mutation=[ordered]@{Outcome='Success';ProcessOutcome='Success';Concurrency=4;Mutation=[ordered]@{Counts=[ordered]@{Killed=$Killed;Survived=0;NoCoverage=0;Timeout=0;CompileError=0;RuntimeError=0;Ignored=0;Pending=0};Total=$Killed;Files=@($File);Undetected=@()}}}
+            ConvertTo-Json -InputObject $value -Depth 10
+        }
+        $null=New-QuietTestFile ([IO.Path]::Combine($batches,'serard-lab-quietly-engine-mutation-Windows-batch1','engine-qualification.json')) (& $report 1 'src/Core/src/Quietly/engine/A.cs' 2 $false)
+        $null=New-QuietTestFile ([IO.Path]::Combine($batches,'serard-lab-quietly-engine-mutation-Windows-batch-reused','batch-1','engine-qualification.json')) (& $report 1 'src/Core/src/Quietly/engine/A.cs' 5 $true)
+        $null=New-QuietTestFile ([IO.Path]::Combine($batches,'serard-lab-quietly-engine-mutation-Windows-batch2','engine-qualification.json')) (& $report 2 'src/Core/src/Quietly/engine/Sub/B.cs' 2 $false)
+        $merge=@('-WorkspaceRoot',$script:workspace,'-Merge',$batches)
+        $planned=& $script:run ($merge+@('-RunDirectory',$script:out,'-Pending','[2]','-Target','100'))
+        $planned.ExitCode|Should -Be 0 -Because $planned.Text
+        ([IO.File]::ReadAllText([IO.Path]::Combine($script:out,'engine-qualification.json'))|ConvertFrom-Json).Mutation.Mutation.Total|Should -Be 7 -Because 'batch 1 is read from the plan and batch 2 from its job'
+        # Without the batches that the plan left, both reports of batch 1 count.
+        $every=[IO.Path]::Combine($script:workspace,'every')
+        $refused=& $script:run ($merge+@('-RunDirectory',$every))
+        $refused.ExitCode|Should -Not -Be 0
+        $refused.Text|Should -Match 'EngineMergeBatchDuplicate: 1'
+        [IO.Directory]::Exists($every)|Should -BeFalse
+        $invalid=& $script:run ($merge+@('-RunDirectory',$every,'-Pending','[3]'))
+        $invalid.ExitCode|Should -Not -Be 0
+        $invalid.Text|Should -Match 'EngineMergePendingInvalid: \[3\]'
+        [IO.Directory]::Exists($every)|Should -BeFalse
+    }
+
     It 'reuses the previous report of a batch until an input of the campaign changes' {
         $git={param([string[]]$Arguments)$output=& git -C $script:workspace -c user.name=fixture -c user.email=fixture@example.invalid -c core.autocrlf=false @Arguments 2>&1;if($LASTEXITCODE){throw ($output -join "`n")};$output}
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','A.cs')) ('x'*20)
@@ -128,7 +165,9 @@ Describe 'Measure-EngineQualification entry point' {
         $planned=& $script:run ($matrix+@('-RunDirectory',($script:out+'-matrix')))
         $planned.ExitCode|Should -Be 0 -Because $planned.Text
         [IO.File]::ReadAllText($planFile)|Should -BeExactly "pending=[2]`nreused_count=1`n"
-        [IO.File]::Exists([IO.Path]::Combine($script:out+'-matrix','batch-1','engine-qualification.json'))|Should -BeTrue
+        $restored=[IO.File]::ReadAllText([IO.Path]::Combine($script:out+'-matrix','batch-1','engine-qualification.json'))|ConvertFrom-Json
+        $restored.Planned|Should -BeTrue -Because 'the merge tells the report of a plan from the report of a batch job'
+        $json.Planned|Should -BeFalse -Because 'the job of the batch restored the first report'
         # An engine source of the other batch changes the inputs of this one too.
         $null=New-QuietTestFile ([IO.Path]::Combine($script:workspace,'src','Core','src','Quietly','engine','B.cs')) ('y'*10)
         $again=[IO.Path]::Combine($script:workspace,'again')

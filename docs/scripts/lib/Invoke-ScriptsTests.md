@@ -22,7 +22,7 @@ The run happens on the host or in a container:
 
 ## Purpose and usage
 
-Automatic PR runs with `-CoveragePlan` schedule at least eight coverage groups when there are enough files. The throttle still bounds concurrent processes. Only new measurements count towards the test totals.
+A coverage run deals one group of files per worker. With `-CoveragePlan`, which the automatic pull request runs pass, it deals at least eight groups when there are enough files, so that a later run measures again only the groups that a change reaches. The throttle still bounds concurrent processes. Only new measurements count towards the test totals. Each more group costs one more preparation of the coverage: [ScriptsTestShards.md](ScriptsTestShards.md) gives the measured cost of one and the estimate for eight.
 
 The launcher performs these steps in order:
 1. Validates the plan, the coverage targets and the monitor platform before any effect. The platform comes from the private adapter `Test-QuietScriptsTestsWindowsHost`, which tests replace to cover both platforms anywhere.

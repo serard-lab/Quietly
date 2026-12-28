@@ -166,10 +166,12 @@ function Get-QuietScriptsTestShardPlan {
 function Get-QuietScriptsCoverageGroups {
     <#
     .SYNOPSIS
-    Deals the test files of a coverage run into one group per worker: heaviest file first, into the lightest group.
+    Deals the test files of a coverage run into groups: heaviest file first, into the lightest group.
     .DESCRIPTION
-    Measuring coverage costs a process a fixed time whatever it runs, so a coverage run starts one process per worker
-    and each runs its group of files once. A file weighs its recorded duration; without one, its size at the recorded
+    Measuring coverage costs a process a fixed time whatever it runs, so a coverage run starts one process per group
+    of files, never one per file, and each runs its group once. The caller chooses how many groups: one per worker, or
+    more of them, smaller, when a later run may reuse the groups that no change reaches
+    (Invoke-QuietScriptsParallelTestWorker). A file weighs its recorded duration; without one, its size at the recorded
     seconds per byte, or its size alone when no file has a duration. Of two groups as light, the one with fewer files
     takes the file, so no group stays empty. Each group is a work item of Invoke-QuietScriptsTestShards: File names it
     by its first file, Files lists its files in plan order.
@@ -182,7 +184,7 @@ function Get-QuietScriptsCoverageGroups {
     .PARAMETER Sizes
     Full test file path to its size in bytes.
     .PARAMETER Workers
-    Simultaneous worker processes; never more groups than files.
+    Number of groups: the worker processes of the run, or more for smaller groups; never more groups than files.
     #>
     param([Parameter(Mandatory)][string[]]$Files,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][AllowEmptyCollection()][Collections.IDictionary]$Durations,[Parameter(Mandatory)][AllowEmptyCollection()][Collections.IDictionary]$Sizes,[Parameter(Mandatory)][ValidateRange(1,64)][int]$Workers)
     $known=@{};$seconds=0.0;$bytes=0.0

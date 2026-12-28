@@ -9,10 +9,12 @@ from the environment, so a new runner image never reuses a result of the previou
 Use reads entry.json from CacheDirectory and splits the subjects into those an earlier green result covers and those
 that must run: a result is reused only when the change from its tree to this tree selects nothing it depends on, by
 the pull request selection rules (CiResultReuse.psm1). A run of every script test (Subject all) measures the
-coverage. Automatic PR runs can retain intact coverage groups across script and test edits. A script mutation
-batch judges its modules together. Use restores the evidence of a reused product, engine coverage,
-core-independence or script-mutation result into EvidenceDirectory, writes a reuse receipt <Job>.json into
-ReuseDirectory and writes reused, tests, run, run_count and reused_count to OutputPath.
+coverage. An automatic PR run keeps the coverage groups that no change reaches, across changes of measured libraries
+and of script tests, and writes them to coverage-plan.json (output coverage_plan); a change of any other script
+measures every file again. A script mutation batch judges its modules together. Use restores the evidence of a reused
+product, engine coverage, core-independence or script-mutation result into EvidenceDirectory, unless that evidence
+no longer stands, writes a reuse receipt <Job>.json into ReuseDirectory and writes reused, tests, run, run_count and
+reused_count to OutputPath.
 Save records the subjects that ran green in this run, with the results it reused, into CacheDirectory, and writes saved
 to OutputPath. A run with nothing fresh saves nothing. The coverage of a run of every script test is recorded only
 when its report says that the run succeeded and met its coverage target.
@@ -94,44 +96,21 @@ foreach($name in @($matrix.Keys)){$context['matrix_'+$name]=$matrix[$name]}
 foreach($pair in @(@('image_os','ImageOS'),@('image_version','ImageVersion'),@('runner_os','RUNNER_OS'),@('runner_arch','RUNNER_ARCH'))){$context[$pair[0]]=[string][Environment]::GetEnvironmentVariable($pair[1])}
 if($Action -ceq 'Plan'){
     $tree=Get-QuietCiTreeListing -WorkspaceRoot $WorkspaceRoot
-    $index=@{}
-    if([IO.Directory]::Exists($CacheDirectory)){
-        foreach($file in Get-ChildItem -LiteralPath $CacheDirectory -Filter matrix-entry.json -File -Recurse){
-            try{
-                $prior=[IO.File]::ReadAllText($file.FullName)|ConvertFrom-Json
-                $index[$prior.Context.batch]=@{Entry=$prior;Directory=$file.DirectoryName}
-            }catch{Write-Host 'Ignoring a malformed mutation entry.'}
-        }
-    }
-    $impacts=@{}
+    $plan=@(Get-QuietCiResultMutationPlan -WorkspaceRoot $WorkspaceRoot -Directory $CacheDirectory -Row @(ConvertFrom-Json -InputObject $Subject) -Os $Job -Context $context -CurrentTree $tree)
     $pending=[Collections.Generic.List[string]]::new()
     $reused=0
-    foreach($row in @(ConvertFrom-Json -InputObject $Subject|Where-Object os -CEQ $Job)){
-        if($row.name -cnotmatch '\A(?:batch|windows)-[0-9]{2}\z'){throw 'CiResultBatchInvalid'}
-        $context['batch']=$row.name
-        $identity=Get-QuietCiResultContext -Kind $Kind -Context $context
-        $hit=$index[$row.name]
-        if($hit){
-            $resultPath=[IO.Path]::Combine($hit.Directory,'result.json')
-            $valid=try{
-                $decision=Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $hit.Entry -Kind $Kind -Digest $identity.Digest -Subject $row.targets -CurrentTree $tree -Whole -ImpactByRevision $impacts
-                !$decision.Run.Count -and $decision.Reused.Count -and $hit.Entry.ResultHash -ceq (Get-FileHash -LiteralPath $resultPath -ErrorAction Stop).Hash
-            }catch{$false}
-            if($valid){
-                $destination=[IO.Path]::Combine($EvidenceDirectory,$row.name)
-                [void][IO.Directory]::CreateDirectory($destination)
-                foreach($name in 'matrix-entry.json','result.json','report.json','report.md'){
-                    $source=[IO.Path]::Combine($hit.Directory,$name)
-                    if([IO.File]::Exists($source)){Copy-Item -LiteralPath $source -Destination $destination}
-                }
-                $batchJob='script-mutation-'+$row.name
-                Write-WorkspaceJson ([IO.Path]::Combine($ReuseDirectory,$batchJob+'.json')) ([ordered]@{SchemaVersion=1;Kind=$Kind;Job=$batchJob;Digest=$identity.Digest;Revision=$Revision;Results=$decision.Reused})
-                $reused++
-                if($SummaryPath){[IO.File]::AppendAllText($SummaryPath,"Reused $batchJob from run $($decision.Reused[0].RunId), revision $($decision.Reused[0].Revision).`n")}
-                continue
-            }
+    foreach($batch in $plan){
+        if(!$batch.Reused.Count){$pending.Add((ConvertTo-Json -InputObject $batch.Row -Compress -Depth 4));continue}
+        $destination=[IO.Path]::Combine($EvidenceDirectory,$batch.Name)
+        [void][IO.Directory]::CreateDirectory($destination)
+        foreach($name in 'matrix-entry.json','result.json','report.json','report.md'){
+            $source=[IO.Path]::Combine($batch.Directory,$name)
+            if([IO.File]::Exists($source)){Copy-Item -LiteralPath $source -Destination $destination}
         }
-        $pending.Add((ConvertTo-Json -InputObject $row -Compress -Depth 4))
+        $batchJob='script-mutation-'+$batch.Name
+        Write-WorkspaceJson ([IO.Path]::Combine($ReuseDirectory,$batchJob+'.json')) ([ordered]@{SchemaVersion=1;Kind=$Kind;Job=$batchJob;Digest=$batch.Digest;Revision=$Revision;Results=$batch.Reused})
+        $reused++
+        if($SummaryPath){[IO.File]::AppendAllText($SummaryPath,"Reused $batchJob from run $($batch.Reused[0].RunId), revision $($batch.Reused[0].Revision).`n")}
     }
     # Each native host contributes distinct outputs. The matrix joins the two lists only after both jobs pass.
     $os=$context.runner_os
@@ -163,76 +142,36 @@ if($Action -ceq 'Use'){
     $decision=Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $entry -Kind $Kind -Digest $identity.Digest -Subject $subjects -CurrentTree $tree -Whole:$whole -ImpactByRevision $impacts
     if($everyTest -and $matrix['workers'] -in @(0,'0') -and $decision.Run.Count){
         $files=[string[]]@($subjects|Where-Object {$_ -cne (Get-QuietCiResultCoverageSubject)})
-        $groups=[Collections.Generic.List[object]]::new()
-        if($decision.Reason -ceq 'RunsWhole' -and $entry.PSObject.Properties['CoverageGroups']){
-            # The impact rules include the runner's dependencies. Also discard any group that actually
-            # hit a changed library, even if a dynamic reference was invisible to the static rules.
-            try{
-                $coverage=@($entry.Results|Where-Object Subject -CEQ (Get-QuietCiResultCoverageSubject))
-                $previous=@($entry.Trees|Where-Object Revision -CEQ $coverage[0].Revision)[0]
-                $changed=Compare-QuietCiTreeListing -Previous (ConvertFrom-QuietCiTreeListing $previous.Entries) -Current (ConvertFrom-QuietCiTreeListing $tree)
-                $sources=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-                foreach($path in $changed){
-                    if($path -cmatch '^scripts/([^/]+\.ps1|lib/[^/]+\.psm1)$'){[void]$sources.Add($Matches[1])}
-                    elseif($path -cnotmatch '^test/scripts/(unit|integration)/.+\.Tests\.ps1$' -and $path -notmatch '^docs/|\.md$'){throw 'CiCoverageSharedInputChanged'}
-                }
-                if($impacts[$previous.Revision].TestFiles.Count){
-                    $parts=Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $entry -Kind $Kind -Digest $identity.Digest -Subject $files -CurrentTree $tree -ImpactByRevision $impacts
-                    $left=[Collections.Generic.HashSet[string]]::new($files,[StringComparer]::Ordinal)
-                    $reuse=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-                    foreach($group in $entry.CoverageGroups){
-                        if(!$group.Files.Count -or $group.Executed -isnot [array]){throw 'CiCoverageGroupInvalid'}
-                        foreach($file in $group.Files){if(!$left.Remove($file)){throw 'CiCoverageFileInvalid'}}
-                        if(@($group.Files|Where-Object {$_ -cin $parts.Run}).Count){continue}
-                        $hit=$false
-                        if($sources.Count){
-                            foreach($command in $group.Executed){
-                                if($sources.Contains(($command -split ':',2)[0].Replace('\','/'))){$hit=$true;break}
-                            }
-                        }
-                        if($hit){continue}
-                        $groups.Add($group)
-                        $reuse.UnionWith([string[]]$group.Files)
-                    }
-                    if($left.Count -or !$reuse.Count -or $reuse.Count -eq $files.Count){throw 'CiCoveragePartitionUnavailable'}
-                    $decision=[pscustomobject]@{Reason='CoverageGroups';Reused=@($parts.Reused|Where-Object {$reuse.Contains($_.Subject)});Run=[string[]]@($files|Where-Object {!$reuse.Contains($_)})}
-                }
-            }catch{$groups.Clear();Write-Host 'Coverage groups unavailable. Measuring every file.'}
+        $groups=@()
+        # Some results stand but not the run as a whole: the coverage groups that still stand keep their commands.
+        if($decision.Reason -ceq 'RunsWhole'){
+            $partition=Get-QuietCiResultCoverageGroupReuse -WorkspaceRoot $WorkspaceRoot -Entry $entry -Digest $identity.Digest -File $files -CurrentTree $tree -ImpactByRevision $impacts
+            if($partition.Groups.Count){$decision=$partition;$groups=$partition.Groups}
+            else{Write-Host ("Result reuse ($Job): every file is measured ($($partition.Reason))")}
         }
         $planPath=[IO.Path]::Combine($CacheDirectory,'coverage-plan.json')
-        Write-WorkspaceJson $planPath ([ordered]@{Files=$files;Groups=$groups.ToArray()})
+        Write-WorkspaceJson $planPath ([ordered]@{Files=$files;Groups=$groups})
         [IO.File]::AppendAllText($OutputPath,"coverage_plan=$planPath`n",$utf8)
     }
     $reused=@($decision.Reused);$run=[string[]]@($decision.Run);$reason=$decision.Reason
     if($reused.Count -and $Kind -cne 'script-tests'){
+        $refusal=$null
         if($Kind -ceq 'engine-coverage'){
-            # A host report can contribute to the union only with the exact points from that measurement.
-            $points=[IO.Path]::Combine($cachedEvidence,'coverage','points.json')
-            $document=try{
-                $saved=[IO.File]::ReadAllText([IO.Path]::Combine($cachedEvidence,'engine-qualification.json'))|ConvertFrom-Json -AsHashtable -DateKind String
-                if($reused.Count -eq 1 -and $saved.Revision -ceq $reused[0].Revision -and
-                    $saved.Host -ceq [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -and
-                    $saved.Coverage.Outcome -ceq 'Success' -and $saved.Coverage.Points -ceq 'coverage/points.json' -and
-                    $saved.PointsHash -ceq (Get-FileHash -LiteralPath $points -ErrorAction Stop).Hash){$saved}
-            }catch{$null}
+            $document=Get-QuietCiResultEngineCoverage -Directory $cachedEvidence -Result $reused -Revision $Revision -RunDirectory $EvidenceDirectory
             if($document){
-                $document['Reused']=$reused[0]
-                $document['Revision']=$Revision
-                $document['RunDirectory']=$EvidenceDirectory
-                $document.Coverage.Json=$null
-                $document.Coverage.Cobertura=$null
                 $target=[IO.Path]::Combine($EvidenceDirectory,'coverage')
                 [void][IO.Directory]::CreateDirectory($target)
-                Copy-Item -LiteralPath $points -Destination $target
+                Copy-Item -LiteralPath ([IO.Path]::Combine($cachedEvidence,'coverage','points.json')) -Destination $target
                 Write-WorkspaceJson ([IO.Path]::Combine($EvidenceDirectory,'engine-qualification.json')) $document
-            }else{$reused=@();$run=$subjects;$reason='CoverageEvidenceInvalid'}
-        }elseif($Kind -ceq 'script-mutation' -and $entry.PSObject.Properties['ResultHash'] -and
-            $entry.ResultHash -cne (Get-FileHash -LiteralPath ([IO.Path]::Combine($cachedEvidence,'result.json')) -ErrorAction SilentlyContinue)?.Hash){
-            $reused=@();$run=$subjects;$reason='MutationEvidenceInvalid'
-        }elseif([IO.Directory]::Exists($cachedEvidence)){
-            [void][IO.Directory]::CreateDirectory($EvidenceDirectory)
-            Copy-Item -Path ([IO.Path]::Combine($cachedEvidence,'*')) -Destination $EvidenceDirectory -Recurse -Force
-        }else{$reused=@();$run=$subjects;$reason='EvidenceMissing'}
+            }else{$refusal='CoverageEvidenceInvalid'}
+        }else{
+            $refusal=Get-QuietCiResultEvidenceRefusal -Kind $Kind -Entry $entry -Directory $cachedEvidence
+            if(!$refusal){
+                [void][IO.Directory]::CreateDirectory($EvidenceDirectory)
+                Copy-Item -Path ([IO.Path]::Combine($cachedEvidence,'*')) -Destination $EvidenceDirectory -Recurse -Force
+            }
+        }
+        if($refusal){$reused=@();$run=$subjects;$reason=$refusal}
     }
     if($reused.Count){
         if($Kind -ceq 'script-mutation' -and $entry.PSObject.Properties['ResultHash']){
@@ -261,20 +200,9 @@ if($Action -ceq 'Use'){
 }
 $carried=[object[]]@(if([IO.File]::Exists($receiptPath)){([IO.File]::ReadAllText($receiptPath,$utf8)|ConvertFrom-Json).Results})
 $carriedSubjects=[string[]]@($carried|ForEach-Object {$_.Subject})
-$fresh=[string[]]@(if($Kind -ceq 'script-tests'){
-    $report=if([IO.File]::Exists($ReportPath)){[IO.File]::ReadAllText($ReportPath,$utf8)|ConvertFrom-Json}
-    # The green files come back as one array: name it before the pipeline, which would otherwise see a single item.
-    [string[]]$green=@()
-    if($report){$green=Get-QuietScriptTestGreenFiles -Report $report}
-    $green|Where-Object {$_ -cin $subjects -and $_ -cnotin $carriedSubjects}
-    # The coverage is green only for a run of every file that met its target: a later run never reuses a missed one.
-    if($everyTest -and $report){
-        $merged=$carried.Count -and $report.PSObject.Properties['ReusedGroups']?.Value -gt 0 -and
-            $report.State -ceq 'Success' -and !$report.Incomplete -and $report.Coverage.Met -eq $true -and
-            ($green.Count+$carriedSubjects.Count) -eq ($subjects.Count-1)
-        if($merged -or (Test-QuietScriptTestCoverageGreen -Report $report)){Get-QuietCiResultCoverageSubject}
-    }
-}else{$subjects|Where-Object {$_ -cnotin $carriedSubjects}})
+$report=if($Kind -ceq 'script-tests' -and [IO.File]::Exists($ReportPath)){[IO.File]::ReadAllText($ReportPath,$utf8)|ConvertFrom-Json}
+# What this run proved itself: the coverage only for a run that met its target, which a later run never reuses missed.
+[string[]]$fresh=Get-QuietCiResultFreshSubject -Kind $Kind -Subject $subjects -Carried $carriedSubjects -Report $report
 if(!$fresh.Count){
     [IO.File]::AppendAllText($OutputPath,"saved=false`n",$utf8)
     Write-Host "Result cache ($Job): nothing ran green in this run, nothing to record"

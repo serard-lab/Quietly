@@ -485,6 +485,11 @@ jobs:
     # One report of the whole engine from the twenty-four batches: the merge refuses a batch of another revision, a missing
     # or repeated one, and a file counted twice. A failed batch leaves the report partial and failed. The job fails when
     # the killed mutants of the whole engine are under 100 %.
+    #
+    # The artifacts of a run outlive its attempts, so a rerun finds the batch reports of its earlier attempts beside
+    # its own: a batch that a job measured then, and that the plan of engine-coverage restores now, has two. The merge
+    # reads the pending output of that plan: a batch it names comes from the report of its job, any other batch from
+    # the report that the plan restored, and with no plan in this attempt every batch comes from its job.
     name: Engine mutation report
     needs: [plan, engine-coverage, engine-coverage-report, engine-mutation]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.engine-mutation.result != 'skipped' || (needs.engine-coverage.result == 'success' && needs.engine-coverage-report.result == 'success' && needs.engine-coverage.outputs.pending == '[]')) }}
@@ -501,7 +506,9 @@ jobs:
           path: artifacts/engine-mutation-batches
       - name: Merge the batch reports into one report of the engine
         shell: pwsh
-        run: ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -RunDirectory artifacts/engine-mutation-report -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
+        env:
+          PENDING: ${{ needs.engine-coverage.outputs.pending }}
+        run: ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-mutation-batches -Pending $env:PENDING -RunDirectory artifacts/engine-mutation-report -SummaryPath $env:GITHUB_STEP_SUMMARY -Target 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -509,6 +516,8 @@ jobs:
           path: artifacts/engine-mutation-report
           if-no-files-found: warn
           retention-days: 14
+      # The seed of the next plan holds the Stryker reports too, so that a batch it restores still shows every mutant:
+      # about 0.7 MiB zipped per batch. It can hold two reports of one batch after a rerun: the plan tries each.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() && github.event_name == 'pull_request'
         with:

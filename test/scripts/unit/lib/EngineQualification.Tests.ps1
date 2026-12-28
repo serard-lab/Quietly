@@ -1690,6 +1690,165 @@ Describe 'Reuse of a mutation batch' {
             {& $script:restore 3 2}|Should -Throw -ExpectedMessage 'EngineBatchOutOfRange: 3 of 2'
             [IO.Directory]::Exists($script:out)|Should -BeFalse
         }
+
+        It 'says in its report whether the job of the batch or the plan of the matrix restored it' {
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) (& $script:previous)
+            $byJob=[IO.File]::ReadAllText((& $script:restore).Summary[0].Json)|ConvertFrom-Json
+            $byJob.Planned|Should -BeOfType [bool]
+            $byJob.Planned|Should -BeFalse
+            $planned=[IO.Path]::Combine($TestDrive,'planned-'+[guid]::NewGuid().ToString('N'))
+            $summary=@(Restore-QuietEngineMutationBatch -WorkspaceRoot $script:workspace -Path $script:seed -Batch 2 -BatchCount 2 -Concurrency 4 -RunDirectory $planned -Planned 6>$null)
+            $byPlan=[IO.File]::ReadAllText($summary[0].Json)|ConvertFrom-Json
+            $byPlan.Planned|Should -BeOfType [bool]
+            $byPlan.Planned|Should -BeTrue
+        }
+
+        It 'reads the batches and the inputs of the campaign once for the batches that share a memo' {
+            $null=New-QuietTestFile ([IO.Path]::Combine($script:seed,'engine-qualification.json')) (& $script:previous)
+            $campaign=@{}
+            $first=@(Restore-QuietEngineMutationBatch -WorkspaceRoot $script:workspace -Path $script:seed -Batch 2 -BatchCount 2 -Concurrency 4 -RunDirectory $script:out -Campaign $campaign 6>$null)
+            $second=@(Restore-QuietEngineMutationBatch -WorkspaceRoot $script:workspace -Path $script:seed -Batch 1 -BatchCount 2 -Concurrency 4 -RunDirectory ($script:out+'-1') -Campaign $campaign 6>$null)
+            $first.Count|Should -Be 1
+            $second.Count|Should -Be 0 -Because 'the report holds the sources of batch 2'
+            Should -Invoke Get-QuietEngineMutationBatches -ModuleName EngineQualification -Times 1 -Exactly
+            Should -Invoke Get-QuietEngineMutationInputs -ModuleName EngineQualification -Times 1 -Exactly
+            $campaign.Inputs|Should -BeExactly 'KEY'
+            @($campaign.Batches|ForEach-Object {$_.Index})|Should -Be @(1,2)
+            # Without a shared memo each batch reads them itself.
+            $null=& $script:restore 1 2
+            Should -Invoke Get-QuietEngineMutationInputs -ModuleName EngineQualification -Times 2 -Exactly
+        }
+
+        It 'lets the plan of the matrix restore the batches that stand, each into its own directory, and leaves the others' {
+            $rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+            $earlier=[IO.Path]::Combine($TestDrive,'earlier-'+[guid]::NewGuid().ToString('N'))
+            $null=New-QuietTestFile ([IO.Path]::Combine($earlier,'serard-lab-quietly-engine-mutation-Windows-batch2','engine-qualification.json')) (& $script:previous {param($r)$r.Host=$rid})
+            $null=New-QuietTestFile ([IO.Path]::Combine($earlier,'serard-lab-quietly-engine-mutation-Windows-batch2','mutation','stryker','reports','mutation-report.html')) 'html'
+            # The report of batch 1 holds the sources of batch 2: it does not stand.
+            $null=New-QuietTestFile ([IO.Path]::Combine($earlier,'serard-lab-quietly-engine-mutation-Windows-batch1','engine-qualification.json')) (& $script:previous {param($r)$r.Host=$rid;$r.Batch.Index=1})
+            $plan=Restore-QuietEngineMutationCampaign -WorkspaceRoot $script:workspace -Path $earlier -BatchCount 2 -Concurrency 4 -RunDirectory $script:out 6>$null
+            $plan.Pending|Should -Be @(1)
+            $plan.Pending.GetType().Name|Should -BeExactly 'Int32[]'
+            $plan.Reused|Should -Be @(2)
+            $plan.Reused.GetType().Name|Should -BeExactly 'Int32[]'
+            $json=[IO.File]::ReadAllText([IO.Path]::Combine($script:out,'batch-2','engine-qualification.json'))|ConvertFrom-Json
+            $json.Planned|Should -BeTrue
+            $json.Batch.Index|Should -Be 2
+            $json.Revision|Should -BeExactly 'new222'
+            $json.Reused.Revision|Should -BeExactly 'old111'
+            [IO.File]::Exists([IO.Path]::Combine($script:out,'batch-2','mutation','stryker','reports','mutation-report.html'))|Should -BeTrue
+            [IO.Directory]::Exists([IO.Path]::Combine($script:out,'batch-1'))|Should -BeFalse
+            Should -Invoke Get-QuietEngineMutationInputs -ModuleName EngineQualification -Times 1 -Exactly
+            Should -Invoke Get-QuietEngineMutationBatches -ModuleName EngineQualification -Times 1 -Exactly
+        }
+    }
+
+    Context 'plan of the campaign' {
+        BeforeAll {
+            $script:rid=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+            # Writes the report of one batch of an earlier campaign into a directory of the seed, and returns the directory.
+            $script:earlierReport={param([string]$Name,[int]$Index,[int]$Count=3,[string]$HostName=$script:rid,[string]$Text)
+                $directory=[IO.Path]::Combine($script:seed,$Name)
+                $content=if($Text){$Text}else{ConvertTo-Json -InputObject ([ordered]@{SchemaVersion=1;Host=$HostName;Batch=[ordered]@{Index=$Index;Count=$Count}}) -Depth 4}
+                $null=New-QuietTestFile ([IO.Path]::Combine($directory,'engine-qualification.json')) $content
+                # A measurement writes its Markdown beside its JSON: only the JSON is read.
+                $null=New-QuietTestFile ([IO.Path]::Combine($directory,'report.md')) '# Engine coverage and mutation'
+                $directory
+            }
+            $script:planCampaign={Restore-QuietEngineMutationCampaign -WorkspaceRoot $script:workspace -Path $script:seed -BatchCount 3 -Concurrency 4 -RunDirectory $script:out}
+        }
+        BeforeEach {
+            $script:workspace=[IO.Path]::Combine($TestDrive,'plan-'+[guid]::NewGuid().ToString('N'))
+            $script:seed=[IO.Path]::Combine($TestDrive,'campaign-'+[guid]::NewGuid().ToString('N'))
+            $script:out=[IO.Path]::Combine($TestDrive,'restored-'+[guid]::NewGuid().ToString('N'))
+            $script:calls=[Collections.Generic.List[object]]::new()
+            # The directories whose report stands.
+            $script:standing=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            Mock Restore-QuietEngineMutationBatch -ModuleName EngineQualification {
+                $script:calls.Add([pscustomobject]@{Root=$WorkspaceRoot;Path=$Path;Batch=$Batch;BatchCount=$BatchCount;Concurrency=$Concurrency;RunDirectory=$RunDirectory;Campaign=$Campaign;Planned=[bool]$Planned})
+                if($script:standing.Contains($Path)){[pscustomobject]@{Json='restored'}}
+            }
+            Mock Write-Host -ModuleName EngineQualification {}
+        }
+
+        It 'restores each batch from the report of its index and leaves the others to the batch jobs' {
+            $one=& $script:earlierReport 'a-batch1' 1
+            $two=& $script:earlierReport 'b-batch2' 2
+            [void]$script:standing.Add($one)
+            $plan=& $script:planCampaign
+            $plan.Reused|Should -Be @(1)
+            $plan.Reused.GetType().Name|Should -BeExactly 'Int32[]'
+            $plan.Pending|Should -Be @(2,3)
+            $plan.Pending.GetType().Name|Should -BeExactly 'Int32[]'
+            $script:calls.Count|Should -Be 2
+            $script:calls[0].Path|Should -BeExactly $one
+            $script:calls[0].Batch|Should -Be 1
+            $script:calls[0].BatchCount|Should -Be 3
+            $script:calls[0].Concurrency|Should -Be 4
+            $script:calls[0].Root|Should -BeExactly $script:workspace
+            $script:calls[0].RunDirectory|Should -BeExactly ([IO.Path]::Combine($script:out,'batch-1'))
+            $script:calls[0].Planned|Should -BeTrue
+            $script:calls[1].Path|Should -BeExactly $two
+            $script:calls[1].Batch|Should -Be 2
+            $script:calls[1].RunDirectory|Should -BeExactly ([IO.Path]::Combine($script:out,'batch-2'))
+            [object]::ReferenceEquals($script:calls[0].Campaign,$script:calls[1].Campaign)|Should -BeTrue -Because 'the batches of one plan share the memo of the campaign'
+            Should -Invoke Write-Host -ModuleName EngineQualification -Times 0 -Exactly -Because 'only the reports are read, and each can be'
+        }
+
+        It 'tries the reports of one batch in ordinal path order until one stands: <Case>' -ForEach @(
+            @{Case='the first';Standing=@('B-first');Tried=@('B-first');Reused=$true}
+            @{Case='the first of two that stand';Standing=@('B-first','a-second');Tried=@('B-first');Reused=$true}
+            @{Case='the second';Standing=@('a-second');Tried=@('B-first','a-second');Reused=$true}
+            @{Case='none';Standing=@();Tried=@('B-first','a-second');Reused=$false}
+        ) {
+            # An uppercase letter sorts before a lowercase one only in ordinal order.
+            $directories=@{'a-second'=(& $script:earlierReport 'a-second' 2);'B-first'=(& $script:earlierReport 'B-first' 2)}
+            foreach($name in $Standing){[void]$script:standing.Add($directories[$name])}
+            $plan=& $script:planCampaign
+            @($script:calls|ForEach-Object {[IO.Path]::GetFileName($_.Path)})|Should -BeExactly $Tried
+            @($script:calls|ForEach-Object {$_.Batch}|Select-Object -Unique)|Should -Be @(2)
+            ($plan.Reused -join ',')|Should -BeExactly $(if($Reused){'2'}else{''})
+            ($plan.Pending -join ',')|Should -BeExactly $(if($Reused){'1,3'}else{'1,2,3'})
+        }
+
+        It 'never tries a report of <Case>' -ForEach @(
+            @{Case='another split';Index=2;Count=4;HostName=$null}
+            @{Case='another host';Index=2;Count=3;HostName='other-x64'}
+            @{Case='this host named in another case';Index=2;Count=3;HostName=[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier.ToUpperInvariant()}
+            @{Case='a batch numbered from zero';Index=0;Count=3;HostName=$null}
+            @{Case='a batch past the split';Index=4;Count=3;HostName=$null}
+        ) {
+            $directory=if($HostName){& $script:earlierReport 'a-other' $Index $Count $HostName}else{& $script:earlierReport 'a-other' $Index $Count}
+            [void]$script:standing.Add($directory)
+            $plan=& $script:planCampaign
+            $script:calls.Count|Should -Be 0
+            $plan.Pending|Should -Be @(1,2,3)
+            $plan.Reused.GetType().Name|Should -BeExactly 'Int32[]'
+            $plan.Reused.Count|Should -Be 0
+            Should -Invoke Write-Host -ModuleName EngineQualification -Times 0 -Exactly
+        }
+
+        It 'ignores a report that <Case>, says so and reads the others' -ForEach @(
+            @{Case='is no JSON';Text='{"Batch":'}
+            @{Case='names no batch';Text=('{"SchemaVersion":1,"Host":"'+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+'"}')}
+        ) {
+            $script:unreadable=[IO.Path]::Combine((& $script:earlierReport 'a-unreadable' 1 -Text $Text),'engine-qualification.json')
+            $two=& $script:earlierReport 'b-batch2' 2
+            [void]$script:standing.Add($two)
+            $plan=& $script:planCampaign
+            $plan.Reused|Should -Be @(2)
+            $plan.Pending|Should -Be @(1,3)
+            $script:calls.Count|Should -Be 1
+            Should -Invoke Write-Host -ModuleName EngineQualification -Times 1 -Exactly
+            Should -Invoke Write-Host -ModuleName EngineQualification -Times 1 -Exactly -ParameterFilter {$Object -ceq ('Ignoring a batch report that cannot be read: '+$script:unreadable)}
+        }
+
+        It 'holds no report in a missing directory' {
+            $plan=Restore-QuietEngineMutationCampaign -WorkspaceRoot $script:workspace -Path $script:seed -BatchCount 3 -Concurrency 4 -RunDirectory $script:out -ErrorAction Stop
+            $plan.Pending|Should -Be @(1,2,3)
+            $plan.Reused.Count|Should -Be 0
+            $script:calls.Count|Should -Be 0
+        }
     }
 }
 
@@ -1872,6 +2031,71 @@ Describe 'Merge-QuietEngineQualification' {
         [IO.Directory]::Exists($script:out)|Should -BeFalse
     }
 
+    Context 'the batches that the plan of the matrix restored' {
+        BeforeEach {
+            # The reports that a plan restored: Planned, with a tally that tells each from the report of a batch job.
+            $restored={param($r)$r['Planned']=$true;$r['Reused']=[ordered]@{Revision='old111';StartedUtc='2026-12-20T00:00:00Z'}}
+            $script:plannedFirst=& $script:batchReport 1 @($script:fileA,$script:fileB) @{Killed=7} @() -Change $restored
+            $script:plannedSecond=& $script:batchReport 2 @($script:fileC) @{Killed=4} @() -Change $restored
+            # The killed mutants and the origin of each batch of the merged report.
+            $script:mergePending={param([object[]]$Reports,[string]$Pending)
+                $summary=Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches $Reports) -RunDirectory $script:out -Pending $Pending
+                $json=[IO.File]::ReadAllText($summary.Json)|ConvertFrom-Json
+                [pscustomobject]@{Killed=$json.Mutation.Mutation.Counts.Killed;Origins=(@($json.Mutation.Batches|ForEach-Object {[string]$_.Reused}) -join '|')}
+            }
+        }
+
+        It 'reads a batch that the plan left to a job from the report of that job and any other batch from the plan' {
+            # An earlier attempt of the run left the other report of each batch.
+            $merged=& $script:mergePending @($script:plannedFirst,$script:first,$script:second,$script:plannedSecond) '[2]'
+            $merged.Killed|Should -Be 10 -Because 'batch 1 is the restored report, with 7 kills, and batch 2 the report of its job, with 3'
+            $merged.Origins|Should -BeExactly 'old111|'
+        }
+
+        It 'reads every batch from the plan when it left none to a job' {
+            $merged=& $script:mergePending @($script:first,$script:plannedFirst,$script:plannedSecond,$script:second) '[]'
+            $merged.Killed|Should -Be 11
+            $merged.Origins|Should -BeExactly 'old111|old111'
+        }
+
+        It 'reads every batch from its job when the plan left them all, the first and the last one included' {
+            $merged=& $script:mergePending @($script:plannedFirst,$script:first,$script:second,$script:plannedSecond) '[1,2]'
+            $merged.Killed|Should -Be 8
+            $merged.Origins|Should -BeExactly '|'
+        }
+
+        It 'reads every batch from its job when no plan ran in this attempt: <Case>' -ForEach @(@{Case='an empty text';Pending=''};@{Case='spaces';Pending='  '}) {
+            $merged=& $script:mergePending @($script:plannedFirst,$script:first,$script:second) $Pending
+            $merged.Killed|Should -Be 8
+            $merged.Origins|Should -BeExactly '|'
+        }
+
+        It 'counts every report without the pending batches of a plan, and so refuses the two reports of one batch' {
+            {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches @($script:plannedFirst,$script:first,$script:second)) -RunDirectory $script:out}|Should -Throw -ExpectedMessage 'EngineMergeBatchDuplicate: 1'
+            [IO.Directory]::Exists($script:out)|Should -BeFalse
+        }
+
+        It 'refuses a batch without the report that the plan names for it: <Case>' -ForEach @(
+            @{Case='a pending batch that only the plan restored';Pending='[2]';Code='EngineMergeBatchMissing: 2 of 2'}
+            @{Case='a restored batch that only a job measured';Pending='[]';Code='EngineMergeBatchMissing: 1 of 2'}
+        ) {
+            $reports=if($Pending -ceq '[2]'){@($script:plannedFirst,$script:plannedSecond)}else{@($script:first,$script:second)}
+            {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeBatches $reports) -RunDirectory $script:out -Pending $Pending}|Should -Throw -ExpectedMessage $Code
+            [IO.Directory]::Exists($script:out)|Should -BeFalse
+        }
+
+        It 'refuses pending batches written as <Pending>' -ForEach @(
+            @{Pending='x'};@{Pending='2'};@{Pending='{"a":1}'};@{Pending='["2"]'};@{Pending='[2.5]'};@{Pending='[null]'};@{Pending='[[1]]'}
+            @{Pending='[0]'};@{Pending='[3]'};@{Pending='[2,2]'};@{Pending='[1,2,1]'}
+        ) {
+            $reports=& $script:writeBatches @($script:first,$script:second,$script:plannedFirst,$script:plannedSecond)
+            # The brackets of a list are wildcards for the comparison of messages.
+            $expected=[WildcardPattern]::Escape('EngineMergePendingInvalid: '+$Pending)
+            {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path $reports -RunDirectory $script:out -Pending $Pending}|Should -Throw -ExpectedMessage $expected
+            [IO.Directory]::Exists($script:out)|Should -BeFalse
+        }
+    }
+
     It 'fails with <Code> for <Case>' -ForEach @(
         @{Case='a path that does not exist';Make={[IO.Path]::Combine($TestDrive,'absent')};Code='EngineMergeInputMissing: *absent'}
         @{Case='a directory without reports';Make={$directory=[IO.Path]::Combine($TestDrive,'empty-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($directory);$directory};Code='EngineMergeInputMissing: no engine-qualification.json'}
@@ -1919,6 +2143,11 @@ Describe 'Merge-QuietEngineQualification of coverage reports' {
         Mock Get-QuietEngineMutationBatches -ModuleName EngineQualification {throw 'a coverage merge splits no batch'}
         $script:windows=& $script:hostReport 'win-x64' @{'src/A.cs'=@{Lines=[ordered]@{'1'=2;'2'=0};Branches=[ordered]@{'k1'=1;'k2'=0}};'src/W.cs'=@{Lines=@{'1'=1};Branches=@{}}}
         $script:linux=& $script:hostReport 'linux-x64' @{'src/A.cs'=@{Lines=[ordered]@{'2'=4};Branches=[ordered]@{'k2'=0}};'src/L.cs'=@{Lines=@{'1'=0};Branches=@{}}}
+    }
+
+    It 'refuses the pending batches of a plan beside coverage reports, <Case>' -ForEach @(@{Case='named';Pending='[1]'};@{Case='empty';Pending=''}) {
+        {Merge-QuietEngineQualification -WorkspaceRoot $script:workspace -Path (& $script:writeHosts @($script:windows,$script:linux)) -RunDirectory $script:out -Pending $Pending}|Should -Throw -ExpectedMessage 'EngineMergePendingWithoutBatches'
+        [IO.Directory]::Exists($script:out)|Should -BeFalse
     }
 
     It 'joins the points of every host and lists the runner modes of each, without a target of its own' {

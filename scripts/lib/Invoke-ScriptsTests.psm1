@@ -595,7 +595,8 @@ function Invoke-QuietScriptsParallelTestWorker {
     summary in the run directory. Each file's own logs stay under shards/.
     A coverage run starts one worker per group of files instead (Get-QuietScriptsCoverageGroups), merges the commands
     each group executed and applies the threshold to the whole; it prints the coverage and records no duration, since a
-    group times its files together.
+    group times its files together. It deals one group per worker, and at least eight with a coverage plan, so that a
+    later run reuses the groups that no change reaches.
     .PARAMETER RequestPath
     request.json written by Invoke-QuietScriptInvokeScriptsTests.
     #>
@@ -618,7 +619,11 @@ function Invoke-QuietScriptsParallelTestWorker {
         $history=Read-QuietScriptsTestDurations -ReportRoot ([IO.Path]::GetDirectoryName($runDirectory))
         $measured=$null -ne $request.CoverageTarget
         if($measured){
-            # Smaller groups on automatic PR runs keep a single test change from invalidating a whole worker.
+            # A run with a coverage plan deals at least eight groups, whatever its workers: the next run then measures
+            # again only the groups that a change reaches. Each process pays the fixed cost of a coverage once more:
+            # 66 s on Ubuntu, 91 s on Windows and 98 s on Alpine in hosted run 52214614579, whose three workers ran
+            # three groups. Eight groups there would add about two to three minutes to a run that reuses nothing:
+            # an estimate, no run measured it yet.
             $count=if($request['CoveragePlan']){[Math]::Max(8,$request.Workers)}else{$request.Workers}
             $items=Get-QuietScriptsCoverageGroups -Files $files -TestsRoot $plan.TestsRoot -Durations $history -Sizes $sizes -Workers $count
         }else{

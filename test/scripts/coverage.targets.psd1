@@ -16,6 +16,7 @@
         'lib/CiImpact.psm1'
         'lib/CiPlanReport.psm1'
         'lib/CiPlanResults.psm1'
+        'lib/CiResultReuse.psm1'
         'lib/CiProjectGraph.psm1'
         'lib/ClaudeConfiguration.psm1'
         'lib/Commit-Workspace.psm1'

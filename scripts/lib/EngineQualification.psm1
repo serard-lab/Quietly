@@ -775,7 +775,8 @@ function Restore-QuietEngineMutationBatch {
     .DESCRIPTION
     Writes the report of this revision into the run directory, naming the revision whose mutants really ran, and returns
     the same summary as a measurement. When the previous report cannot be reused it says why, writes nothing and returns
-    nothing: the caller then runs the batch.
+    nothing: the caller then runs the batch. The report says in Planned whether the plan of the matrix restored it
+    (Restore-QuietEngineMutationCampaign) or the job of the batch did.
     .PARAMETER WorkspaceRoot
     Repository root.
     .PARAMETER Path
@@ -788,11 +789,13 @@ function Restore-QuietEngineMutationBatch {
     Stryker workers of the campaign that would run.
     .PARAMETER Campaign
     Invocation-local memo of the checkout and campaign for a single matrix plan.
+    .PARAMETER Planned
+    The plan of the matrix restores the batch, so that no job runs for it.
     .PARAMETER RunDirectory
     New output directory; defaults to artifacts/engine-qualification/<UTC stamp>.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$Batch,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency,[string]$RunDirectory,[hashtable]$Campaign=@{})
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][int]$Batch,[Parameter(Mandatory)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency,[string]$RunDirectory,[hashtable]$Campaign=@{},[switch]$Planned)
     if($Batch -gt $BatchCount){throw ('EngineBatchOutOfRange: '+$Batch+' of '+$BatchCount)}
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
     $Path=[IO.Path]::GetFullPath($Path)
@@ -819,6 +822,7 @@ function Restore-QuietEngineMutationBatch {
         Batch=[pscustomobject]@{Index=$selection.Index;Count=$selection.Count;Files=$selection.Files}
         MutationInputs=$inputs
         Reused=$origin
+        Planned=[bool]$Planned
         Coverage=$null
         Mutation=$document.Mutation
         Blockers=@()
@@ -833,6 +837,59 @@ function Restore-QuietEngineMutationBatch {
     }
     Write-Host ('Mutation batch '+$Batch+' is reused from revision '+$origin.Revision+', whose mutants ran on '+$origin.StartedUtc)
     Complete-QuietEngineQualification -Result $result
+}
+
+function Restore-QuietEngineMutationCampaign {
+    <#
+    .SYNOPSIS
+    Restores, before the matrix of the campaign is expanded, every batch whose report in an earlier campaign still
+    stands for this checkout, and returns the batches left to the batch jobs.
+    .DESCRIPTION
+    Reads every engine-qualification.json below Path, in ordinal path order, and keeps those of this host that split
+    the campaign into BatchCount batches. A batch tries its reports in that order (Restore-QuietEngineMutationBatch)
+    until one stands: after a rerun, an earlier campaign can hold two reports of one batch. A restored batch gets the
+    directory batch-<index> of RunDirectory and a report marked Planned, which Merge-QuietEngineQualification -Pending
+    tells from the report of a batch job. A report that cannot be read is ignored: its batch runs.
+    .PARAMETER WorkspaceRoot
+    Repository root.
+    .PARAMETER Path
+    Directory of the reports of an earlier campaign; a missing directory holds none.
+    .PARAMETER BatchCount
+    Number of batches the campaign is split into.
+    .PARAMETER Concurrency
+    Stryker workers of the campaign that would run.
+    .PARAMETER RunDirectory
+    Directory that receives one directory per restored batch.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][ValidateRange(1,64)][int]$BatchCount,[Parameter(Mandatory)][int]$Concurrency,[Parameter(Mandatory)][string]$RunDirectory)
+    $reports=[Collections.Generic.List[object]]::new()
+    if([IO.Directory]::Exists($Path)){
+        $files=[string[]]@(Get-ChildItem -LiteralPath $Path -Filter 'engine-qualification.json' -Recurse -File|ForEach-Object {$_.FullName})
+        [Array]::Sort($files,[StringComparer]::Ordinal)
+        foreach($file in $files){
+            try{
+                $document=[IO.File]::ReadAllText($file)|ConvertFrom-Json -Depth 64 -DateKind String
+                # A report of another split or of another host never stands.
+                if($document.Batch.Count -eq $BatchCount -and $document.Host -ceq [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier){
+                    $reports.Add([pscustomobject]@{Index=[int]$document.Batch.Index;Directory=[IO.Path]::GetDirectoryName($file)})
+                }
+            }catch{Write-Host ('Ignoring a batch report that cannot be read: '+$file)}
+        }
+    }
+    $pending=[Collections.Generic.List[int]]::new()
+    $reused=[Collections.Generic.List[int]]::new()
+    $campaign=@{}
+    foreach($index in 1..$BatchCount){
+        $restored=$null
+        foreach($report in $reports){
+            if($report.Index -ne $index){continue}
+            $restored=Restore-QuietEngineMutationBatch -WorkspaceRoot $WorkspaceRoot -Path $report.Directory -Batch $index -BatchCount $BatchCount -Concurrency $Concurrency -RunDirectory ([IO.Path]::Combine($RunDirectory,('batch-'+$index))) -Campaign $campaign -Planned
+            if($restored){break}
+        }
+        if($restored){$reused.Add($index)}else{$pending.Add($index)}
+    }
+    [pscustomobject]@{Pending=$pending.ToArray();Reused=$reused.ToArray()}
 }
 
 function Merge-QuietEngineQualification {
@@ -851,9 +908,15 @@ function Merge-QuietEngineQualification {
     engine-qualification.json of each batch, or directories searched for it.
     .PARAMETER RunDirectory
     New output directory; defaults to artifacts/engine-qualification/<UTC stamp>-merged.
+    .PARAMETER Pending
+    The batches that the plan of this run attempt left to the batch jobs, as Restore-QuietEngineMutationCampaign
+    returns them and as JSON, such as [3,7]. A batch that it names is read from the report of its job, any other
+    batch from the report that the plan restored (Planned), and a report of the other kind is ignored: an earlier
+    attempt of the run left it. An empty text says that no plan ran, so every batch is read from the report of its
+    job. Without the parameter every report counts.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string[]]$Path,[string]$RunDirectory)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string[]]$Path,[string]$RunDirectory,[AllowEmptyString()][string]$Pending)
     $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot)
     $started=[DateTime]::UtcNow
     # A report is read as written: strict mode refuses a missing member, so every member is read through this.
@@ -873,16 +936,35 @@ function Merge-QuietEngineQualification {
     foreach($item in $inputs){if([string](& $field $item.Document 'Revision') -cne $revision){throw ('EngineMergeRevisionMismatch: '+$item.Path)}}
     # Coverage reports, one per host, join into one coverage report; anything else must be the batches of a campaign.
     $hostReports=@($inputs|Where-Object {$null -eq (& $field $_.Document 'Batch') -and $null -eq (& $field $_.Document 'Mutation') -and $null -ne (& $field $_.Document 'Coverage')})
-    if($hostReports.Count -eq $inputs.Count){return Merge-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -Inputs $inputs.ToArray() -Revision $revision -RunDirectory $RunDirectory -Started $started}
+    $planned=$PSBoundParameters.ContainsKey('Pending')
+    if($hostReports.Count -eq $inputs.Count){
+        # Only a mutation campaign has a plan: a list of its batches beside coverage reports names nothing.
+        if($planned){throw 'EngineMergePendingWithoutBatches'}
+        return Merge-QuietEngineCoverage -WorkspaceRoot $WorkspaceRoot -Inputs $inputs.ToArray() -Revision $revision -RunDirectory $RunDirectory -Started $started
+    }
     $batches=foreach($item in $inputs){
         $batch=& $field $item.Document 'Batch'
         if($null -eq (& $field $item.Document 'Mutation')){throw ('EngineMergeInputMalformed: '+$item.Path)}
         if($null -eq $batch -or (& $field $batch 'Index') -isnot [long] -or (& $field $batch 'Count') -isnot [long]){throw ('EngineMergeNotBatch: '+$item.Path)}
-        [pscustomobject]@{Path=$item.Path;Document=$item.Document;Index=[int]$batch.Index;Count=[int]$batch.Count;Files=[string[]]@(& $field $batch 'Files')}
+        [pscustomobject]@{Path=$item.Path;Document=$item.Document;Index=[int]$batch.Index;Count=[int]$batch.Count;Files=[string[]]@(& $field $batch 'Files');Planned=[bool](& $field $item.Document 'Planned')}
     }
     $inputs=@($batches)
     $count=$inputs[0].Count
     foreach($item in $inputs){if($item.Count -ne $count){throw ('EngineMergeBatchCountMismatch: '+$item.Path)}}
+    if($planned){
+        # A rerun leaves in the run the reports of its earlier attempts, of this revision too: a batch that a job
+        # measured and that the plan now restores, or the reverse. The plan of this attempt says which one stands.
+        $every=[string]::IsNullOrWhiteSpace($Pending)
+        $left=[Collections.Generic.HashSet[int]]::new()
+        if(!$every){
+            $numbers=try{ConvertFrom-Json -InputObject $Pending -NoEnumerate}catch{$null}
+            if($numbers -isnot [array]){throw ('EngineMergePendingInvalid: '+$Pending)}
+            foreach($number in $numbers){
+                if($number -isnot [long] -or $number -lt 1 -or $number -gt $count -or !$left.Add([int]$number)){throw ('EngineMergePendingInvalid: '+$Pending)}
+            }
+        }
+        $inputs=@($inputs|Where-Object {$_.Planned -ne ($every -or $left.Contains($_.Index))})
+    }
     $byIndex=@{}
     foreach($item in $inputs){
         if($item.Index -lt 1 -or $item.Index -gt $count){throw ('EngineMergeBatchOutOfRange: '+$item.Path)}
@@ -1210,4 +1292,4 @@ function Get-QuietEngineQualificationShortfall {
         if($null -ne $figure.Value -and [double]$figure.Value -lt $Target){'{0} {1} %' -f $figure.Name,([double]$figure.Value).ToString([Globalization.CultureInfo]::InvariantCulture)}
     }
 }
-Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationSources, Get-QuietEngineMutationBatches, Get-QuietEngineMutationInputs, Get-QuietEngineMutationReuseRefusal, Restore-QuietEngineMutationBatch, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification
+Export-ModuleMember -Function Get-QuietEngineCaseModes, Get-QuietEngineQualificationShortfall, ConvertTo-QuietEngineCommandLine, ConvertFrom-QuietEngineCaseSummary, Get-QuietEngineCoverageArguments, ConvertFrom-QuietCoverletReport, Read-QuietCoveragePoints, Write-QuietCoveragePoints, Merge-QuietCoveragePoints, ConvertTo-QuietCoverageTotals, Invoke-QuietEngineEnvironment, Invoke-QuietEngineCoverage, Copy-QuietEngineMutationSources, New-QuietEngineStrykerConfig, ConvertFrom-QuietStrykerReport, Invoke-QuietEngineMutation, Get-QuietEngineMutationSources, Get-QuietEngineMutationBatches, Get-QuietEngineMutationInputs, Get-QuietEngineMutationReuseRefusal, Restore-QuietEngineMutationBatch, Restore-QuietEngineMutationCampaign, Merge-QuietEngineQualification, Format-QuietEngineQualificationMarkdown, Get-QuietEngineQualificationBlockers, Invoke-QuietEngineQualification

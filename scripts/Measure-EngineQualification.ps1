@@ -29,7 +29,13 @@ checkout: if so it writes the report of this revision from it, else it says why 
 .PARAMETER OutputPath
 GitHub output file, normally GITHUB_OUTPUT, that -Reuse appends reused=true or reused=false to.
 .PARAMETER PlanBatches
-Inspect an earlier merged campaign before expanding the mutation matrix. Write the remaining batch numbers to OutputPath.
+Restores, before the mutation matrix is expanded, every batch whose report in the earlier campaign of -Reuse still
+stands, each into batch-<index> of -RunDirectory, and writes the batches left to run to OutputPath: pending, as JSON,
+and reused_count. Requires -Measure Mutation, -Reuse, -BatchCount, -RunDirectory and -OutputPath.
+.PARAMETER Pending
+With -Merge, the pending output of -PlanBatches in this run attempt, such as [3,7], or an empty text when no plan
+ran. The merge then reads a batch that the plan left to a job from the report of that job and any other batch from
+the report that the plan restored, and ignores the reports that an earlier attempt of the run left.
 .PARAMETER Concurrency
 Stryker workers (default 2).
 .PARAMETER StrykerVerbosity
@@ -64,7 +70,7 @@ Repository root; defaults to the parent of this scripts directory.
 ./scripts/Measure-EngineQualification.ps1 -Merge artifacts/engine-coverage-hosts -Target 100
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[string]$Reuse,[switch]$PlanBatches,[string]$OutputPath,[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$StrykerVerbosity='info',[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
+param([string[]]$Measure=@('Coverage'),[string[]]$Mutate=@(),[ValidateRange(1,64)][int]$Batch,[ValidateRange(1,64)][int]$BatchCount,[string[]]$Merge=@(),[string]$Reuse,[switch]$PlanBatches,[AllowEmptyString()][string]$Pending,[string]$OutputPath,[ValidateRange(1,64)][int]$Concurrency=2,[ValidateSet('info','debug','trace',IgnoreCase=$false)][string]$StrykerVerbosity='info',[string]$RunDirectory,[string]$ToolsDirectory,[switch]$Offline,[ValidateRange(60,7200)][int]$TimeoutSeconds=7200,[string]$SummaryPath,[ValidateRange(0,100)][double]$Target,[string]$WorkspaceRoot=([IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot,'..'))))
 Set-StrictMode -Version Latest
 if(!$PSCmdlet.ShouldProcess($PSCommandPath,'Execute automation: Measure-EngineQualification')){return}
 $ErrorActionPreference='Stop'
@@ -74,33 +80,14 @@ $Measure=@($Measure|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Wh
 $Mutate=@($Mutate|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-Object {$_})
 $Merge=@($Merge|ForEach-Object {$_ -split ','}|ForEach-Object {$_.Trim()}|Where-Object {$_})
 if($OutputPath -and !$Reuse){throw 'EngineOutputPathRequiresReuse'}
+# Only a merge chooses between the reports of a plan and those of the batch jobs.
+if($PSBoundParameters.ContainsKey('Pending') -and !$Merge.Count){throw 'EnginePendingRequiresMerge'}
 if($PlanBatches){
     if(!$Reuse -or !$OutputPath -or !$RunDirectory -or !$BatchCount -or $Batch -or $Merge.Count -or $Mutate.Count -or ($Measure -join ',') -cne 'Mutation'){throw 'EngineBatchPlanInvalid'}
-    $previous=@{}
-    if([IO.Directory]::Exists($Reuse)){
-        foreach($file in Get-ChildItem -LiteralPath $Reuse -Filter engine-qualification.json -Recurse -File){
-            try{
-                $document=[IO.File]::ReadAllText($file.FullName)|ConvertFrom-Json -Depth 64 -DateKind String
-                $index=[int]$document.Batch.Index
-                if($document.Batch.Count -eq $BatchCount -and $document.Host -ceq [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier){
-                    $previous[$index]=$file.DirectoryName
-                }
-            }catch{Write-Host 'Ignoring an unreadable batch report.'}
-        }
-    }
-    $pending=[Collections.Generic.List[int]]::new()
-    $shared=@{}
-    foreach($index in 1..$BatchCount){
-        if($previous.ContainsKey($index)){
-            $destination=[IO.Path]::Combine($RunDirectory,"batch-$index")
-            $restored=Restore-QuietEngineMutationBatch -WorkspaceRoot $WorkspaceRoot -Path $previous[$index] -Batch $index -BatchCount $BatchCount -Concurrency $Concurrency -RunDirectory $destination -Campaign $shared
-            if($restored){continue}
-        }
-        $pending.Add($index)
-    }
-    $json=ConvertTo-Json -InputObject $pending.ToArray() -Compress
-    [IO.File]::AppendAllText($OutputPath,"pending=$json`nreused_count=$($BatchCount-$pending.Count)`n",[Text.UTF8Encoding]::new($false))
-    if($SummaryPath){[IO.File]::AppendAllText($SummaryPath,"Engine mutation reuses $($BatchCount-$pending.Count) of $BatchCount batches. Scheduled batches: $json.`n")}
+    $plan=Restore-QuietEngineMutationCampaign -WorkspaceRoot $WorkspaceRoot -Path $Reuse -BatchCount $BatchCount -Concurrency $Concurrency -RunDirectory $RunDirectory
+    $json=ConvertTo-Json -InputObject $plan.Pending -Compress
+    [IO.File]::AppendAllText($OutputPath,"pending=$json`nreused_count=$($plan.Reused.Count)`n",[Text.UTF8Encoding]::new($false))
+    if($SummaryPath){[IO.File]::AppendAllText($SummaryPath,"Engine mutation reuses $($plan.Reused.Count) of $BatchCount batches. Scheduled batches: $json.`n")}
     return
 }
 $outcome=if($Merge.Count){
@@ -108,7 +95,9 @@ $outcome=if($Merge.Count){
     $bound=$PSBoundParameters
     $measuring=@('Measure','Mutate','Batch','BatchCount','Concurrency','StrykerVerbosity','ToolsDirectory','Offline','TimeoutSeconds','Reuse'|Where-Object {$bound.ContainsKey($_)})
     if($measuring.Count){throw ('EngineMergeConflictsWithMeasure: '+($measuring -join ', '))}
-    Merge-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Path $Merge -RunDirectory $RunDirectory
+    $selection=@{}
+    if($bound.ContainsKey('Pending')){$selection['Pending']=$Pending}
+    Merge-QuietEngineQualification -WorkspaceRoot $WorkspaceRoot -Path $Merge -RunDirectory $RunDirectory @selection
 }elseif($Reuse){
     if(($Measure -join ',') -cne 'Mutation' -or !$PSBoundParameters.ContainsKey('Batch') -or !$PSBoundParameters.ContainsKey('BatchCount')){throw 'EngineReuseRequiresBatch: name -Measure Mutation, -Batch and -BatchCount'}
     # A reuse runs no tool: an option of the campaign beside it would be silently ignored.

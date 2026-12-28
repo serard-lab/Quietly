@@ -46,15 +46,23 @@ the environment: `ImageOS`, `ImageVersion`, `RUNNER_OS`, `RUNNER_ARCH`. A nested
 
 - reads `entry.json` from the restored cache directory. An unreadable entry counts as invalid and reuses nothing;
 - splits the subjects with `Get-QuietCiResultReuse` and prints the reason (`NoPreviousResult`, `PreviousResultInvalid`,
-  `Reused`, `Affected`, `RunsWhole`, `ImpactUnavailable: …`, or `EvidenceMissing` when an entry of a kind that keeps
-  evidence has none);
-- evaluates `all` as a whole first. Automatic PR rows also receive `coverage_plan`. After script or test edits,
-  `CoverageGroups` keeps hits only if every test in a group is reusable and no hit belongs to an edited script. Other groups run again
-  under coverage. A missing or inconsistent partition requires a full measurement.
-- checks `engine-coverage` against Core impact, the runner context, source revision and hash of the points.
+  `Reused`, `Affected`, `RunsWhole`, `CoverageGroups`, `ImpactUnavailable: …`, or a refusal of the evidence:
+  `EvidenceMissing`, `MutationEvidenceInvalid`, `CoverageEvidenceInvalid`);
+- evaluates `all` as a whole first. An automatic PR row, whose matrix has `workers` 0, that still has files to run
+  also receives `coverage_plan`, the path of `coverage-plan.json` (`Files`, every test file, and `Groups`, the kept
+  coverage groups). When the run is not reused as a whole (`RunsWhole`), `Get-QuietCiResultCoverageGroupReuse` keeps
+  the groups whose every test file is reusable and whose commands lie in no changed library; the other files run
+  again under coverage. When no group can be kept, the plan holds none and `Use` prints
+  `every file is measured (CoverageGroupsUnavailable: <code>)`: a changed entry script, an unmeasured library or any
+  other path that the measurement cannot see does that, as does a partition that cannot be proved
+  ([codes](lib/CiResultReuse.md#coverage-groups)). A row with a checked worker count gets no plan and no group;
+- checks `engine-coverage` with `Get-QuietCiResultEngineCoverage`: Core impact, the runner context, the source
+  revision, the host and the hash of the points; a refusal is `CoverageEvidenceInvalid`;
 - keeps script mutation batches whole. `Plan` takes the selected rows as `Subject` and the runner label as `Job`.
-  It emits `pending_Linux` or `pending_Windows`, restores complete matching reports and records their origins.
-- copies the cached evidence of a reused result into `EvidenceDirectory`;
+  `Get-QuietCiResultMutationPlan` decides each row; the script emits `pending_Linux` or `pending_Windows`, restores
+  the reports that stand and records their origins;
+- copies the cached evidence of a reused result into `EvidenceDirectory`, unless `Get-QuietCiResultEvidenceRefusal`
+  names a refusal: the subjects then run;
 - writes `ReuseDirectory/<Job>.json` (`SchemaVersion`, `Kind`, `Job`, `Digest`, `Revision`, `Results`) only when it
   reused something;
 - `reused` is `true` only when every subject is reused. `tests` is `all` when a run of every script test reused
@@ -62,9 +70,10 @@ the environment: `ImageOS`, `ImageVersion`, `RUNNER_OS`, `RUNNER_ARCH`. A nested
 
 `Save` records nothing when nothing ran green. Otherwise it writes `entry.json` with the fresh results of this run and
 the results the reuse receipt carried, and replaces `evidence/` with `EvidenceDirectory` for every kind but
-`script-tests`. For script tests, the fresh results are the green files of a complete report among the subjects,
-also when other files failed. A coverage subject requires a successful report at target with every file accounted
-for. An automatic run records its measured groups. The other kinds are saved only after the job succeeded.
+`script-tests`. `Get-QuietCiResultFreshSubject` names the fresh results. For script tests, they are the green files
+of a complete report among the subjects, also when other files failed. A coverage subject requires a successful report
+at target with every file accounted for: green in this run, or carried with the group that measured it. An automatic
+run records its measured groups. The other kinds are saved only after the job succeeded.
 An engine coverage entry stores the host JSON and points. A mutation batch carries its `matrix-entry.json` and
 the digest of `result.json` for use by the next matrix plan.
 
@@ -89,11 +98,17 @@ receipt, the cache directory and the evidence directory. `-WhatIf` returns befor
   this working tree, in a child pwsh: the key, the required parameters, `-WhatIf`, a product recorded, reused after a
   docs change and run again after a Git change, a missing evidence and an unreadable entry, script test files
   recorded from a report and left out of the next run, a run of every script test reused with its coverage until a
-  script test changes, and a script mutation batch reused with its report until a change reaches one of its modules.
+  script test changes, coverage groups carried across a test edit, dropped for a changed library and all dropped for
+  a changed entry script, and a script mutation batch reused with its report until a change reaches one of its
+  modules.
+- **Fixed defect, before any hosted run.** Commit 3df41772 decided inline, in this script, which coverage groups,
+  engine coverage evidence, mutation evidence and fresh subjects to trust: about 80 lines that no coverage target and
+  no PSMutant module reads. Those decisions are functions of [CiResultReuse.psm1](lib/CiResultReuse.md) now; the
+  script keeps the reads, the copies and the outputs.
 
 ## Verdict
 
-An entry point without logic of its own beyond file handling: the decision is in the tested library, and every path
+An entry point without logic of its own beyond file handling: every decision is in the tested library, and every path
 fails toward running the job.
 
 <!-- script-contract:begin -->

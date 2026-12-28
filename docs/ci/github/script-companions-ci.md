@@ -1,6 +1,6 @@
 # companions-ci.yml
 
-<!-- workflow-source-sha256: 9B595FC94860CE617A8EB44D02D1A961A254B40ACA6316A356EAECF548E9E80B -->
+<!-- workflow-source-sha256: EB1DA41701B3A8F575164085C9F37115756946930F5124DFB378283D9D8FF8AF -->
 
 ## Purpose
 
@@ -72,6 +72,18 @@ and each batch can still check its own seed. An explicit mutation-only run uses 
 `engine-mutation-report` merges the 24 reports after the coverage gate, even when the pending list is empty.
 It rejects missing, duplicate, stale and incomplete batches and requires 100% killed. Only a successful PR merge
 of the reports produces the seed for the next run. A manual campaign always executes its batches.
+
+The merge passes the `pending` output of the plan as `-Pending`. The artifacts of a run outlive its attempts, and one
+download pattern takes the reports of the batch jobs (`…-Windows-batch<N>`) and those that the plan restored
+(`…-Windows-batch-reused`). A rerun in which a batch moves from a job to the plan, or back, therefore finds two
+reports of that batch. Each report says in `Planned` which of the two wrote it: a batch that `pending` names is read
+from the report of its job, any other batch from the report of the plan, and with an empty output, when no plan ran,
+every batch from its job. Each attempt replaces the `…-batch-reused` artifact of the one before.
+
+The seed holds every batch report with its Stryker reports, so that a restored batch still shows every mutant. Each
+batch artifact of run 52203036677 was about 0.7 MiB zipped and 11 MB unpacked: about 17 MiB zipped and 270 MB
+unpacked for the 24 batches, which the Windows coverage row downloads on every pull request run that plans the
+campaign. After a rerun the seed can hold two reports of one batch; the plan tries each.
 
 The `ci-status` job prepares the pinned PowerShell host with `./.github/actions/setup-powershell` right after checkout, before any repository script: the runner's preinstalled pwsh is older than the PowerShell 7.7 that the scripts require.
 

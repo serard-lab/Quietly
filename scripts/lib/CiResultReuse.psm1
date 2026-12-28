@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'Ci.Process.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'CiImpact.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsImpact.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop
 
 function Get-CiResultKindSet {
     <#
@@ -268,6 +269,225 @@ function Get-QuietCiResultReuse {
     [pscustomobject]@{Reason=$reason;Reused=$reused.ToArray();Run=[string[]]@($Subject|Where-Object {$_ -cnotin $covered})}
 }
 
+function Get-QuietCiResultCoverageGroupReuse {
+    <#
+    .SYNOPSIS
+    Splits a run of every script test into the coverage groups whose earlier measurement still stands and the files
+    to measure again.
+    .DESCRIPTION
+    An entry that recorded the coverage keeps in CoverageGroups, for each process of its measurement, the test files
+    it ran (Files) and the commands it executed (Executed). A group stands when every file of it is reusable by the
+    rule of Get-QuietCiResultReuse and none of its commands lies in a library that changed since the coverage was
+    recorded: its commands then join those of the files measured now.
+    Earlier commands are trusted only across a change that the measurement can see. Since the tree of the coverage, a
+    changed path must be a measured library (Get-QuietScriptsCoverageTargets), a script test file, a file under docs/
+    or a Markdown file. Any other path makes every file run, an entry script included: no command names it, so no
+    group could show that it ran it.
+    So does a partition that cannot be proved: an entry of another context, no recorded group, a group without a file
+    or without its commands, a file in two groups or in none, no group that stands, or every group standing, which
+    leaves no process to count the commands of this tree. Reason then starts with CoverageGroupsUnavailable.
+    .PARAMETER WorkspaceRoot
+    Checkout of the current tree, read for the measured libraries.
+    .PARAMETER Entry
+    Parsed entry.json of the script tests, or nothing.
+    .PARAMETER Digest
+    Context digest of this job.
+    .PARAMETER File
+    Every script test file of this checkout, relative to test/scripts.
+    .PARAMETER CurrentTree
+    git ls-tree -r lines of the current tree.
+    .PARAMETER ImpactByRevision
+    Memo of Get-QuietCiResultReuse, shared with the other decisions of this job on the same checkout.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,$Entry,[Parameter(Mandatory)][string]$Digest,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$File,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree,[hashtable]$ImpactByRevision=@{})
+    $reason='CoverageGroups';$reused=@();$run=$File;$groups=@()
+    try{
+        if(!(Test-QuietCiResultEntry $Entry 'script-tests' $Digest)){throw 'CiCoverageEntryInvalid'}
+        $recorded=$Entry.PSObject.Properties['CoverageGroups']?.Value
+        $subject=Get-QuietCiResultCoverageSubject
+        $revision=$null
+        foreach($result in @($Entry.Results)){if($result.Subject -ceq $subject){$revision=$result.Revision}}
+        if($null -eq $recorded -or $null -eq $revision){throw 'CiCoverageGroupsMissing'}
+        # Test-QuietCiResultEntry made every tree revision unique and bound every result to one of them.
+        $listings=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+        foreach($tree in @($Entry.Trees)){$listings[$tree.Revision]=$tree.Entries}
+        $changed=Compare-QuietCiTreeListing -Previous (ConvertFrom-QuietCiTreeListing -Entry ([string[]]$listings[$revision])) -Current (ConvertFrom-QuietCiTreeListing -Entry $CurrentTree)
+        $scripts=[IO.Path]::Combine($WorkspaceRoot,'scripts')
+        # A command names its library relative to the scripts root: the same name, by the path Git gives the library.
+        $measured=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        foreach($target in (Get-QuietScriptsCoverageTargets -TestsRoot ([IO.Path]::Combine($WorkspaceRoot,'test','scripts')) -ScriptsRoot $scripts).Paths){
+            $library=[IO.Path]::GetRelativePath($scripts,$target).Replace('\','/')
+            $measured['scripts/'+$library]=$library
+        }
+        # A command of a changed library is looked up whatever its case: a doubt discards the group.
+        $sources=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach($path in $changed){
+            if($measured.ContainsKey($path)){[void]$sources.Add($measured[$path])}
+            elseif($path -cnotmatch '\Atest/scripts/(?:unit|integration)/.+\.Tests\.ps1\z' -and $path -cnotmatch '\Adocs/' -and $path -notmatch '\.md\z'){throw ('CiCoverageSharedInputChanged: '+$path)}
+        }
+        $parts=Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $Entry -Kind script-tests -Digest $Digest -Subject $File -CurrentTree $CurrentTree -ImpactByRevision $ImpactByRevision
+        $left=[Collections.Generic.HashSet[string]]::new($File,[StringComparer]::Ordinal)
+        $standing=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $kept=[Collections.Generic.List[object]]::new()
+        foreach($group in $recorded){
+            $files=[string[]]@($group.Files)
+            if(!$files.Count -or $group.Executed -isnot [array]){throw 'CiCoverageGroupInvalid'}
+            foreach($member in $files){if(!$left.Remove($member)){throw ('CiCoverageFileInvalid: '+$member)}}
+            if(@($files|Where-Object {$_ -cin $parts.Run}).Count){continue}
+            $executed=$false
+            foreach($command in $group.Executed){
+                # A command is its library and four numbers, joined by colons: the library is what stands before them.
+                if($sources.Contains((([string]$command) -split ':')[0].Replace('\','/'))){$executed=$true;break}
+            }
+            if($executed){continue}
+            $kept.Add($group)
+            $standing.UnionWith($files)
+        }
+        if($left.Count -or !$kept.Count -or $standing.Count -eq $File.Count){throw 'CiCoveragePartitionUnavailable'}
+        $reused=@($parts.Reused|Where-Object {$standing.Contains($_.Subject)})
+        $run=@($File|Where-Object {!$standing.Contains($_)})
+        $groups=$kept.ToArray()
+    }catch{$reason='CoverageGroupsUnavailable: '+$_.Exception.Message}
+    [pscustomobject]@{Reason=$reason;Reused=$reused;Run=[string[]]$run;Groups=$groups}
+}
+
+function Test-CiResultMutationEvidence {
+    # Says whether the result.json of a directory is the one whose SHA-256 the entry of its batch recorded.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)]$Entry,[Parameter(Mandatory)][string]$Directory)
+    $recorded=[string]$Entry.PSObject.Properties['ResultHash']?.Value
+    $path=[IO.Path]::Combine($Directory,'result.json')
+    [bool]($recorded -and [IO.File]::Exists($path) -and $recorded -ceq (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)
+}
+
+function Get-QuietCiResultEvidenceRefusal {
+    <#
+    .SYNOPSIS
+    Says why the evidence kept with a reusable result cannot be restored, or returns nothing when it can.
+    .DESCRIPTION
+    A product, a core-independence result and a script mutation batch keep the files of their evidence in a directory
+    beside the entry: without it nothing is reused (EvidenceMissing). The entry of a script mutation batch that
+    recorded the SHA-256 of its result.json in ResultHash is reused only with that exact result
+    (MutationEvidenceInvalid); an entry that recorded none is trusted with its directory. The engine coverage has a
+    check of its own (Get-QuietCiResultEngineCoverage).
+    .PARAMETER Kind
+    product, core-independence or script-mutation.
+    .PARAMETER Entry
+    Parsed entry.json of the reusable result.
+    .PARAMETER Directory
+    Evidence directory restored with the entry.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Kind,[Parameter(Mandatory)]$Entry,[Parameter(Mandatory)][string]$Directory)
+    if($Kind -ceq 'script-mutation' -and $null -ne $Entry.PSObject.Properties['ResultHash'] -and !(Test-CiResultMutationEvidence -Entry $Entry -Directory $Directory)){return 'MutationEvidenceInvalid'}
+    if(![IO.Directory]::Exists($Directory)){return 'EvidenceMissing'}
+}
+
+function Get-QuietCiResultEngineCoverage {
+    <#
+    .SYNOPSIS
+    Returns the report that a reused engine coverage of one host gives this revision, or nothing when its evidence
+    does not stand.
+    .DESCRIPTION
+    The evidence is the engine-qualification.json of the measurement, with the SHA-256 of its coverage points in
+    PointsHash, and coverage/points.json. It stands when it is the one reused result, measured at the revision of that
+    result, on this host, with success, and when the points still have the recorded hash: the report of the engine
+    joins the hosts point by point, so a host report without its exact points proves nothing. The report returned is
+    the saved one for this revision: Reused names the result, Revision and RunDirectory are those of this run, and the
+    Coverlet files, which stay with the measurement, are no longer named.
+    .PARAMETER Directory
+    Evidence directory restored with the entry.
+    .PARAMETER Result
+    Results that Get-QuietCiResultReuse reuses.
+    .PARAMETER Revision
+    Commit this run tests.
+    .PARAMETER RunDirectory
+    Directory the report is restored into.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Directory,[Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Result,[Parameter(Mandatory)][string]$Revision,[Parameter(Mandatory)][string]$RunDirectory)
+    try{
+        $saved=[IO.File]::ReadAllText([IO.Path]::Combine($Directory,'engine-qualification.json'))|ConvertFrom-Json -AsHashtable -DateKind String
+        $points=(Get-FileHash -LiteralPath ([IO.Path]::Combine($Directory,'coverage','points.json')) -Algorithm SHA256 -ErrorAction Stop).Hash
+        # One host measures one result: a second one would leave the report without a single origin.
+        $origin,$other=$Result
+        if($null -ne $other -or $saved['Revision'] -cne $origin.Revision -or $saved['Host'] -cne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -or
+            $saved['Coverage']['Outcome'] -cne 'Success' -or $saved['Coverage']['Points'] -cne 'coverage/points.json' -or $saved['PointsHash'] -cne $points){return}
+        $saved['Reused']=$origin
+        $saved['Revision']=$Revision
+        $saved['RunDirectory']=$RunDirectory
+        $saved['Coverage']['Json']=$null
+        $saved['Coverage']['Cobertura']=$null
+        $saved
+    }catch{return}
+}
+
+function Get-QuietCiResultMutationPlan {
+    <#
+    .SYNOPSIS
+    Says, for each script mutation batch of one runner, whether the report of an earlier matrix still stands for it.
+    .DESCRIPTION
+    Directory holds the batches of an earlier matrix: for each, a matrix-entry.json, the entry of the batch with the
+    SHA-256 of its result.json in ResultHash, beside that result. A batch is reused when that entry is reusable as a
+    whole (Get-QuietCiResultReuse) under the context of its job, which is Context with the name of the batch, and when
+    its result.json still has the recorded hash. A batch whose entry cannot be read, that has two entries or whose
+    result changed runs. Only the rows of this runner are planned, in their order: each gives Name, Row, Digest, the
+    Directory of the earlier report and Reused, both empty for a batch that runs. A row of this runner whose name is no
+    batch name throws CiResultBatchInvalid.
+    .PARAMETER WorkspaceRoot
+    Checkout of the current tree.
+    .PARAMETER Directory
+    Downloaded matrix of an earlier run; a missing directory holds no batch.
+    .PARAMETER Row
+    Rows of the matrix to plan: name, os and targets.
+    .PARAMETER Os
+    Runner label of this host.
+    .PARAMETER Context
+    Context of a batch job without the name of its batch, the runner image included.
+    .PARAMETER CurrentTree
+    git ls-tree -r lines of the current tree.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$Directory,[Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Row,[Parameter(Mandatory)][string]$Os,
+        [Parameter(Mandatory)][AllowEmptyCollection()][Collections.IDictionary]$Context,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$CurrentTree)
+    $earlier=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $repeated=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    if([IO.Directory]::Exists($Directory)){
+        foreach($file in @(Get-ChildItem -LiteralPath $Directory -Filter 'matrix-entry.json' -File -Recurse|Sort-Object FullName)){
+            try{
+                $entry=[IO.File]::ReadAllText($file.FullName)|ConvertFrom-Json
+                $batch=[string]$entry.Context.batch
+                if(!$earlier.TryAdd($batch,[pscustomobject]@{Entry=$entry;Directory=$file.DirectoryName})){[void]$repeated.Add($batch)}
+            }catch{Write-Host ('Ignoring a mutation entry that cannot be read: '+$file.FullName)}
+        }
+    }
+    $impacts=@{}
+    foreach($item in $Row){
+        if($item.os -cne $Os){continue}
+        $name=[string]$item.name
+        if($name -cnotmatch '\A(?:batch|windows)-[0-9]{2}\z'){throw ('CiResultBatchInvalid: '+$name)}
+        # Names keep their case, as in Get-QuietCiResultContext: a hashtable would merge two that differ only by case.
+        $own=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+        foreach($key in $Context.Keys){$own[[string]$key]=$Context[$key]}
+        $own['batch']=$name
+        $identity=Get-QuietCiResultContext -Kind 'script-mutation' -Context $own
+        $source=$null;$reused=@()
+        if($earlier.ContainsKey($name) -and !$repeated.Contains($name)){
+            $decision=Get-QuietCiResultReuse -WorkspaceRoot $WorkspaceRoot -Entry $earlier[$name].Entry -Kind 'script-mutation' -Digest $identity.Digest -Subject ([string[]]@($item.targets)) -CurrentTree $CurrentTree -Whole -ImpactByRevision $impacts
+            # A whole reuse returns every target or none.
+            if($decision.Reused.Count -and (Test-CiResultMutationEvidence -Entry $earlier[$name].Entry -Directory $earlier[$name].Directory)){
+                $source=$earlier[$name].Directory
+                $reused=$decision.Reused
+            }
+        }
+        [pscustomobject]@{Name=$name;Row=$item;Digest=$identity.Digest;Directory=$source;Reused=@($reused)}
+    }
+}
+
 function New-QuietCiResultEntry {
     <#
     .SYNOPSIS
@@ -381,16 +601,65 @@ function Test-QuietScriptTestCoverageGreen {
     .DESCRIPTION
     Invoke-ScriptsTests.ps1 gives the state Success only to a complete run without a failure that met the target it
     measured. A partial run measures no coverage, and a run without a target has none to meet: neither is green.
+    With Joined the report is that of a run that measured some files only and joined the commands of earlier coverage
+    groups to theirs: it is partial by design, so it must instead name the groups it joined (ReusedGroups above zero)
+    and be complete.
     .PARAMETER Report
     Parsed report.json of Invoke-ScriptsTests.ps1.
+    .PARAMETER Joined
+    The run joined earlier coverage groups to the files it measured.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)]$Report)
-    $partial=$Report.PSObject.Properties['Partial']?.Value
+    param([Parameter(Mandatory)]$Report,[switch]$Joined)
     $coverage=$Report.PSObject.Properties['Coverage']?.Value
     $met=if($null -ne $coverage){$coverage.PSObject.Properties['Met']?.Value}
-    [string]$Report.PSObject.Properties['State']?.Value -ceq 'Success' -and $partial -is [bool] -and !$partial -and $met -is [bool] -and $met
+    $whole=if($Joined){
+        $incomplete=$Report.PSObject.Properties['Incomplete']?.Value
+        $Report.PSObject.Properties['ReusedGroups']?.Value -gt 0 -and $incomplete -is [bool] -and !$incomplete
+    }else{
+        $partial=$Report.PSObject.Properties['Partial']?.Value
+        $partial -is [bool] -and !$partial
+    }
+    [string]$Report.PSObject.Properties['State']?.Value -ceq 'Success' -and $whole -and $met -is [bool] -and $met
+}
+
+function Get-QuietCiResultFreshSubject {
+    <#
+    .SYNOPSIS
+    Returns the subjects of a job that this run proved itself, which Save records beside the results it carried.
+    .DESCRIPTION
+    A job of any kind but script-tests is saved only after it succeeded, so each of its subjects that was not carried
+    is fresh. For the script tests, a file is fresh when it is green in the report (Get-QuietScriptTestGreenFiles),
+    asked and not carried; without a report nothing is. The coverage, which only a run of every file asks, is fresh
+    when the report is a successful run of every file that met its target, or when it joined earlier coverage groups
+    to the files it measured (Test-QuietScriptTestCoverageGreen -Joined) and every file is either green in it or
+    carried with its group.
+    .PARAMETER Kind
+    product, core-independence, engine-coverage, script-tests or script-mutation.
+    .PARAMETER Subject
+    Subjects of the job, with the coverage subject for a run of every script test.
+    .PARAMETER Carried
+    Subjects of the results that the reuse receipt of this run carries.
+    .PARAMETER Report
+    Parsed report.json of the script tests, or nothing when the run wrote none.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Kind,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Subject,[Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Carried,$Report)
+    if($Kind -cne 'script-tests'){return ,[string[]]@($Subject|Where-Object {$_ -cnotin $Carried})}
+    $fresh=[Collections.Generic.List[string]]::new()
+    if($null -ne $Report){
+        foreach($file in (Get-QuietScriptTestGreenFiles -Report $Report)){if($file -cin $Subject -and $file -cnotin $Carried){$fresh.Add($file)}}
+        $coverage=Get-QuietCiResultCoverageSubject
+        if($coverage -cin $Subject -and $coverage -cnotin $Carried){
+            $files=@($Subject|Where-Object {$_ -cne $coverage})
+            $carriedFiles=@($files|Where-Object {$_ -cin $Carried})
+            # A joined run accounts for every file once: green in this run, or carried with the group that measured it.
+            $joined=$carriedFiles.Count -gt 0 -and ($fresh.Count+$carriedFiles.Count) -eq $files.Count -and (Test-QuietScriptTestCoverageGreen -Report $Report -Joined)
+            if($joined -or (Test-QuietScriptTestCoverageGreen -Report $Report)){$fresh.Add($coverage)}
+        }
+    }
+    ,$fresh.ToArray()
 }
 
 function Read-QuietCiResultReuseReceipts {
@@ -420,4 +689,4 @@ function Read-QuietCiResultReuseReceipts {
     ,$receipts.ToArray()
 }
 
-Export-ModuleMember -Function Get-QuietCiResultContext,Get-QuietCiResultCoverageSubject,ConvertFrom-QuietCiTreeListing,Get-QuietCiTreeListing,Compare-QuietCiTreeListing,Get-QuietCiResultImpact,Test-QuietCiResultEntry,Get-QuietCiResultReuse,New-QuietCiResultEntry,Get-QuietScriptTestGreenFiles,Test-QuietScriptTestCoverageGreen,Read-QuietCiResultReuseReceipts
+Export-ModuleMember -Function Get-QuietCiResultContext,Get-QuietCiResultCoverageSubject,ConvertFrom-QuietCiTreeListing,Get-QuietCiTreeListing,Compare-QuietCiTreeListing,Get-QuietCiResultImpact,Test-QuietCiResultEntry,Get-QuietCiResultReuse,Get-QuietCiResultCoverageGroupReuse,Get-QuietCiResultEvidenceRefusal,Get-QuietCiResultEngineCoverage,Get-QuietCiResultMutationPlan,New-QuietCiResultEntry,Get-QuietScriptTestGreenFiles,Test-QuietScriptTestCoverageGreen,Get-QuietCiResultFreshSubject,Read-QuietCiResultReuseReceipts

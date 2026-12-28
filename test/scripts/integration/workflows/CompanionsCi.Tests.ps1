@@ -569,6 +569,22 @@ Describe 'companions-ci.yml script-only plans' {
         [string]$job['name']|Should -BeExactly ('Engine mutation (batch ${{ matrix.batch }} of '+$count+')')
     }
 
+    It 'merges, for each batch, the report that the plan of this attempt names' {
+        $job=$companions['jobs']['engine-mutation-report']
+        @($job['needs'])|Should -Contain 'engine-coverage'
+        $merge=@($job['steps']|Where-Object {[string]$_['run'] -clike './scripts/Measure-EngineQualification.ps1 -Merge *'})
+        $merge.Count|Should -Be 1
+        # A rerun finds the reports of its earlier attempts beside its own, so the merge must know which batches ran now.
+        [string]$merge[0]['env']['PENDING']|Should -BeExactly '${{ needs.engine-coverage.outputs.pending }}'
+        [string]$merge[0]['run']|Should -Match ' -Pending \$env:PENDING ' -Because 'the expression never enters the command line'
+        $download=@($job['steps']|Where-Object {([string]$_['uses']).StartsWith('actions/download-artifact@',[StringComparison]::Ordinal)})
+        $download.Count|Should -Be 1
+        [string]$download[0]['with']['pattern']|Should -BeExactly 'serard-lab-quietly-engine-mutation-Windows-batch*' -Because 'it takes the reports of the jobs and the ones that the plan restored'
+        $restored=@($companions['jobs']['engine-coverage']['steps']|Where-Object {[string]$_['with']?['name'] -ceq 'serard-lab-quietly-engine-mutation-Windows-batch-reused'})
+        $restored.Count|Should -Be 1
+        [string]$restored[0]['with']['overwrite']|Should -BeExactly 'true' -Because 'each attempt replaces the reports that the plan before it restored'
+    }
+
     It 'gives each mutation batch the shared build, whose engine its process cases start' {
         $job=$companions['jobs']['engine-mutation']
         $job['runs-on']|Should -BeExactly 'windows-2025'
