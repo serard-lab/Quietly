@@ -68,7 +68,7 @@ Describe 'Get-QuietCiResultContext' {
         {Get-QuietCiResultContext -Kind $Kind -Context @{}}|Should -Throw -ExpectedMessage "CiResultKindInvalid*"
     }
 
-    It 'knows the kind <Kind>' -ForEach @(@{Kind='product'};@{Kind='core-independence'};@{Kind='script-tests'};@{Kind='script-mutation'}) {
+    It 'knows the kind <Kind>' -ForEach @(@{Kind='product'};@{Kind='core-independence'};@{Kind='engine-coverage'};@{Kind='script-tests'};@{Kind='script-mutation'}) {
         (Get-QuietCiResultContext -Kind $Kind -Context @{}).Prefix|Should -BeLike "serard-lab-quietly-results-v1-$Kind-*"
     }
 }
@@ -405,6 +405,18 @@ Describe 'Get-QuietCiResultReuse' {
         $script:impacts.Count|Should -Be 1
         $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=@('Core')}
         (Get-QuietCiResultReuse @options).Run|Should -Be @('Core')
+    }
+
+    It 'reuses engine coverage unless the change reaches Core in its exact case: <Case>' -ForEach @(
+        @{Case='Core';Suites=@('Core');Reused=$false}
+        @{Case='core in another case';Suites=@('core');Reused=$true}
+        @{Case='another suite';Suites=@('Git');Reused=$true}
+    ) {
+        $script:impactByRevision['src/Git/a.cs']=[pscustomobject]@{Suites=$Suites}
+        $saved=& $entry @((& $result 'Core' $old)) $trees -Kind engine-coverage
+        $reuse=Get-QuietCiResultReuse -WorkspaceRoot $TestDrive -Entry $saved -Kind engine-coverage -Digest ('d'*32) -Subject @('Core') -CurrentTree $current
+        ($reuse.Reused.Count -eq 1)|Should -Be $Reused
+        $reuse.Reason|Should -BeExactly $(if($Reused){'Reused'}else{'Affected'})
     }
 
     It 'reuses core-independence only when neither Core nor the full tooling is reached: <Case>' -ForEach @(
