@@ -102,6 +102,10 @@ public sealed class RecallCapture
     public RecallAnalysisSettings Settings { get; }
     /// <summary>Original display command retained for offline analysis, when available.</summary>
     public string? ArgvString { get; }
+    /// <summary>Whether the capture holds only redacted output: every registered value was replaced by its marker before anything was retained.</summary>
+    public bool Redacted { get; }
+    /// <summary>Markers written in the output of the redacted call; null for raw output, and until a redacted recording completes.</summary>
+    public long? Redactions { get; }
     /// <summary>Original capture identity when this artifact was explicitly transformed.</summary>
     public string? ParentCaptureId { get; }
     /// <summary>Explicit transformation label; null for original observations.</summary>
@@ -120,11 +124,13 @@ public sealed class RecallCapture
     /// <param name="sourceStatus">Optional inert native execution status.</param>
     /// <param name="recallName">Optional nonunique label.</param>
     /// <param name="argvString">Optional original display command.</param>
-    public RecallCapture(string id, IEnumerable<RecallEvent> events, long received, bool sourceComplete, RecallAnalysisSettings settings, string? parentCaptureId = null, string? transformation = null, RecallSourceStatus? sourceStatus = null, string? recallName = null, string? argvString = null)
+    /// <param name="redacted">Whether the events hold only redacted output.</param>
+    /// <param name="redactions">Markers written in that output; only a redacted capture counts them.</param>
+    public RecallCapture(string id, IEnumerable<RecallEvent> events, long received, bool sourceComplete, RecallAnalysisSettings settings, string? parentCaptureId = null, string? transformation = null, RecallSourceStatus? sourceStatus = null, string? recallName = null, string? argvString = null, bool redacted = false, long? redactions = null)
     {
         if (recallName != null && (string.IsNullOrWhiteSpace(recallName) || recallName.Length > 256)) throw new ArgumentException("InvalidRecallName");
         if ((parentCaptureId == null) != (transformation == null) || parentCaptureId != null && (!Guid.TryParseExact(parentCaptureId, "N", out _) || parentCaptureId == id || string.IsNullOrWhiteSpace(transformation) || transformation.Length > 256)) throw new ArgumentException("InvalidRecallProvenance");
-        if (!Guid.TryParseExact(id, "N", out _) || received < 0 || settings.MaxRecordBytes < 1 || settings.RecordDelimiter?.Length == 0 || settings.RecordByte is < 0 or > 255 || settings.RecordByte is not null && settings.RecordDelimiter is not null || !StreamEncodings.IsExact(settings.StdOutEncoding) || !StreamEncodings.IsExact(settings.StdErrEncoding)) throw new ArgumentException("InvalidRecallCapture");
+        if (!Guid.TryParseExact(id, "N", out _) || received < 0 || settings.MaxRecordBytes < 1 || settings.RecordDelimiter?.Length == 0 || settings.RecordByte is < 0 or > 255 || settings.RecordByte is not null && settings.RecordDelimiter is not null || !StreamEncodings.IsExact(settings.StdOutEncoding) || !StreamEncodings.IsExact(settings.StdErrEncoding) || !redacted && redactions is not null || redactions < 0) throw new ArgumentException("InvalidRecallCapture");
         if (sourceStatus != null && (string.IsNullOrWhiteSpace(sourceStatus.Outcome) || sourceStatus.Outcome.Length > 32 || string.IsNullOrWhiteSpace(sourceStatus.EffectStatus) || sourceStatus.EffectStatus.Length > 32)) throw new ArgumentException("InvalidRecallSourceStatus");
         var list = events.ToArray(); var gaps = new List<RecallGap>(); long end = 0, previousSequence = 0, retained = 0;
         var ends = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -143,7 +149,7 @@ public sealed class RecallCapture
         CaptureId = id; Events = Array.AsReadOnly(list); Gaps = gaps.AsReadOnly(); ReceivedBytes = received; RetainedBytes = retained; SourceComplete = sourceComplete; Settings = settings;
         ParentCaptureId = parentCaptureId; Transformation = transformation;
         SourceStatus = sourceStatus;
-        RecallName = recallName; ArgvString = argvString; EventCount = list.LongLength;
+        RecallName = recallName; ArgvString = argvString; EventCount = list.LongLength; Redacted = redacted; Redactions = redactions;
     }
 
     /// <summary>Builds a validated lazy snapshot of an immutable journal prefix.</summary>
@@ -155,6 +161,7 @@ public sealed class RecallCapture
         CaptureId = metadata.RecallId; RecallName = metadata.RecallName; StoragePath = directory; State = metadata.State; Recovered = recovered; DurableBytes = metadata.DurableBytes; EventCount = metadata.EventCount;
         ReceivedBytes = metadata.ReceivedBytes; RetainedBytes = metadata.StoredBytes; SourceComplete = metadata.SourceComplete; Settings = metadata.Settings; ArgvString = metadata.ArgvString;
         ParentCaptureId = metadata.ParentCaptureId; Transformation = metadata.Transformation; SourceStatus = metadata.SourceStatus; JournalMetadata = metadata;
+        Redacted = metadata.Redacted; Redactions = metadata.Redactions;
         Events = new RecallJournalEvents(directory, metadata);
         // Stryker disable once Conditional : a journal without gaps enumerates none either way; the empty list only avoids reading it.
         Gaps = metadata.GapCount == 0 ? Array.Empty<RecallGap>() : new RecallJournalGaps(metadata, Events);
@@ -210,5 +217,8 @@ public sealed class RecallCollector
     /// <param name="settings">Original decoding settings.</param>
     /// <param name="sourceStatus">Optional inert native execution status.</param>
     /// <param name="argvString">Optional original display command.</param>
-    public RecallCapture Snapshot(bool sourceComplete, RecallAnalysisSettings settings, RecallSourceStatus? sourceStatus = null, string? argvString = null) => new(id, head.Concat(tail), received, sourceComplete, settings, sourceStatus: sourceStatus, recallName: name, argvString: argvString);
+    /// <param name="redacted">Whether only redacted output was appended.</param>
+    /// <param name="redactions">Markers written in that output; only a redacted capture counts them.</param>
+    public RecallCapture Snapshot(bool sourceComplete, RecallAnalysisSettings settings, RecallSourceStatus? sourceStatus = null, string? argvString = null, bool redacted = false, long? redactions = null) =>
+        new(id, head.Concat(tail), received, sourceComplete, settings, sourceStatus: sourceStatus, recallName: name, argvString: argvString, redacted: redacted, redactions: redactions);
 }

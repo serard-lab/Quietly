@@ -177,9 +177,50 @@ function Test-QuietRedaction {
     $tool=@('-FilePath',$Dotnet,'-ArgumentList',@($Fixture,'emit','1'))
     Assert-QuietEqual (& $option (@('-Redact','text')+$tool)) 'CallbackMustBeScriptBlock: Redact'
     Assert-QuietEqual (& $option @('-RecallId','absent','-Redact',$register)) 'RecallReplayCannotExecute'
-    # A capture would keep what the callbacks no longer see.
-    Assert-QuietEqual (& $option (@('-Recall','-Redact',$register)+$tool)) 'RedactCannotCaptureRecall'
     Assert-QuietEqual $ran.Count 0 'A refused redaction still ran the tool'
+
+    # Captures: a redacted call retains the redacted records it handed on, never a native block. The memory capture,
+    # the manifest, the journal, the ZIP and an exported copy are searched, and a replay reads the same records again.
+    $store=[IO.Path]::Combine($root,'recalls')
+    $seen=[Collections.Generic.List[string]]::new()
+    $captured=quiet -AsObject -Redact $register -Recall -SaveRecall -RecallRoot $store -Zip -Data $seen -OnOutput $collect -FilePath $Dotnet -ArgumentList @($Fixture,'chunks','15',$spoken)
+    if($captured.Outcome -ne 'Success'){throw ('A redacted call with a capture failed: '+(& $problems $captured))}
+    $capture=$captured.Recall
+    if(!$capture.Redacted -or !$capture.SourceComplete -or !$capture.MemoryCapture.Redacted){throw 'The capture of a redacted call does not say that it is redacted and complete.'}
+    Assert-QuietEqual $capture.Redactions 3 'Markers counted by a redacted capture'
+    Assert-QuietEqual $capture.MemoryCapture.Redactions 3 'Markers counted by the memory view of a redacted capture'
+    & $hidden 'the command line of the capture' $capture.ArgvString
+    foreach($view in $capture,$capture.MemoryCapture){
+        $content=[IO.MemoryStream]::new()
+        foreach($item in $view.Events){$bytes=$item.Bytes;$content.Write($bytes,0,$bytes.Length)}
+        Assert-QuietEqual $utf8.GetString($content.ToArray()) $masked 'The events of a redacted capture'
+    }
+    $export=[IO.Path]::Combine($root,'exported')
+    Export-QuietRecall $capture $export
+    # Each byte read as one character, so the search is on the bytes of the files.
+    $needle=[Text.Encoding]::Latin1.GetString($utf8.GetBytes($canary))
+    $files=@([IO.Directory]::GetFiles($store,'*',[IO.SearchOption]::AllDirectories))+@([IO.Directory]::GetFiles($export))
+    if(@($files|Where-Object {$_.EndsWith('manifest.json',[StringComparison]::Ordinal)}).Count -ne 2 -or @($files|Where-Object {$_.EndsWith('.zip',[StringComparison]::Ordinal)}).Count -ne 1){throw ('The files of a redacted capture: '+($files -join ', '))}
+    foreach($file in $files){
+        if($file.EndsWith('.zip',[StringComparison]::Ordinal)){continue}
+        if([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)).Contains($needle,[StringComparison]::Ordinal)){throw "The redacted value was written to $file."}
+    }
+    foreach($manifest in $files|Where-Object {$_.EndsWith('manifest.json',[StringComparison]::Ordinal)}){
+        $stated=[IO.File]::ReadAllText($manifest)|ConvertFrom-Json
+        if($stated.Version -ne 5 -or $stated.Redacted -ne $true -or $stated.Redactions -ne 3){throw "The manifest $manifest does not state the redaction."}
+        & $hidden "the manifest $manifest" $stated.ArgvString
+    }
+    $imported=Import-QuietRecall ([IO.Path]::Combine($store,$capture.RecallId+'.zip')) -RecallRoot ([IO.Path]::Combine($root,'imported'))
+    if(!$imported.Redacted -or $imported.Redactions -ne 3){throw 'A redacted capture lost its flag or its count in a ZIP.'}
+    $again=Invoke-QuietRecall $imported -Data ([Collections.Generic.List[string]]::new()) -OnOutput $collect
+    Assert-QuietEqual ($again.Data -join [char]0x1F) ($seen -join [char]0x1F) 'The replay of a redacted capture'
+    # A value registered by the record that shows it is not in the capture either, though its native block was read before.
+    $revealed=quiet -AsObject -Redact {param($event,$runtime) if($event.Text -match '^reveal=(.+)$'){$runtime.Redact($Matches[1],'late')}} -Recall -OnOutput {param($event,$runtime)} -InputBytes $utf8.GetBytes("reveal=$late`r`nsaid $late`n") -FilePath $Dotnet -ArgumentList @($Fixture,'copy')
+    Assert-QuietEqual ($utf8.GetString([byte[]]@($revealed.Recall.Events|ForEach-Object {$_.Bytes}))) "reveal=[REDACTED:late]`r`nsaid [REDACTED:late]`n" 'The capture of a value registered by its own record'
+    Assert-QuietEqual $revealed.Recall.Redactions 2 'Markers of a value registered by its own record'
+    # A capture taken without -Redact is raw output and says so.
+    $plain=quiet -AsObject -Recall -OnOutput {param($event,$runtime)} -FilePath $Dotnet -ArgumentList @($Fixture,'chunks','16',$spoken)
+    if($plain.Recall.Redacted -or $null -ne $plain.Recall.Redactions){throw 'A capture of raw output says that it is redacted.'}
 
     # A reusable script keeps the callback: each run redacts again, and logs beside whoever runs it.
     $place=[IO.Path]::Combine($root,'caller place')

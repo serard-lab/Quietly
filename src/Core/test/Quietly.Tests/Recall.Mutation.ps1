@@ -27,7 +27,9 @@ function Invoke-QuietRecallMutation {
         @{Name='event-order';File='RecallCapture.cs';From='head.Concat(tail), received';To='head.Concat(tail).Reverse(), received'}
         @{Name='drop-journal-bytes';File='RecallJournalWriter.cs';From='item.Content.Span.Slice(at, count).CopyTo(frame.AsSpan(RecallJournalReader.HeaderLength));';To='frame.AsSpan(RecallJournalReader.HeaderLength, count).Clear();'}
         @{Name='wrong-journal-stream';File='RecallJournalReader.cs';From='1 => "stdout"';To='1 => "stderr"'}
-        @{Name='lose-durable-argv';File='RecallStore.cs';From='name ?? capture.RecallName, capture.Settings, capture.ArgvString';To='name ?? capture.RecallName, capture.Settings'}
+        @{Name='lose-durable-argv';File='RecallStore.cs';From='name ?? capture.RecallName, capture.Settings, capture.ArgvString, capture.Redacted';To='name ?? capture.RecallName, capture.Settings, null, capture.Redacted'}
+        @{Name='lose-durable-redaction';File='RecallStore.cs';From='name ?? capture.RecallName, capture.Settings, capture.ArgvString, capture.Redacted';To='name ?? capture.RecallName, capture.Settings, capture.ArgvString'}
+        @{Name='raw-bytes-despite-redaction';File='Cmdlets/RuntimeExecution.cs';From='else Retain(stream, block);';To='Retain(stream, packet.Payload);'}
         @{Name='durability-counter';File='RecallJournalWriter.cs';From='DurableBytes = metadata.StoredBytes';To='DurableBytes = 0'}
         @{Name='ignore-compression-level';File='RecallZipWriter.cs';From='CompressionLevel = compression';To='CompressionLevel = 0'}
         @{Name='lose-uncheckpointed-records';File='RecallStore.cs';From='active ? metadata.JournalLength : length';To='metadata.JournalLength'}
@@ -106,5 +108,5 @@ function Invoke-QuietRecallMutation {
         if($OnProgress){& $OnProgress ($mutation.Name+': '+$outcome+$(if($detail){' ('+$detail+')'})) $outcome $passed $failed}
         if($mutation.Name -eq 'baseline' -and $outcome -ne 'Passed'){break}
     }
-    [pscustomobject]@{Project='Quietly';Passed=$passed;Failed=$failed;Cases=$results.ToArray();Scope='Twenty-two C# source-checked targeted mutants; replay mutants live in the configuration/delivery catalogue. Not exhaustive mutation coverage.'}
+    [pscustomobject]@{Project='Quietly';Passed=$passed;Failed=$failed;Cases=$results.ToArray();Scope='Twenty-five C# source-checked targeted mutants; replay mutants live in the configuration/delivery catalogue. Not exhaustive mutation coverage.'}
 }

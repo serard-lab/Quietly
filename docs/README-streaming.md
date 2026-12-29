@@ -152,7 +152,7 @@ $restore = quiet -AsObject -LogFile ./restore.log dotnet restore
 
 ## Redact output
 
-`-Redact` names values that nothing of the call may show. Its callback registers a value with `$runtime.Redact(<value>, <label>)`. From then on Core writes `[REDACTED:<label>]` in its place, before any other callback, the log, a diagnostic or a delivery reads the output.
+`-Redact` names values that nothing of the call may show. Its callback registers a value with `$runtime.Redact(<value>, <label>)`. From then on Core writes `[REDACTED:<label>]` in its place, before any other callback, the log, a capture, a diagnostic or a delivery reads the output.
 
 ```powershell
 $deploy = quiet -AsObject -Redact {
@@ -175,7 +175,7 @@ Core works in this order on every native block:
 1. It masks every registered value in the bytes, on every stream, in the [encoding](#choose-the-encoding-of-each-stream) of that stream. A value cut by two blocks is masked like any other: the end of a block that could be the start of a value waits for the bytes that settle it.
 2. It decodes and [frames](#frame-records) the block.
 3. It hands each record to `-Redact`, then masks in that record whatever the callback registered.
-4. It writes the record to [`-LogFile`](#log-output-to-a-file) and hands it to `-OnOutput`, `-OnStdOut` and `-OnStdErr`.
+4. It writes the record to [`-LogFile`](#log-output-to-a-file) and to the capture of `-Recall` and `-SaveRecall`, then hands it to `-OnOutput`, `-OnStdOut` and `-OnStdErr`.
 
 - **The callback first reads the command line.** The event has `Stream` `command` and the `Text` that `$runtime.ArgvString` shows. It runs before any process starts, a version probe of a handler included. Afterwards `$runtime.ArgvString` shows the registered values masked.
 - **Then it reads each record**, with `Stream`, `Text` and `Bytes`. The `Bytes` of a text record are its UTF-8 form, whatever the encoding of the stream. A byte record that is no UTF-8 has no `Text`. `-Redact` frames text streams in lines, as `-RecordDelimiter LF` does, unless the call names a framing itself.
@@ -189,7 +189,7 @@ Core works in this order on every native block:
 - **A callback that fails stops the analysis.** A callback that throws, emits output or gets a refusal from `Redact` adds `RedactCallbackFailed` (phase `Redact`) and clears `Completeness.Analysis`. The record it was reading reaches no log and no callback, nothing is dispatched after it, and the tool is still read to its end. On the command line event nothing starts at all. The message is the code of the refusal, or the type of the exception and its script line. It is never the callback's own message, which could quote the record.
 - **Nested calls and handlers share the redaction.** Every `quiet` call made while the redacted call runs, from a callback or by the handler that serves it, masks the same values, and the records it frames go through `-Redact` as well. A nested call can pass a `-Redact` of its own: the caller's callback runs first, the nested one reads what it left and leaves with its call. The values stay for the whole tree. `$runtime.Redact` works in any callback of the tree and fails with `RedactUnavailable` outside one.
 - **`Redaction` on the result reports counts, never a value.** `Records`: command lines and records the callbacks read. `Replacements`: values replaced in the output. `Labels`: replacements per label, in the order of first use. Only a call that passed `-Redact` has the property, and a JSON or YAML delivery does not carry it.
-- **A redacted call takes no capture.** `-Recall` and `-SaveRecall` fail with `RedactCannotCaptureRecall`, also on a nested call, and `-Redact` with `-RecallId` fails with `RecallReplayCannotExecute`. A capture replayed by a callback of a redacted call is masked like the output of a tool.
+- **A capture of a redacted call holds redacted output only.** `-Recall` and `-SaveRecall` retain the records of step 4, never a native block, on the call and on every call nested in it. The capture says `Redacted` and counts its markers in `Redactions`: see [Redacted captures](README-recall.md#redacted-captures). `-Redact` with `-RecallId` fails with `RecallReplayCannotExecute`. A capture replayed by a callback of a redacted call is masked like the output of a tool.
 - **`Internal.Request` of the local result keeps the arguments as given.** It is never delivered or persisted.
 
 Redaction keeps known values out of what Quietly hands out. It is no boundary against the tool:

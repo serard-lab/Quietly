@@ -251,6 +251,68 @@ internal static class RuntimeRedactionCases
             return Task.CompletedTask;
         });
 
+        await run("a redacted call keeps for its capture what its analysis hands on: redacted records, masked blocks, and nothing once a callback failed", () =>
+        {
+            WithRunspace(() =>
+            {
+                var settings = new RecallAnalysisSettings("Utf8", "Utf8", "\n", 64);
+                RecallCapture Captured(RecallCollector collector, QuietRuntime call) => collector.Snapshot(call.CaptureComplete, settings, redacted: true, redactions: call.Redactions);
+                string Events(RecallCollector collector, QuietRuntime call) => string.Join("|", Captured(collector, call).Events.Select(item => item.Stream + "=" + Encoding.UTF8.GetString(item.Bytes)));
+
+                // A value registered by the record that shows it never reaches the capture, though its block was read before; neither does the start of it that an earlier block left.
+                var lines = new RecallCollector(new("All", "Head"));
+                var (runtime, _) = Redacting("param($e,$r) if ($e.Text -match '^key=(\\w+)') { $r.Redact($Matches[1], 'key') }");
+                runtime.RecallCollector = lines;
+                runtime.StreamBlock("stdout", Bytes("key=abc\r\nuse abc\nab"));
+                runtime.StreamBlock("stderr", Bytes("abc"));
+                runtime.StreamBlock("stdout", Bytes("c!"));
+                Require(!runtime.CaptureComplete && Events(lines, runtime) == "stdout=key=[REDACTED:key]\r\nuse [REDACTED:key]\n", "The capture of a call that still reads: " + Events(lines, runtime));
+                runtime.CompleteStreams();
+                Require(Events(lines, runtime) == "stdout=key=[REDACTED:key]\r\nuse [REDACTED:key]\n|stdout=[REDACTED:key]!|stderr=[REDACTED:key]", "The capture of redacted lines: " + Events(lines, runtime));
+                Require(runtime.Redactions == 4 && runtime.StreamsAnalyzed && runtime.CaptureComplete && runtime.AnalysisComplete, "The markers of redacted lines: " + runtime.Redactions);
+
+                // Byte records come with the record byte that ended them, the last one without.
+                var records = new RecallCollector(new("All", "Head"));
+                var (bytes, _) = Redacting("param($e,$r) if ($e.Text -eq 'pw') { $r.Redact('pw','p') }", null, ("StdOutEncoding", "Bytes"), ("StdErrEncoding", "Bytes"), ("RecordDelimiter", null), ("RecordByte", 0), ("Output", null));
+                bytes.RecallCollector = records;
+                bytes.StreamBlock("stdout", [112, 119, 0, 255, 112, 119, 0, 112]);
+                bytes.CompleteStreams();
+                byte[] marker = Bytes("[REDACTED:p]");
+                IReadOnlyList<RecallEvent> kept = Captured(records, bytes).Events;
+                Require(kept.Count == 2 && kept[0].Bytes.SequenceEqual((byte[])[.. marker, 0, 255, .. marker, 0]) && kept[1].Bytes.SequenceEqual((byte[])[112]) && bytes.Redactions == 2, "The capture of redacted byte records: " + kept.Count + " " + bytes.Redactions);
+
+                // Streams without records keep their masked blocks, as text or as bytes, and what a block held back comes at the end.
+                var chunks = new RecallCollector(new("All", "Head"));
+                var (unframed, _) = Redacting("param($e,$r)", null, ("StdErrEncoding", "Bytes"), ("RecordDelimiter", null), ("Output", null));
+                unframed.RecallCollector = chunks;
+                unframed.Redact("ab", "short");
+                unframed.Redact("abc", "long");
+                unframed.StreamBlock("stdout", Bytes("x ab"));
+                unframed.StreamBlock("stderr", Bytes("abc ab"));
+                unframed.CompleteStreams();
+                Require(Events(chunks, unframed) == "stdout=x |stderr=[REDACTED:long] |stdout=[REDACTED:short]|stderr=[REDACTED:short]" && unframed.Redactions == 3 && unframed.CaptureComplete, "The capture of masked blocks: " + Events(chunks, unframed) + " " + unframed.Redactions);
+
+                // Once a callback failed nothing more is kept: the capture holds the records before it and is no complete source.
+                var stopped = new RecallCollector(new("All", "Head"));
+                var (failed, _) = Redacting("param($e,$r) if ($e.Text -eq 'bad') { throw 'stop' }");
+                failed.RecallCollector = stopped;
+                failed.StreamBlock("stdout", Bytes("ok\nbad\nlater\n"));
+                failed.StreamBlock("stdout", Bytes("more\n"));
+                failed.CompleteStreams();
+                Require(Events(stopped, failed) == "stdout=ok\n" && !failed.StreamsAnalyzed && !failed.CaptureComplete && !Captured(stopped, failed).SourceComplete, "The capture of a failed analysis: " + Events(stopped, failed));
+
+                // A call that captures nothing keeps nothing, and counts its markers all the same.
+                var (bare, _) = Redacting("param($e,$r)");
+                bare.Redact("abc", "key");
+                bare.StreamBlock("stdout", Bytes("abc\n"));
+                bare.CompleteStreams();
+                Require(bare.Redactions == 1 && bare.CaptureComplete && bare.Errors.Count == 0, "A redacted call without a capture: " + bare.Redactions);
+                var outside = new QuietRuntime { Request = new Hashtable() };
+                Require(outside.Redactions is null && outside.CaptureComplete && !outside.StreamsAnalyzed, "A call outside a redaction counts markers or doubts its capture");
+            });
+            return Task.CompletedTask;
+        });
+
         await run("a live call masks each native block before anything reads it, and a block held back is no event", () =>
         {
             WithRunspace(() =>

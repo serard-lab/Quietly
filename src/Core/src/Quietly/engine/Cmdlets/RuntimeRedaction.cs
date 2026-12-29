@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections;
 using System.Collections.Specialized;
 using System.Diagnostics;
@@ -27,6 +28,24 @@ public sealed partial class QuietRuntime
 
     /// <summary>Masking state of each native stream of this call.</summary>
     private readonly Dictionary<string, RedactionStream> maskedStreams = new(StringComparer.Ordinal);
+
+    /// <summary>Redacted output of the block being analysed, kept for the captures of this call until the block ends or another stream speaks.</summary>
+    private readonly ArrayBufferWriter<byte> kept = new();
+
+    /// <summary>Stream of the kept output.</summary>
+    private string keptStream = "";
+
+    /// <summary>Markers written in the output of this call, the command line and the diagnostics left out.</summary>
+    private long markers;
+
+    /// <summary>Markers written in the output of this call; null outside a redaction.</summary>
+    internal long? Redactions => Redaction is null ? null : markers;
+
+    /// <summary>True once the analysis reached the end of the streams without a failure: every record was handed on.</summary>
+    internal bool StreamsAnalyzed { get; private set; }
+
+    /// <summary>Whether the captures of this call hold all the output that was read: always for raw output, and for redacted output unless a failed analysis withheld some.</summary>
+    internal bool CaptureComplete => Redaction is null || StreamsAnalyzed;
 
     /// <summary>Registers a value that nothing of this call tree shows from now on. Callbacks, companions, the log, errors and deliveries receive <c>[REDACTED:label]</c> in its place.</summary>
     /// <param name="value">Text to hide, matched exactly. A line break in it is matched as LF and as CRLF.</param>
@@ -70,7 +89,10 @@ public sealed partial class QuietRuntime
     private byte[] MaskBlock(RedactionScope scope, string stream, byte[] block)
     {
         if (!maskedStreams.TryGetValue(stream, out RedactionStream? state)) state = maskedStreams[stream] = new RedactionStream(scope.Registry, EncodingName(stream) == StreamEncodings.Utf16);
-        return state.Push(block);
+        long before = scope.Registry.Replacements;
+        byte[] masked = state.Push(block);
+        markers += scope.Registry.Replacements - before;
+        return masked;
     }
 
     /// <summary>Hands to the analysis what the masking held back at the end of each stream.</summary>
@@ -78,9 +100,48 @@ public sealed partial class QuietRuntime
     {
         foreach ((string stream, RedactionStream state) in maskedStreams)
         {
+            // Only a call inside a redaction masks a stream.
+            long before = Redaction!.Registry.Replacements;
             byte[] rest = state.Finish();
+            markers += Redaction.Registry.Replacements - before;
             if (rest.Length > 0) Analyze(stream, rest);
         }
+    }
+
+    /// <summary>Keeps redacted text of one stream for the captures of this call, in the encoding a replay decodes it from.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="text">Redacted record, or the terminator the tool wrote after it.</param>
+    private void Keep(string stream, string text)
+    {
+        if (KeepFor(stream)) StreamEncodings.Text(EncodingName(stream))!.GetBytes(text, kept);
+    }
+
+    /// <summary>Keeps redacted bytes of one stream for the captures of this call.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="bytes">Masked block, redacted record, or the record byte after it.</param>
+    private void Keep(string stream, ReadOnlySpan<byte> bytes)
+    {
+        if (KeepFor(stream)) kept.Write(bytes);
+    }
+
+    /// <summary>Starts keeping for a stream: what another stream kept goes to the captures first, so each event stays the output of one stream, in order.</summary>
+    /// <returns>False when this call captures nothing.</returns>
+    private bool KeepFor(string stream)
+    {
+        // Stryker disable once Statement,Boolean : without a capture the kept bytes go nowhere; leaving here only spares copying them.
+        if (RecallWriter is null && RecallCollector is null) return false;
+        if (keptStream != stream) FlushKept();
+        keptStream = stream;
+        return true;
+    }
+
+    /// <summary>Appends the kept output to the captures of this call as one event.</summary>
+    private void FlushKept()
+    {
+        if (kept.WrittenCount == 0) return;
+        byte[] bytes = kept.WrittenSpan.ToArray();
+        kept.ResetWrittenCount();
+        Retain(keptStream, bytes);
     }
 
     /// <summary>Runs the callbacks of the call tree on one text record, then masks it.</summary>
@@ -96,7 +157,9 @@ public sealed partial class QuietRuntime
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);
             if (!RunRedact(callback, owner, NewEvent(stream, "Text", bytes, text, bytes.Length))) return false;
+            long before = scope.Registry.Replacements;
             text = scope.Registry.Mask(text);
+            markers += scope.Registry.Replacements - before;
         }
         return true;
     }
@@ -115,7 +178,9 @@ public sealed partial class QuietRuntime
             try { text = StrictUtf8.Instance.GetString(record); }
             catch (DecoderFallbackException) { text = null; }
             if (!RunRedact(callback, owner, NewEvent(stream, "Bytes", record, text, record.Length))) return false;
+            long before = scope.Registry.Replacements;
             record = scope.Registry.Mask(record);
+            markers += scope.Registry.Replacements - before;
         }
         return true;
     }

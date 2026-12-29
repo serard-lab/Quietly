@@ -453,32 +453,71 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
-            await run("a redaction callback that fails on the command line stops the call before its tool starts, and a redacted call takes no capture", () =>
+            await run("a redaction callback that fails on the command line stops the call before its tool starts", () =>
             {
                 Reset(runspace);
                 PSObject stopped = Redacted(runspace, "'-Redact',{param($e,$r) throw \"no $($e.Text)\"},'-OnOutput',{param($e) [void]$global:quietNative.Add('ran')},'-OnComplete',{ [void]$global:quietNative.Add('ran') }");
                 Require(Text(stopped, "Outcome") == "Failed" && Text(stopped, "ExitCode") == "" && Phases(stopped) == "RedactCallbackFailed/Redact" && !Dump(stopped).Contains("s3cret", StringComparison.Ordinal) && Collected(runspace).Count == 0,
                     "A call whose command event failed: " + Dump(stopped) + " " + string.Join("|", Collected(runspace)));
                 Require(Text(DeliveryCmdletCases.Member(stopped, "Redaction"), "Records") == "1" && ((IDictionary)DeliveryCmdletCases.Member(stopped, "Completeness")!)["Analysis"] is false, "The report of a stopped call");
+                return Task.CompletedTask;
+            });
 
+            await run("a redacted call captures only redacted output, in memory, on disk and in its ZIP, and no manifest holds its command line as the caller wrote it", async () =>
+            {
+                const string register = "'-Redact',{param($e,$r) if ($e.Stream -eq 'command') { $r.Redact('s3cret','token') }}";
+                static RecallCapture Capture(object? value) => (RecallCapture)PSObject.AsPSObject(value!).BaseObject;
+                static string Content(RecallCapture capture) => string.Concat(capture.Events.Select(item => System.Text.Encoding.UTF8.GetString(item.Bytes)));
                 string root = Path.Combine(directory, "redacted-recall");
-                foreach (string capture in new[] { "'-Recall'", "'-SaveRecall','-RecallRoot',$args[1]" })
-                {
-                    Reset(runspace);
-                    try { Redacted(runspace, capture + ",'-Redact',{param($e,$r) [void]$global:quietNative.Add('ran')},'-OnComplete',{ [void]$global:quietNative.Add('ran') }", root); throw new InvalidOperationException("A redacted call took a capture: " + capture); }
-                    catch (Exception error) when (ConfigurationService.Innermost(error).Message == "RedactCannotCaptureRecall") { }
-                    Require(Collected(runspace).Count == 0 && !Directory.Exists(root), "A refused capture ran or was created: " + capture);
-                }
-                // A call nested in a redacted one is refused the same way: its capture would keep what the callbacks no longer see.
-                DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command", [StubCommand("echo")]);
+                DeliveryCmdletCases.Script(runspace, "param($root) $global:quietChild = $root", root);
                 try
                 {
-                    PSObject nesting = Redacted(runspace, "'-Redact',{param($e,$r)},'-OnComplete',{ try { $c = Read-QuietArguments -Arguments (@('-AsObject','-Recall','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietChild); "
-                        + "$null = Invoke-QuietCall $c; 'captured' } catch { $_.Exception.Message } }");
-                    Require(Text(nesting, "Outcome") == "Success" && Text(nesting, "Data").Contains("RedactCannotCaptureRecall", StringComparison.Ordinal), "A nested capture inside a redaction: " + Text(nesting, "Data"));
+                    Reset(runspace);
+                    // While the call records, its manifest already says that the capture is redacted, and names no command line yet.
+                    PSObject saved = Redacted(runspace, register + ",'-InputText','my s3cret','-Recall','-SaveRecall','-RecallRoot',$args[1],'-Zip','-OnStdOut',{},"
+                        + "'-OnComplete',{ [void]$global:quietNative.Add([IO.File]::ReadAllText([IO.Directory]::GetFiles($global:quietChild, 'manifest.json', 'AllDirectories')[0])) }", root);
+                    string recording = Collected(runspace).Single();
+                    Require(recording.Contains("\"Redacted\":true", StringComparison.Ordinal) && recording.Contains("\"State\":\"Recording\"", StringComparison.Ordinal) && !recording.Contains("ArgvString", StringComparison.Ordinal)
+                        && !recording.Contains("Redactions", StringComparison.Ordinal) && !recording.Contains("s3cret", StringComparison.Ordinal), "The manifest of a redacted call that still runs: " + recording);
+                    RecallCapture disk = Capture(DeliveryCmdletCases.Member(saved, "Recall"));
+                    Require(Text(saved, "Outcome") == "Success" && disk.IsSaved && disk.Redacted && disk.Redactions == 2 && disk.SourceComplete && disk.JournalMetadata!.Version == 5, "A saved redacted capture: " + Dump(saved) + " " + disk.Redactions);
+                    Require(disk.ArgvString is { } line && line.EndsWith("tok-[REDACTED:token]", StringComparison.Ordinal) && !line.Contains("s3cret", StringComparison.Ordinal), "The command line of a redacted capture: " + disk.ArgvString);
+                    Require(Content(disk).Contains("\"Input\":\"my [REDACTED:token]\"", StringComparison.Ordinal) && Content(disk).Contains("\"Arguments\":[\"tok-[REDACTED:token]\"]", StringComparison.Ordinal) && Content(disk).Contains("err", StringComparison.Ordinal),
+                        "The events of a redacted capture: " + Content(disk));
+                    Require(disk.MemoryCapture is { Redacted: true, Redactions: 2, SourceComplete: true } memory && memory.ArgvString == disk.ArgvString && Content(memory) == Content(disk), "The memory view of a saved redacted capture");
+                    // Nothing the call wrote under its store holds the value: the manifest, the journal and, once read back, the ZIP.
+                    string[] files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
+                    Require(new[] { disk.RecallId + ".zip", "events.bin", "manifest.json" }.All(name => files.Any(file => Path.GetFileName(file) == name)), "The files of a redacted capture: " + string.Join(",", files.Select(Path.GetFileName)));
+                    foreach (string file in files.Where(file => !file.EndsWith(".zip", StringComparison.Ordinal)))
+                        Require(File.ReadAllBytes(file).AsSpan().IndexOf("s3cret"u8) < 0, "A redacted value was written to " + Path.GetFileName(file));
+                    RecallCapture imported = await RecallArchive.ImportAsync(disk.StoragePath + ".zip", null, Path.Combine(directory, "redacted-import"));
+                    Require(imported.Redacted && imported.Redactions == 2 && imported.ArgvString == disk.ArgvString && Content(imported) == Content(disk), "The ZIP of a redacted capture");
+
+                    // A replay reads the redacted records the call handed on.
+                    DeliveryCmdletCases.Script(runspace, "param($capture) $global:quietChild = $capture", disk);
+                    string replayed = DeliveryCmdletCases.Script(runspace, "$r = Invoke-QuietRecall $global:quietChild -Data ([Collections.Generic.List[string]]::new()) -OnStdOut {param($e,$rt) $rt.Data.Add($e.Text)}; $r.Data -join '|'").Single().ToString();
+                    Require(replayed.Contains("\"Arguments\":[\"tok-[REDACTED:token]\"]", StringComparison.Ordinal) && !replayed.Contains("s3cret", StringComparison.Ordinal) && !replayed.Contains('\n'), "The replay of a redacted capture: " + replayed);
+
+                    // In memory alone the capture is redacted the same way; an analysis that fails leaves it short of its source, which was read whole.
+                    RecallCapture kept = Capture(DeliveryCmdletCases.Member(Redacted(runspace, register + ",'-Recall','-OnStdOut',{}"), "Recall"));
+                    Require(!kept.IsSaved && kept.Redacted && kept.Redactions == 1 && kept.SourceComplete && !Content(kept).Contains("s3cret", StringComparison.Ordinal) && Content(kept).Contains("tok-[REDACTED:token]", StringComparison.Ordinal),
+                        "A redacted memory capture: " + Content(kept));
+                    PSObject cut = Redacted(runspace, register + ",'-Recall','-OnStdOut',{param($e) throw 'stop'}");
+                    RecallCapture partial = Capture(DeliveryCmdletCases.Member(cut, "Recall"));
+                    Require(Text(cut, "Outcome") == "Failed" && partial.Redacted && !partial.SourceComplete && ((IDictionary)DeliveryCmdletCases.Member(cut, "Completeness")!)["Source"] is true, "The capture of a redacted call whose analysis failed: " + Dump(cut));
+
+                    // Without a redaction a capture is raw output, and says nothing else.
+                    RecallCapture raw = Capture(DeliveryCmdletCases.Member(Redacted(runspace, "'-Recall','-OnStdOut',{}"), "Recall"));
+                    Require(!raw.Redacted && raw.Redactions is null && raw.SourceComplete && Content(raw).Contains("tok-s3cret", StringComparison.Ordinal) && raw.ArgvString!.EndsWith("tok-s3cret", StringComparison.Ordinal), "A raw capture: " + Content(raw));
+
+                    // A call nested in a redacted one captures redacted output too, though it passes no -Redact of its own.
+                    DeliveryCmdletCases.Script(runspace, "param($command) $global:quietChild = $command + 'tok-s3cret'", [StubCommand("echo")]);
+                    PSObject nesting = Redacted(runspace, register + ",'-OnStdOut',{},'-OnComplete',{ $c = Read-QuietArguments -Arguments (@('-AsObject','-Recall','-SuccessExitCodes',@(7),'-OnStdOut',{},'--') + $global:quietChild); (Invoke-QuietCall $c).Recall }");
+                    RecallCapture inner = Capture(DeliveryCmdletCases.Member(nesting, "Data"));
+                    Require(Text(nesting, "Outcome") == "Success" && inner.Redacted && inner.Redactions == 1 && inner.SourceComplete && !Content(inner).Contains("s3cret", StringComparison.Ordinal)
+                        && inner.ArgvString!.EndsWith("tok-[REDACTED:token]", StringComparison.Ordinal), "A capture nested in a redaction: " + Content(inner));
                 }
                 finally { DeliveryCmdletCases.Script(runspace, "$global:quietChild = $null"); }
-                return Task.CompletedTask;
             });
 
             await run("a call nested in a redacted call shows the values nowhere either, its own callback leaves with it and its diagnostics are masked", () =>

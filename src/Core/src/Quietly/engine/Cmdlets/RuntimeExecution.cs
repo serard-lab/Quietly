@@ -28,15 +28,24 @@ public sealed partial class QuietRuntime
             // The whole block can be the start of a value: it comes back with the bytes that settle it.
             if (block.Length == 0) return null;
         }
-        if (RecallWriter is not null && !RecallSaveFailed)
-        {
-            try { RecallWriter.AppendAsync(stream, block).GetAwaiter().GetResult(); }
-            catch (Exception error) { RecallSaveFailed = true; AddError("RecallWriteFailed", "SaveRecall", error.Message); }
-        }
-        RecallCollector?.Append(stream, block);
+        // A redacted call retains what its analysis hands on instead: a value can be registered by the record that shows it.
+        else Retain(stream, block);
         object? evt = Analyze(stream, block);
         FlushLog();
         return evt;
+    }
+
+    /// <summary>Appends bytes of one stream to the captures of this call, and reports once that the durable one could not be written.</summary>
+    /// <param name="stream">Native stream name.</param>
+    /// <param name="bytes">Bytes to retain: a native block, or the redacted output of one.</param>
+    private void Retain(string stream, byte[] bytes)
+    {
+        if (RecallWriter is not null && !RecallSaveFailed)
+        {
+            try { RecallWriter.AppendAsync(stream, bytes).GetAwaiter().GetResult(); }
+            catch (Exception error) { RecallSaveFailed = true; AddError("RecallWriteFailed", "SaveRecall", error.Message); }
+        }
+        RecallCollector?.Append(stream, bytes);
     }
 
     /// <summary>Hands the log to the operating system after a native block, and reports once that it could not be written.</summary>
@@ -56,7 +65,12 @@ public sealed partial class QuietRuntime
     {
         if (!AnalysisComplete) return;
         string text = record.Text;
-        if (Redaction is { } scope && !RedactText(scope, stream, ref text)) return;
+        if (Redaction is { } scope)
+        {
+            if (!RedactText(scope, stream, ref text)) return;
+            Keep(stream, text);
+            Keep(stream, record.Terminator);
+        }
         Log?.Text(text, record.Terminator);
         DispatchOutput(stream, NewEvent(stream, "Text", null, text, null));
     }
@@ -68,7 +82,12 @@ public sealed partial class QuietRuntime
     private void DeliverBytes(string stream, byte[] record, byte? terminator)
     {
         if (!AnalysisComplete) return;
-        if (Redaction is { } scope && !RedactBytes(scope, stream, ref record)) return;
+        if (Redaction is { } scope)
+        {
+            if (!RedactBytes(scope, stream, ref record)) return;
+            Keep(stream, record);
+            if (terminator is { } last) Keep(stream, [last]);
+        }
         if (terminator is { } ended) Log?.Record(record, ended);
         else Log?.Bytes(record);
         DispatchOutput(stream, NewEvent(stream, "Bytes", record, null, record.Length));
@@ -112,6 +131,7 @@ public sealed partial class QuietRuntime
                 }
                 // The decoded chunk, as the callbacks receive it: a character cut by the block boundary arrives whole with the next one.
                 Log?.Text(text, "");
+                if (Redaction is not null) Keep(stream, bytes);
             }
             else if (RecordFraming.ByteOf(Request) is { } delimiter)
             {
@@ -121,9 +141,15 @@ public sealed partial class QuietRuntime
                 foreach (byte[] record in framer.Push(bytes)) DeliverBytes(stream, record, (byte)delimiter);
                 return evt;
             }
-            else Log?.Bytes(bytes);
+            else
+            {
+                Log?.Bytes(bytes);
+                if (Redaction is not null) Keep(stream, bytes);
+            }
         }
         catch (Exception error) { AnalysisComplete = false; AddError("DecodeOrFramingFailed", "Output", error.Message); return null; }
+        // The redacted records of one block are one event of its stream in the capture.
+        finally { FlushKept(); }
         DispatchOutput(stream, evt);
         return evt;
     }
@@ -149,6 +175,9 @@ public sealed partial class QuietRuntime
         }
         foreach (TextStreamState processor in TextStreams.Values) processor.Dispose();
         foreach (ByteRecordFramer framer in ByteStreams.Values) framer.Dispose();
+        FlushKept();
+        // A redacted capture holds what the analysis handed on: it holds everything only when the analysis reached the end of the streams.
+        StreamsAnalyzed = AnalysisComplete;
         FlushLog();
     }
 

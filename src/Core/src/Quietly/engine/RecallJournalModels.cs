@@ -14,6 +14,12 @@ public sealed record RecallJournalMetadata
     /// <summary>Inert original display command, or null when the capture has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ArgvString { get; init; }
+    /// <summary>Whether the capture holds only output whose registered values were replaced by markers; manifests before version 5 never say so.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Redacted { get; init; }
+    /// <summary>Markers written in the captured output of a redacted call; null until its capture completes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Redactions { get; init; }
     /// <summary>Canonical immutable artifact identity.</summary>
     public string RecallId { get; init; } = "";
     /// <summary>Optional human label, not a path or unique key.</summary>
@@ -75,7 +81,7 @@ public sealed record RecallTransportResult(string Path, long InputBytes, long Ou
 }
 
 /// <summary>Metadata-only listing entry, without enumerating journal contents.</summary>
-public sealed record RecallSavedInfo(string RecallId, string? RecallName, string State, DateTimeOffset CreatedUtc, DateTimeOffset UpdatedUtc, long StoredBytes, long DurableBytes, bool SourceComplete, string Directory);
+public sealed record RecallSavedInfo(string RecallId, string? RecallName, string State, DateTimeOffset CreatedUtc, DateTimeOffset UpdatedUtc, long StoredBytes, long DurableBytes, bool SourceComplete, string Directory, bool Redacted = false);
 
 /// <summary>Lazy event list retaining no cumulative output; indexed access intentionally scans.</summary>
 internal sealed class RecallJournalEvents(string directory, RecallJournalMetadata metadata) : IReadOnlyList<RecallEvent>

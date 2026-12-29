@@ -119,6 +119,7 @@ internal static class RecallCases
             return Task.CompletedTask;
         });
         await RecallDurableCases.RunAsync(test, settings);
+        await RecallRedactionCases.RunAsync(test, settings);
         await RecallArchiveValidationCases.RunAsync(test, settings);
         await RecallStorageEdgeCases.RunAsync(test, settings);
         await RecallCoreCases.RunAsync(test);
