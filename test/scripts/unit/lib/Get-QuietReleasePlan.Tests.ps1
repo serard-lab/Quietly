@@ -12,6 +12,8 @@ BeforeAll {
     $script:revision = 'c' * 40
     $script:tag = 'Quietly/v1.2.3'
     $script:gitTag = 'Quietly.Git/v1.2.3'
+    # The checkout two levels above the loaded module: the default WorkspaceRoot of the entry point.
+    $script:defaultRoot = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($planModule.Path), '..', '..'))
     # ShouldProcess writes its preview to the host only: a transcript keeps the text.
     $script:whatIfText={
         param([scriptblock]$Action)
@@ -51,6 +53,19 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
         $plan.Version | Should -BeExactly '1.2.3'
         $gitCalls.Count | Should -Be 0
         Should -Invoke Resolve-QuietGalleryReleaseTag -ModuleName 'Get-QuietReleasePlan' -Times 1 -Exactly -ParameterFilter { $WorkspaceRoot -ceq $script:workspace -and $Tag -ceq $script:tag }
+    }
+
+    It 'plans the checkout that holds the library when no workspace is given' {
+        $plan = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag
+        $plan.Module | Should -BeExactly 'Quietly'
+        Should -Invoke Resolve-QuietGalleryReleaseTag -ModuleName 'Get-QuietReleasePlan' -Times 1 -Exactly -ParameterFilter { $WorkspaceRoot -ceq $script:defaultRoot -and $Tag -ceq $script:tag }
+    }
+
+    It 'reads the tags from that checkout when no workspace is given' {
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"), ($revision + "`trefs/tags/$gitTag"))
+        $null = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -ReadBatch -Revision $revision -Confirm:$false
+        $gitCalls.Count | Should -Be 2
+        foreach ($call in $gitCalls) { $call.WorkingDirectory | Should -BeExactly $script:defaultRoot }
     }
 
     It 'appends the job outputs as UTF-8 LF lines after existing content' {
