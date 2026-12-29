@@ -61,11 +61,11 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         $script:engineManifest = [IO.Path]::Combine($script:engineDirectory, 'FakeEngine.psm1')
         [IO.File]::WriteAllText($script:engineManifest, @(
             'function Invoke-Quietly {'
-            '    param([string]$Mode, [switch]$AsObject, [string]$Context, [string]$WorkingDirectory, [int]$TimeoutSeconds, [string]$RecordDelimiter, [int]$MaxRecordBytes, $Data, [scriptblock]$Output, [scriptblock]$Complete, [string]$FilePath, [string[]]$ArgumentList)'
+            '    param([string]$Mode, [switch]$AsObject, [string]$Context, [string]$WorkingDirectory, [int]$TimeoutSeconds, [string]$RecordDelimiter, [int]$MaxRecordBytes, $Data, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [string]$FilePath, [string[]]$ArgumentList)'
             '    [AppDomain]::CurrentDomain.SetData(''QuietLauncherCall'', [pscustomobject]@{ Mode = $Mode; AsObject = [bool]$AsObject; Context = $Context; WorkingDirectory = $WorkingDirectory; TimeoutSeconds = $TimeoutSeconds; RecordDelimiter = $RecordDelimiter; MaxRecordBytes = $MaxRecordBytes; FilePath = $FilePath; ArgumentList = $ArgumentList })'
             '    $runtime = [pscustomobject]@{ Data = $Data }'
-            '    foreach ($record in [AppDomain]::CurrentDomain.GetData(''QuietLauncherRecords'')) { & $Output ([pscustomobject]$record) $runtime }'
-            '    [pscustomobject]@{ Outcome = [AppDomain]::CurrentDomain.GetData(''QuietLauncherOutcome''); Data = (& $Complete $runtime) }'
+            '    foreach ($record in [AppDomain]::CurrentDomain.GetData(''QuietLauncherRecords'')) { & $OnOutput ([pscustomobject]$record) $runtime }'
+            '    [pscustomobject]@{ Outcome = [AppDomain]::CurrentDomain.GetData(''QuietLauncherOutcome''); Data = (& $OnComplete $runtime) }'
             '}'
         ) -join "`n")
         function Invoke-Launcher([string]$Name, [string]$EngineManifest = $script:engineManifest, [scriptblock]$Prepare = {}) {

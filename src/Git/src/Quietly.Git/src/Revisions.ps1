@@ -25,10 +25,10 @@ function Invoke-QuietGitRevision {
         if($Runtime.Request.Transport -ne 'Pipe'){throw 'ScalarBusinessProtocolRequiresPipe'}
         Import-QuietGitParser
         $data=@{Command='rev-parse';GitVersion=$Runtime.State.DetectedVersion;Kind=$kinds[$selectors[0]];Selector=$selectors[0];Collector=[Quietly.Git.GitScalarOutput]::new()}
-        $r=Invoke-QuietGitNative $Runtime ($Prefix+@('rev-parse')+@($Request.Arguments)) -Data $data -StdoutMode Bytes -StderrMode Bytes -Output {
+        $r=Invoke-QuietGitNative $Runtime ($Prefix+@('rev-parse')+@($Request.Arguments)) -Data $data -StdoutMode Bytes -StderrMode Bytes -OnOutput {
             param($event,$runtime)
             if($event.Stream -ceq 'stdout'){$runtime.Data.Collector.Append($event.Bytes)}
-        } -Complete {
+        } -OnComplete {
             param($runtime)
             @{Command=$runtime.Data.Command;GitVersion=$runtime.Data.GitVersion;Kind=$runtime.Data.Kind;Selector=$runtime.Data.Selector;Value=$runtime.Data.Collector.Finish()}
         }

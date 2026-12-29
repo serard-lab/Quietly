@@ -29,7 +29,7 @@ if((Get-Module Quietly).Path -cne $expected -or $null -ne [Quietly.QuietSession]
 $samples=[Collections.Generic.List[object]]::new()
 try{
     foreach($iteration in 0..3){
-        $parameters=@{AsObject=$true;Output={param($event,$runtime)};FilePath=$Executable;ArgumentList=@('--version')}
+        $parameters=@{AsObject=$true;OnOutput={param($event,$runtime)};FilePath=$Executable;ArgumentList=@('--version')}
         if($MeasurePhases){$parameters.MeasurePhases=$true}
         $watch.Restart();$result=quiet @parameters;$watch.Stop()
         if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis -or $result.Measurement.StorageError){throw 'StartupCallFailed'}

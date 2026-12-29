@@ -61,7 +61,7 @@ function Invoke-AuditPackageChecks {
         $arguments=@('-NoProfile','-File',([IO.Path]::Combine($PSScriptRoot,'Probe-Package.ps1')),'-WorkspaceRoot',$WorkspaceRoot,'-PackageDirectory',$path,'-ExtractionDirectory',($path+'-extracted'))
         if($case.ContainsKey('Files')){$arguments+=@('-MaxFiles',[string]$case.Files)}
         if($case.ContainsKey('Bytes')){$arguments+=@('-MaxTotalBytes',[string]$case.Bytes)}
-        $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} -FilePath pwsh -ArgumentList $arguments
+        $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} -FilePath pwsh -ArgumentList $arguments
         $safe=if($case.Reason){$r.Outcome -eq 'Success' -and $r.Data.Rejected -and $r.Data.Reason -eq $case.Reason}else{$r.Outcome -eq 'Success' -and $r.Data.Verified -and !$r.Data.ImportTested}
         $markers=@(Get-ChildItem -LiteralPath $RunDirectory -Recurse -File -Filter audit-import-marker.txt)
         [pscustomobject]@{Id=('SEC-01-'+$case.Name);Resolved=($safe -and $markers.Count -eq 0);Evidence=@{ExpectedReason=$case.Reason;Decision=$r.Data;Markers=$markers.Count}}

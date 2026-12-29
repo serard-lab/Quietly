@@ -284,12 +284,12 @@ Describe 'Invoke-QuietScriptNewCorePerformanceReport' {
 
     # A deliberate wording or layout change updates these digests after reviewing the rendered report.
     It 'renders exactly the reviewed <Name>' -ForEach @(
-        @{Name='complete Markdown';File={$result.Markdown};Digest='69068E60C47BF0913B1BABFF2E23BE8AFB9F0AF827A347E0C7F3C0F82358B43D'}
-        @{Name='complete JSON';File={$result.Json};Digest='F41261EF635FF4AF60C52F78814529535711D7533AEDF56FE608E7B937E27765'}
+        @{Name='complete Markdown';File={$result.Markdown};Digest='14D63AC8BF59776A3BFDE63CFE55B7780ABA3E1BAF803983BBB8B36FDE2B336A'}
+        @{Name='complete JSON';File={$result.Json};Digest='64D54B6C26CDC6D3225D2D457D21B549F2295A58716A8EAFD23713933D66B8D8'}
         @{Name='Git-only Markdown';File={$gitGolden.Markdown};Digest='9F7316A787B65F014F77087CAC8F8608D23339B772A8112B4484E336A9B453FA'}
         @{Name='Git-only JSON';File={$gitGolden.Json};Digest='4F7448A5A8537A8F25B4DEE524FD528CE386205532F18393089D132002398D12'}
-        @{Name='incomplete Markdown';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.md')};Digest='A66AA1D74CFCABF56F176A89CFB27BC18810D2BC13AD06AF4F8A9F822F72B8BA'}
-        @{Name='incomplete JSON';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.json')};Digest='7C4808D34B8A1BE43C6FD3B7BF826A6DF73C414F0AFBCA3E6D446E1AF3DBF009'}
+        @{Name='incomplete Markdown';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.md')};Digest='A46B0E3A707ACD31C9C168576371712CBDE35C3437F4070A9E4731FB602210DA'}
+        @{Name='incomplete JSON';File={[IO.Path]::Combine($gapsOutput,'PERFORMANCES_RESULTS.json')};Digest='A6198926758148A38BA997AA5348F35285FD399B1F309483D7A803758A8BCE25'}
     ) {
         $gapsError|Should -BeExactly 'PerformanceReportEvidenceIncomplete'
         & $fingerprint (& $File)|Should -BeExactly $Digest

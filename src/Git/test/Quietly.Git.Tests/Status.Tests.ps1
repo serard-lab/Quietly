@@ -14,7 +14,7 @@ function Invoke-QuietGitStatusFixtureStep {
     Isolated test Git configuration.
     #>
     param([string]$Directory,[string[]]$Arguments,[hashtable]$Environment)
-    $r=quiet -AsObject -Role Infrastructure -WorkingDirectory $Directory -Environment $Environment -Output {param($e,$r)} -FilePath git -ArgumentList $Arguments
+    $r=quiet -AsObject -Role Infrastructure -WorkingDirectory $Directory -Environment $Environment -OnOutput {param($e,$r)} -FilePath git -ArgumentList $Arguments
     return $r.Execution.Native.ExitCode
 }
 function Write-QuietGitStatusFixtureFile {

@@ -9,7 +9,7 @@ optionally forces module reimport; imports otherwise reuse loaded modules. Selec
 companion manifests are imported after Core. An interactive console selects the built local Git companion by default.
 The block runs in the current process, can call quiet, and receives a local
 orchestration context with fresh Data and State hashtables unless Runtime is supplied.
-This context is separate from the native runtime passed to Output/Complete callbacks.
+This context is separate from the native runtime passed to OnOutput/OnComplete callbacks.
 Pipeline output and terminating errors from Code are passed to the caller unchanged.
 WhatIf skips both module import and block execution.
 .PARAMETER Code
@@ -24,10 +24,10 @@ Passes Force to each selected local module import. Does not replace loaded assem
 .EXAMPLE
 ./scripts/Invoke-Quiet.ps1 -Code {
     param($runtime)
-    $runtime.Data.Result = quiet -AsObject -Complete { param($native) $native.Data } dotnet --version
+    $runtime.Data.Result = quiet -AsObject -OnComplete { param($native) $native.Data } dotnet --version
     $runtime.Data.Result
 }
-Returns the native result object. Supply an Output callback to analyze native output.
+Returns the native result object. Supply an OnOutput callback to analyze native output.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

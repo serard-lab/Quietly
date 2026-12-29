@@ -36,7 +36,7 @@ function Invoke-QuietScriptsTestQuietLauncher {
     Launcher of one work item: runs its Pester worker with Invoke-Quietly and relays the tests it parses.
     .DESCRIPTION
     Imports the Core engine the request names, then runs Invoke-QuietScriptsTestWorker in a child pwsh through
-    Invoke-Quietly. The -Output callback receives the child's output line by line: a standard output line goes through
+    Invoke-Quietly. The -OnOutput callback receives the child's output line by line: a standard output line goes through
     Add-QuietScriptsTestLiveLine on a relay state, and only what it returns reaches this process's standard output, one
     '[<mark>][<blocks> > <test>]' line per test and the 'Tests expected: <n>' announcement; a standard error line goes
     to this process's standard error. The child saves the item's report and status as it does without a launcher.
@@ -53,14 +53,14 @@ function Invoke-QuietScriptsTestQuietLauncher {
         Import-Module $request.EngineManifest -Global -DisableNameChecking -ErrorAction Stop
         $command=Get-QuietScriptsWorkerCommand -ModulePath ([IO.Path]::Combine($PSScriptRoot,'ScriptsTestWorkers.psm1')) -WorkerFunction 'Invoke-QuietScriptsTestWorker' -RequestPath $RequestPath
         # The run's own limit: the engine never stops an item that the run still waits for.
-        $result=Invoke-Quietly -Mode Script -AsObject -Context 'scripts-tests' -WorkingDirectory $request.WorkspaceRoot -TimeoutSeconds ([int]$request.TimeoutSeconds) -RecordDelimiter "`n" -MaxRecordBytes 1048576 -Data @{State=(New-QuietScriptsTestRelayState)} -Output {
+        $result=Invoke-Quietly -Mode Script -AsObject -Context 'scripts-tests' -WorkingDirectory $request.WorkspaceRoot -TimeoutSeconds ([int]$request.TimeoutSeconds) -RecordDelimiter "`n" -MaxRecordBytes 1048576 -Data @{State=(New-QuietScriptsTestRelayState)} -OnOutput {
             param($record,$runtime)
             $line=([string]$record.Text).TrimEnd("`r","`n")
             # PSMutant-Equivalent: -cne -> -ne: the engine names a record's stream stdout, stderr or terminal, in lowercase only.
             if([string]$record.Stream -cne 'stdout'){[Console]::Error.WriteLine($line);return}
             $found=Add-QuietScriptsTestLiveLine -State $runtime.Data.State -Line $line
             if($null -ne $found){[Console]::Out.WriteLine($found)}
-        } -Complete {
+        } -OnComplete {
             param($runtime)
             $state=$runtime.Data.State
             [pscustomobject]@{Passed=$state.Passed;Failed=$state.Failed;Skipped=$state.Skipped;Inconclusive=$state.Inconclusive}

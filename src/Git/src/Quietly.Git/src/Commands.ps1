@@ -8,9 +8,9 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     Parent handler runtime.
     .PARAMETER Arguments
     Exact effective Git argument vector.
-    .PARAMETER Output
+    .PARAMETER OnOutput
     Streaming business parser.
-    .PARAMETER Complete
+    .PARAMETER OnComplete
     Business finalizer.
     .PARAMETER Data
     Initial business object.
@@ -29,8 +29,8 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     .PARAMETER InputBytes
     Companion-owned stdin bytes for an invocation that has no caller-supplied input.
     #>
-    param($Runtime,[string[]]$Arguments,[scriptblock]$Output,[scriptblock]$Complete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[int[]]$SuccessExitCodes=@(0),[string]$StdoutMode='Text',[string]$StderrMode='Text',[switch]$Prepare,[byte[]]$InputBytes)
-    $options=@{WorkingDirectory=$Runtime.Request.WorkingDirectory;Environment=@{LC_ALL='C';LANG='C';GIT_PAGER='cat'};Role=$Role;Data=$Data;Output=$Output;Complete=$Complete;TimeoutSeconds=$Runtime.Request.TimeoutSeconds;SuccessExitCodes=$SuccessExitCodes;StdoutMode=$StdoutMode;StderrMode=$StderrMode}
+    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[int[]]$SuccessExitCodes=@(0),[string]$StdoutMode='Text',[string]$StderrMode='Text',[switch]$Prepare,[byte[]]$InputBytes)
+    $options=@{WorkingDirectory=$Runtime.Request.WorkingDirectory;Environment=@{LC_ALL='C';LANG='C';GIT_PAGER='cat'};Role=$Role;Data=$Data;OnOutput=$OnOutput;OnComplete=$OnComplete;TimeoutSeconds=$Runtime.Request.TimeoutSeconds;SuccessExitCodes=$SuccessExitCodes;StdoutMode=$StdoutMode;StderrMode=$StderrMode}
     foreach($key in $Runtime.Request.Environment.Keys){$options.Environment[$key]=$Runtime.Request.Environment[$key]}
     if($Role -ne 'Business'){$options.Environment.GIT_OPTIONAL_LOCKS='0';$options.Environment.GIT_NO_LAZY_FETCH='1'}
     if($PSBoundParameters.ContainsKey('Delimiter')){$options.RecordDelimiter=$Delimiter}
@@ -52,7 +52,7 @@ Reads one bounded scalar observation; it is not a capture of the command's outpu
     Documented non-error exit conditions.
     #>
     param($Runtime,[string[]]$Arguments,[int[]]$Codes=@(0))
-    Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){if($r.Data.Length+$e.Text.Length -gt 4096){throw 'ScalarObservationTooLarge'};[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString().TrimEnd("`r","`n")}
+    Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){if($r.Data.Length+$e.Text.Length -gt 4096){throw 'ScalarObservationTooLarge'};[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString().TrimEnd("`r","`n")}
 }
 function Invoke-QuietGitCommand {
     <#
@@ -88,11 +88,11 @@ Dispatches documented streaming Git semantics and refuses missing semantic handl
     if($name -in @('version','rev-parse','symbolic-ref','hash-object','write-tree','commit-tree','mktree','mktag','merge-base','show-ref','for-each-ref','ls-files','ls-tree','count-objects','check-ref-format','check-ignore','check-attr','check-mailmap','log','rev-list','shortlog','describe','name-rev','branch','tag','remote','config','ls-remote')){
         $state=[Collections.Generic.List[string]]::new()
         $codes=if($name -in @('check-ref-format','check-ignore','symbolic-ref','merge-base','show-ref')){@(0,1)}else{@(0)}
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $state -SuccessExitCodes $codes -Delimiter "`n" -Output {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Add($e.Text.TrimEnd("`r"))}} -Complete {param($r),$r.Data.ToArray()}
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $state -SuccessExitCodes $codes -Delimiter "`n" -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Add($e.Text.TrimEnd("`r"))}} -OnComplete {param($r),$r.Data.ToArray()}
         return ConvertFrom-QuietGitQuery $name $result.Data $result.Execution.Native.ExitCode $version
     }
     if($name -in @('init','init-db','add','rm','mv','update-index','update-ref','read-tree','reset','checkout','restore','switch','clean','merge','cherry-pick','revert','gc','prune','repack','pack-refs','prune-packed','multi-pack-index','maintenance','rerere','sparse-checkout','replace','notes','stash','submodule','fetch','clone','pull')){
-        $r=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+        $r=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
         return @{Command=$name;GitVersion=$version;ExitCode=$r.Execution.Native.ExitCode;EffectStatus='Executed';Observation='Native exit only; detailed semantic effects are not yet qualified.'}
     }
     throw "ContractNotImplemented: $name. Inventory membership is not semantic support."
@@ -128,7 +128,7 @@ function Invoke-QuietGitCommit {
         $explicitMessage=@($Binding.Options|Where-Object{$_.Name -cin @('-m','--message','-F','--file','--no-edit','--reuse-message','-C')}).Count -gt 0
         if(!$explicitMessage -and !$Runtime.Request.ContainsKey('Interaction')){throw 'CommitMessageOrExplicitInteractionRequired'}
         $before=Read-QuietGitScalar $Runtime ($prefix+@('rev-parse','--verify','HEAD')) @(0,128)
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@('commit')+@($request.Arguments)) -Data $null -Output {param($e,$r)} -Complete {param($r)}
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@('commit')+@($request.Arguments)) -Data $null -OnOutput {param($e,$r)} -OnComplete {param($r)}
         $after=Read-QuietGitScalar $Runtime ($prefix+@('rev-parse','--verify','HEAD')) @(0,128)
         return [ordered]@{Command='commit';GitVersion=$version;Before=$(if($before.Execution.Native.ExitCode -eq 0){$before.Data}else{$null});After=$(if($after.Execution.Native.ExitCode -eq 0){$after.Data}else{$null});Changed=($before.Data -cne $after.Data);ExitCode=$result.Execution.Native.ExitCode;Observation='Local HEAD before/after; not an atomic snapshot or proof of hook effects.'}
 
@@ -149,14 +149,14 @@ function Invoke-QuietGitPush {
     param($Runtime,$Request,$Binding,[string[]]$Prefix)
     $version=$Runtime.State.DetectedVersion
 
-        if($Runtime.Request.Transport -ne 'Pipe'){throw 'PushPorcelainRequiresPipe: use explicit -Output for terminal control.'}
+        if($Runtime.Request.Transport -ne 'Pipe'){throw 'PushPorcelainRequiresPipe: use explicit -OnOutput for terminal control.'}
         Import-QuietGitParser
      $state=@{References=[Collections.Generic.List[object]]::new();Remote=$null}
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@('push','--porcelain')+@($request.Arguments)) -Data $state -Delimiter "`n" -Output {
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@('push','--porcelain')+@($request.Arguments)) -Data $state -Delimiter "`n" -OnOutput {
             param($e,$r)
             if($e.Stream -ne 'stdout'){return}
          [Quietly.Git.GitPush]::Receive($e.Text,$r.Data)
-     } -Complete {param($r)@{Command='push';Remote=$r.Data.Remote;References=$r.Data.References.ToArray();ExitCode=$r.Execution.ExitCode}}
+     } -OnComplete {param($r)@{Command='push';Remote=$r.Data.Remote;References=$r.Data.References.ToArray();ExitCode=$r.Execution.ExitCode}}
         return $result.Data
 
 }

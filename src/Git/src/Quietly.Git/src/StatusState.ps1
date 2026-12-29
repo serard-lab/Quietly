@@ -34,10 +34,10 @@ function Invoke-QuietGitProbeLines {
     param($Runtime,[string[]]$Arguments,[int[]]$Codes=@(0))
     $data=@{Out=(New-QuietGitDiagnosticCollector -Limit 65536);Err=(New-QuietGitDiagnosticCollector)}
     $add=Get-Command Add-QuietGitDiagnosticBytes
-    $r=Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -StdoutMode Bytes -StderrMode Bytes -Data $data -Output {
+    $r=Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -StdoutMode Bytes -StderrMode Bytes -Data $data -OnOutput {
         param($e,$r)
         if($e.Stream -eq 'stdout'){& $add $r.Data.Out $e.Bytes}elseif($e.Stream -eq 'stderr'){& $add $r.Data.Err $e.Bytes}
-    }.GetNewClosure() -Complete {param($r)$r.Data}
+    }.GetNewClosure() -OnComplete {param($r)$r.Data}
     if($r.Outcome -ne 'Success'){throw ('GitObservationFailed: '+$Arguments[$Arguments.Count-1]+' '+$r.Outcome)}
     if($data.Out.Truncated){throw 'GitObservationTooLarge'}
     $lines=@((Read-QuietGitDiagnosticText $data.Out) -split "`n"|ForEach-Object {$_.TrimEnd("`r")})

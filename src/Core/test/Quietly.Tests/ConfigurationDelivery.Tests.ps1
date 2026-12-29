@@ -85,7 +85,7 @@ function Invoke-QuietConfigurationDeliveryTests {
         foreach($mode in @('InProcess','Process')){
             Stop-QuietEngine;$snapshot.Values['engine.hosting']=$mode;$snapshot.Values['telemetry.enabled']=$true
             $context='unique-'+[guid]::NewGuid().ToString('N')
-            $r=quiet -AsObject -C $context -Data ([ordered]@{Label='é漢字😀';Count=1}) -Output {param($e,$runtime)} $dotnet $fixture emit 8192
+            $r=quiet -AsObject -C $context -Data ([ordered]@{Label='é漢字😀';Count=1}) -OnOutput {param($e,$runtime)} $dotnet $fixture emit 8192
             if($r.Measurement.OutputTokens -ne $null -or $r.Deliveries.Count){throw 'AsObjectTokenizedData'}
             $text=ConvertTo-QuietJson $r
             if($r.Measurement.StorageError){throw $r.Measurement.StorageError}
@@ -117,7 +117,7 @@ function Invoke-QuietConfigurationDeliveryTests {
     }
     $checks['generated representations preserve receipt bounds, truncation and object-only privacy']={
         Stop-QuietEngine;$snapshot.Values['engine.hosting']='InProcess';$snapshot.Values['telemetry.enabled']=$false;$snapshot.Values['delivery.maxTrackedRepresentations']=2
-        $r=quiet -AsObject -Data ([ordered]@{Value=0;Long='漢字😀'*100}) -Output {param($e,$runtime)} $dotnet $fixture emit 1
+        $r=quiet -AsObject -Data ([ordered]@{Value=0;Long='漢字😀'*100}) -OnOutput {param($e,$runtime)} $dotnet $fixture emit 1
         $first=ConvertTo-QuietJson $r -MaxOutputBytes 256
         if($r.Measurement.OutputTokens -ne [Microsoft.ML.Tokenizers.TiktokenTokenizer]::CreateForEncoding('o200k_base',$null,$null).CountTokens($first)){throw 'TruncatedTextTokensChanged'}
         $null=ConvertTo-QuietJson $r -MaxOutputBytes 4096
@@ -127,12 +127,12 @@ function Invoke-QuietConfigurationDeliveryTests {
         $r.Data.Value=0;$again=ConvertTo-QuietJson $r -MaxOutputBytes 256
         if($again -cne $first -or !$r.Deliveries[0].AlreadyDelivered){throw 'ReceiptHistoryLost'}
         $data=[pscustomobject]@{Value=1};$data|Add-Member ScriptProperty Forbidden {throw 'AsObjectInspectedBusinessData'}
-        $object=quiet -AsObject -Data $data -Output {param($e,$runtime)} $dotnet $fixture emit 1
+        $object=quiet -AsObject -Data $data -OnOutput {param($e,$runtime)} $dotnet $fixture emit 1
         if($object.Measurement.OutputTokens -ne $null -or $object.Deliveries.Count){throw 'ObjectOnlyTokensInvented'}
     }
     $checks['storage failures retry the same receipt and offline conversions remain local']={
         $snapshot.Values['delivery.maxTrackedRepresentations']=256;$snapshot.Values['telemetry.enabled']=$true
-        $r=quiet -AsObject -C ('retry-'+[guid]::NewGuid().ToString('N')) -Data @{Value=1} -Output {param($e,$runtime)} $dotnet $fixture emit 1
+        $r=quiet -AsObject -C ('retry-'+[guid]::NewGuid().ToString('N')) -Data @{Value=1} -OnOutput {param($e,$runtime)} $dotnet $fixture emit 1
         & $core {
             param($result)
             $send=Get-Command Send-QuietRequest -CommandType Cmdlet
@@ -154,8 +154,8 @@ function Invoke-QuietConfigurationDeliveryTests {
         } $r
         $id=$r.Deliveries[0].DeliveryId;$null=ConvertTo-QuietJson $r
         if($r.Measurement.StorageError -or $r.Deliveries[0].DeliveryId -ne $id -or !$r.Deliveries[0].AlreadyDelivered -or (Get-QuietlyGain -C $r.Context).RootDeliveries -ne 1){throw 'StorageRetryDuplicatedOrLostDelivery'}
-        $captured=quiet -Recall -AsObject -RecallMaxBytes 64 -Output {} $dotnet $fixture emit 16
-        $offline=Invoke-QuietRecall $captured -Output {param($e,$runtime)} -Complete {param($runtime)[pscustomobject]@{Local=$true}}
+        $captured=quiet -Recall -AsObject -RecallMaxBytes 64 -OnOutput {} $dotnet $fixture emit 16
+        $offline=Invoke-QuietRecall $captured -OnOutput {param($e,$runtime)} -OnComplete {param($runtime)[pscustomobject]@{Local=$true}}
         $null=ConvertTo-QuietYaml $offline;$id=$offline.Deliveries[0].DeliveryId;$null=ConvertTo-QuietYaml $offline
         if(!$offline.Deliveries[0].AlreadyDelivered -or $offline.Deliveries[0].DeliveryId -ne $id -or $offline.Measurement.OutputTokens -lt 1){throw 'OfflineReceiptChanged'}
     }

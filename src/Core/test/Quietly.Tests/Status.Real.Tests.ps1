@@ -36,7 +36,7 @@ function Invoke-QuietRealStatusIntegration {
         if($OnProgress){& $OnProgress "Core-only git status: $target" Running $passed 0}
         $directory=[IO.Path]::Combine($RunDirectory,'repo-'+$repositories.Count)
         [void][IO.Directory]::CreateDirectory($directory)
-        $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 600 -Data ([Text.StringBuilder]::new()) -Output {
+        $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 600 -Data ([Text.StringBuilder]::new()) -OnOutput {
             param($event,$runtime)
             if($event.Stream -eq 'stdout'){
                 if($runtime.Data.Length+$event.Text.Length -gt 131072){throw 'RealStatusProbeOutputLimit'}
@@ -45,7 +45,7 @@ function Invoke-QuietRealStatusIntegration {
                 if(!$runtime.State.ContainsKey('Diagnostic')){$runtime.State.Diagnostic=''}
                 if($runtime.State.Diagnostic.Length -lt 4096){$runtime.State.Diagnostic+=$event.Text}
             }
-        } -Complete {param($runtime)if($runtime.State.ContainsKey('Diagnostic')){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList @('-NoProfile','-NonInteractive','-File',([IO.Path]::Combine($PSScriptRoot,'Status.RealProbe.ps1')),'-WorkspaceRoot',$WorkspaceRoot,'-RepositoryPath',$target,'-RunDirectory',$directory)
+        } -OnComplete {param($runtime)if($runtime.State.ContainsKey('Diagnostic')){throw $runtime.State.Diagnostic};$runtime.Data.ToString()|ConvertFrom-Json} -FilePath $runner -ArgumentList @('-NoProfile','-NonInteractive','-File',([IO.Path]::Combine($PSScriptRoot,'Status.RealProbe.ps1')),'-WorkspaceRoot',$WorkspaceRoot,'-RepositoryPath',$target,'-RunDirectory',$directory)
         if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis){throw ('RealStatusProbeFailed: '+$target+' '+($result.Error|ConvertTo-Json -Compress))}
         $repo=$result.Data
         if($repo.GitModuleLoaded -or $repo.RegisteredHandlers -ne 0 -or $repo.Samples.Count -ne 4){throw 'RealStatusEvidenceIncomplete'}

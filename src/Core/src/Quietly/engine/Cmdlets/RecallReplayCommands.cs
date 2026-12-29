@@ -9,13 +9,13 @@ namespace Quietly.Cmdlets;
 internal sealed class RecallReplayOptions
 {
     /// <summary>Streaming callback receiving each event and the fresh runtime.</summary>
-    public ScriptBlock? Output { get; init; }
+    public ScriptBlock? OnOutput { get; init; }
     /// <summary>Callback for retained stdout events.</summary>
-    public ScriptBlock? StdOut { get; init; }
+    public ScriptBlock? OnStdOut { get; init; }
     /// <summary>Callback for retained stderr events.</summary>
-    public ScriptBlock? StdErr { get; init; }
+    public ScriptBlock? OnStdErr { get; init; }
     /// <summary>Completion callback.</summary>
-    public ScriptBlock? Complete { get; init; }
+    public ScriptBlock? OnComplete { get; init; }
     /// <summary>Caller-local delivery projection.</summary>
     public ScriptBlock? Projection { get; init; }
     /// <summary>Caller-owned business value.</summary>
@@ -61,7 +61,7 @@ internal sealed class RecallReplayOptions
         }
         return new RecallReplayOptions
         {
-            Output = Block("Output"), StdOut = Block("StdOut"), StdErr = Block("StdErr"), Complete = Block("Complete"), Projection = Block("Projection"),
+            OnOutput = Block("OnOutput"), OnStdOut = Block("OnStdOut"), OnStdErr = Block("OnStdErr"), OnComplete = Block("OnComplete"), Projection = Block("Projection"),
             Data = values["Data"],
             State = Raw("State") switch { null => new Hashtable(StringComparer.OrdinalIgnoreCase), Hashtable table => table, _ => throw new InvalidOperationException("RecallStateMustBeHashtable") },
             StdoutMode = Mode("StdoutMode"), StderrMode = Mode("StderrMode"),
@@ -146,10 +146,10 @@ internal static class RecallReplayer
         {
             if (string.IsNullOrEmpty(options.RecordDelimiter)) request.Remove("RecordDelimiter"); else request["RecordDelimiter"] = options.RecordDelimiter;
         }
-        if (options.Output is not null) request["Output"] = options.Output;
-        if (options.StdOut is not null) request["StdOut"] = options.StdOut;
-        if (options.StdErr is not null) request["StdErr"] = options.StdErr;
-        if (options.Complete is not null) request["Complete"] = options.Complete;
+        if (options.OnOutput is not null) request["OnOutput"] = options.OnOutput;
+        if (options.OnStdOut is not null) request["OnStdOut"] = options.OnStdOut;
+        if (options.OnStdErr is not null) request["OnStdErr"] = options.OnStdErr;
+        if (options.OnComplete is not null) request["OnComplete"] = options.OnComplete;
         if (options.Projection is not null) request["Projection"] = options.Projection;
         return request;
     }
@@ -201,13 +201,13 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
     [Parameter(ParameterSetName = "Id")]
     public string? RecallRoot { get; set; }
     /// <summary>Streaming callback receiving event and fresh runtime.</summary>
-    [Parameter] public ScriptBlock? Output { get; set; }
+    [Parameter] public ScriptBlock? OnOutput { get; set; }
     /// <summary>Callback receiving only stdout events.</summary>
-    [Parameter] public ScriptBlock? StdOut { get; set; }
+    [Parameter] public ScriptBlock? OnStdOut { get; set; }
     /// <summary>Callback receiving only stderr events.</summary>
-    [Parameter] public ScriptBlock? StdErr { get; set; }
+    [Parameter] public ScriptBlock? OnStdErr { get; set; }
     /// <summary>Optional completion callback.</summary>
-    [Parameter] public ScriptBlock? Complete { get; set; }
+    [Parameter] public ScriptBlock? OnComplete { get; set; }
     /// <summary>Caller-owned fresh business state.</summary>
     [Parameter] public object? Data { get; set; }
     /// <summary>Caller-owned fresh auxiliary state.</summary>
@@ -236,7 +236,7 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
                 : RecallCommandSupport.ResolveCapture(InputObject);
             var options = new RecallReplayOptions
             {
-                Output = Output, StdOut = StdOut, StdErr = StdErr, Complete = Complete, Projection = Projection, Data = Data, State = State,
+                OnOutput = OnOutput, OnStdOut = OnStdOut, OnStdErr = OnStdErr, OnComplete = OnComplete, Projection = Projection, Data = Data, State = State,
                 StdoutMode = StdoutMode, StderrMode = StderrMode, RecordDelimiterBound = MyInvocation.BoundParameters.ContainsKey(nameof(RecordDelimiter)),
                 RecordDelimiter = RecordDelimiter, MaxRecordBytes = MyInvocation.BoundParameters.ContainsKey(nameof(MaxRecordBytes)) ? MaxRecordBytes : null,
                 AllowPartial = AllowPartial,

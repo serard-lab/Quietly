@@ -79,14 +79,14 @@ internal static class ModuleScaffold
             SupportedForms=@()
             ProbeFactory={
                 param($runtime)
-                # Return Arguments and Options with Role='Probe'. Complete produces the observed version.
+                # Return Arguments and Options with Role='Probe'. OnComplete produces the observed version.
                 throw 'ConfigureDocumentedVersionProbe'
             }
             TestVersion={param($version) $false}
             Match={param($request,$version) $false}
             CallbackFactory={
                 param($runtime)
-                # Return the native Arguments and Options with explicit Output/Complete callbacks.
+                # Return the native Arguments and Options with explicit OnOutput/OnComplete callbacks.
                 # Preserve request arguments, environment, input and cancellation deliberately.
                 # Retain only business data; return that data to the enclosing invocation.
                 throw 'ImplementBusinessHandler'

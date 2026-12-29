@@ -368,7 +368,7 @@ Describe 'Invoke-QuietScriptMeasureColdStart' {
             $worker = @($children | Where-Object Variant -eq 'Base')[0].Arguments[3]
             $stub = [IO.Path]::Combine($root, 'base', 'Core.psm1')
             [IO.File]::WriteAllText($stub, @'
-function quiet { param([switch]$AsObject, [scriptblock]$Output, [scriptblock]$Complete, [Parameter(ValueFromRemainingArguments)]$Rest)
+function quiet { param([switch]$AsObject, [scriptblock]$OnOutput, [scriptblock]$OnComplete, [Parameter(ValueFromRemainingArguments)]$Rest)
     if ($env:QUIET_STUB -eq 'fail') { return [pscustomobject]@{ Outcome = 'Failed'; Error = @([pscustomobject]@{ Code = $env:QUIET_STUB_CODE }) } }
     [pscustomobject]@{ Outcome = 'Success'; Error = @() }
 }

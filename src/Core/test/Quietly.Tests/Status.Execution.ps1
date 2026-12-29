@@ -57,10 +57,10 @@ try{
         $data=@{stdout=(New-QuietStatusAccumulator);stderr=(New-QuietStatusAccumulator);CompleteCalls=0}
         try{
             $watch=[Diagnostics.Stopwatch]::StartNew()
-            $result=quiet -AsObject -WorkingDirectory $RepositoryPath -TimeoutSeconds 120 -RecordDelimiter "`n" -MaxRecordBytes 131072 -Data $data -Output {
+            $result=quiet -AsObject -WorkingDirectory $RepositoryPath -TimeoutSeconds 120 -RecordDelimiter "`n" -MaxRecordBytes 131072 -Data $data -OnOutput {
                 param($event,$runtime)
                 Add-QuietStatusRecord $runtime.Data[$event.Stream] $event.Text
-            } -Complete {
+            } -OnComplete {
                 param($runtime)
                 $runtime.Data.CompleteCalls++
                 [pscustomobject]@{Stdout=(Complete-QuietStatusAccumulator $runtime.Data.stdout);Stderr=(Complete-QuietStatusAccumulator $runtime.Data.stderr)}

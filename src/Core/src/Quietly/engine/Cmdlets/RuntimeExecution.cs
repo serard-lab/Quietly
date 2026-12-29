@@ -79,14 +79,14 @@ public sealed partial class QuietRuntime
     /// <summary>Runs the shared completion callback once with allocation accounting.</summary>
     public void CompleteAnalysis()
     {
-        if (!Request.ContainsKey("Complete")) return;
+        if (!Request.ContainsKey("OnComplete")) return;
         var watch = Stopwatch.StartNew();
         var allocation = new AllocationMeter();
         try
         {
             if (CompleteInvoked) throw new InvalidOperationException("CompleteAlreadyInvoked");
             CompleteInvoked = true;
-            (bool has, object? value) = Callback(Request["Complete"], [this], false);
+            (bool has, object? value) = Callback(Request["OnComplete"], [this], false);
             if (has) Data = value;
         }
         catch (Exception error) { AnalysisComplete = false; AddError("CompleteCallbackFailed", "Complete", error.Message); }
@@ -176,8 +176,8 @@ public sealed partial class QuietRuntime
     /// <summary>Dispatches the original event to the general callback and then to the native stream's callback.</summary>
     private void DispatchOutput(string stream, PSObject evt)
     {
-        DispatchCallback("Output", evt);
-        string? callback = stream switch { "stdout" => "StdOut", "stderr" => "StdErr", _ => null };
+        DispatchCallback("OnOutput", evt);
+        string? callback = stream switch { "stdout" => "OnStdOut", "stderr" => "OnStdErr", _ => null };
         if (callback is not null) DispatchCallback(callback, evt);
     }
 
@@ -190,7 +190,7 @@ public sealed partial class QuietRuntime
         catch (Exception error)
         {
             AnalysisComplete = false;
-            AddError("OutputCallbackFailed", "Output", name == "Output" ? error.Message : name + ": " + error.Message);
+            AddError("OutputCallbackFailed", "Output", name == "OnOutput" ? error.Message : name + ": " + error.Message);
         }
         finally { CallbackMs += watch.Elapsed.TotalMilliseconds; }
     }

@@ -7,7 +7,7 @@ command instead, was rejected, and where the actual cold-start lever already liv
 
 ## ScriptBlock parameters require in-process hosting
 
-A `[ScriptBlock]` parameter (used by `-Output`/`-Complete` callbacks) only exists as a live object
+A `[ScriptBlock]` parameter (used by `-OnOutput`/`-OnComplete` callbacks) only exists as a live object
 bound to the caller's session state inside the PowerShell engine's own parameter binder. That
 binding is only available to a binary cmdlet loaded via `Import-Module` into the same `pwsh`
 process — exactly how `ForEach-Object`, `Where-Object` and `Register-ArgumentCompleter` work.

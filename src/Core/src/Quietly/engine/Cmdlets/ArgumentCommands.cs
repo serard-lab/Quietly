@@ -20,7 +20,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     /// <summary>Facade options that consume the following argument.</summary>
     private static ReadOnlySpan<string> Values => new string[]
     {
-        "Mode", "Output", "StdOut", "StdErr", "Complete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
+        "Mode", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
         "StdoutMode", "StderrMode", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
@@ -37,13 +37,13 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     /// <summary>Options a saved-capture replay may combine with its identifier.</summary>
     private static ReadOnlySpan<string> ReplayAllowed => new string[]
     {
-        "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode",
+        "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "StdoutMode", "StderrMode",
         "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
     };
 
     /// <summary>Options forwarded to the offline replay.</summary>
     private static ReadOnlySpan<string> ReplayForwarded =>
-        new string[] { "Output", "StdOut", "StdErr", "Complete", "Data", "State", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
+        new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "StdoutMode", "StderrMode", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
 
     /// <summary>Matches the colon form of a switch such as -AsObject:$false.</summary>
     private static readonly Regex Colon = new("^([^:]+):(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -122,7 +122,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             index++;
         }
         if (index < args.Length && QuietRuntime.Unwrap(args[index]) is string separator && separator == "--") index++;
-        foreach (string callback in new[] { "StdOut", "StdErr", "OnWatch" })
+        foreach (string callback in new[] { "OnStdOut", "OnStdErr", "OnWatch" })
             if (request.ContainsKey(callback) && QuietRuntime.Unwrap(request[callback]) is not ScriptBlock)
                 throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
         if (request.ContainsKey("RecallId"))

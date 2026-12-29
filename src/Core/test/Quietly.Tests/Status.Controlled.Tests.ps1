@@ -15,7 +15,7 @@ function Invoke-QuietControlledStatusIntegration {
     $runner=[IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))
     $directory=[IO.Path]::Combine($RunDirectory,'controlled-status')
     $probeState=@{Evidence=$null;Progress=$ProgressObserver;Diagnostic=''}
-    $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 600 -RecordDelimiter "`n" -MaxRecordBytes 262144 -Data $probeState -Output {
+    $result=quiet -AsObject -Role Infrastructure -TimeoutSeconds 600 -RecordDelimiter "`n" -MaxRecordBytes 262144 -Data $probeState -OnOutput {
         param($event,$runtime)
         if($event.Stream -eq 'stderr'){
             if($runtime.Data.Diagnostic.Length -lt 8192){$runtime.Data.Diagnostic+=$event.Text}
@@ -25,7 +25,7 @@ function Invoke-QuietControlledStatusIntegration {
         if($row.Kind -eq 'Progress'){
             if($runtime.Data.Progress){$null=& $runtime.Data.Progress ("Controlled Git status: $($row.Scenario) ($($row.Completed)/8)")}
         }elseif($row.Kind -eq 'Result'){$runtime.Data.Evidence=$row.Evidence}else{throw 'UnknownControlledStatusMessage'}
-    } -Complete {
+    } -OnComplete {
         param($runtime)
         if($runtime.Data.Diagnostic){throw $runtime.Data.Diagnostic}
         if(!$runtime.Data.Evidence){throw 'ControlledStatusEvidenceMissing'}

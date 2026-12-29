@@ -65,9 +65,9 @@ $utf8=[Text.UTF8Encoding]::new($false)
 try{
     Import-Module ([IO.Path]::Combine($PackageRoot,'Quietly/Quietly.psd1'))
     Import-Module ([IO.Path]::Combine($PackageRoot,'Quietly.Tests/Quietly.Tests.psd1')) -DisableNameChecking
-    $r=quiet -AsObject -Recall -Output {} -FilePath ([Environment]::ProcessPath) -ArgumentList @('-NoProfile','-Command',"'fixture'")
+    $r=quiet -AsObject -Recall -OnOutput {} -FilePath ([Environment]::ProcessPath) -ArgumentList @('-NoProfile','-Command',"'fixture'")
     if($r.Outcome -ne 'Success'){throw 'PackagedCaptureFailed'}
-    $comparison=Compare-QuietRecallAnalysis $r -First @{Complete={1}} -Second @{Complete={1}}
+    $comparison=Compare-QuietRecallAnalysis $r -First @{OnComplete={1}} -Second @{OnComplete={1}}
     $reduction=Reduce-QuietRecall $r -FailurePredicate {param($c)$c.RetainedBytes -gt 0} -MaxAttempts 5
     if(!$comparison.Equal -or $reduction.Capture.RetainedBytes -lt 1){throw 'PackagedToolsFailed'}
     [pscustomobject]@{State='Success';Equal=$comparison.Equal;RuntimeMajor=[Environment]::Version.Major;OutputEncoding=[Console]::OutputEncoding.WebName}|ConvertTo-Json -Compress

@@ -28,7 +28,7 @@ Prepares independent disposable Git fixtures through explicit direct analysis.
     Isolated test Git configuration.
     #>
     param([string]$Directory,[string[]]$Arguments,[hashtable]$Environment)
-    $r=quiet -AsObject -Role Infrastructure -WorkingDirectory $Directory -Environment $Environment -Output {param($e,$r)} -FilePath git -ArgumentList $Arguments
+    $r=quiet -AsObject -Role Infrastructure -WorkingDirectory $Directory -Environment $Environment -OnOutput {param($e,$r)} -FilePath git -ArgumentList $Arguments
     if($r.Outcome -ne 'Success'){throw ('FixtureGitFailed: '+($Arguments -join ' ')+' '+($r.Error|ConvertTo-Json -Depth 6 -Compress))}
 }
 function Invoke-QuietGitTests {
@@ -58,7 +58,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
         $dotnet=(Get-Command dotnet -CommandType Application -ErrorAction Stop|Select-Object -First 1).Source
         $assembly=[IO.Path]::Combine($PSScriptRoot,'lib/parser-tests/Quietly.Git.Parser.Tests.dll')
         $schema=[IO.Path]::Combine($WorkspaceRoot,'src/Git/src/Quietly.Git/metadata/Git.ArgumentSchema.json')
-        $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -Output {param($event,$runtime)if($event.Stream -eq 'stdout'){[void]$runtime.Data.Append($event.Text)}} -Complete {param($runtime)$runtime.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $schema
+        $r=quiet -AsObject -Data ([Text.StringBuilder]::new()) -OnOutput {param($event,$runtime)if($event.Stream -eq 'stdout'){[void]$runtime.Data.Append($event.Text)}} -OnComplete {param($runtime)$runtime.Data.ToString()|ConvertFrom-Json} $dotnet $assembly $schema
         Assert-QuietEqual $r.Outcome Success 'Compiled Git suite process'
         Assert-QuietEqual $r.Data.Passed 67 'Compiled Git independent cases'
         Assert-QuietEqual $r.Data.Failed 0 'Compiled Git independent failures'

@@ -31,7 +31,7 @@ function Compare-QuietRecallAnalysis {
     .PARAMETER InputObject
     Result or immutable capture.
     .PARAMETER First
-    First analyzer options: Output, Complete and optional decoding overrides.
+    First analyzer options: OnOutput, OnComplete and optional decoding overrides.
     .PARAMETER Second
     Second analyzer options.
     .PARAMETER DataFactory

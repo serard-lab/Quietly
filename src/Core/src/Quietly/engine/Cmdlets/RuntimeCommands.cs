@@ -199,7 +199,7 @@ public sealed partial class QuietRuntime
 
     /// <summary>Detects inline analysis independently of handler resolution.</summary>
     internal static bool HasAnalysisCallback(Hashtable request) =>
-        request.ContainsKey("Output") || request.ContainsKey("StdOut") || request.ContainsKey("StdErr") || request.ContainsKey("Complete");
+        request.ContainsKey("OnOutput") || request.ContainsKey("OnStdOut") || request.ContainsKey("OnStdErr") || request.ContainsKey("OnComplete");
 
     /// <summary>Pushes one Type/Data event to listeners and retains it only with -CollectEvents; never changes analysis completeness.</summary>
     /// <param name="kind">Caller-defined event type.</param>
@@ -221,7 +221,7 @@ public sealed partial class QuietRuntime
         }
     }
 
-    /// <summary>Applies the same PSObject-unwrapping rule used for a callback's return value, so <see cref="Events"/> and listener payloads follow the same convention as -Complete.</summary>
+    /// <summary>Applies the same PSObject-unwrapping rule used for a callback's return value, so <see cref="Events"/> and listener payloads follow the same convention as -OnComplete.</summary>
     private static object? Normalize(object? evt) => evt is PSObject wrapped ? (wrapped.BaseObject is PSCustomObject ? wrapped : wrapped.BaseObject) : evt;
 
     /// <summary>Enforces zero/one callback emissions and preserves a single array as one business value.</summary>

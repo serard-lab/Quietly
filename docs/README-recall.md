@@ -5,8 +5,8 @@
 Keep a bounded in-memory capture when you need to inspect or analyze the same result again:
 
 ```powershell
-$result = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -StdoutMode Bytes -Output {} executable arguments
-$analysis = Invoke-QuietRecall -InputObject $result -Output $newParser
+$result = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -StdoutMode Bytes -OnOutput {} executable arguments
+$analysis = Invoke-QuietRecall -InputObject $result -OnOutput $newParser
 ```
 
 For evidence that must survive the PowerShell process, explicitly save it to the durable
@@ -14,7 +14,7 @@ Recall store and replay it later without running the native command again:
 
 ```powershell
 $saved = quiet -AsObject -SaveRecall -RecallName 'build-investigation' executable arguments
-$analysis = quiet -AsObject -RecallId $saved.Recall.RecallId -Output $newParser
+$analysis = quiet -AsObject -RecallId $saved.Recall.RecallId -OnOutput $newParser
 ```
 
 The sections below define storage, replay, integrity and retention behavior in detail.
@@ -28,10 +28,10 @@ $r = quiet -AsObject -SaveRecall -RecallName 'build-investigation' -StdoutMode B
 $id = $r.Recall.RecallId
 
 # This can run in another PowerShell session, after reboot, without an executable argument.
-$analysis = quiet -AsObject -RecallId $id -Data @{ Count = 0L } -Output {
+$analysis = quiet -AsObject -RecallId $id -Data @{ Count = 0L } -OnOutput {
     param($event, $runtime)
     $runtime.Data.Count += $event.ByteCount
-} -Complete {
+} -OnComplete {
     param($runtime)
     @{ Bytes = $runtime.Data.Count }
 } -Projection {
@@ -69,11 +69,11 @@ Opening and replaying a completed journal uses bounded-memory cursors, not a who
 ## Memory and disk are independent
 
 ```powershell
-$r = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -Output {} executable arguments
-$r = quiet -AsObject -Recall -RecallMaxBytes 92160 -Output {} executable arguments
-$r = quiet -AsObject -Recall -RecallMaxBytes All -Output {} executable arguments
-$r = quiet -AsObject -Recall -RecallMaxBytes 16MiB -RecallPolicy HeadAndTail -Output {} executable arguments
-$r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -Output {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes '90KiB' -OnOutput {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes 92160 -OnOutput {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes All -OnOutput {} executable arguments
+$r = quiet -AsObject -Recall -RecallMaxBytes 16MiB -RecallPolicy HeadAndTail -OnOutput {} executable arguments
+$r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -OnOutput {} executable arguments
 ```
 
 `-Recall` defaults to 16 MiB of native bytes in memory. Sizes are positive integral bytes or integral `B`, `KiB`, `MiB`, `GiB` values, case insensitive. `All` imposes no configured memory ceiling and requires `Head`; process memory remains the practical limit. Metadata and object overhead are additional.
@@ -95,15 +95,15 @@ An interrupted recorder leaves a manifest in `Recording` state. An exclusive loc
 ## Change the analyzer, not the native execution
 
 ```powershell
-$a = Invoke-QuietRecall -RecallId $id -Output $parserV2 -Complete $completeV2
-$b = Invoke-QuietRecall -InputObject $r -Output $parserV3 -Complete $completeV3
+$a = Invoke-QuietRecall -RecallId $id -OnOutput $parserV2 -OnComplete $completeV2
+$b = Invoke-QuietRecall -InputObject $r -OnOutput $parserV3 -OnComplete $completeV3
 ```
 
-Each analysis receives new runtime state. Supply fresh `Data` and `State` objects for independent runs. `Output`, `Complete`, delivery `Projection`, `StdoutMode`, `StderrMode`, `RecordDelimiter` and `MaxRecordBytes` can change. A null delimiter override disables record framing. Projection remains a delivery projection, matching ordinary `quiet -AsObject` semantics.
+Each analysis receives new runtime state. Supply fresh `Data` and `State` objects for independent runs. `OnOutput`, `OnStdOut`, `OnStdErr`, `OnComplete`, delivery `Projection`, `StdoutMode`, `StderrMode`, `RecordDelimiter` and `MaxRecordBytes` can change. A null delimiter override disables record framing. Projection remains a delivery projection, matching ordinary `quiet -AsObject` semantics.
 
-`quiet -RecallId` is routed before executable resolution, probes or native lifecycle control. It rejects executable arguments and native input or interaction options. Replay calls `-Output`, `-StdOut`, `-StdErr` and `-Complete` using the same dispatch rules as native analysis. `$runtime.Mode` is `Script`. `$runtime.ArgvString` contains the preserved display text or `$null` for a capture without it. Loading treats the command text as data. Replay still uses the existing offline delivery and process-control rules.
+`quiet -RecallId` is routed before executable resolution, probes or native lifecycle control. It rejects executable arguments and native input or interaction options. Replay calls `-OnOutput`, `-OnStdOut`, `-OnStdErr` and `-OnComplete` using the same dispatch rules as native analysis. `$runtime.Mode` is `Script`. `$runtime.ArgvString` contains the preserved display text or `$null` for a capture without it. Loading treats the command text as data. Replay still uses the existing offline delivery and process-control rules.
 
-In `-Complete`, use `$runtime.Recall.SourceStatus.ExitCode` for the exit code from the capture. The returned replay result exposes the same value as `$result.ExitCode`. Both yield `$null` when the capture has no recorded code. `RequestedExitCode` is available on a live invocation result. [Shared completion callback example](README-streaming.md#read-execution-metadata-in--complete)
+In `-OnComplete`, use `$runtime.Recall.SourceStatus.ExitCode` for the exit code from the capture. The returned replay result exposes the same value as `$result.ExitCode`. Both yield `$null` when the capture has no recorded code. `RequestedExitCode` is available on a live invocation result. [Shared completion callback example](README-streaming.md#read-execution-metadata-in--oncomplete)
 
 In a callback, the read-only `$runtime.IsRecall` is true during `Invoke-QuietRecall` or `quiet -RecallId`. A live command that records output with `-Recall` or `-SaveRecall` sees false. Use the flag when sharing callbacks that control a live process.
 

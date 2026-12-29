@@ -110,7 +110,7 @@ internal static class ScriptDefinitionBuilder
     private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "UI", "CollectEvents", "MeasurePhases"];
 
     /// <summary>Options holding callbacks whose source is copied verbatim.</summary>
-    private static readonly string[] Callbacks = ["Output", "StdOut", "StdErr", "Complete", "DataFactory", "StateFactory", "Interaction"];
+    private static readonly string[] Callbacks = ["OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "DataFactory", "StateFactory", "Interaction"];
 
     /// <summary>Options derived from the generated parameters rather than stored.</summary>
     private static readonly string[] Derived = ["Script", "FilePath", "ArgumentList", "WorkingDirectory"];

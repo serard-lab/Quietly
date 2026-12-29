@@ -53,7 +53,7 @@ function Invoke-ProviderProbe {
     #>
     param([string]$FilePath,[string[]]$Arguments)
     $buffer=[Text.StringBuilder]::new()
-    $result=quiet -AsObject -FilePath $FilePath -ArgumentList $Arguments -WorkingDirectory $fixture -Environment $environment -TimeoutSeconds 90 -Data $buffer -Output {param($e,$rt) if($rt.Data.Length -lt 12000){[void]$rt.Data.Append($e.Text)}} -Complete {param($rt) $rt.Data.ToString()}
+    $result=quiet -AsObject -FilePath $FilePath -ArgumentList $Arguments -WorkingDirectory $fixture -Environment $environment -TimeoutSeconds 90 -Data $buffer -OnOutput {param($e,$rt) if($rt.Data.Length -lt 12000){[void]$rt.Data.Append($e.Text)}} -OnComplete {param($rt) $rt.Data.ToString()}
     [void]$observations.Add(@{Tool=$FilePath;Arguments=$Arguments;Outcome=$result.Outcome;Execution=$result.Execution;Completeness=$result.Completeness;Error=$result.Error;DiagnosticTail=$buffer.ToString()})
     return $result
 }

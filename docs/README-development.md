@@ -46,14 +46,14 @@ Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
     -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
-    -Output {
+    -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
             $runtime.Data.Version = $event.Text.Trim()
             $runtime.Data.Records++
         }
     } `
-    -Complete {
+    -OnComplete {
         param($runtime)
         if ($runtime.Data.Records -ne 1) { throw 'ExpectedOneSdkVersion' }
         [pscustomobject]@{ SdkVersion = $runtime.Data.Version }
@@ -63,7 +63,7 @@ $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
 Out-QuietResult $r -AsYaml -MaxItems 5 -MaxOutputBytes 4096
 ```
 
-YAML excerpt; invocation IDs and other envelope metadata are omitted. The version shown is the SDK selected in this checkout. `-Output` reads one native record; `-Complete` creates `{ SdkVersion }`. `-AsObject` keeps that result local, and `Out-QuietResult -AsYaml` formats the same result without executing `dotnet` again.
+YAML excerpt; invocation IDs and other envelope metadata are omitted. The version shown is the SDK selected in this checkout. `-OnOutput` reads one native record; `-OnComplete` creates `{ SdkVersion }`. `-AsObject` keeps that result local, and `Out-QuietResult -AsYaml` formats the same result without executing `dotnet` again.
 
 ```yaml
 Outcome: Success

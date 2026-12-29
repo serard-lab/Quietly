@@ -104,10 +104,10 @@ internal static class InvocationCmdletCases
             {
                 if (!TryLink(link, real)) return Task.CompletedTask; // platform or privileges forbid linking; nothing to verify here
                 string throughLink = Path.Combine(link, "input.txt");
-                // The guard runs before the native process starts; -Output/-Complete are never invoked.
+                // The guard runs before the native process starts; -OnOutput/-OnComplete are never invoked.
                 // Supply the facade's complete native request, including working directory and terminal defaults.
                 var result = DeliveryCmdletCases.Script(runspace,
-                    "param($path,$inputPath) $o = Read-QuietArguments -Arguments @('-AsObject','-InputPath',$inputPath,'-Output',{},'-Complete',{},$path); Invoke-QuietCall $o",
+                    "param($path,$inputPath) $o = Read-QuietArguments -Arguments @('-AsObject','-InputPath',$inputPath,'-OnOutput',{},'-OnComplete',{},$path); Invoke-QuietCall $o",
                     path, throughLink).Single();
                 string message = Text(((IEnumerable)Member(result, "Error")!).Cast<object>().First(), "Message");
                 Require(Text(result, "Outcome") == "Failed" && message.Contains("QuietInputPathLinkRejected"), "Linked InputPath was not rejected: " + Dump(result));
@@ -316,7 +316,7 @@ internal static class InvocationCmdletCases
             {
                 runspace.SessionStateProxy.SetVariable("quietSplatPath", path);
                 runspace.SessionStateProxy.SetVariable("quietSplatCount", random.Next(0, 6));
-                var observed = DeliveryCmdletCases.Script(runspace, "function Test-SplatArguments { $r=Read-QuietArguments $args; if($r.Listeners.Count -ne 2 -or $r.Listeners[0] -isnot [scriptblock] -or $r.Data.Value -ne 42 -or $r.ArgumentList.Count -ne $global:quietSplatCount -or $r.FilePath -cne $global:quietSplatPath -or $r.Complete -isnot [scriptblock] -or !$r.AsObject){throw 'SplatValuesCoerced'} }; $o=@{Listeners=@({param($e,$r)},{param($e,$r)});Data=@{Value=42};Complete={param($r)$r.Data};ArgumentList=@(for($i=0;$i -lt $global:quietSplatCount;$i++){'item-'+$i});FilePath=$global:quietSplatPath;AsObject=$true}; Test-SplatArguments @o");
+                var observed = DeliveryCmdletCases.Script(runspace, "function Test-SplatArguments { $r=Read-QuietArguments $args; if($r.Listeners.Count -ne 2 -or $r.Listeners[0] -isnot [scriptblock] -or $r.Data.Value -ne 42 -or $r.ArgumentList.Count -ne $global:quietSplatCount -or $r.FilePath -cne $global:quietSplatPath -or $r.OnComplete -isnot [scriptblock] -or !$r.AsObject){throw 'SplatValuesCoerced'} }; $o=@{Listeners=@({param($e,$r)},{param($e,$r)});Data=@{Value=42};OnComplete={param($r)$r.Data};ArgumentList=@(for($i=0;$i -lt $global:quietSplatCount;$i++){'item-'+$i});FilePath=$global:quietSplatPath;AsObject=$true}; Test-SplatArguments @o");
                 Require(observed.Count == 0, $"Round {round}: argument parsing emitted incidental output");
             }
             return Task.CompletedTask;
@@ -375,9 +375,9 @@ internal static class InvocationCmdletCases
         await run("stream callbacks receive the same event in order including the final record and skip PTY", () =>
         {
             var runtime = new QuietRuntime { Mode = "Agent", ArgvString = "dotnet --version", Data = new List<string>() };
-            runtime.Request["Output"] = ScriptBlock.Create("param($e,$r) $r.Data.Add('all:'+$e.Stream+':'+$e.Text); $r.State = $e");
-            runtime.Request["StdOut"] = ScriptBlock.Create("param($e,$r) if(![object]::ReferenceEquals($e,$r.State)){throw 'EventChanged'}; $r.Data.Add('out:'+$e.Text)");
-            runtime.Request["StdErr"] = ScriptBlock.Create("param($e,$r) if($r.Mode -cne 'Agent' -or $r.ArgvString -cne 'dotnet --version'){throw 'ContextChanged'}; $r.Data.Add('err:'+$e.Bytes[0])");
+            runtime.Request["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add('all:'+$e.Stream+':'+$e.Text); $r.State = $e");
+            runtime.Request["OnStdOut"] = ScriptBlock.Create("param($e,$r) if(![object]::ReferenceEquals($e,$r.State)){throw 'EventChanged'}; $r.Data.Add('out:'+$e.Text)");
+            runtime.Request["OnStdErr"] = ScriptBlock.Create("param($e,$r) if($r.Mode -cne 'Agent' -or $r.ArgvString -cne 'dotnet --version'){throw 'ContextChanged'}; $r.Data.Add('err:'+$e.Bytes[0])");
             runtime.Request["StdoutMode"] = "Text";
             runtime.Request["StderrMode"] = "Bytes";
             runtime.Request["RecordDelimiter"] = "\n";
@@ -386,15 +386,15 @@ internal static class InvocationCmdletCases
             Require(runtime.AnalysisComplete, "Stream callback failed: " + string.Join(", ", runtime.Errors.Cast<Hashtable>().Select(error => error["Message"])));
             Require(((List<string>)runtime.Data).SequenceEqual(["all:stdout:a", "out:a", "all:stderr:", "err:99", "all:terminal:t", "all:stdout:b", "out:b"]), "Wrong callback order, stream or framing");
 
-            runtime.Request["Output"] = ScriptBlock.Create("throw 'StopAtGeneralCallback'");
-            runtime.Request["Complete"] = ScriptBlock.Create("param($r) $r.Data.Add('complete')");
+            runtime.Request["OnOutput"] = ScriptBlock.Create("throw 'StopAtGeneralCallback'");
+            runtime.Request["OnComplete"] = ScriptBlock.Create("param($r) $r.Data.Add('complete')");
             DeliveryCmdletCases.Script(runspace, "param($r) $null=$r.StreamBlock('stderr',[byte[]](100)); $null=$r.StreamBlock('stderr',[byte[]](101)); $r.CompleteAnalysis()", runtime);
             Require(!runtime.AnalysisComplete && runtime.Errors.Count == 1 && ((List<string>)runtime.Data).Count == 8 && ((List<string>)runtime.Data)[^1] == "complete", "Callback failure skipped completion or allowed a later stream callback");
             Require((string)((Hashtable)runtime.Errors[0])["Message"]! == "StopAtGeneralCallback", "The general callback's failure was named after a stream: " + ((Hashtable)runtime.Errors[0])["Message"]);
             var named = new QuietRuntime();
-            named.Request["StdOut"] = ScriptBlock.Create("throw 'StopAtStdOut'");
+            named.Request["OnStdOut"] = ScriptBlock.Create("throw 'StopAtStdOut'");
             DeliveryCmdletCases.Script(runspace, "param($r) $null=$r.StreamBlock('stdout',[byte[]](97))", named);
-            Require((string)((Hashtable)named.Errors.Single())["Message"]! == "StdOut: StopAtStdOut", "A stream callback's failure lost its name: " + ((Hashtable)named.Errors.Single())["Message"]);
+            Require((string)((Hashtable)named.Errors.Single())["Message"]! == "OnStdOut: StopAtStdOut", "A stream callback's failure lost its name: " + ((Hashtable)named.Errors.Single())["Message"]);
             return Task.CompletedTask;
         });
 

@@ -7,10 +7,10 @@ This document records the local measurements made on **6 November 2026** for com
 The tested command uses only `Quietly` and explicit callbacks:
 
 ```powershell
-$result = quiet -AsObject -WorkingDirectory $repository -Output {
+$result = quiet -AsObject -WorkingDirectory $repository -OnOutput {
     param($event, $runtime)
     # Update explicitly selected business counters or a streaming digest.
-} -Complete {
+} -OnComplete {
     param($runtime)
     # Return the final bounded business summary exactly once.
 } git status
@@ -54,7 +54,7 @@ Each repository had a fresh profile-free process, a separately measured Core imp
 └──────────────────┴──────────────┴──────────────┴──────────────┴─────────────┘
 ```
 
-Core imports in these already-prepared probes were 180.45 ms and 171.15 ms. Both engines used integrated hosting. Each command emitted four stdout lines: 100 bytes for LLVM and 102 bytes for VS Code Insiders, with no stderr. The Git companion stayed unloaded and `-Complete` ran once per call. Reference setup can warm cmdlet modules and filesystem caches before the first measured `quiet`; “first” means a cold engine session, not a completely untouched PowerShell host. Quiet invocation time includes dispatch and telemetry; engine-reported native intervals include drainage and are not an independent process stopwatch.
+Core imports in these already-prepared probes were 180.45 ms and 171.15 ms. Both engines used integrated hosting. Each command emitted four stdout lines: 100 bytes for LLVM and 102 bytes for VS Code Insiders, with no stderr. The Git companion stayed unloaded and `-OnComplete` ran once per call. Reference setup can warm cmdlet modules and filesystem caches before the first measured `quiet`; “first” means a cold engine session, not a completely untouched PowerShell host. Quiet invocation time includes dispatch and telemetry; engine-reported native intervals include drainage and are not an independent process stopwatch.
 
 The original local metadata report is `dotnet-import-real-status-20261106.json`, SHA-256 `1E3873B2A868BA87739510C36B180F18161FDAB11311DF7E2BB852E0B4C4B790`. It and its referenced detailed reports were saved under the local temporary Quietly report root. Temporary evidence may be cleared by the operating system; the tables above preserve the selected historical observations, not every raw timing pair.
 

@@ -15,10 +15,10 @@ This file is the whole production contract. It is not the Quietly repository's m
 1. Before executing, define the question, the business data required and the smallest useful delivery. Keep unknown measurements unknown.
 2. Use PowerShell Core 7.7+ with its normal profile and UTF-8 initialization. Import `Quietly` once per process. Do not mix Quietly releases or archived OPumper modules in the same process.
 3. Read the executable's help or official format documentation before writing a parser. A handler listed in the inventory is not proof that a variant or platform is supported.
-4. Run native commands through `quiet` with a registered handler or an explicit `-Output`, `-StdOut`, `-StdErr` or `-Complete` callback. CI orchestration and read-only streaming monitors keep their host's documented exceptions.
+4. Run native commands through `quiet` with a registered handler or an explicit `-OnOutput`, `-OnStdOut`, `-OnStdErr` or `-OnComplete` callback. CI orchestration and read-only streaming monitors keep their host's documented exceptions.
 5. Set `-WorkingDirectory`. Quietly options precede the executable; native arguments follow verbatim. Use `-FilePath` and `-ArgumentList` for exact argument vectors.
 6. Use `-Mode Agent` for bounded JSON or `-Mode Agent -AsYaml` for YAML, with the dashboard off by default. For local analysis, use `-Mode Script -AsObject` and keep the result in a named variable. Before using `Data`, check `Outcome`, `Completeness.Source`, `Completeness.Analysis`, `Error` and business scope.
-7. Store business data in `runtime.Data`. Use `[void]` to discard return values from stream callbacks. `-Complete` returns at most one value. Use the unary comma to return an array as one value. Callbacks can inspect `$runtime.Mode` and `$runtime.ArgvString`. Pass a local value with `-HandlerArguments` for handlers, callbacks and listeners to read as `$runtime.HandlerArguments`. Throw when a record cannot be parsed.
+7. Store business data in `runtime.Data`. Use `[void]` to discard return values from stream callbacks. `-OnComplete` returns at most one value. Use the unary comma to return an array as one value. Callbacks can inspect `$runtime.Mode` and `$runtime.ArgvString`. Pass a local value with `-HandlerArguments` for handlers, callbacks and listeners to read as `$runtime.HandlerArguments`. Throw when a record cannot be parsed.
 8. Deliver bounded views with `Out-QuietResult` or `ConvertTo-QuietJson`. Never dump `Internal`, callback objects or native evidence. `-AsObject` alone saves nothing on delivery.
 9. Results live in the PowerShell process. Use one persistent process when the client allows it; otherwise keep each call self-contained, or use Recall to survive the process.
 10. Preserve failures and incomplete evidence. Never retry automatically or repeat a mutation whose effect is unknown. A suggestion is not an authorization.
@@ -71,7 +71,7 @@ $countComplete = {
     if ($runtime.Data.Records -ne 1) { throw 'ExpectedOneGitCommitCount' }
     [pscustomobject]@{ Revision = 'HEAD'; ReachableCommits = $runtime.Data.Value }
 }
-$count = quiet -AsObject -C history-size -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Value = 0L; Records = 0 } -Output $countOutput -Complete $countComplete -FilePath git -ArgumentList @('rev-list', '--count', 'HEAD')
+$count = quiet -AsObject -C history-size -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Value = 0L; Records = 0 } -OnOutput $countOutput -OnComplete $countComplete -FilePath git -ArgumentList @('rev-list', '--count', 'HEAD')
 ```
 
 Require complete evidence before using it:
@@ -110,7 +110,7 @@ $commitComplete = {
     [pscustomobject]@{ Revision = 'HEAD'; ReturnedCommits = $runtime.Data.Commits.Count; Commits = $runtime.Data.Commits.ToArray() }
 }
 $reviewProjection = { param($data, $budget) [pscustomobject]@{ ReturnedCommits = $data.ReturnedCommits; Changes = @($data.Commits | Select-Object ObjectId, Subject) } }
-$recent = quiet -AsObject -Projection $reviewProjection -C release-review -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -Output $commitOutput -Complete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
+$recent = quiet -AsObject -Projection $reviewProjection -C release-review -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
 if ($recent.Outcome -ne 'Success' -or !$recent.Completeness.Source -or !$recent.Completeness.Analysis -or $recent.Error.Count) { throw 'ReleaseReviewIncomplete' }
 ```
 

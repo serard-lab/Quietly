@@ -9,8 +9,8 @@ Executes a streaming command or registered handler; options precede the binary.
     User defaults to a dashboard and YAML, Script to a local object, Agent to JSON.
     Direct interactive prompt calls default to User. Other calls default to Script.
     -UI and -UI:$false override dashboard defaults.
-    -Output receives every stream event. -StdOut and -StdErr run afterward for their stream.
-    -Complete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
+    -OnOutput receives every stream event. -OnStdOut and -OnStdErr run afterward for their stream.
+    -OnComplete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
     -HandlerArguments supplies one value to handlers, callbacks and listeners as
     $runtime.HandlerArguments. It stays local and defaults to $null.
     AsObject never serializes Data. Nested calls inherit their parent's context.
@@ -28,7 +28,7 @@ Executes a streaming command or registered handler; options precede the binary.
     Selecting a delivery format streams one result per execution.
     Press Ctrl+C to stop, or supply -CancellationToken or -CancellationFile.
     .EXAMPLE
-    $result = quiet -AsObject -Data @{Bytes=0L} -Output {param($e,$r) $r.Data.Bytes+=$e.ByteCount} pwsh -Command '"hello"'
+    $result = quiet -AsObject -Data @{Bytes=0L} -OnOutput {param($e,$r) $r.Data.Bytes+=$e.ByteCount} pwsh -Command '"hello"'
     .EXAMPLE
     quiet -Timer 200ms -KeyPress git status
     With the Git companion imported, refreshes the working-tree dashboard every 200 ms or on a keypress.

@@ -56,8 +56,8 @@ function Get-PodmanMachineState {
     $output = [Text.StringBuilder]::new()
     $result = quiet -AsObject -FilePath podman -ArgumentList @('machine', 'list', '--format', 'json') `
         -Data $output `
-        -Output { param($outputEvent, $runtime) if ($outputEvent.Stream -eq 'stdout') { [void]$runtime.Data.AppendLine($outputEvent.Text) } } `
-        -Complete { param($runtime) $runtime.Data.ToString() } -TimeoutSeconds 30
+        -OnOutput { param($outputEvent, $runtime) if ($outputEvent.Stream -eq 'stdout') { [void]$runtime.Data.AppendLine($outputEvent.Text) } } `
+        -OnComplete { param($runtime) $runtime.Data.ToString() } -TimeoutSeconds 30
     if ($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis -or $result.Error.Count) {
         $details = @($result.Error | ForEach-Object {$_.Message}) -join '; '
         throw "PodmanMachineListFailed: $($result.Outcome); $details"
@@ -86,8 +86,8 @@ if ($podmanMachine.Running) {
     }
 } else {
     $podmanResult = quiet -AsObject -FilePath podman -ArgumentList @('machine', 'start', $machineName) `
-        -Output { param($outputEvent, $runtime) if ($outputEvent.Text) { Write-Host $outputEvent.Text } } `
-        -Complete { param($runtime) $null } -TimeoutSeconds 120
+        -OnOutput { param($outputEvent, $runtime) if ($outputEvent.Text) { Write-Host $outputEvent.Text } } `
+        -OnComplete { param($runtime) $null } -TimeoutSeconds 120
     if ($podmanResult.Outcome -ne 'Success' -or !$podmanResult.Completeness.Source -or !$podmanResult.Completeness.Analysis -or $podmanResult.Error.Count) {
         $details = @($podmanResult.Error | ForEach-Object {$_.Message}) -join '; '
         $podmanMachine = Get-PodmanMachineState -Name $machineName
@@ -103,8 +103,8 @@ $connectionOutput = [Text.StringBuilder]::new()
 $connectionResult = quiet -AsObject -FilePath podman `
     -ArgumentList @('machine', 'inspect', $machineName, '--format', '{{.ConnectionInfo.PodmanPipe.Path}}') `
     -Data $connectionOutput `
-    -Output { param($outputEvent, $runtime) if ($outputEvent.Stream -eq 'stdout') { [void]$runtime.Data.AppendLine($outputEvent.Text) } } `
-    -Complete { param($runtime) $runtime.Data.ToString().Trim() } -TimeoutSeconds 30
+    -OnOutput { param($outputEvent, $runtime) if ($outputEvent.Stream -eq 'stdout') { [void]$runtime.Data.AppendLine($outputEvent.Text) } } `
+    -OnComplete { param($runtime) $runtime.Data.ToString().Trim() } -TimeoutSeconds 30
 if ($connectionResult.Outcome -ne 'Success' -or !$connectionResult.Completeness.Source -or !$connectionResult.Completeness.Analysis -or $connectionResult.Error.Count) {
     $details = @($connectionResult.Error | ForEach-Object {$_.Message}) -join '; '
     throw "PodmanMachineInspectFailed: $($connectionResult.Outcome); $details"
@@ -119,8 +119,8 @@ $env:VAGRANT_DEFAULT_PROVIDER = 'docker'
 $engineDeadline = [DateTimeOffset]::UtcNow.AddSeconds(20)
 do {
     $engineResult = quiet -AsObject -FilePath docker -ArgumentList @('info', '--format', '{{.ServerVersion}}') `
-        -Output { param($outputEvent, $runtime) if ($outputEvent.Text) { Write-Host $outputEvent.Text } } `
-        -Complete { param($runtime) $null } -TimeoutSeconds 10
+        -OnOutput { param($outputEvent, $runtime) if ($outputEvent.Text) { Write-Host $outputEvent.Text } } `
+        -OnComplete { param($runtime) $null } -TimeoutSeconds 10
     if ($engineResult.Outcome -eq 'Success' -and $engineResult.Completeness.Source -and $engineResult.Completeness.Analysis -and !$engineResult.Error.Count) {
         break
     }

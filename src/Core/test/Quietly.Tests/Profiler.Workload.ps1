@@ -3,7 +3,7 @@
 .SYNOPSIS
 Runs one named Core workload in an explicitly instrumented pass and records the duration of each iteration.
 .DESCRIPTION
-GitTransport: porcelain-v2 bytes of the bulk fixture through -Output and -Complete.
+GitTransport: porcelain-v2 bytes of the bulk fixture through -OnOutput and -OnComplete.
 Framing: compiled NUL framing of 128 blocks of 16 KiB holding 64-byte records.
 Metadata: short git --version calls and engine identity queries, so dispatch and projection dominate.
 Events: Emit of 256 events with 0 listeners, 1 listener and collection, and 4 listeners.
@@ -31,10 +31,10 @@ foreach($iteration in 1..$Iterations){
     $watch=[Diagnostics.Stopwatch]::StartNew()
     switch($Workload){
         'GitTransport'{
-            $result=quiet -AsObject -WorkingDirectory $RepositoryPath -StdoutMode Bytes -Data @{Bytes=0L} -Output {
+            $result=quiet -AsObject -WorkingDirectory $RepositoryPath -StdoutMode Bytes -Data @{Bytes=0L} -OnOutput {
                 param($event,$runtime)
                 $runtime.Data.Bytes+=$event.ByteCount
-            } -Complete {param($runtime)$runtime.Data.Bytes} -FilePath $git -ArgumentList @('status','--porcelain=v2','-z','--untracked-files=all')
+            } -OnComplete {param($runtime)$runtime.Data.Bytes} -FilePath $git -ArgumentList @('status','--porcelain=v2','-z','--untracked-files=all')
             if($result.Outcome -ne 'Success' -or !$result.Completeness.Source -or !$result.Completeness.Analysis -or $result.Data -ne $result.Execution.Native.StdoutBytesRead){throw 'ProfiledBusinessResultMismatch'}
         }
         'Framing'{
@@ -50,7 +50,7 @@ foreach($iteration in 1..$Iterations){
         }
         'Metadata'{
             foreach($call in 1..4){
-                $result=quiet -AsObject -Output {param($event,$runtime)} -FilePath $git -ArgumentList @('--version')
+                $result=quiet -AsObject -OnOutput {param($event,$runtime)} -FilePath $git -ArgumentList @('--version')
                 if($result.Outcome -ne 'Success' -or !$result.Completeness.Source){throw 'ProfiledMetadataCallFailed'}
             }
             foreach($query in 1..16){$null=Get-QuietEngine}
@@ -58,8 +58,8 @@ foreach($iteration in 1..$Iterations){
         'Events'{
             foreach($configuration in @(@{Listeners=0;Collect=$false},@{Listeners=1;Collect=$true},@{Listeners=4;Collect=$false})){
                 $hits=[Runtime.CompilerServices.StrongBox[long]]::new(0)
-                $call=@{AsObject=$true;CollectEvents=$configuration.Collect;Data=$payloads;Output={param($event,$runtime)};FilePath=$git;ArgumentList=@('--version')
-                    Complete={param($runtime)foreach($payload in $runtime.Data){$runtime.Emit('Sample',$payload)};$runtime.Events.Count}}
+                $call=@{AsObject=$true;CollectEvents=$configuration.Collect;Data=$payloads;OnOutput={param($event,$runtime)};FilePath=$git;ArgumentList=@('--version')
+                    OnComplete={param($runtime)foreach($payload in $runtime.Data){$runtime.Emit('Sample',$payload)};$runtime.Events.Count}}
                 if($configuration.Listeners){$call.Listeners=@(for($i=0;$i -lt $configuration.Listeners;$i++){{param($event,$runtime)$hits.Value++}.GetNewClosure()})}
                 $result=quiet @call
                 if($result.Outcome -ne 'Success' -or $hits.Value -ne 256*$configuration.Listeners -or $result.Data -ne $(if($configuration.Collect){256}else{0})){throw 'ProfiledEventDeliveryMismatch'}

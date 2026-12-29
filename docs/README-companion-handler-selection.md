@@ -22,7 +22,7 @@ Get-QuietHandler -Binary git |
 3. Evaluate `TestVersion` and then `Match` for each candidate. Each callback returns exactly one Boolean. A candidate without `Match` accepts every argument form once its version check passes. When a binary has separate handlers, make their accepted forms disjoint.
 4. Call the single match's `CallbackFactory` or `Execute` with the runtime. Both can read `$runtime.HandlerArguments`. The main plan's stream and completion callbacks receive the same value. Probes and match predicates do not receive it. See [handler arguments and callbacks](README-streaming.md#pass-a-value-to-handlers-and-callbacks).
 
-An explicit analysis callback (`-Output`, `-StdOut`, `-StdErr` or `-Complete`) selects direct execution, even with a companion loaded or `-HandlerId` present. A valid `-SaveRecall -AsObject` request may run directly if no handler matches and `-HandlerArguments` is absent. See [the Recall contract](README-recall.md#capture-once-resume-later).
+An explicit analysis callback (`-OnOutput`, `-OnStdOut`, `-OnStdErr` or `-OnComplete`) selects direct execution, even with a companion loaded or `-HandlerId` present. A valid `-SaveRecall -AsObject` request may run directly if no handler matches and `-HandlerArguments` is absent. See [the Recall contract](README-recall.md#capture-once-resume-later).
 
 ## Diagnose a rejected call
 

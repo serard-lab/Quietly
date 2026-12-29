@@ -21,8 +21,8 @@ $script:VagrantProbeFactory = {
         Environment = $runtime.Request.Environment
         TimeoutSeconds = $runtime.Request.TimeoutSeconds
         Data = [Text.StringBuilder]::new()
-        Output = { param($e, $r) if ($e.Stream -eq 'stdout') { if ($r.Data.Length + $e.Text.Length -gt 1024) { throw 'VersionProbeTooLarge' }; [void]$r.Data.Append($e.Text) } }
-        Complete = { param($r) if ($r.Data.ToString().Trim() -cnotmatch '\AVagrant (\d+\.\d+\.\d+)\z') { throw 'UnexpectedVagrantVersion' }; $Matches[1] }
+        OnOutput = { param($e, $r) if ($e.Stream -eq 'stdout') { if ($r.Data.Length + $e.Text.Length -gt 1024) { throw 'VersionProbeTooLarge' }; [void]$r.Data.Append($e.Text) } }
+        OnComplete = { param($r) if ($r.Data.ToString().Trim() -cnotmatch '\AVagrant (\d+\.\d+\.\d+)\z') { throw 'UnexpectedVagrantVersion' }; $Matches[1] }
     }
     @{ Arguments = @('--version'); Options = $options }
 }

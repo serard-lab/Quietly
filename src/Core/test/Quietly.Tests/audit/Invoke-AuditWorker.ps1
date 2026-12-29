@@ -50,14 +50,14 @@ try{
             return $response
         }
         try{
-            $r=Invoke-Quietly -AsObject -Output {} -FilePath $dotnet -ArgumentList @($fixture,'emit','3')
+            $r=Invoke-Quietly -AsObject -OnOutput {} -FilePath $dotnet -ArgumentList @($fixture,'emit','3')
             @{Outcome=$r.Outcome;Complete=$r.Completeness.Source;Effect=$r.Execution.EffectStatus;Starts=$script:AuditStartCount}
         }finally{Remove-Item Function:Send-QuietRequest -Force;Remove-Variable AuditOriginalSend,AuditStartCount -Scope Script}
     } $dotnet $fixture
     Add-AuditEvidence -Id REL-01 -Resolved ($fault.Outcome -eq 'Failed' -and !$fault.Complete -and $fault.Effect -eq 'Unknown' -and $fault.Starts -eq 1) -Evidence $fault
     Stop-QuietEngine
 
-    $r=quiet -AsObject -C audit-error -Output {throw 'AUDIT_SYNTHETIC_SECRET_7f2c'} -FilePath $dotnet -ArgumentList @($fixture,'emit','1')
+    $r=quiet -AsObject -C audit-error -OnOutput {throw 'AUDIT_SYNTHETIC_SECRET_7f2c'} -FilePath $dotnet -ArgumentList @($fixture,'emit','1')
     $leak=& $core {
         $rows=(Send-QuietRequest @{Action='query';From=0L;To=[DateTimeOffset]::UtcNow.AddMinutes(1).ToUnixTimeMilliseconds();Context='audit-error';Generic=$false}).Header.Data.Rows
         @($rows|Where-Object{foreach($rowError in $_.Error){if($rowError.PSObject.Properties['Message']){$true}}}).Count
@@ -94,14 +94,14 @@ try{
     try{foreach($entry in $entries.GetEnumerator()){$writer=[IO.StreamWriter]::new($zip.CreateEntry($entry.Key).Open(),[Text.UTF8Encoding]::new($false));try{$writer.Write($entry.Value)}finally{$writer.Dispose()}}}finally{$zip.Dispose()}
     $bytes=[Text.Encoding]::UTF8.GetBytes('synthetic')
     Write-WorkspaceJson ([IO.Path]::Combine($package,'Innocent.manifest.json')) @{Module='Innocent';Files=@(@{Path='readme.txt';SHA256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes));Bytes=$bytes.Length})}
-    $probe=quiet -AsObject -Role Infrastructure -Output {} -FilePath pwsh -ArgumentList @('-NoProfile','-File',[IO.Path]::Combine($WorkspaceRoot,'scripts/Verify-Distribution.ps1'),'-PackageDirectory',$package,'-ExtractionDirectory',[IO.Path]::Combine($RunDirectory,'extracted-probe'),'-TestImport')
+    $probe=quiet -AsObject -Role Infrastructure -OnOutput {} -FilePath pwsh -ArgumentList @('-NoProfile','-File',[IO.Path]::Combine($WorkspaceRoot,'scripts/Verify-Distribution.ps1'),'-PackageDirectory',$package,'-ExtractionDirectory',[IO.Path]::Combine($RunDirectory,'extracted-probe'),'-TestImport')
     $marker=[IO.Path]::Combine($RunDirectory,'extracted-probe/Quietly/audit-import-marker.txt')
     Add-AuditEvidence -Id SEC-01 -Resolved ($probe.Outcome -ne 'Success' -and !(Test-Path -LiteralPath $marker)) -Evidence @{Rejected=($probe.Outcome -ne 'Success');UnexpectedCodeExecuted=(Test-Path -LiteralPath $marker)}
     . ([IO.Path]::Combine($PSScriptRoot,'Package.Tests.ps1'))
     foreach($check in Invoke-AuditPackageChecks $WorkspaceRoot $RunDirectory){Add-AuditEvidence -Id $check.Id -Resolved $check.Resolved -Evidence $check.Evidence}
 
     $held=@{}
-    $r=quiet -AsObject -State $held -Output {$args[1].State.Runtime=$args[1]} -FilePath $dotnet -ArgumentList @($fixture,'emit','1')
+    $r=quiet -AsObject -State $held -OnOutput {$args[1].State.Runtime=$args[1]} -FilePath $dotnet -ArgumentList @($fixture,'emit','1')
     $held.Runtime.Execution.Outcome='SyntheticTampering'
     $immutable=$false;try{$r.Execution.State='Running'}catch{$immutable=$true}
     $replaceBlocked=$false;try{$r.Execution=@{State='Running'}}catch{$replaceBlocked=$true}
@@ -110,7 +110,7 @@ try{
     # Independent C# stream fixture cancels a source that never returns EOF; no timing-sensitive child process is needed.
     $assembly=[IO.Path]::Combine($WorkspaceRoot,'src/Core/test/Quietly.Tests/lib/engine-tests/Quietly.Engine.Tests.dll')
     $native=[IO.Path]::Combine($WorkspaceRoot,'src/Core/src/Quietly/resources/runtime/runtimes/'+[Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier+'/native')
-    $checksResult=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} -FilePath $dotnet -ArgumentList @($assembly,$native)
+    $checksResult=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} -FilePath $dotnet -ArgumentList @($assembly,$native)
     $drain=@($checksResult.Data.Cases|Where-Object Name -EQ 'drain cancellation cannot claim EOF')
     # The failure message carries this evidence, and no other report names the case that failed.
     $failedCases=@($checksResult.Data.Cases|Where-Object State -NE 'Passed'|Select-Object -First 5|ForEach-Object {$_.Name+': '+$_.Error})
@@ -132,7 +132,7 @@ try{
     }
     Add-AuditEvidence -Id REL-06 -Resolved ($ipc.Disconnected -and $ipc.Milliseconds -lt 2000) -Evidence $ipc
 
-    $bootstrap=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File ([IO.Path]::Combine($PSScriptRoot,'Probe-Bootstrap.ps1')) -WorkspaceRoot $WorkspaceRoot
+    $bootstrap=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File ([IO.Path]::Combine($PSScriptRoot,'Probe-Bootstrap.ps1')) -WorkspaceRoot $WorkspaceRoot
     Add-AuditEvidence -Id SEC-05 -Resolved ($bootstrap.Outcome -eq 'Success' -and $bootstrap.Data.Rejected -and $bootstrap.Data.ManagedDeltaBytes -lt 8388608) -Evidence $bootstrap.Data
     $state.State=if($state.Failed){'Failed'}else{'Success'}
 }catch{$state.State='Crash';$state.Failed++;$state.Error=$_.ToString();$state.Case='Regression harness error'}

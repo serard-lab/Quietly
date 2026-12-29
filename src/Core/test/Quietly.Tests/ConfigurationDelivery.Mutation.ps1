@@ -142,8 +142,8 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{
                 Name='stream-callback-runs-before-output'
                 File='Cmdlets/RuntimeExecution.cs'
-                From='DispatchCallback("Output", evt);'
-                To='if (stream == "stdout") DispatchCallback("StdOut", evt); if (stream == "stderr") DispatchCallback("StdErr", evt); DispatchCallback("Output", evt);'
+                From='DispatchCallback("OnOutput", evt);'
+                To='if (stream == "stdout") DispatchCallback("OnStdOut", evt); if (stream == "stderr") DispatchCallback("OnStdErr", evt); DispatchCallback("OnOutput", evt);'
                 Case='stream callbacks receive the same event in order including the final record and skip PTY'
             },
             @{Name='ui-tail-fifo-head-not-advanced';File='Cmdlets/UiRenderer.cs';From='lane.Head = (lane.Head + 1) % lane.Tail.Length;';To='lane.Head = 0;'},

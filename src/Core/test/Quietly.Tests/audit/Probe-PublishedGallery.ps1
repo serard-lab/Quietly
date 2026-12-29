@@ -31,7 +31,7 @@ try{
     Import-Module ([IO.Path]::Combine($WorkspaceRoot,'scripts/lib/TestConfiguration.psm1')) -DisableNameChecking -ErrorAction Stop
     Initialize-QuietTestConfiguration -DatabasePath ([IO.Path]::Combine($RunDirectory,'transport.sqlite'))
     $probe=[IO.Path]::Combine($PSScriptRoot,'Probe-GalleryInstall.ps1')
-    $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -Output {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -Complete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File $probe -InstallationDirectory $installation -ExistingInstallation
+    $r=quiet -AsObject -Role Infrastructure -Data ([Text.StringBuilder]::new()) -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){[void]$r.Data.Append($e.Text)}} -OnComplete {param($r)$r.Data.ToString()|ConvertFrom-Json} pwsh -NoProfile -File $probe -InstallationDirectory $installation -ExistingInstallation
     if($r.Outcome -ne 'Success' -or !$r.Data.Installed -or !$r.Data.CoreLoadedFromPackage -or $r.Data.GitModuleLoaded -or $r.Data.NativeExecution -cne 'Success'){throw 'PublishedGalleryExecutionFailed'}
     $proof=@{DownloadedFrom='https://www.powershellgallery.com/api/v2';Version=$Version;Resources=@($resources|Select-Object Name,Version);Execution=$r.Data}
     $state.Passed=2;$state.State='Success';$state.Case='Public Core installation and installed engine verified'

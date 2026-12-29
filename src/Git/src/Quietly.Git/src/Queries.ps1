@@ -17,7 +17,7 @@ function Invoke-QuietGitObjectQuery {
     Import-QuietGitParser
     $flags=@($Binding.Options|ForEach-Object {$_.Name})
     if($Request.Name -ceq 'merge-base' -and '--is-ancestor' -cin $flags){
-        $native=Invoke-QuietGitNative $Runtime ($Prefix+@('merge-base')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,1) -Output {param($event,$runtime)} -Complete {param($runtime)}
+        $native=Invoke-QuietGitNative $Runtime ($Prefix+@('merge-base')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,1) -OnOutput {param($event,$runtime)} -OnComplete {param($runtime)}
         return @{Command='merge-base';GitVersion=$Runtime.State.DetectedVersion;ExitCode=$native.Execution.Native.ExitCode;IsAncestor=($native.Execution.Native.ExitCode -eq 0);Scope='Requested native ancestry predicate only.'}
     }
     if($Request.Name -ceq 'rev-list'){
@@ -60,7 +60,7 @@ function Invoke-QuietGitReferenceQuery {
     }
     if($Request.Name -ceq 'show-ref'){
         if('--exists' -cin $flags){
-            $r=Invoke-QuietGitNative $Runtime ($Prefix+@('show-ref')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,2) -Output {param($event,$runtime)} -Complete {param($runtime)}
+            $r=Invoke-QuietGitNative $Runtime ($Prefix+@('show-ref')+@($Request.Arguments)) -Data $null -SuccessExitCodes @(0,2) -OnOutput {param($event,$runtime)} -OnComplete {param($runtime)}
             return @{Command='show-ref';GitVersion=$Runtime.State.DetectedVersion;Exists=($r.Execution.Native.ExitCode -eq 0);ExitCode=$r.Execution.Native.ExitCode}
         }
         if(@($flags|Where-Object {$_ -cin @('--hash','-s','--abbrev','--exclude-existing')}).Count){return Invoke-QuietGitRequestedFormat $Runtime ($Prefix+@('show-ref')+@($Request.Arguments)) show-ref -Codes @(0,1)}

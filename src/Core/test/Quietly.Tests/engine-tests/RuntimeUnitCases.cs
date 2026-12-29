@@ -64,7 +64,7 @@ internal static class RuntimeUnitCases
                 text.StreamBlock("stdout", [0xE2, 0x82]);
                 text.CompleteStreams();
                 Require(!text.AnalysisComplete && Codes(text) == "DecodeIncomplete", "A truncated character was accepted: " + Codes(text));
-                var twice = new QuietRuntime { Request = new Hashtable { ["Complete"] = ScriptBlock.Create("param($r) 1") } };
+                var twice = new QuietRuntime { Request = new Hashtable { ["OnComplete"] = ScriptBlock.Create("param($r) 1") } };
                 twice.CompleteAnalysis();
                 twice.CompleteAnalysis();
                 Require(Equals(twice.Data, 1) && !twice.AnalysisComplete && Phases(twice) == "CompleteCallbackFailed/Complete" && Message(twice) == "CompleteAlreadyInvoked", "A second completion ran: " + Phases(twice));
@@ -75,9 +75,9 @@ internal static class RuntimeUnitCases
         {
             WithRunspace(() =>
             {
-                var failing = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["StdOut"] = ScriptBlock.Create("param($e,$r) throw 'broken'") } };
+                var failing = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnStdOut"] = ScriptBlock.Create("param($e,$r) throw 'broken'") } };
                 failing.StreamBlock("stdout", [1]);
-                Require(Message(failing).StartsWith("StdOut: broken", StringComparison.Ordinal), "The failing stream was not named: " + Message(failing));
+                Require(Message(failing).StartsWith("OnStdOut: broken", StringComparison.Ordinal), "The failing stream was not named: " + Message(failing));
                 var emitting = new QuietRuntime { CollectEvents = true };
                 var custom = new PSObject();
                 custom.Properties.Add(new PSNoteProperty("A", 1));
@@ -113,7 +113,7 @@ internal static class RuntimeUnitCases
             controlled.CompleteInput();
             controlled.Cancel();
             Require(controlled.InputClosed && string.Join(",", sent) == "eof,cancel", "Controls: " + string.Join(",", sent));
-            Require(QuietRuntime.HasAnalysisCallback(new Hashtable { ["StdErr"] = null }) && !QuietRuntime.HasAnalysisCallback(new Hashtable { ["Data"] = null }), "An error-stream callback was not an analysis");
+            Require(QuietRuntime.HasAnalysisCallback(new Hashtable { ["OnStdErr"] = null }) && !QuietRuntime.HasAnalysisCallback(new Hashtable { ["Data"] = null }), "An error-stream callback was not an analysis");
             return Task.CompletedTask;
         });
 
@@ -135,10 +135,10 @@ internal static class RuntimeUnitCases
                 try { both.TextStreams["stderr"].Decode([0x41]); throw new Exception("A skipped decoder was not disposed"); }
                 catch (ObjectDisposedException) { }
 
-                var output = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["Output"] = ScriptBlock.Create("param($e,$r) throw 'plain'") } };
+                var output = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnOutput"] = ScriptBlock.Create("param($e,$r) throw 'plain'") } };
                 output.StreamBlock("stdout", [1]);
                 Require(Message(output) == "plain", "The general callback was prefixed: " + Message(output));
-                var slow = new QuietRuntime { Request = new Hashtable { ["Complete"] = ScriptBlock.Create("param($r) [Threading.Thread]::Sleep(30)") } };
+                var slow = new QuietRuntime { Request = new Hashtable { ["OnComplete"] = ScriptBlock.Create("param($r) [Threading.Thread]::Sleep(30)") } };
                 slow.CompleteAnalysis();
                 Require(slow.CallbackMs >= 20, "The completion time was not added: " + slow.CallbackMs);
                 var listened = new QuietRuntime { Listeners = [ScriptBlock.Create("param($e,$r) [Threading.Thread]::Sleep(30)"), ScriptBlock.Create("param($e,$r) 1")] };
