@@ -301,6 +301,15 @@ Describe 'CI image bundle handoff' {
     Import-QuietCiImageBundle -Directory $directory -Plan $plan -Revision $nextRevision -RunId 315 | Should -BeExactly $consumerId
   }
 
+  It 'refuses new receipts together with the fingerprints of a cached archive, and leaves the receipt in place' {
+    Export-QuietCiImageBundle -WorkspaceRoot $TestDrive -RuntimeIdentifier $plan.Rid -Directory $directory -Revision $revision -RunId 314 -Receipts $receipts
+    $path=[IO.Path]::Combine($directory,'bundle.json')
+    $original=Get-Content -LiteralPath $path -Raw -Encoding utf8
+    {Export-QuietCiImageBundle -RuntimeIdentifier $plan.Rid -Directory $directory -Revision ('e'*40) -RunId 315 -Receipts $receipts -CachedFingerprints $plan.Fingerprint} |
+      Should -Throw -ErrorId 'AmbiguousParameterSet,Export-QuietCiImageBundle'
+    (Get-Content -LiteralPath $path -Raw -Encoding utf8) | Should -BeExactly $original
+  }
+
   It 'rejects a cached archive with <Failure> and leaves the original receipt in place' -ForEach @(
     @{Failure='an unrelated image';Fingerprints=@('e'*64);Rid='linux-musl-arm64';Tamper='';ErrorText='CacheIdentityMismatch'}
     @{Failure='an additional image';Fingerprints=@(('b'*64),('e'*64));Rid='linux-musl-arm64';Tamper='';ErrorText='CacheIdentityMismatch'}

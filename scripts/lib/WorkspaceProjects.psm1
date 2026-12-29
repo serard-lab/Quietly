@@ -159,8 +159,10 @@ function Get-QuietWorkspaceBuildSelection {
     Exact project roots for packaging validation; includes their transitive manifest dependencies.
     #>
     [CmdletBinding(DefaultParameterSetName='Suite')]
+    # PSMutant-Equivalent: 0 -> (-1): positions only order the unnamed arguments, and -1 still comes before the 1 of -Suite and -Module.
     param([Parameter(Mandatory,Position=0)][string]$WorkspaceRoot,
         [Parameter(ParameterSetName='Suite',Position=1)][string]$Suite='All',
+        # PSMutant-Equivalent: 1 -> 2: the default set gives the argument after the root to -Suite, so no unnamed argument reaches -Module at either position.
         [Parameter(Mandatory,ParameterSetName='Module',Position=1)][ValidateNotNullOrEmpty()][string[]]$Module)
     $projects=@(Get-QuietWorkspaceProjects $WorkspaceRoot)
     # PSMutant-Equivalent: -ceq -> -eq: PowerShell supplies only the declared names Suite and Module.

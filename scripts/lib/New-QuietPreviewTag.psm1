@@ -64,6 +64,7 @@ $tag = ./scripts/New-QuietPreviewTag.ps1
 .EXAMPLE
 ./scripts/New-QuietPreviewTag.ps1 -PushTag Quietly/v0.2.0-preview1 -WhatIf
 #>
+# PSMutant-Equivalent: 'Local' -> '': without a default, PowerShell still binds a call that names no parameter of Publish or PushTags to Local, the only set with no mandatory parameter.
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium',DefaultParameterSetName='Local')]
 param(
     [string]$WorkspaceRoot = (Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),

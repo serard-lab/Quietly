@@ -468,6 +468,7 @@ function Invoke-QuietScriptNewQuietCompanion {
     .PARAMETER NoGitBranch
     Uses the selected checkout's current companion branch.
     #>
+    # PSMutant-Equivalent: 'Create' -> '': without a default, PowerShell still binds a call that names neither -GitBranch nor -NoGitBranch to Create, the only set with no mandatory parameter.
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='Create')]
     param(
         [Parameter(Mandatory)][string]$Name,

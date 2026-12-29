@@ -87,6 +87,17 @@ Describe 'Get-QuietWorkspaceBuildSelection' {
         New-TestProjectManifest $script:root 'Git' 'Quietly.Git.Tests' -Required @('Quietly.Git','Pester') -Functions @('Invoke-QuietGitTests')
         Get-QuietWorkspaceBuildSelection $script:root -Suite Git | Should -BeExactly @('Quietly','Quietly.Git','Quietly.Git.Tests')
     }
+
+    It 'takes the suite as the argument after the root, whether the root is named or not' {
+        $expected = @(Get-QuietWorkspaceBuildSelection -WorkspaceRoot $script:root -Suite Git)
+        $expected | Should -Contain 'Quietly.Git.Tests'
+        @(Get-QuietWorkspaceBuildSelection $script:root Git) | Should -BeExactly $expected
+        @(Get-QuietWorkspaceBuildSelection -WorkspaceRoot $script:root Git) | Should -BeExactly $expected
+    }
+
+    It 'refuses a suite together with modules' {
+        { Get-QuietWorkspaceBuildSelection $script:root -Suite Git -Module 'Quietly.Git.Tests' } | Should -Throw -ErrorId 'AmbiguousParameterSet,Get-QuietWorkspaceBuildSelection'
+    }
 }
 
 Describe 'Get-QuietWorkspaceDotNetHost' {

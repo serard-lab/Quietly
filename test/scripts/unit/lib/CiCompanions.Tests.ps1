@@ -19,6 +19,9 @@ Describe 'Get-QuietCompanions' {
         {Get-QuietCompanions -Configuration $catalogue -Name Ghost}|Should -Throw '*CiCompanionNotAvailable*'
         {Get-QuietCompanions -Configuration $catalogue -Name Demo -Capability Mutation}|Should -Throw '*CiCompanionNotAvailable*'
     }
+    It 'refuses a checkout together with a catalogue that is already read' {
+        {Get-QuietCompanions -WorkspaceRoot $TestDrive -Configuration $catalogue}|Should -Throw -ErrorId 'AmbiguousParameterSet,Get-QuietCompanions'
+    }
 
     It 'resolves the unqualified default from the checkout owning the library' {
         Mock Read-QuietCiCompanions -ModuleName CiCompanions { @{Companions=[ordered]@{Core=@{Name='Core'}}} }

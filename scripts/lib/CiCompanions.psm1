@@ -379,6 +379,7 @@ function Get-QuietCompanions {
     .PARAMETER Capability
     Optional required mutation or workstation declaration.
     #>
+    # PSMutant-Equivalent: 'Workspace' -> '': without a default, PowerShell still binds a call that names neither -WorkspaceRoot nor -Configuration to Workspace, the only set with no mandatory parameter.
     [CmdletBinding(DefaultParameterSetName='Workspace')]
     param(
         [Parameter(ParameterSetName='Workspace')][string]$WorkspaceRoot=[IO.Path]::GetFullPath('../..',$PSScriptRoot),

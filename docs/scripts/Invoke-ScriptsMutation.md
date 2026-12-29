@@ -57,6 +57,16 @@ $decoder = [Text.UTF8Encoding]::new($false,$true)
 
 Each comment must identify one mutation on the next code line. Stack comments for distinct mutations on that line. If two descriptions collide, split the code so each declaration is unambiguous. Keep a single declaration per mutation, either inline or in the configuration.
 
+Since 0.10 PSMutant judges the arguments of `[Parameter()]` and `[CmdletBinding()]`, so the name of a parameter set and a position are mutants. How each one is settled:
+
+| Mutant | Settled by |
+| --- | --- |
+| `ParameterSetName='X' -> ''` on an optional parameter, which then belongs to every set | a test that gives the parameter with a parameter of another set and expects `-ErrorId 'AmbiguousParameterSet,<function>'` |
+| `DefaultParameterSetName='X' -> ''` when set `X` has a mandatory parameter | a test that names no set and expects `-ErrorId 'MissingMandatoryParameter,<function>'`; without the default the call is ambiguous. The test workers and PSMutant's are not interactive, so nothing prompts |
+| `DefaultParameterSetName='X' -> ''` when set `X` has no mandatory parameter and every other set has one | an equivalence comment: PowerShell still binds a call that names no set to `X`, the only set whose mandatory parameters are all bound |
+| a `Position` moved to a value that changes the order of the unnamed arguments | a test that calls the function with unnamed arguments |
+| a `Position` moved to a value that keeps that order, or that no unnamed argument reaches | an equivalence comment |
+
 ### Gate
 
 The run passes when PSMutant's report is complete and every selected module has zero survivors, and the worker state is `Success`. [ScriptMutationReport.psm1](lib/ScriptMutationReport.md) judges the report and lists every failed condition in `result.json`, `report.md` and the `Mutation gate:` lines: a `Partial` or `Changed` mode, a module with survivors, a file outside the selection, stale equivalents, runtime errors. The survivors decide, not the score: since 0.10 PSMutant scores 100 only when every scored mutant was killed, and 99.9 at most otherwise. PSMutant counts a timed-out mutant as killed.

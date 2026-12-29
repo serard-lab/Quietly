@@ -249,15 +249,16 @@ Describe 'Initialize-RunToolCache verification, extraction and receipt' {
         [IO.File]::ReadAllText([IO.Path]::Combine($home1,'extracted.sha256'))|Should -BeExactly $new.Package.SHA256
     }
     It 'extracts again over <Case>' -ForEach @(
-        @{Case='files without a marker, as an earlier version of this cache left them';Marker=$null}
-        @{Case='a marker that names another archive';Marker='0'*64}
-        @{Case='a marker that names the archive in lowercase';Marker='lowercase'}
+        @{Case='files without a marker, as an earlier version of this cache left them';Content=$null}
+        @{Case='a marker that names another archive';Content='0'*64}
+        @{Case='a marker that names the archive in lowercase';Content='lowercase'}
     ) {
         $one=& $newPackage 'Lambda' 'Lambda.psd1'
         $directory=[IO.Path]::Combine($TestDrive,'marker-'+[guid]::NewGuid().ToString('N'))
         $first=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -DownloadBytes ({param($url),$one.Bytes}.GetNewClosure())
         $marker=[IO.Path]::Combine($directory,'Lambda','extracted.sha256')
-        if($null -eq $Marker){[IO.File]::Delete($marker)}else{[IO.File]::WriteAllText($marker,$(if($Marker -ceq 'lowercase'){$one.Package.SHA256.ToLowerInvariant()}else{$Marker}))}
+        # The case names its text Content: a variable named Marker would be the path below, whatever its case.
+        if($null -eq $Content){[IO.File]::Delete($marker)}else{[IO.File]::WriteAllText($marker,$(if($Content -ceq 'lowercase'){$one.Package.SHA256.ToLowerInvariant()}else{$Content}))}
         [IO.File]::WriteAllText($first.Paths['Lambda'],'changed')
         $null=Initialize-RunToolCache -OutputDirectory $directory -Packages @($one.Package) -Offline
         [IO.File]::ReadAllText($first.Paths['Lambda'])|Should -BeExactly '@{}'

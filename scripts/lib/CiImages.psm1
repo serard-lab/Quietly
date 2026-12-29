@@ -734,6 +734,7 @@ function Export-QuietCiImageBundle {
     .PARAMETER CachedFingerprints
     Exact recipe fingerprints expected in a previously saved archive. Rebinds its verified receipt without Docker.
     #>
+  # PSMutant-Equivalent: 'Save' -> '': without a default, PowerShell still binds a call that names neither -Receipts nor -CachedFingerprints to Save, the only set with no mandatory parameter.
   [CmdletBinding(DefaultParameterSetName='Save')]
   param(
     [string]$WorkspaceRoot,[string]$RuntimeIdentifier,[string]$Directory,[string]$Revision,[string]$RunId,

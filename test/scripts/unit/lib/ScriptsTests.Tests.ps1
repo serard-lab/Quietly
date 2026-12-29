@@ -788,6 +788,9 @@ Describe 'Scripts test status transitions' {
         $status.Failed=2
         (Update-QuietScriptsTestStatus -Status $status -ErrorMessage 'boom').Failed|Should -Be 3 -Because 'the crash adds to the failures already counted'
     }
+    It 'asks for the report when neither a report nor a crash message ends the run' {
+        {Update-QuietScriptsTestStatus -Status @{State='Running'}}|Should -Throw -ErrorId 'MissingMandatoryParameter,Update-QuietScriptsTestStatus'
+    }
     It 'requires exact case at both ends of a status transition' {
         {Update-QuietScriptsTestStatus -Status @{State='running'} -ErrorMessage 'boom'}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'
         {Update-QuietScriptsTestStatus -Status @{State='Running'} -Report @{State='success'}}|Should -Throw -ExpectedMessage 'ScriptsTestStatusTransitionInvalid'

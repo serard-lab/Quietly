@@ -317,6 +317,20 @@ Describe 'Invoke-QuietScriptNewQuietPreviewTag' {
             $pushed.DeliveryBranch | Should -BeExactly 'develop'
         }
 
+        It 'refuses <Parameter>, an option of another mode, together with tags to push' -ForEach @(
+            @{ Parameter = 'Timestamp'; Value = [DateTimeOffset]::UnixEpoch }
+            @{ Parameter = 'Release'; Value = $true }
+            @{ Parameter = 'Preview'; Value = 2 }
+            @{ Parameter = 'NextPreview'; Value = $true }
+            @{ Parameter = 'NoCommit'; Value = $true }
+            @{ Parameter = 'NoPush'; Value = $true }
+            @{ Parameter = 'Message'; Value = 'Ship' }
+        ) {
+            $arguments = @{ WorkspaceRoot = $workspace; PushTag = @('a/v1'); Confirm = $false; $Parameter = $Value }
+            { Invoke-QuietScriptNewQuietPreviewTag @arguments } | Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietScriptNewQuietPreviewTag'
+            $pushed | Should -BeNullOrEmpty
+        }
+
         It 'routes push Git requests through the checkout facade' {
             $script:flowAction = { param($options) & $options.GitCommand @('status', '--porcelain=v1', '--untracked-files=normal') }
             $null = Invoke-PreviewTag @{ PushTag = @('a/v1') }
