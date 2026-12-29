@@ -1,6 +1,6 @@
 # release-tags.yml
 
-<!-- workflow-source-sha256: AFBE0F032FDEE2DEFCB68A3F4FC74E5E0B1008EF20E7775D85BCB46DB95D4F47 -->
+<!-- workflow-source-sha256: F43A8633FC6749BD7B4E0D9282DED8A032BE9EAC96622A59DC5649A73CCC50BF -->
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Push tags matching Quietly/v* or Quietly.*/v*. The wildcard supplies routing, no
 
 ## Release routing
 
-The plan validates tag owner/version/publication eligibility and annotated batch membership. A batch leader shares one All qualification and one packaging build; other tag planning runs do not each repeat the expensive matrix. Prepared packages are published in dependency order after validation. Branch/PR/cache-only evidence cannot authorize this path. See [publication boundaries](../execution-model.md#gallery-publication) and [source-change landmarks](../README.md#source-change-landmarks).
+The plan validates tag owner/version/publication eligibility and annotated batch membership, then requires the tagged commit on `develop` of origin. A tag on any other commit, such as the head of an unmerged work branch, fails in the plan job: neither the release job nor the Gallery key is reached. A batch leader shares one All qualification and one packaging build; other tag planning runs do not each repeat the expensive matrix. Prepared packages are published in dependency order after validation. Branch/PR/cache-only evidence cannot authorize this path. See [publication boundaries](../execution-model.md#gallery-publication) and [source-change landmarks](../README.md#source-change-landmarks).
 
 <!-- workflow-generated:begin -->
 
@@ -46,7 +46,11 @@ flowchart TD
 
 ## Scripts and effects
 
-Get-QuietReleasePlan derives module/component/version from existing workspace manifests and the script-module identity reader. Invalid, mismatching, disabled and test targets fail before qualification. The release job passes the exact module and version to publish-psgallery, which runs full All qualification with profiling, verifies the packaging build and publishes one selected immutable package after tag/package validation.
+Get-QuietReleasePlan derives module/component/version from existing workspace manifests and the script-module identity reader. Invalid, mismatching, disabled and test targets fail before qualification.
+
+With `-DeliveryBranch develop` the plan fetches that branch from origin and stops with `ReleaseRevisionNotOnDeliveryBranch` when it does not contain the tagged commit. `develop` only receives pull requests that passed `Quietly required CI`, so a released commit has always been through that check and its review. The checkout of a tag holds the tagged commit alone; the fetch brings the commits that link the branch to it, without credentials. The tag may name any commit of the branch, not only its head: a later merge into `develop` does not invalidate a tag. This gate decides where a release may start from. It does not replace the All qualification of the tagged revision, which the release job still runs.
+
+The release job passes the exact module and version to publish-psgallery, which runs full All qualification with profiling, verifies the packaging build and publishes one selected immutable package after tag/package validation.
 
 The release job hands `PSGALLERY_API_KEY` to the called workflow by name and passes no other secret. A reusable workflow resolves a secret of its job's environment only when the caller passes that name: left out, the key is an empty string in the publish job, with no error, and `Publish-QuietGallery.ps1` then stops on `PSGALLERY_API_KEY is required in the environment`. The value itself comes from the `psgallery` environment of the called publish job, not from this workflow.
 
@@ -62,7 +66,7 @@ The release job also grants `actions: read`, which reaches the script mutation b
 
 ## Validation and limits
 
-Local tests cover dynamic targets, numeric previews, exact versions, disabled targets, local/remote collisions, no-write previews and private bare-remote pushes. `GalleryPackaging.Tests.ps1` validates Core/Git packages and isolated imports. Hosted execution and actual Gallery availability remain separate evidence. Configure the psgallery environment to allow release tags for both enabled package namespaces (or the reviewed Quietly/v* and Quietly.*/v* patterns). Existing approval protections and PSGALLERY_API_KEY stay in that environment.
+Local tests cover dynamic targets, numeric previews, exact versions, disabled targets, local/remote collisions, no-write previews and private bare-remote pushes. `ReleaseTags.Tests.ps1` runs the plan against Git itself from a depth-1 checkout of a tag: a commit that `develop` contains passes, a commit never merged, a commit on another line and a missing branch are refused. `GalleryWorkflows.Tests.ps1` pins the plan command of the workflow, `-DeliveryBranch develop` included. No test starts a hosted tag run. `GalleryPackaging.Tests.ps1` validates Core/Git packages and isolated imports. Hosted execution and actual Gallery availability remain separate evidence. Configure the psgallery environment to allow release tags for both enabled package namespaces (or the reviewed Quietly/v* and Quietly.*/v* patterns). Existing approval protections and PSGALLERY_API_KEY stay in that environment.
 
 <!-- credits:begin -->
 ## Credits

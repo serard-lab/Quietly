@@ -1318,7 +1318,7 @@ Condition · <code>github.repository == 'serard-lab/Quietly'</code>
 | ---: | --- | --- | --- |
 | 1 |  | actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 |  |
 | 2 |  | [./.github/actions/setup-powershell](#action-setup-powershell-9) |  |
-| 3 | Validate the tag, manifest version and publication capability | [scripts/Get-QuietReleasePlan.ps1](scripts/Get-QuietReleasePlan.md) |  |
+| 3 | Validate the tag, manifest version, delivery branch and publication capability | [scripts/Get-QuietReleasePlan.ps1](scripts/Get-QuietReleasePlan.md) |  |
 
 <a name="workflow-release-tags-yml-19-job-j1"></a>
 
