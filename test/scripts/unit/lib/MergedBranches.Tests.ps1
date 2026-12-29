@@ -193,6 +193,10 @@ Describe 'ConvertTo-QuietMergedBranchRelation' {
         ConvertTo-QuietMergedBranchRelation -Tip ('a'*40) -Head ('a'*40) -AncestorExitCode $Code|Should -BeExactly 'Same'
     }
 
+    It 'names Unknown without an exit code, so an unmeasured branch never reads as contained' {
+        ConvertTo-QuietMergedBranchRelation -Tip ('a'*40) -Head ('b'*40)|Should -BeExactly 'Unknown'
+    }
+
     It 'never names Same for empty or differently cased ids' {
         ConvertTo-QuietMergedBranchRelation -Tip '' -Head '' -AncestorExitCode 1|Should -BeExactly 'Diverged'
         ConvertTo-QuietMergedBranchRelation -Tip ('a'*40) -Head ('A'*40) -AncestorExitCode 1|Should -BeExactly 'Diverged'

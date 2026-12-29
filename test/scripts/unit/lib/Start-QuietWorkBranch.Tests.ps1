@@ -173,6 +173,11 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
             $gitCalls.Count | Should -Be 0
         }
 
+        It 'takes a whole branch name by default, and never with a kind' {
+            (Get-Command Invoke-QuietScriptStartQuietWorkBranch).DefaultParameterSet | Should -BeExactly 'Branch'
+            { Invoke-QuietScriptStartQuietWorkBranch -Branch 'fix/x' -Kind fix -Name x -WhatIf } | Should -Throw -ErrorId 'AmbiguousParameterSet,Invoke-QuietScriptStartQuietWorkBranch'
+        }
+
         It 'previews against the default checkout without loading modules or running Git' {
             $text = Get-BranchHostText { Invoke-QuietScriptStartQuietWorkBranch -Kind doc -Name multi-version -WhatIf }
             $text | Should -Match ([regex]::Escape('Shelve pending work, pull origin/develop and create doc/multi-version'))

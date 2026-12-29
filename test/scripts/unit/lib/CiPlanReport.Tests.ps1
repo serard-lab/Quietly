@@ -111,6 +111,14 @@ Unselected scopes were not tested. Build/cache preparation is separate from qual
         [IO.Directory]::Exists([IO.Path]::GetDirectoryName($missing)) | Should -BeFalse
     }
 
+    It 'writes a bundle by default, and refuses a summary or a directory with a standalone report' {
+        (Get-Command Write-QuietCiPlanReport).DefaultParameterSet | Should -BeExactly 'Bundle'
+        $target=[IO.Path]::Combine($TestDrive,'ambiguous','plan.md')
+        { Write-QuietCiPlanReport -Plan (& $newPlan) -MarkdownPath $target -SummaryPath ([IO.Path]::Combine($TestDrive,'ambiguous.md')) -Confirm:$false } | Should -Throw -ErrorId 'AmbiguousParameterSet,Write-QuietCiPlanReport'
+        { Write-QuietCiPlanReport -Plan (& $newPlan) -MarkdownPath $target -Directory $TestDrive -Confirm:$false } | Should -Throw -ErrorId 'AmbiguousParameterSet,Write-QuietCiPlanReport'
+        [IO.File]::Exists($target) | Should -BeFalse
+    }
+
     It 'removes the temporary file when a directory occupies the destination' {
         $directory=[IO.Path]::Combine($TestDrive,'occupied')
         $target=[IO.Path]::Combine($directory,'plan.md')

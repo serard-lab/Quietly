@@ -115,8 +115,12 @@ Describe 'New-QuietReportStream and Read-QuietReportStream' {
     }
 
     It 'bounds MaxLines between 1 and 100' {
-        {Read-QuietReportStream -State $state -MaxLines 0}|Should -Throw
-        {Read-QuietReportStream -State $state -MaxLines 101}|Should -Throw
+        {Read-QuietReportStream -State $state -MaxLines 0}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Read-QuietReportStream'
+        {Read-QuietReportStream -State $state -MaxLines 101}|Should -Throw -ErrorId 'ParameterArgumentValidationError,Read-QuietReportStream'
+        & $script:append $path (& $script:utf8 (((1..101|ForEach-Object {"line $_"}) -join "`n")+"`n"))
+        $lines=Read-QuietReportStream -State $state -MaxLines 100
+        $lines.Count|Should -Be 100
+        $lines[0]|Should -BeExactly 'line 2'
     }
 }
 
@@ -152,6 +156,6 @@ Describe 'Format-QuietTestCaseFailure' {
 
     It 'keeps 1,000 characters whole and clips a longer message' {
         Format-QuietTestCaseFailure -Name 'a' -Message ('x'*1000) | Should -BeExactly ([char]0x2717+' a: '+'x'*1000)
-        Format-QuietTestCaseFailure -Name 'a' -Message ('x'*1001) | Should -BeExactly ([char]0x2717+' a: '+'x'*1000+[char]0x2026)
+        Format-QuietTestCaseFailure -Name 'a' -Message ('^'+'x'*1000) | Should -BeExactly ([char]0x2717+' a: ^'+'x'*999+[char]0x2026)
     }
 }
