@@ -6,6 +6,15 @@ using Quietly.Cmdlets;
 /// <summary>The facade argument parser against literal expectations: every refusal, watch intervals, replay, script export, recall options and native forms.</summary>
 internal static class ArgumentParseCases
 {
+    /// <summary>Refusal of a record delimiter that is neither name; it never repeats the value.</summary>
+    private const string InvalidDelimiter = "InvalidRecordDelimiter: use LF or CRLF. Split on another byte with -RecordByte.";
+
+    /// <summary>Refusal of a record byte that is not a whole number from 0 to 255.</summary>
+    private const string InvalidByte = "InvalidRecordByte: use a whole number from 0 to 255.";
+
+    /// <summary>Refusal of a byte that no text stream can be split on.</summary>
+    private const string BytesModeRequired = "RecordByteRequiresBytesMode: a byte above 127 needs -StdOutEncoding Bytes and -StdErrEncoding Bytes.";
+
     /// <summary>Registers the cases; the session configuration must already be initialised.</summary>
     /// <param name="run">Existing companion assertion runner.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run)
@@ -91,6 +100,24 @@ internal static class ArgumentParseCases
                 ("InvalidLimits", ["-MaxItems", -1, "exe"]),
                 ("EmptyExplicitContext", ["-C", " ", "exe"]),
                 ("EmptyRecordDelimiter", ["-RecordDelimiter", "", "exe"]),
+                ("EmptyRecordDelimiter", ["-RecordDelimiter", null, "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "\n", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "\r\n", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", ";", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "LF ", "exe"]),
+                (InvalidDelimiter, ["-RecordDelimiter", "CRLFLF", "exe"]),
+                ("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.", ["-RecordDelimiter", "LF", "-RecordByte", 0, "exe"]),
+                (InvalidByte, ["-RecordByte", 256, "exe"]),
+                (InvalidByte, ["-RecordByte", -1, "exe"]),
+                (InvalidByte, ["-RecordByte", 1.5, "exe"]),
+                (InvalidByte, ["-RecordByte", "0x0A", "exe"]),
+                (InvalidByte, ["-RecordByte", "", "exe"]),
+                (InvalidByte, ["-RecordByte", null, "exe"]),
+                (InvalidByte, ["-RecordByte", '\0', "exe"]),
+                (InvalidByte, ["-RecallId", "r", "-OnOutput", block, "-RecordByte", 256]),
+                (BytesModeRequired, ["-RecordByte", 128, "exe"]),
+                (BytesModeRequired, ["-RecordByte", 128, "-StdOutEncoding", "Bytes", "exe"]),
+                (BytesModeRequired, ["-RecordByte", 255, "-StdErrEncoding", "Bytes", "exe"]),
                 ("QuietOptionsMustPrecedeExecutable", ["exe", block]),
                 ("QuietOptionsMustPrecedeExecutable", ["exe", new Hashtable()]),
                 ("MaxLinesRequiresUI", ["-AsObject", "-MaxLines", 2, "exe"]),
@@ -115,6 +142,29 @@ internal static class ArgumentParseCases
                 try { ReadQuietArgumentsCommand.Parse(["-Watch", ".", "-WatchSettle", settle, "exe"], directory, directory); throw new Exception("Accepted quiet period: " + settle); }
                 catch (InvalidOperationException error) when (error.Message.StartsWith("InvalidWatchSettle: use 1 ms to 60 s", StringComparison.Ordinal)) { }
             }
+            return Task.CompletedTask;
+        });
+
+        await run("the facade parser reads the record delimiter by name and the record byte as a number", () =>
+        {
+            foreach (var (given, name) in new[] { ("LF", "LF"), ("lf", "LF"), ("Lf", "LF"), ("CRLF", "CRLF"), ("crlf", "CRLF") })
+            {
+                Hashtable lines = ReadQuietArgumentsCommand.Parse(["-AsObject", "-RecordDelimiter", given, "exe"], directory, directory);
+                Require(lines["RecordDelimiter"] is string canonical && canonical == name && !lines.ContainsKey("RecordByte"), "Record delimiter " + given);
+            }
+            foreach (var (given, value) in new (object, int)[] { (0, 0), ((byte)10, 10), ("127", 127), (127L, 127), (PSObject.AsPSObject(9), 9) })
+            {
+                Hashtable split = ReadQuietArgumentsCommand.Parse(["-AsObject", "-RecordByte", given, "exe"], directory, directory);
+                Require(split["RecordByte"] is int number && number == value && !split.ContainsKey("RecordDelimiter"), "Record byte " + given);
+            }
+            foreach (int high in new[] { 128, 255 })
+                Require(ReadQuietArgumentsCommand.Parse(["-RecordByte", high, "-StdOutEncoding", "Bytes", "-StdErrEncoding", "Bytes", "exe"], directory, directory)["RecordByte"] is int kept && kept == high, "A byte above 127 was refused on byte streams");
+            // A replay takes its stream modes from the capture, so the parser does not judge them.
+            Hashtable replay = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-OnOutput", block, "-RecordByte", 200], directory, directory);
+            Require(((Hashtable)replay["ReplayOptions"]!)["RecordByte"] is 200, "A replay lost its record byte");
+            // A saved script keeps the caller's spelling: it is read again when the script runs.
+            Hashtable script = ReadQuietArgumentsCommand.Parse(["-Script", "s.ps1", "-RecordDelimiter", "crlf", "-OnOutput", block, "exe"], directory, directory);
+            Require(Equals(script["RecordDelimiter"], "crlf"), "A script export changed the delimiter it was given");
             return Task.CompletedTask;
         });
 
@@ -202,7 +252,7 @@ internal static class ArgumentParseCases
             Require(Equals(ReadQuietArgumentsCommand.Parse(["-Context:a\nb", "ctx", "exe"], directory, directory)["Context"], "ctx"), "A colon form spanning lines was not read");
 
             Hashtable yaml = ReadQuietArgumentsCommand.Parse(["-RecallId", "r", "-AsYaml", "-OnStdOut", block, "-OnStdErr", block, "-OnComplete", block, "-Data", 1, "-Encoding", "Utf16", "-StdOutEncoding", "Utf8",
-                "-StdErrEncoding", "Bytes", "-RecordDelimiter", ";", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
+                "-StdErrEncoding", "Bytes", "-RecordDelimiter", "LF", "-MaxRecordBytes", 64, "-Projection", "p", "-AllowPartial", "-MaxItems", 3, "-MaxOutputBytes", 100000, "-Tokenizer", "off"], directory, directory);
             var forwarded = new HashSet<string>(((Hashtable)yaml["ReplayOptions"]!).Keys.Cast<string>(), StringComparer.Ordinal);
             Require(forwarded.SetEquals(["OnStdOut", "OnStdErr", "OnComplete", "Data", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial"]),
                 "Forwarded replay options: " + string.Join(",", forwarded.Order(StringComparer.Ordinal)));

@@ -11,45 +11,94 @@ internal static class SecondPassCases
     /// <param name="directory">Owned fixture directory.</param>
     internal static async Task RunAsync(Func<string, Func<Task>, Task> run, MeasurementStore store, string directory)
     {
-        await run("text framing preserves UTF8 at every byte split and empty records", () =>
+        await run("line framing gives the same records for LF, CRLF and mixed endings at every block cut", () =>
         {
-            byte[] bytes = Encoding.UTF8.GetBytes("é漢🙂<END><END>fin");
+            string[] expected = ["é漢🙂", "", "a\rb", "last"];
+            foreach (string[] endings in new[] { new[] { "\n", "\n", "\n" }, new[] { "\r\n", "\r\n", "\r\n" }, new[] { "\r\n", "\n", "\r\n" } })
+            {
+                string source = expected[0] + endings[0] + expected[1] + endings[1] + expected[2] + endings[2] + expected[3];
+                byte[] bytes = Encoding.UTF8.GetBytes(source);
+                for (int split = 0; split <= bytes.Length; split++)
+                {
+                    using var state = new TextStreamState(TextFraming.Lf, 1024);
+                    var records = state.Records(state.Decode(bytes[..split])).ToList();
+                    records.AddRange(state.Records(state.Decode(bytes[split..])));
+                    Check(records.Select(record => record.Text).SequenceEqual(expected[..3]) && records.Select(record => record.Terminator).SequenceEqual(endings) && state.Finish() == "last",
+                        $"Line endings or the cut at {split} changed the records");
+                }
+            }
+            return Task.CompletedTask;
+        });
+        await run("strict CRLF framing ends a record on the pair only and keeps a lone line feed as content", () =>
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes("a\nb\r\nc\r\r\n\r\n\n\r\nrest\r");
             for (int split = 0; split <= bytes.Length; split++)
             {
-                using var state = new TextStreamState("<END>", 1024);
-                var records = state.Frame(state.Decode(bytes[..split])).ToList();
-                records.AddRange(state.Frame(state.Decode(bytes[split..])));
-                Check(records.SequenceEqual(new[] { "é漢🙂", "" }) && state.Finish() == "fin", "Fragmented text or final record changed");
+                using var state = new TextStreamState(TextFraming.CrLf, 1024);
+                var records = state.Records(state.Decode(bytes[..split])).ToList();
+                records.AddRange(state.Records(state.Decode(bytes[split..])));
+                Check(records.Select(record => record.Text).SequenceEqual(new[] { "a\nb", "c\r", "", "\n" }) && records.All(record => record.Terminator == "\r\n") && state.Finish() == "rest\r",
+                    $"Strict CRLF framing changed at cut {split}");
             }
             return Task.CompletedTask;
         });
-        await run("text framing handles overlapping and split delimiters", () =>
+        await run("character framing splits on its character alone and leaves carriage returns in the record", () =>
         {
-            using var state = new TextStreamState("aba", 32); var records = new List<string>();
-            foreach (byte value in Encoding.UTF8.GetBytes("ababaXabaY")) records.AddRange(state.Frame(state.Decode([value])));
-            Check(records.SequenceEqual(new[] { "", "baX" }) && state.Finish() == "Y", "Delimiter overlap changed record boundaries");
-            using var chunks = new TextStreamState(null, 1);
-            Check(chunks.Decode(Encoding.UTF8.GetBytes("é漢🙂")) == "é漢🙂" && chunks.Finish() == "", "Chunk mode duplicated text or applied a record limit");
-            return Task.CompletedTask;
-        });
-        await run("text framing falls back inside self-overlapping delimiters and validates its arguments", () =>
-        {
-            using var fallback = new TextStreamState("aab", 32);
-            Check(fallback.Frame("xaaabYaab").SequenceEqual(new[] { "xa", "Y" }) && fallback.Finish() == "", "A delimiter whose prefix repeats lost its fallback");
-            using var repeated = new TextStreamState("aaa", 32);
-            Check(repeated.Frame("aaaaXaaa").SequenceEqual(new[] { "", "aX" }) && repeated.Finish() == "", "A delimiter of one repeated character split wrongly");
-            foreach (var (delimiter, maximum) in new (string?, int)[] { ("", 8), (null, 0), ("|", 0), ("|", -1) })
+            foreach (var (character, source, expected, rest) in new[]
             {
-                bool rejected = false;
-                try { using var invalid = new TextStreamState(delimiter, maximum); } catch (ArgumentOutOfRangeException error) when (error.ParamName == "maximum") { rejected = true; }
-                Check(rejected, $"Invalid framing arguments accepted: '{delimiter}' {maximum}");
+                ('\0', "a\r\0\0b", new[] { "a\r", "" }, "b"), ('|', "a\r|b\n|", new[] { "a\r", "b\n" }, ""),
+                ('\n', "a\r\nb", new[] { "a\r" }, "b"), ('\r', "a\rb\r", new[] { "a", "b" }, ""),
+            })
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(source);
+                for (int split = 0; split <= bytes.Length; split++)
+                {
+                    using var state = new TextStreamState(TextFraming.Character, 1024, character);
+                    var records = state.Records(state.Decode(bytes[..split])).ToList();
+                    records.AddRange(state.Records(state.Decode(bytes[split..])));
+                    Check(records.Select(record => record.Text).SequenceEqual(expected) && records.All(record => record.Terminator == character.ToString()) && state.Finish() == rest,
+                        $"Character U+{(int)character:X4} framed differently at cut {split}");
+                }
             }
-            using var single = new TextStreamState("|", 1);
+            return Task.CompletedTask;
+        });
+        await run("records and their terminators rebuild the stream exactly for every framing and cut", () =>
+        {
+            string source = "one\ntwo\r\n\r\n\nthree\rfour\r\r\nfive";
+            byte[] bytes = Encoding.UTF8.GetBytes(source);
+            foreach (TextFraming framing in new[] { TextFraming.Lf, TextFraming.CrLf, TextFraming.Character })
+                for (int split = 0; split <= bytes.Length; split++)
+                {
+                    using var state = new TextStreamState(framing, 1024, 'e');
+                    var rebuilt = new StringBuilder();
+                    foreach (byte[] block in new[] { bytes[..split], bytes[split..] })
+                        foreach (TextRecord record in state.Records(state.Decode(block))) rebuilt.Append(record.Text).Append(record.Terminator);
+                    Check(rebuilt.Append(state.Finish()).ToString() == source, $"{framing} lost or invented a character at cut {split}");
+                }
+            return Task.CompletedTask;
+        });
+        await run("Frame yields the text of the same records", () =>
+        {
+            using var state = new TextStreamState(TextFraming.Lf, 32);
+            Check(state.Frame("a\r\nb\n").SequenceEqual(new[] { "a", "b" }) && state.Frame("c").ToArray().Length == 0 && state.Finish() == "c", "Frame and Records disagree");
+            return Task.CompletedTask;
+        });
+        await run("text state validates its limit and frames nothing in chunk mode", () =>
+        {
+            foreach (int maximum in new[] { 0, -1 })
+                foreach (TextFraming framing in new[] { TextFraming.Chunks, TextFraming.Lf })
+                {
+                    bool rejected = false;
+                    try { using var invalid = new TextStreamState(framing, maximum); } catch (ArgumentOutOfRangeException error) when (error.ParamName == "maximum") { rejected = true; }
+                    Check(rejected, $"Invalid record limit accepted: {framing} {maximum}");
+                }
+            using var single = new TextStreamState(TextFraming.Character, 1, '|');
             Check(single.Frame("x|").Single() == "x", "A one-byte record was refused");
-            using var chunks = new TextStreamState(null, 8);
+            using var chunks = new TextStreamState(TextFraming.Chunks, 1);
+            Check(chunks.Decode(Encoding.UTF8.GetBytes("é漢🙂")) == "é漢🙂", "Chunk mode changed text or applied a record limit");
             bool missing = false;
-            try { _ = chunks.Frame("x").ToArray(); } catch (InvalidOperationException error) when (error.Message == "RecordDelimiterMissing") { missing = true; }
-            Check(missing, "Chunk text was framed without a delimiter");
+            try { _ = chunks.Records("x").ToArray(); } catch (InvalidOperationException error) when (error.Message == "RecordDelimiterMissing") { missing = true; }
+            Check(missing && chunks.Finish() == "", "Chunk text was framed without a delimiter");
             return Task.CompletedTask;
         });
         await run("text record limits count each UTF-16 character class at its exact UTF-8 size", () =>
@@ -57,42 +106,66 @@ internal static class SecondPassCases
             foreach (var (character, bytes) in new[] { ("\u007f", 1), ("\u0080", 2), ("\u07ff", 2), ("\u0800", 3), ("\uffff", 3), ("🙂", 4), ("\uDC00", 3), ("\uD83D", 3) })
             {
                 string text = character + character;
-                using var fits = new TextStreamState("|", 2 * bytes);
+                using var fits = new TextStreamState(TextFraming.Character, 2 * bytes, '|');
                 Check(fits.Frame(text).ToArray().Length == 0 && fits.Finish() == text, $"U+{(int)character[0]:X4} counted more than {bytes} bytes");
-                using var exceeds = new TextStreamState("|", 2 * bytes - 1);
-                bool rejected = false;
-                try { _ = exceeds.Frame(text).ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
-                Check(rejected, $"U+{(int)character[0]:X4} counted fewer than {bytes} bytes");
+                using var exceeds = new TextStreamState(TextFraming.Character, 2 * bytes - 1, '|');
+                Check(TooLarge(() => _ = exceeds.Frame(text).ToArray()), $"U+{(int)character[0]:X4} counted fewer than {bytes} bytes");
             }
             return Task.CompletedTask;
         });
-        await run("text framing stops consuming a chunk once a record cannot fit with its delimiter", () =>
+        await run("a record is refused at its first byte over the limit, after the records before it", () =>
         {
-            foreach (var (delimiter, consumed) in new[] { ("|", 6), ("abc", 8) })
-            {
-                using var state = new TextStreamState(delimiter, 1);
-                bool rejected = false;
-                try { _ = state.Frame(new string('x', consumed) + "tail").ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
-                Check(rejected && state.Finish() == new string('x', consumed), $"The bound with '{delimiter}' did not stop after {consumed} characters");
-            }
-            return Task.CompletedTask;
-        });
-        await run("a record that ends in a high surrogate delimiter resets the surrogate pair", () =>
-        {
-            using var state = new TextStreamState("\uD83D", 2);
+            using var state = new TextStreamState(TextFraming.Character, 2, '|');
             var records = new List<string>();
-            bool rejected = false;
-            try { foreach (string record in state.Frame("\uD83D\uDE42")) records.Add(record); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
-            Check(records.SequenceEqual(new[] { "" }) && rejected, "A low surrogate after a completed record was counted as the end of a pair");
+            bool rejected = TooLarge(() => { foreach (string record in state.Frame("ab||c|def|g")) records.Add(record); });
+            Check(rejected && records.SequenceEqual(new[] { "ab", "", "c" }), "Earlier records were lost, or an oversized record was accepted");
+            using var exact = new TextStreamState(TextFraming.Lf, 4);
+            Check(exact.Frame(exact.Decode(Encoding.UTF8.GetBytes("🙂\n"))).Single() == "🙂", "A record of exactly the limit was refused");
+            using var over = new TextStreamState(TextFraming.Lf, 1);
+            Check(TooLarge(() => _ = over.Frame("é").ToArray()), "A two-byte character fitted a one-byte limit");
+            return Task.CompletedTask;
+        });
+        await run("a carriage return before a line feed is never counted in the record, wherever the block is cut", () =>
+        {
+            foreach (TextFraming framing in new[] { TextFraming.Lf, TextFraming.CrLf })
+            {
+                foreach (string[] blocks in new[] { new[] { "abc\r\n" }, new[] { "abc\r", "\n" }, new[] { "abc", "\r\n" }, new[] { "abc", "\r", "\n" } })
+                {
+                    using var fits = new TextStreamState(framing, 3);
+                    Check(blocks.SelectMany(block => fits.Frame(block).ToArray()).SequenceEqual(new[] { "abc" }), $"{framing}: the terminator was counted in the record when cut in {blocks.Length} blocks");
+                }
+                using var content = new TextStreamState(framing, 3);
+                Check(content.Frame("abc\r").ToArray().Length == 0 && TooLarge(() => _ = content.Frame("d").ToArray()), $"{framing}: a carriage return followed by text was not counted");
+                using var final = new TextStreamState(framing, 3);
+                Check(final.Frame("abc\r").ToArray().Length == 0 && TooLarge(() => final.Finish()), $"{framing}: a final carriage return was not counted as content");
+                using var kept = new TextStreamState(framing, 3);
+                Check(kept.Frame("ab\r").ToArray().Length == 0 && kept.Finish() == "ab\r", $"{framing}: a final carriage return within the limit was lost");
+                using var doubled = new TextStreamState(framing, 3);
+                Check(TooLarge(() => _ = doubled.Frame("abc\r\r\n").ToArray()), $"{framing}: two carriage returns were both left out of the record");
+            }
+            using var split = new TextStreamState(TextFraming.Character, 3, '|');
+            Check(TooLarge(() => _ = split.Frame("abc\r|").ToArray()), "A carriage return was left out of a record split on a character");
+            return Task.CompletedTask;
+        });
+        await run("a completed record resets the surrogate pair and the carriage return it ended with", () =>
+        {
+            using var pair = new TextStreamState(TextFraming.Character, 3, '|');
+            var records = new List<string>();
+            bool rejected = TooLarge(() => { foreach (string record in pair.Frame("\uD83D|\uDE42x")) records.Add(record); });
+            Check(records.SequenceEqual(new[] { "\uD83D" }) && rejected, "A low surrogate after a completed record was counted as the end of a pair");
+            using var strict = new TextStreamState(TextFraming.CrLf, 8);
+            Check(strict.Frame("a\r\n\nb\r\n").SequenceEqual(new[] { "a", "\nb" }), "A line feed after a completed record ended an empty one");
+            using var lines = new TextStreamState(TextFraming.Lf, 8);
+            Check(lines.Frame("a\r\n\nb\n").SequenceEqual(new[] { "a", "", "b" }), "A line feed after a completed record lost its record");
             return Task.CompletedTask;
         });
         await run("finished or disposed text state refuses every later use", () =>
         {
             foreach (bool finish in new[] { true, false })
             {
-                var state = new TextStreamState("|", 8);
+                var state = new TextStreamState(TextFraming.Lf, 8);
                 if (finish) Check(state.Finish() == "", "An empty stream did not finish empty"); else state.Dispose();
-                foreach (Action use in new Action[] { () => state.Decode([65]), () => _ = state.Frame("a").ToArray(), () => state.Finish() })
+                foreach (Action use in new Action[] { () => state.Decode([65]), () => _ = state.Frame("a").ToArray(), () => _ = state.Records("a").ToArray(), () => state.Finish() })
                 {
                     bool refused = false;
                     try { use(); } catch (ObjectDisposedException) { refused = true; }
@@ -101,37 +174,12 @@ internal static class SecondPassCases
             }
             return Task.CompletedTask;
         });
-        await run("text record limits count a lone low surrogate as three UTF8 bytes", () =>
-        {
-            using var fits = new TextStreamState("|", 3);
-            Check(fits.Frame("\uDC00").ToArray().Length == 0, "A lone low surrogate counted more than three bytes");
-            using var exceeds = new TextStreamState("|", 2);
-            bool rejected = false;
-            try { _ = exceeds.Frame("\uDC00").ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
-            Check(rejected, "A lone low surrogate counted fewer than three bytes");
-            return Task.CompletedTask;
-        });
-        await run("text record limits count UTF8 bytes and exclude only complete delimiters", () =>
-        {
-            using var exact = new TextStreamState("|", 4);
-            Check(exact.Frame(exact.Decode(Encoding.UTF8.GetBytes("🙂|"))).Single() == "🙂", "Exact Unicode byte limit rejected");
-            using var fullDelimiter = new TextStreamState("abc", 1);
-            Check(fullDelimiter.Frame("xabc").Single() == "x", "A complete delimiter counted as record bytes");
-            foreach (var test in new[] { (Text: "é", Delimiter: "|", Maximum: 1), (Text: "xab", Delimiter: "abc", Maximum: 1), (Text: "xxabc", Delimiter: "abc", Maximum: 1) })
-            {
-                using var state = new TextStreamState(test.Delimiter, test.Maximum);
-                bool rejected = false;
-                try { _ = state.Frame(test.Text).ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { rejected = true; }
-                Check(rejected, "Oversized record or unfinished delimiter fragment accepted");
-            }
-            return Task.CompletedTask;
-        });
         await run("strict text decoding rejects invalid bytes and incomplete EOF", () =>
         {
-            using var invalid = new TextStreamState(null, 32);
+            using var invalid = new TextStreamState(TextFraming.Chunks, 32);
             bool rejected = false; try { invalid.Decode([255]); } catch (DecoderFallbackException) { rejected = true; }
             Check(rejected, "Invalid UTF8 accepted");
-            using var incomplete = new TextStreamState("\n", 32);
+            using var incomplete = new TextStreamState(TextFraming.Lf, 32);
             Check(incomplete.Decode([226, 130]) == "", "Incomplete code point was replaced");
             rejected = false; try { incomplete.Finish(); } catch (DecoderFallbackException) { rejected = true; }
             Check(rejected, "Incomplete EOF accepted");
@@ -140,28 +188,28 @@ internal static class SecondPassCases
         await run("text framing reads UTF-16 at every byte split, keeps a byte order mark and rejects what is not UTF-16", () =>
         {
             Encoding utf16 = StreamEncodings.Text("Utf16")!;
-            const string text = "\uFEFFé漢🙂<END><END>fin🙂";
+            const string text = "\uFEFFé漢🙂\r\n\r\nfin🙂";
             byte[] bytes = new UnicodeEncoding(false, false).GetBytes(text);
             for (int split = 0; split <= bytes.Length; split++)
             {
-                using var state = new TextStreamState("<END>", 1024, utf16);
+                using var state = new TextStreamState(TextFraming.CrLf, 1024, encoding: utf16);
                 var records = state.Frame(state.Decode(bytes[..split])).ToList();
                 records.AddRange(state.Frame(state.Decode(bytes[split..])));
                 Check(records.SequenceEqual(new[] { "\uFEFFé漢🙂", "" }) && state.Finish() == "fin🙂", "UTF-16 cut at " + split + " changed the records");
             }
-            using var bytewise = new TextStreamState(null, 1, utf16);
+            using var bytewise = new TextStreamState(TextFraming.Chunks, 1, encoding: utf16);
             Check(string.Concat(bytes.Select(value => bytewise.Decode([value]))) == text && bytewise.Finish() == "", "UTF-16 read byte by byte changed");
             // The record limit counts UTF-8 bytes: the four bytes of 漢漢 in UTF-16 are six.
-            using var fits = new TextStreamState("|", 6, utf16);
+            using var fits = new TextStreamState(TextFraming.Character, 6, '|', utf16);
             Check(fits.Frame(fits.Decode([0x22, 0x6F, 0x22, 0x6F])).ToArray().Length == 0, "A UTF-16 record was not measured in UTF-8 bytes");
-            using var exceeds = new TextStreamState("|", 5, utf16);
+            using var exceeds = new TextStreamState(TextFraming.Character, 5, '|', utf16);
             bool large = false;
             try { _ = exceeds.Frame(exceeds.Decode([0x22, 0x6F, 0x22, 0x6F])).ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { large = true; }
             Check(large, "A UTF-16 record above the limit was accepted");
             // A lone low surrogate, a high surrogate without its pair, an odd last byte and an unfinished pair.
             foreach (byte[] invalid in new byte[][] { [0x00, 0xDC], [0x3D, 0xD8, 0x41, 0x00], [0x41], [0x3D, 0xD8] })
             {
-                using var state = new TextStreamState(null, 32, utf16);
+                using var state = new TextStreamState(TextFraming.Chunks, 32, encoding: utf16);
                 bool rejected = false;
                 try { _ = state.Decode(invalid); _ = state.Finish(); } catch (DecoderFallbackException) { rejected = true; }
                 Check(rejected, "Invalid UTF-16 accepted: " + Convert.ToHexString(invalid));
@@ -220,4 +268,11 @@ internal static class SecondPassCases
     /// <param name="condition">Required true condition.</param>
     /// <param name="message">Failure context.</param>
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+
+    /// <summary>True when the action refuses a record over its limit.</summary>
+    /// <param name="action">Framing step expected to fail.</param>
+    private static bool TooLarge(Action action)
+    {
+        try { action(); return false; } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { return true; }
+    }
 }

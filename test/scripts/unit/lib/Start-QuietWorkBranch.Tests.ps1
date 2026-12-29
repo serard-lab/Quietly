@@ -102,7 +102,7 @@ Describe 'Invoke-QuietScriptStartQuietWorkBranch' {
             $script:gitPreferences.Add((& $script:branchModule { [string]$ConfirmPreference + '/' + [string]$WhatIfPreference }))
             $C | Should -BeExactly 'work-branch'
             $WorkingDirectory | Should -BeExactly $workspace
-            $RecordDelimiter | Should -BeExactly "`n"
+            $RecordDelimiter | Should -BeExactly 'LF'
             $FilePath | Should -BeExactly 'git'
             $AsObject | Should -BeTrue
             $lines = switch -Regex ($key) {

@@ -108,8 +108,8 @@ $r.OnFailure({ throw 'IncompleteResult' }).Data
 ## The model: stream, state, result, delivery
 
 - **Events are not inherently lines.** `-OnOutput` receives `(event, runtime)` with `Stream` and either byte or decoded-text information.
-  Use `-StdOutEncoding Bytes`, `-StdErrEncoding Bytes`, or `-Encoding Bytes` for both, to receive bytes; set `-RecordDelimiter` to a newline (`` "`n" ``) explicitly for newline-framed text.
-  Without a delimiter, Text callbacks receive decoded chunks. Encoding/framing failures are reported rather than silently accepted.
+  Use `-StdOutEncoding Bytes`, `-StdErrEncoding Bytes`, or `-Encoding Bytes` for both, to receive bytes; set `-RecordDelimiter LF` (or `CRLF`) explicitly for line-framed text, or `-RecordByte` for another separator.
+  Without either, Text callbacks receive decoded chunks. Encoding/framing failures are reported rather than silently accepted.
 - **State stays local.** Put business values in `$runtime.Data`; `-State` supplies auxiliary state. Your callbacks decide what to retain.
   `-OnOutput` must emit no incidental pipeline values; discard method return values with `[void]` when appropriate.
 - **Completion is optional.** `-OnComplete { param($runtime) ... }` returns zero or one business value.

@@ -28,8 +28,10 @@ internal sealed class RecallReplayOptions
     public string? StdErrEncoding { get; init; }
     /// <summary>True when a delimiter override was supplied, even a null or empty one (which clears framing).</summary>
     public bool RecordDelimiterBound { get; init; }
-    /// <summary>Delimiter override; null or empty clears framing.</summary>
+    /// <summary>Delimiter override, LF or CRLF; null or empty clears framing.</summary>
     public string? RecordDelimiter { get; init; }
+    /// <summary>Record byte override, or null.</summary>
+    public int? RecordByte { get; init; }
     /// <summary>Positive framing budget override, or null.</summary>
     public int? MaxRecordBytes { get; init; }
     /// <summary>Explicitly accepts missing intervals.</summary>
@@ -62,6 +64,7 @@ internal sealed class RecallReplayOptions
             StdOutEncoding = Encoding("StdOutEncoding") ?? both, StdErrEncoding = Encoding("StdErrEncoding") ?? both,
             RecordDelimiterBound = values.ContainsKey("RecordDelimiter"),
             RecordDelimiter = Raw("RecordDelimiter") is { } delimiter ? Convert.ToString(delimiter, CultureInfo.InvariantCulture) : null,
+            RecordByte = Raw("RecordByte") is { } recordByte ? RecordFraming.ByteValue(recordByte) : null,
             MaxRecordBytes = budget,
             AllowPartial = values.ContainsKey("AllowPartial") && LanguagePrimitives.IsTrue(values["AllowPartial"]),
         };
@@ -133,14 +136,10 @@ internal static class RecallReplayer
             ["StdOutEncoding"] = capture.Settings.StdOutEncoding, ["StdErrEncoding"] = capture.Settings.StdErrEncoding,
             ["MaxRecordBytes"] = capture.Settings.MaxRecordBytes, ["MaxItems"] = 20, ["MaxOutputBytes"] = 4096,
         };
-        if (capture.Settings.RecordDelimiter is not null) request["RecordDelimiter"] = capture.Settings.RecordDelimiter;
         if (options.StdOutEncoding is not null) request["StdOutEncoding"] = options.StdOutEncoding;
         if (options.StdErrEncoding is not null) request["StdErrEncoding"] = options.StdErrEncoding;
         if (options.MaxRecordBytes is { } budget) request["MaxRecordBytes"] = budget;
-        if (options.RecordDelimiterBound)
-        {
-            if (string.IsNullOrEmpty(options.RecordDelimiter)) request.Remove("RecordDelimiter"); else request["RecordDelimiter"] = options.RecordDelimiter;
-        }
+        ApplyFraming(request, capture.Settings, options);
         if (options.OnOutput is not null) request["OnOutput"] = options.OnOutput;
         if (options.OnStdOut is not null) request["OnStdOut"] = options.OnStdOut;
         if (options.OnStdErr is not null) request["OnStdErr"] = options.OnStdErr;
@@ -149,8 +148,30 @@ internal static class RecallReplayer
         return request;
     }
 
-    /// <summary>Drops every partial decoder so framing restarts after a gap; a dropped decoder holds no resource.</summary>
-    private static void DisposeStreams(QuietRuntime runtime) => runtime.TextStreams.Clear();
+    /// <summary>Frames the replay as the capture was framed, unless the caller overrides it.</summary>
+    /// <param name="request">Replay request, with its final stream modes.</param>
+    /// <param name="settings">Framing stored with the capture.</param>
+    /// <param name="options">Caller overrides.</param>
+    /// <exception cref="InvalidOperationException">RecordFramingConflict, RecallRecordDelimiterUnsupported, or a code of <see cref="RecordFraming"/>.</exception>
+    private static void ApplyFraming(Hashtable request, RecallAnalysisSettings settings, RecallReplayOptions options)
+    {
+        string? name = string.IsNullOrEmpty(options.RecordDelimiter) ? null : RecordFraming.DelimiterName(options.RecordDelimiter);
+        if (name is not null && options.RecordByte is not null) throw new InvalidOperationException("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.");
+        if (options.RecordByte is { } chosen) request["RecordByte"] = chosen;
+        else if (options.RecordDelimiterBound)
+        {
+            // A null or empty override clears the framing of the capture.
+            if (name is not null) request["RecordDelimiter"] = name;
+        }
+        else if (settings.RecordByte is { } stored) request["RecordByte"] = stored;
+        else if (settings.RecordDelimiter is { } characters)
+            // An older capture can hold any text; only the two line endings still frame records.
+            request["RecordDelimiter"] = RecordFraming.NameOf(characters) ?? throw new InvalidOperationException("RecallRecordDelimiterUnsupported: replay with -RecordDelimiter LF or CRLF, -RecordByte, or a null -RecordDelimiter.");
+        if (RecordFraming.ByteOf(request) is { } value) RecordFraming.RequireBytesMode(value, InvariantText.Of(request["StdOutEncoding"]), InvariantText.Of(request["StdErrEncoding"]));
+    }
+
+    /// <summary>Drops every partial decoder and framer so framing restarts after a gap; a dropped one holds no resource worth releasing.</summary>
+    private static void DisposeStreams(QuietRuntime runtime) { runtime.TextStreams.Clear(); runtime.ByteStreams.Clear(); }
 
     private static PSObject Envelope(QuietRuntime runtime, Hashtable request, RecallCapture capture, object? execution, object? completeness, long count, long consumed, object? allocation)
     {
@@ -213,8 +234,10 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
     [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? StdOutEncoding { get; set; }
     /// <summary>Optional encoding override of stderr.</summary>
     [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? StdErrEncoding { get; set; }
-    /// <summary>Optional record delimiter override; null or empty clears framing.</summary>
+    /// <summary>Optional record delimiter override, LF or CRLF; null or empty clears framing.</summary>
     [Parameter] [AllowNull] public string? RecordDelimiter { get; set; }
+    /// <summary>Optional record byte override.</summary>
+    [Parameter] [ValidateRange(0, 255)] public int RecordByte { get; set; }
     /// <summary>Optional positive framing budget override.</summary>
     [Parameter] [ValidateRange(1, int.MaxValue)] public int MaxRecordBytes { get; set; }
     /// <summary>Explicitly accepts missing intervals; resets framing at each gap.</summary>
@@ -235,7 +258,7 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
             {
                 OnOutput = OnOutput, OnStdOut = OnStdOut, OnStdErr = OnStdErr, OnComplete = OnComplete, Projection = Projection, Data = Data, State = State,
                 StdOutEncoding = StreamEncodings.Canonical(StdOutEncoding ?? Encoding), StdErrEncoding = StreamEncodings.Canonical(StdErrEncoding ?? Encoding), RecordDelimiterBound = MyInvocation.BoundParameters.ContainsKey(nameof(RecordDelimiter)),
-                RecordDelimiter = RecordDelimiter, MaxRecordBytes = MyInvocation.BoundParameters.ContainsKey(nameof(MaxRecordBytes)) ? MaxRecordBytes : null,
+                RecordDelimiter = RecordDelimiter, RecordByte = MyInvocation.BoundParameters.ContainsKey(nameof(RecordByte)) ? RecordByte : null, MaxRecordBytes = MyInvocation.BoundParameters.ContainsKey(nameof(MaxRecordBytes)) ? MaxRecordBytes : null,
                 AllowPartial = AllowPartial,
             };
             // InputObject is null in the Id parameter set, where the capture's own source status is the original.

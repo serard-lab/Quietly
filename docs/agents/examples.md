@@ -49,7 +49,7 @@ observation: observe again when freshness matters.
 <!-- quiet-example: capture -->
 ```powershell
 # Objective: Keep bounded native evidence while producing the first release-review object.
-$capture = quiet -AsObject -Recall -RecallMaxBytes '1MiB' -RecallPolicy Head -C release-review -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
+$capture = quiet -AsObject -Recall -RecallMaxBytes '1MiB' -RecallPolicy Head -C release-review -WorkingDirectory $repository -RecordDelimiter LF -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
 if ($capture.Outcome -ne 'Success' -or !$capture.Completeness.Source -or !$capture.Completeness.Analysis) { throw 'ReleaseCaptureIncomplete' }
 ```
 
@@ -60,7 +60,7 @@ limit does not stop execution or analysis.
 <!-- quiet-example: replay -->
 ```powershell
 # Objective: Identify release-review candidates from retained evidence without rerunning Git.
-$review = Invoke-QuietRecall -InputObject $capture -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete {
+$review = Invoke-QuietRecall -InputObject $capture -RecordDelimiter LF -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete {
     param($runtime)
     $candidates = @($runtime.Data.Commits | Where-Object Subject -Match 'BREAKING CHANGE|^[^:]+!:')
     [pscustomobject]@{ ReviewedCommits = $runtime.Data.Commits.Count; RequiresReview = ($candidates.Count -gt 0); Candidates = $candidates }
@@ -84,7 +84,7 @@ budgets, and `New-QuietRecallReference` for stable evidence ranges.
 ```powershell
 # Objective: Record release-review evidence in an explicitly selected persistent workspace directory.
 $recallRoot = Join-Path $repository '.quietly-evidence'
-$recorded = quiet -AsObject -SaveRecall -RecallRoot $recallRoot -RecallName release-review -C release-review -WorkingDirectory $repository -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
+$recorded = quiet -AsObject -SaveRecall -RecallRoot $recallRoot -RecallName release-review -C release-review -WorkingDirectory $repository -RecordDelimiter LF -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete -FilePath git -ArgumentList @('log', '--max-count=50', '--format=%H%x09%aI%x09%s', 'HEAD')
 $recallId = $recorded.Recall.RecallId
 $savedEvidence = Get-QuietSavedRecall -RecallRoot $recallRoot -RecallId $recallId
 ```
@@ -96,7 +96,7 @@ original variable nor the executable:
 <!-- quiet-example: saved-replay -->
 ```powershell
 # Objective: Rebuild the commit business object from a saved journal without native execution.
-$restored = quiet -AsObject -RecallId $recallId -RecallRoot $recallRoot -RecordDelimiter "`n" -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete
+$restored = quiet -AsObject -RecallId $recallId -RecallRoot $recallRoot -RecordDelimiter LF -Data @{ Commits = [Collections.Generic.List[object]]::new() } -OnOutput $commitOutput -OnComplete $commitComplete
 $restoredJson = ConvertTo-QuietJson $restored -MaxItems 5 -MaxOutputBytes 4096
 ```
 

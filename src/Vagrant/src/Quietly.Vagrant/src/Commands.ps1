@@ -133,7 +133,7 @@ function New-QuietVagrantMachineReadablePlan {
     $output = {
             param($e, $r)
             if ($e.Stream -ne 'stdout') { return }
-            $parsed = & $parseLine $e.Text.TrimEnd("`r")
+            $parsed = & $parseLine $e.Text
             if ($null -eq $parsed) { return }   # malformed/unrecognized line -- forward-compatible: never throw on an unknown shape
             [void]$r.Data.Add($parsed)
             $outerRuntime.Emit($parsed.Type,$parsed)   # outer runtime captured by closure, not $r (the nested call's own runtime)
@@ -181,7 +181,7 @@ function New-QuietVagrantMachineReadablePlan {
     }.GetNewClosure()
     $forward.Role = 'Business'
     $forward.WorkingDirectory = $Runtime.Request.WorkingDirectory
-    $forward.RecordDelimiter = "`n"
+    $forward.RecordDelimiter = 'LF'
     $forward.Data = $lines
     $forward.OnOutput = $output
     $forward.OnComplete = { param($r) ,$r.Data.ToArray() }

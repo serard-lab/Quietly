@@ -4,7 +4,7 @@
 
 How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/Quietly/README.md).
 
-Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental decoding, in UTF-8 unless you [choose another encoding](#choose-the-encoding-of-each-stream), and delimiter framing run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete text and oversized records fail explicitly.
+Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental decoding, in UTF-8 unless you [choose another encoding](#choose-the-encoding-of-each-stream), and [record framing](#frame-records) run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete text and oversized records fail explicitly.
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share the same decoding and framing. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
 
@@ -16,13 +16,13 @@ Without explicit callbacks, command execution requires a documented compatible r
 
 ## Read lines
 
-With `-OnStdOut` or `-OnStdErr` and no `-RecordDelimiter`, each text event holds one line. The line ending is removed, whether it is a line feed or a carriage return and a line feed. The last line needs no ending. `-OnOutput` receives the same lines when it is used with one of these two options.
+With `-OnStdOut` or `-OnStdErr` and no framing option, each text event holds one line, cut exactly as with `-RecordDelimiter LF`. The line ending is removed, whether it is a line feed or a carriage return and a line feed. The last line needs no ending. `-OnOutput` receives the same lines when it is used with one of these two options.
 
 | You want | Use |
 | --- | --- |
 | Lines | `-OnStdOut` or `-OnStdErr` alone |
-| Records with another separator, or the exact text before a line feed | `-RecordDelimiter` |
-| Text as it arrives, not cut into records | `-OnOutput` without `-OnStdOut`, `-OnStdErr` and `-RecordDelimiter` |
+| Lines with `-OnOutput` alone, only CRLF as a line ending, or another separator | `-RecordDelimiter` or `-RecordByte`: see [Frame records](#frame-records) |
+| Text as it arrives, not cut into records | `-OnOutput` without `-OnStdOut`, `-OnStdErr` and a framing option |
 
 Text without a line ending, such as a prompt that waits for an answer, reaches `-OnStdOut` only when the output ends. To react to it earlier, for example with `$runtime.Exit(0)`, use `-OnOutput` alone.
 
@@ -93,6 +93,35 @@ $result.Data
 - `Start()` checks the options as `quiet` does and stops with the same codes. The error of `Start()` wraps that of `quiet`: in a `catch` block, read the code in `$_.Exception.GetBaseException().Message`.
 - The call runs in `Script` mode unless you set `Mode`. Results come back when the call ends. To receive each result of a repeated call as it completes, use `quiet` with `-Timer`, `-Watch` or `-KeyPress`.
 - You can start the same call again. It then reuses the same `Data` object: set `DataFactory` instead to begin with a new one each time.
+## Frame records
+
+Without a framing option, `-OnOutput` alone receives each native block as it was read: decoded text chunks, or raw blocks with `-Encoding Bytes`. With `-OnStdOut` or `-OnStdErr`, text is [cut into lines](#read-lines). Two options choose how a stream is cut into records. Use one or the other, never both (`RecordFramingConflict`).
+
+| Option | A record ends at | The event carries |
+| --- | --- | --- |
+| `-RecordDelimiter LF` | a line feed; a carriage return directly before it belongs to the line ending | `Text`, without its line ending |
+| `-RecordDelimiter CRLF` | a carriage return directly followed by a line feed, and nothing else | `Text`, without the pair; a lone line feed or carriage return stays in the text |
+| `-RecordByte <0..255>` | that byte, for example `0` for NUL-separated output | `Text`; with `-Encoding Bytes`, `Bytes` and `ByteCount` of one exact record |
+
+```powershell
+# One record per line, whether the tool writes LF or CRLF.
+$lines = quiet -AsObject -RecordDelimiter LF -Data ([Collections.Generic.List[string]]::new()) -OnOutput {
+    param($event, $runtime)
+    if ($event.Stream -eq 'stdout') { $runtime.Data.Add($event.Text) }
+} -OnComplete { param($runtime) , $runtime.Data.ToArray() } dotnet --list-sdks
+
+# One record per NUL-terminated path.
+$paths = quiet -AsObject -RecordByte 0 -Data ([Collections.Generic.List[string]]::new()) -OnOutput {
+    param($event, $runtime)
+    if ($event.Stream -eq 'stdout') { $runtime.Data.Add($event.Text) }
+} -OnComplete { param($runtime) , $runtime.Data.ToArray() } git ls-files -z
+```
+
+- **`LF` reads the same lines on every platform.** A tool that writes `a`, CR, LF and one that writes `a`, LF both give the record `a`, also when the two characters arrive in different native blocks. A carriage return that no line feed follows, such as a progress redraw, is content.
+- **The names are the only values.** `-RecordDelimiter` accepts `LF` and `CRLF`, in any letter case. Any other value, a literal line feed included, fails with `InvalidRecordDelimiter` before a process starts; an empty one fails with `EmptyRecordDelimiter`. `-RecordByte` accepts a whole number from 0 to 255, else `InvalidRecordByte`.
+- **Line endings frame text only.** On a `Bytes` stream `-RecordDelimiter` changes nothing; `-RecordByte` is what cuts it. A byte above 127 is no text character on its own, so it needs `-StdOutEncoding Bytes` and `-StdErrEncoding Bytes` (`RecordByteRequiresBytesMode`).
+- **Records never depend on how the tool flushed.** The same output cut into other native blocks gives the same records. Output that does not end with a terminator gives a last record at the end of the stream.
+- **A record is bounded.** An unfinished record larger than `-MaxRecordBytes` fails the analysis with `DecodeOrFramingFailed`; the process is still drained.
 
 ## Pass a value to handlers and callbacks
 
@@ -102,7 +131,7 @@ Use the same option with direct callbacks. Here the listener and `-OnComplete` r
 
 ```powershell
 $settings = @{ Label = 'SDK'; Versions = [Collections.Generic.List[string]]::new() }
-$result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter "`n" -OnOutput {
+$result = quiet -AsObject -HandlerArguments $settings -RecordDelimiter LF -OnOutput {
     param($event, $runtime)
     if ($event.Stream -eq 'stdout') {
         $runtime.Emit($runtime.HandlerArguments.Label, $event.Text.Trim())
@@ -284,7 +313,7 @@ supplies both event emission and per-machine presentation.
 - **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
 - **Emit nothing from `-OnOutput`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
 - **Return at most one value from each `-OnComplete` block.** Use the unary comma (`,$array`) to return an array as a single value.
-- **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools. Unfinished records are bounded by `MaxRecordBytes`.
+- **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter LF` for line-oriented tools, or `-RecordByte` for another separator: see [Frame records](#frame-records). Unfinished records are bounded by `MaxRecordBytes`.
 - **Fail on unknown records.** Throw instead of guessing; an analyzer failure is reported through `Completeness.Analysis`.
 - **Callbacks must cooperate with cancellation.** A timeout stops the native process, but cannot forcibly interrupt a blocked PowerShell callback.
 

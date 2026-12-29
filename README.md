@@ -80,7 +80,7 @@ const failures = new Map([
 for (let i = 1; i <= 10000; i++) console.log(failures.get(i) ?? "PASS");
 '@
 
-$result = quiet -AsObject -UI:$false -CollectEvents -RecordDelimiter "`n" `
+$result = quiet -AsObject -UI:$false -CollectEvents -RecordDelimiter LF `
     -Data @{ Passed = 0 } -OnStdOut {
         param($line, $runtime)
         $text = $line.Text.TrimEnd()
@@ -322,7 +322,7 @@ quiet -Timer 1s -AsObject -Listeners {
     $version = (Get-FileHash -LiteralPath $path).Hash
     if ($checked[$path] -eq $version) { return }
 
-    $lint = quiet -AsObject -CollectEvents -RecordDelimiter "`n" -OnStdOut {
+    $lint = quiet -AsObject -CollectEvents -RecordDelimiter LF -OnStdOut {
         param($event, $runtime)
         $runtime.Emit('LintFinding', ($event.Text | ConvertFrom-Json))
     } -FilePath pwsh -ArgumentList @('-NoProfile', '-CommandWithArgs', $linter, $path)

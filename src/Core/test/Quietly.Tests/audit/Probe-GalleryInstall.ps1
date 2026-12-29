@@ -45,7 +45,7 @@ try{
     $core=Get-Module Quietly
     if(!$core.Path.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){throw 'SourceModuleWasLoadedInsteadOfPackage'}
     if(Get-Module Quietly.Git){throw 'UnpublishedGitModuleLoaded'}
-    $execution=quiet -AsObject -RecordDelimiter "`n" -Data @{Markers=0} -OnOutput {
+    $execution=quiet -AsObject -RecordDelimiter LF -Data @{Markers=0} -OnOutput {
         param($event,$runtime)
         if($event.Stream -eq 'stdout' -and $event.Text.TrimEnd([char[]]"`r`n") -ceq 'quietly-package-ready'){$runtime.Data.Markers++}
     } -OnComplete {param($runtime)$runtime.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-Command',"[Console]::WriteLine('quietly-package-ready')")

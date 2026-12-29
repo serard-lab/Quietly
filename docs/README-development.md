@@ -45,7 +45,7 @@ Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
-    -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
+    -RecordDelimiter LF -Data @{ Version = $null; Records = 0 } `
     -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {

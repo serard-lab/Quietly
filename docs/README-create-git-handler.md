@@ -15,9 +15,9 @@ $readVersion = {
     $child = quiet -AsObject -Role $role -WorkingDirectory $parent.Request.WorkingDirectory `
         -Environment $parent.Request.Environment -TimeoutSeconds $parent.Request.TimeoutSeconds `
         -FilePath $parent.Request.FilePath -ArgumentList @($form) `
-        -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
+        -RecordDelimiter LF -MaxRecordBytes 1024 -Data @{ Version = $null } -OnStdOut {
             param($event, $runtime)
-            if ($null -ne $runtime.Data.Version -or $event.Text.TrimEnd("`r") -cnotmatch '^git version (\S+)$') {
+            if ($null -ne $runtime.Data.Version -or $event.Text -cnotmatch '^git version (\S+)$') {
                 throw 'Unexpected Git version record'
             }
             $runtime.Data.Version = $Matches[1]
@@ -63,7 +63,7 @@ try {
     }).OnSuccess({
         param($r)
         $control = quiet -AsObject -FilePath git -ArgumentList @('--version') `
-            -RecordDelimiter "`n" -MaxRecordBytes 1024 -Data @{ Line = $null } -OnStdOut {
+            -RecordDelimiter LF -MaxRecordBytes 1024 -Data @{ Line = $null } -OnStdOut {
                 param($event, $runtime)
                 $runtime.Data.Line = $event.Text.Trim()
             }
@@ -141,7 +141,7 @@ The [Vagrant handler](../src/Vagrant/src/Quietly.Vagrant/src/Commands.ps1#L91) p
 ```powershell
 param($event, $childRuntime)
 if ($event.Stream -ne 'stdout') { return }
-$parsed = ConvertFrom-QuietVagrantMachineReadableLine $event.Text.TrimEnd("`r")
+$parsed = ConvertFrom-QuietVagrantMachineReadableLine $event.Text
 if ($null -eq $parsed) { return }
 
 $Runtime.Emit($parsed.Type, $parsed)

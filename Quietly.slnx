@@ -28,6 +28,7 @@
     <File Path="src/Core/test/Quietly.Tests/CoreMigration.Baseline.ps1" />
     <File Path="src/Core/test/Quietly.Tests/CoreMigration.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Emit.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/Framing.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Gain.Baseline.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Gain.Output.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.DiagnosticProbe.ps1" />

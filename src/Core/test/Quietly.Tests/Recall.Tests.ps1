@@ -99,7 +99,7 @@ function Invoke-QuietRecallTests {
             $r.Data.Records.Add($e.Text)
         }
         $live=@{Expected=$false;WriteRejected=$false;Records=[Collections.Generic.List[string]]::new()}
-        $r=quiet -AsObject -Recall -RecordDelimiter ([string][char]0) -Data $live -OnOutput $checkRuntime dotnet $fixture unicode
+        $r=quiet -AsObject -Recall -RecordByte 0 -Data $live -OnOutput $checkRuntime dotnet $fixture unicode
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $live.WriteRejected $true
         Assert-QuietEqual ($live.Records -join '|') 'é漢🙂|fin'

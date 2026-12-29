@@ -200,6 +200,8 @@ The report separates Core import, first call with a cold engine, three calls reu
 
 `SecondPass.Tests.ps1` verifies gain group paging and report cleanup, then compares the former PowerShell aggregation with C# in both engine modes. It also measures short-record and long-fragment framing with independent expected counts. `Gain.Baseline.ps1` is test-only. Timing scope, request counts and actual pipe bytes are retained in `Suites[].Performance`; see [the migration review](../../../../docs/README-powershell-csharp-boundaries.md).
 
+`Framing.Tests.ps1` checks record framing through the public command. A property drawn from seed 20261229 writes the same generated Unicode lines with LF, CRLF and mixed endings: `-RecordDelimiter LF` must return the lines each time, and `CRLF` must match an independent split on the pair. Examples cover a last line without ending, a lone carriage return, the size limit at a line ending, fragmented writes and `-RecordByte` on text and byte streams. A fuzz of both options accepts only the documented values and requires the exact coded refusal for every other one. Every cut position between two blocks is covered by the C# cases, not here.
+
 `Performance.Tests.ps1` `Measure-QuietEventEmission` (case `business events measure Emit with listeners and explicit collection`) times 512 `Emit('Sample', …)` calls inside `-OnComplete`. The payloads are allocated before the call. It runs a grid of 0, 1 and 4 counting listeners × `-CollectEvents` off and on, with one warm-up and three iterations in a Fisher–Yates order drawn from seed 73601. The oracles are:
 
 - every call succeeds;

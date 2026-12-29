@@ -7,8 +7,8 @@ namespace Quietly;
 /// <summary>Closed, constant-size durable journal metadata; never contains executable callbacks.</summary>
 public sealed record RecallJournalMetadata
 {
-    /// <summary>Version of every manifest this engine writes; it stores the encoding of each stream.</summary>
-    internal const int CurrentVersion = 4;
+    /// <summary>Version of every manifest this engine writes; it stores the encoding of each stream and how records were cut.</summary>
+    internal const int CurrentVersion = 5;
     /// <summary>Journal format version.</summary>
     public int Version { get; init; } = CurrentVersion;
     /// <summary>Inert original display command, or null when the capture has none.</summary>

@@ -4,7 +4,7 @@ This pass reviews production code in Core and Git after integrated hosting. File
 
 ## Moved in this pass
 
-`TextStreamState` now owns strict incremental UTF-8 decoding and text delimiter framing. A linear prefix matcher handles delimiters split between blocks and overlapping prefixes. A mutable unfinished-record buffer replaces repeated string concatenation, suffix copies and rescans. UTF-8 byte limits still exclude a complete delimiter and include an unfinished delimiter fragment. Empty records, Unicode split across byte blocks, strict EOF validation and the final unterminated record remain explicit. Records are yielded lazily; PowerShell still invokes callbacks and preserves their local objects and failure handling.
+`TextStreamState` now owns strict incremental UTF-8 decoding and text framing: by line ending (`LF`, where a carriage return directly before the line feed belongs to the ending, or strict `CRLF`) or on one character. A line ending split between two blocks ends the same record as one that arrives whole. A mutable unfinished-record buffer replaces repeated string concatenation, suffix copies and rescans. UTF-8 byte limits exclude the line ending, including a carriage return that may still become part of one. Empty records, Unicode split across byte blocks, strict EOF validation and the final unterminated record remain explicit. Records are yielded lazily; PowerShell still invokes callbacks and preserves their local objects and failure handling.
 
 The framer runs in the PowerShell process in both hosting modes. It adds no IPC, per-record request or business-object serialization. Chunk text, binary events and callback byte-count contracts remain unchanged.
 

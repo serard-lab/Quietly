@@ -17,7 +17,7 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     .PARAMETER Role
     Business, Observation or Probe.
     .PARAMETER Delimiter
-    Optional bounded record delimiter.
+    Optional line ending that frames text records: LF or CRLF.
     .PARAMETER SuccessExitCodes
     Documented successful exit conditions.
     .PARAMETER StdOutEncoding
@@ -88,7 +88,7 @@ Dispatches documented streaming Git semantics and refuses missing semantic handl
     if($name -in @('version','rev-parse','symbolic-ref','hash-object','write-tree','commit-tree','mktree','mktag','merge-base','show-ref','for-each-ref','ls-files','ls-tree','count-objects','check-ref-format','check-ignore','check-attr','check-mailmap','log','rev-list','shortlog','describe','name-rev','branch','tag','remote','config','ls-remote')){
         $state=[Collections.Generic.List[string]]::new()
         $codes=if($name -in @('check-ref-format','check-ignore','symbolic-ref','merge-base','show-ref')){@(0,1)}else{@(0)}
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $state -SuccessExitCodes $codes -Delimiter "`n" -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Add($e.Text.TrimEnd("`r"))}} -OnComplete {param($r),$r.Data.ToArray()}
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@($name)+@($request.Arguments)) -Data $state -SuccessExitCodes $codes -Delimiter LF -OnOutput {param($e,$r)if($e.Stream -eq 'stdout'){$r.Data.Add($e.Text)}} -OnComplete {param($r),$r.Data.ToArray()}
         return ConvertFrom-QuietGitQuery $name $result.Data $result.Execution.Native.ExitCode $version
     }
     if($name -in @('init','init-db','add','rm','mv','update-index','update-ref','read-tree','reset','checkout','restore','switch','clean','merge','cherry-pick','revert','gc','prune','repack','pack-refs','prune-packed','multi-pack-index','maintenance','rerere','sparse-checkout','replace','notes','stash','submodule','fetch','clone','pull')){
@@ -152,7 +152,7 @@ function Invoke-QuietGitPush {
         if($Runtime.Request.Transport -ne 'Pipe'){throw 'PushPorcelainRequiresPipe: use explicit -OnOutput for terminal control.'}
         Import-QuietGitParser
      $state=@{References=[Collections.Generic.List[object]]::new();Remote=$null}
-        $result=Invoke-QuietGitNative $Runtime ($prefix+@('push','--porcelain')+@($request.Arguments)) -Data $state -Delimiter "`n" -OnOutput {
+        $result=Invoke-QuietGitNative $Runtime ($prefix+@('push','--porcelain')+@($request.Arguments)) -Data $state -Delimiter LF -OnOutput {
             param($e,$r)
             if($e.Stream -ne 'stdout'){return}
          [Quietly.Git.GitPush]::Receive($e.Text,$r.Data)

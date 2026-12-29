@@ -106,7 +106,7 @@ Describe 'Invoke-QuietScriptsTestQuietLauncher' {
         [IO.File]::Exists($result.Status) | Should -BeFalse -Because 'a successful launcher leaves the status to the child'
         $call = [AppDomain]::CurrentDomain.GetData('QuietLauncherCall')
         $call.Mode, $call.AsObject, $call.Context, $call.WorkingDirectory, $call.TimeoutSeconds | Should -Be @('Script', $true, 'scripts-tests', $TestDrive, 321)
-        $call.RecordDelimiter, $call.MaxRecordBytes | Should -Be @("`n", 1048576)
+        $call.RecordDelimiter, $call.MaxRecordBytes | Should -BeExactly @('LF', 1048576)
         $expected = & $script:runnerModule { param($module, $request) Get-QuietScriptsWorkerCommand -ModulePath $module -WorkerFunction 'Invoke-QuietScriptsTestWorker' -RequestPath $request } $script:workersPath $result.RequestPath
         $call.FilePath | Should -BeExactly $expected.FilePath
         $call.ArgumentList | Should -Be $expected.ArgumentList

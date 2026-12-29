@@ -21,7 +21,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     internal static ReadOnlySpan<string> Values => new string[]
     {
         "Mode", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
-        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
+        "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "MaxOutputBytes",
         "MaxItems", "Role", "HandlerId", "CancellationFile", "CancellationToken", "Projection", "Tokenizer", "FilePath", "ArgumentList", "TerminalSize",
         "SuccessExitCodes", "ReadBlockBytes", "RecallMaxBytes", "RecallPolicy", "RecallId", "RecallName", "RecallRoot", "Compress", "Script",
         "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
@@ -45,12 +45,12 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     private static ReadOnlySpan<string> ReplayAllowed => new string[]
     {
         "RecallId", "RecallRoot", "AsObject", "AsJson", "AsYaml", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding",
-        "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
+        "RecordDelimiter", "RecordByte", "MaxRecordBytes", "Projection", "AllowPartial", "MaxItems", "MaxOutputBytes", "Tokenizer",
     };
 
     /// <summary>Options forwarded to the offline replay.</summary>
     private static ReadOnlySpan<string> ReplayForwarded =>
-        new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "MaxRecordBytes", "Projection", "AllowPartial" };
+        new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Data", "State", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter", "RecordByte", "MaxRecordBytes", "Projection", "AllowPartial" };
 
     /// <summary>Matches the colon form of a switch such as -AsObject:$false.</summary>
     private static readonly Regex Colon = new("^([^:]+):(.*)$", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -239,7 +239,18 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         request.Remove("Encoding");
         request["WorkingDirectory"] = Path.GetFullPath(Text(request["WorkingDirectory"]), currentDirectory);
         if (request.ContainsKey("Context") && string.IsNullOrWhiteSpace(Text(request["Context"]))) throw new InvalidOperationException("EmptyExplicitContext");
-        if (request.ContainsKey("RecordDelimiter") && Text(request["RecordDelimiter"]).Length == 0) throw new InvalidOperationException("EmptyRecordDelimiter");
+        if (request.ContainsKey("RecordDelimiter"))
+        {
+            if (request.ContainsKey("RecordByte")) throw new InvalidOperationException("RecordFramingConflict: use -RecordDelimiter or -RecordByte, not both.");
+            request["RecordDelimiter"] = RecordFraming.DelimiterName(Text(request["RecordDelimiter"]));
+        }
+        else if (request.ContainsKey("RecordByte"))
+        {
+            int recordByte = RecordFraming.ByteValue(QuietRuntime.Unwrap(request["RecordByte"]));
+            // A replay takes its stream modes from the capture, which the replay checks itself.
+            if (!request.ContainsKey("RecallId")) RecordFraming.RequireBytesMode(recordByte, Text(request["StdOutEncoding"]), Text(request["StdErrEncoding"]));
+            request["RecordByte"] = recordByte;
+        }
         return exportRequest ?? request;
     }
 

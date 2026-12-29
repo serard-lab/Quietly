@@ -41,7 +41,7 @@ internal static class NativeCmdletCases
             await run("a native call writes byte input in several blocks, frames records and hands raw stderr bytes", () =>
             {
                 Reset(runspace);
-                PSObject result = Native(runspace, "echo", "'-InputBytes',[byte[]]::new(40000),'-SuccessExitCodes',@(7),'-RecordDelimiter',',','-StdErrEncoding','Bytes','-OnOutput',{param($e) [void]$global:quietNative.Add(\"$($e.Stream)=$($e.Kind)=$($e.ByteCount)=$($e.Text)\")},'-OnComplete',{}");
+                PSObject result = Native(runspace, "echo", "'-InputBytes',[byte[]]::new(40000),'-SuccessExitCodes',@(7),'-RecordByte',44,'-StdErrEncoding','Bytes','-OnOutput',{param($e) [void]$global:quietNative.Add(\"$($e.Stream)=$($e.Kind)=$($e.ByteCount)=$($e.Text)\")},'-OnComplete',{}");
                 Require(Text(result, "Outcome") == "Success" && DeliveryCmdletCases.Member(result, "Data") is null, "Bytes: " + Dump(result));
                 List<string> events = Collected(runspace);
                 Require(events.Count(item => item.StartsWith("stdout=Text==", StringComparison.Ordinal)) >= 7 && events.Contains("stderr=Bytes=3="), "Records: " + string.Join("|", events.Take(12)));

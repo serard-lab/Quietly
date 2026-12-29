@@ -1,6 +1,7 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
-if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand')) {
+# A named line ending (LF, CRLF) needs the Core that ships Quietly.TextFraming: an older one would split on the two letters.
+if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand') -or -not ('Quietly.TextFraming' -as [type])) {
     throw 'QuietCompanionCommandContractRequired: update Quietly before importing the Vagrant companion.'
 }
 $script:VagrantRoot = $PSScriptRoot

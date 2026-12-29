@@ -86,7 +86,7 @@ Import-Module ./src/Core/src/Quietly/Quietly.psd1 -ErrorAction Stop
 Get-Alias quiet
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
-    -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
+    -RecordDelimiter LF -Data @{ Version = $null; Records = 0 } `
     -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
@@ -125,7 +125,7 @@ This standalone example uses the installed `Quietly` module. The local checkout 
 Import-Module Quietly -ErrorAction Stop
 
 $r = quiet -AsObject -C sdk-version -WorkingDirectory (Get-Location).Path `
-    -RecordDelimiter "`n" -Data @{ Version = $null; Records = 0 } `
+    -RecordDelimiter LF -Data @{ Version = $null; Records = 0 } `
     -OnOutput {
         param($event, $runtime)
         if ($event.Stream -eq 'stdout') {
@@ -162,7 +162,7 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Each callback option takes [one block or several](../../../../docs/README-streaming.md#attach-several-handlers). Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 
-Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental decoding (`-Encoding Utf8`, the default, or `Utf16`) and delimiter framing reject invalid input, incomplete characters and oversized records.
+Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental decoding (`-Encoding Utf8`, the default, or `Utf16`) and record framing reject invalid input, incomplete characters and oversized records. `-RecordDelimiter LF` or `CRLF` cuts text into lines without their line ending, and `-RecordByte <0..255>` cuts text or bytes on one byte: see [Frame records](../../../../docs/README-streaming.md#frame-records).
 
 `-AsObject` returns the envelope without traversing, serializing or transferring business `Data` to the engine. `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` apply item, structural and encoded-byte budgets. `Deliveries[0]` contains the most recent delivered text and identifier; successive delivery strings do not accumulate. See [streaming, callbacks and results](../../../../docs/README-streaming.md).
 
@@ -170,7 +170,7 @@ Native streams are consumed once through bounded buffers. Without explicit Recal
 
 `Auto` selects the integrated net11.0 build under `lib/engine` on CLR 11+; an older CLR fails with `ManagedEngineRequiresNet11OrLater`. When the current build manifest selects a ReadyToRun slot for the actual RID, the loader verifies and loads that RID child directory; otherwise it uses portable IL. YAML `engine.hosting` selects `Auto`, `InProcess` or isolated `Process`; close the owned session with `Stop-QuietEngine` before changing modes. `Get-QuietEngine` reports the actual mode, runtime, process identity and transport counters.
 
-Integrated hosting keeps native reads, lifecycle controls, callbacks and business data in the caller, without pipe IPC. It shares PowerShell's failure boundary: disposal cancels owned native processes but cannot forcibly unload or terminate code inside the host. `Process` provides engine-process isolation. `New-QuietByteRecordFramer` supplies bounded compiled byte framing locally in either mode; `TextStreamState` handles strict incremental text decoding and framing.
+Integrated hosting keeps native reads, lifecycle controls, callbacks and business data in the caller, without pipe IPC. It shares PowerShell's failure boundary: disposal cancels owned native processes but cannot forcibly unload or terminate code inside the host. `Process` provides engine-process isolation. `New-QuietByteRecordFramer` supplies bounded compiled byte framing locally in either mode; `TextStreamState` handles strict incremental text decoding and framing, by line ending or on one character (`TextFraming`).
 
 The six architecture-specific publications under `lib/engine/<RID>` serve isolated execution and CLR 11 integrated ReadyToRun hosting when selected. Their PE/ELF apphosts and assemblies match the selected architecture. Packages include SQLite and static Linux PTY bridges; the engine verifies and copies its Linux bridge into a private executable directory, leaving the installed module unchanged. These are framework-dependent builds; ReadyToRun retains IL and can still use JIT.
 

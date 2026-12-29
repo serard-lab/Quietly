@@ -38,34 +38,37 @@ public sealed partial class QuietRuntime
         // The merged terminal stream of a PTY follows the encoding of stdout.
         Encoding? encoding = StreamEncodings.Text(InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"])));
         PSObject evt = NewEvent(stream, encoding is null ? "Bytes" : "Text", bytes, null, bytes.Length);
-        if (encoding is not null && AnalysisComplete)
+        if (!AnalysisComplete) return evt;
+        try
         {
-            try
+            if (encoding is not null)
             {
                 if (!TextStreams.TryGetValue(stream, out TextStreamState? processor))
-                {
-                    string? delimiter = LinesByDefault ? "\n" : Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
-                    processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture), encoding);
-                }
+                    processor = TextStreams[stream] = RecordFraming.TextState(Request, MaxRecordBytes, encoding);
                 string text = processor.Decode(bytes);
                 evt.Properties["Text"].Value = text;
-                if (LinesByDefault || Request.ContainsKey("RecordDelimiter"))
+                if (RecordFraming.Requested(Request))
                 {
-                    foreach (string record in processor.Frame(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, RecordText(record), null));
+                    foreach (TextRecord record in processor.Records(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, record.Text, null));
                     return evt;
                 }
             }
-            catch (Exception error) { AnalysisComplete = false; AddError("DecodeOrFramingFailed", "Output", error.Message); return null; }
+            else if (RecordFraming.ByteOf(Request) is { } delimiter)
+            {
+                // Line endings frame text only: a byte stream is cut on its record byte, or not at all.
+                if (!ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer))
+                    framer = ByteStreams[stream] = new ByteRecordFramer((byte)delimiter, MaxRecordBytes);
+                foreach (byte[] record in framer.Push(bytes)) DispatchOutput(stream, NewEvent(stream, "Bytes", record, null, record.Length));
+                return evt;
+            }
         }
+        catch (Exception error) { AnalysisComplete = false; AddError("DecodeOrFramingFailed", "Output", error.Message); return null; }
         DispatchOutput(stream, evt);
         return evt;
     }
 
-    /// <summary>True when a stream callback is set without a delimiter: text is then framed by line, live and in a replay.</summary>
-    private bool LinesByDefault => !Request.ContainsKey("RecordDelimiter") && (Request.ContainsKey("OnStdOut") || Request.ContainsKey("OnStdErr"));
-
-    /// <summary>Removes the carriage return that ends a default line; a record cut at an explicit delimiter is left exact.</summary>
-    private string RecordText(string record) => LinesByDefault && record.EndsWith('\r') ? record[..^1] : record;
+    /// <summary>Record size limit of this call.</summary>
+    private int MaxRecordBytes => Convert.ToInt32(Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture);
 
     /// <summary>Flushes and disposes the shared text decoders after live or offline input.</summary>
     public void CompleteStreams()
@@ -73,15 +76,18 @@ public sealed partial class QuietRuntime
         foreach (string stream in new[] { "stdout", "stderr", "terminal" })
         {
             if (!AnalysisComplete) break;
+            if (ByteStreams.TryGetValue(stream, out ByteRecordFramer? framer) && framer.Finish() is { } rest)
+                DispatchOutput(stream, NewEvent(stream, "Bytes", rest, null, rest.Length));
             if (!TextStreams.TryGetValue(stream, out TextStreamState? processor)) continue;
             try
             {
-                string tail = RecordText(processor.Finish());
+                string tail = processor.Finish();
                 if (tail.Length > 0) DispatchOutput(stream, NewEvent(stream, "Text", null, tail, null));
             }
             catch (Exception error) { AnalysisComplete = false; AddError("DecodeIncomplete", "Drain", error.Message); }
         }
         foreach (TextStreamState processor in TextStreams.Values) processor.Dispose();
+        foreach (ByteRecordFramer framer in ByteStreams.Values) framer.Dispose();
     }
 
     /// <summary>Runs the completion callbacks once, in order, with allocation accounting; a returned value replaces <see cref="Data"/> for the next one.</summary>

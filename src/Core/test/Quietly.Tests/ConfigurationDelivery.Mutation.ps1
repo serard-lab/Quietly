@@ -89,7 +89,7 @@ function Invoke-QuietConfigurationDeliveryEngine {
             @{Name='replay-tail-reset';File='Cmdlets/RecallReplayCommands.cs';From='if (cursor == capture.ReceivedBytes) runtime.CompleteStreams();';To='runtime.CompleteStreams();'},
             @{Name='replay-depth-restore';File='Cmdlets/RecallReplayCommands.cs';From='QuietCallState.RecallDepth--;';To=';'},
             @{Name='replay-projection';File='Cmdlets/RecallReplayCommands.cs';From='if (options.Projection is not null) request["Projection"] = options.Projection;';To='if (false) request["Projection"] = options.Projection;'},
-            @{Name='replay-delimiter-clear';File='Cmdlets/RecallReplayCommands.cs';From='if (string.IsNullOrEmpty(options.RecordDelimiter)) request.Remove("RecordDelimiter"); else';To='if (false) request.Remove("RecordDelimiter"); else'},
+            @{Name='replay-delimiter-clear';File='Cmdlets/RecallReplayCommands.cs';From='else if (options.RecordDelimiterBound)';To='else if (name is not null)'},
             @{Name='replay-budget-range';File='Cmdlets/RecallReplayCommands.cs';From='parsed < 1 || parsed > int.MaxValue';To='parsed > int.MaxValue'},
             @{Name='replay-source-completeness';File='Cmdlets/RecallReplayCommands.cs';From='["Source"] = capture.SourceComplete && capture.CaptureComplete && readComplete';To='["Source"] = capture.SourceComplete && readComplete'},
             @{Name='replay-routing';File='Cmdlets/InvocationCommands.cs';From='if (Request.ContainsKey("RecallId"))';To='if (Request.ContainsKey("IgnoredRecallId"))'},

@@ -384,7 +384,7 @@ Describe 'Invoke-QuietScriptInvokeQuietRelease' {
             $gitCalls[0].Arguments | Should -BeExactly @('rev-parse', '--show-toplevel')
             $gitCalls[0].C | Should -BeExactly 'release-flow'
             $gitCalls[0].WorkingDirectory | Should -BeExactly $workspace
-            $gitCalls[0].RecordDelimiter | Should -BeExactly "`n"
+            $gitCalls[0].RecordDelimiter | Should -BeExactly 'LF'
             $gitCalls[0].AsObject | Should -BeTrue
             $gitCalls[0].FilePath | Should -BeExactly 'git'
         }

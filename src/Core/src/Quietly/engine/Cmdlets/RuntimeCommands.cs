@@ -77,6 +77,8 @@ public sealed partial class QuietRuntime
     public object? Handler { get; set; }
     /// <summary>Per-stream decoders and framers.</summary>
     public Dictionary<string, TextStreamState> TextStreams { get; } = new(StringComparer.Ordinal);
+    /// <summary>Per-stream framers of byte records.</summary>
+    public Dictionary<string, ByteRecordFramer> ByteStreams { get; } = new(StringComparer.Ordinal);
     /// <summary>In-memory recall collector.</summary>
     public RecallCollector? RecallCollector { get; set; }
     /// <summary>Durable recall writer.</summary>
@@ -348,8 +350,9 @@ public abstract class RuntimeCmdlet : EngineCmdlet
     internal static RecallAnalysisSettings RecallSettings(Hashtable request) => new(
         StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdOutEncoding"]))) ?? StreamEncodings.Utf8,
         StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdErrEncoding"]))) ?? StreamEncodings.Utf8,
-        request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null,
-        Convert.ToInt32(QuietRuntime.Unwrap(request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
+        RecordFraming.NameOf(request) is { } delimiter ? RecordFraming.Characters(delimiter) : null,
+        Convert.ToInt32(QuietRuntime.Unwrap(request["MaxRecordBytes"]), CultureInfo.InvariantCulture),
+        RecordFraming.ByteOf(request));
 
     /// <summary>Binds the exchange to the engine, honoring a session-level Send-QuietRequest function (test seam).</summary>
     private Func<Hashtable, byte[], EngineReply> BuildExchange()

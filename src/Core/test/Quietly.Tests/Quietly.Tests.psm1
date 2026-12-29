@@ -31,6 +31,7 @@ if($sourceWorkspace){
 }
 . ([IO.Path]::Combine($PSScriptRoot,'ReadyToRun.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Emit.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'Framing.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Performance.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Status.Aggregation.ps1'))
@@ -98,6 +99,7 @@ Executes independent native byte and object invariants in a companion module.
 
     $cases['native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries']={Test-QuietEmitListeners -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory}
     $cases['HandlerArguments preserve caller values across handlers, callbacks and listeners']={Test-QuietHandlerArguments -Fixture $fixture -Dotnet $dotnet}
+    $cases['records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else']={Test-QuietRecordFraming -Fixture $fixture -Dotnet $dotnet}
     $cases['Timer streams independent native results with bounded delivery and cancellation']={Test-QuietTimer -Fixture $fixture -Dotnet $dotnet}
     $cases['Watch runs a native command again when a watched file changes and tells what changed']={Test-QuietWatch -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
 
@@ -440,7 +442,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $r.Data.Hash ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)))
     }
     $cases['UTF8 and NUL framing preserve split Unicode characters']={
-        $r=quiet -AsObject -RecordDelimiter ([string][char]0) -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)} $dotnet $fixture unicode
+        $r=quiet -AsObject -RecordByte 0 -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)} $dotnet $fixture unicode
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Data.Count 2
         Assert-QuietEqual $r.Data[0] 'é漢🙂'
@@ -450,11 +452,11 @@ Executes independent native byte and object invariants in a companion module.
         $read={param($line,$runtime)$runtime.Data.Records.Add($line.Kind+':'+$line.Text)}
         $first={param($runtime)$runtime.Data.Command=$runtime.ArgvString}
         $second={param($runtime)[pscustomobject]@{Records=$runtime.Data.Records.ToArray();Command=$runtime.Data.Command}}
-        $line=quiet -AsObject -RecordDelimiter ([string][char]0) -Data @{Records=[Collections.Generic.List[string]]::new()} -OnStdOut $read -OnComplete $first,$second $dotnet $fixture unicode
+        $line=quiet -AsObject -RecordByte 0 -Data @{Records=[Collections.Generic.List[string]]::new()} -OnStdOut $read -OnComplete $first,$second $dotnet $fixture unicode
         $q=New-QuietCall
         $q.FilePath=$dotnet
         $q.ArgumentList=@($fixture,'unicode')
-        $q.RecordDelimiter=[string][char]0
+        $q.RecordByte=0
         $q.DataFactory={@{Records=[Collections.Generic.List[string]]::new()}}
         $q.OnStdOut=$read
         $q.OnComplete.Add($first)
@@ -503,7 +505,7 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $r.Completeness.Source $false
     }
     $cases['delimiter overflow fails analysis and still drains bytes']={
-        $r=quiet -AsObject -RecordDelimiter "`n" -MaxRecordBytes 64 -OnOutput {param($e,$r)} $dotnet $fixture emit 20000
+        $r=quiet -AsObject -RecordDelimiter LF -MaxRecordBytes 64 -OnOutput {param($e,$r)} $dotnet $fixture emit 20000
         Assert-QuietEqual $r.Outcome Failed
         Assert-QuietEqual $r.Completeness.Analysis $false
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 20000
@@ -606,7 +608,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     Execute={
         param($runtime)
         $rows=[Collections.Generic.List[string]]::new()
-        $r=quiet -AsObject -WorkingDirectory $runtime.Request.WorkingDirectory -Environment $runtime.Request.Environment -RecordDelimiter ([string][char]0) -Data $rows -OnOutput {
+        $r=quiet -AsObject -WorkingDirectory $runtime.Request.WorkingDirectory -Environment $runtime.Request.Environment -RecordByte 0 -Data $rows -OnOutput {
             param($e,$r)
             if($e.Stream -eq 'stdout' -and $e.Text.Length){$r.Data.Add($e.Text)}
         } -OnComplete {param($r)[pscustomobject]@{Entries=$r.Data.ToArray();Count=$r.Data.Count}} -FilePath $runtime.Request.FilePath -ArgumentList $runtime.Request.ArgumentList
@@ -659,6 +661,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
     $caseMetadata=@{
         'native Emit listeners preserve Unicode order and bounded JSON/YAML deliveries'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess')}
         'HandlerArguments preserve caller values across handlers, callbacks and listeners'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
+        'records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Timer streams independent native results with bounded delivery and cancellation'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Watch runs a native command again when a watched file changes and tells what changed'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'configuration and unique tokenized deliveries preserve their contracts'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

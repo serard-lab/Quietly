@@ -127,10 +127,10 @@ public static class RecallStore
     internal static RecallJournalMetadata ParseManifest(byte[] bytes)
     {
         int? version = JsonSerializer.Deserialize<ManifestHeader>(bytes)?.Version;
-        if (version is not (2 or 3 or RecallJournalMetadata.CurrentVersion)) throw new InvalidDataException("RecallManifestInvalid");
-        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(bytes, version == RecallJournalMetadata.CurrentVersion ? JsonOptions : ModeJsonOptions)!;
-        // Version 2 never holds the command and version 3 always does; the current version allows both.
-        if (version == 2 && metadata.ArgvString is not null || version == 3 && metadata.ArgvString is null) throw new InvalidDataException("RecallManifestInvalid");
+        if (version is not (>= 2 and <= RecallJournalMetadata.CurrentVersion)) throw new InvalidDataException("RecallManifestInvalid");
+        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(bytes, version < 4 ? ModeJsonOptions : JsonOptions)!;
+        // Version 2 never holds the command and version 3 always does; later versions allow both. A record byte came with version 5.
+        if (version == 2 && metadata.ArgvString is not null || version == 3 && metadata.ArgvString is null || version < 5 && metadata.Settings.RecordByte is not null) throw new InvalidDataException("RecallManifestInvalid");
         metadata = metadata with { Version = RecallJournalMetadata.CurrentVersion };
         Validate(metadata); return metadata;
     }
