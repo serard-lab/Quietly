@@ -569,6 +569,89 @@ internal static class NativeCmdletCases
                 return Task.CompletedTask;
             });
 
+            await run("a handler plan redacts with a callback of its own after the caller's, reads its command line masked, and a handler knows whether its call is redacted", () =>
+            {
+                DeliveryCmdletCases.Script(runspace, "Register-QuietHandler 'probe-redact' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                    + "';VersionRange='*';TestVersion={param($v) $true};Probe={'1.0'};CallbackFactory={param($rt) [void]$global:quietNative.Add('served:' + $rt.IsRedacted); "
+                    + "@{Arguments=@($global:quietStub) + 'tok-s3cret';Options=@{SuccessExitCodes=@(7);InputText='user zq7kd';"
+                    + "Redact={param($e,$r) [void]$global:quietNative.Add('plan:' + $e.Stream + ':' + $e.Text); if ($e.Text -match 'zq7kd') { $r.Redact('zq7kd','user') }};"
+                    + "OnOutput={param($e,$r) [void]$global:quietNative.Add('out:' + $r.IsRedacted + ':' + $e.Stream + ':' + $e.Text)}}}}}");
+                try
+                {
+                    Reset(runspace);
+                    PSObject both = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-redact';"
+                        + "Redact={param($e,$r) [void]$global:quietNative.Add('caller:' + $e.Stream + ':' + $e.Text); if ($e.Stream -eq 'command') { $r.Redact('s3cret','token') }}}", EngineCaseHost.FileName).Single();
+                    List<string> seen = Collected(runspace);
+                    string all = string.Join("|", seen);
+                    Require(Text(both, "Outcome") == "Success" && seen[0].StartsWith("caller:command:", StringComparison.Ordinal) && seen.Contains("served:True") && !all.Contains("s3cret", StringComparison.Ordinal), "A redacted call served by a plan: " + Dump(both) + " " + all);
+                    // The plan reads its command line as the caller's redaction left it.
+                    string command = seen.Single(item => item.StartsWith("plan:command:", StringComparison.Ordinal));
+                    Require(command.EndsWith("tok-[REDACTED:token]", StringComparison.Ordinal), "The command line a plan read: " + command);
+                    // On a record the caller's callback reads first; the plan's reads what it left, and the handler what both left.
+                    int caller = seen.FindIndex(item => item.StartsWith("caller:stdout:", StringComparison.Ordinal)), plan = seen.FindIndex(item => item.StartsWith("plan:stdout:", StringComparison.Ordinal));
+                    Require(caller > 0 && plan > caller && seen[plan]["plan:".Length..] == seen[caller]["caller:".Length..] && seen[caller].Contains("\"Input\":\"user zq7kd\"", StringComparison.Ordinal)
+                        && seen[caller].Contains("\"Arguments\":[\"tok-[REDACTED:token]\"]", StringComparison.Ordinal), "The order of the callbacks on a record: " + all);
+                    string handed = seen.Single(item => item.StartsWith("out:True:stdout:", StringComparison.Ordinal));
+                    Require(handed.Contains("\"Input\":\"user [REDACTED:user]\"", StringComparison.Ordinal) && handed.Contains("\"Arguments\":[\"tok-[REDACTED:token]\"]", StringComparison.Ordinal), "The record a redacting plan handed to its handler: " + handed);
+                    // Two command lines and the two records of the business call were read; a token and a user were replaced.
+                    object report = DeliveryCmdletCases.Member(both, "Redaction")!;
+                    var labels = (IDictionary)DeliveryCmdletCases.Member(report, "Labels")!;
+                    Require(Text(report, "Records") == "4" && Text(report, "Replacements") == "2" && Convert.ToInt64(labels["token"]) == 1 && Convert.ToInt64(labels["user"]) == 1, "The report of a call served by a redacting plan: " + Text(report, "Records") + " " + Text(report, "Replacements"));
+
+                    // Without a redaction of the caller the plan redacts its own call only: the caller's call is not redacted and reports nothing.
+                    Reset(runspace);
+                    PSObject alone = DeliveryCmdletCases.Script(runspace, "param($path) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId='probe-redact'}", EngineCaseHost.FileName).Single();
+                    seen = Collected(runspace);
+                    handed = seen.SingleOrDefault(item => item.StartsWith("out:True:stdout:", StringComparison.Ordinal)) ?? "";
+                    Require(Text(alone, "Outcome") == "Success" && seen[0] == "served:False" && seen.Single(item => item.StartsWith("plan:command:", StringComparison.Ordinal)).EndsWith("tok-s3cret", StringComparison.Ordinal)
+                        && handed.Contains("\"Input\":\"user [REDACTED:user]\"", StringComparison.Ordinal) && handed.Contains("\"Arguments\":[\"tok-s3cret\"]", StringComparison.Ordinal)
+                        && DeliveryCmdletCases.Member(alone, "Redaction") is null, "A plan that redacts alone: " + Dump(alone) + " " + string.Join("|", seen));
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-redact"); }
+                return Task.CompletedTask;
+            });
+
+            await run("a version that a redaction masked serves its call only, a kept version is masked the same way, and a redacted call keeps a version it left whole", () =>
+            {
+                // The versions kept by an earlier run of this case would spare the probes it counts.
+                HandlerRegistry.ProbeCache.Clear();
+                DeliveryCmdletCases.Script(runspace, "$global:quietProbes = 0");
+                foreach (string id in new[] { "probe-masked", "probe-whole" })
+                    DeliveryCmdletCases.Script(runspace, "Register-QuietHandler '" + id + "' @{Binary='" + Path.GetFileNameWithoutExtension(EngineCaseHost.FileName)
+                        + "';VersionRange='*';TestVersion={param($v) [void]$global:quietNative.Add('version=' + $v); $true};ProbeFactory={param($rt) $global:quietProbes++; "
+                        + "@{Arguments=@($global:quietStub) + 'qv=9z4k';Options=@{Role='Probe';SuccessExitCodes=@(7);RecordDelimiter='LF';Data=@{};"
+                        + "OnStdOut={param($e,$c) if ($e.Text -match 'qv=([^\"]+)') { $c.Data.V = $Matches[1] }};OnComplete={param($c) $c.Data.V}}}};Execute={param($rt) 'served'}}");
+                (PSObject Result, string Versions, int Probes) Call(string id, string value)
+                {
+                    Reset(runspace);
+                    string redact = value.Length == 0 ? "" : ";Redact={param($e,$r) if ($e.Stream -eq 'command') { $r.Redact('" + value + "','v') }}";
+                    PSObject result = DeliveryCmdletCases.Script(runspace, "param($path, $id) Invoke-QuietCall @{FilePath=$path;Environment=@{};AsObject=$true;HandlerId=$id" + redact + "}", EngineCaseHost.FileName, id).Single();
+                    Require(Text(result, "Outcome") == "Success" && Text(result, "Data") == "served", id + " with <" + value + ">: " + Dump(result));
+                    return (result, string.Join("|", Collected(runspace)), Convert.ToInt32(DeliveryCmdletCases.Script(runspace, "$global:quietProbes").Single().BaseObject));
+                }
+                try
+                {
+                    // The probe prints the value the caller redacts: the handler reads a masked version, which is not kept.
+                    var masked = Call("probe-masked", "9z4k");
+                    Require(masked.Versions == "version=[REDACTED:v]" && masked.Probes == 1 && Text(DeliveryCmdletCases.Member(masked.Result, "Redaction"), "Replacements") == "1", "A masked version: " + masked.Versions + " after " + masked.Probes);
+                    // The next call probes again, reads what the tool says and keeps it.
+                    var plain = Call("probe-masked", "");
+                    Require(plain.Versions == "version=9z4k" && plain.Probes == 2, "A version probed after a masked one: " + plain.Versions + " after " + plain.Probes);
+                    var kept = Call("probe-masked", "");
+                    Require(kept.Versions == "version=9z4k" && kept.Probes == 2, "A kept version: " + kept.Versions + " after " + kept.Probes);
+                    // A redacted call that uses the kept version reads it masked too, and counts no replacement for it: nothing was output.
+                    var again = Call("probe-masked", "9z4k");
+                    Require(again.Versions == "version=[REDACTED:v]" && again.Probes == 2 && Text(DeliveryCmdletCases.Member(again.Result, "Redaction"), "Replacements") == "0", "A kept version under a redaction: " + again.Versions + " after " + again.Probes);
+                    Require(Call("probe-masked", "").Versions == "version=9z4k", "A redacted call changed the kept version");
+                    // A redaction that masks nothing in the probe keeps its version like any call.
+                    var whole = Call("probe-whole", "zz-absent-9");
+                    var reused = Call("probe-whole", "");
+                    Require(whole.Versions == "version=9z4k" && whole.Probes == 3 && reused.Versions == "version=9z4k" && reused.Probes == 3, "A version probed whole under a redaction: " + whole.Probes + " then " + reused.Probes);
+                }
+                finally { DeliveryCmdletCases.Script(runspace, "Unregister-QuietHandler probe-masked; Unregister-QuietHandler probe-whole; $global:quietProbes = $null"); }
+                return Task.CompletedTask;
+            });
+
             await run("version probes run through a factory and refuse a malformed, failing or silent probe", () =>
             {
                 (string Factory, string Expected)[] probes =

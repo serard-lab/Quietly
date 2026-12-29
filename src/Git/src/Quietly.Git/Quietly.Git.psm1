@@ -1,7 +1,8 @@
 #requires -Version 7.7
 Set-StrictMode -Version Latest
 # A named line ending (LF, CRLF) needs the Core that ships Quietly.TextFraming: an older one would split on the two letters.
-if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand') -or -not ('Quietly.TextFraming' -as [type])) {
+# IsRedacted tells a handler that Core masks what it reads: an exact copy of a blob is refused then.
+if (-not [Quietly.Cmdlets.QuietRuntime].GetMethod('InvokeCompanionCommand') -or -not ('Quietly.TextFraming' -as [type]) -or -not [Quietly.Cmdlets.QuietRuntime].GetProperty('IsRedacted')) {
     throw 'QuietCompanionCommandContractRequired: update Quietly before importing the Git companion.'
 }
 $script:GitRoot=$PSScriptRoot

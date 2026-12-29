@@ -187,7 +187,8 @@ Core works in this order on every native block:
 - **A value is a non-empty text that no marker contains** (`InvalidRedactionValue`). `RED`, `:` or the label itself cannot be redacted, and a label whose marker would contain a registered value is refused.
 - **A call tree redacts at most 256 values and 65536 bytes** of UTF-8, each line-ending form counted (`RedactionLimitExceeded`).
 - **A callback that fails stops the analysis.** A callback that throws, emits output or gets a refusal from `Redact` adds `RedactCallbackFailed` (phase `Redact`) and clears `Completeness.Analysis`. The record it was reading reaches no log and no callback, nothing is dispatched after it, and the tool is still read to its end. On the command line event nothing starts at all. The message is the code of the refusal, or the type of the exception and its script line. It is never the callback's own message, which could quote the record.
-- **Nested calls and handlers share the redaction.** Every `quiet` call made while the redacted call runs, from a callback or by the handler that serves it, masks the same values, and the records it frames go through `-Redact` as well. A nested call can pass a `-Redact` of its own: the caller's callback runs first, the nested one reads what it left and leaves with its call. The values stay for the whole tree. `$runtime.Redact` works in any callback of the tree and fails with `RedactUnavailable` outside one.
+- **Nested calls and handlers share the redaction.** Every `quiet` call made while the redacted call runs, from a callback or by the handler that serves it, masks the same values, and the records it frames go through `-Redact` as well. A nested call can pass a `-Redact` of its own: the caller's callback runs first, the nested one reads what it left and leaves with its call. Its command line event shows the values of the tree already masked. The values stay for the whole tree. `$runtime.Redact` works in any callback of the tree and fails with `RedactUnavailable` outside one.
+- **A handler reads masked output and nothing else.** `quiet -Redact { ... } git log` masks the bytes of every call the handler makes before its parser reads them, the version probe included. The handler needs no change: see [Caller options on a handler-served call](#caller-options-on-a-handler-served-call).
 - **`Redaction` on the result reports counts, never a value.** `Records`: command lines and records the callbacks read. `Replacements`: values replaced in the output. `Labels`: replacements per label, in the order of first use. Only a call that passed `-Redact` has the property, and a JSON or YAML delivery does not carry it.
 - **A capture of a redacted call holds redacted output only.** `-Recall` and `-SaveRecall` retain the records of step 4, never a native block, on the call and on every call nested in it. The capture says `Redacted` and counts its markers in `Redactions`: see [Redacted captures](README-recall.md#redacted-captures). `-Redact` with `-RecallId` fails with `RecallReplayCannotExecute`. A capture replayed by a callback of a redacted call is masked like the output of a tool.
 - **`Internal.Request` of the local result keeps the arguments as given.** It is never delivered or persisted.
@@ -238,6 +239,40 @@ A companion that needs an intermediate result can pass `@{ Arguments = $argument
 Collection, retention, decoding, business analysis and delivery are separate responsibilities. `-AsObject` returns a local envelope without enumerating, serializing or transferring `Data` to the engine. Inspect `Outcome`, `Execution`, `Completeness` and errors alongside the business data. JSON/YAML delivery applies item, structural and encoded-byte budgets; a delivery projection can select only the information needed by the consumer.
 
 Nested native calls from callbacks have their own results and retain visible failures. Children inherit the measurement context, but do not implicitly inherit Recall retention or recording. After an analyzer failure, native drainage continues and `OnComplete` can finalize partial business data.
+
+### Caller options on a handler-served call
+
+A handler serves a call that has no `-OnOutput`, `-OnStdOut`, `-OnStdErr` or `-OnComplete` of its own. The caller keeps its options: Core applies some itself, hands some to the calls of the handler and leaves the others to the handler.
+
+```powershell
+# Requires the Git companion and a Git working tree.
+$log = quiet -AsObject -LogFile ./git.log -CollectEvents -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact('Zoe Kanary', 'author') }
+} git log -3
+$log.Data.Commits[0].Author.Name    # '[REDACTED:author]' where she wrote the commit
+$log.Redaction.Replacements
+```
+
+| The option | What Core does on a handler-served call |
+| --- | --- |
+| `-AsObject`, `-AsJson`, `-AsYaml`, `-Projection`, `-MaxItems`, `-MaxOutputBytes` | Applies it to the caller's result |
+| `-Context`, `-Listeners`, `-CollectEvents` | Applies it to the caller's call. A call of the handler inherits the context. It has no listener: the handler emits on the caller's runtime to be heard |
+| `-HandlerId`, `-HandlerArguments` | Uses them to select the handler and to brief it |
+| `-Redact` | Applies it to every call of the tree: the version probe, the calls of the handler and the calls nested in them |
+| `-LogFile` | Writes the records of the handler's `Business` calls, as the handler frames them. A probe or an observation is not logged |
+| The executable, `-Environment`, `-WorkingDirectory` | Hands them to every call of the handler. A plan that names a directory or an environment of its own replaces the caller's for that call |
+| `-TimeoutSeconds`, `-DrainTimeoutSeconds`, `-SuccessExitCodes`, `-MaxRecordBytes`, `-ReadBlockBytes`, `-StdOutEncoding`, `-StdErrEncoding`, `-RecordDelimiter`, `-RecordByte`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile`, `-CancellationToken` | Leaves them to the handler, which reads them in `$runtime.Request` and passes on those that suit its calls. Its README says which |
+| `-UI`, `-MaxLines`, `-Timer`, `-KeyPress`, `-Watch` | Keeps them on the caller's call. The handler draws on the caller's runtime, and each watch cycle asks the handler again |
+| `-OnOutput`, `-OnStdOut`, `-OnStdErr`, `-OnComplete` | Takes the direct path: the caller's callbacks read the tool, and no handler is asked |
+| `-Recall`, `-SaveRecall` | Serves nothing. The call succeeds with an empty capture whose `SourceComplete` is false: the calls of the handler are not captured. Capture a tool with callbacks of your own |
+| `-Script` | Refuses the call with `QuietScriptCallbackRequired`: a reusable script holds callbacks |
+
+A handler plan can set `Redact` in its `Options`. Its callback reads the command line of the handler's call, with the caller's values already masked, then each record after the caller's callback. Without a `-Redact` of the caller, the plan redacts its own call only, and the caller's result has no `Redaction`.
+
+`$runtime.IsRedacted` tells a handler that its call belongs to a redacted tree. A handler that would copy native bytes somewhere Core does not read, such as a file of its own, refuses that form under redaction. A handler never masks anything itself.
+
+A version that a redaction masked serves that call only: Core does not keep it, and probes again on the next call. A redacted call reads a kept version through the same masks, so `TestVersion` and `Match` see one text whether the version was probed or kept. A handler whose `TestVersion` cannot read a masked version does not serve the call.
 
 ## Read execution metadata in `-OnComplete`
 

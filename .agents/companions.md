@@ -38,6 +38,15 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 - `Qualification` is honest: `Partial` until the complete campaign of [qualification](qualification.md) passes.
 - A form without a matching handler is not guessed: it requires explicit callbacks.
 
+## Caller options and redaction
+
+- The caller keeps its options on a handler-served call. The table is in [streaming](../docs/README-streaming.md#caller-options-on-a-handler-served-call), and `src/Core/test/Quietly.Tests/HandlerOptions.Tests.ps1` checks it.
+- A handler passes on from `$Runtime.Request` the options that suit its tool, and its README names them.
+- A companion never redacts. Core masks every native block before a parser reads it, on each call made through `InvokeCompanionCommand`. A handler never starts the tool another way.
+- A form that copies native bytes where Core does not read them (an artifact file) is refused when `$Runtime.IsRedacted`, with a coded message such as `BlobArtifactRefusedUnderRedact`.
+- A parser that meets a marker where it expects an identifier or a number fails with its own code. Never accept a marker as a valid value.
+- A probe complete callback returns what the tool said. Core masks a kept version for a redacted call and does not keep a version that a redaction masked.
+
 ## Git specifics
 
 - `metadata/Git.HandlerCatalogue.json` maps each command to its executor. `Git.Contracts.json` names the contract, the output schema (`git.ls-files.v1`) and the qualification of each query. They are read as inert data.

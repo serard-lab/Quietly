@@ -59,8 +59,10 @@ public static class HandlerRegistry
         {
             if (Text(handler["Binary"]) != binary || (specific && Text(handler["Id"]) != requested)) continue;
             string key = ProbeIdentity.Build(Text(handler["Id"]), filePath, (IDictionary)QuietRuntime.Unwrap(request["Environment"])!);
+            RedactionScope? redaction = (runtime as QuietRuntime)?.Redaction;
             if (!ProbeCache.TryGetValue(key, out object? version))
             {
+                long masked = Replacements(redaction);
                 if (handler.ContainsKey("ProbeFactory") && runtime is QuietRuntime active)
                 {
                     (bool hasCommand, object? command) = QuietRuntime.Callback(handler["ProbeFactory"], [active], false);
@@ -77,8 +79,11 @@ public static class HandlerRegistry
                     if (probed.Count != 1) throw new InvalidOperationException("VersionProbeMustReturnOneValue");
                     version = probed[0];
                 }
-                ProbeCache[key] = version;
+                // A probe that the redaction masked did not read what the tool said: its version serves this call and is not kept.
+                if (Replacements(redaction) == masked) ProbeCache[key] = version;
             }
+            // A kept version is masked like a probed one: a redacted call reads the same version either way.
+            if (redaction is not null && QuietRuntime.Unwrap(version) is string said) version = redaction.Registry.Mask(said, false);
             if (!OneBoolean(Block(handler["TestVersion"]).Invoke(version), "VersionPredicateMustReturnOneBoolean")) continue;
             bool shape = !handler.ContainsKey("Match") || OneBoolean(Block(handler["Match"]).Invoke(request, version), "ShapePredicateMustReturnOneBoolean");
             if (!shape) continue;
@@ -88,6 +93,9 @@ public static class HandlerRegistry
         if (matches.Count > 1) throw new InvalidOperationException("AmbiguousHandler");
         return matches.Count == 1 ? matches[0] : null;
     }
+
+    /// <summary>Values the redaction of a call tree replaced in its output so far; none outside a redaction.</summary>
+    private static long Replacements(RedactionScope? redaction) => redaction is null ? 0 : redaction.Registry.Replacements;
 
     /// <summary>Requires exactly one Boolean emission.</summary>
     private static bool OneBoolean(System.Collections.ObjectModel.Collection<PSObject> values, string code)

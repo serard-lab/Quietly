@@ -65,6 +65,8 @@ Writes explicitly requested blob output as an owned business artifact, not an en
     Requested object expression.
     #>
     param($Runtime,[string[]]$Arguments,[string]$Object)
+    # Core masks what a redacted call reads: the file would not be the bytes of the blob, and its digest would be of something else.
+    if($Runtime.IsRedacted){throw 'BlobArtifactRefusedUnderRedact: an exact copy of a blob cannot be redacted. Run git show without -Redact, or read the blob with -OnOutput.'}
     $owner=[guid]::NewGuid().ToString('N');$directory=[IO.Path]::Combine([IO.Path]::GetTempPath(),'quietly-git-artifact-'+$owner)
     if($IsWindows){[void][IO.Directory]::CreateDirectory($directory)}
     else{[void][IO.Directory]::CreateDirectory($directory,([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute))}

@@ -45,7 +45,7 @@ public sealed partial class QuietRuntime
         get => Redaction is { } scope && argv is { } line ? scope.Registry.Mask(line, false) : argv;
         internal init => argv = value;
     }
-    /// <summary>Command line as the caller wrote it; only the redaction callback of this call reads it.</summary>
+    /// <summary>Command line as the caller wrote it; read only through <see cref="ArgvString"/>, which masks it.</summary>
     private readonly string? argv;
     /// <summary>Caller-supplied value shared by this invocation's handler, callbacks and listeners.</summary>
     public object? HandlerArguments { get; internal set; }

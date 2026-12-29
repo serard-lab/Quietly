@@ -273,7 +273,7 @@ internal static class RuntimeRedactionCases
 
                 // Byte records come with the record byte that ended them, the last one without.
                 var records = new RecallCollector(new("All", "Head"));
-                var (bytes, _) = Redacting("param($e,$r) if ($e.Text -eq 'pw') { $r.Redact('pw','p') }", null, ("StdOutEncoding", "Bytes"), ("StdErrEncoding", "Bytes"), ("RecordDelimiter", null), ("RecordByte", 0), ("Output", null));
+                var (bytes, _) = Redacting("param($e,$r) if ($e.Text -eq 'pw') { $r.Redact('pw','p') }", null, ("StdOutEncoding", "Bytes"), ("StdErrEncoding", "Bytes"), ("RecordDelimiter", null), ("RecordByte", 0), ("OnOutput", null));
                 bytes.RecallCollector = records;
                 bytes.StreamBlock("stdout", [112, 119, 0, 255, 112, 119, 0, 112]);
                 bytes.CompleteStreams();
@@ -283,7 +283,7 @@ internal static class RuntimeRedactionCases
 
                 // Streams without records keep their masked blocks, as text or as bytes, and what a block held back comes at the end.
                 var chunks = new RecallCollector(new("All", "Head"));
-                var (unframed, _) = Redacting("param($e,$r)", null, ("StdErrEncoding", "Bytes"), ("RecordDelimiter", null), ("Output", null));
+                var (unframed, _) = Redacting("param($e,$r)", null, ("StdErrEncoding", "Bytes"), ("RecordDelimiter", null), ("OnOutput", null));
                 unframed.RecallCollector = chunks;
                 unframed.Redact("ab", "short");
                 unframed.Redact("abc", "long");

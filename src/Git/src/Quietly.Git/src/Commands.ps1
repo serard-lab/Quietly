@@ -66,6 +66,8 @@ Dispatches documented streaming Git semantics and refuses missing semantic handl
     # Get-GitInvocation adds Error and Reason only on refusal: strict mode refuses a member read of an absent key.
     if($request['Error']){throw $request['Reason']}
     $name=$request.Name;$prefix=@($request.Global)+@('--no-pager','-c','color.ui=false')
+    # Under a redaction Git writes a non-ASCII path as its bytes, which Core masks. Quoted in octal it would be another form of the value.
+    if($Runtime.IsRedacted){$prefix+=@('-c','core.quotePath=false')}
     if($Prepare -and $name -cnotin @('status','diff')){return}
     $version=$Runtime.State.DetectedVersion
     $numeric=Get-GitNumericVersion $version

@@ -69,6 +69,22 @@ $result.Data | Select-Object Command, Lines, Machines
 
 The example assumes `web` is defined and already running in the current Vagrant project. See the [handler UI example](../../../../docs/README-create-git-handler.md#show-live-updates-using-the-vagrant-pattern) for the emission and lane-writing callbacks.
 
+## Options of the caller and redaction
+
+The options of `quiet` keep their meaning in front of `vagrant`. Core applies `-Listeners`, `-CollectEvents`, `-Context`, `-LogFile`, `-Redact` and the delivery options, as on any call. The handler passes `-Environment`, `-TimeoutSeconds`, `-DrainTimeoutSeconds`, `-ReadBlockBytes`, `-MaxRecordBytes`, `-Transport`, `-TerminalSize`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-CancellationFile`, `-CancellationToken` and `-SuccessExitCodes` to the Vagrant process. It frames the output in lines itself. `-Recall` and `-SaveRecall` capture nothing of the handler's call. [Caller options on a handler-served call](../../../../docs/README-streaming.md#caller-options-on-a-handler-served-call)
+
+Under `-Redact`, Core masks each line before the handler parses it. A registered value shows as `[REDACTED:<label>]` in `Fields`, in the events a listener receives, in the dashboard lanes and in the log.
+
+```powershell
+$result = quiet -AsObject -CollectEvents -LogFile ./vagrant.log -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact($env:REGISTRY_TOKEN, 'token') }
+} vagrant provision web
+$result.Redaction.Replacements
+```
+
+A machine-readable line escapes a comma as `%!(VAGRANT_COMMA)` and a line break as `\n`. A value that holds one of them is printed in that form: register the form as well. The module masks nothing itself.
+
 ## Coverage and limits
 
 - The registered handlers cover `up` and `provision` with stable Vagrant `>= 2.3.0` and `< 2.5.0`.

@@ -39,6 +39,7 @@
     <File Path="test/Quietly.Git.Tests/Quietly.Git.Tests.psd1" />
     <File Path="test/Quietly.Git.Tests/Quietly.Git.Tests.psm1" />
     <File Path="test/Quietly.Git.Tests/README.md" />
+    <File Path="test/Quietly.Git.Tests/Redaction.Tests.ps1" />
     <File Path="test/Quietly.Git.Tests/RepositoryCommands.Tests.ps1" />
     <File Path="test/Quietly.Git.Tests/Revisions.Tests.ps1" />
     <File Path="test/Quietly.Git.Tests/Semantic.Tests.ps1" />

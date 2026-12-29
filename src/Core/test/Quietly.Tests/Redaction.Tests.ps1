@@ -256,6 +256,7 @@ function Test-QuietRedaction {
             $null=$runtime.InvokeCompanionCommand(@{Arguments=@($tool,'chunks','21',$text);Options=@{RecordDelimiter='LF';OnOutput=$note}})
             $null=$runtime.InvokeCompanionCommand(@{Arguments=@($tool,'chunks','22',$text);Options=@{StdOutEncoding='Bytes';OnOutput=$note}})
             $null=$runtime.InvokeCompanionCommand(@{Arguments=@($tool,'chunks','23',$text);Options=@{Role='Observation';OnOutput=$note}})
+            if($runtime.HandlerArguments.ContainsKey('Quote')){throw "handler stopped on $($runtime.HandlerArguments.Quote)"}
             ,$heard.ToArray()
         }
     }
@@ -268,5 +269,73 @@ function Test-QuietRedaction {
         # The command line of the caller and the three lines of the first call were read; each of the three calls wrote the value three times.
         Assert-QuietEqual $served.Redaction.Records 4 'Records of a handler-served redacted call'
         Assert-QuietEqual $served.Redaction.Replacements 9 'Replacements of a handler-served redacted call'
+        # A handler that fails with the value in its message: the diagnostic of the caller's call is masked like any other.
+        $stopped=quiet -AsObject -Redact $register -HandlerId $id -HandlerArguments @{Fixture=$Fixture;Spoken=$spoken;Quote=$canary} $Dotnet
+        Assert-QuietEqual (& $problems $stopped) "InvocationFailed:handler stopped on $mark" 'The diagnostic of a handler that quotes the value'
     }finally{Unregister-QuietHandler -Id $id}
+
+    # A handler plan can redact with a callback of its own: it runs after the caller's, on the same values. What the
+    # handler emits, returns or reports was read masked, and its version probe is redacted like any other output.
+    $planId='test-redaction-plan'
+    $versions=[Collections.Generic.List[string]]::new()
+    $probes=@{Count=0}
+    Register-QuietHandler -Id $planId -Definition @{
+        Binary=[IO.Path]::GetFileNameWithoutExtension($Dotnet)
+        VersionRange='*'
+        TestVersion={param($version) $versions.Add([string]$version);$true}
+        ProbeFactory={
+            param($runtime)
+            $probes.Count++
+            @{
+                Arguments=@($Fixture,'chunks','25',"tool 1.0 of $canary")
+                Options=@{Role='Probe';Data=[Text.StringBuilder]::new();OnOutput={param($event,$inner) [void]$inner.Data.Append($event.Text)};OnComplete={param($inner) $inner.Data.ToString()}}
+            }
+        }
+        CallbackFactory={
+            param($runtime)
+            $caller=$runtime
+            @{
+                Arguments=@($runtime.HandlerArguments.Fixture,'chunks','24',$runtime.HandlerArguments.Spoken)
+                Options=@{
+                    Redact={param($event,$inner) if($event.Text -match 'user=(\w+)'){$inner.Redact($Matches[1],'user')}}
+                    Data=[Collections.Generic.List[string]]::new()
+                    OnOutput={
+                        param($event,$inner)
+                        $inner.Data.Add($event.Text)
+                        $caller.Emit('line',$event.Text)
+                        if($caller.HandlerArguments.ContainsKey('Quote') -and $event.Text -ceq 'last line'){throw "plan stopped on $($caller.HandlerArguments.Quote)"}
+                    }.GetNewClosure()
+                    OnComplete={param($inner) ,$inner.Data.ToArray()}
+                }
+            }
+        }
+    }
+    try{
+        $both=$masked.Replace('alice','[REDACTED:user]')
+        $heard=[Collections.Generic.List[string]]::new()
+        $planned=quiet -AsObject -CollectEvents -Redact $register -Listeners {param($event,$runtime) $heard.Add([string]$event.Data)} -HandlerId $planId -HandlerArguments @{Fixture=$Fixture;Spoken=$spoken} $Dotnet
+        if($planned.Outcome -ne 'Success' -or $planned.Error.Count){throw ('A redacted call served by a plan: '+$planned.Outcome+'; '+(& $problems $planned))}
+        Assert-QuietEqual (@($planned.Data) -join "`n") $both 'What a plan that redacts handed to its handler'
+        Assert-QuietEqual ($heard -join "`n") $both 'What the listeners of a redacted handler-served call heard'
+        Assert-QuietEqual (@($planned.Events|ForEach-Object {[string]$_.Data}) -join "`n") $both 'The events of a redacted handler-served call'
+        # The command lines of the caller and of the plan, and the three lines of the plan's call. The probe frames no record.
+        Assert-QuietEqual $planned.Redaction.Records 5 'Records of a call served by a plan that redacts'
+        Assert-QuietEqual ($planned.Redaction.Labels['token'],$planned.Redaction.Labels['user'] -join ',') '4,1' 'Labels of a call served by a plan that redacts'
+        # The probe printed the value: the handler read a masked version, which serves that call only.
+        Assert-QuietEqual ($versions -join '|') "tool 1.0 of $mark" 'The version a redacted probe handed on'
+        $again=quiet -AsObject -HandlerId $planId -HandlerArguments @{Fixture=$Fixture;Spoken='plain'} $Dotnet
+        Assert-QuietEqual $again.Outcome Success
+        $null=quiet -AsObject -HandlerId $planId -HandlerArguments @{Fixture=$Fixture;Spoken='plain'} $Dotnet
+        Assert-QuietEqual ($versions -join '|') "tool 1.0 of $mark|tool 1.0 of $canary|tool 1.0 of $canary" 'The versions read after a masked probe'
+        Assert-QuietEqual $probes.Count 2 'A masked version was kept, or a whole one was not'
+        # Without a redaction of the caller the plan redacts its own call, and the caller's call reports none.
+        $alone=quiet -AsObject -HandlerId $planId -HandlerArguments @{Fixture=$Fixture;Spoken=$spoken} $Dotnet
+        Assert-QuietEqual (@($alone.Data) -join "`n") $spoken.Replace('alice','[REDACTED:user]') 'What a plan that redacts alone handed to its handler'
+        if($null -ne $alone.PSObject.Properties['Redaction']){throw 'A call whose handler redacts reports a redaction of its own.'}
+        # A parser of the plan that fails with the value in its message: the issue the caller reads is masked.
+        $broken=quiet -AsObject -Redact $register -HandlerId $planId -HandlerArguments @{Fixture=$Fixture;Spoken=$spoken;Quote=$canary} $Dotnet
+        Assert-QuietEqual $broken.Outcome Failed
+        $issues=$broken.Execution.Issues|ConvertTo-Json -Depth 6 -Compress
+        if($issues.Contains($canary,[StringComparison]::Ordinal) -or !$issues.Contains("plan stopped on $mark",[StringComparison]::Ordinal)){throw "The issue of a plan that quotes the value: $issues"}
+    }finally{Unregister-QuietHandler -Id $planId}
 }

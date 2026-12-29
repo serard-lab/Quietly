@@ -84,6 +84,8 @@ $r = quiet -AsObject -SaveRecall -Recall -RecallMaxBytes 90KiB -OnOutput {} exec
 
 Capture is stdout/stderr only; PTY retains the merged terminal stream. Stdin is excluded. Sequence is the order observed by Quietly, not a reconstruction of exact writes across independent pipes. Children do not inherit recording or memory-retention options.
 
+A capture belongs to a call that reads the tool with callbacks of its own. On a call that a handler serves, such as `quiet -AsObject -SaveRecall git status`, the handler makes the native calls and none of them is captured: the call succeeds, and its `Recall` is empty with `SourceComplete` false. Pass `-OnOutput` or `-OnComplete` to capture a tool. See [Caller options on a handler-served call](README-streaming.md#caller-options-on-a-handler-served-call).
+
 ## Redacted captures
 
 A call that runs under [`-Redact`](README-streaming.md#redact-output) captures what its analysis hands on, never a native block.

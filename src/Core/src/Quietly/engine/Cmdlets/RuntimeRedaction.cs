@@ -26,6 +26,9 @@ public sealed partial class QuietRuntime
     /// <summary>Redaction of the call tree this call belongs to; null when no call of the tree passed -Redact.</summary>
     internal RedactionScope? Redaction { get; set; }
 
+    /// <summary>True when this call belongs to a redacted call tree: Core masks what it reads before a callback or a handler receives it.</summary>
+    public bool IsRedacted => Redaction is not null;
+
     /// <summary>Masking state of each native stream of this call.</summary>
     private readonly Dictionary<string, RedactionStream> maskedStreams = new(StringComparer.Ordinal);
 
@@ -74,8 +77,9 @@ public sealed partial class QuietRuntime
     {
         if (Redaction is not { } scope || !Request.ContainsKey("Redact")) return true;
         scope.Callbacks.Add((Request["Redact"], this));
-        // A replay knows a command line only when its capture saved one.
-        if (argv is not { } line) return true;
+        // A replay knows a command line only when its capture saved one. A call inside a redaction hands its
+        // command line as the tree left it: its callback reads no value that another call registered.
+        if (ArgvString is not { } line) return true;
         scope.Records++;
         byte[] bytes = Encoding.UTF8.GetBytes(line);
         return RunRedact(Request["Redact"], this, NewEvent("command", "Text", bytes, line, bytes.Length));

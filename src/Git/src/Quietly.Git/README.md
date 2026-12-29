@@ -78,6 +78,26 @@ try {
 
 `show` returns an owned file with the exact requested output for a blob, including any transformations Git was asked to apply. Keep and release the descriptor in the originating module session. Read or stream the file before release. [Command forms and result fields](../../../../docs/README-git-command-reference.md)
 
+## Options of the caller and redaction
+
+The options of `quiet` keep their meaning in front of `git`. Core applies `-Listeners`, `-CollectEvents`, `-Context`, `-LogFile`, `-Redact` and the delivery options, as on any call. The handlers pass `-TimeoutSeconds` and `-Environment` to every Git process they start. The command itself also receives `-DrainTimeoutSeconds`, `-ReadBlockBytes`, `-InputText`, `-InputBytes`, `-InputPath`, `-Interaction`, `-Transport`, `-TerminalSize`, `-CancellationFile` and `-CancellationToken`. The handlers choose framing, stream modes, record limits and success exit codes themselves. `-Recall` and `-SaveRecall` capture nothing of a handler's calls. [Caller options on a handler-served call](../../../../docs/README-streaming.md#caller-options-on-a-handler-served-call)
+
+Under `-Redact`, Core masks the output of every Git process before a parser of this module reads it. The result then holds markers where Git printed a registered value.
+
+```powershell
+# Requires a Git working tree.
+$log = quiet -AsObject -Redact {
+    param($event, $runtime)
+    if ($event.Stream -eq 'command') { $runtime.Redact('Zoe Kanary', 'author') }
+} git log -3
+$log.Data.Commits | ForEach-Object { $_.Author.Name }    # '[REDACTED:author]' for her commits
+```
+
+- **A path is matched as its bytes.** Under redaction the handlers run Git with `core.quotePath=false`, so a name with an accent is printed as UTF-8 and the registered name matches it. Git still quotes a name that holds a double quote, a backslash or a control character: register that quoted form as well.
+- **An exact copy of a blob is refused.** `git show <revision>:<path>` fails with `BlobArtifactRefusedUnderRedact` and writes no artifact, because a masked file would no longer be the blob. Read the blob with `-OnOutput` to get its redacted text, or run the form without `-Redact`.
+- **A mask inside something Git defines fails the parse.** A value that also occurs in an object ID makes the result `Failed` with the parser's code, such as `MalformedLogObjectId`, and so does a mask in any other field a parser checks. Register values that are specific enough not to occur there.
+- **The module masks nothing itself.** What `-Redact` did not register is shown, as in [Redact output](../../../../docs/README-streaming.md#redact-output).
+
 ## Coverage and limits
 
 - The version check accepts stable Git `>= 2.40.0` and `< 2.57.0`, including Git for Windows builds.

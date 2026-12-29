@@ -31,6 +31,7 @@
     <File Path="src/Core/test/Quietly.Tests/Framing.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Gain.Baseline.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Gain.Output.Tests.ps1" />
+    <File Path="src/Core/test/Quietly.Tests/HandlerOptions.Tests.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.DiagnosticProbe.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.Probe.ps1" />
     <File Path="src/Core/test/Quietly.Tests/Import.Tests.ps1" />
@@ -135,6 +136,7 @@
     <File Path="src/Git/test/Quietly.Git.Tests/Quietly.Git.Tests.psd1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Quietly.Git.Tests.psm1" />
     <File Path="src/Git/test/Quietly.Git.Tests/README.md" />
+    <File Path="src/Git/test/Quietly.Git.Tests/Redaction.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/RepositoryCommands.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Revisions.Tests.ps1" />
     <File Path="src/Git/test/Quietly.Git.Tests/Semantic.Tests.ps1" />

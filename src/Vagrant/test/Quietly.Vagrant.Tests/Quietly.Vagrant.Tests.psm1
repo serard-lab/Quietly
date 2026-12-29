@@ -60,6 +60,7 @@ function Invoke-QuietVagrantTests {
         '--no-provision is purely the absence of the trigger line: zero ProvisionerStarted events, no special-casing'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'a silent machine keeps its last-written lane entry while another machine keeps advancing'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'registered Vagrant handlers deliver live events through the outer native pipeline and preserve failure visibility'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a value the caller redacts reaches no Vagrant event, lane or result'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'bounded fuzz: random multi-machine --machine-readable transcripts survive arbitrary chunk fragmentation'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'bounded malformed timestamps and missing fields are rejected without partial events'=@{TestKind='Unit';Dependencies=@()}
     }

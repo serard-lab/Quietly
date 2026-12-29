@@ -34,6 +34,7 @@ if($sourceWorkspace){
 . ([IO.Path]::Combine($PSScriptRoot,'Framing.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'LogFile.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Redaction.Tests.ps1'))
+. ([IO.Path]::Combine($PSScriptRoot,'HandlerOptions.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Performance.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Import.Tests.ps1'))
 . ([IO.Path]::Combine($PSScriptRoot,'Status.Aggregation.ps1'))
@@ -104,6 +105,7 @@ Executes independent native byte and object invariants in a companion module.
     $cases['records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else']={Test-QuietRecordFraming -Fixture $fixture -Dotnet $dotnet}
     $cases['a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use']={Test-QuietLogFile -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['a redacted value reaches no callback, log, diagnostic, delivery or nested call, whatever cuts or frames the output']={Test-QuietRedaction -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
+    $cases['a handler-served call applies, hands on or leaves to its handler each option of its caller, and captures nothing']={Test-QuietHandlerOptions -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
     $cases['Timer streams independent native results with bounded delivery and cancellation']={Test-QuietTimer -Fixture $fixture -Dotnet $dotnet}
     $cases['Watch runs a native command again when a watched file changes and tells what changed']={Test-QuietWatch -Fixture $fixture -Dotnet $dotnet -RunDirectory $RunDirectory}
 
@@ -668,6 +670,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         'records keep the same lines for LF, CRLF and mixed endings and framing options refuse anything else'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'a log file keeps the bytes a tool wrote for every framing, appends, and refuses a destination it cannot use'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'a redacted value reaches no callback, log, diagnostic, delivery or nested call, whatever cuts or frames the output'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a handler-served call applies, hands on or leaves to its handler each option of its caller, and captures nothing'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'Timer streams independent native results with bounded delivery and cancellation'=@{TestKind='Integration';Dependencies=@('NativeProcess','EngineState')}
         'Watch runs a native command again when a watched file changes and tells what changed'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'configuration and unique tokenized deliveries preserve their contracts'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}

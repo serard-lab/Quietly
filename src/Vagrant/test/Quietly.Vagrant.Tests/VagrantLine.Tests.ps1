@@ -332,5 +332,55 @@ function Get-QuietVagrantLineCases {
         }
     }
 
+    $cases['a value the caller redacts reaches no Vagrant event, lane or result'] = {
+        $canary='K4nar1-v9'
+        $mark='[REDACTED:token]'
+        $transcript="1700000020,web,ui,info,token $canary accepted`n1700000021,db,ui,detail,again $canary"
+        $register={param($event,$runtime) if($event.Stream -ceq 'command'){$runtime.Redact($canary,'token')}}
+        $hidden={
+            param([string]$Where,[string]$Text)
+            if($Text.Contains($canary,[StringComparison]::Ordinal)){throw "The redacted value is shown in $Where."}
+            if(!$Text.Contains($mark,[StringComparison]::Ordinal)){throw "Nothing was redacted in $Where."}
+        }
+        # The plan under a recording dashboard: its lanes and events are built from what Core hands to its callbacks.
+        $ui=New-QuietVagrantRecordingUi
+        $recorded=New-QuietVagrantFakeRuntime -FilePath $dotnet -Arguments @($fixture,'chunks','31',$transcript) -WorkingDirectory $RootDirectory -Ui $ui
+        $plan=New-QuietVagrantMachineReadablePlan $recorded 'up'
+        $options=$plan.Options
+        $direct=quiet @options -AsObject -Redact $register -FilePath $dotnet -ArgumentList $plan.Arguments
+        Assert-QuietEqual $direct.Outcome 'Success' ((@($direct.Error)|ForEach-Object {$_.Message}) -join ' / ')
+        & $hidden 'the lanes of the dashboard' ((@($ui.Calls)|ForEach-Object {$_.Event.Fields -join ' '}) -join "`n")
+        & $hidden 'the events of the plan' ((@($recorded.Events)|ForEach-Object {$_.Data.Fields -join ' '}) -join "`n")
+        & $hidden 'the lines of the plan' ((@($direct.Data)|ForEach-Object {$_.Fields -join ' '}) -join "`n")
+        Assert-QuietEqual $direct.Redaction.Replacements 2
+
+        # The registered handler through the caller's own call: its listeners, its collected events and its result.
+        $id='fixture-vagrant-redaction'
+        $original=[Quietly.Cmdlets.HandlerRegistry]::Handlers['Quietly.Vagrant.Up']
+        $definition=$original.Clone();$definition.Binary=[IO.Path]::GetFileNameWithoutExtension($dotnet)
+        $probeFactory=$original.ProbeFactory
+        $versionFixture=$fixture
+        $definition.ProbeFactory={
+            param($runtime)
+            $probe=& $probeFactory $runtime
+            $probe.Arguments=@($versionFixture,'chunks','7','Vagrant 2.4.9')
+            $probe
+        }.GetNewClosure()
+        $definition.Match={param($request,$version)$true}
+        $definition.Execute={throw 'LegacyVagrantHandlerWasCalled'}
+        Register-QuietHandler -Id $id -Definition $definition
+        try{
+            $heard=[Collections.Generic.List[object]]::new()
+            $served=quiet -AsObject -CollectEvents -Redact $register -HandlerId $id -WorkingDirectory $RootDirectory -Listeners {param($event,$runtime)[void]$heard.Add($event)} -FilePath $dotnet -ArgumentList @($fixture,'chunks','32',$transcript)
+            Assert-QuietEqual $served.Outcome 'Success' ((@($served.Error)|ForEach-Object {$_.Message}) -join ' / ')
+            Assert-QuietEqual $served.Data.Lines 2
+            & $hidden 'what the listeners heard' ((@($heard)|ForEach-Object {$_.Data.Fields -join ' '}) -join "`n")
+            & $hidden 'the collected events' ((@($served.Events)|ForEach-Object {$_.Data.Fields -join ' '}) -join "`n")
+            $told=[pscustomobject]@{Data=$served.Data;Error=$served.Error;Summary=$served.Summary}|ConvertTo-Json -Depth 8
+            if($told.Contains($canary,[StringComparison]::Ordinal)){throw 'The redacted value is shown in the result.'}
+            Assert-QuietEqual $served.Redaction.Replacements 2
+        }finally{Unregister-QuietHandler $id}
+    }
+
     $cases
 }

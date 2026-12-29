@@ -30,6 +30,7 @@
     <File Path="test/Quietly.Tests/Framing.Tests.ps1" />
     <File Path="test/Quietly.Tests/Gain.Baseline.ps1" />
     <File Path="test/Quietly.Tests/Gain.Output.Tests.ps1" />
+    <File Path="test/Quietly.Tests/HandlerOptions.Tests.ps1" />
     <File Path="test/Quietly.Tests/Import.DiagnosticProbe.ps1" />
     <File Path="test/Quietly.Tests/Import.Probe.ps1" />
     <File Path="test/Quietly.Tests/Import.Tests.ps1" />
