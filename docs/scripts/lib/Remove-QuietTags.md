@@ -45,7 +45,10 @@ The receipt contains metadata; it is not an archive of annotated tag objects or 
 identity before mutations. Local expected-object deletion rejects concurrent ref changes.
 The GitHub deletion loop at `scripts/lib/Remove-QuietTags.psm1` uses an endpoint with no compare-and-swap guard: concurrent remote changes
 between enumeration and deletion are not isolated. Final enumeration detects remaining
-tags but cannot prevent a later writer from creating new ones. No protection rule is disabled.
+tags but cannot prevent a later writer from creating new ones. No protection rule is disabled:
+the repository ruleset `release tags are immutable` makes GitHub refuse the deletion of a tag
+`Quietly/v*` or `Quietly.*/v*`, which fails the run at that tag. See the
+[release guide](../../README-preview-releases.md#repository-setup-and-receipts).
 
 This is an explicitly destructive administrative operation. Preview execution is tested
 against an absent checkout; real execution verifies both tag inventories after deletion.
