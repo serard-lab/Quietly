@@ -290,6 +290,8 @@ internal static class NativeCmdletCases
                 [
                     ("@{Arguments=$global:quietStub;Options=@{InputText='plan';SuccessExitCodes=@(7);OnStdOut={}};Finish={param($r) 'finished:' + $r.Outcome};Cleanup={$global:quietCleaned++}}", "Success|finished:Success"),
                     ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);OnComplete={param($rt) 'arguments:' + $rt.HandlerArguments.Value}}}", "Success|arguments:9"),
+                    ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);OnComplete={param($rt) 1},{param($rt) $rt.Data + 1}}}", "Success|2"),
+                    ("@{Arguments=$global:quietStub;Options=@{SuccessExitCodes=@(7);OnComplete=@()}}", "Failed|CallbackMustBeScriptBlock: OnComplete"),
                     ("@{Data=42}", "Success|42"),
                     ("$null", "Failed|QuietHandlerPlanRequired"),
                     ("'text'", "Failed|QuietHandlerPlanMustBeHashtable"),

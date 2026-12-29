@@ -21,6 +21,11 @@ internal static class ArgumentParseCases
                 ("MissingQuietOptionValue: Mode", ["-Mode"]),
                 ("CallbackMustBeScriptBlock: OnStdOut", ["-OnStdOut", "text", "exe"]),
                 ("CallbackMustBeScriptBlock: OnStdErr", ["-OnStdErr", 1, "exe"]),
+                ("CallbackMustBeScriptBlock: OnOutput", ["-OnOutput", null, "exe"]),
+                ("CallbackMustBeScriptBlock: OnComplete", ["-OnComplete", "text", "exe"]),
+                ("CallbackMustBeScriptBlock: OnOutput", ["-OnOutput", Array.Empty<object>(), "exe"]),
+                ("CallbackMustBeScriptBlock: OnComplete", ["-OnComplete", new object[] { block, "text" }, "exe"]),
+                ("CallbackMustBeScriptBlock: OnWatch", ["-Watch", ".", "-OnWatch", new object[] { block }, "exe"]),
                 ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "exe"]),
                 ("RecallReplayCannotExecute", ["-RecallId", "r", "-OnOutput", block, "-Mode", "Agent"]),
                 ("RecallAnalysisCallbackRequired", ["-RecallId", "r"]),
@@ -90,6 +95,9 @@ internal static class ArgumentParseCases
                 catch (InvalidOperationException error) when (error.Message == code) { }
                 catch (InvalidOperationException error) { throw new Exception(code + " became " + error.Message); }
             }
+            foreach (string handler in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+                foreach (object value in new object[] { block, new object[] { block }, new object[] { block, block }, new List<ScriptBlock> { block, block, block } })
+                    Require(ReferenceEquals(ReadQuietArgumentsCommand.Parse(["-" + handler, value, "exe"], directory, directory)[handler], value), "The handler value changed: " + handler);
             foreach (string interval in new[] { "x", "0s", "5m", "200", "-1s", "ms", "2147483648ms", "2147484s", " 1s" })
             {
                 try { ReadQuietArgumentsCommand.Parse(["-Timer", interval, "exe"], directory, directory); throw new Exception("Accepted interval: " + interval); }

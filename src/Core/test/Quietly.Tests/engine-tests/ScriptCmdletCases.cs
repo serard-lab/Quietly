@@ -152,6 +152,19 @@ internal static class ScriptCmdletCases
                     catch (InvalidOperationException error) when (error.Message == "QuietScriptCallbackMustBeScriptBlock: " + callback) { }
                 }
 
+                foreach (string handler in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+                {
+                    var several = Request(Path.Combine(directory, "several.ps1"));
+                    several[handler] = new object[] { ScriptBlock.Create("1"), ScriptBlock.Create("2") };
+                    Require(ScriptDefinitionBuilder.Build(several, directory, out _).Contains("$quietArguments.Add('-" + handler + "')\n$quietArguments.Add((@({\n1\n}, {\n2\n})))\n", StringComparison.Ordinal), "Several handlers were not copied: " + handler);
+                    foreach (object wrong in new object[] { Array.Empty<object>(), new object[] { ScriptBlock.Create("1"), "text" } })
+                    {
+                        several[handler] = wrong;
+                        try { _ = ScriptDefinitionBuilder.Build(several, directory, out _); throw new Exception("A handler list was copied: " + handler); }
+                        catch (InvalidOperationException error) when (error.Message == "QuietScriptCallbackMustBeScriptBlock: " + handler) { }
+                    }
+                }
+
                 // An explicit working directory keeps the length independent of the directory each caller runs in.
                 Hashtable Sized(string filler) { var sized = Request(Path.Combine(directory, "sized.ps1")); sized["Data"] = filler; sized["WorkingDirectory"] = directory; return sized; }
                 int room = ScriptDefinitionBuilder.MaximumSourceCharacters - ScriptDefinitionBuilder.Build(Sized(""), directory, out _).Length;

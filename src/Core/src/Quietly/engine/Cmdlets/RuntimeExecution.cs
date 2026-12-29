@@ -76,21 +76,21 @@ public sealed partial class QuietRuntime
         foreach (TextStreamState processor in TextStreams.Values) processor.Dispose();
     }
 
-    /// <summary>Runs the shared completion callback once with allocation accounting.</summary>
+    /// <summary>Runs the completion callbacks once, in order, with allocation accounting; a returned value replaces <see cref="Data"/> for the next one.</summary>
     public void CompleteAnalysis()
     {
         if (!Request.ContainsKey("OnComplete")) return;
         var watch = Stopwatch.StartNew();
         var allocation = new AllocationMeter();
-        try
+        string? failure = "CompleteAlreadyInvoked";
+        if (!CompleteInvoked)
         {
-            if (CompleteInvoked) throw new InvalidOperationException("CompleteAlreadyInvoked");
             CompleteInvoked = true;
-            (bool has, object? value) = Callback(Request["OnComplete"], [this], false);
-            if (has) Data = value;
+            failure = RunHandlers("OnComplete", null);
         }
-        catch (Exception error) { AnalysisComplete = false; AddError("CompleteCallbackFailed", "Complete", error.Message); }
-        finally { CompleteAllocation = allocation.Stop(); CallbackMs += watch.Elapsed.TotalMilliseconds; }
+        if (failure is not null) { AnalysisComplete = false; AddError("CompleteCallbackFailed", "Complete", failure); }
+        CompleteAllocation = allocation.Stop();
+        CallbackMs += watch.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Drives the separate native process without retaining its streams.</summary>
@@ -181,17 +181,36 @@ public sealed partial class QuietRuntime
         if (callback is not null) DispatchCallback(callback, evt);
     }
 
-    /// <summary>Invokes one registered callback and records its first analysis failure.</summary>
+    /// <summary>Hands one event to every block of one handler option and records the first analysis failure.</summary>
     private void DispatchCallback(string name, PSObject evt)
     {
         if (!AnalysisComplete || !Request.ContainsKey(name)) return;
         var watch = Stopwatch.StartNew();
-        try { Callback(Request[name], [evt, this], true); }
+        if (RunHandlers(name, evt) is { } failure) { AnalysisComplete = false; AddError("OutputCallbackFailed", "Output", failure); }
+        CallbackMs += watch.Elapsed.TotalMilliseconds;
+    }
+
+    /// <summary>Runs the blocks of one handler option in order until one fails; returns the text of that failure, or null.</summary>
+    /// <param name="name">Handler option, present in the request.</param>
+    /// <param name="evt">Stream event, or null for the completion callbacks, the only ones that may return a value.</param>
+    private string? RunHandlers(string name, PSObject? evt)
+    {
+        int index = 0, count = 1;
+        try
+        {
+            if (!handlers.TryGetValue(name, out ScriptBlock[]? blocks)) blocks = handlers[name] = NormalizeHandlers(Request[name]);
+            for (count = blocks.Length; index < count; index++)
+            {
+                (bool has, object? value) = Callback(blocks[index], evt is null ? [this] : [evt, this], evt is not null);
+                if (has) Data = value;
+            }
+            return null;
+        }
         catch (Exception error)
         {
-            AnalysisComplete = false;
-            AddError("OutputCallbackFailed", "Output", name == "OnOutput" ? error.Message : name + ": " + error.Message);
+            // One block keeps the text it always had; several say which one failed.
+            string source = count > 1 ? name + "[" + index.ToString(CultureInfo.InvariantCulture) + "]: " : name is "OnStdOut" or "OnStdErr" ? name + ": " : "";
+            return source + error.Message;
         }
-        finally { CallbackMs += watch.Elapsed.TotalMilliseconds; }
     }
 }

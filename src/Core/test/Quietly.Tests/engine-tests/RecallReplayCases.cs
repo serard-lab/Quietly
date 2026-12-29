@@ -218,6 +218,16 @@ internal static class RecallReplayCases
             return Task.CompletedTask;
         });
 
+        await run("a replay runs several handlers of each kind in order and chains its completion handlers", () =>
+        {
+            RecallCapture capture = Capture(("stdout", [1, 2]), ("stderr", [3]));
+            const string log = "{param($e,$r) $r.State.Log += ";
+            object result = Replay(runspace, "param($c) Invoke-QuietRecall $c -State @{Log=''} -Data 1 -OnOutput " + log + "'a'}," + log + "'b'} -OnStdOut " + log + "'c'}," + log + "'d'} -OnStdErr " + log + "'e'}," + log
+                + "'f'} -OnComplete {param($r) $r.Data + 1},{param($r) $r.State.Log + $r.Data}", capture);
+            Require(Script("param($r) $r.Outcome + ':' + $r.Data", result) == "Success:abcdabef2", "Several replay handlers: " + Script("param($r) $r.Outcome + ':' + $r.Data", result));
+            return Task.CompletedTask;
+        });
+
         await run("replay drops the decoders at a gap, so framing restarts on the next retained byte", () =>
         {
             var events = new[] { new RecallEvent(1, "stdout", 0, 0, Encoding.ASCII.GetBytes("one\ntw")), new RecallEvent(2, "stdout", 10, 10, Encoding.ASCII.GetBytes("o\n")) };
@@ -232,7 +242,8 @@ internal static class RecallReplayCases
         {
             foreach (object? size in new object?[] { 0, -1, 2147483648L, "x", "1.5", long.MinValue })
                 ExpectRejected(new Hashtable { ["MaxRecordBytes"] = size }, "RecallMaxRecordBytesInvalid");
-            foreach (string name in new[] { "OnOutput", "OnComplete", "Projection" }) ExpectRejected(new Hashtable { [name] = "not a block" }, "CallbackMustBeScriptBlock");
+            foreach (string name in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Projection" }) ExpectRejected(new Hashtable { [name] = "not a block" }, "CallbackMustBeScriptBlock");
+            foreach (string name in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" }) ExpectRejected(new Hashtable { [name] = Array.Empty<object>() }, "CallbackMustBeScriptBlock");
             foreach (string name in new[] { "StdoutMode", "StderrMode" }) ExpectRejected(new Hashtable { [name] = "Binary" }, "RecallModeInvalid");
             ExpectRejected(new Hashtable { ["State"] = new object[] { 1 } }, "RecallStateMustBeHashtable");
             RecallReplayOptions parsed = RecallReplayOptions.Parse(new Hashtable { ["StdoutMode"] = "bytes", ["RecordDelimiter"] = null, ["MaxRecordBytes"] = 7L, ["AllowPartial"] = true });
@@ -243,7 +254,7 @@ internal static class RecallReplayCases
             Require(Equals(given.Data, 3) && ReferenceEquals(given.State, state) && given.RecordDelimiter == ";" && !given.AllowPartial, "ReplayOptionsGiven");
             ScriptBlock block = ScriptBlock.Create("1");
             RecallReplayOptions streams = RecallReplayOptions.Parse(new Hashtable { ["OnStdOut"] = block, ["OnStdErr"] = block, ["StderrMode"] = "text", ["MaxRecordBytes"] = 1 });
-            Require(streams.OnStdOut == block && streams.OnStdErr == block && streams.StderrMode == "Text" && streams.MaxRecordBytes == 1 && streams.Data is null, "ReplayStreamOptionsParsed");
+            Require(streams.OnStdOut!.Single() == block && streams.OnStdErr!.Single() == block && streams.OnOutput is null && streams.OnComplete is null && streams.StderrMode == "Text" && streams.MaxRecordBytes == 1 && streams.Data is null, "ReplayStreamOptionsParsed");
             Require(RecallReplayOptions.Parse(new Hashtable { ["MaxRecordBytes"] = (long)int.MaxValue }).MaxRecordBytes == int.MaxValue, "The largest framing budget was refused");
             return Task.CompletedTask;
         });

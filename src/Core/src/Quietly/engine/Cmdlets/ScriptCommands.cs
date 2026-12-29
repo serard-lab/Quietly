@@ -109,8 +109,11 @@ internal static class ScriptDefinitionBuilder
     /// <summary>Options emitted as switches.</summary>
     private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "UI", "CollectEvents", "MeasurePhases"];
 
-    /// <summary>Options holding callbacks whose source is copied verbatim.</summary>
-    private static readonly string[] Callbacks = ["OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "DataFactory", "StateFactory", "Interaction"];
+    /// <summary>Event handler options, holding one block or several whose source is copied verbatim.</summary>
+    private static readonly string[] Handlers = ["OnOutput", "OnStdOut", "OnStdErr", "OnComplete"];
+
+    /// <summary>Options holding exactly one block whose source is copied verbatim.</summary>
+    private static readonly string[] Callbacks = ["DataFactory", "StateFactory", "Interaction"];
 
     /// <summary>Options derived from the generated parameters rather than stored.</summary>
     private static readonly string[] Derived = ["Script", "FilePath", "ArgumentList", "WorkingDirectory"];
@@ -183,11 +186,9 @@ internal static class ScriptDefinitionBuilder
             if (Derived.Contains(key, StringComparer.OrdinalIgnoreCase)) continue;
             object? value = QuietRuntime.Unwrap(request[key]);
             string literal;
-            if (Callbacks.Contains(key, StringComparer.OrdinalIgnoreCase))
-            {
-                if (value is not ScriptBlock block) throw new InvalidOperationException($"QuietScriptCallbackMustBeScriptBlock: {key}");
-                literal = "{\n" + block.ToString() + "\n}";
-            }
+            if (Handlers.Contains(key, StringComparer.OrdinalIgnoreCase)) literal = HandlerSource(key, value);
+            else if (Callbacks.Contains(key, StringComparer.OrdinalIgnoreCase))
+                literal = Source(value as ScriptBlock ?? throw new InvalidOperationException($"QuietScriptCallbackMustBeScriptBlock: {key}"));
             else literal = ScriptLiteralEncoder.Encode(value, budget);
             if (Switches.Contains(key, StringComparer.OrdinalIgnoreCase))
                 lines.Add($"$quietArguments.Add('-{key}:{(LanguagePrimitives.IsTrue(value) ? "True" : "False")}')");
@@ -204,6 +205,18 @@ internal static class ScriptDefinitionBuilder
         if (errors.Length > 0) throw new InvalidOperationException("QuietScriptInvalidSource: " + errors[0].Message);
         return source;
     }
+
+    /// <summary>Copies the blocks of one event handler option: one block as itself, a sequence as an array.</summary>
+    private static string HandlerSource(string key, object? value)
+    {
+        ScriptBlock[] blocks;
+        try { blocks = QuietRuntime.NormalizeHandlers(value); }
+        catch (InvalidOperationException) { throw new InvalidOperationException($"QuietScriptCallbackMustBeScriptBlock: {key}"); }
+        return blocks.Length == 1 ? Source(blocks[0]) : "@(" + string.Join(", ", blocks.Select(Source)) + ")";
+    }
+
+    /// <summary>Copies the source of one block between its own braces.</summary>
+    private static string Source(ScriptBlock block) => "{\n" + block.ToString() + "\n}";
 
     private static string Text(object? value) => InvariantText.Of(QuietRuntime.Unwrap(value));
 

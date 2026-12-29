@@ -101,6 +101,8 @@ public sealed partial class QuietRuntime
     public List<object?> Events { get; } = [];
     /// <summary>Indexes into <see cref="Listeners"/> that failed and are skipped for the remainder of this call.</summary>
     private HashSet<int>? disabledListeners;
+    /// <summary>Blocks of each event handler option, read from <see cref="Request"/> at its first event.</summary>
+    private readonly Dictionary<string, ScriptBlock[]> handlers = new(StringComparer.Ordinal);
     /// <summary>Live presentation frame when enabled by the invocation policy.</summary>
     public QuietUiRenderer? Ui { get; internal set; }
 
@@ -241,15 +243,25 @@ public sealed partial class QuietRuntime
     /// <summary>Removes a PowerShell wrapper from a plain value.</summary>
     internal static object? Unwrap(object? value) => value is PSObject wrapped ? wrapped.BaseObject : value;
 
-    /// <summary>Accepts a single ScriptBlock or a sequence of ScriptBlock values for -Listeners; rejects anything else.</summary>
+    /// <summary>Reads the observers of -Listeners; an empty sequence means none.</summary>
     /// <param name="value">Raw -Listeners argument.</param>
-    internal static ScriptBlock[] NormalizeListeners(object? value)
+    internal static ScriptBlock[] NormalizeListeners(object? value) => NormalizeBlocks(value, "ListenerMustBeScriptBlock");
+
+    /// <summary>Reads the blocks of one event handler option, which needs at least one.</summary>
+    /// <param name="value">Raw argument of -OnOutput, -OnStdOut, -OnStdErr or -OnComplete.</param>
+    internal static ScriptBlock[] NormalizeHandlers(object? value) =>
+        NormalizeBlocks(value, "CallbackMustBeScriptBlock") is { Length: > 0 } blocks ? blocks : throw new InvalidOperationException("CallbackMustBeScriptBlock");
+
+    /// <summary>Accepts a single ScriptBlock or a sequence of ScriptBlock values; rejects anything else.</summary>
+    /// <param name="value">Raw option value.</param>
+    /// <param name="code">Stable code of the refusal.</param>
+    private static ScriptBlock[] NormalizeBlocks(object? value, string code)
     {
         object? unwrapped = Unwrap(value);
         if (unwrapped is ScriptBlock single) return [single];
         if (unwrapped is IEnumerable sequence and not string)
-            return sequence.Cast<object?>().Select(item => Unwrap(item) as ScriptBlock ?? throw new InvalidOperationException("ListenerMustBeScriptBlock")).ToArray();
-        throw new InvalidOperationException("ListenerMustBeScriptBlock");
+            return sequence.Cast<object?>().Select(item => Unwrap(item) as ScriptBlock ?? throw new InvalidOperationException(code)).ToArray();
+        throw new InvalidOperationException(code);
     }
 
     /// <summary>Equivalent of Test-Path -LiteralPath for files and directories.</summary>

@@ -100,6 +100,81 @@ internal static class RuntimeUnitCases
             return Task.CompletedTask;
         });
 
+        await run("property: event handlers run in order for the same event, stop at the first failure and name the failing block only among several", () =>
+        {
+            WithRunspace(() =>
+            {
+                foreach (string name in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+                    for (int count = 1; count <= 4; count++)
+                        for (int failing = 0; failing <= count; failing++)
+                        {
+                            // The last value of failing is past the end: every block succeeds.
+                            string parameters = name == "OnComplete" ? "param($r) " : "param($e,$r) ";
+                            object[] blocks = Enumerable.Range(0, count).Select(index => (object)ScriptBlock.Create(parameters + (index == failing ? "throw 'stop'" : "$r.State.Add(" + index + ")"))).ToArray();
+                            var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdoutMode"] = "Bytes", ["StderrMode"] = "Bytes", [name] = blocks } };
+                            string stream = name == "OnStdErr" ? "stderr" : "stdout";
+                            if (name == "OnComplete") runtime.CompleteAnalysis(); else { runtime.StreamBlock(stream, [1]); runtime.StreamBlock(stream, [2]); }
+                            string ran = string.Join(",", (List<object>)runtime.State!);
+                            string once = string.Join(",", Enumerable.Range(0, failing == count ? count : failing));
+                            string label = name + " " + count + "/" + failing + ": ";
+                            Require(ran == (failing == count && name != "OnComplete" ? once + "," + once : once), label + "ran " + ran);
+                            string expected = failing == count ? "" : count > 1 ? name + "[" + failing + "]: stop" : name is "OnStdOut" or "OnStdErr" ? name + ": stop" : "stop";
+                            Require(Message(runtime) == expected && runtime.Errors.Count == (failing == count ? 0 : 1) && runtime.AnalysisComplete == (failing == count), label + "error " + Message(runtime));
+                            Require(failing == count || Phases(runtime) == (name == "OnComplete" ? "CompleteCallbackFailed/Complete" : "OutputCallbackFailed/Output"), label + "phase " + Phases(runtime));
+                        }
+
+                var ordered = new QuietRuntime
+                {
+                    State = new List<object>(),
+                    Request = new Hashtable
+                    {
+                        ["StdoutMode"] = "Bytes",
+                        ["OnStdOut"] = new object[] { ScriptBlock.Create("param($e,$r) $r.State.Add('s0:' + $e.ByteCount)"), ScriptBlock.Create("param($e,$r) $r.State.Add('s1:' + $e.ByteCount)") },
+                        ["OnOutput"] = new object[] { ScriptBlock.Create("$args[0] = $null"), ScriptBlock.Create("param($e,$r) $r.State.Add('o1:' + $e.ByteCount)") },
+                    },
+                };
+                ordered.StreamBlock("stdout", [1, 2]);
+                Require(string.Join(",", (List<object>)ordered.State!) == "o1:2,s0:2,s1:2", "Handlers of one event: " + string.Join(",", (List<object>)ordered.State!) + " " + Message(ordered));
+            });
+            return Task.CompletedTask;
+        });
+
+        await run("completion handlers form a pipeline: a returned value replaces Data, no value keeps it, and a failure keeps the last one", () =>
+        {
+            WithRunspace(() =>
+            {
+                var chained = new QuietRuntime { Data = 1, State = new List<object>(), Request = new Hashtable { ["OnComplete"] = new object[] { ScriptBlock.Create("param($r) $r.Data + 1"), ScriptBlock.Create("param($r) $r.State.Add($r.Data)"), ScriptBlock.Create("param($r) $r.Data * 10") } } };
+                chained.CompleteAnalysis();
+                Require(Equals(chained.Data, 20) && Equals(((List<object>)chained.State!).Single(), 2) && chained.AnalysisComplete, "Chained data: " + chained.Data);
+                var broken = new QuietRuntime { Data = 1, Request = new Hashtable { ["OnComplete"] = new object[] { ScriptBlock.Create("param($r) 5"), ScriptBlock.Create("param($r) 6; 7"), ScriptBlock.Create("param($r) 9") } } };
+                broken.CompleteAnalysis();
+                Require(Equals(broken.Data, 5) && Message(broken) == "OnComplete[1]: CallbackUnexpectedOutput", "A failed completion: " + broken.Data + " " + Message(broken));
+            });
+            return Task.CompletedTask;
+        });
+
+        await run("event handlers are read once, from one block or a sequence of blocks, and nothing else", () =>
+        {
+            WithRunspace(() =>
+            {
+                ScriptBlock first = ScriptBlock.Create("param($e,$r) $r.State.Add('first')"), second = ScriptBlock.Create("param($e,$r) $r.State.Add('second')");
+                var list = new List<ScriptBlock> { first };
+                var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnOutput"] = list } };
+                runtime.StreamBlock("stdout", [1]);
+                list.Add(second);
+                runtime.StreamBlock("stdout", [1]);
+                Require(string.Join(",", (List<object>)runtime.State!) == "first,first", "A handler added during the call ran");
+                Require(QuietRuntime.NormalizeHandlers(first).Single() == first && QuietRuntime.NormalizeHandlers(PSObject.AsPSObject(new object[] { PSObject.AsPSObject(first), second })).SequenceEqual([first, second]), "Handler blocks changed");
+                Require(QuietRuntime.NormalizeListeners(Array.Empty<object>()).Length == 0, "An empty listener list was refused");
+                foreach (object? wrong in new object?[] { null, "text", 5, Array.Empty<object>(), new object?[] { first, null }, new object[] { first, "text" }, new Hashtable { ["a"] = first } })
+                    Require(Code(() => QuietRuntime.NormalizeHandlers(wrong)) == "CallbackMustBeScriptBlock", "Accepted as handlers: " + wrong);
+                var missing = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnStdOut"] = null } };
+                missing.StreamBlock("stdout", [1]);
+                Require(Message(missing) == "OnStdOut: CallbackMustBeScriptBlock", "A missing block: " + Message(missing));
+            });
+            return Task.CompletedTask;
+        });
+
         await run("a runtime starts empty, names a refused transition, guards its input and sends each control under its own name", () =>
         {
             var fresh = new QuietRuntime();

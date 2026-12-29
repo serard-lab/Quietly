@@ -8,11 +8,30 @@ Without an explicit capture option, stdout/stderr are read once, counted, dispat
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share text decoding, framing and byte-mode behavior. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
 
-`-OnComplete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries.
+`-OnComplete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. Each of the four options also accepts [several blocks](#attach-several-handlers). All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries.
 
 `$runtime.IsRecall` is a read-only Boolean. It is true during offline replay and false during a live invocation, including one that records with `-Recall` or `-SaveRecall`.
 
 Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser when `-HandlerArguments` is absent.
+
+## Attach several handlers
+
+`-OnOutput`, `-OnStdOut`, `-OnStdErr` and `-OnComplete` each take one script block or a sequence of them. The blocks of one option run in order, and each receives the same event.
+
+`-OnComplete` is a pipeline. A block that returns a value replaces `$runtime.Data`, and the next block reads it. A block that returns nothing keeps the current value. This lets you share a completion block between calls:
+
+```powershell
+$addCommand = { param($runtime) $runtime.Data.Command = $runtime.ArgvString }
+$result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Lines = 0 } -OnStdOut {
+    param($line, $runtime)
+    $runtime.Data.Lines++
+} -OnComplete $addCommand, { param($runtime) [pscustomobject]$runtime.Data } dotnet --version
+$result.Data.Command
+```
+
+The first block that fails stops the blocks after it. With several blocks, the error says which one failed, counting from zero: `OnComplete[1]: <message>`. After a failed `-OnComplete` block, `Data` keeps the last value set.
+
+An empty sequence, or an item that is not a script block, stops with `CallbackMustBeScriptBlock: <option>` before the command runs.
 
 ## Pass a value to handlers and callbacks
 
@@ -203,7 +222,7 @@ supplies both event emission and per-machine presentation.
 
 - **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
 - **Emit nothing from `-OnOutput`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
-- **Return one value from `-OnComplete`.** Use the unary comma (`,$array`) to return an array as a single value.
+- **Return at most one value from each `-OnComplete` block.** Use the unary comma (`,$array`) to return an array as a single value.
 - **Frame records explicitly.** Set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools; unfinished records are bounded by `MaxRecordBytes`.
 - **Fail on unknown records.** Throw instead of guessing; an analyzer failure is reported through `Completeness.Analysis`.
 - **Callbacks must cooperate with cancellation.** A timeout stops the native process, but cannot forcibly interrupt a blocked PowerShell callback.

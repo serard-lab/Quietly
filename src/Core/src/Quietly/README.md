@@ -160,7 +160,7 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 `Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
 
-`-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
+`-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Each callback option takes [one block or several](../../../../docs/README-streaming.md#attach-several-handlers). Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 
 Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental UTF-8 decoding and delimiter framing reject invalid input, incomplete characters and oversized records.
 

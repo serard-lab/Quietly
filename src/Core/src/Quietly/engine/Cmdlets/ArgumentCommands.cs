@@ -122,9 +122,14 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             index++;
         }
         if (index < args.Length && QuietRuntime.Unwrap(args[index]) is string separator && separator == "--") index++;
-        foreach (string callback in new[] { "OnStdOut", "OnStdErr", "OnWatch" })
-            if (request.ContainsKey(callback) && QuietRuntime.Unwrap(request[callback]) is not ScriptBlock)
-                throw new InvalidOperationException("CallbackMustBeScriptBlock: " + callback);
+        foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+        {
+            if (!request.ContainsKey(callback)) continue;
+            try { _ = QuietRuntime.NormalizeHandlers(request[callback]); }
+            catch (InvalidOperationException error) { throw new InvalidOperationException(error.Message + ": " + callback); }
+        }
+        if (request.ContainsKey("OnWatch") && QuietRuntime.Unwrap(request["OnWatch"]) is not ScriptBlock)
+            throw new InvalidOperationException("CallbackMustBeScriptBlock: OnWatch");
         if (request.ContainsKey("RecallId"))
         {
             if (index != args.Length || request.Keys.Cast<string>().Any(key => Canonical(ReplayAllowed, key) is null)) throw new InvalidOperationException("RecallReplayCannotExecute");

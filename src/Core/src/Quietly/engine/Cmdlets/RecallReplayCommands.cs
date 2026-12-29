@@ -8,14 +8,14 @@ namespace Quietly.Cmdlets;
 /// <summary>Caller-chosen options of one offline replay; every value is validated by <see cref="Parse"/> or by cmdlet binding.</summary>
 internal sealed class RecallReplayOptions
 {
-    /// <summary>Streaming callback receiving each event and the fresh runtime.</summary>
-    public ScriptBlock? OnOutput { get; init; }
-    /// <summary>Callback for retained stdout events.</summary>
-    public ScriptBlock? OnStdOut { get; init; }
-    /// <summary>Callback for retained stderr events.</summary>
-    public ScriptBlock? OnStdErr { get; init; }
-    /// <summary>Completion callback.</summary>
-    public ScriptBlock? OnComplete { get; init; }
+    /// <summary>Streaming callbacks receiving each event and the fresh runtime.</summary>
+    public ScriptBlock[]? OnOutput { get; init; }
+    /// <summary>Callbacks for retained stdout events.</summary>
+    public ScriptBlock[]? OnStdOut { get; init; }
+    /// <summary>Callbacks for retained stderr events.</summary>
+    public ScriptBlock[]? OnStdErr { get; init; }
+    /// <summary>Completion callbacks.</summary>
+    public ScriptBlock[]? OnComplete { get; init; }
     /// <summary>Caller-local delivery projection.</summary>
     public ScriptBlock? Projection { get; init; }
     /// <summary>Caller-owned business value.</summary>
@@ -45,6 +45,7 @@ internal sealed class RecallReplayOptions
         // A missing key reads as null.
         object? Raw(string name) => QuietRuntime.Unwrap(values[name]);
         ScriptBlock? Block(string name) => Raw(name) switch { null => null, ScriptBlock block => block, _ => throw new InvalidOperationException("CallbackMustBeScriptBlock") };
+        ScriptBlock[]? Handlers(string name) => Raw(name) is { } value ? QuietRuntime.NormalizeHandlers(value) : null;
         string? Mode(string name)
         {
             if (Raw(name) is not { } value) return null;
@@ -61,7 +62,7 @@ internal sealed class RecallReplayOptions
         }
         return new RecallReplayOptions
         {
-            OnOutput = Block("OnOutput"), OnStdOut = Block("OnStdOut"), OnStdErr = Block("OnStdErr"), OnComplete = Block("OnComplete"), Projection = Block("Projection"),
+            OnOutput = Handlers("OnOutput"), OnStdOut = Handlers("OnStdOut"), OnStdErr = Handlers("OnStdErr"), OnComplete = Handlers("OnComplete"), Projection = Block("Projection"),
             Data = values["Data"],
             State = Raw("State") switch { null => new Hashtable(StringComparer.OrdinalIgnoreCase), Hashtable table => table, _ => throw new InvalidOperationException("RecallStateMustBeHashtable") },
             StdoutMode = Mode("StdoutMode"), StderrMode = Mode("StderrMode"),
@@ -200,14 +201,14 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
     /// <summary>Explicit durable store root.</summary>
     [Parameter(ParameterSetName = "Id")]
     public string? RecallRoot { get; set; }
-    /// <summary>Streaming callback receiving event and fresh runtime.</summary>
-    [Parameter] public ScriptBlock? OnOutput { get; set; }
-    /// <summary>Callback receiving only stdout events.</summary>
-    [Parameter] public ScriptBlock? OnStdOut { get; set; }
-    /// <summary>Callback receiving only stderr events.</summary>
-    [Parameter] public ScriptBlock? OnStdErr { get; set; }
-    /// <summary>Optional completion callback.</summary>
-    [Parameter] public ScriptBlock? OnComplete { get; set; }
+    /// <summary>One or more streaming callbacks receiving event and fresh runtime.</summary>
+    [Parameter] public ScriptBlock[]? OnOutput { get; set; }
+    /// <summary>One or more callbacks receiving only stdout events.</summary>
+    [Parameter] public ScriptBlock[]? OnStdOut { get; set; }
+    /// <summary>One or more callbacks receiving only stderr events.</summary>
+    [Parameter] public ScriptBlock[]? OnStdErr { get; set; }
+    /// <summary>One or more completion callbacks, run in order.</summary>
+    [Parameter] public ScriptBlock[]? OnComplete { get; set; }
     /// <summary>Caller-owned fresh business state.</summary>
     [Parameter] public object? Data { get; set; }
     /// <summary>Caller-owned fresh auxiliary state.</summary>
