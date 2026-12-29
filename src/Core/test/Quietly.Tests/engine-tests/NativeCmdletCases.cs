@@ -84,7 +84,7 @@ internal static class NativeCmdletCases
                 File.WriteAllText(stop, "");
                 PSObject file = Native(runspace, "hang", "'-CancellationFile',$args[1],'-OnStdOut',{}", stop);
                 Require(Text(file, "Outcome") == "Cancelled", "File: " + Dump(file));
-                PSObject exited = Native(runspace, "hang", "'-OnStdOut',{param($e, $rt) $rt.Exit(5)}");
+                PSObject exited = Native(runspace, "hang", "'-OnOutput',{param($e, $rt) $rt.Exit(5)}");
                 Require(Text(exited, "RequestedExitCode") == "5", "Exit: " + Dump(exited));
                 return Task.CompletedTask;
             });
@@ -256,7 +256,7 @@ internal static class NativeCmdletCases
                 Require(Text(seamed, "Outcome") == "Success", "A seam reply without a payload: " + Dump(seamed));
                 // A token cancelled by the first output block stops the call while the remaining blocks drain.
                 PSObject cancelled = DeliveryCmdletCases.Script(runspace, "param($command) $global:quietCts = [Threading.CancellationTokenSource]::new(); "
-                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-InputText','x','-OnStdOut',{ $global:quietCts.Cancel() },'--') + $command); $o.CancellationToken = $global:quietCts.Token; Invoke-QuietCall $o", [StubCommand("echo")]).Single();
+                    + "$o = Read-QuietArguments -Arguments (@('-AsObject','-InputText','x','-OnOutput',{ $global:quietCts.Cancel() },'--') + $command); $o.CancellationToken = $global:quietCts.Token; Invoke-QuietCall $o", [StubCommand("echo")]).Single();
                 Require(Text(cancelled, "Outcome") == "Cancelled", "A call cancelled by its output: " + Dump(cancelled));
                 // SaveRecall without a root records under the configured one, and the saved command line survives a replay.
                 var configuration = QuietSession.Configuration ?? throw new Exception("The session configuration is not loaded");

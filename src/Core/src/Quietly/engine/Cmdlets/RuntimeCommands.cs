@@ -101,8 +101,8 @@ public sealed partial class QuietRuntime
     public List<object?> Events { get; } = [];
     /// <summary>Indexes into <see cref="Listeners"/> that failed and are skipped for the remainder of this call.</summary>
     private HashSet<int>? disabledListeners;
-    /// <summary>Blocks of each event handler option, read from <see cref="Request"/> at its first event.</summary>
-    private readonly Dictionary<string, ScriptBlock[]> handlers = new(StringComparer.Ordinal);
+    /// <summary>Blocks of each event handler option with the <see cref="Request"/> value they were read from.</summary>
+    private readonly Dictionary<string, (object? Value, ScriptBlock[] Blocks)> handlers = new(StringComparer.Ordinal);
     /// <summary>Live presentation frame when enabled by the invocation policy.</summary>
     public QuietUiRenderer? Ui { get; internal set; }
 

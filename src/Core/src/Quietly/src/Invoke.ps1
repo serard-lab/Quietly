@@ -10,6 +10,7 @@ Executes a streaming command or registered handler; options precede the binary.
     Direct interactive prompt calls default to User. Other calls default to Script.
     -UI and -UI:$false override dashboard defaults.
     -OnOutput receives every stream event. -OnStdOut and -OnStdErr run afterward for their stream.
+    With -OnStdOut or -OnStdErr and no -RecordDelimiter, text arrives one line per event.
     -OnComplete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
     Each of these four options takes one block or several, run in order until one fails.
     A value returned by an -OnComplete block replaces Data for the next block.

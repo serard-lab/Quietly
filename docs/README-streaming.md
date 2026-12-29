@@ -14,6 +14,20 @@ Without an explicit capture option, stdout/stderr are read once, counted, dispat
 
 Without explicit callbacks, command execution requires a documented compatible registered handler. Unsupported commands are rejected before business execution. `-SaveRecall` also permits direct recording without a parser when `-HandlerArguments` is absent.
 
+## Read lines
+
+With `-OnStdOut` or `-OnStdErr` and no `-RecordDelimiter`, each text event holds one line. The line ending is removed, whether it is a line feed or a carriage return and a line feed. The last line needs no ending. `-OnOutput` receives the same lines when it is used with one of these two options.
+
+| You want | Use |
+| --- | --- |
+| Lines | `-OnStdOut` or `-OnStdErr` alone |
+| Records with another separator, or the exact text before a line feed | `-RecordDelimiter` |
+| Text as it arrives, not cut into records | `-OnOutput` without `-OnStdOut`, `-OnStdErr` and `-RecordDelimiter` |
+
+Text without a line ending, such as a prompt that waits for an answer, reaches `-OnStdOut` only when the output ends. To react to it earlier, for example with `$runtime.Exit(0)`, use `-OnOutput` alone.
+
+Byte streams are never cut into lines. A line longer than `MaxRecordBytes` fails the analysis with `RecordTooLarge`, as any other record does. A Recall replay follows the same rule.
+
 ## Attach several handlers
 
 `-OnOutput`, `-OnStdOut`, `-OnStdErr` and `-OnComplete` each take one script block or a sequence of them. The blocks of one option run in order, and each receives the same event.
@@ -22,7 +36,7 @@ Without explicit callbacks, command execution requires a documented compatible r
 
 ```powershell
 $addCommand = { param($runtime) $runtime.Data.Command = $runtime.ArgvString }
-$result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Lines = 0 } -OnStdOut {
+$result = quiet -AsObject -Data @{ Lines = 0 } -OnStdOut {
     param($line, $runtime)
     $runtime.Data.Lines++
 } -OnComplete $addCommand, { param($runtime) [pscustomobject]$runtime.Data } dotnet --version
@@ -223,7 +237,7 @@ supplies both event emission and per-machine presentation.
 - **Options precede the executable.** `quiet -AsObject -C label git status`: Quietly options first, native arguments after, verbatim. For an exact argument vector use `-FilePath` and `-ArgumentList`.
 - **Emit nothing from `-OnOutput`.** Incidental pipeline output is an error. Discard method return values with `[void]`.
 - **Return at most one value from each `-OnComplete` block.** Use the unary comma (`,$array`) to return an array as a single value.
-- **Frame records explicitly.** Set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools; unfinished records are bounded by `MaxRecordBytes`.
+- **Know how records are cut.** `-OnStdOut` and `-OnStdErr` [read lines](#read-lines). `-OnOutput` alone receives chunks: set `-RecordDelimiter` (for example `` "`n" ``) for line-oriented tools. Unfinished records are bounded by `MaxRecordBytes`.
 - **Fail on unknown records.** Throw instead of guessing; an analyzer failure is reported through `Completeness.Analysis`.
 - **Callbacks must cooperate with cancellation.** A timeout stops the native process, but cannot forcibly interrupt a blocked PowerShell callback.
 

@@ -139,6 +139,45 @@ internal static class RuntimeUnitCases
             return Task.CompletedTask;
         });
 
+        await run("property: a stream handler without a delimiter reads lines, whatever the blocks and the line endings", () =>
+        {
+            WithRunspace(() =>
+            {
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes("é1\r\n\n漢\rb\n\r\r\nlast");
+                string[] lines = ["é1", "", "漢\rb", "\r", "last"];
+                foreach (string handler in new[] { "OnStdOut", "OnStdErr" })
+                    for (int cut = 0; cut <= bytes.Length; cut++)
+                    {
+                        string stream = handler == "OnStdOut" ? "stdout" : "stderr";
+                        var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Text", ["MaxRecordBytes"] = 64, [handler] = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Text)") } };
+                        runtime.StreamBlock(stream, bytes[..cut]);
+                        runtime.StreamBlock(stream, bytes[cut..]);
+                        runtime.CompleteStreams();
+                        Require(((List<object>)runtime.State!).Cast<string>().SequenceEqual(lines) && runtime.AnalysisComplete, handler + " cut at " + cut + ": " + string.Join("|", (List<object>)runtime.State!) + " " + Message(runtime));
+                    }
+
+                List<object> Read(string text, params (string Key, object? Value)[] options)
+                {
+                    var request = new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Text", ["MaxRecordBytes"] = 64 };
+                    foreach (var (key, value) in options) request[key] = value;
+                    var runtime = new QuietRuntime { State = new List<object>(), Request = request };
+                    runtime.StreamBlock("stdout", System.Text.Encoding.UTF8.GetBytes(text));
+                    runtime.CompleteStreams();
+                    Require(runtime.AnalysisComplete, "Read " + text + ": " + Message(runtime));
+                    return (List<object>)runtime.State!;
+                }
+
+                ScriptBlock add = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Text)"), kind = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Kind + ':' + $e.ByteCount)");
+                Require(Read("a\r\nb\r\n", ("OnOutput", add)).SequenceEqual(["a\r\nb\r\n"]), "A general handler alone was framed");
+                Require(Read("a\r\nb\r\n", ("OnOutput", add), ("OnStdErr", ScriptBlock.Create(""))).SequenceEqual(["a", "b"]), "The general handler did not share the lines");
+                Require(Read("a\r\nb\r", ("OnStdOut", add), ("RecordDelimiter", "\n")).SequenceEqual(["a\r", "b\r"]), "An explicit delimiter lost a carriage return");
+                Require(Read("a;b\r\n", ("OnStdOut", add), ("RecordDelimiter", ";")).SequenceEqual(["a", "b\r\n"]), "An explicit delimiter was not used");
+                Require(Read("a\n\r", ("OnStdOut", add)).SequenceEqual(["a"]), "A lone final carriage return became a line");
+                Require(Read("a\nb\n", ("OnStdOut", kind), ("StdoutMode", "Bytes")).SequenceEqual(["Bytes:4"]), "A byte stream was framed");
+            });
+            return Task.CompletedTask;
+        });
+
         await run("completion handlers form a pipeline: a returned value replaces Data, no value keeps it, and a failure keeps the last one", () =>
         {
             WithRunspace(() =>
@@ -153,7 +192,7 @@ internal static class RuntimeUnitCases
             return Task.CompletedTask;
         });
 
-        await run("event handlers are read once, from one block or a sequence of blocks, and nothing else", () =>
+        await run("event handlers are read once until the option is replaced, from one block or a sequence of blocks, and nothing else", () =>
         {
             WithRunspace(() =>
             {
@@ -163,7 +202,10 @@ internal static class RuntimeUnitCases
                 runtime.StreamBlock("stdout", [1]);
                 list.Add(second);
                 runtime.StreamBlock("stdout", [1]);
-                Require(string.Join(",", (List<object>)runtime.State!) == "first,first", "A handler added during the call ran");
+                Require(string.Join(",", (List<object>)runtime.State!) == "first,first", "A handler added to the list during the call ran");
+                runtime.Request["OnOutput"] = second;
+                runtime.StreamBlock("stdout", [1]);
+                Require(string.Join(",", (List<object>)runtime.State!) == "first,first,second", "A handler replaced during the call did not run");
                 Require(QuietRuntime.NormalizeHandlers(first).Single() == first && QuietRuntime.NormalizeHandlers(PSObject.AsPSObject(new object[] { PSObject.AsPSObject(first), second })).SequenceEqual([first, second]), "Handler blocks changed");
                 Require(QuietRuntime.NormalizeListeners(Array.Empty<object>()).Length == 0, "An empty listener list was refused");
                 foreach (object? wrong in new object?[] { null, "text", 5, Array.Empty<object>(), new object?[] { first, null }, new object[] { first, "text" }, new Hashtable { ["a"] = first } })

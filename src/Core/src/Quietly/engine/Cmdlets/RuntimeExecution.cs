@@ -42,14 +42,14 @@ public sealed partial class QuietRuntime
             {
                 if (!TextStreams.TryGetValue(stream, out TextStreamState? processor))
                 {
-                    string? delimiter = Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
+                    string? delimiter = LinesByDefault ? "\n" : Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
                     processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
                 }
                 string text = processor.Decode(bytes);
                 evt.Properties["Text"].Value = text;
-                if (Request.ContainsKey("RecordDelimiter"))
+                if (LinesByDefault || Request.ContainsKey("RecordDelimiter"))
                 {
-                    foreach (string record in processor.Frame(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, record, null));
+                    foreach (string record in processor.Frame(text)) DispatchOutput(stream, NewEvent(stream, "Text", null, RecordText(record), null));
                     return evt;
                 }
             }
@@ -58,6 +58,12 @@ public sealed partial class QuietRuntime
         DispatchOutput(stream, evt);
         return evt;
     }
+
+    /// <summary>True when a stream callback is set without a delimiter: text is then framed by line, live and in a replay.</summary>
+    private bool LinesByDefault => !Request.ContainsKey("RecordDelimiter") && (Request.ContainsKey("OnStdOut") || Request.ContainsKey("OnStdErr"));
+
+    /// <summary>Removes the carriage return that ends a default line; a record cut at an explicit delimiter is left exact.</summary>
+    private string RecordText(string record) => LinesByDefault && record.EndsWith('\r') ? record[..^1] : record;
 
     /// <summary>Flushes and disposes the shared text decoders after live or offline input.</summary>
     public void CompleteStreams()
@@ -68,7 +74,7 @@ public sealed partial class QuietRuntime
             if (!TextStreams.TryGetValue(stream, out TextStreamState? processor)) continue;
             try
             {
-                string tail = processor.Finish();
+                string tail = RecordText(processor.Finish());
                 if (tail.Length > 0) DispatchOutput(stream, NewEvent(stream, "Text", null, tail, null));
             }
             catch (Exception error) { AnalysisComplete = false; AddError("DecodeIncomplete", "Drain", error.Message); }
@@ -198,7 +204,10 @@ public sealed partial class QuietRuntime
         int index = 0, count = 1;
         try
         {
-            if (!handlers.TryGetValue(name, out ScriptBlock[]? blocks)) blocks = handlers[name] = NormalizeHandlers(Request[name]);
+            // Read again only when a callback replaced the option, so an event allocates no list of blocks.
+            object? option = Request[name];
+            if (!handlers.TryGetValue(name, out var read) || !ReferenceEquals(read.Value, option)) handlers[name] = read = (option, NormalizeHandlers(option));
+            ScriptBlock[] blocks = read.Blocks;
             for (count = blocks.Length; index < count; index++)
             {
                 (bool has, object? value) = Callback(blocks[index], evt is null ? [this] : [evt, this], evt is not null);

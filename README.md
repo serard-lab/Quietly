@@ -205,7 +205,7 @@ Truncation: {Applied: false, Omitted: 0, OmittedExact: true}
 For a tool without a companion, supply your own callbacks. Here `-OnStdOut` reads each line and `-OnComplete` builds a PowerShell object. Put Quietly options before the executable.
 
 ```powershell
-$result = quiet -AsObject -RecordDelimiter "`n" -Data @{ Version = $null } `
+$result = quiet -AsObject -Data @{ Version = $null } `
     -OnStdOut {
         param($event, $runtime)
         $runtime.Data.Version = $event.Text.Trim()
@@ -226,7 +226,7 @@ To share only selected fields, add `-Projection`. With a companion, keep its par
 `-OnComplete` builds `$sdks.Data` once. `-Projection` runs each time you format the result as JSON or YAML. The local object keeps the SDK installation paths.
 
 ```powershell
-$sdks = quiet -AsObject -RecordDelimiter "`n" -Data @{ Items = [Collections.Generic.List[object]]::new() } `
+$sdks = quiet -AsObject -Data @{ Items = [Collections.Generic.List[object]]::new() } `
     -OnStdOut {
         param($event, $runtime)
         # A line looks like: 11.0.100 [C:\Program Files\dotnet\sdk]

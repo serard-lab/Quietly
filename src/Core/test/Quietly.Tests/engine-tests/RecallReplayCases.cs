@@ -228,6 +228,18 @@ internal static class RecallReplayCases
             return Task.CompletedTask;
         });
 
+        await run("a replay with a stream handler reads the lines a live call reads, and an explicit empty delimiter cannot undo them", () =>
+        {
+            RecallCapture capture = Capture(new RecallAnalysisSettings("Text", "Text", null, 64), ("stdout", "a\r"u8.ToArray()), ("stdout", "\nb"u8.ToArray()));
+            const string join = " -Data ([Collections.Generic.List[string]]::new()) -OnComplete {param($r) $r.Data -join '|'}";
+            foreach (var (options, expected) in new[] { ("-OnStdOut {param($e,$r) $r.Data.Add($e.Text)}", "a|b"), ("-RecordDelimiter '' -OnStdOut {param($e,$r) $r.Data.Add($e.Text)}", "a|b"), ("-OnOutput {param($e,$r) $r.Data.Add($e.Text.Trim())}", "a|b"), ("-RecordDelimiter ([string][char]10) -OnStdOut {param($e,$r) $r.Data.Add([string]$e.Text.Length)}", "2|1") })
+            {
+                object result = Replay(runspace, "param($c) Invoke-QuietRecall $c " + options + join, capture);
+                Require(Script("param($r) $r.Data", result) == expected, options + ": " + Script("param($r) $r.Data", result));
+            }
+            return Task.CompletedTask;
+        });
+
         await run("replay drops the decoders at a gap, so framing restarts on the next retained byte", () =>
         {
             var events = new[] { new RecallEvent(1, "stdout", 0, 0, Encoding.ASCII.GetBytes("one\ntw")), new RecallEvent(2, "stdout", 10, 10, Encoding.ASCII.GetBytes("o\n")) };
