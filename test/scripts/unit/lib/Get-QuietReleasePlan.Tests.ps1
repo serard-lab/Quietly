@@ -242,13 +242,30 @@ Describe 'Invoke-QuietScriptGetQuietReleasePlan' {
     It 'rejects a delivery branch that is not a plain branch name (<Label>)' -ForEach @(
         @{ Label = 'empty'; Branch = '' }
         @{ Label = 'option'; Branch = '--upload-pack=x' }
+        @{ Label = 'leading dot'; Branch = '.develop' }
         @{ Label = 'space'; Branch = 'develop x' }
         @{ Label = 'exclusion'; Branch = '^develop' }
         @{ Label = 'refspec'; Branch = 'develop:refs/heads/x' }
         @{ Label = 'trailing line feed'; Branch = "develop`n" }
+        # The Kelvin sign folds to k: a comparison that ignores case would take it for a letter of the name.
+        @{ Label = 'letter that only folds to ASCII'; Branch = 'develop' + [char]0x212A }
     ) {
-        { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch $Branch -Confirm:$false } |
-            Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptGetQuietReleasePlan'
+        # Before the plan, before Git and before the preview: with a batch read, without one and under WhatIf.
+        foreach ($arguments in @(
+                @{ ReadBatch = $true; Revision = $revision; Confirm = $false }
+                @{ }
+                @{ ReadBatch = $true; Revision = $revision; WhatIf = $true }
+            )) {
+            { Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -DeliveryBranch $Branch @arguments } |
+                Should -Throw -ExpectedMessage 'ReleaseDeliveryBranchInvalid'
+        }
+        Should -Invoke Resolve-QuietGalleryReleaseTag -ModuleName 'Get-QuietReleasePlan' -Times 0 -Exactly
         $gitCalls.Count | Should -Be 0
+    }
+
+    It 'accepts a delivery branch name made of letters, digits, dots, dashes, underscores and slashes' {
+        $script:gitOutput['ls-remote'] = @(($revision + "`trefs/tags/$tag"), ($revision + "`trefs/tags/$gitTag"))
+        $null = Invoke-QuietScriptGetQuietReleasePlan -Tag $tag -WorkspaceRoot $workspace -ReadBatch -Revision $revision -DeliveryBranch '9a/B_c-d.e' -Confirm:$false
+        $gitCalls[3].Arguments[3] | Should -BeExactly '^refs/remotes/origin/9a/B_c-d.e'
     }
 }

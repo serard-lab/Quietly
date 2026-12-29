@@ -16,13 +16,18 @@ Reads the annotated tag and verifies every batch tag points to Revision on origi
 Exact workflow commit required with ReadBatch. WhatIf makes no Git or remote probes.
 .PARAMETER DeliveryBranch
 With ReadBatch, branch of origin that must contain Revision, such as develop: a tag on a commit that no pull request
-merged into it is refused. The branch is fetched from origin, which also serves a shallow checkout of the tag.
+merged into it is refused. The branch is fetched from origin, which also serves a shallow checkout of the tag. A name
+that is not a plain branch name, the empty name included, is refused.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([Parameter(Mandatory)][string]$Tag,[string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[string]$OutputPath,[switch]$ReadBatch,[string]$Revision,
-    [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._/-]*\z')][string]$DeliveryBranch)
+param([Parameter(Mandatory)][string]$Tag,[string]$WorkspaceRoot=(Split-Path ([IO.Path]::GetDirectoryName($PSScriptRoot)) -Parent),[string]$OutputPath,[switch]$ReadBatch,[string]$Revision,[string]$DeliveryBranch)
 $ErrorActionPreference='Stop'
-if($DeliveryBranch -and !$ReadBatch){throw 'ReleaseDeliveryBranchRequiresReadBatch'}
+# The name is checked here, not by an attribute of the parameter: an attribute sits on a line that no command runs,
+# so the script mutation could not judge its pattern. A name that is given is checked even when it is empty.
+if($PSBoundParameters.ContainsKey('DeliveryBranch')){
+    if($DeliveryBranch -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._/-]*\z'){throw 'ReleaseDeliveryBranchInvalid'}
+    if(!$ReadBatch){throw 'ReleaseDeliveryBranchRequiresReadBatch'}
+}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'GalleryRelease.psm1')) -DisableNameChecking -ErrorAction Stop
 $plan=Resolve-QuietGalleryReleaseTag -WorkspaceRoot $WorkspaceRoot -Tag $Tag
 $batchOutputs=''
