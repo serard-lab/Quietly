@@ -29,7 +29,7 @@ This file is the whole production contract. It is not the Quietly repository's m
 
 | Purpose | Commands |
 | --- | --- |
-| Run | `Invoke-Quietly` (alias `quiet`) |
+| Run | `Invoke-Quietly` (alias `quiet`), `New-QuietCall` (the same options as properties, then `.Start()`) |
 | Deliver | `Out-QuietResult`, `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` |
 | Handlers | `Register-QuietHandler`, `Get-QuietHandler`, `Unregister-QuietHandler`, `New-QuietModule`, `New-QuietByteRecordFramer` |
 | Recall (evidence) | `Get-QuietRecall`, `Invoke-QuietRecall`, `New-QuietRecallReference`, `Save-QuietRecall`, `Get-QuietSavedRecall`, `Export-QuietRecall`, `Import-QuietRecall` |

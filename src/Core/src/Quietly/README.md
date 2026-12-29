@@ -158,7 +158,7 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 ## Contract
 
-`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
+`Invoke-Quietly`, aliased as `quiet`, uses explicit callbacks or a documented compatible registered handler. `New-QuietCall` takes the same options [over several statements](../../../../docs/README-streaming.md#configure-a-call-over-several-statements). Unsupported commands without either are rejected before business execution; explicit `-SaveRecall` can also record without an analyzer.
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Each callback option takes [one block or several](../../../../docs/README-streaming.md#attach-several-handlers). Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 

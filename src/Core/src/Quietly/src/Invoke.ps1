@@ -20,6 +20,7 @@ Executes a streaming command or registered handler; options precede the binary.
     $runtime.HandlerArguments. It stays local and defaults to $null.
     AsObject never serializes Data. Nested calls inherit their parent's context.
     Native arguments follow the executable verbatim; put Quietly options first.
+    New-QuietCall takes the same options as properties, over several statements, and runs with Start().
     -Script path.ps1 writes a reusable definition without executing the command.
     -DataFactory and -StateFactory initialize fresh business values once per real call.
     -Timer 200ms or -Timer 1s repeats the call after each completed execution.

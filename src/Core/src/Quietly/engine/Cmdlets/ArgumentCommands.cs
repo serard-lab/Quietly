@@ -15,10 +15,10 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
     // allocates nothing. Keep "new string[]": a mutated element is no constant, and "[...]" would then not compile.
 
     /// <summary>Boolean facade switches; a trailing colon form carries an explicit value.</summary>
-    private static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
+    internal static ReadOnlySpan<string> Switches => new string[] { "AsObject", "AsJson", "AsYaml", "Recall", "SaveRecall", "Zip", "AllowPartial", "UI", "CollectEvents", "MeasurePhases", "KeyPress" };
 
     /// <summary>Facade options that consume the following argument.</summary>
-    private static ReadOnlySpan<string> Values => new string[]
+    internal static ReadOnlySpan<string> Values => new string[]
     {
         "Mode", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Listeners", "Context", "Data", "State", "WorkingDirectory", "TimeoutSeconds", "DrainTimeoutSeconds", "Environment", "Transport",
         "Encoding", "StdOutEncoding", "StdErrEncoding", "InputText", "InputBytes", "InputPath", "Interaction", "RecordDelimiter", "MaxRecordBytes", "MaxOutputBytes",
@@ -27,6 +27,13 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
         "DataFactory", "StateFactory", "HandlerArguments", "MaxLines", "Timer",
         "Watch", "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle",
     };
+
+    /// <summary>Event handler options; each takes one block or several.</summary>
+    private static ReadOnlySpan<string> Handlers => new string[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" };
+
+    /// <summary>True for an event handler option, in any case.</summary>
+    /// <param name="name">Option name without its dash.</param>
+    internal static bool IsHandler(string name) => Canonical(Handlers, name) is not null;
 
     /// <summary>Options that only mean something with -Watch.</summary>
     private static ReadOnlySpan<string> WatchDependent => new string[] { "OnWatch", "WatchSkip", "WatchSkipFromFile", "WatchOnly", "WatchOnlyFromFile", "WatchSettle" };
@@ -122,7 +129,7 @@ public sealed class ReadQuietArgumentsCommand : QuietCmdlet
             index++;
         }
         if (index < args.Length && QuietRuntime.Unwrap(args[index]) is string separator && separator == "--") index++;
-        foreach (string callback in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" })
+        foreach (string callback in Handlers)
         {
             if (!request.ContainsKey(callback)) continue;
             try { _ = QuietRuntime.NormalizeHandlers(request[callback]); }

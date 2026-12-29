@@ -109,9 +109,6 @@ internal static class ScriptDefinitionBuilder
     /// <summary>Options emitted as switches.</summary>
     private static readonly string[] Switches = ["AsObject", "AsJson", "AsYaml", "UI", "CollectEvents", "MeasurePhases"];
 
-    /// <summary>Event handler options, holding one block or several whose source is copied verbatim.</summary>
-    private static readonly string[] Handlers = ["OnOutput", "OnStdOut", "OnStdErr", "OnComplete"];
-
     /// <summary>Options holding exactly one block whose source is copied verbatim.</summary>
     private static readonly string[] Callbacks = ["DataFactory", "StateFactory", "Interaction"];
 
@@ -186,7 +183,7 @@ internal static class ScriptDefinitionBuilder
             if (Derived.Contains(key, StringComparer.OrdinalIgnoreCase)) continue;
             object? value = QuietRuntime.Unwrap(request[key]);
             string literal;
-            if (Handlers.Contains(key, StringComparer.OrdinalIgnoreCase)) literal = HandlerSource(key, value);
+            if (ReadQuietArgumentsCommand.IsHandler(key)) literal = HandlerSource(key, value);
             else if (Callbacks.Contains(key, StringComparer.OrdinalIgnoreCase))
                 literal = Source(value as ScriptBlock ?? throw new InvalidOperationException($"QuietScriptCallbackMustBeScriptBlock: {key}"));
             else literal = ScriptLiteralEncoder.Encode(value, budget);

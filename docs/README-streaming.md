@@ -71,6 +71,29 @@ The first block that fails stops the blocks after it. With several blocks, the e
 
 An empty sequence, or an item that is not a script block, stops with `CallbackMustBeScriptBlock: <option>` before the command runs.
 
+## Configure a call over several statements
+
+`New-QuietCall` returns a call to fill in step by step. It has one property per `quiet` option, under the same name, and `Start()` runs it.
+
+```powershell
+$q = New-QuietCall
+$q.FilePath = 'git'
+$q.ArgumentList = @('status', '--porcelain')
+$q.Data = @{ Lines = 0 }
+$q.OnStdOut.Add({ param($line, $runtime) $runtime.Data.Lines++ })
+$q.OnStdErr = { param($line, $runtime) throw "git: $($line.Text)" }
+$q.OnComplete.Add({ param($runtime) $runtime.Data.Command = $runtime.ArgvString })
+$q.AsObject = $true
+$result = $q.Start()
+$result.Data
+```
+
+- A property that you leave at `$null` is not set: the configuration or the built-in default applies.
+- `OnOutput`, `OnStdOut`, `OnStdErr`, `OnComplete` and `Listeners` start as empty lists. Add blocks to the list, or assign one block or an array.
+- `Start()` checks the options as `quiet` does and stops with the same codes. The error of `Start()` wraps that of `quiet`: in a `catch` block, read the code in `$_.Exception.GetBaseException().Message`.
+- The call runs in `Script` mode unless you set `Mode`. Results come back when the call ends. To receive each result of a repeated call as it completes, use `quiet` with `-Timer`, `-Watch` or `-KeyPress`.
+- You can start the same call again. It then reuses the same `Data` object: set `DataFactory` instead to begin with a new one each time.
+
 ## Pass a value to handlers and callbacks
 
 Put `-HandlerArguments` before the executable. It accepts a single PowerShell value, including a string, array, hashtable, dictionary or custom object. For example, with a registered handler for `my-bin`, `quiet -HandlerArguments @("first", "argument") my-bin` passes the array to the handler and supplies zero native arguments.

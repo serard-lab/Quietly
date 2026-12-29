@@ -25,7 +25,7 @@ internal static class DeliveryCmdletCases
         foreach (var (name, type) in new (string, Type)[] {
             ("Out-QuietResult", typeof(OutQuietResultCommand)), ("ConvertTo-QuietJson", typeof(ConvertToQuietJsonCommand)),
             ("ConvertTo-QuietYaml", typeof(ConvertToQuietYamlCommand)), ("Get-QuietSetting", typeof(GetQuietSettingCommand)),
-            ("Read-QuietArguments", typeof(ReadQuietArgumentsCommand)),
+            ("Read-QuietArguments", typeof(ReadQuietArgumentsCommand)), ("New-QuietCall", typeof(NewQuietCallCommand)),
             ("Invoke-QuietCall", typeof(InvokeQuietCallCommand)), ("Export-QuietCallScript", typeof(ExportQuietCallScriptCommand)), ("Invoke-QuietRecall", typeof(InvokeQuietRecallCommand)),("Register-QuietHandler", typeof(RegisterQuietHandlerCommand)), ("Unregister-QuietHandler", typeof(UnregisterQuietHandlerCommand)),
             ("Get-QuietHandler", typeof(GetQuietHandlerCommand)), ("Resolve-QuietHandler", typeof(ResolveQuietHandlerCommand)),
             ("Get-QuietlyGain", typeof(GetQuietlyGainCommand)), ("Repair-QuietlyMeasurementPrivacy", typeof(RepairQuietlyMeasurementPrivacyCommand)),
@@ -43,6 +43,7 @@ internal static class DeliveryCmdletCases
         await InvocationResultCases.RunUnitsAsync(run, runspace);
         await ResultHandlerCases.RunAsync(run, runspace);
         await ArgumentParseCases.RunAsync(run);
+        await CallObjectCases.RunAsync(run, runspace);
         await DeliveryEdgeCases.RunAsync(run, runspace);
         await DeliveryEdgeCases.RunMoreAsync(run, runspace);
         await ScriptCmdletCases.RunAsync(run, runspace);

@@ -446,6 +446,34 @@ Executes independent native byte and object invariants in a companion module.
         Assert-QuietEqual $r.Data[0] 'é漢🙂'
         Assert-QuietEqual $r.Data[1] 'fin'
     }
+    $cases['a call configured over several statements returns what the one-line call returns']={
+        $read={param($line,$runtime)$runtime.Data.Records.Add($line.Kind+':'+$line.Text)}
+        $first={param($runtime)$runtime.Data.Command=$runtime.ArgvString}
+        $second={param($runtime)[pscustomobject]@{Records=$runtime.Data.Records.ToArray();Command=$runtime.Data.Command}}
+        $line=quiet -AsObject -RecordDelimiter ([string][char]0) -Data @{Records=[Collections.Generic.List[string]]::new()} -OnStdOut $read -OnComplete $first,$second $dotnet $fixture unicode
+        $q=New-QuietCall
+        $q.FilePath=$dotnet
+        $q.ArgumentList=@($fixture,'unicode')
+        $q.RecordDelimiter=[string][char]0
+        $q.DataFactory={@{Records=[Collections.Generic.List[string]]::new()}}
+        $q.OnStdOut=$read
+        $q.OnComplete.Add($first)
+        $q.OnComplete.Add($second)
+        $q.AsObject=$true
+        foreach($attempt in 1,2){
+            $r=$q.Start()
+            Assert-QuietEqual $r.Outcome $line.Outcome
+            Assert-QuietEqual ($r.Data.Records -join '|') 'Text:é漢🙂|Text:fin'
+            Assert-QuietEqual ($line.Data.Records -join '|') 'Text:é漢🙂|Text:fin'
+            Assert-QuietEqual $r.Data.Command $line.Data.Command
+            Assert-QuietEqual ($r.PSObject.TypeNames -contains 'Quietly.Result') $true
+        }
+        $q.Encoding='Text'
+        $refusal='';try{$null=$q.Start()}catch{$refusal=$_.Exception.GetBaseException().Message}
+        Assert-QuietEqual $refusal InvalidTransportOrStreamMode
+        $unknown=$false;try{$q.StdOut={}}catch{$unknown=$true}
+        Assert-QuietEqual $unknown $true
+    }
     $cases['truncated UTF8 fails analysis rather than dropping bytes']={
         $r=quiet -AsObject -OnOutput {param($e,$r)} $dotnet $fixture invalid
         Assert-QuietEqual $r.Outcome Failed
@@ -670,6 +698,7 @@ Register-QuietHandler -Id 'Sample.QuietStatus.PoSh' -Definition @{
         'context is not sticky across independent invocations'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'stdin bytes are exact and output is drained while feeding'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'UTF8 and NUL framing preserve split Unicode characters'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
+        'a call configured over several statements returns what the one-line call returns'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'truncated UTF8 fails analysis rather than dropping bytes'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'Complete runs once after Output failure and native drain'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
         'accidental Output emission never becomes business Data'=@{TestKind='Integration';Dependencies=@('FileSystem','NativeProcess','EngineState')}
