@@ -75,7 +75,7 @@ $result = & $LauncherPath -Code {
     $module = Get-Module Quietly
     $expected = [IO.Path]::Combine((Split-Path (Split-Path $LauncherPath -Parent) -Parent),'src/Core/src/Quietly/Quietly.psm1')
     if ($module.Path -ne [IO.Path]::GetFullPath($expected) -or (Get-Alias quiet).Source -ne $module.Name) { throw 'LauncherWrongCore' }
-    $runtime.Data.Native = quiet -AsObject -StdoutMode Bytes -Data @{ Bytes = 0L } -OnOutput {
+    $runtime.Data.Native = quiet -AsObject -StdOutEncoding Bytes -Data @{ Bytes = 0L } -OnOutput {
         param($event, $native)
         if ($event.Stream -eq 'stdout') { $native.Data.Bytes += $event.ByteCount }
     } -OnComplete { param($native) $native.Data } -FilePath ([IO.Path]::Combine($PSHOME,$(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }))) -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::Out.Write("é漢")')
@@ -103,7 +103,7 @@ foreach($attempt in 1..2){
             $module=Get-Module $name
             if(!$module -or [object]::ReferenceEquals($before[$name],$module) -or (& $module {Get-Variable LauncherReloadProbe -Scope Script -ErrorAction SilentlyContinue})){throw 'LauncherForceDidNotReload'}
         }
-        quiet -AsObject -StdoutMode Bytes -Data @{Bytes=0L} -OnOutput {
+        quiet -AsObject -StdOutEncoding Bytes -Data @{Bytes=0L} -OnOutput {
             param($event,$native)
             if($event.Stream -eq 'stdout'){$native.Data.Bytes+=$event.ByteCount}
         } -OnComplete {param($native) $native.Data} -FilePath ([IO.Path]::Combine($PSHOME,$(if($IsWindows){'pwsh.exe'}else{'pwsh'}))) -ArgumentList @('-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::Out.Write("é漢")')
@@ -232,7 +232,7 @@ try {
         }
         $analysis = @{
             DataFactory = $data; OnStdOut = $stdout; OnStdErr = $stderr; OnComplete = $complete
-            StdoutMode = 'Bytes'; StderrMode = 'Bytes'; FilePath = 'dotnet'; ArgumentList = $arguments
+            StdOutEncoding = 'Bytes'; StdErrEncoding = 'Bytes'; FilePath = 'dotnet'; ArgumentList = $arguments
         }
         # The facade consumes an exact option vector rather than PowerShell's named splat.
         $options = @($analysis.GetEnumerator() | ForEach-Object { "-$($_.Key)"; ,$_.Value })
@@ -281,8 +281,8 @@ try {
             } elseif ($runtime.Data.Diagnostic.Length -lt 1024) { $runtime.Data.Diagnostic += $event.Text }
         }
         $complete = { param($runtime) $runtime.Data.StateCount = $runtime.State.Events; $runtime.Data.Completions++; $runtime.Data }
-        $file = quiet -Script ([IO.Path]::Combine($root,'live.ps1')) -AsObject -StdoutMode Bytes -DataFactory $factory -StateFactory $stateFactory -OnOutput $output -OnComplete $complete -FilePath $runner -ArgumentList $nativeArguments
-        $direct = quiet -AsObject -StdoutMode Bytes -DataFactory $factory -StateFactory $stateFactory -OnOutput $output -OnComplete $complete -FilePath $runner -ArgumentList $nativeArguments
+        $file = quiet -Script ([IO.Path]::Combine($root,'live.ps1')) -AsObject -StdOutEncoding Bytes -DataFactory $factory -StateFactory $stateFactory -OnOutput $output -OnComplete $complete -FilePath $runner -ArgumentList $nativeArguments
+        $direct = quiet -AsObject -StdOutEncoding Bytes -DataFactory $factory -StateFactory $stateFactory -OnOutput $output -OnComplete $complete -FilePath $runner -ArgumentList $nativeArguments
         $first = & $file.FullName; $second = & $file.FullName
         $diagnostics=@(foreach ($entry in @(@{Name='Direct';Result=$direct},@{Name='GeneratedFirst';Result=$first},@{Name='GeneratedSecond';Result=$second})) {
             $result=$entry.Result

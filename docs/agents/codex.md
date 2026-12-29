@@ -136,7 +136,7 @@ NUL-delimited path, so a record count must not be presented as a changed-file co
 
 ```powershell
 $repository = (Get-Location).Path
-$result = quiet -AsObject -C codex-status-bytes -WorkingDirectory $repository -StdoutMode Bytes -Data @{ Bytes = 0L; Records = 0L } -OnOutput {
+$result = quiet -AsObject -C codex-status-bytes -WorkingDirectory $repository -StdOutEncoding Bytes -Data @{ Bytes = 0L; Records = 0L } -OnOutput {
     param($event, $runtime)
     if ($event.Stream -eq 'stdout') {
         $runtime.Data.Bytes += $event.ByteCount

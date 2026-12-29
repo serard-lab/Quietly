@@ -137,6 +137,39 @@ internal static class SecondPassCases
             Check(rejected, "Incomplete EOF accepted");
             return Task.CompletedTask;
         });
+        await run("text framing reads UTF-16 at every byte split, keeps a byte order mark and rejects what is not UTF-16", () =>
+        {
+            Encoding utf16 = StreamEncodings.Text("Utf16")!;
+            const string text = "\uFEFFé漢🙂<END><END>fin🙂";
+            byte[] bytes = new UnicodeEncoding(false, false).GetBytes(text);
+            for (int split = 0; split <= bytes.Length; split++)
+            {
+                using var state = new TextStreamState("<END>", 1024, utf16);
+                var records = state.Frame(state.Decode(bytes[..split])).ToList();
+                records.AddRange(state.Frame(state.Decode(bytes[split..])));
+                Check(records.SequenceEqual(new[] { "\uFEFFé漢🙂", "" }) && state.Finish() == "fin🙂", "UTF-16 cut at " + split + " changed the records");
+            }
+            using var bytewise = new TextStreamState(null, 1, utf16);
+            Check(string.Concat(bytes.Select(value => bytewise.Decode([value]))) == text && bytewise.Finish() == "", "UTF-16 read byte by byte changed");
+            // The record limit counts UTF-8 bytes: the four bytes of 漢漢 in UTF-16 are six.
+            using var fits = new TextStreamState("|", 6, utf16);
+            Check(fits.Frame(fits.Decode([0x22, 0x6F, 0x22, 0x6F])).ToArray().Length == 0, "A UTF-16 record was not measured in UTF-8 bytes");
+            using var exceeds = new TextStreamState("|", 5, utf16);
+            bool large = false;
+            try { _ = exceeds.Frame(exceeds.Decode([0x22, 0x6F, 0x22, 0x6F])).ToArray(); } catch (InvalidDataException error) when (error.Message == "RecordTooLarge") { large = true; }
+            Check(large, "A UTF-16 record above the limit was accepted");
+            // A lone low surrogate, a high surrogate without its pair, an odd last byte and an unfinished pair.
+            foreach (byte[] invalid in new byte[][] { [0x00, 0xDC], [0x3D, 0xD8, 0x41, 0x00], [0x41], [0x3D, 0xD8] })
+            {
+                using var state = new TextStreamState(null, 32, utf16);
+                bool rejected = false;
+                try { _ = state.Decode(invalid); _ = state.Finish(); } catch (DecoderFallbackException) { rejected = true; }
+                Check(rejected, "Invalid UTF-16 accepted: " + Convert.ToHexString(invalid));
+            }
+            Check(StreamEncodings.Names.SequenceEqual(new[] { "Utf8", "Utf16", "Bytes" }) && StreamEncodings.Names.Where(name => StreamEncodings.Text(name) is null).SequenceEqual(new[] { "Bytes" })
+                && new StreamEncodingNames().GetValidValues().SequenceEqual(StreamEncodings.Names) && StreamEncodings.Text("utf8") is null, "The encoding table changed");
+            return Task.CompletedTask;
+        });
         await run("gain deduplicates sources and requires matching known root deliveries", () =>
         {
             var complete = new CompletenessMeasurement(true, true);

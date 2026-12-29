@@ -38,7 +38,7 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <param name="id">Canonical identity.</param>
     /// <param name="name">Optional label.</param>
     /// <param name="settings">Inert decoding settings.</param>
-    /// <param name="argvString">Optional original display command carried by a version-3 manifest.</param>
+    /// <param name="argvString">Optional original display command.</param>
     public static Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString = null) =>
         CreateAsync(directory, id, name, settings, argvString, RecallStore.WriteManifestAsync);
 
@@ -47,7 +47,7 @@ public sealed class RecallJournalWriter : IAsyncDisposable
     /// <param name="id">Capture identity.</param>
     /// <param name="name">Optional capture name.</param>
     /// <param name="settings">Analysis settings stored with the capture.</param>
-    /// <param name="argvString">Optional original command line; it selects manifest version 3.</param>
+    /// <param name="argvString">Optional original command line.</param>
     /// <param name="publish">Writes the manifest of a directory.</param>
     internal static async Task<RecallJournalWriter> CreateAsync(string directory, string id, string? name, RecallAnalysisSettings settings, string? argvString, Func<string, RecallJournalMetadata, Task> publish)
     {
@@ -55,8 +55,7 @@ public sealed class RecallJournalWriter : IAsyncDisposable
         if (System.IO.Directory.Exists(directory) || File.Exists(directory)) throw new IOException("RecallDestinationExists");
         var metadata = new RecallJournalMetadata
         {
-            Version = argvString is null ? 2 : 3, ArgvString = argvString,
-            RecallId = RecallStore.NormalizeId(id), RecallName = name, Settings = settings,
+            ArgvString = argvString, RecallId = RecallStore.NormalizeId(id), RecallName = name, Settings = settings,
         };
         RecallStore.Validate(metadata);
         RecallStore.EnsureManifestCapacity(metadata);

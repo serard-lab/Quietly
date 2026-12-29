@@ -11,6 +11,8 @@ Executes a streaming command or registered handler; options precede the binary.
     -UI and -UI:$false override dashboard defaults.
     -OnOutput receives every stream event. -OnStdOut and -OnStdErr run afterward for their stream.
     With -OnStdOut or -OnStdErr and no -RecordDelimiter, text arrives one line per event.
+    -Encoding Utf8, Utf16 or Bytes sets how both streams are read; -StdOutEncoding and -StdErrEncoding
+    set one stream and win. With Bytes, an event holds Bytes and ByteCount and no Text.
     -OnComplete receives the runtime after streaming. Callbacks can read Mode and ArgvString.
     Each of these four options takes one block or several, run in order until one fails.
     A value returned by an -OnComplete block replaces Data for the next block.

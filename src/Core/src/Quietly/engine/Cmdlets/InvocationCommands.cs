@@ -293,7 +293,7 @@ public sealed partial class InvokeQuietCallCommand : DeliveryCmdlet
         "WorkingDirectory", "Environment", "Role", "Data", "State", "OnOutput", "OnStdOut", "OnStdErr", "OnComplete",
         "TimeoutSeconds", "DrainTimeoutSeconds", "ReadBlockBytes", "MaxRecordBytes", "Transport", "TerminalSize",
         "InputText", "InputBytes", "InputPath", "Interaction", "CancellationFile", "CancellationToken",
-        "SuccessExitCodes", "StdoutMode", "StderrMode", "RecordDelimiter",
+        "SuccessExitCodes", "Encoding", "StdOutEncoding", "StdErrEncoding", "RecordDelimiter",
     };
 
     /// <summary>Routes quiet -RecallId before native resolution, probing or lifecycle orchestration; replays offline and delivers.</summary>

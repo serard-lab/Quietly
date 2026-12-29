@@ -75,7 +75,7 @@ internal static class RecallReplayCases
         {
             var collector = new RecallCollector(new("5", "HeadAndTail"));
             collector.Append("stdout", Encoding.UTF8.GetBytes("abXXcd" + (char)0));
-            RecallCapture capture = collector.Snapshot(true, new("Text", "Text", ((char)0).ToString(), 100));
+            RecallCapture capture = collector.Snapshot(true, new("Utf8", "Utf8", ((char)0).ToString(), 100));
             Require(capture.OmittedBytes > 0, "ReplayFixtureHasNoGap");
             object result = Replay(runspace, "param($c) Invoke-QuietRecall $c -AllowPartial -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r) if($r.CurrentRecallGap){$r.Data.Add('gap:'+$r.CurrentRecallGap.ByteCount)}}", capture);
             string joined = string.Join("|", ((IEnumerable)QuietRuntime.Unwrap(Member(result, "Data"))!).Cast<object>().Select(item => QuietRuntime.Unwrap(item)));
@@ -86,7 +86,7 @@ internal static class RecallReplayCases
             // A missing tail must never flush the unterminated fragment as if it were a complete record.
             var head = new RecallCollector(new("6", "Head"));
             head.Append("stdout", Encoding.UTF8.GetBytes("one\ntwo\n"));
-            object truncated = Replay(runspace, "param($c) Invoke-QuietRecall $c -AllowPartial -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)}", head.Snapshot(true, new("Text", "Text", "\n", 100)));
+            object truncated = Replay(runspace, "param($c) Invoke-QuietRecall $c -AllowPartial -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)}", head.Snapshot(true, new("Utf8", "Utf8", "\n", 100)));
             string kept = string.Join("|", ((IEnumerable)QuietRuntime.Unwrap(Member(truncated, "Data"))!).Cast<object>().Select(item => QuietRuntime.Unwrap(item)));
             Require(kept == "one", "Unterminated tail fragment was flushed as a record: " + kept);
             return Task.CompletedTask;
@@ -94,16 +94,24 @@ internal static class RecallReplayCases
 
         await run("replay overrides modes, delimiter and framing budget independently of the captured settings", () =>
         {
-            RecallCapture text = Capture(new RecallAnalysisSettings("Text", "Text", "\n", 100), ("stdout", Encoding.UTF8.GetBytes("one\ntwo\n")));
+            RecallCapture text = Capture(new RecallAnalysisSettings("Utf8", "Utf8", "\n", 100), ("stdout", Encoding.UTF8.GetBytes("one\ntwo\n")));
             string Records(string options) => string.Join("|", ((IEnumerable)QuietRuntime.Unwrap(Member(Replay(runspace, "param($c) Invoke-QuietRecall $c " + options + " -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add([string]$e.Text)}", text), "Data"))!).Cast<object>().Select(item => QuietRuntime.Unwrap(item)));
             Require(Records("") == "one|two", "ReplayCapturedDelimiter");
             Require(Records("-RecordDelimiter $null") == "one\ntwo\n", "ReplayDelimiterNotCleared");
             Require(Records("-RecordDelimiter ''") == "one\ntwo\n", "ReplayEmptyDelimiterNotCleared");
-            Require(Script("param($c) $r=Invoke-QuietRecall $c -StdoutMode Bytes -Data @{N=0L} -OnOutput {param($e,$r)$r.Data.N+=$e.ByteCount}; $r.Data.N", Capture(("stdout", [1, 2, 3]))) == "3", "ReplayModeOverride");
-            object failed = Replay(runspace, "param($c) Invoke-QuietRecall $c -MaxRecordBytes 3 -OnOutput {}", Capture(new RecallAnalysisSettings("Text", "Text", "\n", 100), ("stdout", Encoding.UTF8.GetBytes("aaaaaaaa\n"))));
+            Require(Script("param($c) $r=Invoke-QuietRecall $c -StdOutEncoding Bytes -Data @{N=0L} -OnOutput {param($e,$r)$r.Data.N+=$e.ByteCount}; $r.Data.N", Capture(("stdout", [1, 2, 3]))) == "3", "ReplayModeOverride");
+            object failed = Replay(runspace, "param($c) Invoke-QuietRecall $c -MaxRecordBytes 3 -OnOutput {}", Capture(new RecallAnalysisSettings("Utf8", "Utf8", "\n", 100), ("stdout", Encoding.UTF8.GetBytes("aaaaaaaa\n"))));
             Require((string?)Member(failed, "Outcome") == "Failed" && Script("param($r) $r.Error[0].Code", failed) == "DecodeOrFramingFailed", "ReplayFramingBudgetIgnored");
             ExpectBinding("MaxRecordBytes", "param($c) $null=Invoke-QuietRecall $c -MaxRecordBytes 0 -OnOutput {}", Capture(("stdout", [1])));
-            ExpectBinding("StdoutMode", "param($c) $null=Invoke-QuietRecall $c -StdoutMode Other -OnOutput {}", Capture(("stdout", [1])));
+            ExpectBinding("StdOutEncoding", "param($c) $null=Invoke-QuietRecall $c -StdOutEncoding Other -OnOutput {}", Capture(("stdout", [1])));
+            foreach (string option in new[] { "Encoding", "StdOutEncoding", "StdErrEncoding" }) ExpectBinding(option, "param($c) $null=Invoke-QuietRecall $c -" + option + " Text -OnOutput {}", Capture(("stdout", [1])));
+            // "A" then "é" in UTF-16, captured as bytes: the option of one stream wins over -Encoding, in any case.
+            RecallCapture wide = Capture(("stdout", [0x41, 0]), ("stderr", [0xE9, 0]));
+            foreach (var (options, expected) in new[] { ("-Encoding utf16", "Text:A,Text:é"), ("-Encoding Utf16 -StdErrEncoding bytes", "Text:A,Bytes:"), ("-Encoding Bytes -StdOutEncoding UTF16", "Text:A,Bytes:"), ("-StdErrEncoding Utf16", "Bytes:,Text:é"), ("", "Bytes:,Bytes:") })
+            {
+                object kinds = Replay(runspace, "param($c) Invoke-QuietRecall $c " + options + " -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r) $r.Data.Add($e.Kind + ':' + $e.Text)} -OnComplete {param($r) $r.Data -join ','}", wide);
+                Require(Script("param($r) $r.Data", kinds) == expected, "Replay with [" + options + "]: " + Script("param($r) $r.Data", kinds));
+            }
             return Task.CompletedTask;
         });
 
@@ -180,7 +188,7 @@ internal static class RecallReplayCases
                 await writer.DisposeAsync();
                 var wrapper = new PSObject();
                 wrapper.Properties.Add(new PSNoteProperty("Recall", saved));
-                object forwarded = Replay(runspace, "param($c) Invoke-QuietRecall $c -StdoutMode Text -StderrMode Text -RecordDelimiter ';' -OnStdOut {param($e,$r) $r.Data.Add('o:' + $e.Text)} -OnStdErr {param($e,$r) $r.Data.Add('e:' + $e.Text)} -Data ([Collections.Generic.List[string]]::new()) -OnComplete {param($r) $r.Data -join ','}", wrapper);
+                object forwarded = Replay(runspace, "param($c) Invoke-QuietRecall $c -StdOutEncoding Utf8 -StdErrEncoding Utf8 -RecordDelimiter ';' -OnStdOut {param($e,$r) $r.Data.Add('o:' + $e.Text)} -OnStdErr {param($e,$r) $r.Data.Add('e:' + $e.Text)} -Data ([Collections.Generic.List[string]]::new()) -OnComplete {param($r) $r.Data -join ','}", wrapper);
                 Require(Script("param($r) $r.Data", forwarded) == "o:ab,e:c" && Script("param($r) $r.Execution.Original.Outcome", forwarded) == "Success", "Forwarded options: " + Script("param($r) $r.Data", forwarded));
                 string journal = Path.Combine(saved.StoragePath!, "events.bin");
                 byte[] bytes = File.ReadAllBytes(journal);
@@ -204,7 +212,7 @@ internal static class RecallReplayCases
             string Holds(string condition) => Script("param($r, $c, $s) [bool]$(" + condition + ")", result, capture, state);
             Require(Holds("$r.SchemaVersion -eq 1 -and $r.Summary -eq 'Retained native output reanalyzed locally.' -and $r.Outcome -eq 'Success' -and $r.Data -eq 5 -and $null -eq $r.RequestedExitCode") == "True", "Result fields");
             Require(Holds("$e = $r.Execution; $e.State -eq 'Finalized' -and $e.Kind -eq 'Recall' -and $e.ElapsedMs -is [double] -and $e.ContainsKey('Native') -and $null -eq $e.Native -and $e.ContainsKey('Original')") == "True", "Execution fields");
-            Require(Holds("$q = $r.Internal.Request; $q.AsObject -eq $true -and $q.Data -eq 5 -and [object]::ReferenceEquals($q.State, $s) -and $q.StdoutMode -eq 'Bytes' -and $q.StderrMode -eq 'Bytes' -and $q.MaxItems -eq 20 -and $q.MaxOutputBytes -eq 4096 -and $q.RecordDelimiter -eq ';'") == "True", "Request fields");
+            Require(Holds("$q = $r.Internal.Request; $q.AsObject -eq $true -and $q.Data -eq 5 -and [object]::ReferenceEquals($q.State, $s) -and $q.StdOutEncoding -eq 'Bytes' -and $q.StdErrEncoding -eq 'Bytes' -and $q.MaxItems -eq 20 -and $q.MaxOutputBytes -eq 4096 -and $q.RecordDelimiter -eq ';'") == "True", "Request fields");
             Require(Holds("$m = $r.Measurement; $m.Status -eq 'LocalAnalysis' -and $null -ne $m.Allocation -and (@('OutputBytes','OutputTokens','ReductionBytes','StorageError') | Where-Object { $m.PSObject.Properties[$_] -and $null -eq $m.$_ }).Count -eq 4") == "True", "Measurement fields");
             Require(Holds("$r.Truncation.Applied -eq $false -and $r.Truncation.Reasons.Count -eq 0 -and $r.Cursor.Events -eq 2 -and $r.Cursor.Bytes -eq 3") == "True", "Truncation and cursor");
             Require(Holds("$i = $r.Internal; $i.Administrative -eq $true -and $i.Offline -eq $true -and $i.Sources.Count -eq 0 -and $i.Contains('Sources')") == "True", "Internal fields");
@@ -230,7 +238,7 @@ internal static class RecallReplayCases
 
         await run("a replay with a stream handler reads the lines a live call reads, and an explicit empty delimiter cannot undo them", () =>
         {
-            RecallCapture capture = Capture(new RecallAnalysisSettings("Text", "Text", null, 64), ("stdout", "a\r"u8.ToArray()), ("stdout", "\nb"u8.ToArray()));
+            RecallCapture capture = Capture(new RecallAnalysisSettings("Utf8", "Utf8", null, 64), ("stdout", "a\r"u8.ToArray()), ("stdout", "\nb"u8.ToArray()));
             const string join = " -Data ([Collections.Generic.List[string]]::new()) -OnComplete {param($r) $r.Data -join '|'}";
             foreach (var (options, expected) in new[] { ("-OnStdOut {param($e,$r) $r.Data.Add($e.Text)}", "a|b"), ("-RecordDelimiter '' -OnStdOut {param($e,$r) $r.Data.Add($e.Text)}", "a|b"), ("-OnOutput {param($e,$r) $r.Data.Add($e.Text.Trim())}", "a|b"), ("-RecordDelimiter ([string][char]10) -OnStdOut {param($e,$r) $r.Data.Add([string]$e.Text.Length)}", "2|1") })
             {
@@ -243,7 +251,7 @@ internal static class RecallReplayCases
         await run("replay drops the decoders at a gap, so framing restarts on the next retained byte", () =>
         {
             var events = new[] { new RecallEvent(1, "stdout", 0, 0, Encoding.ASCII.GetBytes("one\ntw")), new RecallEvent(2, "stdout", 10, 10, Encoding.ASCII.GetBytes("o\n")) };
-            var capture = new RecallCapture(Guid.NewGuid().ToString("N"), events, 12, true, new RecallAnalysisSettings("Text", "Text", "\n", 100));
+            var capture = new RecallCapture(Guid.NewGuid().ToString("N"), events, 12, true, new RecallAnalysisSettings("Utf8", "Utf8", "\n", 100));
             object framed = Replay(runspace, "param($c) Invoke-QuietRecall $c -AllowPartial -Data ([Collections.Generic.List[string]]::new()) -OnOutput {param($e,$r)$r.Data.Add($e.Text)}", capture);
             string records = string.Join("|", ((IEnumerable)QuietRuntime.Unwrap(Member(framed, "Data"))!).Cast<object>().Select(item => QuietRuntime.Unwrap(item)));
             Require(records == "one|o" && (string?)Member(framed, "Outcome") == "Success", "Framing after a gap: " + records + " " + Member(framed, "Outcome"));
@@ -256,17 +264,18 @@ internal static class RecallReplayCases
                 ExpectRejected(new Hashtable { ["MaxRecordBytes"] = size }, "RecallMaxRecordBytesInvalid");
             foreach (string name in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete", "Projection" }) ExpectRejected(new Hashtable { [name] = "not a block" }, "CallbackMustBeScriptBlock");
             foreach (string name in new[] { "OnOutput", "OnStdOut", "OnStdErr", "OnComplete" }) ExpectRejected(new Hashtable { [name] = Array.Empty<object>() }, "CallbackMustBeScriptBlock");
-            foreach (string name in new[] { "StdoutMode", "StderrMode" }) ExpectRejected(new Hashtable { [name] = "Binary" }, "RecallModeInvalid");
+            foreach (string name in new[] { "Encoding", "StdOutEncoding", "StdErrEncoding" })
+                foreach (object value in new object[] { "Binary", "Text", "", 8 }) ExpectRejected(new Hashtable { [name] = value }, "RecallModeInvalid");
             ExpectRejected(new Hashtable { ["State"] = new object[] { 1 } }, "RecallStateMustBeHashtable");
-            RecallReplayOptions parsed = RecallReplayOptions.Parse(new Hashtable { ["StdoutMode"] = "bytes", ["RecordDelimiter"] = null, ["MaxRecordBytes"] = 7L, ["AllowPartial"] = true });
-            Require(parsed.StdoutMode == "Bytes" && parsed.RecordDelimiterBound && parsed.RecordDelimiter is null && parsed.MaxRecordBytes == 7 && parsed.AllowPartial, "ReplayOptionsParsed");
+            RecallReplayOptions parsed = RecallReplayOptions.Parse(new Hashtable { ["StdOutEncoding"] = "bytes", ["RecordDelimiter"] = null, ["MaxRecordBytes"] = 7L, ["AllowPartial"] = true });
+            Require(parsed.StdOutEncoding == "Bytes" && parsed.RecordDelimiterBound && parsed.RecordDelimiter is null && parsed.MaxRecordBytes == 7 && parsed.AllowPartial, "ReplayOptionsParsed");
             Require(!RecallReplayOptions.Parse(new Hashtable()).RecordDelimiterBound && !RecallReplayOptions.Parse(new Hashtable()).AllowPartial, "ReplayDefaultsBound");
             var state = new Hashtable { ["a"] = 1 };
             RecallReplayOptions given = RecallReplayOptions.Parse(new Hashtable { ["Data"] = 3, ["State"] = state, ["RecordDelimiter"] = ";", ["AllowPartial"] = false });
             Require(Equals(given.Data, 3) && ReferenceEquals(given.State, state) && given.RecordDelimiter == ";" && !given.AllowPartial, "ReplayOptionsGiven");
             ScriptBlock block = ScriptBlock.Create("1");
-            RecallReplayOptions streams = RecallReplayOptions.Parse(new Hashtable { ["OnStdOut"] = block, ["OnStdErr"] = block, ["StderrMode"] = "text", ["MaxRecordBytes"] = 1 });
-            Require(streams.OnStdOut!.Single() == block && streams.OnStdErr!.Single() == block && streams.OnOutput is null && streams.OnComplete is null && streams.StderrMode == "Text" && streams.MaxRecordBytes == 1 && streams.Data is null, "ReplayStreamOptionsParsed");
+            RecallReplayOptions streams = RecallReplayOptions.Parse(new Hashtable { ["OnStdOut"] = block, ["OnStdErr"] = block, ["Encoding"] = "bytes", ["StdErrEncoding"] = "utf16", ["MaxRecordBytes"] = 1 });
+            Require(streams.OnStdOut!.Single() == block && streams.OnStdErr!.Single() == block && streams.OnOutput is null && streams.OnComplete is null && streams.StdOutEncoding == "Bytes" && streams.StdErrEncoding == "Utf16" && streams.MaxRecordBytes == 1 && streams.Data is null, "ReplayStreamOptionsParsed");
             Require(RecallReplayOptions.Parse(new Hashtable { ["MaxRecordBytes"] = (long)int.MaxValue }).MaxRecordBytes == int.MaxValue, "The largest framing budget was refused");
             return Task.CompletedTask;
         });

@@ -126,7 +126,7 @@ Invokes a Git command with an explicit streaming business record parser.
     $state=New-QuietGitRecordState $Data $Delimiter $Parser $Finalize
     $state.Diagnostics=$Diagnostics
     $receive=Get-Command Receive-QuietGitRecord;$complete=Get-Command Complete-QuietGitRecord
-    $options=@{Role=$Role;Data=$state;StdoutMode='Bytes';StderrMode='Bytes';SuccessExitCodes=$Codes;OnOutput={param($e,$r)& $receive $e $r}.GetNewClosure();OnComplete={param($r)& $complete $r}.GetNewClosure()}
+    $options=@{Role=$Role;Data=$state;StdOutEncoding='Bytes';StdErrEncoding='Bytes';SuccessExitCodes=$Codes;OnOutput={param($e,$r)& $receive $e $r}.GetNewClosure();OnComplete={param($r)& $complete $r}.GetNewClosure()}
     if($PSBoundParameters.ContainsKey('InputBytes')){$options.InputBytes=$InputBytes}
     if($Prepare){
         try{$plan=Invoke-QuietGitNative $Runtime $Arguments @options -Prepare}

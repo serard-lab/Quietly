@@ -60,7 +60,7 @@ function Measure-QuietLocalOverhead {
             $samples.Add(@{Kind='EngineStartup';Mode=$mode;ElapsedMs=$cold.Elapsed.TotalMilliseconds;Runtime=$identity.Engine.Runtime;Scope='Helper assembly already loaded; includes identity verification and hello.'})
             foreach($iteration in 1..3){
                 $before=Get-QuietEngine;$watch=[Diagnostics.Stopwatch]::StartNew()
-                $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes 16384 -StdoutMode Bytes -OnOutput {param($e,$r)} $Dotnet $Fixture emit 8388608
+                $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes 16384 -StdOutEncoding Bytes -OnOutput {param($e,$r)} $Dotnet $Fixture emit 8388608
                 $watch.Stop();$after=Get-QuietEngine
                 if($r.Outcome -ne 'Success' -or $r.Execution.Native.StdoutBytesRead -ne 8388608){throw 'EngineBenchmarkSourceMismatch'}
                 $wire=$after.ProtocolInputBytes+$after.ProtocolOutputBytes-$before.ProtocolInputBytes-$before.ProtocolOutputBytes
@@ -68,7 +68,7 @@ function Measure-QuietLocalOverhead {
                 $samples.Add(@{Kind='EngineTransport';Mode=$mode;Iteration=$iteration;InputBytes=8388608;ElapsedMs=$watch.Elapsed.TotalMilliseconds;NativeMs=$r.Execution.Native.ElapsedMs;CallbackMs=$r.Execution.CallbackMs;Requests=$after.Requests-$before.Requests;ProtocolBytes=$wire;Scope='Includes producer startup, back-pressure, JSON metadata and callback dispatch; not pure IPC latency.'})
             }
             $counter=@{Count=0L}
-            $nested=quiet -AsObject -StdoutMode Bytes -Data $counter -OnOutput {
+            $nested=quiet -AsObject -StdOutEncoding Bytes -Data $counter -OnOutput {
                 param($event,$runtime)
                 $runtime.Data.Count+=$event.ByteCount
                 if(!$runtime.State.ContainsKey('Child')){
@@ -134,7 +134,7 @@ function Measure-QuietEventEmission {
     $measure={param($configuration)
         $hits=@(for($i=0;$i -lt $configuration.Listeners;$i++){[Runtime.CompilerServices.StrongBox[long]]::new(0)})
         $faults=[Runtime.CompilerServices.StrongBox[long]]::new(0)
-        $call=@{AsObject=$true;CollectEvents=$configuration.CollectEvents;Data=$payloads;StdoutMode='Bytes';OnOutput={param($event,$runtime)};OnComplete=$complete;FilePath=$Dotnet;ArgumentList=@($Fixture,'emit','3')}
+        $call=@{AsObject=$true;CollectEvents=$configuration.CollectEvents;Data=$payloads;StdOutEncoding='Bytes';OnOutput={param($event,$runtime)};OnComplete=$complete;FilePath=$Dotnet;ArgumentList=@($Fixture,'emit','3')}
         if($hits.Count){$call.Listeners=@(foreach($box in $hits){New-QuietCountingListener -Hits $box -Faults $faults})}
         $watch=[Diagnostics.Stopwatch]::StartNew();$result=quiet @call;$watch.Stop()
         if($result.Outcome -ne 'Success' -or @($result.Error).Count){throw 'EventEmissionCallFailed'}

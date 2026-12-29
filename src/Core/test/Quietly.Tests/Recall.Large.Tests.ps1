@@ -18,7 +18,7 @@ function Invoke-QuietRecallLargeTests {
     $fixture=[IO.Path]::Combine($PSScriptRoot,'lib/fixture/Quietly.Fixture.dll')
     $root=[IO.Path]::Combine($RunDirectory,'large-store')
     if($OnProgress){& $OnProgress 'Recording 4GiB+1MiB; native startup' Running 0 0}
-    $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName 'large-4gib' -StdoutMode Bytes -TimeoutSeconds 900 -Data @{N=0L;Last=0L} -OnOutput {
+    $r=quiet -AsObject -SaveRecall -RecallRoot $root -RecallName 'large-4gib' -StdOutEncoding Bytes -TimeoutSeconds 900 -Data @{N=0L;Last=0L} -OnOutput {
         param($e,$r)
         $r.Data.N+=$e.ByteCount
         if($r.Data.N-$r.Data.Last -ge 67108864){

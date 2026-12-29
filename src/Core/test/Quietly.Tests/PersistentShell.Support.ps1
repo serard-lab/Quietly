@@ -99,7 +99,7 @@ function Invoke-QuietPersistentStatus {
     param([string]$Repository)
     $data=@{Bytes=0L;Records=0;CompleteCalls=0;Hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)}
     try{
-        $result=quiet -AsObject -C persistent-status -WorkingDirectory $Repository -StdoutMode Bytes -Data $data -OnOutput {
+        $result=quiet -AsObject -C persistent-status -WorkingDirectory $Repository -StdOutEncoding Bytes -Data $data -OnOutput {
             param($event,$runtime)
             if($event.Stream -eq 'stdout'){
                 $runtime.Data.Bytes+=$event.ByteCount

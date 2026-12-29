@@ -78,7 +78,7 @@ Writes explicitly requested blob output as an owned business artifact, not an en
     $file=[IO.FileStream]::new($path,$fileOptions)
     $hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
     $sink=@{File=$file;Hash=$hash;Bytes=0L;Path=$path;OwnerId=$owner;Object=$Object}
-    $r=Invoke-QuietGitNative $Runtime $Arguments -StdoutMode Bytes -StderrMode Bytes -Data $sink -OnOutput {
+    $r=Invoke-QuietGitNative $Runtime $Arguments -StdOutEncoding Bytes -StdErrEncoding Bytes -Data $sink -OnOutput {
         param($e,$r)
         if($e.Stream -eq 'stdout'){[void]$r.Data.File.WriteAsync($e.Bytes,0,$e.Bytes.Length).GetAwaiter().GetResult();$r.Data.Hash.AppendData($e.Bytes);$r.Data.Bytes+=$e.Bytes.Length}
     } -OnComplete {

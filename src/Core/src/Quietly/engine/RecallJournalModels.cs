@@ -1,14 +1,18 @@
 using System.Collections;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Quietly;
 
 /// <summary>Closed, constant-size durable journal metadata; never contains executable callbacks.</summary>
 public sealed record RecallJournalMetadata
 {
+    /// <summary>Version of every manifest this engine writes; it stores the encoding of each stream.</summary>
+    internal const int CurrentVersion = 4;
     /// <summary>Journal format version.</summary>
-    public int Version { get; init; } = 2;
-    /// <summary>Inert original display command in a version-3 manifest.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int Version { get; init; } = CurrentVersion;
+    /// <summary>Inert original display command, or null when the capture has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ArgvString { get; init; }
     /// <summary>Canonical immutable artifact identity.</summary>
     public string RecallId { get; init; } = "";
@@ -42,6 +46,25 @@ public sealed record RecallJournalMetadata
     public string? ParentCaptureId { get; init; }
     /// <summary>Explicit transformation label.</summary>
     public string? Transformation { get; init; }
+}
+
+/// <summary>Reads the settings of a version 2 or 3 manifest, which names a mode (Text or Bytes) instead of an encoding.</summary>
+internal sealed class RecallModeSettingsConverter : JsonConverter<RecallAnalysisSettings>
+{
+    /// <summary>The stored settings, under their former names.</summary>
+    private sealed record Modes(string StdoutMode, string StderrMode, string? RecordDelimiter, int MaxRecordBytes);
+
+    /// <inheritdoc />
+    public override RecallAnalysisSettings Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        Modes modes = JsonSerializer.Deserialize<Modes>(ref reader, options)!;
+        return new(Encoding(modes.StdoutMode), Encoding(modes.StderrMode), modes.RecordDelimiter, modes.MaxRecordBytes);
+    }
+
+    /// <summary>Refuses to write the former names: every manifest is written in the current version.</summary>
+    public override void Write(Utf8JsonWriter writer, RecallAnalysisSettings value, JsonSerializerOptions options) => throw new NotSupportedException();
+
+    private static string Encoding(string mode) => mode switch { "Text" => StreamEncodings.Utf8, "Bytes" => StreamEncodings.Bytes, _ => throw new InvalidDataException("RecallManifestInvalid") };
 }
 
 /// <summary>Portable transport measurements, distinct from native or model token metrics.</summary>

@@ -2,11 +2,11 @@ using System.Text;
 
 namespace Quietly;
 
-/// <summary>Caller-local strict UTF-8 decoding and delimiter framing, without IPC or callbacks.</summary>
+/// <summary>Caller-local strict text decoding and delimiter framing, without IPC or callbacks.</summary>
 public sealed class TextStreamState : IDisposable
 {
     /// <summary>Incremental strict decoder for exactly one native stream.</summary>
-    private readonly Decoder decoder = StrictUtf8.Instance.GetDecoder();
+    private readonly Decoder decoder;
     /// <summary>Optional exact UTF-16 delimiter.</summary>
     private readonly string? delimiter;
     /// <summary>Maximum UTF-8 bytes in a record or unfinished fragment.</summary>
@@ -24,11 +24,13 @@ public sealed class TextStreamState : IDisposable
 
     /// <summary>Creates state without retaining any native input.</summary>
     /// <param name="delimiter">Null for chunk text, otherwise the exact record delimiter.</param>
-    /// <param name="maximum">Maximum UTF-8 record bytes, excluding a complete delimiter.</param>
-    public TextStreamState(string? delimiter, int maximum)
+    /// <param name="maximum">Maximum UTF-8 record bytes, excluding a complete delimiter, whatever the native encoding.</param>
+    /// <param name="encoding">Strict encoding of the native stream; UTF-8 when null.</param>
+    public TextStreamState(string? delimiter, int maximum, Encoding? encoding = null)
     {
         if (maximum < 1 || delimiter?.Length == 0) throw new ArgumentOutOfRangeException(nameof(maximum));
         this.delimiter = delimiter; this.maximum = maximum;
+        decoder = (encoding ?? StrictUtf8.Instance).GetDecoder();
         if (delimiter != null) delimiterBytes = Encoding.UTF8.GetByteCount(delimiter);
     }
 

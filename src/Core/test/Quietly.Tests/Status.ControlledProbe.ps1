@@ -39,7 +39,7 @@ try{
             foreach($block in @(1024,16384)){
                 $state=@{Hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256);Bytes=0L;Records=0L;CompleteCalls=0}
                 try{
-                    $result=quiet -AsObject -WorkingDirectory $fixture.Path -TimeoutSeconds 60 -ReadBlockBytes $block -StdoutMode $mode -RecordDelimiter ([string][char]0) -Data $state -OnOutput {
+                    $result=quiet -AsObject -WorkingDirectory $fixture.Path -TimeoutSeconds 60 -ReadBlockBytes $block -StdOutEncoding ($mode -ceq 'Text' ? 'Utf8' : 'Bytes') -RecordDelimiter ([string][char]0) -Data $state -OnOutput {
                         param($event,$runtime)
                         if($event.Stream -ne 'stdout'){return}
                         if($event.Kind -eq 'Bytes'){

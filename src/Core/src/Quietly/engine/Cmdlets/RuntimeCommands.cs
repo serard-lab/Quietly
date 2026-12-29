@@ -342,8 +342,8 @@ public abstract class RuntimeCmdlet : EngineCmdlet
     /// <summary>Projects only inert analysis settings, without native arguments or callbacks.</summary>
     /// <param name="request">Original request.</param>
     internal static RecallAnalysisSettings RecallSettings(Hashtable request) => new(
-        Convert.ToString(QuietRuntime.Unwrap(request["StdoutMode"]), CultureInfo.InvariantCulture) == "Bytes" ? "Bytes" : "Text",
-        Convert.ToString(QuietRuntime.Unwrap(request["StderrMode"]), CultureInfo.InvariantCulture) == "Bytes" ? "Bytes" : "Text",
+        StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdOutEncoding"]))) ?? StreamEncodings.Utf8,
+        StreamEncodings.Canonical(InvariantText.Of(QuietRuntime.Unwrap(request["StdErrEncoding"]))) ?? StreamEncodings.Utf8,
         request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null,
         Convert.ToInt32(QuietRuntime.Unwrap(request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
 

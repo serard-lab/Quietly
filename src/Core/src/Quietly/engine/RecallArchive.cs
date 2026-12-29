@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
-using System.Text.Json;
 
 namespace Quietly;
 
@@ -68,8 +67,7 @@ public static class RecallArchive
         // The limit above bounds the length, so it always fits an int.
         byte[] json = new byte[(int)manifest.Length];
         await using (var input = manifest.Open()) await input.ReadExactlyAsync(json);
-        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(json, RecallStore.JsonOptions) ?? throw new InvalidDataException("RecallManifestInvalid");
-        RecallStore.Validate(metadata);
+        var metadata = RecallStore.ParseManifest(json);
         if (metadata.State != "Completed" || data.Length != metadata.JournalLength || maximumBytes != null && metadata.StoredBytes > maximumBytes) throw new InvalidDataException("RecallImportBudgetOrState");
         string destination = Path.Combine(Path.GetFullPath(root), metadata.RecallId);
         if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("RecallDestinationExists");

@@ -12,6 +12,10 @@ public static class RecallStore
     /// <summary>Clock of the pauses between publish attempts; cases replace it to observe them.</summary>
     internal static TimeProvider PublishClock { get; set; } = TimeProvider.System;
     internal static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 16 };
+    /// <summary>Options of a version 2 or 3 manifest, whose settings have their former names.</summary>
+    private static readonly JsonSerializerOptions ModeJsonOptions = new(JsonOptions) { Converters = { new RecallModeSettingsConverter() } };
+    /// <summary>The only field read before the shape of a manifest is known.</summary>
+    private sealed record ManifestHeader(int Version);
     /// <summary>Durable user data location; the facade passes any configured root explicitly.</summary>
     public static string DefaultRoot => RootFrom(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
@@ -114,7 +118,20 @@ public static class RecallStore
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, true);
         if (stream.Length > ManifestLimit) throw new InvalidDataException("RecallManifestLimit");
         byte[] bytes = new byte[(int)stream.Length]; await stream.ReadExactlyAsync(bytes);
-        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(bytes, JsonOptions) ?? throw new InvalidDataException("RecallManifestInvalid");
+        return ParseManifest(bytes);
+    }
+
+    /// <summary>Reads and validates the bytes of a manifest; an earlier version is returned as the current one.</summary>
+    /// <param name="bytes">Untrusted manifest, within <see cref="ManifestLimit"/>.</param>
+    /// <exception cref="InvalidDataException"><c>RecallManifestInvalid</c> for an unknown version or an inconsistent field.</exception>
+    internal static RecallJournalMetadata ParseManifest(byte[] bytes)
+    {
+        int? version = JsonSerializer.Deserialize<ManifestHeader>(bytes)?.Version;
+        if (version is not (2 or 3 or RecallJournalMetadata.CurrentVersion)) throw new InvalidDataException("RecallManifestInvalid");
+        var metadata = JsonSerializer.Deserialize<RecallJournalMetadata>(bytes, version == RecallJournalMetadata.CurrentVersion ? JsonOptions : ModeJsonOptions)!;
+        // Version 2 never holds the command and version 3 always does; the current version allows both.
+        if (version == 2 && metadata.ArgvString is not null || version == 3 && metadata.ArgvString is null) throw new InvalidDataException("RecallManifestInvalid");
+        metadata = metadata with { Version = RecallJournalMetadata.CurrentVersion };
         Validate(metadata); return metadata;
     }
 
@@ -173,8 +190,7 @@ public static class RecallStore
     /// <param name="m">Untrusted or writer-produced metadata.</param>
     internal static void Validate(RecallJournalMetadata m)
     {
-        bool versionValid = m.Version switch { 2 => m.ArgvString is null, 3 => !string.IsNullOrWhiteSpace(m.ArgvString), _ => false };
-        if (!versionValid || NormalizeId(m.RecallId) != m.RecallId || m.RecallName != null && (string.IsNullOrWhiteSpace(m.RecallName) || m.RecallName.Length > 256) || m.State is not ("Recording" or "Completed" or "Failed" or "Interrupted") || m.ReceivedBytes < m.StoredBytes || m.StoredBytes < 0 || m.DurableBytes < 0 || m.DurableBytes > m.StoredBytes || m.EventCount < 0 || m.EventCount > m.StoredBytes || m.GapCount < 0 || m.GapCount > m.EventCount + 1 || m.JournalLength != checked(RecallJournalReader.PreambleLength + m.StoredBytes + m.EventCount * (RecallJournalReader.HeaderLength + RecallJournalReader.HashLength))) throw new InvalidDataException("RecallManifestInvalid");
+        if (m.Version != RecallJournalMetadata.CurrentVersion || m.ArgvString is not null && string.IsNullOrWhiteSpace(m.ArgvString) || NormalizeId(m.RecallId) != m.RecallId || m.RecallName != null && (string.IsNullOrWhiteSpace(m.RecallName) || m.RecallName.Length > 256) || m.State is not ("Recording" or "Completed" or "Failed" or "Interrupted") || m.ReceivedBytes < m.StoredBytes || m.StoredBytes < 0 || m.DurableBytes < 0 || m.DurableBytes > m.StoredBytes || m.EventCount < 0 || m.EventCount > m.StoredBytes || m.GapCount < 0 || m.GapCount > m.EventCount + 1 || m.JournalLength != checked(RecallJournalReader.PreambleLength + m.StoredBytes + m.EventCount * (RecallJournalReader.HeaderLength + RecallJournalReader.HashLength))) throw new InvalidDataException("RecallManifestInvalid");
         _ = new RecallCapture(m.RecallId, [], m.ReceivedBytes, m.SourceComplete, m.Settings, m.ParentCaptureId, m.Transformation, m.SourceStatus, m.RecallName);
     }
 

@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.Management.Automation;
+using System.Text;
 
 namespace Quietly.Cmdlets;
 
@@ -34,16 +35,17 @@ public sealed partial class QuietRuntime
     /// <param name="bytes">One transient native block.</param>
     public object? StreamBlock(string stream, byte[] bytes)
     {
-        string mode = InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StderrMode" : "StdoutMode"]));
-        PSObject evt = NewEvent(stream, mode, bytes, null, bytes.Length);
-        if (mode == "Text" && AnalysisComplete)
+        // The merged terminal stream of a PTY follows the encoding of stdout.
+        Encoding? encoding = StreamEncodings.Text(InvariantText.Of(Unwrap(Request[stream == "stderr" ? "StdErrEncoding" : "StdOutEncoding"])));
+        PSObject evt = NewEvent(stream, encoding is null ? "Bytes" : "Text", bytes, null, bytes.Length);
+        if (encoding is not null && AnalysisComplete)
         {
             try
             {
                 if (!TextStreams.TryGetValue(stream, out TextStreamState? processor))
                 {
                     string? delimiter = LinesByDefault ? "\n" : Request.ContainsKey("RecordDelimiter") ? Convert.ToString(QuietRuntime.Unwrap(Request["RecordDelimiter"]), CultureInfo.InvariantCulture) : null;
-                    processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture));
+                    processor = TextStreams[stream] = new TextStreamState(delimiter, Convert.ToInt32(QuietRuntime.Unwrap(Request["MaxRecordBytes"]), CultureInfo.InvariantCulture), encoding);
                 }
                 string text = processor.Decode(bytes);
                 evt.Properties["Text"].Value = text;

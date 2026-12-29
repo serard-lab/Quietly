@@ -56,6 +56,8 @@ internal static class ConfigurationCmdletCases
                 ("delivery:\n  maxItems: 3\n", "UnsupportedConfigurationVersion", "schemaVersion", 0, 0),
                 ("schemaVersion: 1\nbogus:\n  a: 1\n", "UnknownOrInvalidConfigurationSection", "bogus", 2, 1),
                 ("schemaVersion: 1\ndelivery:\n  nope: 1\n", "UnknownConfigurationKey", "delivery.nope", 3, 3),
+            ("schemaVersion: 1\nstreams:\n  stdoutMode: Bytes\n", "UnknownConfigurationKey", "streams.stdoutMode", 3, 3),
+            ("schemaVersion: 1\nstreams:\n  stderrMode: Text\n", "UnknownConfigurationKey", "streams.stderrMode", 3, 3),
                 ("schemaVersion: 1\ndelivery:\n  maxItems: -1\n", "InvalidConfigurationNumber", "delivery.maxItems", 3, 3),
                 ("schemaVersion: 1\ndelivery:\n  maxItems: 1.5\n", "InvalidConfigurationInteger", "delivery.maxItems", 3, 3),
                 ("schemaVersion: 1\nengine:\n  hosting: Bad\n", "InvalidConfigurationEnum", "engine.hosting", 3, 3),

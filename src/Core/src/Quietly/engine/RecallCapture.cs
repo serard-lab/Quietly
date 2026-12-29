@@ -40,7 +40,7 @@ public sealed class RecallEvent
 public sealed record RecallGap(long Offset, long ByteCount);
 
 /// <summary>Persistable inert analysis settings without callbacks, arguments or environment.</summary>
-public sealed record RecallAnalysisSettings(string StdoutMode, string StderrMode, string? RecordDelimiter, int MaxRecordBytes);
+public sealed record RecallAnalysisSettings(string StdOutEncoding, string StdErrEncoding, string? RecordDelimiter, int MaxRecordBytes);
 
 /// <summary>Inert original execution status, without commands, environment or diagnostics.</summary>
 public sealed record RecallSourceStatus(string Outcome, int? ExitCode, string EffectStatus);
@@ -118,7 +118,7 @@ public sealed class RecallCapture
     {
         if (recallName != null && (string.IsNullOrWhiteSpace(recallName) || recallName.Length > 256)) throw new ArgumentException("InvalidRecallName");
         if ((parentCaptureId == null) != (transformation == null) || parentCaptureId != null && (!Guid.TryParseExact(parentCaptureId, "N", out _) || parentCaptureId == id || string.IsNullOrWhiteSpace(transformation) || transformation.Length > 256)) throw new ArgumentException("InvalidRecallProvenance");
-        if (!Guid.TryParseExact(id, "N", out _) || received < 0 || settings.MaxRecordBytes < 1 || settings.RecordDelimiter?.Length == 0 || settings.StdoutMode is not ("Text" or "Bytes") || settings.StderrMode is not ("Text" or "Bytes")) throw new ArgumentException("InvalidRecallCapture");
+        if (!Guid.TryParseExact(id, "N", out _) || received < 0 || settings.MaxRecordBytes < 1 || settings.RecordDelimiter?.Length == 0 || !StreamEncodings.IsExact(settings.StdOutEncoding) || !StreamEncodings.IsExact(settings.StdErrEncoding)) throw new ArgumentException("InvalidRecallCapture");
         if (sourceStatus != null && (string.IsNullOrWhiteSpace(sourceStatus.Outcome) || sourceStatus.Outcome.Length > 32 || string.IsNullOrWhiteSpace(sourceStatus.EffectStatus) || sourceStatus.EffectStatus.Length > 32)) throw new ArgumentException("InvalidRecallSourceStatus");
         var list = events.ToArray(); var gaps = new List<RecallGap>(); long end = 0, previousSequence = 0, retained = 0;
         var ends = new Dictionary<string, long>(StringComparer.Ordinal);

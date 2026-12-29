@@ -185,8 +185,8 @@ internal static class RuntimeCases
     private static QuietRuntime TextRuntime(List<string>? records)
     {
         var runtime = new QuietRuntime { Data = records };
-        runtime.Request["StdoutMode"] = "Text";
-        runtime.Request["StderrMode"] = "Text";
+        runtime.Request["StdOutEncoding"] = "Utf8";
+        runtime.Request["StdErrEncoding"] = "Utf8";
         runtime.Request["MaxRecordBytes"] = 1024;
         runtime.Request["RecordDelimiter"] = "\n";
         runtime.Request["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add($e.Text)");

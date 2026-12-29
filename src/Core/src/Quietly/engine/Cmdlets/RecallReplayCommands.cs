@@ -22,10 +22,10 @@ internal sealed class RecallReplayOptions
     public object? Data { get; init; }
     /// <summary>Caller-owned auxiliary state.</summary>
     public Hashtable State { get; init; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Text or Bytes override, or null to keep the captured setting.</summary>
-    public string? StdoutMode { get; init; }
-    /// <summary>Text or Bytes override, or null to keep the captured setting.</summary>
-    public string? StderrMode { get; init; }
+    /// <summary>Exact name of the stdout encoding override, or null to keep the captured setting.</summary>
+    public string? StdOutEncoding { get; init; }
+    /// <summary>Exact name of the stderr encoding override, or null to keep the captured setting.</summary>
+    public string? StdErrEncoding { get; init; }
     /// <summary>True when a delimiter override was supplied, even a null or empty one (which clears framing).</summary>
     public bool RecordDelimiterBound { get; init; }
     /// <summary>Delimiter override; null or empty clears framing.</summary>
@@ -34,8 +34,6 @@ internal sealed class RecallReplayOptions
     public int? MaxRecordBytes { get; init; }
     /// <summary>Explicitly accepts missing intervals.</summary>
     public bool AllowPartial { get; init; }
-
-    private static readonly string[] Modes = ["Text", "Bytes"];
 
     /// <summary>Builds options from the validated facade replay hashtable.</summary>
     /// <param name="values">Caller-local analysis and callback overrides.</param>
@@ -46,12 +44,8 @@ internal sealed class RecallReplayOptions
         object? Raw(string name) => QuietRuntime.Unwrap(values[name]);
         ScriptBlock? Block(string name) => Raw(name) switch { null => null, ScriptBlock block => block, _ => throw new InvalidOperationException("CallbackMustBeScriptBlock") };
         ScriptBlock[]? Handlers(string name) => Raw(name) is { } value ? QuietRuntime.NormalizeHandlers(value) : null;
-        string? Mode(string name)
-        {
-            if (Raw(name) is not { } value) return null;
-            string text = InvariantText.Of(value);
-            return Modes.FirstOrDefault(mode => string.Equals(mode, text, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("RecallModeInvalid: " + name);
-        }
+        string? Encoding(string name) => Raw(name) is { } value ? StreamEncodings.Canonical(InvariantText.Of(value)) ?? throw new InvalidOperationException("RecallModeInvalid: " + name) : null;
+        string? both = Encoding("Encoding");
         int? budget = null;
         if (Raw("MaxRecordBytes") is { } size)
         {
@@ -65,7 +59,7 @@ internal sealed class RecallReplayOptions
             OnOutput = Handlers("OnOutput"), OnStdOut = Handlers("OnStdOut"), OnStdErr = Handlers("OnStdErr"), OnComplete = Handlers("OnComplete"), Projection = Block("Projection"),
             Data = values["Data"],
             State = Raw("State") switch { null => new Hashtable(StringComparer.OrdinalIgnoreCase), Hashtable table => table, _ => throw new InvalidOperationException("RecallStateMustBeHashtable") },
-            StdoutMode = Mode("StdoutMode"), StderrMode = Mode("StderrMode"),
+            StdOutEncoding = Encoding("StdOutEncoding") ?? both, StdErrEncoding = Encoding("StdErrEncoding") ?? both,
             RecordDelimiterBound = values.ContainsKey("RecordDelimiter"),
             RecordDelimiter = Raw("RecordDelimiter") is { } delimiter ? Convert.ToString(delimiter, CultureInfo.InvariantCulture) : null,
             MaxRecordBytes = budget,
@@ -136,12 +130,12 @@ internal static class RecallReplayer
         var request = new Hashtable(StringComparer.OrdinalIgnoreCase)
         {
             ["AsObject"] = true, ["Data"] = options.Data, ["State"] = options.State,
-            ["StdoutMode"] = capture.Settings.StdoutMode, ["StderrMode"] = capture.Settings.StderrMode,
+            ["StdOutEncoding"] = capture.Settings.StdOutEncoding, ["StdErrEncoding"] = capture.Settings.StdErrEncoding,
             ["MaxRecordBytes"] = capture.Settings.MaxRecordBytes, ["MaxItems"] = 20, ["MaxOutputBytes"] = 4096,
         };
         if (capture.Settings.RecordDelimiter is not null) request["RecordDelimiter"] = capture.Settings.RecordDelimiter;
-        if (options.StdoutMode is not null) request["StdoutMode"] = options.StdoutMode;
-        if (options.StderrMode is not null) request["StderrMode"] = options.StderrMode;
+        if (options.StdOutEncoding is not null) request["StdOutEncoding"] = options.StdOutEncoding;
+        if (options.StdErrEncoding is not null) request["StdErrEncoding"] = options.StdErrEncoding;
         if (options.MaxRecordBytes is { } budget) request["MaxRecordBytes"] = budget;
         if (options.RecordDelimiterBound)
         {
@@ -213,10 +207,12 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
     [Parameter] public object? Data { get; set; }
     /// <summary>Caller-owned fresh auxiliary state.</summary>
     [Parameter] public Hashtable State { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Optional Text or Bytes override.</summary>
-    [Parameter] [ValidateSet("Text", "Bytes")] public string? StdoutMode { get; set; }
-    /// <summary>Optional Text or Bytes override.</summary>
-    [Parameter] [ValidateSet("Text", "Bytes")] public string? StderrMode { get; set; }
+    /// <summary>Optional encoding override of both streams; the option of one stream wins.</summary>
+    [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? Encoding { get; set; }
+    /// <summary>Optional encoding override of stdout and of the terminal stream.</summary>
+    [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? StdOutEncoding { get; set; }
+    /// <summary>Optional encoding override of stderr.</summary>
+    [Parameter] [ValidateSet(typeof(StreamEncodingNames))] public string? StdErrEncoding { get; set; }
     /// <summary>Optional record delimiter override; null or empty clears framing.</summary>
     [Parameter] [AllowNull] public string? RecordDelimiter { get; set; }
     /// <summary>Optional positive framing budget override.</summary>
@@ -238,7 +234,7 @@ public sealed class InvokeQuietRecallCommand : DeliveryCmdlet
             var options = new RecallReplayOptions
             {
                 OnOutput = OnOutput, OnStdOut = OnStdOut, OnStdErr = OnStdErr, OnComplete = OnComplete, Projection = Projection, Data = Data, State = State,
-                StdoutMode = StdoutMode, StderrMode = StderrMode, RecordDelimiterBound = MyInvocation.BoundParameters.ContainsKey(nameof(RecordDelimiter)),
+                StdOutEncoding = StreamEncodings.Canonical(StdOutEncoding ?? Encoding), StdErrEncoding = StreamEncodings.Canonical(StdErrEncoding ?? Encoding), RecordDelimiterBound = MyInvocation.BoundParameters.ContainsKey(nameof(RecordDelimiter)),
                 RecordDelimiter = RecordDelimiter, MaxRecordBytes = MyInvocation.BoundParameters.ContainsKey(nameof(MaxRecordBytes)) ? MaxRecordBytes : null,
                 AllowPartial = AllowPartial,
             };

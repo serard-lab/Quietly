@@ -246,7 +246,7 @@ Executes independent native byte and object invariants in a companion module.
         $performance.Add(@{Kind='ColdEngine';Milliseconds=$cold.Elapsed.TotalMilliseconds;Runtime=$identity.Engine.Runtime})
         foreach($size in @(4096,16384)){
             $before=Get-QuietEngine;$watch=[Diagnostics.Stopwatch]::StartNew()
-            $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes $size -StdoutMode Bytes -OnOutput {param($e,$r)} $dotnet $fixture emit 8388608
+            $r=quiet -AsObject -Role Infrastructure -ReadBlockBytes $size -StdOutEncoding Bytes -OnOutput {param($e,$r)} $dotnet $fixture emit 8388608
             $elapsed=$watch.Elapsed.TotalMilliseconds;$after=Get-QuietEngine
             Assert-QuietEqual $r.Outcome Success
             Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 8388608
@@ -294,7 +294,7 @@ Executes independent native byte and object invariants in a companion module.
         if(!$r.Data.Text.ToString().Contains('out') -or !$r.Data.Text.ToString().Contains('err')){throw 'PTY lost stdout or stderr'}
     }
     $cases['exact stdout/stderr counters with no capture']={
-        $r=quiet -AsObject -StdoutMode Bytes -StderrMode Bytes -Data @{Seen=0L} -OnOutput {param($e,$r)$r.Data.Seen+=$e.Bytes.Length} $dotnet $fixture mixed 123456 234567
+        $r=quiet -AsObject -StdOutEncoding Bytes -StdErrEncoding Bytes -Data @{Seen=0L} -OnOutput {param($e,$r)$r.Data.Seen+=$e.Bytes.Length} $dotnet $fixture mixed 123456 234567
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 123456
         Assert-QuietEqual $r.Execution.Native.StderrBytesRead 234567
@@ -405,7 +405,7 @@ Executes independent native byte and object invariants in a companion module.
     }
     $cases['large output retains only bounded transport blocks']={
         $before=[GC]::GetTotalMemory($true)
-        $r=quiet -AsObject -StdoutMode Bytes -OnOutput {param($e,$r)} $dotnet $fixture emit 67108864
+        $r=quiet -AsObject -StdOutEncoding Bytes -OnOutput {param($e,$r)} $dotnet $fixture emit 67108864
         $after=[GC]::GetTotalMemory($true)
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Execution.Native.StdoutBytesRead 67108864
@@ -413,7 +413,7 @@ Executes independent native byte and object invariants in a companion module.
         Invoke-QuietConformance $r
     }
     $cases['nested callback inherits context without serializing child objects']={
-        $r=quiet -AsObject -C nested -Data @{Child=$null} -OnOutput {param($e,$r)if(!$r.Data.Child){$r.Data.Child=quiet -AsObject -Data @{Bytes=0L} -StdoutMode Bytes -OnOutput {param($e,$r)$r.Data.Bytes+=$e.Bytes.Length} $dotnet $fixture emit 29}} $dotnet $fixture emit 17
+        $r=quiet -AsObject -C nested -Data @{Child=$null} -OnOutput {param($e,$r)if(!$r.Data.Child){$r.Data.Child=quiet -AsObject -Data @{Bytes=0L} -StdOutEncoding Bytes -OnOutput {param($e,$r)$r.Data.Bytes+=$e.Bytes.Length} $dotnet $fixture emit 29}} $dotnet $fixture emit 17
         Assert-QuietEqual $r.Outcome Success
         Assert-QuietEqual $r.Data.Child.Context nested
         Assert-QuietEqual $r.Data.Child.Data.Bytes 29

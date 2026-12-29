@@ -20,17 +20,17 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     Optional bounded record delimiter.
     .PARAMETER SuccessExitCodes
     Documented successful exit conditions.
-    .PARAMETER StdoutMode
-    Text or byte business events.
-    .PARAMETER StderrMode
-    Text or byte error events.
+    .PARAMETER StdOutEncoding
+    Encoding of the business events: Utf8, Utf16 or Bytes.
+    .PARAMETER StdErrEncoding
+    Encoding of the error events: Utf8, Utf16 or Bytes.
     .PARAMETER Prepare
     Returns the command and callbacks for Core to execute as the main invocation.
     .PARAMETER InputBytes
     Companion-owned stdin bytes for an invocation that has no caller-supplied input.
     #>
-    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[int[]]$SuccessExitCodes=@(0),[string]$StdoutMode='Text',[string]$StderrMode='Text',[switch]$Prepare,[byte[]]$InputBytes)
-    $options=@{WorkingDirectory=$Runtime.Request.WorkingDirectory;Environment=@{LC_ALL='C';LANG='C';GIT_PAGER='cat'};Role=$Role;Data=$Data;OnOutput=$OnOutput;OnComplete=$OnComplete;TimeoutSeconds=$Runtime.Request.TimeoutSeconds;SuccessExitCodes=$SuccessExitCodes;StdoutMode=$StdoutMode;StderrMode=$StderrMode}
+    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[int[]]$SuccessExitCodes=@(0),[string]$StdOutEncoding='Utf8',[string]$StdErrEncoding='Utf8',[switch]$Prepare,[byte[]]$InputBytes)
+    $options=@{WorkingDirectory=$Runtime.Request.WorkingDirectory;Environment=@{LC_ALL='C';LANG='C';GIT_PAGER='cat'};Role=$Role;Data=$Data;OnOutput=$OnOutput;OnComplete=$OnComplete;TimeoutSeconds=$Runtime.Request.TimeoutSeconds;SuccessExitCodes=$SuccessExitCodes;StdOutEncoding=$StdOutEncoding;StdErrEncoding=$StdErrEncoding}
     foreach($key in $Runtime.Request.Environment.Keys){$options.Environment[$key]=$Runtime.Request.Environment[$key]}
     if($Role -ne 'Business'){$options.Environment.GIT_OPTIONAL_LOCKS='0';$options.Environment.GIT_NO_LAZY_FETCH='1'}
     if($PSBoundParameters.ContainsKey('Delimiter')){$options.RecordDelimiter=$Delimiter}

@@ -75,8 +75,8 @@ engine:
   ipcTimeoutSeconds: 30
 streams:
   transport: Pipe
-  stdoutMode: Text
-  stderrMode: Text
+  stdoutEncoding: Utf8
+  stderrEncoding: Utf8
   maxRecordBytes: 1048576
   readBlockBytes: 16384
 recall:
@@ -89,7 +89,7 @@ gain:
 
 Sections and values may be omitted. Keys and enum values are case sensitive. Unknown versions, unknown or duplicate keys, malformed types and out-of-range values are rejected. YAML input is strict UTF-8, at most 64 KiB, 256 parser events and eight nested mappings; aliases, anchors, tags, sequences and multiple documents are rejected. Only inert mapping/scalar data is parsed, never arbitrary objects or expressions.
 
-`tokenizer` accepts `o200k_base`, `cl100k_base` or `off`. Hosting accepts `Auto`, `InProcess` or `Process`. Transport accepts `Pipe` or `Pty`; stream modes accept `Text` or `Bytes`. Recall policies are `Head`, `Tail` and `HeadAndTail`; its byte budget uses the existing integer/IEC-size/`All` contract. Recall settings never enable capture without explicit `-Recall` or `-SaveRecall`.
+`tokenizer` accepts `o200k_base`, `cl100k_base` or `off`. Hosting accepts `Auto`, `InProcess` or `Process`. Transport accepts `Pipe` or `Pty`; the [stream encodings](README-streaming.md#choose-the-encoding-of-each-stream) accept `Utf8`, `Utf16` or `Bytes`. Recall policies are `Head`, `Tail` and `HeadAndTail`; its byte budget uses the existing integer/IEC-size/`All` contract. Recall settings never enable capture without explicit `-Recall` or `-SaveRecall`.
 
 Output bytes must be at least 256; item count may be zero. Representation capacity is 1–65536 per result. Record bytes are 1–2147483647 and native blocks are 1024–16384 bytes. Execution timeout is 0.001–4294967.294 seconds; drain and IPC timeouts are 0.05–300 seconds. Gain event budget is 1–1000000.
 

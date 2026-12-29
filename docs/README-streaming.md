@@ -4,9 +4,9 @@
 
 How `quiet` consumes native output and how callbacks turn it into business data. Related: [Recall](README-recall.md), [Measurements](README-measurements.md), [Core module README](../src/Core/src/Quietly/README.md).
 
-Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental UTF-8 decoding and delimiter framing run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete UTF-8 and oversized records fail explicitly.
+Without an explicit capture option, stdout/stderr are read once, counted, dispatched through bounded transient buffers and released. No cumulative raw capture, output spool or content history is created. Native queues are bounded to 16 blocks of 16 KiB per invocation. Incremental decoding, in UTF-8 unless you [choose another encoding](#choose-the-encoding-of-each-stream), and delimiter framing run in C#; unfinished records are bounded by `MaxRecordBytes`. Invalid or incomplete text and oversized records fail explicitly.
 
-`-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share text decoding, framing and byte-mode behavior. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
+`-OnOutput`, `-OnStdOut` and `-OnStdErr` receive `(event, runtime)`. Each event goes to `-OnOutput` first and then to its matching stream callback when supplied. PTY delivers merged `terminal` events through `-OnOutput`. The callbacks share the same decoding and framing. Store required business information in `runtime.Data` and use `[void]` to discard method return values.
 
 `-OnComplete` receives the runtime and returns at most one business value. Use the unary comma to return an array as one value. If it returns no value, the existing `Data` is preserved. Each of the four options also accepts [several blocks](#attach-several-handlers). All callbacks can read the same `$runtime.Mode` and `$runtime.ArgvString`. The latter shows the supplied executable and native arguments, with quoting that preserves their boundaries.
 
@@ -27,6 +27,30 @@ With `-OnStdOut` or `-OnStdErr` and no `-RecordDelimiter`, each text event holds
 Text without a line ending, such as a prompt that waits for an answer, reaches `-OnStdOut` only when the output ends. To react to it earlier, for example with `$runtime.Exit(0)`, use `-OnOutput` alone.
 
 Byte streams are never cut into lines. A line longer than `MaxRecordBytes` fails the analysis with `RecordTooLarge`, as any other record does. A Recall replay follows the same rule.
+
+## Choose the encoding of each stream
+
+`-Encoding` sets how both streams are read. `-StdOutEncoding` and `-StdErrEncoding` set one stream and win over it. The merged `terminal` stream of a PTY follows `-StdOutEncoding`.
+
+| Encoding | `Kind` of the event | What the event holds |
+| --- | --- | --- |
+| `Utf8` (default) | `Text` | `Text`, decoded from UTF-8 |
+| `Utf16` | `Text` | `Text`, decoded from little-endian UTF-16, which some Windows tools write |
+| `Bytes` | `Bytes` | `Bytes` and `ByteCount`, exactly as read; `Text` is `$null` |
+
+```powershell
+$result = quiet -AsObject -Encoding Bytes -StdErrEncoding Utf8 -Data @{ Bytes = 0L; Errors = 0 } -OnStdOut {
+    param($chunk, $runtime)
+    $runtime.Data.Bytes += $chunk.ByteCount
+} -OnStdErr {
+    param($line, $runtime)
+    $runtime.Data.Errors++
+} git archive HEAD
+```
+
+Decoding is strict: bytes that are not valid in the chosen encoding stop the analysis with `DecodeOrFramingFailed`, and a character cut by the end of the output stops it with `DecodeIncomplete`. A byte order mark is not removed: it is the first character of the text. `MaxRecordBytes` always counts the UTF-8 size of the decoded record.
+
+The defaults come from `streams.stdoutEncoding` and `streams.stderrEncoding` in the [configuration](README-configuration.md).
 
 ## Attach several handlers
 

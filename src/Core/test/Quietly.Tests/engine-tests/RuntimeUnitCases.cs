@@ -51,7 +51,7 @@ internal static class RuntimeUnitCases
                 var writer = await RecallStore.CreateAsync(root, null, new RecallAnalysisSettings("Bytes", "Bytes", null, 1024));
                 await writer.CompleteAsync(true, null);
                 var (recording, _) = Scripted([new EngineReply(new { Data = new { Completed = false, Stream = "stdout", Execution = (object?)null } }, [7])]);
-                recording.Request = new Hashtable { ["StdoutMode"] = "Bytes" };
+                recording.Request = new Hashtable { ["StdOutEncoding"] = "Bytes" };
                 recording.RecallWriter = writer;
                 Require(recording.ReadEvent() is not null && recording.RecallSaveFailed && Phases(recording) == "RecallWriteFailed/SaveRecall", "A failed recall write was hidden: " + Phases(recording));
                 await writer.DisposeAsync();
@@ -60,7 +60,7 @@ internal static class RuntimeUnitCases
 
             WithRunspace(() =>
             {
-                var text = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                var text = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["MaxRecordBytes"] = 64 } };
                 text.StreamBlock("stdout", [0xE2, 0x82]);
                 text.CompleteStreams();
                 Require(!text.AnalysisComplete && Codes(text) == "DecodeIncomplete", "A truncated character was accepted: " + Codes(text));
@@ -75,7 +75,7 @@ internal static class RuntimeUnitCases
         {
             WithRunspace(() =>
             {
-                var failing = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnStdOut"] = ScriptBlock.Create("param($e,$r) throw 'broken'") } };
+                var failing = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["OnStdOut"] = ScriptBlock.Create("param($e,$r) throw 'broken'") } };
                 failing.StreamBlock("stdout", [1]);
                 Require(Message(failing).StartsWith("OnStdOut: broken", StringComparison.Ordinal), "The failing stream was not named: " + Message(failing));
                 var emitting = new QuietRuntime { CollectEvents = true };
@@ -94,9 +94,9 @@ internal static class RuntimeUnitCases
                 source.Cancel();
                 Require(QuietRuntime.CancellationRequested(new Hashtable { ["CancellationToken"] = source.Token }), "A cancelled token was ignored");
             });
-            var settings = RuntimeCmdlet.RecallSettings(new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Bytes", ["RecordDelimiter"] = ";", ["MaxRecordBytes"] = 5 });
-            Require(settings == new RecallAnalysisSettings("Text", "Bytes", ";", 5), "Recall settings: " + settings);
-            Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdoutMode"] = "Bytes", ["StderrMode"] = "Other", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Bytes", "Text", null, 1), "Default recall settings");
+            var settings = RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Bytes", ["RecordDelimiter"] = ";", ["MaxRecordBytes"] = 5 });
+            Require(settings == new RecallAnalysisSettings("Utf8", "Bytes", ";", 5), "Recall settings: " + settings);
+            Require(RuntimeCmdlet.RecallSettings(new Hashtable { ["StdOutEncoding"] = "Utf16", ["StdErrEncoding"] = "Other", ["MaxRecordBytes"] = 1 }) == new RecallAnalysisSettings("Utf16", "Utf8", null, 1), "Default recall settings");
             return Task.CompletedTask;
         });
 
@@ -111,7 +111,7 @@ internal static class RuntimeUnitCases
                             // The last value of failing is past the end: every block succeeds.
                             string parameters = name == "OnComplete" ? "param($r) " : "param($e,$r) ";
                             object[] blocks = Enumerable.Range(0, count).Select(index => (object)ScriptBlock.Create(parameters + (index == failing ? "throw 'stop'" : "$r.State.Add(" + index + ")"))).ToArray();
-                            var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdoutMode"] = "Bytes", ["StderrMode"] = "Bytes", [name] = blocks } };
+                            var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["StdErrEncoding"] = "Bytes", [name] = blocks } };
                             string stream = name == "OnStdErr" ? "stderr" : "stdout";
                             if (name == "OnComplete") runtime.CompleteAnalysis(); else { runtime.StreamBlock(stream, [1]); runtime.StreamBlock(stream, [2]); }
                             string ran = string.Join(",", (List<object>)runtime.State!);
@@ -128,7 +128,7 @@ internal static class RuntimeUnitCases
                     State = new List<object>(),
                     Request = new Hashtable
                     {
-                        ["StdoutMode"] = "Bytes",
+                        ["StdOutEncoding"] = "Bytes",
                         ["OnStdOut"] = new object[] { ScriptBlock.Create("param($e,$r) $r.State.Add('s0:' + $e.ByteCount)"), ScriptBlock.Create("param($e,$r) $r.State.Add('s1:' + $e.ByteCount)") },
                         ["OnOutput"] = new object[] { ScriptBlock.Create("$args[0] = $null"), ScriptBlock.Create("param($e,$r) $r.State.Add('o1:' + $e.ByteCount)") },
                     },
@@ -149,7 +149,7 @@ internal static class RuntimeUnitCases
                     for (int cut = 0; cut <= bytes.Length; cut++)
                     {
                         string stream = handler == "OnStdOut" ? "stdout" : "stderr";
-                        var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Text", ["MaxRecordBytes"] = 64, [handler] = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Text)") } };
+                        var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Utf8", ["MaxRecordBytes"] = 64, [handler] = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Text)") } };
                         runtime.StreamBlock(stream, bytes[..cut]);
                         runtime.StreamBlock(stream, bytes[cut..]);
                         runtime.CompleteStreams();
@@ -158,7 +158,7 @@ internal static class RuntimeUnitCases
 
                 List<object> Read(string text, params (string Key, object? Value)[] options)
                 {
-                    var request = new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Text", ["MaxRecordBytes"] = 64 };
+                    var request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Utf8", ["MaxRecordBytes"] = 64 };
                     foreach (var (key, value) in options) request[key] = value;
                     var runtime = new QuietRuntime { State = new List<object>(), Request = request };
                     runtime.StreamBlock("stdout", System.Text.Encoding.UTF8.GetBytes(text));
@@ -173,7 +173,34 @@ internal static class RuntimeUnitCases
                 Require(Read("a\r\nb\r", ("OnStdOut", add), ("RecordDelimiter", "\n")).SequenceEqual(["a\r", "b\r"]), "An explicit delimiter lost a carriage return");
                 Require(Read("a;b\r\n", ("OnStdOut", add), ("RecordDelimiter", ";")).SequenceEqual(["a", "b\r\n"]), "An explicit delimiter was not used");
                 Require(Read("a\n\r", ("OnStdOut", add)).SequenceEqual(["a"]), "A lone final carriage return became a line");
-                Require(Read("a\nb\n", ("OnStdOut", kind), ("StdoutMode", "Bytes")).SequenceEqual(["Bytes:4"]), "A byte stream was framed");
+                Require(Read("a\nb\n", ("OnStdOut", kind), ("StdOutEncoding", "Bytes")).SequenceEqual(["Bytes:4"]), "A byte stream was framed");
+            });
+            return Task.CompletedTask;
+        });
+
+        await run("each stream is decoded with its own encoding, and the terminal follows stdout", () =>
+        {
+            WithRunspace(() =>
+            {
+                // "é" and a line feed in UTF-16, cut inside the first character.
+                byte[][] blocks = [[0xE9], [0, 0x0A, 0]];
+                List<object> Read(string stream, string stdout, string stderr)
+                {
+                    var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdOutEncoding"] = stdout, ["StdErrEncoding"] = stderr, ["MaxRecordBytes"] = 2, ["RecordDelimiter"] = "\n", ["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.State.Add($e.Kind + ':' + $e.Text + ':' + $e.ByteCount)") } };
+                    foreach (byte[] block in blocks) runtime.StreamBlock(stream, block);
+                    runtime.CompleteStreams();
+                    if (!runtime.AnalysisComplete) ((List<object>)runtime.State!).Add(Codes(runtime));
+                    return (List<object>)runtime.State!;
+                }
+                foreach (var (stream, stdout, stderr, expected) in new[]
+                {
+                    ("stdout", "Utf16", "Utf8", "Text:é:"), ("terminal", "Utf16", "Bytes", "Text:é:"), ("stderr", "Bytes", "Utf16", "Text:é:"), ("stderr", "Utf16", "Bytes", "Bytes::1,Bytes::3"),
+                    ("stdout", "Bytes", "Utf16", "Bytes::1,Bytes::3"), ("stdout", "Utf8", "Utf16", "DecodeOrFramingFailed"),
+                })
+                {
+                    string actual = string.Join(",", Read(stream, stdout, stderr));
+                    Require(actual == expected, stream + " with " + stdout + "/" + stderr + ": " + actual);
+                }
             });
             return Task.CompletedTask;
         });
@@ -198,7 +225,7 @@ internal static class RuntimeUnitCases
             {
                 ScriptBlock first = ScriptBlock.Create("param($e,$r) $r.State.Add('first')"), second = ScriptBlock.Create("param($e,$r) $r.State.Add('second')");
                 var list = new List<ScriptBlock> { first };
-                var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnOutput"] = list } };
+                var runtime = new QuietRuntime { State = new List<object>(), Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["OnOutput"] = list } };
                 runtime.StreamBlock("stdout", [1]);
                 list.Add(second);
                 runtime.StreamBlock("stdout", [1]);
@@ -210,7 +237,7 @@ internal static class RuntimeUnitCases
                 Require(QuietRuntime.NormalizeListeners(Array.Empty<object>()).Length == 0, "An empty listener list was refused");
                 foreach (object? wrong in new object?[] { null, "text", 5, Array.Empty<object>(), new object?[] { first, null }, new object[] { first, "text" }, new Hashtable { ["a"] = first } })
                     Require(Code(() => QuietRuntime.NormalizeHandlers(wrong)) == "CallbackMustBeScriptBlock", "Accepted as handlers: " + wrong);
-                var missing = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnStdOut"] = null } };
+                var missing = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["OnStdOut"] = null } };
                 missing.StreamBlock("stdout", [1]);
                 Require(Message(missing) == "OnStdOut: CallbackMustBeScriptBlock", "A missing block: " + Message(missing));
             });
@@ -238,13 +265,13 @@ internal static class RuntimeUnitCases
         {
             WithRunspace(() =>
             {
-                var broken = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                var broken = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["MaxRecordBytes"] = 64 } };
                 Require(broken.StreamBlock("stdout", [0xFF]) is null && Phases(broken) == "DecodeOrFramingFailed/Output", "An invalid block: " + Phases(broken));
-                var terminal = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                var terminal = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["MaxRecordBytes"] = 64 } };
                 terminal.StreamBlock("terminal", [0xE2, 0x82]);
                 terminal.CompleteStreams();
                 Require(Phases(terminal) == "DecodeIncomplete/Drain", "A truncated terminal: " + Phases(terminal));
-                var both = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Text", ["StderrMode"] = "Text", ["MaxRecordBytes"] = 64 } };
+                var both = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Utf8", ["StdErrEncoding"] = "Utf8", ["MaxRecordBytes"] = 64 } };
                 both.StreamBlock("stdout", [0xE2, 0x82]);
                 both.StreamBlock("stderr", [0xE2, 0x82]);
                 both.CompleteStreams();
@@ -252,7 +279,7 @@ internal static class RuntimeUnitCases
                 try { both.TextStreams["stderr"].Decode([0x41]); throw new Exception("A skipped decoder was not disposed"); }
                 catch (ObjectDisposedException) { }
 
-                var output = new QuietRuntime { Request = new Hashtable { ["StdoutMode"] = "Bytes", ["OnOutput"] = ScriptBlock.Create("param($e,$r) throw 'plain'") } };
+                var output = new QuietRuntime { Request = new Hashtable { ["StdOutEncoding"] = "Bytes", ["OnOutput"] = ScriptBlock.Create("param($e,$r) throw 'plain'") } };
                 output.StreamBlock("stdout", [1]);
                 Require(Message(output) == "plain", "The general callback was prefixed: " + Message(output));
                 var slow = new QuietRuntime { Request = new Hashtable { ["OnComplete"] = ScriptBlock.Create("param($r) [Threading.Thread]::Sleep(30)") } };
@@ -273,7 +300,7 @@ internal static class RuntimeUnitCases
             {
                 var request = new Hashtable
                 {
-                    ["StdoutMode"] = "Bytes", ["WorkingDirectory"] = Directory.GetCurrentDirectory(), ["TerminalSize"] = new object[] { 80, 24 }, ["FilePath"] = "tool",
+                    ["StdOutEncoding"] = "Bytes", ["WorkingDirectory"] = Directory.GetCurrentDirectory(), ["TerminalSize"] = new object[] { 80, 24 }, ["FilePath"] = "tool",
                     ["ArgumentList"] = Array.Empty<string>(), ["Environment"] = new Hashtable(), ["Transport"] = "Pipe", ["TimeoutSeconds"] = 5.0, ["SuccessExitCodes"] = new object[] { 0 },
                     ["ReadBlockBytes"] = 4096, ["DrainTimeoutSeconds"] = 1.0, ["Role"] = "Business",
                 };
@@ -331,7 +358,7 @@ internal static class RuntimeUnitCases
         var sent = new List<string>();
         var runtime = new QuietRuntime
         {
-            InvocationId = "i", Request = new Hashtable { ["StdoutMode"] = "Bytes" },
+            InvocationId = "i", Request = new Hashtable { ["StdOutEncoding"] = "Bytes" },
             Exchange = (header, _) => { sent.Add((string)header["Action"]!); return queue.Dequeue(); },
         };
         return (runtime, sent);

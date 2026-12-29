@@ -378,8 +378,8 @@ internal static class InvocationCmdletCases
             runtime.Request["OnOutput"] = ScriptBlock.Create("param($e,$r) $r.Data.Add('all:'+$e.Stream+':'+$e.Text); $r.State = $e");
             runtime.Request["OnStdOut"] = ScriptBlock.Create("param($e,$r) if(![object]::ReferenceEquals($e,$r.State)){throw 'EventChanged'}; $r.Data.Add('out:'+$e.Text)");
             runtime.Request["OnStdErr"] = ScriptBlock.Create("param($e,$r) if($r.Mode -cne 'Agent' -or $r.ArgvString -cne 'dotnet --version'){throw 'ContextChanged'}; $r.Data.Add('err:'+$e.Bytes[0])");
-            runtime.Request["StdoutMode"] = "Text";
-            runtime.Request["StderrMode"] = "Bytes";
+            runtime.Request["StdOutEncoding"] = "Utf8";
+            runtime.Request["StdErrEncoding"] = "Bytes";
             runtime.Request["RecordDelimiter"] = "\n";
             runtime.Request["MaxRecordBytes"] = 256;
             DeliveryCmdletCases.Script(runspace, "param($r) $null=$r.StreamBlock('stdout',[byte[]](97,10,98)); $null=$r.StreamBlock('stderr',[byte[]](99)); $null=$r.StreamBlock('terminal',[byte[]](116,10)); $r.CompleteStreams()", runtime);

@@ -30,7 +30,7 @@ function Test-QuietTypedControls {
                         $runtime.WriteBytes($bytes);$runtime.CompleteInput()
                         try{$runtime.WriteText('closed');throw 'WriteAfterEofAccepted'}catch{if($_.Exception.ToString() -notmatch 'InputAlreadyClosed'){throw}}
                     }.GetNewClosure()
-                    $r=quiet -AsObject -TimeoutSeconds 30 -StdoutMode Bytes -Data $data -Interaction $interaction -OnOutput {
+                    $r=quiet -AsObject -TimeoutSeconds 30 -StdOutEncoding Bytes -Data $data -Interaction $interaction -OnOutput {
                         param($event,$runtime)
                         if($event.Stream -eq 'stdout'){$runtime.Data.Hash.AppendData($event.Bytes);$runtime.Data.Bytes+=$event.ByteCount}
                     } $dotnet $fixture copy

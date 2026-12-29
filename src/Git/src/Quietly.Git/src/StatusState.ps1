@@ -34,7 +34,7 @@ function Invoke-QuietGitProbeLines {
     param($Runtime,[string[]]$Arguments,[int[]]$Codes=@(0))
     $data=@{Out=(New-QuietGitDiagnosticCollector -Limit 65536);Err=(New-QuietGitDiagnosticCollector)}
     $add=Get-Command Add-QuietGitDiagnosticBytes
-    $r=Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -StdoutMode Bytes -StderrMode Bytes -Data $data -OnOutput {
+    $r=Invoke-QuietGitNative $Runtime $Arguments -Role Observation -SuccessExitCodes $Codes -StdOutEncoding Bytes -StdErrEncoding Bytes -Data $data -OnOutput {
         param($e,$r)
         if($e.Stream -eq 'stdout'){& $add $r.Data.Out $e.Bytes}elseif($e.Stream -eq 'stderr'){& $add $r.Data.Err $e.Bytes}
     }.GetNewClosure() -OnComplete {param($r)$r.Data}

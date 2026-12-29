@@ -31,7 +31,7 @@ foreach($iteration in 1..$Iterations){
     $watch=[Diagnostics.Stopwatch]::StartNew()
     switch($Workload){
         'GitTransport'{
-            $result=quiet -AsObject -WorkingDirectory $RepositoryPath -StdoutMode Bytes -Data @{Bytes=0L} -OnOutput {
+            $result=quiet -AsObject -WorkingDirectory $RepositoryPath -StdOutEncoding Bytes -Data @{Bytes=0L} -OnOutput {
                 param($event,$runtime)
                 $runtime.Data.Bytes+=$event.ByteCount
             } -OnComplete {param($runtime)$runtime.Data.Bytes} -FilePath $git -ArgumentList @('status','--porcelain=v2','-z','--untracked-files=all')

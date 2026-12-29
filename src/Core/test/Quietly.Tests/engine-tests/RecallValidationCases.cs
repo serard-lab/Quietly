@@ -20,7 +20,7 @@ internal static class RecallValidationCases
                 Refuse(malformed, "InvalidRecallEvent");
 
             string id = Guid.NewGuid().ToString("N"), parent = Guid.NewGuid().ToString("N");
-            var text = new RecallAnalysisSettings("Text", "Text", null, 10);
+            var text = new RecallAnalysisSettings("Utf8", "Utf8", null, 10);
             var status = new RecallSourceStatus("Success", 0, "Observed");
             RecallCapture Capture(string? name = null, string? from = null, string? transformation = null, string? capture = null, long received = 0,
                 RecallAnalysisSettings? settings = null, RecallSourceStatus? source = null, params RecallEvent[] events) =>
@@ -37,7 +37,9 @@ internal static class RecallValidationCases
                 (() => Capture(null, parent, " "), "InvalidRecallProvenance"), (() => Capture(null, parent, over), "InvalidRecallProvenance"),
                 (() => Capture(capture: "not-a-guid"), "InvalidRecallCapture"), (() => Capture(received: -1), "InvalidRecallCapture"),
                 (() => Capture(settings: text with { MaxRecordBytes = 0 }), "InvalidRecallCapture"), (() => Capture(settings: text with { RecordDelimiter = "" }), "InvalidRecallCapture"),
-                (() => Capture(settings: text with { StdoutMode = "Lines" }), "InvalidRecallCapture"), (() => Capture(settings: text with { StderrMode = "Lines" }), "InvalidRecallCapture"),
+                (() => Capture(settings: text with { StdOutEncoding = "Lines" }), "InvalidRecallCapture"), (() => Capture(settings: text with { StdErrEncoding = "Lines" }), "InvalidRecallCapture"),
+                (() => Capture(settings: text with { StdOutEncoding = "bytes" }), "InvalidRecallCapture"), (() => Capture(settings: text with { StdErrEncoding = "Text" }), "InvalidRecallCapture"),
+                (() => Capture(settings: text with { StdOutEncoding = null! }), "InvalidRecallCapture"),
                 (() => Capture(source: status with { Outcome = " " }), "InvalidRecallSourceStatus"), (() => Capture(source: status with { Outcome = wide }), "InvalidRecallSourceStatus"),
                 (() => Capture(source: status with { EffectStatus = " " }), "InvalidRecallSourceStatus"), (() => Capture(source: status with { EffectStatus = wide }), "InvalidRecallSourceStatus"),
                 (() => Capture(received: 4, events: [new(2, "stdout", 0, 1, [1]), new(1, "stderr", 0, 2, [1])]), "InvalidRecallOrder"),
@@ -72,10 +74,10 @@ internal static class RecallValidationCases
             static RecallJournalMetadata Sized(RecallJournalMetadata m) => m with { JournalLength = RecallJournalReader.PreambleLength + m.StoredBytes + m.EventCount * (RecallJournalReader.HeaderLength + RecallJournalReader.HashLength) };
             RecallJournalMetadata valid = Sized(new RecallJournalMetadata { RecallId = id, RecallName = "label", State = "Completed", ReceivedBytes = 10, StoredBytes = 4, DurableBytes = 4, EventCount = 2, GapCount = 3 });
             foreach (string state in new[] { "Recording", "Completed", "Failed", "Interrupted" }) RecallStore.Validate(valid with { State = state });
-            RecallStore.Validate(valid with { Version = 3, ArgvString = "tool --flag" });
+            RecallStore.Validate(valid with { ArgvString = "tool --flag" });
             foreach (RecallJournalMetadata malformed in new[]
             {
-                valid with { ArgvString = "tool" }, valid with { Version = 3 }, valid with { Version = 3, ArgvString = " " }, valid with { Version = 4 },
+                valid with { Version = 2 }, valid with { Version = 3, ArgvString = "tool" }, valid with { ArgvString = " " }, valid with { Version = 5 },
                 valid with { RecallId = Guid.Parse(id).ToString("D") }, valid with { RecallName = " " }, valid with { RecallName = new string('x', 257) },
                 valid with { State = "Memory" }, Sized(valid with { ReceivedBytes = 3 }), valid with { ReceivedBytes = -1, StoredBytes = -1 },
                 Sized(valid with { DurableBytes = -1 }), Sized(valid with { DurableBytes = 5 }), Sized(valid with { EventCount = -1, GapCount = 0 }),

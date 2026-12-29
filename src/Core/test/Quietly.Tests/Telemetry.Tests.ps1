@@ -137,12 +137,12 @@ function Measure-QuietProcessAllocations {
     try{
         foreach($mode in @('InProcess','Process')){
             Stop-QuietEngine;(Get-QuietTestConfiguration).Values['engine.hosting']=$mode
-            $warmup=quiet -AsObject -StdoutMode Bytes -OnOutput {param($event,$runtime)} $dotnet $fixture emit 1
+            $warmup=quiet -AsObject -StdOutEncoding Bytes -OnOutput {param($event,$runtime)} $dotnet $fixture emit 1
             if($warmup.Outcome -ne 'Success'){throw 'AllocationBenchmarkWarmupFailed'}
             foreach($iteration in 1..3){
                 $before=(Get-QuietEngine -IncludeAllocations -Precise).Allocations
                 $watch=[Diagnostics.Stopwatch]::StartNew()
-                $r=quiet -AsObject -StdoutMode Bytes -OnOutput {param($event,$runtime)} -OnComplete {
+                $r=quiet -AsObject -StdOutEncoding Bytes -OnOutput {param($event,$runtime)} -OnComplete {
                     param($runtime)
                     [pscustomobject]@{Marker='benchmark';Buffer=[byte[]]::new(65536)}
                 } $dotnet $fixture emit 4194304

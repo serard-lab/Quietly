@@ -162,7 +162,7 @@ The native version line becomes a typed object with one `SdkVersion` property. `
 
 `-OnOutput`, `-OnStdOut` and `-OnStdErr` receive an event and the runtime. Quietly invokes `-OnOutput` first, followed by the matching callback for stdout or stderr. Each callback option takes [one block or several](../../../../docs/README-streaming.md#attach-several-handlers). Keep required business data in `runtime.Data` and discard incidental method return values with `[void]`. `-OnComplete` receives the runtime and returns zero or one value. Use `,$array` for an array as one value. Callbacks can read `$runtime.Mode` and `$runtime.ArgvString`, such as `dotnet --version`.
 
-Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental UTF-8 decoding and delimiter framing reject invalid input, incomplete characters and oversized records.
+Native streams are consumed once through bounded buffers. Without explicit Recall capture/recording, there is no cumulative raw capture, spool or content history. Byte events expose transient `Bytes` and `ByteCount`; strict incremental decoding (`-Encoding Utf8`, the default, or `Utf16`) and delimiter framing reject invalid input, incomplete characters and oversized records.
 
 `-AsObject` returns the envelope without traversing, serializing or transferring business `Data` to the engine. `ConvertTo-QuietJson`, `ConvertTo-QuietYaml` and `Out-QuietResult` apply item, structural and encoded-byte budgets. `Deliveries[0]` contains the most recent delivered text and identifier; successive delivery strings do not accumulate. See [streaming, callbacks and results](../../../../docs/README-streaming.md).
 
@@ -339,7 +339,7 @@ At least one explicit `-OnOutput` or `-OnComplete` callback is required.
 Import-Module Quietly -ErrorAction Stop
 
 # Generation writes a new definition and does not execute dotnet.
-$file = quiet -Script ./CountBytes.ps1 -AsObject -StdoutMode Bytes -StderrMode Bytes -DataFactory { @{ Bytes = 0L } } -OnOutput {
+$file = quiet -Script ./CountBytes.ps1 -AsObject -StdOutEncoding Bytes -StdErrEncoding Bytes -DataFactory { @{ Bytes = 0L } } -OnOutput {
     param($event, $runtime)
     if ($event.Stream -eq 'stdout') { $runtime.Data.Bytes += $event.ByteCount }
 } -OnComplete { param($runtime) $runtime.Data } -FilePath dotnet -ArgumentList @('--list-sdks')
