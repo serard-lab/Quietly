@@ -76,7 +76,7 @@ function Get-RunProfilerPackages {
 function Get-RunTestToolPackages {
     <#
     .SYNOPSIS
-    Returns the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.9.2) and their entrypoints.
+    Returns the checksum-pinned script test tools (Pester 6.3.0, PSScriptAnalyzer 1.25.0, PSMutant 0.10.1) and their entrypoints.
     .PARAMETER Tool
     Selects pester, scriptanalyzer and/or psmutant, once each in catalogue order. Defaults to all three.
     #>
@@ -85,7 +85,7 @@ function Get-RunTestToolPackages {
     $catalogue=@(
         @{ Name = 'Pester'; Version = '6.3.0'; Url = 'https://www.powershellgallery.com/api/v2/package/Pester/6.3.0'; SHA256 = 'CB60972ACE947C6F4CA37B4D32FEF91B49BFC317BC3A66FDDF74D4193FC2A3A2'; Entrypoint = 'Pester.psd1' }
         @{ Name = 'PSScriptAnalyzer'; Version = '1.25.0'; Url = 'https://www.powershellgallery.com/api/v2/package/PSScriptAnalyzer/1.25.0'; SHA256 = '14E634C828EB98EFB9F40B2918BA90F139ED5ECCDF663A2A747736D996995D60'; Entrypoint = 'PSScriptAnalyzer.psd1' }
-        @{ Name = 'PSMutant'; Version = '0.9.2'; Url = 'https://www.powershellgallery.com/api/v2/package/PSMutant/0.9.2'; SHA256 = '62E72C48E1482C3653249AF535538D64989D7EF5496371271D7D596E582D1913'; Entrypoint = 'PSMutant.psd1' }
+        @{ Name = 'PSMutant'; Version = '0.10.1'; Url = 'https://www.powershellgallery.com/api/v2/package/PSMutant/0.10.1'; SHA256 = '9956886F266DB728F4AED8E1B9C51F219B4791B9F5065601D3FD950F7648EC61'; Entrypoint = 'PSMutant.psd1' }
     )
     $keys=@{ Pester = 'pester'; PSScriptAnalyzer = 'scriptanalyzer'; PSMutant = 'psmutant' }
     foreach($package in $catalogue){
@@ -236,8 +236,19 @@ function Initialize-RunToolCache {
             $cached = [IO.File]::ReadAllBytesAsync($archive).GetAwaiter().GetResult()
             if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($cached)) -cne $package.SHA256) { throw 'ProfilerCacheDigestMismatch' }
             $entrypoint = [IO.Path]::Combine($directory,$package.Entrypoint)
-            if (-not [IO.File]::Exists($entrypoint)) { [void][IO.Compression.ZipFile]::ExtractToDirectoryAsync($archive, $directory, $true, [Threading.CancellationToken]::None).GetAwaiter().GetResult() }
-            if (-not [IO.File]::Exists($entrypoint)) { throw 'ProfilerPackageLayoutMismatch' }
+            # The marker names the archive whose files are extracted. After a change of the pin, the files of the
+            # previous version are still there with their entry point: they are removed, never mixed with the new ones.
+            $marker = [IO.Path]::Combine($directory,'extracted.sha256')
+            $current = [IO.File]::Exists($marker) -and [IO.File]::ReadAllText($marker) -ceq $package.SHA256
+            if (-not $current -or -not [IO.File]::Exists($entrypoint)) {
+                foreach ($entry in [IO.Directory]::GetFileSystemEntries($directory)) {
+                    if ($entry.EndsWith('.nupkg',[StringComparison]::Ordinal)) { continue }
+                    if ([IO.Directory]::Exists($entry)) { [IO.Directory]::Delete($entry,$true) } else { [IO.File]::Delete($entry) }
+                }
+                [void][IO.Compression.ZipFile]::ExtractToDirectoryAsync($archive, $directory, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+                if (-not [IO.File]::Exists($entrypoint)) { throw 'ProfilerPackageLayoutMismatch' }
+                [IO.File]::WriteAllText($marker,$package.SHA256)
+            }
             $paths[$package.Name] = [IO.Path]::GetFullPath($entrypoint)
         }
         }

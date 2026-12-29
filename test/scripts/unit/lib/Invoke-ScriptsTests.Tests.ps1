@@ -146,6 +146,32 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests' {
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly -ParameterFilter { "$Object" -clike 'Failures (*' }
     }
 
+    It 'runs every kind for 1800 seconds with the automatic number of workers when nothing else is asked' {
+        Mock Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' { 1 }
+        $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
+        Should -Invoke Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $ThrottleLimit -eq 0 -and $FileCount -eq 2 }
+        Should -Invoke Invoke-QuietScriptsSupervisedWorker -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $TimeoutSeconds -eq 1800 }
+        (Get-Content -LiteralPath ([IO.Path]::Combine($fixture.Run, 'request.json')) -Raw | ConvertFrom-Json).TimeoutSeconds | Should -Be 1800
+        Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Object -clike 'Scripts tests: kind=All files=2 workers=1 seed=1 *' }
+    }
+
+    It 'takes a throttle limit from 0 to 64: <Limit>' -ForEach @(
+        @{ Limit = -1; Accepted = $false }
+        @{ Limit = 0; Accepted = $true }
+        @{ Limit = 64; Accepted = $true }
+        @{ Limit = 65; Accepted = $false }
+    ) {
+        Mock Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' { 1 }
+        $run = { Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run -ThrottleLimit $Limit }
+        if ($Accepted) {
+            $null = & $run
+            Should -Invoke Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $ThrottleLimit -eq $Limit }
+        } else {
+            $run | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptInvokeScriptsTests'
+            Should -Invoke Get-QuietScriptsTestWorkerCount -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
+        }
+    }
+
     It 'lists the failures of the saved report itself once the worker has ended' {
         $script:workerState = 'Failed'
         $script:workerReport = [ordered]@{ Incomplete = $false; Failures = @([ordered]@{ Name = 'a.breaks'; File = 'unit/A.Tests.ps1'; Message = 'Expected 2, but got 1.'; StackTrace = 'stack' }) }
@@ -390,6 +416,12 @@ Describe 'Invoke-QuietScriptInvokeScriptsTests with a Quietly setting' {
         $null = & $invokeRun $Setting
         (& $readRequest).EngineManifest | Should -BeExactly 'C:/core/Core.psd1'
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Runner: Invoke-Quietly (C:/core/Core.psd1)' }
+    }
+
+    It 'looks for the engine, as auto does, when no setting is given' {
+        Mock Resolve-QuietScriptsTestEngine -ModuleName 'Invoke-ScriptsTests' { [pscustomobject]@{ Manifest = 'C:/core/Core.psd1'; Reason = $null } }
+        $null = Invoke-QuietScriptInvokeScriptsTests -WorkspaceRoot $fixture.Root -TestsRoot $fixture.Tests -ScriptsRoot $fixture.Scripts -Seed 1 -Headless -RunDirectory $fixture.Run
+        (& $readRequest).EngineManifest | Should -BeExactly 'C:/core/Core.psd1'
     }
 
     It 'runs without the engine when auto finds none' {
@@ -1142,6 +1174,16 @@ Describe 'Write-QuietScriptsTestFailureSummary' {
         $printed[-1] | Should -BeExactly 'Failure details: run/failures.log'
     }
 
+    It 'takes a limit from 1 to 1000: <Limit>' -ForEach @(
+        @{ Limit = 0; Accepted = $false }
+        @{ Limit = 1000; Accepted = $true }
+        @{ Limit = 1001; Accepted = $false }
+    ) {
+        $report = & $readBack @([ordered]@{ Name = 't.1'; File = ''; Message = '' })
+        if ($Accepted) { $printed = & $printSummary $report $Limit; $printed | Should -Be @('Failures (1):', '[FAILED] t.1', 'Failure details: run/failures.log') }
+        else { { & $printSummary $report $Limit } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Write-QuietScriptsTestFailureSummary' }
+    }
+
     It 'cuts a message line longer than 200 characters' {
         $printed = & $printSummary (& $readBack @([ordered]@{ Name = 'long'; File = ''; Message = ('x' * 200) + 'y' }))
         $printed[2] | Should -BeExactly ('  ' + ('x' * 200) + '…')
@@ -1385,6 +1427,10 @@ Describe 'Resolve-QuietScriptsTestLocation' {
         (Resolve-QuietScriptsTestLocation -Configuration (New-Configuration 'host') -Location 'container' -WorkspaceRoot 'w').Engine | Should -BeExactly 'podman'
     }
 
+    It 'takes an explicit auto over the configuration' {
+        (Resolve-QuietScriptsTestLocation -Configuration (New-Configuration 'host') -Location 'auto' -WorkspaceRoot 'w' -Headless).Reason | Should -BeExactly 'a -Headless run stays on its host'
+    }
+
     It 'runs in a container when asked, pulling a missing image' {
         $placement = Resolve-QuietScriptsTestLocation -Configuration (New-Configuration 'container' -Runtime 'docker') -WorkspaceRoot 'w' -Headless
         $placement.Engine, $placement.Image, $placement.Pull | Should -Be @('podman', 'sdk:alpine', $true)
@@ -1502,6 +1548,37 @@ Describe 'Invoke-QuietScriptsTestsInContainer' {
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Host: 1 test(s) the container skipped run on this Windows host' }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -ParameterFilter { "$Object" -ceq 'Build: skipped, no selected test requires the engine' }
         Should -Invoke Write-Host -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly -ParameterFilter { "$Object" -clike 'Container failure details:*' } -Because 'a guest without failures saves no failures.log'
+    }
+
+    It 'runs every kind for 1800 seconds with automatic workers and an automatic Quietly when nothing else is asked' {
+        $null = & $invokeContainer
+        Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Kind -ceq 'All' -and $TimeoutSeconds -eq 1800 -and $ThrottleLimit -eq 0 }
+        Should -Invoke Invoke-QuietScriptInvokeScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Kind -ceq 'All' -and $TimeoutSeconds -eq 1800 -and $ThrottleLimit -eq 0 -and $Quietly -ceq 'auto' }
+    }
+
+    It 'takes a throttle limit from 0 to 64: <Limit>' -ForEach @(
+        @{ Limit = -1; Accepted = $false }
+        @{ Limit = 0; Accepted = $true }
+        @{ Limit = 64; Accepted = $true }
+        @{ Limit = 65; Accepted = $false }
+    ) {
+        if ($Accepted) {
+            $null = & $invokeContainer @{ ThrottleLimit = $Limit }
+            Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $ThrottleLimit -eq $Limit }
+        } else {
+            { & $invokeContainer @{ ThrottleLimit = $Limit } } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptsTestsInContainer'
+            Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
+        }
+    }
+
+    It 'sends the integration kind to the container' {
+        $null = & $invokeContainer @{ Kind = 'Integration' }
+        Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 1 -Exactly -ParameterFilter { $Kind -ceq 'Integration' }
+    }
+
+    It 'refuses a Quietly setting in another case, which would otherwise skip the build that on requires' {
+        { & $invokeContainer @{ Quietly = 'ON' } } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-QuietScriptsTestsInContainer'
+        Should -Invoke Invoke-QuietContainerScriptsTests -ModuleName 'Invoke-ScriptsTests' -Times 0 -Exactly
     }
 
     It 'points at the host copy of the failures.log the guest saved' {

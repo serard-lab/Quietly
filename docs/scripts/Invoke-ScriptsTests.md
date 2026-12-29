@@ -13,7 +13,7 @@ Runs the Pester 6 unit and integration tests of `./scripts` that live under [`te
 By default the files run in parallel, one `pwsh` worker process per file and at most one per logical processor but two, longest first (see [ScriptsTestShards.psm1](lib/ScriptsTestShards.md)). A file too long for one worker is split into parts that each run a share of its `It` blocks. `-ThrottleLimit 1` runs the items one at a time, with the same live lines and counts. Under `-Coverage` each worker runs a group of files instead, and the coverage of the groups is merged command by command.
 
 ```powershell
-./scripts/Initialize-TestTools.ps1                       # once: pinned Pester 6.3.0, PSScriptAnalyzer 1.25.0 and PSMutant 0.9.2
+./scripts/Initialize-TestTools.ps1                       # once: pinned Pester 6.3.0, PSScriptAnalyzer 1.25.0 and PSMutant 0.10.1
 ./scripts/Invoke-ScriptsTests.ps1                        # unit + integration, visible monitor
 ./scripts/Invoke-ScriptsTests.ps1 -Kind Unit -Coverage   # unit only, enforce coverage.targets.psd1
 ./scripts/Invoke-ScriptsTests.ps1 -Path unit/lib/CiImpact.Tests.ps1 -Seed 61207   # replay a counterexample (partial run)

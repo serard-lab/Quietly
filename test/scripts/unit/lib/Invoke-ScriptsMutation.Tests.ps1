@@ -428,7 +428,7 @@ Describe 'Invoke-QuietScriptInvokeScriptsMutation' {
         $script:hostLines | Should -Contain 'Mutation score: Sign 50 % mutants=2 killed=1 timeout=0 survived=1'
         $script:hostLines | Should -Contain 'Mutation score: Twin no mutant mutants=0 killed=0 timeout=0 survived=0'
         $script:hostLines | Should -Contain "Survivor: scripts/lib/Sign.psm1:3 StringLiteral 'zero' -> ''"
-        $script:hostLines | Should -Contain 'Not covered: 2 mutants on lines that the tests of their module never run'
+        $script:hostLines | Should -Contain 'Not covered: 2 mutants on lines that the tests of their module never run, or on a param() line alone'
         $script:hostLines | Should -Contain 'Reused: 1 verdicts of files whose key did not change'
         $script:hostLines | Should -Contain 'Mutation gate: Sign 50 %, 1 survived'
     }

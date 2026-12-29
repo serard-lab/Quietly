@@ -13,6 +13,8 @@ Import-Module ([IO.Path]::Combine($PSScriptRoot,'ContainerConfiguration.psm1')) 
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ContainerScriptsTests.psm1')) -DisableNameChecking -ErrorAction Stop
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'ScriptsImpact.psm1')) -DisableNameChecking -ErrorAction Stop
 
+# A param() that holds a default or a validation shares its line with the first statement of the body. Pester counts no
+# command on a param() line alone, so PSMutant would set every mutant of that line aside as not covered.
 function Split-QuietScriptsTestPath {
     <#
     .SYNOPSIS
@@ -89,13 +91,12 @@ function Invoke-QuietScriptInvokeScriptsTests {
     Lets an unelevated run ask for administrator rights, through one Windows elevation prompt, to exclude its temporary
     directory from Defender scanning. Without it a run never asks for elevation, with or without a monitor.
     .PARAMETER Quietly
-    auto (default) runs each work item through Invoke-Quietly when this checkout's Core engine is built and current,
+    auto, or no value, runs each work item through Invoke-Quietly when this checkout's Core engine is built and current,
     and starts the workers directly otherwise; on requires that engine and fails before any effect without it; off
     always starts the workers directly. Only these lowercase values are accepted, as in scriptsTests.quietly: a
     case-insensitive 'ON' would otherwise pass validation and silently skip the engine requirement.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
-    $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);$ScriptsRoot=[IO.Path]::GetFullPath($ScriptsRoot)
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[string]$Kind='All',[string[]]$Path=@(),[string[]]$FullNameFilter=@(),[string[]]$Tag=@(),[string[]]$ExcludeTag=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly) $WorkspaceRoot=[IO.Path]::GetFullPath($WorkspaceRoot);$ScriptsRoot=[IO.Path]::GetFullPath($ScriptsRoot)
     $Path=[string[]]@(Split-QuietScriptsTestPath $Path)
     if(![IO.Directory]::Exists($ScriptsRoot)){throw 'ScriptsTestPathInvalid: scripts-root'}
     # The run dogfoods Quietly when this checkout's engine is built and current; otherwise it starts its workers itself.
@@ -200,8 +201,7 @@ function Resolve-QuietScriptsTestLocation {
     .PARAMETER HostOnly
     Why this run cannot leave the host (a name or tag selection, another scripts root); empty when it can.
     #>
-    param([Parameter(Mandatory)]$Configuration,[AllowEmptyString()][ValidateSet('','auto','host','container')][string]$Location='',[Parameter(Mandatory)][string]$WorkspaceRoot,[switch]$Headless,[AllowEmptyString()][string]$HostOnly='')
-    $wanted=if($Location){$Location.ToLowerInvariant()}else{[string]$Configuration.ScriptsTestsLocation}
+    param([Parameter(Mandatory)]$Configuration,[AllowEmptyString()][ValidateSet('','auto','host','container')][string]$Location='',[Parameter(Mandatory)][string]$WorkspaceRoot,[switch]$Headless,[AllowEmptyString()][string]$HostOnly='') $wanted=if($Location){$Location.ToLowerInvariant()}else{[string]$Configuration.ScriptsTestsLocation}
     $onHost={param([string]$Reason)[pscustomobject]@{Engine=$null;Image=$null;Pull=$false;Reason=$Reason}}
     # The location is lowercased above, and the configuration takes only lowercase auto, host or container.
     # PSMutant-Equivalent: -ceq -> -eq: the wanted location is lowercase.
@@ -301,8 +301,7 @@ function Invoke-QuietScriptsTestsInContainer {
     .PARAMETER Quietly
     Quietly runner setting of the host run.
     #>
-    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto')
-    $relative=[string[]]@(Split-QuietScriptsTestPath $Path|ForEach-Object {$_.Replace('\','/').TrimEnd('/')})
+    param([Parameter(Mandatory)][string]$WorkspaceRoot,[Parameter(Mandatory)][string]$TestsRoot,[Parameter(Mandatory)][string]$ScriptsRoot,[Parameter(Mandatory)]$Placement,[ValidateSet('Unit','Integration','All')][string]$Kind='All',[string[]]$Path=@(),[int]$Seed,[string]$CoveragePlan,[switch]$Coverage,[switch]$Headless,[string]$RunDirectory,[int]$TimeoutSeconds=1800,[switch]$Offline,[ValidateRange(0,64)][int]$ThrottleLimit=0,[switch]$NoDefenderExclusion,[switch]$AllowElevationPrompt,[ValidateSet('auto','on','off',IgnoreCase=$false)][string]$Quietly='auto') $relative=[string[]]@(Split-QuietScriptsTestPath $Path|ForEach-Object {$_.Replace('\','/').TrimEnd('/')})
     Write-Host ('Location: container ({0}, {1})' -f $Placement.Engine,$Placement.Image)
     # PSMutant-Equivalent: -ceq -> -eq: the parameter takes only lowercase auto, on or off.
     $build=$Quietly -ceq 'on' -or (Test-QuietScriptsTestsRequireBuild -TestsRoot $TestsRoot -Kind $Kind -Path $relative)
@@ -573,9 +572,8 @@ function Write-QuietScriptsTestFailureSummary {
     .PARAMETER Limit
     Most failures printed.
     #>
-    param($Report,[Parameter(Mandatory)][string]$FailuresLog,[ValidateRange(1,1000)][int]$Limit=20)
-    # A report read back names only the fields its worker wrote: strict mode refuses an absent member.
-    $field={param($Value,[string]$Name)
+    param($Report,[Parameter(Mandatory)][string]$FailuresLog,[ValidateRange(1,1000)][int]$Limit=20) $field={param($Value,[string]$Name)
+        # A report read back names only the fields its worker wrote: strict mode refuses an absent member.
         if($Value -is [Collections.IDictionary]){$Value[$Name]}elseif($null -ne $Value){$Value.PSObject.Properties[$Name]?.Value}}
     $failures=@(& $field $Report 'Failures'|Where-Object {$null -ne $_})
     if(!$failures.Count){return}
