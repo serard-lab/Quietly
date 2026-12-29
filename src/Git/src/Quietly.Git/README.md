@@ -93,6 +93,7 @@ $log = quiet -AsObject -Redact {
 $log.Data.Commits | ForEach-Object { $_.Author.Name }    # '[REDACTED:author]' for her commits
 ```
 
+- **The callback reads Git's records.** Core cuts the output as each handler asks, in lines or in NUL-separated fields, and hands every record to `-Redact` before the parser. The callback can register a value it meets there, such as an author name it did not know in advance.
 - **A path is matched as its bytes.** Under redaction the handlers run Git with `core.quotePath=false`, so a name with an accent is printed as UTF-8 and the registered name matches it. Git still quotes a name that holds a double quote, a backslash or a control character: register that quoted form as well.
 - **An exact copy of a blob is refused.** `git show <revision>:<path>` fails with `BlobArtifactRefusedUnderRedact` and writes no artifact, because a masked file would no longer be the blob. Read the blob with `-OnOutput` to get its redacted text, or run the form without `-Redact`.
 - **A mask inside something Git defines fails the parse.** A value that also occurs in an object ID makes the result `Failed` with the parser's code, such as `MalformedLogObjectId`, and so does a mask in any other field a parser checks. Register values that are specific enough not to occur there.
@@ -103,6 +104,7 @@ $log.Data.Commits | ForEach-Object { $_.Author.Name }    # '[REDACTED:author]' f
 - The version check accepts stable Git `>= 2.40.0` and `< 2.57.0`, including Git for Windows builds.
 - `Get-QuietGitCoverage` reports the inventory, implemented handlers and qualification status separately. The [generated command reference](../../../../docs/README-git-command-reference.md) links native forms to their result fields and limitations. Commands or forms without a matching handler require explicit callbacks.
 - Handlers for mutations observe local state around one native operation. Their reports describe the changes they can observe.
+- A record is at most 1 MiB, on both streams. A longer one fails the analysis with `DecodeOrFramingFailed` (`GitRecordTooLarge`). The diagnostics of a NUL-separated form, such as `status`, are one record: more than 1 MiB of them fails the call the same way.
 
 [Create a handler based on Git](../../../../docs/README-create-git-handler.md) shows how to register and assert one form.
 

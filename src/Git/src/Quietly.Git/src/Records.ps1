@@ -3,63 +3,59 @@ Set-StrictMode -Version Latest
 function New-QuietGitRecordState {
     <#
 .SYNOPSIS
-Creates a bounded unfinished-record buffer owned by one business parser.
+Creates the state of one business parser. Core frames the records: the state holds no native byte.
     .PARAMETER Data
     Parsed business state.
     .PARAMETER Delimiter
-    Native record delimiter byte.
+    Record byte that Core frames both streams on.
     .PARAMETER Parser
     Callback receiving exact record bytes and business Data.
     .PARAMETER Finalize
     Optional callback after the final record.
     #>
     param($Data,[byte]$Delimiter,[scriptblock]$Parser,[scriptblock]$Finalize)
-    return @{Data=$Data;Delimiter=$Delimiter;Parser=$Parser;Finalize=$Finalize;Pending=(New-QuietByteRecordFramer -Delimiter $Delimiter);MaxRecordBytes=1048576;Records=0L}
+    return @{Data=$Data;Delimiter=$Delimiter;Parser=$Parser;Finalize=$Finalize;Records=0L;DiagnosticRecords=0L}
 }
 function Receive-QuietGitRecord {
     <#
 .SYNOPSIS
-Parses complete byte records and releases each block without storing a native document.
+Parses one exact record that Core framed, and keeps none of its bytes.
+.DESCRIPTION
+Core cuts stdout and stderr on the record byte of the call, masks a redacted call first, and hands one record per event:
+a terminated one without its record byte, and the unterminated end of a stream like any other. A stdout record goes to
+the parser, which must emit nothing. A stderr record goes to the diagnostics collector when the call has one, joined to
+the previous record by the record byte, so the collected text is what Git wrote, less a record byte that ended the stream.
     .PARAMETER Event
-    Transient stdout byte event.
+    Byte record of stdout or stderr.
     .PARAMETER Runtime
     Child runtime containing explicit parser state in Data.
     #>
     param($Event,$Runtime)
     $state=$Runtime.Data
-    if($Event.Stream -eq 'stderr'){if($state.Diagnostics){Add-QuietGitDiagnosticBytes $state.Diagnostics $Event.Bytes};return}
+    if($Event.Stream -eq 'stderr'){
+        if($state.Diagnostics){
+            if($state.DiagnosticRecords){Add-QuietGitDiagnosticBytes $state.Diagnostics ([byte[]]@($state.Delimiter))}
+            Add-QuietGitDiagnosticBytes $state.Diagnostics $Event.Bytes
+            $state.DiagnosticRecords++
+        }
+        return
+    }
     if($Event.Stream -ne 'stdout'){return}
-    foreach($record in $state.Pending.Push($Event.Bytes)){Invoke-QuietGitRecordParser $state $record}
+    $values=@(& $state.Parser $Event.Bytes $state.Data)
+    if($values.Count){throw 'GitRecordParserUnexpectedOutput'}
+    $state.Records++
 }
 function Complete-QuietGitRecord {
     <#
 .SYNOPSIS
-Finalizes a parser, preserving unterminated last lines without a raw capture.
+Finalizes a parser once Core has handed the last record of each stream.
     .PARAMETER Runtime
     Child runtime whose native streams have been drained.
     #>
     param($Runtime)
     $state=$Runtime.Data
-    try{
-        $last=$state.Pending.Finish()
-        if($null -ne $last){Invoke-QuietGitRecordParser $state $last}
-        if($state.Finalize){$values=@(& $state.Finalize $state.Data);if($values.Count -gt 1){throw 'GitFinalizerMustReturnOneValue'};if($values.Count){return $values[0]}}
-        return $state.Data
-    }finally{$state.Pending.Dispose()}
-}
-function Invoke-QuietGitRecordParser {
-    <#
-    .SYNOPSIS
-    Applies the same zero-emission contract to terminated and unterminated records.
-    .PARAMETER State
-    Current bounded record parser.
-    .PARAMETER Record
-    Exact bytes excluding the delimiter.
-    #>
-    param($State,[byte[]]$Record)
-    $values=@(& $State.Parser $Record $State.Data)
-    if($values.Count){throw 'GitRecordParserUnexpectedOutput'}
-    $State.Records++
+    if($state.Finalize){$values=@(& $state.Finalize $state.Data);if($values.Count -gt 1){throw 'GitFinalizerMustReturnOneValue'};if($values.Count){return $values[0]}}
+    return $state.Data
 }
 function Invoke-QuietGitFieldRecords {
     <#
@@ -100,6 +96,9 @@ function Invoke-QuietGitRecords {
     <#
 .SYNOPSIS
 Invokes a Git command with an explicit streaming business record parser.
+.DESCRIPTION
+The call asks Core for byte records (RecordByte) of at most 1 MiB each, whatever the caller's limit: a longer record, on
+stdout or on stderr, fails the analysis with GitRecordTooLarge. A stream that holds no record byte is one record.
     .PARAMETER Runtime
     Parent runtime.
     .PARAMETER Arguments
@@ -126,17 +125,14 @@ Invokes a Git command with an explicit streaming business record parser.
     $state=New-QuietGitRecordState $Data $Delimiter $Parser $Finalize
     $state.Diagnostics=$Diagnostics
     $receive=Get-Command Receive-QuietGitRecord;$complete=Get-Command Complete-QuietGitRecord
-    $options=@{Role=$Role;Data=$state;StdOutEncoding='Bytes';StdErrEncoding='Bytes';SuccessExitCodes=$Codes;OnOutput={param($e,$r)& $receive $e $r}.GetNewClosure();OnComplete={param($r)& $complete $r}.GetNewClosure()}
+    $options=@{Role=$Role;Data=$state;StdOutEncoding='Bytes';StdErrEncoding='Bytes';RecordByte=$Delimiter;SuccessExitCodes=$Codes;OnOutput={param($e,$r)& $receive $e $r}.GetNewClosure();OnComplete={param($r)& $complete $r}.GetNewClosure()}
     if($PSBoundParameters.ContainsKey('InputBytes')){$options.InputBytes=$InputBytes}
     if($Prepare){
-        try{$plan=Invoke-QuietGitNative $Runtime $Arguments @options -Prepare}
-        catch{$state.Pending.Dispose();throw}
-        $plan.Cleanup={$state.Pending.Dispose()}.GetNewClosure()
+        $plan=Invoke-QuietGitNative $Runtime $Arguments @options -Prepare
         $plan.Finish={param($result)if([object]::ReferenceEquals($result.Data,$state)){return $state.Data};return ,$result.Data}.GetNewClosure()
         return $plan
     }
-    try{$r=Invoke-QuietGitNative $Runtime $Arguments @options}
-    finally{$state.Pending.Dispose()}
+    $r=Invoke-QuietGitNative $Runtime $Arguments @options
     if([object]::ReferenceEquals($r.Data,$state)){$r.Data=$state.Data}
     return $r
 }

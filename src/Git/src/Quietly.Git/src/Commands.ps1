@@ -18,6 +18,8 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     Business, Observation or Probe.
     .PARAMETER Delimiter
     Optional line ending that frames text records: LF or CRLF.
+    .PARAMETER RecordByte
+    Optional byte on which Core cuts both streams into exact records of at most 1 MiB, for Bytes streams.
     .PARAMETER SuccessExitCodes
     Documented successful exit conditions.
     .PARAMETER StdOutEncoding
@@ -29,11 +31,13 @@ Executes one Git operation with explicit business parsing, never generic raw cap
     .PARAMETER InputBytes
     Companion-owned stdin bytes for an invocation that has no caller-supplied input.
     #>
-    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[int[]]$SuccessExitCodes=@(0),[string]$StdOutEncoding='Utf8',[string]$StdErrEncoding='Utf8',[switch]$Prepare,[byte[]]$InputBytes)
+    param($Runtime,[string[]]$Arguments,[scriptblock]$OnOutput,[scriptblock]$OnComplete,[AllowNull()]$Data,[string]$Role='Business',[string]$Delimiter,[byte]$RecordByte,[int[]]$SuccessExitCodes=@(0),[string]$StdOutEncoding='Utf8',[string]$StdErrEncoding='Utf8',[switch]$Prepare,[byte[]]$InputBytes)
     $options=@{WorkingDirectory=$Runtime.Request.WorkingDirectory;Environment=@{LC_ALL='C';LANG='C';GIT_PAGER='cat'};Role=$Role;Data=$Data;OnOutput=$OnOutput;OnComplete=$OnComplete;TimeoutSeconds=$Runtime.Request.TimeoutSeconds;SuccessExitCodes=$SuccessExitCodes;StdOutEncoding=$StdOutEncoding;StdErrEncoding=$StdErrEncoding}
     foreach($key in $Runtime.Request.Environment.Keys){$options.Environment[$key]=$Runtime.Request.Environment[$key]}
     if($Role -ne 'Business'){$options.Environment.GIT_OPTIONAL_LOCKS='0';$options.Environment.GIT_NO_LAZY_FETCH='1'}
     if($PSBoundParameters.ContainsKey('Delimiter')){$options.RecordDelimiter=$Delimiter}
+    # Core frames the byte records. Their size limit is the module's own, whatever the caller or the configuration says.
+    if($PSBoundParameters.ContainsKey('RecordByte')){$options.RecordByte=[int]$RecordByte;$options.MaxRecordBytes=1048576}
     if($Role -eq 'Business'){foreach($key in @('InputText','InputBytes','InputPath','Interaction','Transport','TerminalSize','CancellationFile','CancellationToken','ReadBlockBytes','DrainTimeoutSeconds')){if($Runtime.Request.ContainsKey($key)){$options[$key]=$Runtime.Request[$key]}}}
     if($PSBoundParameters.ContainsKey('InputBytes')){$options.InputBytes=$InputBytes}
     $command=@{Arguments=$Arguments;Options=$options}

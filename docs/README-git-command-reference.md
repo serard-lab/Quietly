@@ -159,7 +159,7 @@ Before and After are active index entries with stage, mode, object ID and path. 
 | `cherry-pick` | `Git.CherryPick` | [`Invoke-QuietGitRepositoryMutation`](../src/Git/src/Quietly.Git/src/RepositoryCommands.ps1#L24) |
 | `clean` | `Git.Clean` | [`Invoke-QuietGitRepositoryMutation`](../src/Git/src/Quietly.Git/src/RepositoryCommands.ps1#L24) |
 | `clone` | `git.clone.v1` | [`Invoke-QuietGitCreate`](../src/Git/src/Quietly.Git/src/RepositoryCommands.ps1#L157) |
-| `commit` | `Git.Commit` | [`Invoke-QuietGitCommit`](../src/Git/src/Quietly.Git/src/Commands.ps1#L114) |
+| `commit` | `Git.Commit` | [`Invoke-QuietGitCommit`](../src/Git/src/Quietly.Git/src/Commands.ps1#L118) |
 | `config` | `git.config.v1` | [`Invoke-QuietGitConfig`](../src/Git/src/Quietly.Git/src/RepositoryCommands.ps1#L123) |
 | `count-objects` | `git.count-objects.v1` | [`Invoke-QuietGitCountQuery`](../src/Git/src/Quietly.Git/src/Queries.ps1#L104) |
 | `describe` | `git.describe.v1` | [`Invoke-QuietGitDescribe`](../src/Git/src/Quietly.Git/src/Revisions.ps1#L42) |
@@ -181,7 +181,7 @@ Before and After are active index entries with stage, mode, object ID and path. 
 | `mv` | `Git.Mv` | [`Invoke-QuietGitRepositoryMutation`](../src/Git/src/Quietly.Git/src/RepositoryCommands.ps1#L24) |
 | `name-rev` | `git.name-rev.v1` | [`Invoke-QuietGitRevisionNames`](../src/Git/src/Quietly.Git/src/Revisions.ps1#L64) |
 | `pull` | `git.pull.v1` | [`Invoke-QuietGitMutation`](../src/Git/src/Quietly.Git/src/Semantics.ps1#L3) |
-| `push` | `git.push.v1` | [`Invoke-QuietGitPush`](../src/Git/src/Quietly.Git/src/Commands.ps1#L138) |
+| `push` | `git.push.v1` | [`Invoke-QuietGitPush`](../src/Git/src/Quietly.Git/src/Commands.ps1#L142) |
 | `read-tree` | `Git.ReadTree` | [`Invoke-QuietGitIndexMutation`](../src/Git/src/Quietly.Git/src/IndexOperations.ps1#L33) |
 | `rebase` | `git.rebase.v1` | [`Invoke-QuietGitRepositoryMutation`](../src/Git/src/Quietly.Git/src/RepositoryCommands.ps1#L24) |
 | `reflog` | `git.reflog.v1` | [`Invoke-QuietGitReflog`](../src/Git/src/Quietly.Git/src/Attribution.ps1#L32) |

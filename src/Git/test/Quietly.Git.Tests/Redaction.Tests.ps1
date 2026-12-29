@@ -43,6 +43,13 @@ function Get-QuietGitRedactionCases {
         & $success $history;& $hidden 'git log' (& $read $history)
         & $assert $history.Data.Commits[0].Author.Name '[REDACTED:author]'
         & $assert $history.Redaction.Labels['author'] 1
+        # Core frames the byte records the handler asked for, so the callback reads each field of the history:
+        # a value it meets there, and knew nothing of on the command line, is masked before the parser reads the field.
+        $met={param($event,$runtime) if($event.Stream -ceq 'stdout' -and $event.Text -ceq $author){$runtime.Redact($author,'met')}}.GetNewClosure()
+        $fields=quiet -AsObject -Redact $met -WorkingDirectory $path -Environment $environment git log -n 1
+        & $success $fields
+        & $assert $fields.Data.Commits[0].Author.Name '[REDACTED:met]'
+        if($fields.Redaction.Records -lt 3){throw "The redaction callback read $($fields.Redaction.Records) records of a history: it must read the command line and each field."}
         $patch=quiet -AsObject -Redact $register -WorkingDirectory $path -Environment $environment git diff
         & $success $patch;& $hidden 'git diff' (& $read $patch)
         # Git ends the label of a name that holds a space with a tab, which the handler keeps.

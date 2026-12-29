@@ -268,6 +268,8 @@ $log.Redaction.Replacements
 | `-Recall`, `-SaveRecall` | Serves nothing. The call succeeds with an empty capture whose `SourceComplete` is false: the calls of the handler are not captured. Capture a tool with callbacks of your own |
 | `-Script` | Refuses the call with `QuietScriptCallbackRequired`: a reusable script holds callbacks |
 
+A handler plan frames its call in its `Options`, with `RecordDelimiter` for lines or with `RecordByte` and `Bytes` streams for exact byte records. Core cuts the records, masks them on a redacted call, and hands each one to the plan's `Output`. A handler does not cut native blocks itself: records it framed on its own would never reach `-Redact`.
+
 A handler plan can set `Redact` in its `Options`. Its callback reads the command line of the handler's call, with the caller's values already masked, then each record after the caller's callback. Without a `-Redact` of the caller, the plan redacts its own call only, and the caller's result has no `Redaction`.
 
 `$runtime.IsRedacted` tells a handler that its call belongs to a redacted tree. A handler that would copy native bytes somewhere Core does not read, such as a file of its own, refuses that form under redaction. A handler never masks anything itself.

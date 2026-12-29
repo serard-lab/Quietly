@@ -64,9 +64,8 @@ profile and an adaptive digest (full list or hot paths) published to -Listeners 
     $r=Invoke-QuietGitRecords $Runtime ($Prefix+@('--no-optional-locks','status')+$defaults+$arguments) $data -Delimiter 0 -Diagnostics $collector -Codes @(0,128,129) -Parser {param($record,$data)& $parser $record $data}.GetNewClosure() -Finalize {param($data)[Quietly.Git.GitRecords]::FinalizeStatus($data);$data} -Prepare:$Prepare
     if($Prepare){
         $finish=Get-Command Complete-QuietGitStatus
-        $cleanup=$r.Cleanup
         $r.Finish={param($result)& $finish $Runtime $Prefix $probe $scope $verbose $collector $watch $result}.GetNewClosure()
-        $r.Cleanup={try{& $cleanup}finally{$collector.Stream.Dispose()}}.GetNewClosure()
+        $r.Cleanup={$collector.Stream.Dispose()}.GetNewClosure()
         return $r
     }
     try{Complete-QuietGitStatus $Runtime $Prefix $probe $scope $verbose $collector $watch $r}

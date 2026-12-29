@@ -42,6 +42,7 @@ Register-QuietHandler -Id 'Quietly.Vagrant.Up' -Definition @{
 
 - The caller keeps its options on a handler-served call. The table is in [streaming](../docs/README-streaming.md#caller-options-on-a-handler-served-call), and `src/Core/test/Quietly.Tests/HandlerOptions.Tests.ps1` checks it.
 - A handler passes on from `$Runtime.Request` the options that suit its tool, and its README names them.
+- A plan declares its framing: `RecordDelimiter` for lines, or `RecordByte` with `Bytes` streams. Core cuts the records and hands one per event. Never cut native blocks in a handler: `-Redact` would not read those records.
 - A companion never redacts. Core masks every native block before a parser reads it, on each call made through `InvokeCompanionCommand`. A handler never starts the tool another way.
 - A form that copies native bytes where Core does not read them (an artifact file) is refused when `$Runtime.IsRedacted`, with a coded message such as `BlobArtifactRefusedUnderRedact`.
 - A parser that meets a marker where it expects an identifier or a number fails with its own code. Never accept a marker as a valid value.
