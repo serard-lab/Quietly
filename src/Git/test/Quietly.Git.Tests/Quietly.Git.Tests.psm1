@@ -334,7 +334,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
             $batch=Invoke-QuietTestCaseWorkers -WorkspaceRoot $WorkspaceRoot -RunDirectory $RunDirectory -Cases $stage.Cases.ToArray() -SuiteName 'Git' -MaxConcurrency $plan.MaxConcurrency -StopOnFirstFailure:$stopOnFirst -SkipTty:($env:QUIETLY_TEST_SKIP_TTY -ceq '1') -ExpectedRuntimeIdentifier $env:QUIETLY_TEST_EXPECT_RID -OnCase {
                 param($name,$caseState,$caseResult)
                 if($caseState -ceq 'Passed'){$counts.Passed++}elseif($caseState -ceq 'Failed'){$counts.Failed++}
-                if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed}
+                if($OnProgress){& $OnProgress ('['+$caseMetadata[$name].TestKind+'] '+$name) $caseState $counts.Passed $counts.Failed $caseResult.PSObject.Properties['Error']?.Value}
             }
             $passed=$counts.Passed;$failed=$counts.Failed;$skipped+=$batch.NotStarted.Count;$batches.Add($batch)
             foreach($item in $batch.Cases){
@@ -352,7 +352,7 @@ Tests independently prepared repositories, hook counts and local bare push targe
             $failure=$null
             try{$null=& $cases[$name];$passed++;$state='Passed'}catch{$failed++;$state='Failed';$failure=$_.Exception.Message}
             $results.Add([pscustomobject]@{Name=$name;State=$state;Error=$failure;TestKind=$metadata.TestKind;Dependencies=@($metadata.Dependencies);ExecutionMode=$planned.Mode})
-            if($OnProgress){& $OnProgress $progressName $state $passed $failed}
+            if($OnProgress){& $OnProgress $progressName $state $passed $failed $failure}
             if($state -ceq 'Failed' -and $stopOnFirst){$stoppedAt='Stopped after an observed failure'}
         }
     }

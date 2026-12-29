@@ -42,6 +42,7 @@ $env:QUIETLY_TEST_CASE_WORKER=if($CaseWorker){'1'}else{'0'}
 $env:QUIETLY_TEST_EXPECT_RID=$ExpectedRuntimeIdentifier
 if($CaseWorker){$env:QUIETLY_TEST_STOP_ON_FIRST_FAILURE='0'}
 Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/Common.psm1')) -DisableNameChecking -ErrorAction Stop
+Import-Module ([IO.Path]::Combine($PSScriptRoot,'lib/ReportStreaming.psm1')) -DisableNameChecking -ErrorAction Stop
 $previousTestPath=$env:PATH;$previousTestDotNetRoot=$env:DOTNET_ROOT
 $testDotNet=Get-QuietWorkspaceDotNetHost $WorkspaceRoot
 if($testDotNet){$env:PATH=$testDotNet.Directory+[IO.Path]::PathSeparator+$env:PATH;$env:DOTNET_ROOT=$testDotNet.Directory}
@@ -171,10 +172,12 @@ try{
             Import-Module $selection.TestsManifest -Force -DisableNameChecking -ErrorAction Stop
             $basePassed=$state.Passed;$baseFailed=$state.Failed
             $progress={
-                param($name,$caseState,$passed,$failed)
+                param($name,$caseState,$passed,$failed,$failure)
                 $state.Case=$name;$state.Passed=$basePassed+$passed;$state.Failed=$baseFailed+$failed
                 Write-WorkspaceJson $statusPath $state
                 if($env:GITHUB_ACTIONS -ceq 'true' -and !$CaseWorker){Write-Host ("CI case [$caseState] $name | passed=$($state.Passed) failed=$($state.Failed)")}
+                # The parent of a case worker prints its failure: printing it here too would show it twice.
+                if($caseState -ceq 'Failed' -and !$CaseWorker){Write-Host (Format-QuietTestCaseFailure -Name $name -Message $failure)}
             }
             $command=Get-Command ($selection.TestsModule+'\'+$selection.Command) -ErrorAction Stop
             $parameters=@{WorkspaceRoot=$WorkspaceRoot;OnProgress=$progress}

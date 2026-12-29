@@ -31,6 +31,8 @@ flowchart TD
     OWN --> FIN
 ```
 
+A failed case of Core, Git, Vagrant or another declared companion prints `✗ <case>: <message>` as soon as it fails. The launcher's terminal and the monitor show the line, and `worker.stdout.log` keeps it, so the cause is known before the suite ends. `status.json` still holds the counters only, and the suite report remains the complete evidence. The other focused suites report their failures at the end.
+
 ## Focused tooling and evidence
 
 The repository automation is no longer a suite of this worker: the assertions of the former Tooling, Distribution and WorkspaceLayout catalogues, like those of the run-profile tooling, are Pester tests under `test/scripts`, run by [Invoke-ScriptsTests.ps1](Invoke-ScriptsTests.md) and judged by [Invoke-ScriptsMutation.ps1](Invoke-ScriptsMutation.md).
@@ -51,7 +53,7 @@ Uses Common, WorkspaceProjects, TestConfiguration, the owning test modules and s
 
 This entry point contains no function definitions. Automation helpers are imported from `scripts/lib` with `-DisableNameChecking`; path composition uses `System.IO.Path`. Public parameters and the documented operation remain unchanged.
 
-Direct library contracts: [CiCompanionWorkers.psm1](lib/CiCompanionWorkers.md), [Common.psm1](lib/Common.md), [TestConfiguration.psm1](lib/TestConfiguration.md), [WorkspaceProjects.psm1](lib/WorkspaceProjects.md).
+Direct library contracts: [CiCompanionWorkers.psm1](lib/CiCompanionWorkers.md), [Common.psm1](lib/Common.md), [ReportStreaming.psm1](lib/ReportStreaming.md), [TestConfiguration.psm1](lib/TestConfiguration.md), [WorkspaceProjects.psm1](lib/WorkspaceProjects.md).
 
 See [the library index](README.md) and [RAC-PS-003 / RAC-PS-004](../README-automation-contracts.md) for dependency, preview and source-layout obligations.
 <!-- script-library-boundary:end -->

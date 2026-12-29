@@ -135,3 +135,23 @@ Describe 'Format-QuietReportMarks' {
         Format-QuietReportMarks -Line '' | Should -BeExactly ''
     }
 }
+
+Describe 'Format-QuietTestCaseFailure' {
+    It 'joins the cross, the case name and the message' {
+        Format-QuietTestCaseFailure -Name '[Unit] a case' -Message 'Expected 1, got 2' | Should -BeExactly ([char]0x2717+' [Unit] a case: Expected 1, got 2')
+    }
+
+    It 'keeps a message on one line and drops its control characters' {
+        $line=Format-QuietTestCaseFailure -Name 'a' -Message "`r`n one`r`n`ttwo$([char]27)[31m three `n"
+        [string]::Equals($line,[char]0x2717+' a: one two [31m three',[StringComparison]::Ordinal) | Should -BeTrue -Because $line
+    }
+
+    It 'says that a failure has no message: <Label>' -ForEach @(@{Label='null';Message=$null},@{Label='empty';Message=''},@{Label='blank';Message=" `n "}) {
+        Format-QuietTestCaseFailure -Name 'a' -Message $Message | Should -BeExactly ([char]0x2717+' a: no message')
+    }
+
+    It 'keeps 1,000 characters whole and clips a longer message' {
+        Format-QuietTestCaseFailure -Name 'a' -Message ('x'*1000) | Should -BeExactly ([char]0x2717+' a: '+'x'*1000)
+        Format-QuietTestCaseFailure -Name 'a' -Message ('x'*1001) | Should -BeExactly ([char]0x2717+' a: '+'x'*1000+[char]0x2026)
+    }
+}

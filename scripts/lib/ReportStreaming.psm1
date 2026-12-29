@@ -66,4 +66,20 @@ function Format-QuietReportMarks {
     $Line
 }
 
-Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks'
+function Format-QuietTestCaseFailure {
+    <#
+    .SYNOPSIS
+    Describes one failed test case on a single bounded line: U+2717, the case name, then its message.
+    .PARAMETER Name
+    Displayed case name.
+    .PARAMETER Message
+    Failure message; its line breaks and other control characters become one space each run.
+    #>
+    param([Parameter(Mandatory)][string]$Name,[AllowNull()][AllowEmptyString()][string]$Message)
+    $text=[regex]::Replace([string]$Message,'[\s\p{Cc}]+',' ').Trim()
+    if(!$text){$text='no message'}
+    if($text.Length -gt 1000){$text=$text.Substring(0,1000)+'…'}
+    [string][char]0x2717+' '+$Name+': '+$text
+}
+
+Export-ModuleMember -Function 'New-QuietReportStream','Read-QuietReportStream','Format-QuietReportMarks','Format-QuietTestCaseFailure'
